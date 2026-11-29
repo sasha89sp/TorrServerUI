@@ -1,0 +1,46 @@
+use torrserver_core::StringsBundle;
+use torrserver_ui::slint::{ComponentHandle, SharedString};
+use torrserver_ui::{MainWindow, Strings};
+
+pub fn apply_stage67_strings(ui: &MainWindow, b: &StringsBundle) {
+    let s = ui.global::<Strings>();
+    s.set_security_title(SharedString::from(b.security_title));
+    s.set_security_dpapi(SharedString::from(b.security_dpapi));
+    s.set_security_master(SharedString::from(b.security_master));
+    s.set_security_master_placeholder(SharedString::from(b.security_master_placeholder));
+    s.set_security_btn_unlock(SharedString::from(b.security_btn_unlock));
+    s.set_security_btn_lock(SharedString::from(b.security_btn_lock));
+    s.set_security_btn_apply(SharedString::from(b.security_btn_apply));
+    s.set_webdav_title(SharedString::from(b.webdav_title));
+    s.set_webdav_btn_test(SharedString::from(b.webdav_btn_test));
+    s.set_webdav_btn_sync(SharedString::from(b.webdav_btn_sync));
+    s.set_webdav_btn_save(SharedString::from(b.webdav_btn_save));
+    s.set_webdav_schedule_off(SharedString::from(b.webdav_schedule_off));
+    s.set_webdav_schedule_daily(SharedString::from(b.webdav_schedule_daily));
+    s.set_webdav_schedule_weekly(SharedString::from(b.webdav_schedule_weekly));
+    s.set_conflict_title(SharedString::from(b.conflict_title));
+    s.set_conflict_keep_local(SharedString::from(b.conflict_keep_local));
+    s.set_conflict_use_cloud(SharedString::from(b.conflict_use_cloud));
+    s.set_conflict_backup_cloud(SharedString::from(b.conflict_backup_cloud));
+    s.set_conflict_cancel(SharedString::from(b.conflict_cancel));
+    s.set_workspace_title(SharedString::from(b.workspace_title));
+    s.set_workspace_presets_section(SharedString::from(b.workspace_presets_section));
+    s.set_workspace_new_placeholder(SharedString::from(b.workspace_new_placeholder));
+    s.set_workspace_btn_save_preset(SharedString::from(b.workspace_btn_save_preset));
+    s.set_workspace_modules_section(SharedString::from(b.workspace_modules_section));
+    s.set_workspace_external_section(SharedString::from(b.workspace_external_section));
+    s.set_workspace_btn_launch(SharedString::from(b.workspace_btn_launch));
+    s.set_workspace_btn_rescan(SharedString::from(b.workspace_btn_rescan));
+    s.set_workspace_btn_detach(SharedString::from(b.workspace_btn_detach));
+    s.set_diag_selfcheck_title(SharedString::from(b.diag_selfcheck_title));
+    s.set_diag_btn_run_check(SharedString::from(b.diag_btn_run_check));
+    s.set_diag_profiler_title(SharedString::from(b.diag_profiler_title));
+    s.set_diag_btn_export_prof(SharedString::from(b.diag_btn_export_prof));
+    s.set_diag_btn_copy_ai(SharedString::from(b.diag_btn_copy_ai));
+    s.set_diag_btn_export_ai(SharedString::from(b.diag_btn_export_ai));
+    s.set_diag_crash_clear(SharedString::from(b.diag_crash_clear));
+    s.set_diag_log_search_placeholder(SharedString::from(b.diag_log_search_placeholder));
+    s.set_about_updates_title(SharedString::from(b.about_updates_title));
+    s.set_about_btn_check_updates(SharedString::from(b.about_btn_check_updates));
+    s.set_about_btn_open_release(SharedString::from(b.about_btn_open_release));
+}

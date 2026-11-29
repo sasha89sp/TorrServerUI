@@ -1,0 +1,349 @@
+use chrono::Utc;
+use std::fs;
+use std::sync::Arc;
+use std::time::Duration;
+use torrserver_core::{
+    merge_settings, AppSettings, BackupSchedule, DbConflictResolution, SettingsMergeResult,
+};
+use torrserver_infra::{save_settings_atomic, sha256_hex, RemoteDbMeta, WebDavClient};
+use torrserver_ui::slint::{self, ComponentHandle, SharedString};
+use torrserver_ui::{MainWindow, SyncSecurityState};
+
+use crate::sync_security_state::PendingDbConflict;
+use crate::ui_sync::push_logs_to_ui;
+use crate::viewmodel::AppController;
+use crate::workspace_bridge::reload_presets_and_push;
+
+pub fn run_webdav_sync_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
+    update_webdav_ui(
+        ctrl,
+        &weak,
+        Some("WebDAV: Syncing...".to_string()),
+        None,
+        true,
+    );
+    let c = Arc::clone(ctrl);
+    ctrl.runtime.spawn(async move {
+        let local_settings = c.settings.lock().map(|s| s.clone()).unwrap_or_default();
+        let pw = c.sync_sec.snapshot_secrets().webdav_password;
+        let client = match WebDavClient::from_settings(&local_settings.webdav, &pw) {
+            Ok(cl) => cl,
+            Err(err) => {
+                update_webdav_ui(&c, &weak, Some("WebDAV: Error".into()), Some(err), false);
+                return;
+            }
+        };
+
+        if let Err(err) = client.acquire_lock(&local_settings.device_id).await {
+            c.logger.warn(err.clone());
+            update_webdav_ui(&c, &weak, Some("WebDAV: Locked".into()), Some(err), false);
+            return;
+        }
+
+        // 1. Settings merge strictly by monotonic revision + device_id.
+        let mut merged_note = String::new();
+        match client.get_bytes("settings.json").await {
+            Ok(Some(remote_bytes)) => {
+                if let Ok(remote_settings) = serde_json::from_slice::<AppSettings>(&remote_bytes) {
+                    match merge_settings(&local_settings, &remote_settings) {
+                        SettingsMergeResult::UseRemote(winning) => {
+                            if let Ok(mut g) = c.settings.lock() {
+                                *g = winning.clone();
+                            }
+                            let _ = save_settings_atomic(
+                                &c.storage.paths.settings_json,
+                                &winning,
+                                c.storage.read_only || c.settings_write_locked,
+                            );
+                            merged_note.push_str("settings<-cloud; ");
+                        }
+                        SettingsMergeResult::KeepLocal(winning)
+                        | SettingsMergeResult::Conflict { local: winning, .. } => {
+                            if let Ok(bytes) = serde_json::to_vec_pretty(&winning) {
+                                let _ = client.put_bytes("settings.json", bytes).await;
+                            }
+                            merged_note.push_str("settings->cloud; ");
+                        }
+                    }
+                }
+            }
+            Ok(None) => {
+                if let Ok(bytes) = serde_json::to_vec_pretty(&local_settings) {
+                    let _ = client.put_bytes("settings.json", bytes).await;
+                }
+                merged_note.push_str("settings uploaded; ");
+            }
+            Err(err) => {
+                client.release_lock().await;
+                update_webdav_ui(&c, &weak, Some("WebDAV: Error".into()), Some(err), false);
+                return;
+            }
+        }
+
+        // 2. Consistent SQLite snapshot (`VACUUM INTO`) & conflict detection.
+        let tmp_local = c.storage.paths.backups_dir.join(".webdav_local_snap.db");
+        let tmp_cloud = c.storage.paths.backups_dir.join(".webdav_cloud_snap.db");
+        let local_snap_res = {
+            let db = c.db.clone();
+            let dst = tmp_local.clone();
+            tokio::task::spawn_blocking(move || db.export_snapshot_to(&dst)).await
+        };
+        let local_bytes = match local_snap_res {
+            Ok(Ok(())) => fs::read(&tmp_local).unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        let _ = fs::remove_file(&tmp_local);
+        let local_hash = sha256_hex(&local_bytes);
+
+        let remote_meta = client
+            .get_bytes("db_meta.json")
+            .await
+            .ok()
+            .flatten()
+            .and_then(|b| serde_json::from_slice::<RemoteDbMeta>(&b).ok());
+
+        let last_synced = local_settings.webdav.last_synced_db_hash.clone();
+        if let Some(meta) = remote_meta {
+            if meta.sha256 != local_hash && !local_bytes.is_empty() {
+                if !last_synced.is_empty() && local_hash == last_synced {
+                    if let Ok(Some(cloud_bytes)) = client.get_bytes("app_data.db").await {
+                        if fs::write(&tmp_cloud, &cloud_bytes).is_ok() {
+                            let db = c.db.clone();
+                            let src = tmp_cloud.clone();
+                            let _ = tokio::task::spawn_blocking(move || {
+                                db.replace_from_snapshot(&src)
+                            })
+                            .await;
+                            let _ = fs::remove_file(&tmp_cloud);
+                            c.mutate_settings(|s| {
+                                s.webdav.last_synced_db_hash = meta.sha256.clone();
+                                s.webdav.last_sync_at = Utc::now().timestamp();
+                            });
+                            reload_presets_and_push(&c, weak.clone());
+                            merged_note.push_str("DB<-cloud");
+                        }
+                    }
+                } else if let Ok(Some(cloud_bytes)) = client.get_bytes("app_data.db").await {
+                    if fs::write(&tmp_cloud, &cloud_bytes).is_ok() {
+                        if let Ok(mut guard) = c.sync_sec.pending_conflict.lock() {
+                            *guard = Some(PendingDbConflict {
+                                cloud_snapshot_path: tmp_cloud,
+                                cloud_sha256: meta.sha256.clone(),
+                                local_sha256: local_hash.clone(),
+                                cloud_device_id: meta.device_id.clone(),
+                            });
+                        }
+                        client.release_lock().await;
+                        let w_modal = weak.clone();
+                        let local_info =
+                            format!("sha256={}...", &local_hash[..12.min(local_hash.len())]);
+                        let cloud_info = format!(
+                            "device={}, sha256={}...",
+                            meta.device_id,
+                            &meta.sha256[..12.min(meta.sha256.len())]
+                        );
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(win) = w_modal.upgrade() {
+                                let s = win.global::<SyncSecurityState>();
+                                s.set_conflict_summary(SharedString::from(
+                                    "Local and cloud app_data.db diverged. Choose which version to keep.",
+                                ));
+                                s.set_conflict_local_info(SharedString::from(local_info));
+                                s.set_conflict_cloud_info(SharedString::from(cloud_info));
+                                s.set_conflict_open(true);
+                            }
+                        });
+                        update_webdav_ui(
+                            &c,
+                            &weak,
+                            Some("WebDAV: Conflict".into()),
+                            Some("Database conflict requires user resolution.".into()),
+                            false,
+                        );
+                        return;
+                    }
+                }
+            }
+        } else if !local_bytes.is_empty() {
+            let _ = client.put_bytes("app_data.db", local_bytes).await;
+            let meta = RemoteDbMeta {
+                sha256: local_hash.clone(),
+                device_id: local_settings.device_id.clone(),
+                updated_at: Utc::now().timestamp(),
+            };
+            if let Ok(mb) = serde_json::to_vec(&meta) {
+                let _ = client.put_bytes("db_meta.json", mb).await;
+            }
+            c.mutate_settings(|s| {
+                s.webdav.last_synced_db_hash = local_hash;
+                s.webdav.last_sync_at = Utc::now().timestamp();
+            });
+            merged_note.push_str("DB->cloud");
+        }
+
+        client.release_lock().await;
+        c.logger.info(format!("WebDAV sync completed: {merged_note}"));
+        update_webdav_ui(
+            &c,
+            &weak,
+            Some("WebDAV: OK".into()),
+            Some(format!("Sync OK ({merged_note})")),
+            false,
+        );
+    });
+}
+
+pub fn resolve_db_conflict_action(
+    ctrl: &Arc<AppController>,
+    weak: slint::Weak<MainWindow>,
+    resolution: Option<DbConflictResolution>,
+) {
+    let pending = ctrl
+        .sync_sec
+        .pending_conflict
+        .lock()
+        .ok()
+        .and_then(|mut g| g.take());
+    if let Some(win) = weak.upgrade() {
+        win.global::<SyncSecurityState>().set_conflict_open(false);
+    }
+    let Some(conflict) = pending else { return };
+    let Some(res) = resolution else {
+        let _ = fs::remove_file(&conflict.cloud_snapshot_path);
+        update_webdav_ui(
+            ctrl,
+            &weak,
+            Some("WebDAV: Ready".into()),
+            Some("Conflict cancelled.".into()),
+            false,
+        );
+        return;
+    };
+
+    let c = Arc::clone(ctrl);
+    ctrl.runtime.spawn(async move {
+        let msg = match res {
+            DbConflictResolution::KeepLocal => {
+                let _ = fs::remove_file(&conflict.cloud_snapshot_path);
+                let cfg = c.settings.lock().map(|s| s.clone()).unwrap_or_default();
+                let pw = c.sync_sec.snapshot_secrets().webdav_password;
+                let tmp = c.storage.paths.backups_dir.join(".webdav_push_snap.db");
+                let db = c.db.clone();
+                let t2 = tmp.clone();
+                let _ = tokio::task::spawn_blocking(move || db.export_snapshot_to(&t2)).await;
+                if let (Ok(client), Ok(bytes)) = (
+                    WebDavClient::from_settings(&cfg.webdav, &pw),
+                    fs::read(&tmp),
+                ) {
+                    let hash = sha256_hex(&bytes);
+                    let _ = client.put_bytes("app_data.db", bytes).await;
+                    let meta = RemoteDbMeta {
+                        sha256: hash.clone(),
+                        device_id: cfg.device_id,
+                        updated_at: Utc::now().timestamp(),
+                    };
+                    if let Ok(mb) = serde_json::to_vec(&meta) {
+                        let _ = client.put_bytes("db_meta.json", mb).await;
+                    }
+                    c.mutate_settings(|s| {
+                        s.webdav.last_synced_db_hash = hash;
+                        s.webdav.last_sync_at = Utc::now().timestamp();
+                    });
+                }
+                let _ = fs::remove_file(&tmp);
+                "Conflict resolved: kept local DB and pushed to cloud.".to_string()
+            }
+            DbConflictResolution::UseCloud | DbConflictResolution::BackupAndUseCloud => {
+                let db = c.db.clone();
+                let backups_dir = c.storage.paths.backups_dir.clone();
+                let snap = conflict.cloud_snapshot_path.clone();
+                let make_backup = res == DbConflictResolution::BackupAndUseCloud;
+                let outcome = tokio::task::spawn_blocking(move || {
+                    if make_backup {
+                        let _ = db.backup_vacuum_into(&backups_dir);
+                    }
+                    db.replace_from_snapshot(&snap)
+                })
+                .await;
+                let _ = fs::remove_file(&conflict.cloud_snapshot_path);
+                match outcome {
+                    Ok(Ok(())) => {
+                        c.mutate_settings(|s| {
+                            s.webdav.last_synced_db_hash = conflict.cloud_sha256.clone();
+                            s.webdav.last_sync_at = Utc::now().timestamp();
+                        });
+                        "Conflict resolved: applied cloud DB snapshot.".to_string()
+                    }
+                    _ => "Failed to apply cloud DB snapshot.".to_string(),
+                }
+            }
+        };
+        c.logger.info(msg.clone());
+        reload_presets_and_push(&c, weak.clone());
+        update_webdav_ui(&c, &weak, Some("WebDAV: OK".into()), Some(msg), false);
+    });
+}
+
+/// Runs periodic scheduled `VACUUM INTO` backups (Daily / Weekly, rotating 3 copies).
+pub fn start_backup_scheduler(ctrl: &Arc<AppController>) {
+    let c = Arc::clone(ctrl);
+    ctrl.runtime.spawn(async move {
+        let mut tick = tokio::time::interval(Duration::from_secs(300));
+        tick.tick().await;
+        loop {
+            tick.tick().await;
+            if c.storage.read_only {
+                continue;
+            }
+            let (sched, last) = c
+                .settings
+                .lock()
+                .map(|s| (s.webdav.backup_schedule, s.webdav.last_backup_at))
+                .unwrap_or((BackupSchedule::Off, 0));
+            let Some(interval) = sched.interval_secs() else {
+                continue;
+            };
+            let now = Utc::now().timestamp();
+            if now.saturating_sub(last) < interval {
+                continue;
+            }
+            let db = c.db.clone();
+            let dir = c.storage.paths.backups_dir.clone();
+            if let Ok(Ok(dest)) =
+                tokio::task::spawn_blocking(move || db.backup_vacuum_into(&dir)).await
+            {
+                c.mutate_settings(|s| s.webdav.last_backup_at = now);
+                c.logger
+                    .info(format!("Scheduled SQLite backup created: {}", dest.display()));
+            }
+        }
+    });
+}
+
+pub fn update_webdav_ui(
+    ctrl: &Arc<AppController>,
+    weak: &slint::Weak<MainWindow>,
+    status_label: Option<String>,
+    note: Option<String>,
+    busy: bool,
+) {
+    if let Some(ref st) = status_label {
+        if let Ok(mut g) = ctrl.sync_sec.webdav_status_label.lock() {
+            *g = st.clone();
+        }
+    }
+    let st_final = ctrl.sync_sec.webdav_status();
+    let logs = ctrl.logger.recent_events();
+    let w = weak.clone();
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(win) = w.upgrade() {
+            let ss = win.global::<SyncSecurityState>();
+            ss.set_sync_busy(busy);
+            if let Some(n) = note {
+                ss.set_webdav_note(SharedString::from(n));
+            }
+            win.set_webdav_status(SharedString::from(st_final));
+            push_logs_to_ui(&win, &logs);
+        }
+    });
+}

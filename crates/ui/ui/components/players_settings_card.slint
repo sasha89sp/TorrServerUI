@@ -1,0 +1,134 @@
+import { LineEdit } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { PlayerRow } from "../types.slint";
+
+component PlayerPill inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> primary: false;
+    callback clicked();
+
+    height: 28px;
+    min-width: 64px;
+    border-radius: Theme.radius-control;
+    background: primary ? Theme.accent : (active ? Theme.accent : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
+    border-width: (primary || active) ? 0px : 1px;
+    border-color: Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text {
+            text: root.label;
+            color: (primary || active) ? Theme.text-on-accent : Theme.text-primary;
+            font-size: Theme.font-badge;
+            font-weight: (primary || active) ? 600 : 400;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component PlayersSettingsCard inherits Rectangle {
+    in property <[PlayerRow]> players;
+    in property <string> selected-player-id: "";
+    in property <string> custom-player-exe: "";
+    in-out property <string> custom-player-args: "";
+
+    callback select-player(string);
+    callback rescan-players();
+    callback pick-custom-player-exe();
+    callback save-player-args(string);
+
+    border-radius: Theme.radius-card;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: Strings.settings-players;
+                color: Theme.text-primary;
+                font-size: Theme.font-panel-title;
+                font-weight: 600;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            PlayerPill {
+                label: Strings.players-btn-rescan;
+                clicked => { root.rescan-players(); }
+            }
+            PlayerPill {
+                label: Strings.players-btn-custom-exe;
+                clicked => { root.pick-custom-player-exe(); }
+            }
+        }
+
+        // System default + detected players
+        VerticalLayout {
+            spacing: 6px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                PlayerPill {
+                    label: Strings.players-system-default;
+                    active: selected-player-id == "" && custom-player-exe == "";
+                    clicked => { root.select-player(""); }
+                }
+                if custom-player-exe != "" : Text {
+                    text: "Custom: " + custom-player-exe;
+                    color: Theme.accent;
+                    font-size: Theme.font-badge;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+            }
+
+            for p in root.players : HorizontalLayout {
+                spacing: 8px;
+                PlayerPill {
+                    label: (p.selected ? "✓ " : "") + p.name;
+                    active: p.selected;
+                    clicked => { root.select-player(p.id); }
+                }
+                Text {
+                    text: p.path;
+                    color: Theme.text-muted;
+                    font-size: Theme.font-badge;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            height: 32px;
+
+            LineEdit {
+                horizontal-stretch: 1;
+                text <=> root.custom-player-args;
+                placeholder-text: Strings.players-args-placeholder;
+                accepted(val) => { root.save-player-args(val); }
+            }
+            PlayerPill {
+                label: Strings.players-btn-save-args;
+                primary: true;
+                clicked => { root.save-player-args(root.custom-player-args); }
+            }
+        }
+    }
+}

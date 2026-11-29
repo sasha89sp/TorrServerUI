@@ -1,0 +1,195 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { DetailsState } from "../details_state.slint";
+import { DetailsOverviewTab } from "details_overview_tab.slint";
+import { DetailsFilesTab } from "details_files_tab.slint";
+import { DetailsFramesTab, DetailsPeersTab } from "details_frames_peers.slint";
+
+export component DetailsInspector inherits Rectangle {
+    in property <string> selected-title;
+    in property <string> selected-hash;
+    in property <bool> show-back-button: false;
+    in-out property <int> details-tab: 0;
+    callback close-details();
+    callback play-torrent(string);
+    callback download-m3u(string);
+
+    background: Theme.bg-surface;
+
+    VerticalLayout {
+        // Header tabs
+        HorizontalLayout {
+            height: 40px;
+            padding-left: 10px;
+            padding-right: 10px;
+            spacing: 4px;
+
+            if show-back-button : VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 72px;
+                    height: 28px;
+                    border-radius: Theme.radius-control;
+                    background: back-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                    back-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.close-details(); }
+                    }
+                    Text {
+                        text: Strings.back;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-badge;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            for tab-label[idx] in [Strings.tab-overview, Strings.tab-files, Strings.tab-frames, Strings.tab-peers] : VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    height: 28px;
+                    min-width: 54px;
+                    border-radius: Theme.radius-control;
+                    background: details-tab == idx ? Theme.accent-soft : transparent;
+
+                    t-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.details-tab = idx; }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        Text {
+                            text: tab-label;
+                            color: details-tab == idx ? Theme.accent : Theme.text-secondary;
+                            font-size: Theme.font-meta;
+                            font-weight: details-tab == idx ? 600 : 400;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: Theme.border-default;
+        }
+
+        // Tab content body
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 10px;
+
+                if selected-hash == "" : Text {
+                    text: Strings.details-placeholder;
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+
+                if selected-hash != "" && details-tab == 0 : DetailsOverviewTab {
+                    selected-hash: root.selected-hash;
+                    meta-title: DetailsState.meta-title != "" ? DetailsState.meta-title : root.selected-title;
+                    meta-original-title: DetailsState.meta-original-title;
+                    meta-subtitle: DetailsState.meta-subtitle;
+                    meta-ratings: DetailsState.meta-ratings;
+                    meta-genres: DetailsState.meta-genres;
+                    meta-synopsis: DetailsState.meta-synopsis;
+                    meta-source: DetailsState.meta-source;
+                    meta-tracker-url: DetailsState.meta-tracker-url;
+                    meta-loading: DetailsState.meta-loading;
+                    has-poster: DetailsState.has-poster;
+                    poster-image: DetailsState.poster-image;
+                    note-text <=> DetailsState.note-text;
+                    refresh-metadata(h) => { DetailsState.refresh-metadata(h); }
+                    open-tracker-url(u) => { DetailsState.open-tracker-url(u); }
+                    save-torrent-note(h, n) => { DetailsState.save-torrent-note(h, n); }
+                }
+
+                if selected-hash != "" && details-tab == 1 : DetailsFilesTab {
+                    selected-hash: root.selected-hash;
+                    files: DetailsState.files;
+                    video-only-filter: DetailsState.video-only-filter;
+                    toggle-video-only => { DetailsState.toggle-video-only(); }
+                    play-file(h, fid, fname) => { DetailsState.play-file(h, fid, fname); }
+                    toggle-file-watched(h, fid) => { DetailsState.toggle-file-watched(h, fid); }
+                }
+
+                if selected-hash != "" && details-tab == 2 : DetailsFramesTab {
+                    frames: DetailsState.frames;
+                    open-lightbox(idx) => { DetailsState.open-lightbox(idx); }
+                }
+
+                if selected-hash != "" && details-tab == 3 : DetailsPeersTab {
+                    speed-points: DetailsState.speed-points;
+                    speed-peak-text: DetailsState.speed-peak-text;
+                    speed-current-text: DetailsState.speed-current-text;
+                    peers: DetailsState.peers;
+                }
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: Theme.border-default;
+        }
+
+        // Sticky footer actions
+        HorizontalLayout {
+            height: 48px;
+            padding: 8px;
+            spacing: 8px;
+
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: Theme.radius-control;
+                background: selected-hash != "" ? Theme.accent : Theme.bg-subtle;
+                watch-ta := TouchArea {
+                    mouse-cursor: selected-hash != "" ? pointer : default;
+                    clicked => {
+                        if root.selected-hash != "" {
+                            root.play-torrent(root.selected-hash);
+                        }
+                    }
+                }
+                Text {
+                    text: Strings.btn-watch;
+                    color: selected-hash != "" ? Theme.text-on-accent : Theme.text-muted;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            Rectangle {
+                width: 64px;
+                border-radius: Theme.radius-control;
+                background: m3u-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                border-width: 1px;
+                border-color: Theme.border-default;
+                m3u-ta := TouchArea {
+                    mouse-cursor: selected-hash != "" ? pointer : default;
+                    clicked => {
+                        if root.selected-hash != "" {
+                            root.download-m3u(root.selected-hash);
+                        }
+                    }
+                }
+                Text {
+                    text: Strings.btn-m3u;
+                    color: Theme.text-primary;
+                    font-size: Theme.font-meta;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

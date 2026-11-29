@@ -1,0 +1,37 @@
+pub mod autostart;
+pub mod clipboard;
+pub mod dialogs;
+pub mod dpapi;
+pub mod paths;
+pub mod player;
+pub mod priority;
+pub mod profiler;
+pub mod single_instance;
+pub mod theme;
+pub mod tray;
+pub mod webview_win;
+pub mod window_win;
+
+pub use autostart::{apply_autostart, inspect_autostart, AutostartStatus};
+pub use clipboard::{get_clipboard_text, set_clipboard_text};
+pub use dialogs::{pick_executable_file, pick_json_file, pick_torrent_file};
+pub use dpapi::{dpapi_protect, dpapi_unprotect};
+pub use paths::{probe_directory_writable, resolve_data_paths, DataPaths, LegacyPaths};
+pub use player::{discover_video_players, launch_video_player, DetectedPlayer};
+pub use priority::{set_current_process_high_priority, set_process_priority_by_pid};
+pub use profiler::{launch_external_module, ProcessProfiler};
+pub use single_instance::{
+    acquire_single_instance, data_dir_fingerprint, SingleInstanceGuard, SingleInstanceOutcome,
+};
+pub use theme::{detect_system_appearance, parse_hex_rgb, SystemAppearance};
+pub use tray::{TrayAction, TrayHandle, TrayLabels};
+pub use webview_win::{open_rutracker_webview, WebViewEvent};
+pub use window_win::{
+    apply_window_dark_titlebar, apply_window_geometry, capture_window_geometry,
+    clamp_geometry_dimensions, install_torrent_drop_handler, open_url_in_browser,
+    restore_and_focus_window, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH,
+};
+
+pub fn os_summary() -> String {
+    format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH)
+}

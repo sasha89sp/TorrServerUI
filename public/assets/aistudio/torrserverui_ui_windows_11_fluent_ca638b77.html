@@ -1,0 +1,1780 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TorrServerUI — Interactive Fluent Simulator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Segoe UI', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'Consolas', 'monospace'],
+          },
+          colors: {
+            accent: 'var(--accent)',
+            'accent-hover': 'var(--accent-hover)',
+            'accent-soft': 'var(--accent-soft)',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root {
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --accent-soft: rgba(59, 130, 246, 0.16);
+      --mica-bg: rgba(243, 246, 252, 0.90);
+      --mica-panel: rgba(255, 255, 255, 0.78);
+      --mica-card: rgba(255, 255, 255, 0.92);
+      --mica-border: rgba(15, 23, 42, 0.09);
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+    }
+    html.dark {
+      --mica-bg: rgba(24, 26, 32, 0.94);
+      --mica-panel: rgba(32, 35, 43, 0.82);
+      --mica-card: rgba(40, 44, 54, 0.88);
+      --mica-border: rgba(255, 255, 255, 0.08);
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+    }
+
+    body {
+      font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+      background: radial-gradient(circle at 15% 15%, rgba(59,130,246,0.18), transparent 45%),
+                  radial-gradient(circle at 85% 80%, rgba(139,92,246,0.16), transparent 45%),
+                  #0b0e14;
+      color: var(--text-main);
+      overflow: hidden;
+      user-select: none;
+    }
+    html:not(.dark) body {
+      background: radial-gradient(circle at 15% 15%, rgba(59,130,246,0.15), transparent 45%),
+                  radial-gradient(circle at 85% 80%, rgba(14,165,233,0.14), transparent 45%),
+                  #dbe4f0;
+    }
+
+    .mica-window {
+      background: var(--mica-bg);
+      backdrop-filter: blur(24px) saturate(140%);
+      -webkit-backdrop-filter: blur(24px) saturate(140%);
+      border: 1px solid var(--mica-border);
+      color: var(--text-main);
+    }
+    .mica-panel {
+      background: var(--mica-panel);
+      border-color: var(--mica-border);
+    }
+    .mica-card {
+      background: var(--mica-card);
+      border: 1px solid var(--mica-border);
+    }
+    .text-muted { color: var(--text-muted); }
+
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.55); }
+
+    /* Fluent Accent utilities */
+    .bg-accent { background-color: var(--accent); }
+    .hover\:bg-accent-hover:hover { background-color: var(--accent-hover); }
+    .bg-accent-soft { background-color: var(--accent-soft); }
+    .text-accent { color: var(--accent); }
+    .border-accent { border-color: var(--accent); }
+
+    /* Animations */
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-in { animation: fadeSlideUp 0.18s ease-out forwards; }
+
+    /* Mode dimensions */
+    .viewport-desktop {
+      width: min(1420px, calc(100vw - 24px));
+      height: calc(100vh - 68px);
+      border-radius: 12px;
+    }
+    .viewport-compact {
+      width: 640px;
+      height: 480px;
+      max-width: calc(100vw - 20px);
+      max-height: calc(100vh - 76px);
+      border-radius: 10px;
+    }
+    .viewport-mobile {
+      width: 390px;
+      height: min(812px, calc(100vh - 72px));
+      border-radius: 34px;
+      border-width: 6px;
+      border-color: #1e293b;
+      box-shadow: 0 25px 60px rgba(0,0,0,0.55);
+    }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col">
+
+  <!-- =========================================================
+       TOP SIMULATOR CONTROL BAR (Outside App Window)
+       ========================================================= -->
+  <header class="h-12 px-3 flex items-center justify-between bg-slate-950/90 text-slate-100 border-b border-white/10 text-xs shrink-0 z-50 gap-2 overflow-x-auto">
+    <div class="flex items-center gap-2 shrink-0">
+      <div class="w-6 h-6 rounded-md bg-accent flex items-center justify-center font-bold text-white shadow">TS</div>
+      <span class="font-semibold tracking-tight hidden sm:inline">TorrServerUI Simulator</span>
+      <span class="px-1.5 py-0.5 rounded bg-white/10 text-[10px] text-slate-300 font-mono">Rust + Slint</span>
+    </div>
+
+    <!-- Device Switcher -->
+    <div class="flex items-center bg-white/5 p-0.5 rounded-lg border border-white/10 shrink-0">
+      <button onclick="setViewport('desktop')" id="btn-vp-desktop" class="vp-btn px-2.5 py-1 rounded-md font-medium transition flex items-center gap-1.5 bg-accent text-white">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+        <span data-i18n="vp_desktop">Десктоп</span>
+      </button>
+      <button onclick="setViewport('compact')" id="btn-vp-compact" class="vp-btn px-2.5 py-1 rounded-md font-medium transition flex items-center gap-1.5 text-slate-300 hover:text-white">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="12" rx="2"/><path d="M9 21h6"/></svg>
+        <span data-i18n="vp_compact">Компакт (640×480)</span>
+      </button>
+      <button onclick="setViewport('mobile')" id="btn-vp-mobile" class="vp-btn px-2.5 py-1 rounded-md font-medium transition flex items-center gap-1.5 text-slate-300 hover:text-white">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 18h.01"/></svg>
+        <span data-i18n="vp_mobile">Мобильный</span>
+      </button>
+    </div>
+
+    <!-- Theme, Accent, Language & Windows Tray -->
+    <div class="flex items-center gap-2 shrink-0">
+      <!-- Theme -->
+      <div class="flex items-center bg-white/5 p-0.5 rounded-lg border border-white/10">
+        <button onclick="setTheme('dark')" id="btn-th-dark" class="th-btn px-2 py-1 rounded bg-white/15 text-white">🌙</button>
+        <button onclick="setTheme('light')" id="btn-th-light" class="th-btn px-2 py-1 rounded text-slate-400 hover:text-white">☀️</button>
+        <button onclick="setTheme('system')" id="btn-th-system" class="th-btn px-2 py-1 rounded text-slate-400 hover:text-white" title="System">💻</button>
+      </div>
+
+      <!-- Accent Colors -->
+      <div class="hidden md:flex items-center gap-1 bg-white/5 px-2 py-1 rounded-lg border border-white/10">
+        <button onclick="setAccent('#3b82f6','#2563eb')" class="w-3.5 h-3.5 rounded-full bg-blue-500 ring-1 ring-white/40 hover:scale-110 transition" title="Fluent Blue"></button>
+        <button onclick="setAccent('#8b5cf6','#7c3aed')" class="w-3.5 h-3.5 rounded-full bg-violet-500 ring-1 ring-white/40 hover:scale-110 transition" title="Violet"></button>
+        <button onclick="setAccent('#10b981','#059669')" class="w-3.5 h-3.5 rounded-full bg-emerald-500 ring-1 ring-white/40 hover:scale-110 transition" title="Emerald"></button>
+        <button onclick="setAccent('#f59e0b','#d97706')" class="w-3.5 h-3.5 rounded-full bg-amber-500 ring-1 ring-white/40 hover:scale-110 transition" title="Amber"></button>
+        <button onclick="setAccent('#ec4899','#db2777')" class="w-3.5 h-3.5 rounded-full bg-pink-500 ring-1 ring-white/40 hover:scale-110 transition" title="Rose"></button>
+      </div>
+
+      <!-- Language -->
+      <button onclick="toggleLanguage()" id="btn-lang" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 font-semibold transition">RU</button>
+
+      <!-- Windows System Tray Simulation -->
+      <div class="relative">
+        <button onclick="toggleTrayMenu()" id="tray-btn" class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 border border-white/10 transition" title="Windows System Tray">
+          <span class="relative flex h-2.5 w-2.5">
+            <span id="tray-ping" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span id="tray-dot" class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+          </span>
+          <span class="hidden sm:inline" data-i18n="tray_label">Трей</span>
+        </button>
+
+        <!-- Tray Context Menu -->
+        <div id="tray-menu" class="hidden absolute right-0 mt-2 w-56 rounded-xl bg-slate-900/95 text-slate-100 border border-white/15 shadow-2xl p-1.5 z-50 backdrop-blur-xl animate-in">
+          <div class="px-2.5 py-1.5 text-[11px] text-slate-400 border-b border-white/10 mb-1 flex justify-between">
+            <span>TorrServerUI v2.4.0</span>
+            <span class="text-emerald-400 font-mono">MatriX v134</span>
+          </div>
+          <button onclick="restoreFromTray()" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-white/10 flex items-center gap-2 text-xs">
+            <span>🪟</span> <span data-i18n="tray_open">Открыть окно</span>
+          </button>
+          <button onclick="restartEngine()" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-white/10 flex items-center gap-2 text-xs">
+            <span>🔄</span> <span data-i18n="tray_restart">Перезапустить TorrServer</span>
+          </button>
+          <button onclick="openWebPanel()" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-white/10 flex items-center gap-2 text-xs">
+            <span>🌐</span> <span data-i18n="tray_web">Открыть веб-панель</span>
+          </button>
+          <div class="my-1 border-t border-white/10"></div>
+          <button onclick="exitApp()" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-rose-500/20 text-rose-400 flex items-center gap-2 text-xs">
+            <span>⏻</span> <span data-i18n="tray_exit">Выход</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================
+       MAIN SIMULATOR STAGE
+       ========================================================= -->
+  <main class="flex-1 flex items-center justify-center p-2 relative overflow-hidden">
+
+    <!-- Minimized to Tray Placeholder -->
+    <div id="tray-placeholder" class="hidden text-center p-8 rounded-2xl mica-window shadow-2xl max-w-sm animate-in">
+      <div class="w-14 h-14 mx-auto mb-3 rounded-2xl bg-accent-soft text-accent flex items-center justify-center text-2xl">📥</div>
+      <h2 class="text-base font-semibold mb-1" data-i18n="minimized_title">Свёрнуто в системный трей</h2>
+      <p class="text-xs text-muted mb-4" data-i18n="minimized_desc">TorrServer продолжает работать в фоне (порт 8090). Нажмите на иконку «Трей» сверху или кнопку ниже.</p>
+      <button onclick="restoreFromTray()" class="px-4 py-2 rounded-lg bg-accent hover:bg-accent-hover text-white text-xs font-medium transition shadow" data-i18n="tray_open">Открыть окно</button>
+    </div>
+
+    <!-- =======================================================
+         APP WINDOW CONTAINER
+         ======================================================= -->
+    <div id="app-window" class="mica-window viewport-desktop shadow-2xl flex flex-col overflow-hidden transition-all duration-300 relative">
+
+      <!-- Mobile Status Bar (Only visible in mobile mode) -->
+      <div id="mobile-statusbar" class="hidden h-7 px-5 flex items-center justify-between text-[11px] font-semibold shrink-0 border-b border-black/5 dark:border-white/5">
+        <span>21:45</span>
+        <div class="w-16 h-3.5 bg-black/80 rounded-full"></div>
+        <div class="flex items-center gap-1.5">
+          <span>5G</span>
+          <span>🔋 88%</span>
+        </div>
+      </div>
+
+      <!-- Windows 11 Title Bar (Hidden in mobile mode) -->
+      <div id="win-titlebar" class="h-9 px-3 flex items-center justify-between border-b border-black/5 dark:border-white/10 shrink-0 select-none">
+        <div class="flex items-center gap-2 min-w-0">
+          <!-- Sidebar Mode Toggle -->
+          <button onclick="cycleSidebarMode()" class="p-1.5 rounded-md hover:bg-black/5 dark:hover:bg-white/10 transition" title="Режим сайдбара: Значки+текст / Значки / Скрыто">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+          <div class="w-4 h-4 rounded bg-accent flex items-center justify-center text-[9px] font-bold text-white shrink-0">T</div>
+          <span class="text-xs font-semibold truncate">TorrServerUI</span>
+          <span class="hidden sm:inline-block text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500 font-medium">Portable</span>
+        </div>
+
+        <div class="flex items-center gap-1">
+          <!-- Detach Tab Button -->
+          <button onclick="openDetachedWindow()" class="px-2 py-1 rounded-md hover:bg-black/5 dark:hover:bg-white/10 text-[11px] text-muted hover:text-current flex items-center gap-1 transition" title="Открепить вкладку в отдельное окно">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+            <span class="hidden md:inline" data-i18n="detach_btn">Открепить</span>
+          </button>
+          <button onclick="minimizeToTray()" class="w-8 h-7 rounded hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center text-xs" title="Свернуть">—</button>
+          <button onclick="setViewport(state.viewport === 'desktop' ? 'compact' : 'desktop')" class="w-8 h-7 rounded hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center text-xs" title="Размер">▢</button>
+          <button onclick="minimizeToTray()" class="w-8 h-7 rounded hover:bg-rose-500 hover:text-white flex items-center justify-center text-xs transition" title="Свернуть в трей (X)">✕</button>
+        </div>
+      </div>
+
+      <!-- =====================================================
+           APP BODY (Sidebar + Main View + Details Panel)
+           ===================================================== -->
+      <div class="flex-1 flex min-h-0 overflow-hidden relative">
+
+        <!-- SIDEBAR (Desktop & Compact) -->
+        <aside id="app-sidebar" class="w-56 mica-panel border-r flex flex-col justify-between shrink-0 transition-all duration-200 overflow-hidden">
+          <nav class="p-2 space-y-1">
+            <button onclick="switchTab('torrents')" data-tab="torrents" class="nav-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition bg-accent-soft text-accent">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span class="nav-label truncate" data-i18n="nav_torrents">Раздачи</span>
+              <span id="nav-badge-torrents" class="nav-label ml-auto px-1.5 py-0.5 text-[10px] rounded-full bg-accent text-white">4</span>
+            </button>
+            <button onclick="switchTab('search')" data-tab="search" class="nav-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition hover:bg-black/5 dark:hover:bg-white/5">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <span class="nav-label truncate" data-i18n="nav_search">Поиск и Топ 24ч</span>
+            </button>
+            <button onclick="switchTab('history')" data-tab="history" class="nav-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition hover:bg-black/5 dark:hover:bg-white/5">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              <span class="nav-label truncate" data-i18n="nav_history">История и Избранное</span>
+            </button>
+            <button onclick="switchTab('settings')" data-tab="settings" class="nav-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition hover:bg-black/5 dark:hover:bg-white/5">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              <span class="nav-label truncate" data-i18n="nav_settings">Настройки и Движок</span>
+            </button>
+            <button onclick="switchTab('diagnostics')" data-tab="diagnostics" class="nav-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition hover:bg-black/5 dark:hover:bg-white/5">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              <span class="nav-label truncate" data-i18n="nav_diag">Диагностика</span>
+            </button>
+          </nav>
+
+          <!-- Engine Status Card in Sidebar -->
+          <div class="p-2.5 border-t border-black/5 dark:border-white/10">
+            <div class="mica-card rounded-xl p-2.5 text-[11px] space-y-1.5">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+                  <span class="nav-label font-semibold truncate">MatriX v134</span>
+                </div>
+                <span class="nav-label text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500">Local</span>
+              </div>
+              <div class="nav-label grid grid-cols-3 gap-1 pt-1 border-t border-black/5 dark:border-white/5 text-[10px] text-muted font-mono">
+                <div>CPU <span id="sb-cpu" class="text-current font-semibold">1.4%</span></div>
+                <div>RAM <span id="sb-ram" class="text-current font-semibold">38M</span></div>
+                <div>DHT <span id="sb-dht" class="text-current font-semibold">214</span></div>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        <!-- MAIN CONTENT WORKSPACE -->
+        <section id="main-content" class="flex-1 flex flex-col min-w-0 overflow-hidden relative">
+
+          <!-- =================================================
+               VIEW 1: TORRENTS (Раздачи)
+               ================================================= -->
+          <div id="view-torrents" class="app-view flex-1 flex min-h-0 overflow-hidden">
+            <!-- Left/Center Torrents Column -->
+            <div id="torrents-list-col" class="flex-1 flex flex-col min-w-0 overflow-hidden">
+              <!-- Telemetry Ribbon -->
+              <div class="px-3 py-2 border-b border-black/5 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] mica-panel">
+                <div class="flex items-center gap-3 font-mono">
+                  <span class="flex items-center gap-1 text-emerald-500 font-semibold">↓ <span id="tel-down">14.2 MB/s</span></span>
+                  <span class="flex items-center gap-1 text-sky-500 font-semibold">↑ <span id="tel-up">1.8 MB/s</span></span>
+                  <span class="hidden sm:inline text-muted">Кеш: <b id="tel-cache" class="text-current">64 / 128 MB</b></span>
+                  <span class="hidden md:inline text-muted">Буфер: <b id="tel-buf" class="text-current">100%</b></span>
+                  <span class="text-muted">Ping: <b id="tel-ping" class="text-emerald-500">4 ms</b></span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <!-- Layout Presets -->
+                  <div class="hidden lg:flex items-center bg-black/5 dark:bg-white/5 rounded-md p-0.5 text-[10px]">
+                    <button onclick="setLayoutPreset('1/3')" class="layout-btn px-1.5 py-0.5 rounded hover:bg-white/10" title="Детали 1/3">1/3</button>
+                    <button onclick="setLayoutPreset('2/3')" class="layout-btn px-1.5 py-0.5 rounded bg-accent text-white" title="Детали 2/3">2/3</button>
+                    <button onclick="setLayoutPreset('3/3')" class="layout-btn px-1.5 py-0.5 rounded hover:bg-white/10" title="Только список">3/3</button>
+                  </div>
+                  <button onclick="showToast('Скачан общий плейлист all.m3u (4 раздачи)', 'success')" class="px-2 py-1 rounded-md mica-card hover:border-accent text-[11px] transition" title="Скачать .m3u всех раздач">.m3u все</button>
+                  <button onclick="exportTorrentsJson()" class="px-2 py-1 rounded-md mica-card hover:border-accent text-[11px] transition hidden sm:inline-block">JSON ⇅</button>
+                </div>
+              </div>
+
+              <!-- Add Magnet / Drag-and-Drop Bar -->
+              <div id="drop-zone" class="p-2.5 border-b border-black/5 dark:border-white/10 space-y-2 transition-colors">
+                <div class="flex gap-1.5">
+                  <input id="magnet-input" type="text" placeholder="Вставьте magnet:?xt=... или infohash..." class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg text-xs mica-card focus:outline-none focus:ring-2 focus:ring-blue-500/50" />
+                  <button onclick="addMagnetFromInput()" class="px-3 py-1.5 rounded-lg bg-accent hover:bg-accent-hover text-white text-xs font-medium shrink-0 transition">+ Добавить</button>
+                  <button onclick="pasteAndAddMagnet()" class="px-2.5 py-1.5 rounded-lg mica-card hover:border-accent text-xs shrink-0 transition" title="Вставить из буфера и добавить">📋</button>
+                  <button onclick="simulateTorrentFileDrop()" class="px-2.5 py-1.5 rounded-lg mica-card hover:border-accent text-xs shrink-0 transition" title="Выбрать .torrent файл (или перетащите сюда)">📁 .torrent</button>
+                </div>
+
+                <!-- Filters, Sort & Clipboard Monitor -->
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div id="filter-chips" class="flex items-center gap-1 overflow-x-auto pb-0.5">
+                    <!-- Rendered by JS -->
+                  </div>
+                  <div class="flex items-center gap-2 text-[11px]">
+                    <select id="sort-select" onchange="renderTorrents()" class="px-2 py-1 rounded-md mica-card text-[11px] focus:outline-none">
+                      <option value="newest">Новые сверху</option>
+                      <option value="oldest">Старые сверху</option>
+                      <option value="name">По названию</option>
+                      <option value="size">По размеру</option>
+                      <option value="speed">По скорости</option>
+                    </select>
+                    <label class="hidden sm:flex items-center gap-1 cursor-pointer text-muted hover:text-current" title="Фоновый монитор буфера обмена (1.2 с)">
+                      <input type="checkbox" id="cb-monitor" checked onchange="showToast(this.checked ? 'Монитор буфера обмена включён (1.2 с)' : 'Монитор буфера отключён')" class="accent-blue-500 rounded" />
+                      <span>Буфер</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Torrents List -->
+              <div id="torrents-container" class="flex-1 overflow-y-auto p-2.5 space-y-2">
+                <!-- Rendered by JS -->
+              </div>
+            </div>
+
+            <!-- Right Details Panel (Desktop inline, Compact/Mobile drawer) -->
+            <aside id="details-panel" class="w-[380px] mica-panel border-l flex flex-col shrink-0 overflow-hidden transition-all duration-200">
+              <!-- Rendered by JS -->
+            </aside>
+          </div>
+
+          <!-- =================================================
+               VIEW 2: SEARCH & TOP 24H (Поиск и Топ 24ч)
+               ================================================= -->
+          <div id="view-search" class="app-view hidden flex-1 flex-col min-h-0 overflow-hidden p-3 space-y-3">
+            <!-- Search Header -->
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <button onclick="setSearchSource('all')" class="src-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-accent text-white">Все</button>
+                <button onclick="setSearchSource('rutor')" class="src-btn px-2.5 py-1 rounded-lg text-xs font-medium mica-card">RuTor</button>
+                <button onclick="setSearchSource('rutracker')" class="src-btn px-2.5 py-1 rounded-lg text-xs font-medium mica-card">RuTracker</button>
+                <button onclick="setSearchSource('jacred')" class="src-btn px-2.5 py-1 rounded-lg text-xs font-medium mica-card">JacRed</button>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-[11px] px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-500 font-medium">RuTracker: Edge WebView2</span>
+                <button onclick="openWebViewModal()" class="px-2.5 py-1 rounded-lg mica-card hover:border-accent text-xs font-medium transition">🌐 WebView2 Авторизация</button>
+              </div>
+            </div>
+
+            <!-- Search Input + Filters -->
+            <div class="flex flex-wrap gap-2">
+              <div class="flex-1 min-w-[200px] flex gap-1.5">
+                <input id="search-input" oninput="renderSearchResults()" type="text" placeholder="Поиск фильмов, сериалов, 4K HDR..." class="flex-1 px-3 py-1.5 rounded-lg text-xs mica-card focus:outline-none focus:ring-2 focus:ring-blue-500/50" />
+                <button onclick="toggleTop24()" id="btn-top24" class="px-3 py-1.5 rounded-lg bg-amber-500/20 text-amber-500 border border-amber-500/30 text-xs font-semibold">🔥 Топ 24ч</button>
+              </div>
+              <div class="flex items-center gap-1.5 text-xs">
+                <select id="search-quality" onchange="renderSearchResults()" class="px-2 py-1.5 rounded-lg mica-card text-xs">
+                  <option value="ALL">Качество: ALL</option>
+                  <option value="4K">4K</option>
+                  <option value="HDR">HDR / DV</option>
+                  <option value="1080p">1080p</option>
+                </select>
+                <select id="search-sort" onchange="renderSearchResults()" class="px-2 py-1.5 rounded-lg mica-card text-xs">
+                  <option value="seeds">По сидам</option>
+                  <option value="size">По размеру</option>
+                  <option value="name">По имени</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Search Results List -->
+            <div id="search-results" class="flex-1 overflow-y-auto space-y-2 pr-1">
+              <!-- Rendered by JS -->
+            </div>
+          </div>
+
+          <!-- =================================================
+               VIEW 3: HISTORY & FAVORITES (История и Избранное)
+               ================================================= -->
+          <div id="view-history" class="app-view hidden flex-1 flex-col min-h-0 overflow-hidden p-3 space-y-3">
+            <div class="flex items-center justify-between">
+              <div>
+                <h2 class="text-sm font-semibold">История просмотров (до 200 записей)</h2>
+                <p class="text-[11px] text-muted">Хранится локально в UserData/torrserver/history.json</p>
+              </div>
+              <label class="flex items-center gap-1.5 text-xs cursor-pointer mica-card px-2.5 py-1.5 rounded-lg">
+                <input type="checkbox" id="fav-only" onchange="renderHistory()" class="accent-amber-500" />
+                <span>⭐ Только избранное</span>
+              </label>
+            </div>
+            <div id="history-list" class="flex-1 overflow-y-auto space-y-2 pr-1">
+              <!-- Rendered by JS -->
+            </div>
+          </div>
+
+          <!-- =================================================
+               VIEW 4: SETTINGS & ENGINE (Настройки и Движок)
+               ================================================= -->
+          <div id="view-settings" class="app-view hidden flex-1 flex-col min-h-0 overflow-hidden">
+            <!-- Sub-tabs -->
+            <div class="px-3 pt-2.5 border-b border-black/5 dark:border-white/10 flex items-center gap-1 overflow-x-auto shrink-0">
+              <button onclick="switchSettingsTab('engine')" data-stab="engine" class="stab-btn px-3 py-2 text-xs font-medium border-b-2 border-accent text-accent shrink-0">Движок TorrServer</button>
+              <button onclick="switchSettingsTab('players')" data-stab="players" class="stab-btn px-3 py-2 text-xs font-medium border-b-2 border-transparent text-muted hover:text-current shrink-0">Плееры</button>
+              <button onclick="switchSettingsTab('system')" data-stab="system" class="stab-btn px-3 py-2 text-xs font-medium border-b-2 border-transparent text-muted hover:text-current shrink-0">Система и Windows</button>
+              <button onclick="switchSettingsTab('cloud')" data-stab="cloud" class="stab-btn px-3 py-2 text-xs font-medium border-b-2 border-transparent text-muted hover:text-current shrink-0">Облако (WebDAV)</button>
+              <button onclick="switchSettingsTab('about')" data-stab="about" class="stab-btn px-3 py-2 text-xs font-medium border-b-2 border-transparent text-muted hover:text-current shrink-0">О программе</button>
+            </div>
+
+            <div id="settings-body" class="flex-1 overflow-y-auto p-3 space-y-3">
+              <!-- Rendered by JS -->
+            </div>
+          </div>
+
+          <!-- =================================================
+               VIEW 5: DIAGNOSTICS & PROFILER (Диагностика)
+               ================================================= -->
+          <div id="view-diagnostics" class="app-view hidden flex-1 flex-col min-h-0 overflow-hidden p-3 space-y-3 overflow-y-auto">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-sm font-semibold">Диагностика и Live-профайлер</h2>
+              <div class="flex items-center gap-1.5">
+                <button onclick="runDiagnostics()" class="px-2.5 py-1 rounded-lg bg-accent hover:bg-accent-hover text-white text-xs font-medium">🔄 Проверить</button>
+                <button onclick="exportProfilerReport()" class="px-2.5 py-1 rounded-lg mica-card hover:border-accent text-xs">📤 Экспорт в Exports/</button>
+                <button onclick="copyAiSnapshot()" class="px-2.5 py-1 rounded-lg mica-card hover:border-accent text-xs">🤖 Снимок для ИИ</button>
+              </div>
+            </div>
+
+            <!-- Auto-check cards -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
+              <div class="mica-card rounded-xl p-2.5">
+                <div class="text-[10px] text-muted">Оболочка / Движок</div>
+                <div class="font-semibold mt-0.5">v2.4.0 / MatriX v134</div>
+                <div class="text-[10px] text-emerald-500 mt-0.5">● Совместимо</div>
+              </div>
+              <div class="mica-card rounded-xl p-2.5">
+                <div class="text-[10px] text-muted">Бинарник и Порт</div>
+                <div class="font-semibold mt-0.5 font-mono">127.0.0.1:8090</div>
+                <div class="text-[10px] text-emerald-500 mt-0.5">● OK (MZ verified)</div>
+              </div>
+              <div class="mica-card rounded-xl p-2.5">
+                <div class="text-[10px] text-muted">API Ping / Watchdog</div>
+                <div id="diag-ping" class="font-semibold mt-0.5 font-mono">4 ms</div>
+                <div class="text-[10px] text-emerald-500 mt-0.5">● Интервал 1.6 с</div>
+              </div>
+              <div class="mica-card rounded-xl p-2.5">
+                <div class="text-[10px] text-muted">SQLite & crash.log</div>
+                <div class="font-semibold mt-0.5">WAL (RW)</div>
+                <div class="text-[10px] text-emerald-500 mt-0.5">● Падений нет</div>
+              </div>
+            </div>
+
+            <!-- Live Profiler -->
+            <div class="mica-card rounded-xl p-3 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold">Live-профайлер процесса (обновление каждые 2 сек)</span>
+                <span class="text-[10px] font-mono text-emerald-500">● LIVE</span>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs font-mono">
+                <div class="p-2 rounded-lg bg-black/5 dark:bg-white/5"><div class="text-[10px] text-muted">CPU %</div><div id="prof-cpu" class="text-sm font-bold text-accent">1.4%</div></div>
+                <div class="p-2 rounded-lg bg-black/5 dark:bg-white/5"><div class="text-[10px] text-muted">Working Set</div><div id="prof-ws" class="text-sm font-bold">38.4 MB</div></div>
+                <div class="p-2 rounded-lg bg-black/5 dark:bg-white/5"><div class="text-[10px] text-muted">Private Bytes</div><div id="prof-pb" class="text-sm font-bold">24.1 MB</div></div>
+                <div class="p-2 rounded-lg bg-black/5 dark:bg-white/5"><div class="text-[10px] text-muted">Handles</div><div id="prof-handles" class="text-sm font-bold">312</div></div>
+                <div class="p-2 rounded-lg bg-black/5 dark:bg-white/5"><div class="text-[10px] text-muted">GDI / USER</div><div id="prof-gdi" class="text-sm font-bold">42 / 28</div></div>
+              </div>
+            </div>
+
+            <!-- Event Log -->
+            <div class="mica-card rounded-xl p-3 flex-1 flex flex-col min-h-[160px]">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-semibold">Журнал событий (torrserver-ui.log)</span>
+                <div class="flex items-center gap-1.5">
+                  <select id="log-filter" onchange="renderLogs()" class="px-2 py-0.5 rounded mica-card text-[11px]">
+                    <option value="ALL">Все уровни</option>
+                    <option value="INFO">INFO</option>
+                    <option value="WARN">WARN</option>
+                  </select>
+                  <button onclick="clearLogs()" class="px-2 py-0.5 rounded mica-card hover:text-rose-400 text-[11px]">Очистить</button>
+                </div>
+              </div>
+              <div id="logs-container" class="flex-1 overflow-y-auto font-mono text-[11px] space-y-1 max-h-48 pr-1">
+                <!-- Rendered by JS -->
+              </div>
+            </div>
+          </div>
+
+        </section>
+      </div>
+
+      <!-- =====================================================
+           MOBILE BOTTOM NAVIGATION (Visible only in Mobile Mode)
+           ===================================================== -->
+      <nav id="mobile-bottom-nav" class="hidden h-14 mica-panel border-t px-2 items-center justify-around shrink-0">
+        <button onclick="switchTab('torrents')" data-mtab="torrents" class="mnav-item flex flex-col items-center gap-0.5 text-accent text-[10px] font-medium">
+          <span class="text-base">⬇️</span><span>Раздачи</span>
+        </button>
+        <button onclick="switchTab('search')" data-mtab="search" class="mnav-item flex flex-col items-center gap-0.5 text-muted text-[10px] font-medium">
+          <span class="text-base">🔍</span><span>Поиск</span>
+        </button>
+        <button onclick="switchTab('history')" data-mtab="history" class="mnav-item flex flex-col items-center gap-0.5 text-muted text-[10px] font-medium">
+          <span class="text-base">🕒</span><span>История</span>
+        </button>
+        <button onclick="switchTab('settings')" data-mtab="settings" class="mnav-item flex flex-col items-center gap-0.5 text-muted text-[10px] font-medium">
+          <span class="text-base">⚙️</span><span>Настройки</span>
+        </button>
+        <button onclick="switchTab('diagnostics')" data-mtab="diagnostics" class="mnav-item flex flex-col items-center gap-0.5 text-muted text-[10px] font-medium">
+          <span class="text-base">📊</span><span>Логи</span>
+        </button>
+      </nav>
+
+      <!-- =====================================================
+           DESKTOP STATUS BAR (Hidden in Mobile Mode)
+           ===================================================== -->
+      <footer id="win-statusbar" class="h-6 px-3 mica-panel border-t flex items-center justify-between text-[10px] text-muted shrink-0">
+        <div class="flex items-center gap-3">
+          <span class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Подключено: MatriX v134</span>
+          <button onclick="copyText('http://192.168.1.42:8090', 'LAN адрес скопирован')" class="hover:text-current font-mono hidden sm:inline">LAN: http://192.168.1.42:8090</button>
+        </div>
+        <div class="flex items-center gap-3">
+          <span class="hidden md:inline">WebDAV: Яндекс Диск (Синхр. 2 мин назад)</span>
+          <span id="sb-active-count">Активных: 2</span>
+        </div>
+      </footer>
+
+      <!-- =====================================================
+           MOBILE / COMPACT DETAILS OVERLAY DRAWER
+           ===================================================== -->
+      <div id="details-drawer-backdrop" onclick="closeDetailsDrawer()" class="hidden absolute inset-0 bg-black/50 backdrop-blur-xs z-30"></div>
+      <div id="details-drawer" class="hidden absolute inset-y-0 right-0 w-full max-w-[380px] mica-window shadow-2xl z-40 flex flex-col animate-in">
+        <!-- Populated dynamically in Compact/Mobile mode -->
+      </div>
+
+    </div>
+  </main>
+
+  <!-- =========================================================
+       FLOATING CONTEXT MENU (Torrents)
+       ========================================================= -->
+  <div id="torrent-ctx-menu" class="hidden fixed w-52 rounded-xl mica-window shadow-2xl p-1.5 z-50 text-xs animate-in">
+    <button onclick="ctxAction('play')" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 flex items-center gap-2">▶️ Воспроизвести</button>
+    <button onclick="ctxAction('drop')" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 flex items-center gap-2">🧹 Сбросить кеш (drop)</button>
+    <button onclick="ctxAction('refresh')" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 flex items-center gap-2">🔄 Обновить метаданные</button>
+    <button onclick="ctxAction('magnet')" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 flex items-center gap-2">🧲 Копировать Magnet</button>
+    <button onclick="ctxAction('m3u')" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 flex items-center gap-2">📄 Скачать .m3u</button>
+    <button onclick="ctxAction('info')" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 flex items-center gap-2">ℹ️ Подробная инфа</button>
+    <button onclick="ctxAction('tracker')" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 flex items-center gap-2">🔗 Открыть тему на трекере</button>
+    <div class="my-1 border-t border-black/10 dark:border-white/10"></div>
+    <button onclick="ctxAction('delete')" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-rose-500/20 text-rose-500 flex items-center gap-2">🗑️ Удалить с сервера</button>
+  </div>
+
+  <!-- =========================================================
+       UNIVERSAL MODAL CONTAINER (Lightbox, WebView2, Conflict, Detached, Info)
+       ========================================================= -->
+  <div id="modal-overlay" class="hidden fixed inset-0 bg-black/65 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div id="modal-content" class="mica-window rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden animate-in">
+      <!-- Dynamic modal body -->
+    </div>
+  </div>
+
+  <!-- =========================================================
+       TOAST NOTIFICATIONS
+       ========================================================= -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- =========================================================
+       JAVASCRIPT APPLICATION ENGINE
+       ========================================================= -->
+  <script>
+    // ---------------------------------------------------------
+    // 1. STATE & DEMO DATA
+    // ---------------------------------------------------------
+    const state = {
+      viewport: 'desktop', // desktop | compact | mobile
+      theme: 'dark',
+      lang: 'ru',
+      sidebarMode: 0, // 0: full, 1: icons, 2: hidden
+      activeTab: 'torrents',
+      activeSettingsTab: 'engine',
+      activeFilter: 'all',
+      detailsTab: 'overview', // overview | files | frames | peers
+      selectedTorrentId: 't1',
+      layoutPreset: '2/3',
+      searchSource: 'all',
+      top24Active: true,
+      ctxTorrentId: null,
+      autostartNeedsRepair: true,
+      engineMode: 'local',
+      secretMode: 'dpapi',
+      selectedPlayer: 'PotPlayer',
+      torrents: [
+        {
+          id: 't1',
+          title: 'Дюна: Часть вторая / Dune: Part Two (2024) 4K HDR10+ DV',
+          origTitle: 'Dune: Part Two',
+          year: 2024,
+          country: 'США, Канада',
+          genres: ['Фантастика', 'Боевик', 'Драма'],
+          kp: 8.3,
+          imdb: 8.6,
+          tracker: 'RuTracker',
+          tags: ['4K', 'HDR', 'DV', 'HEVC'],
+          category: '4k',
+          sizeGB: 28.4,
+          downSpeed: 12.8,
+          upSpeed: 1.4,
+          seeds: 142,
+          peers: 28,
+          cacheMB: 48,
+          status: 'active',
+          progress: 64,
+          hash: 'a94a8fe5ccb19ba61c4c0873d391e987982fbbd3',
+          posterColor: 'from-amber-600 to-orange-950',
+          desc: 'Герцог Пол Атрейдес присоединяется к фрименам, чтобы стать Муад’Дибом, одновременно пытаясь остановить наступление войны.',
+          files: [
+            { id: 1, name: 'Dune.Part.Two.2024.2160p.UHD.BDRemux.HDR.DV.mkv', size: '28.35 GB', codec: 'HEVC', video: true, watched: false },
+            { id: 2, name: 'Dune.Part.Two.2024.RU.Subtitles.srt', size: '142 KB', codec: 'SUB', video: false, watched: false }
+          ]
+        },
+        {
+          id: 't2',
+          title: 'Сёгун / Shōgun (Сезон 1, Серии 1–10) 1080p',
+          origTitle: 'Shōgun',
+          year: 2024,
+          country: 'США, Япония',
+          genres: ['Драма', 'История', 'Приключения'],
+          kp: 8.1,
+          imdb: 8.7,
+          tracker: 'RuTor',
+          tags: ['1080p', 'HEVC'],
+          category: 'series',
+          sizeGB: 34.2,
+          downSpeed: 1.4,
+          upSpeed: 0.4,
+          seeds: 89,
+          peers: 15,
+          cacheMB: 16,
+          status: 'active',
+          progress: 100,
+          hash: 'b84a8fe5ccb19ba61c4c0873d391e987982f1111',
+          posterColor: 'from-rose-700 to-slate-900',
+          desc: '1600 год. Английский штурман Джон Блэкторн терпит кораблекрушение у берегов Японии и оказывается в центре борьбы за власть.',
+          files: [
+            { id: 1, name: 'Shogun.S01E01.Anjin.1080p.WEB-DL.mkv', size: '3.42 GB', codec: 'H.264', video: true, watched: true },
+            { id: 2, name: 'Shogun.S01E02.Servants.of.Two.Masters.mkv', size: '3.38 GB', codec: 'H.264', video: true, watched: true },
+            { id: 3, name: 'Shogun.S01E03.Tomorrow.is.Tomorrow.mkv', size: '3.51 GB', codec: 'H.264', video: true, watched: false }
+          ]
+        },
+        {
+          id: 't3',
+          title: 'Мальчик и птица / Kimitachi wa Dou Ikiru ka (2023) 4K Remux',
+          origTitle: 'The Boy and the Heron',
+          year: 2023,
+          country: 'Япония',
+          genres: ['Аниме', 'Фэнтези', 'Приключения'],
+          kp: 7.7,
+          imdb: 7.5,
+          tracker: 'RuTracker',
+          tags: ['4K', 'HDR', 'Remux'],
+          category: '4k',
+          sizeGB: 41.0,
+          downSpeed: 0,
+          upSpeed: 0,
+          seeds: 64,
+          peers: 4,
+          cacheMB: 0,
+          status: 'done',
+          progress: 100,
+          hash: 'c74a8fe5ccb19ba61c4c0873d391e987982f2222',
+          posterColor: 'from-sky-600 to-indigo-950',
+          desc: 'Юный Махито, тоскуя по матери, отправляется в загадочный мир, разделяемый живыми и мёртвыми, следуя за серой цаплей.',
+          files: [
+            { id: 1, name: 'The.Boy.and.the.Heron.2023.2160p.Remux.mkv', size: '40.98 GB', codec: 'Remux', video: true, watched: true }
+          ]
+        },
+        {
+          id: 't4',
+          title: 'Оппенгеймер / Oppenheimer (2023) IMAX 4K AV1',
+          origTitle: 'Oppenheimer',
+          year: 2023,
+          country: 'США, Великобритания',
+          genres: ['Биография', 'Драма', 'История'],
+          kp: 8.2,
+          imdb: 8.3,
+          tracker: 'RuTor',
+          tags: ['4K', 'HDR', 'AV1'],
+          category: '4k',
+          sizeGB: 19.6,
+          downSpeed: 0,
+          upSpeed: 0,
+          seeds: 210,
+          peers: 11,
+          cacheMB: 0,
+          status: 'done',
+          progress: 100,
+          hash: 'd64a8fe5ccb19ba61c4c0873d391e987982f3333',
+          posterColor: 'from-orange-600 to-stone-900',
+          desc: 'История жизни американского физика Роберта Оппенгеймера, который стоял во главе первых разработок ядерного оружия.',
+          files: [
+            { id: 1, name: 'Oppenheimer.2023.IMAX.2160p.AV1.HDR.mkv', size: '19.55 GB', codec: 'AV1', video: true, watched: false }
+          ]
+        }
+      ],
+      searchItems: [
+        { id: 's1', title: 'Фуриоса: Хроники Безумного Макса (2024) 4K HDR10+', source: 'rutor', quality: '4K', hdr: true, sizeGB: 24.8, seeds: 412, date: 'Сегодня' },
+        { id: 's2', title: 'Задача трёх тел / 3 Body Problem (S01) 1080p NF WEB-DL', source: 'rutracker', quality: '1080p', hdr: false, sizeGB: 22.1, seeds: 289, date: 'Вчера' },
+        { id: 's3', title: 'Интерстеллар / Interstellar (2014) IMAX 4K DV BDRemux', source: 'jacred', quality: '4K', hdr: true, sizeGB: 68.5, seeds: 195, date: '24ч' },
+        { id: 's4', title: 'Фоллаут / Fallout (Сезон 1) 4K HDR10+ Dolby Vision', source: 'rutracker', quality: '4K', hdr: true, sizeGB: 46.0, seeds: 530, date: 'Сегодня' },
+        { id: 's5', title: 'Бегущий по лезвию 2049 (2017) 1080p BDRip HEVC', source: 'rutor', quality: '1080p', hdr: false, sizeGB: 11.4, seeds: 154, date: '24ч' }
+      ],
+      history: [
+        { id: 'h1', title: 'Сёгун / Shōgun (Сезон 1)', date: '29.11.2026 20:15', watched: 2, total: 10, fav: true, hash: 'b84a8fe5ccb19ba61c4c0873d391e987982f1111' },
+        { id: 'h2', title: 'Мальчик и птица (2023) 4K Remux', date: '27.11.2026 22:40', watched: 1, total: 1, fav: true, hash: 'c74a8fe5ccb19ba61c4c0873d391e987982f2222' },
+        { id: 'h3', title: 'Бегущий по лезвию 2049 (2017)', date: '21.11.2026 19:05', watched: 1, total: 1, fav: false, hash: 'e54a8fe5ccb19ba61c4c0873d391e987982f4444' }
+      ],
+      logs: [
+        { time: '21:40:01', level: 'INFO', msg: 'TorrServerUI v2.4.0 started (Portable RW: UserData/)' },
+        { time: '21:40:01', level: 'INFO', msg: 'SQLite WAL opened (app_data.db, schema v1)' },
+        { time: '21:40:02', level: 'INFO', msg: 'TorrServer MatriX v134 connected on 127.0.0.1:8090 (ping 4ms)' },
+        { time: '21:41:15', level: 'INFO', msg: 'WebDAV sync completed (Yandex Disk, lock released)' },
+        { time: '21:43:08', level: 'WARN', msg: 'RuTracker direct HTTP returned 403 CF, switched to Edge WebView2' }
+      ],
+      peerSpeedHistory: [4, 7, 10, 12, 9, 14, 15, 13, 11, 14, 16, 12, 13, 15, 14, 13]
+    };
+
+    const i18n = {
+      ru: {
+        vp_desktop: 'Десктоп', vp_compact: 'Компакт (640×480)', vp_mobile: 'Мобильный',
+        tray_label: 'Трей', tray_open: 'Открыть окно', tray_restart: 'Перезапустить TorrServer',
+        tray_web: 'Открыть веб-панель', tray_exit: 'Выход', detach_btn: 'Открепить',
+        nav_torrents: 'Раздачи', nav_search: 'Поиск и Топ 24ч', nav_history: 'История и Избранное',
+        nav_settings: 'Настройки и Движок', nav_diag: 'Диагностика',
+        minimized_title: 'Свёрнуто в системный трей',
+        minimized_desc: 'TorrServer продолжает работать в фоне (порт 8090). Нажмите на иконку «Трей» сверху или кнопку ниже.'
+      },
+      en: {
+        vp_desktop: 'Desktop', vp_compact: 'Compact (640×480)', vp_mobile: 'Mobile',
+        tray_label: 'Tray', tray_open: 'Open Window', tray_restart: 'Restart TorrServer',
+        tray_web: 'Open Web UI', tray_exit: 'Exit', detach_btn: 'Detach',
+        nav_torrents: 'Torrents', nav_search: 'Search & Top 24h', nav_history: 'History & Favorites',
+        nav_settings: 'Settings & Engine', nav_diag: 'Diagnostics',
+        minimized_title: 'Minimized to System Tray',
+        minimized_desc: 'TorrServer is still running in the background (port 8090). Click the Tray icon above or the button below.'
+      }
+    };
+
+    // ---------------------------------------------------------
+    // 2. SIMULATOR CONTROLS (Viewport, Theme, Accent, Lang, Tray)
+    // ---------------------------------------------------------
+    function setViewport(mode) {
+      state.viewport = mode;
+      const win = document.getElementById('app-window');
+      win.classList.remove('viewport-desktop', 'viewport-compact', 'viewport-mobile');
+      win.classList.add('viewport-' + mode);
+
+      document.querySelectorAll('.vp-btn').forEach(b => {
+        b.classList.remove('bg-accent', 'text-white');
+        b.classList.add('text-slate-300');
+      });
+      const activeBtn = document.getElementById('btn-vp-' + mode);
+      activeBtn.classList.add('bg-accent', 'text-white');
+      activeBtn.classList.remove('text-slate-300');
+
+      const isMobile = mode === 'mobile';
+      const isCompact = mode === 'compact';
+
+      document.getElementById('mobile-statusbar').classList.toggle('hidden', !isMobile);
+      document.getElementById('mobile-bottom-nav').classList.toggle('hidden', !isMobile);
+      document.getElementById('mobile-bottom-nav').classList.toggle('flex', isMobile);
+      document.getElementById('win-titlebar').classList.toggle('hidden', isMobile);
+      document.getElementById('win-statusbar').classList.toggle('hidden', isMobile);
+
+      // Adjust sidebar & details panel automatically for Compact/Mobile
+      if (isMobile) {
+        state.sidebarMode = 2; // hidden
+      } else if (isCompact) {
+        state.sidebarMode = 1; // icons only
+      } else {
+        state.sidebarMode = 0; // full
+      }
+      applySidebarMode();
+      applyDetailsLayout();
+    }
+
+    function setTheme(mode) {
+      state.theme = mode;
+      const html = document.documentElement;
+      if (mode === 'dark') html.classList.add('dark');
+      else if (mode === 'light') html.classList.remove('dark');
+      else {
+        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        html.classList.toggle('dark', prefersDark);
+      }
+      document.querySelectorAll('.th-btn').forEach(b => b.classList.remove('bg-white/15', 'text-white'));
+      document.getElementById('btn-th-' + mode).classList.add('bg-white/15', 'text-white');
+    }
+
+    function setAccent(hex, hoverHex) {
+      document.documentElement.style.setProperty('--accent', hex);
+      document.documentElement.style.setProperty('--accent-hover', hoverHex);
+      document.documentElement.style.setProperty('--accent-soft', hex + '28');
+      showToast('Акцентный цвет ОС обновлён');
+    }
+
+    function toggleLanguage() {
+      state.lang = state.lang === 'ru' ? 'en' : 'ru';
+      document.getElementById('btn-lang').textContent = state.lang.toUpperCase();
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (i18n[state.lang][key]) el.textContent = i18n[state.lang][key];
+      });
+      showToast(state.lang === 'ru' ? 'Язык: Русский' : 'Language: English');
+    }
+
+    function toggleTrayMenu() {
+      document.getElementById('tray-menu').classList.toggle('hidden');
+    }
+
+    function minimizeToTray() {
+      document.getElementById('app-window').classList.add('hidden');
+      document.getElementById('tray-placeholder').classList.remove('hidden');
+      document.getElementById('tray-menu').classList.add('hidden');
+      showToast('Окно свёрнуто в системный трей');
+    }
+
+    function restoreFromTray() {
+      document.getElementById('tray-placeholder').classList.add('hidden');
+      document.getElementById('app-window').classList.remove('hidden');
+      document.getElementById('tray-menu').classList.add('hidden');
+    }
+
+    function restartEngine() {
+      document.getElementById('tray-menu').classList.add('hidden');
+      addLog('INFO', 'Restarting local TorrServer MatriX v134...');
+      showToast('Перезапуск TorrServer MatriX v134...', 'info');
+      setTimeout(() => {
+        addLog('INFO', 'TorrServer MatriX v134 ready on port 8090');
+        showToast('TorrServer успешно перезапущен', 'success');
+      }, 900);
+    }
+
+    function openWebPanel() {
+      document.getElementById('tray-menu').classList.add('hidden');
+      showToast('Открытие http://127.0.0.1:8090 в браузере...', 'info');
+    }
+
+    function exitApp() {
+      document.getElementById('tray-menu').classList.add('hidden');
+      minimizeToTray();
+      showToast('Выполнен wal_checkpoint(TRUNCATE). Приложение завершено.', 'warn');
+    }
+
+    // ---------------------------------------------------------
+    // 3. NAVIGATION & SIDEBAR
+    // ---------------------------------------------------------
+    function cycleSidebarMode() {
+      state.sidebarMode = (state.sidebarMode + 1) % 3;
+      applySidebarMode();
+    }
+
+    function applySidebarMode() {
+      const sb = document.getElementById('app-sidebar');
+      const labels = sb.querySelectorAll('.nav-label');
+      if (state.sidebarMode === 0) {
+        sb.classList.remove('w-14', 'w-0', 'border-r-0');
+        sb.classList.add('w-56');
+        labels.forEach(l => l.classList.remove('hidden'));
+      } else if (state.sidebarMode === 1) {
+        sb.classList.remove('w-56', 'w-0', 'border-r-0');
+        sb.classList.add('w-14');
+        labels.forEach(l => l.classList.add('hidden'));
+      } else {
+        sb.classList.remove('w-56', 'w-14');
+        sb.classList.add('w-0', 'border-r-0');
+      }
+    }
+
+    function switchTab(tab) {
+      state.activeTab = tab;
+      document.querySelectorAll('.app-view').forEach(v => v.classList.add('hidden'));
+      const target = document.getElementById('view-' + tab);
+      target.classList.remove('hidden');
+      target.classList.add('flex');
+
+      // Update Desktop Sidebar
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.classList.toggle('bg-accent-soft', active);
+        btn.classList.toggle('text-accent', active);
+      });
+      // Update Mobile Bottom Nav
+      document.querySelectorAll('.mnav-item').forEach(btn => {
+        const active = btn.dataset.mtab === tab;
+        btn.classList.toggle('text-accent', active);
+        btn.classList.toggle('text-muted', !active);
+      });
+
+      if (tab === 'search') renderSearchResults();
+      if (tab === 'history') renderHistory();
+      if (tab === 'settings') renderSettings();
+      if (tab === 'diagnostics') renderLogs();
+    }
+
+    function setLayoutPreset(preset) {
+      state.layoutPreset = preset;
+      document.querySelectorAll('.layout-btn').forEach(b => {
+        b.classList.toggle('bg-accent', b.textContent === preset);
+        b.classList.toggle('text-white', b.textContent === preset);
+      });
+      applyDetailsLayout();
+    }
+
+    function applyDetailsLayout() {
+      const panel = document.getElementById('details-panel');
+      if (state.viewport !== 'desktop' || state.layoutPreset === '3/3') {
+        panel.classList.add('hidden');
+      } else {
+        panel.classList.remove('hidden');
+        panel.style.width = state.layoutPreset === '1/3' ? '320px' : '400px';
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 4. TORRENTS LIST & DETAILS PANEL
+    // ---------------------------------------------------------
+    function renderTorrents() {
+      // Filter chips
+      const counts = {
+        all: state.torrents.length,
+        active: state.torrents.filter(t => t.status === 'active').length,
+        '4k': state.torrents.filter(t => t.tags.includes('4K')).length,
+        series: state.torrents.filter(t => t.category === 'series').length,
+        done: state.torrents.filter(t => t.status === 'done').length
+      };
+      const filters = [
+        { id: 'all', label: 'Все' },
+        { id: 'active', label: 'Активные' },
+        { id: '4k', label: '4K-HDR' },
+        { id: 'series', label: 'Сериалы' },
+        { id: 'done', label: 'Завершённые' }
+      ];
+      document.getElementById('filter-chips').innerHTML = filters.map(f => `
+        <button onclick="state.activeFilter='${f.id}'; renderTorrents();" class="px-2 py-0.5 rounded-full text-[11px] font-medium whitespace-nowrap transition ${state.activeFilter === f.id ? 'bg-accent text-white' : 'mica-card text-muted hover:text-current'}">
+          ${f.label} <span class="opacity-75">${counts[f.id]}</span>
+        </button>
+      `).join('');
+
+      document.getElementById('nav-badge-torrents').textContent = counts.all;
+      document.getElementById('sb-active-count').textContent = `Активных: ${counts.active}`;
+
+      // Filter & Sort
+      let list = [...state.torrents];
+      if (state.activeFilter === 'active') list = list.filter(t => t.status === 'active');
+      if (state.activeFilter === '4k') list = list.filter(t => t.tags.includes('4K'));
+      if (state.activeFilter === 'series') list = list.filter(t => t.category === 'series');
+      if (state.activeFilter === 'done') list = list.filter(t => t.status === 'done');
+
+      const sortVal = document.getElementById('sort-select').value;
+      if (sortVal === 'oldest') list.reverse();
+      if (sortVal === 'name') list.sort((a, b) => a.title.localeCompare(b.title));
+      if (sortVal === 'size') list.sort((a, b) => b.sizeGB - a.sizeGB);
+      if (sortVal === 'speed') list.sort((a, b) => b.downSpeed - a.downSpeed);
+
+      const container = document.getElementById('torrents-container');
+      if (!list.length) {
+        container.innerHTML = `<div class="text-center py-10 text-xs text-muted">Нет раздач по выбранному фильтру</div>`;
+        return;
+      }
+
+      container.innerHTML = list.map(t => {
+        const selected = t.id === state.selectedTorrentId;
+        return `
+          <div onclick="selectTorrent('${t.id}')" oncontextmenu="openCtxMenu(event, '${t.id}')"
+               class="mica-card rounded-xl p-2.5 cursor-pointer transition hover:border-accent ${selected ? 'ring-1 ring-blue-500 border-accent' : ''}">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="text-xs font-semibold truncate">${t.title}</div>
+                <div class="flex flex-wrap items-center gap-1 mt-1">
+                  <span class="px-1.5 py-0.2 rounded text-[10px] font-medium bg-indigo-500/15 text-indigo-400">${t.tracker}</span>
+                  ${t.tags.map(tag => `<span class="px-1.5 py-0.2 rounded text-[10px] font-medium bg-black/5 dark:bg-white/10">${tag}</span>`).join('')}
+                </div>
+              </div>
+              <button onclick="openCtxMenu(event, '${t.id}')" class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 text-muted text-xs shrink-0">⋮</button>
+            </div>
+
+            <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-muted">
+              <div class="flex items-center gap-2.5">
+                <span class="${t.downSpeed > 0 ? 'text-emerald-500 font-semibold' : ''}">↓ ${t.downSpeed.toFixed(1)} MB/s</span>
+                <span class="hidden sm:inline">↑ ${t.upSpeed.toFixed(1)} MB/s</span>
+                <span>${t.sizeGB.toFixed(1)} GB</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span>S:${t.seeds} P:${t.peers}</span>
+                <span class="hidden sm:inline">Кеш: ${t.cacheMB} MB</span>
+              </div>
+            </div>
+
+            <div class="mt-1.5 h-1.5 w-full rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+              <div class="h-full rounded-full transition-all duration-500 ${t.status === 'active' ? 'bg-accent' : 'bg-emerald-500'}" style="width: ${t.progress}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      renderDetailsPanel();
+    }
+
+    function selectTorrent(id) {
+      state.selectedTorrentId = id;
+      renderTorrents();
+      if (state.viewport !== 'desktop' || state.layoutPreset === '3/3') {
+        openDetailsDrawer();
+      }
+    }
+
+    function getDetailsHTML() {
+      const t = state.torrents.find(x => x.id === state.selectedTorrentId) || state.torrents[0];
+      if (!t) return '';
+
+      const tabs = [
+        { id: 'overview', label: 'Обзор' },
+        { id: 'files', label: `Файлы (${t.files.length})` },
+        { id: 'frames', label: 'Кадры' },
+        { id: 'peers', label: 'Пиры' }
+      ];
+
+      let body = '';
+      if (state.detailsTab === 'overview') {
+        body = `
+          <div class="space-y-3">
+            <div class="flex gap-3">
+              <div class="w-24 h-36 rounded-xl bg-gradient-to-br ${t.posterColor} shrink-0 flex flex-col justify-end p-2 text-white shadow-md">
+                <span class="text-[10px] font-bold leading-tight">${t.origTitle}</span>
+                <span class="text-[9px] opacity-80">${t.year}</span>
+              </div>
+              <div class="min-w-0 flex-1 space-y-1">
+                <h3 class="text-xs font-bold leading-snug">${t.title}</h3>
+                <div class="text-[11px] text-muted">${t.origTitle} • ${t.year}</div>
+                <div class="text-[10px] text-muted">${t.country} • ${t.genres.join(', ')}</div>
+                <div class="flex items-center gap-1.5 pt-1">
+                  <span class="px-1.5 py-0.5 rounded bg-orange-500/20 text-orange-400 font-bold text-[10px]">КП ${t.kp}</span>
+                  <span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 font-bold text-[10px]">IMDb ${t.imdb}</span>
+                </div>
+                <div class="flex items-center gap-1.5 pt-1">
+                  <button onclick="showToast('Поиск трейлера «${t.origTitle}» на YouTube...', 'info')" class="px-2 py-1 rounded-md mica-card hover:border-accent text-[10px]">▶ Трейлер</button>
+                  <button onclick="showToast('Метаданные обновлены (каскад: RuTracker → KP → IMDb)', 'success')" class="px-2 py-1 rounded-md mica-card hover:border-accent text-[10px]" title="Обновить метаданные">🔄</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="mica-card rounded-xl p-2.5 text-[11px] leading-relaxed text-muted">
+              ${t.desc}
+            </div>
+
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="text-muted">Источник: <b class="text-current">${t.tracker}</b></span>
+              <button onclick="showToast('Открытие темы на ${t.tracker}...', 'info')" class="text-accent hover:underline">Открыть тему ↗</button>
+            </div>
+          </div>
+        `;
+      } else if (state.detailsTab === 'files') {
+        body = `
+          <div class="space-y-2">
+            <div class="flex items-center justify-between text-[11px]">
+              <label class="flex items-center gap-1.5 cursor-pointer">
+                <input type="checkbox" id="only-video-cb" checked onchange="renderDetailsPanel()" class="accent-blue-500" />
+                <span>Только видео</span>
+              </label>
+              <span class="text-muted">Плеер: <b>${state.selectedPlayer}</b></span>
+            </div>
+            <div class="space-y-1.5">
+              ${t.files.map(f => `
+                <div class="mica-card rounded-xl p-2 flex items-center justify-between gap-2 text-[11px]">
+                  <div class="min-w-0 flex-1">
+                    <div class="truncate font-medium ${f.watched ? 'line-through opacity-60' : ''}">${f.name}</div>
+                    <div class="flex items-center gap-2 text-[10px] text-muted mt-0.5">
+                      <span class="px-1 rounded bg-accent-soft text-accent font-semibold">${f.codec}</span>
+                      <span>${f.size}</span>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button onclick="toggleFileWatched('${t.id}', ${f.id})" class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10" title="Отметить просмотренным">${f.watched ? '👁️' : '○'}</button>
+                    <button onclick="copyText('http://127.0.0.1:8090/stream/${encodeURIComponent(f.name)}?link=${t.hash}&index=${f.id}&play', 'URL потока скопирован')" class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10" title="Копировать URL потока">🔗</button>
+                    <button onclick="playTorrent('${t.id}', ${f.id})" class="px-2 py-1 rounded-md bg-accent text-white text-[10px]">▶</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      } else if (state.detailsTab === 'frames') {
+        const frames = [
+          { label: 'Кадр 1 • 00:18:42', grad: 'from-amber-700 via-orange-800 to-stone-900' },
+          { label: 'Кадр 2 • 00:44:10', grad: 'from-sky-800 via-indigo-900 to-slate-950' },
+          { label: 'Кадр 3 • 01:12:05', grad: 'from-emerald-800 via-teal-900 to-slate-900' },
+          { label: 'Кадр 4 • 01:58:31', grad: 'from-rose-800 via-purple-900 to-slate-950' }
+        ];
+        body = `
+          <div class="grid grid-cols-2 gap-2">
+            ${frames.map(fr => `
+              <div onclick="openLightbox('${fr.label}', '${fr.grad}')" class="aspect-video rounded-xl bg-gradient-to-br ${fr.grad} p-2 flex items-end cursor-pointer hover:scale-[1.02] transition shadow">
+                <span class="text-[10px] text-white/90 font-medium bg-black/40 px-1.5 py-0.5 rounded">${fr.label}</span>
+              </div>
+            `).join('')}
+          </div>
+          <p class="text-[10px] text-muted mt-2 text-center">Нажмите на кадр для открытия полноэкранного лайтбокса</p>
+        `;
+      } else if (state.detailsTab === 'peers') {
+        const maxSpd = Math.max(...state.peerSpeedHistory, 10);
+        body = `
+          <div class="space-y-3">
+            <div class="mica-card rounded-xl p-2.5">
+              <div class="flex justify-between text-[10px] text-muted mb-2">
+                <span>Live-график скорости (16 точек)</span>
+                <span class="text-emerald-500 font-mono">${t.downSpeed.toFixed(1)} MB/s</span>
+              </div>
+              <div class="h-16 flex items-end gap-1">
+                ${state.peerSpeedHistory.map(v => `
+                  <div class="flex-1 bg-accent/80 rounded-t transition-all duration-300" style="height:${Math.max(12, Math.round((v/maxSpd)*100))}%"></div>
+                `).join('')}
+              </div>
+            </div>
+            <div class="mica-card rounded-xl overflow-hidden text-[10px] font-mono">
+              <div class="grid grid-cols-4 bg-black/5 dark:bg-white/5 px-2 py-1 font-semibold text-muted">
+                <span>IP:Порт</span><span>Клиент</span><span>Прогресс</span><span class="text-right">Скорость</span>
+              </div>
+              <div class="divide-y divide-black/5 dark:divide-white/5">
+                <div class="grid grid-cols-4 px-2 py-1.5"><span>95.165.42.11:51413</span><span>qBittorrent</span><span>100%</span><span class="text-right text-emerald-500">5.2 MB/s</span></div>
+                <div class="grid grid-cols-4 px-2 py-1.5"><span>188.120.8.94:6881</span><span>Transmission</span><span>100%</span><span class="text-right text-emerald-500">4.1 MB/s</span></div>
+                <div class="grid grid-cols-4 px-2 py-1.5"><span>46.242.19.7:44210</span><span>uTorrent</span><span>84%</span><span class="text-right text-emerald-500">3.5 MB/s</span></div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="px-3 py-2 border-b border-black/5 dark:border-white/10 flex items-center justify-between shrink-0">
+          <div class="flex items-center gap-1">
+            ${tabs.map(tb => `
+              <button onclick="state.detailsTab='${tb.id}'; renderDetailsPanel();" class="px-2 py-1 rounded-md text-[11px] font-medium transition ${state.detailsTab === tb.id ? 'bg-accent-soft text-accent' : 'text-muted hover:text-current'}">${tb.label}</button>
+            `).join('')}
+          </div>
+          ${state.viewport !== 'desktop' || state.layoutPreset === '3/3' ? `<button onclick="closeDetailsDrawer()" class="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 text-xs">✕</button>` : ''}
+        </div>
+        <div class="flex-1 overflow-y-auto p-3">${body}</div>
+        <div class="p-2.5 border-t border-black/5 dark:border-white/10 flex items-center gap-2 shrink-0">
+          <button onclick="playTorrent('${t.id}', -1)" class="flex-1 py-2 rounded-lg bg-accent hover:bg-accent-hover text-white text-xs font-semibold transition shadow">▶ Смотреть (${state.selectedPlayer})</button>
+          <button onclick="showToast('Скачан плейлист ${t.origTitle}.m3u', 'success')" class="px-3 py-2 rounded-lg mica-card hover:border-accent text-xs font-medium">.m3u</button>
+        </div>
+      `;
+    }
+
+    function renderDetailsPanel() {
+      const html = getDetailsHTML();
+      document.getElementById('details-panel').innerHTML = html;
+      const drawer = document.getElementById('details-drawer');
+      if (!drawer.classList.contains('hidden')) {
+        drawer.innerHTML = html;
+      }
+    }
+
+    function openDetailsDrawer() {
+      document.getElementById('details-drawer-backdrop').classList.remove('hidden');
+      const drawer = document.getElementById('details-drawer');
+      drawer.innerHTML = getDetailsHTML();
+      drawer.classList.remove('hidden');
+    }
+
+    function closeDetailsDrawer() {
+      document.getElementById('details-drawer-backdrop').classList.add('hidden');
+      document.getElementById('details-drawer').classList.add('hidden');
+    }
+
+    function toggleFileWatched(tid, fid) {
+      const t = state.torrents.find(x => x.id === tid);
+      const f = t.files.find(x => x.id === fid);
+      f.watched = !f.watched;
+      renderDetailsPanel();
+    }
+
+    function playTorrent(tid, fid) {
+      const t = state.torrents.find(x => x.id === tid);
+      showToast(`Запуск в ${state.selectedPlayer}: ${t.origTitle}`, 'success');
+      addLog('INFO', `Player launched (${state.selectedPlayer}) for ${t.hash}`);
+    }
+
+    // ---------------------------------------------------------
+    // 5. ADD TORRENT & CONTEXT MENU
+    // ---------------------------------------------------------
+    function addMagnetFromInput() {
+      const inp = document.getElementById('magnet-input');
+      const val = inp.value.trim();
+      if (!val) return showToast('Введите magnet-ссылку или infohash', 'warn');
+      addNewTorrentItem('Новая раздача (Magnet) 1080p', 'RuTor', ['1080p', 'HEVC'], 8.4);
+      inp.value = '';
+    }
+
+    function pasteAndAddMagnet() {
+      addNewTorrentItem('Матрица / The Matrix (1999) 4K HDR DV', 'RuTracker', ['4K', 'HDR', 'DV'], 32.1);
+      showToast('Вставлено из буфера и добавлено в TorrServer', 'success');
+    }
+
+    function simulateTorrentFileDrop() {
+      addNewTorrentItem('Начало / Inception (2010) 4K UHD Remux', 'RuTracker', ['4K', 'HDR', 'Remux'], 44.5);
+      showToast('Файл .torrent загружен (WM_DROPFILES)', 'success');
+    }
+
+    function addNewTorrentItem(title, tracker, tags, sizeGB) {
+      const id = 't' + Date.now();
+      state.torrents.unshift({
+        id, title, origTitle: title.split('(')[0].trim(), year: 2024, country: 'США',
+        genres: ['Кино'], kp: 8.0, imdb: 8.1, tracker, tags,
+        category: tags.includes('4K') ? '4k' : 'series',
+        sizeGB, downSpeed: 8.5, upSpeed: 0.6, seeds: 95, peers: 12, cacheMB: 24,
+        status: 'active', progress: 15, hash: Math.random().toString(16).slice(2) + '982fbbd3',
+        posterColor: 'from-blue-600 to-slate-900',
+        desc: 'Метаданные загружены автоматически через каскад TorrServerUI.',
+        files: [{ id: 1, name: title.replace(/\s+/g, '.') + '.mkv', size: sizeGB + ' GB', codec: 'HEVC', video: true, watched: false }]
+      });
+      state.selectedTorrentId = id;
+      addLog('INFO', `Torrent added: ${title}`);
+      renderTorrents();
+    }
+
+    function openCtxMenu(e, tid) {
+      e.preventDefault();
+      e.stopPropagation();
+      state.ctxTorrentId = tid;
+      const menu = document.getElementById('torrent-ctx-menu');
+      menu.style.left = Math.min(e.clientX, window.innerWidth - 220) + 'px';
+      menu.style.top = Math.min(e.clientY, window.innerHeight - 260) + 'px';
+      menu.classList.remove('hidden');
+    }
+
+    function ctxAction(act) {
+      const menu = document.getElementById('torrent-ctx-menu');
+      menu.classList.add('hidden');
+      const t = state.torrents.find(x => x.id === state.ctxTorrentId);
+      if (!t) return;
+
+      if (act === 'play') playTorrent(t.id, -1);
+      if (act === 'drop') { t.cacheMB = 0; t.downSpeed = 0; renderTorrents(); showToast('Кеш раздачи сброшен (drop)', 'info'); }
+      if (act === 'refresh') showToast('Торрент и метаданные обновлены', 'success');
+      if (act === 'magnet') copyText(`magnet:?xt=urn:btih:${t.hash}`, 'Magnet-ссылка скопирована');
+      if (act === 'm3u') showToast(`Скачан ${t.origTitle}.m3u`, 'success');
+      if (act === 'tracker') showToast(`Открытие темы на ${t.tracker}...`, 'info');
+      if (act === 'info') {
+        openModal(`
+          <div class="p-4 space-y-3 text-xs">
+            <div class="flex justify-between items-center border-b border-black/10 dark:border-white/10 pb-2">
+              <span class="font-bold text-sm">Подробная информация</span>
+              <button onclick="closeModal()">✕</button>
+            </div>
+            <div class="space-y-1.5 font-mono text-[11px]">
+              <div><span class="text-muted">Название:</span> ${t.title}</div>
+              <div><span class="text-muted">InfoHash:</span> ${t.hash}</div>
+              <div><span class="text-muted">Размер:</span> ${t.sizeGB} GB</div>
+              <div><span class="text-muted">Трекер:</span> ${t.tracker}</div>
+              <div><span class="text-muted">Файлов:</span> ${t.files.length}</div>
+            </div>
+          </div>
+        `);
+      }
+      if (act === 'delete') {
+        state.torrents = state.torrents.filter(x => x.id !== t.id);
+        if (state.selectedTorrentId === t.id && state.torrents.length) state.selectedTorrentId = state.torrents[0].id;
+        renderTorrents();
+        showToast('Раздача удалена с сервера и из локального кеша', 'warn');
+      }
+    }
+
+    function exportTorrentsJson() {
+      showToast('База раздач экспортирована в UserData/Exports/torrents.json', 'success');
+    }
+
+    // ---------------------------------------------------------
+    // 6. SEARCH & TOP 24H
+    // ---------------------------------------------------------
+    function setSearchSource(src) {
+      state.searchSource = src;
+      document.querySelectorAll('.src-btn').forEach(b => {
+        const active = b.textContent.toLowerCase().includes(src) || (src === 'all' && b.textContent === 'Все');
+        b.className = active
+          ? 'src-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-accent text-white'
+          : 'src-btn px-2.5 py-1 rounded-lg text-xs font-medium mica-card';
+      });
+      renderSearchResults();
+    }
+
+    function toggleTop24() {
+      state.top24Active = !state.top24Active;
+      document.getElementById('btn-top24').classList.toggle('opacity-50', !state.top24Active);
+      renderSearchResults();
+    }
+
+    function renderSearchResults() {
+      const q = (document.getElementById('search-input').value || '').toLowerCase();
+      const qual = document.getElementById('search-quality').value;
+      const sort = document.getElementById('search-sort').value;
+
+      let list = state.searchItems.filter(item => {
+        if (state.searchSource !== 'all' && item.source !== state.searchSource) return false;
+        if (q && !item.title.toLowerCase().includes(q)) return false;
+        if (qual === '4K' && item.quality !== '4K') return false;
+        if (qual === '1080p' && item.quality !== '1080p') return false;
+        if (qual === 'HDR' && !item.hdr) return false;
+        return true;
+      });
+
+      if (sort === 'seeds') list.sort((a, b) => b.seeds - a.seeds);
+      if (sort === 'size') list.sort((a, b) => b.sizeGB - a.sizeGB);
+      if (sort === 'name') list.sort((a, b) => a.title.localeCompare(b.title));
+
+      document.getElementById('search-results').innerHTML = list.map(item => `
+        <div class="mica-card rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div class="min-w-0 flex-1">
+            <div class="text-xs font-semibold truncate">${item.title}</div>
+            <div class="flex items-center gap-2 text-[10px] text-muted mt-1">
+              <span class="uppercase px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-400 font-semibold">${item.source}</span>
+              <span class="px-1.5 py-0.5 rounded bg-black/5 dark:bg-white/10">${item.quality}${item.hdr ? ' HDR' : ''}</span>
+              <span class="font-mono">${item.sizeGB} GB</span>
+              <span class="text-emerald-500 font-mono">▲ ${item.seeds}</span>
+              <span>${item.date}</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="addFromSearch('${item.id}')" class="px-2.5 py-1.5 rounded-lg bg-accent hover:bg-accent-hover text-white text-[11px] font-medium transition">+ В раздачи</button>
+            <button onclick="addFromSearch('${item.id}', true)" class="px-2.5 py-1.5 rounded-lg mica-card hover:border-accent text-[11px] font-medium">▶ Смотреть</button>
+          </div>
+        </div>
+      `).join('') || `<div class="text-center py-8 text-xs text-muted">Ничего не найдено</div>`;
+    }
+
+    function addFromSearch(sid, autoPlay = false) {
+      const item = state.searchItems.find(x => x.id === sid);
+      if (!item) return;
+      const tags = [item.quality];
+      if (item.hdr) tags.push('HDR');
+      addNewTorrentItem(item.title, item.source.toUpperCase(), tags, item.sizeGB);
+      showToast(autoPlay ? `Добавлено и запущено в ${state.selectedPlayer}` : `«${item.title}» добавлено в Раздачи`, 'success');
+    }
+
+    function openWebViewModal() {
+      openModal(`
+        <div class="p-4 space-y-3 text-xs">
+          <div class="flex items-center justify-between border-b border-black/10 dark:border-white/10 pb-2">
+            <div class="flex items-center gap-2 font-bold text-sm"><span>🌐</span> Edge WebView2 — RuTracker</div>
+            <button onclick="closeModal()">✕</button>
+          </div>
+          <div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[11px]">
+            ✓ Cloudflare JS Challenge пройден автоматически. Cookie <code>bb_session</code> и <code>cf_clearance</code> сохранены в профиле <code>UserData/torrserver/webview2/</code>.
+          </div>
+          <div class="flex justify-end gap-2">
+            <button onclick="closeModal(); showToast('Авторизация RuTracker (WebView2) активна', 'success')" class="px-3 py-1.5 rounded-lg bg-accent text-white font-medium">Готово</button>
+          </div>
+        </div>
+      `);
+    }
+
+    // ---------------------------------------------------------
+    // 7. HISTORY & FAVORITES
+    // ---------------------------------------------------------
+    function renderHistory() {
+      const favOnly = document.getElementById('fav-only').checked;
+      const list = favOnly ? state.history.filter(h => h.fav) : state.history;
+      document.getElementById('history-list').innerHTML = list.map(h => `
+        <div class="mica-card rounded-xl p-2.5 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <button onclick="toggleHistFav('${h.id}')" class="text-base ${h.fav ? 'text-amber-400' : 'text-muted opacity-40 hover:opacity-100'}">★</button>
+            <div class="min-w-0">
+              <div class="text-xs font-semibold truncate">${h.title}</div>
+              <div class="text-[10px] text-muted">${h.date} • Просмотрено: <b>${h.watched}/${h.total}</b></div>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="showToast('Раздача восстановлена в TorrServer', 'success')" class="px-2.5 py-1 rounded-lg mica-card hover:border-accent text-[11px]">Открыть</button>
+            <button onclick="deleteHistory('${h.id}')" class="px-2 py-1 rounded-lg hover:bg-rose-500/20 text-rose-400 text-[11px]">✕</button>
+          </div>
+        </div>
+      `).join('') || `<div class="text-center py-8 text-xs text-muted">Список пуст</div>`;
+    }
+
+    function toggleHistFav(id) {
+      const h = state.history.find(x => x.id === id);
+      h.fav = !h.fav;
+      renderHistory();
+    }
+
+    function deleteHistory(id) {
+      state.history = state.history.filter(x => x.id !== id);
+      renderHistory();
+    }
+
+    // ---------------------------------------------------------
+    // 8. SETTINGS & ENGINE
+    // ---------------------------------------------------------
+    function switchSettingsTab(tab) {
+      state.activeSettingsTab = tab;
+      document.querySelectorAll('.stab-btn').forEach(b => {
+        const active = b.dataset.stab === tab;
+        b.classList.toggle('border-accent', active);
+        b.classList.toggle('text-accent', active);
+        b.classList.toggle('border-transparent', !active);
+        b.classList.toggle('text-muted', !active);
+      });
+      renderSettings();
+    }
+
+    function renderSettings() {
+      const body = document.getElementById('settings-body');
+      const tab = state.activeSettingsTab;
+
+      if (tab === 'engine') {
+        body.innerHTML = `
+          <div class="mica-card rounded-xl p-3 space-y-3 text-xs">
+            <div class="font-semibold">Режим подключения TorrServer</div>
+            <div class="flex gap-2">
+              <button onclick="state.engineMode='local'; renderSettings()" class="px-3 py-1.5 rounded-lg font-medium ${state.engineMode==='local'?'bg-accent text-white':'mica-card'}">Локальный</button>
+              <button onclick="state.engineMode='remote'; renderSettings()" class="px-3 py-1.5 rounded-lg font-medium ${state.engineMode==='remote'?'bg-accent text-white':'mica-card'}">Удалённый URL</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label class="text-[10px] text-muted">${state.engineMode==='local' ? 'Порт (по умолчанию 8090)' : 'URL сервера'}</label>
+                <input type="text" value="${state.engineMode==='local' ? '8090' : 'http://192.168.1.50:8090'}" class="w-full mt-1 px-2.5 py-1.5 rounded-lg mica-card font-mono text-xs" />
+              </div>
+              <div>
+                <label class="text-[10px] text-muted">HTTP Basic Auth (логин:пароль)</label>
+                <input type="password" placeholder="Опционально" class="w-full mt-1 px-2.5 py-1.5 rounded-lg mica-card text-xs" />
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <select class="px-2.5 py-1.5 rounded-lg mica-card text-xs">
+                <option>Авто (последний стабильный MatriX v134)</option>
+                <option>MatriX.133</option>
+                <option>MatriX.132</option>
+              </select>
+              <button onclick="simulateDownloadEngine()" class="px-3 py-1.5 rounded-lg bg-accent hover:bg-accent-hover text-white font-medium">⬇ Скачать / Обновить</button>
+              <span id="dl-progress" class="text-[11px] font-mono text-emerald-500 hidden"></span>
+            </div>
+          </div>
+
+          <div class="mica-card rounded-xl p-3 space-y-2.5 text-xs">
+            <div class="font-semibold">Кеш и сетевые настройки (/settings API)</div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div><label class="text-[10px] text-muted">Кеш (МБ)</label><input type="number" value="128" class="w-full mt-1 px-2 py-1 rounded mica-card font-mono" /></div>
+              <div><label class="text-[10px] text-muted">Предзагрузка %</label><input type="number" value="50" class="w-full mt-1 px-2 py-1 rounded mica-card font-mono" /></div>
+              <div><label class="text-[10px] text-muted">Read-ahead %</label><input type="number" value="95" class="w-full mt-1 px-2 py-1 rounded mica-card font-mono" /></div>
+              <div><label class="text-[10px] text-muted">Лимит соед.</label><input type="number" value="25" class="w-full mt-1 px-2 py-1 rounded mica-card font-mono" /></div>
+            </div>
+            <div class="flex flex-wrap gap-3 pt-1 text-[11px]">
+              <label class="flex items-center gap-1.5"><input type="checkbox" checked class="accent-blue-500" /> Оставлять в памяти при выходе</label>
+              <label class="flex items-center gap-1.5"><input type="checkbox" class="accent-blue-500" /> Кеш на диск</label>
+              <label class="flex items-center gap-1.5"><input type="checkbox" checked class="accent-blue-500" /> DLNA</label>
+              <label class="flex items-center gap-1.5"><input type="checkbox" checked class="accent-blue-500" /> Поиск RuTor</label>
+            </div>
+          </div>
+
+          <div class="mica-card rounded-xl p-3 space-y-2 text-xs">
+            <div class="font-semibold">Сетевые адреса (для браузера и Lampa)</div>
+            <div class="flex flex-wrap gap-2 font-mono text-[11px]">
+              <div class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-black/5 dark:bg-white/5">
+                <span>LAN: http://192.168.1.42:8090</span>
+                <button onclick="copyText('http://192.168.1.42:8090', 'LAN адрес скопирован')" class="text-accent hover:underline">Копировать</button>
+              </div>
+              <div class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-black/5 dark:bg-white/5">
+                <span>ПК: http://127.0.0.1:8090</span>
+                <button onclick="copyText('http://127.0.0.1:8090', 'Локальный адрес скопирован')" class="text-accent hover:underline">Копировать</button>
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (tab === 'players') {
+        const players = ['PotPlayer', 'MPV', 'VLC', 'MPC-BE'];
+        body.innerHTML = `
+          <div class="mica-card rounded-xl p-3 space-y-3 text-xs">
+            <div class="font-semibold">Автонайденные видеоплееры (player.rs)</div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              ${players.map(p => `
+                <button onclick="state.selectedPlayer='${p}'; renderSettings(); showToast('Выбран плеер: ${p}')"
+                        class="p-2.5 rounded-xl border text-left transition ${state.selectedPlayer===p ? 'border-accent bg-accent-soft text-accent font-semibold' : 'mica-card'}">
+                  <div>🎬 ${p}</div>
+                  <div class="text-[10px] opacity-70 mt-0.5">Найден в системе</div>
+                </button>
+              `).join('')}
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+              <div><label class="text-[10px] text-muted">Свой путь к .exe</label><input type="text" placeholder="C:\\Program Files\\DAUM\\PotPlayer\\PotPlayerMini64.exe" class="w-full mt-1 px-2.5 py-1.5 rounded-lg mica-card font-mono text-[11px]" /></div>
+              <div><label class="text-[10px] text-muted">Доп. CLI-аргументы</label><input type="text" placeholder="--fullscreen --cache=yes" class="w-full mt-1 px-2.5 py-1.5 rounded-lg mica-card font-mono text-[11px]" /></div>
+            </div>
+          </div>
+        `;
+      } else if (tab === 'system') {
+        body.innerHTML = `
+          <div class="mica-card rounded-xl p-3 space-y-3 text-xs">
+            <div class="font-semibold">Автозапуск Windows</div>
+            <div class="flex flex-wrap items-center gap-2">
+              <select class="px-2.5 py-1.5 rounded-lg mica-card text-xs">
+                <option>Ярлык .lnk в Автозагрузке</option>
+                <option>Ключ реестра HKCU\\...\\Run</option>
+                <option>Выключен</option>
+              </select>
+              ${state.autostartNeedsRepair ? `
+                <button onclick="state.autostartNeedsRepair=false; renderSettings(); showToast('Ярлык автозапуска исправлен на актуальный путь .exe', 'success')" class="px-3 py-1.5 rounded-lg bg-amber-500/20 text-amber-400 border border-amber-500/30 font-medium">🔧 Исправить битый путь</button>
+              ` : `<span class="text-emerald-500 text-[11px]">✓ Путь автозапуска актуален</span>`}
+            </div>
+            <div class="space-y-2 pt-1 text-[11px]">
+              <label class="flex items-center gap-2"><input type="checkbox" checked class="accent-blue-500" /> Сворачивать в трей при запуске (--minimized)</label>
+              <label class="flex items-center gap-2"><input type="checkbox" checked class="accent-blue-500" /> Сворачивать в трей при закрытии (X)</label>
+              <label class="flex items-center gap-2"><input type="checkbox" checked class="accent-blue-500" /> Удержание в памяти (Приоритет ABOVE_NORMAL для UI и TorrServer)</label>
+            </div>
+            <div class="p-2.5 rounded-lg bg-black/5 dark:bg-white/5 text-[11px] flex items-center justify-between">
+              <span>Портативный режим: <code class="font-mono">UserData/</code></span>
+              <span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-500 font-semibold">RW (Доступ на запись)</span>
+            </div>
+          </div>
+        `;
+      } else if (tab === 'cloud') {
+        body.innerHTML = `
+          <div class="mica-card rounded-xl p-3 space-y-3 text-xs">
+            <div class="font-semibold">SecretStore (Шифрование секретов)</div>
+            <div class="flex gap-2">
+              <button onclick="state.secretMode='dpapi'; renderSettings()" class="px-3 py-1.5 rounded-lg ${state.secretMode==='dpapi'?'bg-accent text-white':'mica-card'}">Windows DPAPI (без пароля)</button>
+              <button onclick="state.secretMode='argon'; renderSettings()" class="px-3 py-1.5 rounded-lg ${state.secretMode==='argon'?'bg-accent text-white':'mica-card'}">Мастер-пароль (Argon2)</button>
+            </div>
+            <div class="font-semibold pt-2">WebDAV-синхронизация и бэкапы</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <select class="px-2.5 py-1.5 rounded-lg mica-card text-xs">
+                <option>Яндекс Диск (webdav.yandex.ru)</option>
+                <option>Облако Mail.ru (webdav.cloud.mail.ru)</option>
+                <option>Свой WebDAV URL</option>
+              </select>
+              <select class="px-2.5 py-1.5 rounded-lg mica-card text-xs">
+                <option>Бэкап: Ежедневно в 03:00 (до 3 копий)</option>
+                <option>Бэкап: При каждом выходе</option>
+              </select>
+            </div>
+            <div class="flex flex-wrap gap-2 pt-1">
+              <button onclick="showToast('PROPFIND OK! Каталог /TorrServerUI доступен', 'success')" class="px-3 py-1.5 rounded-lg mica-card hover:border-accent">Тест соединения</button>
+              <button onclick="openConflictModal()" class="px-3 py-1.5 rounded-lg bg-accent hover:bg-accent-hover text-white font-medium">🔄 Синхронизировать сейчас</button>
+            </div>
+          </div>
+        `;
+      } else if (tab === 'about') {
+        body.innerHTML = `
+          <div class="mica-card rounded-xl p-3 space-y-3 text-xs">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="text-sm font-bold">TorrServerUI v2.4.0</div>
+                <div class="text-[11px] text-muted">Rust + Slint • Portable Windows x64 / Android</div>
+              </div>
+              <button onclick="showToast('Установлена последняя версия v2.4.0 (GitHub)', 'success')" class="px-3 py-1.5 rounded-lg bg-accent text-white font-medium">Проверить обновления</button>
+            </div>
+            <div class="p-2.5 rounded-lg bg-black/5 dark:bg-white/5 font-mono text-[11px] space-y-1.5 max-h-44 overflow-y-auto">
+              <div class="font-bold text-accent">## v2.4.0 (2026-11-29)</div>
+              <div>- Добавлен мобильный UI (Android) и компактный режим 640×480</div>
+              <div>- WebDAV синхронизация со счётчиками версий и снапшотом SQLite</div>
+              <div>- Live-профайлер процессов и экспорт снимка для ИИ</div>
+              <div class="font-bold text-accent pt-1">## v2.3.0</div>
+              <div>- Встроенный Edge WebView2 для RuTracker и обхода Cloudflare</div>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    function simulateDownloadEngine() {
+      const el = document.getElementById('dl-progress');
+      el.classList.remove('hidden');
+      let p = 0;
+      const iv = setInterval(() => {
+        p += 25;
+        el.textContent = `Скачивание MatriX v134... ${p}%`;
+        if (p >= 100) {
+          clearInterval(iv);
+          el.textContent = '✓ Установлено (MZ OK)';
+          showToast('TorrServer MatriX v134 успешно обновлён', 'success');
+        }
+      }, 250);
+    }
+
+    function openConflictModal() {
+      openModal(`
+        <div class="p-4 space-y-3 text-xs">
+          <div class="font-bold text-sm text-amber-400">⚠️ Конфликт синхронизации app_data.db</div>
+          <p class="text-muted">Облачная копия на Яндекс Диске (21:38) отличается от локальной базы (21:44). Выберите действие (перед заменой создастся автобэкап в Backups/):</p>
+          <div class="flex justify-end gap-2 pt-2">
+            <button onclick="closeModal(); showToast('Оставлена локальная база и загружена в облако', 'success')" class="px-3 py-1.5 rounded-lg mica-card hover:border-accent">Оставить локальную</button>
+            <button onclick="closeModal(); showToast('Загружена база из облака (бэкап сохранён)', 'info')" class="px-3 py-1.5 rounded-lg bg-accent text-white font-medium">Загрузить из облака</button>
+          </div>
+        </div>
+      `);
+    }
+
+    // ---------------------------------------------------------
+    // 9. DIAGNOSTICS & LOGS
+    // ---------------------------------------------------------
+    function addLog(level, msg) {
+      const now = new Date().toTimeString().slice(0, 8);
+      state.logs.unshift({ time: now, level, msg });
+      if (state.logs.length > 50) state.logs.pop();
+      if (state.activeTab === 'diagnostics') renderLogs();
+    }
+
+    function renderLogs() {
+      const flt = document.getElementById('log-filter').value;
+      const list = flt === 'ALL' ? state.logs : state.logs.filter(l => l.level === flt);
+      document.getElementById('logs-container').innerHTML = list.map(l => `
+        <div class="flex gap-2">
+          <span class="text-muted shrink-0">${l.time}</span>
+          <span class="${l.level==='WARN'?'text-amber-400':'text-emerald-400'} font-semibold shrink-0">[${l.level}]</span>
+          <span class="break-all">${l.msg}</span>
+        </div>
+      `).join('') || `<div class="text-muted">Журнал пуст</div>`;
+    }
+
+    function clearLogs() { state.logs = []; renderLogs(); }
+    function runDiagnostics() { addLog('INFO', 'Manual self-check passed: Engine OK, SQLite WAL OK'); showToast('Автопроверка пройдена без ошибок', 'success'); }
+    function exportProfilerReport() { showToast('Отчёт сохранён в UserData/Exports/profiler_2026.json', 'success'); }
+    function copyAiSnapshot() { copyText('# TorrServerUI Diagnostic Snapshot\n- Version: v2.4.0\n- Engine: MatriX v134 (OK, 4ms)\n- RAM: 38.4 MB', 'Markdown-снимок для ИИ скопирован'); }
+
+    // ---------------------------------------------------------
+    // 10. MODALS, LIGHTBOX, DETACHED WINDOW & TOASTS
+    // ---------------------------------------------------------
+    function openModal(html) {
+      document.getElementById('modal-content').innerHTML = html;
+      document.getElementById('modal-overlay').classList.remove('hidden');
+    }
+    function closeModal() {
+      document.getElementById('modal-overlay').classList.add('hidden');
+    }
+
+    function openLightbox(label, grad) {
+      openModal(`
+        <div class="p-3 space-y-2">
+          <div class="flex justify-between items-center text-xs">
+            <span class="font-semibold">${label}</span>
+            <div class="flex gap-2">
+              <button onclick="showToast('Открытие оригинала в браузере...')" class="text-accent hover:underline">Оригинал ↗</button>
+              <button onclick="closeModal()">✕</button>
+            </div>
+          </div>
+          <div class="aspect-video w-full rounded-xl bg-gradient-to-br ${grad} flex items-center justify-center text-white/80 text-sm font-semibold">
+            ${label} (HD Preview)
+          </div>
+        </div>
+      `);
+    }
+
+    function openDetachedWindow() {
+      openModal(`
+        <div class="p-4 space-y-3 text-xs">
+          <div class="flex items-center justify-between border-b border-black/10 dark:border-white/10 pb-2">
+            <span class="font-bold">🪟 Откреплённое окно — ${state.activeTab.toUpperCase()}</span>
+            <button onclick="closeModal()" class="px-2 py-1 rounded bg-accent text-white text-[11px]">Вернуть в главное окно</button>
+          </div>
+          <p class="text-muted">Имитация Detached Window: текущая вкладка работает в независимом нативном окне Windows 11 с сохранением геометрии.</p>
+        </div>
+      `);
+    }
+
+    function copyText(text, msg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast(msg || 'Скопировано в буфер', 'success');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colors = {
+        success: 'border-emerald-500/40 bg-slate-900/95 text-emerald-300',
+        warn: 'border-amber-500/40 bg-slate-900/95 text-amber-300',
+        info: 'border-blue-500/40 bg-slate-900/95 text-slate-100'
+      };
+      el.className = `pointer-events-auto px-3.5 py-2 rounded-xl border shadow-xl text-xs font-medium backdrop-blur-md animate-in ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 3000);
+    }
+
+    // Close context menu / tray menu on outside click
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#torrent-ctx-menu')) document.getElementById('torrent-ctx-menu').classList.add('hidden');
+      if (!e.target.closest('#tray-btn') && !e.target.closest('#tray-menu')) document.getElementById('tray-menu').classList.add('hidden');
+    });
+
+    // ---------------------------------------------------------
+    // 11. LIVE TELEMETRY & PROFILER LOOP (Every 2s)
+    // ---------------------------------------------------------
+    setInterval(() => {
+      const jitter = (Math.random() - 0.5) * 2.4;
+      const t1 = state.torrents.find(t => t.id === 't1');
+      if (t1 && t1.status === 'active') {
+        t1.downSpeed = Math.max(4.2, Math.min(22.5, t1.downSpeed + jitter));
+        state.peerSpeedHistory.push(t1.downSpeed);
+        if (state.peerSpeedHistory.length > 16) state.peerSpeedHistory.shift();
+      }
+      const totalDown = state.torrents.reduce((s, t) => s + t.downSpeed, 0);
+      const totalUp = state.torrents.reduce((s, t) => s + t.upSpeed, 0);
+      const ping = Math.floor(3 + Math.random() * 4);
+      const cpu = (1.1 + Math.random() * 0.9).toFixed(1);
+      const ram = (37.5 + Math.random() * 2.2).toFixed(1);
+
+      document.getElementById('tel-down').textContent = totalDown.toFixed(1) + ' MB/s';
+      document.getElementById('tel-up').textContent = totalUp.toFixed(1) + ' MB/s';
+      document.getElementById('tel-ping').textContent = ping + ' ms';
+      document.getElementById('sb-cpu').textContent = cpu + '%';
+      document.getElementById('sb-ram').textContent = Math.round(ram) + 'M';
+
+      // Profiler
+      document.getElementById('prof-cpu').textContent = cpu + '%';
+      document.getElementById('prof-ws').textContent = ram + ' MB';
+      document.getElementById('prof-pb').textContent = (ram - 13.8).toFixed(1) + ' MB';
+      document.getElementById('prof-handles').textContent = Math.floor(308 + Math.random() * 10);
+      document.getElementById('diag-ping').textContent = ping + ' ms';
+
+      if (state.activeTab === 'torrents' && state.detailsTab === 'peers') {
+        renderDetailsPanel();
+      }
+    }, 2000);
+
+    // Initial render
+    renderTorrents();
+    renderSettings();
+    renderLogs();
+  </script>
+</body>
+</html>

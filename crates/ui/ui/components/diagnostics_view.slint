@@ -1,0 +1,308 @@
+import { LineEdit, ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { DiagnosticsState } from "../stage67_state.slint";
+
+component DiagBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> accent: false;
+    callback clicked();
+
+    height: 28px;
+    min-width: 58px;
+    border-radius: Theme.radius-control;
+    background: accent ? Theme.accent : (active ? Theme.accent-soft : Theme.bg-subtle);
+    border-width: 1px;
+    border-color: (accent || active) ? Theme.accent : Theme.border-default;
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text {
+            text: root.label;
+            color: accent ? Theme.text-on-accent : (active ? Theme.accent : Theme.text-primary);
+            font-size: Theme.font-badge;
+            font-weight: (accent || active) ? 600 : 400;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+component MetricTile inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+
+    horizontal-stretch: 1;
+    height: 54px;
+    border-radius: Theme.radius-control;
+    background: Theme.bg-elevated;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 2px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: Theme.text-muted;
+            font-size: Theme.font-badge;
+            overflow: elide;
+        }
+        Text {
+            text: root.value;
+            color: Theme.text-primary;
+            font-size: Theme.font-panel-title;
+            font-weight: 600;
+            overflow: elide;
+        }
+    }
+}
+
+export component DiagnosticsView inherits Rectangle {
+    in property <string> data-dir-path;
+    background: Theme.bg-base;
+
+    ScrollView {
+        width: parent.width;
+        height: parent.height;
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: Strings.diagnostics-title;
+                    color: Theme.text-primary;
+                    font-size: Theme.font-screen-title;
+                    font-weight: 600;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                DiagBtn {
+                    label: Strings.diag-btn-copy-ai;
+                    accent: true;
+                    clicked => { DiagnosticsState.copy-ai-snapshot(); }
+                }
+                DiagBtn {
+                    label: Strings.diag-btn-export-ai;
+                    clicked => { DiagnosticsState.export-ai-snapshot(); }
+                }
+            }
+
+            if DiagnosticsState.status-note != "" : Text {
+                text: DiagnosticsState.status-note;
+                color: Theme.accent;
+                font-size: Theme.font-meta;
+                wrap: word-wrap;
+            }
+
+            // Live Profiler Card (2s Win32 telemetry)
+            Rectangle {
+                border-radius: Theme.radius-card;
+                background: Theme.bg-surface;
+                border-width: 1px;
+                border-color: Theme.border-default;
+
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: Strings.diag-profiler-title + " • " + DiagnosticsState.profiler-updated-at;
+                            color: Theme.text-primary;
+                            font-size: Theme.font-panel-title;
+                            font-weight: 600;
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                        }
+                        DiagBtn {
+                            label: Strings.diag-btn-export-prof;
+                            clicked => { DiagnosticsState.export-profiler(); }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        MetricTile { label: "CPU"; value: DiagnosticsState.cpu-text; }
+                        MetricTile { label: "Working Set"; value: DiagnosticsState.ws-text; }
+                        MetricTile { label: "Private Bytes"; value: DiagnosticsState.private-text; }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        MetricTile { label: "Handles"; value: DiagnosticsState.handles-text; }
+                        MetricTile { label: "GDI Objects"; value: DiagnosticsState.gdi-text; }
+                        MetricTile { label: "USER Objects"; value: DiagnosticsState.user-text; }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: "crash.log: " + DiagnosticsState.crash-summary;
+                            color: DiagnosticsState.crash-exists ? Theme.status-danger : Theme.status-success;
+                            font-size: Theme.font-badge;
+                            font-weight: 600;
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                        }
+                        if DiagnosticsState.crash-exists : DiagBtn {
+                            label: Strings.diag-crash-clear;
+                            clicked => { DiagnosticsState.clear-crash-log(); }
+                        }
+                    }
+
+                    if DiagnosticsState.crash-exists && DiagnosticsState.crash-preview != "" : Rectangle {
+                        border-radius: Theme.radius-control;
+                        background: Theme.bg-elevated;
+                        border-width: 1px;
+                        border-color: Theme.status-danger;
+                        VerticalLayout {
+                            padding: 8px;
+                            Text {
+                                text: DiagnosticsState.crash-preview;
+                                color: Theme.text-secondary;
+                                font-size: Theme.font-badge;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // System Self-Check Card
+            Rectangle {
+                border-radius: Theme.radius-card;
+                background: Theme.bg-surface;
+                border-width: 1px;
+                border-color: Theme.border-default;
+
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: Strings.diag-selfcheck-title;
+                            color: Theme.text-primary;
+                            font-size: Theme.font-panel-title;
+                            font-weight: 600;
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                        }
+                        DiagBtn {
+                            label: DiagnosticsState.checking ? "..." : Strings.diag-btn-run-check;
+                            clicked => { DiagnosticsState.run-self-check(); }
+                        }
+                    }
+
+                    for item in DiagnosticsState.checks : HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: "[" + item.status + "]";
+                            color: item.status == "FAIL" ? Theme.status-danger : (item.status == "WARN" ? Theme.status-warning : Theme.status-success);
+                            font-size: Theme.font-badge;
+                            font-weight: 600;
+                            width: 48px;
+                        }
+                        Text {
+                            text: item.title + ": " + item.detail;
+                            color: Theme.text-primary;
+                            font-size: Theme.font-badge;
+                            wrap: word-wrap;
+                            horizontal-stretch: 1;
+                        }
+                    }
+                }
+            }
+
+            // Rolling Event Log Viewer (up to 300 events)
+            Rectangle {
+                border-radius: Theme.radius-card;
+                background: Theme.bg-surface;
+                border-width: 1px;
+                border-color: Theme.border-default;
+                min-height: 260px;
+
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 8px;
+
+                    Text {
+                        text: Strings.diagnostics-log-header + "  •  " + root.data-dir-path;
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-meta;
+                        wrap: word-wrap;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        DiagBtn {
+                            label: "ALL";
+                            active: DiagnosticsState.log-level-filter == 0;
+                            clicked => { DiagnosticsState.set-log-level-filter(0); }
+                        }
+                        DiagBtn {
+                            label: "INFO";
+                            active: DiagnosticsState.log-level-filter == 1;
+                            clicked => { DiagnosticsState.set-log-level-filter(1); }
+                        }
+                        DiagBtn {
+                            label: "WARN";
+                            active: DiagnosticsState.log-level-filter == 2;
+                            clicked => { DiagnosticsState.set-log-level-filter(2); }
+                        }
+                        DiagBtn {
+                            label: "ERROR";
+                            active: DiagnosticsState.log-level-filter == 3;
+                            clicked => { DiagnosticsState.set-log-level-filter(3); }
+                        }
+                        LineEdit {
+                            horizontal-stretch: 1;
+                            height: 28px;
+                            placeholder-text: Strings.diag-log-search-placeholder;
+                            text <=> DiagnosticsState.log-search-query;
+                            edited(val) => { DiagnosticsState.set-log-search-query(val); }
+                        }
+                    }
+
+                    for entry in DiagnosticsState.filtered-logs : HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: entry.timestamp;
+                            color: Theme.text-muted;
+                            font-size: Theme.font-badge;
+                            width: 62px;
+                        }
+                        Text {
+                            text: "[" + entry.level + "]";
+                            color: entry.level == "ERROR" ? Theme.status-danger : (entry.level == "WARN" ? Theme.status-warning : Theme.status-success);
+                            font-size: Theme.font-badge;
+                            font-weight: 600;
+                            width: 52px;
+                        }
+                        Text {
+                            text: entry.message;
+                            color: Theme.text-primary;
+                            font-size: Theme.font-badge;
+                            wrap: word-wrap;
+                            horizontal-stretch: 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

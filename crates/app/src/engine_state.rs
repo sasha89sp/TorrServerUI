@@ -1,0 +1,112 @@
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use torrserver_core::{
+    EngineSettings, PlayerSettings, TorrentFilter, TorrentItem, TorrentSort,
+};
+use torrserver_infra::{
+    fallback_matrix_releases, LocalEngineManager, MatriXRelease, TorrServerClient,
+    TorrentsBackupStore,
+};
+use torrserver_platform::DetectedPlayer;
+
+#[derive(Debug, Clone)]
+pub struct TelemetrySnapshot {
+    pub down_bps: u64,
+    pub up_bps: u64,
+    pub cache_bytes: u64,
+    pub ping_ms: u32,
+    pub online: bool,
+    pub version_label: String,
+    pub silo_warning: String,
+}
+
+impl Default for TelemetrySnapshot {
+    fn default() -> Self {
+        Self {
+            down_bps: 0,
+            up_bps: 0,
+            cache_bytes: 0,
+            ping_ms: 0,
+            online: false,
+            version_label: "MatriX Idle".to_string(),
+            silo_warning: String::new(),
+        }
+    }
+}
+
+pub struct EngineContext {
+    pub manager: LocalEngineManager,
+    pub backup: Arc<Mutex<TorrentsBackupStore>>,
+    pub live_torrents: Arc<Mutex<Vec<TorrentItem>>>,
+    pub players: Arc<Mutex<Vec<DetectedPlayer>>>,
+    pub releases: Arc<Mutex<Vec<MatriXRelease>>>,
+    pub basic_auth_pass: Arc<Mutex<String>>,
+    pub active_filter: Arc<Mutex<TorrentFilter>>,
+    pub active_sort: Arc<Mutex<TorrentSort>>,
+    pub last_clipboard_magnet: Arc<Mutex<String>>,
+    pub telemetry: Arc<Mutex<TelemetrySnapshot>>,
+}
+
+impl EngineContext {
+    pub fn new(torrserver_dir: PathBuf, keep_alive_on_exit: bool, high_priority: bool) -> Self {
+        let backup = TorrentsBackupStore::load(&torrserver_dir);
+        let manager = LocalEngineManager::new(torrserver_dir, keep_alive_on_exit, high_priority);
+        Self {
+            manager,
+            backup: Arc::new(Mutex::new(backup)),
+            live_torrents: Arc::new(Mutex::new(Vec::new())),
+            players: Arc::new(Mutex::new(Vec::new())),
+            releases: Arc::new(Mutex::new(fallback_matrix_releases())),
+            basic_auth_pass: Arc::new(Mutex::new(String::new())),
+            active_filter: Arc::new(Mutex::new(TorrentFilter::All)),
+            active_sort: Arc::new(Mutex::new(TorrentSort::Newest)),
+            last_clipboard_magnet: Arc::new(Mutex::new(String::new())),
+            telemetry: Arc::new(Mutex::new(TelemetrySnapshot::default())),
+        }
+    }
+
+    pub fn build_client(&self, engine: &EngineSettings) -> TorrServerClient {
+        let auth = if !engine.basic_auth_user.trim().is_empty() {
+            let pass = self
+                .basic_auth_pass
+                .lock()
+                .map(|g| g.clone())
+                .unwrap_or_default();
+            Some((engine.basic_auth_user.clone(), pass))
+        } else {
+            None
+        };
+        TorrServerClient::new(engine.effective_base_url(), auth)
+    }
+
+    pub fn resolve_selected_player_exe(&self, player: &PlayerSettings) -> Option<PathBuf> {
+        let custom = player.custom_exe_path.trim();
+        if !custom.is_empty() {
+            let p = PathBuf::from(custom);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+        let selected_id = player.selected_player.trim();
+        if !selected_id.is_empty() {
+            if let Ok(list) = self.players.lock() {
+                if let Some(found) = list.iter().find(|p| p.id == selected_id) {
+                    if found.exe_path.is_file() {
+                        return Some(found.exe_path.clone());
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    pub fn find_torrent(&self, hash: &str) -> Option<TorrentItem> {
+        let target = hash.trim().to_ascii_lowercase();
+        self.live_torrents
+            .lock()
+            .ok()?
+            .iter()
+            .find(|t| t.hash.eq_ignore_ascii_case(&target))
+            .cloned()
+    }
+}

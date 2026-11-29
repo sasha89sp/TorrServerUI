@@ -1,0 +1,111 @@
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+
+export component FrameLightbox inherits Rectangle {
+    in property <string> caption;
+    in property <image> frame-image;
+    in property <bool> has-image: false;
+    callback close-lightbox();
+    callback prev-frame();
+    callback next-frame();
+
+    background: #000000D4;
+
+    TouchArea {
+        clicked => { root.close-lightbox(); }
+    }
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 12px;
+
+        HorizontalLayout {
+            height: 36px;
+            spacing: 8px;
+
+            Text {
+                text: root.caption;
+                color: #F5F5F5;
+                font-size: Theme.font-panel-title;
+                font-weight: 600;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+
+            Rectangle {
+                width: 44px;
+                border-radius: Theme.radius-control;
+                background: prev-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface;
+                prev-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.prev-frame(); }
+                }
+                Text {
+                    text: "←";
+                    color: Theme.text-primary;
+                    font-size: Theme.font-panel-title;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            Rectangle {
+                width: 44px;
+                border-radius: Theme.radius-control;
+                background: next-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface;
+                next-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.next-frame(); }
+                }
+                Text {
+                    text: "→";
+                    color: Theme.text-primary;
+                    font-size: Theme.font-panel-title;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            Rectangle {
+                min-width: 86px;
+                border-radius: Theme.radius-control;
+                background: close-ta.has-hover ? Theme.status-error : Theme.bg-surface;
+                close-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.close-lightbox(); }
+                }
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    Text {
+                        text: Strings.details-lightbox-close;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-meta;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-card;
+            background: #111111;
+            clip: true;
+
+            TouchArea {
+                // Prevent clicks on the image container from dismissing backdrop
+            }
+
+            if has-image : Image {
+                width: parent.width;
+                height: parent.height;
+                source: root.frame-image;
+                image-fit: contain;
+            }
+        }
+    }
+}

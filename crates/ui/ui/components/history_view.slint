@@ -1,0 +1,230 @@
+import { ScrollView, LineEdit } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { HistoryState } from "../search_history_state.slint";
+
+component HistChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 28px;
+    border-radius: Theme.radius-control;
+    background: active ? Theme.accent.transparentize(0.82)
+              : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
+    border-width: 1px;
+    border-color: active ? Theme.accent : Theme.border-subtle;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: active ? Theme.accent : Theme.text-secondary;
+            font-size: Theme.font-meta;
+            font-weight: active ? 600 : 400;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component HistBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> star: false;
+    callback clicked();
+
+    height: 26px;
+    min-width: 28px;
+    border-radius: Theme.radius-control;
+    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
+              : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
+    border-width: primary ? 0px : 1px;
+    border-color: Theme.border-subtle;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: primary ? Theme.accent-fg : (star ? Theme.status-warning : Theme.text-primary);
+            font-size: Theme.font-meta;
+            font-weight: primary ? 700 : 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component HistoryView inherits Rectangle {
+    background: Theme.bg-base;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            height: 34px;
+
+            HistChip {
+                label: Strings.history-all + " (" + HistoryState.total-count + ")";
+                active: !HistoryState.favorites-only;
+                clicked => { HistoryState.set-favorites-only(false); }
+            }
+
+            HistChip {
+                label: Strings.history-favorites + " (" + HistoryState.favorites-count + ")";
+                active: HistoryState.favorites-only;
+                clicked => { HistoryState.set-favorites-only(true); }
+            }
+
+            LineEdit {
+                horizontal-stretch: 1;
+                text <=> HistoryState.filter-query;
+                placeholder-text: Strings.history-filter-placeholder;
+                edited(val) => { HistoryState.set-filter-query(val); }
+            }
+
+            HistBtn {
+                label: Strings.history-clear-btn;
+                clicked => { HistoryState.clear-non-favorites(); }
+            }
+        }
+
+        if HistoryState.status-note != "" : Text {
+            text: HistoryState.status-note;
+            color: Theme.text-secondary;
+            font-size: Theme.font-meta;
+            overflow: elide;
+        }
+
+        if HistoryState.entries.length == 0 : Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-card;
+            background: Theme.bg-surface;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 6px;
+                padding: 24px;
+
+                Text {
+                    text: Strings.history-empty-title;
+                    color: Theme.text-primary;
+                    font-size: Theme.font-panel-title;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: Strings.history-empty-hint;
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-body;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        if HistoryState.entries.length > 0 : ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                spacing: 6px;
+                alignment: start;
+
+                for entry in HistoryState.entries : Rectangle {
+                    min-height: 54px;
+                    border-radius: Theme.radius-card;
+                    background: hta.has-hover ? Theme.bg-elevated : Theme.bg-surface;
+                    border-width: 1px;
+                    border-color: Theme.border-subtle;
+
+                    hta := TouchArea { }
+
+                    HorizontalLayout {
+                        padding: 10px;
+                        spacing: 10px;
+                        alignment: space-between;
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 3px;
+                            alignment: center;
+
+                            Text {
+                                text: entry.title;
+                                color: Theme.text-primary;
+                                font-size: Theme.font-body;
+                                font-weight: 600;
+                                overflow: elide;
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: start;
+
+                                if entry.tracker != "" : Text {
+                                    text: entry.tracker;
+                                    color: Theme.accent;
+                                    font-size: Theme.font-meta;
+                                    font-weight: 600;
+                                }
+                                if entry.size-text != "" : Text {
+                                    text: entry.size-text;
+                                    color: Theme.text-secondary;
+                                    font-size: Theme.font-meta;
+                                }
+                                Text {
+                                    text: entry.plays-text;
+                                    color: Theme.text-muted;
+                                    font-size: Theme.font-meta;
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 4px;
+                            alignment: end;
+
+                            HistBtn {
+                                label: "▶";
+                                primary: true;
+                                clicked => { HistoryState.play-entry(entry.hash); }
+                            }
+                            HistBtn {
+                                label: Strings.history-readd-btn;
+                                clicked => { HistoryState.readd-entry(entry.hash); }
+                            }
+                            HistBtn {
+                                label: entry.favorite ? "★" : "☆";
+                                star: entry.favorite;
+                                clicked => { HistoryState.toggle-favorite(entry.hash); }
+                            }
+                            if entry.topic-url != "" : HistBtn {
+                                label: "↗";
+                                clicked => { HistoryState.open-entry-topic(entry.topic-url); }
+                            }
+                            HistBtn {
+                                label: "✕";
+                                clicked => { HistoryState.remove-entry(entry.hash); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

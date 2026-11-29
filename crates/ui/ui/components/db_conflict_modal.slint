@@ -1,0 +1,120 @@
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { SyncSecurityState } from "../stage67_state.slint";
+
+component ModalBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> accent: false;
+    in property <bool> warning: false;
+    callback clicked();
+
+    height: 32px;
+    horizontal-stretch: 1;
+    border-radius: Theme.radius-control;
+    background: accent ? Theme.accent : (warning ? Theme.status-warning.transparentize(0.8) : Theme.bg-subtle);
+    border-width: 1px;
+    border-color: accent ? Theme.accent : (warning ? Theme.status-warning : Theme.border-default);
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    Text {
+        text: root.label;
+        color: accent ? Theme.text-on-accent : (warning ? Theme.status-warning : Theme.text-primary);
+        font-size: Theme.font-meta;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component DbConflictModal inherits Rectangle {
+    background: #000000b8;
+
+    // Swallow background clicks
+    TouchArea {}
+
+    Rectangle {
+        width: Math.min(parent.width - 32px, 520px);
+        height: 290px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: Theme.radius-card;
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: Theme.status-warning;
+
+        VerticalLayout {
+            padding: 18px;
+            spacing: 12px;
+
+            Text {
+                text: Strings.conflict-title;
+                color: Theme.status-warning;
+                font-size: Theme.font-panel-title;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+
+            Text {
+                text: SyncSecurityState.conflict-summary;
+                color: Theme.text-primary;
+                font-size: Theme.font-body;
+                wrap: word-wrap;
+            }
+
+            Rectangle {
+                border-radius: Theme.radius-control;
+                background: Theme.bg-elevated;
+                border-width: 1px;
+                border-color: Theme.border-default;
+                vertical-stretch: 1;
+
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 6px;
+                    Text {
+                        text: "Local DB: " + SyncSecurityState.conflict-local-info;
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-badge;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: "Cloud DB: " + SyncSecurityState.conflict-cloud-info;
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-badge;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                ModalBtn {
+                    label: Strings.conflict-keep-local;
+                    clicked => { SyncSecurityState.resolve-db-conflict(0); }
+                }
+                ModalBtn {
+                    label: Strings.conflict-use-cloud;
+                    warning: true;
+                    clicked => { SyncSecurityState.resolve-db-conflict(1); }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                ModalBtn {
+                    label: Strings.conflict-backup-cloud;
+                    accent: true;
+                    clicked => { SyncSecurityState.resolve-db-conflict(2); }
+                }
+                ModalBtn {
+                    label: Strings.conflict-cancel;
+                    clicked => { SyncSecurityState.resolve-db-conflict(3); }
+                }
+            }
+        }
+    }
+}

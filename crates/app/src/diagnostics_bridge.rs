@@ -1,0 +1,319 @@
+use std::sync::{Arc, Mutex};
+use torrserver_core::{
+    filter_diagnostic_logs, format_bytes, CrashLogStatus, ProfilerSample, SelfCheckItem,
+};
+use torrserver_infra::{
+    check_github_app_update, clear_crash_log, export_text_artifact, inspect_crash_log,
+};
+use torrserver_platform::{open_url_in_browser, set_clipboard_text};
+use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecModel};
+use torrserver_ui::{DiagnosticLogRow, DiagnosticsState, MainWindow};
+
+use crate::diagnostics_tasks::{compose_markdown_snapshot, run_self_check_action};
+use crate::viewmodel::{AppController, APP_VERSION};
+
+pub struct DiagnosticsContext {
+    pub log_level_filter: Mutex<i32>,
+    pub log_search_query: Mutex<String>,
+    pub last_checks: Mutex<Vec<SelfCheckItem>>,
+    pub last_profiler: Mutex<ProfilerSample>,
+    pub last_crash: Mutex<CrashLogStatus>,
+    pub last_update_url: Mutex<String>,
+}
+
+impl Default for DiagnosticsContext {
+    fn default() -> Self {
+        Self {
+            log_level_filter: Mutex::new(0),
+            log_search_query: Mutex::new(String::new()),
+            last_checks: Mutex::new(Vec::new()),
+            last_profiler: Mutex::new(ProfilerSample::default()),
+            last_crash: Mutex::new(CrashLogStatus::default()),
+            last_update_url: Mutex::new(String::new()),
+        }
+    }
+}
+
+pub fn push_filtered_logs_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
+    let level = ctrl.diag.log_level_filter.lock().map(|g| *g).unwrap_or(0);
+    let query = ctrl
+        .diag
+        .log_search_query
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    let all = ctrl.logger.recent_events();
+    let filtered = filter_diagnostic_logs(&all, level, &query);
+    let rows: Vec<DiagnosticLogRow> = filtered
+        .iter()
+        .rev()
+        .map(|ev| DiagnosticLogRow {
+            timestamp: SharedString::from(ev.timestamp.as_str()),
+            level: SharedString::from(ev.level.as_str()),
+            message: SharedString::from(ev.message.as_str()),
+        })
+        .collect();
+    ui.global::<DiagnosticsState>()
+        .set_filtered_logs(ModelRc::new(VecModel::from(rows)));
+}
+
+pub fn refresh_crash_status_async(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
+    let path = ctrl.storage.paths.crash_log.clone();
+    let c_bg = Arc::clone(ctrl);
+    ctrl.runtime.spawn_blocking(move || {
+        let status = inspect_crash_log(&path);
+        if let Ok(mut g) = c_bg.diag.last_crash.lock() {
+            *g = status.clone();
+        }
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(win) = weak.upgrade() {
+                apply_crash_status_to_ui(&win, &status);
+            }
+        });
+    });
+}
+
+pub fn apply_crash_status_to_ui(ui: &MainWindow, status: &CrashLogStatus) {
+    let ds = ui.global::<DiagnosticsState>();
+    ds.set_crash_exists(status.exists);
+    if status.exists {
+        ds.set_crash_summary(SharedString::from(format!(
+            "Found ({}, {})",
+            format_bytes(status.size_bytes),
+            status.modified_label
+        )));
+        ds.set_crash_preview(SharedString::from(status.preview.as_str()));
+    } else {
+        ds.set_crash_summary(SharedString::from("Clean (no crash.log)"));
+        ds.set_crash_preview(SharedString::from(""));
+    }
+}
+
+pub fn wire_diagnostics_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
+    let ds = ui.global::<DiagnosticsState>();
+    let repo = ctrl
+        .settings
+        .lock()
+        .map(|s| s.update_repo.clone())
+        .unwrap_or_else(|_| "YouROK/TorrServer".to_string());
+    ds.set_update_repo(SharedString::from(repo));
+
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_run_self_check(move || run_self_check_action(&c, w.clone()));
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_set_log_level_filter(move |lvl| {
+            if let Ok(mut g) = c.diag.log_level_filter.lock() {
+                *g = lvl;
+            }
+            if let Some(win) = w.upgrade() {
+                win.global::<DiagnosticsState>().set_log_level_filter(lvl);
+                push_filtered_logs_to_ui(&c, &win);
+            }
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_set_log_search_query(move |q| {
+            if let Ok(mut g) = c.diag.log_search_query.lock() {
+                *g = q.to_string();
+            }
+            if let Some(win) = w.upgrade() {
+                push_filtered_logs_to_ui(&c, &win);
+            }
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_copy_ai_snapshot(move || {
+            let c_bg = Arc::clone(&c);
+            let w_bg = w.clone();
+            c.runtime.spawn_blocking(move || {
+                let md = compose_markdown_snapshot(&c_bg);
+                let note = match set_clipboard_text(&md) {
+                    Ok(()) => {
+                        c_bg.logger
+                            .info("Copied AI Markdown diagnostic snapshot to clipboard");
+                        "AI Markdown diagnostic snapshot copied to clipboard.".to_string()
+                    }
+                    Err(err) => format!("Clipboard copy failed: {err}"),
+                };
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(win) = w_bg.upgrade() {
+                        win.global::<DiagnosticsState>()
+                            .set_status_note(SharedString::from(note));
+                        push_filtered_logs_to_ui(&c_bg, &win);
+                    }
+                });
+            });
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_export_ai_snapshot(move || {
+            let dir = c.storage.paths.exports_dir.clone();
+            let ro = c.storage.read_only;
+            let c_bg = Arc::clone(&c);
+            let w_bg = w.clone();
+            c.runtime.spawn_blocking(move || {
+                let md = compose_markdown_snapshot(&c_bg);
+                let note = match export_text_artifact(&dir, "diagnostic_snapshot", "md", &md, ro) {
+                    Ok(path) => {
+                        let msg = format!("Exported Markdown snapshot: {}", path.display());
+                        c_bg.logger.info(msg.clone());
+                        msg
+                    }
+                    Err(err) => err,
+                };
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(win) = w_bg.upgrade() {
+                        win.global::<DiagnosticsState>()
+                            .set_status_note(SharedString::from(note));
+                        push_filtered_logs_to_ui(&c_bg, &win);
+                    }
+                });
+            });
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_export_profiler(move || {
+            let sample = c
+                .diag
+                .last_profiler
+                .lock()
+                .map(|g| g.clone())
+                .unwrap_or_default();
+            let json = serde_json::to_string_pretty(&sample).unwrap_or_else(|_| "{}".to_string());
+            let dir = c.storage.paths.exports_dir.clone();
+            let ro = c.storage.read_only;
+            let c_bg = Arc::clone(&c);
+            let w_bg = w.clone();
+            c.runtime.spawn_blocking(move || {
+                let note = match export_text_artifact(&dir, "profiler_sample", "json", &json, ro) {
+                    Ok(path) => {
+                        let msg = format!("Exported profiler sample: {}", path.display());
+                        c_bg.logger.info(msg.clone());
+                        msg
+                    }
+                    Err(err) => err,
+                };
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(win) = w_bg.upgrade() {
+                        win.global::<DiagnosticsState>()
+                            .set_status_note(SharedString::from(note));
+                        push_filtered_logs_to_ui(&c_bg, &win);
+                    }
+                });
+            });
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_clear_crash_log(move || {
+            let path = c.storage.paths.crash_log.clone();
+            let ro = c.storage.read_only;
+            let c_bg = Arc::clone(&c);
+            let w_bg = w.clone();
+            c.runtime.spawn_blocking(move || {
+                let note = match clear_crash_log(&path, ro) {
+                    Ok(()) => {
+                        c_bg.logger.info("Cleared UserData/crash.log");
+                        "crash.log cleared.".to_string()
+                    }
+                    Err(err) => err,
+                };
+                let status = inspect_crash_log(&path);
+                if let Ok(mut g) = c_bg.diag.last_crash.lock() {
+                    *g = status.clone();
+                }
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(win) = w_bg.upgrade() {
+                        apply_crash_status_to_ui(&win, &status);
+                        win.global::<DiagnosticsState>()
+                            .set_status_note(SharedString::from(note));
+                        push_filtered_logs_to_ui(&c_bg, &win);
+                    }
+                });
+            });
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_check_app_updates(move |repo_slug| {
+            let slug = repo_slug.trim().to_string();
+            if !slug.is_empty() {
+                c.mutate_settings(|s| s.update_repo = slug.clone());
+            }
+            if let Some(win) = w.upgrade() {
+                let s = win.global::<DiagnosticsState>();
+                s.set_update_checking(true);
+                s.set_update_status(SharedString::from("Checking GitHub Releases..."));
+            }
+            let c_bg = Arc::clone(&c);
+            let w_bg = w.clone();
+            c.runtime.spawn(async move {
+                let res = check_github_app_update(&slug, APP_VERSION).await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(win) = w_bg.upgrade() {
+                        let s = win.global::<DiagnosticsState>();
+                        s.set_update_checking(false);
+                        match res {
+                            Ok(info) => {
+                                if let Ok(mut g) = c_bg.diag.last_update_url.lock() {
+                                    *g = info.release_url.clone();
+                                }
+                                s.set_update_available(info.update_available);
+                                s.set_update_url(SharedString::from(info.release_url));
+                                s.set_update_notes(SharedString::from(info.notes));
+                                let status = if info.update_available {
+                                    format!(
+                                        "New release available: {} (current {})",
+                                        info.latest_version, info.current_version
+                                    )
+                                } else {
+                                    format!(
+                                        "Up to date: {} (latest GitHub tag: {})",
+                                        info.current_version, info.latest_version
+                                    )
+                                };
+                                s.set_update_status(SharedString::from(status));
+                            }
+                            Err(err) => {
+                                s.set_update_available(false);
+                                s.set_update_status(SharedString::from(err));
+                            }
+                        }
+                    }
+                });
+            });
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        ds.on_open_update_release(move || {
+            let url = c
+                .diag
+                .last_update_url
+                .lock()
+                .map(|g| g.clone())
+                .unwrap_or_default();
+            if url.starts_with("https://") || url.starts_with("http://") {
+                c.runtime.spawn_blocking(move || {
+                    let _ = open_url_in_browser(&url);
+                });
+            }
+        });
+    }
+}
+

@@ -1,0 +1,39 @@
+pub mod crash;
+pub mod db;
+pub mod history_store;
+pub mod logging;
+pub mod metadata;
+pub mod search;
+pub mod secrets;
+pub mod settings_store;
+pub mod storage;
+pub mod torrents_backup;
+pub mod torrserver;
+pub mod updates;
+pub mod webdav;
+
+pub use crash::install_panic_hook;
+pub use db::{AppDatabase, DbError};
+pub use history_store::{load_history, save_history_atomic};
+pub use logging::AppLogger;
+pub use metadata::{detect_image_extension, resolve_metadata_cascade, METADATA_CACHE_TTL_SECS};
+pub use search::{
+    fetch_rutracker_topic_magnet, run_aggregated_search, run_top24_fetch, SearchAggregateOutcome,
+};
+pub use secrets::{
+    inspect_secrets_file_mode, load_secrets_dpapi, load_secrets_master, save_secrets_dpapi,
+    save_secrets_master,
+};
+pub use settings_store::{load_settings, save_settings_atomic, SettingsStoreError};
+pub use storage::{bootstrap_storage, scan_external_modules, StorageState};
+pub use torrents_backup::{SavedTorrentRecord, TorrentsBackupStore};
+pub use torrserver::{
+    detect_network_endpoints, download_matrix_binary, fallback_matrix_releases,
+    fetch_matrix_releases, fetch_torrent_details, install_local_binary, validate_pe_binary,
+    EngineProbe, LocalEngineManager, MatriXRelease, NetworkEndpoints, TorrServerClient,
+    TorrServerError, TorrServerRemoteSettings, WatchdogSnapshot,
+};
+pub use updates::{
+    check_github_app_update, clear_crash_log, export_text_artifact, inspect_crash_log,
+};
+pub use webdav::{sha256_hex, RemoteDbMeta, WebDavClient, WebDavLock, SYNC_LOCK_TTL_SECS};

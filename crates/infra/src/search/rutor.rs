@@ -1,0 +1,223 @@
+use chrono::Utc;
+use reqwest::Client;
+use torrserver_core::{
+    extract_infohash_from_magnet, parse_human_size, parse_quality_tags, percent_encode_basic,
+    SearchProvider, SearchResult,
+};
+
+pub async fn search_rutor(
+    client: &Client,
+    base_url: &str,
+    query: &str,
+) -> Result<Vec<SearchResult>, String> {
+    let base = base_url.trim().trim_end_matches('/');
+    if base.is_empty() {
+        return Err("RuTor URL is empty".to_string());
+    }
+    let url = format!("{base}/search/0/0/000/2/{}", percent_encode_basic(query));
+    fetch_and_parse_rutor(client, base, &url).await
+}
+
+pub async fn fetch_rutor_top24(client: &Client, base_url: &str) -> Result<Vec<SearchResult>, String> {
+    let base = base_url.trim().trim_end_matches('/');
+    if base.is_empty() {
+        return Err("RuTor URL is empty".to_string());
+    }
+    let url = format!("{base}/top");
+    fetch_and_parse_rutor(client, base, &url).await
+}
+
+async fn fetch_and_parse_rutor(
+    client: &Client,
+    base: &str,
+    url: &str,
+) -> Result<Vec<SearchResult>, String> {
+    let resp = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|e| format!("RuTor network error: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("RuTor HTTP {}", resp.status().as_u16()));
+    }
+    let html = resp
+        .text()
+        .await
+        .map_err(|e| format!("RuTor read error: {e}"))?;
+    Ok(parse_rutor_html(&html, base))
+}
+
+pub fn parse_rutor_html(html: &str, base_url: &str) -> Vec<SearchResult> {
+    let mut results = Vec::new();
+    let now = Utc::now().timestamp();
+    let base = base_url.trim_end_matches('/');
+
+    for row in split_html_blocks(html, "<tr", "</tr>") {
+        if !row.contains("magnet:?xt=") {
+            continue;
+        }
+        let Some(magnet) = extract_href_containing(row, "magnet:?xt=") else {
+            continue;
+        };
+        let magnet = decode_basic_entities(&magnet);
+        let infohash = extract_infohash_from_magnet(&magnet).unwrap_or_default();
+
+        let topic_rel = extract_href_containing(row, "/torrent/").unwrap_or_default();
+        let topic_url = if topic_rel.starts_with("http://") || topic_rel.starts_with("https://") {
+            topic_rel
+        } else if topic_rel.starts_with('/') {
+            format!("{base}{topic_rel}")
+        } else {
+            String::new()
+        };
+
+        let tds = split_html_blocks(row, "<td", "</td>");
+        if tds.len() < 4 {
+            continue;
+        }
+        let date_label = strip_html_tags(tds[0]).trim().to_string();
+        let title = extract_rutor_title(tds[1]).unwrap_or_else(|| strip_html_tags(tds[1]));
+        if title.trim().is_empty() {
+            continue;
+        }
+
+        let size_td = if tds.len() >= 5 { tds[3] } else { tds[2] };
+        let peers_td = tds[tds.len() - 1];
+        let size_bytes = parse_human_size(&strip_html_tags(size_td));
+        let (seeds, leeches) = parse_rutor_peers(peers_td);
+        let tags = parse_quality_tags(&title);
+
+        let id = if !infohash.is_empty() {
+            format!("rutor:{infohash}")
+        } else {
+            format!("rutor:{}", results.len())
+        };
+
+        results.push(SearchResult {
+            id,
+            infohash,
+            title,
+            magnet,
+            topic_url,
+            provider: SearchProvider::RuTor,
+            size_bytes,
+            seeds,
+            leeches,
+            published_at: now.saturating_sub((results.len() as i64) * 60),
+            published_label: date_label,
+            quality_tags: tags,
+        });
+        if results.len() >= 100 {
+            break;
+        }
+    }
+    results
+}
+
+fn extract_rutor_title(td: &str) -> Option<String> {
+    let pos = td.find("/torrent/")?;
+    let rest = &td[pos..];
+    let gt = rest.find('>')? + 1;
+    let body = &rest[gt..];
+    let end = body.find("</a>")?;
+    let clean = decode_basic_entities(&strip_html_tags(&body[..end]));
+    if clean.is_empty() {
+        None
+    } else {
+        Some(clean)
+    }
+}
+
+fn parse_rutor_peers(td: &str) -> (u32, u32) {
+    let nums: Vec<u32> = strip_html_tags(td)
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|s| !s.is_empty())
+        .filter_map(|s| s.parse::<u32>().ok())
+        .collect();
+    let seeds = nums.first().copied().unwrap_or(0);
+    let leeches = nums.get(1).copied().unwrap_or(0);
+    (seeds, leeches)
+}
+
+pub(crate) fn split_html_blocks<'a>(html: &'a str, open_tag: &str, close_tag: &str) -> Vec<&'a str> {
+    let mut blocks = Vec::new();
+    let mut cursor = 0usize;
+    while let Some(rel_start) = html[cursor..].find(open_tag) {
+        let start = cursor + rel_start;
+        if let Some(rel_end) = html[start..].find(close_tag) {
+            let end = start + rel_end + close_tag.len();
+            blocks.push(&html[start..end]);
+            cursor = end;
+        } else {
+            break;
+        }
+    }
+    blocks
+}
+
+pub(crate) fn extract_href_containing(fragment: &str, needle: &str) -> Option<String> {
+    let pos = fragment.find(needle)?;
+    let before = &fragment[..pos];
+    let quote_pos = before.rfind(['"', '\''])?;
+    let quote_ch = fragment.as_bytes()[quote_pos] as char;
+    let val_start = quote_pos + 1;
+    let rest = &fragment[val_start..];
+    let val_end = rest.find(quote_ch)?;
+    Some(rest[..val_end].to_string())
+}
+
+pub(crate) fn strip_html_tags(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut in_tag = false;
+    for ch in input.chars() {
+        match ch {
+            '<' => {
+                in_tag = true;
+                out.push(' ');
+            }
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(ch),
+            _ => {}
+        }
+    }
+    decode_basic_entities(out.split_whitespace().collect::<Vec<_>>().join(" ").trim())
+}
+
+pub(crate) fn decode_basic_entities(raw: &str) -> String {
+    raw.replace("&amp;", "&")
+        .replace("&quot;", "\"")
+        .replace("&#039;", "'")
+        .replace("&apos;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&nbsp;", " ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_rutor_table_row() {
+        let html = r#"
+        <table>
+          <tr class="gai">
+            <td>28 Ноя 26</td>
+            <td>
+              <a class="downgif" href="/download/123"></a>
+              <a href="magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&amp;dn=Dune"></a>
+              <a href="/torrent/987654/djuna-2024-2160p">Дюна: Часть вторая (2024) 2160p HDR HEVC</a>
+            </td>
+            <td align="right">14.5&nbsp;GB</td>
+            <td align="center"><span class="green">420</span>&nbsp;<span class="red">35</span></td>
+          </tr>
+        </table>"#;
+        let items = parse_rutor_html(html, "https://rutor.info");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].infohash, "0123456789abcdef0123456789abcdef01234567");
+        assert_eq!(items[0].seeds, 420);
+        assert_eq!(items[0].leeches, 35);
+        assert!(items[0].size_bytes > 14 * 1024 * 1024 * 1024);
+        assert_eq!(items[0].topic_url, "https://rutor.info/torrent/987654/djuna-2024-2160p");
+    }
+}

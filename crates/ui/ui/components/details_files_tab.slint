@@ -1,0 +1,141 @@
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { TorrentFileRow } from "../types.slint";
+
+export component DetailsFilesTab inherits VerticalLayout {
+    in property <string> selected-hash;
+    in property <[TorrentFileRow]> files;
+    in property <bool> video-only-filter: true;
+
+    callback toggle-video-only();
+    callback play-file(string, int, string);
+    callback toggle-file-watched(string, int);
+
+    spacing: 8px;
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        Rectangle {
+            height: 26px;
+            min-width: 96px;
+            border-radius: Theme.radius-control;
+            background: video-only-filter ? Theme.accent : Theme.bg-subtle;
+            border-width: video-only-filter ? 0px : 1px;
+            border-color: Theme.border-default;
+            vo-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.toggle-video-only(); }
+            }
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                Text {
+                    text: (video-only-filter ? "✓ " : "") + Strings.details-files-video-only;
+                    color: video-only-filter ? Theme.text-on-accent : Theme.text-primary;
+                    font-size: Theme.font-badge;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        Text {
+            text: "\{files.length} files";
+            color: Theme.text-muted;
+            font-size: Theme.font-badge;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            horizontal-alignment: right;
+        }
+    }
+
+    if files.length == 0 : Text {
+        text: Strings.details-files-empty;
+        color: Theme.text-muted;
+        font-size: Theme.font-meta;
+        wrap: word-wrap;
+    }
+
+    for f in root.files : Rectangle {
+        min-height: 50px;
+        border-radius: Theme.radius-control;
+        background: Theme.bg-base;
+        border-width: 1px;
+        border-color: f.watched ? Theme.status-success.transparentize(0.55) : Theme.border-default;
+
+        HorizontalLayout {
+            padding: 8px;
+            spacing: 8px;
+
+            // Watched checkbox button
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 24px;
+                    height: 24px;
+                    border-radius: 4px;
+                    background: f.watched ? Theme.status-success : Theme.bg-subtle;
+                    border-width: f.watched ? 0px : 1px;
+                    border-color: Theme.border-default;
+                    w-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.toggle-file-watched(root.selected-hash, f.id); }
+                    }
+                    Text {
+                        text: f.watched ? "✓" : "";
+                        color: Theme.text-on-accent;
+                        font-size: Theme.font-badge;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            // File name + codec + size
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 3px;
+                alignment: center;
+
+                Text {
+                    text: f.name;
+                    color: f.watched ? Theme.text-secondary : Theme.text-primary;
+                    font-size: Theme.font-meta;
+                    font-weight: 500;
+                    overflow: elide;
+                }
+
+                Text {
+                    text: f.codec + "  •  " + f.size-text;
+                    color: Theme.text-muted;
+                    font-size: 10px;
+                    overflow: elide;
+                }
+            }
+
+            // Play specific file button
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 30px;
+                    height: 26px;
+                    border-radius: Theme.radius-control;
+                    background: p-ta.has-hover ? Theme.accent : Theme.accent-soft;
+                    p-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.play-file(root.selected-hash, f.id, f.name); }
+                    }
+                    Text {
+                        text: "▶";
+                        color: p-ta.has-hover ? Theme.text-on-accent : Theme.accent;
+                        font-size: Theme.font-badge;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,60 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/core",
+    "crates/platform",
+    "crates/infra",
+    "crates/ui",
+    "crates/app",
+]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+authors = ["TorrServerUI Contributors"]
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+tokio = { version = "1.41", features = ["rt-multi-thread", "sync", "time", "macros"] }
+slint = { version = "1.9", default-features = false, features = ["compat-1-2", "std", "backend-winit", "renderer-femtovg", "renderer-software", "raw-window-handle-06"] }
+slint-build = "1.9"
+winreg = "0.52"
+sha2 = "0.10"
+interprocess = "2.2"
+raw-window-handle = "0.6"
+tray-icon = "0.19"
+reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "native-tls", "socks"] }
+rfd = "0.15"
+encoding_rs = "0.8"
+wry = { version = "0.47", default-features = false, features = ["os-webview"] }
+argon2 = "0.5"
+chacha20poly1305 = "0.10"
+base64 = "0.22"
+zeroize = "1.8"
+getrandom = "0.2"
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Security_Cryptography",
+    "Win32_System_Com",
+    "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "unwind"

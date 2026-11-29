@@ -1,0 +1,197 @@
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { FrameThumbRow, PeerRow, SpeedPoint } from "../types.slint";
+
+component FrameThumbCard inherits Rectangle {
+    in property <FrameThumbRow> frame;
+    callback open-lightbox(int);
+
+    height: 92px;
+    horizontal-stretch: 1;
+    border-radius: Theme.radius-control;
+    background: Theme.bg-base;
+    border-width: 1px;
+    border-color: ta.has-hover ? Theme.accent : Theme.border-default;
+    clip: true;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.open-lightbox(root.frame.index); }
+    }
+
+    if frame.has-image : Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.frame.img;
+        image-fit: cover;
+    }
+
+    if !frame.has-image : Text {
+        text: frame.caption;
+        color: Theme.text-muted;
+        font-size: Theme.font-badge;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component DetailsFramesTab inherits VerticalLayout {
+    in property <[FrameThumbRow]> frames;
+    callback open-lightbox(int);
+
+    spacing: 8px;
+
+    if frames.length == 0 : Text {
+        text: Strings.details-frames-empty;
+        color: Theme.text-muted;
+        font-size: Theme.font-meta;
+        wrap: word-wrap;
+    }
+
+    // 2-column thumbnail grid (up to 4 cached frames)
+    if frames.length > 0 : HorizontalLayout {
+        spacing: 8px;
+        FrameThumbCard {
+            frame: frames[0];
+            open-lightbox(idx) => { root.open-lightbox(idx); }
+        }
+        if frames.length > 1 : FrameThumbCard {
+            frame: frames[1];
+            open-lightbox(idx) => { root.open-lightbox(idx); }
+        }
+        if frames.length == 1 : Rectangle {
+            horizontal-stretch: 1;
+        }
+    }
+
+    if frames.length > 2 : HorizontalLayout {
+        spacing: 8px;
+        FrameThumbCard {
+            frame: frames[2];
+            open-lightbox(idx) => { root.open-lightbox(idx); }
+        }
+        if frames.length > 3 : FrameThumbCard {
+            frame: frames[3];
+            open-lightbox(idx) => { root.open-lightbox(idx); }
+        }
+        if frames.length == 3 : Rectangle {
+            horizontal-stretch: 1;
+        }
+    }
+}
+
+export component DetailsPeersTab inherits VerticalLayout {
+    in property <[SpeedPoint]> speed-points;
+    in property <string> speed-peak-text: "0 B/s";
+    in property <string> speed-current-text: "0 B/s";
+    in property <[PeerRow]> peers;
+
+    spacing: 10px;
+
+    // 16-point live speed bar graph
+    VerticalLayout {
+        spacing: 4px;
+
+        HorizontalLayout {
+            Text {
+                text: Strings.details-peers-speed-chart;
+                color: Theme.text-secondary;
+                font-size: Theme.font-badge;
+                horizontal-stretch: 1;
+            }
+            Text {
+                text: "Peak: " + speed-peak-text;
+                color: Theme.accent;
+                font-size: 10px;
+                font-weight: 600;
+            }
+        }
+
+        Rectangle {
+            height: 70px;
+            border-radius: Theme.radius-control;
+            background: Theme.bg-base;
+            border-width: 1px;
+            border-color: Theme.border-default;
+
+            HorizontalLayout {
+                padding: 6px;
+                spacing: 3px;
+
+                for pt in root.speed-points : VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: end;
+
+                    Rectangle {
+                        height: 54px * pt.ratio;
+                        border-radius: 2px;
+                        background: Theme.accent;
+                    }
+                }
+            }
+        }
+
+        Text {
+            text: "Now: " + speed-current-text;
+            color: Theme.status-success;
+            font-size: Theme.font-badge;
+            font-weight: 600;
+        }
+    }
+
+    // Peers / swarm table
+    if peers.length == 0 : Text {
+        text: Strings.details-peers-empty;
+        color: Theme.text-muted;
+        font-size: Theme.font-meta;
+    }
+
+    for peer in root.peers : Rectangle {
+        height: 44px;
+        border-radius: Theme.radius-control;
+        background: Theme.bg-base;
+        border-width: 1px;
+        border-color: Theme.border-default;
+
+        HorizontalLayout {
+            padding: 8px;
+            spacing: 8px;
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+                Text {
+                    text: peer.address;
+                    color: Theme.text-primary;
+                    font-size: Theme.font-badge;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                Text {
+                    text: peer.client;
+                    color: Theme.text-muted;
+                    font-size: 10px;
+                    overflow: elide;
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                Text {
+                    text: peer.speed-text;
+                    color: Theme.status-success;
+                    font-size: Theme.font-badge;
+                    horizontal-alignment: right;
+                }
+                Text {
+                    text: peer.progress-text;
+                    color: Theme.text-secondary;
+                    font-size: 10px;
+                    horizontal-alignment: right;
+                }
+            }
+        }
+    }
+}

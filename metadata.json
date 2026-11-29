@@ -1,0 +1,6 @@
+{
+  "name": "TorrServerUI",
+  "description": "Cross-platform portable Rust + Slint client for TorrServer with Windows 11 Fluent UI, SQLite WAL storage, and interactive simulator preview.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

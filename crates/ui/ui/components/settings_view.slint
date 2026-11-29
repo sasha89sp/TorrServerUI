@@ -1,0 +1,375 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { PlayerRow } from "../types.slint";
+import { EngineSettingsCard } from "engine_settings_card.slint";
+import { PlayersSettingsCard } from "players_settings_card.slint";
+import { SyncSecurityCard } from "sync_security_card.slint";
+
+component OptionPill inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> warning: false;
+    callback clicked();
+
+    height: 30px;
+    min-width: 78px;
+    border-radius: Theme.radius-control;
+    background: warning ? Theme.status-warning.transparentize(0.82) : (active ? Theme.accent : Theme.bg-subtle);
+    border-width: 1px;
+    border-color: warning ? Theme.status-warning : (active ? Theme.accent : Theme.border-default);
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text {
+            text: root.label;
+            color: warning ? Theme.status-warning : (active ? Theme.text-on-accent : Theme.text-primary);
+            font-size: Theme.font-meta;
+            font-weight: (active || warning) ? 600 : 400;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component SettingsView inherits Rectangle {
+    // Engine properties
+    in property <int> engine-mode: 0;
+    in-out property <string> engine-port-text: "8090";
+    in-out property <string> engine-remote-url: "http://127.0.0.1:8090";
+    in-out property <string> engine-auth-user: "";
+    in-out property <string> engine-auth-pass: "";
+    in property <string> engine-selected-release: "auto";
+    in property <[string]> matrix-releases;
+    in property <string> engine-download-status: "";
+    in property <string> engine-silo-warning: "";
+    in property <string> local-endpoint-url: "http://127.0.0.1:8090";
+    in property <string> lan-endpoint-url: "";
+    in property <int> engine-cache-mb: 128;
+    in property <int> engine-preload-pct: 50;
+    in property <int> engine-readahead-pct: 95;
+    in property <int> engine-connections: 25;
+    in property <bool> engine-disk-cache: false;
+    in property <bool> engine-ipv6: false;
+    in property <bool> engine-dlna: true;
+    in property <bool> engine-rutor: true;
+    in property <bool> engine-keep-alive: true;
+
+    // Video players properties
+    in property <[PlayerRow]> players;
+    in property <string> selected-player-id: "";
+    in property <string> custom-player-exe: "";
+    in-out property <string> custom-player-args: "";
+
+    // Appearance & Windows properties
+    in property <int> theme-mode: 2;
+    in property <bool> use-system-accent: true;
+    in property <int> language-index: 0;
+    in property <int> autostart-mode: 0;
+    in property <bool> autostart-needs-repair: false;
+    in property <bool> minimize-on-start: false;
+    in property <bool> minimize-on-close: true;
+    in property <bool> high-priority-mode: false;
+    in property <string> data-dir-path;
+    in property <bool> read-only-mode: false;
+    in property <string> storage-status-note;
+
+    // Engine callbacks
+    callback set-engine-mode(int);
+    callback save-engine-connection(string, string, string, string);
+    callback select-matrix-release(string);
+    callback download-matrix-release();
+    callback pick-local-engine-exe();
+    callback restart-engine();
+    callback copy-text(string);
+    callback refresh-network-endpoints();
+    callback open-web-ui();
+    callback set-engine-cache-mb(int);
+    callback set-engine-preload-pct(int);
+    callback set-engine-readahead-pct(int);
+    callback set-engine-connections(int);
+    callback toggle-engine-flag(int);
+    callback push-engine-settings();
+    callback pull-engine-settings();
+
+    // Players callbacks
+    callback select-player(string);
+    callback rescan-players();
+    callback pick-custom-player-exe();
+    callback save-player-args(string);
+
+    // Appearance & OS callbacks
+    callback set-theme-mode(int);
+    callback toggle-system-accent();
+    callback set-language(int);
+    callback set-autostart-mode(int);
+    callback repair-autostart();
+    callback toggle-minimize-on-start();
+    callback toggle-minimize-on-close();
+    callback toggle-high-priority();
+    callback trigger-db-backup();
+
+    background: Theme.bg-base;
+
+    ScrollView {
+        width: parent.width;
+        height: parent.height;
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+
+            Text {
+                text: Strings.settings-title;
+                color: Theme.text-primary;
+                font-size: Theme.font-screen-title;
+                font-weight: 600;
+            }
+
+            EngineSettingsCard {
+                engine-mode: root.engine-mode;
+                engine-port-text <=> root.engine-port-text;
+                engine-remote-url <=> root.engine-remote-url;
+                engine-auth-user <=> root.engine-auth-user;
+                engine-auth-pass <=> root.engine-auth-pass;
+                engine-selected-release: root.engine-selected-release;
+                matrix-releases: root.matrix-releases;
+                engine-download-status: root.engine-download-status;
+                engine-silo-warning: root.engine-silo-warning;
+                local-endpoint-url: root.local-endpoint-url;
+                lan-endpoint-url: root.lan-endpoint-url;
+                engine-cache-mb: root.engine-cache-mb;
+                engine-preload-pct: root.engine-preload-pct;
+                engine-readahead-pct: root.engine-readahead-pct;
+                engine-connections: root.engine-connections;
+                engine-disk-cache: root.engine-disk-cache;
+                engine-ipv6: root.engine-ipv6;
+                engine-dlna: root.engine-dlna;
+                engine-rutor: root.engine-rutor;
+                engine-keep-alive: root.engine-keep-alive;
+
+                set-engine-mode(m) => { root.set-engine-mode(m); }
+                save-engine-connection(p, u, usr, pwd) => { root.save-engine-connection(p, u, usr, pwd); }
+                select-matrix-release(t) => { root.select-matrix-release(t); }
+                download-matrix-release => { root.download-matrix-release(); }
+                pick-local-engine-exe => { root.pick-local-engine-exe(); }
+                restart-engine => { root.restart-engine(); }
+                copy-text(txt) => { root.copy-text(txt); }
+                refresh-network-endpoints => { root.refresh-network-endpoints(); }
+                open-web-ui => { root.open-web-ui(); }
+                set-engine-cache-mb(v) => { root.set-engine-cache-mb(v); }
+                set-engine-preload-pct(v) => { root.set-engine-preload-pct(v); }
+                set-engine-readahead-pct(v) => { root.set-engine-readahead-pct(v); }
+                set-engine-connections(v) => { root.set-engine-connections(v); }
+                toggle-engine-flag(idx) => { root.toggle-engine-flag(idx); }
+                push-engine-settings => { root.push-engine-settings(); }
+                pull-engine-settings => { root.pull-engine-settings(); }
+            }
+
+            PlayersSettingsCard {
+                players: root.players;
+                selected-player-id: root.selected-player-id;
+                custom-player-exe: root.custom-player-exe;
+                custom-player-args <=> root.custom-player-args;
+
+                select-player(id) => { root.select-player(id); }
+                rescan-players => { root.rescan-players(); }
+                pick-custom-player-exe => { root.pick-custom-player-exe(); }
+                save-player-args(args) => { root.save-player-args(args); }
+            }
+
+            SyncSecurityCard {}
+
+            // Appearance card
+            Rectangle {
+                border-radius: Theme.radius-card;
+                background: Theme.bg-surface;
+                border-width: 1px;
+                border-color: Theme.border-default;
+
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+
+                    Text {
+                        text: Strings.settings-appearance;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-panel-title;
+                        font-weight: 600;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        OptionPill {
+                            label: Strings.theme-dark;
+                            active: theme-mode == 0;
+                            clicked => { root.set-theme-mode(0); }
+                        }
+                        OptionPill {
+                            label: Strings.theme-light;
+                            active: theme-mode == 1;
+                            clicked => { root.set-theme-mode(1); }
+                        }
+                        OptionPill {
+                            label: Strings.theme-auto;
+                            active: theme-mode == 2;
+                            clicked => { root.set-theme-mode(2); }
+                        }
+                        OptionPill {
+                            label: (use-system-accent ? "✓ " : "") + Strings.settings-system-accent;
+                            active: use-system-accent;
+                            clicked => { root.toggle-system-accent(); }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        OptionPill {
+                            label: "Русский (RU)";
+                            active: language-index == 0;
+                            clicked => { root.set-language(0); }
+                        }
+                        OptionPill {
+                            label: "English (EN)";
+                            active: language-index == 1;
+                            clicked => { root.set-language(1); }
+                        }
+                    }
+                }
+            }
+
+            // Windows OS, System Tray, Autostart & Priority card
+            Rectangle {
+                border-radius: Theme.radius-card;
+                background: Theme.bg-surface;
+                border-width: 1px;
+                border-color: Theme.border-default;
+
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+
+                    Text {
+                        text: Strings.settings-windows;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-panel-title;
+                        font-weight: 600;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        OptionPill {
+                            label: Strings.autostart-off;
+                            active: autostart-mode == 0;
+                            clicked => { root.set-autostart-mode(0); }
+                        }
+                        OptionPill {
+                            label: Strings.autostart-shortcut;
+                            active: autostart-mode == 1;
+                            clicked => { root.set-autostart-mode(1); }
+                        }
+                        OptionPill {
+                            label: Strings.autostart-registry;
+                            active: autostart-mode == 2;
+                            clicked => { root.set-autostart-mode(2); }
+                        }
+                    }
+
+                    if autostart-needs-repair : HorizontalLayout {
+                        spacing: 10px;
+                        Text {
+                            text: Strings.autostart-needs-repair;
+                            color: Theme.status-warning;
+                            font-size: Theme.font-meta;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                            horizontal-stretch: 1;
+                        }
+                        OptionPill {
+                            label: Strings.btn-repair-autostart;
+                            warning: true;
+                            clicked => { root.repair-autostart(); }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        OptionPill {
+                            label: (minimize-on-start ? "✓ " : "") + Strings.settings-min-start;
+                            active: minimize-on-start;
+                            clicked => { root.toggle-minimize-on-start(); }
+                        }
+                        OptionPill {
+                            label: (minimize-on-close ? "✓ " : "") + Strings.settings-min-close;
+                            active: minimize-on-close;
+                            clicked => { root.toggle-minimize-on-close(); }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        OptionPill {
+                            label: (high-priority-mode ? "✓ " : "") + Strings.settings-high-priority;
+                            active: high-priority-mode;
+                            clicked => { root.toggle-high-priority(); }
+                        }
+                    }
+                }
+            }
+
+            // Portable storage card
+            Rectangle {
+                border-radius: Theme.radius-card;
+                background: Theme.bg-surface;
+                border-width: 1px;
+                border-color: Theme.border-default;
+
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 8px;
+
+                    Text {
+                        text: Strings.settings-storage;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-panel-title;
+                        font-weight: 600;
+                    }
+
+                    Text {
+                        text: Strings.settings-data-dir + ": " + data-dir-path;
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-meta;
+                        wrap: word-wrap;
+                    }
+
+                    Text {
+                        text: read-only-mode ? Strings.settings-storage-ro : Strings.settings-storage-rw;
+                        color: read-only-mode ? Theme.status-warning : Theme.status-success;
+                        font-size: Theme.font-meta;
+                        font-weight: 600;
+                    }
+
+                    if !read-only-mode : HorizontalLayout {
+                        OptionPill {
+                            label: Strings.settings-backup-now;
+                            active: false;
+                            clicked => { root.trigger-db-backup(); }
+                        }
+                    }
+
+                    if storage-status-note != "" : Text {
+                        text: storage-status-note;
+                        color: Theme.accent;
+                        font-size: Theme.font-badge;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+}

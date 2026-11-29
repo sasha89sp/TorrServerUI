@@ -1,0 +1,49 @@
+import { SearchResultRow, HistoryItemRow } from "types.slint";
+
+export global SearchState {
+    in-out property <string> query: "";
+    in-out property <int> mode: 0; // 0 = Search, 1 = Top 24h
+    in-out property <int> quality-filter: 0; // 0=All, 1=4K, 2=1080p, 3=HDR, 4=HEVC
+    in-out property <int> provider-filter: 0; // 0=All, 1=RuTor, 2=RuTracker, 3=JacRed
+    in-out property <int> sort-mode: 0; // 0=Seeds, 1=Size, 2=Date, 3=Title
+    in-out property <bool> loading: false;
+    in-out property <string> status-note: "";
+    in-out property <bool> enable-rutor: true;
+    in-out property <bool> enable-rutracker: true;
+    in-out property <bool> enable-jacred: true;
+    in-out property <string> rutracker-proxy: "";
+    in-out property <string> rutracker-cookie: "";
+    in-out property <bool> has-rutracker-cookie: false;
+    in-out property <[SearchResultRow]> results;
+
+    callback submit-search(string);
+    callback load-top24();
+    callback set-quality-filter(int);
+    callback set-provider-filter(int);
+    callback set-sort-mode(int);
+    callback toggle-provider(int);
+    callback save-rutracker-config(string, string);
+    callback open-rutracker-webview();
+    callback add-result(string);
+    callback add-and-play-result(string);
+    callback toggle-result-favorite(string);
+    callback open-result-topic(string);
+}
+
+export global HistoryState {
+    in-out property <bool> favorites-only: false;
+    in-out property <string> filter-query: "";
+    in-out property <int> total-count: 0;
+    in-out property <int> favorites-count: 0;
+    in-out property <string> status-note: "";
+    in-out property <[HistoryItemRow]> entries;
+
+    callback set-favorites-only(bool);
+    callback set-filter-query(string);
+    callback play-entry(string);
+    callback readd-entry(string);
+    callback toggle-favorite(string);
+    callback remove-entry(string);
+    callback clear-non-favorites();
+    callback open-entry-topic(string);
+}

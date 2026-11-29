@@ -1,0 +1,18 @@
+[package]
+name = "torrserver-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "TorrServerUI"
+path = "src/main.rs"
+
+[dependencies]
+raw-window-handle.workspace = true
+slint.workspace = true
+tokio.workspace = true
+torrserver-core = { path = "../core" }
+torrserver-infra = { path = "../infra" }
+torrserver-platform = { path = "../platform" }
+torrserver-ui = { path = "../ui" }

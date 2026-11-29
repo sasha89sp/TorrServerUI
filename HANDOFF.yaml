@@ -1,0 +1,59 @@
+project: TorrServerUI
+version: "1.0.0"
+current_stage: 7
+last_updated: "2026-11-29"
+next_action: >
+  Все этапы 0–7 для Windows x64 portable (v1.0.0) полностью реализованы.
+  Запустить автосборку в GitHub Actions (.github/workflows/build-windows.yml) для выпуска
+  TorrServerUI-win-x64-portable.zip и при необходимости переходить к следующим платформам
+  дорожной карты (Android → Linux → macOS → iOS).
+stages:
+  - id: 0
+    name: "Каркас, документация и CI"
+    status: completed
+    tasks:
+      - Создать корневые файлы (AGENTS.md, SPEC.md, ARCHITECTURE.md, DESIGN_SYSTEM.md, ATLAS.md, DECISIONS.md, HANDOFF.yaml, BUGS.md, CHANGELOG.md).
+      - Настроить Cargo workspace (core, infra, platform, app, ui) и GitHub Actions (Windows x64 portable, static CRT, 8MB stack).
+  - id: 1
+    name: "Хранилище, портативность и базовый Fluent UI"
+    status: completed
+    tasks:
+      - Реализовать UserData/, автомиграцию, RO-fallback, settings.json (v2 + revision + extra), SQLite (WAL, миграции, VACUUM INTO), crash.log.
+      - Собрать базовый Slint UI: Theme (Dark/Light/Auto + Accent), 3 режима сайдбара, адаптивность Desktop/Compact (640x480)/Mobile, статус-бар, локализация ru/en.
+  - id: 2
+    name: "Интеграция с Windows OS"
+    status: completed
+    tasks:
+      - Single Instance (CreateMutexW + interprocess SHOW), системный трей (tray-icon), автозапуск (3 режима + needs_repair), геометрия окна и мультимонитор, WM_DROPFILES, DWMWA_USE_IMMERSIVE_DARK_MODE, приоритет процесса.
+  - id: 3
+    name: "Движок TorrServer и управление раздачами"
+    status: completed
+    tasks:
+      - Локальный/удалённый режим, Basic Auth, Silo-детект, менеджер версий GitHub MatriX (MZ-check), Watchdog (1.6s), /settings sync, UDP LAN IP.
+      - Добавление раздач, монитор буфера (1.2s), локальный бэкап/автовосстановление, фильтры, сортировка, действия над строками, player.rs (автопоиск 13+ плееров).
+  - id: 4
+    name: "Правая панель деталей и каскад метаданных"
+    status: completed
+    tasks:
+      - Вкладки Обзор, Файлы, Кадры (лайтбокс), Пиры (16-точечный live-график).
+      - 5-уровневый каскад метаданных с кешем 7 дней в posters/.
+  - id: 5
+    name: "Поиск, RuTracker (HTTP + WebView2) и История"
+    status: completed
+    tasks:
+      - RuTor, RuTracker (cp1251 + прокси + отдельное окно wry WebView2), JacRed, Топ 24ч с дедупликацией.
+      - История просмотров и Избранное (history.json до 200 записей).
+  - id: 6
+    name: "SecretStore, WebDAV-синхронизация и Workspace"
+    status: completed
+    tasks:
+      - DPAPI + Мастер-пароль (Argon2 + ChaCha20-Poly1305) в UserData/secrets.enc.
+      - WebDAV (Яндекс, Mail.ru, Custom), .sync.lock (120s), слияние по revision, снапшот БД + модалка конфликта, бэкапы по расписанию (Daily/Weekly).
+      - Пресеты Workspace в SQLite, открепление вкладок (DetachedWindow), запуск внешних модулей UserData/modules/.
+  - id: 7
+    name: "Диагностика, Live-профайлер и О программе"
+    status: completed
+    tasks:
+      - Автопроверка 7 подсистем, журнал 300 событий с фильтрацией и поиском, Markdown-снимок для ИИ без секретов.
+      - Live-профайлер (2 сек: CPU, WS, Private, Handles, GDI/USER, crash.log, экспорт в UserData/Exports/).
+      - Встроенный CHANGELOG.md и проверка обновлений на GitHub Releases API.

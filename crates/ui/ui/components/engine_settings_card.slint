@@ -1,0 +1,373 @@
+import { LineEdit } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { DetailsState } from "../details_state.slint";
+
+component EnginePill inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> primary: false;
+    callback clicked();
+
+    height: 28px;
+    min-width: 60px;
+    border-radius: Theme.radius-control;
+    background: primary ? Theme.accent : (active ? Theme.accent : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
+    border-width: (primary || active) ? 0px : 1px;
+    border-color: Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text {
+            text: root.label;
+            color: (primary || active) ? Theme.text-on-accent : Theme.text-primary;
+            font-size: Theme.font-badge;
+            font-weight: (primary || active) ? 600 : 400;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component EngineSettingsCard inherits Rectangle {
+    // 0 = Local, 1 = Remote
+    in property <int> engine-mode: 0;
+    in-out property <string> engine-port-text: "8090";
+    in-out property <string> engine-remote-url: "http://127.0.0.1:8090";
+    in-out property <string> engine-auth-user: "";
+    in-out property <string> engine-auth-pass: "";
+    in property <string> engine-selected-release: "auto";
+    in property <[string]> matrix-releases;
+    in property <string> engine-download-status: "";
+    in property <string> engine-silo-warning: "";
+    in property <string> local-endpoint-url: "http://127.0.0.1:8090";
+    in property <string> lan-endpoint-url: "";
+
+    in property <int> engine-cache-mb: 128;
+    in property <int> engine-preload-pct: 50;
+    in property <int> engine-readahead-pct: 95;
+    in property <int> engine-connections: 25;
+    in property <bool> engine-disk-cache: false;
+    in property <bool> engine-ipv6: false;
+    in property <bool> engine-dlna: true;
+    in property <bool> engine-rutor: true;
+    in property <bool> engine-keep-alive: true;
+
+    callback set-engine-mode(int);
+    callback save-engine-connection(string, string, string, string);
+    callback select-matrix-release(string);
+    callback download-matrix-release();
+    callback pick-local-engine-exe();
+    callback restart-engine();
+    callback copy-text(string);
+    callback refresh-network-endpoints();
+    callback open-web-ui();
+    callback set-engine-cache-mb(int);
+    callback set-engine-preload-pct(int);
+    callback set-engine-readahead-pct(int);
+    callback set-engine-connections(int);
+    callback toggle-engine-flag(int);
+    callback push-engine-settings();
+    callback pull-engine-settings();
+
+    border-radius: Theme.radius-card;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+
+        Text {
+            text: Strings.settings-engine;
+            color: Theme.text-primary;
+            font-size: Theme.font-panel-title;
+            font-weight: 600;
+        }
+
+        if engine-silo-warning != "" : Rectangle {
+            border-radius: Theme.radius-control;
+            background: Theme.status-warning.transparentize(0.84);
+            border-width: 1px;
+            border-color: Theme.status-warning;
+            VerticalLayout {
+                padding: 8px;
+                Text {
+                    text: engine-silo-warning;
+                    color: Theme.status-warning;
+                    font-size: Theme.font-meta;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        // Local vs Remote mode
+        HorizontalLayout {
+            spacing: 8px;
+            EnginePill {
+                label: Strings.engine-mode-local;
+                active: engine-mode == 0;
+                clicked => { root.set-engine-mode(0); }
+            }
+            EnginePill {
+                label: Strings.engine-mode-remote;
+                active: engine-mode == 1;
+                clicked => { root.set-engine-mode(1); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            EnginePill {
+                label: Strings.engine-btn-restart;
+                clicked => { root.restart-engine(); }
+            }
+            EnginePill {
+                label: Strings.engine-btn-open-web;
+                clicked => { root.open-web-ui(); }
+            }
+        }
+
+        // Connection inputs
+        HorizontalLayout {
+            spacing: 8px;
+            height: 32px;
+
+            if engine-mode == 0 : LineEdit {
+                width: 110px;
+                text <=> root.engine-port-text;
+                placeholder-text: Strings.engine-port;
+            }
+            if engine-mode == 1 : LineEdit {
+                horizontal-stretch: 2;
+                text <=> root.engine-remote-url;
+                placeholder-text: Strings.engine-remote-url;
+            }
+            LineEdit {
+                horizontal-stretch: 1;
+                text <=> root.engine-auth-user;
+                placeholder-text: Strings.engine-auth-user;
+            }
+            LineEdit {
+                horizontal-stretch: 1;
+                text <=> root.engine-auth-pass;
+                input-type: password;
+                placeholder-text: Strings.engine-auth-pass;
+            }
+            EnginePill {
+                label: Strings.engine-btn-save-conn;
+                primary: true;
+                clicked => {
+                    root.save-engine-connection(
+                        root.engine-port-text,
+                        root.engine-remote-url,
+                        root.engine-auth-user,
+                        root.engine-auth-pass
+                    );
+                }
+            }
+        }
+
+        Rectangle { height: 1px; background: Theme.border-default; }
+
+        // MatriX binary download & local exe
+        Text {
+            text: Strings.engine-matrix-section;
+            color: Theme.text-secondary;
+            font-size: Theme.font-meta;
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            EnginePill {
+                label: "auto";
+                active: engine-selected-release == "auto";
+                clicked => { root.select-matrix-release("auto"); }
+            }
+            for tag in root.matrix-releases : EnginePill {
+                label: tag;
+                active: engine-selected-release == tag;
+                clicked => { root.select-matrix-release(tag); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            EnginePill {
+                label: Strings.engine-btn-download;
+                primary: true;
+                clicked => { root.download-matrix-release(); }
+            }
+            EnginePill {
+                label: Strings.engine-btn-pick-exe;
+                clicked => { root.pick-local-engine-exe(); }
+            }
+        }
+
+        if engine-download-status != "" : Text {
+            text: engine-download-status;
+            color: Theme.accent;
+            font-size: Theme.font-badge;
+            wrap: word-wrap;
+        }
+
+        Rectangle { height: 1px; background: Theme.border-default; }
+
+        // Network endpoints (Local + LAN IP for Smart TV)
+        Text {
+            text: Strings.engine-net-section;
+            color: Theme.text-secondary;
+            font-size: Theme.font-meta;
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: "Local: " + local-endpoint-url + (lan-endpoint-url != "" ? "   •   LAN: " + lan-endpoint-url : "");
+                color: Theme.text-primary;
+                font-size: Theme.font-meta;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            EnginePill {
+                label: Strings.engine-btn-copy + " Local";
+                clicked => { root.copy-text(root.local-endpoint-url); }
+            }
+            if lan-endpoint-url != "" : EnginePill {
+                label: Strings.engine-btn-copy + " LAN";
+                clicked => { root.copy-text(root.lan-endpoint-url); }
+            }
+            EnginePill {
+                label: Strings.engine-btn-refresh-ip;
+                clicked => { root.refresh-network-endpoints(); }
+            }
+        }
+
+        Rectangle { height: 1px; background: Theme.border-default; }
+
+        // /settings parameters
+        Text {
+            text: Strings.engine-sync-section;
+            color: Theme.text-secondary;
+            font-size: Theme.font-meta;
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            Text {
+                text: "Cache MB:";
+                color: Theme.text-secondary;
+                font-size: Theme.font-badge;
+                vertical-alignment: center;
+            }
+            for mb in [64, 128, 256, 512] : EnginePill {
+                label: "\{mb}";
+                active: engine-cache-mb == mb;
+                clicked => { root.set-engine-cache-mb(mb); }
+            }
+
+            Text {
+                text: "Preload:";
+                color: Theme.text-secondary;
+                font-size: Theme.font-badge;
+                vertical-alignment: center;
+            }
+            for pct in [25, 50, 75, 100] : EnginePill {
+                label: "\{pct}%";
+                active: engine-preload-pct == pct;
+                clicked => { root.set-engine-preload-pct(pct); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            Text {
+                text: "Read-ahead:";
+                color: Theme.text-secondary;
+                font-size: Theme.font-badge;
+                vertical-alignment: center;
+            }
+            for ra in [50, 80, 95] : EnginePill {
+                label: "\{ra}%";
+                active: engine-readahead-pct == ra;
+                clicked => { root.set-engine-readahead-pct(ra); }
+            }
+
+            Text {
+                text: "Conn:";
+                color: Theme.text-secondary;
+                font-size: Theme.font-badge;
+                vertical-alignment: center;
+            }
+            for c in [15, 25, 50, 100] : EnginePill {
+                label: "\{c}";
+                active: engine-connections == c;
+                clicked => { root.set-engine-connections(c); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            EnginePill {
+                label: (engine-disk-cache ? "✓ " : "") + Strings.engine-disk-cache;
+                active: engine-disk-cache;
+                clicked => { root.toggle-engine-flag(0); }
+            }
+            EnginePill {
+                label: (engine-ipv6 ? "✓ " : "") + Strings.engine-ipv6;
+                active: engine-ipv6;
+                clicked => { root.toggle-engine-flag(1); }
+            }
+            EnginePill {
+                label: (engine-dlna ? "✓ " : "") + Strings.engine-dlna;
+                active: engine-dlna;
+                clicked => { root.toggle-engine-flag(2); }
+            }
+            EnginePill {
+                label: (engine-rutor ? "✓ " : "") + Strings.engine-rutor;
+                active: engine-rutor;
+                clicked => { root.toggle-engine-flag(3); }
+            }
+            EnginePill {
+                label: (engine-keep-alive ? "✓ " : "") + Strings.engine-keep-alive;
+                active: engine-keep-alive;
+                clicked => { root.toggle-engine-flag(4); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            EnginePill {
+                label: Strings.engine-btn-apply-remote;
+                primary: true;
+                clicked => { root.push-engine-settings(); }
+            }
+            EnginePill {
+                label: Strings.engine-btn-pull-remote;
+                clicked => { root.pull-engine-settings(); }
+            }
+        }
+
+        Rectangle { height: 1px; background: Theme.border-default; }
+
+        // Optional Level-3 Kinopoisk Unofficial API key (kept in memory until Stage 6 SecretStore)
+        HorizontalLayout {
+            spacing: 8px;
+            height: 32px;
+            LineEdit {
+                horizontal-stretch: 1;
+                text <=> DetailsState.kinopoisk-api-key;
+                input-type: password;
+                placeholder-text: Strings.engine-kp-key-placeholder;
+                accepted(val) => { DetailsState.save-kinopoisk-key(val); }
+            }
+            EnginePill {
+                label: Strings.details-save-note;
+                clicked => { DetailsState.save-kinopoisk-key(DetailsState.kinopoisk-api-key); }
+            }
+        }
+    }
+}

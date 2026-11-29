@@ -1,0 +1,297 @@
+use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
+
+use crate::models::{PeerInfo, TorrentFile};
+
+pub const SPEED_HISTORY_POINTS: usize = 16;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MetadataSource {
+    TorrServerLampa,
+    TrackerHtml,
+    KinopoiskApi,
+    ImdbJsonLd,
+    WikidataRuWiki,
+    FallbackTitle,
+}
+
+impl MetadataSource {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::TorrServerLampa => "TorrServer / Lampa",
+            Self::TrackerHtml => "RuTracker / RuTor",
+            Self::KinopoiskApi => "Kinopoisk API",
+            Self::ImdbJsonLd => "IMDb",
+            Self::WikidataRuWiki => "Wikidata + RuWiki",
+            Self::FallbackTitle => "Title",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FrameItem {
+    pub url: String,
+    pub local_path: Option<String>,
+    pub caption: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TorrentMetadata {
+    pub hash: String,
+    pub title: String,
+    pub original_title: String,
+    pub year: Option<u16>,
+    pub rating_kp: Option<f32>,
+    pub rating_imdb: Option<f32>,
+    pub genres: Vec<String>,
+    pub countries: Vec<String>,
+    pub runtime_min: Option<u16>,
+    pub synopsis: String,
+    pub poster_url: Option<String>,
+    pub poster_local_path: Option<String>,
+    pub frames: Vec<FrameItem>,
+    pub source: MetadataSource,
+    pub tracker_url: Option<String>,
+    pub fetched_at: i64,
+}
+
+impl TorrentMetadata {
+    pub fn fallback(hash: &str, raw_title: &str, fetched_at: i64) -> Self {
+        let (clean, year) = clean_media_title(raw_title);
+        Self {
+            hash: hash.to_ascii_lowercase(),
+            title: if clean.is_empty() {
+                raw_title.to_string()
+            } else {
+                clean
+            },
+            original_title: String::new(),
+            year,
+            rating_kp: None,
+            rating_imdb: None,
+            genres: Vec::new(),
+            countries: Vec::new(),
+            runtime_min: None,
+            synopsis: String::new(),
+            poster_url: None,
+            poster_local_path: None,
+            frames: Vec::new(),
+            source: MetadataSource::FallbackTitle,
+            tracker_url: None,
+            fetched_at,
+        }
+    }
+
+    pub fn is_rich(&self) -> bool {
+        self.poster_url.is_some()
+            && !self.synopsis.trim().is_empty()
+            && (self.rating_kp.is_some() || self.rating_imdb.is_some())
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct TorrentDetailsData {
+    pub hash: String,
+    pub title: String,
+    pub files: Vec<TorrentFile>,
+    pub peers: Vec<PeerInfo>,
+    pub poster_hint: String,
+    pub data_json_hint: String,
+    pub tracker_url_hint: String,
+    pub down_speed_bps: u64,
+    pub up_speed_bps: u64,
+    pub connected_seeders: u32,
+    pub active_peers: u32,
+    pub total_peers: u32,
+}
+
+/// 16-point rolling speed history buffer for the live Peers tab graph.
+#[derive(Debug, Clone)]
+pub struct SpeedHistory {
+    samples: VecDeque<u64>,
+}
+
+impl Default for SpeedHistory {
+    fn default() -> Self {
+        let mut samples = VecDeque::with_capacity(SPEED_HISTORY_POINTS);
+        for _ in 0..SPEED_HISTORY_POINTS {
+            samples.push_back(0);
+        }
+        Self { samples }
+    }
+}
+
+impl SpeedHistory {
+    pub fn clear(&mut self) {
+        self.samples.clear();
+        for _ in 0..SPEED_HISTORY_POINTS {
+            self.samples.push_back(0);
+        }
+    }
+
+    pub fn push(&mut self, bps: u64) {
+        if self.samples.len() >= SPEED_HISTORY_POINTS {
+            self.samples.pop_front();
+        }
+        self.samples.push_back(bps);
+    }
+
+    pub fn peak_bps(&self) -> u64 {
+        self.samples.iter().copied().max().unwrap_or(0)
+    }
+
+    pub fn normalized_points(&self) -> Vec<(f32, u64)> {
+        let peak = self.peak_bps().max(1);
+        self.samples
+            .iter()
+            .copied()
+            .map(|bps| {
+                let ratio = if bps == 0 {
+                    0.06
+                } else {
+                    ((bps as f32) / (peak as f32)).clamp(0.10, 1.0)
+                };
+                (ratio, bps)
+            })
+            .collect()
+    }
+}
+
+/// Normalizes a torrent title into `(clean_title, optional_year)` for metadata API queries.
+pub fn clean_media_title(raw: &str) -> (String, Option<u16>) {
+    let mut s = raw
+        .replace('.', " ")
+        .replace('_', " ")
+        .replace('|', " ");
+
+    let year = extract_release_year(&s);
+
+    // Strip bracketed release metadata [...]
+    while let (Some(start), Some(end)) = (s.find('['), s.find(']')) {
+        if end > start {
+            s.replace_range(start..=end, " ");
+        } else {
+            break;
+        }
+    }
+
+    // Truncate at common release quality/codec markers
+    let stop_tokens = [
+        "2160P", "1080P", "720P", "480P", "4K", "UHD", "HDR", "BDREMUX", "REMUX", "BLURAY",
+        "BDRIP", "WEB-DL", "WEBDL", "WEBRIP", "HDTV", "HEVC", "X265", "H265", "X264", "H264",
+        "AV1", "DOLBY", "S01", "S02", "S03", "SEASON", "СЕЗОН", "СЕРИИ",
+    ];
+
+    let mut kept_words = Vec::new();
+    for token in s.split_whitespace() {
+        let stripped = token.trim_matches(|c: char| matches!(c, '(' | ')' | '-' | '/' | ',' | ':'));
+        if stripped.is_empty() {
+            continue;
+        }
+        let upper = stripped.to_uppercase();
+        if stop_tokens.iter().any(|stop| upper == *stop || upper.starts_with(stop)) {
+            break;
+        }
+        if let Some(y) = year {
+            if stripped == y.to_string() && !kept_words.is_empty() {
+                break;
+            }
+        }
+        kept_words.push(stripped.to_string());
+        if kept_words.len() >= 10 {
+            break;
+        }
+    }
+
+    let cleaned = kept_words.join(" ").trim().to_string();
+    (cleaned, year)
+}
+
+fn extract_release_year(text: &str) -> Option<u16> {
+    for token in text.split(|c: char| !c.is_ascii_digit()) {
+        if token.len() == 4 {
+            if let Ok(num) = token.parse::<u16>() {
+                if (1920..=2035).contains(&num) {
+                    return Some(num);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Detects concise video/audio codec badge for an individual torrent file path.
+pub fn detect_file_codec(path: &str) -> String {
+    let upper = path.to_uppercase();
+    let mut parts = Vec::new();
+
+    if upper.contains("2160P") || upper.contains("4K") || upper.contains("UHD") {
+        parts.push("4K");
+    } else if upper.contains("1080P") {
+        parts.push("1080p");
+    } else if upper.contains("720P") {
+        parts.push("720p");
+    }
+
+    if upper.contains("AV1") {
+        parts.push("AV1");
+    } else if upper.contains("HEVC") || upper.contains("H.265") || upper.contains("X265") {
+        parts.push("HEVC");
+    } else if upper.contains("H.264") || upper.contains("X264") || upper.contains("AVC") {
+        parts.push("H.264");
+    }
+
+    if upper.contains("HDR") {
+        parts.push("HDR");
+    }
+    if upper.contains("ATMOS") {
+        parts.push("Atmos");
+    } else if upper.contains("DTS") {
+        parts.push("DTS");
+    }
+
+    if parts.is_empty() {
+        path.rsplit('.')
+            .next()
+            .map(|ext| ext.to_uppercase())
+            .filter(|ext| ext.len() <= 5)
+            .unwrap_or_else(|| "FILE".to_string())
+    } else {
+        parts.join(" ")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cleans_release_title_and_extracts_year() {
+        let (title, year) =
+            clean_media_title("Dune.Part.Two.2024.2160p.WEB-DL.HDR.HEVC.[RuTor].mkv");
+        assert_eq!(title, "Dune Part Two");
+        assert_eq!(year, Some(2024));
+    }
+
+    #[test]
+    fn maintains_16_point_speed_history() {
+        let mut hist = SpeedHistory::default();
+        for i in 1..=20 {
+            hist.push(i * 1024);
+        }
+        let pts = hist.normalized_points();
+        assert_eq!(pts.len(), 16);
+        assert_eq!(hist.peak_bps(), 20 * 1024);
+        assert!((pts.last().unwrap().0 - 1.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn detects_codec_badges_per_file() {
+        assert_eq!(
+            detect_file_codec("Season 1/Episode.01.2160p.HEVC.HDR.Atmos.mkv"),
+            "4K HEVC HDR Atmos"
+        );
+        assert_eq!(detect_file_codec("subs/en.srt"), "SRT");
+    }
+}

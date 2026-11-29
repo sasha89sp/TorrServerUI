@@ -1,0 +1,486 @@
+use std::collections::HashSet;
+use std::sync::Arc;
+use torrserver_core::{TorrentDetailsData, TorrentNote};
+use torrserver_infra::{fetch_torrent_details, resolve_metadata_cascade};
+use torrserver_platform::{launch_video_player, open_url_in_browser};
+use torrserver_ui::slint::{self, ComponentHandle, SharedString};
+use torrserver_ui::{DetailsState, MainWindow};
+
+use crate::details_state::{
+    format_watched_files_json, now_unix_secs, parse_watched_files_json,
+};
+use crate::details_ui::{
+    init_details_speed_graph, push_files_to_ui, push_lightbox_to_ui,
+    push_metadata_and_frames_to_ui, push_peers_to_ui, step_lightbox,
+};
+use crate::history_bridge::record_playback_in_history;
+use crate::sync_security_bridge::persist_secret_mutation;
+use crate::ui_sync::push_logs_to_ui;
+use crate::viewmodel::AppController;
+
+pub fn wire_details_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
+    let ds = ui.global::<DetailsState>();
+
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_select_torrent(move |hash| {
+            load_torrent_details_action(&c, w.clone(), hash.to_string(), false);
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_refresh_metadata(move |hash| {
+            let h = hash.to_string();
+            if !h.is_empty() {
+                load_torrent_details_action(&c, w.clone(), h, true);
+            }
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        ds.on_open_tracker_url(move |url| {
+            let u = url.trim().to_string();
+            if u.starts_with("http://") || u.starts_with("https://") {
+                let logger = c.logger.clone();
+                c.runtime.spawn_blocking(move || {
+                    if let Err(err) = open_url_in_browser(&u) {
+                        logger.warn(format!("Failed to open tracker URL: {err}"));
+                    }
+                });
+            }
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_save_torrent_note(move |hash, note| {
+            let h = hash.trim().to_ascii_lowercase();
+            if h.is_empty() {
+                return;
+            }
+            let note_str = note.to_string();
+            if let Ok(mut guard) = c.details.note_text.lock() {
+                *guard = note_str.clone();
+            }
+            let watched_json = format_watched_files_json(&c.details.snapshot_watched());
+            persist_note_async(&c, w.clone(), h, note_str, watched_json, true);
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_toggle_video_only(move || {
+            let next_only = {
+                let mut guard = c
+                    .details
+                    .video_only_filter
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                *guard = !*guard;
+                *guard
+            };
+            let files = c.details.snapshot_files();
+            let watched = c.details.snapshot_watched();
+            if let Some(win) = w.upgrade() {
+                win.global::<DetailsState>().set_video_only_filter(next_only);
+                push_files_to_ui(&win, &files, &watched, next_only);
+            }
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_play_file(move |hash, file_id, file_name| {
+            play_single_file_action(
+                &c,
+                w.clone(),
+                hash.to_string(),
+                file_id,
+                file_name.to_string(),
+            );
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_toggle_file_watched(move |hash, file_id| {
+            let h = hash.trim().to_ascii_lowercase();
+            if h.is_empty() {
+                return;
+            }
+            let (watched_snapshot, watched_json) = {
+                let mut guard = c
+                    .details
+                    .watched_ids
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                if guard.contains(&file_id) {
+                    guard.remove(&file_id);
+                } else {
+                    guard.insert(file_id);
+                }
+                (guard.clone(), format_watched_files_json(&guard))
+            };
+            let files = c.details.snapshot_files();
+            let video_only = c.details.video_only();
+            let note = c.details.note();
+            if let Some(win) = w.upgrade() {
+                push_files_to_ui(&win, &files, &watched_snapshot, video_only);
+            }
+            persist_note_async(&c, w.clone(), h, note, watched_json, false);
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_open_lightbox(move |idx| {
+            let target = idx.max(0) as usize;
+            if let Ok(mut guard) = c.details.lightbox_index.lock() {
+                *guard = target;
+            }
+            if let Some(win) = w.upgrade() {
+                push_lightbox_to_ui(&c, &win, target, true);
+            }
+        });
+    }
+    {
+        let w = ui.as_weak();
+        ds.on_close_lightbox(move || {
+            if let Some(win) = w.upgrade() {
+                win.global::<DetailsState>().set_lightbox_open(false);
+            }
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_lightbox_prev(move || step_lightbox(&c, &w, -1));
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_lightbox_next(move || step_lightbox(&c, &w, 1));
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_save_kinopoisk_key(move |key| {
+            let trimmed = key.trim().to_string();
+            if let Ok(mut guard) = c.details.kinopoisk_api_key.lock() {
+                *guard = trimmed.clone();
+            }
+            persist_secret_mutation(&c, |b| b.kinopoisk_api_key = trimmed.clone());
+            c.logger.info(if trimmed.is_empty() {
+                "Cleared Kinopoisk API key in SecretStore"
+            } else {
+                "Stored Kinopoisk Unofficial API key in encrypted SecretStore"
+            });
+            if let Some(win) = w.upgrade() {
+                win.global::<DetailsState>()
+                    .set_kinopoisk_api_key(SharedString::from(trimmed));
+                c.refresh_logs_in_ui(&win);
+            }
+        });
+    }
+}
+
+pub fn load_torrent_details_action(
+    ctrl: &Arc<AppController>,
+    weak: slint::Weak<MainWindow>,
+    hash: String,
+    force_refresh: bool,
+) {
+    let hash_norm = hash.trim().to_ascii_lowercase();
+    if hash_norm.is_empty() {
+        return;
+    }
+
+    let cached_torrent = ctrl.engine.find_torrent(&hash_norm);
+    let initial_title = cached_torrent
+        .as_ref()
+        .map(|t| t.title.clone())
+        .unwrap_or_else(|| hash_norm.clone());
+
+    let hash_changed = {
+        let mut sel = ctrl
+            .details
+            .selected_hash
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let changed = *sel != hash_norm;
+        *sel = hash_norm.clone();
+        changed
+    };
+    if let Ok(mut title_guard) = ctrl.details.selected_title.lock() {
+        *title_guard = initial_title.clone();
+    }
+    if hash_changed {
+        if let Ok(mut hist) = ctrl.details.speed_history.lock() {
+            hist.clear();
+            if let Some(ref t) = cached_torrent {
+                hist.push(t.down_speed_bps);
+            }
+        }
+        if let Ok(mut idx) = ctrl.details.lightbox_index.lock() {
+            *idx = 0;
+        }
+    }
+
+    {
+        let weak_init = weak.clone();
+        let h_ui = hash_norm.clone();
+        let t_ui = initial_title.clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(win) = weak_init.upgrade() {
+                let ds = win.global::<DetailsState>();
+                ds.set_selected_hash(SharedString::from(h_ui));
+                ds.set_selected_title(SharedString::from(t_ui));
+                ds.set_meta_loading(true);
+                ds.set_lightbox_open(false);
+                if hash_changed {
+                    init_details_speed_graph(&win);
+                }
+            }
+        });
+    }
+
+    let ctrl_bg = Arc::clone(ctrl);
+    ctrl.runtime.spawn(async move {
+        let db = ctrl_bg.db.clone();
+        let h_db = hash_norm.clone();
+        let note_row = tokio::task::spawn_blocking(move || db.get_torrent_note(&h_db))
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .flatten();
+
+        let (note_text, watched_ids) = match note_row {
+            Some(row) => (row.note, parse_watched_files_json(&row.watched_files_json)),
+            None => (String::new(), HashSet::new()),
+        };
+        if let Ok(mut n) = ctrl_bg.details.note_text.lock() {
+            *n = note_text.clone();
+        }
+        if let Ok(mut w) = ctrl_bg.details.watched_ids.lock() {
+            *w = watched_ids.clone();
+        }
+
+        let engine_cfg = ctrl_bg
+            .settings
+            .lock()
+            .map(|s| s.engine.clone())
+            .unwrap_or_default();
+        let client = ctrl_bg.engine.build_client(&engine_cfg);
+        let details_data = match fetch_torrent_details(&client, &hash_norm).await {
+            Ok(data) => data,
+            Err(err) => {
+                ctrl_bg.logger.warn(format!(
+                    "TorrServer details fetch fallback for {hash_norm}: {err}"
+                ));
+                TorrentDetailsData {
+                    hash: hash_norm.clone(),
+                    title: initial_title.clone(),
+                    ..Default::default()
+                }
+            }
+        };
+
+        let raw_title = if !details_data.title.trim().is_empty() && details_data.title != hash_norm
+        {
+            details_data.title.clone()
+        } else {
+            initial_title.clone()
+        };
+
+        if ctrl_bg.details.current_selected_hash() != hash_norm {
+            return;
+        }
+
+        if let Ok(mut f) = ctrl_bg.details.files.lock() {
+            *f = details_data.files.clone();
+        }
+        if let Ok(mut p) = ctrl_bg.details.peers.lock() {
+            *p = details_data.peers.clone();
+        }
+
+        let video_only = ctrl_bg.details.video_only();
+        let files_push = details_data.files.clone();
+        let peers_push = details_data.peers.clone();
+        let watched_push = watched_ids.clone();
+        let note_push = note_text.clone();
+        let weak_mid = weak.clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(win) = weak_mid.upgrade() {
+                let ds = win.global::<DetailsState>();
+                ds.set_note_text(SharedString::from(note_push));
+                push_files_to_ui(&win, &files_push, &watched_push, video_only);
+                push_peers_to_ui(&win, &peers_push);
+            }
+        });
+
+        let kp_key = ctrl_bg
+            .details
+            .kinopoisk_api_key
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_default();
+        let meta = resolve_metadata_cascade(
+            &hash_norm,
+            &raw_title,
+            &details_data,
+            &ctrl_bg.storage.paths.posters_dir,
+            &kp_key,
+            ctrl_bg.storage.read_only,
+            force_refresh,
+        )
+        .await;
+
+        if ctrl_bg.details.current_selected_hash() != hash_norm {
+            return;
+        }
+        if let Ok(mut m) = ctrl_bg.details.metadata.lock() {
+            *m = Some(meta.clone());
+        }
+
+        let weak_done = weak.clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(win) = weak_done.upgrade() {
+                push_metadata_and_frames_to_ui(&win, &meta);
+            }
+        });
+    });
+}
+
+fn play_single_file_action(
+    ctrl: &Arc<AppController>,
+    weak: slint::Weak<MainWindow>,
+    hash: String,
+    file_id: i32,
+    file_name: String,
+) {
+    let hash_norm = hash.trim().to_ascii_lowercase();
+    if hash_norm.is_empty() {
+        return;
+    }
+
+    let (watched_snapshot, watched_json) = {
+        let mut guard = ctrl
+            .details
+            .watched_ids
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        guard.insert(file_id);
+        (guard.clone(), format_watched_files_json(&guard))
+    };
+    let files = ctrl.details.snapshot_files();
+    let video_only = ctrl.details.video_only();
+    let note = ctrl.details.note();
+    if let Some(win) = weak.upgrade() {
+        push_files_to_ui(&win, &files, &watched_snapshot, video_only);
+    }
+    persist_note_async(ctrl, weak.clone(), hash_norm.clone(), note, watched_json, false);
+
+    let ctrl_bg = Arc::clone(ctrl);
+    ctrl.runtime.spawn(async move {
+        let settings = ctrl_bg
+            .settings
+            .lock()
+            .map(|s| s.clone())
+            .unwrap_or_default();
+        let client = ctrl_bg.engine.build_client(&settings.engine);
+        let player_exe = ctrl_bg.engine.resolve_selected_player_exe(&settings.player);
+        let custom_args = settings.player.custom_args.clone();
+        let stream_url = client.build_stream_url(&hash_norm, file_id, &file_name);
+
+        let res = tokio::task::spawn_blocking(move || {
+            launch_video_player(player_exe.as_deref(), &custom_args, &stream_url)
+        })
+        .await;
+
+        let status = match res {
+            Ok(Ok(())) => {
+                let (title, tracker, size_bytes) = ctrl_bg
+                    .engine
+                    .find_torrent(&hash_norm)
+                    .map(|t| (t.title, t.tracker, t.size_bytes))
+                    .unwrap_or_else(|| (file_name.clone(), String::new(), 0));
+                record_playback_in_history(
+                    &ctrl_bg,
+                    &weak,
+                    &hash_norm,
+                    &title,
+                    "",
+                    &tracker,
+                    "",
+                    size_bytes,
+                );
+                ctrl_bg
+                    .logger
+                    .info(format!("Playing file #{file_id} ({file_name}) from {hash_norm}"));
+                format!("Playing: {file_name}")
+            }
+            Ok(Err(err)) => {
+                ctrl_bg
+                    .logger
+                    .warn(format!("File playback launch failed: {err}"));
+                format!("Player error: {err}")
+            }
+            Err(err) => {
+                ctrl_bg.logger.warn(format!("Player task failed: {err}"));
+                "Player launch failed".to_string()
+            }
+        };
+        let logs = ctrl_bg.logger.recent_events();
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(win) = weak.upgrade() {
+                win.set_torrents_status_note(SharedString::from(status));
+                push_logs_to_ui(&win, &logs);
+            }
+        });
+    });
+}
+
+fn persist_note_async(
+    ctrl: &Arc<AppController>,
+    weak: slint::Weak<MainWindow>,
+    hash: String,
+    note: String,
+    watched_files_json: String,
+    announce_in_ui: bool,
+) {
+    let db = ctrl.db.clone();
+    let logger = ctrl.logger.clone();
+    let record = TorrentNote {
+        hash,
+        note,
+        watched_files_json,
+        updated_at: now_unix_secs(),
+    };
+    ctrl.runtime.spawn_blocking(move || {
+        let msg = match db.upsert_torrent_note(&record) {
+            Ok(()) => {
+                if announce_in_ui {
+                    logger.info(format!("Saved note for {}", record.hash));
+                }
+                Some("Note saved to SQLite.".to_string())
+            }
+            Err(err) => {
+                logger.warn(format!("Failed to persist torrent note: {err}"));
+                Some(format!("Note save failed: {err}"))
+            }
+        };
+        if announce_in_ui {
+            let logs = logger.recent_events();
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(win) = weak.upgrade() {
+                    if let Some(text) = msg {
+                        win.set_torrents_status_note(SharedString::from(text));
+                    }
+                    push_logs_to_ui(&win, &logs);
+                }
+            });
+        }
+    });
+}

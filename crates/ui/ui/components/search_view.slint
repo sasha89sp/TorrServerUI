@@ -1,0 +1,341 @@
+import { ScrollView, LineEdit } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { SearchState } from "../search_history_state.slint";
+
+component SearchChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 26px;
+    border-radius: Theme.radius-control;
+    background: active ? Theme.accent.transparentize(0.82)
+              : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
+    border-width: 1px;
+    border-color: active ? Theme.accent : Theme.border-subtle;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: active ? Theme.accent : Theme.text-secondary;
+            font-size: Theme.font-meta;
+            font-weight: active ? 600 : 400;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component RowIconBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> accent-text: false;
+    callback clicked();
+
+    height: 26px;
+    min-width: 28px;
+    border-radius: Theme.radius-control;
+    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
+              : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
+    border-width: primary ? 0px : 1px;
+    border-color: Theme.border-subtle;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: primary ? Theme.accent-fg : (accent-text ? Theme.status-warning : Theme.text-primary);
+            font-size: Theme.font-meta;
+            font-weight: primary ? 700 : 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component SearchView inherits Rectangle {
+    background: Theme.bg-base;
+    property <bool> show-config: false;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+
+        // Top Search Bar + Mode Switch + RuTracker WebView2
+        HorizontalLayout {
+            spacing: 6px;
+            height: 34px;
+
+            SearchChip {
+                label: Strings.search-tab-search;
+                active: SearchState.mode == 0;
+                clicked => {
+                    SearchState.mode = 0;
+                    if SearchState.query != "" {
+                        SearchState.submit-search(SearchState.query);
+                    }
+                }
+            }
+            SearchChip {
+                label: Strings.search-tab-top24;
+                active: SearchState.mode == 1;
+                clicked => { SearchState.load-top24(); }
+            }
+
+            LineEdit {
+                horizontal-stretch: 1;
+                text <=> SearchState.query;
+                placeholder-text: Strings.search-placeholder;
+                accepted(val) => { SearchState.submit-search(val); }
+            }
+
+            RowIconBtn {
+                label: SearchState.loading ? "..." : Strings.search-btn-find;
+                primary: true;
+                clicked => { SearchState.submit-search(SearchState.query); }
+            }
+
+            RowIconBtn {
+                label: SearchState.has-rutracker-cookie ? (Strings.search-btn-webview + " ✓") : Strings.search-btn-webview;
+                clicked => { SearchState.open-rutracker-webview(); }
+            }
+
+            SearchChip {
+                label: "⚙";
+                active: root.show-config;
+                clicked => { root.show-config = !root.show-config; }
+            }
+        }
+
+        // Collapsible Tracker & Proxy/Cookie Config Panel
+        if root.show-config : Rectangle {
+            border-radius: Theme.radius-card;
+            background: Theme.bg-surface;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            VerticalLayout {
+                padding: 10px;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    SearchChip {
+                        label: SearchState.enable-rutor ? "✓ RuTor" : "RuTor";
+                        active: SearchState.enable-rutor;
+                        clicked => { SearchState.toggle-provider(0); }
+                    }
+                    SearchChip {
+                        label: SearchState.enable-rutracker ? "✓ RuTracker (cp1251)" : "RuTracker";
+                        active: SearchState.enable-rutracker;
+                        clicked => { SearchState.toggle-provider(1); }
+                    }
+                    SearchChip {
+                        label: SearchState.enable-jacred ? "✓ JacRed" : "JacRed";
+                        active: SearchState.enable-jacred;
+                        clicked => { SearchState.toggle-provider(2); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    LineEdit {
+                        horizontal-stretch: 1;
+                        text <=> SearchState.rutracker-proxy;
+                        placeholder-text: Strings.search-proxy-placeholder;
+                    }
+                    LineEdit {
+                        horizontal-stretch: 1;
+                        text <=> SearchState.rutracker-cookie;
+                        input-type: password;
+                        placeholder-text: Strings.search-cookie-placeholder;
+                    }
+                    RowIconBtn {
+                        label: Strings.search-btn-save-cfg;
+                        primary: true;
+                        clicked => {
+                            SearchState.save-rutracker-config(SearchState.rutracker-proxy, SearchState.rutracker-cookie);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Filter & Sort Bar
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: space-between;
+
+            HorizontalLayout {
+                spacing: 4px;
+                SearchChip { label: Strings.filter-all; active: SearchState.quality-filter == 0; clicked => { SearchState.set-quality-filter(0); } }
+                SearchChip { label: "4K"; active: SearchState.quality-filter == 1; clicked => { SearchState.set-quality-filter(1); } }
+                SearchChip { label: "1080p"; active: SearchState.quality-filter == 2; clicked => { SearchState.set-quality-filter(2); } }
+                SearchChip { label: "HDR"; active: SearchState.quality-filter == 3; clicked => { SearchState.set-quality-filter(3); } }
+                SearchChip { label: "HEVC"; active: SearchState.quality-filter == 4; clicked => { SearchState.set-quality-filter(4); } }
+            }
+
+            HorizontalLayout {
+                spacing: 4px;
+                SearchChip { label: Strings.filter-all; active: SearchState.provider-filter == 0; clicked => { SearchState.set-provider-filter(0); } }
+                SearchChip { label: "RuTor"; active: SearchState.provider-filter == 1; clicked => { SearchState.set-provider-filter(1); } }
+                SearchChip { label: "RuTracker"; active: SearchState.provider-filter == 2; clicked => { SearchState.set-provider-filter(2); } }
+                SearchChip { label: "JacRed"; active: SearchState.provider-filter == 3; clicked => { SearchState.set-provider-filter(3); } }
+            }
+
+            HorizontalLayout {
+                spacing: 4px;
+                SearchChip { label: Strings.search-sort-seeds; active: SearchState.sort-mode == 0; clicked => { SearchState.set-sort-mode(0); } }
+                SearchChip { label: Strings.search-sort-size; active: SearchState.sort-mode == 1; clicked => { SearchState.set-sort-mode(1); } }
+                SearchChip { label: Strings.search-sort-date; active: SearchState.sort-mode == 2; clicked => { SearchState.set-sort-mode(2); } }
+                SearchChip { label: Strings.search-sort-title; active: SearchState.sort-mode == 3; clicked => { SearchState.set-sort-mode(3); } }
+            }
+        }
+
+        if SearchState.status-note != "" : Text {
+            text: SearchState.status-note;
+            color: Theme.text-secondary;
+            font-size: Theme.font-meta;
+            overflow: elide;
+        }
+
+        // Empty State or Results List
+        if SearchState.results.length == 0 : Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-card;
+            background: Theme.bg-surface;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 6px;
+                padding: 24px;
+                Text {
+                    text: SearchState.loading ? "..." : Strings.search-empty-title;
+                    color: Theme.text-primary;
+                    font-size: Theme.font-panel-title;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: Strings.search-empty-hint;
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-body;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        if SearchState.results.length > 0 : ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                spacing: 6px;
+                alignment: start;
+
+                for item in SearchState.results : Rectangle {
+                    min-height: 58px;
+                    border-radius: Theme.radius-card;
+                    background: row-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface;
+                    border-width: 1px;
+                    border-color: Theme.border-subtle;
+
+                    row-ta := TouchArea { }
+
+                    HorizontalLayout {
+                        padding: 10px;
+                        spacing: 10px;
+                        alignment: space-between;
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            alignment: center;
+
+                            Text {
+                                text: item.title;
+                                color: Theme.text-primary;
+                                font-size: Theme.font-body;
+                                font-weight: 600;
+                                overflow: elide;
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: start;
+
+                                Text {
+                                    text: item.provider;
+                                    color: Theme.accent;
+                                    font-size: Theme.font-meta;
+                                    font-weight: 600;
+                                }
+                                if item.quality-badge != "" : Text {
+                                    text: item.quality-badge;
+                                    color: Theme.status-success;
+                                    font-size: Theme.font-meta;
+                                    font-weight: 600;
+                                }
+                                Text {
+                                    text: item.size-text;
+                                    color: Theme.text-secondary;
+                                    font-size: Theme.font-meta;
+                                }
+                                Text {
+                                    text: item.seeds-text;
+                                    color: Theme.status-success;
+                                    font-size: Theme.font-meta;
+                                }
+                                if item.date-text != "" : Text {
+                                    text: item.date-text;
+                                    color: Theme.text-muted;
+                                    font-size: Theme.font-meta;
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 4px;
+                            alignment: end;
+
+                            RowIconBtn {
+                                label: "▶";
+                                primary: true;
+                                clicked => { SearchState.add-and-play-result(item.id); }
+                            }
+                            RowIconBtn {
+                                label: "+";
+                                clicked => { SearchState.add-result(item.id); }
+                            }
+                            RowIconBtn {
+                                label: item.favorite ? "★" : "☆";
+                                accent-text: item.favorite;
+                                clicked => { SearchState.toggle-result-favorite(item.id); }
+                            }
+                            if item.topic-url != "" : RowIconBtn {
+                                label: "↗";
+                                clicked => { SearchState.open-result-topic(item.topic-url); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

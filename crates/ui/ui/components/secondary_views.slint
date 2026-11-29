@@ -1,0 +1,136 @@
+import { LineEdit, ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { DiagnosticsState } from "../stage67_state.slint";
+
+component AboutBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> accent: false;
+    callback clicked();
+
+    height: 30px;
+    min-width: 110px;
+    border-radius: Theme.radius-control;
+    background: accent ? Theme.accent : Theme.bg-subtle;
+    border-width: 1px;
+    border-color: accent ? Theme.accent : Theme.border-default;
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text {
+            text: root.label;
+            color: accent ? Theme.text-on-accent : Theme.text-primary;
+            font-size: Theme.font-meta;
+            font-weight: accent ? 600 : 400;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component AboutView inherits Rectangle {
+    in property <string> app-version;
+    in property <string> changelog-text;
+
+    background: Theme.bg-base;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+
+        Text {
+            text: Strings.about-title + " " + app-version;
+            color: Theme.text-primary;
+            font-size: Theme.font-screen-title;
+            font-weight: 600;
+        }
+
+        // GitHub Releases update check card
+        Rectangle {
+            border-radius: Theme.radius-card;
+            background: Theme.bg-surface;
+            border-width: 1px;
+            border-color: Theme.border-default;
+
+            VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+
+                Text {
+                    text: Strings.about-updates-title;
+                    color: Theme.text-primary;
+                    font-size: Theme.font-panel-title;
+                    font-weight: 600;
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    LineEdit {
+                        horizontal-stretch: 1;
+                        height: 30px;
+                        placeholder-text: "owner/repo";
+                        text <=> DiagnosticsState.update-repo;
+                    }
+                    AboutBtn {
+                        label: DiagnosticsState.update-checking ? "..." : Strings.about-btn-check-updates;
+                        accent: true;
+                        clicked => { DiagnosticsState.check-app-updates(DiagnosticsState.update-repo); }
+                    }
+                    if DiagnosticsState.update-url != "" : AboutBtn {
+                        label: Strings.about-btn-open-release;
+                        clicked => { DiagnosticsState.open-update-release(); }
+                    }
+                }
+
+                if DiagnosticsState.update-status != "" : Text {
+                    text: DiagnosticsState.update-status;
+                    color: DiagnosticsState.update-available ? Theme.status-success : Theme.text-secondary;
+                    font-size: Theme.font-meta;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+
+                if DiagnosticsState.update-notes != "" : Text {
+                    text: DiagnosticsState.update-notes;
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-badge;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        Text {
+            text: Strings.about-changelog;
+            color: Theme.text-secondary;
+            font-size: Theme.font-meta;
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-card;
+            background: Theme.bg-surface;
+            border-width: 1px;
+            border-color: Theme.border-default;
+
+            ScrollView {
+                width: parent.width;
+                height: parent.height;
+                VerticalLayout {
+                    padding: 12px;
+                    Text {
+                        text: changelog-text;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-meta;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+}

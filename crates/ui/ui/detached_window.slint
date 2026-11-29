@@ -1,0 +1,143 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { DetachedItemRow } from "types.slint";
+
+export component DetachedWindow inherits Window {
+    in property <string> module-title: "TorrServerUI — Detached";
+    in property <string> summary-header: "";
+    in property <[DetachedItemRow]> items;
+    callback refresh-requested();
+    callback focus-main-requested();
+
+    title: root.module-title + " — TorrServerUI";
+    preferred-width: 560px;
+    preferred-height: 460px;
+    min-width: 360px;
+    min-height: 300px;
+    background: Theme.bg-base;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: root.module-title;
+                color: Theme.text-primary;
+                font-size: Theme.font-panel-title;
+                font-weight: 600;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Rectangle {
+                height: 28px;
+                min-width: 72px;
+                border-radius: Theme.radius-control;
+                background: Theme.bg-subtle;
+                border-width: 1px;
+                border-color: Theme.border-default;
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.refresh-requested(); }
+                }
+                Text {
+                    text: "Refresh";
+                    color: Theme.text-primary;
+                    font-size: Theme.font-badge;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+            Rectangle {
+                height: 28px;
+                min-width: 96px;
+                border-radius: Theme.radius-control;
+                background: Theme.accent;
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.focus-main-requested(); }
+                }
+                Text {
+                    text: "Main Window";
+                    color: Theme.text-on-accent;
+                    font-size: Theme.font-badge;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        if root.summary-header != "" : Text {
+            text: root.summary-header;
+            color: Theme.text-secondary;
+            font-size: Theme.font-meta;
+            wrap: word-wrap;
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-card;
+            background: Theme.bg-surface;
+            border-width: 1px;
+            border-color: Theme.border-default;
+
+            ScrollView {
+                width: parent.width;
+                height: parent.height;
+
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 6px;
+
+                    if root.items.length == 0 : Text {
+                        text: "No items in this detached view yet. Click Refresh to sync.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-meta;
+                    }
+
+                    for item in root.items : Rectangle {
+                        min-height: 40px;
+                        border-radius: Theme.radius-control;
+                        background: Theme.bg-elevated;
+                        border-width: 1px;
+                        border-color: Theme.border-default;
+
+                        HorizontalLayout {
+                            padding: 8px;
+                            spacing: 8px;
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                Text {
+                                    text: item.primary;
+                                    color: Theme.text-primary;
+                                    font-size: Theme.font-body;
+                                    font-weight: 600;
+                                    overflow: elide;
+                                }
+                                if item.secondary != "" : Text {
+                                    text: item.secondary;
+                                    color: Theme.text-secondary;
+                                    font-size: Theme.font-badge;
+                                    overflow: elide;
+                                }
+                            }
+
+                            if item.badge != "" : Text {
+                                text: item.badge;
+                                color: Theme.accent;
+                                font-size: Theme.font-badge;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

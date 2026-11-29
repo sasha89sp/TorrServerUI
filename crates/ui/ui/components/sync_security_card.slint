@@ -1,0 +1,253 @@
+import { LineEdit } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { SyncSecurityState } from "../stage67_state.slint";
+
+component SyncPill inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> accent: false;
+    callback clicked();
+
+    height: 30px;
+    min-width: 78px;
+    border-radius: Theme.radius-control;
+    background: accent ? Theme.accent : (active ? Theme.accent-soft : Theme.bg-subtle);
+    border-width: 1px;
+    border-color: (accent || active) ? Theme.accent : Theme.border-default;
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text {
+            text: root.label;
+            color: accent ? Theme.text-on-accent : (active ? Theme.accent : Theme.text-primary);
+            font-size: Theme.font-meta;
+            font-weight: (accent || active) ? 600 : 400;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component SyncSecurityCard inherits VerticalLayout {
+    spacing: 12px;
+    property <string> master-pass-input: "";
+
+    // SecretStore card
+    Rectangle {
+        border-radius: Theme.radius-card;
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: Theme.border-default;
+
+        VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: Strings.security-title;
+                    color: Theme.text-primary;
+                    font-size: Theme.font-panel-title;
+                    font-weight: 600;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: SyncSecurityState.secret-status-text;
+                    color: SyncSecurityState.secret-unlocked ? Theme.status-success : Theme.status-warning;
+                    font-size: Theme.font-badge;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                SyncPill {
+                    label: Strings.security-dpapi;
+                    active: SyncSecurityState.secret-mode == 0;
+                    clicked => { SyncSecurityState.set-secret-mode(0, ""); }
+                }
+                SyncPill {
+                    label: Strings.security-master;
+                    active: SyncSecurityState.secret-mode == 1;
+                    clicked => { SyncSecurityState.set-secret-mode(1, root.master-pass-input); }
+                }
+                if SyncSecurityState.secret-mode == 1 && SyncSecurityState.secret-unlocked : SyncPill {
+                    label: Strings.security-btn-lock;
+                    clicked => { SyncSecurityState.lock-secret-store(); }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                LineEdit {
+                    horizontal-stretch: 1;
+                    height: 30px;
+                    input-type: password;
+                    placeholder-text: Strings.security-master-placeholder;
+                    text <=> root.master-pass-input;
+                    accepted(val) => {
+                        if SyncSecurityState.master-unlock-required {
+                            SyncSecurityState.unlock-secret-store(val);
+                        } else {
+                            SyncSecurityState.set-secret-mode(1, val);
+                        }
+                    }
+                }
+                if SyncSecurityState.master-unlock-required : SyncPill {
+                    label: Strings.security-btn-unlock;
+                    accent: true;
+                    clicked => {
+                        SyncSecurityState.unlock-secret-store(root.master-pass-input);
+                        root.master-pass-input = "";
+                    }
+                }
+                if !SyncSecurityState.master-unlock-required : SyncPill {
+                    label: Strings.security-btn-apply;
+                    accent: true;
+                    clicked => {
+                        SyncSecurityState.set-secret-mode(1, root.master-pass-input);
+                        root.master-pass-input = "";
+                    }
+                }
+            }
+        }
+    }
+
+    // WebDAV Sync card
+    Rectangle {
+        border-radius: Theme.radius-card;
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: Theme.border-default;
+
+        VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: Strings.webdav-title;
+                    color: Theme.text-primary;
+                    font-size: Theme.font-panel-title;
+                    font-weight: 600;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                SyncPill {
+                    label: (SyncSecurityState.webdav-enabled ? "✓ ON" : "OFF");
+                    active: SyncSecurityState.webdav-enabled;
+                    clicked => { SyncSecurityState.toggle-webdav-enabled(); }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                SyncPill {
+                    label: "Yandex Disk";
+                    active: SyncSecurityState.webdav-provider == 0;
+                    clicked => { SyncSecurityState.set-webdav-provider(0); }
+                }
+                SyncPill {
+                    label: "Mail.ru Cloud";
+                    active: SyncSecurityState.webdav-provider == 1;
+                    clicked => { SyncSecurityState.set-webdav-provider(1); }
+                }
+                SyncPill {
+                    label: "Custom";
+                    active: SyncSecurityState.webdav-provider == 2;
+                    clicked => { SyncSecurityState.set-webdav-provider(2); }
+                }
+            }
+
+            if SyncSecurityState.webdav-provider == 2 : LineEdit {
+                height: 30px;
+                placeholder-text: "https://webdav.example.com/remote.php/dav/files/user";
+                text <=> SyncSecurityState.webdav-custom-url;
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                LineEdit {
+                    horizontal-stretch: 1;
+                    height: 30px;
+                    placeholder-text: "Folder (TorrServerUI)";
+                    text <=> SyncSecurityState.webdav-folder;
+                }
+                LineEdit {
+                    horizontal-stretch: 1;
+                    height: 30px;
+                    placeholder-text: "WebDAV Login / Email";
+                    text <=> SyncSecurityState.webdav-user;
+                }
+                LineEdit {
+                    horizontal-stretch: 1;
+                    height: 30px;
+                    input-type: password;
+                    placeholder-text: "App Password (SecretStore)";
+                    text <=> SyncSecurityState.webdav-pass;
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                SyncPill {
+                    label: Strings.webdav-schedule-off;
+                    active: SyncSecurityState.backup-schedule == 0;
+                    clicked => { SyncSecurityState.set-backup-schedule(0); }
+                }
+                SyncPill {
+                    label: Strings.webdav-schedule-daily;
+                    active: SyncSecurityState.backup-schedule == 1;
+                    clicked => { SyncSecurityState.set-backup-schedule(1); }
+                }
+                SyncPill {
+                    label: Strings.webdav-schedule-weekly;
+                    active: SyncSecurityState.backup-schedule == 2;
+                    clicked => { SyncSecurityState.set-backup-schedule(2); }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                SyncPill {
+                    label: Strings.webdav-btn-save;
+                    clicked => {
+                        SyncSecurityState.save-webdav-config(
+                            SyncSecurityState.webdav-custom-url,
+                            SyncSecurityState.webdav-folder,
+                            SyncSecurityState.webdav-user,
+                            SyncSecurityState.webdav-pass,
+                        );
+                    }
+                }
+                SyncPill {
+                    label: Strings.webdav-btn-test;
+                    clicked => { SyncSecurityState.test-webdav(); }
+                }
+                SyncPill {
+                    label: SyncSecurityState.sync-busy ? "..." : Strings.webdav-btn-sync;
+                    accent: true;
+                    clicked => { SyncSecurityState.sync-webdav-now(); }
+                }
+            }
+
+            if SyncSecurityState.webdav-note != "" : Text {
+                text: SyncSecurityState.webdav-note;
+                color: Theme.accent;
+                font-size: Theme.font-badge;
+                wrap: word-wrap;
+            }
+        }
+    }
+}

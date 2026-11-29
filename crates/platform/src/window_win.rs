@@ -1,0 +1,338 @@
+use std::path::PathBuf;
+#[cfg(target_os = "windows")]
+use std::sync::Arc;
+use torrserver_core::WindowGeometry;
+
+pub const MIN_WINDOW_WIDTH: u32 = 640;
+pub const MIN_WINDOW_HEIGHT: u32 = 480;
+
+pub fn clamp_geometry_dimensions(mut geom: WindowGeometry) -> WindowGeometry {
+    if geom.width < MIN_WINDOW_WIDTH {
+        geom.width = MIN_WINDOW_WIDTH;
+    }
+    if geom.height < MIN_WINDOW_HEIGHT {
+        geom.height = MIN_WINDOW_HEIGHT;
+    }
+    geom
+}
+
+/// Applies Windows 10/11 dark/light titlebar attribute (`DWMWA_USE_IMMERSIVE_DARK_MODE`).
+pub fn apply_window_dark_titlebar(hwnd: isize, is_dark: bool) {
+    #[cfg(target_os = "windows")]
+    unsafe {
+        use std::ffi::c_void;
+        use windows_sys::Win32::Foundation::{BOOL, FALSE, HWND, TRUE};
+        use windows_sys::Win32::Graphics::Dwm::{
+            DwmSetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE,
+        };
+
+        if hwnd == 0 {
+            return;
+        }
+        let val: BOOL = if is_dark { TRUE } else { FALSE };
+        let hr = DwmSetWindowAttribute(
+            hwnd as HWND,
+            DWMWA_USE_IMMERSIVE_DARK_MODE as u32,
+            &val as *const BOOL as *const c_void,
+            std::mem::size_of::<BOOL>() as u32,
+        );
+        // Fallback attribute 19 for older Windows 10 1903/1909 builds.
+        if hr != 0 {
+            let _ = DwmSetWindowAttribute(
+                hwnd as HWND,
+                19,
+                &val as *const BOOL as *const c_void,
+                std::mem::size_of::<BOOL>() as u32,
+            );
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (hwnd, is_dark);
+    }
+}
+
+/// Restores saved window geometry, falling back to the primary monitor if disconnected.
+pub fn apply_window_geometry(hwnd: isize, geom: &WindowGeometry) {
+    let clamped = clamp_geometry_dimensions(geom.clone());
+
+    #[cfg(target_os = "windows")]
+    unsafe {
+        use std::ffi::c_void;
+        use windows_sys::Win32::Foundation::{HWND, RECT};
+        use windows_sys::Win32::Graphics::Gdi::{MonitorFromRect, MONITOR_DEFAULTTONULL};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            SetWindowPos, ShowWindow, SystemParametersInfoW, SPI_GETWORKAREA, SWP_NOACTIVATE,
+            SWP_NOZORDER, SW_MAXIMIZE,
+        };
+
+        if hwnd == 0 {
+            return;
+        }
+
+        let target_rect = RECT {
+            left: clamped.x,
+            top: clamped.y,
+            right: clamped.x.saturating_add(clamped.width as i32),
+            bottom: clamped.y.saturating_add(clamped.height as i32),
+        };
+
+        let monitor = MonitorFromRect(&target_rect, MONITOR_DEFAULTTONULL);
+        let (x, y, w, h) = if !monitor.is_null() {
+            (clamped.x, clamped.y, clamped.width as i32, clamped.height as i32)
+        } else {
+            let mut work: RECT = std::mem::zeroed();
+            let ok = SystemParametersInfoW(
+                SPI_GETWORKAREA,
+                0,
+                &mut work as *mut RECT as *mut c_void,
+                0,
+            );
+            if ok != 0 {
+                let avail_w = (work.right - work.left).max(MIN_WINDOW_WIDTH as i32);
+                let avail_h = (work.bottom - work.top).max(MIN_WINDOW_HEIGHT as i32);
+                let w = (clamped.width as i32).min(avail_w);
+                let h = (clamped.height as i32).min(avail_h);
+                let x = work.left + (avail_w - w) / 2;
+                let y = work.top + (avail_h - h) / 2;
+                (x, y, w, h)
+            } else {
+                (100, 80, clamped.width as i32, clamped.height as i32)
+            }
+        };
+
+        let _ = SetWindowPos(
+            hwnd as HWND,
+            std::ptr::null_mut(),
+            x,
+            y,
+            w,
+            h,
+            SWP_NOZORDER | SWP_NOACTIVATE,
+        );
+        if clamped.maximized {
+            let _ = ShowWindow(hwnd as HWND, SW_MAXIMIZE);
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (hwnd, clamped);
+    }
+}
+
+/// Captures current Win32 window position, dimensions, and maximized state.
+pub fn capture_window_geometry(hwnd: isize) -> Option<WindowGeometry> {
+    #[cfg(target_os = "windows")]
+    unsafe {
+        use windows_sys::Win32::Foundation::{HWND, RECT};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowRect, IsIconic, IsZoomed};
+
+        if hwnd == 0 || IsIconic(hwnd as HWND) != 0 {
+            return None;
+        }
+        let mut rect: RECT = std::mem::zeroed();
+        if GetWindowRect(hwnd as HWND, &mut rect) == 0 {
+            return None;
+        }
+        let width = (rect.right - rect.left).max(MIN_WINDOW_WIDTH as i32) as u32;
+        let height = (rect.bottom - rect.top).max(MIN_WINDOW_HEIGHT as i32) as u32;
+        let maximized = IsZoomed(hwnd as HWND) != 0;
+        Some(WindowGeometry {
+            x: rect.left,
+            y: rect.top,
+            width,
+            height,
+            maximized,
+        })
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = hwnd;
+        None
+    }
+}
+
+/// Restores a minimized/hidden window and brings it to the foreground.
+pub fn restore_and_focus_window(hwnd: isize) {
+    #[cfg(target_os = "windows")]
+    unsafe {
+        use windows_sys::Win32::Foundation::HWND;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW,
+        };
+
+        if hwnd == 0 {
+            return;
+        }
+        if IsIconic(hwnd as HWND) != 0 {
+            let _ = ShowWindow(hwnd as HWND, SW_RESTORE);
+        } else {
+            let _ = ShowWindow(hwnd as HWND, SW_SHOW);
+        }
+        let _ = SetForegroundWindow(hwnd as HWND);
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = hwnd;
+    }
+}
+
+/// Opens an HTTP/HTTPS URL safely in the user's default browser.
+pub fn open_url_in_browser(url: &str) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
+        return Err("Only http:// and https:// URLs are allowed".to_string());
+    }
+
+    #[cfg(target_os = "windows")]
+    unsafe {
+        use windows_sys::Win32::UI::Shell::ShellExecuteW;
+        use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOW;
+
+        let mut verb: Vec<u16> = "open".encode_utf16().collect();
+        verb.push(0);
+        let mut target: Vec<u16> = trimmed.encode_utf16().collect();
+        target.push(0);
+
+        let res = ShellExecuteW(
+            std::ptr::null_mut(),
+            verb.as_ptr(),
+            target.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            SW_SHOW,
+        );
+        if (res as isize) <= 32 {
+            return Err("ShellExecuteW failed to launch browser".to_string());
+        }
+        Ok(())
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = trimmed;
+        Ok(())
+    }
+}
+
+/// Enables Win32 `WM_DROPFILES` drag-and-drop on `hwnd` and invokes `on_drop` for `.torrent` files.
+pub fn install_torrent_drop_handler<F>(hwnd: isize, on_drop: F)
+where
+    F: Fn(Vec<PathBuf>) + Send + Sync + 'static,
+{
+    #[cfg(target_os = "windows")]
+    win_drop::install(hwnd, Arc::new(on_drop));
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (hwnd, on_drop);
+    }
+}
+
+#[cfg(target_os = "windows")]
+mod win_drop {
+    use std::collections::HashMap;
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStringExt;
+    use std::path::PathBuf;
+    use std::sync::{Arc, Mutex, OnceLock};
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, TRUE, WPARAM};
+    use windows_sys::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, HDROP};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CallWindowProcW, SetWindowLongPtrW, GWLP_WNDPROC, WM_DROPFILES, WNDPROC,
+    };
+
+    struct HookEntry {
+        prev_proc: isize,
+        callback: Arc<dyn Fn(Vec<PathBuf>) + Send + Sync>,
+    }
+
+    static HOOKS: OnceLock<Mutex<HashMap<isize, HookEntry>>> = OnceLock::new();
+
+    fn hooks() -> &'static Mutex<HashMap<isize, HookEntry>> {
+        HOOKS.get_or_init(|| Mutex::new(HashMap::new()))
+    }
+
+    pub fn install(hwnd: isize, callback: Arc<dyn Fn(Vec<PathBuf>) + Send + Sync>) {
+        if hwnd == 0 {
+            return;
+        }
+        let Ok(mut map) = hooks().lock() else {
+            return;
+        };
+        if map.contains_key(&hwnd) {
+            return;
+        }
+        unsafe {
+            DragAcceptFiles(hwnd as HWND, TRUE);
+            let prev = SetWindowLongPtrW(hwnd as HWND, GWLP_WNDPROC, drop_wnd_proc as isize);
+            if prev != 0 {
+                map.insert(
+                    hwnd,
+                    HookEntry {
+                        prev_proc: prev,
+                        callback,
+                    },
+                );
+            }
+        }
+    }
+
+    unsafe extern "system" fn drop_wnd_proc(
+        hwnd: HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> LRESULT {
+        let (prev_proc, callback) = {
+            let key = hwnd as isize;
+            match hooks().lock() {
+                Ok(map) => match map.get(&key) {
+                    Some(entry) => (entry.prev_proc, Some(Arc::clone(&entry.callback))),
+                    None => (0, None),
+                },
+                Err(_) => (0, None),
+            }
+        };
+
+        if msg == WM_DROPFILES {
+            let hdrop = wparam as HDROP;
+            let count = DragQueryFileW(hdrop, u32::MAX, std::ptr::null_mut(), 0);
+            let mut torrents = Vec::new();
+            for i in 0..count {
+                let len = DragQueryFileW(hdrop, i, std::ptr::null_mut(), 0);
+                if len == 0 {
+                    continue;
+                }
+                let mut buf = vec![0u16; (len + 1) as usize];
+                let copied = DragQueryFileW(hdrop, i, buf.as_mut_ptr(), buf.len() as u32);
+                if copied > 0 {
+                    let path = PathBuf::from(OsString::from_wide(&buf[..copied as usize]));
+                    let is_torrent = path
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .map(|e| e.eq_ignore_ascii_case("torrent"))
+                        .unwrap_or(false);
+                    if is_torrent {
+                        torrents.push(path);
+                    }
+                }
+            }
+            DragFinish(hdrop);
+
+            if !torrents.is_empty() {
+                if let Some(cb) = callback {
+                    cb(torrents);
+                }
+            }
+            return 0;
+        }
+
+        if prev_proc != 0 {
+            let proc_fn: WNDPROC = std::mem::transmute(prev_proc);
+            CallWindowProcW(proc_fn, hwnd, msg, wparam, lparam)
+        } else {
+            0
+        }
+    }
+}

@@ -1,0 +1,53 @@
+import { TorrentFileRow, FrameThumbRow, PeerRow, SpeedPoint } from "types.slint";
+
+export global DetailsState {
+    in-out property <string> selected-hash: "";
+    in-out property <string> selected-title: "";
+
+    // Overview tab (5-level metadata cascade + SQLite note)
+    in-out property <string> meta-title: "";
+    in-out property <string> meta-original-title: "";
+    in-out property <string> meta-subtitle: "";
+    in-out property <string> meta-ratings: "";
+    in-out property <string> meta-genres: "";
+    in-out property <string> meta-synopsis: "";
+    in-out property <string> meta-source: "";
+    in-out property <string> meta-tracker-url: "";
+    in-out property <bool> meta-loading: false;
+    in-out property <bool> has-poster: false;
+    in-out property <image> poster-image;
+    in-out property <string> note-text: "";
+
+    // Files tab
+    in-out property <[TorrentFileRow]> files;
+    in-out property <bool> video-only-filter: true;
+
+    // Frames tab + Lightbox
+    in-out property <[FrameThumbRow]> frames;
+    in-out property <bool> lightbox-open: false;
+    in-out property <string> lightbox-caption: "";
+    in-out property <bool> lightbox-has-image: false;
+    in-out property <image> lightbox-image;
+
+    // Peers tab + 16-point live speed graph
+    in-out property <[SpeedPoint]> speed-points;
+    in-out property <string> speed-peak-text: "0 B/s";
+    in-out property <string> speed-current-text: "0 B/s";
+    in-out property <[PeerRow]> peers;
+
+    // Optional Kinopoisk Unofficial API key (in-memory until Stage 6 SecretStore)
+    in-out property <string> kinopoisk-api-key: "";
+
+    callback select-torrent(string);
+    callback refresh-metadata(string);
+    callback open-tracker-url(string);
+    callback save-torrent-note(string, string);
+    callback toggle-video-only();
+    callback play-file(string, int, string);
+    callback toggle-file-watched(string, int);
+    callback open-lightbox(int);
+    callback close-lightbox();
+    callback lightbox-prev();
+    callback lightbox-next();
+    callback save-kinopoisk-key(string);
+}

@@ -1,0 +1,272 @@
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+use crate::metadata::clean_media_title;
+use crate::models::{parse_quality_tags, QualityTag};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SearchProvider {
+    RuTor,
+    RuTracker,
+    JacRed,
+}
+
+impl SearchProvider {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::RuTor => "RuTor",
+            Self::RuTracker => "RuTracker",
+            Self::JacRed => "JacRed",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchQualityFilter {
+    All,
+    Uhd4K,
+    FullHd1080p,
+    Hdr,
+    Hevc,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchProviderFilter {
+    All,
+    RuTor,
+    RuTracker,
+    JacRed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchSort {
+    Seeds,
+    Size,
+    Date,
+    Title,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SearchResult {
+    pub id: String,
+    pub infohash: String,
+    pub title: String,
+    pub magnet: String,
+    pub topic_url: String,
+    pub provider: SearchProvider,
+    pub size_bytes: u64,
+    pub seeds: u32,
+    pub leeches: u32,
+    pub published_at: i64,
+    pub published_label: String,
+    pub quality_tags: Vec<QualityTag>,
+}
+
+impl SearchResult {
+    pub fn populate_tags(&mut self) {
+        if self.quality_tags.is_empty() {
+            self.quality_tags = parse_quality_tags(&self.title);
+        }
+    }
+}
+
+/// Extracts a 40-char lowercase hex BTIH infohash from a `magnet:?xt=urn:btih:...` URI.
+pub fn extract_infohash_from_magnet(magnet: &str) -> Option<String> {
+    let lower = magnet.to_ascii_lowercase();
+    let marker = "urn:btih:";
+    let pos = lower.find(marker)?;
+    let rest = &lower[pos + marker.len()..];
+    let hash: String = rest
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric())
+        .collect();
+    if hash.len() == 40 && hash.chars().all(|c| c.is_ascii_hexdigit()) {
+        Some(hash)
+    } else if hash.len() == 32 {
+        Some(hash)
+    } else {
+        None
+    }
+}
+
+/// Deduplicates search results by lowercase `infohash` (primary) or normalized title + size bucket
+/// (fallback when infohash is absent). Retains the higher-seeded record while preserving non-empty
+/// `magnet` and `topic_url`.
+pub fn deduplicate_search_results(items: Vec<SearchResult>) -> Vec<SearchResult> {
+    let mut by_key: HashMap<String, SearchResult> = HashMap::new();
+    let mut order: Vec<String> = Vec::new();
+
+    for mut item in items {
+        item.populate_tags();
+        let hash_norm = item.infohash.trim().to_ascii_lowercase();
+        let key = if hash_norm.len() >= 32 {
+            format!("h:{hash_norm}")
+        } else {
+            let (clean, year) = clean_media_title(&item.title);
+            let norm_title: String = clean
+                .to_lowercase()
+                .chars()
+                .filter(|c| c.is_alphanumeric())
+                .collect();
+            let size_bucket = item.size_bytes / (100 * 1024 * 1024);
+            format!("t:{norm_title}:{}:{size_bucket}", year.unwrap_or(0))
+        };
+
+        if let Some(existing) = by_key.get_mut(&key) {
+            let replace_primary = item.seeds > existing.seeds
+                || (item.seeds == existing.seeds
+                    && !item.magnet.is_empty()
+                    && existing.magnet.is_empty());
+            if replace_primary {
+                let fallback_magnet = existing.magnet.clone();
+                let fallback_topic = existing.topic_url.clone();
+                let fallback_hash = existing.infohash.clone();
+                *existing = item;
+                if existing.magnet.is_empty() {
+                    existing.magnet = fallback_magnet;
+                }
+                if existing.topic_url.is_empty() {
+                    existing.topic_url = fallback_topic;
+                }
+                if existing.infohash.is_empty() {
+                    existing.infohash = fallback_hash;
+                }
+            } else {
+                if existing.magnet.is_empty() && !item.magnet.is_empty() {
+                    existing.magnet = item.magnet;
+                }
+                if existing.topic_url.is_empty() && !item.topic_url.is_empty() {
+                    existing.topic_url = item.topic_url;
+                }
+            }
+        } else {
+            order.push(key.clone());
+            by_key.insert(key, item);
+        }
+    }
+
+    order
+        .into_iter()
+        .filter_map(|k| by_key.remove(&k))
+        .collect()
+}
+
+pub fn filter_and_sort_search_results(
+    items: &[SearchResult],
+    quality: SearchQualityFilter,
+    provider: SearchProviderFilter,
+    sort: SearchSort,
+) -> Vec<SearchResult> {
+    let mut filtered: Vec<SearchResult> = items
+        .iter()
+        .filter(|r| match provider {
+            SearchProviderFilter::All => true,
+            SearchProviderFilter::RuTor => r.provider == SearchProvider::RuTor,
+            SearchProviderFilter::RuTracker => r.provider == SearchProvider::RuTracker,
+            SearchProviderFilter::JacRed => r.provider == SearchProvider::JacRed,
+        })
+        .filter(|r| match quality {
+            SearchQualityFilter::All => true,
+            SearchQualityFilter::Uhd4K => r.quality_tags.contains(&QualityTag::Uhd4K),
+            SearchQualityFilter::FullHd1080p => r.quality_tags.contains(&QualityTag::FullHd1080p),
+            SearchQualityFilter::Hdr => {
+                r.quality_tags.contains(&QualityTag::Hdr)
+                    || r.quality_tags.contains(&QualityTag::DolbyVision)
+            }
+            SearchQualityFilter::Hevc => r.quality_tags.contains(&QualityTag::Hevc),
+        })
+        .cloned()
+        .collect();
+
+    match sort {
+        SearchSort::Seeds => filtered.sort_by(|a, b| b.seeds.cmp(&a.seeds)),
+        SearchSort::Size => filtered.sort_by(|a, b| b.size_bytes.cmp(&a.size_bytes)),
+        SearchSort::Date => filtered.sort_by(|a, b| b.published_at.cmp(&a.published_at)),
+        SearchSort::Title => filtered.sort_by(|a, b| {
+            a.title
+                .to_lowercase()
+                .cmp(&b.title.to_lowercase())
+        }),
+    }
+    filtered
+}
+
+/// Parses human-readable tracker size strings (`14.5 GB`, `850 MB`, `12.3 ГБ`, `450 МБ`, `1.2 ТБ`).
+pub fn parse_human_size(raw: &str) -> u64 {
+    let cleaned = raw.replace('\u{a0}', " ").replace(',', ".");
+    let mut num_str = String::new();
+    let mut unit_str = String::new();
+    for ch in cleaned.chars() {
+        if ch.is_ascii_digit() || ch == '.' {
+            if unit_str.is_empty() {
+                num_str.push(ch);
+            }
+        } else if ch.is_alphabetic() {
+            unit_str.push(ch);
+        }
+    }
+    let val: f64 = num_str.parse().unwrap_or(0.0);
+    if val <= 0.0 {
+        return 0;
+    }
+    let u = unit_str.to_uppercase();
+    let mult: f64 = if u.starts_with("TB") || u.starts_with("ТБ") || u.starts_with("TI") {
+        1024.0 * 1024.0 * 1024.0 * 1024.0
+    } else if u.starts_with("GB") || u.starts_with("ГБ") || u.starts_with("GI") {
+        1024.0 * 1024.0 * 1024.0
+    } else if u.starts_with("MB") || u.starts_with("МБ") || u.starts_with("MI") {
+        1024.0 * 1024.0
+    } else if u.starts_with("KB") || u.starts_with("КБ") || u.starts_with("KI") {
+        1024.0
+    } else {
+        1.0
+    };
+    (val * mult) as u64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample(id: &str, hash: &str, title: &str, provider: SearchProvider, seeds: u32) -> SearchResult {
+        SearchResult {
+            id: id.into(),
+            infohash: hash.into(),
+            title: title.into(),
+            magnet: if hash.is_empty() {
+                String::new()
+            } else {
+                format!("magnet:?xt=urn:btih:{hash}")
+            },
+            topic_url: format!("https://example.org/{id}"),
+            provider,
+            size_bytes: 10 * 1024 * 1024 * 1024,
+            seeds,
+            leeches: 2,
+            published_at: 1000,
+            published_label: "Today".into(),
+            quality_tags: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn deduplicates_by_infohash_keeping_higher_seeds() {
+        let h = "0123456789abcdef0123456789abcdef01234567";
+        let list = vec![
+            sample("1", h, "Dune 2024 2160p HDR", SearchProvider::RuTor, 45),
+            sample("2", h, "Dune 2024 2160p HDR", SearchProvider::JacRed, 180),
+        ];
+        let deduped = deduplicate_search_results(list);
+        assert_eq!(deduped.len(), 1);
+        assert_eq!(deduped[0].seeds, 180);
+        assert_eq!(deduped[0].provider, SearchProvider::JacRed);
+    }
+
+    #[test]
+    fn parses_english_and_russian_size_units() {
+        assert_eq!(parse_human_size("10 GB"), 10 * 1024 * 1024 * 1024);
+        assert_eq!(parse_human_size("512,0 МБ"), 512 * 1024 * 1024);
+        assert_eq!(parse_human_size("2.5\u{a0}ГБ"), (2.5 * 1024.0 * 1024.0 * 1024.0) as u64);
+    }
+}

@@ -1,0 +1,141 @@
+use chrono::{DateTime, Local, Utc};
+use reqwest::Client;
+use serde::Deserialize;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+use torrserver_core::{is_newer_version, AppUpdateInfo, CrashLogStatus};
+
+#[derive(Debug, Deserialize)]
+struct GithubLatestRelease {
+    #[serde(default)]
+    tag_name: String,
+    #[serde(default)]
+    html_url: String,
+    #[serde(default)]
+    body: String,
+}
+
+/// Checks GitHub Releases API for the newest version of the application.
+pub async fn check_github_app_update(
+    repo_slug: &str,
+    current_version: &str,
+) -> Result<AppUpdateInfo, String> {
+    let slug = repo_slug.trim().trim_matches('/');
+    let valid_slug = slug.split('/').count() == 2
+        && slug
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '_' | '.'));
+    if !valid_slug {
+        return Err("Invalid GitHub repository slug (expected owner/repo)".to_string());
+    }
+
+    let url = format!("https://api.github.com/repos/{slug}/releases/latest");
+    let client = Client::builder()
+        .connect_timeout(Duration::from_secs(6))
+        .timeout(Duration::from_secs(12))
+        .user_agent("TorrServerUI-Updater/1.0")
+        .build()
+        .map_err(|e| format!("Update HTTP client error: {e}"))?;
+
+    let resp = client
+        .get(&url)
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .map_err(|e| format!("GitHub update check failed: {e}"))?;
+
+    if !resp.status().is_success() {
+        return Err(format!("GitHub API HTTP {}", resp.status().as_u16()));
+    }
+
+    let rel: GithubLatestRelease = resp
+        .json()
+        .await
+        .map_err(|e| format!("GitHub release JSON error: {e}"))?;
+    let latest = rel.tag_name.trim().to_string();
+    let update_available = is_newer_version(current_version, &latest);
+    let notes = rel
+        .body
+        .lines()
+        .take(12)
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim()
+        .to_string();
+
+    Ok(AppUpdateInfo {
+        current_version: current_version.to_string(),
+        latest_version: latest,
+        update_available,
+        release_url: rel.html_url,
+        notes,
+    })
+}
+
+/// Reads `UserData/crash.log` status and tail preview without failing on missing files.
+pub fn inspect_crash_log(crash_path: &Path) -> CrashLogStatus {
+    let Ok(meta) = fs::metadata(crash_path) else {
+        return CrashLogStatus::default();
+    };
+    let modified_label = meta
+        .modified()
+        .ok()
+        .map(|st| {
+            let dt: DateTime<Local> = st.into();
+            dt.format("%Y-%m-%d %H:%M").to_string()
+        })
+        .unwrap_or_else(|| "unknown".to_string());
+    let content = fs::read_to_string(crash_path).unwrap_or_default();
+    let preview = content
+        .lines()
+        .rev()
+        .take(10)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    CrashLogStatus {
+        exists: true,
+        size_bytes: meta.len(),
+        modified_label,
+        preview,
+    }
+}
+
+pub fn clear_crash_log(crash_path: &Path, read_only: bool) -> Result<(), String> {
+    if read_only {
+        return Err("Cannot clear crash.log in Read-Only mode".to_string());
+    }
+    if crash_path.exists() {
+        fs::remove_file(crash_path).map_err(|e| format!("Failed to clear crash.log: {e}"))?;
+    }
+    Ok(())
+}
+
+/// Atomically writes a diagnostic or profiler export artifact inside `UserData/Exports/`.
+pub fn export_text_artifact(
+    exports_dir: &Path,
+    prefix: &str,
+    ext: &str,
+    content: &str,
+    read_only: bool,
+) -> Result<PathBuf, String> {
+    if read_only {
+        return Err("Cannot export file in Read-Only mode".to_string());
+    }
+    fs::create_dir_all(exports_dir).map_err(|e| format!("Create Exports dir failed: {e}"))?;
+    let safe_prefix: String = prefix
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+        .collect();
+    let safe_ext: String = ext.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    let stamp = Utc::now().format("%Y%m%d_%H%M%S");
+    let dest = exports_dir.join(format!("{safe_prefix}_{stamp}.{safe_ext}"));
+    let tmp = dest.with_extension("tmp");
+    fs::write(&tmp, content).map_err(|e| format!("Write export temp file failed: {e}"))?;
+    fs::rename(&tmp, &dest).map_err(|e| format!("Finalize export file failed: {e}"))?;
+    Ok(dest)
+}

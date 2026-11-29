@@ -1,0 +1,89 @@
+# DECISIONS.md — Журнал архитектурных решений
+
+## ADR-001: Разделение на 5 крейтов Cargo Workspace
+- **Дата:** 2026-11-29
+- **Решение:** Использовать рабочее пространство из 5 крейтов (`torrserver-core`, `torrserver-infra`, `torrserver-platform`, `torrserver-ui`, `torrserver-app`) с однонаправленными зависимостями (`ui` ← `app` → `core`, `infra`, `platform`).
+- **Причина:** Изоляция ОС-специфичного кода в `platform`, нулевая привязка `core` к ОС и UI, удобное портирование на Android/Linux/macOS/iOS и строгое удержание размера файлов до 400–500 строк.
+
+## ADR-002: Slint 1.9 с pure-Rust рендерами (`femtovg` + `software`) и `raw-window-handle-06`
+- **Дата:** 2026-11-29
+- **Решение:** Подключить `slint = "1.9"` и `slint-build = "1.9"` с `default-features = false`, включив `compat-1-2`, `std`, `backend-winit`, `renderer-femtovg`, `renderer-software`, `raw-window-handle-06`.
+- **Причина:** Полная совместимость со статическим CRT (`+crt-static`) на Windows MSVC без тяжелой C++ зависимости Skia, автоматический fallback на software-рендер и доступ к нативному Win32 `HWND` для DWM dark titlebar, `WM_DROPFILES` и геометрии окна.
+
+## ADR-003: Встроенный SQLite (`rusqlite` + `bundled`)
+- **Дата:** 2026-11-29
+- **Решение:** Использовать `rusqlite = "0.32"` с фичей `bundled`.
+- **Причина:** Гарантирует портативность единого `.exe` без внешней `sqlite3.dll`, корректно компилируется под `+crt-static` и поддерживает `journal_mode = WAL`, `?immutable=1` и `VACUUM INTO`.
+
+## ADR-004: Встраивание Per-Monitor V2 DPI-манифеста через `link.exe`
+- **Дата:** 2026-11-29
+- **Решение:** В `crates/app/build.rs` на таргете `msvc` передавать `/MANIFEST:EMBED`, `/MANIFESTINPUT:app.manifest` и `/STACK:8388608` напрямую линкеру.
+- **Причина:** Не требует сторонних крейтов для ресурсов Windows и гарантирует корректное масштабирование DPI на Windows 10/11 и стек главного потока 8 МБ.
+
+## ADR-005: Реестр крейтов (Этапы 0–3)
+- `serde`, `serde_json` — сериализация `settings.json` (`schema_version = 2`, `#[serde(flatten)]` для `extra`) и бэкапов раздач (`torrents_saved.json`).
+- `thiserror` — типизированные ошибки без утечки внутренних деталей в UI.
+- `chrono` — метки времени для логов, `crash.log`, бэкапов и метаданных БД.
+- `rusqlite` (`bundled`) — локальная БД `app_data.db`.
+- `tokio` (`rt-multi-thread`, `sync`, `time`, `macros`) — фоновый асинхронный пул (Watchdog, монитор буфера, HTTP), исключающий I/O из UI-потока Slint.
+- `slint`, `slint-build` — декларативный нативный UI.
+- `sha2` (Этап 2) — SHA-256 от пути `UserData/` для имени Win32 mutex и локального IPC-сокета Single Instance.
+- `interprocess` (Этап 2) — кроссплатформенный локальный IPC-сокет (`GenericNamespaced` / Named Pipes на Windows) для команды `SHOW`.
+- `raw-window-handle` (Этап 2) — безопасное извлечение Win32 `HWND` из окна Slint.
+- `tray-icon` (Этап 2, только Windows) — нативный системный трей в выделенном Win32 message-loop потоке.
+- `windows-sys` (Этапы 2–3, только Windows) — минимальный FFI к Win32 (`CreateMutexW`, `DwmSetWindowAttribute`, `MonitorFromRect`, `DragAcceptFiles`, `WM_DROPFILES`, `SetPriorityClass`, `ShellExecuteW`, `OpenClipboard`/`GetClipboardData`/`SetClipboardData`).
+- `winreg` (только Windows) — чтение `AppsUseLightTheme`, `DWM\AccentColor`, `HKCU\...\Run`, `App Paths`, `Uninstall` и файловых ассоциаций плееров.
+- `reqwest` (Этап 3, `default-features = false`, `json`, `multipart`, `native-tls`) — HTTP-клиент TorrServer API (`/echo`, `/torrents`, `/torrent/upload`, `/settings`, `/playlist`) и загрузчик релизов GitHub MatriX через системный Windows SChannel без OpenSSL/ring.
+- `rfd` (Этап 3) — нативные системные файловые диалоги Windows для выбора `.torrent`, локального `.exe` движка/плеера и импорта JSON.
+
+## ADR-006: Слияние настроек на основе `revision: u64`
+- **Дата:** 2026-11-29
+- **Решение:** Разрешать конфликты настроек по монотонному `revision: u64` + `device_id`, используя `updated_at` только для отображения и разрешения ничьей.
+- **Причина:** Защита от рассинхронизации системных часов на разных устройствах при WebDAV-синхронизации.
+
+## ADR-007: Перехват `WM_DROPFILES` через `SetWindowLongPtrW` (`user32.dll`) и фоновый цикл `run_event_loop_until_quit`
+- **Дата:** 2026-11-29
+- **Решение:** Для перехвата `.torrent` через `WM_DROPFILES` использовать `SetWindowLongPtrW(GWLP_WNDPROC)` + `CallWindowProcW` (`user32.dll`), а жизненный цикл UI запускать через `slint::run_event_loop_until_quit()`.
+- **Причина:** `user32.dll` не требует дополнительных зависимостей `ComCtl32`, а `run_event_loop_until_quit()` позволяет сворачивать окно в трей по кнопке `X` без завершения приложения, выполняя полный выход только из меню трея.
+
+## ADR-008: Безопасное создание ярлыка `.lnk` через переменные окружения `WScript.Shell`
+- **Дата:** 2026-11-29
+- **Решение:** Передавать пути `.lnk`, `.exe`, аргументы и рабочую директорию в `WScript.Shell` через `Command::env(...)`, а не интерполяцию строк.
+- **Причина:** Полностью исключает ошибки экранирования, инъекции и проблемы с пробелами/кириллицей в путях Windows.
+
+## ADR-009: `reqwest` с Windows SChannel (`native-tls`) и потоковой загрузкой через `Response::chunk()`
+- **Дата:** 2026-11-29
+- **Решение:** Подключить `reqwest = "0.12"` с `default-features = false, features = ["json", "multipart", "native-tls"]`, без `futures-util`, читая потоки скачивания MatriX через встроенный `Response::chunk()`.
+- **Причина:** Использует системный TLS Windows (SChannel), полностью совместимый с `+crt-static` MSVC, уменьшает число зависимостей и время сборки в GitHub Actions.
+
+## ADR-010: Нативный Win32 буфер обмена (`CF_UNICODETEXT`) вместо стороннего крейта
+- **Дата:** 2026-11-29
+- **Решение:** Реализовать чтение и запись текста буфера обмена в `crates/platform/src/clipboard.rs` через уже подключенный `windows-sys` (`Win32_System_DataExchange`, `Win32_System_Memory`).
+- **Причина:** Нулевые дополнительные зависимости, корректная работа с Unicode (UTF-16) и безопасное использование в фоновом мониторе буфера (1.2 с).
+
+## ADR-011: Синглтон `DetailsState` и 5-уровневый каскад метаданных без новых крейтов
+- **Дата:** 2026-11-29
+- **Решение:** Вынести состояние правой панели деталей (Обзор, Файлы, Кадры/лайтбокс, Пиры/16-точечный график скорости) в отдельный глобальный синглтон Slint `DetailsState`, а загрузку и кеширование постеров/кадров (TTL 7 дней в `UserData/torrserver/posters/`) реализовать через `reqwest` + проверку магических байт (`JPEG`/`PNG`/`WEBP`, до 6 МБ) и `slint::Image::load_from_path` на UI-потоке.
+- **Причина:** Нулевые новые крейты в `Cargo.toml`, отсутствие проброса десятков свойств через дерево Slint-компонентов, потокобезопасное декодирование изображений без `Send`-конфликтов и строгий контроль размера каждого файла `.rs`/`.slint` ниже 500 строк.
+
+## ADR-012: Поиск (RuTor, RuTracker cp1251 + `wry` WebView2, JacRed) и новые крейты Этапа 5
+- **Дата:** 2026-11-29
+- **Решение:** Добавить в workspace `encoding_rs = "0.8"` (кодирование запросов и декодирование HTML RuTracker в `WINDOWS_1251`), включить фичу `"socks"` у `reqwest` (SOCKS5/HTTP-прокси для RuTracker) и подключить Windows-only `wry = { version = "0.47", default-features = false, features = ["os-webview"] }` вместе с Win32-фичами `Win32_System_Com` и `Win32_System_LibraryLoader`.
+- **Причина:** Изолированное опциональное окно системного Edge WebView2 (`crates/platform/src/webview_win.rs`) запускается на выделенном STA COM-потоке с профилем в `UserData/torrserver/webview2/`, перехватывает клики по `magnet:` напрямую в TorrServer и извлекает `HttpOnly`-cookies (`bb_session`, `cf_clearance`) через `cookies_for_url` при закрытии окна, не затрагивая 100% нативный Slint UI и не записывая куки в открытый `settings.json`.
+
+## ADR-013: SecretStore (`secrets.enc`), WebDAV-синхронизация, Workspace и новые крейты Этапа 6
+- **Дата:** 2026-11-29
+- **Решение:**
+  - Подключить в `Cargo.toml` и `torrserver-infra`: `argon2 = "0.5"`, `chacha20poly1305 = "0.10"`, `base64 = "0.22"`, `zeroize = "1.8"`, `getrandom = "0.2"`, а также Win32-фичу `Win32_Security_Cryptography` (`CryptProtectData`/`CryptUnprotectData` с `CRYPTPROTECT_UI_FORBIDDEN`).
+  - Хранить все секреты (пароль Basic Auth движка, ключ Kinopoisk API, сессионные cookies RuTracker, пароль WebDAV) исключительно в `UserData/secrets.enc` (формат конверта с атомарной записью `.tmp` + `rename`); в открытом `settings.json` секреты никогда не сохраняются.
+  - Реализовать WebDAV-клиент (`crates/infra/src/webdav.rs`: Яндекс.Диск, Облако Mail.ru, Custom URL) на базе `reqwest` с валидацией схемы URL (`http://`/`https://`), защитой папки от path traversal, белым списком файлов (`settings.json`, `app_data.db`, `db_meta.json`, `.sync.lock`), блокировкой `.sync.lock` (TTL 120 с), слиянием настроек по `revision`, снапшотами SQLite через `VACUUM INTO` + транзакционной заменой таблиц через `ATTACH DATABASE` и модалкой конфликта БД (`DbConflictModal`).
+  - Реализовать экран `WorkspaceView` (1/3, 2/3, 3/3 слоты, пресеты в SQLite, порядок модулей, сканирование и запуск внешних `.exe` строго внутри `UserData/modules/` с проверкой канонического пути) и нативное второе окно Slint `DetachedWindow` (`crates/ui/ui/detached_window.slint`).
+- **Причина:** 100% pure-Rust криптография без OpenSSL/C-зависимостей (совместимо с `+crt-static`), нулевая утечка учётных данных в `settings.json` и безопасная замена данных SQLite без разрыва WAL-соединения.
+
+## ADR-014: Диагностика, Live-профайлер (Win32) и проверка обновлений GitHub (Этап 7)
+- **Дата:** 2026-11-29
+- **Решение:**
+  - Добавить Win32-фичу `Win32_System_ProcessStatus` (`K32GetProcessMemoryInfo` / `PROCESS_MEMORY_COUNTERS_EX`) и использовать `GetProcessTimes`, `GetProcessHandleCount`, `GetGuiResources` (`GR_GDIOBJECTS` / `GR_USEROBJECTS`) в `crates/platform/src/profiler.rs` для фонового 2-секундного профайлера.
+  - Реализовать генератор Markdown-снимка для ИИ (`build_ai_markdown_snapshot` в `crates/core/src/diagnostics.rs`), гарантированно исключающий любые пароли, токены и cookies, с копированием в буфер обмена и атомарным экспортом в `UserData/Exports/`.
+  - Реализовать проверку обновлений через GitHub Releases API (`crates/infra/src/updates.rs`) со сравнением SemVer и отображением на экране «О программе» рядом со встроенным `CHANGELOG.md`.
+- **Причина:** Полная наблюдаемость производительности и состояния подсистем без внешних крейтов мониторинга и с соблюдением запрета на I/O в UI-потоке Slint.

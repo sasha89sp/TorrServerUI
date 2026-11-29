@@ -1,0 +1,175 @@
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+use std::sync::Arc;
+use torrserver_core::{strings_for, Language};
+use torrserver_platform::{
+    apply_window_dark_titlebar, apply_window_geometry, capture_window_geometry,
+    install_torrent_drop_handler, open_url_in_browser, restore_and_focus_window, TrayAction,
+    TrayHandle, TrayLabels,
+};
+use torrserver_ui::slint::{self, ComponentHandle};
+use torrserver_ui::MainWindow;
+
+use crate::viewmodel::AppController;
+
+pub fn extract_win32_hwnd(ui: &MainWindow) -> isize {
+    let handle = ui.window().window_handle();
+    if let Ok(raw) = handle.window_handle() {
+        if let RawWindowHandle::Win32(win32) = raw.as_raw() {
+            return win32.hwnd.get();
+        }
+    }
+    0
+}
+
+pub struct WindowOsContext {
+    pub hwnd: AtomicIsize,
+    pub visible: AtomicBool,
+}
+
+impl WindowOsContext {
+    pub fn new() -> Self {
+        Self {
+            hwnd: AtomicIsize::new(0),
+            visible: AtomicBool::new(true),
+        }
+    }
+
+    pub fn set_hwnd(&self, hwnd: isize) {
+        self.hwnd.store(hwnd, Ordering::Relaxed);
+    }
+
+    pub fn hwnd(&self) -> isize {
+        self.hwnd.load(Ordering::Relaxed)
+    }
+
+    pub fn is_visible(&self) -> bool {
+        self.visible.load(Ordering::Relaxed)
+    }
+
+    pub fn set_visible(&self, vis: bool) {
+        self.visible.store(vis, Ordering::Relaxed);
+    }
+}
+
+pub fn show_and_focus(ui: &MainWindow, os_ctx: &WindowOsContext) {
+    let _ = ui.show();
+    os_ctx.set_visible(true);
+    let hwnd = os_ctx.hwnd();
+    if hwnd != 0 {
+        restore_and_focus_window(hwnd);
+    }
+}
+
+pub fn hide_to_tray(ui: &MainWindow, ctrl: &Arc<AppController>) {
+    persist_current_geometry(ctrl);
+    let _ = ui.hide();
+    ctrl.os_ctx.set_visible(false);
+}
+
+pub fn persist_current_geometry(ctrl: &Arc<AppController>) {
+    let hwnd = ctrl.os_ctx.hwnd();
+    if let Some(geom) = capture_window_geometry(hwnd) {
+        let _ = ctrl.mutate_settings(|s| {
+            s.window = geom;
+        });
+    }
+}
+
+pub fn attach_native_window_hooks(ui: &MainWindow, ctrl: &Arc<AppController>, is_dark: bool) {
+    let hwnd = extract_win32_hwnd(ui);
+    ctrl.os_ctx.set_hwnd(hwnd);
+
+    let saved_geom = ctrl
+        .settings
+        .lock()
+        .map(|s| s.window.clone())
+        .unwrap_or_default();
+
+    apply_window_geometry(hwnd, &saved_geom);
+    apply_window_dark_titlebar(hwnd, is_dark);
+
+    let ctrl_drop = Arc::clone(ctrl);
+    let weak_drop = ui.as_weak();
+    install_torrent_drop_handler(hwnd, move |paths: Vec<PathBuf>| {
+        crate::torrent_actions::upload_torrent_paths_action(&ctrl_drop, weak_drop.clone(), paths);
+    });
+}
+
+pub fn spawn_system_tray(
+    ui: &MainWindow,
+    ctrl: &Arc<AppController>,
+    language: Language,
+) -> Option<TrayHandle> {
+    let bundle = strings_for(language);
+    let labels = TrayLabels {
+        tooltip: format!("{} {}", bundle.app_title, crate::viewmodel::APP_VERSION),
+        open_window: bundle.tray_open_window.to_string(),
+        restart_engine: bundle.tray_restart_engine.to_string(),
+        open_web_ui: bundle.tray_open_web.to_string(),
+        exit_app: bundle.tray_exit.to_string(),
+    };
+
+    let weak = ui.as_weak();
+    let ctrl_cb = Arc::clone(ctrl);
+
+    match TrayHandle::spawn(labels, move |action| match action {
+        TrayAction::ToggleVisibility => {
+            let weak_ui = weak.clone();
+            let ctrl_inner = Arc::clone(&ctrl_cb);
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(win) = weak_ui.upgrade() {
+                    if ctrl_inner.os_ctx.is_visible() {
+                        hide_to_tray(&win, &ctrl_inner);
+                    } else {
+                        show_and_focus(&win, &ctrl_inner.os_ctx);
+                    }
+                }
+            });
+        }
+        TrayAction::RestoreForeground => {
+            let weak_ui = weak.clone();
+            let ctrl_inner = Arc::clone(&ctrl_cb);
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(win) = weak_ui.upgrade() {
+                    show_and_focus(&win, &ctrl_inner.os_ctx);
+                }
+            });
+        }
+        TrayAction::RestartEngine => {
+            crate::engine_actions::restart_engine_action(&ctrl_cb, weak.clone());
+        }
+        TrayAction::OpenWebUi => {
+            let url = ctrl_cb
+                .settings
+                .lock()
+                .map(|s| s.engine.effective_base_url())
+                .unwrap_or_else(|_| "http://127.0.0.1:8090".to_string());
+            if let Err(err) = open_url_in_browser(&url) {
+                ctrl_cb
+                    .logger
+                    .warn(format!("Failed to open browser for {url}: {err}"));
+            } else {
+                ctrl_cb.logger.info(format!("Opened Web UI in browser: {url}"));
+            }
+        }
+        TrayAction::Exit => {
+            let ctrl_inner = Arc::clone(&ctrl_cb);
+            let _ = slint::invoke_from_event_loop(move || {
+                persist_current_geometry(&ctrl_inner);
+                let _ = slint::quit_event_loop();
+            });
+        }
+    }) {
+        Ok(handle) => {
+            ctrl.logger.info("Windows system tray initialized");
+            Some(handle)
+        }
+        Err(err) => {
+            ctrl.logger
+                .warn(format!("System tray unavailable: {err}"));
+            None
+        }
+    }
+}

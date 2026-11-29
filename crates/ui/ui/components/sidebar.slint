@@ -1,0 +1,280 @@
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+
+component NavItem inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> icons-only: false;
+    in property <int> badge-count: -1;
+    callback clicked();
+
+    height: 36px;
+    border-radius: Theme.radius-control;
+    background: active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : transparent);
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: icons-only ? 0px : 10px;
+        padding-right: icons-only ? 0px : 10px;
+        spacing: 10px;
+        alignment: icons-only ? center : stretch;
+
+        if active && !icons-only : VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 3px;
+                height: 16px;
+                border-radius: 2px;
+                background: Theme.accent;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 18px;
+                height: 18px;
+                colorize: active ? Theme.accent : Theme.text-secondary;
+            }
+        }
+
+        if !icons-only : Text {
+            text: root.label;
+            color: active ? Theme.accent : Theme.text-primary;
+            font-size: Theme.font-body;
+            font-weight: active ? 600 : 400;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+
+        if !icons-only && badge-count >= 0 : VerticalLayout {
+            alignment: center;
+            Rectangle {
+                height: 18px;
+                min-width: 22px;
+                border-radius: 9px;
+                background: active ? Theme.accent : Theme.bg-subtle;
+
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    Text {
+                        text: "\{badge-count}";
+                        color: active ? Theme.text-on-accent : Theme.text-secondary;
+                        font-size: Theme.font-badge;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component Sidebar inherits Rectangle {
+    // 0 = Full (220px), 1 = IconsOnly (56px), 2 = Hidden (0px)
+    in property <int> mode: 0;
+    in property <int> active-tab: 0;
+    in property <int> torrents-count: 0;
+    in property <bool> engine-online: false;
+    in property <string> engine-label: "MatriX";
+    callback select-tab(int);
+    callback cycle-mode();
+    callback detach-requested();
+
+    property <bool> icons-only: mode == 1;
+
+    width: mode == 0 ? 220px : (mode == 1 ? 56px : 0px);
+    clip: true;
+    background: Theme.bg-surface;
+
+    HorizontalLayout {
+        VerticalLayout {
+            horizontal-stretch: 1;
+            padding: 8px;
+            spacing: 4px;
+
+            // Header with Hamburger toggle
+            HorizontalLayout {
+                height: 34px;
+                spacing: 8px;
+                alignment: icons-only ? center : stretch;
+
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 32px;
+                        height: 32px;
+                        border-radius: Theme.radius-control;
+                        background: menu-ta.has-hover ? Theme.bg-elevated : transparent;
+
+                        menu-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.cycle-mode(); }
+                        }
+
+                        Image {
+                            source: @image-url("../icons/menu.svg");
+                            width: 18px;
+                            height: 18px;
+                            colorize: Theme.text-primary;
+                        }
+                    }
+                }
+
+                if !icons-only : Text {
+                    text: Strings.app-title;
+                    color: Theme.text-primary;
+                    font-size: Theme.font-panel-title;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+            }
+
+            Rectangle {
+                height: 1px;
+                background: Theme.border-default;
+            }
+
+            NavItem {
+                icon: @image-url("../icons/download.svg");
+                label: Strings.nav-torrents;
+                active: active-tab == 0;
+                icons-only: icons-only;
+                badge-count: torrents-count;
+                clicked => { root.select-tab(0); }
+            }
+            NavItem {
+                icon: @image-url("../icons/search.svg");
+                label: Strings.nav-search;
+                active: active-tab == 1;
+                icons-only: icons-only;
+                clicked => { root.select-tab(1); }
+            }
+            NavItem {
+                icon: @image-url("../icons/history.svg");
+                label: Strings.nav-history;
+                active: active-tab == 2;
+                icons-only: icons-only;
+                clicked => { root.select-tab(2); }
+            }
+            NavItem {
+                icon: @image-url("../icons/layout.svg");
+                label: Strings.nav-workspace;
+                active: active-tab == 3;
+                icons-only: icons-only;
+                clicked => { root.select-tab(3); }
+            }
+            NavItem {
+                icon: @image-url("../icons/activity.svg");
+                label: Strings.nav-diagnostics;
+                active: active-tab == 4;
+                icons-only: icons-only;
+                clicked => { root.select-tab(4); }
+            }
+            NavItem {
+                icon: @image-url("../icons/settings.svg");
+                label: Strings.nav-settings;
+                active: active-tab == 5;
+                icons-only: icons-only;
+                clicked => { root.select-tab(5); }
+            }
+            NavItem {
+                icon: @image-url("../icons/info.svg");
+                label: Strings.nav-about;
+                active: active-tab == 6;
+                icons-only: icons-only;
+                clicked => { root.select-tab(6); }
+            }
+
+            Rectangle { vertical-stretch: 1; }
+
+            // Engine mini-status card & detach button
+            Rectangle {
+                height: icons-only ? 40px : 68px;
+                border-radius: Theme.radius-card;
+                background: Theme.bg-elevated;
+                border-width: 1px;
+                border-color: Theme.border-default;
+
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 6px;
+                    alignment: center;
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: icons-only ? center : start;
+
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 8px;
+                                height: 8px;
+                                border-radius: 4px;
+                                background: engine-online ? Theme.status-success : Theme.status-warning;
+                            }
+                        }
+
+                        if !icons-only : Text {
+                            text: engine-label;
+                            color: Theme.text-primary;
+                            font-size: Theme.font-meta;
+                            font-weight: 600;
+                            overflow: elide;
+                        }
+                    }
+
+                    if !icons-only : Rectangle {
+                        height: 24px;
+                        border-radius: Theme.radius-control;
+                        background: det-ta.has-hover ? Theme.bg-subtle : transparent;
+
+                        det-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.detach-requested(); }
+                        }
+
+                        HorizontalLayout {
+                            padding-left: 6px;
+                            spacing: 6px;
+                            alignment: start;
+
+                            VerticalLayout {
+                                alignment: center;
+                                Image {
+                                    source: @image-url("../icons/external.svg");
+                                    width: 14px;
+                                    height: 14px;
+                                    colorize: Theme.text-secondary;
+                                }
+                            }
+
+                            Text {
+                                text: Strings.detach-tab;
+                                color: Theme.text-secondary;
+                                font-size: Theme.font-badge;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Right 1px divider
+        Rectangle {
+            width: 1px;
+            background: Theme.border-default;
+        }
+    }
+}

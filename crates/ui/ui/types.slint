@@ -1,0 +1,109 @@
+export struct DiagnosticLogRow {
+    timestamp: string,
+    level: string,
+    message: string,
+}
+
+export struct TorrentSummaryRow {
+    hash: string,
+    title: string,
+    tracker: string,
+    quality-badge: string,
+    speed-text: string,
+    size-text: string,
+    peers-text: string,
+    cache-text: string,
+    progress: float,
+    is-active: bool,
+}
+
+export struct PlayerRow {
+    id: string,
+    name: string,
+    path: string,
+    selected: bool,
+}
+
+export struct TorrentFileRow {
+    id: int,
+    name: string,
+    path: string,
+    size-text: string,
+    codec: string,
+    is-video: bool,
+    watched: bool,
+}
+
+export struct FrameThumbRow {
+    index: int,
+    caption: string,
+    has-image: bool,
+    img: image,
+}
+
+export struct PeerRow {
+    address: string,
+    client: string,
+    progress-text: string,
+    speed-text: string,
+}
+
+export struct SpeedPoint {
+    ratio: float,
+}
+
+export struct SearchResultRow {
+    id: string,
+    infohash: string,
+    title: string,
+    provider: string,
+    quality-badge: string,
+    size-text: string,
+    seeds-text: string,
+    date-text: string,
+    topic-url: string,
+    favorite: bool,
+}
+
+export struct HistoryItemRow {
+    hash: string,
+    title: string,
+    tracker: string,
+    size-text: string,
+    plays-text: string,
+    topic-url: string,
+    favorite: bool,
+}
+
+export struct WorkspacePresetRow {
+    id: string,
+    name: string,
+    slots-label: string,
+    active: bool,
+}
+
+export struct ModuleOrderRow {
+    id: string,
+    title: string,
+    tab-index: int,
+}
+
+export struct ExternalModuleRow {
+    id: string,
+    title: string,
+    version: string,
+    path: string,
+}
+
+export struct SelfCheckRow {
+    id: string,
+    title: string,
+    status: string,
+    detail: string,
+}
+
+export struct DetachedItemRow {
+    primary: string,
+    secondary: string,
+    badge: string,
+}

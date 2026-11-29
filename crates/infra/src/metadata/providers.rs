@@ -1,0 +1,316 @@
+use reqwest::Client;
+use serde_json::Value;
+use torrserver_core::{
+    percent_encode_basic, FrameItem, MetadataSource, TorrentDetailsData, TorrentMetadata,
+};
+
+/// Level 1: TorrServer / Lampa embedded poster and JSON `data` fields.
+pub fn apply_level1_lampa(meta: &mut TorrentMetadata, details: &TorrentDetailsData) -> bool {
+    let mut updated = false;
+    if meta.poster_url.is_none() && is_http_url(&details.poster_hint) {
+        meta.poster_url = Some(details.poster_hint.clone());
+        updated = true;
+    }
+    if meta.tracker_url.is_none() && is_http_url(&details.tracker_url_hint) {
+        meta.tracker_url = Some(details.tracker_url_hint.clone());
+    }
+
+    let Ok(val) = serde_json::from_str::<Value>(&details.data_json_hint) else {
+        if updated {
+            meta.source = MetadataSource::TorrServerLampa;
+        }
+        return updated;
+    };
+
+    let root = val.get("lampa").or_else(|| val.get("movie")).unwrap_or(&val);
+
+    if let Some(t) = root.get("title").or_else(|| root.get("name")).and_then(Value::as_str) {
+        if !t.trim().is_empty() {
+            meta.title = t.trim().to_string();
+            updated = true;
+        }
+    }
+    if let Some(ot) = root
+        .get("original_title")
+        .or_else(|| root.get("original_name"))
+        .and_then(Value::as_str)
+    {
+        if !ot.trim().is_empty() {
+            meta.original_title = ot.trim().to_string();
+        }
+    }
+    if let Some(ov) = root
+        .get("overview")
+        .or_else(|| root.get("description"))
+        .and_then(Value::as_str)
+    {
+        if !ov.trim().is_empty() {
+            meta.synopsis = ov.trim().to_string();
+            updated = true;
+        }
+    }
+    if meta.rating_imdb.is_none() {
+        if let Some(v) = root
+            .get("imdb_rating")
+            .or_else(|| root.get("vote_average"))
+            .and_then(Value::as_f64)
+            .filter(|&n| n > 0.0)
+        {
+            meta.rating_imdb = Some(v as f32);
+            updated = true;
+        }
+    }
+    if meta.rating_kp.is_none() {
+        if let Some(v) = root
+            .get("kp_rating")
+            .and_then(Value::as_f64)
+            .filter(|&n| n > 0.0)
+        {
+            meta.rating_kp = Some(v as f32);
+            updated = true;
+        }
+    }
+    if meta.year.is_none() {
+        if let Some(rd) = root
+            .get("release_date")
+            .or_else(|| root.get("first_air_date"))
+            .and_then(Value::as_str)
+        {
+            if let Some(y) = rd.get(0..4).and_then(|s| s.parse::<u16>().ok()) {
+                meta.year = Some(y);
+            }
+        }
+    }
+    if meta.poster_url.is_none() {
+        if let Some(p) = root.get("poster_path").or_else(|| root.get("img")).and_then(Value::as_str) {
+            if is_http_url(p) {
+                meta.poster_url = Some(p.to_string());
+                updated = true;
+            } else if p.starts_with('/') {
+                meta.poster_url = Some(format!("https://image.tmdb.org/t/p/w500{p}"));
+                updated = true;
+            }
+        }
+    }
+    if let Some(bp) = root.get("backdrop_path").and_then(Value::as_str) {
+        let url = if is_http_url(bp) {
+            Some(bp.to_string())
+        } else if bp.starts_with('/') {
+            Some(format!("https://image.tmdb.org/t/p/w780{bp}"))
+        } else {
+            None
+        };
+        if let Some(u) = url {
+            push_unique_frame(&mut meta.frames, u, "Backdrop");
+        }
+    }
+    if updated {
+        meta.source = MetadataSource::TorrServerLampa;
+    }
+    updated
+}
+
+/// Level 2: Lightweight HTML parsing of RuTracker / RuTor topic pages (`og:image`, `postImg`).
+pub async fn apply_level2_tracker_html(client: &Client, meta: &mut TorrentMetadata) -> bool {
+    let Some(ref url) = meta.tracker_url else {
+        return false;
+    };
+    if !is_http_url(url) {
+        return false;
+    }
+    let Ok(resp) = client.get(url).send().await else {
+        return false;
+    };
+    if !resp.status().is_success() {
+        return false;
+    }
+    let Ok(html) = resp.text().await else {
+        return false;
+    };
+
+    let mut updated = false;
+    if meta.poster_url.is_none() {
+        if let Some(og_img) = extract_meta_content(&html, "og:image")
+            .or_else(|| extract_attr_after_marker(&html, "class=\"postImg", "title=\""))
+        {
+            if is_http_url(&og_img) {
+                meta.poster_url = Some(og_img);
+                updated = true;
+            }
+        }
+    }
+    if meta.synopsis.is_empty() {
+        if let Some(desc) = extract_meta_content(&html, "og:description") {
+            if desc.len() >= 24 {
+                meta.synopsis = desc;
+                updated = true;
+            }
+        }
+    }
+    if updated {
+        meta.source = MetadataSource::TrackerHtml;
+    }
+    updated
+}
+
+/// Level 3: Kinopoisk Unofficial API v2.1 search + v2.2 film details & stills.
+pub async fn apply_level3_kinopoisk(
+    client: &Client,
+    meta: &mut TorrentMetadata,
+    query: &str,
+    year_hint: Option<u16>,
+    api_key: &str,
+) -> bool {
+    if api_key.trim().is_empty() || query.trim().is_empty() {
+        return false;
+    }
+    let search_url = format!(
+        "https://kinopoiskapiunofficial.tech/api/v2.1/films/search-by-keyword?keyword={}",
+        percent_encode_basic(query)
+    );
+    let Ok(resp) = client
+        .get(&search_url)
+        .header("X-API-KEY", api_key.trim())
+        .send()
+        .await
+    else {
+        return false;
+    };
+    if !resp.status().is_success() {
+        return false;
+    }
+    let Ok(val) = resp.json::<Value>().await else {
+        return false;
+    };
+    let Some(films) = val.get("films").and_then(Value::as_array) else {
+        return false;
+    };
+    let chosen = films
+        .iter()
+        .find(|f| {
+            year_hint
+                .map(|yh| {
+                    f.get("year")
+                        .and_then(Value::as_str)
+                        .and_then(|s| s.parse::<u16>().ok())
+                        == Some(yh)
+                })
+                .unwrap_or(false)
+        })
+        .or_else(|| films.first());
+
+    let Some(film_id) = chosen.and_then(|f| f.get("filmId").and_then(Value::as_u64)) else {
+        return false;
+    };
+
+    let detail_url = format!("https://kinopoiskapiunofficial.tech/api/v2.2/films/{film_id}");
+    if let Ok(d_resp) = client
+        .get(&detail_url)
+        .header("X-API-KEY", api_key.trim())
+        .send()
+        .await
+    {
+        if d_resp.status().is_success() {
+            if let Ok(d) = d_resp.json::<Value>().await {
+                if let Some(n) = d.get("nameRu").or_else(|| d.get("nameOriginal")).and_then(Value::as_str) {
+                    if !n.trim().is_empty() {
+                        meta.title = n.trim().to_string();
+                    }
+                }
+                if let Some(orig) = d.get("nameOriginal").and_then(Value::as_str) {
+                    meta.original_title = orig.trim().to_string();
+                }
+                if let Some(y) = d.get("year").and_then(Value::as_u64) {
+                    meta.year = Some(y as u16);
+                }
+                if let Some(r) = d.get("ratingKinopoisk").and_then(Value::as_f64) {
+                    meta.rating_kp = Some(r as f32);
+                }
+                if let Some(r) = d.get("ratingImdb").and_then(Value::as_f64) {
+                    meta.rating_imdb = Some(r as f32);
+                }
+                if let Some(desc) = d.get("description").and_then(Value::as_str) {
+                    if !desc.trim().is_empty() {
+                        meta.synopsis = desc.trim().to_string();
+                    }
+                }
+                if let Some(p) = d.get("posterUrlPreview").or_else(|| d.get("posterUrl")).and_then(Value::as_str) {
+                    if is_http_url(p) {
+                        meta.poster_url = Some(p.to_string());
+                    }
+                }
+                if let Some(len) = d.get("filmLength").and_then(Value::as_u64) {
+                    meta.runtime_min = Some(len as u16);
+                }
+                if let Some(arr) = d.get("genres").and_then(Value::as_array) {
+                    meta.genres = arr
+                        .iter()
+                        .filter_map(|g| g.get("genre").and_then(Value::as_str).map(String::from))
+                        .collect();
+                }
+                meta.source = MetadataSource::KinopoiskApi;
+            }
+        }
+    }
+
+    let img_url = format!(
+        "https://kinopoiskapiunofficial.tech/api/v2.2/films/{film_id}/images?type=STILL&page=1"
+    );
+    if let Ok(i_resp) = client
+        .get(&img_url)
+        .header("X-API-KEY", api_key.trim())
+        .send()
+        .await
+    {
+        if i_resp.status().is_success() {
+            if let Ok(iv) = i_resp.json::<Value>().await {
+                if let Some(items) = iv.get("items").and_then(Value::as_array) {
+                    for (idx, it) in items.iter().take(4).enumerate() {
+                        if let Some(u) = it
+                            .get("previewUrl")
+                            .or_else(|| it.get("imageUrl"))
+                            .and_then(Value::as_str)
+                        {
+                            if is_http_url(u) {
+                                push_unique_frame(&mut meta.frames, u.to_string(), &format!("Frame {}", idx + 1));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    meta.source == MetadataSource::KinopoiskApi
+}
+
+fn extract_meta_content(html: &str, property: &str) -> Option<String> {
+    let pos = html.find(property)?;
+    let snippet = &html[pos..html.len().min(pos + 400)];
+    extract_attr_after_marker(snippet, "content=", "\"")
+}
+
+fn extract_attr_after_marker(text: &str, marker: &str, open_quote: &str) -> Option<String> {
+    let pos = text.find(marker)?;
+    let rest = &text[pos + marker.len()..];
+    let q_start = rest.find(open_quote)? + open_quote.len();
+    let val_rest = &rest[q_start..];
+    let q_end = val_rest.find('"')?;
+    Some(val_rest[..q_end].trim().to_string())
+}
+
+pub(crate) fn push_unique_frame(frames: &mut Vec<FrameItem>, url: String, caption: &str) {
+    if frames.len() >= 4 || frames.iter().any(|f| f.url == url) {
+        return;
+    }
+    frames.push(FrameItem {
+        url,
+        local_path: None,
+        caption: caption.to_string(),
+    });
+}
+
+pub(crate) fn is_http_url(u: &str) -> bool {
+    let t = u.trim();
+    t.starts_with("https://") || t.starts_with("http://")
+}

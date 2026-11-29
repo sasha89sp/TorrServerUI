@@ -1,0 +1,231 @@
+use std::path::PathBuf;
+
+#[derive(Debug, Clone)]
+pub enum WebViewEvent {
+    MagnetClicked(String),
+    CookiesHarvested(String),
+    Closed,
+    Error(String),
+}
+
+/// Opens an isolated optional Windows Edge WebView2 (`wry`) window dedicated strictly to
+/// manual RuTracker authorization and Cloudflare verification.
+/// Persists its WebView2 profile in `data_dir` (`UserData/torrserver/webview2/`),
+/// intercepts clicked `magnet:` URIs directly, and harvests cookies on window close.
+pub fn open_rutracker_webview<F>(
+    url: String,
+    data_dir: PathBuf,
+    proxy_url: Option<String>,
+    is_dark: bool,
+    on_event: F,
+) -> Result<(), String>
+where
+    F: Fn(WebViewEvent) + Send + Sync + 'static,
+{
+    let trimmed = url.trim().to_string();
+    if !trimmed.starts_with("http://") && !trimmed.starts_with("https://") {
+        return Err("RuTracker URL must start with http:// or https://".to_string());
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        std::thread::Builder::new()
+            .name("tsui-webview2".to_string())
+            .spawn(move || {
+                run_win32_webview2_window(trimmed, data_dir, proxy_url, is_dark, on_event);
+            })
+            .map_err(|e| format!("Failed to spawn WebView2 thread: {e}"))?;
+        Ok(())
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (data_dir, proxy_url, is_dark, on_event);
+        Err("Isolated Edge WebView2 window is supported on Windows x64.".to_string())
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn run_win32_webview2_window<F>(
+    url: String,
+    data_dir: PathBuf,
+    proxy_url: Option<String>,
+    is_dark: bool,
+    on_event: F,
+) where
+    F: Fn(WebViewEvent) + Send + Sync + 'static,
+{
+    use raw_window_handle::{
+        HandleError, HasWindowHandle, RawWindowHandle, Win32WindowHandle, WindowHandle,
+    };
+    use std::ffi::OsStr;
+    use std::num::NonZeroIsize;
+    use std::os::windows::ffi::OsStrExt;
+    use std::ptr;
+    use std::sync::Arc;
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows_sys::Win32::System::Com::{
+        CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED,
+    };
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
+        PostQuitMessage, RegisterClassExW, ShowWindow, TranslateMessage, UpdateWindow, CS_HREDRAW,
+        CS_VREDRAW, CW_USEDEFAULT, MSG, SW_SHOW, WM_CLOSE, WM_DESTROY, WNDCLASSEXW,
+        WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+    };
+    use wry::{WebContext, WebViewBuilder, WebViewBuilderExtWindows};
+
+    struct Win32HostHandle(NonZeroIsize);
+    impl HasWindowHandle for Win32HostHandle {
+        fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
+            let handle = Win32WindowHandle::new(self.0);
+            Ok(unsafe { WindowHandle::borrow_raw(RawWindowHandle::Win32(handle)) })
+        }
+    }
+
+    unsafe extern "system" fn wnd_proc(
+        hwnd: HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> LRESULT {
+        match msg {
+            WM_CLOSE => {
+                // Exit GetMessageW loop first so WebView2 can harvest cookies before DestroyWindow.
+                PostQuitMessage(0);
+                0
+            }
+            WM_DESTROY => {
+                PostQuitMessage(0);
+                0
+            }
+            _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+        }
+    }
+
+    let to_wide = |s: &str| -> Vec<u16> {
+        OsStr::new(s).encode_wide().chain(Some(0)).collect()
+    };
+
+    let cb = Arc::new(on_event);
+    let _ = std::fs::create_dir_all(&data_dir);
+
+    unsafe {
+        let _ = CoInitializeEx(ptr::null(), COINIT_APARTMENTTHREADED as u32);
+        let hinstance = GetModuleHandleW(ptr::null());
+        let class_name = to_wide("TorrServerUI_RuTrackerWebView2");
+        let title_wide = to_wide("RuTracker — Edge WebView2 (TorrServerUI)");
+
+        let wc = WNDCLASSEXW {
+            cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
+            lpfnWndProc: Some(wnd_proc),
+            cbClsExtra: 0,
+            cbWndExtra: 0,
+            hInstance: hinstance,
+            hIcon: ptr::null_mut(),
+            hCursor: ptr::null_mut(),
+            hbrBackground: ptr::null_mut(),
+            lpszMenuName: ptr::null(),
+            lpszClassName: class_name.as_ptr(),
+            hIconSm: ptr::null_mut(),
+        };
+        let _ = RegisterClassExW(&wc);
+
+        let hwnd = CreateWindowExW(
+            0,
+            class_name.as_ptr(),
+            title_wide.as_ptr(),
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+            CW_USEDEFAULT,
+            CW_USEDEFAULT,
+            1080,
+            740,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            hinstance,
+            ptr::null(),
+        );
+        if hwnd.is_null() {
+            cb(WebViewEvent::Error(
+                "Win32 CreateWindowExW failed for WebView2 host".to_string(),
+            ));
+            CoUninitialize();
+            return;
+        }
+
+        crate::window_win::apply_window_dark_titlebar(hwnd as isize, is_dark);
+        ShowWindow(hwnd, SW_SHOW);
+        UpdateWindow(hwnd);
+
+        let Some(nz_hwnd) = NonZeroIsize::new(hwnd as isize) else {
+            DestroyWindow(hwnd);
+            CoUninitialize();
+            return;
+        };
+        let host = Win32HostHandle(nz_hwnd);
+        let mut web_context = WebContext::new(Some(data_dir));
+        let cb_nav = Arc::clone(&cb);
+        let mut builder = WebViewBuilder::new_with_web_context(&mut web_context)
+            .with_url(&url)
+            .with_navigation_handler(move |target| {
+                let lower = target.to_ascii_lowercase();
+                if lower.starts_with("magnet:") {
+                    cb_nav(WebViewEvent::MagnetClicked(target));
+                    return false;
+                }
+                lower.starts_with("http://") || lower.starts_with("https://") || lower == "about:blank"
+            });
+
+        if let Some(proxy) = proxy_url.as_deref().and_then(sanitize_proxy_arg) {
+            builder = builder.with_additional_browser_args(format!("--proxy-server={proxy}"));
+        }
+
+        match builder.build(&host) {
+            Ok(webview) => {
+                let mut msg: MSG = std::mem::zeroed();
+                while GetMessageW(&mut msg, ptr::null_mut(), 0, 0) > 0 {
+                    TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
+                if let Ok(cookies) = webview.cookies_for_url(&url) {
+                    let header = cookies
+                        .iter()
+                        .map(|c| format!("{}={}", c.name(), c.value()))
+                        .collect::<Vec<_>>()
+                        .join("; ");
+                    if !header.is_empty() {
+                        cb(WebViewEvent::CookiesHarvested(header));
+                    }
+                }
+                drop(webview);
+            }
+            Err(err) => {
+                cb(WebViewEvent::Error(format!(
+                    "Edge WebView2 Runtime init failed: {err}"
+                )));
+            }
+        }
+
+        DestroyWindow(hwnd);
+        cb(WebViewEvent::Closed);
+        CoUninitialize();
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn sanitize_proxy_arg(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let valid_scheme = trimmed.starts_with("http://")
+        || trimmed.starts_with("https://")
+        || trimmed.starts_with("socks5://")
+        || trimmed.starts_with("socks5h://");
+    if !valid_scheme || trimmed.chars().any(|c| c.is_whitespace() || c == '"' || c == '\'') {
+        return None;
+    }
+    Some(trimmed.to_string())
+}

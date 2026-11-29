@@ -1,0 +1,49 @@
+pub mod diagnostics;
+pub mod events;
+pub mod history;
+pub mod i18n;
+pub mod metadata;
+pub mod models;
+pub mod modules;
+pub mod search;
+pub mod settings;
+pub mod sync;
+pub mod torrents_logic;
+
+pub use diagnostics::{
+    build_ai_markdown_snapshot, filter_diagnostic_logs, AppUpdateInfo, CrashLogStatus,
+    DiagnosticSnapshotInput, ProfilerSample, SelfCheckItem, SelfCheckStatus,
+};
+pub use events::{AppEvent, EventBus};
+pub use history::{HistoryEntry, HistoryStore, HISTORY_MAX_ITEMS};
+pub use i18n::{strings_for, StringsBundle};
+pub use metadata::{
+    clean_media_title, detect_file_codec, FrameItem, MetadataSource, SpeedHistory,
+    TorrentDetailsData, TorrentMetadata, SPEED_HISTORY_POINTS,
+};
+pub use models::{
+    compute_layout_mode, parse_quality_tags, DiagnosticEvent, EngineHealth, LayoutMode, LogLevel,
+    PeerInfo, QualityTag, TorrentFile, TorrentFilter, TorrentItem, TorrentNote, TorrentSort,
+    TorrentStatus, WorkspacePreset,
+};
+pub use modules::{AppModule, BuiltinModule, ExternalPluginDescriptor, ModuleRegistry};
+pub use search::{
+    deduplicate_search_results, extract_infohash_from_magnet, filter_and_sort_search_results,
+    parse_human_size, SearchProvider, SearchProviderFilter, SearchQualityFilter, SearchResult,
+    SearchSort,
+};
+pub use settings::{
+    merge_settings, validate_schema_version, AppSettings, AutostartMode, EngineMode,
+    EngineSettings, Language, PlayerSettings, SearchSettings, SecretStoreMode, SettingsMergeResult,
+    SettingsVersionError, SidebarMode, ThemeMode, WindowGeometry, SETTINGS_SCHEMA_VERSION,
+};
+pub use sync::{
+    default_module_order, default_workspace_presets, is_newer_version, BackupSchedule,
+    DbConflictResolution, SecretBundle, WebDavProvider, WebDavSettings, WorkspaceLayoutPayload,
+    WorkspaceSettings,
+};
+pub use torrents_logic::{
+    build_magnet_with_trackers, count_filters, detect_is_series, extract_magnet_from_clipboard,
+    filter_and_sort_torrents, format_bytes, format_speed, normalize_magnet_or_hash,
+    percent_encode_basic, FilterCounts,
+};

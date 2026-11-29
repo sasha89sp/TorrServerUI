@@ -1,0 +1,93 @@
+use std::sync::Arc;
+use torrserver_platform::{open_rutracker_webview, WebViewEvent};
+use torrserver_ui::slint::{self, ComponentHandle, SharedString};
+use torrserver_ui::{MainWindow, SearchState, Theme};
+
+use crate::sync_security_bridge::persist_secret_mutation;
+use crate::torrent_actions::add_magnet_action;
+use crate::viewmodel::AppController;
+
+pub fn launch_rutracker_webview_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
+    let (url, proxy) = ctrl
+        .settings
+        .lock()
+        .map(|s| {
+            let base = s
+                .search
+                .rutracker_url
+                .trim()
+                .trim_end_matches('/')
+                .to_string();
+            let p = s.search.rutracker_proxy.trim().to_string();
+            (
+                format!("{base}/forum/index.php"),
+                if p.is_empty() { None } else { Some(p) },
+            )
+        })
+        .unwrap_or_else(|_| ("https://rutracker.org/forum/index.php".to_string(), None));
+
+    let is_dark = weak
+        .upgrade()
+        .map(|w| w.global::<Theme>().get_dark_mode())
+        .unwrap_or(true);
+    let data_dir = ctrl.storage.paths.webview2_dir.clone();
+    let ctrl_cb = Arc::clone(ctrl);
+    let weak_cb = weak.clone();
+
+    ctrl.logger
+        .info("Launching isolated Edge WebView2 window for RuTracker authorization");
+    let res = open_rutracker_webview(url, data_dir, proxy, is_dark, move |ev| match ev {
+        WebViewEvent::MagnetClicked(magnet) => {
+            ctrl_cb
+                .logger
+                .info("Intercepted magnet link from RuTracker WebView2");
+            add_magnet_action(&ctrl_cb, weak_cb.clone(), magnet);
+            set_webview_note(
+                &weak_cb,
+                "Magnet link sent from RuTracker WebView2 to TorrServer.",
+            );
+        }
+        WebViewEvent::CookiesHarvested(cookie_header) => {
+            if let Ok(mut g) = ctrl_cb.search.rutracker_cookie.lock() {
+                *g = cookie_header.clone();
+            }
+            persist_secret_mutation(&ctrl_cb, |b| b.rutracker_cookie = cookie_header);
+            ctrl_cb
+                .logger
+                .info("Synchronized RuTracker session cookies from Edge WebView2 into SecretStore");
+            let w_ui = weak_cb.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(win) = w_ui.upgrade() {
+                    let ss = win.global::<SearchState>();
+                    ss.set_has_rutracker_cookie(true);
+                    ss.set_status_note(SharedString::from(
+                        "RuTracker WebView2 cookies synced & encrypted.",
+                    ));
+                }
+            });
+        }
+        WebViewEvent::Error(err) => {
+            ctrl_cb.logger.warn(err.clone());
+            set_webview_note(&weak_cb, err);
+        }
+        WebViewEvent::Closed => {
+            ctrl_cb.logger.info("Closed RuTracker Edge WebView2 window");
+        }
+    });
+
+    if let Err(err) = res {
+        ctrl.logger.warn(err.clone());
+        set_webview_note(&weak, err);
+    }
+}
+
+fn set_webview_note(weak: &slint::Weak<MainWindow>, msg: impl Into<String>) {
+    let text = msg.into();
+    let w = weak.clone();
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(win) = w.upgrade() {
+            win.global::<SearchState>()
+                .set_status_note(SharedString::from(text));
+        }
+    });
+}

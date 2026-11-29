@@ -1,0 +1,19 @@
+[package]
+name = "torrserver-platform"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+interprocess.workspace = true
+raw-window-handle.workspace = true
+rfd.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+torrserver-core = { path = "../core" }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+tray-icon.workspace = true
+windows-sys.workspace = true
+winreg.workspace = true
+wry.workspace = true

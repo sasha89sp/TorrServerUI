@@ -1,0 +1,89 @@
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+
+component MobileNavButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    min-width: 44px;
+    min-height: 44px;
+    horizontal-stretch: 1;
+    background: transparent;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 2px;
+
+        HorizontalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 20px;
+                height: 20px;
+                colorize: active ? Theme.accent : Theme.text-secondary;
+            }
+        }
+
+        Text {
+            text: root.label;
+            color: active ? Theme.accent : Theme.text-secondary;
+            font-size: Theme.font-badge;
+            font-weight: active ? 600 : 400;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+export component MobileBottomNav inherits Rectangle {
+    in property <int> active-tab: 0;
+    callback select-tab(int);
+
+    height: 56px;
+    background: Theme.bg-surface;
+
+    VerticalLayout {
+        Rectangle {
+            height: 1px;
+            background: Theme.border-default;
+        }
+
+        HorizontalLayout {
+            vertical-stretch: 1;
+            padding-left: 8px;
+            padding-right: 8px;
+
+            MobileNavButton {
+                icon: @image-url("../icons/download.svg");
+                label: Strings.mobile-torrents;
+                active: active-tab == 0;
+                clicked => { root.select-tab(0); }
+            }
+            MobileNavButton {
+                icon: @image-url("../icons/search.svg");
+                label: Strings.mobile-search;
+                active: active-tab == 1;
+                clicked => { root.select-tab(1); }
+            }
+            MobileNavButton {
+                icon: @image-url("../icons/history.svg");
+                label: Strings.mobile-history;
+                active: active-tab == 2;
+                clicked => { root.select-tab(2); }
+            }
+            MobileNavButton {
+                icon: @image-url("../icons/settings.svg");
+                label: Strings.mobile-settings;
+                active: active-tab == 5;
+                clicked => { root.select-tab(5); }
+            }
+        }
+    }
+}

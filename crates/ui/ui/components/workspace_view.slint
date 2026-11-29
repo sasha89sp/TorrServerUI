@@ -1,0 +1,292 @@
+import { LineEdit, ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { WorkspaceState } from "../stage67_state.slint";
+
+component WsBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> accent: false;
+    callback clicked();
+
+    height: 28px;
+    min-width: 34px;
+    border-radius: Theme.radius-control;
+    background: accent ? Theme.accent : (active ? Theme.accent-soft : Theme.bg-subtle);
+    border-width: 1px;
+    border-color: (accent || active) ? Theme.accent : Theme.border-default;
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text {
+            text: root.label;
+            color: accent ? Theme.text-on-accent : (active ? Theme.accent : Theme.text-primary);
+            font-size: Theme.font-badge;
+            font-weight: (accent || active) ? 600 : 400;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component WorkspaceView inherits Rectangle {
+    property <string> new-preset-name: "";
+    background: Theme.bg-base;
+
+    ScrollView {
+        width: parent.width;
+        height: parent.height;
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+
+            Text {
+                text: Strings.workspace-title;
+                color: Theme.text-primary;
+                font-size: Theme.font-screen-title;
+                font-weight: 600;
+            }
+
+            if WorkspaceState.status-note != "" : Text {
+                text: WorkspaceState.status-note;
+                color: Theme.accent;
+                font-size: Theme.font-meta;
+                wrap: word-wrap;
+            }
+
+            // Layout Slots & SQLite Presets card
+            Rectangle {
+                border-radius: Theme.radius-card;
+                background: Theme.bg-surface;
+                border-width: 1px;
+                border-color: Theme.border-default;
+
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+
+                    Text {
+                        text: Strings.workspace-presets-section;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-panel-title;
+                        font-weight: 600;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        WsBtn {
+                            label: "1/3 Focus";
+                            active: WorkspaceState.layout-slots == 1;
+                            clicked => { WorkspaceState.set-layout-slots(1); }
+                        }
+                        WsBtn {
+                            label: "2/3 Split";
+                            active: WorkspaceState.layout-slots == 2;
+                            clicked => { WorkspaceState.set-layout-slots(2); }
+                        }
+                        WsBtn {
+                            label: "3/3 Full Studio";
+                            active: WorkspaceState.layout-slots == 3;
+                            clicked => { WorkspaceState.set-layout-slots(3); }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        LineEdit {
+                            horizontal-stretch: 1;
+                            height: 30px;
+                            placeholder-text: Strings.workspace-new-placeholder;
+                            text <=> root.new-preset-name;
+                            accepted(val) => {
+                                WorkspaceState.create-preset(val);
+                                root.new-preset-name = "";
+                            }
+                        }
+                        WsBtn {
+                            label: Strings.workspace-btn-save-preset;
+                            accent: true;
+                            clicked => {
+                                WorkspaceState.create-preset(root.new-preset-name);
+                                root.new-preset-name = "";
+                            }
+                        }
+                    }
+
+                    for preset in WorkspaceState.presets : Rectangle {
+                        height: 38px;
+                        border-radius: Theme.radius-control;
+                        background: preset.active ? Theme.accent-soft : Theme.bg-elevated;
+                        border-width: 1px;
+                        border-color: preset.active ? Theme.accent : Theme.border-default;
+
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 8px;
+                            spacing: 8px;
+
+                            Text {
+                                text: preset.name;
+                                color: Theme.text-primary;
+                                font-size: Theme.font-body;
+                                font-weight: preset.active ? 600 : 400;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: preset.slots-label;
+                                color: Theme.text-secondary;
+                                font-size: Theme.font-badge;
+                                vertical-alignment: center;
+                            }
+                            WsBtn {
+                                label: preset.active ? "✓" : "Apply";
+                                active: preset.active;
+                                clicked => { WorkspaceState.apply-preset(preset.id); }
+                            }
+                            WsBtn {
+                                label: "✕";
+                                clicked => { WorkspaceState.delete-preset(preset.id); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Module Order & Detached Window launcher
+            Rectangle {
+                border-radius: Theme.radius-card;
+                background: Theme.bg-surface;
+                border-width: 1px;
+                border-color: Theme.border-default;
+
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 8px;
+
+                    Text {
+                        text: Strings.workspace-modules-section;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-panel-title;
+                        font-weight: 600;
+                    }
+
+                    for m in WorkspaceState.modules : Rectangle {
+                        height: 36px;
+                        border-radius: Theme.radius-control;
+                        background: Theme.bg-elevated;
+                        border-width: 1px;
+                        border-color: Theme.border-default;
+
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 8px;
+                            spacing: 6px;
+
+                            Text {
+                                text: m.title;
+                                color: Theme.text-primary;
+                                font-size: Theme.font-body;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+                            WsBtn {
+                                label: "↑";
+                                clicked => { WorkspaceState.move-module(m.id, -1); }
+                            }
+                            WsBtn {
+                                label: "↓";
+                                clicked => { WorkspaceState.move-module(m.id, 1); }
+                            }
+                            WsBtn {
+                                label: Strings.workspace-btn-detach;
+                                clicked => { WorkspaceState.detach-module(m.tab-index); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // External Modules (UserData/modules/*.exe)
+            Rectangle {
+                border-radius: Theme.radius-card;
+                background: Theme.bg-surface;
+                border-width: 1px;
+                border-color: Theme.border-default;
+
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: Strings.workspace-external-section;
+                            color: Theme.text-primary;
+                            font-size: Theme.font-panel-title;
+                            font-weight: 600;
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                        }
+                        WsBtn {
+                            label: Strings.workspace-btn-rescan;
+                            clicked => { WorkspaceState.rescan-external-modules(); }
+                        }
+                    }
+
+                    if WorkspaceState.external-modules.length == 0 : Text {
+                        text: "No external .exe plugins found in UserData/modules/.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-meta;
+                    }
+
+                    for ext in WorkspaceState.external-modules : Rectangle {
+                        height: 44px;
+                        border-radius: Theme.radius-control;
+                        background: Theme.bg-elevated;
+                        border-width: 1px;
+                        border-color: Theme.border-default;
+
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 8px;
+                            spacing: 8px;
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                Text {
+                                    text: ext.title + " (" + ext.version + ")";
+                                    color: Theme.text-primary;
+                                    font-size: Theme.font-body;
+                                    font-weight: 600;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: ext.path;
+                                    color: Theme.text-muted;
+                                    font-size: Theme.font-badge;
+                                    overflow: elide;
+                                }
+                            }
+                            WsBtn {
+                                label: Strings.workspace-btn-launch;
+                                accent: true;
+                                clicked => { WorkspaceState.launch-external-module(ext.id); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

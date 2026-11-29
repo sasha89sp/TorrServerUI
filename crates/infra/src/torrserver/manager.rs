@@ -1,0 +1,221 @@
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use torrserver_core::{EngineHealth, EngineMode, EngineSettings, TorrentItem};
+use torrserver_platform::set_process_priority_by_pid;
+
+use crate::torrserver::client::{EngineProbe, TorrServerClient};
+
+#[derive(Debug, Clone)]
+pub struct WatchdogSnapshot {
+    pub probe: EngineProbe,
+    pub torrents: Vec<TorrentItem>,
+    pub restarted_engine: bool,
+    pub total_down_bps: u64,
+    pub total_up_bps: u64,
+    pub total_cache_bytes: u64,
+}
+
+#[derive(Clone)]
+pub struct LocalEngineManager {
+    child: Arc<Mutex<Option<Child>>>,
+    torrserver_dir: PathBuf,
+    keep_alive_on_exit: Arc<AtomicBool>,
+    high_priority: Arc<AtomicBool>,
+    consecutive_failures: Arc<Mutex<u32>>,
+}
+
+impl LocalEngineManager {
+    pub fn new(torrserver_dir: PathBuf, keep_alive_on_exit: bool, high_priority: bool) -> Self {
+        Self {
+            child: Arc::new(Mutex::new(None)),
+            torrserver_dir,
+            keep_alive_on_exit: Arc::new(AtomicBool::new(keep_alive_on_exit)),
+            high_priority: Arc::new(AtomicBool::new(high_priority)),
+            consecutive_failures: Arc::new(Mutex::new(0)),
+        }
+    }
+
+    pub fn default_binary_path(&self) -> PathBuf {
+        self.torrserver_dir.join("TorrServer-windows-amd64.exe")
+    }
+
+    pub fn resolve_binary_path(&self, custom_binary: &str) -> PathBuf {
+        let trimmed = custom_binary.trim();
+        if !trimmed.is_empty() {
+            let p = PathBuf::from(trimmed);
+            if p.is_file() {
+                return p;
+            }
+        }
+        self.default_binary_path()
+    }
+
+    pub fn set_keep_alive_on_exit(&self, keep_alive: bool) {
+        self.keep_alive_on_exit.store(keep_alive, Ordering::Relaxed);
+    }
+
+    pub fn set_high_priority(&self, high: bool) {
+        self.high_priority.store(high, Ordering::Relaxed);
+        if let Ok(guard) = self.child.lock() {
+            if let Some(ref child) = *guard {
+                let _ = set_process_priority_by_pid(child.id(), high);
+            }
+        }
+    }
+
+    /// Reconnects to an already-running local TorrServer via `/echo` or spawns a hidden process.
+    pub async fn ensure_local_running(
+        &self,
+        settings: &EngineSettings,
+        client: &TorrServerClient,
+    ) -> Result<bool, String> {
+        if settings.mode != EngineMode::Local {
+            return Ok(false);
+        }
+
+        let probe = client.probe_echo().await;
+        if probe.health == EngineHealth::Online {
+            return Ok(false);
+        }
+
+        let bin = self.resolve_binary_path(&settings.custom_binary_path);
+        if !bin.is_file() {
+            return Err(format!(
+                "TorrServer binary not found at {}",
+                bin.display()
+            ));
+        }
+
+        self.spawn_process(&bin, settings.port)?;
+        Ok(true)
+    }
+
+    pub fn restart_local(&self, settings: &EngineSettings) -> Result<(), String> {
+        if settings.mode != EngineMode::Local {
+            return Err("Restart is only available in Local mode".to_string());
+        }
+        self.stop_managed_process();
+        let bin = self.resolve_binary_path(&settings.custom_binary_path);
+        if !bin.is_file() {
+            return Err(format!("TorrServer binary not found at {}", bin.display()));
+        }
+        self.spawn_process(&bin, settings.port)
+    }
+
+    fn spawn_process(&self, binary: &Path, port: u16) -> Result<(), String> {
+        let mut guard = self
+            .child
+            .lock()
+            .map_err(|_| "Engine process mutex poisoned".to_string())?;
+
+        // Check if existing child is still alive.
+        if let Some(ref mut existing) = *guard {
+            if let Ok(None) = existing.try_wait() {
+                return Ok(());
+            }
+        }
+
+        let mut cmd = Command::new(binary);
+        cmd.args([
+            "--port",
+            &port.to_string(),
+            "--path",
+            &self.torrserver_dir.to_string_lossy(),
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+
+        let spawned = cmd
+            .spawn()
+            .map_err(|e| format!("Failed to start TorrServer ({}): {e}", binary.display()))?;
+
+        let high = self.high_priority.load(Ordering::Relaxed);
+        let _ = set_process_priority_by_pid(spawned.id(), high);
+        *guard = Some(spawned);
+        Ok(())
+    }
+
+    pub fn stop_managed_process(&self) {
+        if let Ok(mut guard) = self.child.lock() {
+            if let Some(mut child) = guard.take() {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        }
+    }
+
+    /// Stops managed TorrServer on application exit only if `keep_alive_on_exit` is false.
+    pub fn shutdown_on_exit(&self) {
+        if !self.keep_alive_on_exit.load(Ordering::Relaxed) {
+            self.stop_managed_process();
+        }
+    }
+
+    /// Single Watchdog tick: polls `/echo` and torrents, restarting local engine after 3 consecutive failures.
+    pub async fn poll_watchdog(
+        &self,
+        settings: &EngineSettings,
+        client: &TorrServerClient,
+    ) -> WatchdogSnapshot {
+        let probe = client.probe_echo().await;
+        let mut restarted_engine = false;
+
+        if probe.health == EngineHealth::Online {
+            if let Ok(mut fails) = self.consecutive_failures.lock() {
+                *fails = 0;
+            }
+            let torrents = client.list_torrents().await.unwrap_or_default();
+            let total_down_bps: u64 = torrents.iter().map(|t| t.down_speed_bps).sum();
+            let total_up_bps: u64 = torrents.iter().map(|t| t.up_speed_bps).sum();
+            let total_cache_bytes: u64 = torrents.iter().map(|t| t.cache_bytes).sum();
+
+            return WatchdogSnapshot {
+                probe,
+                torrents,
+                restarted_engine,
+                total_down_bps,
+                total_up_bps,
+                total_cache_bytes,
+            };
+        }
+
+        if settings.mode == EngineMode::Local && probe.health == EngineHealth::Offline {
+            let count = {
+                let mut fails = self
+                    .consecutive_failures
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                *fails = fails.saturating_add(1);
+                *fails
+            };
+            if count >= 3 {
+                if let Ok(mut fails) = self.consecutive_failures.lock() {
+                    *fails = 0;
+                }
+                let bin = self.resolve_binary_path(&settings.custom_binary_path);
+                if bin.is_file() && self.restart_local(settings).is_ok() {
+                    restarted_engine = true;
+                }
+            }
+        }
+
+        WatchdogSnapshot {
+            probe,
+            torrents: Vec::new(),
+            restarted_engine,
+            total_down_bps: 0,
+            total_up_bps: 0,
+            total_cache_bytes: 0,
+        }
+    }
+}

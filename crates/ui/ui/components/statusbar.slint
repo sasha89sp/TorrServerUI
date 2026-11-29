@@ -1,0 +1,97 @@
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+
+export component StatusBar inherits Rectangle {
+    in property <bool> engine-online: false;
+    in property <string> engine-endpoint: "127.0.0.1:8090";
+    in property <string> webdav-status: "WebDAV: Off";
+    in property <string> cpu-text: "0.0%";
+    in property <string> ram-text: "0 MB";
+    in property <string> dht-text: "0";
+    in property <string> ping-text: "-- ms";
+    in property <string> app-version: "v0.1.0";
+
+    height: 28px;
+    background: Theme.bg-surface;
+
+    VerticalLayout {
+        Rectangle {
+            height: 1px;
+            background: Theme.border-default;
+        }
+
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 14px;
+            vertical-stretch: 1;
+
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 8px;
+                        height: 8px;
+                        border-radius: 4px;
+                        background: engine-online ? Theme.status-success : Theme.status-warning;
+                    }
+                }
+
+                Text {
+                    text: (engine-online ? Strings.status-online : Strings.status-offline) + " (" + engine-endpoint + ")";
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-badge;
+                    vertical-alignment: center;
+                }
+
+                Text {
+                    text: "•  " + webdav-status;
+                    color: Theme.text-muted;
+                    font-size: Theme.font-badge;
+                    vertical-alignment: center;
+                }
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: end;
+
+                Text {
+                    text: "CPU " + cpu-text;
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-badge;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: "RAM " + ram-text;
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-badge;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: "DHT " + dht-text;
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-badge;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: "Ping " + ping-text;
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-badge;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: app-version;
+                    color: Theme.text-muted;
+                    font-size: Theme.font-badge;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}
