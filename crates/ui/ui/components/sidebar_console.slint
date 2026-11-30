@@ -1,8 +1,8 @@
 import { Theme } from "../theme.slint";
 import { MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
 
-component MiniRowBtn inherits Rectangle {
-    in property <string> label;
+component MiniIconBtn inherits Rectangle {
+    in property <image> icon;
     callback clicked();
 
     width: 24px;
@@ -15,17 +15,17 @@ component MiniRowBtn inherits Rectangle {
         clicked => { root.clicked(); }
     }
 
-    Text {
-        text: root.label;
-        color: ta.has-hover ? Theme.accent : Theme.text-secondary;
-        font-size: Theme.font-badge;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    Image {
+        source: root.icon;
+        width: 13px;
+        height: 13px;
+        colorize: ta.has-hover ? Theme.accent : Theme.text-secondary;
     }
 }
 
 component CompactIconPill inherits Rectangle {
-    in property <string> symbol;
+    in property <image> icon;
+    in property <string> symbol: "";
     in property <color> dot-color: transparent;
     in property <bool> show-dot: false;
     out property <bool> hovered: ta.has-hover;
@@ -55,11 +55,21 @@ component CompactIconPill inherits Rectangle {
                 background: root.dot-color;
             }
         }
-        Text {
+        if symbol != "" : Text {
             text: root.symbol;
             color: Theme.text-primary;
-            font-size: Theme.font-badge;
+            font-size: 10px;
+            font-weight: 700;
             vertical-alignment: center;
+        }
+        if symbol == "" : VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 13px;
+                height: 13px;
+                colorize: Theme.text-primary;
+            }
         }
     }
 }
@@ -80,7 +90,7 @@ export component SidebarConsole inherits Rectangle {
     out property <string> active-tooltip: !icons-only ? ""
         : (dl-pill.hovered ? MiniConsoleState.dl-engine-label
         : (ip-pill.hovered ? "LAN: " + MiniConsoleState.lan-ip-short
-        : (mx-pill.hovered ? "MatriX ↻ (" + root.engine-label + ")"
+        : (mx-pill.hovered ? "MatriX (" + root.engine-label + ") — перезапуск"
         : (vpn-pill.hovered ? "AmneziaWG: " + MiniConsoleState.vpn-mode-label
         : (wd-pill.hovered ? "WebDAV " + MiniConsoleState.webdav-rev-label : "")))));
 
@@ -92,6 +102,7 @@ export component SidebarConsole inherits Rectangle {
     VerticalLayout {
         spacing: 0px;
 
+        // Icons-only stack: wrapped in HorizontalLayout so fixed 36px pills never clamp parent max-width
         Rectangle {
             visible: root.icons-only;
             clip: true;
@@ -100,244 +111,280 @@ export component SidebarConsole inherits Rectangle {
             VerticalLayout {
                 padding: 4px;
                 spacing: 4px;
-                alignment: center;
 
-                dl-pill := CompactIconPill {
+                HorizontalLayout {
+                    alignment: center;
                     visible: PlatformCapsState.supports-aria2;
                     height: PlatformCapsState.supports-aria2 ? 26px : 0px;
-                    symbol: "⬇";
-                    show-dot: true;
-                    dot-color: root.dl-dot;
-                    clicked => { MiniConsoleState.open-downloads-tab(); }
+                    dl-pill := CompactIconPill {
+                        icon: @image-url("../icons/download.svg");
+                        show-dot: true;
+                        dot-color: root.dl-dot;
+                        clicked => { MiniConsoleState.open-downloads-tab(); }
+                    }
                 }
-                ip-pill := CompactIconPill {
-                    symbol: "IP";
-                    clicked => { MiniConsoleState.copy-lan-ip(); }
+                HorizontalLayout {
+                    alignment: center;
+                    ip-pill := CompactIconPill {
+                        symbol: "IP";
+                        clicked => { MiniConsoleState.copy-lan-ip(); }
+                    }
                 }
-                mx-pill := CompactIconPill {
-                    symbol: "↻";
-                    show-dot: true;
-                    dot-color: root.engine-online ? Theme.status-success : Theme.status-warning;
-                    clicked => { MiniConsoleState.restart-matrix(); }
+                HorizontalLayout {
+                    alignment: center;
+                    mx-pill := CompactIconPill {
+                        icon: @image-url("../icons/refresh.svg");
+                        show-dot: true;
+                        dot-color: root.engine-online ? Theme.status-success : Theme.status-warning;
+                        clicked => { MiniConsoleState.restart-matrix(); }
+                    }
                 }
-                vpn-pill := CompactIconPill {
-                    symbol: "🛡";
-                    show-dot: true;
-                    dot-color: root.vpn-dot;
-                    clicked => { MiniConsoleState.cycle-vpn-mode(); }
+                HorizontalLayout {
+                    alignment: center;
+                    vpn-pill := CompactIconPill {
+                        icon: @image-url("../icons/shield.svg");
+                        show-dot: true;
+                        dot-color: root.vpn-dot;
+                        clicked => { MiniConsoleState.cycle-vpn-mode(); }
+                    }
                 }
-                wd-pill := CompactIconPill {
-                    symbol: "☁";
-                    clicked => { MiniConsoleState.sync-webdav-now(); }
+                HorizontalLayout {
+                    alignment: center;
+                    wd-pill := CompactIconPill {
+                        icon: @image-url("../icons/cloud.svg");
+                        clicked => { MiniConsoleState.sync-webdav-now(); }
+                    }
                 }
             }
         }
 
         if !icons-only : VerticalLayout {
-        padding: 6px;
-        spacing: 4px;
+            padding: 6px;
+            spacing: 4px;
 
-        // 1. Download Engine badge (ABOVE LAN IP, hidden on Android)
-        if PlatformCapsState.supports-aria2 : Rectangle {
-            height: 26px;
-            border-radius: Theme.radius-control;
-            background: dl-ta.has-hover ? Theme.bg-subtle : Theme.bg-surface;
-            border-width: 1px;
-            border-color: Theme.border-default;
+            // 1. Download Engine badge (ABOVE LAN IP, hidden on Android)
+            if PlatformCapsState.supports-aria2 : Rectangle {
+                height: 26px;
+                border-radius: Theme.radius-control;
+                background: dl-ta.has-hover ? Theme.bg-subtle : Theme.bg-surface;
+                border-width: 1px;
+                border-color: Theme.border-default;
 
-            HorizontalLayout {
-                padding-left: 6px;
-                padding-right: 2px;
-                spacing: 5px;
+                HorizontalLayout {
+                    padding-left: 7px;
+                    padding-right: 3px;
+                    spacing: 5px;
 
-                Rectangle {
-                    horizontal-stretch: 1;
-                    dl-ta := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { MiniConsoleState.open-downloads-tab(); }
-                    }
-                    HorizontalLayout {
-                        spacing: 5px;
-                        VerticalLayout {
-                            alignment: center;
-                            Rectangle {
-                                width: 7px;
-                                height: 7px;
-                                border-radius: 4px;
-                                background: root.dl-dot;
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        dl-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { MiniConsoleState.open-downloads-tab(); }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 7px;
+                                    height: 7px;
+                                    border-radius: 4px;
+                                    background: root.dl-dot;
+                                }
+                            }
+                            Text {
+                                text: MiniConsoleState.dl-engine-label;
+                                color: Theme.text-primary;
+                                font-size: Theme.font-badge;
+                                font-weight: 500;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                horizontal-stretch: 1;
                             }
                         }
-                        Text {
-                            text: MiniConsoleState.dl-engine-label;
-                            color: Theme.text-primary;
-                            font-size: Theme.font-badge;
-                            font-weight: 500;
-                            vertical-alignment: center;
-                            overflow: elide;
-                            horizontal-stretch: 1;
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        MiniIconBtn {
+                            icon: @image-url("../icons/swap.svg");
+                            clicked => { MiniConsoleState.toggle-download-backend(); }
                         }
                     }
                 }
-
-                MiniRowBtn {
-                    label: "⇄";
-                    clicked => { MiniConsoleState.toggle-download-backend(); }
-                }
-            }
-        }
-
-        // 2. LAN IP for Lampa (1-click copy)
-        Rectangle {
-            height: 24px;
-            border-radius: Theme.radius-control;
-            background: ip-ta.has-hover ? Theme.bg-subtle : transparent;
-
-            ip-ta := TouchArea {
-                mouse-cursor: pointer;
-                clicked => { MiniConsoleState.copy-lan-ip(); }
             }
 
-            HorizontalLayout {
-                padding-left: 6px;
-                padding-right: 6px;
-                spacing: 4px;
-                Text {
-                    text: "LAN";
-                    color: Theme.text-muted;
-                    font-size: 10px;
-                    font-weight: 600;
-                    vertical-alignment: center;
-                }
-                Text {
-                    text: MiniConsoleState.lan-ip-short;
-                    color: Theme.accent;
-                    font-size: Theme.font-badge;
-                    vertical-alignment: center;
-                    overflow: elide;
-                    horizontal-stretch: 1;
-                }
-                Text {
-                    text: "📋";
-                    font-size: 10px;
-                    vertical-alignment: center;
-                }
-            }
-        }
+            // 2. LAN IP for Lampa (1-click copy)
+            Rectangle {
+                height: 24px;
+                border-radius: Theme.radius-control;
+                background: ip-ta.has-hover ? Theme.bg-subtle : transparent;
 
-        // 3. TorrServer MatriX status + Restart + Web UI
-        Rectangle {
-            height: 24px;
-            border-radius: Theme.radius-control;
-            background: transparent;
+                ip-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { MiniConsoleState.copy-lan-ip(); }
+                }
 
-            HorizontalLayout {
-                padding-left: 6px;
-                padding-right: 2px;
-                spacing: 5px;
-
-                VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        width: 7px;
-                        height: 7px;
-                        border-radius: 4px;
-                        background: MiniConsoleState.matrix-restarting ? Theme.status-warning
-                            : (root.engine-online ? Theme.status-success : Theme.status-danger);
+                HorizontalLayout {
+                    padding-left: 7px;
+                    padding-right: 7px;
+                    spacing: 5px;
+                    Text {
+                        text: "LAN";
+                        color: Theme.text-muted;
+                        font-size: 10px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: MiniConsoleState.lan-ip-short;
+                        color: Theme.accent;
+                        font-size: Theme.font-badge;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            source: @image-url("../icons/copy.svg");
+                            width: 12px;
+                            height: 12px;
+                            colorize: ip-ta.has-hover ? Theme.accent : Theme.text-muted;
+                        }
                     }
                 }
-                Text {
-                    text: MiniConsoleState.matrix-restarting ? "Перезапуск..."
-                        : (MiniConsoleState.matrix-update-badge != "" ? MiniConsoleState.matrix-update-badge : root.engine-label);
-                    color: Theme.text-primary;
-                    font-size: Theme.font-badge;
-                    font-weight: 600;
-                    vertical-alignment: center;
-                    overflow: elide;
-                    horizontal-stretch: 1;
-                }
-                MiniRowBtn {
-                    label: "↻";
-                    clicked => { MiniConsoleState.restart-matrix(); }
-                }
-                MiniRowBtn {
-                    label: "🌐";
-                    clicked => { MiniConsoleState.open-matrix-web(); }
-                }
-            }
-        }
-
-        // 4. AmneziaWG status + mode cycle
-        Rectangle {
-            height: 24px;
-            border-radius: Theme.radius-control;
-            background: vpn-ta.has-hover ? Theme.bg-subtle : transparent;
-
-            vpn-ta := TouchArea {
-                mouse-cursor: pointer;
-                clicked => { MiniConsoleState.cycle-vpn-mode(); }
             }
 
-            HorizontalLayout {
-                padding-left: 6px;
-                padding-right: 6px;
-                spacing: 5px;
+            // 3. TorrServer MatriX status + Restart + Web UI
+            Rectangle {
+                height: 24px;
+                border-radius: Theme.radius-control;
+                background: transparent;
 
-                VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        width: 7px;
-                        height: 7px;
-                        border-radius: 4px;
-                        background: root.vpn-dot;
+                HorizontalLayout {
+                    padding-left: 7px;
+                    padding-right: 3px;
+                    spacing: 5px;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 7px;
+                            height: 7px;
+                            border-radius: 4px;
+                            background: MiniConsoleState.matrix-restarting ? Theme.status-warning
+                                : (root.engine-online ? Theme.status-success : Theme.status-danger);
+                        }
+                    }
+                    Text {
+                        text: MiniConsoleState.matrix-restarting ? "Перезапуск..."
+                            : (MiniConsoleState.matrix-update-badge != "" ? MiniConsoleState.matrix-update-badge : root.engine-label);
+                        color: Theme.text-primary;
+                        font-size: Theme.font-badge;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        MiniIconBtn {
+                            icon: @image-url("../icons/refresh.svg");
+                            clicked => { MiniConsoleState.restart-matrix(); }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        MiniIconBtn {
+                            icon: @image-url("../icons/globe.svg");
+                            clicked => { MiniConsoleState.open-matrix-web(); }
+                        }
                     }
                 }
-                Text {
-                    text: "AmneziaWG";
-                    color: Theme.text-primary;
-                    font-size: Theme.font-badge;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
-                    overflow: elide;
-                }
-                Text {
-                    text: MiniConsoleState.vpn-mode-label;
-                    color: root.vpn-dot;
-                    font-size: Theme.font-badge;
-                    font-weight: 600;
-                    vertical-alignment: center;
-                }
-            }
-        }
-
-        // 5. WebDAV sync (`☁ rev. N`)
-        Rectangle {
-            height: 24px;
-            border-radius: Theme.radius-control;
-            background: wd-ta.has-hover ? Theme.bg-subtle : transparent;
-
-            wd-ta := TouchArea {
-                mouse-cursor: pointer;
-                clicked => { MiniConsoleState.sync-webdav-now(); }
             }
 
-            HorizontalLayout {
-                padding-left: 6px;
-                padding-right: 6px;
-                spacing: 5px;
-                Text {
-                    text: MiniConsoleState.webdav-syncing ? "☁ ..." : "☁ WebDAV";
-                    color: Theme.text-secondary;
-                    font-size: Theme.font-badge;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
-                    overflow: elide;
+            // 4. AmneziaWG status + mode cycle
+            Rectangle {
+                height: 24px;
+                border-radius: Theme.radius-control;
+                background: vpn-ta.has-hover ? Theme.bg-subtle : transparent;
+
+                vpn-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { MiniConsoleState.cycle-vpn-mode(); }
                 }
-                Text {
-                    text: MiniConsoleState.webdav-rev-label;
-                    color: Theme.text-muted;
-                    font-size: 10px;
-                    vertical-alignment: center;
+
+                HorizontalLayout {
+                    padding-left: 7px;
+                    padding-right: 7px;
+                    spacing: 6px;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 7px;
+                            height: 7px;
+                            border-radius: 4px;
+                            background: root.vpn-dot;
+                        }
+                    }
+                    Text {
+                        text: "AmneziaWG";
+                        color: Theme.text-primary;
+                        font-size: Theme.font-badge;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: MiniConsoleState.vpn-mode-label;
+                        color: root.vpn-dot;
+                        font-size: Theme.font-badge;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
                 }
+            }
+
+            // 5. WebDAV sync
+            Rectangle {
+                height: 24px;
+                border-radius: Theme.radius-control;
+                background: wd-ta.has-hover ? Theme.bg-subtle : transparent;
+
+                wd-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { MiniConsoleState.sync-webdav-now(); }
+                }
+
+                HorizontalLayout {
+                    padding-left: 7px;
+                    padding-right: 7px;
+                    spacing: 6px;
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            source: @image-url("../icons/cloud.svg");
+                            width: 12px;
+                            height: 12px;
+                            colorize: MiniConsoleState.webdav-syncing ? Theme.accent : Theme.text-secondary;
+                        }
+                    }
+                    Text {
+                        text: MiniConsoleState.webdav-syncing ? "Синхр..." : "WebDAV";
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-badge;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: MiniConsoleState.webdav-rev-label;
+                        color: Theme.text-muted;
+                        font-size: 10px;
+                        vertical-alignment: center;
+                    }
                 }
             }
         }

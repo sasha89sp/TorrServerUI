@@ -4,10 +4,9 @@ use std::sync::Arc;
 use torrserver_core::{
     build_magnet_with_trackers, normalize_magnet_or_hash, select_next_unwatched_file,
 };
-use torrserver_infra::{fetch_torrent_details, TorrentsBackupStore};
+use torrserver_infra::fetch_torrent_details;
 use torrserver_platform::{
-    get_clipboard_text, launch_video_player_with_title, pick_json_file, pick_torrent_file,
-    set_clipboard_text,
+    get_clipboard_text, launch_video_player_with_title, pick_torrent_file, set_clipboard_text,
 };
 use torrserver_ui::slint::{self, SharedString};
 use torrserver_ui::MainWindow;
@@ -410,73 +409,9 @@ pub fn download_m3u_action(
     });
 }
 
-pub fn export_torrents_json_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
-    let ctrl_cl = Arc::clone(ctrl);
-    ctrl.runtime.spawn_blocking(move || {
-        let store = ctrl_cl
-            .engine
-            .backup
-            .lock()
-            .map(|g| g.clone())
-            .unwrap_or_default();
-        match store.export_to_json(&ctrl_cl.storage.paths.exports_dir) {
-            Ok(path) => {
-                ctrl_cl.logger.info(format!("Exported torrents JSON: {}", path.display()));
-                set_torrents_note(&weak, format!("Exported: {}", path.display()));
-            }
-            Err(err) => {
-                ctrl_cl.logger.warn(format!("JSON export failed: {err}"));
-                set_torrents_note(&weak, format!("Export failed: {err}"));
-            }
-        }
-        push_recent_logs(&ctrl_cl, &weak);
-    });
-}
+pub use crate::torrent_import::{export_torrents_json_action, import_torrents_json_action};
 
-pub fn import_torrents_json_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
-    let ctrl_cl = Arc::clone(ctrl);
-    ctrl.runtime.spawn_blocking(move || {
-        let Some(path) = pick_json_file() else {
-            return;
-        };
-        let records = match TorrentsBackupStore::parse_import_json(&path) {
-            Ok(list) => list,
-            Err(err) => {
-                ctrl_cl.logger.warn(format!("JSON import parse failed: {err}"));
-                set_torrents_note(&weak, format!("Import failed: {err}"));
-                return;
-            }
-        };
-        let total = records.len();
-        let ctrl_async = Arc::clone(&ctrl_cl);
-        let weak_async = weak.clone();
-        ctrl_cl.runtime.spawn(async move {
-            let eng = ctrl_async
-                .settings
-                .lock()
-                .map(|s| s.engine.clone())
-                .unwrap_or_default();
-            let client = ctrl_async.engine.build_client(&eng);
-            let mut added = 0usize;
-            for rec in records {
-                if client
-                    .add_magnet(&rec.magnet, Some(&rec.title), None)
-                    .await
-                    .is_ok()
-                {
-                    added += 1;
-                }
-            }
-            ctrl_async
-                .logger
-                .info(format!("Imported {added}/{total} torrent(s) from JSON"));
-            set_torrents_note(&weak_async, format!("Imported {added}/{total} torrent(s)."));
-            push_recent_logs(&ctrl_async, &weak_async);
-        });
-    });
-}
-
-fn set_torrents_note(weak: &slint::Weak<MainWindow>, msg: impl Into<String>) {
+pub(crate) fn set_torrents_note(weak: &slint::Weak<MainWindow>, msg: impl Into<String>) {
     let text = msg.into();
     let weak_ui = weak.clone();
     let _ = slint::invoke_from_event_loop(move || {
@@ -486,7 +421,7 @@ fn set_torrents_note(weak: &slint::Weak<MainWindow>, msg: impl Into<String>) {
     });
 }
 
-fn push_recent_logs(ctrl: &Arc<AppController>, weak: &slint::Weak<MainWindow>) {
+pub(crate) fn push_recent_logs(ctrl: &Arc<AppController>, weak: &slint::Weak<MainWindow>) {
     let logs = ctrl.logger.recent_events();
     let weak_ui = weak.clone();
     let _ = slint::invoke_from_event_loop(move || {

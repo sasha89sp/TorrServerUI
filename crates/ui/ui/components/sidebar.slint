@@ -83,7 +83,7 @@ component NavItem inherits Rectangle {
 }
 
 export component Sidebar inherits Rectangle {
-    // 0 = Full (228px), 1 = IconsOnly (56px), 2 = Hidden (0px)
+    // 0 = Full (240px), 1 = IconsOnly (56px), 2 = Hidden (0px)
     in property <int> mode: 0;
     in property <int> active-tab: 0;
     in property <int> torrents-count: 0;
@@ -96,11 +96,17 @@ export component Sidebar inherits Rectangle {
 
     property <bool> icons-only: mode == 1;
 
-    width: mode == 0 ? 228px : (mode == 1 ? 56px : 0px);
+    width: mode == 0 ? 240px : (mode == 1 ? 56px : 0px);
+    horizontal-stretch: 0;
     clip: true;
     background: Theme.bg-surface;
 
     HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+
         VerticalLayout {
             horizontal-stretch: 1;
             padding: 8px;
@@ -173,15 +179,16 @@ export component Sidebar inherits Rectangle {
             }
 
             // Internally scrollable nav so items never clip at 640x480 Compact
-            ScrollView {
+            nav-sv := ScrollView {
                 vertical-stretch: 1;
 
                 VerticalLayout {
+                    width: nav-sv.visible-width;
                     spacing: 3px;
                     alignment: start;
 
                     NavItem {
-                        icon: @image-url("../icons/download.svg");
+                        icon: @image-url("../icons/torrents.svg");
                         label: Strings.nav-torrents;
                         active: active-tab == 0;
                         icons-only: icons-only;

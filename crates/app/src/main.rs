@@ -27,6 +27,7 @@ mod stage8_helpers;
 mod sync_security_bridge;
 mod sync_security_state;
 mod torrent_actions;
+mod torrent_import;
 mod ui_strings_stage67;
 mod ui_sync;
 mod viewmodel;

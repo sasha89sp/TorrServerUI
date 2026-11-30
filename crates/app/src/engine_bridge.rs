@@ -12,6 +12,7 @@ use crate::engine_state::TelemetrySnapshot;
 use crate::playlists_bridge::sync_playlists_ui;
 use crate::stage8_helpers::show_toast;
 use crate::torrent_actions::add_magnet_action;
+use crate::torrent_import::backup_records_as_torrents;
 use crate::ui_sync::push_torrents_view_to_ui;
 use crate::viewmodel::AppController;
 
@@ -190,13 +191,33 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
                         ));
                         for rec in to_restore {
                             let _ = client
-                                .add_magnet(&rec.magnet, Some(&rec.title), None)
+                                .add_magnet(&rec.magnet, Some(&rec.title), rec.poster.as_deref())
                                 .await;
                         }
                     }
 
                     if let Ok(mut live) = ctrl_wd.engine.live_torrents.lock() {
                         *live = snap.torrents.clone();
+                    }
+                } else {
+                    let needs_seed = ctrl_wd
+                        .engine
+                        .live_torrents
+                        .lock()
+                        .map(|g| g.is_empty())
+                        .unwrap_or(false);
+                    if needs_seed {
+                        let fallback = ctrl_wd
+                            .engine
+                            .backup
+                            .lock()
+                            .map(|b| backup_records_as_torrents(&b.records))
+                            .unwrap_or_default();
+                        if !fallback.is_empty() {
+                            if let Ok(mut live) = ctrl_wd.engine.live_torrents.lock() {
+                                *live = fallback;
+                            }
+                        }
                     }
                 }
 

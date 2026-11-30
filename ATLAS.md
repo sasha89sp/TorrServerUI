@@ -95,8 +95,8 @@
 - `crates/ui/ui/stage67_state.slint` — глобальные синглтоны `SyncSecurityState`, `WorkspaceState` и `DiagnosticsState`.
 - `crates/ui/ui/stage8_state.slint` — глобальные синглтоны `PlatformCapsState`, `MiniConsoleState`, `PlaylistsState`, `DownloadsState` и `VpnState`.
 - `crates/ui/ui/detached_window.slint` — нативное открепляемое окно `DetachedWindow` для модулей Workspace.
-- `crates/ui/ui/components/sidebar.slint` — 3-режимный сайдбар (`220px` / `56px` / `0px`) с прокручиваемой верхней навигацией (`Flickable`) и закреплённым мини-пультом.
-- `crates/ui/ui/components/sidebar_console.slint` — закреплённый 5-строчный мини-пульт сайдбара (движок загрузок + `⇄`, LAN IP 1-клик, MatriX `↻`/`🌐`, AmneziaWG, WebDAV `rev. N`) с компактным 56px режимом и ховер-тултипами.
+- `crates/ui/ui/components/sidebar.slint` — 3-режимный сайдбар (`240px` / `56px` / `0px`) с прокручиваемой верхней навигацией (`ScrollView`) и закреплённым мини-пультом.
+- `crates/ui/ui/components/sidebar_console.slint` — закреплённый 5-строчный мини-пульт сайдбара с векторными Fluent-иконками (движок загрузок, LAN IP 1-клик, MatriX перезапуск/Web UI, AmneziaWG, WebDAV `rev. N`) и ховер-тултипами в 56px режиме.
 - `crates/ui/ui/components/overlays.slint` — плавающие оверлеи поверх окна: тултипы 56px мини-пульта и всплывающие тост-уведомления.
 - `crates/ui/ui/components/mobile_header.slint` — компактная верхняя шапка для Android/Mobile (AmneziaWG, MatriX `↻`, WebDAV `☁`).
 - `crates/ui/ui/components/statusbar.slint` — нижний статус-бар `28px`.
@@ -121,7 +121,7 @@
 - `crates/ui/ui/components/players_settings_card.slint` — карточка видеоплееров (автопоиск, свой `.exe`, CLI-аргументы).
 - `crates/ui/ui/components/settings_view.slint` — экран настроек приложения (движок, плееры, AmneziaWG, офлайн-загрузки и хранилище, безопасность/WebDAV, внешний вид, ОС, SQLite).
 - `crates/ui/ui/components/secondary_views.slint` — экран «О программе» (проверка обновлений GitHub Releases + встроенный `CHANGELOG.md`).
-- `crates/ui/ui/icons/*.svg` — векторные иконки (`menu`, `download`, `search`, `history`, `layout`, `activity`, `settings`, `info`, `external`).
+- `crates/ui/ui/icons/*.svg` — векторные Fluent-иконки (`menu`, `torrents`, `download`, `search`, `history`, `layout`, `activity`, `settings`, `info`, `external`, `refresh`, `globe`, `copy`, `cloud`, `shield`, `swap`).
 
 ## Слой `app` (`crates/app` — точка входа `TorrServerUI.exe`)
 - `crates/app/Cargo.toml` — манифест бинарного крейта `TorrServerUI`.
@@ -143,7 +143,8 @@
 - `crates/app/src/engine_state.rs` — потокобезопасное состояние движка (`EngineContext`).
 - `crates/app/src/engine_bridge.rs` — фоновые сервисы (Watchdog, детектор Wake-from-Sleep, опциональная проверка релизов MatriX, автовосстановление раздач, монитор буфера обмена).
 - `crates/app/src/engine_actions.rs` — асинхронные действия управления движком (пошаговый перезапуск с опросом `/echo`, скачивание MatriX, `/settings`, плееры, LAN IP).
-- `crates/app/src/torrent_actions.rs` — действия с раздачами (добавление с целевым плейлистом, умное «Продолжить S01E05», запуск плеера с автопаузой `aria2c`, Drop, удаление, `.m3u`, JSON).
+- `crates/app/src/torrent_actions.rs` — действия с раздачами (добавление с целевым плейлистом, умное «Продолжить S01E05», запуск плеера с автопаузой `aria2c`, Drop, удаление, `.m3u`).
+- `crates/app/src/torrent_import.rs` — экспорт и гибкий импорт раздач из JSON (онлайн + офлайн локальный бэкап с немедленным отображением и автовосстановлением при запуске MatriX).
 - `crates/app/src/engine_callbacks.rs` — привязка колбэков раздач, движка, мини-пульта (копирование LAN IP, рестарт, веб-панель) и плееров к `MainWindow`.
 - `crates/app/src/details_state.rs` — потокобезопасное состояние правой панели деталей (`DetailsContext`) и сериализация просмотренных `file_id`.
 - `crates/app/src/details_ui.rs` — проекция метаданных, файлов (с бейджами `⬇`/`✓`), умной подписи `▶ Продолжить`, пиров, лайтбокса и графика скорости в `DetailsState`.

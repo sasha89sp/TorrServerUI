@@ -268,31 +268,11 @@ export component TorrentsView inherits Rectangle {
 
                         Rectangle { horizontal-stretch: 1; }
 
-                        if layout-mode == 0 : ActionBtn {
-                            label: Strings.sort-newest;
-                            active: active-sort == 0;
-                            clicked => { root.set-torrent-sort(0); }
-                        }
-                        if layout-mode == 0 : ActionBtn {
-                            label: Strings.sort-oldest;
-                            active: active-sort == 1;
-                            clicked => { root.set-torrent-sort(1); }
-                        }
-                        if layout-mode == 0 : ActionBtn {
-                            label: Strings.sort-name;
-                            active: active-sort == 2;
-                            clicked => { root.set-torrent-sort(2); }
-                        }
-                        if layout-mode == 0 : ActionBtn {
-                            label: Strings.sort-size;
-                            active: active-sort == 3;
-                            clicked => { root.set-torrent-sort(3); }
-                        }
-                        if layout-mode == 0 : ActionBtn {
-                            label: Strings.sort-speed;
-                            active: active-sort == 4;
-                            clicked => { root.set-torrent-sort(4); }
-                        }
+                        if layout-mode == 0 : ActionBtn { label: Strings.sort-newest; active: active-sort == 0; clicked => { root.set-torrent-sort(0); } }
+                        if layout-mode == 0 : ActionBtn { label: Strings.sort-oldest; active: active-sort == 1; clicked => { root.set-torrent-sort(1); } }
+                        if layout-mode == 0 : ActionBtn { label: Strings.sort-name; active: active-sort == 2; clicked => { root.set-torrent-sort(2); } }
+                        if layout-mode == 0 : ActionBtn { label: Strings.sort-size; active: active-sort == 3; clicked => { root.set-torrent-sort(3); } }
+                        if layout-mode == 0 : ActionBtn { label: Strings.sort-speed; active: active-sort == 4; clicked => { root.set-torrent-sort(4); } }
                     }
 
                     if torrents-status-note != "" : Text {
@@ -318,17 +298,15 @@ export component TorrentsView inherits Rectangle {
                     spacing: 8px;
 
                     if torrents.length == 0 : Rectangle {
-                        height: 140px;
+                        height: 156px;
                         border-radius: Theme.radius-card;
                         background: Theme.bg-surface;
                         border-width: 1px;
                         border-color: Theme.border-default;
-
                         VerticalLayout {
-                            padding: 20px;
-                            spacing: 6px;
+                            padding: 18px;
+                            spacing: 8px;
                             alignment: center;
-
                             Text {
                                 text: Strings.empty-torrents-title;
                                 color: Theme.text-primary;
@@ -342,6 +320,13 @@ export component TorrentsView inherits Rectangle {
                                 font-size: Theme.font-meta;
                                 horizontal-alignment: center;
                                 wrap: word-wrap;
+                            }
+                            HorizontalLayout {
+                                alignment: center;
+                                spacing: 8px;
+                                ActionBtn { label: Strings.btn-import-json; primary: true; clicked => { root.import-torrents-json(); } }
+                                ActionBtn { label: Strings.btn-paste-add; clicked => { root.paste-and-add(); } }
+                                ActionBtn { label: Strings.btn-open-torrent; clicked => { root.pick-torrent-file(); } }
                             }
                         }
                     }

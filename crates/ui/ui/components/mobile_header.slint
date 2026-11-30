@@ -3,7 +3,9 @@ import { Strings } from "../strings.slint";
 import { MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
 
 component HeaderPill inherits Rectangle {
-    in property <string> label;
+    in property <string> label: "";
+    in property <image> icon;
+    in property <bool> has-icon: false;
     in property <color> dot-color: transparent;
     in property <bool> show-dot: false;
     callback clicked();
@@ -36,7 +38,17 @@ component HeaderPill inherits Rectangle {
             }
         }
 
-        Text {
+        if has-icon : VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 13px;
+                height: 13px;
+                colorize: Theme.text-primary;
+            }
+        }
+
+        if label != "" : Text {
             text: root.label;
             color: Theme.text-primary;
             font-size: Theme.font-badge;
@@ -96,7 +108,8 @@ export component MobileHeader inherits Rectangle {
             VerticalLayout {
                 alignment: center;
                 HeaderPill {
-                    label: "↻";
+                    has-icon: true;
+                    icon: @image-url("../icons/refresh.svg");
                     show-dot: true;
                     dot-color: root.engine-online ? Theme.status-success : Theme.status-warning;
                     clicked => { MiniConsoleState.restart-matrix(); }
@@ -106,7 +119,8 @@ export component MobileHeader inherits Rectangle {
             VerticalLayout {
                 alignment: center;
                 HeaderPill {
-                    label: "☁";
+                    has-icon: true;
+                    icon: @image-url("../icons/cloud.svg");
                     clicked => { MiniConsoleState.sync-webdav-now(); }
                 }
             }
