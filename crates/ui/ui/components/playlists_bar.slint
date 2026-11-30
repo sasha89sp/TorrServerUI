@@ -59,8 +59,17 @@ export component PlaylistsBar inherits Rectangle {
                 clicked => { root.creating = !root.creating; }
             }
 
+            if PlaylistsState.active-playlist-id != "all" && PlaylistsState.active-playlist-id != "mine" && PlaylistsState.active-playlist-id != "shared" : PlChip {
+                label: "🗑";
+                clicked => { PlaylistsState.delete-playlist(PlaylistsState.active-playlist-id); }
+            }
+
             Rectangle { horizontal-stretch: 1; }
 
+            PlChip {
+                label: "→ " + PlaylistsState.target-add-playlist-name;
+                clicked => { PlaylistsState.cycle-target-add-playlist(); }
+            }
             PlChip {
                 label: "JSON";
                 clicked => { PlaylistsState.export-active-playlist-json(); }

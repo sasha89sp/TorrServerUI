@@ -284,6 +284,7 @@ pub fn wire_playlists_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             c.runtime.spawn_blocking(move || {
                 let _ = db.assign_torrent_to_playlist(&p, &h);
                 c_bg.playlists.reload_from_db(&db);
+                show_toast(&c_bg.runtime, &w_bg, "Раздача добавлена в плейлист.");
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(win) = w_bg.upgrade() {
                         sync_playlists_ui(&c_bg, &win);

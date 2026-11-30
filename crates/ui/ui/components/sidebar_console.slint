@@ -28,6 +28,7 @@ component CompactIconPill inherits Rectangle {
     in property <string> symbol;
     in property <color> dot-color: transparent;
     in property <bool> show-dot: false;
+    out property <bool> hovered: ta.has-hover;
     callback clicked();
 
     width: 36px;
@@ -35,7 +36,7 @@ component CompactIconPill inherits Rectangle {
     border-radius: Theme.radius-control;
     background: ta.has-hover ? Theme.bg-subtle : Theme.bg-elevated;
     border-width: 1px;
-    border-color: Theme.border-default;
+    border-color: ta.has-hover ? Theme.accent : Theme.border-default;
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -76,45 +77,63 @@ export component SidebarConsole inherits Rectangle {
         : (MiniConsoleState.vpn-dot-state == 1 ? Theme.accent
         : (MiniConsoleState.vpn-dot-state == 3 ? Theme.status-danger : Theme.text-muted));
 
+    out property <string> active-tooltip: !icons-only ? ""
+        : (dl-pill.hovered ? MiniConsoleState.dl-engine-label
+        : (ip-pill.hovered ? "LAN: " + MiniConsoleState.lan-ip-short
+        : (mx-pill.hovered ? "MatriX ↻ (" + root.engine-label + ")"
+        : (vpn-pill.hovered ? "AmneziaWG: " + MiniConsoleState.vpn-mode-label
+        : (wd-pill.hovered ? "WebDAV " + MiniConsoleState.webdav-rev-label : "")))));
+
     border-radius: Theme.radius-card;
     background: Theme.bg-elevated;
     border-width: 1px;
     border-color: Theme.border-default;
 
-    if icons-only : VerticalLayout {
-        padding: 4px;
-        spacing: 4px;
-        alignment: center;
+    VerticalLayout {
+        spacing: 0px;
 
-        if PlatformCapsState.supports-aria2 : CompactIconPill {
-            symbol: "⬇";
-            show-dot: true;
-            dot-color: root.dl-dot;
-            clicked => { MiniConsoleState.open-downloads-tab(); }
-        }
-        CompactIconPill {
-            symbol: "IP";
-            clicked => { MiniConsoleState.copy-lan-ip(); }
-        }
-        CompactIconPill {
-            symbol: "↻";
-            show-dot: true;
-            dot-color: root.engine-online ? Theme.status-success : Theme.status-warning;
-            clicked => { MiniConsoleState.restart-matrix(); }
-        }
-        CompactIconPill {
-            symbol: "🛡";
-            show-dot: true;
-            dot-color: root.vpn-dot;
-            clicked => { MiniConsoleState.cycle-vpn-mode(); }
-        }
-        CompactIconPill {
-            symbol: "☁";
-            clicked => { MiniConsoleState.sync-webdav-now(); }
-        }
-    }
+        Rectangle {
+            visible: root.icons-only;
+            clip: true;
+            height: root.icons-only ? (PlatformCapsState.supports-aria2 ? 156px : 126px) : 0px;
 
-    if !icons-only : VerticalLayout {
+            VerticalLayout {
+                padding: 4px;
+                spacing: 4px;
+                alignment: center;
+
+                dl-pill := CompactIconPill {
+                    visible: PlatformCapsState.supports-aria2;
+                    height: PlatformCapsState.supports-aria2 ? 26px : 0px;
+                    symbol: "⬇";
+                    show-dot: true;
+                    dot-color: root.dl-dot;
+                    clicked => { MiniConsoleState.open-downloads-tab(); }
+                }
+                ip-pill := CompactIconPill {
+                    symbol: "IP";
+                    clicked => { MiniConsoleState.copy-lan-ip(); }
+                }
+                mx-pill := CompactIconPill {
+                    symbol: "↻";
+                    show-dot: true;
+                    dot-color: root.engine-online ? Theme.status-success : Theme.status-warning;
+                    clicked => { MiniConsoleState.restart-matrix(); }
+                }
+                vpn-pill := CompactIconPill {
+                    symbol: "🛡";
+                    show-dot: true;
+                    dot-color: root.vpn-dot;
+                    clicked => { MiniConsoleState.cycle-vpn-mode(); }
+                }
+                wd-pill := CompactIconPill {
+                    symbol: "☁";
+                    clicked => { MiniConsoleState.sync-webdav-now(); }
+                }
+            }
+        }
+
+        if !icons-only : VerticalLayout {
         padding: 6px;
         spacing: 4px;
 
@@ -318,6 +337,7 @@ export component SidebarConsole inherits Rectangle {
                     color: Theme.text-muted;
                     font-size: 10px;
                     vertical-alignment: center;
+                }
                 }
             }
         }

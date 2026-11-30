@@ -89,6 +89,7 @@ export component Sidebar inherits Rectangle {
     in property <int> torrents-count: 0;
     in property <bool> engine-online: false;
     in property <string> engine-label: "MatriX";
+    out property <string> active-tooltip: mini-console.active-tooltip;
     callback select-tab(int);
     callback cycle-mode();
     callback detach-requested();
@@ -241,7 +242,7 @@ export component Sidebar inherits Rectangle {
             }
 
             // Sticky 5-row bottom mini-console (collapses cleanly in 56px icons-only mode)
-            SidebarConsole {
+            mini-console := SidebarConsole {
                 icons-only: root.icons-only;
                 engine-online: root.engine-online;
                 engine-label: root.engine-label;

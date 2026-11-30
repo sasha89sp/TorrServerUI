@@ -1,6 +1,7 @@
 import { LineEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
+import { PlaylistsState } from "../stage8_state.slint";
 
 component MetaActionPill inherits Rectangle {
     in property <string> label;
@@ -152,6 +153,46 @@ export component DetailsOverviewTab inherits VerticalLayout {
         if meta-tracker-url != "" : MetaActionPill {
             label: Strings.details-open-tracker;
             clicked => { root.open-tracker-url(root.meta-tracker-url); }
+        }
+        MetaActionPill {
+            label: "Удалить везде";
+            clicked => { PlaylistsState.delete-torrent-everywhere(root.selected-hash); }
+        }
+    }
+
+    // Assign selected torrent to any Smart Playlist
+    VerticalLayout {
+        spacing: 4px;
+        Text {
+            text: "Добавить в плейлист:";
+            color: Theme.text-muted;
+            font-size: Theme.font-badge;
+        }
+        HorizontalLayout {
+            spacing: 5px;
+            for pl in PlaylistsState.playlists : Rectangle {
+                visible: pl.id != "all";
+                height: pl.id != "all" ? 24px : 0px;
+                min-width: pl.id != "all" ? 42px : 0px;
+                border-radius: 12px;
+                background: pl-ta.has-hover ? Theme.accent-soft : Theme.bg-subtle;
+                border-width: pl.id != "all" ? 1px : 0px;
+                border-color: pl-ta.has-hover ? Theme.accent : Theme.border-default;
+                pl-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { PlaylistsState.assign-torrent-playlist(root.selected-hash, pl.id); }
+                }
+                HorizontalLayout {
+                    padding-left: pl.id != "all" ? 8px : 0px;
+                    padding-right: pl.id != "all" ? 8px : 0px;
+                    Text {
+                        text: "+ " + pl.name;
+                        color: pl-ta.has-hover ? Theme.accent : Theme.text-secondary;
+                        font-size: Theme.font-badge;
+                        vertical-alignment: center;
+                    }
+                }
+            }
         }
     }
 

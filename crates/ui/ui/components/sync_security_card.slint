@@ -2,6 +2,7 @@ import { LineEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { SyncSecurityState } from "../stage67_state.slint";
+import { PlatformCapsState } from "../stage8_state.slint";
 
 component SyncPill inherits Rectangle {
     in property <string> label;
@@ -72,7 +73,7 @@ export component SyncSecurityCard inherits VerticalLayout {
             HorizontalLayout {
                 spacing: 8px;
                 SyncPill {
-                    label: Strings.security-dpapi;
+                    label: PlatformCapsState.native-secret-label;
                     active: SyncSecurityState.secret-mode == 0;
                     clicked => { SyncSecurityState.set-secret-mode(0, ""); }
                 }

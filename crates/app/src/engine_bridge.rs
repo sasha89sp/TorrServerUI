@@ -235,7 +235,7 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
     // Clipboard monitor loop (1.2s, paused when window hidden or toggle off)
     {
         let ctrl_cb = Arc::clone(ctrl);
-        let weak_cb = weak;
+        let weak_cb = weak.clone();
         ctrl.runtime.spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_millis(1200)).await;

@@ -96,7 +96,8 @@
 - `crates/ui/ui/stage8_state.slint` — глобальные синглтоны `PlatformCapsState`, `MiniConsoleState`, `PlaylistsState`, `DownloadsState` и `VpnState`.
 - `crates/ui/ui/detached_window.slint` — нативное открепляемое окно `DetachedWindow` для модулей Workspace.
 - `crates/ui/ui/components/sidebar.slint` — 3-режимный сайдбар (`220px` / `56px` / `0px`) с прокручиваемой верхней навигацией (`Flickable`) и закреплённым мини-пультом.
-- `crates/ui/ui/components/sidebar_console.slint` — закреплённый 5-строчный мини-пульт сайдбара (движок загрузок + `⇄`, LAN IP 1-клик, MatriX `↻`/`🌐`, AmneziaWG, WebDAV `rev. N`) с компактным 56px режимом.
+- `crates/ui/ui/components/sidebar_console.slint` — закреплённый 5-строчный мини-пульт сайдбара (движок загрузок + `⇄`, LAN IP 1-клик, MatriX `↻`/`🌐`, AmneziaWG, WebDAV `rev. N`) с компактным 56px режимом и ховер-тултипами.
+- `crates/ui/ui/components/overlays.slint` — плавающие оверлеи поверх окна: тултипы 56px мини-пульта и всплывающие тост-уведомления.
 - `crates/ui/ui/components/mobile_header.slint` — компактная верхняя шапка для Android/Mobile (AmneziaWG, MatriX `↻`, WebDAV `☁`).
 - `crates/ui/ui/components/statusbar.slint` — нижний статус-бар `28px`.
 - `crates/ui/ui/components/mobile_nav.slint` — нижняя мобильная навигация `56px` (`44×44px`).
@@ -163,5 +164,5 @@
 - `crates/app/src/viewmodel.rs` — контроллер `AppController`, связывающий `core`/`infra`/`platform` со Slint UI (`include_str!("../../../CHANGELOG.md")`).
 
 ## Превью в Google AI Studio Build (не входит в `.exe`)
-- `src/App.tsx` — оболочка превью в AI Studio: отображает приложенный интерактивный Fluent-симулятор и сводку по Cargo workspace.
-- `public/assets/aistudio/torrserverui_ui_windows_11_fluent_ca638b77.html` — приложенный интерактивный UI-симулятор Windows 11 Fluent.
+- `src/App.tsx` — оболочка превью в AI Studio: отображает интерактивный кроссплатформенный симулятор (Windows / macOS / Android) и сводку по Cargo workspace.
+- `public/assets/aistudio/torrserverui_full_interactive_simulator_windows_macos_android_18b641dc.html` — интерактивный кроссплатформенный симулятор UI (Windows 11 / macOS / Android).

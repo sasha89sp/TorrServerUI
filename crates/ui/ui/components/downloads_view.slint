@@ -247,11 +247,11 @@ export component DownloadsView inherits Rectangle {
                             if item.status == "completed" : DlPill {
                                 label: Strings.downloads-open-local;
                                 primary: true;
-                                clicked => { DownloadsState.open-local-file(item.id); }
+                                clicked => { DownloadsState.open-local-file(item.save-path); }
                             }
                             if item.status == "completed" && PlatformCapsState.supports-finder-reveal : DlPill {
                                 label: PlatformCapsState.is-macos ? "Finder" : Strings.downloads-reveal-folder;
-                                clicked => { DownloadsState.reveal-in-finder(item.id); }
+                                clicked => { DownloadsState.reveal-in-finder(item.save-path); }
                             }
                             if item.status == "downloading" : DlPill {
                                 label: "Пауза";

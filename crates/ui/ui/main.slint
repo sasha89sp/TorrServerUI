@@ -24,6 +24,7 @@ import { SettingsView } from "components/settings_view.slint";
 import { AboutView } from "components/secondary_views.slint";
 import { FrameLightbox } from "components/frame_lightbox.slint";
 import { DbConflictModal } from "components/db_conflict_modal.slint";
+import { MainOverlays } from "components/overlays.slint";
 import { DetachedWindow } from "detached_window.slint";
 
 export {
@@ -202,6 +203,10 @@ export component MainWindow inherits Window {
     }
 
     VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
         spacing: 0px;
 
         if layout-mode == 2 : MobileHeader {
@@ -230,7 +235,8 @@ export component MainWindow inherits Window {
             vertical-stretch: 1;
             spacing: 0px;
 
-            if layout-mode != 2 : Sidebar {
+            sidebar := Sidebar {
+                visible: layout-mode != 2;
                 mode: effective-sidebar-mode;
                 active-tab: root.active-tab;
                 torrents-count: root.filter-all-count;
@@ -436,41 +442,13 @@ export component MainWindow inherits Window {
         }
     }
 
-    // Floating Toast Notification (LAN IP copied, WebDAV new torrent, AmneziaWG/aria2c status)
-    if MiniConsoleState.toast-message != "" : Rectangle {
-        x: parent.width - 336px;
-        y: parent.height - (layout-mode == 2 ? 104px : 72px);
-        width: 320px;
-        min-height: 36px;
-        border-radius: Theme.radius-card;
-        background: Theme.bg-elevated;
-        border-width: 1px;
-        border-color: Theme.accent;
-
-        TouchArea {
-            mouse-cursor: pointer;
-            clicked => { MiniConsoleState.dismiss-toast(); }
-        }
-
-        HorizontalLayout {
-            padding: 10px;
-            spacing: 8px;
-            Text {
-                text: MiniConsoleState.toast-message;
-                color: Theme.text-primary;
-                font-size: Theme.font-badge;
-                font-weight: 500;
-                wrap: word-wrap;
-                horizontal-stretch: 1;
-                vertical-alignment: center;
-            }
-            Text {
-                text: "✕";
-                color: Theme.text-muted;
-                font-size: Theme.font-badge;
-                vertical-alignment: center;
-            }
-        }
+    MainOverlays {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        layout-mode: root.layout-mode;
+        sidebar-tooltip: sidebar.active-tooltip;
     }
 
     if DetailsState.lightbox-open : FrameLightbox {

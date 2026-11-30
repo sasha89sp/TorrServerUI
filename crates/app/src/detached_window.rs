@@ -142,7 +142,7 @@ fn populate_detached_window(ctrl: &Arc<AppController>, dw: &DetachedWindow, tab_
                 .history
                 .store
                 .lock()
-                .map(|s| s.items.clone())
+                .map(|s| s.entries.clone())
                 .unwrap_or_default();
             let rows = list
                 .iter()
