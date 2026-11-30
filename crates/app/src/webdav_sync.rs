@@ -3,19 +3,23 @@ use std::fs;
 use std::sync::Arc;
 use std::time::Duration;
 use torrserver_core::{
-    build_magnet_with_trackers, merge_settings, AppSettings, BackupSchedule, DbConflictResolution,
-    SecretStoreMode, SettingsMergeResult,
+    build_magnet_with_trackers, merge_settings, parse_secret_vpn_configs, AmneziaConfigEntry,
+    AppSettings, BackupSchedule, DbConflictResolution, SecretStoreMode, SettingsMergeResult,
 };
-use torrserver_infra::{save_settings_atomic, sha256_hex, RemoteDbMeta, WebDavClient};
+use torrserver_infra::{
+    load_secrets_master, save_settings_atomic, sha256_hex, RemoteDbMeta, WebDavClient,
+};
 use torrserver_ui::slint::{self, ComponentHandle, SharedString};
 use torrserver_ui::{MainWindow, MiniConsoleState, SyncSecurityState};
 
 use crate::engine_bridge::re_render_torrents_from_cache;
 use crate::playlists_bridge::sync_playlists_ui;
 use crate::stage8_helpers::show_toast;
+use crate::sync_security_bridge::persist_secret_mutation;
 use crate::sync_security_state::PendingDbConflict;
 use crate::ui_sync::push_logs_to_ui;
 use crate::viewmodel::AppController;
+use crate::vpn_bridge::sync_vpn_ui;
 use crate::workspace_bridge::reload_presets_and_push;
 
 pub fn run_webdav_sync_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
@@ -188,15 +192,41 @@ pub fn run_webdav_sync_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainW
 
         // 3. Encrypted AmneziaWG configs sync (`vpn_secrets.enc` ONLY in Master Password mode).
         if c.sync_sec.current_mode() == SecretStoreMode::MasterPassword {
-            if let Ok(local_enc) = fs::read(&c.storage.paths.secrets_enc) {
-                if !local_enc.is_empty() {
-                    let _ = client.put_bytes("vpn_secrets.enc", local_enc).await;
-                    merged_note.push_str("vpn_secrets.enc->cloud");
+            let has_local_vpn = !c.vpn.snapshot_configs().is_empty();
+            if has_local_vpn {
+                if let Ok(local_enc) = fs::read(&c.storage.paths.secrets_enc) {
+                    if !local_enc.is_empty() {
+                        let _ = client.put_bytes("vpn_secrets.enc", local_enc).await;
+                        merged_note.push_str("vpn_secrets.enc->cloud");
+                    }
                 }
             } else if let Ok(Some(remote_enc)) = client.get_bytes("vpn_secrets.enc").await {
-                if !c.storage.read_only && fs::write(&c.storage.paths.secrets_enc, remote_enc).is_ok()
-                {
-                    merged_note.push_str("vpn_secrets.enc<-cloud");
+                if !c.storage.read_only {
+                    let tmp_vpn = c.storage.paths.backups_dir.join("cloud_vpn_secrets.enc");
+                    if fs::write(&tmp_vpn, remote_enc).is_ok() {
+                        let master_pw = c.sync_sec.master_password.lock().ok().and_then(|g| g.clone());
+                        if let Some(mpw) = master_pw {
+                            if let Ok(remote_bundle) = load_secrets_master(&tmp_vpn, &mpw) {
+                                let vpn_json = remote_bundle.amnezia_configs_json;
+                                let parsed = parse_secret_vpn_configs(&vpn_json);
+                                if !parsed.is_empty() {
+                                    let metas = parsed.iter().map(AmneziaConfigEntry::to_meta).collect();
+                                    c.vpn.reload_from_secret_json(&vpn_json);
+                                    persist_secret_mutation(&c, |b| b.amnezia_configs_json = vpn_json);
+                                    c.mutate_settings(|s| s.amnezia.configs_meta = metas);
+                                    let c_vpn = Arc::clone(&c);
+                                    let w_vpn = weak.clone();
+                                    let _ = slint::invoke_from_event_loop(move || {
+                                        if let Some(win) = w_vpn.upgrade() {
+                                            sync_vpn_ui(&c_vpn, &win);
+                                        }
+                                    });
+                                    merged_note.push_str("vpn_secrets.enc<-cloud");
+                                }
+                            }
+                        }
+                        let _ = fs::remove_file(&tmp_vpn);
+                    }
                 }
             }
         } else if !local_settings.amnezia.configs_meta.is_empty() {

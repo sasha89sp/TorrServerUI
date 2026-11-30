@@ -265,7 +265,11 @@ mod win_drop {
         }
         unsafe {
             DragAcceptFiles(hwnd as HWND, TRUE);
-            let prev = SetWindowLongPtrW(hwnd as HWND, GWLP_WNDPROC, drop_wnd_proc as isize);
+            let prev = SetWindowLongPtrW(
+                hwnd as HWND,
+                GWLP_WNDPROC,
+                drop_wnd_proc as *const () as isize,
+            );
             if prev != 0 {
                 map.insert(
                     hwnd,

@@ -59,6 +59,12 @@ const STAGES: StageItem[] = [
     done: true,
     summary: 'Автопроверка 7 подсистем, фильтр логов, Markdown-снимок для ИИ без секретов, Live-профайлер (2s Win32 CPU/WS/Private/Handles/GDI/USER), crash.log, встроенный CHANGELOG.md и проверка обновлений GitHub.',
   },
+  {
+    id: 8,
+    name: 'Мини-пульт, AmneziaWG, Плейлисты, Офлайн-загрузки и macOS/Android',
+    done: true,
+    summary: '5-строчный мини-пульт сайдбара + MobileHeader, быстрые кнопки ⬇/✓, встроенный AmneziaWG (socks5h:// + failover), умные плейлисты SQLite v2 + расширенный WebDAV + «Продолжить», офлайн-загрузки (MatriX Range/.part + On-Demand aria2c), Wake Lock, Менеджер хранилища, Wake-from-Sleep, PlatformCapabilities, macOS и горячие клавиши.',
+  },
 ];
 
 const CRATES = [
@@ -66,36 +72,36 @@ const CRATES = [
     name: 'torrserver-core',
     path: 'crates/core',
     os: '0% ОС',
-    files: ['settings.rs', 'models.rs', 'torrents_logic.rs', 'metadata.rs', 'search.rs', 'history.rs', 'sync.rs', 'diagnostics.rs', 'events.rs', 'modules.rs', 'i18n/{mod,ru,en}.rs'],
-    role: 'Чистые модели, AppSettings v2 + revision merge, парсер тегов, раздачи, метаданные, дедупликация поиска, история (200), WebDAV/Workspace/SecretBundle, AI Markdown-снимок и словарь ru/en.',
+    files: ['settings.rs', 'models.rs', 'torrents_logic.rs', 'metadata.rs', 'search.rs', 'history.rs', 'sync.rs', 'vpn.rs', 'playlists.rs', 'diagnostics.rs', 'events.rs', 'modules.rs', 'i18n/{mod,ru,en}.rs'],
+    role: 'Чистые модели, AppSettings v2 + revision merge, AmneziaWG (.conf/vpn:// + fail cache), умные плейлисты (JSON/M3U + следующая серия), офлайн-загрузки, метаданные, дедупликация поиска, история (200), AI Markdown и словарь ru/en.',
   },
   {
     name: 'torrserver-platform',
     path: 'crates/platform',
     os: '100% ОС',
-    files: ['paths.rs', 'theme.rs', 'single_instance.rs', 'tray.rs', 'autostart.rs', 'window_win.rs', 'priority.rs', 'clipboard.rs', 'dialogs.rs', 'player.rs', 'webview_win.rs', 'dpapi.rs', 'profiler.rs'],
-    role: 'UserData/, тема/акцент, Single Instance, трей, автозапуск, мультимонитор, WM_DROPFILES, буфер, диалоги, 13+ плееров, Edge WebView2 (wry), Windows DPAPI и Win32 Live-профайлер.',
+    files: ['capabilities.rs', 'paths.rs', 'theme.rs', 'single_instance.rs', 'tray.rs', 'autostart.rs', 'window_win.rs', 'priority.rs', 'clipboard.rs', 'dialogs.rs', 'player.rs', 'webview_win.rs', 'dpapi.rs', 'profiler.rs'],
+    role: 'PlatformCapabilities, Windows (DPAPI, трей, Wake Lock, Edge WebView2 --proxy-server, Win32 профайлер) + нативный macOS (Application Support, LaunchAgent, Keychain, IINA/MPV/VLC, Finder, caffeinate, chmod +x) + Android FG Service.',
   },
   {
     name: 'torrserver-infra',
     path: 'crates/infra',
     os: '0% ОС',
-    files: ['storage.rs', 'settings_store.rs', 'db.rs', 'logging.rs', 'crash.rs', 'secrets.rs', 'webdav.rs', 'updates.rs', 'torrents_backup.rs', 'history_store.rs', 'torrserver/*.rs', 'metadata/*.rs', 'search/*.rs'],
-    role: 'Автомиграция, SQLite WAL + VACUUM INTO/ATTACH, secrets.enc (DPAPI + Argon2/ChaCha20), WebDAV-клиент (.sync.lock), GitHub Updates, TorrServer API, каскад метаданных и поиск.',
+    files: ['storage.rs', 'settings_store.rs', 'db.rs', 'db_stage8.rs', 'vpn_proxy.rs', 'downloads/{mod,matrix_dl,aria2}.rs', 'secrets.rs', 'webdav.rs', 'updates.rs', 'torrserver/*.rs', 'metadata/*.rs', 'search/*.rs'],
+    role: 'SQLite v2 (WAL + VACUUM INTO), AmneziaWG локальный SOCKS5h прокси, MatriX Range/.part + On-Demand aria2c (127.0.0.1 JSON-RPC + токен + 45с автосон), Менеджер хранилища, secrets.enc, WebDAV и TorrServer API.',
   },
   {
     name: 'torrserver-ui',
     path: 'crates/ui',
     os: '0% ОС',
-    files: ['main.slint', 'detached_window.slint', 'details_state.slint', 'search_history_state.slint', 'stage67_state.slint', 'torrents_view.slint', 'search_view.slint', 'history_view.slint', 'workspace_view.slint', 'diagnostics_view.slint', 'sync_security_card.slint', 'db_conflict_modal.slint'],
-    role: '100% декларативный Slint UI: Windows 11 Fluent, раздачи, 4 вкладки деталей + лайтбокс, поиск и Топ 24ч, история, Workspace + DetachedWindow, Диагностика + Профайлер, SecretStore и WebDAV.',
+    files: ['main.slint', 'stage8_state.slint', 'sidebar.slint', 'sidebar_console.slint', 'mobile_header.slint', 'playlists_bar.slint', 'downloads_view.slint', 'vpn_settings_card.slint', 'storage_downloads_card.slint', 'torrents_view.slint', 'details_inspector.slint'],
+    role: '100% декларативный Slint UI: Fluent + адаптивные радиусы macOS, прокручиваемый сайдбар + 5-строчный мини-пульт, MobileHeader, умные плейлисты, Загрузки (Офлайн), AmneziaWG, Менеджер хранилища и горячие клавиши.',
   },
   {
     name: 'torrserver-app',
     path: 'crates/app',
     os: 'Bootstrap',
-    files: ['main.rs', 'cli.rs', 'os_bridge.rs', 'engine_*.rs', 'torrent_actions.rs', 'details_*.rs', 'search_*.rs', 'history_bridge.rs', 'sync_security_*.rs', 'webdav_sync.rs', 'workspace_bridge.rs', 'detached_window.rs', 'diagnostics_*.rs', 'viewmodel.rs'],
-    role: 'Точка входа TorrServerUI.exe v1.0.0: Per-Monitor V2 manifest, стек 8 МБ, Watchdog 1.6s, буфер 1.2s, SecretStore, WebDAV + планировщик бэкапов, DetachedWindow, 2s Live-профайлер и Slint ViewModel.',
+    files: ['main.rs', 'stage8_helpers.rs', 'vpn_{bridge,failover}.rs', 'playlists_{bridge,export}.rs', 'downloads_{state,ui,bridge,worker,aria2}.rs', 'engine_*.rs', 'torrent_actions.rs', 'details_*.rs', 'search_*.rs', 'webdav_sync.rs', 'viewmodel.rs'],
+    role: 'Точка входа TorrServerUI.exe v1.1.0: Per-Monitor V2 manifest, стек 8 МБ, Watchdog + Wake-from-Sleep, AmneziaWG failover, умные плейлисты, офлайн-очередь MatriX/aria2c, расширенный WebDAV, 2s Live-профайлер и Slint ViewModel.',
   },
 ];
 
@@ -111,7 +117,7 @@ export default function App() {
           </div>
           <span className="text-sm font-semibold tracking-tight truncate">TorrServerUI</span>
           <span className="text-[11px] font-mono text-[#A6A6A6] hidden sm:inline">
-            Rust + Slint • v1.0.0 • Все этапы 0–7 завершены
+            Rust + Slint • v1.1.0 • Все этапы 0–8 завершены
           </span>
         </div>
 
@@ -146,8 +152,8 @@ export default function App() {
       {tab === 'simulator' ? (
         <main className="flex-1 min-h-0 w-full">
           <iframe
-            src="/assets/aistudio/torrserverui_ui_windows_11_fluent_ca638b77.html"
-            title="TorrServerUI — Interactive Windows 11 Fluent UI Simulator"
+            src="/assets/aistudio/torrserverui_full_interactive_simulator_windows_macos_android_18b641dc.html"
+            title="TorrServerUI — Interactive Windows / macOS / Android Simulator"
             className="w-full h-full border-0 block"
           />
         </main>
@@ -182,9 +188,9 @@ export default function App() {
                   <CheckCircle2 className="w-4 h-4 text-[#6CCB5F]" />
                   <span>Текущий статус (HANDOFF.yaml)</span>
                 </div>
-                <div className="text-lg font-semibold">Релиз v1.0.0 готов</div>
+                <div className="text-lg font-semibold">Релиз v1.1.0 готов</div>
                 <p className="text-xs text-[#A6A6A6] mt-1">
-                  Все этапы 0–7 выполнены; все файлы .rs и .slint строго до 500 строк.
+                  Все этапы 0–8 выполнены; все файлы .rs и .slint строго до 500 строк.
                 </p>
               </div>
             </section>

@@ -180,7 +180,8 @@ fn run_win32_webview2_window<F>(
             });
 
         if let Some(proxy) = proxy_url.as_deref().and_then(sanitize_proxy_arg) {
-            builder = builder.with_additional_browser_args(format!("--proxy-server={proxy}"));
+            let proxy_arg = format!("--proxy-server={proxy}");
+            builder = builder.with_additional_browser_args(&proxy_arg);
         }
 
         match builder.build(&host) {

@@ -200,6 +200,7 @@ mod tests {
             kinopoisk_api_key: "kp-demo-token".into(),
             rutracker_cookie: "bb_session=xyz".into(),
             webdav_password: "dav-app-password".into(),
+            amnezia_configs_json: "[]".into(),
         };
 
         save_secrets_master(&path, &bundle, "correct-horse-battery", false).expect("save");

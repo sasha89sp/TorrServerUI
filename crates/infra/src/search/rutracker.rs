@@ -27,14 +27,21 @@ fn build_rutracker_client(proxy_url: &str, cookie_header: &str) -> Result<Client
         headers.insert(COOKIE, val);
     }
 
+    let raw_proxy = proxy_url.trim();
+    let has_proxy = !raw_proxy.is_empty();
     let mut builder = Client::builder()
         .default_headers(headers)
-        .connect_timeout(Duration::from_secs(6))
-        .timeout(Duration::from_secs(12));
+        .connect_timeout(Duration::from_secs(if has_proxy { 4 } else { 3 }))
+        .timeout(Duration::from_secs(if has_proxy { 6 } else { 4 }));
 
-    let proxy = proxy_url.trim();
-    if !proxy.is_empty() {
-        let p = Proxy::all(proxy).map_err(|e| format!("Invalid RuTracker proxy URL: {e}"))?;
+    if has_proxy {
+        let normalized_proxy = if raw_proxy.starts_with("socks5://") {
+            raw_proxy.replacen("socks5://", "socks5h://", 1)
+        } else {
+            raw_proxy.to_string()
+        };
+        let p = Proxy::all(&normalized_proxy)
+            .map_err(|e| format!("Invalid RuTracker proxy URL: {e}"))?;
         builder = builder.proxy(p);
     }
 
