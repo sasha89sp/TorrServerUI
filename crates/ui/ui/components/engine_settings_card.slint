@@ -43,7 +43,11 @@ export component EngineSettingsCard inherits Rectangle {
     in-out property <string> engine-auth-user: "";
     in-out property <string> engine-auth-pass: "";
     in property <string> engine-selected-release: "auto";
+    in property <string> matrix-latest-tag: "";
     in property <[string]> matrix-releases;
+    in property <bool> engine-downloading: false;
+    in property <float> engine-download-progress: 0.0;
+    in property <string> engine-download-speed: "";
     in property <string> engine-download-status: "";
     in property <string> engine-silo-warning: "";
     in property <string> local-endpoint-url: "http://127.0.0.1:8090";
@@ -62,6 +66,7 @@ export component EngineSettingsCard inherits Rectangle {
     callback set-engine-mode(int);
     callback save-engine-connection(string, string, string, string);
     callback select-matrix-release(string);
+    callback refresh-matrix-releases();
     callback download-matrix-release();
     callback pick-local-engine-exe();
     callback restart-engine();
@@ -176,27 +181,21 @@ export component EngineSettingsCard inherits Rectangle {
         Rectangle { height: 1px; background: Theme.border-default; }
 
         // MatriX binary download & local exe
-        Text {
-            text: Strings.engine-matrix-section;
-            color: Theme.text-secondary;
-            font-size: Theme.font-meta;
-        }
-
         HorizontalLayout {
-            spacing: 6px;
-            EnginePill {
-                label: "auto";
-                active: engine-selected-release == "auto";
-                clicked => { root.select-matrix-release("auto"); }
+            spacing: 8px;
+            Text {
+                text: Strings.engine-matrix-section;
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
             }
-            for tag in root.matrix-releases : EnginePill {
-                label: tag;
-                active: engine-selected-release == tag;
-                clicked => { root.select-matrix-release(tag); }
-            }
-            Rectangle { horizontal-stretch: 1; }
             EnginePill {
-                label: Strings.engine-btn-download;
+                label: "Обновить список";
+                clicked => { root.refresh-matrix-releases(); }
+            }
+            EnginePill {
+                label: engine-downloading ? "Скачивание..." : Strings.engine-btn-download;
                 primary: true;
                 clicked => { root.download-matrix-release(); }
             }
@@ -206,7 +205,66 @@ export component EngineSettingsCard inherits Rectangle {
             }
         }
 
-        if engine-download-status != "" : Text {
+        HorizontalLayout {
+            spacing: 6px;
+            EnginePill {
+                label: matrix-latest-tag != "" ? ("Последняя (" + matrix-latest-tag + ")") : "Последняя (auto)";
+                active: engine-selected-release == "auto";
+                clicked => { root.select-matrix-release("auto"); }
+            }
+            for tag in root.matrix-releases : EnginePill {
+                label: tag;
+                active: engine-selected-release == tag;
+                clicked => { root.select-matrix-release(tag); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+
+        if engine-downloading : Rectangle {
+            border-radius: Theme.radius-control;
+            background: Theme.bg-elevated;
+            border-width: 1px;
+            border-color: Theme.border-default;
+
+            VerticalLayout {
+                padding: 8px;
+                spacing: 6px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: engine-download-status;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-badge;
+                        font-weight: 600;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    if engine-download-speed != "" : Text {
+                        text: engine-download-speed;
+                        color: Theme.accent;
+                        font-size: Theme.font-badge;
+                        font-weight: 600;
+                    }
+                }
+
+                Rectangle {
+                    height: 6px;
+                    border-radius: 3px;
+                    background: Theme.bg-subtle;
+                    Rectangle {
+                        x: 0px;
+                        y: 0px;
+                        height: 6px;
+                        width: parent.width * max(0.0, min(1.0, root.engine-download-progress));
+                        border-radius: 3px;
+                        background: Theme.accent;
+                    }
+                }
+            }
+        }
+
+        if !engine-downloading && engine-download-status != "" : Text {
             text: engine-download-status;
             color: Theme.accent;
             font-size: Theme.font-badge;

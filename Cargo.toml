@@ -28,7 +28,7 @@ sha2 = "0.10"
 interprocess = "2.2"
 raw-window-handle = "0.6"
 tray-icon = "0.19"
-reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "native-tls", "socks"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls-native-roots", "system-proxy", "http2", "socks"] }
 rfd = "0.15"
 encoding_rs = "0.8"
 wry = { version = "0.47", default-features = false, features = ["os-webview"] }

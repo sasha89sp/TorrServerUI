@@ -36,7 +36,7 @@ pub use theme::{detect_system_appearance, parse_hex_rgb, SystemAppearance};
 pub use tray::{TrayAction, TrayHandle, TrayLabels};
 pub use webview_win::{open_rutracker_webview, WebViewEvent};
 pub use window_win::{
-    apply_window_dark_titlebar, apply_window_geometry, capture_window_geometry,
+    apply_window_dark_titlebar, apply_window_geometry, apply_window_icon, capture_window_geometry,
     clamp_geometry_dimensions, install_torrent_drop_handler, open_url_in_browser,
     restore_and_focus_window, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH,
 };

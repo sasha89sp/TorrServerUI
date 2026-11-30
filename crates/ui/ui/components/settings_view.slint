@@ -49,7 +49,11 @@ export component SettingsView inherits Rectangle {
     in-out property <string> engine-auth-user: "";
     in-out property <string> engine-auth-pass: "";
     in property <string> engine-selected-release: "auto";
+    in property <string> matrix-latest-tag: "";
     in property <[string]> matrix-releases;
+    in property <bool> engine-downloading: false;
+    in property <float> engine-download-progress: 0.0;
+    in property <string> engine-download-speed: "";
     in property <string> engine-download-status: "";
     in property <string> engine-silo-warning: "";
     in property <string> local-endpoint-url: "http://127.0.0.1:8090";
@@ -87,6 +91,7 @@ export component SettingsView inherits Rectangle {
     callback set-engine-mode(int);
     callback save-engine-connection(string, string, string, string);
     callback select-matrix-release(string);
+    callback refresh-matrix-releases();
     callback download-matrix-release();
     callback pick-local-engine-exe();
     callback restart-engine();
@@ -142,7 +147,11 @@ export component SettingsView inherits Rectangle {
                 engine-auth-user <=> root.engine-auth-user;
                 engine-auth-pass <=> root.engine-auth-pass;
                 engine-selected-release: root.engine-selected-release;
+                matrix-latest-tag: root.matrix-latest-tag;
                 matrix-releases: root.matrix-releases;
+                engine-downloading: root.engine-downloading;
+                engine-download-progress: root.engine-download-progress;
+                engine-download-speed: root.engine-download-speed;
                 engine-download-status: root.engine-download-status;
                 engine-silo-warning: root.engine-silo-warning;
                 local-endpoint-url: root.local-endpoint-url;
@@ -160,6 +169,7 @@ export component SettingsView inherits Rectangle {
                 set-engine-mode(m) => { root.set-engine-mode(m); }
                 save-engine-connection(p, u, usr, pwd) => { root.save-engine-connection(p, u, usr, pwd); }
                 select-matrix-release(t) => { root.select-matrix-release(t); }
+                refresh-matrix-releases => { root.refresh-matrix-releases(); }
                 download-matrix-release => { root.download-matrix-release(); }
                 pick-local-engine-exe => { root.pick-local-engine-exe(); }
                 restart-engine => { root.restart-engine(); }

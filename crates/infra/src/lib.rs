@@ -40,8 +40,9 @@ pub use settings_store::{load_settings, save_settings_atomic, SettingsStoreError
 pub use storage::{bootstrap_storage, scan_external_modules, StorageState};
 pub use torrents_backup::{SavedTorrentRecord, TorrentsBackupStore};
 pub use torrserver::{
-    detect_network_endpoints, download_matrix_binary, fallback_matrix_releases,
-    fetch_matrix_releases, fetch_torrent_details, install_local_binary, validate_pe_binary,
+    detect_network_endpoints, download_matrix_binary, download_matrix_binary_with_proxy,
+    fallback_matrix_releases, fetch_matrix_releases, fetch_matrix_releases_with_proxy,
+    fetch_torrent_details, install_local_binary, latest_direct_release, validate_pe_binary,
     EngineProbe, LocalEngineManager, MatriXRelease, NetworkEndpoints, TorrServerClient,
     TorrServerError, TorrServerRemoteSettings, WatchdogSnapshot,
 };

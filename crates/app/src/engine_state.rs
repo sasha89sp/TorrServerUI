@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use torrserver_core::{
     EngineSettings, PlayerSettings, TorrentFilter, TorrentItem, TorrentSort,
@@ -45,6 +46,7 @@ pub struct EngineContext {
     pub active_sort: Arc<Mutex<TorrentSort>>,
     pub last_clipboard_magnet: Arc<Mutex<String>>,
     pub telemetry: Arc<Mutex<TelemetrySnapshot>>,
+    pub downloading_matrix: Arc<AtomicBool>,
 }
 
 impl EngineContext {
@@ -62,6 +64,7 @@ impl EngineContext {
             active_sort: Arc::new(Mutex::new(TorrentSort::Newest)),
             last_clipboard_magnet: Arc::new(Mutex::new(String::new())),
             telemetry: Arc::new(Mutex::new(TelemetrySnapshot::default())),
+            downloading_matrix: Arc::new(AtomicBool::new(false)),
         }
     }
 

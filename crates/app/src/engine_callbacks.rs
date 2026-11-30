@@ -6,8 +6,8 @@ use torrserver_ui::{MainWindow, MiniConsoleState};
 
 use crate::engine_actions::{
     download_matrix_action, pick_local_engine_exe_action, pull_engine_settings_action,
-    push_engine_settings_action, refresh_endpoints_action, rescan_players_action,
-    restart_engine_action,
+    push_engine_settings_action, refresh_endpoints_action, refresh_matrix_releases_action,
+    rescan_players_action, restart_engine_action,
 };
 use crate::engine_bridge::re_render_torrents_from_cache;
 use crate::stage8_helpers::show_toast;
@@ -177,6 +177,11 @@ pub fn wire_stage3_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 ));
             }
         });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ui.on_refresh_matrix_releases(move || refresh_matrix_releases_action(&c, w.clone()));
     }
     {
         let c = Arc::clone(ctrl);

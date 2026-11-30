@@ -52,6 +52,112 @@ pub fn apply_window_dark_titlebar(hwnd: isize, is_dark: bool) {
     }
 }
 
+/// Applies the Fluent Blue TorrServerUI icon (`ICON_BIG` 32x32 + `ICON_SMALL` 16x16) to a Win32 HWND.
+pub fn apply_window_icon(hwnd: isize) {
+    #[cfg(target_os = "windows")]
+    unsafe {
+        use windows_sys::Win32::Foundation::{HWND, TRUE};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            CreateIconFromResourceEx, SendMessageW, ICON_BIG, ICON_SMALL, LR_DEFAULTCOLOR,
+            WM_SETICON,
+        };
+
+        if hwnd == 0 {
+            return;
+        }
+        let big_dib = build_app_icon_dib(32);
+        let h_big = CreateIconFromResourceEx(
+            big_dib.as_ptr(),
+            big_dib.len() as u32,
+            TRUE,
+            0x0003_0000,
+            32,
+            32,
+            LR_DEFAULTCOLOR,
+        );
+        if !h_big.is_null() {
+            SendMessageW(hwnd as HWND, WM_SETICON, ICON_BIG as usize, h_big as isize);
+        }
+
+        let small_dib = build_app_icon_dib(16);
+        let h_small = CreateIconFromResourceEx(
+            small_dib.as_ptr(),
+            small_dib.len() as u32,
+            TRUE,
+            0x0003_0000,
+            16,
+            16,
+            LR_DEFAULTCOLOR,
+        );
+        if !h_small.is_null() {
+            SendMessageW(
+                hwnd as HWND,
+                WM_SETICON,
+                ICON_SMALL as usize,
+                h_small as isize,
+            );
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = hwnd;
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn build_app_icon_dib(size: u32) -> Vec<u8> {
+    let s = size as f32;
+    let r = (s * 0.22).max(2.0);
+    let xor_bytes = (size * size * 4) as usize;
+    let and_row = ((size + 31) / 32) * 4;
+    let and_bytes = (and_row * size) as usize;
+
+    let mut buf = Vec::with_capacity(40 + xor_bytes + and_bytes);
+    buf.extend_from_slice(&40u32.to_le_bytes());
+    buf.extend_from_slice(&(size as i32).to_le_bytes());
+    buf.extend_from_slice(&((size * 2) as i32).to_le_bytes());
+    buf.extend_from_slice(&1u16.to_le_bytes());
+    buf.extend_from_slice(&32u16.to_le_bytes());
+    buf.extend_from_slice(&0u32.to_le_bytes());
+    buf.extend_from_slice(&((xor_bytes + and_bytes) as u32).to_le_bytes());
+    buf.extend_from_slice(&0i32.to_le_bytes());
+    buf.extend_from_slice(&0i32.to_le_bytes());
+    buf.extend_from_slice(&0u32.to_le_bytes());
+    buf.extend_from_slice(&0u32.to_le_bytes());
+
+    let mut and_mask = vec![0u8; and_bytes];
+    for row in 0..size {
+        let y = size - 1 - row;
+        let fy = y as f32 + 0.5;
+        for x in 0..size {
+            let fx = x as f32 + 0.5;
+            let dx = (fx - s * 0.5).abs() - (s * 0.5 - r);
+            let dy = (fy - s * 0.5).abs() - (s * 0.5 - r);
+            let inside = if dx > 0.0 && dy > 0.0 {
+                (dx * dx + dy * dy).sqrt() <= r
+            } else {
+                true
+            };
+            if !inside {
+                buf.extend_from_slice(&[0, 0, 0, 0]);
+                let bit_idx = (row * and_row * 8 + x) as usize;
+                and_mask[bit_idx / 8] |= 1 << (7 - (bit_idx % 8));
+                continue;
+            }
+            let in_play = fx >= s * 0.34
+                && fx <= s * 0.74
+                && (fy - s * 0.5).abs() <= (s * 0.74 - fx) * 0.65;
+            if in_play {
+                buf.extend_from_slice(&[255, 255, 255, 255]);
+            } else {
+                buf.extend_from_slice(&[0xEB, 0x63, 0x25, 0xFF]);
+            }
+        }
+    }
+    buf.extend_from_slice(&and_mask);
+    buf
+}
+
 /// Restores saved window geometry, falling back to the primary monitor if disconnected.
 pub fn apply_window_geometry(hwnd: isize, geom: &WindowGeometry) {
     let clamped = clamp_geometry_dimensions(geom.clone());

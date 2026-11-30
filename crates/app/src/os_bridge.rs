@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::sync::Arc;
 use torrserver_core::{strings_for, Language};
 use torrserver_platform::{
-    apply_window_dark_titlebar, apply_window_geometry, capture_window_geometry,
+    apply_window_dark_titlebar, apply_window_geometry, apply_window_icon, capture_window_geometry,
     install_torrent_drop_handler, open_url_in_browser, restore_and_focus_window, TrayAction,
     TrayHandle, TrayLabels,
 };
@@ -89,6 +89,7 @@ pub fn attach_native_window_hooks(ui: &MainWindow, ctrl: &Arc<AppController>, is
 
     apply_window_geometry(hwnd, &saved_geom);
     apply_window_dark_titlebar(hwnd, is_dark);
+    apply_window_icon(hwnd);
 
     let ctrl_drop = Arc::clone(ctrl);
     let weak_drop = ui.as_weak();

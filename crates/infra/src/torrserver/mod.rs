@@ -9,6 +9,7 @@ pub use details::fetch_torrent_details;
 pub use manager::{LocalEngineManager, WatchdogSnapshot};
 pub use network::{detect_network_endpoints, NetworkEndpoints};
 pub use releases::{
-    download_matrix_binary, fallback_matrix_releases, fetch_matrix_releases, install_local_binary,
-    validate_pe_binary, MatriXRelease,
+    download_matrix_binary, download_matrix_binary_with_proxy, fallback_matrix_releases,
+    fetch_matrix_releases, fetch_matrix_releases_with_proxy, install_local_binary,
+    latest_direct_release, validate_pe_binary, MatriXRelease,
 };

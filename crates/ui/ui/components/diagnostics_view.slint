@@ -2,7 +2,7 @@ import { LineEdit, ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DiagnosticsState } from "../stage67_state.slint";
-import { PlatformCapsState } from "../stage8_state.slint";
+import { MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
 
 component DiagBtn inherits Rectangle {
     in property <string> label;
@@ -127,6 +127,14 @@ export component DiagnosticsView inherits Rectangle {
                             font-weight: 600;
                             horizontal-stretch: 1;
                             vertical-alignment: center;
+                        }
+                        DiagBtn {
+                            label: Strings.engine-btn-restart;
+                            clicked => { MiniConsoleState.restart-matrix(); }
+                        }
+                        DiagBtn {
+                            label: Strings.engine-btn-open-web;
+                            clicked => { MiniConsoleState.open-matrix-web(); }
                         }
                         DiagBtn {
                             label: Strings.diag-btn-export-prof;

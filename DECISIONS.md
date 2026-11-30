@@ -98,3 +98,12 @@
   - **Кроссплатформенность (`crates/platform/src/capabilities.rs`):** единая матрица `PlatformCapabilities` скрывает неподдерживаемые контролы в Slint UI; на macOS реализованы `~/Library/Application Support/TorrServerUI`, `LaunchAgent`, Keychain, `caffeinate`, `IINA`/`MPV`/`VLC`, `open -R` и `chmod +x`; проверка PE `MZ` выполняется только на Windows.
   - **Модульность < 500 строк:** крупные контроллеры Этапа 8 разделены на фокусированные подмодули (`vpn_bridge`/`vpn_failover`, `playlists_bridge`/`playlists_export`, `downloads_state`/`downloads_ui`/`downloads_bridge`/`downloads_worker`/`downloads_aria2`).
 - **Причина:** Нулевой рост числа внешних зависимостей, полная совместимость с Windows x64 portable `+crt-static`, гарантированная безопасность локального RPC/VPN и соблюдение лимита 500 строк на каждый файл репозитория.
+
+## ADR-016: Переход `reqwest` на `rustls-tls-native-roots` + `system-proxy` + `http2` и 3-уровневая иконка приложения Windows
+- **Дата:** 2026-11-30
+- **Решение:**
+  - Изменить фичи `reqwest` в `Cargo.toml` с `["json", "multipart", "native-tls", "socks"]` на `["json", "multipart", "rustls-tls-native-roots", "system-proxy", "http2", "socks"]` (без добавления новых крейтов).
+  - В загрузчике релизов MatriX (`crates/infra/src/torrserver/releases.rs`) использовать живой запрос GitHub Releases API (с опциональным fallback через SOCKS5 AmneziaWG), прямой URL `releases/latest/download/TorrServer-windows-amd64.exe` для режима `auto`, автоматический retry HTTP/2 → прокси / HTTP/1.1 и расчёт реальной скорости скачивания (`B/s`) в потоке.
+  - Внедрить иконку приложения на 3 уровнях без внешних крейтов: `icon: @image-url("icons/app_icon.svg")` в Slint (`MainWindow` и `DetachedWindow`), Win32 `WM_SETICON` (`ICON_BIG`/`ICON_SMALL`) через `CreateIconFromResourceEx` в `crates/platform/src/window_win.rs` и встроенный PE-ресурс (`torrserverui.ico` 16/32/48px + `VERSIONINFO`) через `rc.exe` в `crates/app/build.rs`.
+- **Причина:** Устраняет ошибки Windows SChannel TLS 1.3 и игнорирование системного прокси при скачивании MatriX с GitHub CDN, показывает самую свежую версию MatriX с прогресс-баром и скоростью скачивания, а также гарантирует отображение иконки в панели задач, заголовке окна, Alt+Tab, Проводнике и Диспетчере задач Windows.
+

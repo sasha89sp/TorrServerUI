@@ -121,11 +121,11 @@
 - `crates/ui/ui/components/players_settings_card.slint` — карточка видеоплееров (автопоиск, свой `.exe`, CLI-аргументы).
 - `crates/ui/ui/components/settings_view.slint` — экран настроек приложения (движок, плееры, AmneziaWG, офлайн-загрузки и хранилище, безопасность/WebDAV, внешний вид, ОС, SQLite).
 - `crates/ui/ui/components/secondary_views.slint` — экран «О программе» (проверка обновлений GitHub Releases + встроенный `CHANGELOG.md`).
-- `crates/ui/ui/icons/*.svg` — векторные Fluent-иконки (`menu`, `torrents`, `download`, `search`, `history`, `layout`, `activity`, `settings`, `info`, `external`, `refresh`, `globe`, `copy`, `cloud`, `shield`, `swap`).
+- `crates/ui/ui/icons/*.svg` — векторные Fluent-иконки (`app_icon`, `menu`, `torrents`, `download`, `search`, `history`, `layout`, `activity`, `settings`, `info`, `external`, `refresh`, `globe`, `copy`, `cloud`, `shield`, `swap`).
 
 ## Слой `app` (`crates/app` — точка входа `TorrServerUI.exe`)
 - `crates/app/Cargo.toml` — манифест бинарного крейта `TorrServerUI`.
-- `crates/app/build.rs` — встраивание Per-Monitor V2 манифеста и стека 8 МБ на MSVC.
+- `crates/app/build.rs` — встраивание Per-Monitor V2 манифеста, стека 8 МБ и PE-ресурса (`torrserverui.ico` 16/32/48px + `VERSIONINFO`) на MSVC.
 - `crates/app/app.manifest` — Windows 10/11 Per-Monitor V2 DPI-aware манифест.
 - `crates/app/src/main.rs` — точка входа, Single Instance, паник-хук, инициализация всех контекстов (`Engine`, `Vpn`, `Playlists`, `Downloads`, `SyncSecurity`, `Workspace`, `Diagnostics`), фоновые циклы, трей и гарантированное завершение VPN/`aria2c`/WakeLock/TorrServer/`wal_checkpoint`.
 - `crates/app/src/cli.rs` — парсер `--data-dir` и `--minimized` / `-m`.

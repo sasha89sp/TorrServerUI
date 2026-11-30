@@ -1,13 +1,15 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 use torrserver_core::{extract_magnet_from_clipboard, EngineHealth, TorrentFilter, TorrentSort};
-use torrserver_infra::fetch_matrix_releases;
+use torrserver_infra::{fallback_matrix_releases, fetch_matrix_releases_with_proxy};
 use torrserver_platform::get_clipboard_text;
-use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecModel};
-use torrserver_ui::{MainWindow, MiniConsoleState};
+use torrserver_ui::slint;
+use torrserver_ui::MainWindow;
 
 use crate::details_ui::{apply_speed_graph_to_ui, record_selected_speed_tick};
-use crate::engine_actions::{refresh_endpoints_action, rescan_players_action};
+use crate::engine_actions::{
+    apply_releases_to_ui, refresh_endpoints_action, rescan_players_action,
+};
 use crate::engine_state::TelemetrySnapshot;
 use crate::playlists_bridge::sync_playlists_ui;
 use crate::stage8_helpers::show_toast;
@@ -77,36 +79,19 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
             if !check_enabled {
                 return;
             }
-            let releases = fetch_matrix_releases().await;
-            let latest_tag = releases.first().map(|r| r.tag.clone()).unwrap_or_default();
-            let tags: Vec<SharedString> = releases
-                .iter()
-                .take(5)
-                .map(|r| SharedString::from(r.tag.as_str()))
-                .collect();
-            if let Ok(mut guard) = ctrl_rel.engine.releases.lock() {
-                *guard = releases;
-            }
-            let cur_ver = ctrl_rel
-                .engine
-                .telemetry
-                .lock()
-                .map(|t| t.version_label.clone())
-                .unwrap_or_default();
-            let badge = if !latest_tag.is_empty() && !cur_ver.contains(&latest_tag) {
-                format!("Доступна {latest_tag}")
-            } else {
-                String::new()
-            };
-            let _ = slint::invoke_from_event_loop(move || {
-                if let Some(win) = weak_rel.upgrade() {
-                    win.set_matrix_releases(ModelRc::new(VecModel::from(tags)));
-                    if !badge.is_empty() {
-                        win.global::<MiniConsoleState>()
-                            .set_matrix_update_badge(SharedString::from(badge));
-                    }
+            let vpn_cfg = ctrl_rel.settings.lock().map(|s| s.amnezia.clone()).unwrap_or_default();
+            let configs = ctrl_rel.vpn.snapshot_configs();
+            let proxy = ctrl_rel.vpn.manager.browser_proxy_url(&vpn_cfg, &configs);
+            let releases = match fetch_matrix_releases_with_proxy(proxy.as_deref()).await {
+                Ok(list) => list,
+                Err(err) => {
+                    ctrl_rel
+                        .logger
+                        .warn(format!("GitHub MatriX release check fallback: {err}"));
+                    fallback_matrix_releases()
                 }
-            });
+            };
+            apply_releases_to_ui(&ctrl_rel, &weak_rel, releases);
         });
     }
 
