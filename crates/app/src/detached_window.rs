@@ -58,7 +58,7 @@ pub fn open_detached_window_for_tab(
 }
 
 fn populate_detached_window(ctrl: &Arc<AppController>, dw: &DetachedWindow, tab_idx: i32) {
-    let (title, header, items) = match tab_idx {
+    let (title, header, items): (&str, String, Vec<DetachedItemRow>) = match tab_idx {
         0 => {
             let list = ctrl
                 .engine
