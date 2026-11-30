@@ -5,10 +5,9 @@ use serde_json::{json, Value};
 use std::path::Path;
 use std::time::{Duration, Instant};
 use thiserror::Error;
-use torrserver_core::{
-    detect_is_series, parse_quality_tags, percent_encode_basic, EngineHealth, EngineSettings,
-    TorrentItem, TorrentStatus,
-};
+use torrserver_core::{percent_encode_basic, EngineHealth, EngineSettings, TorrentItem};
+
+use crate::torrserver::details::parse_torrents_list_value;
 
 #[derive(Debug, Error)]
 pub enum TorrServerError {
@@ -51,16 +50,26 @@ pub struct TorrServerClient {
 
 impl TorrServerClient {
     pub fn new(base_url: impl Into<String>, basic_auth: Option<(String, String)>) -> Self {
-        let http = Client::builder()
+        let normalized_base = base_url.into().trim().trim_end_matches('/').to_string();
+        let lower = normalized_base.to_ascii_lowercase();
+        let is_loopback = lower.starts_with("http://127.0.0.1")
+            || lower.starts_with("http://localhost")
+            || lower.starts_with("http://[::1]")
+            || lower.starts_with("https://127.0.0.1")
+            || lower.starts_with("https://localhost");
+
+        let mut builder = Client::builder()
             .connect_timeout(Duration::from_secs(3))
             .timeout(Duration::from_secs(10))
-            .user_agent("TorrServerUI")
-            .build()
-            .unwrap_or_else(|_| Client::new());
+            .user_agent("TorrServerUI");
+        if is_loopback {
+            builder = builder.no_proxy();
+        }
+        let http = builder.build().unwrap_or_else(|_| Client::new());
 
         Self {
             http,
-            base_url: base_url.into().trim().trim_end_matches('/').to_string(),
+            base_url: normalized_base,
             basic_auth: basic_auth.filter(|(u, _)| !u.trim().is_empty()),
         }
     }
@@ -158,13 +167,16 @@ impl TorrServerClient {
             .send()
             .await?;
         let status = resp.status();
+        let body = resp.text().await.unwrap_or_default();
         if !status.is_success() {
-            let msg = resp.text().await.unwrap_or_default();
-            return Err(TorrServerError::Status(status.as_u16(), msg));
+            return Err(TorrServerError::Status(status.as_u16(), body));
         }
-
-        let raw: Vec<RawTorrent> = resp.json().await.unwrap_or_default();
-        Ok(raw.into_iter().map(RawTorrent::into_domain).collect())
+        let trimmed = body.trim();
+        if trimmed.is_empty() || trimmed == "null" {
+            return Ok(Vec::new());
+        }
+        let val: Value = serde_json::from_str(trimmed)?;
+        Ok(parse_torrents_list_value(&val))
     }
 
     pub async fn add_magnet(
@@ -369,93 +381,4 @@ impl TorrServerClient {
 fn is_silo_yaml_response(body: &str) -> bool {
     let lower = body.to_ascii_lowercase();
     lower.starts_with("---") || lower.contains("version:") || lower.contains("silo")
-}
-
-#[derive(Debug, Deserialize, Default)]
-#[serde(default)]
-struct RawTorrent {
-    hash: String,
-    title: String,
-    name: String,
-    torrent_size: u64,
-    download_speed: f64,
-    upload_speed: f64,
-    connected_seeders: u32,
-    active_peers: u32,
-    total_peers: u32,
-    loaded_size: u64,
-    preload_size: u64,
-    preloaded_bytes: u64,
-    stat: i32,
-    timestamp: i64,
-    file_stats: Vec<RawFileStat>,
-}
-
-#[derive(Debug, Deserialize, Default)]
-#[serde(default)]
-struct RawFileStat {
-    path: String,
-}
-
-impl RawTorrent {
-    fn into_domain(self) -> TorrentItem {
-        let title = if !self.title.trim().is_empty() {
-            self.title
-        } else if !self.name.trim().is_empty() {
-            self.name
-        } else {
-            self.hash.clone()
-        };
-
-        let video_count = self
-            .file_stats
-            .iter()
-            .filter(|f| is_video_path(&f.path))
-            .count();
-
-        let status = match self.stat {
-            2 | 3 => TorrentStatus::Active,
-            1 => TorrentStatus::Buffering,
-            4 => TorrentStatus::Done,
-            _ => TorrentStatus::Paused,
-        };
-
-        let preload_pct = if self.preload_size > 0 {
-            ((self.preloaded_bytes.saturating_mul(100)) / self.preload_size).min(100) as u8
-        } else if self.torrent_size > 0 {
-            ((self.loaded_size.saturating_mul(100)) / self.torrent_size).min(100) as u8
-        } else {
-            0
-        };
-
-        let tags = parse_quality_tags(&title);
-        let is_series = detect_is_series(&title, video_count);
-
-        TorrentItem {
-            hash: self.hash,
-            title,
-            tracker: "TorrServer".to_string(),
-            is_series,
-            size_bytes: self.torrent_size,
-            down_speed_bps: self.download_speed.max(0.0) as u64,
-            up_speed_bps: self.upload_speed.max(0.0) as u64,
-            seeds: self.connected_seeders,
-            peers: self.active_peers.max(self.total_peers),
-            cache_bytes: self.loaded_size.max(self.preloaded_bytes),
-            preload_pct,
-            status,
-            added_at: self.timestamp,
-            tags,
-        }
-    }
-}
-
-fn is_video_path(path: &str) -> bool {
-    let lower = path.to_ascii_lowercase();
-    [
-        ".mkv", ".mp4", ".avi", ".mov", ".wmv", ".ts", ".m2ts", ".flv", ".webm", ".m4v", ".mpg",
-        ".mpeg",
-    ]
-    .iter()
-    .any(|ext| lower.ends_with(ext))
 }

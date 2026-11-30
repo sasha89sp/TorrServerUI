@@ -11,6 +11,8 @@ use crate::torrserver::client::{EngineProbe, TorrServerClient};
 pub struct WatchdogSnapshot {
     pub probe: EngineProbe,
     pub torrents: Vec<TorrentItem>,
+    pub list_ok: bool,
+    pub list_error: Option<String>,
     pub restarted_engine: bool,
     pub total_down_bps: u64,
     pub total_up_bps: u64,
@@ -174,7 +176,10 @@ impl LocalEngineManager {
             if let Ok(mut fails) = self.consecutive_failures.lock() {
                 *fails = 0;
             }
-            let torrents = client.list_torrents().await.unwrap_or_default();
+            let (torrents, list_ok, list_error) = match client.list_torrents().await {
+                Ok(list) => (list, true, None),
+                Err(err) => (Vec::new(), false, Some(err.to_string())),
+            };
             let total_down_bps: u64 = torrents.iter().map(|t| t.down_speed_bps).sum();
             let total_up_bps: u64 = torrents.iter().map(|t| t.up_speed_bps).sum();
             let total_cache_bytes: u64 = torrents.iter().map(|t| t.cache_bytes).sum();
@@ -182,6 +187,8 @@ impl LocalEngineManager {
             return WatchdogSnapshot {
                 probe,
                 torrents,
+                list_ok,
+                list_error,
                 restarted_engine,
                 total_down_bps,
                 total_up_bps,
@@ -212,6 +219,8 @@ impl LocalEngineManager {
         WatchdogSnapshot {
             probe,
             torrents: Vec::new(),
+            list_ok: false,
+            list_error: None,
             restarted_engine,
             total_down_bps: 0,
             total_up_bps: 0,

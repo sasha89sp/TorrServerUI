@@ -154,7 +154,7 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
                     "MatriX Idle".to_string()
                 };
 
-                if online {
+                if online && snap.list_ok {
                     let to_restore = {
                         let mut backup = ctrl_wd
                             .engine
@@ -169,6 +169,7 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
                         restore_list
                     };
 
+                    let mut final_torrents = snap.torrents.clone();
                     if !to_restore.is_empty() {
                         ctrl_wd.logger.info(format!(
                             "Auto-restoring {} torrent(s) from UserData/torrserver/torrents_saved.json",
@@ -179,10 +180,21 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
                                 .add_magnet(&rec.magnet, Some(&rec.title), rec.poster.as_deref())
                                 .await;
                         }
+                        if let Ok(refreshed) = client.list_torrents().await {
+                            if !refreshed.is_empty() {
+                                final_torrents = refreshed;
+                            }
+                        }
                     }
 
                     if let Ok(mut live) = ctrl_wd.engine.live_torrents.lock() {
-                        *live = snap.torrents.clone();
+                        *live = final_torrents;
+                    }
+                } else if online {
+                    if let Some(ref err) = snap.list_error {
+                        ctrl_wd
+                            .logger
+                            .warn(format!("TorrServer /torrents list failed (keeping cache): {err}"));
                     }
                 } else {
                     let needs_seed = ctrl_wd

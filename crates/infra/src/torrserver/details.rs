@@ -1,5 +1,8 @@
 use serde_json::{json, Value};
-use torrserver_core::{detect_file_codec, PeerInfo, TorrentDetailsData, TorrentFile};
+use torrserver_core::{
+    detect_file_codec, detect_is_series, parse_quality_tags, PeerInfo, TorrentDetailsData,
+    TorrentFile, TorrentItem, TorrentStatus,
+};
 
 use crate::torrserver::client::{TorrServerClient, TorrServerError};
 
@@ -201,4 +204,133 @@ fn is_video_file(path: &str) -> bool {
     ]
     .iter()
     .any(|ext| lower.ends_with(ext))
+}
+
+/// Parses TorrServer `/torrents` (`action: "list"`) JSON resiliently (handles `file_stats: null`,
+/// `title: null`, negative/float numbers, and `stat: 5` from MatriX.152+).
+pub(crate) fn parse_torrents_list_value(val: &Value) -> Vec<TorrentItem> {
+    let Some(arr) = val.as_array() else {
+        return Vec::new();
+    };
+    arr.iter().filter_map(parse_single_torrent).collect()
+}
+
+fn parse_single_torrent(v: &Value) -> Option<TorrentItem> {
+    let obj = v.as_object()?;
+    let hash = obj
+        .get("hash")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if hash.is_empty() {
+        return None;
+    }
+
+    let raw_title = obj.get("title").and_then(Value::as_str).unwrap_or("").trim();
+    let raw_name = obj.get("name").and_then(Value::as_str).unwrap_or("").trim();
+    let title = if !raw_title.is_empty() {
+        raw_title.to_string()
+    } else if !raw_name.is_empty() {
+        raw_name.to_string()
+    } else {
+        hash.clone()
+    };
+
+    let torrent_size = json_u64(obj.get("torrent_size"));
+    let down_speed_bps = json_f64(obj.get("download_speed")).max(0.0) as u64;
+    let up_speed_bps = json_f64(obj.get("upload_speed")).max(0.0) as u64;
+    let seeds = json_u64(obj.get("connected_seeders")).min(u32::MAX as u64) as u32;
+    let active_peers = json_u64(obj.get("active_peers")).min(u32::MAX as u64) as u32;
+    let total_peers = json_u64(obj.get("total_peers")).min(u32::MAX as u64) as u32;
+    let loaded_size = json_u64(obj.get("loaded_size"));
+    let preload_size = json_u64(obj.get("preload_size"));
+    let preloaded_bytes = json_u64(obj.get("preloaded_bytes"));
+    let stat = obj.get("stat").and_then(Value::as_i64).unwrap_or(0) as i32;
+    let added_at = obj.get("timestamp").and_then(Value::as_i64).unwrap_or(0);
+
+    let video_count = obj
+        .get("file_stats")
+        .and_then(Value::as_array)
+        .map(|files| {
+            files
+                .iter()
+                .filter(|f| {
+                    f.get("path")
+                        .and_then(Value::as_str)
+                        .map(is_video_file)
+                        .unwrap_or(false)
+                })
+                .count()
+        })
+        .unwrap_or(0);
+
+    let status = match stat {
+        2 | 3 => TorrentStatus::Active,
+        1 => TorrentStatus::Buffering,
+        4 => TorrentStatus::Done,
+        _ => TorrentStatus::Paused,
+    };
+
+    let preload_pct = if preload_size > 0 {
+        ((preloaded_bytes.saturating_mul(100)) / preload_size).min(100) as u8
+    } else if torrent_size > 0 {
+        ((loaded_size.saturating_mul(100)) / torrent_size).min(100) as u8
+    } else {
+        0
+    };
+
+    let tags = parse_quality_tags(&title);
+    let is_series = detect_is_series(&title, video_count);
+
+    Some(TorrentItem {
+        hash,
+        title,
+        tracker: "TorrServer".to_string(),
+        is_series,
+        size_bytes: torrent_size,
+        down_speed_bps,
+        up_speed_bps,
+        seeds,
+        peers: active_peers.max(total_peers),
+        cache_bytes: loaded_size.max(preloaded_bytes),
+        preload_pct,
+        status,
+        added_at,
+        tags,
+    })
+}
+
+fn json_u64(v: Option<&Value>) -> u64 {
+    match v {
+        Some(Value::Number(n)) => n
+            .as_u64()
+            .or_else(|| n.as_i64().map(|i| i.max(0) as u64))
+            .or_else(|| n.as_f64().map(|f| f.max(0.0) as u64))
+            .unwrap_or(0),
+        _ => 0,
+    }
+}
+
+fn json_f64(v: Option<&Value>) -> f64 {
+    v.and_then(Value::as_f64).unwrap_or(0.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_matrix_152_payload_with_null_file_stats() {
+        let raw = r#"[
+            {"hash":"abcdef1234567890abcdef1234567890abcdef12","title":"Spider-Man 2160p","stat":5,"torrent_size":0,"file_stats":null},
+            {"hash":"1234567890abcdef1234567890abcdef12345678","name":"Fallback Name","title":null,"stat":3,"download_speed":1024.5,"file_stats":[{"path":"ep1.mkv"},{"path":"ep2.mkv"}]}
+        ]"#;
+        let val: Value = serde_json::from_str(raw).unwrap();
+        let list = parse_torrents_list_value(&val);
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0].title, "Spider-Man 2160p");
+        assert_eq!(list[1].title, "Fallback Name");
+        assert!(list[1].is_series);
+    }
 }

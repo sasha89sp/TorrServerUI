@@ -154,6 +154,7 @@ pub fn sync_playlists_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
 
     for p in &playlists {
         if cfg.hide_other_playlists
+            && p.id != active
             && p.id != cfg.default_playlist_id
             && p.id != PLAYLIST_SHARED_ID
             && p.id != PLAYLIST_MINE_ID
@@ -232,14 +233,32 @@ pub fn wire_playlists_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             let c_bg = Arc::clone(&c);
             let w_bg = w.clone();
             c.runtime.spawn_blocking(move || {
-                let _ = db.upsert_playlist(&pl);
-                c_bg.playlists.reload_from_db(&db);
-                show_toast(&c_bg.runtime, &w_bg, format!("Плейлист «{trimmed}» создан"));
+                match db.upsert_playlist(&pl) {
+                    Ok(()) => {
+                        c_bg.playlists.reload_from_db(&db);
+                        if let Ok(mut active) = c_bg.playlists.active_playlist_id.lock() {
+                            *active = pl.id.clone();
+                        }
+                        c_bg.logger
+                            .info(format!("Created playlist '{}' ({})", trimmed, pl.id));
+                        show_toast(&c_bg.runtime, &w_bg, format!("Плейлист «{trimmed}» создан"));
+                    }
+                    Err(err) => {
+                        c_bg.logger
+                            .warn(format!("Failed to save playlist '{trimmed}': {err}"));
+                        show_toast(
+                            &c_bg.runtime,
+                            &w_bg,
+                            format!("Ошибка создания плейлиста: {err}"),
+                        );
+                    }
+                }
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(win) = w_bg.upgrade() {
                         win.global::<PlaylistsState>()
                             .set_new_playlist_name(SharedString::from(""));
                         sync_playlists_ui(&c_bg, &win);
+                        re_render_torrents_from_cache(&c_bg, &win);
                     }
                 });
             });

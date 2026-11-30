@@ -201,14 +201,22 @@ impl TorrentsBackupStore {
                 }
             }
 
-            let vanished: Vec<String> = self
-                .known_server_hashes
-                .difference(&live_hashes)
-                .filter(|h| !self.pending_restore_hashes.contains(*h))
-                .cloned()
-                .collect();
-            for h in vanished {
-                self.records.remove(&h);
+            if live.is_empty() && self.known_server_hashes.len() >= 3 {
+                for (hash, rec) in &self.records {
+                    if restore_seen.insert(hash.clone()) {
+                        to_restore.push(rec.clone());
+                    }
+                }
+            } else {
+                let vanished: Vec<String> = self
+                    .known_server_hashes
+                    .difference(&live_hashes)
+                    .filter(|h| !self.pending_restore_hashes.contains(*h))
+                    .cloned()
+                    .collect();
+                for h in vanished {
+                    self.records.remove(&h);
+                }
             }
         }
 
