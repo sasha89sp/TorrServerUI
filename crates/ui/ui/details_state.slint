@@ -3,6 +3,9 @@ import { TorrentFileRow, FrameThumbRow, PeerRow, SpeedPoint } from "types.slint"
 export global DetailsState {
     in-out property <string> selected-hash: "";
     in-out property <string> selected-title: "";
+    in-out property <string> smart-play-label: "▶ Смотреть";
+    in-out property <bool> is-downloaded: false;
+    in-out property <bool> is-queued: false;
 
     // Overview tab (5-level metadata cascade + SQLite note)
     in-out property <string> meta-title: "";
@@ -50,4 +53,6 @@ export global DetailsState {
     callback lightbox-prev();
     callback lightbox-next();
     callback save-kinopoisk-key(string);
+    callback save-torrent-offline(string);
+    callback save-file-offline(string, int, string);
 }

@@ -129,7 +129,52 @@ pub fn discover_video_players() -> Vec<DetectedPlayer> {
     #[cfg(target_os = "windows")]
     discover_from_file_associations(&mut found, &mut seen_ids);
 
+    #[cfg(target_os = "macos")]
+    discover_macos_players(&mut found, &mut seen_ids);
+
     found
+}
+
+#[cfg(target_os = "macos")]
+fn discover_macos_players(found: &mut Vec<DetectedPlayer>, seen_ids: &mut HashSet<String>) {
+    let candidates: &[(&str, &str, &[&str])] = &[
+        (
+            "iina",
+            "IINA",
+            &[
+                "/Applications/IINA.app/Contents/MacOS/iina-cli",
+                "/Applications/IINA.app/Contents/MacOS/IINA",
+            ],
+        ),
+        (
+            "mpv",
+            "MPV",
+            &[
+                "/opt/homebrew/bin/mpv",
+                "/usr/local/bin/mpv",
+                "/Applications/mpv.app/Contents/MacOS/mpv",
+            ],
+        ),
+        (
+            "vlc",
+            "VLC",
+            &["/Applications/VLC.app/Contents/MacOS/VLC"],
+        ),
+    ];
+    for (id, name, paths) in candidates {
+        for raw in *paths {
+            let p = PathBuf::from(raw);
+            if p.is_file() && seen_ids.insert((*id).to_string()) {
+                found.push(DetectedPlayer {
+                    id: (*id).to_string(),
+                    name: (*name).to_string(),
+                    exe_path: p,
+                    source: "macos-apps",
+                });
+                break;
+            }
+        }
+    }
 }
 
 fn collect_install_roots() -> Vec<PathBuf> {
@@ -307,20 +352,40 @@ pub fn launch_video_player(
     custom_args: &str,
     stream_url_or_m3u: &str,
 ) -> Result<(), String> {
+    launch_video_player_with_title(player_exe, custom_args, stream_url_or_m3u, None)
+}
+
+/// Launches a media stream or local file with an optional media title and brings macOS players to focus.
+pub fn launch_video_player_with_title(
+    player_exe: Option<&Path>,
+    custom_args: &str,
+    stream_url_or_m3u: &str,
+    media_title: Option<&str>,
+) -> Result<(), String> {
     if let Some(exe) = player_exe {
         if exe.is_file() {
             let mut cmd = Command::new(exe);
+            let exe_lower = exe.to_string_lossy().to_ascii_lowercase();
+            if let Some(title) = media_title.map(str::trim).filter(|t| !t.is_empty()) {
+                if exe_lower.contains("mpv") || exe_lower.contains("iina") {
+                    cmd.arg(format!("--force-media-title={title}"));
+                } else if exe_lower.contains("vlc") {
+                    cmd.arg(format!("--meta-title={title}"));
+                }
+            }
             for arg in split_cli_args(custom_args) {
                 cmd.arg(arg);
             }
             cmd.arg(stream_url_or_m3u);
             cmd.spawn()
                 .map_err(|e| format!("Failed to launch {}: {e}", exe.display()))?;
+            #[cfg(target_os = "macos")]
+            focus_macos_player(&exe_lower);
             return Ok(());
         }
     }
 
-    // System fallback via OS shell association (for .m3u files or stream URLs).
+    // System fallback via OS shell association (for .m3u files, local files, or stream URLs).
     #[cfg(target_os = "windows")]
     unsafe {
         use windows_sys::Win32::UI::Shell::ShellExecuteW;
@@ -345,10 +410,39 @@ pub fn launch_video_player(
         Ok(())
     }
 
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
     {
-        let _ = (custom_args, stream_url_or_m3u);
+        let _ = (custom_args, media_title);
+        Command::new("open")
+            .arg(stream_url_or_m3u)
+            .spawn()
+            .map_err(|e| format!("macOS open failed: {e}"))?;
         Ok(())
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let _ = (custom_args, media_title);
+        let _ = Command::new("xdg-open").arg(stream_url_or_m3u).spawn();
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn focus_macos_player(exe_lower: &str) {
+    let app_name = if exe_lower.contains("iina") {
+        Some("IINA")
+    } else if exe_lower.contains("vlc") {
+        Some("VLC")
+    } else if exe_lower.contains("mpv") {
+        Some("mpv")
+    } else {
+        None
+    };
+    if let Some(app) = app_name {
+        let _ = Command::new("/usr/bin/osascript")
+            .args(["-e", &format!("tell application \"{app}\" to activate")])
+            .spawn();
     }
 }
 

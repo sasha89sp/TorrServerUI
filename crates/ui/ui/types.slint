@@ -15,6 +15,10 @@ export struct TorrentSummaryRow {
     cache-text: string,
     progress: float,
     is-active: bool,
+    play-label: string,
+    is-downloaded: bool,
+    is-queued: bool,
+    playlists-label: string,
 }
 
 export struct PlayerRow {
@@ -32,6 +36,8 @@ export struct TorrentFileRow {
     codec: string,
     is-video: bool,
     watched: bool,
+    is-downloaded: bool,
+    is-queued: bool,
 }
 
 export struct FrameThumbRow {
@@ -106,4 +112,37 @@ export struct DetachedItemRow {
     primary: string,
     secondary: string,
     badge: string,
+}
+
+export struct PlaylistRow {
+    id: string,
+    name: string,
+    count: int,
+    is-system: bool,
+    active: bool,
+}
+
+export struct DownloadItemRow {
+    id: string,
+    torrent-hash: string,
+    title: string,
+    file-name: string,
+    save-path: string,
+    size-text: string,
+    speed-text: string,
+    status: string,
+    status-label: string,
+    backend-label: string,
+    progress: float,
+    watched: bool,
+    error-text: string,
+}
+
+export struct AmneziaConfigRow {
+    id: string,
+    name: string,
+    priority: int,
+    endpoint: string,
+    protocol-tag: string,
+    active: bool,
 }

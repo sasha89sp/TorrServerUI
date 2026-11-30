@@ -1,0 +1,140 @@
+import { PlaylistRow, DownloadItemRow, AmneziaConfigRow } from "types.slint";
+
+export global PlatformCapsState {
+    in-out property <string> os-id: "windows";
+    in-out property <string> os-label: "Windows 11 x64";
+    in-out property <string> short-label: "Win x64 • DPAPI • aria2c • Tray";
+    in-out property <bool> is-windows: true;
+    in-out property <bool> is-macos: false;
+    in-out property <bool> is-android: false;
+    in-out property <bool> supports-tray: true;
+    in-out property <bool> supports-win-autostart: true;
+    in-out property <bool> supports-simple-autostart: false;
+    in-out property <bool> supports-high-priority: true;
+    in-out property <bool> supports-workspace: true;
+    in-out property <bool> supports-win-metrics: true;
+    in-out property <bool> supports-custom-player-exe: true;
+    in-out property <bool> supports-aria2: true;
+    in-out property <bool> supports-finder-reveal: true;
+    in-out property <bool> supports-builtin-browser: true;
+    in-out property <string> native-secret-label: "Windows DPAPI";
+    in-out property <string> shortcut-modifier: "Ctrl";
+    in-out property <bool> android-fg-active: false;
+}
+
+export global MiniConsoleState {
+    // 0 = idle/sleeping, 1 = active/green, 2 = paused-stream/yellow, 3 = missing/error/red
+    in-out property <int> dl-engine-state: 0;
+    in-out property <string> dl-engine-label: "Загрузки: MatriX";
+    in-out property <string> lan-ip-short: "127.0.0.1:8090";
+    in-out property <bool> matrix-restarting: false;
+    in-out property <string> matrix-update-badge: "";
+    // 0 = off/gray, 1 = auto/blue, 2 = active/green, 3 = error/red
+    in-out property <int> vpn-dot-state: 1;
+    in-out property <string> vpn-mode-label: "Авто";
+    in-out property <string> webdav-rev-label: "rev. 1";
+    in-out property <bool> webdav-syncing: false;
+    in-out property <string> toast-message: "";
+
+    callback open-downloads-tab();
+    callback toggle-download-backend();
+    callback copy-lan-ip();
+    callback restart-matrix();
+    callback open-matrix-web();
+    callback cycle-vpn-mode();
+    callback sync-webdav-now();
+    callback dismiss-toast();
+    callback trigger-wake-refresh();
+}
+
+export global PlaylistsState {
+    in-out property <[PlaylistRow]> playlists;
+    in-out property <string> active-playlist-id: "all";
+    in-out property <string> active-playlist-name: "Все";
+    in-out property <string> default-playlist-id: "all";
+    in-out property <string> target-add-playlist-id: "mine";
+    in-out property <string> target-add-playlist-name: "Мой";
+    in-out property <bool> hide-other-playlists: false;
+    in-out property <string> new-playlist-name: "";
+    in-out property <string> status-note: "";
+
+    callback select-playlist(string);
+    callback create-playlist(string);
+    callback delete-playlist(string);
+    callback assign-torrent-playlist(string, string);
+    callback remove-torrent-from-playlist(string);
+    callback delete-torrent-everywhere(string);
+    callback cycle-target-add-playlist();
+    callback set-default-playlist(string);
+    callback toggle-hide-other-playlists();
+    callback export-active-playlist-json();
+    callback export-active-playlist-m3u();
+}
+
+export global DownloadsState {
+    // 0 = MatriX (.part), 1 = aria2c
+    in-out property <int> backend-index: 0;
+    in-out property <bool> aria2-installed: false;
+    in-out property <string> aria2-path-hint: "";
+    in-out property <int> aria2-parallel: 2;
+    in-out property <int> speed-limit-mbps: 0;
+    in-out property <bool> aria2-seed-zero: true;
+    in-out property <bool> aria2-file-alloc-trunc: true;
+    in-out property <bool> aria2-dht-pex: true;
+    in-out property <bool> aria2-auto-pause: true;
+    in-out property <bool> aria2-fallback-matrix: true;
+    in-out property <bool> wake-lock-enabled: true;
+    in-out property <bool> wake-lock-active: false;
+    in-out property <bool> refresh-lan-on-wake: true;
+    in-out property <bool> check-matrix-releases-on-start: true;
+    in-out property <string> downloads-dir: "";
+    in-out property <string> free-space-text: "-- ГБ";
+    in-out property <int> active-count: 0;
+    in-out property <int> total-count: 0;
+    in-out property <string> status-note: "";
+    in-out property <[DownloadItemRow]> items;
+
+    // Storage Manager breakdown
+    in-out property <string> size-downloads-text: "0 Б";
+    in-out property <string> size-watched-text: "0 Б";
+    in-out property <string> size-posters-text: "0 Б";
+    in-out property <string> size-ts-cache-text: "0 Б";
+    in-out property <string> size-backups-text: "0 Б";
+
+    callback set-backend(int);
+    callback set-speed-limit(int);
+    callback set-aria2-parallel(int);
+    callback toggle-download-option(int);
+    callback pick-downloads-dir();
+    callback pick-aria2-binary();
+    callback rescan-aria2();
+    callback pause-download(string);
+    callback resume-download(string);
+    callback cancel-download(string);
+    callback open-local-file(string);
+    callback reveal-in-finder(string);
+    callback refresh-storage-usage();
+    callback clear-poster-cache();
+    callback clear-watched-downloads();
+}
+
+export global VpnState {
+    // 0 = Off, 1 = Auto, 2 = Always
+    in-out property <int> mode-index: 1;
+    in-out property <bool> error-state: false;
+    in-out property <bool> running: false;
+    in-out property <bool> fallback-to-direct: false;
+    in-out property <string> active-config-name: "";
+    in-out property <string> status-note: "";
+    in-out property <string> paste-input: "";
+    in-out property <[AmneziaConfigRow]> configs;
+
+    callback set-mode(int);
+    callback toggle-fallback-direct();
+    callback select-config(string);
+    callback remove-config(string);
+    callback import-conf-file();
+    callback import-from-text(string);
+    callback import-from-clipboard();
+    callback test-vpn-failover();
+}

@@ -1,0 +1,222 @@
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { DownloadsState, PlatformCapsState, PlaylistsState, MiniConsoleState } from "../stage8_state.slint";
+
+component StPill inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> danger: false;
+    callback clicked();
+
+    height: 28px;
+    min-width: 56px;
+    border-radius: Theme.radius-control;
+    background: danger ? (ta.has-hover ? Theme.status-danger : Theme.bg-subtle)
+        : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
+    border-width: 1px;
+    border-color: active ? Theme.accent : Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text {
+            text: root.label;
+            color: danger && ta.has-hover ? Theme.text-on-accent : (active ? Theme.accent : Theme.text-primary);
+            font-size: Theme.font-badge;
+            font-weight: active ? 600 : 400;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+component UsageRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> size-text;
+    spacing: 8px;
+    Text {
+        text: root.label;
+        color: Theme.text-secondary;
+        font-size: Theme.font-badge;
+        horizontal-stretch: 1;
+        vertical-alignment: center;
+    }
+    Text {
+        text: root.size-text;
+        color: Theme.text-primary;
+        font-size: Theme.font-badge;
+        font-weight: 600;
+        vertical-alignment: center;
+    }
+}
+
+export component StorageDownloadsCard inherits Rectangle {
+    border-radius: Theme.radius-card;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+
+        // Offline downloads & aria2c configuration
+        Text {
+            text: "Офлайн-загрузки (MatriX / aria2c) и пробуждение ОС";
+            color: Theme.text-primary;
+            font-size: Theme.font-panel-title;
+            font-weight: 600;
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            StPill {
+                label: "Движок: MatriX (.part)";
+                active: DownloadsState.backend-index == 0;
+                clicked => { DownloadsState.set-backend(0); }
+            }
+            if PlatformCapsState.supports-aria2 : StPill {
+                label: DownloadsState.aria2-installed ? "Движок: aria2c ✓" : "Движок: aria2c (нет)";
+                active: DownloadsState.backend-index == 1;
+                clicked => { DownloadsState.set-backend(1); }
+            }
+            if PlatformCapsState.supports-aria2 : StPill {
+                label: "Указать aria2c";
+                clicked => { DownloadsState.pick-aria2-binary(); }
+            }
+            if PlatformCapsState.supports-aria2 : StPill {
+                label: "Найти aria2c";
+                clicked => { DownloadsState.rescan-aria2(); }
+            }
+        }
+
+        if PlatformCapsState.supports-aria2 : HorizontalLayout {
+            spacing: 8px;
+            StPill {
+                label: (DownloadsState.aria2-seed-zero ? "✓ " : "") + "seed-time=0";
+                active: DownloadsState.aria2-seed-zero;
+                clicked => { DownloadsState.toggle-download-option(0); }
+            }
+            StPill {
+                label: DownloadsState.aria2-file-alloc-trunc ? "file-allocation=trunc" : "file-allocation=none";
+                active: DownloadsState.aria2-file-alloc-trunc;
+                clicked => { DownloadsState.toggle-download-option(1); }
+            }
+            StPill {
+                label: (DownloadsState.aria2-dht-pex ? "✓ " : "") + "DHT + PEX";
+                active: DownloadsState.aria2-dht-pex;
+                clicked => { DownloadsState.toggle-download-option(2); }
+            }
+            StPill {
+                label: (DownloadsState.aria2-fallback-matrix ? "✓ " : "") + "Fallback на MatriX";
+                active: DownloadsState.aria2-fallback-matrix;
+                clicked => { DownloadsState.toggle-download-option(4); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            StPill {
+                label: (DownloadsState.wake-lock-enabled ? "✓ " : "") + "Wake Lock при загрузках";
+                active: DownloadsState.wake-lock-enabled;
+                clicked => { DownloadsState.toggle-download-option(5); }
+            }
+            StPill {
+                label: (DownloadsState.refresh-lan-on-wake ? "✓ " : "") + "Обновлять LAN IP после сна";
+                active: DownloadsState.refresh-lan-on-wake;
+                clicked => { DownloadsState.toggle-download-option(6); }
+            }
+            StPill {
+                label: (DownloadsState.check-matrix-releases-on-start ? "✓ " : "") + "Проверять релизы MatriX";
+                active: DownloadsState.check-matrix-releases-on-start;
+                clicked => { DownloadsState.toggle-download-option(7); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: "Папка загрузок: " + DownloadsState.downloads-dir;
+                color: Theme.text-secondary;
+                font-size: Theme.font-badge;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            StPill {
+                label: "Выбрать папку";
+                clicked => { DownloadsState.pick-downloads-dir(); }
+            }
+            StPill {
+                label: "Пробуждение / LAN";
+                clicked => { MiniConsoleState.trigger-wake-refresh(); }
+            }
+        }
+
+        Rectangle { height: 1px; background: Theme.border-default; }
+
+        // Device-local Smart Playlist preferences
+        Text {
+            text: "Умные плейлисты (настройки этого устройства)";
+            color: Theme.text-primary;
+            font-size: Theme.font-panel-title;
+            font-weight: 600;
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            StPill {
+                label: (PlaylistsState.hide-other-playlists ? "✓ " : "") + Strings.playlist-hide-others;
+                active: PlaylistsState.hide-other-playlists;
+                clicked => { PlaylistsState.toggle-hide-other-playlists(); }
+            }
+            StPill {
+                label: "По умолчанию: " + PlaylistsState.active-playlist-name;
+                clicked => { PlaylistsState.set-default-playlist(PlaylistsState.active-playlist-id); }
+            }
+        }
+
+        Rectangle { height: 1px; background: Theme.border-default; }
+
+        // Storage Manager sizes & cleanup actions
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: Strings.storage-manager-title;
+                color: Theme.text-primary;
+                font-size: Theme.font-panel-title;
+                font-weight: 600;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            StPill {
+                label: "Пересчитать";
+                clicked => { DownloadsState.refresh-storage-usage(); }
+            }
+        }
+
+        UsageRow { label: "Офлайн-загрузки (просмотренные: " + DownloadsState.size-watched-text + ")"; size-text: DownloadsState.size-downloads-text; }
+        UsageRow { label: "Кеш постеров и метаданных"; size-text: DownloadsState.size-posters-text; }
+        UsageRow { label: "Кеш TorrServer (ts_cache)"; size-text: DownloadsState.size-ts-cache-text; }
+        UsageRow { label: "Бэкапы SQLite (Backups)"; size-text: DownloadsState.size-backups-text; }
+        UsageRow { label: "Свободно на диске"; size-text: DownloadsState.free-space-text; }
+
+        HorizontalLayout {
+            spacing: 8px;
+            StPill {
+                label: Strings.storage-clear-posters;
+                clicked => { DownloadsState.clear-poster-cache(); }
+            }
+            StPill {
+                label: Strings.storage-clear-watched;
+                danger: true;
+                clicked => { DownloadsState.clear-watched-downloads(); }
+            }
+        }
+    }
+}

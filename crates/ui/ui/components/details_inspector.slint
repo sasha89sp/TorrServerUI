@@ -119,6 +119,7 @@ export component DetailsInspector inherits Rectangle {
                     toggle-video-only => { DetailsState.toggle-video-only(); }
                     play-file(h, fid, fname) => { DetailsState.play-file(h, fid, fname); }
                     toggle-file-watched(h, fid) => { DetailsState.toggle-file-watched(h, fid); }
+                    save-file-offline(h, fid, fname) => { DetailsState.save-file-offline(h, fid, fname); }
                 }
 
                 if selected-hash != "" && details-tab == 2 : DetailsFramesTab {
@@ -140,11 +141,11 @@ export component DetailsInspector inherits Rectangle {
             background: Theme.border-default;
         }
 
-        // Sticky footer actions
+        // Sticky footer actions: Smart Play / Continue + Quick Offline Save (⬇ / ✓ На диске) + .m3u
         HorizontalLayout {
             height: 48px;
             padding: 8px;
-            spacing: 8px;
+            spacing: 6px;
 
             Rectangle {
                 horizontal-stretch: 1;
@@ -159,17 +160,47 @@ export component DetailsInspector inherits Rectangle {
                     }
                 }
                 Text {
-                    text: Strings.btn-watch;
+                    text: DetailsState.smart-play-label != "" ? DetailsState.smart-play-label : Strings.btn-watch;
                     color: selected-hash != "" ? Theme.text-on-accent : Theme.text-muted;
-                    font-size: Theme.font-body;
+                    font-size: Theme.font-meta;
                     font-weight: 600;
                     horizontal-alignment: center;
                     vertical-alignment: center;
+                    overflow: elide;
                 }
             }
 
             Rectangle {
-                width: 64px;
+                min-width: 82px;
+                border-radius: Theme.radius-control;
+                background: DetailsState.is-downloaded ? Theme.status-success.transparentize(0.8)
+                    : (save-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+                border-width: 1px;
+                border-color: DetailsState.is-downloaded ? Theme.status-success : Theme.border-default;
+                save-ta := TouchArea {
+                    mouse-cursor: selected-hash != "" ? pointer : default;
+                    clicked => {
+                        if root.selected-hash != "" {
+                            DetailsState.save-torrent-offline(root.selected-hash);
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    Text {
+                        text: DetailsState.is-downloaded ? Strings.btn-on-disk : (DetailsState.is-queued ? "⏳ В очереди" : Strings.btn-save-offline);
+                        color: DetailsState.is-downloaded ? Theme.status-success : Theme.text-primary;
+                        font-size: Theme.font-badge;
+                        font-weight: DetailsState.is-downloaded ? 600 : 500;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 48px;
                 border-radius: Theme.radius-control;
                 background: m3u-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
                 border-width: 1px;
@@ -185,7 +216,7 @@ export component DetailsInspector inherits Rectangle {
                 Text {
                     text: Strings.btn-m3u;
                     color: Theme.text-primary;
-                    font-size: Theme.font-meta;
+                    font-size: Theme.font-badge;
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }

@@ -167,6 +167,7 @@ pub fn default_module_order() -> Vec<String> {
     vec![
         "torrents".to_string(),
         "search".to_string(),
+        "downloads".to_string(),
         "history".to_string(),
         "workspace".to_string(),
         "diagnostics".to_string(),
@@ -209,6 +210,7 @@ pub struct SecretBundle {
     pub kinopoisk_api_key: String,
     pub rutracker_cookie: String,
     pub webdav_password: String,
+    pub amnezia_configs_json: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

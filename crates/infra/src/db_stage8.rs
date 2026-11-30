@@ -1,0 +1,307 @@
+use chrono::Utc;
+use rusqlite::{params, Connection};
+use torrserver_core::{
+    DownloadBackendKind, DownloadStatus, OfflineDownloadRecord, Playlist, PLAYLIST_MINE_ID,
+    PLAYLIST_SHARED_ID,
+};
+
+use crate::db::{AppDatabase, DbError};
+
+pub fn migrate_to_v2(conn: &Connection) -> Result<(), DbError> {
+    let now = Utc::now().timestamp();
+    conn.execute_batch(
+        "BEGIN;
+         CREATE TABLE IF NOT EXISTS playlists (
+             id TEXT PRIMARY KEY,
+             name TEXT NOT NULL,
+             is_system INTEGER NOT NULL DEFAULT 0,
+             revision INTEGER NOT NULL DEFAULT 1,
+             updated_at INTEGER NOT NULL
+         );
+         CREATE TABLE IF NOT EXISTS playlist_torrents (
+             playlist_id TEXT NOT NULL,
+             torrent_hash TEXT NOT NULL,
+             added_at INTEGER NOT NULL,
+             PRIMARY KEY (playlist_id, torrent_hash),
+             FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE
+         );
+         CREATE INDEX IF NOT EXISTS idx_playlist_torrents_hash
+             ON playlist_torrents(torrent_hash);
+         CREATE TABLE IF NOT EXISTS offline_downloads (
+             id TEXT PRIMARY KEY,
+             torrent_hash TEXT NOT NULL,
+             torrent_title TEXT NOT NULL,
+             file_id INTEGER NOT NULL,
+             file_name TEXT NOT NULL,
+             save_path TEXT NOT NULL,
+             size_bytes INTEGER NOT NULL DEFAULT 0,
+             downloaded_bytes INTEGER NOT NULL DEFAULT 0,
+             status TEXT NOT NULL,
+             backend TEXT NOT NULL,
+             watched INTEGER NOT NULL DEFAULT 0,
+             error_message TEXT NOT NULL DEFAULT '',
+             updated_at INTEGER NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_offline_downloads_hash
+             ON offline_downloads(torrent_hash);
+         PRAGMA user_version = 2;
+         COMMIT;",
+    )?;
+
+    // Seed default smart playlists if absent.
+    conn.execute(
+        "INSERT OR IGNORE INTO playlists(id, name, is_system, revision, updated_at)
+         VALUES(?1, ?2, 1, 1, ?3)",
+        params![PLAYLIST_MINE_ID, "Мой", now],
+    )?;
+    conn.execute(
+        "INSERT OR IGNORE INTO playlists(id, name, is_system, revision, updated_at)
+         VALUES(?1, ?2, 1, 1, ?3)",
+        params![PLAYLIST_SHARED_ID, "Общее", now],
+    )?;
+    Ok(())
+}
+
+impl AppDatabase {
+    pub fn list_playlists(&self) -> Result<Vec<Playlist>, DbError> {
+        let Some(arc) = self.conn_arc() else {
+            return Ok(Vec::new());
+        };
+        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
+        let mut stmt = conn.prepare(
+            "SELECT id, name, is_system, revision, updated_at
+             FROM playlists
+             ORDER BY is_system DESC, updated_at ASC",
+        )?;
+        let iter = stmt.query_map([], |row| {
+            Ok(Playlist {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                is_system: row.get::<_, i64>(2)? != 0,
+                revision: row.get(3)?,
+                updated_at: row.get(4)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for item in iter {
+            out.push(item?);
+        }
+        Ok(out)
+    }
+
+    pub fn upsert_playlist(&self, playlist: &Playlist) -> Result<(), DbError> {
+        if self.is_read_only() {
+            return Err(DbError::ReadOnly);
+        }
+        let Some(arc) = self.conn_arc() else {
+            return Err(DbError::ReadOnly);
+        };
+        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
+        conn.execute(
+            "INSERT INTO playlists(id, name, is_system, revision, updated_at)
+             VALUES(?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(id) DO UPDATE SET
+               name = excluded.name,
+               revision = excluded.revision,
+               updated_at = excluded.updated_at",
+            params![
+                playlist.id,
+                playlist.name,
+                if playlist.is_system { 1i64 } else { 0i64 },
+                playlist.revision,
+                playlist.updated_at
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_playlist(&self, playlist_id: &str) -> Result<(), DbError> {
+        if self.is_read_only() {
+            return Err(DbError::ReadOnly);
+        }
+        if playlist_id == PLAYLIST_MINE_ID || playlist_id == PLAYLIST_SHARED_ID {
+            return Ok(());
+        }
+        let Some(arc) = self.conn_arc() else {
+            return Err(DbError::ReadOnly);
+        };
+        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
+        conn.execute(
+            "DELETE FROM playlists WHERE id = ?1 AND is_system = 0",
+            params![playlist_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn assign_torrent_to_playlist(
+        &self,
+        playlist_id: &str,
+        torrent_hash: &str,
+    ) -> Result<(), DbError> {
+        if self.is_read_only() {
+            return Err(DbError::ReadOnly);
+        }
+        let Some(arc) = self.conn_arc() else {
+            return Err(DbError::ReadOnly);
+        };
+        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
+        let now = Utc::now().timestamp();
+        conn.execute(
+            "INSERT OR IGNORE INTO playlist_torrents(playlist_id, torrent_hash, added_at)
+             VALUES(?1, ?2, ?3)",
+            params![playlist_id, torrent_hash, now],
+        )?;
+        Ok(())
+    }
+
+    pub fn remove_torrent_from_playlist(
+        &self,
+        playlist_id: &str,
+        torrent_hash: &str,
+    ) -> Result<usize, DbError> {
+        if self.is_read_only() {
+            return Err(DbError::ReadOnly);
+        }
+        let Some(arc) = self.conn_arc() else {
+            return Err(DbError::ReadOnly);
+        };
+        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
+        conn.execute(
+            "DELETE FROM playlist_torrents WHERE playlist_id = ?1 AND torrent_hash = ?2",
+            params![playlist_id, torrent_hash],
+        )?;
+        let remaining: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM playlist_torrents WHERE torrent_hash = ?1",
+            params![torrent_hash],
+            |r| r.get(0),
+        )?;
+        Ok(remaining.max(0) as usize)
+    }
+
+    pub fn remove_torrent_from_all_playlists(&self, torrent_hash: &str) -> Result<(), DbError> {
+        if self.is_read_only() {
+            return Err(DbError::ReadOnly);
+        }
+        let Some(arc) = self.conn_arc() else {
+            return Err(DbError::ReadOnly);
+        };
+        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
+        conn.execute(
+            "DELETE FROM playlist_torrents WHERE torrent_hash = ?1",
+            params![torrent_hash],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_all_playlist_links(&self) -> Result<Vec<(String, String)>, DbError> {
+        let Some(arc) = self.conn_arc() else {
+            return Ok(Vec::new());
+        };
+        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
+        let mut stmt = conn.prepare(
+            "SELECT playlist_id, torrent_hash FROM playlist_torrents ORDER BY added_at DESC",
+        )?;
+        let iter = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        let mut out = Vec::new();
+        for item in iter {
+            out.push(item?);
+        }
+        Ok(out)
+    }
+
+    pub fn list_offline_downloads(&self) -> Result<Vec<OfflineDownloadRecord>, DbError> {
+        let Some(arc) = self.conn_arc() else {
+            return Ok(Vec::new());
+        };
+        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
+        let mut stmt = conn.prepare(
+            "SELECT id, torrent_hash, torrent_title, file_id, file_name, save_path,
+                    size_bytes, downloaded_bytes, status, backend, watched, error_message, updated_at
+             FROM offline_downloads
+             ORDER BY updated_at DESC",
+        )?;
+        let iter = stmt.query_map([], |row| {
+            let status_raw: String = row.get(8)?;
+            let backend_raw: String = row.get(9)?;
+            Ok(OfflineDownloadRecord {
+                id: row.get(0)?,
+                torrent_hash: row.get(1)?,
+                torrent_title: row.get(2)?,
+                file_id: row.get(3)?,
+                file_name: row.get(4)?,
+                save_path: row.get(5)?,
+                size_bytes: row.get::<_, i64>(6)?.max(0) as u64,
+                downloaded_bytes: row.get::<_, i64>(7)?.max(0) as u64,
+                speed_bps: 0,
+                status: DownloadStatus::from_str_lossy(&status_raw),
+                backend: if backend_raw == "aria2" {
+                    DownloadBackendKind::Aria2
+                } else {
+                    DownloadBackendKind::Matrix
+                },
+                watched: row.get::<_, i64>(10)? != 0,
+                error_message: row.get(11)?,
+                updated_at: row.get(12)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for item in iter {
+            out.push(item?);
+        }
+        Ok(out)
+    }
+
+    pub fn upsert_offline_download(&self, rec: &OfflineDownloadRecord) -> Result<(), DbError> {
+        if self.is_read_only() {
+            return Err(DbError::ReadOnly);
+        }
+        let Some(arc) = self.conn_arc() else {
+            return Err(DbError::ReadOnly);
+        };
+        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
+        conn.execute(
+            "INSERT INTO offline_downloads(
+                 id, torrent_hash, torrent_title, file_id, file_name, save_path,
+                 size_bytes, downloaded_bytes, status, backend, watched, error_message, updated_at
+             ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+             ON CONFLICT(id) DO UPDATE SET
+               torrent_title = excluded.torrent_title,
+               save_path = excluded.save_path,
+               size_bytes = excluded.size_bytes,
+               downloaded_bytes = excluded.downloaded_bytes,
+               status = excluded.status,
+               backend = excluded.backend,
+               watched = excluded.watched,
+               error_message = excluded.error_message,
+               updated_at = excluded.updated_at",
+            params![
+                rec.id,
+                rec.torrent_hash,
+                rec.torrent_title,
+                rec.file_id,
+                rec.file_name,
+                rec.save_path,
+                rec.size_bytes as i64,
+                rec.downloaded_bytes as i64,
+                rec.status.as_str(),
+                rec.backend.as_str(),
+                if rec.watched { 1i64 } else { 0i64 },
+                rec.error_message,
+                rec.updated_at
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_offline_download(&self, id: &str) -> Result<(), DbError> {
+        if self.is_read_only() {
+            return Err(DbError::ReadOnly);
+        }
+        let Some(arc) = self.conn_arc() else {
+            return Err(DbError::ReadOnly);
+        };
+        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
+        conn.execute("DELETE FROM offline_downloads WHERE id = ?1", params![id])?;
+        Ok(())
+    }
+}

@@ -1,0 +1,117 @@
+use std::sync::Arc;
+use std::time::Duration;
+use torrserver_core::StringsBundle;
+use torrserver_platform::{is_android_foreground_service_active, PlatformCapabilities};
+use torrserver_ui::slint::{self, ComponentHandle, SharedString};
+use torrserver_ui::{MainWindow, MiniConsoleState, PlatformCapsState, Strings, Theme};
+
+use crate::viewmodel::AppController;
+
+pub fn apply_platform_capabilities(ui: &MainWindow) {
+    let caps = PlatformCapabilities::current();
+    let p = ui.global::<PlatformCapsState>();
+    p.set_os_id(SharedString::from(caps.os_id));
+    p.set_os_label(SharedString::from(caps.os_label));
+    p.set_short_label(SharedString::from(caps.short_label));
+    p.set_is_windows(caps.is_windows);
+    p.set_is_macos(caps.is_macos);
+    p.set_is_android(caps.is_android);
+    p.set_supports_tray(caps.supports_tray);
+    p.set_supports_win_autostart(caps.supports_win_autostart);
+    p.set_supports_simple_autostart(caps.supports_simple_autostart);
+    p.set_supports_high_priority(caps.supports_high_priority);
+    p.set_supports_workspace(caps.supports_workspace);
+    p.set_supports_win_metrics(caps.supports_win_metrics);
+    p.set_supports_custom_player_exe(caps.supports_custom_player_exe);
+    p.set_supports_aria2(caps.supports_aria2);
+    p.set_supports_finder_reveal(caps.supports_finder_reveal);
+    p.set_supports_builtin_browser(caps.supports_builtin_browser);
+    p.set_native_secret_label(SharedString::from(caps.native_secret_label));
+    p.set_shortcut_modifier(SharedString::from(caps.shortcut_modifier));
+    p.set_android_fg_active(is_android_foreground_service_active());
+
+    ui.global::<Theme>().set_is_macos(caps.is_macos);
+    ui.global::<Strings>()
+        .set_security_dpapi(SharedString::from(caps.native_secret_label));
+}
+
+pub fn apply_stage8_strings(ui: &MainWindow, b: &StringsBundle) {
+    let s = ui.global::<Strings>();
+    s.set_nav_downloads(SharedString::from(b.nav_downloads));
+    s.set_mobile_downloads(SharedString::from(b.mobile_downloads));
+    s.set_btn_save_offline(SharedString::from(b.btn_save_offline));
+    s.set_btn_on_disk(SharedString::from(b.btn_on_disk));
+    s.set_btn_continue_prefix(SharedString::from(b.btn_continue_prefix));
+    s.set_btn_remove_from_playlist(SharedString::from(b.btn_remove_from_playlist));
+    s.set_btn_delete_everywhere(SharedString::from(b.btn_delete_everywhere));
+    s.set_downloads_title(SharedString::from(b.downloads_title));
+    s.set_downloads_empty_title(SharedString::from(b.downloads_empty_title));
+    s.set_downloads_empty_hint(SharedString::from(b.downloads_empty_hint));
+    s.set_downloads_free_space(SharedString::from(b.downloads_free_space));
+    s.set_downloads_wake_lock(SharedString::from(b.downloads_wake_lock));
+    s.set_downloads_open_local(SharedString::from(b.downloads_open_local));
+    s.set_downloads_reveal_folder(SharedString::from(b.downloads_reveal_folder));
+    s.set_vpn_title(SharedString::from(b.vpn_title));
+    s.set_vpn_mode_off(SharedString::from(b.vpn_mode_off));
+    s.set_vpn_mode_auto(SharedString::from(b.vpn_mode_auto));
+    s.set_vpn_mode_always(SharedString::from(b.vpn_mode_always));
+    s.set_vpn_fallback_direct(SharedString::from(b.vpn_fallback_direct));
+    s.set_vpn_import_conf(SharedString::from(b.vpn_import_conf));
+    s.set_vpn_import_clip(SharedString::from(b.vpn_import_clip));
+    s.set_storage_manager_title(SharedString::from(b.storage_manager_title));
+    s.set_storage_clear_posters(SharedString::from(b.storage_clear_posters));
+    s.set_storage_clear_watched(SharedString::from(b.storage_clear_watched));
+    s.set_playlist_new_btn(SharedString::from(b.playlist_new_btn));
+    s.set_playlist_export_btn(SharedString::from(b.playlist_export_btn));
+    s.set_playlist_hide_others(SharedString::from(b.playlist_hide_others));
+
+    // Keep OS-appropriate native SecretStore label (DPAPI / Keychain / Keystore).
+    let caps = PlatformCapabilities::current();
+    s.set_security_dpapi(SharedString::from(caps.native_secret_label));
+}
+
+pub fn show_toast(
+    runtime: &tokio::runtime::Handle,
+    weak: &slint::Weak<MainWindow>,
+    msg: impl Into<String>,
+) {
+    let text = msg.into();
+    let w_set = weak.clone();
+    let expected = text.clone();
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(win) = w_set.upgrade() {
+            win.global::<MiniConsoleState>()
+                .set_toast_message(SharedString::from(text));
+        }
+    });
+
+    let w_clear = weak.clone();
+    runtime.spawn(async move {
+        tokio::time::sleep(Duration::from_millis(3500)).await;
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(win) = w_clear.upgrade() {
+                let mc = win.global::<MiniConsoleState>();
+                if mc.get_toast_message().as_str() == expected.as_str() {
+                    mc.set_toast_message(SharedString::from(""));
+                }
+            }
+        });
+    });
+}
+
+pub fn extract_lan_short(lan_url: Option<&str>, local_url: &str) -> String {
+    let raw = lan_url
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(local_url);
+    raw.trim_start_matches("http://")
+        .trim_start_matches("https://")
+        .trim_end_matches('/')
+        .to_string()
+}
+
+pub fn sync_mini_console_revision(ctrl: &Arc<AppController>, ui: &MainWindow) {
+    let rev = ctrl.settings.lock().map(|s| s.revision).unwrap_or(1);
+    ui.global::<MiniConsoleState>()
+        .set_webdav_rev_label(SharedString::from(format!("rev. {rev}")));
+}

@@ -64,15 +64,16 @@ fn run_win32_webview2_window<F>(
     use std::ptr;
     use std::sync::Arc;
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows_sys::Win32::Graphics::Gdi::UpdateWindow;
     use windows_sys::Win32::System::Com::{
         CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED,
     };
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
-        PostQuitMessage, RegisterClassExW, ShowWindow, TranslateMessage, UpdateWindow, CS_HREDRAW,
-        CS_VREDRAW, CW_USEDEFAULT, MSG, SW_SHOW, WM_CLOSE, WM_DESTROY, WNDCLASSEXW,
-        WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+        PostQuitMessage, RegisterClassExW, ShowWindow, TranslateMessage, CS_HREDRAW, CS_VREDRAW,
+        CW_USEDEFAULT, MSG, SW_SHOW, WM_CLOSE, WM_DESTROY, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
+        WS_VISIBLE,
     };
     use wry::{WebContext, WebViewBuilder, WebViewBuilderExtWindows};
 
@@ -114,8 +115,8 @@ fn run_win32_webview2_window<F>(
     unsafe {
         let _ = CoInitializeEx(ptr::null(), COINIT_APARTMENTTHREADED as u32);
         let hinstance = GetModuleHandleW(ptr::null());
-        let class_name = to_wide("TorrServerUI_RuTrackerWebView2");
-        let title_wide = to_wide("RuTracker — Edge WebView2 (TorrServerUI)");
+        let class_name = to_wide("TorrServerUI_BuiltInBrowser");
+        let title_wide = to_wide("Встроенный браузер — TorrServerUI");
 
         let wc = WNDCLASSEXW {
             cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
@@ -167,7 +168,7 @@ fn run_win32_webview2_window<F>(
         let host = Win32HostHandle(nz_hwnd);
         let mut web_context = WebContext::new(Some(data_dir));
         let cb_nav = Arc::clone(&cb);
-        let mut builder = WebViewBuilder::new_with_web_context(&mut web_context)
+        let mut builder = WebViewBuilder::with_web_context(&mut web_context)
             .with_url(&url)
             .with_navigation_handler(move |target| {
                 let lower = target.to_ascii_lowercase();
@@ -226,6 +227,10 @@ fn sanitize_proxy_arg(raw: &str) -> Option<String> {
         || trimmed.starts_with("socks5h://");
     if !valid_scheme || trimmed.chars().any(|c| c.is_whitespace() || c == '"' || c == '\'') {
         return None;
+    }
+    // Chromium/Edge WebView2 resolves DNS remotely over SOCKS5 using `socks5://`.
+    if let Some(rest) = trimmed.strip_prefix("socks5h://") {
+        return Some(format!("socks5://{rest}"));
     }
     Some(trimmed.to_string())
 }

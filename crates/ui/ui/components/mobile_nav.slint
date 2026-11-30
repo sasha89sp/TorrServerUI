@@ -73,16 +73,22 @@ export component MobileBottomNav inherits Rectangle {
                 clicked => { root.select-tab(1); }
             }
             MobileNavButton {
-                icon: @image-url("../icons/history.svg");
-                label: Strings.mobile-history;
+                icon: @image-url("../icons/download.svg");
+                label: Strings.mobile-downloads;
                 active: active-tab == 2;
                 clicked => { root.select-tab(2); }
             }
             MobileNavButton {
+                icon: @image-url("../icons/history.svg");
+                label: Strings.mobile-history;
+                active: active-tab == 3;
+                clicked => { root.select-tab(3); }
+            }
+            MobileNavButton {
                 icon: @image-url("../icons/settings.svg");
                 label: Strings.mobile-settings;
-                active: active-tab == 5;
-                clicked => { root.select-tab(5); }
+                active: active-tab == 6;
+                clicked => { root.select-tab(6); }
             }
         }
     }

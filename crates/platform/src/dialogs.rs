@@ -7,13 +7,30 @@ pub fn pick_torrent_file() -> Option<PathBuf> {
 }
 
 pub fn pick_executable_file() -> Option<PathBuf> {
-    rfd::FileDialog::new()
-        .add_filter("Executable", &["exe"])
-        .pick_file()
+    #[cfg(target_os = "windows")]
+    {
+        rfd::FileDialog::new()
+            .add_filter("Executable", &["exe"])
+            .pick_file()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        rfd::FileDialog::new().pick_file()
+    }
 }
 
 pub fn pick_json_file() -> Option<PathBuf> {
     rfd::FileDialog::new()
         .add_filter("JSON", &["json"])
         .pick_file()
+}
+
+pub fn pick_vpn_conf_file() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .add_filter("AmneziaWG / WireGuard", &["conf", "txt"])
+        .pick_file()
+}
+
+pub fn pick_directory() -> Option<PathBuf> {
+    rfd::FileDialog::new().pick_folder()
 }

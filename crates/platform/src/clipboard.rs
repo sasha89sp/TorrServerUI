@@ -45,11 +45,12 @@ pub fn get_clipboard_text() -> Option<String> {
 pub fn set_clipboard_text(text: &str) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     unsafe {
+        use windows_sys::Win32::Foundation::GlobalFree;
         use windows_sys::Win32::System::DataExchange::{
             CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
         };
         use windows_sys::Win32::System::Memory::{
-            GlobalAlloc, GlobalFree, GlobalLock, GlobalUnlock, GMEM_MOVEABLE,
+            GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE,
         };
 
         const CF_UNICODETEXT: u32 = 13;

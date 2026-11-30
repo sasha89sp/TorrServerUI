@@ -1,0 +1,166 @@
+use std::sync::Arc;
+use torrserver_core::{AmneziaMode, SearchSettings};
+use torrserver_infra::{
+    run_aggregated_search_with_proxy, run_top24_fetch_with_proxy, select_ordered_configs,
+    SearchAggregateOutcome,
+};
+use torrserver_ui::slint;
+use torrserver_ui::MainWindow;
+
+use crate::viewmodel::AppController;
+use crate::vpn_bridge::sync_vpn_ui;
+
+/// Runs aggregated tracker search respecting AmneziaWG Off / Auto / Always failover policy.
+pub async fn run_search_with_vpn_failover(
+    ctrl: &Arc<AppController>,
+    weak: &slint::Weak<MainWindow>,
+    search_cfg: &SearchSettings,
+    cookie: &str,
+    query: &str,
+) -> SearchAggregateOutcome {
+    let vpn_cfg = ctrl.settings.lock().map(|s| s.amnezia.clone()).unwrap_or_default();
+    let configs = ctrl.vpn.snapshot_configs();
+
+    match vpn_cfg.mode {
+        AmneziaMode::Off => run_aggregated_search_with_proxy(search_cfg, cookie, query, None).await,
+        AmneziaMode::Auto => {
+            let skip_direct = ctrl.vpn.manager.should_skip_direct(&search_cfg.rutor_url)
+                && ctrl.vpn.manager.should_skip_direct(&search_cfg.rutracker_url);
+            if !skip_direct {
+                let direct = run_aggregated_search_with_proxy(search_cfg, cookie, query, None).await;
+                if !direct.results.is_empty() || direct.warnings.is_empty() {
+                    ctrl.vpn.manager.clear_error();
+                    refresh_vpn_ui_async(ctrl, weak);
+                    return direct;
+                }
+                ctrl.vpn.manager.mark_direct_failed(&search_cfg.rutor_url);
+                ctrl.vpn.manager.mark_direct_failed(&search_cfg.rutracker_url);
+            }
+
+            for entry in select_ordered_configs(&vpn_cfg, &configs) {
+                let mgr = ctrl.vpn.manager.clone();
+                let e_cl = entry.clone();
+                if let Ok(Ok(socks)) =
+                    tokio::task::spawn_blocking(move || mgr.ensure_started_for_config(&e_cl)).await
+                {
+                    let res =
+                        run_aggregated_search_with_proxy(search_cfg, cookie, query, Some(&socks))
+                            .await;
+                    if !res.results.is_empty() || res.warnings.is_empty() {
+                        ctrl.vpn.manager.clear_error();
+                        refresh_vpn_ui_async(ctrl, weak);
+                        return res;
+                    }
+                }
+            }
+
+            let msg = "AmneziaWG: все конфиги недоступны (поиск остановлен без возврата в обычную сеть).";
+            ctrl.vpn.manager.set_error(msg);
+            refresh_vpn_ui_async(ctrl, weak);
+            SearchAggregateOutcome {
+                results: Vec::new(),
+                warnings: vec![msg.to_string()],
+            }
+        }
+        AmneziaMode::Always => {
+            for entry in select_ordered_configs(&vpn_cfg, &configs) {
+                let mgr = ctrl.vpn.manager.clone();
+                let e_cl = entry.clone();
+                if let Ok(Ok(socks)) =
+                    tokio::task::spawn_blocking(move || mgr.ensure_started_for_config(&e_cl)).await
+                {
+                    let res =
+                        run_aggregated_search_with_proxy(search_cfg, cookie, query, Some(&socks))
+                            .await;
+                    if !res.results.is_empty() || res.warnings.is_empty() {
+                        ctrl.vpn.manager.clear_error();
+                        refresh_vpn_ui_async(ctrl, weak);
+                        return res;
+                    }
+                }
+            }
+
+            if vpn_cfg.fallback_to_direct {
+                ctrl.logger
+                    .warn("AmneziaWG Always mode failed; fallback_to_direct enabled, trying direct.");
+                return run_aggregated_search_with_proxy(search_cfg, cookie, query, None).await;
+            }
+
+            let msg = "AmneziaWG (Всегда): все конфиги недоступны (fallback в обычную сеть выключен).";
+            ctrl.vpn.manager.set_error(msg);
+            refresh_vpn_ui_async(ctrl, weak);
+            SearchAggregateOutcome {
+                results: Vec::new(),
+                warnings: vec![msg.to_string()],
+            }
+        }
+    }
+}
+
+pub async fn run_top24_with_vpn_failover(
+    ctrl: &Arc<AppController>,
+    weak: &slint::Weak<MainWindow>,
+    search_cfg: &SearchSettings,
+) -> SearchAggregateOutcome {
+    let vpn_cfg = ctrl.settings.lock().map(|s| s.amnezia.clone()).unwrap_or_default();
+    let configs = ctrl.vpn.snapshot_configs();
+
+    if vpn_cfg.mode == AmneziaMode::Off {
+        return run_top24_fetch_with_proxy(search_cfg, None).await;
+    }
+
+    if vpn_cfg.mode == AmneziaMode::Auto
+        && !ctrl.vpn.manager.should_skip_direct(&search_cfg.rutor_url)
+    {
+        let direct = run_top24_fetch_with_proxy(search_cfg, None).await;
+        if !direct.results.is_empty() || direct.warnings.is_empty() {
+            ctrl.vpn.manager.clear_error();
+            refresh_vpn_ui_async(ctrl, weak);
+            return direct;
+        }
+        ctrl.vpn.manager.mark_direct_failed(&search_cfg.rutor_url);
+    }
+
+    for entry in select_ordered_configs(&vpn_cfg, &configs) {
+        let mgr = ctrl.vpn.manager.clone();
+        let e_cl = entry.clone();
+        if let Ok(Ok(socks)) =
+            tokio::task::spawn_blocking(move || mgr.ensure_started_for_config(&e_cl)).await
+        {
+            let res = run_top24_fetch_with_proxy(search_cfg, Some(&socks)).await;
+            if !res.results.is_empty() || res.warnings.is_empty() {
+                ctrl.vpn.manager.clear_error();
+                refresh_vpn_ui_async(ctrl, weak);
+                return res;
+            }
+        }
+    }
+
+    if vpn_cfg.mode == AmneziaMode::Always && vpn_cfg.fallback_to_direct {
+        return run_top24_fetch_with_proxy(search_cfg, None).await;
+    }
+
+    let msg = "AmneziaWG: не удалось загрузить Топ 24ч через конфиги VPN.";
+    ctrl.vpn.manager.set_error(msg);
+    refresh_vpn_ui_async(ctrl, weak);
+    SearchAggregateOutcome {
+        results: Vec::new(),
+        warnings: vec![msg.to_string()],
+    }
+}
+
+pub fn resolve_active_vpn_socks5h(ctrl: &Arc<AppController>) -> Option<String> {
+    let cfg = ctrl.settings.lock().map(|s| s.amnezia.clone()).unwrap_or_default();
+    let configs = ctrl.vpn.snapshot_configs();
+    ctrl.vpn.manager.browser_proxy_url(&cfg, &configs)
+}
+
+fn refresh_vpn_ui_async(ctrl: &Arc<AppController>, weak: &slint::Weak<MainWindow>) {
+    let c = Arc::clone(ctrl);
+    let w = weak.clone();
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(win) = w.upgrade() {
+            sync_vpn_ui(&c, &win);
+        }
+    });
+}

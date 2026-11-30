@@ -5,10 +5,12 @@ pub mod i18n;
 pub mod metadata;
 pub mod models;
 pub mod modules;
+pub mod playlists;
 pub mod search;
 pub mod settings;
 pub mod sync;
 pub mod torrents_logic;
+pub mod vpn;
 
 pub use diagnostics::{
     build_ai_markdown_snapshot, filter_diagnostic_logs, AppUpdateInfo, CrashLogStatus,
@@ -27,6 +29,12 @@ pub use models::{
     TorrentStatus, WorkspacePreset,
 };
 pub use modules::{AppModule, BuiltinModule, ExternalPluginDescriptor, ModuleRegistry};
+pub use playlists::{
+    export_playlist_json, export_playlist_m3u, extract_episode_code, select_next_unwatched_file,
+    DownloadBackendKind, DownloadSettings, DownloadStatus, OfflineDownloadRecord, Playlist,
+    PlaylistExportBundle, PlaylistExportItem, PlaylistSettings, SmartPlayTarget,
+    StorageUsageSummary, PLAYLIST_ALL_ID, PLAYLIST_MINE_ID, PLAYLIST_SHARED_ID,
+};
 pub use search::{
     deduplicate_search_results, extract_infohash_from_magnet, filter_and_sort_search_results,
     parse_human_size, SearchProvider, SearchProviderFilter, SearchQualityFilter, SearchResult,
@@ -46,4 +54,8 @@ pub use torrents_logic::{
     build_magnet_with_trackers, count_filters, detect_is_series, extract_magnet_from_clipboard,
     filter_and_sort_torrents, format_bytes, format_speed, normalize_magnet_or_hash,
     percent_encode_basic, FilterCounts,
+};
+pub use vpn::{
+    parse_amnezia_import, parse_secret_vpn_configs, AmneziaConfigEntry, AmneziaConfigMeta,
+    AmneziaMode, AmneziaSettings, TrackerFailCache, TRACKER_DIRECT_TTL_SECS,
 };

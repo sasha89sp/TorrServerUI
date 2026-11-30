@@ -58,7 +58,7 @@ impl WebDavClient {
     fn file_url(&self, name: &str) -> Result<String, String> {
         let allowed = matches!(
             name,
-            "settings.json" | "app_data.db" | "db_meta.json" | ".sync.lock"
+            "settings.json" | "app_data.db" | "db_meta.json" | ".sync.lock" | "vpn_secrets.enc"
         );
         if !allowed {
             return Err(format!("Disallowed WebDAV filename: {name}"));

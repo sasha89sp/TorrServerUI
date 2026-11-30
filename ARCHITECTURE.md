@@ -17,19 +17,21 @@
 - **Обратная связь в UI:** исключительно через `slint::invoke_from_event_loop` с готовыми проекциями данных.
 
 ## 3. Структура `UserData/`
-Располагается рядом с `TorrServerUI.exe` на Windows (либо по пути `--data-dir`, либо в стандартном XDG/AppData на других ОС):
+Располагается рядом с `TorrServerUI.exe` на Windows, в `~/Library/Application Support/TorrServerUI` на macOS, в директории данных приложения на Android (либо по пути `--data-dir`):
 
 ```text
 UserData/
 ├── settings.json           # schema_version = 2, revision: u64, atomic .tmp + rename, extra flatten
-├── app_data.db             # SQLite WAL, busy_timeout = 5000, user_version = 1
-├── secrets.enc             # Зашифрованные секреты (Этап 6)
+├── app_data.db             # SQLite WAL, busy_timeout = 5000, user_version = 2
+├── secrets.enc             # Зашифрованные секреты (DPAPI/Keychain или Мастер-пароль)
 ├── crash.log               # Отчёты паник с backtrace
 ├── Logs/
 │   └── torrserver-ui.log   # Ротация при достижении 1 МБ
-├── Exports/                # Экспорт .json, профайлер, Markdown-снимки
+├── Exports/                # Экспорт .json, .m3u, профайлер, Markdown-снимки
 ├── Backups/                # До 3 ротируемых копий БД через VACUUM INTO
-├── modules/                # Внешние плагины .exe для ModuleRegistry
+├── Downloads/              # Офлайн-загрузки (MatriX .part / aria2c)
+├── vpn/                    # Рабочий каталог локального SOCKS5-прокси AmneziaWG
+├── modules/                # Внешние плагины и aria2/ (aria2c)
 └── torrserver/
     ├── ts_cache/
     ├── playlists/
@@ -38,15 +40,18 @@ UserData/
     └── webview2/           # Профиль Edge WebView2
 ```
 
-## 4. Схема SQLite (`app_data.db`, `PRAGMA user_version = 1`)
+## 4. Схема SQLite (`app_data.db`, `PRAGMA user_version = 2`)
 - `kv_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)`
 - `workspace_presets(id TEXT PRIMARY KEY, name TEXT NOT NULL, layout_json TEXT NOT NULL, revision INTEGER NOT NULL, updated_at INTEGER NOT NULL)`
 - `torrents_notes(hash TEXT PRIMARY KEY, note TEXT NOT NULL, watched_files_json TEXT NOT NULL, updated_at INTEGER NOT NULL)`
+- `playlists(id TEXT PRIMARY KEY, name TEXT NOT NULL, is_system INTEGER NOT NULL, revision INTEGER NOT NULL, updated_at INTEGER NOT NULL)` — системные *Мой* (`mine`), *Общее* (`shared`) и пользовательские плейлисты.
+- `playlist_torrents(playlist_id TEXT NOT NULL, torrent_hash TEXT NOT NULL, added_at INTEGER NOT NULL, PRIMARY KEY (playlist_id, torrent_hash))` — связь M:N между плейлистами и раздачами.
+- `offline_downloads(id TEXT PRIMARY KEY, torrent_hash TEXT NOT NULL, torrent_title TEXT NOT NULL, file_id INTEGER NOT NULL, file_name TEXT NOT NULL, save_path TEXT NOT NULL, size_bytes INTEGER NOT NULL, downloaded_bytes INTEGER NOT NULL, status TEXT NOT NULL, backend TEXT NOT NULL, watched INTEGER NOT NULL, error_message TEXT NOT NULL, updated_at INTEGER NOT NULL)`
 
-При штатном завершении вызывается `PRAGMA wal_checkpoint(TRUNCATE)`. В режиме Read-Only Fallback база открывается с `?immutable=1`.
+При штатном завершении вызывается `PRAGMA wal_checkpoint(TRUNCATE)`, а также гарантированно останавливаются AmneziaWG-прокси, On-Demand `aria2c`, Wake Lock и Android Foreground Service. В режиме Read-Only Fallback база открывается с `?immutable=1`.
 
-## 5. Сборка Windows x64 Portable
-- Таргет: `x86_64-pc-windows-msvc`
-- Линковка: `-C target-feature=+crt-static -C link-arg=/STACK:8388608`
-- Профиль `release`: `lto = "thin"`, `codegen-units = 1`, `strip = true`, `opt-level = "s"`
-- Windows-манифест: `PerMonitorV2` DPI awareness + Windows 10/11 compatibility.
+## 5. Сборка и платформенные возможности (`PlatformCapabilities`)
+- **Windows x64 Portable (`x86_64-pc-windows-msvc`):** `-C target-feature=+crt-static -C link-arg=/STACK:8388608`, `PerMonitorV2` DPI manifest, PE `MZ`-проверка при установке MatriX, DPAPI, Win32 Wake Lock, Edge WebView2 (`--proxy-server`).
+- **macOS:** `~/Library/Application Support/TorrServerUI`, `LaunchAgent` plist, Keychain (`security`), `caffeinate` Wake Lock, `IINA`/`MPV`/`VLC`, `open -R`, `chmod +x`, плавные скругления в `Theme`.
+- **Android / Mobile:** компактная верхняя шапка (`MobileHeader`), нижняя навигация, Android Foreground Service hook, скрытие неподдерживаемых десктопных настроек и `aria2c`.
+- Профиль `release`: `lto = "thin"`, `codegen-units = 1`, `strip = true`, `opt-level = "s"`.

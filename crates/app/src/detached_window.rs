@@ -113,6 +113,32 @@ fn populate_detached_window(ctrl: &Arc<AppController>, dw: &DetachedWindow, tab_
         }
         2 => {
             let list = ctrl
+                .downloads
+                .records
+                .lock()
+                .map(|g| g.clone())
+                .unwrap_or_default();
+            let rows = list
+                .iter()
+                .take(40)
+                .map(|d| DetachedItemRow {
+                    primary: SharedString::from(d.file_name.as_str()),
+                    secondary: SharedString::from(format!(
+                        "{} • {}",
+                        d.torrent_title,
+                        format_bytes(d.size_bytes)
+                    )),
+                    badge: SharedString::from(d.status.as_str()),
+                })
+                .collect();
+            (
+                "Offline Downloads (Detached)",
+                format!("{} download item(s)", list.len()),
+                rows,
+            )
+        }
+        3 => {
+            let list = ctrl
                 .history
                 .store
                 .lock()

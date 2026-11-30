@@ -2,6 +2,7 @@ import { ScrollView, LineEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { SearchState } from "../search_history_state.slint";
+import { MiniConsoleState, PlatformCapsState, PlaylistsState } from "../stage8_state.slint";
 
 component SearchChip inherits Rectangle {
     in property <string> label;
@@ -109,9 +110,21 @@ export component SearchView inherits Rectangle {
                 clicked => { SearchState.submit-search(SearchState.query); }
             }
 
-            RowIconBtn {
+            if PlatformCapsState.supports-builtin-browser : RowIconBtn {
                 label: SearchState.has-rutracker-cookie ? (Strings.search-btn-webview + " ✓") : Strings.search-btn-webview;
                 clicked => { SearchState.open-rutracker-webview(); }
+            }
+
+            SearchChip {
+                label: "🛡 " + MiniConsoleState.vpn-mode-label;
+                active: MiniConsoleState.vpn-dot-state == 1 || MiniConsoleState.vpn-dot-state == 2;
+                clicked => { MiniConsoleState.cycle-vpn-mode(); }
+            }
+
+            SearchChip {
+                label: "Плейлист: " + PlaylistsState.target-add-playlist-name;
+                active: true;
+                clicked => { PlaylistsState.cycle-target-add-playlist(); }
             }
 
             SearchChip {

@@ -6,10 +6,13 @@ use torrserver_infra::{
     load_secrets_master, save_secrets_dpapi, save_secrets_master, WebDavClient,
 };
 use torrserver_ui::slint::{self, ComponentHandle, SharedString};
-use torrserver_ui::{DetailsState, MainWindow, SearchState, SyncSecurityState};
+use torrserver_ui::{
+    DetailsState, MainWindow, MiniConsoleState, SearchState, SyncSecurityState,
+};
 
 use crate::ui_sync::push_logs_to_ui;
 use crate::viewmodel::AppController;
+use crate::vpn_bridge::sync_vpn_ui;
 use crate::webdav_sync::{
     resolve_db_conflict_action, run_webdav_sync_action, update_webdav_ui,
 };
@@ -35,6 +38,8 @@ pub fn apply_loaded_secrets_to_runtime(
         .set_has_rutracker_cookie(!bundle.rutracker_cookie.trim().is_empty());
     ui.global::<SyncSecurityState>()
         .set_webdav_pass(SharedString::from(bundle.webdav_password.as_str()));
+    ctrl.vpn.reload_from_secret_json(&bundle.amnezia_configs_json);
+    sync_vpn_ui(ctrl, ui);
 }
 
 pub fn push_sync_security_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
@@ -331,6 +336,12 @@ pub fn wire_sync_security_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) 
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         ss.on_sync_webdav_now(move || run_webdav_sync_action(&c, w.clone()));
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ui.global::<MiniConsoleState>()
+            .on_sync_webdav_now(move || run_webdav_sync_action(&c, w.clone()));
     }
 
     {

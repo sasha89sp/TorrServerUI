@@ -1,0 +1,382 @@
+use std::fs;
+use std::path::PathBuf;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use torrserver_core::{format_bytes, DownloadBackendKind, DownloadStatus};
+use torrserver_infra::{clear_poster_cache, delete_watched_downloads};
+use torrserver_platform::{
+    pick_directory, pick_executable_file, reveal_in_file_manager, PlatformCapabilities,
+};
+use torrserver_ui::slint::{self, ComponentHandle};
+use torrserver_ui::{DetailsState, DownloadsState, MainWindow, MiniConsoleState};
+
+pub use crate::downloads_state::DownloadsContext;
+pub use crate::downloads_ui::{open_local_downloaded_file, sync_downloads_ui};
+use crate::downloads_worker::{
+    pump_download_queue, queue_or_open_file_offline, queue_or_open_torrent_offline,
+    refresh_storage_usage_async,
+};
+use crate::engine_bridge::re_render_torrents_from_cache;
+use crate::stage8_helpers::show_toast;
+use crate::viewmodel::AppController;
+
+pub fn notify_playback_started(ctrl: &Arc<AppController>, weak: &slint::Weak<MainWindow>) {
+    let auto_pause = ctrl
+        .settings
+        .lock()
+        .map(|s| s.downloads.aria2_auto_pause_on_play)
+        .unwrap_or(true);
+    if !auto_pause {
+        return;
+    }
+    let c = Arc::clone(ctrl);
+    let w = weak.clone();
+    ctrl.runtime.spawn(async move {
+        c.downloads.aria2.pause_for_playback(true).await;
+        if let Ok(mut list) = c.downloads.records.lock() {
+            for rec in list.iter_mut() {
+                if rec.backend == DownloadBackendKind::Aria2
+                    && rec.status == DownloadStatus::Downloading
+                {
+                    rec.status = DownloadStatus::PausedStream;
+                    rec.speed_bps = 0;
+                }
+            }
+        }
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(win) = w.upgrade() {
+                sync_downloads_ui(&c, &win);
+            }
+        });
+    });
+}
+
+pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
+    let ds = ui.global::<DownloadsState>();
+    let mc = ui.global::<MiniConsoleState>();
+    let det = ui.global::<DetailsState>();
+
+    {
+        let w = ui.as_weak();
+        mc.on_open_downloads_tab(move || {
+            if let Some(win) = w.upgrade() {
+                win.set_active_tab(2);
+            }
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        mc.on_toggle_download_backend(move || {
+            if !PlatformCapabilities::current().supports_aria2 {
+                return;
+            }
+            let next = c.mutate_settings(|s| s.downloads.backend = s.downloads.backend.toggle());
+            let label = if next.downloads.backend == DownloadBackendKind::Aria2 {
+                "Движок загрузок: aria2c"
+            } else {
+                "Движок загрузок: MatriX"
+            };
+            show_toast(&c.runtime, &w, label);
+            if let Some(win) = w.upgrade() {
+                sync_downloads_ui(&c, &win);
+            }
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        det.on_save_torrent_offline(move |hash| {
+            queue_or_open_torrent_offline(&c, w.clone(), hash.to_string());
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        det.on_save_file_offline(move |hash, file_id, file_name| {
+            queue_or_open_file_offline(&c, w.clone(), hash.to_string(), file_id, file_name.to_string());
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_set_backend(move |idx| {
+            let kind = DownloadBackendKind::from_index(idx);
+            c.mutate_settings(|s| s.downloads.backend = kind);
+            if let Some(win) = w.upgrade() {
+                sync_downloads_ui(&c, &win);
+            }
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_set_speed_limit(move |mbps| {
+            let lim = mbps.max(0) as u32;
+            c.downloads.speed_limit_mbps.store(lim, Ordering::Relaxed);
+            let next = c.mutate_settings(|s| s.downloads.speed_limit_mbps = lim);
+            let aria2 = c.downloads.aria2.clone();
+            let par = next.downloads.aria2_parallel;
+            c.runtime.spawn(async move {
+                let _ = aria2.apply_live_options(lim, par).await;
+            });
+            if let Some(win) = w.upgrade() {
+                sync_downloads_ui(&c, &win);
+            }
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_set_aria2_parallel(move |par| {
+            let clamped = par.clamp(1, 3) as u8;
+            let next = c.mutate_settings(|s| s.downloads.aria2_parallel = clamped);
+            let aria2 = c.downloads.aria2.clone();
+            let lim = next.downloads.speed_limit_mbps;
+            c.runtime.spawn(async move {
+                let _ = aria2.apply_live_options(lim, clamped).await;
+            });
+            if let Some(win) = w.upgrade() {
+                sync_downloads_ui(&c, &win);
+            }
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_toggle_download_option(move |opt| {
+            c.mutate_settings(|s| match opt {
+                0 => s.downloads.aria2_seed_time_zero = !s.downloads.aria2_seed_time_zero,
+                1 => s.downloads.aria2_file_alloc_trunc = !s.downloads.aria2_file_alloc_trunc,
+                2 => s.downloads.aria2_dht_pex = !s.downloads.aria2_dht_pex,
+                3 => s.downloads.aria2_auto_pause_on_play = !s.downloads.aria2_auto_pause_on_play,
+                4 => s.downloads.aria2_fallback_matrix = !s.downloads.aria2_fallback_matrix,
+                5 => s.downloads.wake_lock_enabled = !s.downloads.wake_lock_enabled,
+                6 => s.downloads.refresh_lan_on_wake = !s.downloads.refresh_lan_on_wake,
+                7 => {
+                    s.downloads.check_matrix_releases_on_start =
+                        !s.downloads.check_matrix_releases_on_start
+                }
+                _ => {}
+            });
+            if let Some(win) = w.upgrade() {
+                sync_downloads_ui(&c, &win);
+            }
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_pick_downloads_dir(move || {
+            let c_bg = Arc::clone(&c);
+            let w_bg = w.clone();
+            c.runtime.spawn_blocking(move || {
+                if let Some(dir) = pick_directory() {
+                    c_bg.mutate_settings(|s| {
+                        s.downloads.custom_downloads_dir = dir.display().to_string();
+                    });
+                    refresh_storage_usage_async(&c_bg, w_bg);
+                }
+            });
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_pick_aria2_binary(move || {
+            let c_bg = Arc::clone(&c);
+            let w_bg = w.clone();
+            c.runtime.spawn_blocking(move || {
+                if let Some(bin) = pick_executable_file() {
+                    c_bg.mutate_settings(|s| {
+                        s.downloads.aria2_custom_path = bin.display().to_string();
+                    });
+                    show_toast(&c_bg.runtime, &w_bg, format!("aria2c выбран: {}", bin.display()));
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(win) = w_bg.upgrade() {
+                            sync_downloads_ui(&c_bg, &win);
+                        }
+                    });
+                }
+            });
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_rescan_aria2(move || {
+            if let Some(win) = w.upgrade() {
+                sync_downloads_ui(&c, &win);
+            }
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_pause_download(move |id| {
+            let id_str = id.to_string();
+            if let Ok(flags) = c.downloads.cancel_pause.lock() {
+                if let Some((_, pause)) = flags.get(&id_str) {
+                    pause.store(true, Ordering::Relaxed);
+                }
+            }
+            if let Ok(mut list) = c.downloads.records.lock() {
+                if let Some(rec) = list.iter_mut().find(|r| r.id == id_str) {
+                    rec.status = DownloadStatus::Paused;
+                    rec.speed_bps = 0;
+                    let _ = c.db.upsert_offline_download(rec);
+                }
+            }
+            if let Some(win) = w.upgrade() {
+                sync_downloads_ui(&c, &win);
+            }
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_resume_download(move |id| {
+            let id_str = id.to_string();
+            if let Ok(mut list) = c.downloads.records.lock() {
+                if let Some(rec) = list.iter_mut().find(|r| r.id == id_str) {
+                    rec.status = DownloadStatus::Queued;
+                    rec.error_message.clear();
+                    let _ = c.db.upsert_offline_download(rec);
+                }
+            }
+            let aria2 = c.downloads.aria2.clone();
+            c.runtime.spawn(async move {
+                aria2.pause_for_playback(false).await;
+            });
+            if let Some(win) = w.upgrade() {
+                sync_downloads_ui(&c, &win);
+            }
+            pump_download_queue(&c, w.clone());
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_cancel_download(move |id| {
+            let id_str = id.to_string();
+            if let Ok(flags) = c.downloads.cancel_pause.lock() {
+                if let Some((cancel, _)) = flags.get(&id_str) {
+                    cancel.store(true, Ordering::Relaxed);
+                }
+            }
+            let removed = {
+                let mut list = c.downloads.records.lock().unwrap_or_else(|e| e.into_inner());
+                let pos = list.iter().position(|r| r.id == id_str);
+                pos.map(|i| list.remove(i))
+            };
+            let gid = c
+                .downloads
+                .aria2_gids
+                .lock()
+                .ok()
+                .and_then(|mut g| g.remove(&id_str));
+            let c_bg = Arc::clone(&c);
+            let w_bg = w.clone();
+            c.runtime.spawn(async move {
+                if let Some(rec) = removed {
+                    let target = PathBuf::from(&rec.save_path);
+                    let part = PathBuf::from(format!("{}.part", rec.save_path));
+                    if let Some(g) = gid {
+                        c_bg.downloads.aria2.cancel_and_cleanup(&g, &target).await;
+                    }
+                    let _ = fs::remove_file(&part);
+                    if rec.status != DownloadStatus::Completed {
+                        let _ = fs::remove_file(&target);
+                    }
+                    let _ = c_bg.db.delete_offline_download(&rec.id);
+                }
+                show_toast(&c_bg.runtime, &w_bg, "Загрузка отменена и временные файлы удалены.");
+                refresh_storage_usage_async(&c_bg, w_bg.clone());
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(win) = w_bg.upgrade() {
+                        sync_downloads_ui(&c_bg, &win);
+                        re_render_torrents_from_cache(&c_bg, &win);
+                    }
+                });
+            });
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_open_local_file(move |save_path| {
+            open_local_downloaded_file(&c, &w, save_path.to_string());
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_reveal_in_finder(move |save_path| {
+            let p = PathBuf::from(save_path.as_str());
+            let c_bg = Arc::clone(&c);
+            let w_bg = w.clone();
+            c.runtime.spawn_blocking(move || {
+                if let Err(err) = reveal_in_file_manager(&p) {
+                    show_toast(&c_bg.runtime, &w_bg, err);
+                }
+            });
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_refresh_storage_usage(move || refresh_storage_usage_async(&c, w.clone()));
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_clear_poster_cache(move || {
+            let c_bg = Arc::clone(&c);
+            let w_bg = w.clone();
+            c.runtime.spawn_blocking(move || match clear_poster_cache(&c_bg.storage.paths) {
+                Ok(freed) => {
+                    show_toast(
+                        &c_bg.runtime,
+                        &w_bg,
+                        format!("Кеш постеров очищен (освобождено {})", format_bytes(freed)),
+                    );
+                    refresh_storage_usage_async(&c_bg, w_bg);
+                }
+                Err(err) => show_toast(&c_bg.runtime, &w_bg, err),
+            });
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_clear_watched_downloads(move || {
+            let c_bg = Arc::clone(&c);
+            let w_bg = w.clone();
+            c.runtime.spawn_blocking(move || {
+                let snapshot = c_bg
+                    .downloads
+                    .records
+                    .lock()
+                    .map(|g| g.clone())
+                    .unwrap_or_default();
+                let (removed_ids, freed) = delete_watched_downloads(&snapshot);
+                if let Ok(mut list) = c_bg.downloads.records.lock() {
+                    list.retain(|r| !removed_ids.contains(&r.id));
+                }
+                for id in &removed_ids {
+                    let _ = c_bg.db.delete_offline_download(id);
+                }
+                show_toast(
+                    &c_bg.runtime,
+                    &w_bg,
+                    format!(
+                        "Удалено просмотренных загрузок: {} ({})",
+                        removed_ids.len(),
+                        format_bytes(freed)
+                    ),
+                );
+                refresh_storage_usage_async(&c_bg, w_bg);
+            });
+        });
+    }
+}

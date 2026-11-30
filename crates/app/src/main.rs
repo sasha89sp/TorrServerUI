@@ -7,21 +7,31 @@ mod details_state;
 mod details_ui;
 mod diagnostics_bridge;
 mod diagnostics_tasks;
+mod downloads_aria2;
+mod downloads_bridge;
+mod downloads_state;
+mod downloads_ui;
+mod downloads_worker;
 mod engine_actions;
 mod engine_bridge;
 mod engine_callbacks;
 mod engine_state;
 mod history_bridge;
 mod os_bridge;
+mod playlists_bridge;
+mod playlists_export;
 mod search_bridge;
 mod search_state;
 mod search_webview;
+mod stage8_helpers;
 mod sync_security_bridge;
 mod sync_security_state;
 mod torrent_actions;
 mod ui_strings_stage67;
 mod ui_sync;
 mod viewmodel;
+mod vpn_bridge;
+mod vpn_failover;
 mod webdav_sync;
 mod workspace_bridge;
 
@@ -29,12 +39,15 @@ use cli::CliArgs;
 use details_state::DetailsContext;
 use diagnostics_bridge::{refresh_crash_status_async, DiagnosticsContext};
 use diagnostics_tasks::{run_self_check_action, start_live_profiler_loop};
+use downloads_bridge::DownloadsContext;
+use downloads_worker::start_downloads_maintenance_loop;
 use engine_bridge::start_background_services;
 use engine_state::EngineContext;
 use os_bridge::{
     attach_native_window_hooks, persist_current_geometry, show_and_focus, spawn_system_tray,
     WindowOsContext,
 };
+use playlists_bridge::PlaylistsContext;
 use search_state::{HistoryContext, SearchContext};
 use std::sync::{Arc, Mutex};
 use sync_security_state::SyncSecurityContext;
@@ -46,12 +59,13 @@ use torrserver_infra::{
     AppLogger, SettingsStoreError,
 };
 use torrserver_platform::{
-    acquire_single_instance, detect_system_appearance, set_current_process_high_priority,
-    SingleInstanceOutcome,
+    acquire_single_instance, detect_system_appearance, set_android_foreground_service,
+    set_current_process_high_priority, SingleInstanceOutcome,
 };
 use torrserver_ui::slint::{self, CloseRequestResponse, ComponentHandle};
 use torrserver_ui::MainWindow;
 use viewmodel::{AppController, APP_VERSION};
+use vpn_bridge::VpnContext;
 use webdav_sync::start_backup_scheduler;
 use workspace_bridge::WorkspaceContext;
 
@@ -180,6 +194,7 @@ fn main() {
             }
         },
     };
+    let initial_vpn_json = initial_secrets.amnezia_configs_json.clone();
     let sync_sec = Arc::new(SyncSecurityContext::new(
         effective_secret_mode,
         secrets_unlocked,
@@ -193,6 +208,20 @@ fn main() {
         storage.read_only,
     ));
     let diag = Arc::new(DiagnosticsContext::default());
+    let vpn = Arc::new(VpnContext::new(
+        storage.paths.vpn_dir.clone(),
+        settings.amnezia.local_socks_port,
+        &initial_vpn_json,
+    ));
+    let playlists = Arc::new(PlaylistsContext::bootstrap(
+        &db,
+        &settings.playlists.default_playlist_id,
+    ));
+    let downloads = Arc::new(DownloadsContext::bootstrap(
+        &db,
+        storage.paths.aria2_dir.clone(),
+        &settings.downloads,
+    ));
 
     let controller = Arc::new(AppController {
         settings: Arc::new(Mutex::new(settings)),
@@ -210,6 +239,9 @@ fn main() {
         sync_sec,
         workspace,
         diag,
+        vpn,
+        playlists,
+        downloads,
     });
 
     let ui = MainWindow::new().expect("Failed to create Slint MainWindow");
@@ -220,13 +252,14 @@ fn main() {
     }
     attach_native_window_hooks(&ui, &controller, is_dark);
 
-    // Start TorrServer Watchdog, MatriX release check, player discovery, and Clipboard Monitor.
+    // Start TorrServer Watchdog, MatriX release check, player discovery, Wake-from-Sleep, and Clipboard Monitor.
     start_background_services(&controller, ui.as_weak());
-    // Start Stage 6-7 background services: backup scheduler, Self-Check, crash.log probe, 2s Profiler.
+    // Start Stage 6-8 background services: backup scheduler, Self-Check, crash.log probe, 2s Profiler, aria2c idle reaper.
     start_backup_scheduler(&controller);
     refresh_crash_status_async(&controller, ui.as_weak());
     run_self_check_action(&controller, ui.as_weak());
     start_live_profiler_loop(&controller, ui.as_weak());
+    start_downloads_maintenance_loop(&controller, ui.as_weak());
 
     // Start Single Instance IPC listener to restore window on secondary launch.
     let weak_ipc = ui.as_weak();
@@ -279,6 +312,11 @@ fn main() {
     if let Err(err) = slint::run_event_loop_until_quit() {
         logger.error(format!("Slint event loop exited with error: {err}"));
     }
+
+    // Guaranteed clean shutdown of AmneziaWG local proxy, On-Demand aria2c, Wake Lock, and Android FG Service.
+    controller.vpn.shutdown();
+    controller.downloads.shutdown_all();
+    set_android_foreground_service(false, "App exit");
 
     // Respect `keep_alive_on_exit`: stop managed local TorrServer if false.
     controller.engine.manager.shutdown_on_exit();

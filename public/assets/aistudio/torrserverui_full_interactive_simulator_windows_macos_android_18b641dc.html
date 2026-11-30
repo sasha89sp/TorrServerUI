@@ -1,0 +1,3160 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TorrServerUI — Интерактивный UI-симулятор (Windows / macOS / Android)</title>
+  <style>
+    /* =========================================================
+       DESIGN TOKENS (FLUENT LIGHT / DARK + NATIVE MACOS)
+       ========================================================= */
+    :root {
+      --bg-stage: #dde4ee;
+      --bg-base: #f3f3f3;
+      --bg-surface: #ffffff;
+      --bg-elevated: #fafafa;
+      --bg-subtle: #ebebeb;
+      --border: #dcdcdc;
+      --text: #18181b;
+      --text-muted: #5f6368;
+      --accent: #0067c0;
+      --accent-hover: #005a9e;
+      --accent-soft: rgba(0, 103, 192, 0.13);
+      --accent-fg: #ffffff;
+      --ok: #10b981;
+      --ok-soft: rgba(16, 185, 129, 0.15);
+      --warn: #d97706;
+      --warn-soft: rgba(245, 158, 11, 0.16);
+      --err: #e11d48;
+      --err-soft: rgba(225, 29, 72, 0.14);
+      --info: #0284c7;
+      --info-soft: rgba(2, 132, 199, 0.14);
+      --radius-win: 10px;
+      --radius-card: 8px;
+      --radius-btn: 6px;
+      --font-sans: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --shadow-win: 0 24px 64px rgba(0, 0, 0, 0.25);
+    }
+
+    html.dark {
+      --bg-stage: #0d1017;
+      --bg-base: #1c1c1c;
+      --bg-surface: #242424;
+      --bg-elevated: #2c2c2c;
+      --bg-subtle: #343434;
+      --border: #3b3b3b;
+      --text: #f4f4f5;
+      --text-muted: #a1a1aa;
+      --accent: #60cdff;
+      --accent-hover: #4cc2ff;
+      --accent-soft: rgba(96, 205, 255, 0.16);
+      --accent-fg: #0b1117;
+      --ok: #34d399;
+      --ok-soft: rgba(52, 211, 153, 0.16);
+      --warn: #fbbf24;
+      --warn-soft: rgba(251, 191, 36, 0.16);
+      --err: #fb7185;
+      --err-soft: rgba(251, 113, 133, 0.16);
+      --info: #38bdf8;
+      --info-soft: rgba(56, 189, 248, 0.16);
+      --shadow-win: 0 28px 72px rgba(0, 0, 0, 0.6);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      color: var(--text);
+      background:
+        radial-gradient(circle at 12% 15%, rgba(96, 205, 255, 0.12), transparent 42%),
+        radial-gradient(circle at 86% 85%, rgba(139, 92, 246, 0.12), transparent 45%),
+        var(--bg-stage);
+      user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      color: inherit;
+    }
+    button {
+      cursor: pointer;
+      border: none;
+      background: transparent;
+      padding: 0;
+    }
+    input[type="text"], input[type="number"], select {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-btn);
+      padding: 5px 8px;
+      font-size: 12px;
+      color: var(--text);
+      outline: none;
+    }
+    input[type="text"]:focus, input[type="number"]:focus, select:focus {
+      border-color: var(--accent);
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.55); }
+
+    /* =========================================================
+       SIMULATOR SHELL & TOP CONTROL BAR
+       ========================================================= */
+    .shell {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+    }
+    .sim-bar {
+      height: 46px;
+      padding: 0 12px;
+      background: #0b0e14;
+      color: #e2e8f0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+      overflow-x: auto;
+      z-index: 60;
+    }
+    .sim-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .sim-seg {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+    }
+    .sim-btn {
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 500;
+      color: #cbd5e1;
+      transition: 0.15s ease;
+      white-space: nowrap;
+    }
+    .sim-btn:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+    .sim-btn.active { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
+    .sim-btn.evt-wake { background: rgba(251, 191, 36, 0.15); color: #fcd34d; border: 1px solid rgba(251, 191, 36, 0.25); }
+    .sim-btn.evt-webdav { background: rgba(52, 211, 153, 0.15); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.25); }
+    .sim-btn.evt-vpn { background: rgba(129, 140, 248, 0.16); color: #a5b4fc; border: 1px solid rgba(129, 140, 248, 0.28); }
+    .sim-btn.evt-audit { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.28); }
+
+    .sim-logo {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: var(--accent);
+      color: var(--accent-fg);
+      font-weight: 700;
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .sim-stage {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* =========================================================
+       APP WINDOW & VIEWPORTS
+       ========================================================= */
+    .app-win {
+      background: var(--bg-base);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-win);
+      box-shadow: var(--shadow-win);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+      transition: width 0.2s ease, height 0.2s ease, border-radius 0.2s ease;
+    }
+    .app-win.vp-desktop {
+      width: min(1180px, calc(100vw - 24px));
+      height: min(740px, calc(100vh - 68px));
+    }
+    .app-win.vp-compact {
+      width: min(640px, calc(100vw - 20px));
+      height: min(480px, calc(100vh - 68px));
+    }
+    .app-win.vp-mobile {
+      width: min(390px, calc(100vw - 20px));
+      height: min(800px, calc(100vh - 68px));
+      border-radius: 30px;
+      border: 5px solid #1e293b;
+    }
+
+    /* Native macOS visual adaptation */
+    .app-win.os-macos {
+      --radius-win: 12px;
+      --radius-card: 10px;
+      --radius-btn: 7px;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    }
+
+    /* macOS Menu Bar */
+    .mac-menubar {
+      height: 26px;
+      padding: 0 12px;
+      background: rgba(15, 17, 22, 0.92);
+      color: #e2e8f0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      flex-shrink: 0;
+      z-index: 40;
+    }
+    .mac-menubar.show { display: flex; }
+    .mac-menu-left, .mac-menu-right { display: flex; align-items: center; gap: 12px; }
+    .mac-menu-item { position: relative; }
+    .mac-menu-trigger {
+      color: #e2e8f0;
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+    .mac-menu-trigger:hover { background: rgba(255, 255, 255, 0.14); }
+    .mac-dropdown {
+      position: absolute;
+      top: 24px;
+      left: 0;
+      width: 220px;
+      background: rgba(28, 30, 36, 0.97);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 8px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+      padding: 4px;
+      display: none;
+      z-index: 80;
+    }
+    .mac-dropdown.show { display: block; }
+    .mac-dd-btn {
+      width: 100%;
+      text-align: left;
+      padding: 5px 8px;
+      border-radius: 5px;
+      font-size: 11px;
+      color: #f1f5f9;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .mac-dd-btn:hover { background: #0284c7; color: #fff; }
+    .mac-dd-btn.danger { color: #fda4af; }
+    .mac-dd-btn.danger:hover { background: #e11d48; color: #fff; }
+    .mac-dd-sep { height: 1px; background: rgba(255, 255, 255, 0.1); margin: 4px 0; }
+    .kbd { font-family: var(--font-mono); font-size: 10px; opacity: 0.7; }
+
+    /* Mobile Header */
+    .mob-header {
+      display: none;
+      flex-direction: column;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .mob-header.show { display: flex; }
+    .mob-sysbar {
+      height: 24px;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10px;
+      font-weight: 600;
+    }
+    .mob-notch { width: 54px; height: 11px; background: #000; border-radius: 99px; }
+    .mob-appbar {
+      padding: 6px 10px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .mob-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 7px;
+      border-radius: 6px;
+      background: var(--bg-subtle);
+      font-size: 10px;
+      font-weight: 600;
+    }
+
+    /* Desktop Titlebar */
+    .titlebar {
+      height: 36px;
+      padding: 0 10px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .titlebar.hide { display: none; }
+    .titlebar-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .traffic-lights { display: none; align-items: center; gap: 6px; margin-right: 4px; }
+    .traffic-lights.show { display: flex; }
+    .tl-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: 1px solid rgba(0, 0, 0, 0.18);
+    }
+    .tl-red { background: #ff5f56; }
+    .tl-yellow { background: #ffbd2e; }
+    .tl-green { background: #27c93f; }
+    .win-btns { display: flex; align-items: center; gap: 2px; }
+    .win-btns.hide { display: none; }
+    .win-cap {
+      width: 32px;
+      height: 26px;
+      border-radius: 5px;
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .win-cap:hover { background: var(--bg-subtle); }
+    .win-cap.close:hover { background: #e11d48; color: #fff; }
+
+    /* =========================================================
+       BODY LAYOUT: SIDEBAR + WORKSPACE
+       ========================================================= */
+    .app-body {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .sidebar {
+      width: 228px;
+      background: var(--bg-surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      flex-shrink: 0;
+      transition: width 0.18s ease;
+      overflow: hidden;
+    }
+    .sidebar.mode-icons { width: 56px; }
+    .sidebar.mode-hidden { display: none; }
+
+    .sb-nav {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .nav-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 7px 9px;
+      border-radius: var(--radius-btn);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text);
+      text-align: left;
+      transition: 0.12s ease;
+    }
+    .nav-btn:hover { background: var(--bg-subtle); }
+    .nav-btn.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+    .nav-btn.hide { display: none; }
+    .nav-ico { width: 18px; text-align: center; flex-shrink: 0; font-size: 13px; }
+    .nav-txt { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .nav-badge {
+      padding: 1px 6px;
+      border-radius: 99px;
+      font-size: 10px;
+      font-weight: 700;
+      background: var(--accent);
+      color: var(--accent-fg);
+    }
+    .nav-badge.ok { background: var(--ok-soft); color: var(--ok); }
+    .sidebar.mode-icons .nav-txt,
+    .sidebar.mode-icons .nav-badge { display: none; }
+    .sidebar.mode-icons .nav-btn { justify-content: center; padding: 8px 0; }
+
+    /* Sticky Bottom Mini-Console */
+    .sb-console-wrap {
+      padding: 8px;
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .sb-console {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      padding: 7px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 11px;
+    }
+    .sb-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 4px 6px;
+      border-radius: 5px;
+      background: var(--bg-subtle);
+    }
+    .sb-row.clickable { background: transparent; width: 100%; text-align: left; }
+    .sb-row.clickable:hover { background: var(--bg-subtle); }
+    .sb-row.hide { display: none; }
+    .sb-row-left { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
+    .sb-row-val { font-family: var(--font-mono); font-size: 10px; font-weight: 600; white-space: nowrap; }
+    .mini-ico-btn {
+      width: 20px;
+      height: 20px;
+      border-radius: 4px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+    }
+    .mini-ico-btn:hover { background: rgba(148, 163, 184, 0.25); }
+
+    .sb-console-icons {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+    }
+    .sidebar.mode-icons .sb-console { display: none; }
+    .sidebar.mode-icons .sb-console-icons { display: flex; }
+    .sb-ic-btn {
+      width: 36px;
+      height: 28px;
+      border-radius: 6px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      position: relative;
+    }
+    .sb-ic-btn:hover { border-color: var(--accent); }
+    .sb-ic-btn.hide { display: none; }
+
+    .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
+    .dot-ok { background: var(--ok); }
+    .dot-warn { background: var(--warn); }
+    .dot-err { background: var(--err); }
+    .dot-info { background: var(--info); }
+    .dot-off { background: #71717a; }
+    .dot-corner { position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; }
+
+    .float-menu-btn {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      z-index: 25;
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+    }
+    .float-menu-btn.show { display: flex; }
+
+    /* =========================================================
+       MAIN WORKSPACE & VIEWS
+       ========================================================= */
+    .workspace {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .view {
+      display: none;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .view.active { display: flex; }
+    .view-col { flex-direction: column; padding: 10px; gap: 10px; overflow-y: auto; }
+
+    /* Reusable UI Components */
+    .card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      padding: 10px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 5px 10px;
+      border-radius: var(--radius-btn);
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--bg-subtle);
+      border: 1px solid transparent;
+      transition: 0.12s ease;
+      white-space: nowrap;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn-primary { background: var(--accent); color: var(--accent-fg); }
+    .btn-primary:hover { background: var(--accent-hover); border-color: transparent; }
+    .btn-ok { background: var(--ok-soft); color: var(--ok); border-color: rgba(16, 185, 129, 0.3); }
+    .btn-warn { background: var(--warn-soft); color: var(--warn); border-color: rgba(245, 158, 11, 0.3); }
+    .btn-err { background: var(--err-soft); color: var(--err); border-color: rgba(225, 29, 72, 0.3); }
+    .btn-sm { padding: 3px 7px; font-size: 10px; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 10px;
+      font-weight: 600;
+      background: var(--bg-subtle);
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+    .badge-accent { background: var(--accent-soft); color: var(--accent); }
+    .badge-ok { background: var(--ok-soft); color: var(--ok); }
+    .badge-warn { background: var(--warn-soft); color: var(--warn); }
+    .badge-err { background: var(--err-soft); color: var(--err); }
+    .badge-info { background: var(--info-soft); color: var(--info); }
+
+    .mono { font-family: var(--font-mono); }
+    .muted { color: var(--text-muted); }
+    .truncate { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .flex-row { display: flex; align-items: center; gap: 6px; }
+    .flex-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .flex-wrap { flex-wrap: wrap; }
+
+    /* Torrents Split View */
+    .torrents-main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .bar-strip {
+      padding: 7px 10px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+      overflow-x: auto;
+    }
+    .telemetry-strip {
+      padding: 5px 10px;
+      background: var(--bg-subtle);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 11px;
+      font-family: var(--font-mono);
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+    .torrents-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .t-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      padding: 9px;
+      cursor: pointer;
+      transition: border-color 0.12s ease;
+    }
+    .t-card:hover { border-color: var(--accent); }
+    .t-card.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft); }
+
+    .poster-sm {
+      width: 36px;
+      height: 48px;
+      border-radius: 5px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding-bottom: 3px;
+      font-size: 9px;
+      font-weight: 700;
+      color: #fff;
+    }
+    .poster-lg {
+      width: 78px;
+      height: 108px;
+      border-radius: 7px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: flex-end;
+      padding: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .progress-track {
+      height: 5px;
+      width: 100%;
+      border-radius: 99px;
+      background: var(--bg-subtle);
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+      transition: width 0.35s ease;
+    }
+    .progress-fill.warn { background: var(--warn); }
+
+    /* Right Details Panel */
+    .details-panel {
+      width: 360px;
+      background: var(--bg-surface);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .details-panel.hide { display: none; }
+    .tabs-bar {
+      display: flex;
+      gap: 4px;
+      padding: 6px 8px 0 8px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      overflow-x: auto;
+    }
+    .tab-btn {
+      padding: 6px 9px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      border-bottom: 2px solid transparent;
+      white-space: nowrap;
+    }
+    .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+    .details-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+      font-size: 12px;
+    }
+    .details-footer {
+      padding: 9px 10px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    /* Grids */
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+    .grid-5 { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; }
+
+    /* Peer Live Chart */
+    .peer-chart {
+      height: 58px;
+      display: flex;
+      align-items: flex-end;
+      gap: 3px;
+      padding-top: 6px;
+    }
+    .peer-bar {
+      flex: 1;
+      background: var(--accent);
+      opacity: 0.85;
+      border-radius: 3px 3px 0 0;
+      min-height: 4px;
+    }
+
+    /* Bottom Status Bar & Mobile Nav */
+    .statusbar {
+      height: 26px;
+      padding: 0 10px;
+      background: var(--bg-surface);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+      gap: 8px;
+    }
+    .statusbar.hide { display: none; }
+
+    .mob-nav {
+      display: none;
+      height: 52px;
+      background: var(--bg-surface);
+      border-top: 1px solid var(--border);
+      align-items: center;
+      justify-content: space-around;
+      flex-shrink: 0;
+    }
+    .mob-nav.show { display: flex; }
+    .mob-nav-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      font-size: 10px;
+      color: var(--text-muted);
+      padding: 4px 8px;
+    }
+    .mob-nav-btn.active { color: var(--accent); font-weight: 600; }
+
+    /* Drawer, Context Menu, Modals, Toasts, Tray Placeholder */
+    .drawer-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.52);
+      z-index: 45;
+      display: none;
+    }
+    .drawer-backdrop.show { display: block; }
+    .details-drawer {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 100%;
+      max-width: 390px;
+      background: var(--bg-surface);
+      z-index: 50;
+      display: none;
+      flex-direction: column;
+      box-shadow: -8px 0 32px rgba(0, 0, 0, 0.45);
+    }
+    .details-drawer.show { display: flex; }
+
+    .ctx-menu {
+      position: fixed;
+      width: 220px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+      padding: 5px;
+      z-index: 90;
+      display: none;
+      font-size: 12px;
+    }
+    .ctx-menu.show { display: block; }
+    .ctx-btn {
+      width: 100%;
+      text-align: left;
+      padding: 6px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .ctx-btn:hover { background: var(--bg-subtle); }
+    .ctx-btn.warn { color: var(--warn); }
+    .ctx-btn.err { color: var(--err); }
+    .ctx-sep { height: 1px; background: var(--border); margin: 4px 0; }
+
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.62);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+    .modal-overlay.show { display: flex; }
+    .modal-box {
+      width: 100%;
+      max-width: 520px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+      overflow: hidden;
+      padding: 14px;
+      font-size: 12px;
+    }
+
+    .tray-placeholder {
+      display: none;
+      max-width: 360px;
+      text-align: center;
+      padding: 24px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: var(--shadow-win);
+    }
+    .tray-placeholder.show { display: block; }
+    .app-win.minimized { display: none; }
+
+    .tray-dropdown {
+      position: fixed;
+      top: 44px;
+      right: 12px;
+      width: 240px;
+      background: #141821;
+      color: #f1f5f9;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 10px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+      padding: 6px;
+      z-index: 95;
+      display: none;
+    }
+    .tray-dropdown.show { display: block; }
+    .tray-dd-btn {
+      width: 100%;
+      text-align: left;
+      padding: 6px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      color: #e2e8f0;
+    }
+    .tray-dd-btn:hover { background: rgba(255, 255, 255, 0.1); }
+    .tray-dd-btn.danger { color: #fda4af; }
+
+    .toast-wrap {
+      position: fixed;
+      bottom: 14px;
+      right: 14px;
+      z-index: 120;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: none;
+    }
+    .toast {
+      pointer-events: auto;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: #11151d;
+      color: #f8fafc;
+      border: 1px solid rgba(96, 205, 255, 0.35);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+      font-size: 11px;
+      font-weight: 500;
+      max-width: 360px;
+    }
+    .toast.ok { border-color: rgba(52, 211, 153, 0.5); color: #a7f3d0; }
+    .toast.warn { border-color: rgba(251, 191, 36, 0.5); color: #fde68a; }
+    .toast.err { border-color: rgba(251, 113, 133, 0.5); color: #fecdd3; }
+
+    @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    .spinning { display: inline-block; animation: spin 0.8s linear infinite; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+
+    <!-- =========================================================
+         TOP SIMULATOR CONTROL BAR
+         ========================================================= -->
+    <header class="sim-bar">
+      <div class="sim-group">
+        <div class="sim-logo">TS</div>
+        <strong style="font-size:12px;">TorrServerUI</strong>
+        <span class="badge mono" style="background:rgba(255,255,255,0.1);color:#cbd5e1;">Rust + Slint</span>
+      </div>
+
+      <!-- OS Switcher -->
+      <div class="sim-seg" title="Переключатель ОС (PlatformCapabilities)">
+        <button id="os-btn-windows" class="sim-btn active" onclick="setPlatform('windows')">🪟 Windows</button>
+        <button id="os-btn-macos" class="sim-btn" onclick="setPlatform('macos')">🍎 macOS</button>
+        <button id="os-btn-android" class="sim-btn" onclick="setPlatform('android')">🤖 Android</button>
+      </div>
+
+      <!-- Viewport Switcher -->
+      <div class="sim-seg" title="Размер экрана">
+        <button id="vp-btn-desktop" class="sim-btn active" onclick="setViewport('desktop')">Desktop 1180×740</button>
+        <button id="vp-btn-compact" class="sim-btn" onclick="setViewport('compact')">Compact 640×480</button>
+        <button id="vp-btn-mobile" class="sim-btn" onclick="setViewport('mobile')">Mobile 390×800</button>
+      </div>
+
+      <!-- Event Simulations -->
+      <div class="sim-group">
+        <button class="sim-btn evt-wake" onclick="simulateWakeFromSleep()">⚡ Выход из сна (Wake)</button>
+        <button class="sim-btn evt-webdav" onclick="simulateWebDavNewMovie()">☁️ WebDAV-новинка</button>
+        <button class="sim-btn evt-vpn" onclick="simulateVpnFailover()">🛡️ Сбой VPN #1</button>
+        <button class="sim-btn evt-audit" onclick="openAuditModal()">✅ Аудит (15/15)</button>
+      </div>
+
+      <!-- Theme, Lang & Tray -->
+      <div class="sim-group">
+        <div class="sim-seg">
+          <button id="th-btn-dark" class="sim-btn active" onclick="setTheme('dark')" title="Тёмная">🌙</button>
+          <button id="th-btn-light" class="sim-btn" onclick="setTheme('light')" title="Светлая">☀️</button>
+        </div>
+        <button id="lang-btn" class="sim-btn" style="background:rgba(255,255,255,0.1);" onclick="toggleLanguage()">RU</button>
+        <button id="tray-trigger-btn" class="sim-btn" style="background:rgba(255,255,255,0.1);" onclick="toggleTrayMenu()">
+          <span class="dot dot-ok" style="margin-right:4px;"></span><span id="tray-trigger-lbl">Трей</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- System Tray / Menu Bar Dropdown -->
+    <div id="tray-dropdown" class="tray-dropdown">
+      <div class="flex-between" style="padding:4px 8px 6px;border-bottom:1px solid rgba(255,255,255,0.1);margin-bottom:4px;font-size:10px;color:#94a3b8;">
+        <span>TorrServerUI v2.4</span>
+        <span class="mono" style="color:#34d399;">MatriX v135</span>
+      </div>
+      <button class="tray-dd-btn" onclick="restoreFromTray()">🪟 Открыть окно</button>
+      <button class="tray-dd-btn" onclick="restartEngine()">🔄 Перезапустить TorrServer</button>
+      <button class="tray-dd-btn" onclick="cycleAwgMode(); closeTrayMenu()">🛡️ Переключить AmneziaWG</button>
+      <button class="tray-dd-btn" onclick="openWebPanel(); closeTrayMenu()">🌐 Открыть веб-панель</button>
+      <div style="height:1px;background:rgba(255,255,255,0.1);margin:4px 0;"></div>
+      <button class="tray-dd-btn danger" onclick="exitApp()">⏻ <span id="tray-exit-txt">Выход</span></button>
+    </div>
+
+    <!-- =========================================================
+         STAGE
+         ========================================================= -->
+    <main class="sim-stage">
+
+      <!-- Minimized to Tray / Menu Bar Placeholder -->
+      <div id="tray-placeholder" class="tray-placeholder">
+        <div style="font-size:28px;margin-bottom:8px;">📥</div>
+        <h3 id="tray-ph-title" style="margin:0 0 6px;font-size:14px;">Свёрнуто в системный трей</h3>
+        <p id="tray-ph-desc" class="muted" style="margin:0 0 14px;font-size:12px;">TorrServer (порт 8090) и очередь офлайн-загрузок продолжают работу в фоне.</p>
+        <div class="flex-row" style="justify-content:center;">
+          <button class="btn btn-primary" onclick="restoreFromTray()">Открыть окно</button>
+          <button class="btn btn-err" onclick="exitApp()">Выход</button>
+        </div>
+      </div>
+
+      <!-- =======================================================
+           APP WINDOW
+           ======================================================= -->
+      <div id="app-win" class="app-win vp-desktop">
+
+        <!-- macOS Native Top Menu Bar -->
+        <div id="mac-menubar" class="mac-menubar">
+          <div class="mac-menu-left">
+            <strong style="font-size:13px;"></strong>
+            <div class="mac-menu-item">
+              <button class="mac-menu-trigger" style="font-weight:700;" onclick="toggleMacMenu('app')">TorrServerUI</button>
+              <div id="mac-dd-app" class="mac-dropdown">
+                <button class="mac-dd-btn" onclick="closeMacMenus(); switchTab('about')"><span>О программе TorrServerUI</span></button>
+                <div class="mac-dd-sep"></div>
+                <button class="mac-dd-btn" onclick="closeMacMenus(); switchTab('settings')"><span>Настройки…</span><span class="kbd">⌘,</span></button>
+                <div class="mac-dd-sep"></div>
+                <button class="mac-dd-btn" onclick="closeMacMenus(); handleCloseWindow()"><span>Скрыть окно</span><span class="kbd">⌘W</span></button>
+                <button class="mac-dd-btn danger" onclick="closeMacMenus(); exitApp()"><span>Завершить TorrServerUI</span><span class="kbd">⌘Q</span></button>
+              </div>
+            </div>
+            <div class="mac-menu-item">
+              <button class="mac-menu-trigger" onclick="toggleMacMenu('file')">Файл</button>
+              <div id="mac-dd-file" class="mac-dropdown">
+                <button class="mac-dd-btn" onclick="closeMacMenus(); pasteMagnetDemo()"><span>Вставить Magnet</span><span class="kbd">⌘V</span></button>
+                <button class="mac-dd-btn" onclick="closeMacMenus(); simulateTorrentFile()"><span>Открыть .torrent…</span><span class="kbd">⌘O</span></button>
+                <div class="mac-dd-sep"></div>
+                <button class="mac-dd-btn" onclick="closeMacMenus(); exportCurrentPlaylist()"><span>Экспорт плейлиста…</span></button>
+              </div>
+            </div>
+            <div class="mac-menu-item">
+              <button class="mac-menu-trigger" onclick="toggleMacMenu('view')">Вид</button>
+              <div id="mac-dd-view" class="mac-dropdown">
+                <button class="mac-dd-btn" onclick="closeMacMenus(); focusSearch()"><span>Поиск раздач</span><span class="kbd">⌘F</span></button>
+                <button class="mac-dd-btn" onclick="closeMacMenus(); cycleSidebarMode()"><span>Боковая панель</span><span class="kbd">⌘\</span></button>
+                <div class="mac-dd-sep"></div>
+                <button class="mac-dd-btn" onclick="closeMacMenus(); restartEngine()"><span>Перезапустить TorrServer</span></button>
+              </div>
+            </div>
+          </div>
+          <div class="mac-menu-right mono" style="font-size:10px;">
+            <button style="color:#e2e8f0;" onclick="cycleAwgMode()" title="Переключить AmneziaWG">🛡️ <span id="mac-bar-awg">AWG</span></button>
+            <button style="color:#e2e8f0;" onclick="openWebPanel()" title="TorrServer">TS :<span id="mac-bar-port">8090</span></button>
+            <button style="color:#e2e8f0;" onclick="restartEngine()" title="Перезапустить TorrServer">↻</button>
+            <span style="opacity:0.75;">Пн 01:29</span>
+          </div>
+        </div>
+
+        <!-- Android Mobile Top Status Bar + Compact Header -->
+        <div id="mob-header" class="mob-header">
+          <div class="mob-sysbar">
+            <span>01:29</span>
+            <div class="mob-notch"></div>
+            <div class="flex-row" style="gap:5px;">
+              <span class="badge badge-ok mono" style="font-size:9px;">FG Service</span>
+              <span>5G</span><span>🔋 94%</span>
+            </div>
+          </div>
+          <div class="mob-appbar">
+            <div class="flex-row" style="min-width:0;">
+              <div class="sim-logo" style="width:20px;height:20px;font-size:10px;">T</div>
+              <strong style="font-size:12px;">TorrServerUI</strong>
+              <span id="mob-pl-badge" class="badge badge-accent">Все</span>
+            </div>
+            <div class="flex-row" style="gap:4px;">
+              <button class="mob-pill" onclick="cycleAwgMode()" title="Переключить AmneziaWG">
+                <span id="mob-awg-dot" class="dot dot-ok"></span><span>AWG</span>
+              </button>
+              <button class="mob-pill" onclick="restartEngine()" title="Перезапустить MatriX">
+                <span id="mob-ts-dot" class="dot dot-ok"></span><span>↻</span>
+              </button>
+              <button class="mob-pill" onclick="triggerWebDavSync()" title="Синхронизация WebDAV">
+                <span class="wd-ico">☁️</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Desktop / Compact Titlebar -->
+        <div id="titlebar" class="titlebar">
+          <div class="titlebar-left">
+            <!-- macOS Traffic Lights -->
+            <div id="traffic-lights" class="traffic-lights">
+              <button class="tl-dot tl-red" onclick="handleCloseWindow()" title="Скрыть окно в Menu Bar / Dock (⌘W)"></button>
+              <button class="tl-dot tl-yellow" onclick="minimizeToTray()" title="Свернуть в Dock (⌘M)"></button>
+              <button class="tl-dot tl-green" onclick="setViewport(state.viewport === 'desktop' ? 'compact' : 'desktop')" title="Изменить размер окна"></button>
+            </div>
+            <button class="mini-ico-btn" onclick="cycleSidebarMode()" title="Режим сайдбара: Полный / Значки / Скрыто">☰</button>
+            <div class="sim-logo" style="width:18px;height:18px;font-size:9px;">T</div>
+            <strong style="font-size:12px;">TorrServerUI</strong>
+            <span id="tb-pl-badge" class="badge badge-accent">Плейлист: Все</span>
+            <span id="tb-os-badge" class="badge mono">Win x64 Portable</span>
+          </div>
+          <!-- Windows Caption Buttons -->
+          <div id="win-btns" class="win-btns">
+            <button class="win-cap" onclick="minimizeToTray()" title="Свернуть">—</button>
+            <button class="win-cap" onclick="setViewport(state.viewport === 'desktop' ? 'compact' : 'desktop')" title="Размер окна">▢</button>
+            <button class="win-cap close" onclick="handleCloseWindow()" title="Свернуть в трей (X)">✕</button>
+          </div>
+        </div>
+
+        <!-- =====================================================
+             APP BODY
+             ===================================================== -->
+        <div class="app-body">
+          <button id="float-menu-btn" class="float-menu-btn" onclick="cycleSidebarMode()" title="Показать сайдбар">☰</button>
+
+          <!-- LEFT SIDEBAR -->
+          <aside id="sidebar" class="sidebar">
+            <nav class="sb-nav">
+              <button class="nav-btn active" data-tab="torrents" onclick="switchTab('torrents')" title="Раздачи">
+                <span class="nav-ico">⬇️</span><span class="nav-txt" data-i18n="nav_torrents">Раздачи</span>
+                <span id="nav-badge-torrents" class="nav-badge">4</span>
+              </button>
+              <button class="nav-btn" data-tab="search" onclick="switchTab('search')" title="Поиск и Топ 24ч">
+                <span class="nav-ico">🔍</span><span class="nav-txt" data-i18n="nav_search">Поиск и Топ 24ч</span>
+              </button>
+              <button class="nav-btn" data-tab="downloads" onclick="switchTab('downloads')" title="Загрузки (Офлайн)">
+                <span class="nav-ico">💾</span><span class="nav-txt" data-i18n="nav_downloads">Загрузки (Офлайн)</span>
+                <span id="nav-badge-downloads" class="nav-badge ok">2</span>
+              </button>
+              <button class="nav-btn" data-tab="history" onclick="switchTab('history')" title="История и Избранное">
+                <span class="nav-ico">🕒</span><span class="nav-txt" data-i18n="nav_history">История и Избранное</span>
+              </button>
+              <button id="nav-btn-workspace" class="nav-btn" data-tab="workspace" onclick="switchTab('workspace')" title="Конструктор (Workspace)">
+                <span class="nav-ico">⧉</span><span class="nav-txt" data-i18n="nav_workspace">Конструктор (Workspace)</span>
+              </button>
+              <button class="nav-btn" data-tab="diagnostics" onclick="switchTab('diagnostics')" title="Диагностика и Профайлер">
+                <span class="nav-ico">📊</span><span class="nav-txt" data-i18n="nav_diag">Диагностика и Профайлер</span>
+              </button>
+              <button class="nav-btn" data-tab="settings" onclick="switchTab('settings')" title="Настройки">
+                <span class="nav-ico">⚙️</span><span class="nav-txt" data-i18n="nav_settings">Настройки</span>
+              </button>
+              <button class="nav-btn" data-tab="about" onclick="switchTab('about')" title="О программе">
+                <span class="nav-ico">ℹ️</span><span class="nav-txt" data-i18n="nav_about">О программе</span>
+              </button>
+            </nav>
+
+            <!-- STICKY MINI-CONSOLE -->
+            <div class="sb-console-wrap">
+              <!-- Expanded Console -->
+              <div class="sb-console">
+                <!-- 1. Download Engine Badge (ABOVE LAN IP, hidden on Android) -->
+                <div id="sb-dl-engine-row" class="sb-row">
+                  <button class="sb-row-left" onclick="switchTab('downloads')" title="Открыть Загрузки (Офлайн)" style="text-align:left;">
+                    <span id="sb-aria-dot" class="dot dot-off"></span>
+                    <span id="sb-aria-txt" class="truncate" style="font-weight:600;font-size:10px;">Загрузки: MatriX</span>
+                  </button>
+                  <button class="mini-ico-btn" onclick="toggleDownloadBackend()" title="Переключить движок: aria2c ↔ MatriX">⇄</button>
+                </div>
+
+                <!-- 2. LAN IP for Lampa -->
+                <button class="sb-row clickable" onclick="copyLanIp()" title="Скопировать LAN IP для Lampa">
+                  <span class="sb-row-left muted"><span>📡</span><span>LAN IP</span></span>
+                  <span id="sb-lan-val" class="sb-row-val" style="color:var(--accent);">192.168.1.45:8090</span>
+                </button>
+
+                <!-- 3. TorrServer MatriX + Restart + Web Panel -->
+                <div class="sb-row">
+                  <span class="sb-row-left">
+                    <span id="sb-ts-dot" class="dot dot-ok"></span>
+                    <span id="sb-ts-txt" class="truncate" style="font-weight:600;">MatriX :8090</span>
+                  </span>
+                  <div class="flex-row" style="gap:2px;">
+                    <button class="mini-ico-btn" onclick="restartEngine()" title="Перезапустить TorrServer">↻</button>
+                    <button class="mini-ico-btn" onclick="openWebPanel()" title="Открыть веб-панель TorrServer">🌐</button>
+                  </div>
+                </div>
+
+                <!-- 4. AmneziaWG -->
+                <button class="sb-row clickable" onclick="cycleAwgMode()" title="Кликните для переключения режима AmneziaWG">
+                  <span class="sb-row-left">
+                    <span id="sb-awg-dot" class="dot dot-ok"></span>
+                    <span class="muted">AmneziaWG</span>
+                  </span>
+                  <span id="sb-awg-txt" class="sb-row-val" style="color:var(--accent);">Авто (NL-1)</span>
+                </button>
+
+                <!-- 5. WebDAV -->
+                <button class="sb-row clickable" onclick="triggerWebDavSync()" title="Синхронизировать WebDAV сейчас">
+                  <span class="sb-row-left muted"><span class="wd-ico">☁️</span><span>WebDAV</span></span>
+                  <span id="sb-wd-rev" class="sb-row-val" style="color:var(--ok);">rev. 14</span>
+                </button>
+              </div>
+
+              <!-- 56px Compact Icon Console -->
+              <div class="sb-console-icons">
+                <button id="sbc-aria-btn" class="sb-ic-btn" onclick="switchTab('downloads')" title="Движок загрузок: MatriX / aria2c">
+                  <span>⚡</span><span id="sbc-aria-dot" class="dot dot-off dot-corner"></span>
+                </button>
+                <button id="sbc-lan-btn" class="sb-ic-btn" onclick="copyLanIp()" title="LAN IP для Lampa: 192.168.1.45:8090">📡</button>
+                <button class="sb-ic-btn" onclick="restartEngine()" title="TorrServer MatriX :8090 — перезапуск">
+                  <span>↻</span><span id="sbc-ts-dot" class="dot dot-ok dot-corner"></span>
+                </button>
+                <button class="sb-ic-btn" onclick="cycleAwgMode()" title="AmneziaWG — переключить режим">
+                  <span>🛡️</span><span id="sbc-awg-dot" class="dot dot-ok dot-corner"></span>
+                </button>
+                <button class="sb-ic-btn" onclick="triggerWebDavSync()" title="WebDAV — синхронизировать сейчас">
+                  <span class="wd-ico">☁️</span>
+                </button>
+              </div>
+            </div>
+          </aside>
+
+          <!-- MAIN WORKSPACE -->
+          <section class="workspace">
+
+            <!-- ===============================================
+                 TAB 1: РАЗДАЧИ (TORRENTS)
+                 =============================================== -->
+            <div id="view-torrents" class="view active">
+              <div class="torrents-main">
+                <!-- Smart Playlists Bar -->
+                <div class="bar-strip">
+                  <div id="playlist-bar" class="flex-row" style="gap:5px;"></div>
+                  <div class="flex-row" style="gap:5px;flex-shrink:0;">
+                    <button class="btn btn-sm" onclick="openNewPlaylistModal()">+ Новый</button>
+                    <button class="btn btn-sm" onclick="exportCurrentPlaylist()" title="Экспорт в .json / .m3u">Экспорт</button>
+                  </div>
+                </div>
+
+                <!-- Telemetry Ribbon -->
+                <div class="telemetry-strip">
+                  <div class="flex-row" style="gap:10px;flex-wrap:wrap;">
+                    <span style="color:var(--ok);font-weight:700;">↓ <span id="tel-down">14.2 МБ/с</span></span>
+                    <span style="color:var(--info);font-weight:700;">↑ <span id="tel-up">1.6 МБ/с</span></span>
+                    <span class="muted">Кеш: <b style="color:var(--text);">64 МБ</b> (100%)</span>
+                    <span class="muted">Ping: <b id="tel-ping" style="color:var(--ok);">11ms</b></span>
+                    <span class="muted">DHT: <b style="color:var(--text);">52</b></span>
+                  </div>
+                  <span class="muted" style="font-size:10px;">MatriX Sequential</span>
+                </div>
+
+                <!-- Quick Add + Filters -->
+                <div style="padding:8px 10px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:7px;flex-shrink:0;">
+                  <div class="flex-row">
+                    <input id="magnet-input" type="text" placeholder="magnet:?xt=... или infohash (Ctrl/Cmd+V)" style="flex:1;min-width:0;" />
+                    <button class="btn btn-primary" onclick="addMagnetFromInput()">+ Добавить</button>
+                    <button class="btn" onclick="pasteMagnetDemo()" title="Вставить Magnet">📋</button>
+                    <button class="btn" onclick="simulateTorrentFile()" title="Открыть .torrent">📁 .torrent</button>
+                  </div>
+                  <div class="flex-between flex-wrap">
+                    <div id="filter-chips" class="flex-row flex-wrap" style="gap:4px;"></div>
+                    <select id="sort-select" onchange="renderTorrents()" style="font-size:11px;padding:3px 6px;">
+                      <option value="newest">Новые сверху</option>
+                      <option value="name">По названию</option>
+                      <option value="size">По размеру</option>
+                      <option value="speed">По скорости</option>
+                    </select>
+                  </div>
+                </div>
+
+                <!-- Torrents List -->
+                <div id="torrents-list" class="torrents-list"></div>
+              </div>
+
+              <!-- Right Details Panel (Desktop) -->
+              <aside id="details-panel" class="details-panel"></aside>
+            </div>
+
+            <!-- ===============================================
+                 TAB 2: ПОИСК И ТОП 24Ч
+                 =============================================== -->
+            <div id="view-search" class="view view-col">
+              <div class="card flex-between flex-wrap" style="background:var(--accent-soft);border-color:var(--accent);padding:8px 10px;">
+                <span id="search-awg-banner" style="font-size:11px;font-weight:600;color:var(--accent);">🛡️ Поиск через AmneziaWG (Авто: NL-1, socks5h://) — только трекеры и метаданные</span>
+                <button class="btn btn-sm" onclick="openEmbeddedBrowserModal()">🌐 Встроенный браузер</button>
+              </div>
+
+              <div class="flex-between flex-wrap">
+                <div id="search-sources" class="flex-row flex-wrap" style="gap:4px;">
+                  <button class="btn btn-primary" data-src="all" onclick="setSearchSource('all')">Все</button>
+                  <button class="btn" data-src="rutor" onclick="setSearchSource('rutor')">RuTor</button>
+                  <button class="btn" data-src="rutracker" onclick="setSearchSource('rutracker')">RuTracker</button>
+                  <button class="btn" data-src="jacred" onclick="setSearchSource('jacred')">JacRed</button>
+                </div>
+                <div class="flex-row">
+                  <select id="search-quality" onchange="renderSearch()">
+                    <option value="ALL">Качество: Все</option>
+                    <option value="4K">4K</option>
+                    <option value="HDR">HDR / DV</option>
+                    <option value="1080p">1080p</option>
+                  </select>
+                  <button id="btn-top24" class="btn btn-warn" onclick="toggleTop24()">🔥 Топ 24ч</button>
+                </div>
+              </div>
+
+              <div class="flex-row">
+                <input id="search-input" type="text" oninput="renderSearch()" placeholder="Поиск по RuTor, RuTracker, JacRed..." style="flex:1;" />
+              </div>
+
+              <div id="search-results" style="display:flex;flex-direction:column;gap:8px;"></div>
+            </div>
+
+            <!-- ===============================================
+                 TAB 3: ЗАГРУЗКИ (ОФЛАЙН)
+                 =============================================== -->
+            <div id="view-downloads" class="view view-col">
+              <div class="card" style="display:flex;flex-direction:column;gap:8px;">
+                <div class="flex-between flex-wrap">
+                  <div style="display:flex;flex-direction:column;gap:3px;">
+                    <div class="flex-row flex-wrap">
+                      <strong style="font-size:13px;">💾 Загрузки (Офлайн)</strong>
+                      <span id="dl-free-badge" class="badge badge-ok mono">Свободно: 48.2 ГБ</span>
+                      <span id="dl-wakelock-badge" class="badge badge-warn mono">🔒 Wake Lock: Активен</span>
+                    </div>
+                    <div class="muted" style="font-size:11px;">
+                      Папка: <span id="dl-path-lbl" class="mono">UserData/Downloads/</span> • <span id="dl-summary-lbl">1 активная, 1 в очереди</span>
+                    </div>
+                  </div>
+                  <div class="flex-row flex-wrap" style="gap:6px;">
+                    <div id="dl-engine-switch" class="flex-row" style="background:var(--bg-subtle);padding:2px;border-radius:7px;border:1px solid var(--border);">
+                      <button id="dl-be-matrix" class="btn btn-sm btn-primary" onclick="setDownloadBackend('matrix')">MatriX (.part)</button>
+                      <button id="dl-be-aria2" class="btn btn-sm" onclick="setDownloadBackend('aria2')">aria2c (вразброс)</button>
+                    </div>
+                    <div id="dl-parallel-box" class="flex-row" style="display:none;">
+                      <span class="muted" style="font-size:11px;">Параллельно:</span>
+                      <select id="dl-parallel-sel" onchange="setAria2Parallel(this.value)">
+                        <option value="1">1</option>
+                        <option value="2" selected>2</option>
+                        <option value="3">3</option>
+                      </select>
+                    </div>
+                    <div class="flex-row">
+                      <span class="muted" style="font-size:11px;">Лимит:</span>
+                      <select id="dl-limit-sel" onchange="setSpeedLimit(this.value)">
+                        <option value="0">Без лимита</option>
+                        <option value="5">5 МБ/с</option>
+                        <option value="10" selected>10 МБ/с</option>
+                        <option value="20">20 МБ/с</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+                <label id="dl-throttle-row" class="flex-row" style="font-size:11px;cursor:pointer;padding-top:4px;border-top:1px solid var(--border);">
+                  <input id="dl-throttle-chk" type="checkbox" checked onchange="state.aria2AutoPauseOnPlay=this.checked; renderDownloads()" />
+                  <span>Автопауза / снижение скорости aria2c при старте просмотра в TorrServer</span>
+                </label>
+              </div>
+
+              <div id="downloads-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+            </div>
+
+            <!-- ===============================================
+                 TAB 4: ИСТОРИЯ И ИЗБРАННОЕ
+                 =============================================== -->
+            <div id="view-history" class="view view-col">
+              <div class="flex-between flex-wrap">
+                <div>
+                  <strong style="font-size:13px;">История просмотров и Избранное</strong>
+                  <div class="muted" style="font-size:11px;">До 200 записей • синхронизация отметок по WebDAV</div>
+                </div>
+                <label class="card flex-row" style="padding:5px 9px;font-size:11px;cursor:pointer;">
+                  <input id="fav-only-chk" type="checkbox" onchange="renderHistory()" />
+                  <span>⭐ Только избранное</span>
+                </label>
+              </div>
+              <div id="history-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+            </div>
+
+            <!-- ===============================================
+                 TAB 5: КОНСТРУКТОР (WORKSPACE)
+                 =============================================== -->
+            <div id="view-workspace" class="view view-col">
+              <div class="flex-between flex-wrap">
+                <div>
+                  <strong style="font-size:13px;">Конструктор рабочего пространства (Workspace)</strong>
+                  <div class="muted" style="font-size:11px;">Пресеты раскладки и открепление вкладок в отдельные окна (Detached Window)</div>
+                </div>
+                <button class="btn btn-primary" onclick="openDetachedModal()">⧉ Открепить вкладку</button>
+              </div>
+
+              <div class="card" style="display:flex;flex-direction:column;gap:8px;">
+                <div class="flex-between">
+                  <strong style="font-size:12px;">Пресеты раскладки (SQLite workspace_presets)</strong>
+                  <button class="btn btn-sm" onclick="addWorkspacePreset()">+ Новый пресет</button>
+                </div>
+                <div id="ws-presets" class="flex-row flex-wrap"></div>
+              </div>
+
+              <div class="card" style="display:flex;flex-direction:column;gap:8px;">
+                <strong style="font-size:12px;">Модули и пропорции</strong>
+                <div id="ws-modules" style="display:flex;flex-direction:column;gap:6px;"></div>
+              </div>
+            </div>
+
+            <!-- ===============================================
+                 TAB 6: ДИАГНОСТИКА И ПРОФАЙЛЕР
+                 =============================================== -->
+            <div id="view-diagnostics" class="view view-col">
+              <div class="flex-between flex-wrap">
+                <strong style="font-size:13px;">Диагностика и Live-профайлер</strong>
+                <div class="flex-row flex-wrap">
+                  <button class="btn btn-warn" onclick="simulateWakeFromSleep()">⚡ Выход из сна</button>
+                  <button class="btn btn-primary" onclick="restartEngine()">🔄 Перезапустить TorrServer</button>
+                  <button class="btn" onclick="copyAiSnapshot()">🤖 Markdown для ИИ</button>
+                </div>
+              </div>
+
+              <div class="grid-4">
+                <div class="card"><div class="muted" style="font-size:10px;">TorrServer</div><strong>MatriX v135</strong><div id="diag-ts" style="font-size:10px;color:var(--ok);margin-top:2px;">● Online :8090</div></div>
+                <div class="card"><div class="muted" style="font-size:10px;">AmneziaWG Proxy</div><strong id="diag-awg">NL-1 (socks5h)</strong><div id="diag-awg-sub" style="font-size:10px;color:var(--ok);margin-top:2px;">● Без UAC / TUN</div></div>
+                <div class="card"><div class="muted" style="font-size:10px;">WebDAV / SQLite</div><strong>WAL • <span id="diag-rev">rev. 14</span></strong><div style="font-size:10px;color:var(--ok);margin-top:2px;">● Синхронизировано</div></div>
+                <div class="card"><div class="muted" style="font-size:10px;">crash.log</div><strong>0 падений</strong><div style="font-size:10px;color:var(--ok);margin-top:2px;">● Стабильно</div></div>
+              </div>
+
+              <div class="card" style="display:flex;flex-direction:column;gap:8px;">
+                <div class="flex-between">
+                  <strong style="font-size:12px;">Live-профайлер (обновление каждые 2 сек)</strong>
+                  <span class="mono" style="font-size:10px;color:var(--ok);">● LIVE</span>
+                </div>
+                <div class="grid-5 mono">
+                  <div class="card" style="padding:7px;"><div class="muted" style="font-size:10px;">CPU</div><strong id="prof-cpu" style="color:var(--accent);">1.4%</strong></div>
+                  <div class="card" style="padding:7px;"><div class="muted" style="font-size:10px;">Working Set</div><strong id="prof-ws">38.2 MB</strong></div>
+                  <div class="card" style="padding:7px;"><div class="muted" style="font-size:10px;">Private Bytes</div><strong id="prof-pb">24.0 MB</strong></div>
+                  <div class="card win-metric" style="padding:7px;"><div class="muted" style="font-size:10px;">Handles</div><strong id="prof-handles">314</strong></div>
+                  <div class="card win-metric" style="padding:7px;"><div class="muted" style="font-size:10px;">GDI / USER</div><strong id="prof-gdi">42 / 26</strong></div>
+                </div>
+              </div>
+
+              <div class="card" style="flex:1;min-height:130px;display:flex;flex-direction:column;gap:6px;">
+                <div class="flex-between">
+                  <strong style="font-size:12px;">Журнал событий (ротация 1 МБ)</strong>
+                  <button class="btn btn-sm" onclick="state.logs=[]; renderLogs()">Очистить</button>
+                </div>
+                <div id="logs-box" class="mono" style="flex:1;overflow-y:auto;font-size:11px;display:flex;flex-direction:column;gap:4px;max-height:170px;"></div>
+              </div>
+            </div>
+
+            <!-- ===============================================
+                 TAB 7: НАСТРОЙКИ (6 ВКЛАДОК)
+                 =============================================== -->
+            <div id="view-settings" class="view" style="flex-direction:column;">
+              <div class="tabs-bar" id="settings-tabs">
+                <button class="tab-btn active" data-stab="general" onclick="switchSettingsTab('general')">Основные / ОС</button>
+                <button class="tab-btn" data-stab="engine" onclick="switchSettingsTab('engine')">Движок TorrServer</button>
+                <button class="tab-btn" data-stab="downloads" onclick="switchSettingsTab('downloads')">Загрузки и aria2c</button>
+                <button class="tab-btn" data-stab="vpn" onclick="switchSettingsTab('vpn')">AmneziaWG VPN</button>
+                <button class="tab-btn" data-stab="playlists" onclick="switchSettingsTab('playlists')">Плейлисты и WebDAV</button>
+                <button class="tab-btn" data-stab="storage" onclick="switchSettingsTab('storage')">Менеджер места</button>
+              </div>
+              <div id="settings-body" style="flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:10px;"></div>
+            </div>
+
+            <!-- ===============================================
+                 TAB 8: О ПРОГРАММЕ
+                 =============================================== -->
+            <div id="view-about" class="view view-col">
+              <div class="card flex-between flex-wrap">
+                <div class="flex-row" style="gap:10px;">
+                  <div class="sim-logo" style="width:42px;height:42px;font-size:16px;border-radius:10px;">TS</div>
+                  <div>
+                    <strong style="font-size:15px;">TorrServerUI v2.4.0</strong>
+                    <div class="muted" style="font-size:11px;">Rust + Slint UI • Windows Portable, macOS Native, Android</div>
+                  </div>
+                </div>
+                <button class="btn btn-primary" onclick="showToast('Установлена актуальная версия v2.4.0','ok')">🔄 Проверить обновления</button>
+              </div>
+
+              <div class="card" style="display:flex;flex-direction:column;gap:8px;">
+                <strong style="font-size:12px;">Реестр модулей (ModuleRegistry)</strong>
+                <div class="grid-4" style="font-size:11px;">
+                  <div class="card flex-between" style="padding:7px;"><span>torrserver-matrix</span><span class="badge badge-ok mono">Active</span></div>
+                  <div class="card flex-between" style="padding:7px;"><span>amneziawg-proxy</span><span class="badge badge-ok mono">Active</span></div>
+                  <div class="card flex-between" style="padding:7px;"><span>aria2c-module</span><span id="about-aria-badge" class="badge badge-info mono">On-Demand</span></div>
+                </div>
+              </div>
+
+              <div class="card" style="display:flex;flex-direction:column;gap:6px;">
+                <strong style="font-size:12px;">CHANGELOG.md</strong>
+                <div class="mono" style="font-size:11px;line-height:1.55;background:var(--bg-subtle);padding:10px;border-radius:7px;">
+                  <div style="color:var(--accent);font-weight:700;">## v2.4.0 — Финальный релиз</div>
+                  <div>- Плашка движка загрузок aria2c в мини-пульте сайдбара (выше LAN IP) + быстрый переключатель ⇄.</div>
+                  <div>- Автопауза / снижение скорости aria2c при старте просмотра в TorrServer.</div>
+                  <div>- Автообновление LAN IP и опрос /echo при выходе системы из сна (Wake).</div>
+                  <div>- Свободное место на диске в шапке «Загрузки (Офлайн)».</div>
+                  <div>- Нативный macOS (Menu Bar, Traffic Lights, ⌘-шорткаты, IINA/MPV/VLC, Finder) и Android (мобильная шапка, Foreground Service).</div>
+                </div>
+              </div>
+            </div>
+
+          </section>
+        </div>
+
+        <!-- Android Mobile Bottom Navigation -->
+        <nav id="mob-nav" class="mob-nav">
+          <button class="mob-nav-btn active" data-mtab="torrents" onclick="switchTab('torrents')"><span style="font-size:15px;">⬇️</span><span>Раздачи</span></button>
+          <button class="mob-nav-btn" data-mtab="search" onclick="switchTab('search')"><span style="font-size:15px;">🔍</span><span>Поиск</span></button>
+          <button class="mob-nav-btn" data-mtab="downloads" onclick="switchTab('downloads')"><span style="font-size:15px;">💾</span><span>Загрузки</span></button>
+          <button class="mob-nav-btn" data-mtab="history" onclick="switchTab('history')"><span style="font-size:15px;">🕒</span><span>История</span></button>
+          <button class="mob-nav-btn" data-mtab="settings" onclick="switchTab('settings')"><span style="font-size:15px;">⚙️</span><span>Настройки</span></button>
+        </nav>
+
+        <!-- Desktop Bottom Status Bar -->
+        <footer id="statusbar" class="statusbar">
+          <div class="flex-row" style="gap:8px;min-width:0;">
+            <button class="flex-row" onclick="restartEngine()" title="Перезапустить TorrServer">
+              <span id="st-ts-dot" class="dot dot-ok"></span>
+              <span id="st-ts-txt">Online :8090 • ↻</span>
+            </button>
+            <span id="st-upd-badge" class="badge badge-warn">↑ v136</span>
+            <button class="badge badge-accent" onclick="cycleAwgMode()" id="st-awg-btn">🛡️ AWG: Авто</button>
+            <button class="flex-row" onclick="triggerWebDavSync()" title="WebDAV"><span class="wd-ico">☁️</span><span id="st-wd-txt">rev. 14</span></button>
+          </div>
+          <div class="flex-row mono" style="gap:8px;flex-shrink:0;">
+            <span id="st-dl-mini" style="color:var(--ok);">⬇ 44%</span>
+            <span>CPU <b id="st-cpu" style="color:var(--text);">1.4%</b></span>
+            <span>RAM <b id="st-ram" style="color:var(--text);">38M</b></span>
+            <span id="st-caps" class="badge">Caps: Win</span>
+          </div>
+        </footer>
+
+        <!-- Compact / Mobile Details Drawer -->
+        <div id="drawer-backdrop" class="drawer-backdrop" onclick="closeDetailsDrawer()"></div>
+        <div id="details-drawer" class="details-drawer"></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Context Menu -->
+  <div id="ctx-menu" class="ctx-menu">
+    <button class="ctx-btn" onclick="ctxAction('play')"><span>▶️ Смотреть / Продолжить</span></button>
+    <button class="ctx-btn" onclick="ctxAction('download')"><span>⬇️ Скачать на диск (Офлайн)</span></button>
+    <div class="ctx-sep"></div>
+    <div class="muted" style="font-size:10px;padding:2px 8px;font-weight:600;">Плейлисты:</div>
+    <div id="ctx-playlists"></div>
+    <div class="ctx-sep"></div>
+    <button class="ctx-btn" onclick="ctxAction('magnet')"><span>🧲 Копировать Magnet</span></button>
+    <button class="ctx-btn" onclick="ctxAction('m3u')"><span>📄 Скачать .m3u</span></button>
+    <div class="ctx-sep"></div>
+    <button class="ctx-btn warn" onclick="ctxAction('remove_pl')"><span>➖ Убрать из плейлиста</span></button>
+    <button class="ctx-btn err" onclick="ctxAction('delete_all')"><span>🗑️ Удалить везде (с сервера)</span></button>
+  </div>
+
+  <!-- Universal Modal -->
+  <div id="modal-overlay" class="modal-overlay" onclick="if(event.target===this) closeModal()">
+    <div id="modal-box" class="modal-box"></div>
+  </div>
+
+  <!-- Toasts -->
+  <div id="toast-wrap" class="toast-wrap"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================
+      // PLATFORM CAPABILITIES
+      // =========================================================
+      const CAPS = {
+        windows: {
+          id: 'windows',
+          label: 'Win x64 Portable',
+          short: 'Caps: Win',
+          dataDir: 'UserData/',
+          dlDir: 'UserData/Downloads/',
+          supportsTray: true,
+          supportsAutostartWin: true,
+          supportsAutostartSimple: false,
+          supportsPriority: true,
+          supportsWorkspace: true,
+          supportsWinMetrics: true,
+          supportsCustomExe: true,
+          supportsAria2: true,
+          players: ['PotPlayer (Авто)', 'MPV / mpv.net', 'VLC', 'MPC-BE'],
+          secretNative: 'Windows DPAPI (без пароля)'
+        },
+        macos: {
+          id: 'macos',
+          label: 'macOS (Native)',
+          short: 'Caps: macOS',
+          dataDir: '~/Library/Application Support/TorrServerUI/',
+          dlDir: '~/Downloads/TorrServerUI/',
+          supportsTray: true,
+          supportsAutostartWin: false,
+          supportsAutostartSimple: true,
+          supportsPriority: false,
+          supportsWorkspace: true,
+          supportsWinMetrics: false,
+          supportsCustomExe: false,
+          supportsAria2: true,
+          players: ['IINA (/Applications)', 'MPV (/opt/homebrew/bin)', 'VLC (/Applications)'],
+          secretNative: 'macOS Keychain'
+        },
+        android: {
+          id: 'android',
+          label: 'Android (Mobile)',
+          short: 'Caps: Android',
+          dataDir: '/data/data/app.torrserverui/files/',
+          dlDir: '/storage/emulated/0/Download/TorrServerUI/',
+          supportsTray: false,
+          supportsAutostartWin: false,
+          supportsAutostartSimple: false,
+          supportsPriority: false,
+          supportsWorkspace: false,
+          supportsWinMetrics: false,
+          supportsCustomExe: false,
+          supportsAria2: false,
+          players: ['Системный Android Intent (VLC / MX / MPV)'],
+          secretNative: 'Android Keystore'
+        }
+      };
+
+      // =========================================================
+      // STATE
+      // =========================================================
+      const state = {
+        platform: 'windows',
+        viewport: 'desktop',
+        theme: 'dark',
+        lang: 'ru',
+        sidebarMode: 0,
+        activeTab: 'torrents',
+        activeSettingsTab: 'general',
+        activePlaylist: 'all',
+        defaultPlaylist: 'all',
+        hideOtherPlaylists: false,
+        activeFilter: 'all',
+        detailsTab: 'overview',
+        onlyVideoFiles: true,
+        selectedTorrentId: 't2',
+        ctxTorrentId: null,
+        searchSource: 'all',
+        top24: true,
+        lanIp: '192.168.1.45',
+        enginePort: 8090,
+        engineMode: 'local',
+        tsRestarting: false,
+        checkReleases: true,
+        keepTsOnExit: false,
+        refreshLanOnWake: true,
+        wakeLockEnabled: true,
+        autostartWinMode: 'shortcut',
+        autostartNeedsRepair: true,
+        autostartMac: true,
+        highPriority: false,
+        selectedPlayer: 'PotPlayer (Авто)',
+        downloadBackend: 'matrix', // 'matrix' | 'aria2'
+        aria2Installed: true,
+        aria2Parallel: 2,
+        aria2SeedZero: true,
+        aria2FileAlloc: 'trunc',
+        aria2DhtPex: true,
+        aria2FallbackMatrix: true,
+        aria2AutoPauseOnPlay: true,
+        aria2PausedByStream: false,
+        speedLimit: 10,
+        freeSpaceGB: 48.2,
+        webdavRevision: 14,
+        webdavSyncing: false,
+        secretMode: 'master', // 'master' | 'native'
+        awgMode: 'auto', // 'off' | 'auto' | 'always'
+        awgError: false,
+        awgFallbackDirect: false,
+        awgConfigs: [
+          { id: 'c1', name: 'NL-1 (Основной)', ping: 36, active: true, status: 'OK' },
+          { id: 'c2', name: 'DE-2 (Резерв)', ping: 48, active: false, status: 'Готов' },
+          { id: 'c3', name: 'FI-3 (Резерв)', ping: 55, active: false, status: 'Готов' }
+        ],
+        playlists: [
+          { id: 'my', name: 'Мой' },
+          { id: 'olya', name: 'Для Оли' },
+          { id: 'shared', name: 'Общее' }
+        ],
+        torrents: [
+          {
+            id: 't1',
+            title: 'Дюна: Часть вторая / Dune: Part Two (2024) 4K HDR10+ DV',
+            origTitle: 'Dune: Part Two',
+            year: 2024,
+            country: 'США, Канада',
+            kp: 8.3,
+            imdb: 8.5,
+            tracker: 'RuTor',
+            tags: ['4K', 'HDR', 'DV'],
+            category: '4k',
+            playlists: ['my', 'shared'],
+            sizeGB: 34.2,
+            downSpeed: 12.4,
+            upSpeed: 1.1,
+            seeds: 340,
+            peers: 42,
+            status: 'active',
+            progress: 72,
+            hash: 'a94a8fe5ccb19ba61c4c0873d391e987982fbbd3',
+            posterBg: 'linear-gradient(135deg,#b45309,#1c1917)',
+            desc: 'Пол Атрейдес объединяется с Чани и фрименами, чтобы отомстить заговорщикам, уничтожившим его семью, и предотвратить страшное будущее.',
+            files: [
+              { id: 1, name: 'Dune.Part.Two.2024.2160p.HDR.DV.mkv', size: '34.1 GB', codec: 'HEVC', video: true, watched: false },
+              { id: 2, name: 'Dune.Part.Two.2024.rus.srt', size: '124 KB', codec: 'SUB', video: false, watched: false }
+            ]
+          },
+          {
+            id: 't2',
+            title: 'Сёгун / Shōgun (Сезон 1, серии 1–6) 1080p HEVC',
+            origTitle: 'Shōgun',
+            year: 2024,
+            country: 'США, Япония',
+            kp: 8.2,
+            imdb: 8.7,
+            tracker: 'RuTracker',
+            tags: ['1080p', 'HEVC'],
+            category: 'series',
+            playlists: ['my', 'olya'],
+            sizeGB: 21.8,
+            downSpeed: 4.8,
+            upSpeed: 0.5,
+            seeds: 185,
+            peers: 26,
+            status: 'active',
+            progress: 100,
+            hash: 'b31a8fe5ccb19ba61c4c0873d391e987982f1122',
+            posterBg: 'linear-gradient(135deg,#be123c,#0f172a)',
+            desc: 'Япония, начало XVII века. Английский штурман Джон Блэкторн терпит крушение у берегов загадочной страны и оказывается в центре борьбы за власть.',
+            files: [
+              { id: 1, ep: 'S01E01', name: 'Shogun.S01E01.Anjin.1080p.mkv', size: '3.6 GB', codec: 'HEVC', video: true, watched: true },
+              { id: 2, ep: 'S01E02', name: 'Shogun.S01E02.Servants.1080p.mkv', size: '3.5 GB', codec: 'HEVC', video: true, watched: true },
+              { id: 3, ep: 'S01E03', name: 'Shogun.S01E03.Tomorrow.1080p.mkv', size: '3.7 GB', codec: 'HEVC', video: true, watched: true },
+              { id: 4, ep: 'S01E04', name: 'Shogun.S01E04.Eightfold.1080p.mkv', size: '3.4 GB', codec: 'HEVC', video: true, watched: true },
+              { id: 5, ep: 'S01E05', name: 'Shogun.S01E05.Broken.Fist.1080p.mkv', size: '3.6 GB', codec: 'HEVC', video: true, watched: false },
+              { id: 6, ep: 'S01E06', name: 'Shogun.S01E06.Willow.World.1080p.mkv', size: '3.5 GB', codec: 'HEVC', video: true, watched: false }
+            ]
+          },
+          {
+            id: 't3',
+            title: 'Мальчик и птица / The Boy and the Heron (2023) 4K Remux',
+            origTitle: 'Kimitachi wa Dou Ikiru ka',
+            year: 2023,
+            country: 'Япония',
+            kp: 7.7,
+            imdb: 7.5,
+            tracker: 'RuTracker',
+            tags: ['4K', 'Remux'],
+            category: '4k',
+            playlists: ['olya', 'shared'],
+            sizeGB: 48.5,
+            downSpeed: 0,
+            upSpeed: 0.2,
+            seeds: 94,
+            peers: 8,
+            status: 'done',
+            progress: 100,
+            hash: 'c72a8fe5ccb19ba61c4c0873d391e987982f3344',
+            posterBg: 'linear-gradient(135deg,#0284c7,#1e1b4b)',
+            desc: 'Мальчик Махито переезжает в загородное поместье и встречает таинственную серую цаплю, ведущую его в мир между живыми и мёртвыми.',
+            files: [
+              { id: 1, name: 'The.Boy.and.the.Heron.2023.2160p.Remux.mkv', size: '48.5 GB', codec: 'Remux', video: true, watched: true }
+            ]
+          },
+          {
+            id: 't4',
+            title: 'Оппенгеймер / Oppenheimer (2023) 4K AV1 HDR',
+            origTitle: 'Oppenheimer',
+            year: 2023,
+            country: 'США, Великобритания',
+            kp: 8.2,
+            imdb: 8.3,
+            tracker: 'JacRed',
+            tags: ['4K', 'AV1', 'HDR'],
+            category: '4k',
+            playlists: ['shared'],
+            sizeGB: 19.4,
+            downSpeed: 0,
+            upSpeed: 0,
+            seeds: 210,
+            peers: 14,
+            status: 'done',
+            progress: 100,
+            hash: 'd99a8fe5ccb19ba61c4c0873d391e987982f5566',
+            posterBg: 'linear-gradient(135deg,#ea580c,#18181b)',
+            desc: 'История американского физика-теоретика Роберта Оппенгеймера, возглавившего Манхэттенский проект.',
+            files: [
+              { id: 1, name: 'Oppenheimer.2023.2160p.AV1.HDR.mkv', size: '19.4 GB', codec: 'AV1', video: true, watched: false }
+            ]
+          }
+        ],
+        downloads: [
+          { id: 'd1', finalName: 'Shogun.S01E05.Broken.Fist.1080p.mkv', sizeGB: 3.6, progress: 44, status: 'downloading', watched: false },
+          { id: 'd2', finalName: 'Shogun.S01E06.Willow.World.1080p.mkv', sizeGB: 3.5, progress: 0, status: 'queued', watched: false },
+          { id: 'd3', finalName: 'The.Boy.and.the.Heron.2023.2160p.Remux.mkv', sizeGB: 48.5, progress: 100, status: 'done', watched: true }
+        ],
+        storage: { downloadsGB: 48.5, watchedDownloadsGB: 48.5, postersMB: 162, cacheMB: 128, backupsMB: 18 },
+        searchItems: [
+          { id: 's1', title: 'Фуриоса: Хроники Безумного Макса (2024) 4K HDR10+', source: 'rutor', quality: '4K', hdr: true, sizeGB: 24.8, seeds: 412 },
+          { id: 's2', title: 'Задача трёх тел / 3 Body Problem (S01) 1080p', source: 'rutracker', quality: '1080p', hdr: false, sizeGB: 22.1, seeds: 289 },
+          { id: 's3', title: 'Интерстеллар (2014) IMAX 4K DV BDRemux', source: 'jacred', quality: '4K', hdr: true, sizeGB: 68.5, seeds: 195 },
+          { id: 's4', title: 'Фоллаут / Fallout (Сезон 1) 4K HDR10+ DV', source: 'rutracker', quality: '4K', hdr: true, sizeGB: 46.0, seeds: 530 }
+        ],
+        history: [
+          { id: 'h1', title: 'Сёгун / Shōgun (Сезон 1)', date: '29.11.2026 20:15', watched: 4, total: 6, fav: true },
+          { id: 'h2', title: 'Мальчик и птица (2023) 4K Remux', date: '27.11.2026 22:40', watched: 1, total: 1, fav: true },
+          { id: 'h3', title: 'Бегущий по лезвию 2049 (2017)', date: '21.11.2026 19:05', watched: 1, total: 1, fav: false }
+        ],
+        workspacePresets: [
+          { id: 'wp1', name: 'Стандарт (3 колонки)', active: true },
+          { id: 'wp2', name: 'Широкий список', active: false }
+        ],
+        workspaceModules: [
+          { id: 'm1', name: 'Раздачи', width: '2/3' },
+          { id: 'm2', name: 'Поиск', width: '1/3' },
+          { id: 'm3', name: 'Загрузки', width: '1/3' }
+        ],
+        logs: [
+          { time: '01:20:01', level: 'INFO', msg: 'TorrServerUI v2.4 started (Rust + Slint • SQLite WAL)' },
+          { time: '01:20:02', level: 'INFO', msg: 'AmneziaWG socks5h:// proxy ready (NL-1, no UAC/TUN)' },
+          { time: '01:21:14', level: 'INFO', msg: 'WebDAV sync OK (rev. 14)' }
+        ],
+        peerSpeeds: [6, 9, 12, 14, 11, 15, 16, 14, 13, 15, 17, 13, 14, 16, 15, 14]
+      };
+
+      const $ = (id) => document.getElementById(id);
+      const caps = () => CAPS[state.platform];
+
+      // =========================================================
+      // TOASTS, CLIPBOARD & MODALS
+      // =========================================================
+      function showToast(msg, type) {
+        const wrap = $('toast-wrap');
+        if (!wrap) return;
+        const el = document.createElement('div');
+        el.className = 'toast' + (type ? ' ' + type : '');
+        el.textContent = msg;
+        wrap.appendChild(el);
+        setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 3200);
+      }
+
+      function copyText(text, msg) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch (e) {}
+        showToast(msg || 'Скопировано в буфер обмена', 'ok');
+      }
+
+      function openModal(html) {
+        $('modal-box').innerHTML = html;
+        $('modal-overlay').classList.add('show');
+      }
+      function closeModal() {
+        $('modal-overlay').classList.remove('show');
+      }
+
+      function addLog(level, msg) {
+        const now = new Date();
+        const t = now.toTimeString().slice(0, 8);
+        state.logs.unshift({ time: t, level: level, msg: msg });
+        if (state.logs.length > 200) state.logs.pop();
+        if (state.activeTab === 'diagnostics') renderLogs();
+      }
+
+      // =========================================================
+      // PLATFORM, VIEWPORT, THEME & LANGUAGE
+      // =========================================================
+      function setPlatform(osId) {
+        state.platform = osId;
+        const c = caps();
+        state.selectedPlayer = c.players[0];
+
+        ['windows', 'macos', 'android'].forEach(id => {
+          const b = $('os-btn-' + id);
+          if (b) b.classList.toggle('active', id === osId);
+        });
+
+        const win = $('app-win');
+        win.classList.toggle('os-macos', osId === 'macos');
+
+        $('mac-menubar').classList.toggle('show', osId === 'macos');
+        $('traffic-lights').classList.toggle('show', osId === 'macos');
+        $('win-btns').classList.toggle('hide', osId === 'macos');
+
+        $('tb-os-badge').textContent = c.label;
+        $('st-caps').textContent = c.short;
+        $('dl-path-lbl').textContent = c.dlDir;
+        $('tray-trigger-lbl').textContent = osId === 'macos' ? 'Menu Bar' : 'Трей';
+        $('tray-exit-txt').textContent = osId === 'macos' ? 'Завершить (⌘Q)' : 'Выход';
+        $('tray-trigger-btn').style.display = c.supportsTray ? '' : 'none';
+
+        $('nav-btn-workspace').classList.toggle('hide', !c.supportsWorkspace);
+        if (state.activeTab === 'workspace' && !c.supportsWorkspace) switchTab('torrents');
+
+        $('sb-dl-engine-row').classList.toggle('hide', !c.supportsAria2);
+        $('sbc-aria-btn').classList.toggle('hide', !c.supportsAria2);
+
+        document.querySelectorAll('.win-metric').forEach(el => {
+          el.style.display = c.supportsWinMetrics ? '' : 'none';
+        });
+
+        if (osId === 'android') {
+          state.downloadBackend = 'matrix';
+          state.aria2PausedByStream = false;
+          setViewport('mobile');
+        } else if (state.viewport === 'mobile') {
+          setViewport('desktop');
+        }
+
+        renderDownloads();
+        if (state.activeTab === 'settings') renderSettings();
+        showToast('Платформа: ' + c.label);
+      }
+
+      function setViewport(vp) {
+        state.viewport = vp;
+        const win = $('app-win');
+        win.classList.remove('vp-desktop', 'vp-compact', 'vp-mobile');
+        win.classList.add('vp-' + vp);
+
+        ['desktop', 'compact', 'mobile'].forEach(id => {
+          const b = $('vp-btn-' + id);
+          if (b) b.classList.toggle('active', id === vp);
+        });
+
+        const isMob = vp === 'mobile';
+        $('mob-header').classList.toggle('show', isMob);
+        $('mob-nav').classList.toggle('show', isMob);
+        $('titlebar').classList.toggle('hide', isMob);
+        $('statusbar').classList.toggle('hide', isMob);
+        $('details-panel').classList.toggle('hide', vp !== 'desktop');
+
+        state.sidebarMode = isMob ? 2 : (vp === 'compact' ? 1 : 0);
+        applySidebarMode();
+      }
+
+      function setTheme(mode) {
+        state.theme = mode;
+        document.documentElement.classList.toggle('dark', mode === 'dark');
+        $('th-btn-dark').classList.toggle('active', mode === 'dark');
+        $('th-btn-light').classList.toggle('active', mode === 'light');
+      }
+
+      function toggleLanguage() {
+        state.lang = state.lang === 'ru' ? 'en' : 'ru';
+        $('lang-btn').textContent = state.lang.toUpperCase();
+        const dict = state.lang === 'en'
+          ? {
+              nav_torrents: 'Torrents', nav_search: 'Search & Top 24h', nav_downloads: 'Downloads (Offline)',
+              nav_history: 'History & Favs', nav_workspace: 'Workspace', nav_diag: 'Diagnostics',
+              nav_settings: 'Settings', nav_about: 'About'
+            }
+          : {
+              nav_torrents: 'Раздачи', nav_search: 'Поиск и Топ 24ч', nav_downloads: 'Загрузки (Офлайн)',
+              nav_history: 'История и Избранное', nav_workspace: 'Конструктор (Workspace)', nav_diag: 'Диагностика и Профайлер',
+              nav_settings: 'Настройки', nav_about: 'О программе'
+            };
+        document.querySelectorAll('[data-i18n]').forEach(el => {
+          const k = el.getAttribute('data-i18n');
+          if (dict[k]) el.textContent = dict[k];
+        });
+        showToast(state.lang === 'ru' ? 'Язык интерфейса: Русский' : 'Interface language: English');
+      }
+
+      // =========================================================
+      // SIDEBAR & NAVIGATION
+      // =========================================================
+      function cycleSidebarMode() {
+        state.sidebarMode = (state.sidebarMode + 1) % 3;
+        applySidebarMode();
+      }
+
+      function applySidebarMode() {
+        const sb = $('sidebar');
+        const fl = $('float-menu-btn');
+        sb.classList.remove('mode-icons', 'mode-hidden');
+        if (state.sidebarMode === 1) sb.classList.add('mode-icons');
+        if (state.sidebarMode === 2) sb.classList.add('mode-hidden');
+        fl.classList.toggle('show', state.sidebarMode === 2 && state.viewport !== 'mobile');
+      }
+
+      function switchTab(tab) {
+        state.activeTab = tab;
+        document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+        const target = $('view-' + tab);
+        if (target) target.classList.add('active');
+
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-tab') === tab));
+        document.querySelectorAll('.mob-nav-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-mtab') === tab));
+
+        if (tab === 'torrents') renderTorrents();
+        if (tab === 'search') renderSearch();
+        if (tab === 'downloads') renderDownloads();
+        if (tab === 'history') renderHistory();
+        if (tab === 'workspace') renderWorkspace();
+        if (tab === 'diagnostics') renderLogs();
+        if (tab === 'settings') renderSettings();
+      }
+
+      function focusSearch() {
+        switchTab('search');
+        setTimeout(() => { const el = $('search-input'); if (el) el.focus(); }, 40);
+      }
+
+      // =========================================================
+      // MINI-CONSOLE ACTIONS: ARIA2C, LAN IP, MATRIX, AWG, WEBDAV
+      // =========================================================
+      function setDownloadBackend(be) {
+        if (be === 'aria2' && !caps().supportsAria2) {
+          showToast('На Android доступен только движок TorrServer MatriX', 'warn');
+          return;
+        }
+        state.downloadBackend = be;
+        state.aria2PausedByStream = false;
+        renderDownloads();
+        if (state.activeTab === 'settings') renderSettings();
+        showToast(be === 'aria2' ? 'Движок загрузок: aria2c (вразброс, .aria2)' : 'Движок загрузок: TorrServer MatriX (.part)', 'ok');
+      }
+
+      function toggleDownloadBackend() {
+        setDownloadBackend(state.downloadBackend === 'aria2' ? 'matrix' : 'aria2');
+      }
+
+      function setAria2Parallel(val) {
+        state.aria2Parallel = Number(val) || 1;
+        renderDownloads();
+        showToast('Параллельных загрузок aria2c: ' + state.aria2Parallel);
+      }
+
+      function setSpeedLimit(val) {
+        state.speedLimit = Number(val) || 0;
+        renderDownloads();
+        showToast(state.speedLimit === 0 ? 'Лимит скорости снят' : ('Лимит скорости: ' + state.speedLimit + ' МБ/с'));
+      }
+
+      function updateSidebarAriaBadge() {
+        if (!caps().supportsAria2) return;
+        const isAria = state.downloadBackend === 'aria2';
+        const activeCount = state.downloads.filter(d => d.status === 'downloading').length;
+        let text = 'Загрузки: MatriX';
+        let dotCls = 'dot-off';
+
+        if (isAria) {
+          if (!state.aria2Installed) {
+            text = 'aria2c • Нет';
+            dotCls = 'dot-warn';
+          } else if (state.aria2PausedByStream) {
+            text = 'aria2c • Пауза (стрим)';
+            dotCls = 'dot-warn';
+          } else if (activeCount > 0) {
+            const spd = state.speedLimit === 0 ? '12.4' : state.speedLimit.toFixed(1);
+            text = 'aria2c • ' + spd + ' МБ/с';
+            dotCls = 'dot-ok';
+          } else {
+            text = 'aria2c • Спит';
+            dotCls = 'dot-off';
+          }
+        }
+        $('sb-aria-txt').textContent = text;
+        $('sb-aria-dot').className = 'dot ' + dotCls;
+        $('sbc-aria-dot').className = 'dot ' + dotCls + ' dot-corner';
+        $('sbc-aria-btn').title = text + ' (клик — Загрузки)';
+        const ab = $('about-aria-badge');
+        if (ab) ab.textContent = isAria ? (activeCount > 0 ? 'Active' : 'Idle (0 MB)') : 'Standby';
+      }
+
+      function copyLanIp() {
+        const addr = state.lanIp + ':' + state.enginePort;
+        copyText(addr, '📡 LAN IP для Lampa скопирован: ' + addr);
+      }
+
+      function simulateWakeFromSleep() {
+        if (!state.refreshLanOnWake) {
+          showToast('Обновление LAN IP после сна отключено в Настройках', 'warn');
+          return;
+        }
+        const oct = Math.floor(20 + Math.random() * 190);
+        state.lanIp = '192.168.1.' + oct;
+        const addr = state.lanIp + ':' + state.enginePort;
+        $('sb-lan-val').textContent = addr;
+        $('sbc-lan-btn').title = 'LAN IP для Lampa: ' + addr;
+        addLog('INFO', 'Wake from Sleep: LAN IP -> ' + addr + ', /echo OK (10ms)');
+        showToast('⚡ Выход из сна: LAN IP обновлён (' + addr + '), /echo OK', 'ok');
+      }
+
+      function openWebPanel() {
+        showToast('🌐 Открыта веб-панель http://127.0.0.1:' + state.enginePort, 'ok');
+      }
+
+      function restartEngine() {
+        closeTrayMenu();
+        if (state.tsRestarting) return;
+        state.tsRestarting = true;
+        ['sb-ts-dot', 'sbc-ts-dot', 'st-ts-dot', 'mob-ts-dot'].forEach(id => {
+          const el = $(id);
+          if (el) el.className = 'dot dot-warn' + (id === 'sbc-ts-dot' ? ' dot-corner' : '');
+        });
+        $('sb-ts-txt').textContent = 'Перезапуск...';
+        $('st-ts-txt').textContent = 'Остановка процесса...';
+        $('diag-ts').textContent = '◐ Перезапуск...';
+        addLog('INFO', 'TorrServer: остановка процесса и перезапуск...');
+        showToast('🔄 Перезапуск TorrServer MatriX...', 'warn');
+
+        setTimeout(() => {
+          $('st-ts-txt').textContent = 'Опрос /echo...';
+          $('diag-ts').textContent = '◐ Опрос /echo...';
+        }, 550);
+
+        setTimeout(() => {
+          state.tsRestarting = false;
+          ['sb-ts-dot', 'sbc-ts-dot', 'st-ts-dot', 'mob-ts-dot'].forEach(id => {
+            const el = $(id);
+            if (el) el.className = 'dot dot-ok' + (id === 'sbc-ts-dot' ? ' dot-corner' : '');
+          });
+          $('sb-ts-txt').textContent = 'MatriX :' + state.enginePort;
+          $('st-ts-txt').textContent = 'Online :' + state.enginePort + ' • ↻';
+          $('mac-bar-port').textContent = state.enginePort;
+          $('diag-ts').textContent = '● Online :' + state.enginePort;
+          addLog('INFO', 'TorrServer MatriX v135 готов (:/echo 200 OK)');
+          showToast('✅ TorrServer перезапущен (:' + state.enginePort + ')', 'ok');
+        }, 1250);
+      }
+
+      function cycleAwgMode() {
+        const modes = ['off', 'auto', 'always'];
+        state.awgMode = modes[(modes.indexOf(state.awgMode) + 1) % modes.length];
+        state.awgError = false;
+        updateAwgUi();
+        const names = { off: 'Выкл', auto: 'Авто', always: 'Всегда для поиска' };
+        showToast('🛡️ AmneziaWG: ' + names[state.awgMode]);
+      }
+
+      function simulateVpnFailover() {
+        state.awgMode = 'auto';
+        const idx = state.awgConfigs.findIndex(c => c.active);
+        if (idx >= 0) state.awgConfigs[idx].status = 'Таймаут 5с';
+        if (idx >= state.awgConfigs.length - 1) {
+          state.awgError = true;
+          state.awgConfigs.forEach(c => { c.active = false; c.status = 'Недоступен'; });
+          updateAwgUi();
+          addLog('ERR', 'AmneziaWG: все конфиги недоступны (возврата в обычную сеть нет)');
+          showToast('🛡️ Сбой всех конфигов VPN! Проверьте настройки AmneziaWG', 'err');
+        } else {
+          state.awgError = false;
+          const next = idx + 1;
+          state.awgConfigs.forEach((c, i) => {
+            c.active = i === next;
+            if (i === next) c.status = 'OK (Failover)';
+          });
+          updateAwgUi();
+          addLog('WARN', 'AmneziaWG Failover -> ' + state.awgConfigs[next].name);
+          showToast('🛡️ Сбой VPN #1 -> переключено на ' + state.awgConfigs[next].name, 'warn');
+        }
+      }
+
+      function updateAwgUi() {
+        const activeCfg = state.awgConfigs.find(c => c.active);
+        const shortName = activeCfg ? activeCfg.name.split(' ')[0] : 'Ошибка';
+        let dotCls = 'dot-off';
+        if (state.awgError) dotCls = 'dot-err';
+        else if (state.awgMode === 'auto') dotCls = 'dot-ok';
+        else if (state.awgMode === 'always') dotCls = 'dot-info';
+
+        ['sb-awg-dot', 'mob-awg-dot'].forEach(id => { const el = $(id); if (el) el.className = 'dot ' + dotCls; });
+        $('sbc-awg-dot').className = 'dot ' + dotCls + ' dot-corner';
+
+        const sbTxt = state.awgError ? 'Ошибка VPN' : (state.awgMode === 'off' ? 'Выкл' : (state.awgMode === 'auto' ? 'Авто (' + shortName + ')' : 'Всегда (' + shortName + ')'));
+        $('sb-awg-txt').textContent = sbTxt;
+        $('sb-awg-txt').style.color = state.awgError ? 'var(--err)' : 'var(--accent)';
+        $('st-awg-btn').textContent = '🛡️ AWG: ' + (state.awgError ? 'Ошибка' : (state.awgMode === 'off' ? 'Выкл' : (state.awgMode === 'auto' ? 'Авто' : 'Всегда')));
+        $('mac-bar-awg').textContent = state.awgError ? 'AWG!' : (state.awgMode === 'off' ? 'AWG Off' : 'AWG ' + shortName);
+        $('search-awg-banner').textContent = state.awgError
+          ? '⚠️ Все конфиги AmneziaWG не ответили — поиск остановлен'
+          : (state.awgMode === 'off'
+              ? '🛡️ AmneziaWG выключен — поиск идёт напрямую'
+              : '🛡️ Поиск через AmneziaWG (' + sbTxt + ', socks5h://) — только трекеры и метаданные');
+        $('diag-awg').textContent = state.awgError ? 'Все конфиги недоступны' : (state.awgMode === 'off' ? 'Выключен' : shortName + ' (socks5h)');
+        if (state.activeTab === 'settings' && state.activeSettingsTab === 'vpn') renderSettings();
+      }
+
+      function triggerWebDavSync() {
+        if (state.webdavSyncing) return;
+        state.webdavSyncing = true;
+        document.querySelectorAll('.wd-ico').forEach(el => el.classList.add('spinning'));
+        showToast('☁️ Синхронизация WebDAV...');
+        setTimeout(() => {
+          state.webdavSyncing = false;
+          state.webdavRevision += 1;
+          document.querySelectorAll('.wd-ico').forEach(el => el.classList.remove('spinning'));
+          const r = 'rev. ' + state.webdavRevision;
+          $('sb-wd-rev').textContent = r;
+          $('st-wd-txt').textContent = r;
+          $('diag-rev').textContent = r;
+          addLog('INFO', 'WebDAV sync OK (' + r + ')');
+          showToast('✅ WebDAV синхронизирован (' + r + ')', 'ok');
+        }, 850);
+      }
+
+      function simulateWebDavNewMovie() {
+        state.webdavRevision += 1;
+        const r = 'rev. ' + state.webdavRevision;
+        $('sb-wd-rev').textContent = r;
+        $('st-wd-txt').textContent = r;
+        $('diag-rev').textContent = r;
+        addNewTorrent('Интерстеллар / Interstellar (2014) 4K IMAX HDR', 'WebDAV Sync', ['4K', 'HDR'], 42.0, 'olya');
+        showToast('☁️ В плейлист «Для Оли» добавлен новый фильм: Интерстеллар (2014)', 'ok');
+      }
+
+      // =========================================================
+      // MACOS MENUBAR & TRAY
+      // =========================================================
+      function toggleMacMenu(name) {
+        const dd = $('mac-dd-' + name);
+        const isOpen = dd.classList.contains('show');
+        closeMacMenus();
+        if (!isOpen) dd.classList.add('show');
+      }
+      function closeMacMenus() {
+        document.querySelectorAll('.mac-dropdown').forEach(d => d.classList.remove('show'));
+      }
+      function toggleTrayMenu() { $('tray-dropdown').classList.toggle('show'); }
+      function closeTrayMenu() { $('tray-dropdown').classList.remove('show'); }
+      function handleCloseWindow() {
+        minimizeToTray();
+        if (state.platform === 'macos') {
+          showToast('Окно скрыто в Menu Bar / Dock (⌘Q для выхода)');
+        }
+      }
+      function minimizeToTray() {
+        closeTrayMenu();
+        $('app-win').classList.add('minimized');
+        $('tray-placeholder').classList.add('show');
+        $('tray-ph-title').textContent = state.platform === 'macos' ? 'Окно скрыто в Menu Bar / Dock' : 'Свёрнуто в системный трей';
+      }
+      function restoreFromTray() {
+        closeTrayMenu();
+        $('tray-placeholder').classList.remove('show');
+        $('app-win').classList.remove('minimized');
+      }
+      function exitApp() {
+        closeTrayMenu();
+        addLog('INFO', 'Exit: AmneziaWG stopped, aria2c saved, SQLite WAL truncated');
+        showToast('Выход выполнен: AmneziaWG и aria2c остановлены, SQLite закрыт', 'warn');
+      }
+
+      // =========================================================
+      // SMART PLAYLISTS & TORRENTS
+      // =========================================================
+      function getPlaylistName(id) {
+        if (id === 'all') return 'Все';
+        const p = state.playlists.find(x => x.id === id);
+        return p ? p.name : id;
+      }
+
+      function getTargetVideo(t) {
+        const vids = (t.files || []).filter(f => f.video);
+        if (!vids.length) return null;
+        if (vids.length === 1) return vids[0];
+        return vids.find(f => !f.watched) || vids[vids.length - 1];
+      }
+
+      function getNextEpisode(t) {
+        const vids = (t.files || []).filter(f => f.video);
+        if (vids.length <= 1) return null;
+        const next = vids.find(f => !f.watched);
+        return next ? (next.ep || ('Файл #' + next.id)) : 'Все просмотрены';
+      }
+
+      function isDownloaded(fname) {
+        return !!fname && state.downloads.some(d => d.status === 'done' && d.finalName === fname);
+      }
+
+      function isInQueue(fname) {
+        return !!fname && state.downloads.some(d => d.status !== 'done' && d.finalName === fname);
+      }
+
+      function renderPlaylistsBar() {
+        let list = [{ id: 'all', name: 'Все' }].concat(state.playlists);
+        if (state.hideOtherPlaylists && state.defaultPlaylist !== 'all') {
+          const def = state.playlists.find(p => p.id === state.defaultPlaylist);
+          if (def) list = [def];
+        }
+        if (!list.some(p => p.id === state.activePlaylist)) state.activePlaylist = list[0].id;
+
+        $('playlist-bar').innerHTML = list.map(p => {
+          const active = state.activePlaylist === p.id;
+          const cnt = p.id === 'all' ? state.torrents.length : state.torrents.filter(t => t.playlists.includes(p.id)).length;
+          return '<button class="btn btn-sm ' + (active ? 'btn-primary' : '') + '" onclick="selectPlaylist(\'' + p.id + '\')">' +
+            p.name + ' <span class="mono" style="opacity:0.75;">' + cnt + '</span></button>';
+        }).join('');
+
+        const curName = getPlaylistName(state.activePlaylist);
+        $('tb-pl-badge').textContent = 'Плейлист: ' + curName;
+        $('mob-pl-badge').textContent = curName;
+      }
+
+      function selectPlaylist(id) {
+        state.activePlaylist = id;
+        renderTorrents();
+      }
+
+      function openNewPlaylistModal() {
+        openModal(
+          '<div class="flex-between" style="margin-bottom:10px;"><strong>Новый плейлист</strong><button onclick="closeModal()">✕</button></div>' +
+          '<input id="new-pl-inp" type="text" placeholder="Например: В дорогу" style="width:100%;margin-bottom:10px;" />' +
+          '<div class="flex-row" style="justify-content:flex-end;">' +
+            '<button class="btn" onclick="closeModal()">Отмена</button>' +
+            '<button class="btn btn-primary" onclick="confirmNewPlaylist()">Создать</button>' +
+          '</div>'
+        );
+      }
+
+      function confirmNewPlaylist() {
+        const inp = $('new-pl-inp');
+        const name = (inp && inp.value.trim()) || ('Плейлист ' + (state.playlists.length + 1));
+        const id = 'pl_' + Date.now();
+        state.playlists.push({ id: id, name: name });
+        state.activePlaylist = id;
+        closeModal();
+        renderTorrents();
+        showToast('Создан плейлист «' + name + '»', 'ok');
+      }
+
+      function exportCurrentPlaylist() {
+        showToast('Плейлист «' + getPlaylistName(state.activePlaylist) + '» экспортирован (.json / .m3u)', 'ok');
+      }
+
+      function renderTorrents() {
+        renderPlaylistsBar();
+        $('nav-badge-torrents').textContent = state.torrents.length;
+
+        const filters = [
+          { id: 'all', lbl: 'Все', c: state.torrents.length },
+          { id: 'active', lbl: 'Активные', c: state.torrents.filter(t => t.status === 'active').length },
+          { id: '4k', lbl: '4K-HDR', c: state.torrents.filter(t => t.category === '4k' || t.tags.includes('4K')).length },
+          { id: 'series', lbl: 'Сериалы', c: state.torrents.filter(t => t.category === 'series').length },
+          { id: 'done', lbl: 'Завершённые', c: state.torrents.filter(t => t.progress === 100).length }
+        ];
+        $('filter-chips').innerHTML = filters.map(f =>
+          '<button class="btn btn-sm ' + (state.activeFilter === f.id ? 'btn-primary' : '') + '" onclick="setFilter(\'' + f.id + '\')">' + f.lbl + ' (' + f.c + ')</button>'
+        ).join('');
+
+        let list = state.torrents.filter(t => {
+          if (state.activePlaylist !== 'all' && !t.playlists.includes(state.activePlaylist)) return false;
+          if (state.activeFilter === 'active') return t.status === 'active';
+          if (state.activeFilter === '4k') return t.category === '4k' || t.tags.includes('4K');
+          if (state.activeFilter === 'series') return t.category === 'series';
+          if (state.activeFilter === 'done') return t.progress === 100;
+          return true;
+        });
+
+        const sort = $('sort-select') ? $('sort-select').value : 'newest';
+        if (sort === 'name') list.sort((a, b) => a.title.localeCompare(b.title));
+        if (sort === 'size') list.sort((a, b) => b.sizeGB - a.sizeGB);
+        if (sort === 'speed') list.sort((a, b) => b.downSpeed - a.downSpeed);
+
+        if (list.length && !list.some(t => t.id === state.selectedTorrentId)) {
+          state.selectedTorrentId = list[0].id;
+        }
+
+        $('torrents-list').innerHTML = list.map(t => {
+          const sel = t.id === state.selectedTorrentId;
+          const nextEp = getNextEpisode(t);
+          const playLbl = nextEp && nextEp !== 'Все просмотрены' ? ('▶ ' + nextEp) : '▶';
+          const target = getTargetVideo(t);
+          const done = isDownloaded(target && target.name);
+          const queued = isInQueue(target && target.name);
+
+          const dlBtn = done
+            ? '<button class="btn btn-sm btn-ok" onclick="event.stopPropagation(); smartDownload(\'' + t.id + '\')" title="Уже на диске — открыть локально">✓</button>'
+            : '<button class="btn btn-sm ' + (queued ? 'btn-warn' : '') + '" onclick="event.stopPropagation(); smartDownload(\'' + t.id + '\')" title="Сохранить в офлайн">⬇</button>';
+
+          return '<div class="t-card ' + (sel ? 'selected' : '') + '" onclick="selectTorrent(\'' + t.id + '\')" oncontextmenu="openCtxMenu(event,\'' + t.id + '\')">' +
+            '<div class="flex-row" style="align-items:flex-start;gap:8px;">' +
+              '<div class="poster-sm" style="background:' + t.posterBg + ';">' + t.year + '</div>' +
+              '<div style="flex:1;min-width:0;">' +
+                '<div class="truncate" style="font-size:12px;font-weight:600;">' + t.title + '</div>' +
+                '<div class="flex-row flex-wrap" style="gap:4px;margin-top:4px;">' +
+                  '<span class="badge badge-info">' + t.tracker + '</span>' +
+                  t.tags.map(tg => '<span class="badge badge-accent">' + tg + '</span>').join('') +
+                  t.playlists.map(pid => '<span class="badge">' + getPlaylistName(pid) + '</span>').join('') +
+                '</div>' +
+              '</div>' +
+              '<div class="flex-row" style="gap:4px;flex-shrink:0;">' +
+                '<button class="btn btn-sm btn-primary" onclick="event.stopPropagation(); playSmart(\'' + t.id + '\')">' + playLbl + '</button>' +
+                dlBtn +
+                '<button class="btn btn-sm" onclick="event.stopPropagation(); openCtxMenu(event,\'' + t.id + '\')" title="Меню">⋮</button>' +
+              '</div>' +
+            '</div>' +
+            '<div class="flex-between mono muted" style="font-size:10px;margin-top:7px;">' +
+              '<div class="flex-row" style="gap:8px;">' +
+                '<span style="color:var(--ok);">↓ ' + t.downSpeed.toFixed(1) + ' МБ/с</span>' +
+                '<span style="color:var(--info);">↑ ' + t.upSpeed.toFixed(1) + ' МБ/с</span>' +
+                '<span>' + t.sizeGB.toFixed(1) + ' GB</span>' +
+              '</div>' +
+              '<div>▲ ' + t.seeds + '/' + t.peers + ' • ' + t.progress + '%</div>' +
+            '</div>' +
+            '<div class="progress-track"><div class="progress-fill" style="width:' + t.progress + '%;"></div></div>' +
+          '</div>';
+        }).join('') || '<div class="muted" style="text-align:center;padding:30px;font-size:12px;">В этом плейлисте пока нет раздач</div>';
+
+        renderDetails();
+      }
+
+      function setFilter(f) { state.activeFilter = f; renderTorrents(); }
+      function selectTorrent(id) {
+        state.selectedTorrentId = id;
+        renderTorrents();
+        if (state.viewport !== 'desktop') openDetailsDrawer();
+      }
+
+      // =========================================================
+      // RIGHT DETAILS PANEL (4 TABS) & DRAWER
+      // =========================================================
+      function renderDetails() {
+        const t = state.torrents.find(x => x.id === state.selectedTorrentId) || state.torrents[0];
+        const panel = $('details-panel');
+        if (!t) { panel.innerHTML = ''; return; }
+
+        const nextEp = getNextEpisode(t);
+        const playTxt = nextEp && nextEp !== 'Все просмотрены' ? ('▶ Продолжить ' + nextEp) : '▶ Смотреть';
+        const target = getTargetVideo(t);
+        const saved = isDownloaded(target && target.name);
+
+        let bodyHtml = '';
+        if (state.detailsTab === 'overview') {
+          bodyHtml =
+            '<div class="flex-row" style="align-items:flex-start;gap:10px;margin-bottom:10px;">' +
+              '<div class="poster-lg" style="background:' + t.posterBg + ';">' + t.year + '</div>' +
+              '<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;">' +
+                '<strong style="font-size:13px;line-height:1.3;">' + t.title + '</strong>' +
+                '<div class="muted" style="font-size:11px;">' + t.origTitle + ' • ' + t.country + '</div>' +
+                '<div class="flex-row" style="gap:5px;">' +
+                  '<span class="badge badge-warn mono">КП ' + t.kp + '</span>' +
+                  '<span class="badge badge-info mono">IMDb ' + t.imdb + '</span>' +
+                '</div>' +
+                '<div class="flex-row flex-wrap" style="gap:4px;margin-top:4px;">' +
+                  '<button class="btn btn-sm" onclick="showToast(\'Открыт трейлер на YouTube\')">🎬 Трейлер</button>' +
+                  '<button class="btn btn-sm" onclick="showToast(\'Открыта тема на ' + t.tracker + '\')">🔗 ' + t.tracker + '</button>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+            '<p class="muted" style="font-size:11px;line-height:1.5;margin:0;">' + t.desc + '</p>';
+        } else if (state.detailsTab === 'files') {
+          const files = state.onlyVideoFiles ? t.files.filter(f => f.video) : t.files;
+          bodyHtml =
+            '<label class="flex-between" style="font-size:11px;padding-bottom:6px;margin-bottom:6px;border-bottom:1px solid var(--border);cursor:pointer;">' +
+              '<span class="muted">Только видео</span>' +
+              '<input type="checkbox" ' + (state.onlyVideoFiles ? 'checked' : '') + ' onchange="toggleOnlyVideo(this.checked)" />' +
+            '</label>' +
+            '<div style="display:flex;flex-direction:column;gap:6px;">' +
+              files.map(f => {
+                const done = isDownloaded(f.name);
+                return '<div class="card flex-between" style="padding:7px;gap:6px;">' +
+                  '<div class="flex-row" style="min-width:0;flex:1;">' +
+                    '<input type="checkbox" ' + (f.watched ? 'checked' : '') + ' onchange="toggleFileWatched(\'' + t.id + '\',' + f.id + ')" title="Просмотрено" />' +
+                    '<div style="min-width:0;flex:1;">' +
+                      '<div class="truncate" style="font-size:11px;font-weight:600;">' + (f.ep ? '<span class="mono" style="color:var(--accent);margin-right:4px;">' + f.ep + '</span>' : '') + f.name + '</div>' +
+                      '<div class="mono muted" style="font-size:10px;">' + f.size + ' • <span style="color:var(--accent);">' + f.codec + '</span></div>' +
+                    '</div>' +
+                  '</div>' +
+                  '<div class="flex-row" style="gap:3px;flex-shrink:0;">' +
+                    '<button class="btn btn-sm" onclick="copyText(\'http://127.0.0.1:' + state.enginePort + '/stream/' + t.hash + '?index=' + f.id + '\',\'URL потока скопирован\')" title="Копировать URL">🔗</button>' +
+                    (done
+                      ? '<button class="btn btn-sm btn-ok" onclick="showToast(\'Открытие локально: ' + f.name + '\',\'ok\')" title="Уже на диске">✓</button>'
+                      : '<button class="btn btn-sm" onclick="queueOfflineDownload(\'' + f.name + '\',' + (parseFloat(f.size) || 3.5) + ')" title="Скачать">⬇</button>') +
+                    '<button class="btn btn-sm btn-primary" onclick="playSpecificFile(\'' + f.name + '\')">▶</button>' +
+                  '</div>' +
+                '</div>';
+              }).join('') +
+            '</div>';
+        } else if (state.detailsTab === 'frames') {
+          bodyHtml = '<div class="grid-2">' +
+            [1, 2, 3, 4].map(n =>
+              '<button onclick="openLightbox(' + n + ')" style="aspect-ratio:16/9;border-radius:7px;background:' + t.posterBg + ';color:#fff;font-size:11px;font-weight:600;">Кадр 0' + n + '</button>'
+            ).join('') +
+          '</div>';
+        } else {
+          bodyHtml =
+            '<div class="card" style="margin-bottom:8px;">' +
+              '<div class="muted" style="font-size:10px;">16-столбцовый live-график скорости пиров</div>' +
+              '<div class="peer-chart">' +
+                state.peerSpeeds.map(v => '<div class="peer-bar" style="height:' + Math.round((v / 18) * 100) + '%;"></div>').join('') +
+              '</div>' +
+            '</div>' +
+            '<div class="mono" style="display:flex;flex-direction:column;gap:5px;font-size:10px;">' +
+              '<div class="card flex-between" style="padding:6px;"><span>185.22.14.9:51413</span><span class="muted">qBittorrent</span><span style="color:var(--ok);">↓ 6.4 MB/s</span></div>' +
+              '<div class="card flex-between" style="padding:6px;"><span>91.198.4.77:6881</span><span class="muted">libtorrent</span><span style="color:var(--ok);">↓ 4.2 MB/s</span></div>' +
+            '</div>';
+        }
+
+        const tabsHtml = [['overview', 'Обзор'], ['files', 'Файлы'], ['frames', 'Кадры'], ['peers', 'Пиры']].map(pair =>
+          '<button class="tab-btn ' + (state.detailsTab === pair[0] ? 'active' : '') + '" onclick="setDetailsTab(\'' + pair[0] + '\')">' + pair[1] + '</button>'
+        ).join('');
+
+        const fullHtml =
+          '<div class="tabs-bar">' + tabsHtml + '</div>' +
+          '<div class="details-body">' + bodyHtml + '</div>' +
+          '<div class="details-footer">' +
+            '<button class="btn btn-primary" style="flex:1;" onclick="playSmart(\'' + t.id + '\')">' + playTxt + '</button>' +
+            '<button class="btn ' + (saved ? 'btn-ok' : '') + '" onclick="smartDownload(\'' + t.id + '\')">' + (saved ? '✓ На диске' : '⬇ Сохранить') + '</button>' +
+            '<button class="btn mono" onclick="copyText(\'http://127.0.0.1:' + state.enginePort + '/playlist/' + t.hash + '\',\'Плейлист .m3u скопирован\')">.m3u</button>' +
+          '</div>';
+
+        panel.innerHTML = fullHtml;
+        if ($('details-drawer').classList.contains('show')) {
+          $('details-drawer').innerHTML =
+            '<div class="flex-row" style="padding:8px 10px;border-bottom:1px solid var(--border);"><button class="btn btn-sm" onclick="closeDetailsDrawer()">← Назад</button><strong style="font-size:12px;">Детали раздачи</strong></div>' +
+            fullHtml;
+        }
+      }
+
+      function setDetailsTab(tab) { state.detailsTab = tab; renderDetails(); }
+      function toggleOnlyVideo(val) { state.onlyVideoFiles = val; renderDetails(); }
+      function toggleFileWatched(tid, fid) {
+        const t = state.torrents.find(x => x.id === tid);
+        const f = t && t.files.find(x => x.id === fid);
+        if (f) { f.watched = !f.watched; renderTorrents(); }
+      }
+      function openDetailsDrawer() {
+        $('details-drawer').classList.add('show');
+        $('drawer-backdrop').classList.add('show');
+        renderDetails();
+      }
+      function closeDetailsDrawer() {
+        $('details-drawer').classList.remove('show');
+        $('drawer-backdrop').classList.remove('show');
+      }
+      function openLightbox(n) {
+        const t = state.torrents.find(x => x.id === state.selectedTorrentId) || state.torrents[0];
+        openModal(
+          '<div class="flex-between" style="margin-bottom:8px;"><strong>Кадр 0' + n + ' — ' + t.origTitle + '</strong><button onclick="closeModal()">✕</button></div>' +
+          '<div style="aspect-ratio:16/9;border-radius:8px;background:' + t.posterBg + ';display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:700;margin-bottom:10px;">Кадр 0' + n + ' / 04</div>' +
+          '<div class="flex-between"><button class="btn" onclick="openLightbox(' + (n === 1 ? 4 : n - 1) + ')">← Назад</button><button class="btn" onclick="openLightbox(' + (n === 4 ? 1 : n + 1) + ')">Вперёд →</button></div>'
+        );
+      }
+
+      // =========================================================
+      // PLAYBACK + ARIA2C AUTO-PAUSE / THROTTLE
+      // =========================================================
+      function handlePlaybackAria2Hook() {
+        const isAria = state.downloadBackend === 'aria2' && caps().supportsAria2;
+        const hasActive = state.downloads.some(d => d.status === 'downloading');
+        if (isAria && hasActive && state.aria2AutoPauseOnPlay && !state.aria2PausedByStream) {
+          state.aria2PausedByStream = true;
+          state.downloads.forEach(d => { if (d.status === 'downloading') d.status = 'paused'; });
+          renderDownloads();
+          addLog('INFO', 'Playback started -> aria2c paused to protect TorrServer stream');
+          return true;
+        }
+        return false;
+      }
+
+      function playSmart(tid) {
+        const t = state.torrents.find(x => x.id === tid) || state.torrents[0];
+        if (!t) return;
+        const ep = getNextEpisode(t);
+        const label = ep && ep !== 'Все просмотрены' ? (t.origTitle + ' — ' + ep) : t.title;
+        const paused = handlePlaybackAria2Hook();
+        showToast(paused
+          ? ('▶ ' + state.selectedPlayer + ': «' + label + '» (aria2c поставлен на паузу ради стрима)')
+          : ('▶ ' + state.selectedPlayer + ': «' + label + '»'), 'ok');
+      }
+
+      function playSpecificFile(fname) {
+        const paused = handlePlaybackAria2Hook();
+        showToast(paused
+          ? ('▶ ' + state.selectedPlayer + ': ' + fname + ' (aria2c на паузе)')
+          : ('▶ ' + state.selectedPlayer + ': ' + fname), 'ok');
+      }
+
+      // =========================================================
+      // DOWNLOADS (OFFLINE)
+      // =========================================================
+      function smartDownload(tid) {
+        const t = state.torrents.find(x => x.id === tid);
+        if (!t) return;
+        const target = getTargetVideo(t);
+        const fname = target ? target.name : (t.title + '.mkv');
+        if (isDownloaded(fname)) {
+          showToast('✓ Открытие локально (' + state.selectedPlayer + '): ' + fname, 'ok');
+          return;
+        }
+        if (isInQueue(fname)) {
+          switchTab('downloads');
+          showToast('Файл уже в очереди загрузок: ' + fname);
+          return;
+        }
+        queueOfflineDownload(fname, target ? (parseFloat(target.size) || 3.5) : t.sizeGB);
+      }
+
+      function queueOfflineDownload(fname, sizeGB) {
+        if (sizeGB > state.freeSpaceGB) {
+          showToast('Недостаточно свободного места на диске!', 'err');
+          return;
+        }
+        state.aria2PausedByStream = false;
+        const maxAct = (state.downloadBackend === 'aria2' && caps().supportsAria2) ? state.aria2Parallel : 1;
+        const curAct = state.downloads.filter(d => d.status === 'downloading').length;
+        state.downloads.unshift({
+          id: 'd' + Date.now(),
+          finalName: fname,
+          sizeGB: sizeGB,
+          progress: 0,
+          status: curAct < maxAct ? 'downloading' : 'queued',
+          watched: false
+        });
+        renderDownloads();
+        renderTorrents();
+        showToast('⬇ Добавлено в загрузки (' + (state.downloadBackend === 'aria2' ? 'aria2c' : 'MatriX') + '): ' + fname, 'ok');
+      }
+
+      function renderDownloads() {
+        const c = caps();
+        const isAria = state.downloadBackend === 'aria2' && c.supportsAria2;
+        const active = state.downloads.filter(d => d.status === 'downloading');
+        const queued = state.downloads.filter(d => d.status === 'queued').length;
+
+        $('nav-badge-downloads').textContent = active.length + queued;
+        $('dl-free-badge').textContent = 'Свободно: ' + state.freeSpaceGB.toFixed(1) + ' ГБ';
+        $('dl-summary-lbl').textContent = active.length + ' активн., ' + queued + ' в очереди';
+        $('st-dl-mini').textContent = active[0] ? ('⬇ ' + Math.round(active[0].progress) + '%') : '';
+
+        const wl = $('dl-wakelock-badge');
+        wl.textContent = (active.length > 0 && state.wakeLockEnabled) ? '🔒 Wake Lock: Активен' : '🔓 Wake Lock: Снят';
+        wl.className = 'badge mono ' + ((active.length > 0 && state.wakeLockEnabled) ? 'badge-warn' : '');
+
+        $('dl-be-matrix').className = 'btn btn-sm ' + (!isAria ? 'btn-primary' : '');
+        $('dl-be-aria2').className = 'btn btn-sm ' + (isAria ? 'btn-primary' : '');
+        $('dl-be-aria2').disabled = !c.supportsAria2;
+        $('dl-be-aria2').style.opacity = c.supportsAria2 ? '1' : '0.4';
+        $('dl-parallel-box').style.display = isAria ? 'flex' : 'none';
+        $('dl-throttle-row').style.display = c.supportsAria2 ? 'flex' : 'none';
+        $('dl-throttle-chk').checked = state.aria2AutoPauseOnPlay;
+
+        updateSidebarAriaBadge();
+
+        const ext = isAria ? '.aria2' : '.part';
+        const tech = isAria ? 'aria2c (вразброс)' : 'HTTP Range (.part)';
+
+        $('downloads-list').innerHTML = state.downloads.map(d => {
+          const spd = state.speedLimit === 0 ? '12.4' : state.speedLimit.toFixed(1);
+          const statusHtml = d.status === 'downloading'
+            ? '<span class="mono" style="color:var(--accent);">' + tech + ' • ' + spd + ' МБ/с • ' + Math.round(d.progress) + '%</span>'
+            : (d.status === 'paused'
+                ? '<span class="mono" style="color:var(--warn);">На паузе' + (state.aria2PausedByStream ? ' (стрим)' : '') + ' • ' + Math.round(d.progress) + '%</span>'
+                : (d.status === 'queued'
+                    ? '<span class="muted">В очереди</span>'
+                    : '<span style="color:var(--ok);font-weight:600;">✓ Готово (Офлайн)</span>'));
+
+          return '<div class="card">' +
+            '<div class="flex-between" style="gap:8px;">' +
+              '<div style="min-width:0;flex:1;">' +
+                '<div class="truncate" style="font-size:12px;font-weight:600;">' + (d.status === 'done' ? d.finalName : (d.finalName + ext)) + '</div>' +
+                '<div class="flex-row flex-wrap" style="font-size:10px;margin-top:3px;">' +
+                  '<span class="mono muted">' + d.sizeGB.toFixed(1) + ' ГБ</span>' +
+                  statusHtml +
+                  (d.watched ? '<span class="badge">Просмотрено</span>' : '') +
+                '</div>' +
+              '</div>' +
+              '<div class="flex-row" style="gap:4px;flex-shrink:0;">' +
+                (d.status === 'downloading' ? '<button class="btn btn-sm" onclick="toggleDlPause(\'' + d.id + '\')">⏸</button>' : '') +
+                (d.status === 'paused' ? '<button class="btn btn-sm btn-primary" onclick="toggleDlPause(\'' + d.id + '\')">▶</button>' : '') +
+                (d.status === 'done'
+                  ? ((state.platform === 'macos' ? '<button class="btn btn-sm" onclick="showToast(\'Показано в Finder: ' + d.finalName + '\')">Finder</button>' : '') +
+                     '<button class="btn btn-sm btn-primary" onclick="showToast(\'Открытие локально (' + state.selectedPlayer + '): ' + d.finalName + '\',\'ok\')">▶ Открыть локально</button>')
+                  : '') +
+                '<button class="btn btn-sm btn-err" onclick="deleteDownload(\'' + d.id + '\')" title="Отменить и удалить временные файлы">✕</button>' +
+              '</div>' +
+            '</div>' +
+            (d.status !== 'done' ? '<div class="progress-track"><div class="progress-fill ' + (d.status === 'paused' ? 'warn' : '') + '" style="width:' + d.progress + '%;"></div></div>' : '') +
+          '</div>';
+        }).join('') || '<div class="muted" style="text-align:center;padding:28px;font-size:12px;">Очередь загрузок пуста</div>';
+      }
+
+      function toggleDlPause(id) {
+        const d = state.downloads.find(x => x.id === id);
+        if (!d) return;
+        d.status = d.status === 'downloading' ? 'paused' : 'downloading';
+        if (d.status === 'downloading') state.aria2PausedByStream = false;
+        renderDownloads();
+      }
+
+      function deleteDownload(id) {
+        state.downloads = state.downloads.filter(x => x.id !== id);
+        renderDownloads();
+        renderTorrents();
+        showToast(state.downloadBackend === 'aria2' ? 'Отменено: временный файл и .aria2 удалены' : 'Отменено: поток закрыт, .part удалён', 'warn');
+      }
+
+      // =========================================================
+      // ADD TORRENTS, SEARCH, HISTORY, WORKSPACE, LOGS
+      // =========================================================
+      function addNewTorrent(title, tracker, tags, sizeGB, plId) {
+        const targetPl = plId || (state.activePlaylist === 'all' ? 'my' : state.activePlaylist);
+        const t = {
+          id: 't' + Date.now(),
+          title: title, origTitle: title, year: 2025, country: 'США', kp: 8.1, imdb: 8.2,
+          tracker: tracker || 'Magnet', tags: tags || ['1080p'], category: (tags && tags.includes('4K')) ? '4k' : 'all',
+          playlists: [targetPl], sizeGB: sizeGB || 14.5, downSpeed: 11.4, upSpeed: 0.9, seeds: 120, peers: 18,
+          status: 'active', progress: 18, hash: Math.random().toString(16).slice(2) + 'a94a8fe5ccb',
+          posterBg: 'linear-gradient(135deg,#0891b2,#0f172a)', desc: 'Добавлено в TorrServer и зарезервировано локально.',
+          files: [{ id: 1, name: title.replace(/\s+/g, '.') + '.mkv', size: (sizeGB || 14.5).toFixed(1) + ' GB', codec: 'HEVC', video: true, watched: false }]
+        };
+        state.torrents.unshift(t);
+        state.selectedTorrentId = t.id;
+        renderTorrents();
+      }
+
+      function addMagnetFromInput() {
+        const inp = $('magnet-input');
+        const val = inp.value.trim();
+        if (!val) { showToast('Введите magnet-ссылку или infohash', 'warn'); return; }
+        inp.value = '';
+        addNewTorrent('Раздача (' + val.slice(0, 18) + '...)', 'Magnet', ['1080p'], 12.4);
+        showToast('Раздача добавлена', 'ok');
+      }
+
+      function pasteMagnetDemo() {
+        $('magnet-input').value = 'magnet:?xt=urn:btih:884a8fe5ccb19ba61c4c0873d391e987982f9999';
+        addNewTorrent('Бегущий по лезвию 2049 (2017) 4K HDR', 'Clipboard', ['4K', 'HDR'], 31.2);
+        showToast('Magnet вставлен и добавлен', 'ok');
+      }
+
+      function simulateTorrentFile() {
+        addNewTorrent('Солярис (1972) BDRip 1080p.torrent', '.torrent', ['1080p'], 15.8);
+        showToast('.torrent добавлен', 'ok');
+      }
+
+      function setSearchSource(src) {
+        state.searchSource = src;
+        document.querySelectorAll('#search-sources button').forEach(b => {
+          b.className = 'btn ' + (b.getAttribute('data-src') === src ? 'btn-primary' : '');
+        });
+        renderSearch();
+      }
+
+      function toggleTop24() {
+        state.top24 = !state.top24;
+        $('btn-top24').style.opacity = state.top24 ? '1' : '0.5';
+      }
+
+      function renderSearch() {
+        const q = ($('search-input').value || '').toLowerCase();
+        const qual = $('search-quality').value;
+        const list = state.searchItems.filter(i => {
+          if (state.searchSource !== 'all' && i.source !== state.searchSource) return false;
+          if (q && !i.title.toLowerCase().includes(q)) return false;
+          if (qual === '4K' && i.quality !== '4K') return false;
+          if (qual === '1080p' && i.quality !== '1080p') return false;
+          if (qual === 'HDR' && !i.hdr) return false;
+          return true;
+        });
+
+        $('search-results').innerHTML = list.map(i =>
+          '<div class="card flex-between flex-wrap">' +
+            '<div style="min-width:0;flex:1;">' +
+              '<div class="truncate" style="font-size:12px;font-weight:600;">' + i.title + '</div>' +
+              '<div class="flex-row" style="font-size:10px;margin-top:4px;">' +
+                '<span class="badge badge-info" style="text-transform:uppercase;">' + i.source + '</span>' +
+                '<span class="muted">' + i.quality + (i.hdr ? ' HDR' : '') + '</span>' +
+                '<span class="mono muted">' + i.sizeGB + ' GB</span>' +
+                '<span class="mono" style="color:var(--ok);">▲ ' + i.seeds + '</span>' +
+              '</div>' +
+            '</div>' +
+            '<div class="flex-row" style="flex-shrink:0;">' +
+              '<select id="spl-' + i.id + '">' + state.playlists.map(p => '<option value="' + p.id + '">В: ' + p.name + '</option>').join('') + '</select>' +
+              '<button class="btn btn-primary" onclick="addFromSearch(\'' + i.id + '\')">+ В раздачи</button>' +
+            '</div>' +
+          '</div>'
+        ).join('') || '<div class="muted" style="text-align:center;padding:24px;">Ничего не найдено</div>';
+      }
+
+      function addFromSearch(sid) {
+        const i = state.searchItems.find(x => x.id === sid);
+        const pl = $('spl-' + sid).value;
+        addNewTorrent(i.title, i.source.toUpperCase(), [i.quality], i.sizeGB, pl);
+        showToast('Добавлено в плейлист «' + getPlaylistName(pl) + '»', 'ok');
+      }
+
+      function openEmbeddedBrowserModal() {
+        const px = state.awgMode !== 'off' ? '--proxy-server=socks5h://127.0.0.1:10808' : 'напрямую (без прокси)';
+        openModal(
+          '<div class="flex-between" style="margin-bottom:8px;"><strong>🌐 Встроенный браузер (wry) — RuTracker</strong><button onclick="closeModal()">✕</button></div>' +
+          '<div class="card" style="background:var(--ok-soft);color:var(--ok);margin-bottom:10px;">✓ Запущен ' + px + '. Куки и сессия сохранены в ' + caps().dataDir + '.</div>' +
+          '<div class="flex-row" style="justify-content:flex-end;"><button class="btn btn-primary" onclick="closeModal()">Готово</button></div>'
+        );
+      }
+
+      function renderHistory() {
+        const favOnly = $('fav-only-chk').checked;
+        const list = favOnly ? state.history.filter(h => h.fav) : state.history;
+        $('history-list').innerHTML = list.map(h =>
+          '<div class="card flex-between">' +
+            '<div class="flex-row" style="min-width:0;flex:1;">' +
+              '<button style="font-size:16px;color:' + (h.fav ? 'var(--warn)' : 'var(--text-muted)') + ';" onclick="toggleFav(\'' + h.id + '\')">★</button>' +
+              '<div style="min-width:0;"><div class="truncate" style="font-size:12px;font-weight:600;">' + h.title + '</div><div class="muted" style="font-size:10px;">' + h.date + ' • Просмотрено: ' + h.watched + '/' + h.total + '</div></div>' +
+            '</div>' +
+            '<button class="btn btn-sm" onclick="addNewTorrent(\'' + h.title + '\',\'History\',[\'1080p\'],12,\'my\'); showToast(\'Возвращено в TorrServer\',\'ok\')">В TorrServer</button>' +
+          '</div>'
+        ).join('');
+      }
+      function toggleFav(id) { const h = state.history.find(x => x.id === id); if (h) { h.fav = !h.fav; renderHistory(); } }
+
+      function renderWorkspace() {
+        $('ws-presets').innerHTML = state.workspacePresets.map(p =>
+          '<button class="btn ' + (p.active ? 'btn-primary' : '') + '" onclick="selectWsPreset(\'' + p.id + '\')">' + p.name + '</button>'
+        ).join('');
+        $('ws-modules').innerHTML = state.workspaceModules.map((m, idx) =>
+          '<div class="card flex-between" style="padding:7px;">' +
+            '<span style="font-size:12px;font-weight:600;">' + (idx + 1) + '. ' + m.name + '</span>' +
+            '<div class="flex-row">' +
+              ['1/3', '2/3', '3/3'].map(w => '<button class="btn btn-sm mono ' + (m.width === w ? 'btn-primary' : '') + '" onclick="setWsWidth(' + idx + ',\'' + w + '\')">' + w + '</button>').join('') +
+            '</div>' +
+          '</div>'
+        ).join('');
+      }
+      function selectWsPreset(id) { state.workspacePresets.forEach(p => { p.active = p.id === id; }); renderWorkspace(); }
+      function addWorkspacePreset() { state.workspacePresets.push({ id: 'wp' + Date.now(), name: 'Пресет #' + (state.workspacePresets.length + 1), active: false }); renderWorkspace(); }
+      function setWsWidth(idx, w) { state.workspaceModules[idx].width = w; renderWorkspace(); }
+      function openDetachedModal() {
+        openModal(
+          '<div class="flex-between" style="margin-bottom:8px;"><strong>⧉ Откреплённое окно (Detached Window)</strong><button onclick="closeModal()">✕</button></div>' +
+          '<div class="card" style="margin-bottom:10px;">Вкладка вынесена в независимое окно рабочего стола.</div>' +
+          '<div class="flex-row" style="justify-content:flex-end;"><button class="btn btn-primary" onclick="closeModal(); showToast(\'Окно возвращено в основной интерфейс\',\'ok\')">↩ Вернуть</button></div>'
+        );
+      }
+
+      function renderLogs() {
+        $('logs-box').innerHTML = state.logs.map(l =>
+          '<div><span class="muted">' + l.time + '</span> <strong style="color:' + (l.level === 'ERR' ? 'var(--err)' : (l.level === 'WARN' ? 'var(--warn)' : 'var(--ok)')) + ';">[' + l.level + ']</strong> ' + l.msg + '</div>'
+        ).join('');
+      }
+
+      function copyAiSnapshot() {
+        copyText('# TorrServerUI v2.4\n- OS: ' + caps().label + '\n- LAN: ' + state.lanIp + ':' + state.enginePort + '\n- DL Backend: ' + state.downloadBackend + '\n- AWG: ' + state.awgMode, 'Markdown-снимок для ИИ скопирован');
+      }
+
+      // =========================================================
+      // 6 SETTINGS TABS
+      // =========================================================
+      function switchSettingsTab(tab) {
+        state.activeSettingsTab = tab;
+        document.querySelectorAll('#settings-tabs .tab-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-stab') === tab));
+        renderSettings();
+      }
+
+      function renderSettings() {
+        const body = $('settings-body');
+        const c = caps();
+        const t = state.activeSettingsTab;
+
+        if (t === 'general') {
+          let osBlock = '';
+          if (c.supportsAutostartWin) {
+            osBlock =
+              '<div class="flex-row flex-wrap">' +
+                '<span class="muted">Автозапуск Windows:</span>' +
+                '<select onchange="state.autostartWinMode=this.value">' +
+                  '<option value="off" ' + (state.autostartWinMode === 'off' ? 'selected' : '') + '>Выкл</option>' +
+                  '<option value="shortcut" ' + (state.autostartWinMode === 'shortcut' ? 'selected' : '') + '>Ярлык .lnk</option>' +
+                  '<option value="registry" ' + (state.autostartWinMode === 'registry' ? 'selected' : '') + '>Реестр HKCU</option>' +
+                '</select>' +
+                (state.autostartNeedsRepair
+                  ? '<button class="btn btn-sm btn-warn" onclick="fixWinAutostart()">🔧 Исправить путь .exe</button>'
+                  : '<span class="badge badge-ok">✓ Путь актуален</span>') +
+              '</div>' +
+              '<label class="flex-row" style="cursor:pointer;"><input type="checkbox" ' + (state.highPriority ? 'checked' : '') + ' onchange="state.highPriority=this.checked" /> Приоритет процесса ABOVE_NORMAL</label>';
+          } else if (c.supportsAutostartSimple) {
+            osBlock =
+              '<label class="flex-row" style="cursor:pointer;"><input type="checkbox" ' + (state.autostartMac ? 'checked' : '') + ' onchange="state.autostartMac=this.checked" /> Автозапуск при входе (macOS LaunchAgent)</label>' +
+              '<div class="badge badge-info">Закрытие по X / ⌘W скрывает в Menu Bar / Dock; выход — ⌘Q</div>';
+          } else {
+            osBlock =
+              '<label class="flex-row" style="cursor:pointer;"><input type="checkbox" checked /> Android Foreground Service (защита процесса в фоне)</label>' +
+              '<div class="muted" style="font-size:11px;">Трей, автозапуск, приоритет, Workspace и aria2c скрыты через PlatformCapabilities.</div>';
+          }
+
+          body.innerHTML =
+            '<div class="card" style="display:flex;flex-direction:column;gap:8px;font-size:12px;">' +
+              '<strong>Система и ОС (' + c.label + ')</strong>' +
+              osBlock +
+              '<label class="flex-row" style="cursor:pointer;"><input type="checkbox" ' + (state.refreshLanOnWake ? 'checked' : '') + ' onchange="state.refreshLanOnWake=this.checked" /> Обновлять LAN IP и проверять /echo после выхода из сна</label>' +
+              '<label class="flex-row" style="cursor:pointer;"><input type="checkbox" ' + (state.wakeLockEnabled ? 'checked' : '') + ' onchange="state.wakeLockEnabled=this.checked; renderDownloads()" /> Запрет сна (Wake Lock) при активной очереди офлайн-загрузок</label>' +
+            '</div>' +
+            '<div class="card" style="display:flex;flex-direction:column;gap:8px;font-size:12px;">' +
+              '<strong>🎬 Видеоплеер</strong>' +
+              '<div class="flex-row flex-wrap">' +
+                '<select style="flex:1;min-width:200px;" onchange="state.selectedPlayer=this.value">' + c.players.map(p => '<option ' + (state.selectedPlayer === p ? 'selected' : '') + '>' + p + '</option>').join('') + '</select>' +
+                (c.supportsCustomExe ? '<button class="btn" onclick="showToast(\'Выбор своего .exe плеера\')">Свой .exe…</button>' : '') +
+              '</div>' +
+              (state.platform === 'macos' ? '<div class="muted" style="font-size:11px;">Автопоиск в /Applications и Homebrew (/opt/homebrew/bin), передача названия серии, фокус окна.</div>' : '') +
+            '</div>';
+        } else if (t === 'engine') {
+          body.innerHTML =
+            '<div class="card" style="display:flex;flex-direction:column;gap:10px;font-size:12px;">' +
+              '<div class="flex-between flex-wrap"><strong>Движок TorrServer MatriX</strong><button class="btn btn-primary" onclick="restartEngine()">🔄 Перезапустить TorrServer</button></div>' +
+              '<div class="grid-2">' +
+                '<div><div class="muted" style="font-size:10px;margin-bottom:3px;">Порт локального сервера</div><input type="number" value="' + state.enginePort + '" onchange="state.enginePort=Number(this.value)||8090" style="width:100%;" /></div>' +
+                '<div><div class="muted" style="font-size:10px;margin-bottom:3px;">Менеджер версий MatriX</div><div class="flex-row"><select style="flex:1;"><option>Авто (v136)</option><option selected>MatriX v135</option></select><button class="btn btn-primary" onclick="showToast(\'Скачивание MatriX v136...\')">⬇️</button></div></div>' +
+              '</div>' +
+              '<label class="flex-row" style="cursor:pointer;"><input type="checkbox" ' + (state.checkReleases ? 'checked' : '') + ' onchange="state.checkReleases=this.checked; $(\'st-upd-badge\').style.display=this.checked?\'\':\'none\'" /> Проверять новые релизы TorrServer при запуске</label>' +
+              '<label class="flex-row" style="cursor:pointer;"><input type="checkbox" ' + (state.keepTsOnExit ? 'checked' : '') + ' onchange="state.keepTsOnExit=this.checked" /> Оставлять TorrServer в памяти при выходе</label>' +
+            '</div>';
+        } else if (t === 'downloads') {
+          body.innerHTML =
+            '<div class="card" style="display:flex;flex-direction:column;gap:8px;font-size:12px;">' +
+              '<strong>💾 Движок офлайн-загрузок (DownloadBackend)</strong>' +
+              (c.supportsAria2
+                ? '<div class="flex-row flex-wrap">' +
+                    '<select style="flex:1;" onchange="setDownloadBackend(this.value)">' +
+                      '<option value="matrix" ' + (state.downloadBackend === 'matrix' ? 'selected' : '') + '>TorrServer MatriX (по умолчанию, .part)</option>' +
+                      '<option value="aria2" ' + (state.downloadBackend === 'aria2' ? 'selected' : '') + '>Внешний модуль aria2c (вразброс, .aria2)</option>' +
+                    '</select>' +
+                    '<button class="btn" onclick="showToast(\'Модуль aria2c проверен (On-Demand JSON-RPC 127.0.0.1)\',\'ok\')">✓ Проверить aria2c</button>' +
+                  '</div>' +
+                  '<label class="flex-row" style="cursor:pointer;"><input type="checkbox" ' + (state.aria2SeedZero ? 'checked' : '') + ' onchange="state.aria2SeedZero=this.checked" /> Останавливать на 100% без раздачи (<code>seed-time=0</code>)</label>' +
+                  '<label class="flex-row" style="cursor:pointer;"><input type="checkbox" ' + (state.aria2FileAlloc === 'trunc' ? 'checked' : '') + ' onchange="state.aria2FileAlloc=this.checked?\'trunc\':\'none\'" /> Быстрый старт без зависания SSD (<code>file-allocation=trunc</code>)</label>' +
+                  '<label class="flex-row" style="cursor:pointer;"><input type="checkbox" ' + (state.aria2DhtPex ? 'checked' : '') + ' onchange="state.aria2DhtPex=this.checked" /> Включить DHT + PEX с кешем <code>dht.dat</code></label>' +
+                  '<label class="flex-row" style="cursor:pointer;"><input type="checkbox" ' + (state.aria2AutoPauseOnPlay ? 'checked' : '') + ' onchange="state.aria2AutoPauseOnPlay=this.checked" /> Автопауза / снижение скорости aria2c при старте просмотра</label>' +
+                  '<label class="flex-row" style="cursor:pointer;"><input type="checkbox" ' + (state.aria2FallbackMatrix ? 'checked' : '') + ' onchange="state.aria2FallbackMatrix=this.checked" /> Fallback на MatriX при отсутствии или сбое aria2c</label>'
+                : '<div class="muted">На Android используется только встроенный поток TorrServer MatriX (.part + HTTP Range).</div>') +
+            '</div>';
+        } else if (t === 'vpn') {
+          body.innerHTML =
+            '<div class="card" style="display:flex;flex-direction:column;gap:8px;font-size:12px;">' +
+              '<div class="flex-between flex-wrap">' +
+                '<strong>🛡️ AmneziaWG (только поиск и метаданные)</strong>' +
+                '<div class="flex-row">' +
+                  [['off', 'Выкл'], ['auto', 'Авто'], ['always', 'Всегда']].map(m =>
+                    '<button class="btn btn-sm ' + (state.awgMode === m[0] ? 'btn-primary' : '') + '" onclick="setAwgMode(\'' + m[0] + '\')">' + m[1] + '</button>'
+                  ).join('') +
+                '</div>' +
+              '</div>' +
+              '<div class="badge badge-accent" style="white-space:normal;padding:6px 8px;">Локальный socks5h:// прокси без UAC/TUN + --proxy-server для Встроенного браузера. Стриминг TorrServer и aria2c идут напрямую.</div>' +
+              '<div style="display:flex;flex-direction:column;gap:5px;">' +
+                state.awgConfigs.map((cfg, idx) =>
+                  '<div class="card flex-between" style="padding:7px;">' +
+                    '<label class="flex-row" style="cursor:pointer;"><input type="radio" name="awgcfg" ' + (cfg.active ? 'checked' : '') + ' onchange="selectAwgConfig(\'' + cfg.id + '\')" /> <span>#' + (idx + 1) + ' ' + cfg.name + '</span> <span class="mono" style="color:var(--ok);font-size:10px;">' + cfg.ping + 'ms</span> <span class="badge">' + cfg.status + '</span></label>' +
+                    '<button class="btn btn-sm btn-err" onclick="removeAwgConfig(\'' + cfg.id + '\')">✕</button>' +
+                  '</div>'
+                ).join('') +
+              '</div>' +
+              '<div class="flex-row flex-wrap">' +
+                '<button class="btn btn-sm" onclick="importAwg(\'SE-4 (.conf)\')">📄 Файл .conf</button>' +
+                '<button class="btn btn-sm" onclick="importAwg(\'US-5 (Текст)\')">📋 Текст из буфера</button>' +
+                '<button class="btn btn-sm btn-primary" onclick="importAwg(\'PL-6 (vpn://)\')">🔗 Ссылка vpn://</button>' +
+                '<button class="btn btn-sm btn-warn" onclick="simulateVpnFailover()">⚡ Тест Failover</button>' +
+              '</div>' +
+              '<label class="flex-row" style="cursor:pointer;font-size:11px;"><input type="checkbox" ' + (state.awgFallbackDirect ? 'checked' : '') + ' onchange="state.awgFallbackDirect=this.checked" /> При отказе всех конфигов пробовать напрямую (в режиме «Всегда»)</label>' +
+            '</div>';
+        } else if (t === 'playlists') {
+          body.innerHTML =
+            '<div class="card" style="display:flex;flex-direction:column;gap:8px;font-size:12px;">' +
+              '<strong>📂 Плейлисты и WebDAV (rev. ' + state.webdavRevision + ')</strong>' +
+              '<div class="grid-2">' +
+                '<div><div class="muted" style="font-size:10px;margin-bottom:3px;">Плейлист по умолчанию</div><select style="width:100%;" onchange="state.defaultPlaylist=this.value; state.activePlaylist=this.value; renderTorrents()"><option value="all" ' + (state.defaultPlaylist === 'all' ? 'selected' : '') + '>Все</option>' + state.playlists.map(p => '<option value="' + p.id + '" ' + (state.defaultPlaylist === p.id ? 'selected' : '') + '>' + p.name + '</option>').join('') + '</select></div>' +
+                '<div><div class="muted" style="font-size:10px;margin-bottom:3px;">Хранение секретов (SecretStore)</div><select style="width:100%;" onchange="state.secretMode=this.value; renderSettings()"><option value="master" ' + (state.secretMode === 'master' ? 'selected' : '') + '>Мастер-пароль (Argon2 + ChaCha20)</option><option value="native" ' + (state.secretMode === 'native' ? 'selected' : '') + '>' + c.secretNative + '</option></select></div>' +
+              '</div>' +
+              '<label class="flex-row" style="cursor:pointer;"><input type="checkbox" ' + (state.hideOtherPlaylists ? 'checked' : '') + ' onchange="state.hideOtherPlaylists=this.checked; renderTorrents()" /> Скрывать чужие плейлисты на этом устройстве</label>' +
+              (state.secretMode === 'native' ? '<div class="badge badge-warn" style="white-space:normal;padding:6px 8px;">⚠️ Задайте Мастер-пароль для синхронизации конфигов AmneziaWG (плейлисты и настройки синхронизируются как обычно).</div>' : '') +
+              '<div class="flex-row"><button class="btn btn-primary" onclick="triggerWebDavSync()">☁️ Синхронизировать сейчас</button><button class="btn" onclick="showToast(\'PROPFIND OK: Яндекс Диск доступен\',\'ok\')">Тест WebDAV</button></div>' +
+            '</div>';
+        } else {
+          const total = state.storage.downloadsGB + (state.storage.postersMB + state.storage.cacheMB + state.storage.backupsMB) / 1024;
+          body.innerHTML =
+            '<div class="card" style="display:flex;flex-direction:column;gap:10px;font-size:12px;">' +
+              '<div class="flex-between"><strong>💾 Менеджер места (' + c.dataDir + ')</strong><strong class="mono" style="color:var(--accent);">' + total.toFixed(2) + ' ГБ</strong></div>' +
+              '<div class="grid-4 mono">' +
+                '<div class="card" style="padding:7px;"><div class="muted" style="font-size:10px;">Загрузки</div><strong>' + state.storage.downloadsGB.toFixed(1) + ' ГБ</strong></div>' +
+                '<div class="card" style="padding:7px;"><div class="muted" style="font-size:10px;">Кеш постеров</div><strong>' + state.storage.postersMB + ' МБ</strong></div>' +
+                '<div class="card" style="padding:7px;"><div class="muted" style="font-size:10px;">Кеш TorrServer</div><strong>' + state.storage.cacheMB + ' МБ</strong></div>' +
+                '<div class="card" style="padding:7px;"><div class="muted" style="font-size:10px;">Бэкапы БД</div><strong>' + state.storage.backupsMB + ' МБ</strong></div>' +
+              '</div>' +
+              '<div class="flex-row flex-wrap">' +
+                '<button class="btn" onclick="clearPosters()">🧹 Очистить кеш постеров (' + state.storage.postersMB + ' МБ)</button>' +
+                '<button class="btn btn-err" onclick="clearWatchedDownloads()">🗑️ Удалить просмотренные загрузки (' + state.storage.watchedDownloadsGB.toFixed(1) + ' ГБ)</button>' +
+              '</div>' +
+            '</div>';
+        }
+      }
+
+      function fixWinAutostart() { state.autostartNeedsRepair = false; renderSettings(); showToast('Путь автозапуска Windows исправлен', 'ok'); }
+      function setAwgMode(m) { state.awgMode = m; state.awgError = false; updateAwgUi(); }
+      function selectAwgConfig(id) { state.awgError = false; state.awgConfigs.forEach(c => { c.active = c.id === id; if (c.active) c.status = 'OK'; }); updateAwgUi(); }
+      function removeAwgConfig(id) { state.awgConfigs = state.awgConfigs.filter(c => c.id !== id); updateAwgUi(); }
+      function importAwg(name) { state.awgConfigs.push({ id: 'c' + Date.now(), name: name, ping: 44, active: false, status: 'OK' }); renderSettings(); showToast('Импортирован конфиг: ' + name, 'ok'); }
+      function clearPosters() { const m = state.storage.postersMB; state.storage.postersMB = 0; renderSettings(); showToast('Очищено ' + m + ' МБ кеша постеров', 'ok'); }
+      function clearWatchedDownloads() {
+        const g = state.storage.watchedDownloadsGB;
+        if (g <= 0) { showToast('Нет просмотренных загрузок'); return; }
+        state.storage.downloadsGB = Math.max(0, state.storage.downloadsGB - g);
+        state.freeSpaceGB += g;
+        state.storage.watchedDownloadsGB = 0;
+        state.downloads = state.downloads.filter(d => !(d.status === 'done' && d.watched));
+        renderSettings();
+        renderDownloads();
+        renderTorrents();
+        showToast('Освобождено ' + g.toFixed(1) + ' ГБ', 'ok');
+      }
+
+      // =========================================================
+      // CONTEXT MENU & AUDIT MODAL
+      // =========================================================
+      function openCtxMenu(ev, tid) {
+        ev.preventDefault();
+        state.ctxTorrentId = tid;
+        const t = state.torrents.find(x => x.id === tid);
+        if (!t) return;
+        $('ctx-playlists').innerHTML = state.playlists.map(p => {
+          const has = t.playlists.includes(p.id);
+          return '<button class="ctx-btn" onclick="toggleTorrentPlaylist(\'' + tid + '\',\'' + p.id + '\')"><span>' + (has ? '☑ ' : '☐ ') + p.name + '</span></button>';
+        }).join('');
+        const menu = $('ctx-menu');
+        menu.style.left = Math.min(ev.clientX, window.innerWidth - 230) + 'px';
+        menu.style.top = Math.min(ev.clientY, window.innerHeight - 280) + 'px';
+        menu.classList.add('show');
+      }
+
+      function toggleTorrentPlaylist(tid, pid) {
+        const t = state.torrents.find(x => x.id === tid);
+        if (!t) return;
+        if (t.playlists.includes(pid)) t.playlists = t.playlists.filter(x => x !== pid);
+        else t.playlists.push(pid);
+        $('ctx-menu').classList.remove('show');
+        renderTorrents();
+      }
+
+      function ctxAction(act) {
+        $('ctx-menu').classList.remove('show');
+        const tid = state.ctxTorrentId;
+        const t = state.torrents.find(x => x.id === tid);
+        if (!t) return;
+        if (act === 'play') playSmart(tid);
+        else if (act === 'download') smartDownload(tid);
+        else if (act === 'magnet') copyText('magnet:?xt=urn:btih:' + t.hash, 'Magnet скопирован');
+        else if (act === 'm3u') copyText('http://127.0.0.1:' + state.enginePort + '/playlist/' + t.hash, 'Ссылка .m3u скопирована');
+        else if (act === 'remove_pl') {
+          if (state.activePlaylist === 'all') { showToast('Выберите конкретный плейлист', 'warn'); return; }
+          t.playlists = t.playlists.filter(p => p !== state.activePlaylist);
+          if (t.playlists.length === 0) state.torrents = state.torrents.filter(x => x.id !== tid);
+          renderTorrents();
+          showToast('Убрано из плейлиста');
+        } else if (act === 'delete_all') {
+          state.torrents = state.torrents.filter(x => x.id !== tid);
+          renderTorrents();
+          showToast('Раздача удалена везде', 'warn');
+        }
+      }
+
+      function openAuditModal() {
+        const list = [
+          ['1. Плашка aria2c в сайдбаре', 'Выше LAN IP: Спит / МБ/с / Пауза (стрим) / MatriX / Нет + кнопка ⇄'],
+          ['2. Мини-пульт внизу сайдбара', 'LAN IP (1-клик), MatriX (↻ / 🌐), AmneziaWG, WebDAV (☁️ rev)'],
+          ['3. Автопауза aria2c при просмотре', 'Автоматически ставит aria2c на паузу при старте просмотра'],
+          ['4. Выход из сна (Wake)', 'Автообновление LAN IP и опрос /echo после пробуждения'],
+          ['5. Свободное место в Загрузках', '«Свободно: 48.2 ГБ» в шапке Загрузок + проверка перед стартом'],
+          ['6. Кнопки ⬇ / ✓ на раздачах', 'В списке, правой панели и Файлах (зелёная ✓ = локальный запуск)'],
+          ['7. Мобильная шапка Android', 'AWG, MatriX ↻, WebDAV ☁️ + нижняя навигация и Foreground Service'],
+          ['8. Внешний модуль aria2c', 'On-Demand, вразброс, select-file, seed-time=0, trunc, DHT+PEX'],
+          ['9. Встроенный AmneziaWG', 'socks5h:// + --proxy-server, без UAC/TUN, failover #1→#2→#3'],
+          ['10. Умные плейлисты + WebDAV', 'M:N в SQLite, revision, тост о новинках, кнопка «Продолжить S01E05»'],
+          ['11. Офлайн-загрузки (.part)', 'Последовательная очередь, HTTP Range, лимит скорости, Wake Lock'],
+          ['12. Стандартный macOS', 'Menu Bar, Traffic Lights, ⌘-шорткаты, LaunchAgent, IINA/MPV/VLC, Finder'],
+          ['13. Менеджер места и релизы', 'Очистка постеров и просмотренных загрузок + проверка релизов MatriX'],
+          ['14. Конструктор Workspace', 'Пресеты раскладки и Detached Window (скрыт на Android)'],
+          ['15. Windows Portable + Профайлер', 'UserData/, трей, автопочинка автозапуска, Handles и GDI/USER']
+        ];
+        openModal(
+          '<div class="flex-between" style="margin-bottom:10px;"><strong>✅ Аудит функционала TorrServerUI (15/15)</strong><button onclick="closeModal()">✕</button></div>' +
+          '<div style="max-height:310px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;margin-bottom:10px;">' +
+            list.map(it => '<div class="card flex-between" style="padding:7px;"><div><strong style="font-size:11px;">' + it[0] + '</strong><div class="muted" style="font-size:10px;">' + it[1] + '</div></div><span style="color:var(--ok);font-weight:700;">✓</span></div>').join('') +
+          '</div>' +
+          '<div class="flex-row" style="justify-content:flex-end;"><button class="btn btn-primary" onclick="closeModal()">Закрыть</button></div>'
+        );
+      }
+
+      // =========================================================
+      // GLOBAL EVENTS, HOTKEYS & LIVE 2s LOOP
+      // =========================================================
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('#ctx-menu') && !e.target.closest('[oncontextmenu]')) $('ctx-menu').classList.remove('show');
+        if (!e.target.closest('#tray-dropdown') && !e.target.closest('#tray-trigger-btn')) closeTrayMenu();
+        if (!e.target.closest('.mac-menu-item')) closeMacMenus();
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (state.platform === 'android') return;
+        const mod = e.metaKey || e.ctrlKey;
+        if (e.key === 'Escape') {
+          closeModal(); closeDetailsDrawer(); closeMacMenus(); closeTrayMenu(); $('ctx-menu').classList.remove('show');
+        } else if (mod && e.key.toLowerCase() === 'f') {
+          e.preventDefault(); focusSearch();
+        } else if (mod && e.key.toLowerCase() === 'v' && document.activeElement.tagName !== 'INPUT') {
+          e.preventDefault(); switchTab('torrents'); pasteMagnetDemo();
+        } else if (e.metaKey && e.key === ',') {
+          e.preventDefault(); switchTab('settings');
+        } else if (e.metaKey && e.key.toLowerCase() === 'w') {
+          e.preventDefault(); handleCloseWindow();
+        } else if (e.metaKey && e.key.toLowerCase() === 'q') {
+          e.preventDefault(); exitApp();
+        }
+      });
+
+      setInterval(() => {
+        const cpu = (1.1 + Math.random() * 0.9).toFixed(1);
+        const ram = (37.5 + Math.random() * 2.1).toFixed(1);
+        const ping = Math.floor(8 + Math.random() * 6);
+        $('st-cpu').textContent = cpu + '%';
+        $('st-ram').textContent = Math.round(ram) + 'M';
+        $('tel-ping').textContent = ping + 'ms';
+        $('prof-cpu').textContent = cpu + '%';
+        $('prof-ws').textContent = ram + ' MB';
+
+        if (!state.aria2PausedByStream) {
+          const maxAct = (state.downloadBackend === 'aria2' && caps().supportsAria2) ? state.aria2Parallel : 1;
+          let act = state.downloads.filter(d => d.status === 'downloading');
+          while (act.length < maxAct) {
+            const q = state.downloads.find(d => d.status === 'queued');
+            if (!q) break;
+            q.status = 'downloading';
+            act.push(q);
+          }
+          if (act.length > 0) {
+            const step = state.speedLimit === 0 ? 7 : (state.speedLimit / 2.6);
+            act.forEach(d => {
+              d.progress = Math.min(100, d.progress + step);
+              if (d.progress >= 100) {
+                d.status = 'done';
+                state.storage.downloadsGB += d.sizeGB;
+                state.freeSpaceGB = Math.max(0, state.freeSpaceGB - d.sizeGB);
+                showToast('✅ Офлайн-загрузка завершена: ' + d.finalName, 'ok');
+                renderTorrents();
+              }
+            });
+            renderDownloads();
+          }
+        }
+      }, 2000);
+
+      // Expose handlers for inline onclick
+      Object.assign(window, {
+        setPlatform, setViewport, setTheme, toggleLanguage, cycleSidebarMode, switchTab, focusSearch,
+        setDownloadBackend, toggleDownloadBackend, setAria2Parallel, setSpeedLimit, copyLanIp,
+        simulateWakeFromSleep, openWebPanel, restartEngine, cycleAwgMode, simulateVpnFailover,
+        triggerWebDavSync, simulateWebDavNewMovie, toggleMacMenu, closeMacMenus, toggleTrayMenu,
+        closeTrayMenu, handleCloseWindow, minimizeToTray, restoreFromTray, exitApp,
+        selectPlaylist, openNewPlaylistModal, confirmNewPlaylist, exportCurrentPlaylist,
+        setFilter, selectTorrent, setDetailsTab, toggleOnlyVideo, toggleFileWatched,
+        openDetailsDrawer, closeDetailsDrawer, openLightbox, playSmart, playSpecificFile,
+        smartDownload, queueOfflineDownload, toggleDlPause, deleteDownload,
+        addMagnetFromInput, pasteMagnetDemo, simulateTorrentFile, setSearchSource, toggleTop24,
+        renderSearch, addFromSearch, openEmbeddedBrowserModal, renderHistory, toggleFav,
+        selectWsPreset, addWorkspacePreset, setWsWidth, openDetachedModal, copyAiSnapshot,
+        switchSettingsTab, fixWinAutostart, setAwgMode, selectAwgConfig, removeAwgConfig,
+        importAwg, clearPosters, clearWatchedDownloads, openCtxMenu, toggleTorrentPlaylist,
+        ctxAction, openAuditModal, closeModal, showToast, copyText, addNewTorrent, renderTorrents, renderDownloads, renderLogs
+      });
+
+      // Init
+      setPlatform('windows');
+      updateAwgUi();
+      renderTorrents();
+      renderDownloads();
+      renderSearch();
+      renderHistory();
+      renderWorkspace();
+      renderLogs();
+    })();
+  </script>
+</body>
+</html>

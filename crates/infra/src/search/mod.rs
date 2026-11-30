@@ -3,7 +3,6 @@ pub mod rutor;
 pub mod rutracker;
 
 use reqwest::Client;
-use std::time::Duration;
 use torrserver_core::{deduplicate_search_results, SearchResult, SearchSettings};
 
 pub use rutracker::fetch_rutracker_topic_magnet;
@@ -14,12 +13,8 @@ pub struct SearchAggregateOutcome {
     pub warnings: Vec<String>,
 }
 
-fn build_general_client() -> Client {
-    Client::builder()
-        .connect_timeout(Duration::from_secs(5))
-        .timeout(Duration::from_secs(10))
-        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) TorrServerUI/0.5")
-        .build()
+fn build_general_client(proxy_url: Option<&str>, timeout_secs: u64) -> Client {
+    crate::vpn_proxy::build_search_http_client(proxy_url, 4, timeout_secs)
         .unwrap_or_else(|_| Client::new())
 }
 
@@ -30,11 +25,26 @@ pub async fn run_aggregated_search(
     rutracker_cookie: &str,
     query: &str,
 ) -> SearchAggregateOutcome {
+    run_aggregated_search_with_proxy(cfg, rutracker_cookie, query, None).await
+}
+
+/// Runs concurrent searches through an optional `socks5h://` proxy (AmneziaWG) when active.
+pub async fn run_aggregated_search_with_proxy(
+    cfg: &SearchSettings,
+    rutracker_cookie: &str,
+    query: &str,
+    vpn_socks5h_proxy: Option<&str>,
+) -> SearchAggregateOutcome {
     let q = query.trim();
     if q.is_empty() {
         return SearchAggregateOutcome::default();
     }
-    let client = build_general_client();
+    let timeout_secs = if vpn_socks5h_proxy.is_some() { 6 } else { 4 };
+    let client = build_general_client(vpn_socks5h_proxy, timeout_secs);
+    let effective_rt_proxy = vpn_socks5h_proxy
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&cfg.rutracker_proxy);
 
     let rutor_fut = async {
         if cfg.enable_rutor {
@@ -48,7 +58,7 @@ pub async fn run_aggregated_search(
             Some(
                 rutracker::search_rutracker(
                     &cfg.rutracker_url,
-                    &cfg.rutracker_proxy,
+                    effective_rt_proxy,
                     rutracker_cookie,
                     q,
                 )
@@ -85,7 +95,16 @@ pub async fn run_aggregated_search(
 /// Fetches Top 24h trending torrents concurrently from RuTor `/top` and JacRed popular feed
 /// with automatic deduplication.
 pub async fn run_top24_fetch(cfg: &SearchSettings) -> SearchAggregateOutcome {
-    let client = build_general_client();
+    run_top24_fetch_with_proxy(cfg, None).await
+}
+
+/// Fetches Top 24h trending torrents via optional `socks5h://` proxy (AmneziaWG).
+pub async fn run_top24_fetch_with_proxy(
+    cfg: &SearchSettings,
+    vpn_socks5h_proxy: Option<&str>,
+) -> SearchAggregateOutcome {
+    let timeout_secs = if vpn_socks5h_proxy.is_some() { 6 } else { 4 };
+    let client = build_general_client(vpn_socks5h_proxy, timeout_secs);
 
     let rutor_fut = async {
         if cfg.enable_rutor {

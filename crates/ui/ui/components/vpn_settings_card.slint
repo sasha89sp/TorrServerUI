@@ -1,0 +1,185 @@
+import { LineEdit } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { VpnState } from "../stage8_state.slint";
+
+component VpnBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    callback clicked();
+
+    height: 28px;
+    min-width: 58px;
+    border-radius: Theme.radius-control;
+    background: primary ? Theme.accent
+        : (danger ? (ta.has-hover ? Theme.status-danger : Theme.bg-subtle)
+        : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle)));
+    border-width: primary ? 0px : 1px;
+    border-color: active ? Theme.accent : Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text {
+            text: root.label;
+            color: primary ? Theme.text-on-accent
+                : (danger && ta.has-hover ? Theme.text-on-accent
+                : (active ? Theme.accent : Theme.text-primary));
+            font-size: Theme.font-badge;
+            font-weight: (primary || active) ? 600 : 400;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component VpnSettingsCard inherits Rectangle {
+    border-radius: Theme.radius-card;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: VpnState.error-state ? Theme.status-danger : Theme.border-default;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: Strings.vpn-title;
+                color: Theme.text-primary;
+                font-size: Theme.font-panel-title;
+                font-weight: 600;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            VpnBtn {
+                label: "Проверить";
+                clicked => { VpnState.test-vpn-failover(); }
+            }
+        }
+
+        Text {
+            text: "Локальный SOCKS5h-прокси (без UAC и TUN): только поиск (RuTor, RuTracker, JacRed), .torrent, метаданные/постеры и Встроенный браузер. Стриминг TorrServer и aria2c всегда идут напрямую.";
+            color: Theme.text-secondary;
+            font-size: Theme.font-badge;
+            wrap: word-wrap;
+        }
+
+        // Mode switcher: Off / Auto / Always
+        HorizontalLayout {
+            spacing: 8px;
+            VpnBtn {
+                label: Strings.vpn-mode-off;
+                active: VpnState.mode-index == 0;
+                clicked => { VpnState.set-mode(0); }
+            }
+            VpnBtn {
+                label: Strings.vpn-mode-auto;
+                active: VpnState.mode-index == 1;
+                clicked => { VpnState.set-mode(1); }
+            }
+            VpnBtn {
+                label: Strings.vpn-mode-always;
+                active: VpnState.mode-index == 2;
+                clicked => { VpnState.set-mode(2); }
+            }
+        }
+
+        if VpnState.mode-index == 2 : HorizontalLayout {
+            VpnBtn {
+                label: (VpnState.fallback-to-direct ? "✓ " : "") + Strings.vpn-fallback-direct;
+                active: VpnState.fallback-to-direct;
+                clicked => { VpnState.toggle-fallback-direct(); }
+            }
+        }
+
+        // Config import (.conf / clipboard / vpn://)
+        HorizontalLayout {
+            spacing: 6px;
+            height: 30px;
+
+            LineEdit {
+                horizontal-stretch: 1;
+                text <=> VpnState.paste-input;
+                placeholder-text: "Вставьте vpn://... или текст WireGuard/AWG .conf...";
+                accepted(val) => {
+                    VpnState.import-from-text(val);
+                    VpnState.paste-input = "";
+                }
+            }
+            VpnBtn {
+                label: "+";
+                primary: true;
+                clicked => {
+                    VpnState.import-from-text(VpnState.paste-input);
+                    VpnState.paste-input = "";
+                }
+            }
+            VpnBtn {
+                label: Strings.vpn-import-conf;
+                clicked => { VpnState.import-conf-file(); }
+            }
+            VpnBtn {
+                label: Strings.vpn-import-clip;
+                clicked => { VpnState.import-from-clipboard(); }
+            }
+        }
+
+        // Configured profiles (priority #1 -> #3, encrypted in SecretStore)
+        for cfg in VpnState.configs : Rectangle {
+            height: 36px;
+            border-radius: Theme.radius-control;
+            background: cfg.active ? Theme.accent-soft : Theme.bg-elevated;
+            border-width: 1px;
+            border-color: cfg.active ? Theme.accent : Theme.border-default;
+
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 6px;
+                spacing: 8px;
+
+                Text {
+                    text: "#\{cfg.priority}";
+                    color: Theme.accent;
+                    font-size: Theme.font-badge;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: cfg.name + "  (" + cfg.endpoint + ")  [" + cfg.protocol-tag + "]";
+                    color: Theme.text-primary;
+                    font-size: Theme.font-badge;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                VpnBtn {
+                    label: cfg.active ? "✓ Активен" : "Выбрать";
+                    active: cfg.active;
+                    clicked => { VpnState.select-config(cfg.id); }
+                }
+                VpnBtn {
+                    label: "✕";
+                    danger: true;
+                    clicked => { VpnState.remove-config(cfg.id); }
+                }
+            }
+        }
+
+        if VpnState.status-note != "" : Text {
+            text: VpnState.status-note;
+            color: VpnState.error-state ? Theme.status-danger : Theme.accent;
+            font-size: Theme.font-badge;
+            wrap: word-wrap;
+        }
+    }
+}

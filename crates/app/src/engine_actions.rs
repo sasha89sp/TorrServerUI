@@ -5,9 +5,10 @@ use torrserver_infra::{
     detect_network_endpoints, download_matrix_binary, install_local_binary,
 };
 use torrserver_platform::{discover_video_players, pick_executable_file};
-use torrserver_ui::slint::{self, SharedString};
-use torrserver_ui::MainWindow;
+use torrserver_ui::slint::{self, ComponentHandle, SharedString};
+use torrserver_ui::{MainWindow, MiniConsoleState};
 
+use crate::stage8_helpers::show_toast;
 use crate::ui_sync::{push_engine_settings_to_ui, push_logs_to_ui, push_players_to_ui};
 use crate::viewmodel::AppController;
 
@@ -138,23 +139,60 @@ pub fn pick_local_engine_exe_action(ctrl: &Arc<AppController>, weak: slint::Weak
 }
 
 pub fn restart_engine_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
+    let w_start = weak.clone();
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(win) = w_start.upgrade() {
+            win.global::<MiniConsoleState>().set_matrix_restarting(true);
+        }
+    });
+
     let ctrl_cl = Arc::clone(ctrl);
-    ctrl.runtime.spawn_blocking(move || {
+    ctrl.runtime.spawn(async move {
         let eng = ctrl_cl
             .settings
             .lock()
             .map(|s| s.engine.clone())
             .unwrap_or_default();
-        match ctrl_cl.engine.manager.restart_local(&eng) {
+        let mgr = ctrl_cl.engine.manager.clone();
+        let eng_restart = eng.clone();
+        let restart_res = tokio::task::spawn_blocking(move || mgr.restart_local(&eng_restart))
+            .await
+            .unwrap_or_else(|e| Err(format!("Restart task error: {e}")));
+
+        match restart_res {
             Ok(()) => {
-                ctrl_cl.logger.info("Local TorrServer restarted");
-                set_engine_status(&weak, "TorrServer restarted.");
+                // Step-by-step readiness probe via /echo (up to 8 checks * 400ms = 3.2s)
+                let client = ctrl_cl.engine.build_client(&eng);
+                let mut ready = false;
+                for _ in 0..8 {
+                    tokio::time::sleep(Duration::from_millis(400)).await;
+                    let probe = client.probe_echo().await;
+                    if probe.health == torrserver_core::EngineHealth::Online {
+                        ready = true;
+                        break;
+                    }
+                }
+                let msg = if ready {
+                    "TorrServer MatriX перезапущен (/echo OK)."
+                } else {
+                    "TorrServer перезапущен (ожидание /echo...)."
+                };
+                ctrl_cl.logger.info(msg);
+                set_engine_status(&weak, msg);
+                show_toast(&ctrl_cl.runtime, &weak, msg);
             }
             Err(err) => {
                 ctrl_cl.logger.warn(format!("Restart TorrServer failed: {err}"));
-                set_engine_status(&weak, err);
+                set_engine_status(&weak, err.clone());
+                show_toast(&ctrl_cl.runtime, &weak, err);
             }
         }
+        let w_end = weak.clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(win) = w_end.upgrade() {
+                win.global::<MiniConsoleState>().set_matrix_restarting(false);
+            }
+        });
         push_recent_logs(&ctrl_cl, &weak);
     });
 }

@@ -10,6 +10,7 @@ export component DetailsFilesTab inherits VerticalLayout {
     callback toggle-video-only();
     callback play-file(string, int, string);
     callback toggle-file-watched(string, int);
+    callback save-file-offline(string, int, string);
 
     spacing: 8px;
 
@@ -112,6 +113,32 @@ export component DetailsFilesTab inherits VerticalLayout {
                     color: Theme.text-muted;
                     font-size: 10px;
                     overflow: elide;
+                }
+            }
+
+            // Save specific file offline (⬇ / ✓)
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 28px;
+                    height: 26px;
+                    border-radius: Theme.radius-control;
+                    background: f.is-downloaded ? Theme.status-success.transparentize(0.8)
+                        : (dl-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+                    border-width: 1px;
+                    border-color: f.is-downloaded ? Theme.status-success : Theme.border-default;
+                    dl-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.save-file-offline(root.selected-hash, f.id, f.name); }
+                    }
+                    Text {
+                        text: f.is-downloaded ? "✓" : (f.is-queued ? "⏳" : "⬇");
+                        color: f.is-downloaded ? Theme.status-success : Theme.text-primary;
+                        font-size: Theme.font-badge;
+                        font-weight: f.is-downloaded ? 700 : 400;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
                 }
             }
 

@@ -31,6 +31,30 @@ pub async fn resolve_metadata_cascade(
     read_only: bool,
     force_refresh: bool,
 ) -> TorrentMetadata {
+    resolve_metadata_cascade_with_proxy(
+        hash,
+        raw_title,
+        details,
+        posters_dir,
+        kinopoisk_api_key,
+        read_only,
+        force_refresh,
+        None,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn resolve_metadata_cascade_with_proxy(
+    hash: &str,
+    raw_title: &str,
+    details: &TorrentDetailsData,
+    posters_dir: &Path,
+    kinopoisk_api_key: &str,
+    read_only: bool,
+    force_refresh: bool,
+    vpn_socks5h_proxy: Option<&str>,
+) -> TorrentMetadata {
     let safe_hash = sanitize_hash_key(hash);
     let now = Utc::now().timestamp();
 
@@ -46,12 +70,15 @@ pub async fn resolve_metadata_cascade(
     // Level 1: TorrServer / Lampa embedded metadata
     apply_level1_lampa(&mut meta, details);
 
-    let client = Client::builder()
-        .connect_timeout(Duration::from_secs(4))
-        .timeout(Duration::from_secs(6))
-        .user_agent("TorrServerUI/0.4 (+https://github.com/YouROK/TorrServer)")
-        .build()
-        .unwrap_or_else(|_| Client::new());
+    let client = crate::vpn_proxy::build_search_http_client(vpn_socks5h_proxy, 4, 6)
+        .unwrap_or_else(|_| {
+            Client::builder()
+                .connect_timeout(Duration::from_secs(4))
+                .timeout(Duration::from_secs(6))
+                .user_agent("TorrServerUI/1.1 (+https://github.com/YouROK/TorrServer)")
+                .build()
+                .unwrap_or_else(|_| Client::new())
+        });
 
     // Level 2: RuTracker / RuTor HTML parsing (when topic URL is known)
     if !meta.is_rich() {

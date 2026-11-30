@@ -18,14 +18,34 @@ pub struct MatriXRelease {
     pub download_url: String,
 }
 
+fn platform_matrix_asset_name() -> &'static str {
+    #[cfg(target_os = "windows")]
+    {
+        "TorrServer-windows-amd64.exe"
+    }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        "TorrServer-darwin-arm64"
+    }
+    #[cfg(all(target_os = "macos", not(target_arch = "aarch64")))]
+    {
+        "TorrServer-darwin-amd64"
+    }
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    {
+        "TorrServer-linux-amd64"
+    }
+}
+
 pub fn fallback_matrix_releases() -> Vec<MatriXRelease> {
+    let asset = platform_matrix_asset_name();
     ["MatriX.136", "MatriX.135", "MatriX.134", "MatriX.133"]
         .into_iter()
         .map(|tag| MatriXRelease {
             tag: tag.to_string(),
-            asset_name: "TorrServer-windows-amd64.exe".to_string(),
+            asset_name: asset.to_string(),
             download_url: format!(
-                "https://github.com/YouROK/TorrServer/releases/download/{tag}/TorrServer-windows-amd64.exe"
+                "https://github.com/YouROK/TorrServer/releases/download/{tag}/{asset}"
             ),
         })
         .collect()
@@ -62,6 +82,7 @@ pub async fn fetch_matrix_releases() -> Vec<MatriXRelease> {
         return fallback_matrix_releases();
     };
 
+    let target_asset = platform_matrix_asset_name();
     let mut parsed = Vec::new();
     for rel in items {
         if rel.draft || !rel.tag_name.to_ascii_lowercase().contains("matrix") {
@@ -70,7 +91,7 @@ pub async fn fetch_matrix_releases() -> Vec<MatriXRelease> {
         if let Some(asset) = rel
             .assets
             .into_iter()
-            .find(|a| a.name.eq_ignore_ascii_case("TorrServer-windows-amd64.exe"))
+            .find(|a| a.name.eq_ignore_ascii_case(target_asset))
         {
             parsed.push(MatriXRelease {
                 tag: rel.tag_name,
@@ -87,7 +108,7 @@ pub async fn fetch_matrix_releases() -> Vec<MatriXRelease> {
     }
 }
 
-/// Verifies that `path` starts with the PE `MZ` magic header and meets `min_size` bytes.
+/// Verifies executable header magic per target OS (PE `MZ` strictly on Windows, Mach-O on macOS, ELF on Linux).
 pub fn validate_pe_binary(path: &Path, min_size: u64) -> Result<u64, String> {
     let meta = fs::metadata(path).map_err(|e| format!("Cannot read binary metadata: {e}"))?;
     if meta.len() < min_size {
@@ -97,12 +118,35 @@ pub fn validate_pe_binary(path: &Path, min_size: u64) -> Result<u64, String> {
         ));
     }
     let mut file = File::open(path).map_err(|e| format!("Cannot open binary: {e}"))?;
-    let mut magic = [0u8; 2];
+    let mut magic = [0u8; 4];
     file.read_exact(&mut magic)
-        .map_err(|e| format!("Cannot read PE header: {e}"))?;
-    if magic != [0x4D, 0x5A] {
-        return Err("Invalid executable: missing MZ header".to_string());
+        .map_err(|e| format!("Cannot read binary header: {e}"))?;
+
+    #[cfg(target_os = "windows")]
+    if &magic[0..2] != b"MZ" {
+        return Err("Invalid Windows executable: missing PE MZ header".to_string());
     }
+
+    #[cfg(target_os = "macos")]
+    {
+        let valid_macho = matches!(
+            magic,
+            [0xCF, 0xFA, 0xED, 0xFE]
+                | [0xFE, 0xED, 0xFA, 0xCF]
+                | [0xCE, 0xFA, 0xED, 0xFE]
+                | [0xCA, 0xFE, 0xBA, 0xBE]
+                | [0xBE, 0xBA, 0xFE, 0xCA]
+        );
+        if !valid_macho {
+            return Err("Invalid macOS executable: missing Mach-O header".to_string());
+        }
+    }
+
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    if &magic[0..4] != b"\x7FELF" {
+        return Err("Invalid Unix executable: missing ELF header".to_string());
+    }
+
     Ok(meta.len())
 }
 
@@ -139,6 +183,7 @@ where
                     }
                     fs::rename(&part_path, dest_path)
                         .map_err(|e| format!("Failed to finalize binary install: {e}"))?;
+                    torrserver_platform::set_executable_permission(dest_path)?;
                     return Ok(size);
                 }
                 Err(err) => {
@@ -203,5 +248,6 @@ pub fn install_local_binary(src_path: &Path, dest_path: &Path) -> Result<u64, St
     if src_path != dest_path {
         fs::copy(src_path, dest_path).map_err(|e| format!("Failed to copy binary: {e}"))?;
     }
+    torrserver_platform::set_executable_permission(dest_path)?;
     Ok(size)
 }

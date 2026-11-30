@@ -1,5 +1,7 @@
 pub mod crash;
 pub mod db;
+pub mod db_stage8;
+pub mod downloads;
 pub mod history_store;
 pub mod logging;
 pub mod metadata;
@@ -10,15 +12,25 @@ pub mod storage;
 pub mod torrents_backup;
 pub mod torrserver;
 pub mod updates;
+pub mod vpn_proxy;
 pub mod webdav;
 
 pub use crash::install_panic_hook;
 pub use db::{AppDatabase, DbError};
+pub use downloads::{
+    clear_poster_cache, compute_storage_usage, delete_watched_downloads, download_via_matrix_http,
+    resolve_download_target_path, sanitize_fs_segment, Aria2Manager, Aria2RuntimeState,
+    Aria2TaskStatus, MatrixDownloadOutcome, MatrixDownloadRequest, MatrixProgressUpdate,
+};
 pub use history_store::{load_history, save_history_atomic};
 pub use logging::AppLogger;
-pub use metadata::{detect_image_extension, resolve_metadata_cascade, METADATA_CACHE_TTL_SECS};
+pub use metadata::{
+    detect_image_extension, resolve_metadata_cascade, resolve_metadata_cascade_with_proxy,
+    METADATA_CACHE_TTL_SECS,
+};
 pub use search::{
-    fetch_rutracker_topic_magnet, run_aggregated_search, run_top24_fetch, SearchAggregateOutcome,
+    fetch_rutracker_topic_magnet, run_aggregated_search, run_aggregated_search_with_proxy,
+    run_top24_fetch, run_top24_fetch_with_proxy, SearchAggregateOutcome,
 };
 pub use secrets::{
     inspect_secrets_file_mode, load_secrets_dpapi, load_secrets_master, save_secrets_dpapi,
@@ -35,5 +47,8 @@ pub use torrserver::{
 };
 pub use updates::{
     check_github_app_update, clear_crash_log, export_text_artifact, inspect_crash_log,
+};
+pub use vpn_proxy::{
+    build_search_http_client, select_ordered_configs, AmneziaProxyManager, VpnRuntimeStatus,
 };
 pub use webdav::{sha256_hex, RemoteDbMeta, WebDavClient, WebDavLock, SYNC_LOCK_TTL_SECS};

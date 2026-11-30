@@ -1,8 +1,8 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 use torrserver_core::{TorrentDetailsData, TorrentNote};
-use torrserver_infra::{fetch_torrent_details, resolve_metadata_cascade};
-use torrserver_platform::{launch_video_player, open_url_in_browser};
+use torrserver_infra::{fetch_torrent_details, resolve_metadata_cascade_with_proxy};
+use torrserver_platform::{launch_video_player_with_title, open_url_in_browser};
 use torrserver_ui::slint::{self, ComponentHandle, SharedString};
 use torrserver_ui::{DetailsState, MainWindow};
 
@@ -13,10 +13,12 @@ use crate::details_ui::{
     init_details_speed_graph, push_files_to_ui, push_lightbox_to_ui,
     push_metadata_and_frames_to_ui, push_peers_to_ui, step_lightbox,
 };
+use crate::downloads_bridge::notify_playback_started;
 use crate::history_bridge::record_playback_in_history;
 use crate::sync_security_bridge::persist_secret_mutation;
 use crate::ui_sync::push_logs_to_ui;
 use crate::viewmodel::AppController;
+use crate::vpn_bridge::resolve_active_vpn_socks5h;
 
 pub fn wire_details_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let ds = ui.global::<DetailsState>();
@@ -83,9 +85,10 @@ pub fn wire_details_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             };
             let files = c.details.snapshot_files();
             let watched = c.details.snapshot_watched();
+            let h = c.details.current_selected_hash();
             if let Some(win) = w.upgrade() {
                 win.global::<DetailsState>().set_video_only_filter(next_only);
-                push_files_to_ui(&win, &files, &watched, next_only);
+                push_files_to_ui(&c, &win, &h, &files, &watched, next_only);
             }
         });
     }
@@ -127,7 +130,7 @@ pub fn wire_details_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             let video_only = c.details.video_only();
             let note = c.details.note();
             if let Some(win) = w.upgrade() {
-                push_files_to_ui(&win, &files, &watched_snapshot, video_only);
+                push_files_to_ui(&c, &win, &h, &files, &watched_snapshot, video_only);
             }
             persist_note_async(&c, w.clone(), h, note, watched_json, false);
         });
@@ -311,11 +314,13 @@ pub fn load_torrent_details_action(
         let watched_push = watched_ids.clone();
         let note_push = note_text.clone();
         let weak_mid = weak.clone();
+        let ctrl_mid = Arc::clone(&ctrl_bg);
+        let h_mid = hash_norm.clone();
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(win) = weak_mid.upgrade() {
                 let ds = win.global::<DetailsState>();
                 ds.set_note_text(SharedString::from(note_push));
-                push_files_to_ui(&win, &files_push, &watched_push, video_only);
+                push_files_to_ui(&ctrl_mid, &win, &h_mid, &files_push, &watched_push, video_only);
                 push_peers_to_ui(&win, &peers_push);
             }
         });
@@ -326,7 +331,8 @@ pub fn load_torrent_details_action(
             .lock()
             .map(|g| g.clone())
             .unwrap_or_default();
-        let meta = resolve_metadata_cascade(
+        let vpn_proxy = resolve_active_vpn_socks5h(&ctrl_bg);
+        let meta = resolve_metadata_cascade_with_proxy(
             &hash_norm,
             &raw_title,
             &details_data,
@@ -334,6 +340,7 @@ pub fn load_torrent_details_action(
             &kp_key,
             ctrl_bg.storage.read_only,
             force_refresh,
+            vpn_proxy.as_deref(),
         )
         .await;
 
@@ -378,9 +385,10 @@ fn play_single_file_action(
     let video_only = ctrl.details.video_only();
     let note = ctrl.details.note();
     if let Some(win) = weak.upgrade() {
-        push_files_to_ui(&win, &files, &watched_snapshot, video_only);
+        push_files_to_ui(ctrl, &win, &hash_norm, &files, &watched_snapshot, video_only);
     }
     persist_note_async(ctrl, weak.clone(), hash_norm.clone(), note, watched_json, false);
+    notify_playback_started(ctrl, &weak);
 
     let ctrl_bg = Arc::clone(ctrl);
     ctrl.runtime.spawn(async move {
@@ -393,9 +401,15 @@ fn play_single_file_action(
         let player_exe = ctrl_bg.engine.resolve_selected_player_exe(&settings.player);
         let custom_args = settings.player.custom_args.clone();
         let stream_url = client.build_stream_url(&hash_norm, file_id, &file_name);
+        let title_arg = file_name.clone();
 
         let res = tokio::task::spawn_blocking(move || {
-            launch_video_player(player_exe.as_deref(), &custom_args, &stream_url)
+            launch_video_player_with_title(
+                player_exe.as_deref(),
+                &custom_args,
+                &stream_url,
+                Some(&title_arg),
+            )
         })
         .await;
 

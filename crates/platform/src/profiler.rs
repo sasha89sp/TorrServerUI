@@ -51,10 +51,8 @@ impl ProcessProfiler {
             K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
         };
         use windows_sys::Win32::System::Threading::{
-            GetCurrentProcess, GetProcessHandleCount, GetProcessTimes,
-        };
-        use windows_sys::Win32::UI::WindowsAndMessaging::{
-            GetGuiResources, GR_GDIOBJECTS, GR_USEROBJECTS,
+            GetCurrentProcess, GetGuiResources, GetProcessHandleCount, GetProcessTimes,
+            GR_GDIOBJECTS, GR_USEROBJECTS,
         };
 
         let proc_handle = unsafe { GetCurrentProcess() };

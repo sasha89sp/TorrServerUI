@@ -2,6 +2,7 @@ import { LineEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { PlayerRow } from "../types.slint";
+import { PlatformCapsState } from "../stage8_state.slint";
 
 component PlayerPill inherits Rectangle {
     in property <string> label;
@@ -69,7 +70,7 @@ export component PlayersSettingsCard inherits Rectangle {
                 label: Strings.players-btn-rescan;
                 clicked => { root.rescan-players(); }
             }
-            PlayerPill {
+            if PlatformCapsState.supports-custom-player-exe : PlayerPill {
                 label: Strings.players-btn-custom-exe;
                 clicked => { root.pick-custom-player-exe(); }
             }

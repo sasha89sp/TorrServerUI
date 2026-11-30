@@ -9,8 +9,13 @@ use torrserver_platform::{
 };
 use torrserver_ui::slint::{Color, ComponentHandle, ModelRc, SharedString, VecModel};
 use torrserver_ui::{
-    DiagnosticLogRow, DiagnosticsState, MainWindow, PlayerRow, Strings, Theme, TorrentSummaryRow,
+    DiagnosticLogRow, DiagnosticsState, MainWindow, MiniConsoleState, PlayerRow, Strings, Theme,
+    TorrentSummaryRow,
 };
+
+use crate::downloads_bridge::DownloadsContext;
+use crate::playlists_bridge::PlaylistsContext;
+use crate::stage8_helpers::{apply_stage8_strings, extract_lan_short};
 
 pub fn push_logs_to_ui(ui: &MainWindow, logs: &[DiagnosticEvent]) {
     let rows: Vec<DiagnosticLogRow> = logs
@@ -55,6 +60,12 @@ pub fn push_engine_settings_to_ui(
     ui.set_lan_endpoint_url(SharedString::from(
         endpoints.lan_url.as_deref().unwrap_or(""),
     ));
+    let mc = ui.global::<MiniConsoleState>();
+    mc.set_lan_ip_short(SharedString::from(extract_lan_short(
+        endpoints.lan_url.as_deref(),
+        &endpoints.local_url,
+    )));
+    mc.set_webdav_rev_label(SharedString::from(format!("rev. {}", settings.revision)));
     ui.set_engine_cache_mb(eng.cache_size_mb as i32);
     ui.set_engine_preload_pct(eng.preload_pct as i32);
     ui.set_engine_readahead_pct(eng.readahead_pct as i32);
@@ -88,6 +99,8 @@ pub fn push_players_to_ui(ui: &MainWindow, players: &[DetectedPlayer], settings:
 pub fn push_torrents_view_to_ui(
     ui: &MainWindow,
     all_torrents: &[TorrentItem],
+    playlists: &PlaylistsContext,
+    downloads: &DownloadsContext,
     filter: TorrentFilter,
     sort: TorrentSort,
     down_bps: u64,
@@ -98,7 +111,8 @@ pub fn push_torrents_view_to_ui(
     version_label: &str,
     silo_warning: &str,
 ) {
-    let counts = count_filters(all_torrents);
+    let scoped = playlists.filter_torrents(all_torrents);
+    let counts = count_filters(&scoped);
     ui.set_filter_all_count(counts.all as i32);
     ui.set_filter_active_count(counts.active as i32);
     ui.set_filter_4k_count(counts.uhd_4k_hdr as i32);
@@ -119,7 +133,7 @@ pub fn push_torrents_view_to_ui(
         "-- ms".to_string()
     }));
 
-    let visible = filter_and_sort_torrents(all_torrents, filter, sort);
+    let visible = filter_and_sort_torrents(&scoped, filter, sort);
     let rows: Vec<TorrentSummaryRow> = visible
         .into_iter()
         .map(|t| {
@@ -131,6 +145,10 @@ pub fn push_torrents_view_to_ui(
                 .join(" ");
             let is_active = matches!(t.status, TorrentStatus::Active | TorrentStatus::Buffering)
                 || t.down_speed_bps > 0;
+            let is_downloaded = downloads.is_torrent_downloaded(&t.hash);
+            let is_queued = downloads.is_torrent_queued(&t.hash);
+            let playlists_label = playlists.playlists_label_for_hash(&t.hash);
+            let play_label = if t.is_series { "▶ Продолжить" } else { "▶" };
             TorrentSummaryRow {
                 hash: SharedString::from(t.hash.as_str()),
                 title: SharedString::from(t.title.as_str()),
@@ -142,6 +160,10 @@ pub fn push_torrents_view_to_ui(
                 cache_text: SharedString::from(format!("RAM {}", format_bytes(t.cache_bytes))),
                 progress: (t.preload_pct as f32 / 100.0).clamp(0.0, 1.0),
                 is_active,
+                play_label: SharedString::from(play_label),
+                is_downloaded,
+                is_queued,
+                playlists_label: SharedString::from(playlists_label),
             }
         })
         .collect();
@@ -319,6 +341,7 @@ pub fn apply_strings(ui: &MainWindow, language: Language) {
     s.set_history_empty_title(SharedString::from(b.history_empty_title));
     s.set_history_empty_hint(SharedString::from(b.history_empty_hint));
     crate::ui_strings_stage67::apply_stage67_strings(ui, &b);
+    apply_stage8_strings(ui, &b);
 }
 
 pub fn theme_to_index(mode: ThemeMode) -> i32 {

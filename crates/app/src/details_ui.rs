@@ -2,8 +2,8 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 use torrserver_core::{
-    format_bytes, format_speed, PeerInfo, TorrentFile, TorrentItem, TorrentMetadata,
-    SPEED_HISTORY_POINTS,
+    format_bytes, format_speed, select_next_unwatched_file, PeerInfo, TorrentFile, TorrentItem,
+    TorrentMetadata, SPEED_HISTORY_POINTS,
 };
 use torrserver_ui::slint::{self, ComponentHandle, Image, ModelRc, SharedString, VecModel};
 use torrserver_ui::{
@@ -70,7 +70,9 @@ pub fn apply_speed_graph_to_ui(
 }
 
 pub fn push_files_to_ui(
+    ctrl: &Arc<AppController>,
     ui: &MainWindow,
+    hash: &str,
     files: &[TorrentFile],
     watched: &HashSet<i32>,
     video_only: bool,
@@ -93,11 +95,29 @@ pub fn push_files_to_ui(
                 codec: SharedString::from(f.codec.as_str()),
                 is_video: f.is_video,
                 watched: watched.contains(&f.id),
+                is_downloaded: ctrl.downloads.is_file_downloaded(hash, f.id),
+                is_queued: ctrl.downloads.is_file_queued(hash, f.id),
             }
         })
         .collect();
-    ui.global::<DetailsState>()
-        .set_files(ModelRc::new(VecModel::from(rows)));
+    let ds = ui.global::<DetailsState>();
+    ds.set_files(ModelRc::new(VecModel::from(rows)));
+    ds.set_is_downloaded(ctrl.downloads.is_torrent_downloaded(hash));
+    ds.set_is_queued(ctrl.downloads.is_torrent_queued(hash));
+
+    let watched_vec: Vec<i32> = watched.iter().copied().collect();
+    let smart_label = match select_next_unwatched_file(files, &watched_vec) {
+        Some(target) if target.is_resume => match target.episode_tag {
+            Some(ep) => format!("▶ Продолжить {ep}"),
+            None => "▶ Продолжить".to_string(),
+        },
+        Some(target) if files.len() > 1 => match target.episode_tag {
+            Some(ep) => format!("▶ Смотреть {ep}"),
+            None => "▶ Смотреть".to_string(),
+        },
+        _ => "▶ Смотреть".to_string(),
+    };
+    ds.set_smart_play_label(SharedString::from(smart_label));
 }
 
 pub fn push_peers_to_ui(ui: &MainWindow, peers: &[PeerInfo]) {

@@ -79,7 +79,7 @@ pub fn load_secrets_master(path: &Path, master_password: &str) -> Result<SecretB
     let nonce = Nonce::from_slice(&nonce_bytes);
     let plain = Zeroizing::new(
         cipher
-            .decrypt(nonce, ciphertext.as_ref())
+            .decrypt(nonce, ciphertext.as_slice())
             .map_err(|_| "Invalid Master Password or tampered secrets.enc".to_string())?,
     );
     serde_json::from_slice::<SecretBundle>(&plain)
@@ -137,7 +137,7 @@ pub fn save_secrets_master(
         serde_json::to_vec(bundle).map_err(|e| format!("Serialize secrets error: {e}"))?,
     );
     let ciphertext = cipher
-        .encrypt(nonce, plain.as_ref())
+        .encrypt(nonce, plain.as_slice())
         .map_err(|_| "ChaCha20-Poly1305 encryption failed".to_string())?;
 
     let env = SecretEnvelope {

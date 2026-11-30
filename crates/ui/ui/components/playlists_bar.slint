@@ -1,0 +1,98 @@
+import { LineEdit } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { PlaylistsState } from "../stage8_state.slint";
+
+component PlChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 26px;
+    min-width: 44px;
+    border-radius: 13px;
+    background: active ? Theme.accent : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+    border-width: active ? 0px : 1px;
+    border-color: Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        Text {
+            text: root.label;
+            color: active ? Theme.text-on-accent : Theme.text-secondary;
+            font-size: Theme.font-badge;
+            font-weight: active ? 600 : 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component PlaylistsBar inherits Rectangle {
+    property <bool> creating: false;
+    background: Theme.bg-surface;
+
+    VerticalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+        spacing: 6px;
+
+        HorizontalLayout {
+            spacing: 6px;
+
+            for pl in PlaylistsState.playlists : PlChip {
+                label: pl.name + " (" + pl.count + ")";
+                active: pl.active;
+                clicked => { PlaylistsState.select-playlist(pl.id); }
+            }
+
+            PlChip {
+                label: root.creating ? "✕" : Strings.playlist-new-btn;
+                active: root.creating;
+                clicked => { root.creating = !root.creating; }
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            PlChip {
+                label: "JSON";
+                clicked => { PlaylistsState.export-active-playlist-json(); }
+            }
+            PlChip {
+                label: "M3U";
+                clicked => { PlaylistsState.export-active-playlist-m3u(); }
+            }
+        }
+
+        if root.creating : HorizontalLayout {
+            spacing: 6px;
+            height: 28px;
+            LineEdit {
+                horizontal-stretch: 1;
+                text <=> PlaylistsState.new-playlist-name;
+                placeholder-text: "Название плейлиста (например: Для Даши)...";
+                accepted(val) => {
+                    PlaylistsState.create-playlist(val);
+                    PlaylistsState.new-playlist-name = "";
+                    root.creating = false;
+                }
+            }
+            PlChip {
+                label: "Создать";
+                active: true;
+                clicked => {
+                    PlaylistsState.create-playlist(PlaylistsState.new-playlist-name);
+                    PlaylistsState.new-playlist-name = "";
+                    root.creating = false;
+                }
+            }
+        }
+    }
+}

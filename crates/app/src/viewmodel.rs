@@ -11,18 +11,22 @@ use torrserver_platform::{
 use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecModel};
 use torrserver_ui::{MainWindow, TorrentSummaryRow};
 
+use crate::detached_window::open_detached_window_for_tab;
 use crate::details_bridge::wire_details_callbacks;
 use crate::details_state::DetailsContext;
 use crate::details_ui::init_details_speed_graph;
 use crate::diagnostics_bridge::{
     push_filtered_logs_to_ui, wire_diagnostics_callbacks, DiagnosticsContext,
 };
+use crate::downloads_bridge::{sync_downloads_ui, wire_downloads_callbacks, DownloadsContext};
 use crate::engine_callbacks::wire_stage3_callbacks;
 use crate::engine_state::EngineContext;
 use crate::history_bridge::{push_history_to_ui, wire_history_callbacks};
 use crate::os_bridge::WindowOsContext;
+use crate::playlists_bridge::{sync_playlists_ui, wire_playlists_callbacks, PlaylistsContext};
 use crate::search_bridge::{push_search_config_to_ui, wire_search_callbacks};
 use crate::search_state::{HistoryContext, SearchContext};
+use crate::stage8_helpers::{apply_platform_capabilities, sync_mini_console_revision};
 use crate::sync_security_bridge::{
     apply_loaded_secrets_to_runtime, push_sync_security_to_ui, wire_sync_security_callbacks,
 };
@@ -32,7 +36,7 @@ use crate::ui_sync::{
     index_to_theme, lang_to_index, push_engine_settings_to_ui, push_logs_to_ui,
     push_players_to_ui, theme_to_index,
 };
-use crate::detached_window::open_detached_window_for_tab;
+use crate::vpn_bridge::{sync_vpn_ui, wire_vpn_callbacks, VpnContext};
 use crate::workspace_bridge::{
     push_workspace_to_ui, wire_workspace_callbacks, WorkspaceContext,
 };
@@ -56,6 +60,9 @@ pub struct AppController {
     pub sync_sec: Arc<SyncSecurityContext>,
     pub workspace: Arc<WorkspaceContext>,
     pub diag: Arc<DiagnosticsContext>,
+    pub vpn: Arc<VpnContext>,
+    pub playlists: Arc<PlaylistsContext>,
+    pub downloads: Arc<DownloadsContext>,
 }
 
 impl AppController {
@@ -105,6 +112,7 @@ impl AppController {
             ));
         }
 
+        apply_platform_capabilities(ui);
         let is_dark = apply_theme(ui, &settings, &self.appearance, self.os_ctx.hwnd());
         apply_strings(ui, settings.language);
         self.refresh_logs_in_ui(ui);
@@ -116,6 +124,11 @@ impl AppController {
         push_sync_security_to_ui(self, ui);
         push_workspace_to_ui(self, ui);
         push_filtered_logs_to_ui(self, ui);
+        sync_mini_console_revision(self, ui);
+        sync_vpn_ui(self, ui);
+        sync_playlists_ui(self, ui);
+        sync_downloads_ui(self, ui);
+
         self.wire_callbacks(ui);
         wire_stage3_callbacks(self, ui);
         wire_details_callbacks(self, ui);
@@ -124,6 +137,9 @@ impl AppController {
         wire_sync_security_callbacks(self, ui);
         wire_workspace_callbacks(self, ui);
         wire_diagnostics_callbacks(self, ui);
+        wire_vpn_callbacks(self, ui);
+        wire_playlists_callbacks(self, ui);
+        wire_downloads_callbacks(self, ui);
         is_dark
     }
 
@@ -181,6 +197,7 @@ impl AppController {
                 if let Some(win) = weak.upgrade() {
                     win.set_language_index(lang_to_index(next.language));
                     apply_strings(&win, next.language);
+                    sync_vpn_ui(&ctrl, &win);
                 }
             });
         }

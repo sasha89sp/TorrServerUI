@@ -1,0 +1,120 @@
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
+
+component HeaderPill inherits Rectangle {
+    in property <string> label;
+    in property <color> dot-color: transparent;
+    in property <bool> show-dot: false;
+    callback clicked();
+
+    height: 28px;
+    min-width: 34px;
+    border-radius: Theme.radius-control;
+    background: ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 7px;
+        padding-right: 7px;
+        spacing: 4px;
+        alignment: center;
+
+        if show-dot : VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 6px;
+                height: 6px;
+                border-radius: 3px;
+                background: root.dot-color;
+            }
+        }
+
+        Text {
+            text: root.label;
+            color: Theme.text-primary;
+            font-size: Theme.font-badge;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component MobileHeader inherits Rectangle {
+    in property <bool> engine-online: false;
+
+    property <color> vpn-dot: MiniConsoleState.vpn-dot-state == 2 ? Theme.status-success
+        : (MiniConsoleState.vpn-dot-state == 1 ? Theme.accent
+        : (MiniConsoleState.vpn-dot-state == 3 ? Theme.status-danger : Theme.text-muted));
+
+    height: 44px;
+    background: Theme.bg-surface;
+
+    VerticalLayout {
+        HorizontalLayout {
+            vertical-stretch: 1;
+            padding-left: 10px;
+            padding-right: 10px;
+            spacing: 6px;
+
+            Text {
+                text: Strings.app-title;
+                color: Theme.text-primary;
+                font-size: Theme.font-panel-title;
+                font-weight: 700;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+
+            if PlatformCapsState.android-fg-active : VerticalLayout {
+                alignment: center;
+                Text {
+                    text: "FG";
+                    color: Theme.status-success;
+                    font-size: 10px;
+                    font-weight: 700;
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                HeaderPill {
+                    label: "AWG: " + MiniConsoleState.vpn-mode-label;
+                    show-dot: true;
+                    dot-color: root.vpn-dot;
+                    clicked => { MiniConsoleState.cycle-vpn-mode(); }
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                HeaderPill {
+                    label: "↻";
+                    show-dot: true;
+                    dot-color: root.engine-online ? Theme.status-success : Theme.status-warning;
+                    clicked => { MiniConsoleState.restart-matrix(); }
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                HeaderPill {
+                    label: "☁";
+                    clicked => { MiniConsoleState.sync-webdav-now(); }
+                }
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: Theme.border-default;
+        }
+    }
+}

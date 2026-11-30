@@ -3,27 +3,20 @@ import { Strings } from "strings.slint";
 import { DetailsState } from "details_state.slint";
 import { SearchState, HistoryState } from "search_history_state.slint";
 import { SyncSecurityState, WorkspaceState, DiagnosticsState } from "stage67_state.slint";
+import { PlatformCapsState, MiniConsoleState, PlaylistsState, DownloadsState, VpnState } from "stage8_state.slint";
 import {
-    DiagnosticLogRow,
-    TorrentSummaryRow,
-    PlayerRow,
-    TorrentFileRow,
-    FrameThumbRow,
-    PeerRow,
-    SpeedPoint,
-    SearchResultRow,
-    HistoryItemRow,
-    WorkspacePresetRow,
-    ModuleOrderRow,
-    ExternalModuleRow,
-    SelfCheckRow,
-    DetachedItemRow,
+    DiagnosticLogRow, TorrentSummaryRow, PlayerRow, TorrentFileRow, FrameThumbRow,
+    PeerRow, SpeedPoint, SearchResultRow, HistoryItemRow, WorkspacePresetRow,
+    ModuleOrderRow, ExternalModuleRow, SelfCheckRow, DetachedItemRow,
+    PlaylistRow, DownloadItemRow, AmneziaConfigRow,
 } from "types.slint";
 import { Sidebar } from "components/sidebar.slint";
 import { StatusBar } from "components/statusbar.slint";
+import { MobileHeader } from "components/mobile_header.slint";
 import { MobileBottomNav } from "components/mobile_nav.slint";
 import { TorrentsView } from "components/torrents_view.slint";
 import { SearchView } from "components/search_view.slint";
+import { DownloadsView } from "components/downloads_view.slint";
 import { HistoryView } from "components/history_view.slint";
 import { WorkspaceView } from "components/workspace_view.slint";
 import { DiagnosticsView } from "components/diagnostics_view.slint";
@@ -34,29 +27,13 @@ import { DbConflictModal } from "components/db_conflict_modal.slint";
 import { DetachedWindow } from "detached_window.slint";
 
 export {
-    Theme,
-    Strings,
-    DetailsState,
-    SearchState,
-    HistoryState,
-    SyncSecurityState,
-    WorkspaceState,
-    DiagnosticsState,
-    DetachedWindow,
-    DiagnosticLogRow,
-    TorrentSummaryRow,
-    PlayerRow,
-    TorrentFileRow,
-    FrameThumbRow,
-    PeerRow,
-    SpeedPoint,
-    SearchResultRow,
-    HistoryItemRow,
-    WorkspacePresetRow,
-    ModuleOrderRow,
-    ExternalModuleRow,
-    SelfCheckRow,
-    DetachedItemRow,
+    Theme, Strings, DetailsState, SearchState, HistoryState,
+    SyncSecurityState, WorkspaceState, DiagnosticsState,
+    PlatformCapsState, MiniConsoleState, PlaylistsState, DownloadsState, VpnState,
+    DetachedWindow, DiagnosticLogRow, TorrentSummaryRow, PlayerRow, TorrentFileRow,
+    FrameThumbRow, PeerRow, SpeedPoint, SearchResultRow, HistoryItemRow,
+    WorkspacePresetRow, ModuleOrderRow, ExternalModuleRow, SelfCheckRow, DetachedItemRow,
+    PlaylistRow, DownloadItemRow, AmneziaConfigRow,
 }
 
 export component MainWindow inherits Window {
@@ -126,7 +103,7 @@ export component MainWindow inherits Window {
     in property <bool> read-only-mode: false;
     in property <string> data-dir-path: "UserData";
     in property <string> storage-status-note: "";
-    in property <string> app-version: "v1.0.0";
+    in property <string> app-version: "v1.1.0";
     in property <string> changelog-text: "";
     in property <bool> engine-online: false;
     in property <string> engine-version-label: "MatriX Idle";
@@ -188,8 +165,48 @@ export component MainWindow inherits Window {
 
     property <int> effective-sidebar-mode: layout-mode == 2 ? 2 : (layout-mode == 1 && sidebar-mode == 0 ? 1 : sidebar-mode);
 
+    forward-focus: hotkey-scope;
+
+    hotkey-scope := FocusScope {
+        width: parent.width;
+        height: parent.height;
+
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                if (DetailsState.lightbox-open) {
+                    DetailsState.close-lightbox();
+                    return EventResult.accept;
+                }
+                if (MiniConsoleState.toast-message != "") {
+                    MiniConsoleState.dismiss-toast();
+                    return EventResult.accept;
+                }
+                return EventResult.reject;
+            }
+            if (event.modifiers.control || event.modifiers.meta) {
+                if (event.text == "v" || event.text == "V") {
+                    root.paste-and-add();
+                    return EventResult.accept;
+                }
+                if (event.text == "f" || event.text == "F") {
+                    root.active-tab = 1;
+                    return EventResult.accept;
+                }
+                if (event.text == ",") {
+                    root.active-tab = 6;
+                    return EventResult.accept;
+                }
+            }
+            return EventResult.reject;
+        }
+    }
+
     VerticalLayout {
         spacing: 0px;
+
+        if layout-mode == 2 : MobileHeader {
+            engine-online: root.engine-online;
+        }
 
         if read-only-mode : Rectangle {
             height: 30px;
@@ -309,20 +326,24 @@ export component MainWindow inherits Window {
                         vertical-stretch: 1;
                     }
 
-                    if active-tab == 2 : HistoryView {
+                    if active-tab == 2 : DownloadsView {
                         vertical-stretch: 1;
                     }
 
-                    if active-tab == 3 : WorkspaceView {
+                    if active-tab == 3 : HistoryView {
                         vertical-stretch: 1;
                     }
 
-                    if active-tab == 4 : DiagnosticsView {
+                    if active-tab == 4 && PlatformCapsState.supports-workspace : WorkspaceView {
+                        vertical-stretch: 1;
+                    }
+
+                    if active-tab == 5 : DiagnosticsView {
                         vertical-stretch: 1;
                         data-dir-path: root.data-dir-path;
                     }
 
-                    if active-tab == 5 : SettingsView {
+                    if active-tab == 6 : SettingsView {
                         vertical-stretch: 1;
                         engine-mode: root.engine-mode;
                         engine-port-text <=> root.engine-port-text;
@@ -393,7 +414,7 @@ export component MainWindow inherits Window {
                         trigger-db-backup => { root.trigger-db-backup(); }
                     }
 
-                    if active-tab == 6 : AboutView {
+                    if active-tab == 7 : AboutView {
                         vertical-stretch: 1;
                         app-version: root.app-version;
                         changelog-text: root.changelog-text;
@@ -412,6 +433,43 @@ export component MainWindow inherits Window {
         if layout-mode == 2 : MobileBottomNav {
             active-tab: root.active-tab;
             select-tab(idx) => { root.active-tab = idx; }
+        }
+    }
+
+    // Floating Toast Notification (LAN IP copied, WebDAV new torrent, AmneziaWG/aria2c status)
+    if MiniConsoleState.toast-message != "" : Rectangle {
+        x: parent.width - 336px;
+        y: parent.height - (layout-mode == 2 ? 104px : 72px);
+        width: 320px;
+        min-height: 36px;
+        border-radius: Theme.radius-card;
+        background: Theme.bg-elevated;
+        border-width: 1px;
+        border-color: Theme.accent;
+
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { MiniConsoleState.dismiss-toast(); }
+        }
+
+        HorizontalLayout {
+            padding: 10px;
+            spacing: 8px;
+            Text {
+                text: MiniConsoleState.toast-message;
+                color: Theme.text-primary;
+                font-size: Theme.font-badge;
+                font-weight: 500;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            Text {
+                text: "✕";
+                color: Theme.text-muted;
+                font-size: Theme.font-badge;
+                vertical-alignment: center;
+            }
         }
     }
 

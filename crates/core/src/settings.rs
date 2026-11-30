@@ -3,7 +3,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use thiserror::Error;
+use crate::playlists::{DownloadSettings, PlaylistSettings};
 use crate::sync::{WebDavSettings, WorkspaceSettings};
+use crate::vpn::AmneziaSettings;
 
 pub const SETTINGS_SCHEMA_VERSION: u32 = 2;
 
@@ -282,6 +284,9 @@ pub struct AppSettings {
     pub search: SearchSettings,
     pub webdav: WebDavSettings,
     pub workspace: WorkspaceSettings,
+    pub amnezia: AmneziaSettings,
+    pub playlists: PlaylistSettings,
+    pub downloads: DownloadSettings,
     pub update_repo: String,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
@@ -311,6 +316,9 @@ impl Default for AppSettings {
             search: SearchSettings::default(),
             webdav: WebDavSettings::default(),
             workspace: WorkspaceSettings::default(),
+            amnezia: AmneziaSettings::default(),
+            playlists: PlaylistSettings::default(),
+            downloads: DownloadSettings::default(),
             update_repo: "YouROK/TorrServer".to_string(),
             extra: BTreeMap::new(),
         }

@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use thiserror::Error;
 use torrserver_core::{TorrentNote, WorkspacePreset};
 
-pub const DB_SCHEMA_VERSION: u32 = 1;
+pub const DB_SCHEMA_VERSION: u32 = 2;
 const MAX_BACKUP_COPIES: usize = 3;
 
 #[derive(Debug, Error)]
@@ -73,6 +73,10 @@ impl AppDatabase {
 
     pub fn is_read_only(&self) -> bool {
         self.read_only
+    }
+
+    pub(crate) fn conn_arc(&self) -> Option<&Arc<Mutex<Connection>>> {
+        self.conn.as_ref()
     }
 
     pub fn get_kv(&self, key: &str) -> Result<Option<String>, DbError> {
@@ -262,7 +266,24 @@ impl AppDatabase {
         let snap_str = snapshot_path.to_string_lossy().to_string();
         let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
         conn.execute("ATTACH DATABASE ?1 AS cloud_snap", params![snap_str])?;
-        let res = conn.execute_batch(
+        let has_playlists: bool = conn
+            .query_row(
+                "SELECT COUNT(*) FROM cloud_snap.sqlite_master WHERE type='table' AND name='playlists'",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .unwrap_or(0)
+            > 0;
+        let has_links: bool = conn
+            .query_row(
+                "SELECT COUNT(*) FROM cloud_snap.sqlite_master WHERE type='table' AND name='playlist_torrents'",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .unwrap_or(0)
+            > 0;
+
+        let mut sql = String::from(
             "BEGIN IMMEDIATE;
              DELETE FROM kv_meta;
              INSERT INTO kv_meta(key, value, updated_at)
@@ -272,9 +293,25 @@ impl AppDatabase {
                SELECT id, name, layout_json, revision, updated_at FROM cloud_snap.workspace_presets;
              DELETE FROM torrents_notes;
              INSERT INTO torrents_notes(hash, note, watched_files_json, updated_at)
-               SELECT hash, note, watched_files_json, updated_at FROM cloud_snap.torrents_notes;
-             COMMIT;",
+               SELECT hash, note, watched_files_json, updated_at FROM cloud_snap.torrents_notes;",
         );
+        if has_playlists {
+            sql.push_str(
+                "DELETE FROM playlists;
+                 INSERT INTO playlists(id, name, is_system, revision, updated_at)
+                   SELECT id, name, is_system, revision, updated_at FROM cloud_snap.playlists;",
+            );
+        }
+        if has_links {
+            sql.push_str(
+                "DELETE FROM playlist_torrents;
+                 INSERT INTO playlist_torrents(playlist_id, torrent_hash, added_at)
+                   SELECT playlist_id, torrent_hash, added_at FROM cloud_snap.playlist_torrents;",
+            );
+        }
+        sql.push_str("COMMIT;");
+
+        let res = conn.execute_batch(&sql);
         if res.is_err() {
             let _ = conn.execute_batch("ROLLBACK;");
         }
@@ -323,6 +360,9 @@ fn run_migrations(conn: &Connection) -> Result<(), DbError> {
              PRAGMA user_version = 1;
              COMMIT;",
         )?;
+    }
+    if version < 2 {
+        crate::db_stage8::migrate_to_v2(conn)?;
     }
     Ok(())
 }

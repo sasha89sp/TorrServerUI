@@ -2,7 +2,7 @@ use std::sync::Arc;
 use torrserver_infra::detect_network_endpoints;
 use torrserver_platform::{open_url_in_browser, pick_executable_file, set_clipboard_text};
 use torrserver_ui::slint::{self, ComponentHandle, SharedString};
-use torrserver_ui::MainWindow;
+use torrserver_ui::{MainWindow, MiniConsoleState};
 
 use crate::engine_actions::{
     download_matrix_action, pick_local_engine_exe_action, pull_engine_settings_action,
@@ -10,6 +10,7 @@ use crate::engine_actions::{
     restart_engine_action,
 };
 use crate::engine_bridge::re_render_torrents_from_cache;
+use crate::stage8_helpers::show_toast;
 use crate::sync_security_bridge::persist_secret_mutation;
 use crate::torrent_actions::{
     add_magnet_action, copy_magnet_action, delete_torrent_action, download_m3u_action,
@@ -359,6 +360,63 @@ pub fn wire_stage3_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             if let Some(win) = w.upgrade() {
                 win.set_custom_player_args(SharedString::from(next.player.custom_args.as_str()));
             }
+        });
+    }
+
+    // Stage 8 Mini-Console & Mobile Header callbacks
+    let mc = ui.global::<MiniConsoleState>();
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        mc.on_copy_lan_ip(move || {
+            let ip = w
+                .upgrade()
+                .map(|win| win.global::<MiniConsoleState>().get_lan_ip_short().to_string())
+                .unwrap_or_default();
+            if ip.is_empty() {
+                return;
+            }
+            let c_bg = Arc::clone(&c);
+            let w_bg = w.clone();
+            c.runtime.spawn_blocking(move || match set_clipboard_text(&ip) {
+                Ok(()) => show_toast(&c_bg.runtime, &w_bg, format!("LAN IP скопирован: {ip}")),
+                Err(e) => show_toast(&c_bg.runtime, &w_bg, format!("Ошибка буфера: {e}")),
+            });
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        mc.on_restart_matrix(move || restart_engine_action(&c, w.clone()));
+    }
+    {
+        let c = Arc::clone(ctrl);
+        mc.on_open_matrix_web(move || {
+            let url = c
+                .settings
+                .lock()
+                .map(|s| s.engine.effective_base_url())
+                .unwrap_or_else(|_| "http://127.0.0.1:8090".to_string());
+            if let Err(err) = open_url_in_browser(&url) {
+                c.logger.warn(format!("Failed to open Web UI {url}: {err}"));
+            }
+        });
+    }
+    {
+        let w = ui.as_weak();
+        mc.on_dismiss_toast(move || {
+            if let Some(win) = w.upgrade() {
+                win.global::<MiniConsoleState>()
+                    .set_toast_message(SharedString::from(""));
+            }
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        mc.on_trigger_wake_refresh(move || {
+            refresh_endpoints_action(&c, w.clone());
+            show_toast(&c.runtime, &w, "LAN IP и статус TorrServer обновлены");
         });
     }
 }

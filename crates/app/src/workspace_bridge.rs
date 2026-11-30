@@ -395,11 +395,12 @@ fn module_meta(id: &str) -> (&'static str, i32) {
     match id {
         "torrents" => ("Torrents", 0),
         "search" => ("Search & Top 24h", 1),
-        "history" => ("History & Favorites", 2),
-        "workspace" => ("Workspace", 3),
-        "diagnostics" => ("Diagnostics & Profiler", 4),
-        "settings" => ("Settings", 5),
-        "about" => ("About", 6),
+        "downloads" => ("Offline Downloads", 2),
+        "history" => ("History & Favorites", 3),
+        "workspace" => ("Workspace", 4),
+        "diagnostics" => ("Diagnostics & Profiler", 5),
+        "settings" => ("Settings", 6),
+        "about" => ("About", 7),
         _ => ("Module", 0),
     }
 }

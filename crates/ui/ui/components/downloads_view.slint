@@ -1,0 +1,298 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { DownloadsState, PlatformCapsState } from "../stage8_state.slint";
+
+component DlPill inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    callback clicked();
+
+    height: 28px;
+    min-width: 40px;
+    border-radius: Theme.radius-control;
+    background: primary ? Theme.accent
+        : (danger ? (ta.has-hover ? Theme.status-danger : Theme.bg-subtle)
+        : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle)));
+    border-width: primary ? 0px : 1px;
+    border-color: active ? Theme.accent : Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        Text {
+            text: root.label;
+            color: primary ? Theme.text-on-accent
+                : (danger && ta.has-hover ? Theme.text-on-accent
+                : (active ? Theme.accent : Theme.text-primary));
+            font-size: Theme.font-badge;
+            font-weight: (primary || active) ? 600 : 400;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component DownloadsView inherits Rectangle {
+    background: Theme.bg-base;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+
+        // Top Header with Free Space + Wake Lock badge
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: Strings.downloads-title;
+                color: Theme.text-primary;
+                font-size: Theme.font-screen-title;
+                font-weight: 600;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            if DownloadsState.wake-lock-active : Rectangle {
+                height: 26px;
+                border-radius: Theme.radius-control;
+                background: Theme.status-warning.transparentize(0.84);
+                border-width: 1px;
+                border-color: Theme.status-warning;
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    Text {
+                        text: "⚡ " + Strings.downloads-wake-lock;
+                        color: Theme.status-warning;
+                        font-size: Theme.font-badge;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 26px;
+                border-radius: Theme.radius-control;
+                background: Theme.bg-surface;
+                border-width: 1px;
+                border-color: Theme.border-default;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    Text {
+                        text: Strings.downloads-free-space + ": " + DownloadsState.free-space-text;
+                        color: Theme.status-success;
+                        font-size: Theme.font-badge;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        // Backend switch + speed limit + auto-pause toolbar
+        Rectangle {
+            border-radius: Theme.radius-card;
+            background: Theme.bg-surface;
+            border-width: 1px;
+            border-color: Theme.border-default;
+
+            VerticalLayout {
+                padding: 10px;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    DlPill {
+                        label: "TorrServer MatriX (.part)";
+                        active: DownloadsState.backend-index == 0;
+                        clicked => { DownloadsState.set-backend(0); }
+                    }
+                    if PlatformCapsState.supports-aria2 : DlPill {
+                        label: DownloadsState.aria2-installed ? "aria2c (On-Demand)" : "aria2c (не найден)";
+                        active: DownloadsState.backend-index == 1;
+                        clicked => { DownloadsState.set-backend(1); }
+                    }
+                    if PlatformCapsState.supports-aria2 && DownloadsState.backend-index == 1 : DlPill {
+                        label: "Потоков: \{DownloadsState.aria2-parallel}";
+                        clicked => {
+                            DownloadsState.set-aria2-parallel(DownloadsState.aria2-parallel >= 3 ? 1 : DownloadsState.aria2-parallel + 1);
+                        }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    if PlatformCapsState.supports-aria2 : DlPill {
+                        label: (DownloadsState.aria2-auto-pause ? "✓ " : "") + "Пауза при просмотре";
+                        active: DownloadsState.aria2-auto-pause;
+                        clicked => { DownloadsState.toggle-download-option(3); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: "Лимит скорости:";
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-badge;
+                        vertical-alignment: center;
+                    }
+                    DlPill { label: "Без лимита"; active: DownloadsState.speed-limit-mbps == 0; clicked => { DownloadsState.set-speed-limit(0); } }
+                    DlPill { label: "5 МБ/с"; active: DownloadsState.speed-limit-mbps == 5; clicked => { DownloadsState.set-speed-limit(5); } }
+                    DlPill { label: "10 МБ/с"; active: DownloadsState.speed-limit-mbps == 10; clicked => { DownloadsState.set-speed-limit(10); } }
+                    DlPill { label: "20 МБ/с"; active: DownloadsState.speed-limit-mbps == 20; clicked => { DownloadsState.set-speed-limit(20); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    Text {
+                        text: DownloadsState.downloads-dir;
+                        color: Theme.text-muted;
+                        font-size: Theme.font-badge;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                if DownloadsState.status-note != "" : Text {
+                    text: DownloadsState.status-note;
+                    color: Theme.accent;
+                    font-size: Theme.font-badge;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        // Queue & Completed offline items
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                spacing: 8px;
+
+                if DownloadsState.items.length == 0 : Rectangle {
+                    height: 150px;
+                    border-radius: Theme.radius-card;
+                    background: Theme.bg-surface;
+                    border-width: 1px;
+                    border-color: Theme.border-default;
+                    VerticalLayout {
+                        padding: 20px;
+                        spacing: 6px;
+                        alignment: center;
+                        Text {
+                            text: Strings.downloads-empty-title;
+                            color: Theme.text-primary;
+                            font-size: Theme.font-panel-title;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                        }
+                        Text {
+                            text: Strings.downloads-empty-hint;
+                            color: Theme.text-secondary;
+                            font-size: Theme.font-meta;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                for item in DownloadsState.items : Rectangle {
+                    min-height: 86px;
+                    border-radius: Theme.radius-card;
+                    background: Theme.bg-surface;
+                    border-width: 1px;
+                    border-color: item.status == "completed" ? Theme.status-success.transparentize(0.5)
+                        : (item.status == "error" ? Theme.status-danger : Theme.border-default);
+
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 6px;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: item.file-name != "" ? item.file-name : item.title;
+                                color: Theme.text-primary;
+                                font-size: Theme.font-body;
+                                font-weight: 600;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: item.backend-label + " • " + item.status-label;
+                                color: item.status == "completed" ? Theme.status-success
+                                    : (item.status == "error" ? Theme.status-danger : Theme.accent);
+                                font-size: Theme.font-badge;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Text {
+                                text: item.size-text + (item.speed-text != "" ? "  •  " + item.speed-text : "") + (item.watched ? "  •  Просмотрено" : "");
+                                color: Theme.text-secondary;
+                                font-size: Theme.font-badge;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                            }
+
+                            if item.status == "completed" : DlPill {
+                                label: Strings.downloads-open-local;
+                                primary: true;
+                                clicked => { DownloadsState.open-local-file(item.id); }
+                            }
+                            if item.status == "completed" && PlatformCapsState.supports-finder-reveal : DlPill {
+                                label: PlatformCapsState.is-macos ? "Finder" : Strings.downloads-reveal-folder;
+                                clicked => { DownloadsState.reveal-in-finder(item.id); }
+                            }
+                            if item.status == "downloading" : DlPill {
+                                label: "Пауза";
+                                clicked => { DownloadsState.pause-download(item.id); }
+                            }
+                            if item.status == "paused" || item.status == "paused_stream" || item.status == "error" : DlPill {
+                                label: "Продолжить";
+                                primary: true;
+                                clicked => { DownloadsState.resume-download(item.id); }
+                            }
+                            DlPill {
+                                label: "✕";
+                                danger: true;
+                                clicked => { DownloadsState.cancel-download(item.id); }
+                            }
+                        }
+
+                        if item.error-text != "" : Text {
+                            text: item.error-text;
+                            color: Theme.status-danger;
+                            font-size: Theme.font-badge;
+                            wrap: word-wrap;
+                        }
+
+                        Rectangle {
+                            height: 4px;
+                            border-radius: 2px;
+                            background: Theme.bg-subtle;
+                            Rectangle {
+                                x: 0px;
+                                y: 0px;
+                                height: 4px;
+                                width: parent.width * item.progress;
+                                border-radius: 2px;
+                                background: item.status == "completed" ? Theme.status-success
+                                    : (item.status == "error" ? Theme.status-danger : Theme.accent);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

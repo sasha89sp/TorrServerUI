@@ -2,6 +2,7 @@ import { LineEdit, ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DiagnosticsState } from "../stage67_state.slint";
+import { PlatformCapsState } from "../stage8_state.slint";
 
 component DiagBtn inherits Rectangle {
     in property <string> label;
@@ -139,7 +140,7 @@ export component DiagnosticsView inherits Rectangle {
                         MetricTile { label: "Working Set"; value: DiagnosticsState.ws-text; }
                         MetricTile { label: "Private Bytes"; value: DiagnosticsState.private-text; }
                     }
-                    HorizontalLayout {
+                    if PlatformCapsState.supports-win-metrics : HorizontalLayout {
                         spacing: 8px;
                         MetricTile { label: "Handles"; value: DiagnosticsState.handles-text; }
                         MetricTile { label: "GDI Objects"; value: DiagnosticsState.gdi-text; }

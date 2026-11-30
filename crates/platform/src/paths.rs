@@ -14,6 +14,9 @@ pub struct DataPaths {
     pub exports_dir: PathBuf,
     pub backups_dir: PathBuf,
     pub modules_dir: PathBuf,
+    pub aria2_dir: PathBuf,
+    pub vpn_dir: PathBuf,
+    pub downloads_dir: PathBuf,
     pub torrserver_dir: PathBuf,
     pub ts_cache_dir: PathBuf,
     pub playlists_dir: PathBuf,
@@ -33,6 +36,10 @@ impl DataPaths {
     pub fn from_root(root: PathBuf) -> Self {
         let logs_dir = root.join("Logs");
         let torrserver_dir = root.join("torrserver");
+        let modules_dir = root.join("modules");
+        let aria2_dir = modules_dir.join("aria2");
+        let vpn_dir = root.join("vpn");
+        let downloads_dir = default_downloads_dir(&root);
         Self {
             settings_json: root.join("settings.json"),
             app_data_db: root.join("app_data.db"),
@@ -42,7 +49,10 @@ impl DataPaths {
             logs_dir,
             exports_dir: root.join("Exports"),
             backups_dir: root.join("Backups"),
-            modules_dir: root.join("modules"),
+            aria2_dir,
+            modules_dir,
+            vpn_dir,
+            downloads_dir,
             ts_cache_dir: torrserver_dir.join("ts_cache"),
             playlists_dir: torrserver_dir.join("playlists"),
             torrents_dir: torrserver_dir.join("torrents"),
@@ -54,19 +64,38 @@ impl DataPaths {
         }
     }
 
-    pub fn required_directories(&self) -> [&Path; 10] {
+    pub fn required_directories(&self) -> [&Path; 13] {
         [
             self.root.as_path(),
             self.logs_dir.as_path(),
             self.exports_dir.as_path(),
             self.backups_dir.as_path(),
             self.modules_dir.as_path(),
+            self.aria2_dir.as_path(),
+            self.vpn_dir.as_path(),
+            self.downloads_dir.as_path(),
             self.torrserver_dir.as_path(),
             self.ts_cache_dir.as_path(),
             self.playlists_dir.as_path(),
             self.torrents_dir.as_path(),
             self.posters_dir.as_path(),
         ]
+    }
+}
+
+fn default_downloads_dir(root: &Path) -> PathBuf {
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(home) = std::env::var("HOME") {
+            if !home.trim().is_empty() {
+                return PathBuf::from(home).join("Downloads").join("TorrServerUI");
+            }
+        }
+        root.join("Downloads")
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        root.join("Downloads")
     }
 }
 
@@ -83,8 +112,25 @@ pub fn default_data_root() -> PathBuf {
     {
         executable_directory().join("UserData")
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
     {
+        if let Ok(home) = std::env::var("HOME") {
+            if !home.trim().is_empty() {
+                return PathBuf::from(home)
+                    .join("Library")
+                    .join("Application Support")
+                    .join("TorrServerUI");
+            }
+        }
+        executable_directory().join("UserData")
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        if let Ok(custom) = std::env::var("TORRSERVERUI_DATA_DIR") {
+            if !custom.trim().is_empty() {
+                return PathBuf::from(custom);
+            }
+        }
         if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
             if !xdg.trim().is_empty() {
                 return PathBuf::from(xdg).join("TorrServerUI");

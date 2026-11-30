@@ -1,4 +1,4 @@
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 use std::path::PathBuf;
 use torrserver_core::AutostartMode;
 
@@ -20,7 +20,12 @@ pub fn inspect_autostart(configured_mode: AutostartMode) -> AutostartStatus {
         inspect_windows_autostart(configured_mode, current_exe)
     }
 
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    {
+        inspect_macos_autostart(configured_mode, current_exe)
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
         AutostartStatus {
             mode: configured_mode,
@@ -41,7 +46,13 @@ pub fn apply_autostart(
         Ok(inspect_autostart(mode))
     }
 
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    {
+        apply_macos_autostart(mode, start_minimized)?;
+        Ok(inspect_autostart(mode))
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
         let _ = start_minimized;
         Ok(inspect_autostart(mode))
@@ -257,4 +268,81 @@ fn apply_windows_autostart(mode: AutostartMode, start_minimized: bool) -> Result
             Ok(())
         }
     }
+}
+
+#[cfg(target_os = "macos")]
+fn macos_launch_agent_path() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME")?;
+    Some(
+        PathBuf::from(home)
+            .join("Library")
+            .join("LaunchAgents")
+            .join("com.torrserverui.app.plist"),
+    )
+}
+
+#[cfg(target_os = "macos")]
+fn inspect_macos_autostart(configured_mode: AutostartMode, current_exe: String) -> AutostartStatus {
+    if configured_mode == AutostartMode::Off {
+        return AutostartStatus {
+            mode: AutostartMode::Off,
+            needs_repair: false,
+            recorded_target: None,
+            current_exe,
+        };
+    }
+    let plist = macos_launch_agent_path();
+    let content = plist.as_ref().and_then(|p| std::fs::read_to_string(p).ok());
+    let needs_repair = match &content {
+        Some(raw) => !raw.contains(&current_exe),
+        None => true,
+    };
+    AutostartStatus {
+        mode: configured_mode,
+        needs_repair,
+        recorded_target: plist.map(|p| p.to_string_lossy().to_string()),
+        current_exe,
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn apply_macos_autostart(mode: AutostartMode, start_minimized: bool) -> Result<(), String> {
+    let plist_path = macos_launch_agent_path()
+        .ok_or_else(|| "HOME directory is unavailable for macOS LaunchAgent".to_string())?;
+    if mode == AutostartMode::Off {
+        if plist_path.exists() {
+            let _ = std::fs::remove_file(&plist_path);
+        }
+        return Ok(());
+    }
+    if let Some(parent) = plist_path.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("Failed to create LaunchAgents directory: {e}"))?;
+    }
+    let exe = std::env::current_exe().map_err(|e| format!("Cannot resolve exe path: {e}"))?;
+    let exe_str = exe.to_string_lossy();
+    let min_arg = if start_minimized {
+        "\n    <string>--minimized</string>"
+    } else {
+        ""
+    };
+    let plist_xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.torrserverui.app</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>{exe_str}</string>{min_arg}
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+</dict>
+</plist>
+"#
+    );
+    std::fs::write(&plist_path, plist_xml)
+        .map_err(|e| format!("Failed to write macOS LaunchAgent plist: {e}"))
 }

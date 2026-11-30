@@ -5,6 +5,9 @@ import { PlayerRow } from "../types.slint";
 import { EngineSettingsCard } from "engine_settings_card.slint";
 import { PlayersSettingsCard } from "players_settings_card.slint";
 import { SyncSecurityCard } from "sync_security_card.slint";
+import { VpnSettingsCard } from "vpn_settings_card.slint";
+import { StorageDownloadsCard } from "storage_downloads_card.slint";
+import { PlatformCapsState } from "../stage8_state.slint";
 
 component OptionPill inherits Rectangle {
     in property <string> label;
@@ -186,6 +189,10 @@ export component SettingsView inherits Rectangle {
 
             SyncSecurityCard {}
 
+            VpnSettingsCard {}
+
+            StorageDownloadsCard {}
+
             // Appearance card
             Rectangle {
                 border-radius: Theme.radius-card;
@@ -244,8 +251,8 @@ export component SettingsView inherits Rectangle {
                 }
             }
 
-            // Windows OS, System Tray, Autostart & Priority card
-            Rectangle {
+            // OS System, Tray, Autostart & Priority card (adaptive per PlatformCapabilities)
+            if PlatformCapsState.supports-tray || PlatformCapsState.supports-win-autostart || PlatformCapsState.supports-simple-autostart || PlatformCapsState.supports-high-priority : Rectangle {
                 border-radius: Theme.radius-card;
                 background: Theme.bg-surface;
                 border-width: 1px;
@@ -256,13 +263,13 @@ export component SettingsView inherits Rectangle {
                     spacing: 10px;
 
                     Text {
-                        text: Strings.settings-windows;
+                        text: Strings.settings-windows + "  •  " + PlatformCapsState.os-label;
                         color: Theme.text-primary;
                         font-size: Theme.font-panel-title;
                         font-weight: 600;
                     }
 
-                    HorizontalLayout {
+                    if PlatformCapsState.supports-win-autostart : HorizontalLayout {
                         spacing: 8px;
                         OptionPill {
                             label: Strings.autostart-off;
@@ -281,7 +288,16 @@ export component SettingsView inherits Rectangle {
                         }
                     }
 
-                    if autostart-needs-repair : HorizontalLayout {
+                    if PlatformCapsState.supports-simple-autostart : HorizontalLayout {
+                        spacing: 8px;
+                        OptionPill {
+                            label: autostart-mode == 0 ? "Автозапуск: Выкл" : "✓ Автозапуск (LaunchAgent)";
+                            active: autostart-mode != 0;
+                            clicked => { root.set-autostart-mode(autostart-mode == 0 ? 1 : 0); }
+                        }
+                    }
+
+                    if autostart-needs-repair && (PlatformCapsState.supports-win-autostart || PlatformCapsState.supports-simple-autostart) : HorizontalLayout {
                         spacing: 10px;
                         Text {
                             text: Strings.autostart-needs-repair;
@@ -298,7 +314,7 @@ export component SettingsView inherits Rectangle {
                         }
                     }
 
-                    HorizontalLayout {
+                    if PlatformCapsState.supports-tray : HorizontalLayout {
                         spacing: 8px;
                         OptionPill {
                             label: (minimize-on-start ? "✓ " : "") + Strings.settings-min-start;
@@ -312,7 +328,7 @@ export component SettingsView inherits Rectangle {
                         }
                     }
 
-                    HorizontalLayout {
+                    if PlatformCapsState.supports-high-priority : HorizontalLayout {
                         OptionPill {
                             label: (high-priority-mode ? "✓ " : "") + Strings.settings-high-priority;
                             active: high-priority-mode;

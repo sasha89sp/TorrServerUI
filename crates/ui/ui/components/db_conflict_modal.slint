@@ -37,7 +37,7 @@ export component DbConflictModal inherits Rectangle {
     TouchArea {}
 
     Rectangle {
-        width: Math.min(parent.width - 32px, 520px);
+        width: min(parent.width - 32px, 520px);
         height: 290px;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;

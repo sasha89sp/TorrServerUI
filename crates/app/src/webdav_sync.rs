@@ -3,12 +3,16 @@ use std::fs;
 use std::sync::Arc;
 use std::time::Duration;
 use torrserver_core::{
-    merge_settings, AppSettings, BackupSchedule, DbConflictResolution, SettingsMergeResult,
+    build_magnet_with_trackers, merge_settings, AppSettings, BackupSchedule, DbConflictResolution,
+    SecretStoreMode, SettingsMergeResult,
 };
 use torrserver_infra::{save_settings_atomic, sha256_hex, RemoteDbMeta, WebDavClient};
 use torrserver_ui::slint::{self, ComponentHandle, SharedString};
-use torrserver_ui::{MainWindow, SyncSecurityState};
+use torrserver_ui::{MainWindow, MiniConsoleState, SyncSecurityState};
 
+use crate::engine_bridge::re_render_torrents_from_cache;
+use crate::playlists_bridge::sync_playlists_ui;
+use crate::stage8_helpers::show_toast;
 use crate::sync_security_state::PendingDbConflict;
 use crate::ui_sync::push_logs_to_ui;
 use crate::viewmodel::AppController;
@@ -120,7 +124,8 @@ pub fn run_webdav_sync_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainW
                                 s.webdav.last_sync_at = Utc::now().timestamp();
                             });
                             reload_presets_and_push(&c, weak.clone());
-                            merged_note.push_str("DB<-cloud");
+                            reconcile_cloud_playlists_and_torrents(&c, &weak).await;
+                            merged_note.push_str("DB<-cloud; ");
                         }
                     }
                 } else if let Ok(Some(cloud_bytes)) = client.get_bytes("app_data.db").await {
@@ -178,11 +183,29 @@ pub fn run_webdav_sync_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainW
                 s.webdav.last_synced_db_hash = local_hash;
                 s.webdav.last_sync_at = Utc::now().timestamp();
             });
-            merged_note.push_str("DB->cloud");
+            merged_note.push_str("DB->cloud; ");
+        }
+
+        // 3. Encrypted AmneziaWG configs sync (`vpn_secrets.enc` ONLY in Master Password mode).
+        if c.sync_sec.current_mode() == SecretStoreMode::MasterPassword {
+            if let Ok(local_enc) = fs::read(&c.storage.paths.secrets_enc) {
+                if !local_enc.is_empty() {
+                    let _ = client.put_bytes("vpn_secrets.enc", local_enc).await;
+                    merged_note.push_str("vpn_secrets.enc->cloud");
+                }
+            } else if let Ok(Some(remote_enc)) = client.get_bytes("vpn_secrets.enc").await {
+                if !c.storage.read_only && fs::write(&c.storage.paths.secrets_enc, remote_enc).is_ok()
+                {
+                    merged_note.push_str("vpn_secrets.enc<-cloud");
+                }
+            }
+        } else if !local_settings.amnezia.configs_meta.is_empty() {
+            merged_note.push_str("VPN пропущен (нужен Мастер-пароль)");
         }
 
         client.release_lock().await;
         c.logger.info(format!("WebDAV sync completed: {merged_note}"));
+        show_toast(&c.runtime, &weak, format!("WebDAV синхронизирован ({merged_note})"));
         update_webdav_ui(
             &c,
             &weak,
@@ -190,6 +213,62 @@ pub fn run_webdav_sync_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainW
             Some(format!("Sync OK ({merged_note})")),
             false,
         );
+    });
+}
+
+async fn reconcile_cloud_playlists_and_torrents(
+    ctrl: &Arc<AppController>,
+    weak: &slint::Weak<MainWindow>,
+) {
+    let db = ctrl.db.clone();
+    let c_db = Arc::clone(ctrl);
+    let _ = tokio::task::spawn_blocking(move || {
+        c_db.playlists.reload_from_db(&db);
+    })
+    .await;
+
+    let linked_hashes = ctrl.playlists.all_linked_hashes();
+    let live_hashes: std::collections::HashSet<String> = ctrl
+        .engine
+        .live_torrents
+        .lock()
+        .map(|g| g.iter().map(|t| t.hash.to_ascii_lowercase()).collect())
+        .unwrap_or_default();
+
+    let missing: Vec<String> = linked_hashes
+        .into_iter()
+        .filter(|h| !h.is_empty() && !live_hashes.contains(h))
+        .collect();
+
+    if !missing.is_empty() {
+        let eng = ctrl.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
+        let client = ctrl.engine.build_client(&eng);
+        let mut added = 0usize;
+        for hash in missing {
+            let magnet = build_magnet_with_trackers(&hash, &hash);
+            if client.add_magnet(&magnet, None, None).await.is_ok() {
+                added += 1;
+            }
+        }
+        if added > 0 {
+            ctrl.logger.info(format!(
+                "WebDAV cloud playlists: auto-added {added} new torrent(s) to local TorrServer"
+            ));
+            show_toast(
+                &ctrl.runtime,
+                weak,
+                format!("WebDAV: добавлено {added} новых раздач из облака"),
+            );
+        }
+    }
+
+    let c_ui = Arc::clone(ctrl);
+    let w_ui = weak.clone();
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(win) = w_ui.upgrade() {
+            sync_playlists_ui(&c_ui, &win);
+            re_render_torrents_from_cache(&c_ui, &win);
+        }
     });
 }
 
@@ -280,6 +359,7 @@ pub fn resolve_db_conflict_action(
         };
         c.logger.info(msg.clone());
         reload_presets_and_push(&c, weak.clone());
+        reconcile_cloud_playlists_and_torrents(&c, &weak).await;
         update_webdav_ui(&c, &weak, Some("WebDAV: OK".into()), Some(msg), false);
     });
 }
@@ -333,6 +413,7 @@ pub fn update_webdav_ui(
         }
     }
     let st_final = ctrl.sync_sec.webdav_status();
+    let rev = ctrl.settings.lock().map(|s| s.revision).unwrap_or(1);
     let logs = ctrl.logger.recent_events();
     let w = weak.clone();
     let _ = slint::invoke_from_event_loop(move || {
@@ -342,6 +423,9 @@ pub fn update_webdav_ui(
             if let Some(n) = note {
                 ss.set_webdav_note(SharedString::from(n));
             }
+            let mc = win.global::<MiniConsoleState>();
+            mc.set_webdav_syncing(busy);
+            mc.set_webdav_rev_label(SharedString::from(format!("rev. {rev}")));
             win.set_webdav_status(SharedString::from(st_final));
             push_logs_to_ui(&win, &logs);
         }

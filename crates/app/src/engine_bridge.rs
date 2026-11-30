@@ -1,14 +1,16 @@
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime};
 use torrserver_core::{extract_magnet_from_clipboard, EngineHealth, TorrentFilter, TorrentSort};
 use torrserver_infra::fetch_matrix_releases;
 use torrserver_platform::get_clipboard_text;
-use torrserver_ui::slint::{self, ModelRc, SharedString, VecModel};
-use torrserver_ui::MainWindow;
+use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecModel};
+use torrserver_ui::{MainWindow, MiniConsoleState};
 
 use crate::details_ui::{apply_speed_graph_to_ui, record_selected_speed_tick};
 use crate::engine_actions::{refresh_endpoints_action, rescan_players_action};
 use crate::engine_state::TelemetrySnapshot;
+use crate::playlists_bridge::sync_playlists_ui;
+use crate::stage8_helpers::show_toast;
 use crate::torrent_actions::add_magnet_action;
 use crate::ui_sync::push_torrents_view_to_ui;
 use crate::viewmodel::AppController;
@@ -42,6 +44,8 @@ pub fn re_render_torrents_from_cache(ctrl: &Arc<AppController>, ui: &MainWindow)
     push_torrents_view_to_ui(
         ui,
         &torrents,
+        &ctrl.playlists,
+        &ctrl.downloads,
         filter,
         sort,
         tel.down_bps,
@@ -52,18 +56,28 @@ pub fn re_render_torrents_from_cache(ctrl: &Arc<AppController>, ui: &MainWindow)
         &tel.version_label,
         &tel.silo_warning,
     );
+    sync_playlists_ui(ctrl, ui);
 }
 
 pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
     rescan_players_action(ctrl, weak.clone());
     refresh_endpoints_action(ctrl, weak.clone());
 
-    // Fetch MatriX releases from GitHub once in background
+    // Fetch MatriX releases from GitHub once in background (when enabled, shows badge only, never auto-replaces)
     {
         let ctrl_rel = Arc::clone(ctrl);
         let weak_rel = weak.clone();
         ctrl.runtime.spawn(async move {
+            let check_enabled = ctrl_rel
+                .settings
+                .lock()
+                .map(|s| s.downloads.check_matrix_releases_on_start)
+                .unwrap_or(true);
+            if !check_enabled {
+                return;
+            }
             let releases = fetch_matrix_releases().await;
+            let latest_tag = releases.first().map(|r| r.tag.clone()).unwrap_or_default();
             let tags: Vec<SharedString> = releases
                 .iter()
                 .take(5)
@@ -72,9 +86,24 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
             if let Ok(mut guard) = ctrl_rel.engine.releases.lock() {
                 *guard = releases;
             }
+            let cur_ver = ctrl_rel
+                .engine
+                .telemetry
+                .lock()
+                .map(|t| t.version_label.clone())
+                .unwrap_or_default();
+            let badge = if !latest_tag.is_empty() && !cur_ver.contains(&latest_tag) {
+                format!("Доступна {latest_tag}")
+            } else {
+                String::new()
+            };
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(win) = weak_rel.upgrade() {
                     win.set_matrix_releases(ModelRc::new(VecModel::from(tags)));
+                    if !badge.is_empty() {
+                        win.global::<MiniConsoleState>()
+                            .set_matrix_update_badge(SharedString::from(badge));
+                    }
                 }
             });
         });
@@ -246,6 +275,50 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
                         "Clipboard monitor detected a new magnet link; adding to TorrServer",
                     );
                     add_magnet_action(&ctrl_cb, weak_cb.clone(), magnet);
+                }
+            }
+        });
+    }
+
+    // Cross-platform Wake-from-Sleep detector: refreshes LAN IP and polls `/echo` after system sleep.
+    {
+        let ctrl_wake = Arc::clone(ctrl);
+        let weak_wake = weak;
+        ctrl.runtime.spawn(async move {
+            let mut last_wall = SystemTime::now();
+            let mut last_mono = Instant::now();
+            loop {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                let now_wall = SystemTime::now();
+                let now_mono = Instant::now();
+                let wall_delta = now_wall
+                    .duration_since(last_wall)
+                    .unwrap_or_default()
+                    .as_secs();
+                let mono_delta = now_mono.duration_since(last_mono).as_secs();
+                last_wall = now_wall;
+                last_mono = now_mono;
+
+                if wall_delta > mono_delta.saturating_add(20) {
+                    let enabled = ctrl_wake
+                        .settings
+                        .lock()
+                        .map(|s| s.downloads.refresh_lan_on_wake)
+                        .unwrap_or(true);
+                    if enabled {
+                        ctrl_wake.logger.info(
+                            "System wake-from-sleep detected: refreshing LAN IP and polling TorrServer /echo",
+                        );
+                        refresh_endpoints_action(&ctrl_wake, weak_wake.clone());
+                        let eng = ctrl_wake
+                            .settings
+                            .lock()
+                            .map(|s| s.engine.clone())
+                            .unwrap_or_default();
+                        let client = ctrl_wake.engine.build_client(&eng);
+                        let _ = client.probe_echo().await;
+                        show_toast(&ctrl_wake.runtime, &weak_wake, "После сна: LAN IP и /echo обновлены");
+                    }
                 }
             }
         });

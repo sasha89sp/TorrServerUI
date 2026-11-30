@@ -1,5 +1,8 @@
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
+import { DownloadsState, PlatformCapsState } from "../stage8_state.slint";
+import { SidebarConsole } from "sidebar_console.slint";
 
 component NavItem inherits Rectangle {
     in property <image> icon;
@@ -9,7 +12,7 @@ component NavItem inherits Rectangle {
     in property <int> badge-count: -1;
     callback clicked();
 
-    height: 36px;
+    height: 34px;
     border-radius: Theme.radius-control;
     background: active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : transparent);
 
@@ -54,7 +57,7 @@ component NavItem inherits Rectangle {
             horizontal-stretch: 1;
         }
 
-        if !icons-only && badge-count >= 0 : VerticalLayout {
+        if !icons-only && badge-count > 0 : VerticalLayout {
             alignment: center;
             Rectangle {
                 height: 18px;
@@ -80,7 +83,7 @@ component NavItem inherits Rectangle {
 }
 
 export component Sidebar inherits Rectangle {
-    // 0 = Full (220px), 1 = IconsOnly (56px), 2 = Hidden (0px)
+    // 0 = Full (228px), 1 = IconsOnly (56px), 2 = Hidden (0px)
     in property <int> mode: 0;
     in property <int> active-tab: 0;
     in property <int> torrents-count: 0;
@@ -92,7 +95,7 @@ export component Sidebar inherits Rectangle {
 
     property <bool> icons-only: mode == 1;
 
-    width: mode == 0 ? 220px : (mode == 1 ? 56px : 0px);
+    width: mode == 0 ? 228px : (mode == 1 ? 56px : 0px);
     clip: true;
     background: Theme.bg-surface;
 
@@ -100,12 +103,12 @@ export component Sidebar inherits Rectangle {
         VerticalLayout {
             horizontal-stretch: 1;
             padding: 8px;
-            spacing: 4px;
+            spacing: 6px;
 
-            // Header with Hamburger toggle
+            // Header with Hamburger toggle + Detach button
             HorizontalLayout {
                 height: 34px;
-                spacing: 8px;
+                spacing: 6px;
                 alignment: icons-only ? center : stretch;
 
                 VerticalLayout {
@@ -137,6 +140,29 @@ export component Sidebar inherits Rectangle {
                     font-weight: 600;
                     vertical-alignment: center;
                     horizontal-stretch: 1;
+                    overflow: elide;
+                }
+
+                if !icons-only && PlatformCapsState.supports-workspace : VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 26px;
+                        height: 26px;
+                        border-radius: Theme.radius-control;
+                        background: det-ta.has-hover ? Theme.bg-elevated : transparent;
+
+                        det-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.detach-requested(); }
+                        }
+
+                        Image {
+                            source: @image-url("../icons/external.svg");
+                            width: 14px;
+                            height: 14px;
+                            colorize: Theme.text-secondary;
+                        }
+                    }
                 }
             }
 
@@ -145,129 +171,80 @@ export component Sidebar inherits Rectangle {
                 background: Theme.border-default;
             }
 
-            NavItem {
-                icon: @image-url("../icons/download.svg");
-                label: Strings.nav-torrents;
-                active: active-tab == 0;
-                icons-only: icons-only;
-                badge-count: torrents-count;
-                clicked => { root.select-tab(0); }
-            }
-            NavItem {
-                icon: @image-url("../icons/search.svg");
-                label: Strings.nav-search;
-                active: active-tab == 1;
-                icons-only: icons-only;
-                clicked => { root.select-tab(1); }
-            }
-            NavItem {
-                icon: @image-url("../icons/history.svg");
-                label: Strings.nav-history;
-                active: active-tab == 2;
-                icons-only: icons-only;
-                clicked => { root.select-tab(2); }
-            }
-            NavItem {
-                icon: @image-url("../icons/layout.svg");
-                label: Strings.nav-workspace;
-                active: active-tab == 3;
-                icons-only: icons-only;
-                clicked => { root.select-tab(3); }
-            }
-            NavItem {
-                icon: @image-url("../icons/activity.svg");
-                label: Strings.nav-diagnostics;
-                active: active-tab == 4;
-                icons-only: icons-only;
-                clicked => { root.select-tab(4); }
-            }
-            NavItem {
-                icon: @image-url("../icons/settings.svg");
-                label: Strings.nav-settings;
-                active: active-tab == 5;
-                icons-only: icons-only;
-                clicked => { root.select-tab(5); }
-            }
-            NavItem {
-                icon: @image-url("../icons/info.svg");
-                label: Strings.nav-about;
-                active: active-tab == 6;
-                icons-only: icons-only;
-                clicked => { root.select-tab(6); }
-            }
-
-            Rectangle { vertical-stretch: 1; }
-
-            // Engine mini-status card & detach button
-            Rectangle {
-                height: icons-only ? 40px : 68px;
-                border-radius: Theme.radius-card;
-                background: Theme.bg-elevated;
-                border-width: 1px;
-                border-color: Theme.border-default;
+            // Internally scrollable nav so items never clip at 640x480 Compact
+            ScrollView {
+                vertical-stretch: 1;
 
                 VerticalLayout {
-                    padding: 8px;
-                    spacing: 6px;
-                    alignment: center;
+                    spacing: 3px;
+                    alignment: start;
 
-                    HorizontalLayout {
-                        spacing: 6px;
-                        alignment: icons-only ? center : start;
-
-                        VerticalLayout {
-                            alignment: center;
-                            Rectangle {
-                                width: 8px;
-                                height: 8px;
-                                border-radius: 4px;
-                                background: engine-online ? Theme.status-success : Theme.status-warning;
-                            }
-                        }
-
-                        if !icons-only : Text {
-                            text: engine-label;
-                            color: Theme.text-primary;
-                            font-size: Theme.font-meta;
-                            font-weight: 600;
-                            overflow: elide;
-                        }
+                    NavItem {
+                        icon: @image-url("../icons/download.svg");
+                        label: Strings.nav-torrents;
+                        active: active-tab == 0;
+                        icons-only: icons-only;
+                        badge-count: torrents-count;
+                        clicked => { root.select-tab(0); }
                     }
-
-                    if !icons-only : Rectangle {
-                        height: 24px;
-                        border-radius: Theme.radius-control;
-                        background: det-ta.has-hover ? Theme.bg-subtle : transparent;
-
-                        det-ta := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.detach-requested(); }
-                        }
-
-                        HorizontalLayout {
-                            padding-left: 6px;
-                            spacing: 6px;
-                            alignment: start;
-
-                            VerticalLayout {
-                                alignment: center;
-                                Image {
-                                    source: @image-url("../icons/external.svg");
-                                    width: 14px;
-                                    height: 14px;
-                                    colorize: Theme.text-secondary;
-                                }
-                            }
-
-                            Text {
-                                text: Strings.detach-tab;
-                                color: Theme.text-secondary;
-                                font-size: Theme.font-badge;
-                                vertical-alignment: center;
-                            }
-                        }
+                    NavItem {
+                        icon: @image-url("../icons/search.svg");
+                        label: Strings.nav-search;
+                        active: active-tab == 1;
+                        icons-only: icons-only;
+                        clicked => { root.select-tab(1); }
+                    }
+                    NavItem {
+                        icon: @image-url("../icons/download.svg");
+                        label: Strings.nav-downloads;
+                        active: active-tab == 2;
+                        icons-only: icons-only;
+                        badge-count: DownloadsState.active-count > 0 ? DownloadsState.active-count : DownloadsState.total-count;
+                        clicked => { root.select-tab(2); }
+                    }
+                    NavItem {
+                        icon: @image-url("../icons/history.svg");
+                        label: Strings.nav-history;
+                        active: active-tab == 3;
+                        icons-only: icons-only;
+                        clicked => { root.select-tab(3); }
+                    }
+                    if PlatformCapsState.supports-workspace : NavItem {
+                        icon: @image-url("../icons/layout.svg");
+                        label: Strings.nav-workspace;
+                        active: active-tab == 4;
+                        icons-only: icons-only;
+                        clicked => { root.select-tab(4); }
+                    }
+                    NavItem {
+                        icon: @image-url("../icons/activity.svg");
+                        label: Strings.nav-diagnostics;
+                        active: active-tab == 5;
+                        icons-only: icons-only;
+                        clicked => { root.select-tab(5); }
+                    }
+                    NavItem {
+                        icon: @image-url("../icons/settings.svg");
+                        label: Strings.nav-settings;
+                        active: active-tab == 6;
+                        icons-only: icons-only;
+                        clicked => { root.select-tab(6); }
+                    }
+                    NavItem {
+                        icon: @image-url("../icons/info.svg");
+                        label: Strings.nav-about;
+                        active: active-tab == 7;
+                        icons-only: icons-only;
+                        clicked => { root.select-tab(7); }
                     }
                 }
+            }
+
+            // Sticky 5-row bottom mini-console (collapses cleanly in 56px icons-only mode)
+            SidebarConsole {
+                icons-only: root.icons-only;
+                engine-online: root.engine-online;
+                engine-label: root.engine-label;
             }
         }
 

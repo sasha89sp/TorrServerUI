@@ -1,0 +1,316 @@
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// Compile-time and runtime OS capabilities passed to Slint UI so unsupported controls are hidden.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlatformCapabilities {
+    pub os_id: &'static str,
+    pub os_label: &'static str,
+    pub short_label: &'static str,
+    pub is_windows: bool,
+    pub is_macos: bool,
+    pub is_android: bool,
+    pub supports_tray: bool,
+    pub supports_win_autostart: bool,
+    pub supports_simple_autostart: bool,
+    pub supports_high_priority: bool,
+    pub supports_workspace: bool,
+    pub supports_win_metrics: bool,
+    pub supports_custom_player_exe: bool,
+    pub supports_aria2: bool,
+    pub supports_finder_reveal: bool,
+    pub supports_builtin_browser: bool,
+    pub native_secret_label: &'static str,
+    pub shortcut_modifier: &'static str,
+}
+
+impl PlatformCapabilities {
+    pub fn current() -> Self {
+        #[cfg(target_os = "windows")]
+        {
+            Self {
+                os_id: "windows",
+                os_label: "Windows 11 x64",
+                short_label: "Win x64 • DPAPI • aria2c • Tray",
+                is_windows: true,
+                is_macos: false,
+                is_android: false,
+                supports_tray: true,
+                supports_win_autostart: true,
+                supports_simple_autostart: false,
+                supports_high_priority: true,
+                supports_workspace: true,
+                supports_win_metrics: true,
+                supports_custom_player_exe: true,
+                supports_aria2: true,
+                supports_finder_reveal: true,
+                supports_builtin_browser: true,
+                native_secret_label: "Windows DPAPI",
+                shortcut_modifier: "Ctrl",
+            }
+        }
+        #[cfg(target_os = "macos")]
+        {
+            Self {
+                os_id: "macos",
+                os_label: "macOS",
+                short_label: "macOS • Keychain • aria2c • Menu Bar",
+                is_windows: false,
+                is_macos: true,
+                is_android: false,
+                supports_tray: true,
+                supports_win_autostart: false,
+                supports_simple_autostart: true,
+                supports_high_priority: false,
+                supports_workspace: true,
+                supports_win_metrics: false,
+                supports_custom_player_exe: true,
+                supports_aria2: true,
+                supports_finder_reveal: true,
+                supports_builtin_browser: true,
+                native_secret_label: "macOS Keychain",
+                shortcut_modifier: "Cmd",
+            }
+        }
+        #[cfg(target_os = "android")]
+        {
+            Self {
+                os_id: "android",
+                os_label: "Android",
+                short_label: "Android • Foreground Service • MatriX",
+                is_windows: false,
+                is_macos: false,
+                is_android: true,
+                supports_tray: false,
+                supports_win_autostart: false,
+                supports_simple_autostart: false,
+                supports_high_priority: false,
+                supports_workspace: false,
+                supports_win_metrics: false,
+                supports_custom_player_exe: false,
+                supports_aria2: false,
+                supports_finder_reveal: false,
+                supports_builtin_browser: false,
+                native_secret_label: "Android Keystore",
+                shortcut_modifier: "Ctrl",
+            }
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "android")))]
+        {
+            Self {
+                os_id: "linux",
+                os_label: "Linux",
+                short_label: "Linux • Master Password • aria2c",
+                is_windows: false,
+                is_macos: false,
+                is_android: false,
+                supports_tray: true,
+                supports_win_autostart: false,
+                supports_simple_autostart: true,
+                supports_high_priority: false,
+                supports_workspace: true,
+                supports_win_metrics: false,
+                supports_custom_player_exe: true,
+                supports_aria2: true,
+                supports_finder_reveal: true,
+                supports_builtin_browser: false,
+                native_secret_label: "Secret Service",
+                shortcut_modifier: "Ctrl",
+            }
+        }
+    }
+}
+
+static ANDROID_FG_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+/// Controls the Android Foreground Service state while TorrServer or offline downloads are active.
+/// On non-Android builds, records the desired state cleanly without failing.
+pub fn set_android_foreground_service(active: bool, _reason: &str) -> bool {
+    ANDROID_FG_ACTIVE.store(active, Ordering::SeqCst);
+    active
+}
+
+pub fn is_android_foreground_service_active() -> bool {
+    ANDROID_FG_ACTIVE.load(Ordering::SeqCst)
+}
+
+/// Temporary OS Wake Lock active only while offline downloads are running.
+pub struct WakeLockGuard {
+    #[cfg(target_os = "macos")]
+    caffeinate_child: Option<std::process::Child>,
+    active: bool,
+}
+
+impl WakeLockGuard {
+    pub fn acquire() -> Self {
+        #[cfg(target_os = "windows")]
+        {
+            use windows_sys::Win32::System::Power::{
+                SetThreadExecutionState, ES_CONTINUOUS, ES_SYSTEM_REQUIRED,
+            };
+            unsafe {
+                SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);
+            }
+            Self { active: true }
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let pid = std::process::id().to_string();
+            let child = std::process::Command::new("/usr/bin/caffeinate")
+                .args(["-i", "-w", &pid])
+                .spawn()
+                .ok();
+            Self {
+                active: child.is_some(),
+                caffeinate_child: child,
+            }
+        }
+        #[cfg(target_os = "android")]
+        {
+            set_android_foreground_service(true, "Offline download active");
+            Self { active: true }
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "android")))]
+        {
+            Self { active: true }
+        }
+    }
+
+    pub fn is_active(&self) -> bool {
+        self.active
+    }
+}
+
+impl Drop for WakeLockGuard {
+    fn drop(&mut self) {
+        if !self.active {
+            return;
+        }
+        #[cfg(target_os = "windows")]
+        {
+            use windows_sys::Win32::System::Power::{SetThreadExecutionState, ES_CONTINUOUS};
+            unsafe {
+                SetThreadExecutionState(ES_CONTINUOUS);
+            }
+        }
+        #[cfg(target_os = "macos")]
+        {
+            if let Some(mut child) = self.caffeinate_child.take() {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        }
+        #[cfg(target_os = "android")]
+        {
+            set_android_foreground_service(false, "Downloads idle");
+        }
+        self.active = false;
+    }
+}
+
+/// Returns available free disk space in bytes for the volume containing `path`.
+pub fn free_disk_space_bytes(path: &Path) -> u64 {
+    let target = if path.exists() {
+        path
+    } else {
+        path.parent().unwrap_or(Path::new("."))
+    };
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+
+        let wide: Vec<u16> = target
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        let mut free_avail: u64 = 0;
+        let mut total_bytes: u64 = 0;
+        let mut total_free: u64 = 0;
+        let ok = unsafe {
+            GetDiskFreeSpaceExW(
+                wide.as_ptr(),
+                &mut free_avail,
+                &mut total_bytes,
+                &mut total_free,
+            )
+        };
+        if ok != 0 {
+            return free_avail;
+        }
+        0
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let output = std::process::Command::new("df")
+            .args(["-k", &target.to_string_lossy()])
+            .output();
+        if let Ok(out) = output {
+            if out.status.success() {
+                let text = String::from_utf8_lossy(&out.stdout);
+                if let Some(line) = text.lines().nth(1) {
+                    let cols: Vec<&str> = line.split_whitespace().collect();
+                    if cols.len() >= 4 {
+                        if let Ok(kb) = cols[3].parse::<u64>() {
+                            return kb.saturating_mul(1024);
+                        }
+                    }
+                }
+            }
+        }
+        0
+    }
+}
+
+/// Reveals a downloaded file or directory in the native OS file manager (`open -R` on macOS, `explorer /select,` on Windows).
+pub fn reveal_in_file_manager(path: &Path) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg("-R")
+            .arg(path)
+            .spawn()
+            .map_err(|e| format!("Не удалось открыть Finder: {e}"))?;
+        Ok(())
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let arg = format!("/select,{}", path.display());
+        std::process::Command::new("explorer.exe")
+            .arg(arg)
+            .spawn()
+            .map_err(|e| format!("Не удалось открыть Проводник: {e}"))?;
+        Ok(())
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let dir = path.parent().unwrap_or(path);
+        std::process::Command::new("xdg-open")
+            .arg(dir)
+            .spawn()
+            .map_err(|e| format!("Не удалось открыть файловый менеджер: {e}"))?;
+        Ok(())
+    }
+}
+
+/// Grants executable bit (`chmod +x`) to downloaded binaries on macOS/Linux.
+pub fn set_executable_permission(path: &Path) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = std::fs::metadata(path)
+            .map_err(|e| format!("Cannot read metadata for {}: {e}", path.display()))?
+            .permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(path, perms)
+            .map_err(|e| format!("Cannot chmod +x {}: {e}", path.display()))?;
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+    }
+    Ok(())
+}

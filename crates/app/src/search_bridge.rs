@@ -3,13 +3,14 @@ use torrserver_core::{
     build_magnet_with_trackers, extract_infohash_from_magnet, filter_and_sort_search_results,
     format_bytes, SearchProvider, SearchProviderFilter, SearchQualityFilter, SearchSort,
 };
-use torrserver_infra::{fetch_rutracker_topic_magnet, run_aggregated_search, run_top24_fetch};
+use torrserver_infra::fetch_rutracker_topic_magnet;
 use torrserver_platform::open_url_in_browser;
 use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecModel};
 use torrserver_ui::{MainWindow, SearchResultRow, SearchState};
 
 use crate::details_state::now_unix_secs;
 use crate::history_bridge::{persist_history_async, push_history_to_ui};
+use crate::playlists_bridge::assign_torrent_to_target_playlist;
 use crate::search_state::{
     index_to_provider_filter, index_to_quality_filter, index_to_search_sort,
 };
@@ -18,6 +19,9 @@ use crate::sync_security_bridge::persist_secret_mutation;
 use crate::torrent_actions::play_torrent_action;
 use crate::ui_sync::push_logs_to_ui;
 use crate::viewmodel::AppController;
+use crate::vpn_bridge::{
+    resolve_active_vpn_socks5h, run_search_with_vpn_failover, run_top24_with_vpn_failover,
+};
 
 pub fn push_search_config_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let cfg = ctrl
@@ -130,7 +134,8 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     .map(|s| s.search.clone())
                     .unwrap_or_default();
                 let cookie = c_bg.search.current_cookie();
-                let outcome = run_aggregated_search(&cfg, &cookie, &q).await;
+                let outcome =
+                    run_search_with_vpn_failover(&c_bg, &w_bg, &cfg, &cookie, &q).await;
                 finish_search_update(&c_bg, &w_bg, outcome.results, outcome.warnings, "Search");
             });
         });
@@ -153,7 +158,7 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     .lock()
                     .map(|s| s.search.clone())
                     .unwrap_or_default();
-                let outcome = run_top24_fetch(&cfg).await;
+                let outcome = run_top24_with_vpn_failover(&c_bg, &w_bg, &cfg).await;
                 finish_search_update(&c_bg, &w_bg, outcome.results, outcome.warnings, "Top 24h");
             });
         });
@@ -356,11 +361,12 @@ fn add_search_result_action(
     ctrl.runtime.spawn(async move {
         let mut magnet = item.magnet.clone();
         if magnet.trim().is_empty() && item.provider == SearchProvider::RuTracker {
-            let proxy = ctrl_bg
+            let manual_proxy = ctrl_bg
                 .settings
                 .lock()
                 .map(|s| s.search.rutracker_proxy.clone())
                 .unwrap_or_default();
+            let proxy = resolve_active_vpn_socks5h(&ctrl_bg).unwrap_or(manual_proxy);
             let cookie = ctrl_bg.search.current_cookie();
             match fetch_rutracker_topic_magnet(&proxy, &cookie, &item.topic_url).await {
                 Ok(m) => magnet = m,
@@ -410,6 +416,7 @@ fn add_search_result_action(
                         ctrl_bg.storage.read_only,
                     );
                 }
+                assign_torrent_to_target_playlist(&ctrl_bg, &weak, &effective_hash);
                 ctrl_bg.logger.info(format!(
                     "Added search result from {}: {} ({effective_hash})",
                     item.provider.label(),

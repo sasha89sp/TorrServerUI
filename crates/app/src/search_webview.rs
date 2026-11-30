@@ -6,9 +6,10 @@ use torrserver_ui::{MainWindow, SearchState, Theme};
 use crate::sync_security_bridge::persist_secret_mutation;
 use crate::torrent_actions::add_magnet_action;
 use crate::viewmodel::AppController;
+use crate::vpn_bridge::resolve_active_vpn_socks5h;
 
 pub fn launch_rutracker_webview_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
-    let (url, proxy) = ctrl
+    let (url, manual_proxy) = ctrl
         .settings
         .lock()
         .map(|s| {
@@ -26,6 +27,8 @@ pub fn launch_rutracker_webview_action(ctrl: &Arc<AppController>, weak: slint::W
         })
         .unwrap_or_else(|_| ("https://rutracker.org/forum/index.php".to_string(), None));
 
+    let proxy = resolve_active_vpn_socks5h(ctrl).or(manual_proxy);
+
     let is_dark = weak
         .upgrade()
         .map(|w| w.global::<Theme>().get_dark_mode())
@@ -34,8 +37,10 @@ pub fn launch_rutracker_webview_action(ctrl: &Arc<AppController>, weak: slint::W
     let ctrl_cb = Arc::clone(ctrl);
     let weak_cb = weak.clone();
 
-    ctrl.logger
-        .info("Launching isolated Edge WebView2 window for RuTracker authorization");
+    ctrl.logger.info(format!(
+        "Launching Built-in Browser (proxy={})",
+        proxy.as_deref().unwrap_or("direct")
+    ));
     let res = open_rutracker_webview(url, data_dir, proxy, is_dark, move |ev| match ev {
         WebViewEvent::MagnetClicked(magnet) => {
             ctrl_cb
