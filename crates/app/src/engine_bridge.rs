@@ -1,7 +1,10 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 use torrserver_core::{extract_magnet_from_clipboard, EngineHealth, TorrentFilter, TorrentSort};
-use torrserver_infra::{fallback_matrix_releases, fetch_matrix_releases_with_proxy};
+use torrserver_infra::{
+    fallback_matrix_releases, fetch_matrix_releases_with_proxy, merge_live_with_backup,
+    scrape_udp_trackers_blocking,
+};
 use torrserver_platform::get_clipboard_text;
 use torrserver_ui::slint;
 use torrserver_ui::MainWindow;
@@ -17,6 +20,62 @@ use crate::torrent_actions::add_magnet_action;
 use crate::torrent_import::backup_records_as_torrents;
 use crate::ui_sync::push_torrents_view_to_ui;
 use crate::viewmodel::AppController;
+
+pub fn trigger_swarm_scrape(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
+    let hashes: Vec<String> = ctrl
+        .engine
+        .backup
+        .lock()
+        .map(|b| b.records.keys().cloned().collect())
+        .unwrap_or_default();
+    if hashes.is_empty() {
+        return;
+    }
+    let ctrl_bg = Arc::clone(ctrl);
+    ctrl.runtime.spawn_blocking(move || {
+        let scraped = scrape_udp_trackers_blocking(&hashes);
+        if scraped.is_empty() {
+            return;
+        }
+        let mut changed = false;
+        let updated_merged = {
+            let mut backup = ctrl_bg
+                .engine
+                .backup
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            for (h, swarm) in scraped {
+                if backup.update_swarm_stats(&h, swarm.seeds, swarm.peers) {
+                    changed = true;
+                }
+            }
+            if changed {
+                let _ = backup.persist(
+                    &ctrl_bg.storage.paths.torrserver_dir,
+                    ctrl_bg.storage.read_only,
+                );
+            }
+            let current_live = ctrl_bg
+                .engine
+                .live_torrents
+                .lock()
+                .map(|g| g.clone())
+                .unwrap_or_default();
+            merge_live_with_backup(&current_live, &backup.records)
+        };
+        if changed {
+            if let Ok(mut live) = ctrl_bg.engine.live_torrents.lock() {
+                *live = updated_merged;
+            }
+            let ctrl_ui = Arc::clone(&ctrl_bg);
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(win) = weak.upgrade() {
+                    re_render_torrents_from_cache(&ctrl_ui, &win);
+                }
+            });
+        }
+    });
+}
 
 pub fn re_render_torrents_from_cache(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let torrents = ctrl
@@ -65,6 +124,19 @@ pub fn re_render_torrents_from_cache(ctrl: &Arc<AppController>, ui: &MainWindow)
 pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
     rescan_players_action(ctrl, weak.clone());
     refresh_endpoints_action(ctrl, weak.clone());
+
+    // Background BEP-15 UDP tracker scrape on startup (3s) and every 5 minutes so idle playlists show real seeds.
+    {
+        let ctrl_sc = Arc::clone(ctrl);
+        let weak_sc = weak.clone();
+        ctrl.runtime.spawn(async move {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            loop {
+                trigger_swarm_scrape(&ctrl_sc, weak_sc.clone());
+                tokio::time::sleep(Duration::from_secs(300)).await;
+            }
+        });
+    }
 
     // Fetch MatriX releases from GitHub once in background (when enabled, shows badge only, never auto-replaces)
     {
@@ -171,10 +243,6 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
 
                     let mut final_torrents = snap.torrents.clone();
                     if !to_restore.is_empty() {
-                        ctrl_wd.logger.info(format!(
-                            "Auto-restoring {} torrent(s) from UserData/torrserver/torrents_saved.json",
-                            to_restore.len()
-                        ));
                         for rec in to_restore {
                             let _ = client
                                 .add_magnet(&rec.magnet, Some(&rec.title), rec.poster.as_deref())
@@ -187,8 +255,15 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
                         }
                     }
 
+                    let merged = ctrl_wd
+                        .engine
+                        .backup
+                        .lock()
+                        .map(|b| merge_live_with_backup(&final_torrents, &b.records))
+                        .unwrap_or(final_torrents);
+
                     if let Ok(mut live) = ctrl_wd.engine.live_torrents.lock() {
-                        *live = final_torrents;
+                        *live = merged;
                     }
                 } else if online {
                     if let Some(ref err) = snap.list_error {

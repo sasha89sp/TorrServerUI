@@ -188,32 +188,43 @@ pub fn delete_torrent_action(
             .map(|s| s.engine.clone())
             .unwrap_or_default();
         let client = ctrl_cl.engine.build_client(&eng);
-        match client.remove_torrent(&hash).await {
+        let server_res = client.remove_torrent(&hash).await;
+        {
+            let mut backup = ctrl_cl
+                .engine
+                .backup
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            backup.remove_local(
+                &hash,
+                &ctrl_cl.storage.paths.torrents_dir,
+                ctrl_cl.storage.read_only,
+            );
+            let _ = backup.persist(
+                &ctrl_cl.storage.paths.torrserver_dir,
+                ctrl_cl.storage.read_only,
+            );
+        }
+        if let Ok(mut live) = ctrl_cl.engine.live_torrents.lock() {
+            live.retain(|t| !t.hash.eq_ignore_ascii_case(&hash));
+        }
+        match server_res {
             Ok(()) => {
-                {
-                    let mut backup = ctrl_cl
-                        .engine
-                        .backup
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner());
-                    backup.remove_local(
-                        &hash,
-                        &ctrl_cl.storage.paths.torrents_dir,
-                        ctrl_cl.storage.read_only,
-                    );
-                    let _ = backup.persist(
-                        &ctrl_cl.storage.paths.torrserver_dir,
-                        ctrl_cl.storage.read_only,
-                    );
-                }
                 ctrl_cl.logger.info(format!("Deleted torrent {hash} from server & local backup"));
                 set_torrents_note(&weak, format!("Deleted torrent {hash}"));
             }
             Err(err) => {
-                ctrl_cl.logger.warn(format!("Delete failed: {err}"));
-                set_torrents_note(&weak, format!("Delete failed: {err}"));
+                ctrl_cl.logger.warn(format!("Removed {hash} from local backup (server: {err})"));
+                set_torrents_note(&weak, format!("Удалено из библиотеки ({hash})"));
             }
         }
+        let ctrl_ui = Arc::clone(&ctrl_cl);
+        let weak_ui = weak.clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(win) = weak_ui.upgrade() {
+                crate::engine_bridge::re_render_torrents_from_cache(&ctrl_ui, &win);
+            }
+        });
         push_recent_logs(&ctrl_cl, &weak);
     });
 }

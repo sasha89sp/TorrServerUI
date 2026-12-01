@@ -117,7 +117,7 @@ pub fn play_torrent_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
             }
         });
 
-        let (target, play_title, preload_file_id) = if let Some(ep) = smart_series_target {
+        let (target, play_title) = if let Some(ep) = smart_series_target {
             let label = match ep.episode_tag {
                 Some(ref tag) => format!("{title} ({tag})"),
                 None => ep.file_name.clone(),
@@ -128,7 +128,6 @@ pub fn play_torrent_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
             (
                 client.build_stream_url(&hash, ep.file_id, &ep.file_name),
                 label,
-                ep.file_id,
             )
         } else if let Some(single) = details_opt
             .as_ref()
@@ -138,7 +137,6 @@ pub fn play_torrent_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
             (
                 client.build_stream_url(&hash, single.id, &single.path),
                 title.clone(),
-                single.id,
             )
         } else {
             let url_or_m3u = match client.fetch_playlist_m3u(Some(&hash)).await {
@@ -170,10 +168,8 @@ pub fn play_torrent_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
                 }
                 _ => client.build_stream_url(&hash, 1, &title),
             };
-            (url_or_m3u, title.clone(), 1)
+            (url_or_m3u, title.clone())
         };
-
-        client.preload_torrent(&hash, preload_file_id).await;
 
         let player_label = player_exe
             .as_ref()
@@ -218,6 +214,7 @@ pub fn play_torrent_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
             Ok(Err(err)) => {
                 ctrl_cl.logger.warn(format!("Player launch failed: {err}"));
                 set_torrents_note(&weak, format!("Player error: {err}"));
+                show_toast(&ctrl_cl.runtime, &weak, format!("Ошибка плеера: {err}"));
             }
             Err(err) => {
                 ctrl_cl.logger.warn(format!("Player task failed: {err}"));

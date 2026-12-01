@@ -274,11 +274,22 @@ pub fn select_next_unwatched_file(
         });
     }
 
-    let next_unwatched = video_files
-        .iter()
-        .find(|f| !f.watched && !watched_file_ids.contains(&f.id))
-        .copied()
-        .unwrap_or(video_files[0]);
+    let is_episodic = video_files.iter().any(|f| extract_episode_code(&f.path).is_some());
+    let next_unwatched = if is_episodic {
+        video_files
+            .iter()
+            .find(|f| !f.watched && !watched_file_ids.contains(&f.id))
+            .copied()
+            .unwrap_or(video_files[0])
+    } else {
+        video_files
+            .iter()
+            .filter(|f| !f.watched && !watched_file_ids.contains(&f.id))
+            .max_by_key(|f| f.size_bytes)
+            .copied()
+            .or_else(|| video_files.iter().max_by_key(|f| f.size_bytes).copied())
+            .unwrap_or(video_files[0])
+    };
 
     let has_watched_any = video_files
         .iter()
@@ -288,7 +299,7 @@ pub fn select_next_unwatched_file(
         file_id: next_unwatched.id,
         file_name: next_unwatched.path.clone(),
         episode_tag: extract_episode_code(&next_unwatched.path),
-        is_resume: has_watched_any,
+        is_resume: is_episodic && has_watched_any,
     })
 }
 

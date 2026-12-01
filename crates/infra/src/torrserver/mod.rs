@@ -3,6 +3,7 @@ pub mod details;
 pub mod manager;
 pub mod network;
 pub mod releases;
+pub mod scrape;
 
 pub use client::{EngineProbe, TorrServerClient, TorrServerError, TorrServerRemoteSettings};
 pub use details::fetch_torrent_details;
@@ -13,3 +14,4 @@ pub use releases::{
     fetch_matrix_releases, fetch_matrix_releases_with_proxy, install_local_binary,
     latest_direct_release, validate_pe_binary, MatriXRelease,
 };
+pub use scrape::{scrape_udp_trackers_blocking, SwarmCounts};

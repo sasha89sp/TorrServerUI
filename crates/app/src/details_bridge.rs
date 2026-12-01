@@ -400,7 +400,6 @@ fn play_single_file_action(
             &ctrl_bg, &client, &hash_norm, &file_name,
         )
         .await;
-        client.preload_torrent(&hash_norm, file_id).await;
         let stream_url = client.build_stream_url(&hash_norm, file_id, &file_name);
         let masked_url = crate::torrent_actions::mask_url_credentials(&stream_url);
         let title_arg = file_name.clone();

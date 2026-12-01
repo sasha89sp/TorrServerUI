@@ -432,12 +432,16 @@ fn add_search_result_action(
                         .backup
                         .lock()
                         .unwrap_or_else(|e| e.into_inner());
-                    backup.record_added(
+                    backup.record_added_full(
                         &effective_hash,
                         &item.title,
                         &magnet,
                         item.provider.label(),
                         None,
+                        None,
+                        item.size_bytes,
+                        item.seeds,
+                        item.seeds.saturating_add(item.leeches),
                     );
                     let _ = backup.persist(
                         &ctrl_bg.storage.paths.torrserver_dir,

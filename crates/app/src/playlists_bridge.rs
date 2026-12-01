@@ -8,7 +8,8 @@ use torrserver_ui::{MainWindow, PlaylistRow, PlaylistsState};
 
 use crate::engine_bridge::re_render_torrents_from_cache;
 pub use crate::playlists_export::{
-    assign_torrent_to_target_playlist, delete_torrent_everywhere_impl, export_active_playlist,
+    assign_torrent_to_target_playlist, assign_torrents_batch_to_playlist,
+    delete_torrent_everywhere_impl, export_active_playlist,
 };
 use crate::stage8_helpers::show_toast;
 use crate::torrent_actions::delete_torrent_action;
@@ -136,12 +137,13 @@ pub fn sync_playlists_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         .lock()
         .map(|g| g.clone())
         .unwrap_or_default();
-    let total_torrents = ctrl
+    let existing_hashes: HashSet<String> = ctrl
         .engine
         .live_torrents
         .lock()
-        .map(|g| g.len())
-        .unwrap_or(0) as i32;
+        .map(|g| g.iter().map(|t| t.hash.trim().to_ascii_lowercase()).collect())
+        .unwrap_or_default();
+    let total_torrents = existing_hashes.len() as i32;
 
     let mut rows = Vec::new();
     rows.push(PlaylistRow {
@@ -161,7 +163,10 @@ pub fn sync_playlists_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         {
             continue;
         }
-        let count = links.get(&p.id).map(|s| s.len()).unwrap_or(0) as i32;
+        let count = links
+            .get(&p.id)
+            .map(|s| s.iter().filter(|h| existing_hashes.contains(*h)).count())
+            .unwrap_or(0) as i32;
         rows.push(PlaylistRow {
             id: SharedString::from(p.id.as_str()),
             name: SharedString::from(p.name.as_str()),

@@ -5,8 +5,8 @@ use torrserver_core::{
     EngineSettings, PlayerSettings, TorrentFilter, TorrentItem, TorrentSort,
 };
 use torrserver_infra::{
-    fallback_matrix_releases, LocalEngineManager, MatriXRelease, TorrServerClient,
-    TorrentsBackupStore,
+    fallback_matrix_releases, merge_live_with_backup, LocalEngineManager, MatriXRelease,
+    TorrServerClient, TorrentsBackupStore,
 };
 use torrserver_platform::DetectedPlayer;
 
@@ -52,11 +52,12 @@ pub struct EngineContext {
 impl EngineContext {
     pub fn new(torrserver_dir: PathBuf, keep_alive_on_exit: bool, high_priority: bool) -> Self {
         let backup = TorrentsBackupStore::load(&torrserver_dir);
+        let initial_torrents = merge_live_with_backup(&[], &backup.records);
         let manager = LocalEngineManager::new(torrserver_dir, keep_alive_on_exit, high_priority);
         Self {
             manager,
             backup: Arc::new(Mutex::new(backup)),
-            live_torrents: Arc::new(Mutex::new(Vec::new())),
+            live_torrents: Arc::new(Mutex::new(initial_torrents)),
             players: Arc::new(Mutex::new(Vec::new())),
             releases: Arc::new(Mutex::new(fallback_matrix_releases())),
             basic_auth_pass: Arc::new(Mutex::new(String::new())),

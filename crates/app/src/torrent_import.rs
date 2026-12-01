@@ -1,13 +1,16 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use torrserver_core::{detect_is_series, parse_quality_tags, EngineHealth, TorrentItem, TorrentStatus};
-use torrserver_infra::{SavedTorrentRecord, TorrentsBackupStore};
+use torrserver_core::{
+    detect_is_series, parse_quality_tags, EngineHealth, TorrentItem, TorrentStatus,
+    PLAYLIST_ALL_ID, PLAYLIST_MINE_ID,
+};
+use torrserver_infra::{merge_live_with_backup, SavedTorrentRecord, TorrentsBackupStore};
 use torrserver_platform::pick_json_file;
 use torrserver_ui::slint;
 use torrserver_ui::MainWindow;
 
-use crate::engine_bridge::re_render_torrents_from_cache;
-use crate::playlists_bridge::assign_torrent_to_target_playlist;
+use crate::engine_bridge::{re_render_torrents_from_cache, trigger_swarm_scrape};
+use crate::playlists_bridge::assign_torrents_batch_to_playlist;
 use crate::stage8_helpers::show_toast;
 use crate::torrent_actions::{push_recent_logs, set_torrents_note};
 use crate::viewmodel::AppController;
@@ -25,7 +28,7 @@ pub fn backup_records_as_torrents(
                 rec.title.clone()
             },
             tracker: if rec.tracker.is_empty() {
-                "Локальный бэкап".to_string()
+                "Библиотека".to_string()
             } else {
                 rec.tracker.clone()
             },
@@ -33,8 +36,8 @@ pub fn backup_records_as_torrents(
             size_bytes: rec.size_bytes,
             down_speed_bps: 0,
             up_speed_bps: 0,
-            seeds: 0,
-            peers: 0,
+            seeds: rec.seeds,
+            peers: rec.peers,
             cache_bytes: 0,
             preload_pct: 0,
             status: TorrentStatus::Paused,
@@ -88,8 +91,62 @@ pub fn import_torrents_json_action(ctrl: &Arc<AppController>, weak: slint::Weak<
             }
         };
         let total = records.len();
-        set_torrents_note(&weak, format!("Импорт {total} раздач..."));
+        let imported_hashes: Vec<String> = records.iter().map(|r| r.hash.clone()).collect();
 
+        // Import into currently active playlist when viewing a specific playlist, else target playlist.
+        let active_pid = ctrl_cl.playlists.active_id();
+        let target_pid = if !active_pid.is_empty() && active_pid != PLAYLIST_ALL_ID {
+            active_pid
+        } else {
+            ctrl_cl
+                .settings
+                .lock()
+                .map(|s| s.playlists.target_add_playlist_id.clone())
+                .unwrap_or_else(|_| PLAYLIST_MINE_ID.to_string())
+        };
+
+        // 1. Immediately persist all imported records into local backup so NOTHING ever vanishes.
+        let merged_snapshot = {
+            let mut backup = ctrl_cl
+                .engine
+                .backup
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            for rec in &records {
+                backup.record_offline_import(rec.clone());
+            }
+            let _ = backup.persist(
+                &ctrl_cl.storage.paths.torrserver_dir,
+                ctrl_cl.storage.read_only,
+            );
+            let current_live = ctrl_cl
+                .engine
+                .live_torrents
+                .lock()
+                .map(|g| g.clone())
+                .unwrap_or_default();
+            merge_live_with_backup(&current_live, &backup.records)
+        };
+        if let Ok(mut live) = ctrl_cl.engine.live_torrents.lock() {
+            *live = merged_snapshot;
+        }
+
+        // 2. Single batched SQLite playlist assignment + instant UI update.
+        assign_torrents_batch_to_playlist(&ctrl_cl, &weak, target_pid, imported_hashes);
+        set_torrents_note(
+            &weak,
+            format!("Импортировано {total} раздач. Синхронизация с TorrServer и сидами..."),
+        );
+        show_toast(
+            &ctrl_cl.runtime,
+            &weak,
+            format!("Импортировано {total} раздач"),
+        );
+
+        // 3. Scrape live seeders/peers in background right away.
+        trigger_swarm_scrape(&ctrl_cl, weak.clone());
+
+        // 4. Gently register imported torrents in MatriX in small chunks without ever dropping records.
         let ctrl_async = Arc::clone(&ctrl_cl);
         let weak_async = weak.clone();
         ctrl_cl.runtime.spawn(async move {
@@ -100,77 +157,50 @@ pub fn import_torrents_json_action(ctrl: &Arc<AppController>, weak: slint::Weak<
                 .unwrap_or_default();
             let client = ctrl_async.engine.build_client(&eng);
             let server_online = client.probe_echo().await.health == EngineHealth::Online;
-
-            let mut added_online = 0usize;
-            let mut saved_offline = 0usize;
-
-            for rec in records {
-                let hash = rec.hash.clone();
-                if server_online
-                    && client
-                        .add_magnet(&rec.magnet, Some(&rec.title), rec.poster.as_deref())
-                        .await
-                        .is_ok()
-                {
-                    added_online += 1;
-                    if let Ok(mut backup) = ctrl_async.engine.backup.lock() {
-                        backup.record_added_full(
-                            &rec.hash,
-                            &rec.title,
-                            &rec.magnet,
-                            &rec.tracker,
-                            rec.torrent_file,
-                            rec.poster,
-                            rec.size_bytes,
-                        );
-                    }
-                } else {
-                    saved_offline += 1;
-                    if let Ok(mut backup) = ctrl_async.engine.backup.lock() {
-                        backup.record_offline_import(rec);
-                    }
-                }
-                assign_torrent_to_target_playlist(&ctrl_async, &weak_async, &hash);
+            if !server_online {
+                ctrl_async.logger.info(format!(
+                    "Imported {total} torrent(s) into local library (MatriX offline; will sync on Play)"
+                ));
+                push_recent_logs(&ctrl_async, &weak_async);
+                return;
             }
 
-            let offline_snapshot = {
-                let backup = ctrl_async
+            let mut added_online = 0usize;
+            for chunk in records.chunks(4) {
+                let mut handles = Vec::with_capacity(chunk.len());
+                for rec in chunk {
+                    let c = client.clone();
+                    let r = rec.clone();
+                    handles.push(tokio::spawn(async move {
+                        c.add_magnet(&r.magnet, Some(&r.title), r.poster.as_deref())
+                            .await
+                            .is_ok()
+                    }));
+                }
+                for h in handles {
+                    if h.await.unwrap_or(false) {
+                        added_online += 1;
+                    }
+                }
+            }
+
+            if let Ok(fresh) = client.list_torrents().await {
+                let merged = ctrl_async
                     .engine
                     .backup
                     .lock()
-                    .unwrap_or_else(|e| e.into_inner());
-                let _ = backup.persist(
-                    &ctrl_async.storage.paths.torrserver_dir,
-                    ctrl_async.storage.read_only,
-                );
-                backup_records_as_torrents(&backup.records)
-            };
-
-            if server_online {
-                if let Ok(fresh) = client.list_torrents().await {
-                    if let Ok(mut live) = ctrl_async.engine.live_torrents.lock() {
-                        *live = fresh;
-                    }
+                    .map(|b| merge_live_with_backup(&fresh, &b.records))
+                    .unwrap_or(fresh);
+                if let Ok(mut live) = ctrl_async.engine.live_torrents.lock() {
+                    *live = merged;
                 }
-            } else if let Ok(mut live) = ctrl_async.engine.live_torrents.lock() {
-                *live = offline_snapshot;
             }
 
-            let msg = if server_online && saved_offline == 0 {
-                format!("Импортировано {added_online}/{total} раздач в TorrServer.")
-            } else if !server_online {
-                format!(
-                    "Импортировано {total} раздач в локальный бэкап (автозагрузка при запуске MatriX)."
-                )
-            } else {
-                format!(
-                    "Импортировано в TorrServer: {added_online}/{total}, в локальный бэкап: {saved_offline}."
-                )
-            };
-
+            let msg = format!(
+                "Импорт завершён: {total} раздач сохранено (в MatriX: {added_online}/{total})."
+            );
             ctrl_async.logger.info(msg.clone());
-            set_torrents_note(&weak_async, msg.clone());
-            show_toast(&ctrl_async.runtime, &weak_async, msg);
+            set_torrents_note(&weak_async, msg);
 
             let ctrl_ui = Arc::clone(&ctrl_async);
             let weak_ui = weak_async.clone();

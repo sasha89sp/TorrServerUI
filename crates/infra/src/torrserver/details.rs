@@ -16,6 +16,18 @@ pub async fn fetch_torrent_details(
         .post_torrents_raw(json!({ "action": "get", "hash": hash }))
         .await?;
 
+    let returned_hash = val
+        .get("hash")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    if returned_hash.is_empty() {
+        return Err(TorrServerError::Status(
+            404,
+            format!("Torrent {hash} not found in TorrServer"),
+        ));
+    }
+
     let title = first_non_empty(&[
         val.get("title").and_then(Value::as_str),
         val.get("name").and_then(Value::as_str),

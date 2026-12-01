@@ -1,10 +1,17 @@
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use torrserver_core::{build_magnet_with_trackers, normalize_magnet_or_hash, TorrentItem};
+use torrserver_core::{
+    build_magnet_with_trackers, detect_is_series, parse_quality_tags, TorrentItem, TorrentStatus,
+};
+
+use crate::torrents_import_parser::parse_import_json_str;
+
+const MAX_RESTORE_PER_TICK: usize = 4;
+const MAX_RESTORE_ATTEMPTS: u8 = 2;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SavedTorrentRecord {
@@ -23,9 +30,17 @@ pub struct SavedTorrentRecord {
     pub poster: Option<String>,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub size_bytes: u64,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub seeds: u32,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub peers: u32,
 }
 
 fn is_zero(v: &u64) -> bool {
+    *v == 0
+}
+
+fn is_zero_u32(v: &u32) -> bool {
     *v == 0
 }
 
@@ -33,9 +48,7 @@ fn is_zero(v: &u64) -> bool {
 pub struct TorrentsBackupStore {
     pub records: BTreeMap<String, SavedTorrentRecord>,
     #[serde(skip)]
-    known_server_hashes: HashSet<String>,
-    #[serde(skip)]
-    pending_restore_hashes: HashSet<String>,
+    restore_attempts: HashMap<String, u8>,
 }
 
 impl TorrentsBackupStore {
@@ -48,8 +61,7 @@ impl TorrentsBackupStore {
 
         Self {
             records,
-            known_server_hashes: HashSet::new(),
-            pending_restore_hashes: HashSet::new(),
+            restore_attempts: HashMap::new(),
         }
     }
 
@@ -84,7 +96,9 @@ impl TorrentsBackupStore {
                         "title": r.title,
                         "tracker": r.tracker,
                         "added_at": r.added_at,
-                        "poster": r.poster
+                        "poster": r.poster,
+                        "seeds": r.seeds,
+                        "peers": r.peers
                     }),
                 )
             })
@@ -104,7 +118,7 @@ impl TorrentsBackupStore {
         tracker: &str,
         torrent_file: Option<String>,
     ) {
-        self.record_added_full(hash, title, magnet, tracker, torrent_file, None, 0);
+        self.record_added_full(hash, title, magnet, tracker, torrent_file, None, 0, 0, 0);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -117,13 +131,24 @@ impl TorrentsBackupStore {
         torrent_file: Option<String>,
         poster: Option<String>,
         size_bytes: u64,
+        seeds: u32,
+        peers: u32,
     ) {
         let key = hash.trim().to_ascii_lowercase();
         if key.is_empty() {
             return;
         }
-        self.pending_restore_hashes.remove(&key);
-        self.known_server_hashes.insert(key.clone());
+        self.restore_attempts.remove(&key);
+        let prev = self.records.get(&key);
+        let kept_seeds = if seeds > 0 { seeds } else { prev.map(|p| p.seeds).unwrap_or(0) };
+        let kept_peers = if peers > 0 { peers } else { prev.map(|p| p.peers).unwrap_or(0) };
+        let kept_size = if size_bytes > 0 {
+            size_bytes
+        } else {
+            prev.map(|p| p.size_bytes).unwrap_or(0)
+        };
+        let kept_poster = poster.or_else(|| prev.and_then(|p| p.poster.clone()));
+
         self.records.insert(
             key.clone(),
             SavedTorrentRecord {
@@ -133,14 +158,16 @@ impl TorrentsBackupStore {
                 tracker: tracker.to_string(),
                 added_at: Utc::now().timestamp(),
                 torrent_file,
-                poster,
-                size_bytes,
+                poster: kept_poster,
+                size_bytes: kept_size,
+                seeds: kept_seeds,
+                peers: kept_peers,
             },
         );
     }
 
-    /// Stores a locally imported torrent without marking it as seen on server yet,
-    /// so `reconcile_with_server` will auto-upload it once TorrServer comes online.
+    /// Stores a locally imported torrent so it remains immediately visible and is gently
+    /// synced to MatriX without ever vanishing if MatriX is slow or offline.
     pub fn record_offline_import(&mut self, mut rec: SavedTorrentRecord) {
         let key = rec.hash.trim().to_ascii_lowercase();
         if key.is_empty() {
@@ -150,16 +177,39 @@ impl TorrentsBackupStore {
         if rec.added_at <= 0 {
             rec.added_at = Utc::now().timestamp();
         }
-        if !self.known_server_hashes.contains(&key) {
-            self.pending_restore_hashes.insert(key.clone());
+        if let Some(prev) = self.records.get(&key) {
+            if rec.seeds == 0 {
+                rec.seeds = prev.seeds;
+            }
+            if rec.peers == 0 {
+                rec.peers = prev.peers;
+            }
+            if rec.size_bytes == 0 {
+                rec.size_bytes = prev.size_bytes;
+            }
+            if rec.poster.is_none() {
+                rec.poster = prev.poster.clone();
+            }
         }
+        self.restore_attempts.remove(&key);
         self.records.insert(key, rec);
+    }
+
+    pub fn update_swarm_stats(&mut self, hash: &str, seeds: u32, peers: u32) -> bool {
+        let key = hash.trim().to_ascii_lowercase();
+        if let Some(rec) = self.records.get_mut(&key) {
+            if (seeds > 0 || peers > 0) && (rec.seeds != seeds || rec.peers != peers) {
+                rec.seeds = seeds;
+                rec.peers = peers;
+                return true;
+            }
+        }
+        false
     }
 
     pub fn remove_local(&mut self, hash: &str, torrents_dir: &Path, read_only: bool) {
         let key = hash.trim().to_ascii_lowercase();
-        self.known_server_hashes.remove(&key);
-        self.pending_restore_hashes.remove(&key);
+        self.restore_attempts.remove(&key);
         if let Some(rec) = self.records.remove(&key) {
             if !read_only {
                 if let Some(fname) = rec.torrent_file {
@@ -169,60 +219,18 @@ impl TorrentsBackupStore {
         }
     }
 
-    /// Synchronizes live server list with local backup:
-    /// - Restores all backup entries on first sync + any pending offline imports.
-    /// - Removes entries explicitly deleted from Web UI (was in `known_server_hashes`, now gone).
+    /// Reconciles MatriX live torrents with the local backup without EVER auto-deleting
+    /// saved/imported user torrents. Returns a bounded batch (max 4 per tick) of missing
+    /// torrents to register gently in MatriX.
     pub fn reconcile_with_server(&mut self, live: &[TorrentItem]) -> Vec<SavedTorrentRecord> {
         let live_hashes: HashSet<String> = live
             .iter()
             .map(|t| t.hash.trim().to_ascii_lowercase())
             .collect();
 
-        let mut to_restore = Vec::new();
-        let mut restore_seen = HashSet::new();
-        let first_sync = self.known_server_hashes.is_empty();
-
-        if first_sync {
-            for (hash, rec) in &self.records {
-                if !live_hashes.contains(hash) && restore_seen.insert(hash.clone()) {
-                    to_restore.push(rec.clone());
-                }
-            }
-        } else {
-            let pending: Vec<String> = self.pending_restore_hashes.iter().cloned().collect();
-            for h in pending {
-                if live_hashes.contains(&h) {
-                    self.pending_restore_hashes.remove(&h);
-                } else if let Some(rec) = self.records.get(&h) {
-                    if restore_seen.insert(h.clone()) {
-                        to_restore.push(rec.clone());
-                    }
-                    self.pending_restore_hashes.remove(&h);
-                }
-            }
-
-            if live.is_empty() && self.known_server_hashes.len() >= 3 {
-                for (hash, rec) in &self.records {
-                    if restore_seen.insert(hash.clone()) {
-                        to_restore.push(rec.clone());
-                    }
-                }
-            } else {
-                let vanished: Vec<String> = self
-                    .known_server_hashes
-                    .difference(&live_hashes)
-                    .filter(|h| !self.pending_restore_hashes.contains(*h))
-                    .cloned()
-                    .collect();
-                for h in vanished {
-                    self.records.remove(&h);
-                }
-            }
-        }
-
         for t in live {
             let key = t.hash.trim().to_ascii_lowercase();
-            self.pending_restore_hashes.remove(&key);
+            self.restore_attempts.remove(&key);
             self.records
                 .entry(key.clone())
                 .and_modify(|existing| {
@@ -231,6 +239,10 @@ impl TorrentsBackupStore {
                     }
                     if t.size_bytes > 0 {
                         existing.size_bytes = t.size_bytes;
+                    }
+                    if t.seeds > 0 || t.peers > 0 {
+                        existing.seeds = t.seeds;
+                        existing.peers = t.peers;
                     }
                 })
                 .or_insert_with(|| SavedTorrentRecord {
@@ -242,10 +254,25 @@ impl TorrentsBackupStore {
                     torrent_file: None,
                     poster: None,
                     size_bytes: t.size_bytes,
+                    seeds: t.seeds,
+                    peers: t.peers,
                 });
         }
 
-        self.known_server_hashes = live_hashes;
+        let mut to_restore = Vec::new();
+        for (hash, rec) in &self.records {
+            if live_hashes.contains(hash) {
+                continue;
+            }
+            let tries = self.restore_attempts.entry(hash.clone()).or_insert(0);
+            if *tries < MAX_RESTORE_ATTEMPTS {
+                *tries += 1;
+                to_restore.push(rec.clone());
+                if to_restore.len() >= MAX_RESTORE_PER_TICK {
+                    break;
+                }
+            }
+        }
         to_restore
     }
 
@@ -267,197 +294,73 @@ impl TorrentsBackupStore {
     }
 
     pub fn parse_import_str(raw: &str) -> Result<Vec<SavedTorrentRecord>, String> {
-        let cleaned = raw.trim_start_matches('\u{feff}').trim();
-        let root: Value =
-            serde_json::from_str(cleaned).map_err(|e| format!("Invalid JSON syntax: {e}"))?;
-
-        let now = Utc::now().timestamp();
-        let mut parsed = Vec::new();
-
-        match &root {
-            Value::Array(arr) => {
-                for item in arr {
-                    if let Some(rec) = parse_value_record(item, None, now) {
-                        parsed.push(rec);
-                    }
-                }
-            }
-            Value::Object(map) => {
-                let mut found_wrapper = false;
-                for wrapper_key in ["torrents", "items", "records", "links"] {
-                    if let Some(Value::Array(arr)) = map.get(wrapper_key) {
-                        found_wrapper = true;
-                        for item in arr {
-                            if let Some(rec) = parse_value_record(item, None, now) {
-                                parsed.push(rec);
-                            }
-                        }
-                        break;
-                    }
-                }
-                if !found_wrapper {
-                    if let Some(single) = parse_value_record(&root, None, now) {
-                        parsed.push(single);
-                    } else {
-                        for (k, v) in map {
-                            if let Some(rec) = parse_value_record(v, Some(k.as_str()), now) {
-                                parsed.push(rec);
-                            }
-                        }
-                    }
-                }
-            }
-            _ => return Err("Unsupported JSON export format".to_string()),
-        }
-
-        let mut seen = HashSet::new();
-        let mut unique = Vec::with_capacity(parsed.len());
-        for rec in parsed {
-            if seen.insert(rec.hash.clone()) {
-                unique.push(rec);
-            }
-        }
-
-        if unique.is_empty() {
-            return Err("No valid torrents found in JSON file".to_string());
-        }
-        Ok(unique)
+        parse_import_json_str(raw)
     }
 }
 
-fn parse_value_record(val: &Value, key_hint: Option<&str>, now: i64) -> Option<SavedTorrentRecord> {
-    if let Some(s) = val.as_str() {
-        let magnet = normalize_magnet_or_hash(s)?;
-        let hash = extract_btih_hash(&magnet).or_else(|| key_hint.and_then(clean_hash))?;
-        return Some(SavedTorrentRecord {
-            title: hash.clone(),
-            hash,
-            magnet,
-            tracker: "Import".to_string(),
-            added_at: now,
-            torrent_file: None,
-            poster: None,
-            size_bytes: 0,
-        });
+/// Merges live MatriX torrents with `TorrentsBackupStore` records so:
+/// 1. Idle MatriX torrents keep their saved tracker, size, and last known/scraped seeds & peers.
+/// 2. Imported/saved torrents missing from MatriX remain visible in playlists and auto-register on Play.
+pub fn merge_live_with_backup(
+    live: &[TorrentItem],
+    records: &BTreeMap<String, SavedTorrentRecord>,
+) -> Vec<TorrentItem> {
+    let mut merged = Vec::with_capacity(live.len().max(records.len()));
+    let mut seen = HashSet::with_capacity(live.len() + records.len());
+
+    for item in live {
+        let key = item.hash.trim().to_ascii_lowercase();
+        seen.insert(key.clone());
+        let mut enriched = item.clone();
+        if let Some(rec) = records.get(&key) {
+            if (enriched.tracker.is_empty() || enriched.tracker == "TorrServer")
+                && !rec.tracker.is_empty()
+                && rec.tracker != "TorrServer"
+            {
+                enriched.tracker = rec.tracker.clone();
+            }
+            if enriched.size_bytes == 0 && rec.size_bytes > 0 {
+                enriched.size_bytes = rec.size_bytes;
+            }
+            if enriched.seeds == 0 && enriched.peers == 0 && (rec.seeds > 0 || rec.peers > 0) {
+                enriched.seeds = rec.seeds;
+                enriched.peers = rec.peers;
+            }
+        }
+        merged.push(enriched);
     }
 
-    let obj = val.as_object()?;
-    let raw_magnet = obj
-        .get("magnet")
-        .or_else(|| obj.get("link"))
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
-
-    let raw_hash = obj
-        .get("hash")
-        .and_then(Value::as_str)
-        .and_then(clean_hash)
-        .or_else(|| raw_magnet.and_then(extract_btih_hash))
-        .or_else(|| key_hint.and_then(clean_hash))?;
-
-    let title = obj
-        .get("title")
-        .or_else(|| obj.get("name"))
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(String::from)
-        .unwrap_or_else(|| raw_hash.clone());
-
-    let magnet = raw_magnet
-        .and_then(|m| normalize_magnet_or_hash(m).or_else(|| Some(m.to_string())))
-        .unwrap_or_else(|| build_magnet_with_trackers(&raw_hash, &title));
-
-    let data_str = obj.get("data").and_then(Value::as_str).unwrap_or("");
-    let tracker = obj
-        .get("tracker")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(String::from)
-        .unwrap_or_else(|| {
-            if !data_str.is_empty() && data_str.chars().all(|c| c.is_ascii_digit()) {
-                "RuTor".to_string()
+    for (key, rec) in records {
+        if seen.contains(key) {
+            continue;
+        }
+        merged.push(TorrentItem {
+            hash: rec.hash.clone(),
+            title: if rec.title.is_empty() {
+                rec.hash.clone()
             } else {
-                "Import".to_string()
-            }
+                rec.title.clone()
+            },
+            tracker: if rec.tracker.is_empty() {
+                "Библиотека".to_string()
+            } else {
+                rec.tracker.clone()
+            },
+            is_series: detect_is_series(&rec.title, 0),
+            size_bytes: rec.size_bytes,
+            down_speed_bps: 0,
+            up_speed_bps: 0,
+            seeds: rec.seeds,
+            peers: rec.peers,
+            cache_bytes: 0,
+            preload_pct: 0,
+            status: TorrentStatus::Paused,
+            added_at: rec.added_at,
+            tags: parse_quality_tags(&rec.title),
         });
-
-    let added_at = obj
-        .get("added_at")
-        .or_else(|| obj.get("timestamp"))
-        .and_then(Value::as_i64)
-        .filter(|&v| v > 0)
-        .unwrap_or(now);
-
-    let torrent_file = obj
-        .get("torrent_file")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(String::from);
-
-    let poster = obj
-        .get("poster")
-        .and_then(Value::as_str)
-        .and_then(normalize_poster_url);
-
-    let size_bytes = obj
-        .get("size_bytes")
-        .or_else(|| obj.get("torrent_size"))
-        .and_then(Value::as_u64)
-        .unwrap_or_else(|| extract_size_from_data(data_str));
-
-    Some(SavedTorrentRecord {
-        hash: raw_hash,
-        title,
-        magnet,
-        tracker,
-        added_at,
-        torrent_file,
-        poster,
-        size_bytes,
-    })
-}
-
-fn clean_hash(raw: &str) -> Option<String> {
-    let t = raw.trim().to_ascii_lowercase();
-    let valid_hex = t.len() == 40 && t.chars().all(|c| c.is_ascii_hexdigit());
-    let valid_b32 = t.len() == 32 && t.chars().all(|c| c.is_ascii_alphanumeric());
-    if valid_hex || valid_b32 { Some(t) } else { None }
-}
-
-fn extract_btih_hash(magnet: &str) -> Option<String> {
-    let lower = magnet.to_ascii_lowercase();
-    let idx = lower.find("urn:btih:")?;
-    let token = lower[idx + 9..].split('&').next().unwrap_or("").trim();
-    clean_hash(token)
-}
-
-fn normalize_poster_url(raw: &str) -> Option<String> {
-    let t = raw.trim();
-    let lower = t.to_ascii_lowercase();
-    if t.is_empty()
-        || t.len() > 2048
-        || !(lower.starts_with("http://") || lower.starts_with("https://"))
-        || lower.contains("no-poster")
-    {
-        return None;
     }
-    Some(t.to_string())
-}
 
-fn extract_size_from_data(data_str: &str) -> u64 {
-    let trimmed = data_str.trim();
-    if !trimmed.starts_with('{') {
-        return 0;
-    }
-    serde_json::from_str::<Value>(trimmed)
-        .ok()
-        .and_then(|v| v.get("TorrServer")?.get("Files")?.as_array().cloned())
-        .map(|files| files.iter().filter_map(|f| f.get("length").and_then(Value::as_u64)).sum())
-        .unwrap_or(0)
+    merged
 }
 
 fn write_atomic(target: &Path, content: &str) -> Result<(), String> {
@@ -493,5 +396,54 @@ mod tests {
         assert!(list[0].magnet.contains("a94a8fe5ccb19ba61c4c0873d391e987982fbbd3"));
         let mp = r#"{"a94a8fe5ccb19ba61c4c0873d391e987982fbbd3":"magnet:?xt=urn:btih:a94a8fe5ccb19ba61c4c0873d391e987982fbbd3"}"#;
         assert_eq!(TorrentsBackupStore::parse_import_str(mp).expect("parse map").len(), 1);
+    }
+
+    #[test]
+    fn merge_keeps_backup_items_and_enriches_idle_seeds() {
+        let mut store = TorrentsBackupStore::default();
+        store.record_added_full(
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "Live Idle Movie",
+            "magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "RuTor",
+            None,
+            None,
+            5_000_000_000,
+            120,
+            140,
+        );
+        store.record_added_full(
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "Imported Offline Movie",
+            "magnet:?xt=urn:btih:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "Import",
+            None,
+            None,
+            2_000_000_000,
+            35,
+            40,
+        );
+        let live = vec![TorrentItem {
+            hash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
+            title: "Live Idle Movie".into(),
+            tracker: "TorrServer".into(),
+            is_series: false,
+            size_bytes: 0,
+            down_speed_bps: 0,
+            up_speed_bps: 0,
+            seeds: 0,
+            peers: 0,
+            cache_bytes: 0,
+            preload_pct: 0,
+            status: TorrentStatus::Paused,
+            added_at: 100,
+            tags: vec![],
+        }];
+        let merged = merge_live_with_backup(&live, &store.records);
+        assert_eq!(merged.len(), 2);
+        assert_eq!(merged[0].seeds, 120);
+        assert_eq!(merged[0].tracker, "RuTor");
+        assert_eq!(merged[1].title, "Imported Offline Movie");
+        assert_eq!(merged[1].seeds, 35);
     }
 }

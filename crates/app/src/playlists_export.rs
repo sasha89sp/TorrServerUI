@@ -19,26 +19,44 @@ pub fn assign_torrent_to_target_playlist(
     weak: &slint::Weak<MainWindow>,
     hash: &str,
 ) {
-    let h = hash.trim().to_ascii_lowercase();
-    if h.is_empty() {
-        return;
-    }
     let target_pid = ctrl
         .settings
         .lock()
         .map(|s| s.playlists.target_add_playlist_id.clone())
         .unwrap_or_else(|_| PLAYLIST_MINE_ID.to_string());
+    assign_torrents_batch_to_playlist(ctrl, weak, target_pid, vec![hash.to_string()]);
+}
+
+pub fn assign_torrents_batch_to_playlist(
+    ctrl: &Arc<AppController>,
+    weak: &slint::Weak<MainWindow>,
+    target_pid: String,
+    hashes: Vec<String>,
+) {
     if target_pid.is_empty() || target_pid == PLAYLIST_ALL_ID {
         return;
     }
+    let clean_hashes: Vec<String> = hashes
+        .into_iter()
+        .map(|h| h.trim().to_ascii_lowercase())
+        .filter(|h| !h.is_empty())
+        .collect();
+    if clean_hashes.is_empty() {
+        return;
+    }
     if let Ok(mut links) = ctrl.playlists.links.lock() {
-        links.entry(target_pid.clone()).or_default().insert(h.clone());
+        let set = links.entry(target_pid.clone()).or_default();
+        for h in &clean_hashes {
+            set.insert(h.clone());
+        }
     }
     let db = ctrl.db.clone();
     let c_ui = Arc::clone(ctrl);
     let w_ui = weak.clone();
     ctrl.runtime.spawn_blocking(move || {
-        let _ = db.assign_torrent_to_playlist(&target_pid, &h);
+        for h in &clean_hashes {
+            let _ = db.assign_torrent_to_playlist(&target_pid, h);
+        }
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(win) = w_ui.upgrade() {
                 sync_playlists_ui(&c_ui, &win);

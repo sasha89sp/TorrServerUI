@@ -365,28 +365,37 @@ pub fn launch_video_player_with_title(
     if let Some(exe) = player_exe {
         if exe.is_file() {
             let mut cmd = Command::new(exe);
+            if let Some(parent) = exe.parent().filter(|p| p.is_dir()) {
+                cmd.current_dir(parent);
+            }
+            cmd.stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null());
+
             let exe_lower = exe.to_string_lossy().to_ascii_lowercase();
             let parsed_custom = split_cli_args(custom_args);
-            if exe_lower.contains("vlc")
-                && !parsed_custom
-                    .iter()
-                    .any(|a| a.to_ascii_lowercase().starts_with("--network-caching"))
-            {
-                cmd.arg("--network-caching=3000");
-            }
             if let Some(title) = media_title.map(str::trim).filter(|t| !t.is_empty()) {
                 if exe_lower.contains("mpv") || exe_lower.contains("iina") {
                     cmd.arg(format!("--force-media-title={title}"));
-                } else if exe_lower.contains("vlc") {
-                    cmd.arg(format!("--meta-title={title}"));
                 }
             }
             for arg in parsed_custom {
                 cmd.arg(arg);
             }
             cmd.arg(stream_url_or_m3u);
-            cmd.spawn()
+            let mut child = cmd
+                .spawn()
                 .map_err(|e| format!("Failed to launch {}: {e}", exe.display()))?;
+            std::thread::sleep(std::time::Duration::from_millis(160));
+            if let Ok(Some(status)) = child.try_wait() {
+                if !status.success() {
+                    return Err(format!(
+                        "{} exited immediately (code {:?})",
+                        exe.display(),
+                        status.code()
+                    ));
+                }
+            }
             #[cfg(target_os = "macos")]
             focus_macos_player(&exe_lower);
             return Ok(());

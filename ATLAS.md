@@ -45,7 +45,7 @@
 - `crates/platform/src/priority.rs` — переключение приоритета процесса (`NORMAL` / `ABOVE_NORMAL`) для оболочки и PID движка.
 - `crates/platform/src/clipboard.rs` — нативный буфер обмена (Win32 `CF_UNICODETEXT` / macOS `pbcopy`/`pbpaste`).
 - `crates/platform/src/dialogs.rs` — нативные системные файловые диалоги (`rfd`) для `.torrent`, `.exe`, `.json`, `.conf` и выбора директории.
-- `crates/platform/src/player.rs` — автопоиск видеоплееров (Windows 13+ плееров; macOS `IINA`/`MPV`/`VLC`), запуск с заголовком медиа, передача фокуса, CLI-аргументы и `.m3u` fallback.
+- `crates/platform/src/player.rs` — автопоиск видеоплееров (Windows 13+ плееров; macOS `IINA`/`MPV`/`VLC`), чистый запуск с `current_dir` и проверкой мгновенного выхода процесса (`--force-media-title` только для MPV/IINA), передача фокуса, CLI-аргументы и `.m3u` fallback.
 - `crates/platform/src/webview_win.rs` — изолированное опциональное окно Windows Edge WebView2 (`wry` на STA COM-потоке с поддержкой `--proxy-server` для AmneziaWG), перехват `magnet:` и сбор cookies (`cookies_for_url`).
 - `crates/platform/src/dpapi.rs` — системная защита секретов: Windows DPAPI (`CryptProtectData`/`CryptUnprotectData`) и macOS Keychain (`security`).
 - `crates/platform/src/profiler.rs` — Win32 Live-профайлер (`GetProcessTimes`, `K32GetProcessMemoryInfo`, `GetProcessHandleCount`, `GetGuiResources`) и безопасный запуск внешних модулей внутри `UserData/modules/`.
@@ -63,10 +63,12 @@
 - `crates/infra/src/vpn_proxy.rs` — локальный непривилегированный SOCKS5-прокси AmneziaWG (`socks5h://`, генератор конфига, failover-сортировка профилей, `TrackerFailCache`, чистая остановка).
 - `crates/infra/src/logging.rs` — файловый логгер `torrserver-ui.log` с ротацией 1 МБ и буфером 300 событий.
 - `crates/infra/src/crash.rs` — паник-хук с записью backtrace в `UserData/crash.log`.
-- `crates/infra/src/torrents_backup.rs` — локальный бэкап раздач (`torrents_saved.json`, `torrents_links.json`, `torrents_meta.json`), сверка с Web UI, автовосстановление и экспорт/импорт JSON.
+- `crates/infra/src/torrents_backup.rs` — локальный бэкап раздач (`torrents_saved.json`, `torrents_links.json`, `torrents_meta.json`), сохранение сидов/пиров, слияние `merge_live_with_backup` без автоудаления пользовательских раздач, щадящее автовосстановление (до 4 за тик) и экспорт JSON.
+- `crates/infra/src/torrents_import_parser.rs` — универсальный парсер импорта JSON (массив, обёртка `torrents`/`items`/`records`/`links`, одиночный объект, карта `hash -> magnet`, извлечение `poster`/`size_bytes`/`seeds`/`peers`).
 - `crates/infra/src/torrserver/mod.rs` — экспорты подсистемы движка TorrServer.
 - `crates/infra/src/torrserver/client.rs` — HTTP-клиент TorrServer (`/echo` + детект Silo, `/torrents`, `/torrent/upload`, `/settings`, `/playlist`, Basic Auth, URL потока).
-- `crates/infra/src/torrserver/details.rs` — запрос `POST /torrents` (`action: get`) и парсинг `file_stats`, пиров/роя, постера, JSON Lampa и URL темы трекера.
+- `crates/infra/src/torrserver/details.rs` — запрос `POST /torrents` (`action: get`) с проверкой пустого ответа `{}`, парсинг `file_stats`, пиров/роя, постера, JSON Lampa и URL темы трекера.
+- `crates/infra/src/torrserver/scrape.rs` — пакетный BEP-15 UDP-скрейпер публичных трекеров (до 50 хешей на датаграмму) для отображения живых сидов/пиров у простаивающих раздач.
 - `crates/infra/src/torrserver/releases.rs` — загрузчик версий MatriX с GitHub (3 попытки, прогресс, Windows-only PE `MZ`-проверка, `chmod +x` на Unix).
 - `crates/infra/src/torrserver/network.rs` — определение локального и LAN IPv4 адреса (UDP-проба) для Smart TV.
 - `crates/infra/src/torrserver/manager.rs` — менеджер локального процесса `TorrServer` (`CREATE_NO_WINDOW`, переподключение, приоритет, Watchdog после 3 сбоев, `keep_alive_on_exit`).
@@ -76,7 +78,7 @@
 - `crates/infra/src/search/mod.rs` — параллельный агрегатор поиска и «Топ 24ч» (с поддержкой `socks5h://` прокси AmneziaWG) с дедупликацией и сбором предупреждений.
 - `crates/infra/src/search/rutor.rs` — HTTP-парсер поиска и «Топ 24ч» RuTor + общие HTML-утилиты.
 - `crates/infra/src/search/rutracker.rs` — HTTP-клиент и парсер RuTracker (`WINDOWS_1251` через `encoding_rs`, HTTP/SOCKS5-прокси, Cookie, детект Cloudflare/логина, загрузка magnet со страницы темы).
-- `crates/infra/src/search/jacred.rs` — JSON API провайдер поиска, «Топ 24ч» и проверки подключения JacRed / Jackett (`/api/v1.0/torrents` + fallback `/api/v2.0/indexers/all/results`, `apikey`, двойной парсер `[...]` / `{"Results": [...]}` и `infoHash` magnet fallback).
+- `crates/infra/src/search/jacred.rs` — JSON API провайдер поиска, «Топ 24ч» и проверки подключения JacRed / Jackett (`/api/v1.0/torrents` + fallback `/api/v2.0/indexers/all/results`, автопереключение зеркал `jacred.xyz` ↔ `jac.red`, `apikey`, двойной парсер `[...]` / `{"Results": [...]}` и `infoHash` magnet fallback).
 - `crates/infra/src/history_store.rs` — загрузка и атомарная запись истории/избранного `UserData/torrserver/history.json` (`.tmp` + `rename`, RO-safe).
 - `crates/infra/src/secrets.rs` — хранилище секретов `UserData/secrets.enc`: Windows DPAPI / macOS Keychain и кроссплатформенный мастер-пароль (`Argon2id` + `ChaCha20-Poly1305` AEAD, атомарная запись).
 - `crates/infra/src/webdav.rs` — WebDAV-клиент (`PROPFIND`, `MKCOL`, `.sync.lock` 120 с, `GET`/`PUT`/`DELETE` по белому списку имён включая `vpn_secrets.enc`, `sha256_hex`).
@@ -143,11 +145,11 @@
 - `crates/app/src/downloads_worker.rs` — диспетчер очереди, быстрая кнопка сохранения (`⬇`/`✓`), последовательный HTTP Range загрузчик MatriX и обновление записей БД.
 - `crates/app/src/downloads_aria2.rs` — воркер On-Demand `aria2c` с fallback на MatriX, расчёт объёма хранилища и 5-секундный цикл автосна `aria2c` (45 с).
 - `crates/app/src/engine_state.rs` — потокобезопасное состояние движка (`EngineContext`).
-- `crates/app/src/engine_bridge.rs` — фоновые сервисы (Watchdog, детектор Wake-from-Sleep, опциональная проверка релизов MatriX, автовосстановление раздач, монитор буфера обмена).
+- `crates/app/src/engine_bridge.rs` — фоновые сервисы (Watchdog с `merge_live_with_backup`, фоновый UDP-скрейп сидов/пиров каждые 5 мин, детектор Wake-from-Sleep, опциональная проверка релизов MatriX, автовосстановление раздач, монитор буфера обмена).
 - `crates/app/src/engine_actions.rs` — асинхронные действия управления движком (пошаговый перезапуск с опросом `/echo`, скачивание MatriX, `/settings`, плееры, LAN IP).
-- `crates/app/src/torrent_actions.rs` — действия с раздачами (добавление с целевым плейлистом, Drop, удаление, копирование Magnet, сохранение `.m3u`).
-- `crates/app/src/torrent_playback.rs` — запуск воспроизведения (автопроверка и регистрация раздачи в MatriX, валидация `.m3u` потоков, предзагрузка `/stream?preload`, умное «Продолжить S01E05», запуск плеера с маскированием паролей в логах).
-- `crates/app/src/torrent_import.rs` — экспорт и гибкий импорт раздач из JSON (онлайн + офлайн локальный бэкап с немедленным отображением и автовосстановлением при запуске MatriX).
+- `crates/app/src/torrent_actions.rs` — действия с раздачами (добавление с целевым плейлистом, Drop, удаление из MatriX и локального бэкапа, копирование Magnet, сохранение `.m3u`).
+- `crates/app/src/torrent_playback.rs` — запуск воспроизведения (автопроверка и регистрация раздачи в MatriX, валидация `.m3u` потоков, умное «Продолжить S01E05» / выбор главного видеофайла, запуск плеера с тостом при ошибке и маскированием паролей в логах).
+- `crates/app/src/torrent_import.rs` — экспорт и гибкий импорт раздач из JSON (немедленное сохранение в локальный бэкап, пакетная привязка к активному/целевому плейлисту в SQLite, фоновый UDP-скрейп сидов и параллельная синхронизация с MatriX по 4 потока).
 - `crates/app/src/engine_callbacks.rs` — привязка колбэков раздач, движка, мини-пульта (копирование LAN IP, рестарт, веб-панель) и плееров к `MainWindow`.
 - `crates/app/src/details_state.rs` — потокобезопасное состояние правой панели деталей (`DetailsContext`) и сериализация просмотренных `file_id`.
 - `crates/app/src/details_ui.rs` — проекция метаданных, файлов (с бейджами `↓`/`✓`), умной подписи `▶ Продолжить`, пиров, лайтбокса и графика скорости в `DetailsState`.

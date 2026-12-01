@@ -35,6 +35,17 @@ fn build_jackett_v2_url(base: &str, api_key: &str, query: &str) -> String {
     }
 }
 
+fn alternate_jacred_mirror(base: &str) -> Option<&'static str> {
+    let lower = base.to_ascii_lowercase();
+    if lower.contains("jacred.xyz") {
+        Some("https://jac.red")
+    } else if lower.contains("jac.red") {
+        Some("https://jacred.xyz")
+    } else {
+        None
+    }
+}
+
 pub async fn search_jacred(
     client: &Client,
     base_url: &str,
@@ -45,6 +56,24 @@ pub async fn search_jacred(
     if base.is_empty() {
         return Err("JacRed URL не задан".to_string());
     }
+    let primary = search_jacred_single(client, base, api_key, query).await;
+    if primary.is_ok() {
+        return primary;
+    }
+    if let Some(mirror) = alternate_jacred_mirror(base) {
+        if let Ok(items) = search_jacred_single(client, mirror, api_key, query).await {
+            return Ok(items);
+        }
+    }
+    primary
+}
+
+async fn search_jacred_single(
+    client: &Client,
+    base: &str,
+    api_key: &str,
+    query: &str,
+) -> Result<Vec<SearchResult>, String> {
     let url = build_jacred_url(
         base,
         api_key,
@@ -69,7 +98,17 @@ pub async fn fetch_jacred_top24(
         return Err("JacRed URL не задан".to_string());
     }
     let url = build_jacred_url(base, api_key, "search=&sort=sid");
-    fetch_and_parse_jacred(client, &url).await
+    let primary = fetch_and_parse_jacred(client, &url).await;
+    if primary.is_ok() {
+        return primary;
+    }
+    if let Some(mirror) = alternate_jacred_mirror(base) {
+        let fallback_url = build_jacred_url(mirror, api_key, "search=&sort=sid");
+        if let Ok(items) = fetch_and_parse_jacred(client, &fallback_url).await {
+            return Ok(items);
+        }
+    }
+    primary
 }
 
 /// Tests connectivity against a JacRed / Jackett-compatible endpoint and returns `(results_count, ping_ms)`.
