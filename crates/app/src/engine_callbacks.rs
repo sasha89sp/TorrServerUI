@@ -315,6 +315,9 @@ pub fn wire_stage3_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         ui.on_select_player(move |id| {
+            if id.as_str() == "__custom__" {
+                return;
+            }
             let next = c.mutate_settings(|s| {
                 s.player.selected_player = id.to_string();
                 s.player.custom_exe_path.clear();

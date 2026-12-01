@@ -2,6 +2,7 @@ import { LineEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { VpnState } from "../stage8_state.slint";
+import { SelectDropdown, CheckRow } from "ui_controls.slint";
 
 component VpnBtn inherits Rectangle {
     in property <string> label;
@@ -10,14 +11,14 @@ component VpnBtn inherits Rectangle {
     in property <bool> danger: false;
     callback clicked();
 
-    height: 28px;
-    min-width: 58px;
+    height: 30px;
+    min-width: 36px;
     border-radius: Theme.radius-control;
-    background: primary ? Theme.accent
+    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
         : (danger ? (ta.has-hover ? Theme.status-danger : Theme.bg-subtle)
         : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle)));
     border-width: primary ? 0px : 1px;
-    border-color: active ? Theme.accent : Theme.border-default;
+    border-color: active ? Theme.accent : (danger && ta.has-hover ? Theme.status-danger : Theme.border-default);
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -30,10 +31,10 @@ component VpnBtn inherits Rectangle {
         Text {
             text: root.label;
             color: primary ? Theme.text-on-accent
-                : (danger && ta.has-hover ? Theme.text-on-accent
+                : (danger ? (ta.has-hover ? Theme.text-on-accent : Theme.status-danger)
                 : (active ? Theme.accent : Theme.text-primary));
             font-size: Theme.font-badge;
-            font-weight: (primary || active) ? 600 : 400;
+            font-weight: (primary || active) ? 600 : 500;
             vertical-alignment: center;
             horizontal-alignment: center;
         }
@@ -47,8 +48,9 @@ export component VpnSettingsCard inherits Rectangle {
     border-color: VpnState.error-state ? Theme.status-danger : Theme.border-default;
 
     VerticalLayout {
-        padding: 14px;
-        spacing: 10px;
+        padding: 16px;
+        spacing: 12px;
+        alignment: start;
 
         HorizontalLayout {
             spacing: 8px;
@@ -74,32 +76,32 @@ export component VpnSettingsCard inherits Rectangle {
             wrap: word-wrap;
         }
 
-        // Mode switcher: Off / Auto / Always
+        // Mode dropdown (Off / Auto / Always) matching simulator
         HorizontalLayout {
-            spacing: 8px;
-            VpnBtn {
-                label: Strings.vpn-mode-off;
-                active: VpnState.mode-index == 0;
-                clicked => { VpnState.set-mode(0); }
+            spacing: 10px;
+            alignment: start;
+
+            Text {
+                text: "Режим работы:";
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                vertical-alignment: center;
             }
-            VpnBtn {
-                label: Strings.vpn-mode-auto;
-                active: VpnState.mode-index == 1;
-                clicked => { VpnState.set-mode(1); }
-            }
-            VpnBtn {
-                label: Strings.vpn-mode-always;
-                active: VpnState.mode-index == 2;
-                clicked => { VpnState.set-mode(2); }
+
+            SelectDropdown {
+                width: 260px;
+                popup-min-width: 260px;
+                options: [Strings.vpn-mode-off, Strings.vpn-mode-auto, Strings.vpn-mode-always];
+                selected-index: VpnState.mode-index;
+                selected(idx, _) => { VpnState.set-mode(idx); }
             }
         }
 
-        if VpnState.mode-index == 2 : HorizontalLayout {
-            VpnBtn {
-                label: (VpnState.fallback-to-direct ? "✓ " : "") + Strings.vpn-fallback-direct;
-                active: VpnState.fallback-to-direct;
-                clicked => { VpnState.toggle-fallback-direct(); }
-            }
+        if VpnState.mode-index == 2 : CheckRow {
+            label: Strings.vpn-fallback-direct;
+            checked: VpnState.fallback-to-direct;
+            font-size: Theme.font-meta;
+            toggled => { VpnState.toggle-fallback-direct(); }
         }
 
         // Config import (.conf / clipboard / vpn://)
@@ -110,7 +112,7 @@ export component VpnSettingsCard inherits Rectangle {
             LineEdit {
                 horizontal-stretch: 1;
                 text <=> VpnState.paste-input;
-                placeholder-text: "Вставьте vpn://... или текст WireGuard/AWG .conf...";
+                placeholder-text: "Вставьте vpn://... или текст WireGuard/AWG .conf…";
                 accepted(val) => {
                     VpnState.import-from-text(val);
                     VpnState.paste-input = "";
@@ -136,9 +138,9 @@ export component VpnSettingsCard inherits Rectangle {
 
         // Configured profiles (priority #1 -> #3, encrypted in SecretStore)
         for cfg in VpnState.configs : Rectangle {
-            height: 36px;
+            height: 38px;
             border-radius: Theme.radius-control;
-            background: cfg.active ? Theme.accent-soft : Theme.bg-elevated;
+            background: cfg.active ? Theme.accent-soft : Theme.bg-base;
             border-width: 1px;
             border-color: cfg.active ? Theme.accent : Theme.border-default;
 
@@ -162,15 +164,21 @@ export component VpnSettingsCard inherits Rectangle {
                     overflow: elide;
                     horizontal-stretch: 1;
                 }
-                VpnBtn {
-                    label: cfg.active ? "✓ Активен" : "Выбрать";
-                    active: cfg.active;
-                    clicked => { VpnState.select-config(cfg.id); }
+                VerticalLayout {
+                    alignment: center;
+                    VpnBtn {
+                        label: cfg.active ? "✓ Активен" : "Выбрать";
+                        active: cfg.active;
+                        clicked => { VpnState.select-config(cfg.id); }
+                    }
                 }
-                VpnBtn {
-                    label: "×";
-                    danger: true;
-                    clicked => { VpnState.remove-config(cfg.id); }
+                VerticalLayout {
+                    alignment: center;
+                    VpnBtn {
+                        label: "×";
+                        danger: true;
+                        clicked => { VpnState.remove-config(cfg.id); }
+                    }
                 }
             }
         }

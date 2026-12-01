@@ -80,6 +80,7 @@ pub fn push_engine_settings_to_ui(
 
 pub fn push_players_to_ui(ui: &MainWindow, players: &[DetectedPlayer], settings: &AppSettings) {
     let sel_id = settings.player.selected_player.as_str();
+    let custom_exe = settings.player.custom_exe_path.as_str();
     let rows: Vec<PlayerRow> = players
         .iter()
         .map(|p| PlayerRow {
@@ -89,9 +90,41 @@ pub fn push_players_to_ui(ui: &MainWindow, players: &[DetectedPlayer], settings:
             selected: !sel_id.is_empty() && p.id == sel_id,
         })
         .collect();
+
+    let mut labels = vec![SharedString::from("Системный (.m3u)")];
+    let mut ids = vec![SharedString::from("")];
+    let mut selected_index: i32 = 0;
+
+    for (i, p) in players.iter().enumerate() {
+        labels.push(SharedString::from(format!(
+            "{} ({})",
+            p.name,
+            p.exe_path.display()
+        )));
+        ids.push(SharedString::from(p.id.as_str()));
+        if !sel_id.is_empty() && p.id == sel_id {
+            selected_index = (i + 1) as i32;
+        }
+    }
+
+    if !custom_exe.is_empty() {
+        let short_name = std::path::Path::new(custom_exe)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or(custom_exe);
+        labels.push(SharedString::from(format!("Свой: {short_name} ({custom_exe})")));
+        ids.push(SharedString::from("__custom__"));
+        if sel_id.is_empty() {
+            selected_index = (labels.len() - 1) as i32;
+        }
+    }
+
     ui.set_players(ModelRc::new(VecModel::from(rows)));
+    ui.set_player_option_labels(ModelRc::new(VecModel::from(labels)));
+    ui.set_player_option_ids(ModelRc::new(VecModel::from(ids)));
+    ui.set_selected_player_index(selected_index);
     ui.set_selected_player_id(SharedString::from(sel_id));
-    ui.set_custom_player_exe(SharedString::from(settings.player.custom_exe_path.as_str()));
+    ui.set_custom_player_exe(SharedString::from(custom_exe));
     ui.set_custom_player_args(SharedString::from(settings.player.custom_args.as_str()));
 }
 
@@ -377,63 +410,35 @@ pub fn apply_strings(ui: &MainWindow, language: Language) {
 }
 
 pub fn theme_to_index(mode: ThemeMode) -> i32 {
-    match mode {
-        ThemeMode::Dark => 0,
-        ThemeMode::Light => 1,
-        ThemeMode::Auto => 2,
-    }
+    match mode { ThemeMode::Dark => 0, ThemeMode::Light => 1, ThemeMode::Auto => 2 }
 }
 
 pub fn index_to_theme(idx: i32) -> ThemeMode {
-    match idx {
-        0 => ThemeMode::Dark,
-        1 => ThemeMode::Light,
-        _ => ThemeMode::Auto,
-    }
+    match idx { 0 => ThemeMode::Dark, 1 => ThemeMode::Light, _ => ThemeMode::Auto }
 }
 
 pub fn lang_to_index(lang: Language) -> i32 {
-    match lang {
-        Language::Ru => 0,
-        Language::En => 1,
-    }
+    match lang { Language::Ru => 0, Language::En => 1 }
 }
 
 pub fn index_to_lang(idx: i32) -> Language {
-    match idx {
-        1 => Language::En,
-        _ => Language::Ru,
-    }
+    match idx { 1 => Language::En, _ => Language::Ru }
 }
 
 pub fn autostart_to_index(mode: AutostartMode) -> i32 {
-    match mode {
-        AutostartMode::Off => 0,
-        AutostartMode::Shortcut => 1,
-        AutostartMode::Registry => 2,
-    }
+    match mode { AutostartMode::Off => 0, AutostartMode::Shortcut => 1, AutostartMode::Registry => 2 }
 }
 
 pub fn index_to_autostart(idx: i32) -> AutostartMode {
-    match idx {
-        1 => AutostartMode::Shortcut,
-        2 => AutostartMode::Registry,
-        _ => AutostartMode::Off,
-    }
+    match idx { 1 => AutostartMode::Shortcut, 2 => AutostartMode::Registry, _ => AutostartMode::Off }
 }
 
 pub fn engine_mode_to_index(mode: EngineMode) -> i32 {
-    match mode {
-        EngineMode::Local => 0,
-        EngineMode::Remote => 1,
-    }
+    match mode { EngineMode::Local => 0, EngineMode::Remote => 1 }
 }
 
 pub fn index_to_engine_mode(idx: i32) -> EngineMode {
-    match idx {
-        1 => EngineMode::Remote,
-        _ => EngineMode::Local,
-    }
+    match idx { 1 => EngineMode::Remote, _ => EngineMode::Local }
 }
 
 pub fn filter_to_index(filter: TorrentFilter) -> i32 {

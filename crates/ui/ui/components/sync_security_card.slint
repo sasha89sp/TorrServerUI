@@ -3,33 +3,34 @@ import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { SyncSecurityState } from "../stage67_state.slint";
 import { PlatformCapsState } from "../stage8_state.slint";
+import { SelectDropdown, CheckRow } from "ui_controls.slint";
 
-component SyncPill inherits Rectangle {
+component SyncBtn inherits Rectangle {
     in property <string> label;
-    in property <bool> active: false;
     in property <bool> accent: false;
     callback clicked();
 
     height: 30px;
-    min-width: 78px;
+    min-width: 72px;
     border-radius: Theme.radius-control;
-    background: accent ? Theme.accent : (active ? Theme.accent-soft : Theme.bg-subtle);
-    border-width: 1px;
-    border-color: (accent || active) ? Theme.accent : Theme.border-default;
+    background: accent ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+    border-width: accent ? 0px : 1px;
+    border-color: Theme.border-default;
 
-    TouchArea {
+    ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
 
     HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
+        padding-left: 11px;
+        padding-right: 11px;
         Text {
             text: root.label;
-            color: accent ? Theme.text-on-accent : (active ? Theme.accent : Theme.text-primary);
+            color: accent ? Theme.text-on-accent : Theme.text-primary;
             font-size: Theme.font-meta;
-            font-weight: (accent || active) ? 600 : 400;
+            font-weight: accent ? 600 : 500;
             vertical-alignment: center;
             horizontal-alignment: center;
         }
@@ -38,6 +39,7 @@ component SyncPill inherits Rectangle {
 
 export component SyncSecurityCard inherits VerticalLayout {
     spacing: 12px;
+    alignment: start;
     property <string> master-pass-input: "";
 
     // SecretStore card
@@ -48,8 +50,9 @@ export component SyncSecurityCard inherits VerticalLayout {
         border-color: Theme.border-default;
 
         VerticalLayout {
-            padding: 14px;
+            padding: 16px;
             spacing: 10px;
+            alignment: start;
 
             HorizontalLayout {
                 spacing: 8px;
@@ -72,17 +75,20 @@ export component SyncSecurityCard inherits VerticalLayout {
 
             HorizontalLayout {
                 spacing: 8px;
-                SyncPill {
-                    label: PlatformCapsState.native-secret-label;
-                    active: SyncSecurityState.secret-mode == 0;
-                    clicked => { SyncSecurityState.set-secret-mode(0, ""); }
+                SelectDropdown {
+                    horizontal-stretch: 1;
+                    popup-min-width: 240px;
+                    options: [PlatformCapsState.native-secret-label, Strings.security-master];
+                    selected-index: SyncSecurityState.secret-mode;
+                    selected(idx, _) => {
+                        if idx == 0 {
+                            SyncSecurityState.set-secret-mode(0, "");
+                        } else {
+                            SyncSecurityState.set-secret-mode(1, root.master-pass-input);
+                        }
+                    }
                 }
-                SyncPill {
-                    label: Strings.security-master;
-                    active: SyncSecurityState.secret-mode == 1;
-                    clicked => { SyncSecurityState.set-secret-mode(1, root.master-pass-input); }
-                }
-                if SyncSecurityState.secret-mode == 1 && SyncSecurityState.secret-unlocked : SyncPill {
+                if SyncSecurityState.secret-mode == 1 && SyncSecurityState.secret-unlocked : SyncBtn {
                     label: Strings.security-btn-lock;
                     clicked => { SyncSecurityState.lock-secret-store(); }
                 }
@@ -104,7 +110,7 @@ export component SyncSecurityCard inherits VerticalLayout {
                         }
                     }
                 }
-                if SyncSecurityState.master-unlock-required : SyncPill {
+                if SyncSecurityState.master-unlock-required : SyncBtn {
                     label: Strings.security-btn-unlock;
                     accent: true;
                     clicked => {
@@ -112,7 +118,7 @@ export component SyncSecurityCard inherits VerticalLayout {
                         root.master-pass-input = "";
                     }
                 }
-                if !SyncSecurityState.master-unlock-required : SyncPill {
+                if !SyncSecurityState.master-unlock-required : SyncBtn {
                     label: Strings.security-btn-apply;
                     accent: true;
                     clicked => {
@@ -132,42 +138,48 @@ export component SyncSecurityCard inherits VerticalLayout {
         border-color: Theme.border-default;
 
         VerticalLayout {
-            padding: 14px;
+            padding: 16px;
             spacing: 10px;
+            alignment: start;
 
-            HorizontalLayout {
-                spacing: 8px;
-                Text {
-                    text: Strings.webdav-title;
-                    color: Theme.text-primary;
-                    font-size: Theme.font-panel-title;
-                    font-weight: 600;
-                    horizontal-stretch: 1;
-                    vertical-alignment: center;
-                }
-                SyncPill {
-                    label: (SyncSecurityState.webdav-enabled ? "✓ ON" : "OFF");
-                    active: SyncSecurityState.webdav-enabled;
-                    clicked => { SyncSecurityState.toggle-webdav-enabled(); }
-                }
+            Text {
+                text: Strings.webdav-title;
+                color: Theme.text-primary;
+                font-size: Theme.font-panel-title;
+                font-weight: 600;
+            }
+
+            CheckRow {
+                label: "Включить облачную синхронизацию WebDAV";
+                checked: SyncSecurityState.webdav-enabled;
+                font-size: Theme.font-meta;
+                toggled => { SyncSecurityState.toggle-webdav-enabled(); }
             }
 
             HorizontalLayout {
-                spacing: 8px;
-                SyncPill {
-                    label: "Yandex Disk";
-                    active: SyncSecurityState.webdav-provider == 0;
-                    clicked => { SyncSecurityState.set-webdav-provider(0); }
+                spacing: 12px;
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text { text: "Провайдер WebDAV"; color: Theme.text-muted; font-size: Theme.font-badge; }
+                    SelectDropdown {
+                        options: ["Яндекс Диск", "Облако Mail.ru", "Свой сервер (Custom)"];
+                        selected-index: SyncSecurityState.webdav-provider;
+                        selected(idx, _) => { SyncSecurityState.set-webdav-provider(idx); }
+                    }
                 }
-                SyncPill {
-                    label: "Mail.ru Cloud";
-                    active: SyncSecurityState.webdav-provider == 1;
-                    clicked => { SyncSecurityState.set-webdav-provider(1); }
-                }
-                SyncPill {
-                    label: "Custom";
-                    active: SyncSecurityState.webdav-provider == 2;
-                    clicked => { SyncSecurityState.set-webdav-provider(2); }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text { text: "Автобэкап SQLite БД"; color: Theme.text-muted; font-size: Theme.font-badge; }
+                    SelectDropdown {
+                        align-right: true;
+                        options: [Strings.webdav-schedule-off, Strings.webdav-schedule-daily, Strings.webdav-schedule-weekly];
+                        selected-index: SyncSecurityState.backup-schedule;
+                        selected(idx, _) => { SyncSecurityState.set-backup-schedule(idx); }
+                    }
                 }
             }
 
@@ -202,26 +214,8 @@ export component SyncSecurityCard inherits VerticalLayout {
 
             HorizontalLayout {
                 spacing: 8px;
-                SyncPill {
-                    label: Strings.webdav-schedule-off;
-                    active: SyncSecurityState.backup-schedule == 0;
-                    clicked => { SyncSecurityState.set-backup-schedule(0); }
-                }
-                SyncPill {
-                    label: Strings.webdav-schedule-daily;
-                    active: SyncSecurityState.backup-schedule == 1;
-                    clicked => { SyncSecurityState.set-backup-schedule(1); }
-                }
-                SyncPill {
-                    label: Strings.webdav-schedule-weekly;
-                    active: SyncSecurityState.backup-schedule == 2;
-                    clicked => { SyncSecurityState.set-backup-schedule(2); }
-                }
-            }
-
-            HorizontalLayout {
-                spacing: 8px;
-                SyncPill {
+                alignment: start;
+                SyncBtn {
                     label: Strings.webdav-btn-save;
                     clicked => {
                         SyncSecurityState.save-webdav-config(
@@ -232,12 +226,12 @@ export component SyncSecurityCard inherits VerticalLayout {
                         );
                     }
                 }
-                SyncPill {
+                SyncBtn {
                     label: Strings.webdav-btn-test;
                     clicked => { SyncSecurityState.test-webdav(); }
                 }
-                SyncPill {
-                    label: SyncSecurityState.sync-busy ? "..." : Strings.webdav-btn-sync;
+                SyncBtn {
+                    label: SyncSecurityState.sync-busy ? "…" : Strings.webdav-btn-sync;
                     accent: true;
                     clicked => { SyncSecurityState.sync-webdav-now(); }
                 }

@@ -6,8 +6,8 @@ use torrserver_core::{
     select_next_unwatched_file, DownloadBackendKind, DownloadStatus, OfflineDownloadRecord,
 };
 use torrserver_infra::{
-    download_via_matrix_http, fetch_torrent_details, resolve_download_target_path,
-    MatrixDownloadOutcome, MatrixDownloadRequest,
+    download_via_matrix_http, resolve_download_target_path, MatrixDownloadOutcome,
+    MatrixDownloadRequest,
 };
 use torrserver_platform::PlatformCapabilities;
 use torrserver_ui::slint;
@@ -63,8 +63,10 @@ pub fn queue_or_open_torrent_offline(
         .unwrap_or_default();
 
         let (file_id, file_name, size_bytes, is_multi) =
-            match fetch_torrent_details(&client, &h).await {
-                Ok(details) if !details.files.is_empty() => {
+            match crate::torrent_playback::ensure_torrent_in_matrix(&c_bg, &client, &h, &torrent_title)
+                .await
+            {
+                Some(details) if !details.files.is_empty() => {
                     let multi = details.files.len() > 1;
                     if let Some(target) = select_next_unwatched_file(&details.files, &watched_vec) {
                         let sz = details
@@ -309,7 +311,66 @@ async fn run_matrix_single_download(
 
     let eng = ctrl.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
     let client = ctrl.engine.build_client(&eng);
+
+    // Ensure the torrent exists in MatriX and resolve real file index/name/size if previously unknown.
+    if let Some(details) = crate::torrent_playback::ensure_torrent_in_matrix(
+        ctrl,
+        &client,
+        &rec.torrent_hash,
+        &rec.torrent_title,
+    )
+    .await
+    {
+        if !details.files.is_empty() {
+            let matched = details
+                .files
+                .iter()
+                .find(|f| f.id == rec.file_id)
+                .or_else(|| details.files.iter().find(|f| f.is_video))
+                .or_else(|| details.files.first());
+            if let Some(f) = matched {
+                let mut changed = false;
+                if rec.file_id != f.id {
+                    rec.file_id = f.id;
+                    changed = true;
+                }
+                if rec.size_bytes == 0 && f.size_bytes > 0 {
+                    rec.size_bytes = f.size_bytes;
+                    changed = true;
+                }
+                if rec.downloaded_bytes == 0 && !f.path.is_empty() && rec.file_name != f.path {
+                    rec.file_name = f.path.clone();
+                    let dl_cfg = ctrl
+                        .settings
+                        .lock()
+                        .map(|s| s.downloads.clone())
+                        .unwrap_or_default();
+                    let base_dir = ctrl
+                        .downloads
+                        .effective_downloads_dir(&dl_cfg, &ctrl.storage.paths.downloads_dir);
+                    let updated_target = resolve_download_target_path(
+                        &base_dir,
+                        &rec.torrent_title,
+                        &rec.file_name,
+                        details.files.len() > 1,
+                    );
+                    rec.save_path = updated_target.display().to_string();
+                    changed = true;
+                }
+                if changed {
+                    update_record_and_ui(ctrl, weak, &rec, true);
+                }
+            }
+        }
+    }
+
     let stream_url = client.build_stream_url(&rec.torrent_hash, rec.file_id, &rec.file_name);
+    let logged_url = crate::torrent_playback::mask_url_credentials(&stream_url);
+    ctrl.logger.info(format!(
+        "Starting MatriX offline download: {} -> {} ({logged_url})",
+        rec.file_name, rec.save_path
+    ));
+
     let auth_pass = ctrl
         .engine
         .basic_auth_pass
@@ -373,6 +434,10 @@ async fn run_matrix_single_download(
             rec.status = DownloadStatus::Completed;
             rec.updated_at = Utc::now().timestamp();
             update_record_and_ui(ctrl, weak, &rec, true);
+            ctrl.logger.info(format!(
+                "Completed MatriX offline download: {} ({} bytes)",
+                rec.file_name, total_bytes
+            ));
             show_toast(&ctrl.runtime, weak, format!("✓ Скачано: {}", rec.file_name));
         }
         Ok(MatrixDownloadOutcome::Paused { downloaded_bytes }) => {
@@ -388,6 +453,7 @@ async fn run_matrix_single_download(
             rec.error_message = err.clone();
             update_record_and_ui(ctrl, weak, &rec, true);
             ctrl.logger.warn(format!("MatriX download failed: {err}"));
+            show_toast(&ctrl.runtime, weak, format!("Ошибка загрузки: {err}"));
         }
     }
 }

@@ -101,6 +101,9 @@ export component MainWindow inherits Window {
     in property <bool> engine-rutor: true;
     in property <bool> engine-keep-alive: true;
     in property <[PlayerRow]> players;
+    in property <[string]> player-option-labels: ["Системный (.m3u)"];
+    in property <[string]> player-option-ids: [""];
+    in property <int> selected-player-index: 0;
     in property <string> selected-player-id: "";
     in property <string> custom-player-exe: "";
     in-out property <string> custom-player-args: "";
@@ -382,6 +385,9 @@ export component MainWindow inherits Window {
                         engine-rutor: root.engine-rutor;
                         engine-keep-alive: root.engine-keep-alive;
                         players: root.players;
+                        player-option-labels: root.player-option-labels;
+                        player-option-ids: root.player-option-ids;
+                        selected-player-index: root.selected-player-index;
                         selected-player-id: root.selected-player-id;
                         custom-player-exe: root.custom-player-exe;
                         custom-player-args <=> root.custom-player-args;

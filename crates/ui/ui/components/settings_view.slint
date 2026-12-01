@@ -9,10 +9,10 @@ import { SyncSecurityCard } from "sync_security_card.slint";
 import { VpnSettingsCard } from "vpn_settings_card.slint";
 import { DownloadsSettingsCard, PlaylistsPrefsCard, StorageManagerCard } from "storage_downloads_card.slint";
 import { DownloadsState, PlatformCapsState } from "../stage8_state.slint";
+import { SelectDropdown, CheckRow } from "ui_controls.slint";
 
-component OptionPill inherits Rectangle {
+component SettingsBtn inherits Rectangle {
     in property <string> label;
-    in property <bool> active: false;
     in property <bool> warning: false;
     callback clicked();
 
@@ -20,9 +20,9 @@ component OptionPill inherits Rectangle {
     min-width: 72px;
     border-radius: Theme.radius-control;
     background: warning ? Theme.status-warning.transparentize(0.82)
-        : (active ? Theme.accent : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
     border-width: 1px;
-    border-color: warning ? Theme.status-warning : (active ? Theme.accent : Theme.border-default);
+    border-color: warning ? Theme.status-warning : Theme.border-default;
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -34,63 +34,16 @@ component OptionPill inherits Rectangle {
         padding-right: 12px;
         Text {
             text: root.label;
-            color: warning ? Theme.status-warning : (active ? Theme.text-on-accent : Theme.text-primary);
+            color: warning ? Theme.status-warning : Theme.text-primary;
             font-size: Theme.font-meta;
-            font-weight: (active || warning) ? 600 : 400;
+            font-weight: warning ? 600 : 500;
             vertical-alignment: center;
             horizontal-alignment: center;
         }
     }
 }
 
-component CheckRow inherits Rectangle {
-    in property <string> label;
-    in property <bool> checked: false;
-    callback toggled();
-
-    height: 28px;
-    background: transparent;
-
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.toggled(); }
-    }
-
-    HorizontalLayout {
-        spacing: 10px;
-        alignment: start;
-
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 16px;
-                height: 16px;
-                border-radius: 4px;
-                background: checked ? Theme.accent : Theme.bg-subtle;
-                border-width: 1px;
-                border-color: checked ? Theme.accent : Theme.border-default;
-                if checked : Text {
-                    text: "✓";
-                    color: Theme.text-on-accent;
-                    font-size: 11px;
-                    font-weight: 700;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-            }
-        }
-
-        Text {
-            text: root.label;
-            color: Theme.text-primary;
-            font-size: Theme.font-body;
-            vertical-alignment: center;
-        }
-    }
-}
-
 export component SettingsView inherits Rectangle {
-    // Active simulator-style settings tab:
     // 0 = Основные / ОС, 1 = Движок TorrServer, 2 = Поиск и JacRed,
     // 3 = Загрузки и aria2c, 4 = AmneziaWG VPN, 5 = Плейлисты и WebDAV, 6 = Менеджер места
     in-out property <int> settings-tab: 0;
@@ -123,6 +76,9 @@ export component SettingsView inherits Rectangle {
 
     // Video players properties
     in property <[PlayerRow]> players;
+    in property <[string]> player-option-labels: ["Системный (.m3u)"];
+    in property <[string]> player-option-ids: [""];
+    in property <int> selected-player-index: 0;
     in property <string> selected-player-id: "";
     in property <string> custom-player-exe: "";
     in-out property <string> custom-player-args: "";
@@ -183,7 +139,7 @@ export component SettingsView inherits Rectangle {
         height: parent.height;
         spacing: 0px;
 
-        // Top Horizontal Underline Tab Bar (exact match to simulator SettingsView!)
+        // Top Horizontal Underline Tab Bar
         Rectangle {
             height: 44px;
             background: Theme.bg-base;
@@ -237,17 +193,19 @@ export component SettingsView inherits Rectangle {
 
         Rectangle { height: 1px; background: Theme.border-default; }
 
-        ScrollView {
+        set-sv := ScrollView {
             vertical-stretch: 1;
 
             VerticalLayout {
+                width: set-sv.visible-width;
                 padding: 18px;
                 spacing: 14px;
                 alignment: start;
 
-                // TAB 0: Основные / ОС (System & OS + Video Player + Appearance, matching simulator screenshot!)
+                // TAB 0: Основные / ОС (Dropdowns + Checkboxes matching simulator!)
                 if settings-tab == 0 : VerticalLayout {
                     spacing: 14px;
+                    alignment: start;
 
                     if PlatformCapsState.supports-tray || PlatformCapsState.supports-win-autostart || PlatformCapsState.supports-simple-autostart || PlatformCapsState.supports-high-priority : Rectangle {
                         border-radius: Theme.radius-card;
@@ -258,6 +216,7 @@ export component SettingsView inherits Rectangle {
                         VerticalLayout {
                             padding: 16px;
                             spacing: 10px;
+                            alignment: start;
 
                             Text {
                                 text: "Система и ОС (" + PlatformCapsState.os-label + ")";
@@ -267,7 +226,7 @@ export component SettingsView inherits Rectangle {
                             }
 
                             if PlatformCapsState.supports-win-autostart : HorizontalLayout {
-                                spacing: 8px;
+                                spacing: 10px;
                                 alignment: start;
                                 Text {
                                     text: "Автозапуск Windows:";
@@ -275,24 +234,24 @@ export component SettingsView inherits Rectangle {
                                     font-size: Theme.font-meta;
                                     vertical-alignment: center;
                                 }
-                                OptionPill { label: Strings.autostart-off; active: autostart-mode == 0; clicked => { root.set-autostart-mode(0); } }
-                                OptionPill { label: Strings.autostart-shortcut; active: autostart-mode == 1; clicked => { root.set-autostart-mode(1); } }
-                                OptionPill { label: Strings.autostart-registry; active: autostart-mode == 2; clicked => { root.set-autostart-mode(2); } }
-                                if autostart-needs-repair : OptionPill {
+                                SelectDropdown {
+                                    width: 240px;
+                                    popup-min-width: 240px;
+                                    options: [Strings.autostart-off, Strings.autostart-shortcut, Strings.autostart-registry];
+                                    selected-index: root.autostart-mode;
+                                    selected(idx, _) => { root.set-autostart-mode(idx); }
+                                }
+                                if autostart-needs-repair : SettingsBtn {
                                     label: Strings.btn-repair-autostart;
                                     warning: true;
                                     clicked => { root.repair-autostart(); }
                                 }
                             }
 
-                            if PlatformCapsState.supports-simple-autostart : HorizontalLayout {
-                                spacing: 8px;
-                                alignment: start;
-                                OptionPill {
-                                    label: autostart-mode == 0 ? "Автозапуск: Выкл" : "✓ Автозапуск (LaunchAgent)";
-                                    active: autostart-mode != 0;
-                                    clicked => { root.set-autostart-mode(autostart-mode == 0 ? 1 : 0); }
-                                }
+                            if PlatformCapsState.supports-simple-autostart : CheckRow {
+                                label: "Запускать при входе в систему (LaunchAgent)";
+                                checked: autostart-mode != 0;
+                                toggled => { root.set-autostart-mode(autostart-mode == 0 ? 1 : 0); }
                             }
 
                             if PlatformCapsState.supports-high-priority : CheckRow {
@@ -329,6 +288,9 @@ export component SettingsView inherits Rectangle {
 
                     PlayersSettingsCard {
                         players: root.players;
+                        player-option-labels: root.player-option-labels;
+                        player-option-ids: root.player-option-ids;
+                        selected-player-index: root.selected-player-index;
                         selected-player-id: root.selected-player-id;
                         custom-player-exe: root.custom-player-exe;
                         custom-player-args <=> root.custom-player-args;
@@ -348,6 +310,7 @@ export component SettingsView inherits Rectangle {
                         VerticalLayout {
                             padding: 16px;
                             spacing: 10px;
+                            alignment: start;
 
                             Text {
                                 text: Strings.settings-appearance;
@@ -357,23 +320,43 @@ export component SettingsView inherits Rectangle {
                             }
 
                             HorizontalLayout {
-                                spacing: 8px;
-                                alignment: start;
-                                OptionPill { label: Strings.theme-dark; active: theme-mode == 0; clicked => { root.set-theme-mode(0); } }
-                                OptionPill { label: Strings.theme-light; active: theme-mode == 1; clicked => { root.set-theme-mode(1); } }
-                                OptionPill { label: Strings.theme-auto; active: theme-mode == 2; clicked => { root.set-theme-mode(2); } }
-                                OptionPill {
-                                    label: (use-system-accent ? "✓ " : "") + Strings.settings-system-accent;
-                                    active: use-system-accent;
-                                    clicked => { root.toggle-system-accent(); }
+                                spacing: 14px;
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 5px;
+                                    Text {
+                                        text: Strings.settings-theme;
+                                        color: Theme.text-secondary;
+                                        font-size: Theme.font-badge;
+                                    }
+                                    SelectDropdown {
+                                        options: [Strings.theme-dark, Strings.theme-light, Strings.theme-auto];
+                                        selected-index: root.theme-mode;
+                                        selected(idx, _) => { root.set-theme-mode(idx); }
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 5px;
+                                    Text {
+                                        text: Strings.settings-language;
+                                        color: Theme.text-secondary;
+                                        font-size: Theme.font-badge;
+                                    }
+                                    SelectDropdown {
+                                        options: ["Русский (RU)", "English (EN)"];
+                                        selected-index: root.language-index;
+                                        selected(idx, _) => { root.set-language(idx); }
+                                    }
                                 }
                             }
 
-                            HorizontalLayout {
-                                spacing: 8px;
-                                alignment: start;
-                                OptionPill { label: "Русский (RU)"; active: language-index == 0; clicked => { root.set-language(0); } }
-                                OptionPill { label: "English (EN)"; active: language-index == 1; clicked => { root.set-language(1); } }
+                            CheckRow {
+                                label: Strings.settings-system-accent;
+                                checked: use-system-accent;
+                                toggled => { root.toggle-system-accent(); }
                             }
                         }
                     }
@@ -437,6 +420,7 @@ export component SettingsView inherits Rectangle {
                 // TAB 5: Плейлисты и WebDAV
                 if settings-tab == 5 : VerticalLayout {
                     spacing: 14px;
+                    alignment: start;
                     PlaylistsPrefsCard {}
                     SyncSecurityCard {}
                 }
@@ -444,6 +428,7 @@ export component SettingsView inherits Rectangle {
                 // TAB 6: Менеджер места
                 if settings-tab == 6 : VerticalLayout {
                     spacing: 14px;
+                    alignment: start;
                     StorageManagerCard {}
 
                     Rectangle {
@@ -455,6 +440,7 @@ export component SettingsView inherits Rectangle {
                         VerticalLayout {
                             padding: 16px;
                             spacing: 8px;
+                            alignment: start;
 
                             Text {
                                 text: Strings.settings-storage;
@@ -476,7 +462,7 @@ export component SettingsView inherits Rectangle {
                             }
                             if !read-only-mode : HorizontalLayout {
                                 alignment: start;
-                                OptionPill {
+                                SettingsBtn {
                                     label: Strings.settings-backup-now;
                                     clicked => { root.trigger-db-backup(); }
                                 }

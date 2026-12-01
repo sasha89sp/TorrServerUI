@@ -11,15 +11,17 @@ export component MainOverlays inherits Rectangle {
     if layout-mode != 2 && sidebar-tooltip != "" : Rectangle {
         x: 62px;
         y: parent.height - 64px;
+        width: min(260px, max(120px, tip-row.preferred-width));
         height: 28px;
-        min-width: 120px;
-        max-width: 260px;
         border-radius: Theme.radius-control;
-        background: Theme.bg-elevated;
+        background: Theme.dark-mode ? #11151D : #FFFFFF;
         border-width: 1px;
-        border-color: Theme.accent;
+        border-color: Theme.accent.transparentize(0.35);
+        drop-shadow-blur: 12px;
+        drop-shadow-color: #00000055;
+        drop-shadow-offset-y: 4px;
 
-        HorizontalLayout {
+        tip-row := HorizontalLayout {
             padding-left: 10px;
             padding-right: 10px;
             Text {
@@ -33,38 +35,56 @@ export component MainOverlays inherits Rectangle {
         }
     }
 
-    // Floating Toast Notification (LAN IP copied, WebDAV new torrent, AmneziaWG/aria2c status)
+    // Floating Toast Notification (explicit height so it never stretches to parent.height!)
     if MiniConsoleState.toast-message != "" : Rectangle {
-        x: parent.width - 336px;
-        y: parent.height - (layout-mode == 2 ? 104px : 72px);
-        width: 320px;
-        min-height: 36px;
-        border-radius: Theme.radius-card;
-        background: Theme.bg-elevated;
+        width: min(360px, max(200px, parent.width - 28px));
+        height: max(38px, toast-row.preferred-height);
+        x: parent.width - self.width - 14px;
+        y: parent.height - self.height - (layout-mode == 2 ? 68px : 38px);
+        border-radius: 8px;
+        background: Theme.dark-mode ? #11151D : #FFFFFF;
         border-width: 1px;
-        border-color: Theme.accent;
+        border-color: Theme.accent.transparentize(0.45);
+        drop-shadow-blur: 18px;
+        drop-shadow-color: #00000070;
+        drop-shadow-offset-y: 6px;
 
         TouchArea {
             mouse-cursor: pointer;
             clicked => { MiniConsoleState.dismiss-toast(); }
         }
 
-        HorizontalLayout {
-            padding: 10px;
+        toast-row := HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 10px;
+            padding-top: 9px;
+            padding-bottom: 9px;
             spacing: 8px;
+
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 6px;
+                    height: 6px;
+                    border-radius: 3px;
+                    background: Theme.accent;
+                }
+            }
+
             Text {
                 text: MiniConsoleState.toast-message;
                 color: Theme.text-primary;
-                font-size: Theme.font-badge;
+                font-size: Theme.font-meta;
                 font-weight: 500;
                 wrap: word-wrap;
                 horizontal-stretch: 1;
                 vertical-alignment: center;
             }
+
             Text {
                 text: "×";
                 color: Theme.text-muted;
-                font-size: Theme.font-badge;
+                font-size: Theme.font-body;
                 vertical-alignment: center;
             }
         }

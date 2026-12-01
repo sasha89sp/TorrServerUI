@@ -1,0 +1,181 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+
+/// Fluent-styled collapsible dropdown selector matching the simulator `<select>` controls.
+/// Uses `PopupWindow` so the dropdown menu floats cleanly above `ScrollView` containers
+/// and renders consistently in both Fluent Dark and Fluent Light themes.
+export component SelectDropdown inherits Rectangle {
+    in property <[string]> options;
+    in property <int> selected-index: 0;
+    in property <string> current-text: "";
+    in property <length> control-height: 30px;
+    in property <length> popup-min-width: 170px;
+    in property <bool> align-right: false;
+    callback selected(int, string);
+
+    property <string> resolved-label: root.current-text != ""
+        ? root.current-text
+        : (root.selected-index >= 0 && root.selected-index < root.options.length
+            ? root.options[root.selected-index]
+            : (root.options.length > 0 ? root.options[0] : ""));
+
+    height: root.control-height;
+    min-width: 72px;
+    border-radius: Theme.radius-control;
+    background: trigger-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+    border-width: 1px;
+    border-color: trigger-ta.has-hover ? Theme.accent.transparentize(0.35) : Theme.border-default;
+
+    trigger-ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            if root.options.length > 0 {
+                menu-popup.show();
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 6px;
+
+        Text {
+            text: root.resolved-label;
+            color: Theme.text-primary;
+            font-size: Theme.font-meta;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+
+        Text {
+            text: "▾";
+            color: Theme.text-muted;
+            font-size: Theme.font-badge;
+            vertical-alignment: center;
+        }
+    }
+
+    menu-popup := PopupWindow {
+        x: root.align-right ? (root.width - max(root.width, root.popup-min-width)) : 0px;
+        y: root.height + 4px;
+        width: max(root.width, root.popup-min-width);
+        height: min(260px, max(38px, root.options.length * 30px + 10px));
+
+        Rectangle {
+            width: parent.width;
+            height: parent.height;
+            border-radius: Theme.radius-card;
+            background: Theme.dark-mode ? #1E222B : #FFFFFF;
+            border-width: 1px;
+            border-color: Theme.accent.transparentize(0.45);
+            drop-shadow-blur: 14px;
+            drop-shadow-color: #00000060;
+            drop-shadow-offset-y: 4px;
+            clip: true;
+
+            pop-sv := ScrollView {
+                width: parent.width;
+                height: parent.height;
+
+                VerticalLayout {
+                    width: pop-sv.visible-width;
+                    padding: 4px;
+                    spacing: 2px;
+                    alignment: start;
+
+                    for opt[idx] in root.options : Rectangle {
+                        height: 28px;
+                        border-radius: 5px;
+                        background: idx == root.selected-index
+                            ? Theme.accent-soft
+                            : (opt-ta.has-hover ? Theme.bg-elevated : transparent);
+
+                        opt-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.selected(idx, opt);
+                                menu-popup.close();
+                            }
+                        }
+
+                        HorizontalLayout {
+                            padding-left: 9px;
+                            padding-right: 9px;
+                            spacing: 6px;
+
+                            Text {
+                                text: opt;
+                                color: idx == root.selected-index ? Theme.accent : Theme.text-primary;
+                                font-size: Theme.font-meta;
+                                font-weight: idx == root.selected-index ? 600 : 400;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                            }
+
+                            if idx == root.selected-index : Text {
+                                text: "✓";
+                                color: Theme.accent;
+                                font-size: Theme.font-badge;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Simulator-styled checkbox row with 16x16 Fluent accent box and clickable full row.
+export component CheckRow inherits Rectangle {
+    in property <string> label;
+    in property <bool> checked: false;
+    in property <length> font-size: Theme.font-body;
+    callback toggled();
+
+    min-height: 26px;
+    background: transparent;
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+    }
+
+    HorizontalLayout {
+        spacing: 9px;
+        alignment: start;
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 16px;
+                height: 16px;
+                border-radius: 4px;
+                background: root.checked ? Theme.accent : Theme.bg-subtle;
+                border-width: 1px;
+                border-color: root.checked ? Theme.accent : Theme.border-default;
+                if root.checked : Text {
+                    text: "✓";
+                    color: Theme.text-on-accent;
+                    font-size: 11px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        Text {
+            text: root.label;
+            color: Theme.text-primary;
+            font-size: root.font-size;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
+        }
+    }
+}

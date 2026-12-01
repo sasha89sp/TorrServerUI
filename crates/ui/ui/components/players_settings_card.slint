@@ -3,18 +3,19 @@ import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { PlayerRow } from "../types.slint";
 import { PlatformCapsState } from "../stage8_state.slint";
+import { SelectDropdown } from "ui_controls.slint";
 
-component PlayerPill inherits Rectangle {
+component PlayerBtn inherits Rectangle {
     in property <string> label;
-    in property <bool> active: false;
     in property <bool> primary: false;
     callback clicked();
 
-    height: 28px;
-    min-width: 64px;
+    height: 30px;
+    min-width: 34px;
     border-radius: Theme.radius-control;
-    background: primary ? Theme.accent : (active ? Theme.accent : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
-    border-width: (primary || active) ? 0px : 1px;
+    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+    border-width: primary ? 0px : 1px;
     border-color: Theme.border-default;
 
     ta := TouchArea {
@@ -27,9 +28,9 @@ component PlayerPill inherits Rectangle {
         padding-right: 10px;
         Text {
             text: root.label;
-            color: (primary || active) ? Theme.text-on-accent : Theme.text-primary;
+            color: primary ? Theme.text-on-accent : Theme.text-primary;
             font-size: Theme.font-badge;
-            font-weight: (primary || active) ? 600 : 400;
+            font-weight: primary ? 600 : 500;
             vertical-alignment: center;
             horizontal-alignment: center;
         }
@@ -38,6 +39,9 @@ component PlayerPill inherits Rectangle {
 
 export component PlayersSettingsCard inherits Rectangle {
     in property <[PlayerRow]> players;
+    in property <[string]> player-option-labels: ["Системный (.m3u)"];
+    in property <[string]> player-option-ids: [""];
+    in property <int> selected-player-index: 0;
     in property <string> selected-player-id: "";
     in property <string> custom-player-exe: "";
     in-out property <string> custom-player-args: "";
@@ -53,66 +57,49 @@ export component PlayersSettingsCard inherits Rectangle {
     border-color: Theme.border-default;
 
     VerticalLayout {
-        padding: 14px;
+        padding: 16px;
         spacing: 10px;
+        alignment: start;
 
+        Text {
+            text: Strings.settings-players;
+            color: Theme.text-primary;
+            font-size: Theme.font-panel-title;
+            font-weight: 600;
+        }
+
+        // Simulator-style single-row dropdown + custom exe + rescan
         HorizontalLayout {
             spacing: 8px;
-            Text {
-                text: Strings.settings-players;
-                color: Theme.text-primary;
-                font-size: Theme.font-panel-title;
-                font-weight: 600;
+
+            SelectDropdown {
                 horizontal-stretch: 1;
-                vertical-alignment: center;
+                popup-min-width: 280px;
+                options: root.player-option-labels;
+                selected-index: root.selected-player-index;
+                selected(idx, _) => {
+                    if idx >= 0 && idx < root.player-option-ids.length {
+                        root.select-player(root.player-option-ids[idx]);
+                    }
+                }
             }
-            PlayerPill {
-                label: Strings.players-btn-rescan;
-                clicked => { root.rescan-players(); }
-            }
-            if PlatformCapsState.supports-custom-player-exe : PlayerPill {
+
+            if PlatformCapsState.supports-custom-player-exe : PlayerBtn {
                 label: Strings.players-btn-custom-exe;
                 clicked => { root.pick-custom-player-exe(); }
             }
+
+            PlayerBtn {
+                label: "↻";
+                clicked => { root.rescan-players(); }
+            }
         }
 
-        // System default + detected players
-        VerticalLayout {
-            spacing: 6px;
-
-            HorizontalLayout {
-                spacing: 8px;
-                PlayerPill {
-                    label: Strings.players-system-default;
-                    active: selected-player-id == "" && custom-player-exe == "";
-                    clicked => { root.select-player(""); }
-                }
-                if custom-player-exe != "" : Text {
-                    text: "Custom: " + custom-player-exe;
-                    color: Theme.accent;
-                    font-size: Theme.font-badge;
-                    vertical-alignment: center;
-                    overflow: elide;
-                    horizontal-stretch: 1;
-                }
-            }
-
-            for p in root.players : HorizontalLayout {
-                spacing: 8px;
-                PlayerPill {
-                    label: (p.selected ? "✓ " : "") + p.name;
-                    active: p.selected;
-                    clicked => { root.select-player(p.id); }
-                }
-                Text {
-                    text: p.path;
-                    color: Theme.text-muted;
-                    font-size: Theme.font-badge;
-                    vertical-alignment: center;
-                    overflow: elide;
-                    horizontal-stretch: 1;
-                }
-            }
+        if custom-player-exe != "" : Text {
+            text: "Свой плеер: " + custom-player-exe;
+            color: Theme.accent;
+            font-size: Theme.font-badge;
+            overflow: elide;
         }
 
         HorizontalLayout {
@@ -125,7 +112,7 @@ export component PlayersSettingsCard inherits Rectangle {
                 placeholder-text: Strings.players-args-placeholder;
                 accepted(val) => { root.save-player-args(val); }
             }
-            PlayerPill {
+            PlayerBtn {
                 label: Strings.players-btn-save-args;
                 primary: true;
                 clicked => { root.save-player-args(root.custom-player-args); }

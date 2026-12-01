@@ -30,10 +30,21 @@ pub enum MatrixDownloadOutcome {
     Cancelled,
 }
 
+fn is_loopback_url(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    lower.contains("://127.0.0.1")
+        || lower.contains("://localhost")
+        || lower.contains("://[::1]")
+}
+
+async fn wait_for_flag_tick() {
+    tokio::time::sleep(Duration::from_millis(200)).await;
+}
+
 /// Streams a single media file directly from local/remote TorrServer (`/stream/...`)
-/// to `<target>.part` with HTTP `Range` resume, pre-flight free disk space validation,
-/// optional live speed throttling, forceful stream drop + `.part` deletion on cancel,
-/// and atomic rename to `<target>` upon completion.
+/// to `<target>.part` with HTTP `Range` resume, loopback proxy bypass,
+/// pre-flight free disk space validation, responsive cancel/pause during MatriX preload,
+/// optional live speed throttling, and atomic rename upon completion.
 pub async fn download_via_matrix_http<F>(
     req: MatrixDownloadRequest,
     cancel_flag: Arc<AtomicBool>,
@@ -50,7 +61,7 @@ where
     }
 
     let part_path = PathBuf::from(format!("{}.part", req.target_path.display()));
-    let existing_bytes = fs::metadata(&part_path).map(|m| m.len()).unwrap_or(0);
+    let mut existing_bytes = fs::metadata(&part_path).map(|m| m.len()).unwrap_or(0);
 
     // Pre-flight disk free-space validation (leave at least 64 MB safety headroom).
     let remaining_expected = req.expected_size_bytes.saturating_sub(existing_bytes);
@@ -65,37 +76,81 @@ where
         }
     }
 
-    // Direct client: TorrServer traffic NEVER routes through AmneziaWG.
-    let client = Client::builder()
-        .connect_timeout(Duration::from_secs(10))
-        .user_agent("TorrServerUI-OfflineMatriX/1.1")
+    // Direct client: local TorrServer traffic MUST bypass system/VPN proxies.
+    let mut client_builder = Client::builder()
+        .connect_timeout(Duration::from_secs(12))
+        .user_agent("TorrServerUI-OfflineMatriX/1.1");
+    if is_loopback_url(&req.stream_url) {
+        client_builder = client_builder.no_proxy();
+    }
+    let client = client_builder
         .build()
         .map_err(|e| format!("HTTP client error: {e}"))?;
 
-    let mut builder = client.get(&req.stream_url);
-    if let Some((user, pass)) = &req.basic_auth {
-        if !user.is_empty() || !pass.is_empty() {
-            builder = builder.basic_auth(user, Some(pass));
+    // Attempt request (retrying once from byte 0 if server rejects stale Range with 416).
+    let mut resp = loop {
+        if cancel_flag.load(Ordering::Relaxed) {
+            let _ = fs::remove_file(&part_path);
+            return Ok(MatrixDownloadOutcome::Cancelled);
         }
-    }
-    if existing_bytes > 0 {
-        let range_val = format!("bytes={existing_bytes}-");
-        if let Ok(hdr) = HeaderValue::from_str(&range_val) {
-            builder = builder.header(RANGE, hdr);
+        if pause_flag.load(Ordering::Relaxed) {
+            return Ok(MatrixDownloadOutcome::Paused {
+                downloaded_bytes: existing_bytes,
+            });
         }
-    }
 
-    let mut resp = builder
-        .send()
-        .await
-        .map_err(|e| format!("Ошибка подключения к TorrServer: {e}"))?;
+        let mut builder = client.get(&req.stream_url);
+        if let Some((user, pass)) = &req.basic_auth {
+            if !user.is_empty() || !pass.is_empty() {
+                builder = builder.basic_auth(user, Some(pass));
+            }
+        }
+        if existing_bytes > 0 {
+            let range_val = format!("bytes={existing_bytes}-");
+            if let Ok(hdr) = HeaderValue::from_str(&range_val) {
+                builder = builder.header(RANGE, hdr);
+            }
+        }
 
-    let status = resp.status();
-    if !status.is_success() && status.as_u16() != 206 {
-        return Err(format!("TorrServer вернул HTTP {}", status.as_u16()));
-    }
+        let send_started = Instant::now();
+        let send_fut = builder.send();
+        tokio::pin!(send_fut);
 
-    let resuming = existing_bytes > 0 && status.as_u16() == 206;
+        let response = loop {
+            tokio::select! {
+                res = &mut send_fut => {
+                    break res.map_err(|e| format!("Ошибка подключения к TorrServer: {e}"))?;
+                }
+                _ = wait_for_flag_tick() => {
+                    if cancel_flag.load(Ordering::Relaxed) {
+                        let _ = fs::remove_file(&part_path);
+                        return Ok(MatrixDownloadOutcome::Cancelled);
+                    }
+                    if pause_flag.load(Ordering::Relaxed) {
+                        return Ok(MatrixDownloadOutcome::Paused {
+                            downloaded_bytes: existing_bytes,
+                        });
+                    }
+                    if send_started.elapsed() >= Duration::from_secs(60) {
+                        return Err("Таймаут ожидания ответа от TorrServer (нет пиров или метаданных).".into());
+                    }
+                }
+            }
+        };
+
+        let status = response.status();
+        if status.as_u16() == 416 && existing_bytes > 0 {
+            let _ = fs::remove_file(&part_path);
+            existing_bytes = 0;
+            continue;
+        }
+        if !status.is_success() && status.as_u16() != 206 {
+            return Err(format!("TorrServer вернул HTTP {}", status.as_u16()));
+        }
+        break response;
+    };
+
+    let resuming = existing_bytes > 0 && resp.status().as_u16() == 206;
     let mut downloaded = if resuming { existing_bytes } else { 0 };
     let total_bytes = if let Some(cl) = resp.content_length() {
         if resuming {
@@ -106,6 +161,13 @@ where
     } else {
         req.expected_size_bytes
     };
+
+    // Emit initial progress immediately upon headers so UI shows real total size right away.
+    on_progress(MatrixProgressUpdate {
+        downloaded_bytes: downloaded,
+        total_bytes: total_bytes.max(downloaded),
+        speed_bps: 0,
+    });
 
     let mut file = if resuming {
         OpenOptions::new()
@@ -126,11 +188,7 @@ where
     let mut window_bytes = 0u64;
     let mut last_emit = Instant::now();
 
-    while let Some(chunk) = resp
-        .chunk()
-        .await
-        .map_err(|e| format!("Сбой потока TorrServer: {e}"))?
-    {
+    loop {
         if cancel_flag.load(Ordering::Relaxed) {
             drop(resp);
             drop(file);
@@ -144,6 +202,40 @@ where
                 downloaded_bytes: downloaded,
             });
         }
+
+        let chunk_wait_started = Instant::now();
+        let next_chunk = {
+            let chunk_fut = resp.chunk();
+            tokio::pin!(chunk_fut);
+            loop {
+                tokio::select! {
+                    res = &mut chunk_fut => {
+                        break res.map_err(|e| format!("Сбой потока TorrServer: {e}"))?;
+                    }
+                    _ = wait_for_flag_tick() => {
+                        if cancel_flag.load(Ordering::Relaxed) {
+                            drop(file);
+                            let _ = fs::remove_file(&part_path);
+                            return Ok(MatrixDownloadOutcome::Cancelled);
+                        }
+                        if pause_flag.load(Ordering::Relaxed) {
+                            let _ = file.flush();
+                            return Ok(MatrixDownloadOutcome::Paused {
+                                downloaded_bytes: downloaded,
+                            });
+                        }
+                        if chunk_wait_started.elapsed() >= Duration::from_secs(45) {
+                            let _ = file.flush();
+                            return Err("Поток TorrServer остановился (нет данных 45 сек — проверьте сиды).".into());
+                        }
+                    }
+                }
+            }
+        };
+
+        let Some(chunk) = next_chunk else {
+            break;
+        };
 
         file.write_all(&chunk)
             .map_err(|e| format!("Ошибка записи на диск: {e}"))?;
@@ -183,6 +275,12 @@ where
         drop(file);
         let _ = fs::remove_file(&part_path);
         return Ok(MatrixDownloadOutcome::Cancelled);
+    }
+
+    if downloaded == 0 {
+        drop(file);
+        let _ = fs::remove_file(&part_path);
+        return Err("TorrServer закрыл поток с 0 Б (проверьте наличие сидов или метаданных).".into());
     }
 
     file.sync_all()

@@ -127,6 +127,23 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         })
         .collect();
 
+    let downloading_count = records
+        .iter()
+        .filter(|r| r.status == DownloadStatus::Downloading)
+        .count() as i32;
+    let queued_count = records
+        .iter()
+        .filter(|r| r.status == DownloadStatus::Queued)
+        .count() as i32;
+    let queue_summary = format!("{downloading_count} активн., {queued_count} в очереди");
+    let speed_limit_index = match cfg.speed_limit_mbps {
+        5 => 1,
+        10 => 2,
+        20 => 3,
+        _ => 0,
+    };
+    let parallel_index = (cfg.aria2_parallel.clamp(1, 3) - 1) as i32;
+
     let dl_dir = ctrl
         .downloads
         .effective_downloads_dir(&cfg, &ctrl.storage.paths.downloads_dir);
@@ -140,7 +157,10 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
             .unwrap_or_else(|| "Не найден (поместите в UserData/modules/aria2/ или выберите)".into()),
     ));
     ds.set_aria2_parallel(cfg.aria2_parallel as i32);
+    ds.set_parallel_index(parallel_index);
     ds.set_speed_limit_mbps(cfg.speed_limit_mbps as i32);
+    ds.set_speed_limit_index(speed_limit_index);
+    ds.set_queue_summary_text(SharedString::from(queue_summary));
     ds.set_aria2_seed_zero(cfg.aria2_seed_time_zero);
     ds.set_aria2_file_alloc_trunc(cfg.aria2_file_alloc_trunc);
     ds.set_aria2_dht_pex(cfg.aria2_dht_pex);

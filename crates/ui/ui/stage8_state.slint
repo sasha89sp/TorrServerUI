@@ -49,6 +49,9 @@ export global MiniConsoleState {
 
 export global PlaylistsState {
     in-out property <[PlaylistRow]> playlists;
+    in-out property <[string]> playlist-option-labels: ["Все", "Мой", "Общее"];
+    in-out property <[string]> playlist-option-ids: ["all", "mine", "shared"];
+    in-out property <int> default-playlist-index: 0;
     in-out property <string> active-playlist-id: "all";
     in-out property <string> active-playlist-name: "Все";
     in-out property <string> default-playlist-id: "all";
@@ -77,7 +80,10 @@ export global DownloadsState {
     in-out property <bool> aria2-installed: false;
     in-out property <string> aria2-path-hint: "";
     in-out property <int> aria2-parallel: 2;
+    in-out property <int> parallel-index: 1;
     in-out property <int> speed-limit-mbps: 0;
+    in-out property <int> speed-limit-index: 0;
+    in-out property <string> queue-summary-text: "0 активн., 0 в очереди";
     in-out property <bool> aria2-seed-zero: true;
     in-out property <bool> aria2-file-alloc-trunc: true;
     in-out property <bool> aria2-dht-pex: true;

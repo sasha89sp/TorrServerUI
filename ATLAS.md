@@ -99,18 +99,19 @@
 - `crates/ui/ui/detached_window.slint` — нативное открепляемое окно `DetachedWindow` для модулей Workspace.
 - `crates/ui/ui/components/sidebar.slint` — 3-режимный сайдбар (`240px` / `56px` / `0px`) с прокручиваемой верхней навигацией (`ScrollView`) и закреплённым мини-пультом.
 - `crates/ui/ui/components/sidebar_console.slint` — закреплённый 5-строчный мини-пульт сайдбара с векторными Fluent-иконками (движок загрузок, LAN IP 1-клик, MatriX перезапуск/Web UI, AmneziaWG, WebDAV `rev. N`) и ховер-тултипами в 56px режиме.
-- `crates/ui/ui/components/overlays.slint` — плавающие оверлеи поверх окна: тултипы 56px мини-пульта и всплывающие тост-уведомления.
+- `crates/ui/ui/components/ui_controls.slint` — переиспользуемые Fluent-контролы по симулятору: выпадающий список `SelectDropdown` (`PopupWindow`) и строка-чекбокс `CheckRow`.
+- `crates/ui/ui/components/overlays.slint` — плавающие оверлеи поверх окна: компактные тултипы 56px мини-пульта и всплывающие тост-уведомления с вычисляемой высотой.
 - `crates/ui/ui/components/mobile_header.slint` — компактная верхняя шапка для Android/Mobile (AmneziaWG, MatriX `↻`, WebDAV `☁`).
 - `crates/ui/ui/components/statusbar.slint` — нижний статус-бар `28px`.
 - `crates/ui/ui/components/mobile_nav.slint` — нижняя мобильная навигация `56px` (`44×44px`).
 - `crates/ui/ui/components/playlists_bar.slint` — панель переключения умных плейлистов, создания, выбора целевого плейлиста и экспорта JSON/M3U.
-- `crates/ui/ui/components/downloads_view.slint` — экран «Загрузки (Офлайн)» с очередью, прогрессом, паузой/отменой, локальным запуском и показом в папке.
-- `crates/ui/ui/components/vpn_settings_card.slint` — карточка встроенного AmneziaWG в Настройках (режимы, до 3 конфигов, импорт `.conf`/буфер/`vpn://`, failover-тест).
-- `crates/ui/ui/components/storage_downloads_card.slint` — модульные карточки Настроек: `DownloadsSettingsCard` (вкладка «Загрузки и aria2c»), `PlaylistsPrefsCard` (вкладка «Плейлисты и WebDAV») и `StorageManagerCard` (вкладка «Менеджер места»).
-- `crates/ui/ui/components/details_inspector.slint` — правая панель деталей с умной кнопкой `▶ Продолжить` и кнопкой быстрого сохранения (`⬇` / `✓ На диске`).
-- `crates/ui/ui/components/details_overview_tab.slint` — вкладка «Обзор» (постер, рейтинги KP/IMDb, жанры, синопсис, кнопки «Обновить инфо» / «Тема на трекере», заметка SQLite).
-- `crates/ui/ui/components/details_files_tab.slint` — вкладка «Файлы» (фильтр видео, отметки просмотра, бейджи кодеков, воспроизведение и быстрое сохранение `⬇`/`✓` по `file_id`).
-- `crates/ui/ui/components/details_frames_peers.slint` — вкладки «Кадры» (2-колоночная сетка превью) и «Пиры» (16-точечный live-график скорости + таблица пиров).
+- `crates/ui/ui/components/downloads_view.slint` — экран «Загрузки (Офлайн)» по дизайну симулятора: объединённая шапка с сегментированным переключателем `MatriX`/`aria2c`, выпадающими списками потоков и лимита скорости, чекбоксом автопаузы и компактными карточками очереди.
+- `crates/ui/ui/components/vpn_settings_card.slint` — карточка встроенного AmneziaWG в Настройках (выпадающий режим работы, до 3 конфигов, импорт `.conf`/буфер/`vpn://`, failover-тест).
+- `crates/ui/ui/components/storage_downloads_card.slint` — модульные карточки Настроек с выпадающими списками и чекбоксами: `DownloadsSettingsCard`, `PlaylistsPrefsCard` и `StorageManagerCard` (4-колоночная сводка места).
+- `crates/ui/ui/components/details_inspector.slint` — правая панель деталей с `alignment: start`, умной кнопкой `▶ Продолжить` и кнопкой быстрого сохранения (`⬇` / `✓ На диске`).
+- `crates/ui/ui/components/details_overview_tab.slint` — вкладка «Обзор» (постер 86×122, рейтинги KP/IMDb, жанры, компактные кнопки действий и плейлистов, синопсис, заметка SQLite).
+- `crates/ui/ui/components/details_files_tab.slint` — вкладка «Файлы» (заголовок с чекбоксом «Только видео», компактные строки файлов с отметками просмотра, кодеками, воспроизведением и быстрым сохранением `⬇`/`✓`).
+- `crates/ui/ui/components/details_frames_peers.slint` — вкладки «Кадры» (2-колоночная сетка превью) и «Пиры» (карточка 16-точечного live-графика скорости + компактная таблица пиров).
 - `crates/ui/ui/components/frame_lightbox.slint` — полноэкранный модальный лайтбокс просмотра кадров с навигацией `←`/`→` и закрытием.
 - `crates/ui/ui/components/torrents_view.slint` — экран раздач: `PlaylistsBar`, цветная телеметрия `bg-subtle`, быстрое добавление, 6px фильтры/сортировка и список `TorrentCard`.
 - `crates/ui/ui/components/torrent_card.slint` — карточка раздачи по дизайну симулятора: градиентный мини-постер `42×58` с годом, цветные бейджи, 3 правые кнопки (`▶`, `download.svg`/`✓`, `more.svg` с раскрываемой панелью действий), левая/правая телеметрия и 4px прогресс-бар `#60CDFF`.

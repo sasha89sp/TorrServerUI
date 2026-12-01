@@ -7,6 +7,7 @@ import { TorrentSummaryRow } from "../types.slint";
 import { DetailsInspector } from "details_inspector.slint";
 import { PlaylistsBar } from "playlists_bar.slint";
 import { TorrentCard } from "torrent_card.slint";
+import { SelectDropdown } from "ui_controls.slint";
 
 component FilterPill inherits Rectangle {
     in property <string> label;
@@ -126,12 +127,6 @@ export component TorrentsView inherits Rectangle {
     in-out property <string> selected-title;
     in-out property <string> menu-open-hash;
     in-out property <bool> drawer-open: false;
-    property <bool> sort-menu-open: false;
-
-    property <string> active-sort-label: active-sort == 0 ? Strings.sort-newest
-        : (active-sort == 1 ? Strings.sort-oldest
-        : (active-sort == 2 ? Strings.sort-name
-        : (active-sort == 3 ? Strings.sort-size : Strings.sort-speed)));
 
     callback add-magnet(string);
     callback paste-and-add();
@@ -272,21 +267,15 @@ export component TorrentsView inherits Rectangle {
 
                         Rectangle { horizontal-stretch: 1; }
 
-                        if layout-mode == 0 : CompactStripBtn {
-                            label: root.active-sort-label + " ▾";
-                            active: root.sort-menu-open;
-                            clicked => { root.sort-menu-open = !root.sort-menu-open; }
+                        if layout-mode == 0 : SelectDropdown {
+                            width: 124px;
+                            popup-min-width: 146px;
+                            control-height: 28px;
+                            align-right: true;
+                            options: [Strings.sort-newest, Strings.sort-oldest, Strings.sort-name, Strings.sort-size, Strings.sort-speed];
+                            selected-index: root.active-sort;
+                            selected(idx, _) => { root.set-torrent-sort(idx); }
                         }
-                    }
-
-                    if root.sort-menu-open && layout-mode == 0 : HorizontalLayout {
-                        spacing: 6px;
-                        alignment: end;
-                        CompactStripBtn { label: Strings.sort-newest; active: active-sort == 0; clicked => { root.set-torrent-sort(0); root.sort-menu-open = false; } }
-                        CompactStripBtn { label: Strings.sort-oldest; active: active-sort == 1; clicked => { root.set-torrent-sort(1); root.sort-menu-open = false; } }
-                        CompactStripBtn { label: Strings.sort-name; active: active-sort == 2; clicked => { root.set-torrent-sort(2); root.sort-menu-open = false; } }
-                        CompactStripBtn { label: Strings.sort-size; active: active-sort == 3; clicked => { root.set-torrent-sort(3); root.sort-menu-open = false; } }
-                        CompactStripBtn { label: Strings.sort-speed; active: active-sort == 4; clicked => { root.set-torrent-sort(4); root.sort-menu-open = false; } }
                     }
 
                     if torrents-status-note != "" : Text {
@@ -301,12 +290,14 @@ export component TorrentsView inherits Rectangle {
             Rectangle { height: 1px; background: Theme.border-default; }
 
             // 4. Simulator-style Torrent Cards List
-            ScrollView {
+            tor-sv := ScrollView {
                 vertical-stretch: 1;
 
                 VerticalLayout {
+                    width: tor-sv.visible-width;
                     padding: 14px;
                     spacing: 10px;
+                    alignment: start;
 
                     if torrents.length == 0 : Rectangle {
                         height: 150px;

@@ -3,14 +3,15 @@ import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { SearchState } from "../search_history_state.slint";
 import { PlatformCapsState } from "../stage8_state.slint";
+import { SelectDropdown, CheckRow } from "ui_controls.slint";
 
-component SrcChip inherits Rectangle {
+component SrcBtn inherits Rectangle {
     in property <string> label;
     in property <bool> active: false;
     in property <bool> primary: false;
     callback clicked();
 
-    height: 26px;
+    height: 30px;
     min-width: 56px;
     border-radius: Theme.radius-control;
     background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
@@ -24,8 +25,8 @@ component SrcChip inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 9px;
-        padding-right: 9px;
+        padding-left: 10px;
+        padding-right: 10px;
         alignment: center;
         Text {
             text: root.label;
@@ -47,8 +48,9 @@ export component SearchSettingsCard inherits Rectangle {
     border-color: Theme.border-default;
 
     VerticalLayout {
-        padding: 12px;
-        spacing: 8px;
+        padding: 16px;
+        spacing: 10px;
+        alignment: start;
 
         if show-title : Text {
             text: "Поиск, JacRed и трекеры";
@@ -57,41 +59,68 @@ export component SearchSettingsCard inherits Rectangle {
             font-weight: 600;
         }
 
-        // Provider enable toggles
+        // Provider enable checkboxes + WebView2 button
         HorizontalLayout {
-            spacing: 6px;
+            spacing: 16px;
             alignment: start;
-            SrcChip {
-                label: SearchState.enable-rutor ? "✓ RuTor" : "RuTor";
-                active: SearchState.enable-rutor;
-                clicked => { SearchState.toggle-provider(0); }
+
+            CheckRow {
+                label: "RuTor";
+                checked: SearchState.enable-rutor;
+                font-size: Theme.font-meta;
+                toggled => { SearchState.toggle-provider(0); }
             }
-            SrcChip {
-                label: SearchState.enable-rutracker ? "✓ RuTracker (cp1251)" : "RuTracker";
-                active: SearchState.enable-rutracker;
-                clicked => { SearchState.toggle-provider(1); }
+            CheckRow {
+                label: "RuTracker (cp1251)";
+                checked: SearchState.enable-rutracker;
+                font-size: Theme.font-meta;
+                toggled => { SearchState.toggle-provider(1); }
             }
-            SrcChip {
-                label: SearchState.enable-jacred ? "✓ JacRed" : "JacRed";
-                active: SearchState.enable-jacred;
-                clicked => { SearchState.toggle-provider(2); }
+            CheckRow {
+                label: "JacRed";
+                checked: SearchState.enable-jacred;
+                font-size: Theme.font-meta;
+                toggled => { SearchState.toggle-provider(2); }
             }
-            if PlatformCapsState.supports-builtin-browser : SrcChip {
+            if PlatformCapsState.supports-builtin-browser : SrcBtn {
                 label: SearchState.has-rutracker-cookie ? (Strings.search-btn-webview + " ✓") : Strings.search-btn-webview;
                 active: SearchState.has-rutracker-cookie;
                 clicked => { SearchState.open-rutracker-webview(); }
             }
         }
 
-        // JacRed URL + API Key + Test button
-        Text {
-            text: "JacRed / Jackett API (зеркало или свой сервер)";
-            color: Theme.text-secondary;
-            font-size: Theme.font-badge;
+        Rectangle { height: 1px; background: Theme.border-default; }
+
+        // JacRed mirror dropdown + custom URL + API Key + Test
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+            Text {
+                text: "Пресет зеркала JacRed / Jackett:";
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                vertical-alignment: center;
+            }
+            SelectDropdown {
+                width: 240px;
+                popup-min-width: 250px;
+                options: [
+                    "https://jacred.xyz",
+                    "https://jac.red",
+                    "https://jr.maxvol.pro",
+                    "http://127.0.0.1:9117",
+                ];
+                selected-index: SearchState.jacred-url == "https://jacred.xyz" ? 0
+                    : (SearchState.jacred-url == "https://jac.red" ? 1
+                    : (SearchState.jacred-url == "https://jr.maxvol.pro" ? 2
+                    : (SearchState.jacred-url == "http://127.0.0.1:9117" ? 3 : -1)));
+                current-text: SearchState.jacred-url != "" ? SearchState.jacred-url : "https://jacred.xyz";
+                selected(_, url) => { SearchState.set-jacred-preset(url); }
+            }
         }
 
         HorizontalLayout {
-            spacing: 6px;
+            spacing: 8px;
             height: 30px;
             LineEdit {
                 horizontal-stretch: 2;
@@ -104,39 +133,12 @@ export component SearchSettingsCard inherits Rectangle {
                 input-type: password;
                 placeholder-text: "API-ключ (опционально)";
             }
-            SrcChip {
-                label: SearchState.jacred-testing ? "Проверка..." : "Проверить";
+            SrcBtn {
+                label: SearchState.jacred-testing ? "Проверка…" : "Проверить";
                 active: SearchState.jacred-testing;
                 clicked => {
                     SearchState.test-jacred(SearchState.jacred-url, SearchState.jacred-api-key);
                 }
-            }
-        }
-
-        // Quick mirror presets
-        HorizontalLayout {
-            spacing: 6px;
-            alignment: start;
-            Text {
-                text: "Пресеты:";
-                color: Theme.text-muted;
-                font-size: Theme.font-badge;
-                vertical-alignment: center;
-            }
-            SrcChip {
-                label: "jacred.xyz";
-                active: SearchState.jacred-url == "https://jacred.xyz";
-                clicked => { SearchState.set-jacred-preset("https://jacred.xyz"); }
-            }
-            SrcChip {
-                label: "jac.red";
-                active: SearchState.jacred-url == "https://jac.red";
-                clicked => { SearchState.set-jacred-preset("https://jac.red"); }
-            }
-            SrcChip {
-                label: "localhost:9117";
-                active: SearchState.jacred-url == "http://127.0.0.1:9117";
-                clicked => { SearchState.set-jacred-preset("http://127.0.0.1:9117"); }
             }
         }
 
@@ -149,7 +151,7 @@ export component SearchSettingsCard inherits Rectangle {
 
         // RuTor & RuTracker domains + Save sources
         HorizontalLayout {
-            spacing: 6px;
+            spacing: 8px;
             height: 30px;
             LineEdit {
                 horizontal-stretch: 1;
@@ -161,7 +163,7 @@ export component SearchSettingsCard inherits Rectangle {
                 text <=> SearchState.rutracker-url;
                 placeholder-text: "RuTracker URL (https://rutracker.org)";
             }
-            SrcChip {
+            SrcBtn {
                 label: "Сохранить URL";
                 primary: true;
                 clicked => {
@@ -177,7 +179,7 @@ export component SearchSettingsCard inherits Rectangle {
 
         // RuTracker proxy & encrypted cookie
         HorizontalLayout {
-            spacing: 6px;
+            spacing: 8px;
             height: 30px;
             LineEdit {
                 horizontal-stretch: 1;
@@ -190,7 +192,7 @@ export component SearchSettingsCard inherits Rectangle {
                 input-type: password;
                 placeholder-text: Strings.search-cookie-placeholder;
             }
-            SrcChip {
+            SrcBtn {
                 label: Strings.search-btn-save-cfg;
                 clicked => {
                     SearchState.save-rutracker-config(SearchState.rutracker-proxy, SearchState.rutracker-cookie);

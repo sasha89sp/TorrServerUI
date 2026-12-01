@@ -191,8 +191,22 @@ pub fn sync_playlists_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         .map(|p| p.name.clone())
         .unwrap_or_else(|| "Мой".to_string());
 
+    let mut opt_labels = vec![SharedString::from("Все")];
+    let mut opt_ids = vec![SharedString::from(PLAYLIST_ALL_ID)];
+    let mut default_idx: i32 = 0;
+    for p in &playlists {
+        opt_labels.push(SharedString::from(p.name.as_str()));
+        opt_ids.push(SharedString::from(p.id.as_str()));
+        if p.id == cfg.default_playlist_id {
+            default_idx = (opt_ids.len() - 1) as i32;
+        }
+    }
+
     let ps = ui.global::<PlaylistsState>();
     ps.set_playlists(ModelRc::new(VecModel::from(rows)));
+    ps.set_playlist_option_labels(ModelRc::new(VecModel::from(opt_labels)));
+    ps.set_playlist_option_ids(ModelRc::new(VecModel::from(opt_ids)));
+    ps.set_default_playlist_index(default_idx);
     ps.set_active_playlist_id(SharedString::from(active));
     ps.set_active_playlist_name(SharedString::from(active_name));
     ps.set_default_playlist_id(SharedString::from(cfg.default_playlist_id));
