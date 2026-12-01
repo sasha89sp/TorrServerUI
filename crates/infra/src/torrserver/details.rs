@@ -324,7 +324,7 @@ mod tests {
     fn parses_matrix_152_payload_with_null_file_stats() {
         let raw = r#"[
             {"hash":"abcdef1234567890abcdef1234567890abcdef12","title":"Spider-Man 2160p","stat":5,"torrent_size":0,"file_stats":null},
-            {"hash":"1234567890abcdef1234567890abcdef12345678","name":"Fallback Name","title":null,"stat":3,"download_speed":1024.5,"file_stats":[{"path":"ep1.mkv"},{"path":"ep2.mkv"}]}
+            {"hash":"1234567890abcdef1234567890abcdef12345678","name":"Fallback Name","title":null,"stat":3,"download_speed":1024.5,"file_stats":[{"path":"ep1.mkv"},{"path":"ep2.mkv"},{"path":"ep3.mkv"}]}
         ]"#;
         let val: Value = serde_json::from_str(raw).unwrap();
         let list = parse_torrents_list_value(&val);
