@@ -31,8 +31,8 @@ pub(crate) async fn ensure_torrent_in_matrix(
         .ok()
         .and_then(|b| {
             b.records
-                .iter()
-                .find(|r| r.hash.eq_ignore_ascii_case(hash))
+                .get(&hash.to_ascii_lowercase())
+                .or_else(|| b.records.values().find(|r| r.hash.eq_ignore_ascii_case(hash)))
                 .cloned()
         });
     let magnet = backup_rec
@@ -136,7 +136,7 @@ pub fn play_torrent_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
             .filter(|_| details_opt.as_ref().map(|d| d.files.len()).unwrap_or(0) == 1)
         {
             (
-                client.build_stream_url(&hash, single.id, &single.name),
+                client.build_stream_url(&hash, single.id, &single.path),
                 title.clone(),
                 single.id,
             )
