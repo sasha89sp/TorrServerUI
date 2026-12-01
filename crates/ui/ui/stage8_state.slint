@@ -58,6 +58,7 @@ export global PlaylistsState {
     in-out property <string> target-add-playlist-id: "mine";
     in-out property <string> target-add-playlist-name: "Мой";
     in-out property <bool> hide-other-playlists: false;
+    in-out property <bool> publish-selected-only: false;
     in-out property <string> new-playlist-name: "";
     in-out property <string> status-note: "";
 
@@ -70,6 +71,9 @@ export global PlaylistsState {
     callback cycle-target-add-playlist();
     callback set-default-playlist(string);
     callback toggle-hide-other-playlists();
+    callback toggle-publish-selected-only();
+    callback toggle-playlist-published(string);
+    callback sync-published-to-matrix();
     callback export-active-playlist-json();
     callback export-active-playlist-m3u();
 }

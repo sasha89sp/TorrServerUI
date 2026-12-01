@@ -60,6 +60,7 @@ export component DetailsOverviewTab inherits VerticalLayout {
 
     spacing: 12px;
     alignment: start;
+    vertical-stretch: 0;
 
     // Hero block: 86x122 poster + title, original title, ratings, genres
     HorizontalLayout {
@@ -181,6 +182,7 @@ export component DetailsOverviewTab inherits VerticalLayout {
 
     // Playlists assignment section
     Rectangle {
+        vertical-stretch: 0;
         border-radius: 8px;
         background: Theme.bg-base;
         border-width: 1px;
@@ -230,6 +232,7 @@ export component DetailsOverviewTab inherits VerticalLayout {
 
     // Synopsis card
     if meta-synopsis != "" : Rectangle {
+        vertical-stretch: 0;
         border-radius: 8px;
         background: Theme.bg-base;
         border-width: 1px;

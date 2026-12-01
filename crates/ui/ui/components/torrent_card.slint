@@ -119,6 +119,7 @@ export component TorrentCard inherits Rectangle {
         : (item.poster-palette == 3 ? #0E2322
         : (item.poster-palette == 4 ? #1A1430 : #26160D))));
 
+    vertical-stretch: 0;
     border-radius: Theme.radius-card;
     background: selected ? Theme.accent.transparentize(0.9)
         : (row-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);

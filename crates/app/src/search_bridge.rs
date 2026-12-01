@@ -11,6 +11,7 @@ use torrserver_ui::{MainWindow, SearchResultRow, SearchState};
 use crate::details_state::now_unix_secs;
 use crate::history_bridge::{persist_history_async, push_history_to_ui};
 use crate::playlists_bridge::assign_torrent_to_target_playlist;
+use crate::playlists_export::save_local_unpublished_torrent;
 use crate::search_state::{
     index_to_provider_filter, index_to_quality_filter, index_to_search_sort,
 };
@@ -413,11 +414,31 @@ fn add_search_result_action(
             return;
         }
 
-        let eng = ctrl_bg
+        let (eng, pl_cfg) = ctrl_bg
             .settings
             .lock()
-            .map(|s| s.engine.clone())
+            .map(|s| (s.engine.clone(), s.playlists.clone()))
             .unwrap_or_default();
+        let publish_target = ctrl_bg
+            .playlists
+            .is_playlist_published(&pl_cfg.target_add_playlist_id, &pl_cfg);
+
+        if !play_after && !publish_target {
+            let local_hash = if !item.infohash.is_empty() {
+                item.infohash.trim().to_ascii_lowercase()
+            } else {
+                extract_infohash_from_magnet(&magnet).unwrap_or_default()
+            };
+            if !local_hash.is_empty() {
+                save_local_unpublished_torrent(
+                    &ctrl_bg, &weak, &local_hash, &item.title, &magnet, item.provider.label(),
+                    item.size_bytes, item.seeds, item.seeds.saturating_add(item.leeches),
+                );
+                set_search_note(&weak, format!("Добавлено локально (скрыто от Lampa): {}", item.title));
+                return;
+            }
+        }
+
         let client = ctrl_bg.engine.build_client(&eng);
         match client.add_magnet(&magnet, Some(&item.title), None).await {
             Ok(hash) => {
@@ -427,33 +448,15 @@ fn add_search_result_action(
                     hash
                 };
                 {
-                    let mut backup = ctrl_bg
-                        .engine
-                        .backup
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner());
+                    let mut backup = ctrl_bg.engine.backup.lock().unwrap_or_else(|e| e.into_inner());
                     backup.record_added_full(
-                        &effective_hash,
-                        &item.title,
-                        &magnet,
-                        item.provider.label(),
-                        None,
-                        None,
-                        item.size_bytes,
-                        item.seeds,
-                        item.seeds.saturating_add(item.leeches),
+                        &effective_hash, &item.title, &magnet, item.provider.label(),
+                        None, None, item.size_bytes, item.seeds, item.seeds.saturating_add(item.leeches),
                     );
-                    let _ = backup.persist(
-                        &ctrl_bg.storage.paths.torrserver_dir,
-                        ctrl_bg.storage.read_only,
-                    );
+                    let _ = backup.persist(&ctrl_bg.storage.paths.torrserver_dir, ctrl_bg.storage.read_only);
                 }
                 assign_torrent_to_target_playlist(&ctrl_bg, &weak, &effective_hash);
-                ctrl_bg.logger.info(format!(
-                    "Added search result from {}: {} ({effective_hash})",
-                    item.provider.label(),
-                    item.title
-                ));
+                ctrl_bg.logger.info(format!("Added search result from {}: {} ({effective_hash})", item.provider.label(), item.title));
                 set_search_note(&weak, format!("Added to TorrServer: {}", item.title));
                 if play_after && !effective_hash.is_empty() {
                     play_torrent_action(&ctrl_bg, weak.clone(), effective_hash);

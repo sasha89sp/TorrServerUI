@@ -60,6 +60,7 @@ export component DetailsFramesTab inherits VerticalLayout {
 
     spacing: 8px;
     alignment: start;
+    vertical-stretch: 0;
 
     if frames.length == 0 : Text {
         text: Strings.details-frames-empty;
@@ -108,9 +109,11 @@ export component DetailsPeersTab inherits VerticalLayout {
 
     spacing: 10px;
     alignment: start;
+    vertical-stretch: 0;
 
     // Simulator-style 16-point live speed card
     Rectangle {
+        vertical-stretch: 0;
         border-radius: 8px;
         background: Theme.bg-base;
         border-width: 1px;
@@ -184,6 +187,7 @@ export component DetailsPeersTab inherits VerticalLayout {
     }
 
     if peers.length == 0 : Rectangle {
+        vertical-stretch: 0;
         border-radius: 7px;
         background: Theme.bg-base;
         border-width: 1px;
@@ -201,6 +205,7 @@ export component DetailsPeersTab inherits VerticalLayout {
 
     for peer in root.peers : Rectangle {
         height: 44px;
+        vertical-stretch: 0;
         border-radius: 7px;
         background: Theme.bg-base;
         border-width: 1px;

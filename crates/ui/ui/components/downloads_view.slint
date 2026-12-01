@@ -41,6 +41,32 @@ component DlBtn inherits Rectangle {
     }
 }
 
+component DlIconBtn inherits Rectangle {
+    in property <image> icon;
+    in property <bool> danger: false;
+    callback clicked();
+
+    width: 28px;
+    height: 28px;
+    border-radius: Theme.radius-control;
+    background: danger ? (ta.has-hover ? Theme.status-danger : Theme.bg-subtle)
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+    border-width: 1px;
+    border-color: danger && ta.has-hover ? Theme.status-danger : Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    Image {
+        source: root.icon;
+        width: 13px;
+        height: 13px;
+        colorize: danger ? (ta.has-hover ? Theme.text-on-accent : Theme.status-danger) : Theme.text-primary;
+    }
+}
+
 export component DownloadsView inherits Rectangle {
     background: Theme.bg-base;
 
@@ -50,6 +76,7 @@ export component DownloadsView inherits Rectangle {
 
         // Unified Simulator-Style Downloads Control Card
         Rectangle {
+            vertical-stretch: 0;
             border-radius: Theme.radius-card;
             background: Theme.bg-surface;
             border-width: 1px;
@@ -58,6 +85,7 @@ export component DownloadsView inherits Rectangle {
             VerticalLayout {
                 padding: 14px;
                 spacing: 10px;
+                alignment: start;
 
                 HorizontalLayout {
                     spacing: 12px;
@@ -273,6 +301,7 @@ export component DownloadsView inherits Rectangle {
 
                 if DownloadsState.items.length == 0 : Rectangle {
                     height: 148px;
+                    vertical-stretch: 0;
                     border-radius: Theme.radius-card;
                     background: Theme.bg-surface;
                     border-width: 1px;
@@ -299,6 +328,7 @@ export component DownloadsView inherits Rectangle {
                 }
 
                 for item in DownloadsState.items : Rectangle {
+                    vertical-stretch: 0;
                     border-radius: Theme.radius-card;
                     background: Theme.bg-surface;
                     border-width: 1px;
@@ -309,6 +339,7 @@ export component DownloadsView inherits Rectangle {
                     VerticalLayout {
                         padding: 12px;
                         spacing: 8px;
+                        alignment: start;
 
                         HorizontalLayout {
                             spacing: 12px;
@@ -374,7 +405,7 @@ export component DownloadsView inherits Rectangle {
                                 if item.status == "completed" : VerticalLayout {
                                     alignment: center;
                                     DlBtn {
-                                        label: "▶ " + Strings.downloads-open-local;
+                                        label: Strings.downloads-open-local;
                                         primary: true;
                                         clicked => { DownloadsState.open-local-file(item.save-path); }
                                     }
@@ -388,9 +419,8 @@ export component DownloadsView inherits Rectangle {
                                 }
                                 if item.status == "downloading" : VerticalLayout {
                                     alignment: center;
-                                    DlBtn {
-                                        label: "⏸";
-                                        icon-only: true;
+                                    DlIconBtn {
+                                        icon: @image-url("../icons/pause.svg");
                                         clicked => { DownloadsState.pause-download(item.id); }
                                     }
                                 }
@@ -405,10 +435,9 @@ export component DownloadsView inherits Rectangle {
                                 }
                                 VerticalLayout {
                                     alignment: center;
-                                    DlBtn {
-                                        label: "✕";
+                                    DlIconBtn {
+                                        icon: @image-url("../icons/close.svg");
                                         danger: true;
-                                        icon-only: true;
                                         clicked => { DownloadsState.cancel-download(item.id); }
                                     }
                                 }

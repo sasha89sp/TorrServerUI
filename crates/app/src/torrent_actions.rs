@@ -1,12 +1,15 @@
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
-use torrserver_core::{build_magnet_with_trackers, normalize_magnet_or_hash};
+use torrserver_core::{
+    build_magnet_with_trackers, extract_infohash_from_magnet, normalize_magnet_or_hash,
+};
 use torrserver_platform::{get_clipboard_text, pick_torrent_file, set_clipboard_text};
 use torrserver_ui::slint::{self, SharedString};
 use torrserver_ui::MainWindow;
 
 use crate::playlists_bridge::assign_torrent_to_target_playlist;
+use crate::playlists_export::save_local_unpublished_torrent;
 use crate::ui_sync::push_logs_to_ui;
 use crate::viewmodel::AppController;
 
@@ -17,11 +20,25 @@ pub fn add_magnet_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow
     };
     let ctrl_cl = Arc::clone(ctrl);
     ctrl.runtime.spawn(async move {
-        let eng = ctrl_cl
+        let (eng, pl_cfg) = ctrl_cl
             .settings
             .lock()
-            .map(|s| s.engine.clone())
+            .map(|s| (s.engine.clone(), s.playlists.clone()))
             .unwrap_or_default();
+        let publish_target = ctrl_cl
+            .playlists
+            .is_playlist_published(&pl_cfg.target_add_playlist_id, &pl_cfg);
+
+        if !publish_target {
+            if let Some(hash) = extract_infohash_from_magnet(&magnet) {
+                save_local_unpublished_torrent(&ctrl_cl, &weak, &hash, &hash, &magnet, "Magnet", 0, 0, 0);
+                ctrl_cl.logger.info(format!("Added magnet locally (unpublished playlist): {hash}"));
+                set_torrents_note(&weak, format!("Добавлено локально (скрыто от Lampa): {hash}"));
+                push_recent_logs(&ctrl_cl, &weak);
+                return;
+            }
+        }
+
         let client = ctrl_cl.engine.build_client(&eng);
         match client.add_magnet(&magnet, None, None).await {
             Ok(hash) => {

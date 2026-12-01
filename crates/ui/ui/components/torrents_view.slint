@@ -158,6 +158,7 @@ export component TorrentsView inherits Rectangle {
             // 2. Tightly grouped Telemetry & Batch Export Strip (matching simulator)
             Rectangle {
                 height: 34px;
+                vertical-stretch: 0;
                 background: Theme.bg-base;
 
                 HorizontalLayout {
@@ -202,6 +203,7 @@ export component TorrentsView inherits Rectangle {
 
             if engine-silo-warning != "" : Rectangle {
                 height: 28px;
+                vertical-stretch: 0;
                 background: Theme.status-warning.transparentize(0.84);
                 HorizontalLayout {
                     padding-left: 14px; padding-right: 14px;
@@ -218,6 +220,7 @@ export component TorrentsView inherits Rectangle {
 
             // 3. Quick Add + Pill Filters + Compact Sort Selector (matching simulator)
             Rectangle {
+                vertical-stretch: 0;
                 background: Theme.bg-base;
                 VerticalLayout {
                     padding-left: 14px;
@@ -301,6 +304,7 @@ export component TorrentsView inherits Rectangle {
 
                     if torrents.length == 0 : Rectangle {
                         height: 150px;
+                        vertical-stretch: 0;
                         border-radius: Theme.radius-card;
                         background: Theme.bg-surface;
                         border-width: 1px;

@@ -3,25 +3,25 @@ version: "1.1.0"
 current_stage: 8
 last_updated: "2026-12-01"
 next_action: >
-  Исправлены локальные офлайн-загрузки и 4 группы недочётов дизайна по симулятору:
-  (1) Локальное скачивание (matrix_dl.rs, downloads_worker.rs): добавлен .no_proxy() для loopback-адресов
-  (127.0.0.1/localhost) чтобы VPN/системный прокси не блокировал скачивание из MatriX, авторегистрация
-  раздачи через ensure_torrent_in_matrix и резолв реальных file_id/имени/размера перед стартом потока,
-  мгновенная реакция на Паузу/Отмену через tokio::select!, ретрай при HTTP 416 и отказ от ложного
-  завершения при 0 Б;
-  (2) Экран Загрузок (downloads_view.slint, downloads_ui.rs): исправлено растягивание карточки на весь экран
-  (alignment: start + visible-width), переработана шапка в единую панель по симулятору с сегментированным
-  переключателем MatriX/aria2c, выпадающими списками потоков и лимита скорости и чекбоксом автопаузы;
-  (3) Настройки и выпадающие списки (ui_controls.slint, settings_view.slint, players_settings_card.slint,
-  engine_settings_card.slint, storage_downloads_card.slint, sync_security_card.slint, vpn_settings_card.slint,
-  search_settings_card.slint, torrents_view.slint): добавлен универсальный Fluent-компонент SelectDropdown
-  на базе PopupWindow и CheckRow для автозапуска, плеера, темы, языка, режима/версии/параметров движка,
-  пресетов JacRed, движка загрузок, режима VPN, SecretStore, WebDAV, плейлиста по умолчанию и сортировки;
-  (4) Правая панель деталей (details_inspector.slint, details_overview_tab.slint, details_files_tab.slint,
-  details_frames_peers.slint): добавлен alignment: start + visible-width, выровнены бейджи, чипы, чекбоксы
-  и 16-точечная карточка графика скорости;
-  (5) Тост-уведомления и тултипы (overlays.slint): задана явная вычисляемая высота/ширина, исключающая
-  растягивание плашки на всю высоту окна.
+  Реализована выборочная публикация плейлистов в TorrServer (Lampa / Smart TV) и исправлены визуальные
+  дефекты со скриншота Windows:
+  (1) Выборочная публикация плейлистов в TorrServer / Lampa (playlists.rs, playlists_bridge.rs,
+  playlists_export.rs, engine_bridge.rs, torrent_import.rs, torrent_actions.rs, search_bridge.rs,
+  storage_downloads_card.slint): в Настройках → Плейлисты и WebDAV добавлены переключатель
+  «Публиковать в TorrServer (Lampa / TV) только выбранные плейлисты», галочки для каждого плейлиста
+  (по умолчанию выбран «Мой») и кнопка немедленной синхронизации. Скрытые плейлисты остаются в локальной
+  базе TorrServerUI, не отправляются в MatriX при импорте/добавлении/Watchdog, удаляются из MatriX при
+  синхронизации (не затрагивая активные стримы/загрузки и локальный бэкап) и при клике «Смотреть»
+  подгружаются автоматически;
+  (2) Исправлено растягивание верхней карточки в Загрузках и на других экранах: проставлен
+  vertical-stretch: 0 на всех карточках, шапках, строках и контролах (downloads_view.slint,
+  torrents_view.slint, playlists_bar.slint, torrent_card.slint, settings_view.slint,
+  storage_downloads_card.slint, engine_settings_card.slint, players_settings_card.slint,
+  sync_security_card.slint, vpn_settings_card.slint, search_settings_card.slint,
+  details_overview_tab.slint, details_files_tab.slint, details_frames_peers.slint, ui_controls.slint);
+  (3) Исправлены символы «квадратики» □ в Windows Segoe UI: добавлены векторные SVG-иконки
+  chevron_down.svg, close.svg и pause.svg, а также подключён refresh.svg вместо текстовых символов
+  ▾, ✕, ⏸, ↻ во всех выпадающих списках, кнопках загрузок, настроек и тост-уведомлений.
   Следующий шаг: запустить сборку Windows x64 в GitHub Actions (.github/workflows/build-windows.yml).
 stages:
   - id: 0

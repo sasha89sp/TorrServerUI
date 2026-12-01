@@ -20,6 +20,7 @@ export component SelectDropdown inherits Rectangle {
             : (root.options.length > 0 ? root.options[0] : ""));
 
     height: root.control-height;
+    vertical-stretch: 0;
     min-width: 72px;
     border-radius: Theme.radius-control;
     background: trigger-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
@@ -49,11 +50,14 @@ export component SelectDropdown inherits Rectangle {
             horizontal-stretch: 1;
         }
 
-        Text {
-            text: "▾";
-            color: Theme.text-muted;
-            font-size: Theme.font-badge;
-            vertical-alignment: center;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: @image-url("../icons/chevron_down.svg");
+                width: 12px;
+                height: 12px;
+                colorize: Theme.text-muted;
+            }
         }
     }
 
@@ -138,6 +142,7 @@ export component CheckRow inherits Rectangle {
     callback toggled();
 
     min-height: 26px;
+    vertical-stretch: 0;
     background: transparent;
 
     TouchArea {

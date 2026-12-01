@@ -131,20 +131,49 @@ pub fn import_torrents_json_action(ctrl: &Arc<AppController>, weak: slint::Weak<
             *live = merged_snapshot;
         }
 
+        let pl_cfg = ctrl_cl
+            .settings
+            .lock()
+            .map(|s| s.playlists.clone())
+            .unwrap_or_default();
+        let publish_target = ctrl_cl.playlists.is_playlist_published(&target_pid, &pl_cfg);
+
         // 2. Single batched SQLite playlist assignment + instant UI update.
         assign_torrents_batch_to_playlist(&ctrl_cl, &weak, target_pid, imported_hashes);
-        set_torrents_note(
-            &weak,
-            format!("Импортировано {total} раздач. Синхронизация с TorrServer и сидами..."),
-        );
-        show_toast(
-            &ctrl_cl.runtime,
-            &weak,
-            format!("Импортировано {total} раздач"),
-        );
+        if publish_target {
+            set_torrents_note(
+                &weak,
+                format!("Импортировано {total} раздач. Синхронизация с TorrServer и сидами..."),
+            );
+            show_toast(
+                &ctrl_cl.runtime,
+                &weak,
+                format!("Импортировано {total} раздач"),
+            );
+        } else {
+            set_torrents_note(
+                &weak,
+                format!(
+                    "Импортировано {total} раздач локально (плейлист скрыт от TorrServer / Lampa)."
+                ),
+            );
+            show_toast(
+                &ctrl_cl.runtime,
+                &weak,
+                format!("Импортировано локально: {total} (скрыто от Lampa)"),
+            );
+        }
 
         // 3. Scrape live seeders/peers in background right away.
         trigger_swarm_scrape(&ctrl_cl, weak.clone());
+
+        if !publish_target {
+            ctrl_cl.logger.info(format!(
+                "Imported {total} torrent(s) into local-only playlist (not published to MatriX/Lampa)"
+            ));
+            push_recent_logs(&ctrl_cl, &weak);
+            return;
+        }
 
         // 4. Gently register imported torrents in MatriX in small chunks without ever dropping records.
         let ctrl_async = Arc::clone(&ctrl_cl);

@@ -37,6 +37,10 @@ pub struct PlaylistSettings {
     pub hide_other_playlists: bool,
     /// Default target playlist when adding torrents from Search or Quick Add.
     pub target_add_playlist_id: String,
+    /// When enabled, only playlists listed in `published_playlist_ids` are pushed to TorrServer (Lampa / TV).
+    pub publish_selected_only: bool,
+    /// Playlist IDs published to TorrServer MatriX when `publish_selected_only` is true.
+    pub published_playlist_ids: Vec<String>,
 }
 
 impl Default for PlaylistSettings {
@@ -45,6 +49,8 @@ impl Default for PlaylistSettings {
             default_playlist_id: PLAYLIST_ALL_ID.to_string(),
             hide_other_playlists: false,
             target_add_playlist_id: PLAYLIST_MINE_ID.to_string(),
+            publish_selected_only: false,
+            published_playlist_ids: vec![PLAYLIST_MINE_ID.to_string()],
         }
     }
 }

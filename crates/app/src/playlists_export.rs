@@ -1,10 +1,12 @@
 use chrono::Utc;
+use std::collections::HashSet;
 use std::fs;
 use std::sync::Arc;
 use torrserver_core::{
-    build_magnet_with_trackers, export_playlist_json, export_playlist_m3u, Playlist,
-    PlaylistExportItem, PLAYLIST_ALL_ID, PLAYLIST_MINE_ID,
+    build_magnet_with_trackers, export_playlist_json, export_playlist_m3u, DownloadStatus,
+    EngineHealth, Playlist, PlaylistExportItem, TorrentStatus, PLAYLIST_ALL_ID, PLAYLIST_MINE_ID,
 };
+use torrserver_infra::merge_live_with_backup;
 use torrserver_ui::slint;
 use torrserver_ui::MainWindow;
 
@@ -66,6 +68,40 @@ pub fn assign_torrents_batch_to_playlist(
     });
 }
 
+#[allow(clippy::too_many_arguments)]
+pub fn save_local_unpublished_torrent(
+    ctrl: &Arc<AppController>,
+    weak: &slint::Weak<MainWindow>,
+    hash: &str,
+    title: &str,
+    magnet: &str,
+    tracker: &str,
+    size_bytes: u64,
+    seeds: u32,
+    peers: u32,
+) {
+    let merged = {
+        let mut backup = ctrl
+            .engine
+            .backup
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        backup.record_added_full(hash, title, magnet, tracker, None, None, size_bytes, seeds, peers);
+        let _ = backup.persist(&ctrl.storage.paths.torrserver_dir, ctrl.storage.read_only);
+        let cur = ctrl
+            .engine
+            .live_torrents
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_default();
+        merge_live_with_backup(&cur, &backup.records)
+    };
+    if let Ok(mut live) = ctrl.engine.live_torrents.lock() {
+        *live = merged;
+    }
+    assign_torrent_to_target_playlist(ctrl, weak, hash);
+}
+
 pub fn delete_torrent_everywhere_impl(
     ctrl: &Arc<AppController>,
     weak: slint::Weak<MainWindow>,
@@ -85,6 +121,202 @@ pub fn delete_torrent_everywhere_impl(
         });
     });
     delete_torrent_action(ctrl, weak, hash);
+}
+
+pub fn toggle_publish_selected_only_action(
+    ctrl: &Arc<AppController>,
+    weak: slint::Weak<MainWindow>,
+) {
+    ctrl.mutate_settings(|s| {
+        s.playlists.publish_selected_only = !s.playlists.publish_selected_only;
+        if s.playlists.publish_selected_only && s.playlists.published_playlist_ids.is_empty() {
+            s.playlists
+                .published_playlist_ids
+                .push(PLAYLIST_MINE_ID.to_string());
+        }
+    });
+    if let Some(win) = weak.upgrade() {
+        sync_playlists_ui(ctrl, &win);
+    }
+    sync_published_torrents_with_matrix(ctrl, weak, true);
+}
+
+pub fn toggle_playlist_published_action(
+    ctrl: &Arc<AppController>,
+    weak: slint::Weak<MainWindow>,
+    pid: String,
+) {
+    let trimmed = pid.trim().to_string();
+    if trimmed.is_empty() || trimmed == PLAYLIST_ALL_ID {
+        return;
+    }
+    ctrl.mutate_settings(|s| {
+        if let Some(pos) = s
+            .playlists
+            .published_playlist_ids
+            .iter()
+            .position(|id| id == &trimmed)
+        {
+            s.playlists.published_playlist_ids.remove(pos);
+        } else {
+            s.playlists.published_playlist_ids.push(trimmed);
+        }
+    });
+    if let Some(win) = weak.upgrade() {
+        sync_playlists_ui(ctrl, &win);
+    }
+    sync_published_torrents_with_matrix(ctrl, weak, true);
+}
+
+/// Synchronizes TorrServer MatriX (visible in Lampa / Smart TV) with the selected published playlists.
+/// Never deletes records from local `TorrentsBackupStore` or SQLite — unpublished torrents stay intact locally.
+pub fn sync_published_torrents_with_matrix(
+    ctrl: &Arc<AppController>,
+    weak: slint::Weak<MainWindow>,
+    notify: bool,
+) {
+    let c_bg = Arc::clone(ctrl);
+    let w_bg = weak.clone();
+    ctrl.runtime.spawn(async move {
+        let (eng, pl_cfg) = c_bg
+            .settings
+            .lock()
+            .map(|s| (s.engine.clone(), s.playlists.clone()))
+            .unwrap_or_default();
+        let client = c_bg.engine.build_client(&eng);
+        if client.probe_echo().await.health != EngineHealth::Online {
+            if notify {
+                show_toast(
+                    &c_bg.runtime,
+                    &w_bg,
+                    "Настройки публикации сохранены (TorrServer сейчас офлайн)",
+                );
+            }
+            return;
+        }
+
+        let server_torrents = match client.list_torrents().await {
+            Ok(list) => list,
+            Err(err) => {
+                c_bg.logger
+                    .warn(format!("Published playlists sync failed to list MatriX: {err}"));
+                if notify {
+                    show_toast(&c_bg.runtime, &w_bg, format!("Ошибка синхронизации: {err}"));
+                }
+                return;
+            }
+        };
+
+        let active_dl_hashes: HashSet<String> = c_bg
+            .downloads
+            .records
+            .lock()
+            .map(|list| {
+                list.iter()
+                    .filter(|r| {
+                        matches!(
+                            r.status,
+                            DownloadStatus::Downloading | DownloadStatus::Queued
+                        )
+                    })
+                    .map(|r| r.torrent_hash.trim().to_ascii_lowercase())
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        let mut server_hashes: HashSet<String> = HashSet::new();
+        let mut hidden_count = 0usize;
+
+        for t in &server_torrents {
+            let h = t.hash.trim().to_ascii_lowercase();
+            if h.is_empty() {
+                continue;
+            }
+            if !c_bg.playlists.is_hash_published(&h, &pl_cfg) {
+                let busy = matches!(t.status, TorrentStatus::Active | TorrentStatus::Buffering)
+                    || t.down_speed_bps > 0
+                    || active_dl_hashes.contains(&h);
+                if !busy && client.remove_torrent(&h).await.is_ok() {
+                    hidden_count += 1;
+                    continue;
+                }
+            }
+            server_hashes.insert(h);
+        }
+
+        let missing_published: Vec<_> = c_bg
+            .engine
+            .backup
+            .lock()
+            .map(|b| {
+                b.records
+                    .values()
+                    .filter(|rec| {
+                        let h = rec.hash.trim().to_ascii_lowercase();
+                        !h.is_empty()
+                            && !server_hashes.contains(&h)
+                            && c_bg.playlists.is_hash_published(&h, &pl_cfg)
+                    })
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        let mut added_count = 0usize;
+        for chunk in missing_published.chunks(4) {
+            let mut handles = Vec::with_capacity(chunk.len());
+            for rec in chunk {
+                let c = client.clone();
+                let r = rec.clone();
+                handles.push(tokio::spawn(async move {
+                    c.add_magnet(&r.magnet, Some(&r.title), r.poster.as_deref())
+                        .await
+                        .is_ok()
+                }));
+            }
+            for h in handles {
+                if h.await.unwrap_or(false) {
+                    added_count += 1;
+                }
+            }
+        }
+
+        if let Ok(fresh) = client.list_torrents().await {
+            let merged = c_bg
+                .engine
+                .backup
+                .lock()
+                .map(|b| merge_live_with_backup(&fresh, &b.records))
+                .unwrap_or(fresh);
+            if let Ok(mut live) = c_bg.engine.live_torrents.lock() {
+                *live = merged;
+            }
+        }
+
+        c_bg.logger.info(format!(
+            "TorrServer (Lampa) playlist sync: published +{added_count}, hidden {hidden_count} (selective={})",
+            pl_cfg.publish_selected_only
+        ));
+
+        if notify {
+            let msg = if added_count == 0 && hidden_count == 0 {
+                "TorrServer (Lampa): список раздач актуален".to_string()
+            } else {
+                format!(
+                    "TorrServer (Lampa): опубликовано +{added_count}, скрыто {hidden_count}"
+                )
+            };
+            show_toast(&c_bg.runtime, &w_bg, msg);
+        }
+
+        let c_ui = Arc::clone(&c_bg);
+        let w_ui = w_bg.clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(win) = w_ui.upgrade() {
+                re_render_torrents_from_cache(&c_ui, &win);
+            }
+        });
+    });
 }
 
 pub fn export_active_playlist(

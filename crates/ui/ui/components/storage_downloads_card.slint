@@ -5,15 +5,17 @@ import { SelectDropdown, CheckRow } from "ui_controls.slint";
 
 component StBtn inherits Rectangle {
     in property <string> label;
+    in property <bool> primary: false;
     in property <bool> danger: false;
     callback clicked();
 
     height: 30px;
     min-width: 60px;
     border-radius: Theme.radius-control;
-    background: danger ? (ta.has-hover ? Theme.status-danger : Theme.bg-subtle)
-        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
-    border-width: 1px;
+    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
+        : (danger ? (ta.has-hover ? Theme.status-danger : Theme.bg-subtle)
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
+    border-width: primary ? 0px : 1px;
     border-color: danger && ta.has-hover ? Theme.status-danger : Theme.border-default;
 
     ta := TouchArea {
@@ -26,9 +28,10 @@ component StBtn inherits Rectangle {
         padding-right: 11px;
         Text {
             text: root.label;
-            color: danger ? (ta.has-hover ? Theme.text-on-accent : Theme.status-danger) : Theme.text-primary;
+            color: primary ? Theme.text-on-accent
+                : (danger ? (ta.has-hover ? Theme.text-on-accent : Theme.status-danger) : Theme.text-primary);
             font-size: Theme.font-badge;
-            font-weight: 500;
+            font-weight: primary ? 600 : 500;
             vertical-alignment: center;
             horizontal-alignment: center;
         }
@@ -68,6 +71,7 @@ component UsageStatBox inherits Rectangle {
 }
 
 export component DownloadsSettingsCard inherits Rectangle {
+    vertical-stretch: 0;
     border-radius: Theme.radius-card;
     background: Theme.bg-surface;
     border-width: 1px;
@@ -177,6 +181,7 @@ export component DownloadsSettingsCard inherits Rectangle {
 }
 
 export component PlaylistsPrefsCard inherits Rectangle {
+    vertical-stretch: 0;
     border-radius: Theme.radius-card;
     background: Theme.bg-surface;
     border-width: 1px;
@@ -222,10 +227,68 @@ export component PlaylistsPrefsCard inherits Rectangle {
             font-size: Theme.font-meta;
             toggled => { PlaylistsState.toggle-hide-other-playlists(); }
         }
+
+        Rectangle { height: 1px; background: Theme.border-default; }
+
+        Text {
+            text: "Публикация в TorrServer (Lampa / Smart TV)";
+            color: Theme.text-primary;
+            font-size: Theme.font-body;
+            font-weight: 600;
+        }
+
+        CheckRow {
+            label: "Публиковать в TorrServer (Lampa / TV) только выбранные плейлисты";
+            checked: PlaylistsState.publish-selected-only;
+            font-size: Theme.font-meta;
+            toggled => { PlaylistsState.toggle-publish-selected-only(); }
+        }
+
+        Text {
+            text: "Невыбранные плейлисты хранятся локально в TorrServerUI и не попадают в Lampa / Smart TV. При нажатии «Смотреть» раздача подгружается автоматически.";
+            color: Theme.text-muted;
+            font-size: Theme.font-badge;
+            wrap: word-wrap;
+        }
+
+        if PlaylistsState.publish-selected-only : Rectangle {
+            vertical-stretch: 0;
+            border-radius: Theme.radius-control;
+            background: Theme.bg-base;
+            border-width: 1px;
+            border-color: Theme.border-default;
+
+            VerticalLayout {
+                padding: 10px;
+                spacing: 4px;
+                alignment: start;
+
+                for pl in PlaylistsState.playlists : VerticalLayout {
+                    vertical-stretch: 0;
+                    if pl.id != "all" : CheckRow {
+                        label: "\{pl.name} (\{pl.count})";
+                        checked: pl.published;
+                        font-size: Theme.font-meta;
+                        toggled => { PlaylistsState.toggle-playlist-published(pl.id); }
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            StBtn {
+                label: "Синхронизировать с TorrServer сейчас";
+                primary: true;
+                clicked => { PlaylistsState.sync-published-to-matrix(); }
+            }
+        }
     }
 }
 
 export component StorageManagerCard inherits Rectangle {
+    vertical-stretch: 0;
     border-radius: Theme.radius-card;
     background: Theme.bg-surface;
     border-width: 1px;

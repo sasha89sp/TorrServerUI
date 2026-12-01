@@ -227,6 +227,11 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
                 };
 
                 if online && snap.list_ok {
+                    let pl_cfg = ctrl_wd
+                        .settings
+                        .lock()
+                        .map(|s| s.playlists.clone())
+                        .unwrap_or_default();
                     let to_restore = {
                         let mut backup = ctrl_wd
                             .engine
@@ -241,9 +246,14 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
                         restore_list
                     };
 
+                    let published_restore: Vec<_> = to_restore
+                        .into_iter()
+                        .filter(|rec| ctrl_wd.playlists.is_hash_published(&rec.hash, &pl_cfg))
+                        .collect();
+
                     let mut final_torrents = snap.torrents.clone();
-                    if !to_restore.is_empty() {
-                        for rec in to_restore {
+                    if !published_restore.is_empty() {
+                        for rec in published_restore {
                             let _ = client
                                 .add_magnet(&rec.magnet, Some(&rec.title), rec.poster.as_deref())
                                 .await;

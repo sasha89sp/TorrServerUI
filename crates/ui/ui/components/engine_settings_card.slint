@@ -84,6 +84,7 @@ export component EngineSettingsCard inherits Rectangle {
     callback push-engine-settings();
     callback pull-engine-settings();
 
+    vertical-stretch: 0;
     border-radius: Theme.radius-card;
     background: Theme.bg-surface;
     border-width: 1px;
@@ -210,9 +211,23 @@ export component EngineSettingsCard inherits Rectangle {
                 active: engine-selected-release == "auto";
                 clicked => { root.select-matrix-release("auto"); }
             }
-            EngineBtn {
-                label: "↻";
-                clicked => { root.refresh-matrix-releases(); }
+            Rectangle {
+                width: 30px;
+                height: 30px;
+                border-radius: Theme.radius-control;
+                background: rel-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                border-width: 1px;
+                border-color: Theme.border-default;
+                rel-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.refresh-matrix-releases(); }
+                }
+                Image {
+                    source: @image-url("../icons/refresh.svg");
+                    width: 14px;
+                    height: 14px;
+                    colorize: Theme.text-primary;
+                }
             }
             EngineBtn {
                 label: engine-downloading ? "Скачивание…" : Strings.engine-btn-download;

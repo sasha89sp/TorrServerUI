@@ -51,6 +51,7 @@ export component PlayersSettingsCard inherits Rectangle {
     callback pick-custom-player-exe();
     callback save-player-args(string);
 
+    vertical-stretch: 0;
     border-radius: Theme.radius-card;
     background: Theme.bg-surface;
     border-width: 1px;
@@ -89,9 +90,23 @@ export component PlayersSettingsCard inherits Rectangle {
                 clicked => { root.pick-custom-player-exe(); }
             }
 
-            PlayerBtn {
-                label: "↻";
-                clicked => { root.rescan-players(); }
+            Rectangle {
+                width: 30px;
+                height: 30px;
+                border-radius: Theme.radius-control;
+                background: rescan-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                border-width: 1px;
+                border-color: Theme.border-default;
+                rescan-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.rescan-players(); }
+                }
+                Image {
+                    source: @image-url("../icons/refresh.svg");
+                    width: 14px;
+                    height: 14px;
+                    colorize: Theme.text-primary;
+                }
             }
         }
 

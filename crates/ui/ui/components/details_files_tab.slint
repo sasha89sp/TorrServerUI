@@ -15,6 +15,7 @@ export component DetailsFilesTab inherits VerticalLayout {
 
     spacing: 8px;
     alignment: start;
+    vertical-stretch: 0;
 
     // Simulator-style header bar with file count + "Только видео" checkbox
     HorizontalLayout {
@@ -53,6 +54,7 @@ export component DetailsFilesTab inherits VerticalLayout {
     }
 
     for f in root.files : Rectangle {
+        vertical-stretch: 0;
         border-radius: 7px;
         background: Theme.bg-base;
         border-width: 1px;

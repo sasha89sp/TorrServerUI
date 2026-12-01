@@ -1,7 +1,9 @@
 use chrono::Utc;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
-use torrserver_core::{Playlist, TorrentItem, PLAYLIST_ALL_ID, PLAYLIST_MINE_ID, PLAYLIST_SHARED_ID};
+use torrserver_core::{
+    Playlist, PlaylistSettings, TorrentItem, PLAYLIST_ALL_ID, PLAYLIST_MINE_ID, PLAYLIST_SHARED_ID,
+};
 use torrserver_infra::AppDatabase;
 use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecModel};
 use torrserver_ui::{MainWindow, PlaylistRow, PlaylistsState};
@@ -9,7 +11,8 @@ use torrserver_ui::{MainWindow, PlaylistRow, PlaylistsState};
 use crate::engine_bridge::re_render_torrents_from_cache;
 pub use crate::playlists_export::{
     assign_torrent_to_target_playlist, assign_torrents_batch_to_playlist,
-    delete_torrent_everywhere_impl, export_active_playlist,
+    delete_torrent_everywhere_impl, export_active_playlist, sync_published_torrents_with_matrix,
+    toggle_playlist_published_action, toggle_publish_selected_only_action,
 };
 use crate::stage8_helpers::show_toast;
 use crate::torrent_actions::delete_torrent_action;
@@ -116,6 +119,27 @@ impl PlaylistsContext {
             .flat_map(|set| set.iter().cloned())
             .collect()
     }
+
+    pub fn is_playlist_published(&self, pid: &str, cfg: &PlaylistSettings) -> bool {
+        if !cfg.publish_selected_only {
+            return true;
+        }
+        cfg.published_playlist_ids.iter().any(|id| id == pid)
+    }
+
+    pub fn is_hash_published(&self, hash: &str, cfg: &PlaylistSettings) -> bool {
+        if !cfg.publish_selected_only {
+            return true;
+        }
+        let h = hash.trim().to_ascii_lowercase();
+        if h.is_empty() {
+            return false;
+        }
+        let links = self.links.lock().unwrap_or_else(|e| e.into_inner());
+        cfg.published_playlist_ids
+            .iter()
+            .any(|pid| links.get(pid).map(|set| set.contains(&h)).unwrap_or(false))
+    }
 }
 
 pub fn sync_playlists_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
@@ -152,6 +176,7 @@ pub fn sync_playlists_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         count: total_torrents,
         is_system: true,
         active: active == PLAYLIST_ALL_ID,
+        published: !cfg.publish_selected_only,
     });
 
     for p in &playlists {
@@ -173,6 +198,7 @@ pub fn sync_playlists_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
             count,
             is_system: p.is_system,
             active: active == p.id,
+            published: ctrl.playlists.is_playlist_published(&p.id, &cfg),
         });
     }
 
@@ -213,6 +239,7 @@ pub fn sync_playlists_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     ps.set_target_add_playlist_id(SharedString::from(cfg.target_add_playlist_id));
     ps.set_target_add_playlist_name(SharedString::from(target_name));
     ps.set_hide_other_playlists(cfg.hide_other_playlists);
+    ps.set_publish_selected_only(cfg.publish_selected_only);
 }
 
 pub fn wire_playlists_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
@@ -441,9 +468,29 @@ pub fn wire_playlists_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
+        ps.on_toggle_publish_selected_only(move || {
+            toggle_publish_selected_only_action(&c, w.clone());
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ps.on_toggle_playlist_published(move |pid| {
+            toggle_playlist_published_action(&c, w.clone(), pid.to_string());
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ps.on_sync_published_to_matrix(move || {
+            sync_published_torrents_with_matrix(&c, w.clone(), true);
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
         ps.on_export_active_playlist_json(move || export_active_playlist(&c, &w, false));
     }
-
     {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();

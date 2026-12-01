@@ -107,7 +107,7 @@
 - `crates/ui/ui/components/playlists_bar.slint` — панель переключения умных плейлистов, создания, выбора целевого плейлиста и экспорта JSON/M3U.
 - `crates/ui/ui/components/downloads_view.slint` — экран «Загрузки (Офлайн)» по дизайну симулятора: объединённая шапка с сегментированным переключателем `MatriX`/`aria2c`, выпадающими списками потоков и лимита скорости, чекбоксом автопаузы и компактными карточками очереди.
 - `crates/ui/ui/components/vpn_settings_card.slint` — карточка встроенного AmneziaWG в Настройках (выпадающий режим работы, до 3 конфигов, импорт `.conf`/буфер/`vpn://`, failover-тест).
-- `crates/ui/ui/components/storage_downloads_card.slint` — модульные карточки Настроек с выпадающими списками и чекбоксами: `DownloadsSettingsCard`, `PlaylistsPrefsCard` и `StorageManagerCard` (4-колоночная сводка места).
+- `crates/ui/ui/components/storage_downloads_card.slint` — модульные карточки Настроек с выпадающими списками и чекбоксами: `DownloadsSettingsCard`, `PlaylistsPrefsCard` (включая выборочную публикацию плейлистов в TorrServer / Lampa) и `StorageManagerCard` (4-колоночная сводка места).
 - `crates/ui/ui/components/details_inspector.slint` — правая панель деталей с `alignment: start`, умной кнопкой `▶ Продолжить` и кнопкой быстрого сохранения (`⬇` / `✓ На диске`).
 - `crates/ui/ui/components/details_overview_tab.slint` — вкладка «Обзор» (постер 86×122, рейтинги KP/IMDb, жанры, компактные кнопки действий и плейлистов, синопсис, заметка SQLite).
 - `crates/ui/ui/components/details_files_tab.slint` — вкладка «Файлы» (заголовок с чекбоксом «Только видео», компактные строки файлов с отметками просмотра, кодеками, воспроизведением и быстрым сохранением `⬇`/`✓`).
@@ -126,7 +126,7 @@
 - `crates/ui/ui/components/players_settings_card.slint` — карточка видеоплееров (автопоиск, свой `.exe`, CLI-аргументы).
 - `crates/ui/ui/components/settings_view.slint` — экран настроек со вкладками с подчёркиванием по симулятору (*Основные / ОС*, *Движок TorrServer*, *Поиск и JacRed*, *Загрузки и aria2c*, *AmneziaWG VPN*, *Плейлисты и WebDAV*, *Менеджер места*).
 - `crates/ui/ui/components/secondary_views.slint` — экран «О программе» (проверка обновлений GitHub Releases + встроенный `CHANGELOG.md`).
-- `crates/ui/ui/icons/*.svg` — векторные Fluent-иконки (`app_icon`, `menu`, `torrents`, `download`, `search`, `history`, `layout`, `activity`, `settings`, `info`, `external`, `refresh`, `globe`, `copy`, `cloud`, `shield`, `swap`, `more`).
+- `crates/ui/ui/icons/*.svg` — векторные Fluent-иконки (`app_icon`, `menu`, `torrents`, `download`, `search`, `history`, `layout`, `activity`, `settings`, `info`, `external`, `refresh`, `globe`, `copy`, `cloud`, `shield`, `swap`, `more`, `chevron_down`, `close`, `pause`).
 
 ## Слой `app` (`crates/app` — точка входа `TorrServerUI.exe`)
 - `crates/app/Cargo.toml` — манифест бинарного крейта `TorrServerUI`.
@@ -138,8 +138,8 @@
 - `crates/app/src/stage8_helpers.rs` — инициализация `PlatformCapsState`, синхронизация строк Этапа 8 и общие тост-уведомления.
 - `crates/app/src/vpn_bridge.rs` — состояние `VpnContext`, синхронизация `VpnState`/`MiniConsoleState` и колбэки импорта/управления профилями AmneziaWG.
 - `crates/app/src/vpn_failover.rs` — политика failover AmneziaWG (Выкл/Авто/Всегда, кеш 20 мин) для поиска, Топ 24ч и `--proxy-server` встроенного браузера.
-- `crates/app/src/playlists_bridge.rs` — состояние `PlaylistsContext`, фильтрация раздач и колбэки умных плейлистов (включая безопасное «Убрать из плейлиста»).
-- `crates/app/src/playlists_export.rs` — привязка новых раздач к целевому плейлисту, «Удалить везде» и экспорт плейлистов в JSON/M3U.
+- `crates/app/src/playlists_bridge.rs` — состояние `PlaylistsContext`, фильтрация раздач, проверка правил публикации плейлистов в TorrServer/Lampa (`is_playlist_published`/`is_hash_published`) и колбэки умных плейлистов.
+- `crates/app/src/playlists_export.rs` — привязка раздач к целевому плейлисту, локальное сохранение скрытых раздач, синхронизация опубликованных плейлистов с TorrServer MatriX (Lampa/TV), «Удалить везде» и экспорт плейлистов в JSON/M3U.
 - `crates/app/src/downloads_state.rs` — потокобезопасное состояние `DownloadsContext` (очередь, флаги паузы/отмены, `aria2c`, Wake Lock, сводка хранилища).
 - `crates/app/src/downloads_ui.rs` — проекция `DownloadsState` и плашки движка загрузок в `MiniConsoleState`, локальное воспроизведение скачанных файлов без интернета.
 - `crates/app/src/downloads_bridge.rs` — колбэки `DownloadsState`/`MiniConsoleState`/`DetailsState` (офлайн-очередь, автопауза `aria2c` при стриминге, Менеджер хранилища).
