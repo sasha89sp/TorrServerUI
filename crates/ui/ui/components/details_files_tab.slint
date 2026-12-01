@@ -116,14 +116,14 @@ export component DetailsFilesTab inherits VerticalLayout {
                 }
             }
 
-            // Save specific file offline (⬇ / ✓)
+            // Save specific file offline (SVG download / ✓)
             VerticalLayout {
                 alignment: center;
                 Rectangle {
                     width: 28px;
                     height: 26px;
                     border-radius: Theme.radius-control;
-                    background: f.is-downloaded ? Theme.status-success.transparentize(0.8)
+                    background: f.is-downloaded ? Theme.status-success.transparentize(0.84)
                         : (dl-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
                     border-width: 1px;
                     border-color: f.is-downloaded ? Theme.status-success : Theme.border-default;
@@ -131,13 +131,19 @@ export component DetailsFilesTab inherits VerticalLayout {
                         mouse-cursor: pointer;
                         clicked => { root.save-file-offline(root.selected-hash, f.id, f.name); }
                     }
-                    Text {
-                        text: f.is-downloaded ? "✓" : (f.is-queued ? "⏳" : "⬇");
-                        color: f.is-downloaded ? Theme.status-success : Theme.text-primary;
+                    if f.is-downloaded || f.is-queued : Text {
+                        text: f.is-downloaded ? "✓" : "…";
+                        color: f.is-downloaded ? Theme.status-success : Theme.accent;
                         font-size: Theme.font-badge;
-                        font-weight: f.is-downloaded ? 700 : 400;
+                        font-weight: 700;
                         horizontal-alignment: center;
                         vertical-alignment: center;
+                    }
+                    if !f.is-downloaded && !f.is-queued : Image {
+                        source: @image-url("../icons/download.svg");
+                        width: 13px;
+                        height: 13px;
+                        colorize: Theme.text-secondary;
                     }
                 }
             }

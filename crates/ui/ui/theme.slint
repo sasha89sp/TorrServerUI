@@ -4,33 +4,34 @@ export global Theme {
     in-out property <color> custom-accent: #60CDFF;
     in-out property <bool> is-macos: false;
 
-    // Surface & Mica palette (DESIGN_SYSTEM.md)
+    // Surface & Mica palette matched to TorrServerUI simulator (DESIGN_SYSTEM.md)
     out property <color> bg-base: dark-mode ? #1C1C1C : #F3F3F3;
     out property <color> bg-surface: dark-mode ? #242424 : #FFFFFF;
     out property <color> bg-elevated: dark-mode ? #2D2D2D : #FAFAFA;
-    out property <color> bg-subtle: dark-mode ? #333333 : #EBEBEB;
+    out property <color> bg-subtle: dark-mode ? #2E2E2E : #EBEBEB;
     out property <color> border-default: dark-mode ? #3A3A3A : #E0E0E0;
     out property <color> border-subtle: border-default;
 
     // Typography colors
     out property <color> text-primary: dark-mode ? #F5F5F5 : #1A1A1A;
-    out property <color> text-secondary: dark-mode ? #A6A6A6 : #5E5E5E;
-    out property <color> text-muted: dark-mode ? #767676 : #8A8A8A;
-    out property <color> text-on-accent: dark-mode ? #0B0E14 : #FFFFFF;
+    out property <color> text-secondary: dark-mode ? #A8A8A8 : #5E5E5E;
+    out property <color> text-muted: dark-mode ? #787878 : #8A8A8A;
+    out property <color> text-on-accent: dark-mode ? #0B1117 : #FFFFFF;
     out property <color> accent-fg: text-on-accent;
 
-    // Accent & Semantic colors
+    // Accent & Semantic colors (Fluent Dark #60CDFF / Light #0067C0)
     out property <color> accent: use-custom-accent ? custom-accent : (dark-mode ? #60CDFF : #0067C0);
     out property <color> accent-soft: accent.transparentize(0.84);
-    out property <color> status-success: dark-mode ? #6CCB5F : #0F7B0F;
-    out property <color> status-warning: dark-mode ? #FCE100 : #9D5D00;
-    out property <color> status-danger: dark-mode ? #FF99A4 : #C42B1C;
+    out property <color> status-success: dark-mode ? #34D399 : #0F7B0F;
+    out property <color> status-info: dark-mode ? #38BDF8 : #0284C7;
+    out property <color> status-warning: dark-mode ? #FBBF24 : #B45309;
+    out property <color> status-danger: dark-mode ? #FB7185 : #C42B1C;
     out property <color> status-error: status-danger;
 
-    // Radii & Typography scale (slightly softer radii on macOS)
-    out property <length> radius-modal: is-macos ? 12px : 8px;
-    out property <length> radius-card: is-macos ? 10px : 6px;
-    out property <length> radius-control: is-macos ? 6px : 4px;
+    // Consistent simulator radii (6px controls/chips, 8px cards, 10px modals)
+    out property <length> radius-modal: is-macos ? 12px : 10px;
+    out property <length> radius-card: is-macos ? 10px : 8px;
+    out property <length> radius-control: 6px;
 
     out property <length> font-screen-title: 18px;
     out property <length> font-panel-title: 14px;

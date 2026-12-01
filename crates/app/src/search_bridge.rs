@@ -30,10 +30,15 @@ pub fn push_search_config_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         .map(|s| s.search.clone())
         .unwrap_or_default();
     let has_cookie = !ctrl.search.current_cookie().trim().is_empty();
+    let jacred_key = ctrl.search.current_jacred_api_key();
     let ss = ui.global::<SearchState>();
     ss.set_enable_rutor(cfg.enable_rutor);
     ss.set_enable_rutracker(cfg.enable_rutracker);
     ss.set_enable_jacred(cfg.enable_jacred);
+    ss.set_rutor_url(SharedString::from(cfg.rutor_url.as_str()));
+    ss.set_rutracker_url(SharedString::from(cfg.rutracker_url.as_str()));
+    ss.set_jacred_url(SharedString::from(cfg.jacred_url.as_str()));
+    ss.set_jacred_api_key(SharedString::from(jacred_key));
     ss.set_rutracker_proxy(SharedString::from(cfg.rutracker_proxy.as_str()));
     ss.set_has_rutracker_cookie(has_cookie);
 }
@@ -96,7 +101,7 @@ pub fn push_search_results_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 } else {
                     "—".to_string()
                 }),
-                seeds_text: SharedString::from(format!("S:{} L:{}", r.seeds, r.leeches)),
+                seeds_text: SharedString::from(format!("▲ {} / {}", r.seeds, r.leeches)),
                 date_text: SharedString::from(r.published_label.as_str()),
                 topic_url: SharedString::from(r.topic_url.as_str()),
                 favorite: history.is_favorite(fav_key),
@@ -109,6 +114,7 @@ pub fn push_search_results_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
 }
 
 pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
+    crate::search_config_bridge::wire_search_config_callbacks(ctrl, ui);
     let ss = ui.global::<SearchState>();
 
     {
@@ -123,7 +129,8 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 let s = win.global::<SearchState>();
                 s.set_mode(0);
                 s.set_loading(true);
-                s.set_status_note(SharedString::from("Searching RuTor / RuTracker / JacRed..."));
+                s.set_provider_summary(SharedString::from(""));
+                s.set_status_note(SharedString::from("Поиск по RuTor / RuTracker / JacRed..."));
             }
             let c_bg = Arc::clone(&c);
             let w_bg = w.clone();
@@ -134,9 +141,18 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     .map(|s| s.search.clone())
                     .unwrap_or_default();
                 let cookie = c_bg.search.current_cookie();
+                let jacred_key = c_bg.search.current_jacred_api_key();
                 let outcome =
-                    run_search_with_vpn_failover(&c_bg, &w_bg, &cfg, &cookie, &q).await;
-                finish_search_update(&c_bg, &w_bg, outcome.results, outcome.warnings, "Search");
+                    run_search_with_vpn_failover(&c_bg, &w_bg, &cfg, &cookie, &jacred_key, &q)
+                        .await;
+                finish_search_update(
+                    &c_bg,
+                    &w_bg,
+                    outcome.results,
+                    outcome.warnings,
+                    outcome.provider_statuses,
+                    "Поиск",
+                );
             });
         });
     }
@@ -148,7 +164,8 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 let s = win.global::<SearchState>();
                 s.set_mode(1);
                 s.set_loading(true);
-                s.set_status_note(SharedString::from("Loading Top 24h (RuTor + JacRed)..."));
+                s.set_provider_summary(SharedString::from(""));
+                s.set_status_note(SharedString::from("Загрузка Топ 24ч (RuTor + JacRed)..."));
             }
             let c_bg = Arc::clone(&c);
             let w_bg = w.clone();
@@ -158,8 +175,16 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     .lock()
                     .map(|s| s.search.clone())
                     .unwrap_or_default();
-                let outcome = run_top24_with_vpn_failover(&c_bg, &w_bg, &cfg).await;
-                finish_search_update(&c_bg, &w_bg, outcome.results, outcome.warnings, "Top 24h");
+                let jacred_key = c_bg.search.current_jacred_api_key();
+                let outcome = run_top24_with_vpn_failover(&c_bg, &w_bg, &cfg, &jacred_key).await;
+                finish_search_update(
+                    &c_bg,
+                    &w_bg,
+                    outcome.results,
+                    outcome.warnings,
+                    outcome.provider_statuses,
+                    "Топ 24ч",
+                );
             });
         });
     }
@@ -320,6 +345,7 @@ fn finish_search_update(
     weak: &slint::Weak<MainWindow>,
     results: Vec<torrserver_core::SearchResult>,
     warnings: Vec<String>,
+    provider_statuses: Vec<String>,
     label: &str,
 ) {
     let count = results.len();
@@ -329,10 +355,11 @@ fn finish_search_update(
     for warn in &warnings {
         ctrl.logger.warn(format!("{label}: {warn}"));
     }
+    let summary = provider_statuses.join("  •  ");
     let note = if warnings.is_empty() {
-        format!("{label}: found {count} deduplicated result(s).")
+        format!("{label}: найдено {count} раздач(и).")
     } else {
-        format!("{label}: {count} result(s) • {}", warnings.join(" | "))
+        format!("{label}: {count} раздач(и) • {}", warnings.join(" | "))
     };
     let ctrl_ui = Arc::clone(ctrl);
     let weak_ui = weak.clone();
@@ -341,6 +368,7 @@ fn finish_search_update(
         if let Some(win) = weak_ui.upgrade() {
             let ss = win.global::<SearchState>();
             ss.set_loading(false);
+            ss.set_provider_summary(SharedString::from(summary));
             ss.set_status_note(SharedString::from(note));
             push_search_results_to_ui(&ctrl_ui, &win);
             push_logs_to_ui(&win, &logs);

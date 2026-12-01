@@ -6,14 +6,18 @@ import { PlaylistsState } from "../stage8_state.slint";
 component PlChip inherits Rectangle {
     in property <string> label;
     in property <bool> active: false;
+    in property <bool> danger: false;
     callback clicked();
 
-    height: 26px;
-    min-width: 44px;
-    border-radius: 13px;
-    background: active ? Theme.accent : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
-    border-width: active ? 0px : 1px;
-    border-color: Theme.border-default;
+    height: 25px;
+    min-width: 40px;
+    border-radius: Theme.radius-control;
+    background: active ? Theme.accent
+        : (danger ? (ta.has-hover ? Theme.status-danger.transparentize(0.8) : Theme.bg-subtle)
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
+    border-width: 1px;
+    border-color: active ? Theme.accent
+        : (danger && ta.has-hover ? Theme.status-danger : Theme.border-default);
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -25,7 +29,8 @@ component PlChip inherits Rectangle {
         padding-right: 9px;
         Text {
             text: root.label;
-            color: active ? Theme.text-on-accent : Theme.text-secondary;
+            color: active ? Theme.text-on-accent
+                : (danger ? Theme.status-danger : Theme.text-secondary);
             font-size: Theme.font-badge;
             font-weight: active ? 600 : 500;
             vertical-alignment: center;
@@ -38,8 +43,8 @@ export component PlaylistsBar inherits Rectangle {
     background: Theme.bg-surface;
 
     VerticalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
+        padding-left: 12px;
+        padding-right: 12px;
         padding-top: 6px;
         padding-bottom: 6px;
         spacing: 6px;
@@ -61,6 +66,7 @@ export component PlaylistsBar inherits Rectangle {
 
             if PlaylistsState.active-playlist-id != "all" && PlaylistsState.active-playlist-id != "mine" && PlaylistsState.active-playlist-id != "shared" : PlChip {
                 label: "Удалить";
+                danger: true;
                 clicked => { PlaylistsState.delete-playlist(PlaylistsState.active-playlist-id); }
             }
 

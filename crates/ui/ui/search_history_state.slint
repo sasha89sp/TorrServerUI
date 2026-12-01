@@ -8,9 +8,16 @@ export global SearchState {
     in-out property <int> sort-mode: 0; // 0=Seeds, 1=Size, 2=Date, 3=Title
     in-out property <bool> loading: false;
     in-out property <string> status-note: "";
+    in-out property <string> provider-summary: "";
     in-out property <bool> enable-rutor: true;
     in-out property <bool> enable-rutracker: true;
     in-out property <bool> enable-jacred: true;
+    in-out property <string> rutor-url: "https://rutor.info";
+    in-out property <string> rutracker-url: "https://rutracker.org";
+    in-out property <string> jacred-url: "https://jacred.xyz";
+    in-out property <string> jacred-api-key: "";
+    in-out property <bool> jacred-testing: false;
+    in-out property <string> jacred-test-status: "";
     in-out property <string> rutracker-proxy: "";
     in-out property <string> rutracker-cookie: "";
     in-out property <bool> has-rutracker-cookie: false;
@@ -22,6 +29,9 @@ export global SearchState {
     callback set-provider-filter(int);
     callback set-sort-mode(int);
     callback toggle-provider(int);
+    callback save-search-sources(string, string, string, string);
+    callback set-jacred-preset(string);
+    callback test-jacred(string, string);
     callback save-rutracker-config(string, string);
     callback open-rutracker-webview();
     callback add-result(string);

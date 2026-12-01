@@ -149,15 +149,19 @@ pub fn push_torrents_view_to_ui(
             let is_queued = downloads.is_torrent_queued(&t.hash);
             let playlists_label = playlists.playlists_label_for_hash(&t.hash);
             let play_label = if t.is_series { "▶ Продолжить" } else { "▶" };
+            let poster_tag = extract_poster_tag(&t.title, &quality);
             TorrentSummaryRow {
                 hash: SharedString::from(t.hash.as_str()),
                 title: SharedString::from(t.title.as_str()),
                 tracker: SharedString::from(t.tracker.as_str()),
                 quality_badge: SharedString::from(quality),
+                poster_tag: SharedString::from(poster_tag),
                 speed_text: SharedString::from(format_speed(t.down_speed_bps)),
+                up_speed_text: SharedString::from(format_speed(t.up_speed_bps)),
                 size_text: SharedString::from(format_bytes(t.size_bytes)),
-                peers_text: SharedString::from(format!("S:{} P:{}", t.seeds, t.peers)),
+                peers_text: SharedString::from(format!("▲ {}/{}", t.seeds, t.peers)),
                 cache_text: SharedString::from(format!("RAM {}", format_bytes(t.cache_bytes))),
+                pct_text: SharedString::from(format!("{}%", t.preload_pct.min(100))),
                 progress: (t.preload_pct as f32 / 100.0).clamp(0.0, 1.0),
                 is_active,
                 play_label: SharedString::from(play_label),
@@ -168,6 +172,23 @@ pub fn push_torrents_view_to_ui(
         })
         .collect();
     ui.set_torrents(ModelRc::new(VecModel::from(rows)));
+}
+
+fn extract_poster_tag(title: &str, quality: &str) -> String {
+    for tok in title.split(|c: char| !c.is_ascii_digit()) {
+        if tok.len() == 4 && (tok.starts_with("19") || tok.starts_with("20")) {
+            return tok.to_string();
+        }
+    }
+    if quality.contains("4K") || quality.contains("2160") {
+        "4K".to_string()
+    } else if quality.contains("HDR") {
+        "HDR".to_string()
+    } else if quality.contains("1080") {
+        "FHD".to_string()
+    } else {
+        "HD".to_string()
+    }
 }
 
 pub fn apply_theme(
@@ -185,16 +206,24 @@ pub fn apply_theme(
     theme.set_dark_mode(is_dark);
     apply_window_dark_titlebar(hwnd, is_dark);
 
-    let accent_candidate = if settings.use_system_accent {
-        appearance.accent_hex.as_deref()
+    if settings.use_system_accent {
+        if let Some((mut r, mut g, mut b)) = appearance.accent_hex.as_deref().and_then(parse_hex_rgb) {
+            if is_dark {
+                // Adaptively lighten dark Windows accents (e.g. #0067C0) for Dark Mode contrast like WinUI 3.
+                let lum = 0.299 * (r as f32) + 0.587 * (g as f32) + 0.114 * (b as f32);
+                if lum < 140.0 {
+                    r = ((r as f32) + (255.0 - (r as f32)) * 0.48).min(255.0) as u8;
+                    g = ((g as f32) + (255.0 - (g as f32)) * 0.48).min(255.0) as u8;
+                    b = ((b as f32) + (255.0 - (b as f32)) * 0.48).min(255.0) as u8;
+                }
+            }
+            theme.set_custom_accent(Color::from_rgb_u8(r, g, b));
+            theme.set_use_custom_accent(true);
+        } else {
+            theme.set_use_custom_accent(false);
+        }
     } else {
-        Some(settings.accent_color.as_str())
-    };
-
-    if let Some((r, g, b)) = accent_candidate.and_then(parse_hex_rgb) {
-        theme.set_custom_accent(Color::from_rgb_u8(r, g, b));
-        theme.set_use_custom_accent(true);
-    } else {
+        // Use simulator Fluent Dark (#60CDFF) / Fluent Light (#0067C0) palette cleanly.
         theme.set_use_custom_accent(false);
     }
     is_dark

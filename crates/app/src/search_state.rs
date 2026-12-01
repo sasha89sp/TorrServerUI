@@ -9,6 +9,7 @@ pub struct SearchContext {
     pub provider_filter: Mutex<SearchProviderFilter>,
     pub sort_mode: Mutex<SearchSort>,
     pub rutracker_cookie: Mutex<String>,
+    pub jacred_api_key: Mutex<String>,
 }
 
 impl Default for SearchContext {
@@ -19,6 +20,7 @@ impl Default for SearchContext {
             provider_filter: Mutex::new(SearchProviderFilter::All),
             sort_mode: Mutex::new(SearchSort::Seeds),
             rutracker_cookie: Mutex::new(String::new()),
+            jacred_api_key: Mutex::new(String::new()),
         }
     }
 }
@@ -33,6 +35,13 @@ impl SearchContext {
 
     pub fn current_cookie(&self) -> String {
         self.rutracker_cookie
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn current_jacred_api_key(&self) -> String {
+        self.jacred_api_key
             .lock()
             .map(|g| g.clone())
             .unwrap_or_default()

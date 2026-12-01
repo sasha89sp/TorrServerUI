@@ -168,7 +168,7 @@ export component VpnSettingsCard inherits Rectangle {
                     clicked => { VpnState.select-config(cfg.id); }
                 }
                 VpnBtn {
-                    label: "✕";
+                    label: "×";
                     danger: true;
                     clicked => { VpnState.remove-config(cfg.id); }
                 }

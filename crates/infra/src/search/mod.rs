@@ -5,16 +5,18 @@ pub mod rutracker;
 use reqwest::Client;
 use torrserver_core::{deduplicate_search_results, SearchResult, SearchSettings};
 
+pub use jacred::test_jacred_connection;
 pub use rutracker::fetch_rutracker_topic_magnet;
 
 #[derive(Debug, Clone, Default)]
 pub struct SearchAggregateOutcome {
     pub results: Vec<SearchResult>,
     pub warnings: Vec<String>,
+    pub provider_statuses: Vec<String>,
 }
 
-fn build_general_client(proxy_url: Option<&str>, timeout_secs: u64) -> Client {
-    crate::vpn_proxy::build_search_http_client(proxy_url, 4, timeout_secs)
+pub fn build_search_client(proxy_url: Option<&str>, timeout_secs: u64) -> Client {
+    crate::vpn_proxy::build_search_http_client(proxy_url, 5, timeout_secs)
         .unwrap_or_else(|_| Client::new())
 }
 
@@ -23,15 +25,17 @@ fn build_general_client(proxy_url: Option<&str>, timeout_secs: u64) -> Client {
 pub async fn run_aggregated_search(
     cfg: &SearchSettings,
     rutracker_cookie: &str,
+    jacred_api_key: &str,
     query: &str,
 ) -> SearchAggregateOutcome {
-    run_aggregated_search_with_proxy(cfg, rutracker_cookie, query, None).await
+    run_aggregated_search_with_proxy(cfg, rutracker_cookie, jacred_api_key, query, None).await
 }
 
 /// Runs concurrent searches through an optional `socks5h://` proxy (AmneziaWG) when active.
 pub async fn run_aggregated_search_with_proxy(
     cfg: &SearchSettings,
     rutracker_cookie: &str,
+    jacred_api_key: &str,
     query: &str,
     vpn_socks5h_proxy: Option<&str>,
 ) -> SearchAggregateOutcome {
@@ -39,8 +43,8 @@ pub async fn run_aggregated_search_with_proxy(
     if q.is_empty() {
         return SearchAggregateOutcome::default();
     }
-    let timeout_secs = if vpn_socks5h_proxy.is_some() { 6 } else { 4 };
-    let client = build_general_client(vpn_socks5h_proxy, timeout_secs);
+    let timeout_secs = if vpn_socks5h_proxy.is_some() { 10 } else { 8 };
+    let client = build_search_client(vpn_socks5h_proxy, timeout_secs);
     let effective_rt_proxy = vpn_socks5h_proxy
         .map(str::trim)
         .filter(|s| !s.is_empty())
@@ -48,14 +52,15 @@ pub async fn run_aggregated_search_with_proxy(
 
     let rutor_fut = async {
         if cfg.enable_rutor {
-            Some(rutor::search_rutor(&client, &cfg.rutor_url, q).await)
+            Some(("RuTor", rutor::search_rutor(&client, &cfg.rutor_url, q).await))
         } else {
             None
         }
     };
     let rutracker_fut = async {
         if cfg.enable_rutracker {
-            Some(
+            Some((
+                "RuTracker",
                 rutracker::search_rutracker(
                     &cfg.rutracker_url,
                     effective_rt_proxy,
@@ -63,14 +68,17 @@ pub async fn run_aggregated_search_with_proxy(
                     q,
                 )
                 .await,
-            )
+            ))
         } else {
             None
         }
     };
     let jacred_fut = async {
         if cfg.enable_jacred {
-            Some(jacred::search_jacred(&client, &cfg.jacred_url, q).await)
+            Some((
+                "JacRed",
+                jacred::search_jacred(&client, &cfg.jacred_url, jacred_api_key, q).await,
+            ))
         } else {
             None
         }
@@ -80,42 +88,57 @@ pub async fn run_aggregated_search_with_proxy(
 
     let mut combined = Vec::new();
     let mut warnings = Vec::new();
-    for res in [rutor_res, rutracker_res, jacred_res].into_iter().flatten() {
+    let mut provider_statuses = Vec::new();
+    for (name, res) in [rutor_res, rutracker_res, jacred_res].into_iter().flatten() {
         match res {
-            Ok(mut items) => combined.append(&mut items),
-            Err(err) => warnings.push(err),
+            Ok(mut items) => {
+                provider_statuses.push(format!("{name}: {}", items.len()));
+                combined.append(&mut items);
+            }
+            Err(err) => {
+                provider_statuses.push(format!("{name}: ошибка"));
+                warnings.push(err);
+            }
         }
     }
 
     let mut results = deduplicate_search_results(combined);
     results.sort_by(|a, b| b.seeds.cmp(&a.seeds));
-    SearchAggregateOutcome { results, warnings }
+    SearchAggregateOutcome {
+        results,
+        warnings,
+        provider_statuses,
+    }
 }
 
 /// Fetches Top 24h trending torrents concurrently from RuTor `/top` and JacRed popular feed
 /// with automatic deduplication.
-pub async fn run_top24_fetch(cfg: &SearchSettings) -> SearchAggregateOutcome {
-    run_top24_fetch_with_proxy(cfg, None).await
+pub async fn run_top24_fetch(cfg: &SearchSettings, jacred_api_key: &str) -> SearchAggregateOutcome {
+    run_top24_fetch_with_proxy(cfg, jacred_api_key, None).await
 }
 
 /// Fetches Top 24h trending torrents via optional `socks5h://` proxy (AmneziaWG).
 pub async fn run_top24_fetch_with_proxy(
     cfg: &SearchSettings,
+    jacred_api_key: &str,
     vpn_socks5h_proxy: Option<&str>,
 ) -> SearchAggregateOutcome {
-    let timeout_secs = if vpn_socks5h_proxy.is_some() { 6 } else { 4 };
-    let client = build_general_client(vpn_socks5h_proxy, timeout_secs);
+    let timeout_secs = if vpn_socks5h_proxy.is_some() { 10 } else { 8 };
+    let client = build_search_client(vpn_socks5h_proxy, timeout_secs);
 
     let rutor_fut = async {
         if cfg.enable_rutor {
-            Some(rutor::fetch_rutor_top24(&client, &cfg.rutor_url).await)
+            Some(("RuTor", rutor::fetch_rutor_top24(&client, &cfg.rutor_url).await))
         } else {
             None
         }
     };
     let jacred_fut = async {
         if cfg.enable_jacred {
-            Some(jacred::fetch_jacred_top24(&client, &cfg.jacred_url).await)
+            Some((
+                "JacRed",
+                jacred::fetch_jacred_top24(&client, &cfg.jacred_url, jacred_api_key).await,
+            ))
         } else {
             None
         }
@@ -124,14 +147,25 @@ pub async fn run_top24_fetch_with_proxy(
     let (rutor_res, jacred_res) = tokio::join!(rutor_fut, jacred_fut);
     let mut combined = Vec::new();
     let mut warnings = Vec::new();
-    for res in [rutor_res, jacred_res].into_iter().flatten() {
+    let mut provider_statuses = Vec::new();
+    for (name, res) in [rutor_res, jacred_res].into_iter().flatten() {
         match res {
-            Ok(mut items) => combined.append(&mut items),
-            Err(err) => warnings.push(err),
+            Ok(mut items) => {
+                provider_statuses.push(format!("{name}: {}", items.len()));
+                combined.append(&mut items);
+            }
+            Err(err) => {
+                provider_statuses.push(format!("{name}: ошибка"));
+                warnings.push(err);
+            }
         }
     }
 
     let mut results = deduplicate_search_results(combined);
     results.sort_by(|a, b| b.seeds.cmp(&a.seeds));
-    SearchAggregateOutcome { results, warnings }
+    SearchAggregateOutcome {
+        results,
+        warnings,
+        provider_statuses,
+    }
 }

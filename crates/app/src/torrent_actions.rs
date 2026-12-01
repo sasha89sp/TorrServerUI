@@ -1,21 +1,12 @@
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
-use torrserver_core::{
-    build_magnet_with_trackers, normalize_magnet_or_hash, select_next_unwatched_file,
-};
-use torrserver_infra::fetch_torrent_details;
-use torrserver_platform::{
-    get_clipboard_text, launch_video_player_with_title, pick_torrent_file, set_clipboard_text,
-};
+use torrserver_core::{build_magnet_with_trackers, normalize_magnet_or_hash};
+use torrserver_platform::{get_clipboard_text, pick_torrent_file, set_clipboard_text};
 use torrserver_ui::slint::{self, SharedString};
 use torrserver_ui::MainWindow;
 
-use crate::details_state::parse_watched_files_json;
-use crate::downloads_bridge::notify_playback_started;
-use crate::history_bridge::record_playback_in_history;
 use crate::playlists_bridge::assign_torrent_to_target_playlist;
-use crate::stage8_helpers::show_toast;
 use crate::ui_sync::push_logs_to_ui;
 use crate::viewmodel::AppController;
 
@@ -158,126 +149,8 @@ pub fn upload_torrent_paths_action(
     });
 }
 
-pub fn play_torrent_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>, hash: String) {
-    notify_playback_started(ctrl, &weak);
-    let ctrl_cl = Arc::clone(ctrl);
-    ctrl.runtime.spawn(async move {
-        let settings = ctrl_cl
-            .settings
-            .lock()
-            .map(|s| s.clone())
-            .unwrap_or_default();
-        let client = ctrl_cl.engine.build_client(&settings.engine);
-        let player_exe = ctrl_cl.engine.resolve_selected_player_exe(&settings.player);
-        let custom_args = settings.player.custom_args.clone();
-        let title = ctrl_cl
-            .engine
-            .find_torrent(&hash)
-            .map(|t| t.title)
-            .unwrap_or_else(|| "video.mkv".to_string());
-
-        // Smart Continue: for multi-file series, pick the next unwatched episode.
-        let db = ctrl_cl.db.clone();
-        let h_db = hash.to_ascii_lowercase();
-        let watched_ids: Vec<i32> = tokio::task::spawn_blocking(move || {
-            db.get_torrent_note(&h_db)
-                .ok()
-                .flatten()
-                .map(|n| parse_watched_files_json(&n.watched_files_json).into_iter().collect())
-                .unwrap_or_default()
-        })
-        .await
-        .unwrap_or_default();
-
-        let smart_series_target = match fetch_torrent_details(&client, &hash).await {
-            Ok(details) if details.files.len() > 1 => {
-                select_next_unwatched_file(&details.files, &watched_ids)
-            }
-            _ => None,
-        };
-
-        let (target, play_title) = if let Some(ep) = smart_series_target {
-            let label = match ep.episode_tag {
-                Some(ref tag) => format!("{title} ({tag})"),
-                None => ep.file_name.clone(),
-            };
-            if ep.is_resume {
-                show_toast(&ctrl_cl.runtime, &weak, format!("▶ Продолжить: {label}"));
-            }
-            (client.build_stream_url(&hash, ep.file_id, &ep.file_name), label)
-        } else {
-            let url_or_m3u = match client.fetch_playlist_m3u(Some(&hash)).await {
-                Ok(m3u_content) if !m3u_content.trim().is_empty() && !ctrl_cl.storage.read_only => {
-                    let m3u_path = ctrl_cl
-                        .storage
-                        .paths
-                        .playlists_dir
-                        .join(format!("{hash}.m3u"));
-                    let write_path = m3u_path.clone();
-                    let write_ok = tokio::task::spawn_blocking(move || {
-                        if let Some(p) = write_path.parent() {
-                            let _ = fs::create_dir_all(p);
-                        }
-                        fs::write(write_path, m3u_content)
-                    })
-                    .await
-                    .ok()
-                    .and_then(Result::ok)
-                    .is_some();
-                    if write_ok {
-                        m3u_path.display().to_string()
-                    } else {
-                        client.build_stream_url(&hash, 1, &title)
-                    }
-                }
-                _ => client.build_stream_url(&hash, 1, &title),
-            };
-            (url_or_m3u, title.clone())
-        };
-
-        let title_for_player = play_title.clone();
-        let launch_res = tokio::task::spawn_blocking(move || {
-            launch_video_player_with_title(
-                player_exe.as_deref(),
-                &custom_args,
-                &target,
-                Some(&title_for_player),
-            )
-        })
-        .await;
-
-        match launch_res {
-            Ok(Ok(())) => {
-                let (tracker, size_bytes) = ctrl_cl
-                    .engine
-                    .find_torrent(&hash)
-                    .map(|t| (t.tracker, t.size_bytes))
-                    .unwrap_or_default();
-                let magnet = build_magnet_with_trackers(&hash, &title);
-                record_playback_in_history(
-                    &ctrl_cl,
-                    &weak,
-                    &hash,
-                    &play_title,
-                    &magnet,
-                    &tracker,
-                    "",
-                    size_bytes,
-                );
-                ctrl_cl.logger.info(format!("Launched playback for {hash}"));
-                set_torrents_note(&weak, format!("Playing: {play_title}"));
-            }
-            Ok(Err(err)) => {
-                ctrl_cl.logger.warn(format!("Player launch failed: {err}"));
-                set_torrents_note(&weak, format!("Player error: {err}"));
-            }
-            Err(err) => {
-                ctrl_cl.logger.warn(format!("Player task failed: {err}"));
-            }
-        }
-        push_recent_logs(&ctrl_cl, &weak);
-    });
-}
+pub(crate) use crate::torrent_playback::{ensure_torrent_in_matrix, mask_url_credentials};
+pub use crate::torrent_playback::play_torrent_action;
 
 pub fn drop_torrent_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>, hash: String) {
     let ctrl_cl = Arc::clone(ctrl);

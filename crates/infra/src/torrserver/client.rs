@@ -350,6 +350,30 @@ impl TorrServerClient {
         Ok(text)
     }
 
+    /// Returns true only when `.m3u` body actually contains at least one playable HTTP(S) stream URL.
+    pub fn m3u_has_valid_streams(m3u: &str) -> bool {
+        m3u.lines().any(|line| {
+            let trimmed = line.trim();
+            !trimmed.is_empty()
+                && !trimmed.starts_with('#')
+                && (trimmed.starts_with("http://") || trimmed.starts_with("https://"))
+        })
+    }
+
+    /// Triggers a short non-blocking preload request so MatriX begins fetching torrent metadata & buffer.
+    pub async fn preload_torrent(&self, hash: &str, file_id: i32) {
+        let url = format!(
+            "{}/stream/video.mkv?link={}&index={}&preload",
+            self.base_url,
+            percent_encode_basic(hash),
+            file_id.max(1)
+        );
+        let _ = self
+            .with_auth(self.http.get(&url).timeout(Duration::from_secs(2)))
+            .send()
+            .await;
+    }
+
     /// Builds a direct `/stream/...` URL embedding HTTP Basic Auth when configured.
     pub fn build_stream_url(&self, hash: &str, file_id: i32, file_name: &str) -> String {
         let base_with_auth = match &self.basic_auth {
@@ -366,19 +390,83 @@ impl TorrServerClient {
             }
             None => self.base_url.clone(),
         };
-        let safe_name = if file_name.trim().is_empty() {
-            "video.mkv".to_string()
-        } else {
-            percent_encode_basic(file_name.trim())
-        };
+        let clean_name = sanitize_stream_filename(file_name);
+        let safe_name = percent_encode_basic(&clean_name);
         format!(
-            "{base_with_auth}/stream/{safe_name}?link={}&index={file_id}&play",
-            percent_encode_basic(hash)
+            "{base_with_auth}/stream/{safe_name}?link={}&index={}&play",
+            percent_encode_basic(hash),
+            file_id.max(1)
         )
+    }
+}
+
+/// Sanitizes a media filename or torrent title into a safe single-segment URL filename
+/// without `/` or special characters that break TorrServer `/stream/{name}` routing.
+pub fn sanitize_stream_filename(raw: &str) -> String {
+    let base = raw.rsplit(['/', '\\']).next().unwrap_or(raw).trim();
+    let mut cleaned = String::with_capacity(base.len().min(80));
+    let mut prev_space = false;
+    for ch in base.chars() {
+        let mapped = match ch {
+            '/' | '\\' | '?' | '#' | '%' | ':' | '"' | '<' | '>' | '|' | '*' => ' ',
+            c if c.is_control() => ' ',
+            c => c,
+        };
+        if mapped.is_whitespace() {
+            if !prev_space && !cleaned.is_empty() {
+                cleaned.push('_');
+                prev_space = true;
+            }
+        } else {
+            cleaned.push(mapped);
+            prev_space = false;
+        }
+        if cleaned.len() >= 72 {
+            break;
+        }
+    }
+    let trimmed = cleaned.trim_matches(['_', '.', '-']).to_string();
+    if trimmed.is_empty() {
+        return "video.mkv".to_string();
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    let has_media_ext = [
+        ".mkv", ".mp4", ".avi", ".ts", ".m4v", ".mov", ".webm", ".wmv", ".mpg", ".mpeg", ".m2ts",
+        ".flac", ".mp3", ".aac", ".ogg",
+    ]
+    .iter()
+    .any(|ext| lower.ends_with(ext));
+    if has_media_ext {
+        trimmed
+    } else {
+        format!("{trimmed}.mkv")
     }
 }
 
 fn is_silo_yaml_response(body: &str) -> bool {
     let lower = body.to_ascii_lowercase();
     lower.starts_with("---") || lower.contains("version:") || lower.contains("silo")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sanitizes_slash_and_colons_in_stream_filename() {
+        let name = sanitize_stream_filename("Человек-паук / Spider-Man: Brand New Day (2026)");
+        assert!(!name.contains('/'));
+        assert!(!name.contains(':'));
+        assert!(name.ends_with(".mkv"));
+        assert_eq!(sanitize_stream_filename("Season 1/Episode 02.mp4"), "Episode_02.mp4");
+        assert_eq!(sanitize_stream_filename("///"), "video.mkv");
+    }
+
+    #[test]
+    fn detects_empty_vs_valid_m3u_playlists() {
+        assert!(!TorrServerClient::m3u_has_valid_streams("#EXTM3U\n#EXTINF:0,Empty\n"));
+        assert!(TorrServerClient::m3u_has_valid_streams(
+            "#EXTM3U\n#EXTINF:0,Movie\nhttp://127.0.0.1:8090/stream/movie.mkv?link=abc&index=1&play\n"
+        ));
+    }
 }

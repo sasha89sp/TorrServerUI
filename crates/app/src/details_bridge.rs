@@ -392,17 +392,18 @@ fn play_single_file_action(
 
     let ctrl_bg = Arc::clone(ctrl);
     ctrl.runtime.spawn(async move {
-        let settings = ctrl_bg
-            .settings
-            .lock()
-            .map(|s| s.clone())
-            .unwrap_or_default();
+        let settings = ctrl_bg.settings.lock().map(|s| s.clone()).unwrap_or_default();
         let client = ctrl_bg.engine.build_client(&settings.engine);
         let player_exe = ctrl_bg.engine.resolve_selected_player_exe(&settings.player);
         let custom_args = settings.player.custom_args.clone();
+        let _ = crate::torrent_actions::ensure_torrent_in_matrix(
+            &ctrl_bg, &client, &hash_norm, &file_name,
+        )
+        .await;
+        client.preload_torrent(&hash_norm, file_id).await;
         let stream_url = client.build_stream_url(&hash_norm, file_id, &file_name);
+        let masked_url = crate::torrent_actions::mask_url_credentials(&stream_url);
         let title_arg = file_name.clone();
-
         let res = tokio::task::spawn_blocking(move || {
             launch_video_player_with_title(
                 player_exe.as_deref(),
@@ -421,24 +422,15 @@ fn play_single_file_action(
                     .map(|t| (t.title, t.tracker, t.size_bytes))
                     .unwrap_or_else(|| (file_name.clone(), String::new(), 0));
                 record_playback_in_history(
-                    &ctrl_bg,
-                    &weak,
-                    &hash_norm,
-                    &title,
-                    "",
-                    &tracker,
-                    "",
-                    size_bytes,
+                    &ctrl_bg, &weak, &hash_norm, &title, "", &tracker, "", size_bytes,
                 );
-                ctrl_bg
-                    .logger
-                    .info(format!("Playing file #{file_id} ({file_name}) from {hash_norm}"));
+                ctrl_bg.logger.info(format!(
+                    "Playing file #{file_id} ({file_name}) -> {masked_url}"
+                ));
                 format!("Playing: {file_name}")
             }
             Ok(Err(err)) => {
-                ctrl_bg
-                    .logger
-                    .warn(format!("File playback launch failed: {err}"));
+                ctrl_bg.logger.warn(format!("File playback launch failed: {err}"));
                 format!("Player error: {err}")
             }
             Err(err) => {

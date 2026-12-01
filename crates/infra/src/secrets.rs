@@ -199,6 +199,7 @@ mod tests {
             engine_auth_pass: "s3cr3t-engine".into(),
             kinopoisk_api_key: "kp-demo-token".into(),
             rutracker_cookie: "bb_session=xyz".into(),
+            jacred_api_key: "jr-demo-key".into(),
             webdav_password: "dav-app-password".into(),
             amnezia_configs_json: "[]".into(),
         };

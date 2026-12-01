@@ -366,6 +366,14 @@ pub fn launch_video_player_with_title(
         if exe.is_file() {
             let mut cmd = Command::new(exe);
             let exe_lower = exe.to_string_lossy().to_ascii_lowercase();
+            let parsed_custom = split_cli_args(custom_args);
+            if exe_lower.contains("vlc")
+                && !parsed_custom
+                    .iter()
+                    .any(|a| a.to_ascii_lowercase().starts_with("--network-caching"))
+            {
+                cmd.arg("--network-caching=3000");
+            }
             if let Some(title) = media_title.map(str::trim).filter(|t| !t.is_empty()) {
                 if exe_lower.contains("mpv") || exe_lower.contains("iina") {
                     cmd.arg(format!("--force-media-title={title}"));
@@ -373,7 +381,7 @@ pub fn launch_video_player_with_title(
                     cmd.arg(format!("--meta-title={title}"));
                 }
             }
-            for arg in split_cli_args(custom_args) {
+            for arg in parsed_custom {
                 cmd.arg(arg);
             }
             cmd.arg(stream_url_or_m3u);

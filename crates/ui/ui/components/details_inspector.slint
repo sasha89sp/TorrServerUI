@@ -46,30 +46,36 @@ export component DetailsInspector inherits Rectangle {
                 }
             }
 
-            for tab-label[idx] in [Strings.tab-overview, Strings.tab-files, Strings.tab-frames, Strings.tab-peers] : VerticalLayout {
-                alignment: center;
-                Rectangle {
-                    height: 28px;
-                    min-width: 54px;
-                    border-radius: Theme.radius-control;
-                    background: details-tab == idx ? Theme.accent-soft : transparent;
+            for tab-label[idx] in [Strings.tab-overview, Strings.tab-files, Strings.tab-frames, Strings.tab-peers] : Rectangle {
+                height: 40px;
+                min-width: 58px;
+                background: t-ta.has-hover && details-tab != idx ? Theme.bg-elevated.transparentize(0.4) : transparent;
 
-                    t-ta := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.details-tab = idx; }
-                    }
+                t-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.details-tab = idx; }
+                }
 
-                    HorizontalLayout {
-                        padding-left: 8px;
-                        padding-right: 8px;
-                        Text {
-                            text: tab-label;
-                            color: details-tab == idx ? Theme.accent : Theme.text-secondary;
-                            font-size: Theme.font-meta;
-                            font-weight: details-tab == idx ? 600 : 400;
-                            vertical-alignment: center;
-                        }
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    Text {
+                        text: tab-label;
+                        color: details-tab == idx ? Theme.accent : Theme.text-secondary;
+                        font-size: Theme.font-meta;
+                        font-weight: details-tab == idx ? 600 : 500;
+                        vertical-alignment: center;
+                        horizontal-alignment: center;
                     }
+                }
+
+                if details-tab == idx : Rectangle {
+                    x: 4px;
+                    y: parent.height - 2px;
+                    width: parent.width - 8px;
+                    height: 2px;
+                    border-radius: 1px;
+                    background: Theme.accent;
                 }
             }
         }
@@ -189,7 +195,7 @@ export component DetailsInspector inherits Rectangle {
                     padding-left: 8px;
                     padding-right: 8px;
                     Text {
-                        text: DetailsState.is-downloaded ? Strings.btn-on-disk : (DetailsState.is-queued ? "⏳ В очереди" : Strings.btn-save-offline);
+                        text: DetailsState.is-downloaded ? Strings.btn-on-disk : (DetailsState.is-queued ? "В очереди..." : Strings.btn-save-offline);
                         color: DetailsState.is-downloaded ? Theme.status-success : Theme.text-primary;
                         font-size: Theme.font-badge;
                         font-weight: DetailsState.is-downloaded ? 600 : 500;

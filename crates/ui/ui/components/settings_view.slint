@@ -4,6 +4,7 @@ import { Strings } from "../strings.slint";
 import { PlayerRow } from "../types.slint";
 import { EngineSettingsCard } from "engine_settings_card.slint";
 import { PlayersSettingsCard } from "players_settings_card.slint";
+import { SearchSettingsCard } from "search_settings_card.slint";
 import { SyncSecurityCard } from "sync_security_card.slint";
 import { VpnSettingsCard } from "vpn_settings_card.slint";
 import { StorageDownloadsCard } from "storage_downloads_card.slint";
@@ -196,6 +197,8 @@ export component SettingsView inherits Rectangle {
                 pick-custom-player-exe => { root.pick-custom-player-exe(); }
                 save-player-args(args) => { root.save-player-args(args); }
             }
+
+            SearchSettingsCard {}
 
             SyncSecurityCard {}
 

@@ -31,11 +31,15 @@ pub fn apply_loaded_secrets_to_runtime(
     if let Ok(mut g) = ctrl.search.rutracker_cookie.lock() {
         *g = bundle.rutracker_cookie.clone();
     }
+    if let Ok(mut g) = ctrl.search.jacred_api_key.lock() {
+        *g = bundle.jacred_api_key.clone();
+    }
     ui.set_engine_auth_pass(SharedString::from(bundle.engine_auth_pass.as_str()));
     ui.global::<DetailsState>()
         .set_kinopoisk_api_key(SharedString::from(bundle.kinopoisk_api_key.as_str()));
-    ui.global::<SearchState>()
-        .set_has_rutracker_cookie(!bundle.rutracker_cookie.trim().is_empty());
+    let ss = ui.global::<SearchState>();
+    ss.set_has_rutracker_cookie(!bundle.rutracker_cookie.trim().is_empty());
+    ss.set_jacred_api_key(SharedString::from(bundle.jacred_api_key.as_str()));
     ui.global::<SyncSecurityState>()
         .set_webdav_pass(SharedString::from(bundle.webdav_password.as_str()));
     ctrl.vpn.reload_from_secret_json(&bundle.amnezia_configs_json);

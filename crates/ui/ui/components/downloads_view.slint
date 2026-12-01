@@ -70,7 +70,7 @@ export component DownloadsView inherits Rectangle {
                     padding-left: 8px;
                     padding-right: 8px;
                     Text {
-                        text: "⚡ " + Strings.downloads-wake-lock;
+                        text: Strings.downloads-wake-lock;
                         color: Theme.status-warning;
                         font-size: Theme.font-badge;
                         font-weight: 600;
@@ -263,7 +263,7 @@ export component DownloadsView inherits Rectangle {
                                 clicked => { DownloadsState.resume-download(item.id); }
                             }
                             DlPill {
-                                label: "✕";
+                                label: "×";
                                 danger: true;
                                 clicked => { DownloadsState.cancel-download(item.id); }
                             }

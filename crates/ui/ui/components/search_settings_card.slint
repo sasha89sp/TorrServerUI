@@ -1,0 +1,201 @@
+import { LineEdit } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { SearchState } from "../search_history_state.slint";
+import { PlatformCapsState } from "../stage8_state.slint";
+
+component SrcChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> primary: false;
+    callback clicked();
+
+    height: 26px;
+    min-width: 56px;
+    border-radius: Theme.radius-control;
+    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
+        : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
+    border-width: primary ? 0px : 1px;
+    border-color: active ? Theme.accent : Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: primary ? Theme.text-on-accent
+                : (active ? Theme.accent : Theme.text-primary);
+            font-size: Theme.font-badge;
+            font-weight: (primary || active) ? 600 : 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component SearchSettingsCard inherits Rectangle {
+    in property <bool> show-title: true;
+
+    border-radius: Theme.radius-card;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+
+        if show-title : Text {
+            text: "Поиск, JacRed и трекеры";
+            color: Theme.text-primary;
+            font-size: Theme.font-panel-title;
+            font-weight: 600;
+        }
+
+        // Provider enable toggles
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            SrcChip {
+                label: SearchState.enable-rutor ? "✓ RuTor" : "RuTor";
+                active: SearchState.enable-rutor;
+                clicked => { SearchState.toggle-provider(0); }
+            }
+            SrcChip {
+                label: SearchState.enable-rutracker ? "✓ RuTracker (cp1251)" : "RuTracker";
+                active: SearchState.enable-rutracker;
+                clicked => { SearchState.toggle-provider(1); }
+            }
+            SrcChip {
+                label: SearchState.enable-jacred ? "✓ JacRed" : "JacRed";
+                active: SearchState.enable-jacred;
+                clicked => { SearchState.toggle-provider(2); }
+            }
+            if PlatformCapsState.supports-builtin-browser : SrcChip {
+                label: SearchState.has-rutracker-cookie ? (Strings.search-btn-webview + " ✓") : Strings.search-btn-webview;
+                active: SearchState.has-rutracker-cookie;
+                clicked => { SearchState.open-rutracker-webview(); }
+            }
+        }
+
+        // JacRed URL + API Key + Test button
+        Text {
+            text: "JacRed / Jackett API (зеркало или свой сервер)";
+            color: Theme.text-secondary;
+            font-size: Theme.font-badge;
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            height: 30px;
+            LineEdit {
+                horizontal-stretch: 2;
+                text <=> SearchState.jacred-url;
+                placeholder-text: "https://jacred.xyz или http://127.0.0.1:9117";
+            }
+            LineEdit {
+                horizontal-stretch: 1;
+                text <=> SearchState.jacred-api-key;
+                input-type: password;
+                placeholder-text: "API-ключ (опционально)";
+            }
+            SrcChip {
+                label: SearchState.jacred-testing ? "Проверка..." : "Проверить";
+                active: SearchState.jacred-testing;
+                clicked => {
+                    SearchState.test-jacred(SearchState.jacred-url, SearchState.jacred-api-key);
+                }
+            }
+        }
+
+        // Quick mirror presets
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Text {
+                text: "Пресеты:";
+                color: Theme.text-muted;
+                font-size: Theme.font-badge;
+                vertical-alignment: center;
+            }
+            SrcChip {
+                label: "jacred.xyz";
+                active: SearchState.jacred-url == "https://jacred.xyz";
+                clicked => { SearchState.set-jacred-preset("https://jacred.xyz"); }
+            }
+            SrcChip {
+                label: "jac.red";
+                active: SearchState.jacred-url == "https://jac.red";
+                clicked => { SearchState.set-jacred-preset("https://jac.red"); }
+            }
+            SrcChip {
+                label: "localhost:9117";
+                active: SearchState.jacred-url == "http://127.0.0.1:9117";
+                clicked => { SearchState.set-jacred-preset("http://127.0.0.1:9117"); }
+            }
+        }
+
+        if SearchState.jacred-test-status != "" : Text {
+            text: SearchState.jacred-test-status;
+            color: Theme.accent;
+            font-size: Theme.font-badge;
+            wrap: word-wrap;
+        }
+
+        // RuTor & RuTracker domains + Save sources
+        HorizontalLayout {
+            spacing: 6px;
+            height: 30px;
+            LineEdit {
+                horizontal-stretch: 1;
+                text <=> SearchState.rutor-url;
+                placeholder-text: "RuTor URL (https://rutor.info)";
+            }
+            LineEdit {
+                horizontal-stretch: 1;
+                text <=> SearchState.rutracker-url;
+                placeholder-text: "RuTracker URL (https://rutracker.org)";
+            }
+            SrcChip {
+                label: "Сохранить URL";
+                primary: true;
+                clicked => {
+                    SearchState.save-search-sources(
+                        SearchState.rutor-url,
+                        SearchState.rutracker-url,
+                        SearchState.jacred-url,
+                        SearchState.jacred-api-key
+                    );
+                }
+            }
+        }
+
+        // RuTracker proxy & encrypted cookie
+        HorizontalLayout {
+            spacing: 6px;
+            height: 30px;
+            LineEdit {
+                horizontal-stretch: 1;
+                text <=> SearchState.rutracker-proxy;
+                placeholder-text: Strings.search-proxy-placeholder;
+            }
+            LineEdit {
+                horizontal-stretch: 1;
+                text <=> SearchState.rutracker-cookie;
+                input-type: password;
+                placeholder-text: Strings.search-cookie-placeholder;
+            }
+            SrcChip {
+                label: Strings.search-btn-save-cfg;
+                clicked => {
+                    SearchState.save-rutracker-config(SearchState.rutracker-proxy, SearchState.rutracker-cookie);
+                }
+            }
+        }
+    }
+}

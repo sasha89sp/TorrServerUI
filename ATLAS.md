@@ -22,7 +22,7 @@
 - `crates/core/src/metadata.rs` — модели каскада метаданных (`TorrentMetadata`, `FrameItem`, `TorrentDetailsData`), 16-точечный буфер `SpeedHistory`, нормализация названия (`clean_media_title`) и детектор кодеков файлов (`detect_file_codec`).
 - `crates/core/src/search.rs` — модели поиска (`SearchProvider`, `SearchResult`, фильтры качества/провайдера, сортировка), парсер размеров (`parse_human_size`) и дедупликация результатов (infohash + нормализованное название).
 - `crates/core/src/history.rs` — доменная модель истории просмотров и избранного (`HistoryStore`, `HistoryEntry`, лимит 200 записей с сохранением избранных).
-- `crates/core/src/sync.rs` — модели WebDAV (`WebDavProvider`, `BackupSchedule`, `WebDavSettings`), Workspace (`WorkspaceSettings`, `WorkspaceLayoutPayload`, дефолтные пресеты), `SecretBundle` (включая `amnezia_configs_json`), `DbConflictResolution` и сравнение SemVer (`is_newer_version`).
+- `crates/core/src/sync.rs` — модели WebDAV (`WebDavProvider`, `BackupSchedule`, `WebDavSettings`), Workspace (`WorkspaceSettings`, `WorkspaceLayoutPayload`, дефолтные пресеты), `SecretBundle` (включая `jacred_api_key` и `amnezia_configs_json`), `DbConflictResolution` и сравнение SemVer (`is_newer_version`).
 - `crates/core/src/vpn.rs` — доменная логика AmneziaWG (`AmneziaMode`, `AmneziaConfigEntry`, парсер `.conf`/`vpn://...`, `TrackerFailCache` на 20 мин).
 - `crates/core/src/playlists.rs` — модели умных плейлистов (`Playlist`, экспорт JSON/M3U), офлайн-загрузок (`OfflineDownloadRecord`, `DownloadBackendKind`, `DownloadStatus`, `StorageUsageSummary`) и выбор следующей серии (`select_next_unwatched_file`, `extract_episode_code`).
 - `crates/core/src/diagnostics.rs` — модели самопроверки (`SelfCheckItem`), профайлера (`ProfilerSample`), статуса `crash.log`, обновлений (`AppUpdateInfo`), генератор Markdown-снимка без секретов (`build_ai_markdown_snapshot`) и фильтрация логов.
@@ -76,7 +76,7 @@
 - `crates/infra/src/search/mod.rs` — параллельный агрегатор поиска и «Топ 24ч» (с поддержкой `socks5h://` прокси AmneziaWG) с дедупликацией и сбором предупреждений.
 - `crates/infra/src/search/rutor.rs` — HTTP-парсер поиска и «Топ 24ч» RuTor + общие HTML-утилиты.
 - `crates/infra/src/search/rutracker.rs` — HTTP-клиент и парсер RuTracker (`WINDOWS_1251` через `encoding_rs`, HTTP/SOCKS5-прокси, Cookie, детект Cloudflare/логина, загрузка magnet со страницы темы).
-- `crates/infra/src/search/jacred.rs` — JSON API провайдер поиска и «Топ 24ч» JacRed.
+- `crates/infra/src/search/jacred.rs` — JSON API провайдер поиска, «Топ 24ч» и проверки подключения JacRed / Jackett (`/api/v1.0/torrents` + fallback `/api/v2.0/indexers/all/results`, `apikey`, двойной парсер `[...]` / `{"Results": [...]}` и `infoHash` magnet fallback).
 - `crates/infra/src/history_store.rs` — загрузка и атомарная запись истории/избранного `UserData/torrserver/history.json` (`.tmp` + `rename`, RO-safe).
 - `crates/infra/src/secrets.rs` — хранилище секретов `UserData/secrets.enc`: Windows DPAPI / macOS Keychain и кроссплатформенный мастер-пароль (`Argon2id` + `ChaCha20-Poly1305` AEAD, атомарная запись).
 - `crates/infra/src/webdav.rs` — WebDAV-клиент (`PROPFIND`, `MKCOL`, `.sync.lock` 120 с, `GET`/`PUT`/`DELETE` по белому списку имён включая `vpn_secrets.enc`, `sha256_hex`).
@@ -110,8 +110,10 @@
 - `crates/ui/ui/components/details_files_tab.slint` — вкладка «Файлы» (фильтр видео, отметки просмотра, бейджи кодеков, воспроизведение и быстрое сохранение `⬇`/`✓` по `file_id`).
 - `crates/ui/ui/components/details_frames_peers.slint` — вкладки «Кадры» (2-колоночная сетка превью) и «Пиры» (16-точечный live-график скорости + таблица пиров).
 - `crates/ui/ui/components/frame_lightbox.slint` — полноэкранный модальный лайтбокс просмотра кадров с навигацией `←`/`→` и закрытием.
-- `crates/ui/ui/components/torrents_view.slint` — экран раздач: `PlaylistsBar`, телеметрия, быстрое добавление, фильтры, сортировка, быстрые кнопки `⬇`/`✓`, «Убрать из плейлиста» и «Удалить везде».
-- `crates/ui/ui/components/search_view.slint` — экран «Поиск и Топ 24ч»: провайдеры RuTor/RuTracker/JacRed, панель прокси/Cookie, кнопка `RuTracker WebView2`, фильтры качества и сортировка.
+- `crates/ui/ui/components/torrents_view.slint` — экран раздач: `PlaylistsBar`, цветная телеметрия `bg-subtle`, быстрое добавление, 6px фильтры/сортировка и список `TorrentCard`.
+- `crates/ui/ui/components/torrent_card.slint` — карточка раздачи по дизайну симулятора: мини-постер `36×48`, цветные бейджи, 3 правые кнопки (`▶`, `download.svg`/`✓`, `more.svg` с раскрываемой панелью действий), цветная телеметрия и 4px прогресс-бар.
+- `crates/ui/ui/components/search_settings_card.slint` — переиспользуемая карточка настройки источников поиска (переключатели RuTor/RuTracker/JacRed, URL и пресеты зеркал JacRed, шифрованный API-ключ, живой тест подключения, домены и прокси/Cookie RuTracker).
+- `crates/ui/ui/components/search_view.slint` — экран «Поиск и Топ 24ч»: провайдеры RuTor/RuTracker/JacRed, встроенная `SearchSettingsCard`, статусы по провайдерам, кнопка `RuTracker WebView2`, фильтры качества и сортировка.
 - `crates/ui/ui/components/history_view.slint` — экран «История и Избранное»: фильтр Все / Избранное, поиск, очистка истории, воспроизведение с автодобавлением.
 - `crates/ui/ui/components/workspace_view.slint` — экран «Рабочее пространство»: сетки 1/3, 2/3, 3/3, SQLite-пресеты, порядок модулей, открепление в `DetachedWindow`, внешние `.exe`-модули.
 - `crates/ui/ui/components/diagnostics_view.slint` — экран «Диагностика и Профайлер»: автопроверка, Live-профайлер (2 с, скрытие Win-метрик по `PlatformCapsState`), статус/очистка `crash.log`, фильтр логов и экспорт Markdown-снимка для ИИ.
@@ -119,9 +121,9 @@
 - `crates/ui/ui/components/db_conflict_modal.slint` — модальный диалог разрешения конфликта `app_data.db`.
 - `crates/ui/ui/components/engine_settings_card.slint` — карточка настроек движка TorrServer (Local/Remote, Basic Auth, MatriX, LAN IP, `/settings`, опциональный Kinopoisk API Key).
 - `crates/ui/ui/components/players_settings_card.slint` — карточка видеоплееров (автопоиск, свой `.exe`, CLI-аргументы).
-- `crates/ui/ui/components/settings_view.slint` — экран настроек приложения (движок, плееры, AmneziaWG, офлайн-загрузки и хранилище, безопасность/WebDAV, внешний вид, ОС, SQLite).
+- `crates/ui/ui/components/settings_view.slint` — экран настроек приложения (движок, плееры, `SearchSettingsCard` для JacRed/трекеров, AmneziaWG, офлайн-загрузки и хранилище, безопасность/WebDAV, внешний вид, ОС, SQLite).
 - `crates/ui/ui/components/secondary_views.slint` — экран «О программе» (проверка обновлений GitHub Releases + встроенный `CHANGELOG.md`).
-- `crates/ui/ui/icons/*.svg` — векторные Fluent-иконки (`app_icon`, `menu`, `torrents`, `download`, `search`, `history`, `layout`, `activity`, `settings`, `info`, `external`, `refresh`, `globe`, `copy`, `cloud`, `shield`, `swap`).
+- `crates/ui/ui/icons/*.svg` — векторные Fluent-иконки (`app_icon`, `menu`, `torrents`, `download`, `search`, `history`, `layout`, `activity`, `settings`, `info`, `external`, `refresh`, `globe`, `copy`, `cloud`, `shield`, `swap`, `more`).
 
 ## Слой `app` (`crates/app` — точка входа `TorrServerUI.exe`)
 - `crates/app/Cargo.toml` — манифест бинарного крейта `TorrServerUI`.
@@ -143,14 +145,16 @@
 - `crates/app/src/engine_state.rs` — потокобезопасное состояние движка (`EngineContext`).
 - `crates/app/src/engine_bridge.rs` — фоновые сервисы (Watchdog, детектор Wake-from-Sleep, опциональная проверка релизов MatriX, автовосстановление раздач, монитор буфера обмена).
 - `crates/app/src/engine_actions.rs` — асинхронные действия управления движком (пошаговый перезапуск с опросом `/echo`, скачивание MatriX, `/settings`, плееры, LAN IP).
-- `crates/app/src/torrent_actions.rs` — действия с раздачами (добавление с целевым плейлистом, умное «Продолжить S01E05», запуск плеера с автопаузой `aria2c`, Drop, удаление, `.m3u`).
+- `crates/app/src/torrent_actions.rs` — действия с раздачами (добавление с целевым плейлистом, Drop, удаление, копирование Magnet, сохранение `.m3u`).
+- `crates/app/src/torrent_playback.rs` — запуск воспроизведения (автопроверка и регистрация раздачи в MatriX, валидация `.m3u` потоков, предзагрузка `/stream?preload`, умное «Продолжить S01E05», запуск плеера с маскированием паролей в логах).
 - `crates/app/src/torrent_import.rs` — экспорт и гибкий импорт раздач из JSON (онлайн + офлайн локальный бэкап с немедленным отображением и автовосстановлением при запуске MatriX).
 - `crates/app/src/engine_callbacks.rs` — привязка колбэков раздач, движка, мини-пульта (копирование LAN IP, рестарт, веб-панель) и плееров к `MainWindow`.
 - `crates/app/src/details_state.rs` — потокобезопасное состояние правой панели деталей (`DetailsContext`) и сериализация просмотренных `file_id`.
-- `crates/app/src/details_ui.rs` — проекция метаданных, файлов (с бейджами `⬇`/`✓`), умной подписи `▶ Продолжить`, пиров, лайтбокса и графика скорости в `DetailsState`.
+- `crates/app/src/details_ui.rs` — проекция метаданных, файлов (с бейджами `↓`/`✓`), умной подписи `▶ Продолжить`, пиров, лайтбокса и графика скорости в `DetailsState`.
 - `crates/app/src/details_bridge.rs` — привязка колбэков `DetailsState`, каскад метаданных (через AmneziaWG `socks5h://` при активном VPN), воспроизведение и заметки SQLite.
-- `crates/app/src/search_state.rs` — потокобезопасное состояние поиска (`SearchContext`) и истории (`HistoryContext`).
-- `crates/app/src/search_bridge.rs` — привязка `SearchState`, поиск и Топ 24ч через AmneziaWG failover и привязка новых раздач к целевому плейлисту.
+- `crates/app/src/search_state.rs` — потокобезопасное состояние поиска (`SearchContext`, включая `jacred_api_key` в памяти) и истории (`HistoryContext`).
+- `crates/app/src/search_bridge.rs` — привязка `SearchState`, поиск и Топ 24ч через AmneziaWG failover, публикация статусов провайдеров и привязка новых раздач к целевому плейлисту.
+- `crates/app/src/search_config_bridge.rs` — колбэки настройки источников поиска (`save_search_sources`, пресеты зеркал `set_jacred_preset`, живой тест `test_jacred` с учётом AmneziaWG).
 - `crates/app/src/search_webview.rs` — запуск изолированного Edge WebView2 (`wry`) с `--proxy-server` при активном AmneziaWG, перехват `magnet:` и сохранение cookies.
 - `crates/app/src/history_bridge.rs` — привязка `HistoryState`, запись просмотров, атомарное сохранение `history.json` и автодобавление раздачи при повторном запуске.
 - `crates/app/src/sync_security_state.rs` — потокобезопасное состояние `SecretStore` и отложенного конфликта WebDAV БД.

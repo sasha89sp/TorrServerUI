@@ -209,6 +209,7 @@ pub struct SecretBundle {
     pub engine_auth_pass: String,
     pub kinopoisk_api_key: String,
     pub rutracker_cookie: String,
+    pub jacred_api_key: String,
     pub webdav_password: String,
     pub amnezia_configs_json: String,
 }

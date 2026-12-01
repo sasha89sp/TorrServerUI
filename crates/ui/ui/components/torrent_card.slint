@@ -1,0 +1,272 @@
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { DetailsState } from "../details_state.slint";
+import { PlaylistsState } from "../stage8_state.slint";
+import { TorrentSummaryRow } from "../types.slint";
+
+component CardActionBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    in property <bool> active: false;
+    in property <bool> success: false;
+    callback clicked();
+
+    height: 26px;
+    min-width: 30px;
+    border-radius: Theme.radius-control;
+    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
+        : (success ? Theme.status-success.transparentize(0.84)
+        : (danger ? (ta.has-hover ? Theme.status-danger.transparentize(0.8) : Theme.bg-subtle)
+        : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle))));
+    border-width: primary ? 0px : 1px;
+    border-color: success ? Theme.status-success
+        : (active ? Theme.accent : (danger && ta.has-hover ? Theme.status-danger : Theme.border-default));
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        Text {
+            text: root.label;
+            color: primary ? Theme.text-on-accent
+                : (success ? Theme.status-success
+                : (danger ? Theme.status-danger
+                : (active ? Theme.accent : Theme.text-primary)));
+            font-size: Theme.font-badge;
+            font-weight: (primary || active || success) ? 600 : 500;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+component CardIconBtn inherits Rectangle {
+    in property <image> icon;
+    in property <bool> active: false;
+    in property <bool> success: false;
+    callback clicked();
+
+    width: 28px;
+    height: 26px;
+    border-radius: Theme.radius-control;
+    background: success ? Theme.status-success.transparentize(0.84)
+        : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
+    border-width: 1px;
+    border-color: success ? Theme.status-success : (active ? Theme.accent : Theme.border-default);
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    Image {
+        source: root.icon;
+        width: 13px;
+        height: 13px;
+        colorize: success ? Theme.status-success : (active ? Theme.accent : Theme.text-secondary);
+    }
+}
+
+component MetaBadge inherits Rectangle {
+    in property <string> label;
+    in property <color> fg;
+    in property <color> bg;
+
+    height: 18px;
+    border-radius: 4px;
+    background: root.bg;
+
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        Text {
+            text: root.label;
+            color: root.fg;
+            font-size: 10px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component TorrentCard inherits Rectangle {
+    in property <TorrentSummaryRow> item;
+    in property <bool> selected: false;
+    in property <bool> menu-open: false;
+
+    callback select-card();
+    callback toggle-menu();
+    callback play-clicked();
+    callback drop-clicked();
+    callback copy-magnet-clicked();
+    callback download-m3u-clicked();
+    callback delete-clicked();
+
+    border-radius: Theme.radius-card;
+    background: selected ? Theme.accent-soft
+        : (row-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
+    border-width: 1px;
+    border-color: selected ? Theme.accent
+        : (row-ta.has-hover ? Theme.accent.transparentize(0.6) : Theme.border-default);
+
+    row-ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.select-card(); }
+    }
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 7px;
+
+        HorizontalLayout {
+            spacing: 10px;
+
+            // 36x48 Mini-Poster thumbnail (matching simulator .mini-poster)
+            Rectangle {
+                width: 36px;
+                height: 48px;
+                border-radius: 5px;
+                background: Theme.bg-subtle;
+                border-width: 1px;
+                border-color: item.is-active ? Theme.accent.transparentize(0.45) : Theme.border-default;
+                clip: true;
+
+                Rectangle {
+                    x: 0px; y: 0px; width: parent.width; height: 3px;
+                    background: item.is-active ? Theme.accent : Theme.status-info.transparentize(0.4);
+                }
+
+                VerticalLayout {
+                    padding-top: 6px;
+                    alignment: center;
+                    spacing: 2px;
+                    Text {
+                        text: item.poster-tag;
+                        color: item.is-active ? Theme.accent : Theme.text-secondary;
+                        font-size: 10px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: item.is-downloaded ? "HDD" : "TS";
+                        color: item.is-downloaded ? Theme.status-success : Theme.text-muted;
+                        font-size: 9px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+
+            // Title + Badge Row
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 5px;
+                alignment: center;
+
+                Text {
+                    text: item.title;
+                    color: Theme.text-primary;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+
+                HorizontalLayout {
+                    spacing: 5px;
+                    alignment: start;
+                    if item.tracker != "" : MetaBadge {
+                        label: item.tracker;
+                        fg: Theme.status-info;
+                        bg: Theme.status-info.transparentize(0.84);
+                    }
+                    if item.quality-badge != "" : MetaBadge {
+                        label: item.quality-badge;
+                        fg: Theme.accent;
+                        bg: Theme.accent-soft;
+                    }
+                    if item.playlists-label != "" : MetaBadge {
+                        label: item.playlists-label;
+                        fg: Theme.text-secondary;
+                        bg: Theme.bg-subtle;
+                    }
+                }
+            }
+
+            // 3 compact right action buttons matching simulator (▶, download/✓, ⋮)
+            VerticalLayout {
+                alignment: center;
+                HorizontalLayout {
+                    spacing: 5px;
+                    CardActionBtn {
+                        label: item.play-label != "" ? item.play-label : "▶";
+                        primary: true;
+                        clicked => { root.play-clicked(); }
+                    }
+                    if item.is-downloaded || item.is-queued : CardActionBtn {
+                        label: item.is-downloaded ? "✓" : "…";
+                        success: item.is-downloaded;
+                        active: item.is-queued;
+                        clicked => { DetailsState.save-torrent-offline(item.hash); }
+                    }
+                    if !item.is-downloaded && !item.is-queued : CardIconBtn {
+                        icon: @image-url("../icons/download.svg");
+                        clicked => { DetailsState.save-torrent-offline(item.hash); }
+                    }
+                    CardIconBtn {
+                        icon: @image-url("../icons/more.svg");
+                        active: root.menu-open;
+                        clicked => { root.toggle-menu(); }
+                    }
+                }
+            }
+        }
+
+        // Color-coded bottom telemetry row
+        HorizontalLayout {
+            spacing: 10px;
+            Text {
+                text: "↓ " + item.speed-text;
+                color: item.is-active ? Theme.status-success : Theme.text-muted;
+                font-size: Theme.font-badge;
+                font-weight: item.is-active ? 600 : 400;
+            }
+            Text { text: "↑ " + item.up-speed-text; color: Theme.status-info; font-size: Theme.font-badge; }
+            Text { text: item.size-text; color: Theme.text-secondary; font-size: Theme.font-badge; }
+            Text { text: item.peers-text; color: Theme.text-secondary; font-size: Theme.font-badge; }
+            Text { text: item.cache-text; color: Theme.text-muted; font-size: Theme.font-badge; horizontal-stretch: 1; overflow: elide; }
+            Text { text: item.pct-text; color: item.is-active ? Theme.accent : Theme.text-secondary; font-size: Theme.font-badge; font-weight: 600; }
+        }
+
+        // 4px preload progress bar
+        Rectangle {
+            height: 4px;
+            border-radius: 2px;
+            background: Theme.bg-subtle;
+            Rectangle {
+                x: 0px; y: 0px; height: 4px;
+                width: parent.width * item.progress;
+                border-radius: 2px;
+                background: item.is-active ? Theme.accent : Theme.status-success;
+            }
+        }
+
+        // Expandable context actions bar (when ⋮ clicked)
+        if root.menu-open : HorizontalLayout {
+            spacing: 6px;
+            alignment: end;
+            CardActionBtn { label: Strings.action-drop; clicked => { root.drop-clicked(); } }
+            CardActionBtn { label: Strings.action-magnet; clicked => { root.copy-magnet-clicked(); } }
+            CardActionBtn { label: Strings.btn-m3u; clicked => { root.download-m3u-clicked(); } }
+            if PlaylistsState.active-playlist-id != "all" : CardActionBtn {
+                label: "Убрать из списка";
+                clicked => { PlaylistsState.remove-torrent-from-playlist(item.hash); root.toggle-menu(); }
+            }
+            CardActionBtn { label: "Удалить"; danger: true; clicked => { root.delete-clicked(); } }
+        }
+    }
+}

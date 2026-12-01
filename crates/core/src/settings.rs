@@ -300,7 +300,7 @@ impl Default for AppSettings {
             device_id: generate_device_id(),
             updated_at: Utc::now().timestamp(),
             theme: ThemeMode::Auto,
-            use_system_accent: true,
+            use_system_accent: false,
             accent_color: "#60CDFF".to_string(),
             language: Language::Ru,
             sidebar_mode: SidebarMode::Full,
