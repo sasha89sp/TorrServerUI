@@ -150,12 +150,14 @@ pub fn push_torrents_view_to_ui(
             let playlists_label = playlists.playlists_label_for_hash(&t.hash);
             let play_label = if t.is_series { "▶ Продолжить" } else { "▶" };
             let poster_tag = extract_poster_tag(&t.title, &quality);
+            let poster_palette = (t.hash.bytes().fold(0u32, |acc, b| acc.wrapping_add(b as u32)) % 6) as i32;
             TorrentSummaryRow {
                 hash: SharedString::from(t.hash.as_str()),
                 title: SharedString::from(t.title.as_str()),
                 tracker: SharedString::from(t.tracker.as_str()),
                 quality_badge: SharedString::from(quality),
                 poster_tag: SharedString::from(poster_tag),
+                poster_palette,
                 speed_text: SharedString::from(format_speed(t.down_speed_bps)),
                 up_speed_text: SharedString::from(format_speed(t.up_speed_bps)),
                 size_text: SharedString::from(format_bytes(t.size_bytes)),
@@ -209,12 +211,13 @@ pub fn apply_theme(
     if settings.use_system_accent {
         if let Some((mut r, mut g, mut b)) = appearance.accent_hex.as_deref().and_then(parse_hex_rgb) {
             if is_dark {
-                // Adaptively lighten dark Windows accents (e.g. #0067C0) for Dark Mode contrast like WinUI 3.
+                // Keep Windows accent vivid in Dark Mode (scale luminance while preserving saturation).
                 let lum = 0.299 * (r as f32) + 0.587 * (g as f32) + 0.114 * (b as f32);
-                if lum < 140.0 {
-                    r = ((r as f32) + (255.0 - (r as f32)) * 0.48).min(255.0) as u8;
-                    g = ((g as f32) + (255.0 - (g as f32)) * 0.48).min(255.0) as u8;
-                    b = ((b as f32) + (255.0 - (b as f32)) * 0.48).min(255.0) as u8;
+                if lum < 145.0 {
+                    let scale = (175.0 / lum.max(45.0)).min(2.2);
+                    r = ((r as f32) * scale + 24.0).min(255.0) as u8;
+                    g = ((g as f32) * scale + 28.0).min(255.0) as u8;
+                    b = ((b as f32) * scale + 32.0).min(255.0) as u8;
                 }
             }
             theme.set_custom_accent(Color::from_rgb_u8(r, g, b));

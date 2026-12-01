@@ -4,19 +4,19 @@ export global Theme {
     in-out property <color> custom-accent: #60CDFF;
     in-out property <bool> is-macos: false;
 
-    // Surface & Mica palette matched to TorrServerUI simulator (DESIGN_SYSTEM.md)
-    out property <color> bg-base: dark-mode ? #1C1C1C : #F3F3F3;
-    out property <color> bg-surface: dark-mode ? #242424 : #FFFFFF;
-    out property <color> bg-elevated: dark-mode ? #2D2D2D : #FAFAFA;
-    out property <color> bg-subtle: dark-mode ? #2E2E2E : #EBEBEB;
-    out property <color> border-default: dark-mode ? #3A3A3A : #E0E0E0;
+    // Exact slate-dark Fluent palette matched to TorrServerUI simulator
+    out property <color> bg-base: dark-mode ? #17191E : #F3F4F6;
+    out property <color> bg-surface: dark-mode ? #1F2229 : #FFFFFF;
+    out property <color> bg-elevated: dark-mode ? #272B34 : #F9FAFB;
+    out property <color> bg-subtle: dark-mode ? #2B303B : #EAECEF;
+    out property <color> border-default: dark-mode ? #343946 : #DCE0E6;
     out property <color> border-subtle: border-default;
 
     // Typography colors
-    out property <color> text-primary: dark-mode ? #F5F5F5 : #1A1A1A;
-    out property <color> text-secondary: dark-mode ? #A8A8A8 : #5E5E5E;
-    out property <color> text-muted: dark-mode ? #787878 : #8A8A8A;
-    out property <color> text-on-accent: dark-mode ? #0B1117 : #FFFFFF;
+    out property <color> text-primary: dark-mode ? #F3F5F8 : #181A1F;
+    out property <color> text-secondary: dark-mode ? #A7B0C0 : #525B6B;
+    out property <color> text-muted: dark-mode ? #737D8F : #848E9F;
+    out property <color> text-on-accent: dark-mode ? #07131A : #FFFFFF;
     out property <color> accent-fg: text-on-accent;
 
     // Accent & Semantic colors (Fluent Dark #60CDFF / Light #0067C0)

@@ -95,7 +95,7 @@ export component SidebarConsole inherits Rectangle {
         : (wd-pill.hovered ? "WebDAV " + MiniConsoleState.webdav-rev-label : "")))));
 
     border-radius: Theme.radius-card;
-    background: Theme.bg-elevated;
+    background: Theme.bg-base;
     border-width: 1px;
     border-color: Theme.border-default;
 
@@ -381,8 +381,9 @@ export component SidebarConsole inherits Rectangle {
                     }
                     Text {
                         text: MiniConsoleState.webdav-rev-label;
-                        color: Theme.text-muted;
+                        color: Theme.status-success;
                         font-size: 10px;
+                        font-weight: 600;
                         vertical-alignment: center;
                     }
                 }

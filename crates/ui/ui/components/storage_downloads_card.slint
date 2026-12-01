@@ -42,30 +42,29 @@ component UsageRow inherits HorizontalLayout {
     Text {
         text: root.label;
         color: Theme.text-secondary;
-        font-size: Theme.font-badge;
+        font-size: Theme.font-meta;
         horizontal-stretch: 1;
         vertical-alignment: center;
     }
     Text {
         text: root.size-text;
         color: Theme.text-primary;
-        font-size: Theme.font-badge;
+        font-size: Theme.font-meta;
         font-weight: 600;
         vertical-alignment: center;
     }
 }
 
-export component StorageDownloadsCard inherits Rectangle {
+export component DownloadsSettingsCard inherits Rectangle {
     border-radius: Theme.radius-card;
     background: Theme.bg-surface;
     border-width: 1px;
     border-color: Theme.border-default;
 
     VerticalLayout {
-        padding: 14px;
-        spacing: 10px;
+        padding: 16px;
+        spacing: 12px;
 
-        // Offline downloads & aria2c configuration
         Text {
             text: "Офлайн-загрузки (MatriX / aria2c) и пробуждение ОС";
             color: Theme.text-primary;
@@ -75,6 +74,7 @@ export component StorageDownloadsCard inherits Rectangle {
 
         HorizontalLayout {
             spacing: 8px;
+            alignment: start;
             StPill {
                 label: "Движок: MatriX (.part)";
                 active: DownloadsState.backend-index == 0;
@@ -97,6 +97,7 @@ export component StorageDownloadsCard inherits Rectangle {
 
         if PlatformCapsState.supports-aria2 : HorizontalLayout {
             spacing: 8px;
+            alignment: start;
             StPill {
                 label: (DownloadsState.aria2-seed-zero ? "✓ " : "") + "seed-time=0";
                 active: DownloadsState.aria2-seed-zero;
@@ -121,6 +122,7 @@ export component StorageDownloadsCard inherits Rectangle {
 
         HorizontalLayout {
             spacing: 8px;
+            alignment: start;
             StPill {
                 label: (DownloadsState.wake-lock-enabled ? "✓ " : "") + "Wake Lock при загрузках";
                 active: DownloadsState.wake-lock-enabled;
@@ -157,10 +159,19 @@ export component StorageDownloadsCard inherits Rectangle {
                 clicked => { MiniConsoleState.trigger-wake-refresh(); }
             }
         }
+    }
+}
 
-        Rectangle { height: 1px; background: Theme.border-default; }
+export component PlaylistsPrefsCard inherits Rectangle {
+    border-radius: Theme.radius-card;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.border-default;
 
-        // Device-local Smart Playlist preferences
+    VerticalLayout {
+        padding: 16px;
+        spacing: 10px;
+
         Text {
             text: "Умные плейлисты (настройки этого устройства)";
             color: Theme.text-primary;
@@ -170,20 +181,30 @@ export component StorageDownloadsCard inherits Rectangle {
 
         HorizontalLayout {
             spacing: 8px;
+            alignment: start;
             StPill {
                 label: (PlaylistsState.hide-other-playlists ? "✓ " : "") + Strings.playlist-hide-others;
                 active: PlaylistsState.hide-other-playlists;
                 clicked => { PlaylistsState.toggle-hide-other-playlists(); }
             }
             StPill {
-                label: "По умолчанию: " + PlaylistsState.active-playlist-name;
+                label: "Плейлист по умолчанию: " + PlaylistsState.active-playlist-name;
                 clicked => { PlaylistsState.set-default-playlist(PlaylistsState.active-playlist-id); }
             }
         }
+    }
+}
 
-        Rectangle { height: 1px; background: Theme.border-default; }
+export component StorageManagerCard inherits Rectangle {
+    border-radius: Theme.radius-card;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.border-default;
 
-        // Storage Manager sizes & cleanup actions
+    VerticalLayout {
+        padding: 16px;
+        spacing: 10px;
+
         HorizontalLayout {
             spacing: 8px;
             Text {
@@ -208,6 +229,7 @@ export component StorageDownloadsCard inherits Rectangle {
 
         HorizontalLayout {
             spacing: 8px;
+            alignment: start;
             StPill {
                 label: Strings.storage-clear-posters;
                 clicked => { DownloadsState.clear-poster-cache(); }

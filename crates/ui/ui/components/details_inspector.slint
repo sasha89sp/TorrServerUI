@@ -147,16 +147,16 @@ export component DetailsInspector inherits Rectangle {
             background: Theme.border-default;
         }
 
-        // Sticky footer actions: Smart Play / Continue + Quick Offline Save (⬇ / ✓ На диске) + .m3u
+        // Sticky footer actions: Smart Play / Continue + Quick Offline Save + .m3u
         HorizontalLayout {
-            height: 48px;
-            padding: 8px;
-            spacing: 6px;
+            height: 54px;
+            padding: 10px;
+            spacing: 8px;
 
             Rectangle {
                 horizontal-stretch: 1;
                 border-radius: Theme.radius-control;
-                background: selected-hash != "" ? Theme.accent : Theme.bg-subtle;
+                background: selected-hash != "" ? (watch-ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent) : Theme.bg-subtle;
                 watch-ta := TouchArea {
                     mouse-cursor: selected-hash != "" ? pointer : default;
                     clicked => {
@@ -169,7 +169,7 @@ export component DetailsInspector inherits Rectangle {
                     text: DetailsState.smart-play-label != "" ? DetailsState.smart-play-label : Strings.btn-watch;
                     color: selected-hash != "" ? Theme.text-on-accent : Theme.text-muted;
                     font-size: Theme.font-meta;
-                    font-weight: 600;
+                    font-weight: 700;
                     horizontal-alignment: center;
                     vertical-alignment: center;
                     overflow: elide;
@@ -177,7 +177,7 @@ export component DetailsInspector inherits Rectangle {
             }
 
             Rectangle {
-                min-width: 82px;
+                min-width: 90px;
                 border-radius: Theme.radius-control;
                 background: DetailsState.is-downloaded ? Theme.status-success.transparentize(0.8)
                     : (save-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
@@ -192,13 +192,13 @@ export component DetailsInspector inherits Rectangle {
                     }
                 }
                 HorizontalLayout {
-                    padding-left: 8px;
-                    padding-right: 8px;
+                    padding-left: 10px;
+                    padding-right: 10px;
                     Text {
                         text: DetailsState.is-downloaded ? Strings.btn-on-disk : (DetailsState.is-queued ? "В очереди..." : Strings.btn-save-offline);
                         color: DetailsState.is-downloaded ? Theme.status-success : Theme.text-primary;
                         font-size: Theme.font-badge;
-                        font-weight: DetailsState.is-downloaded ? 600 : 500;
+                        font-weight: DetailsState.is-downloaded ? 700 : 500;
                         horizontal-alignment: center;
                         vertical-alignment: center;
                     }
@@ -206,7 +206,7 @@ export component DetailsInspector inherits Rectangle {
             }
 
             Rectangle {
-                width: 48px;
+                width: 50px;
                 border-radius: Theme.radius-control;
                 background: m3u-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
                 border-width: 1px;
@@ -223,6 +223,7 @@ export component DetailsInspector inherits Rectangle {
                     text: Strings.btn-m3u;
                     color: Theme.text-primary;
                     font-size: Theme.font-badge;
+                    font-weight: 600;
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }

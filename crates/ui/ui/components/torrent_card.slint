@@ -12,11 +12,11 @@ component CardActionBtn inherits Rectangle {
     in property <bool> success: false;
     callback clicked();
 
-    height: 26px;
-    min-width: 30px;
+    height: 30px;
+    min-width: 34px;
     border-radius: Theme.radius-control;
     background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
-        : (success ? Theme.status-success.transparentize(0.84)
+        : (success ? Theme.status-success.transparentize(0.8)
         : (danger ? (ta.has-hover ? Theme.status-danger.transparentize(0.8) : Theme.bg-subtle)
         : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle))));
     border-width: primary ? 0px : 1px;
@@ -29,8 +29,8 @@ component CardActionBtn inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
+        padding-left: 10px;
+        padding-right: 10px;
         Text {
             text: root.label;
             color: primary ? Theme.text-on-accent
@@ -38,7 +38,7 @@ component CardActionBtn inherits Rectangle {
                 : (danger ? Theme.status-danger
                 : (active ? Theme.accent : Theme.text-primary)));
             font-size: Theme.font-badge;
-            font-weight: (primary || active || success) ? 600 : 500;
+            font-weight: (primary || active || success) ? 700 : 500;
             vertical-alignment: center;
             horizontal-alignment: center;
         }
@@ -51,10 +51,10 @@ component CardIconBtn inherits Rectangle {
     in property <bool> success: false;
     callback clicked();
 
-    width: 28px;
-    height: 26px;
+    width: 30px;
+    height: 30px;
     border-radius: Theme.radius-control;
-    background: success ? Theme.status-success.transparentize(0.84)
+    background: success ? Theme.status-success.transparentize(0.8)
         : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
     border-width: 1px;
     border-color: success ? Theme.status-success : (active ? Theme.accent : Theme.border-default);
@@ -77,7 +77,7 @@ component MetaBadge inherits Rectangle {
     in property <color> fg;
     in property <color> bg;
 
-    height: 18px;
+    height: 19px;
     border-radius: 4px;
     background: root.bg;
 
@@ -107,12 +107,24 @@ export component TorrentCard inherits Rectangle {
     callback download-m3u-clicked();
     callback delete-clicked();
 
+    property <color> poster-top: item.poster-palette == 0 ? #C45A18
+        : (item.poster-palette == 1 ? #A51D43
+        : (item.poster-palette == 2 ? #0C74B8
+        : (item.poster-palette == 3 ? #15805D
+        : (item.poster-palette == 4 ? #6D32A8 : #B45309))));
+
+    property <color> poster-bottom: item.poster-palette == 0 ? #2A160B
+        : (item.poster-palette == 1 ? #211026
+        : (item.poster-palette == 2 ? #0F1E3A
+        : (item.poster-palette == 3 ? #0E2322
+        : (item.poster-palette == 4 ? #1A1430 : #26160D))));
+
     border-radius: Theme.radius-card;
-    background: selected ? Theme.accent-soft
+    background: selected ? Theme.accent.transparentize(0.9)
         : (row-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
     border-width: 1px;
     border-color: selected ? Theme.accent
-        : (row-ta.has-hover ? Theme.accent.transparentize(0.6) : Theme.border-default);
+        : (row-ta.has-hover ? Theme.accent.transparentize(0.55) : Theme.border-default);
 
     row-ta := TouchArea {
         mouse-cursor: pointer;
@@ -120,43 +132,31 @@ export component TorrentCard inherits Rectangle {
     }
 
     VerticalLayout {
-        padding: 10px;
-        spacing: 7px;
+        padding: 12px;
+        spacing: 8px;
 
         HorizontalLayout {
-            spacing: 10px;
+            spacing: 12px;
 
-            // 36x48 Mini-Poster thumbnail (matching simulator .mini-poster)
+            // 42x58 Gradient Mini-Poster thumbnail (matching simulator .mini-poster)
             Rectangle {
-                width: 36px;
-                height: 48px;
-                border-radius: 5px;
-                background: Theme.bg-subtle;
+                width: 42px;
+                height: 58px;
+                border-radius: 6px;
+                background: @linear-gradient(160deg, root.poster-top 0%, root.poster-bottom 100%);
                 border-width: 1px;
-                border-color: item.is-active ? Theme.accent.transparentize(0.45) : Theme.border-default;
+                border-color: item.is-active ? Theme.accent.transparentize(0.4) : #ffffff1a;
                 clip: true;
 
-                Rectangle {
-                    x: 0px; y: 0px; width: parent.width; height: 3px;
-                    background: item.is-active ? Theme.accent : Theme.status-info.transparentize(0.4);
-                }
-
                 VerticalLayout {
-                    padding-top: 6px;
-                    alignment: center;
-                    spacing: 2px;
+                    padding-top: 5px;
+                    padding-bottom: 5px;
+                    alignment: end;
                     Text {
                         text: item.poster-tag;
-                        color: item.is-active ? Theme.accent : Theme.text-secondary;
+                        color: #FFFFFF;
                         font-size: 10px;
                         font-weight: 700;
-                        horizontal-alignment: center;
-                    }
-                    Text {
-                        text: item.is-downloaded ? "HDD" : "TS";
-                        color: item.is-downloaded ? Theme.status-success : Theme.text-muted;
-                        font-size: 9px;
-                        font-weight: 600;
                         horizontal-alignment: center;
                     }
                 }
@@ -165,7 +165,7 @@ export component TorrentCard inherits Rectangle {
             // Title + Badge Row
             VerticalLayout {
                 horizontal-stretch: 1;
-                spacing: 5px;
+                spacing: 6px;
                 alignment: center;
 
                 Text {
@@ -199,9 +199,9 @@ export component TorrentCard inherits Rectangle {
 
             // 3 compact right action buttons matching simulator (▶, download/✓, ⋮)
             VerticalLayout {
-                alignment: center;
+                alignment: start;
                 HorizontalLayout {
-                    spacing: 5px;
+                    spacing: 6px;
                     CardActionBtn {
                         label: item.play-label != "" ? item.play-label : "▶";
                         primary: true;
@@ -226,32 +226,55 @@ export component TorrentCard inherits Rectangle {
             }
         }
 
-        // Color-coded bottom telemetry row
+        // Exact simulator left/right bottom telemetry row
         HorizontalLayout {
-            spacing: 10px;
-            Text {
-                text: "↓ " + item.speed-text;
-                color: item.is-active ? Theme.status-success : Theme.text-muted;
-                font-size: Theme.font-badge;
-                font-weight: item.is-active ? 600 : 400;
+            spacing: 12px;
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: start;
+                Text {
+                    text: "↓ " + item.speed-text;
+                    color: Theme.status-success;
+                    font-size: Theme.font-badge;
+                    font-weight: item.is-active ? 600 : 500;
+                }
+                Text {
+                    text: "↑ " + item.up-speed-text;
+                    color: Theme.status-info;
+                    font-size: Theme.font-badge;
+                }
+                Text {
+                    text: item.size-text;
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-badge;
+                }
+                Text {
+                    text: item.cache-text;
+                    color: Theme.text-muted;
+                    font-size: Theme.font-badge;
+                }
             }
-            Text { text: "↑ " + item.up-speed-text; color: Theme.status-info; font-size: Theme.font-badge; }
-            Text { text: item.size-text; color: Theme.text-secondary; font-size: Theme.font-badge; }
-            Text { text: item.peers-text; color: Theme.text-secondary; font-size: Theme.font-badge; }
-            Text { text: item.cache-text; color: Theme.text-muted; font-size: Theme.font-badge; horizontal-stretch: 1; overflow: elide; }
-            Text { text: item.pct-text; color: item.is-active ? Theme.accent : Theme.text-secondary; font-size: Theme.font-badge; font-weight: 600; }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            Text {
+                text: item.peers-text + "  •  " + item.pct-text;
+                color: item.is-active ? Theme.accent : Theme.text-secondary;
+                font-size: Theme.font-badge;
+                font-weight: 500;
+            }
         }
 
         // 4px preload progress bar
         Rectangle {
             height: 4px;
             border-radius: 2px;
-            background: Theme.bg-subtle;
+            background: Theme.bg-base;
             Rectangle {
                 x: 0px; y: 0px; height: 4px;
                 width: parent.width * item.progress;
                 border-radius: 2px;
-                background: item.is-active ? Theme.accent : Theme.status-success;
+                background: Theme.accent;
             }
         }
 

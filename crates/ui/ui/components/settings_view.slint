@@ -7,8 +7,8 @@ import { PlayersSettingsCard } from "players_settings_card.slint";
 import { SearchSettingsCard } from "search_settings_card.slint";
 import { SyncSecurityCard } from "sync_security_card.slint";
 import { VpnSettingsCard } from "vpn_settings_card.slint";
-import { StorageDownloadsCard } from "storage_downloads_card.slint";
-import { PlatformCapsState } from "../stage8_state.slint";
+import { DownloadsSettingsCard, PlaylistsPrefsCard, StorageManagerCard } from "storage_downloads_card.slint";
+import { DownloadsState, PlatformCapsState } from "../stage8_state.slint";
 
 component OptionPill inherits Rectangle {
     in property <string> label;
@@ -17,9 +17,10 @@ component OptionPill inherits Rectangle {
     callback clicked();
 
     height: 30px;
-    min-width: 78px;
+    min-width: 72px;
     border-radius: Theme.radius-control;
-    background: warning ? Theme.status-warning.transparentize(0.82) : (active ? Theme.accent : Theme.bg-subtle);
+    background: warning ? Theme.status-warning.transparentize(0.82)
+        : (active ? Theme.accent : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
     border-width: 1px;
     border-color: warning ? Theme.status-warning : (active ? Theme.accent : Theme.border-default);
 
@@ -42,7 +43,58 @@ component OptionPill inherits Rectangle {
     }
 }
 
+component CheckRow inherits Rectangle {
+    in property <string> label;
+    in property <bool> checked: false;
+    callback toggled();
+
+    height: 28px;
+    background: transparent;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+    }
+
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 16px;
+                height: 16px;
+                border-radius: 4px;
+                background: checked ? Theme.accent : Theme.bg-subtle;
+                border-width: 1px;
+                border-color: checked ? Theme.accent : Theme.border-default;
+                if checked : Text {
+                    text: "✓";
+                    color: Theme.text-on-accent;
+                    font-size: 11px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        Text {
+            text: root.label;
+            color: Theme.text-primary;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+        }
+    }
+}
+
 export component SettingsView inherits Rectangle {
+    // Active simulator-style settings tab:
+    // 0 = Основные / ОС, 1 = Движок TorrServer, 2 = Поиск и JacRed,
+    // 3 = Загрузки и aria2c, 4 = AmneziaWG VPN, 5 = Плейлисты и WebDAV, 6 = Менеджер места
+    in-out property <int> settings-tab: 0;
+
     // Engine properties
     in property <int> engine-mode: 0;
     in-out property <string> engine-port-text: "8090";
@@ -77,7 +129,7 @@ export component SettingsView inherits Rectangle {
 
     // Appearance & Windows properties
     in property <int> theme-mode: 2;
-    in property <bool> use-system-accent: true;
+    in property <bool> use-system-accent: false;
     in property <int> language-index: 0;
     in property <int> autostart-mode: 0;
     in property <bool> autostart-needs-repair: false;
@@ -126,276 +178,316 @@ export component SettingsView inherits Rectangle {
 
     background: Theme.bg-base;
 
-    ScrollView {
+    VerticalLayout {
         width: parent.width;
         height: parent.height;
+        spacing: 0px;
 
-        VerticalLayout {
-            padding: 16px;
-            spacing: 12px;
+        // Top Horizontal Underline Tab Bar (exact match to simulator SettingsView!)
+        Rectangle {
+            height: 44px;
+            background: Theme.bg-base;
 
-            Text {
-                text: Strings.settings-title;
-                color: Theme.text-primary;
-                font-size: Theme.font-screen-title;
-                font-weight: 600;
-            }
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 4px;
+                alignment: start;
 
-            EngineSettingsCard {
-                engine-mode: root.engine-mode;
-                engine-port-text <=> root.engine-port-text;
-                engine-remote-url <=> root.engine-remote-url;
-                engine-auth-user <=> root.engine-auth-user;
-                engine-auth-pass <=> root.engine-auth-pass;
-                engine-selected-release: root.engine-selected-release;
-                matrix-latest-tag: root.matrix-latest-tag;
-                matrix-releases: root.matrix-releases;
-                engine-downloading: root.engine-downloading;
-                engine-download-progress: root.engine-download-progress;
-                engine-download-speed: root.engine-download-speed;
-                engine-download-status: root.engine-download-status;
-                engine-silo-warning: root.engine-silo-warning;
-                local-endpoint-url: root.local-endpoint-url;
-                lan-endpoint-url: root.lan-endpoint-url;
-                engine-cache-mb: root.engine-cache-mb;
-                engine-preload-pct: root.engine-preload-pct;
-                engine-readahead-pct: root.engine-readahead-pct;
-                engine-connections: root.engine-connections;
-                engine-disk-cache: root.engine-disk-cache;
-                engine-ipv6: root.engine-ipv6;
-                engine-dlna: root.engine-dlna;
-                engine-rutor: root.engine-rutor;
-                engine-keep-alive: root.engine-keep-alive;
+                for tab-name[idx] in [
+                    "Основные / ОС",
+                    "Движок TorrServer",
+                    "Поиск и JacRed",
+                    "Загрузки и aria2c",
+                    "AmneziaWG VPN",
+                    "Плейлисты и WebDAV",
+                    "Менеджер места",
+                ] : Rectangle {
+                    height: 44px;
+                    background: t-ta.has-hover && settings-tab != idx ? Theme.bg-elevated.transparentize(0.45) : transparent;
 
-                set-engine-mode(m) => { root.set-engine-mode(m); }
-                save-engine-connection(p, u, usr, pwd) => { root.save-engine-connection(p, u, usr, pwd); }
-                select-matrix-release(t) => { root.select-matrix-release(t); }
-                refresh-matrix-releases => { root.refresh-matrix-releases(); }
-                download-matrix-release => { root.download-matrix-release(); }
-                pick-local-engine-exe => { root.pick-local-engine-exe(); }
-                restart-engine => { root.restart-engine(); }
-                copy-text(txt) => { root.copy-text(txt); }
-                refresh-network-endpoints => { root.refresh-network-endpoints(); }
-                open-web-ui => { root.open-web-ui(); }
-                set-engine-cache-mb(v) => { root.set-engine-cache-mb(v); }
-                set-engine-preload-pct(v) => { root.set-engine-preload-pct(v); }
-                set-engine-readahead-pct(v) => { root.set-engine-readahead-pct(v); }
-                set-engine-connections(v) => { root.set-engine-connections(v); }
-                toggle-engine-flag(idx) => { root.toggle-engine-flag(idx); }
-                push-engine-settings => { root.push-engine-settings(); }
-                pull-engine-settings => { root.pull-engine-settings(); }
-            }
-
-            PlayersSettingsCard {
-                players: root.players;
-                selected-player-id: root.selected-player-id;
-                custom-player-exe: root.custom-player-exe;
-                custom-player-args <=> root.custom-player-args;
-
-                select-player(id) => { root.select-player(id); }
-                rescan-players => { root.rescan-players(); }
-                pick-custom-player-exe => { root.pick-custom-player-exe(); }
-                save-player-args(args) => { root.save-player-args(args); }
-            }
-
-            SearchSettingsCard {}
-
-            SyncSecurityCard {}
-
-            VpnSettingsCard {}
-
-            StorageDownloadsCard {}
-
-            // Appearance card
-            Rectangle {
-                border-radius: Theme.radius-card;
-                background: Theme.bg-surface;
-                border-width: 1px;
-                border-color: Theme.border-default;
-
-                VerticalLayout {
-                    padding: 14px;
-                    spacing: 10px;
-
-                    Text {
-                        text: Strings.settings-appearance;
-                        color: Theme.text-primary;
-                        font-size: Theme.font-panel-title;
-                        font-weight: 600;
+                    t-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.settings-tab = idx; }
                     }
 
                     HorizontalLayout {
-                        spacing: 8px;
-                        OptionPill {
-                            label: Strings.theme-dark;
-                            active: theme-mode == 0;
-                            clicked => { root.set-theme-mode(0); }
-                        }
-                        OptionPill {
-                            label: Strings.theme-light;
-                            active: theme-mode == 1;
-                            clicked => { root.set-theme-mode(1); }
-                        }
-                        OptionPill {
-                            label: Strings.theme-auto;
-                            active: theme-mode == 2;
-                            clicked => { root.set-theme-mode(2); }
-                        }
-                        OptionPill {
-                            label: (use-system-accent ? "✓ " : "") + Strings.settings-system-accent;
-                            active: use-system-accent;
-                            clicked => { root.toggle-system-accent(); }
-                        }
-                    }
-
-                    HorizontalLayout {
-                        spacing: 8px;
-                        OptionPill {
-                            label: "Русский (RU)";
-                            active: language-index == 0;
-                            clicked => { root.set-language(0); }
-                        }
-                        OptionPill {
-                            label: "English (EN)";
-                            active: language-index == 1;
-                            clicked => { root.set-language(1); }
-                        }
-                    }
-                }
-            }
-
-            // OS System, Tray, Autostart & Priority card (adaptive per PlatformCapabilities)
-            if PlatformCapsState.supports-tray || PlatformCapsState.supports-win-autostart || PlatformCapsState.supports-simple-autostart || PlatformCapsState.supports-high-priority : Rectangle {
-                border-radius: Theme.radius-card;
-                background: Theme.bg-surface;
-                border-width: 1px;
-                border-color: Theme.border-default;
-
-                VerticalLayout {
-                    padding: 14px;
-                    spacing: 10px;
-
-                    Text {
-                        text: Strings.settings-windows + "  •  " + PlatformCapsState.os-label;
-                        color: Theme.text-primary;
-                        font-size: Theme.font-panel-title;
-                        font-weight: 600;
-                    }
-
-                    if PlatformCapsState.supports-win-autostart : HorizontalLayout {
-                        spacing: 8px;
-                        OptionPill {
-                            label: Strings.autostart-off;
-                            active: autostart-mode == 0;
-                            clicked => { root.set-autostart-mode(0); }
-                        }
-                        OptionPill {
-                            label: Strings.autostart-shortcut;
-                            active: autostart-mode == 1;
-                            clicked => { root.set-autostart-mode(1); }
-                        }
-                        OptionPill {
-                            label: Strings.autostart-registry;
-                            active: autostart-mode == 2;
-                            clicked => { root.set-autostart-mode(2); }
-                        }
-                    }
-
-                    if PlatformCapsState.supports-simple-autostart : HorizontalLayout {
-                        spacing: 8px;
-                        OptionPill {
-                            label: autostart-mode == 0 ? "Автозапуск: Выкл" : "✓ Автозапуск (LaunchAgent)";
-                            active: autostart-mode != 0;
-                            clicked => { root.set-autostart-mode(autostart-mode == 0 ? 1 : 0); }
-                        }
-                    }
-
-                    if autostart-needs-repair && (PlatformCapsState.supports-win-autostart || PlatformCapsState.supports-simple-autostart) : HorizontalLayout {
-                        spacing: 10px;
+                        padding-left: 10px;
+                        padding-right: 10px;
                         Text {
-                            text: Strings.autostart-needs-repair;
-                            color: Theme.status-warning;
+                            text: tab-name;
+                            color: settings-tab == idx ? Theme.accent : Theme.text-secondary;
                             font-size: Theme.font-meta;
+                            font-weight: settings-tab == idx ? 600 : 500;
                             vertical-alignment: center;
-                            wrap: word-wrap;
-                            horizontal-stretch: 1;
-                        }
-                        OptionPill {
-                            label: Strings.btn-repair-autostart;
-                            warning: true;
-                            clicked => { root.repair-autostart(); }
                         }
                     }
 
-                    if PlatformCapsState.supports-tray : HorizontalLayout {
-                        spacing: 8px;
-                        OptionPill {
-                            label: (minimize-on-start ? "✓ " : "") + Strings.settings-min-start;
-                            active: minimize-on-start;
-                            clicked => { root.toggle-minimize-on-start(); }
-                        }
-                        OptionPill {
-                            label: (minimize-on-close ? "✓ " : "") + Strings.settings-min-close;
-                            active: minimize-on-close;
-                            clicked => { root.toggle-minimize-on-close(); }
-                        }
-                    }
-
-                    if PlatformCapsState.supports-high-priority : HorizontalLayout {
-                        OptionPill {
-                            label: (high-priority-mode ? "✓ " : "") + Strings.settings-high-priority;
-                            active: high-priority-mode;
-                            clicked => { root.toggle-high-priority(); }
-                        }
+                    if settings-tab == idx : Rectangle {
+                        x: 6px;
+                        y: parent.height - 2px;
+                        width: parent.width - 12px;
+                        height: 2px;
+                        border-radius: 1px;
+                        background: Theme.accent;
                     }
                 }
             }
+        }
 
-            // Portable storage card
-            Rectangle {
-                border-radius: Theme.radius-card;
-                background: Theme.bg-surface;
-                border-width: 1px;
-                border-color: Theme.border-default;
+        Rectangle { height: 1px; background: Theme.border-default; }
 
-                VerticalLayout {
-                    padding: 14px;
-                    spacing: 8px;
+        ScrollView {
+            vertical-stretch: 1;
 
-                    Text {
-                        text: Strings.settings-storage;
-                        color: Theme.text-primary;
-                        font-size: Theme.font-panel-title;
-                        font-weight: 600;
-                    }
+            VerticalLayout {
+                padding: 18px;
+                spacing: 14px;
+                alignment: start;
 
-                    Text {
-                        text: Strings.settings-data-dir + ": " + data-dir-path;
-                        color: Theme.text-secondary;
-                        font-size: Theme.font-meta;
-                        wrap: word-wrap;
-                    }
+                // TAB 0: Основные / ОС (System & OS + Video Player + Appearance, matching simulator screenshot!)
+                if settings-tab == 0 : VerticalLayout {
+                    spacing: 14px;
 
-                    Text {
-                        text: read-only-mode ? Strings.settings-storage-ro : Strings.settings-storage-rw;
-                        color: read-only-mode ? Theme.status-warning : Theme.status-success;
-                        font-size: Theme.font-meta;
-                        font-weight: 600;
-                    }
+                    if PlatformCapsState.supports-tray || PlatformCapsState.supports-win-autostart || PlatformCapsState.supports-simple-autostart || PlatformCapsState.supports-high-priority : Rectangle {
+                        border-radius: Theme.radius-card;
+                        background: Theme.bg-surface;
+                        border-width: 1px;
+                        border-color: Theme.border-default;
 
-                    if !read-only-mode : HorizontalLayout {
-                        OptionPill {
-                            label: Strings.settings-backup-now;
-                            active: false;
-                            clicked => { root.trigger-db-backup(); }
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 10px;
+
+                            Text {
+                                text: "Система и ОС (" + PlatformCapsState.os-label + ")";
+                                color: Theme.text-primary;
+                                font-size: Theme.font-panel-title;
+                                font-weight: 600;
+                            }
+
+                            if PlatformCapsState.supports-win-autostart : HorizontalLayout {
+                                spacing: 8px;
+                                alignment: start;
+                                Text {
+                                    text: "Автозапуск Windows:";
+                                    color: Theme.text-secondary;
+                                    font-size: Theme.font-meta;
+                                    vertical-alignment: center;
+                                }
+                                OptionPill { label: Strings.autostart-off; active: autostart-mode == 0; clicked => { root.set-autostart-mode(0); } }
+                                OptionPill { label: Strings.autostart-shortcut; active: autostart-mode == 1; clicked => { root.set-autostart-mode(1); } }
+                                OptionPill { label: Strings.autostart-registry; active: autostart-mode == 2; clicked => { root.set-autostart-mode(2); } }
+                                if autostart-needs-repair : OptionPill {
+                                    label: Strings.btn-repair-autostart;
+                                    warning: true;
+                                    clicked => { root.repair-autostart(); }
+                                }
+                            }
+
+                            if PlatformCapsState.supports-simple-autostart : HorizontalLayout {
+                                spacing: 8px;
+                                alignment: start;
+                                OptionPill {
+                                    label: autostart-mode == 0 ? "Автозапуск: Выкл" : "✓ Автозапуск (LaunchAgent)";
+                                    active: autostart-mode != 0;
+                                    clicked => { root.set-autostart-mode(autostart-mode == 0 ? 1 : 0); }
+                                }
+                            }
+
+                            if PlatformCapsState.supports-high-priority : CheckRow {
+                                label: Strings.settings-high-priority;
+                                checked: high-priority-mode;
+                                toggled => { root.toggle-high-priority(); }
+                            }
+
+                            CheckRow {
+                                label: "Обновлять LAN IP и проверять /echo после выхода из сна";
+                                checked: DownloadsState.refresh-lan-on-wake;
+                                toggled => { DownloadsState.toggle-download-option(6); }
+                            }
+
+                            CheckRow {
+                                label: "Запрет сна (Wake Lock) при активной очереди офлайн-загрузок";
+                                checked: DownloadsState.wake-lock-enabled;
+                                toggled => { DownloadsState.toggle-download-option(5); }
+                            }
+
+                            if PlatformCapsState.supports-tray : CheckRow {
+                                label: Strings.settings-min-start;
+                                checked: minimize-on-start;
+                                toggled => { root.toggle-minimize-on-start(); }
+                            }
+
+                            if PlatformCapsState.supports-tray : CheckRow {
+                                label: Strings.settings-min-close;
+                                checked: minimize-on-close;
+                                toggled => { root.toggle-minimize-on-close(); }
+                            }
                         }
                     }
 
-                    if storage-status-note != "" : Text {
-                        text: storage-status-note;
-                        color: Theme.accent;
-                        font-size: Theme.font-badge;
-                        wrap: word-wrap;
+                    PlayersSettingsCard {
+                        players: root.players;
+                        selected-player-id: root.selected-player-id;
+                        custom-player-exe: root.custom-player-exe;
+                        custom-player-args <=> root.custom-player-args;
+
+                        select-player(id) => { root.select-player(id); }
+                        rescan-players => { root.rescan-players(); }
+                        pick-custom-player-exe => { root.pick-custom-player-exe(); }
+                        save-player-args(args) => { root.save-player-args(args); }
+                    }
+
+                    Rectangle {
+                        border-radius: Theme.radius-card;
+                        background: Theme.bg-surface;
+                        border-width: 1px;
+                        border-color: Theme.border-default;
+
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 10px;
+
+                            Text {
+                                text: Strings.settings-appearance;
+                                color: Theme.text-primary;
+                                font-size: Theme.font-panel-title;
+                                font-weight: 600;
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: start;
+                                OptionPill { label: Strings.theme-dark; active: theme-mode == 0; clicked => { root.set-theme-mode(0); } }
+                                OptionPill { label: Strings.theme-light; active: theme-mode == 1; clicked => { root.set-theme-mode(1); } }
+                                OptionPill { label: Strings.theme-auto; active: theme-mode == 2; clicked => { root.set-theme-mode(2); } }
+                                OptionPill {
+                                    label: (use-system-accent ? "✓ " : "") + Strings.settings-system-accent;
+                                    active: use-system-accent;
+                                    clicked => { root.toggle-system-accent(); }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: start;
+                                OptionPill { label: "Русский (RU)"; active: language-index == 0; clicked => { root.set-language(0); } }
+                                OptionPill { label: "English (EN)"; active: language-index == 1; clicked => { root.set-language(1); } }
+                            }
+                        }
+                    }
+                }
+
+                // TAB 1: Движок TorrServer
+                if settings-tab == 1 : EngineSettingsCard {
+                    engine-mode: root.engine-mode;
+                    engine-port-text <=> root.engine-port-text;
+                    engine-remote-url <=> root.engine-remote-url;
+                    engine-auth-user <=> root.engine-auth-user;
+                    engine-auth-pass <=> root.engine-auth-pass;
+                    engine-selected-release: root.engine-selected-release;
+                    matrix-latest-tag: root.matrix-latest-tag;
+                    matrix-releases: root.matrix-releases;
+                    engine-downloading: root.engine-downloading;
+                    engine-download-progress: root.engine-download-progress;
+                    engine-download-speed: root.engine-download-speed;
+                    engine-download-status: root.engine-download-status;
+                    engine-silo-warning: root.engine-silo-warning;
+                    local-endpoint-url: root.local-endpoint-url;
+                    lan-endpoint-url: root.lan-endpoint-url;
+                    engine-cache-mb: root.engine-cache-mb;
+                    engine-preload-pct: root.engine-preload-pct;
+                    engine-readahead-pct: root.engine-readahead-pct;
+                    engine-connections: root.engine-connections;
+                    engine-disk-cache: root.engine-disk-cache;
+                    engine-ipv6: root.engine-ipv6;
+                    engine-dlna: root.engine-dlna;
+                    engine-rutor: root.engine-rutor;
+                    engine-keep-alive: root.engine-keep-alive;
+
+                    set-engine-mode(m) => { root.set-engine-mode(m); }
+                    save-engine-connection(p, u, usr, pwd) => { root.save-engine-connection(p, u, usr, pwd); }
+                    select-matrix-release(t) => { root.select-matrix-release(t); }
+                    refresh-matrix-releases => { root.refresh-matrix-releases(); }
+                    download-matrix-release => { root.download-matrix-release(); }
+                    pick-local-engine-exe => { root.pick-local-engine-exe(); }
+                    restart-engine => { root.restart-engine(); }
+                    copy-text(txt) => { root.copy-text(txt); }
+                    refresh-network-endpoints => { root.refresh-network-endpoints(); }
+                    open-web-ui => { root.open-web-ui(); }
+                    set-engine-cache-mb(v) => { root.set-engine-cache-mb(v); }
+                    set-engine-preload-pct(v) => { root.set-engine-preload-pct(v); }
+                    set-engine-readahead-pct(v) => { root.set-engine-readahead-pct(v); }
+                    set-engine-connections(v) => { root.set-engine-connections(v); }
+                    toggle-engine-flag(idx) => { root.toggle-engine-flag(idx); }
+                    push-engine-settings => { root.push-engine-settings(); }
+                    pull-engine-settings => { root.pull-engine-settings(); }
+                }
+
+                // TAB 2: Поиск и JacRed
+                if settings-tab == 2 : SearchSettingsCard {}
+
+                // TAB 3: Загрузки и aria2c
+                if settings-tab == 3 : DownloadsSettingsCard {}
+
+                // TAB 4: AmneziaWG VPN
+                if settings-tab == 4 : VpnSettingsCard {}
+
+                // TAB 5: Плейлисты и WebDAV
+                if settings-tab == 5 : VerticalLayout {
+                    spacing: 14px;
+                    PlaylistsPrefsCard {}
+                    SyncSecurityCard {}
+                }
+
+                // TAB 6: Менеджер места
+                if settings-tab == 6 : VerticalLayout {
+                    spacing: 14px;
+                    StorageManagerCard {}
+
+                    Rectangle {
+                        border-radius: Theme.radius-card;
+                        background: Theme.bg-surface;
+                        border-width: 1px;
+                        border-color: Theme.border-default;
+
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 8px;
+
+                            Text {
+                                text: Strings.settings-storage;
+                                color: Theme.text-primary;
+                                font-size: Theme.font-panel-title;
+                                font-weight: 600;
+                            }
+                            Text {
+                                text: Strings.settings-data-dir + ": " + data-dir-path;
+                                color: Theme.text-secondary;
+                                font-size: Theme.font-meta;
+                                wrap: word-wrap;
+                            }
+                            Text {
+                                text: read-only-mode ? Strings.settings-storage-ro : Strings.settings-storage-rw;
+                                color: read-only-mode ? Theme.status-warning : Theme.status-success;
+                                font-size: Theme.font-meta;
+                                font-weight: 600;
+                            }
+                            if !read-only-mode : HorizontalLayout {
+                                alignment: start;
+                                OptionPill {
+                                    label: Strings.settings-backup-now;
+                                    clicked => { root.trigger-db-backup(); }
+                                }
+                            }
+                            if storage-status-note != "" : Text {
+                                text: storage-status-note;
+                                color: Theme.accent;
+                                font-size: Theme.font-badge;
+                                wrap: word-wrap;
+                            }
+                        }
                     }
                 }
             }

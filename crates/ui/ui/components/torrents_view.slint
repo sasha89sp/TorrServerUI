@@ -2,19 +2,20 @@ import { ScrollView, LineEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DetailsState } from "../details_state.slint";
+import { MiniConsoleState } from "../stage8_state.slint";
 import { TorrentSummaryRow } from "../types.slint";
 import { DetailsInspector } from "details_inspector.slint";
 import { PlaylistsBar } from "playlists_bar.slint";
 import { TorrentCard } from "torrent_card.slint";
 
-component FilterChip inherits Rectangle {
+component FilterPill inherits Rectangle {
     in property <string> label;
     in property <bool> active: false;
     callback clicked();
 
-    height: 25px;
-    min-width: 46px;
-    border-radius: Theme.radius-control;
+    height: 28px;
+    min-width: 52px;
+    border-radius: 14px;
     background: active ? Theme.accent : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
     border-width: 1px;
     border-color: active ? Theme.accent : Theme.border-default;
@@ -25,13 +26,13 @@ component FilterChip inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 9px;
-        padding-right: 9px;
+        padding-left: 11px;
+        padding-right: 11px;
         Text {
             text: root.label;
             color: active ? Theme.text-on-accent : Theme.text-secondary;
             font-size: Theme.font-badge;
-            font-weight: active ? 600 : 500;
+            font-weight: active ? 700 : 500;
             vertical-alignment: center;
         }
     }
@@ -40,21 +41,48 @@ component FilterChip inherits Rectangle {
 component ActionBtn inherits Rectangle {
     in property <string> label;
     in property <bool> primary: false;
-    in property <bool> danger: false;
     in property <bool> active: false;
-    in property <bool> success: false;
     callback clicked();
 
-    height: 26px;
-    min-width: 30px;
+    height: 32px;
+    min-width: 34px;
     border-radius: Theme.radius-control;
     background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
-        : (success ? Theme.status-success.transparentize(0.84)
-        : (danger ? (ta.has-hover ? Theme.status-danger.transparentize(0.8) : Theme.bg-subtle)
-        : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle))));
+        : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
     border-width: primary ? 0px : 1px;
-    border-color: success ? Theme.status-success
-        : (active ? Theme.accent : (danger && ta.has-hover ? Theme.status-danger : Theme.border-default));
+    border-color: active ? Theme.accent : Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 11px;
+        Text {
+            text: root.label;
+            color: primary ? Theme.text-on-accent
+                : (active ? Theme.accent : Theme.text-primary);
+            font-size: Theme.font-badge;
+            font-weight: (primary || active) ? 700 : 500;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+component CompactStripBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 24px;
+    min-width: 44px;
+    border-radius: Theme.radius-control;
+    background: active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
+    border-width: 1px;
+    border-color: active ? Theme.accent : Theme.border-default;
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -66,12 +94,9 @@ component ActionBtn inherits Rectangle {
         padding-right: 8px;
         Text {
             text: root.label;
-            color: primary ? Theme.text-on-accent
-                : (success ? Theme.status-success
-                : (danger ? Theme.status-danger
-                : (active ? Theme.accent : Theme.text-primary)));
+            color: active ? Theme.accent : Theme.text-secondary;
             font-size: Theme.font-badge;
-            font-weight: (primary || active || success) ? 600 : 500;
+            font-weight: active ? 600 : 500;
             vertical-alignment: center;
             horizontal-alignment: center;
         }
@@ -101,6 +126,12 @@ export component TorrentsView inherits Rectangle {
     in-out property <string> selected-title;
     in-out property <string> menu-open-hash;
     in-out property <bool> drawer-open: false;
+    property <bool> sort-menu-open: false;
+
+    property <string> active-sort-label: active-sort == 0 ? Strings.sort-newest
+        : (active-sort == 1 ? Strings.sort-oldest
+        : (active-sort == 2 ? Strings.sort-name
+        : (active-sort == 3 ? Strings.sort-size : Strings.sort-speed)));
 
     callback add-magnet(string);
     callback paste-and-add();
@@ -129,32 +160,44 @@ export component TorrentsView inherits Rectangle {
             PlaylistsBar {}
             Rectangle { height: 1px; background: Theme.border-default; }
 
-            // 2. Compact color-coded Telemetry & Batch Export Strip
+            // 2. Tightly grouped Telemetry & Batch Export Strip (matching simulator)
             Rectangle {
-                height: 32px;
-                background: Theme.bg-subtle;
+                height: 34px;
+                background: Theme.bg-base;
 
                 HorizontalLayout {
-                    padding-left: 12px;
-                    padding-right: 12px;
+                    padding-left: 14px;
+                    padding-right: 14px;
                     spacing: 12px;
 
                     HorizontalLayout {
-                        spacing: 10px;
-                        horizontal-stretch: 1;
+                        spacing: 14px;
+                        alignment: start;
                         Text { text: "↓ " + telemetry-down; color: Theme.status-success; font-size: Theme.font-badge; font-weight: 600; vertical-alignment: center; }
                         Text { text: "↑ " + telemetry-up; color: Theme.status-info; font-size: Theme.font-badge; font-weight: 600; vertical-alignment: center; }
-                        Text { text: "•  RAM " + telemetry-cache; color: Theme.text-secondary; font-size: Theme.font-badge; vertical-alignment: center; }
-                        Text { text: "•  " + telemetry-ping; color: Theme.text-muted; font-size: Theme.font-badge; vertical-alignment: center; }
+                        Text { text: "Кеш: " + telemetry-cache; color: Theme.text-secondary; font-size: Theme.font-badge; vertical-alignment: center; }
+                        Text { text: "Ping: " + telemetry-ping; color: Theme.status-success; font-size: Theme.font-badge; vertical-alignment: center; }
                     }
 
-                    if layout-mode != 2 : VerticalLayout {
-                        alignment: center;
-                        HorizontalLayout {
-                            spacing: 6px;
-                            ActionBtn { label: Strings.btn-m3u-all; clicked => { root.download-all-m3u(); } }
-                            ActionBtn { label: Strings.btn-export-json; clicked => { root.export-torrents-json(); } }
-                            ActionBtn { label: Strings.btn-import-json; clicked => { root.import-torrents-json(); } }
+                    Rectangle { horizontal-stretch: 1; }
+
+                    if layout-mode != 2 : HorizontalLayout {
+                        spacing: 6px;
+                        alignment: end;
+                        Text {
+                            text: MiniConsoleState.dl-engine-label;
+                            color: Theme.text-muted;
+                            font-size: Theme.font-badge;
+                            vertical-alignment: center;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            HorizontalLayout {
+                                spacing: 5px;
+                                CompactStripBtn { label: Strings.btn-m3u-all; clicked => { root.download-all-m3u(); } }
+                                CompactStripBtn { label: Strings.btn-export-json; clicked => { root.export-torrents-json(); } }
+                                CompactStripBtn { label: Strings.btn-import-json; clicked => { root.import-torrents-json(); } }
+                            }
                         }
                     }
                 }
@@ -166,7 +209,7 @@ export component TorrentsView inherits Rectangle {
                 height: 28px;
                 background: Theme.status-warning.transparentize(0.84);
                 HorizontalLayout {
-                    padding-left: 12px; padding-right: 12px;
+                    padding-left: 14px; padding-right: 14px;
                     Text {
                         text: engine-silo-warning;
                         color: Theme.status-warning;
@@ -178,19 +221,19 @@ export component TorrentsView inherits Rectangle {
                 }
             }
 
-            // 3. Quick Add + Filter/Sort Strip
+            // 3. Quick Add + Pill Filters + Compact Sort Selector (matching simulator)
             Rectangle {
-                background: Theme.bg-surface;
+                background: Theme.bg-base;
                 VerticalLayout {
-                    padding-left: 12px;
-                    padding-right: 12px;
-                    padding-top: 8px;
-                    padding-bottom: 8px;
-                    spacing: 7px;
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    padding-top: 10px;
+                    padding-bottom: 10px;
+                    spacing: 9px;
 
                     HorizontalLayout {
-                        spacing: 6px;
-                        height: 30px;
+                        spacing: 7px;
+                        height: 32px;
 
                         LineEdit {
                             horizontal-stretch: 1;
@@ -203,7 +246,7 @@ export component TorrentsView inherits Rectangle {
                         }
 
                         ActionBtn {
-                            label: Strings.btn-add;
+                            label: "+ " + Strings.btn-add;
                             primary: true;
                             clicked => {
                                 root.add-magnet(root.magnet-input);
@@ -220,20 +263,30 @@ export component TorrentsView inherits Rectangle {
                     }
 
                     HorizontalLayout {
-                        spacing: 5px;
-                        FilterChip { label: "\{Strings.filter-all} (\{filter-all-count})"; active: active-filter == 0; clicked => { root.set-torrent-filter(0); } }
-                        FilterChip { label: "\{Strings.filter-active} (\{filter-active-count})"; active: active-filter == 1; clicked => { root.set-torrent-filter(1); } }
-                        FilterChip { label: "\{Strings.filter-4k} (\{filter-4k-count})"; active: active-filter == 2; clicked => { root.set-torrent-filter(2); } }
-                        FilterChip { label: "\{Strings.filter-series} (\{filter-series-count})"; active: active-filter == 3; clicked => { root.set-torrent-filter(3); } }
-                        FilterChip { label: "\{Strings.filter-done} (\{filter-done-count})"; active: active-filter == 4; clicked => { root.set-torrent-filter(4); } }
+                        spacing: 6px;
+                        FilterPill { label: "\{Strings.filter-all} (\{filter-all-count})"; active: active-filter == 0; clicked => { root.set-torrent-filter(0); } }
+                        FilterPill { label: "\{Strings.filter-active} (\{filter-active-count})"; active: active-filter == 1; clicked => { root.set-torrent-filter(1); } }
+                        FilterPill { label: "\{Strings.filter-4k} (\{filter-4k-count})"; active: active-filter == 2; clicked => { root.set-torrent-filter(2); } }
+                        FilterPill { label: "\{Strings.filter-series} (\{filter-series-count})"; active: active-filter == 3; clicked => { root.set-torrent-filter(3); } }
+                        FilterPill { label: "\{Strings.filter-done} (\{filter-done-count})"; active: active-filter == 4; clicked => { root.set-torrent-filter(4); } }
 
                         Rectangle { horizontal-stretch: 1; }
 
-                        if layout-mode == 0 : FilterChip { label: Strings.sort-newest; active: active-sort == 0; clicked => { root.set-torrent-sort(0); } }
-                        if layout-mode == 0 : FilterChip { label: Strings.sort-oldest; active: active-sort == 1; clicked => { root.set-torrent-sort(1); } }
-                        if layout-mode == 0 : FilterChip { label: Strings.sort-name; active: active-sort == 2; clicked => { root.set-torrent-sort(2); } }
-                        if layout-mode == 0 : FilterChip { label: Strings.sort-size; active: active-sort == 3; clicked => { root.set-torrent-sort(3); } }
-                        if layout-mode == 0 : FilterChip { label: Strings.sort-speed; active: active-sort == 4; clicked => { root.set-torrent-sort(4); } }
+                        if layout-mode == 0 : CompactStripBtn {
+                            label: root.active-sort-label + " ▾";
+                            active: root.sort-menu-open;
+                            clicked => { root.sort-menu-open = !root.sort-menu-open; }
+                        }
+                    }
+
+                    if root.sort-menu-open && layout-mode == 0 : HorizontalLayout {
+                        spacing: 6px;
+                        alignment: end;
+                        CompactStripBtn { label: Strings.sort-newest; active: active-sort == 0; clicked => { root.set-torrent-sort(0); root.sort-menu-open = false; } }
+                        CompactStripBtn { label: Strings.sort-oldest; active: active-sort == 1; clicked => { root.set-torrent-sort(1); root.sort-menu-open = false; } }
+                        CompactStripBtn { label: Strings.sort-name; active: active-sort == 2; clicked => { root.set-torrent-sort(2); root.sort-menu-open = false; } }
+                        CompactStripBtn { label: Strings.sort-size; active: active-sort == 3; clicked => { root.set-torrent-sort(3); root.sort-menu-open = false; } }
+                        CompactStripBtn { label: Strings.sort-speed; active: active-sort == 4; clicked => { root.set-torrent-sort(4); root.sort-menu-open = false; } }
                     }
 
                     if torrents-status-note != "" : Text {
@@ -252,8 +305,8 @@ export component TorrentsView inherits Rectangle {
                 vertical-stretch: 1;
 
                 VerticalLayout {
-                    padding: 12px;
-                    spacing: 8px;
+                    padding: 14px;
+                    spacing: 10px;
 
                     if torrents.length == 0 : Rectangle {
                         height: 150px;
@@ -302,7 +355,7 @@ export component TorrentsView inherits Rectangle {
 
         // Desktop inline details panel
         if layout-mode == 0 : HorizontalLayout {
-            width: 360px;
+            width: 368px;
             Rectangle { width: 1px; background: Theme.border-default; }
             DetailsInspector {
                 horizontal-stretch: 1;
@@ -320,9 +373,9 @@ export component TorrentsView inherits Rectangle {
         background: #00000080;
         TouchArea { clicked => { root.drawer-open = false; } }
         DetailsInspector {
-            x: layout-mode == 2 ? 0px : parent.width - 360px;
+            x: layout-mode == 2 ? 0px : parent.width - 368px;
             y: 0px;
-            width: layout-mode == 2 ? parent.width : 360px;
+            width: layout-mode == 2 ? parent.width : 368px;
             height: parent.height;
             selected-title: root.selected-title;
             selected-hash: root.selected-hash;

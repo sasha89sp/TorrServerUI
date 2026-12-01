@@ -104,14 +104,14 @@
 - `crates/ui/ui/components/playlists_bar.slint` — панель переключения умных плейлистов, создания, выбора целевого плейлиста и экспорта JSON/M3U.
 - `crates/ui/ui/components/downloads_view.slint` — экран «Загрузки (Офлайн)» с очередью, прогрессом, паузой/отменой, локальным запуском и показом в папке.
 - `crates/ui/ui/components/vpn_settings_card.slint` — карточка встроенного AmneziaWG в Настройках (режимы, до 3 конфигов, импорт `.conf`/буфер/`vpn://`, failover-тест).
-- `crates/ui/ui/components/storage_downloads_card.slint` — карточка настроек офлайн-загрузок (`MatriX`/`aria2c`, лимит скорости, параллельность, Wake Lock, Wake-from-Sleep, релизы MatriX) и Менеджер хранилища.
+- `crates/ui/ui/components/storage_downloads_card.slint` — модульные карточки Настроек: `DownloadsSettingsCard` (вкладка «Загрузки и aria2c»), `PlaylistsPrefsCard` (вкладка «Плейлисты и WebDAV») и `StorageManagerCard` (вкладка «Менеджер места»).
 - `crates/ui/ui/components/details_inspector.slint` — правая панель деталей с умной кнопкой `▶ Продолжить` и кнопкой быстрого сохранения (`⬇` / `✓ На диске`).
 - `crates/ui/ui/components/details_overview_tab.slint` — вкладка «Обзор» (постер, рейтинги KP/IMDb, жанры, синопсис, кнопки «Обновить инфо» / «Тема на трекере», заметка SQLite).
 - `crates/ui/ui/components/details_files_tab.slint` — вкладка «Файлы» (фильтр видео, отметки просмотра, бейджи кодеков, воспроизведение и быстрое сохранение `⬇`/`✓` по `file_id`).
 - `crates/ui/ui/components/details_frames_peers.slint` — вкладки «Кадры» (2-колоночная сетка превью) и «Пиры» (16-точечный live-график скорости + таблица пиров).
 - `crates/ui/ui/components/frame_lightbox.slint` — полноэкранный модальный лайтбокс просмотра кадров с навигацией `←`/`→` и закрытием.
 - `crates/ui/ui/components/torrents_view.slint` — экран раздач: `PlaylistsBar`, цветная телеметрия `bg-subtle`, быстрое добавление, 6px фильтры/сортировка и список `TorrentCard`.
-- `crates/ui/ui/components/torrent_card.slint` — карточка раздачи по дизайну симулятора: мини-постер `36×48`, цветные бейджи, 3 правые кнопки (`▶`, `download.svg`/`✓`, `more.svg` с раскрываемой панелью действий), цветная телеметрия и 4px прогресс-бар.
+- `crates/ui/ui/components/torrent_card.slint` — карточка раздачи по дизайну симулятора: градиентный мини-постер `42×58` с годом, цветные бейджи, 3 правые кнопки (`▶`, `download.svg`/`✓`, `more.svg` с раскрываемой панелью действий), левая/правая телеметрия и 4px прогресс-бар `#60CDFF`.
 - `crates/ui/ui/components/search_settings_card.slint` — переиспользуемая карточка настройки источников поиска (переключатели RuTor/RuTracker/JacRed, URL и пресеты зеркал JacRed, шифрованный API-ключ, живой тест подключения, домены и прокси/Cookie RuTracker).
 - `crates/ui/ui/components/search_view.slint` — экран «Поиск и Топ 24ч»: провайдеры RuTor/RuTracker/JacRed, встроенная `SearchSettingsCard`, статусы по провайдерам, кнопка `RuTracker WebView2`, фильтры качества и сортировка.
 - `crates/ui/ui/components/history_view.slint` — экран «История и Избранное»: фильтр Все / Избранное, поиск, очистка истории, воспроизведение с автодобавлением.
@@ -121,7 +121,7 @@
 - `crates/ui/ui/components/db_conflict_modal.slint` — модальный диалог разрешения конфликта `app_data.db`.
 - `crates/ui/ui/components/engine_settings_card.slint` — карточка настроек движка TorrServer (Local/Remote, Basic Auth, MatriX, LAN IP, `/settings`, опциональный Kinopoisk API Key).
 - `crates/ui/ui/components/players_settings_card.slint` — карточка видеоплееров (автопоиск, свой `.exe`, CLI-аргументы).
-- `crates/ui/ui/components/settings_view.slint` — экран настроек приложения (движок, плееры, `SearchSettingsCard` для JacRed/трекеров, AmneziaWG, офлайн-загрузки и хранилище, безопасность/WebDAV, внешний вид, ОС, SQLite).
+- `crates/ui/ui/components/settings_view.slint` — экран настроек со вкладками с подчёркиванием по симулятору (*Основные / ОС*, *Движок TorrServer*, *Поиск и JacRed*, *Загрузки и aria2c*, *AmneziaWG VPN*, *Плейлисты и WebDAV*, *Менеджер места*).
 - `crates/ui/ui/components/secondary_views.slint` — экран «О программе» (проверка обновлений GitHub Releases + встроенный `CHANGELOG.md`).
 - `crates/ui/ui/icons/*.svg` — векторные Fluent-иконки (`app_icon`, `menu`, `torrents`, `download`, `search`, `history`, `layout`, `activity`, `settings`, `info`, `external`, `refresh`, `globe`, `copy`, `cloud`, `shield`, `swap`, `more`).
 

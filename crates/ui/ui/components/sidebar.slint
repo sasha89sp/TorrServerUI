@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
-import { DownloadsState, PlatformCapsState } from "../stage8_state.slint";
+import { DownloadsState, PlatformCapsState, PlaylistsState } from "../stage8_state.slint";
 import { SidebarConsole } from "sidebar_console.slint";
 
 component NavItem inherits Rectangle {
@@ -10,9 +10,11 @@ component NavItem inherits Rectangle {
     in property <bool> active: false;
     in property <bool> icons-only: false;
     in property <int> badge-count: -1;
+    in property <bool> badge-always: false;
+    in property <bool> badge-green: false;
     callback clicked();
 
-    height: 34px;
+    height: 36px;
     border-radius: Theme.radius-control;
     background: active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : transparent);
 
@@ -27,22 +29,12 @@ component NavItem inherits Rectangle {
         spacing: 10px;
         alignment: icons-only ? center : stretch;
 
-        if active && !icons-only : VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 3px;
-                height: 16px;
-                border-radius: 2px;
-                background: Theme.accent;
-            }
-        }
-
         VerticalLayout {
             alignment: center;
             Image {
                 source: root.icon;
-                width: 18px;
-                height: 18px;
+                width: 17px;
+                height: 17px;
                 colorize: active ? Theme.accent : Theme.text-secondary;
             }
         }
@@ -57,22 +49,24 @@ component NavItem inherits Rectangle {
             horizontal-stretch: 1;
         }
 
-        if !icons-only && badge-count > 0 : VerticalLayout {
+        if !icons-only && (badge-count > 0 || (badge-always && badge-count >= 0)) : VerticalLayout {
             alignment: center;
             Rectangle {
-                height: 18px;
+                height: 19px;
                 min-width: 22px;
-                border-radius: 9px;
-                background: active ? Theme.accent : Theme.bg-subtle;
+                border-radius: 10px;
+                background: active ? Theme.accent
+                    : (badge-green ? Theme.status-success.transparentize(0.82) : Theme.bg-subtle);
 
                 HorizontalLayout {
                     padding-left: 6px;
                     padding-right: 6px;
                     Text {
                         text: "\{badge-count}";
-                        color: active ? Theme.text-on-accent : Theme.text-secondary;
-                        font-size: Theme.font-badge;
-                        font-weight: 600;
+                        color: active ? Theme.text-on-accent
+                            : (badge-green ? Theme.status-success : Theme.text-secondary);
+                        font-size: 10px;
+                        font-weight: 700;
                         horizontal-alignment: center;
                         vertical-alignment: center;
                     }
@@ -96,7 +90,7 @@ export component Sidebar inherits Rectangle {
 
     property <bool> icons-only: mode == 1;
 
-    width: mode == 0 ? 240px : (mode == 1 ? 56px : 0px);
+    width: mode == 0 ? 244px : (mode == 1 ? 56px : 0px);
     horizontal-stretch: 0;
     clip: true;
     background: Theme.bg-surface;
@@ -112,17 +106,17 @@ export component Sidebar inherits Rectangle {
             padding: 8px;
             spacing: 6px;
 
-            // Header with Hamburger toggle + Detach button
+            // Header with Hamburger toggle + Brand icon + App Title + Detach button
             HorizontalLayout {
-                height: 34px;
+                height: 36px;
                 spacing: 6px;
                 alignment: icons-only ? center : stretch;
 
                 VerticalLayout {
                     alignment: center;
                     Rectangle {
-                        width: 32px;
-                        height: 32px;
+                        width: 30px;
+                        height: 30px;
                         border-radius: Theme.radius-control;
                         background: menu-ta.has-hover ? Theme.bg-elevated : transparent;
 
@@ -133,10 +127,19 @@ export component Sidebar inherits Rectangle {
 
                         Image {
                             source: @image-url("../icons/menu.svg");
-                            width: 18px;
-                            height: 18px;
+                            width: 17px;
+                            height: 17px;
                             colorize: Theme.text-primary;
                         }
+                    }
+                }
+
+                if !icons-only : VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: @image-url("../icons/app_icon.svg");
+                        width: 20px;
+                        height: 20px;
                     }
                 }
 
@@ -144,7 +147,7 @@ export component Sidebar inherits Rectangle {
                     text: Strings.app-title;
                     color: Theme.text-primary;
                     font-size: Theme.font-panel-title;
-                    font-weight: 600;
+                    font-weight: 700;
                     vertical-alignment: center;
                     horizontal-stretch: 1;
                     overflow: elide;
@@ -173,6 +176,44 @@ export component Sidebar inherits Rectangle {
                 }
             }
 
+            // Active Playlist & OS Platform badges (matching simulator top bar)
+            if !icons-only : HorizontalLayout {
+                spacing: 5px;
+                alignment: start;
+                Rectangle {
+                    height: 20px;
+                    border-radius: 4px;
+                    background: Theme.accent-soft;
+                    HorizontalLayout {
+                        padding-left: 7px;
+                        padding-right: 7px;
+                        Text {
+                            text: "Плейлист: " + PlaylistsState.active-playlist-name;
+                            color: Theme.accent;
+                            font-size: 10px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+                Rectangle {
+                    height: 20px;
+                    border-radius: 4px;
+                    background: Theme.bg-elevated;
+                    HorizontalLayout {
+                        padding-left: 6px;
+                        padding-right: 6px;
+                        Text {
+                            text: PlatformCapsState.is-windows ? "Win x64" : (PlatformCapsState.is-macos ? "macOS" : "Portable");
+                            color: Theme.text-muted;
+                            font-size: 10px;
+                            font-weight: 500;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+
             Rectangle {
                 height: 1px;
                 background: Theme.border-default;
@@ -193,6 +234,7 @@ export component Sidebar inherits Rectangle {
                         active: active-tab == 0;
                         icons-only: icons-only;
                         badge-count: torrents-count;
+                        badge-always: true;
                         clicked => { root.select-tab(0); }
                     }
                     NavItem {
@@ -208,6 +250,8 @@ export component Sidebar inherits Rectangle {
                         active: active-tab == 2;
                         icons-only: icons-only;
                         badge-count: DownloadsState.active-count > 0 ? DownloadsState.active-count : DownloadsState.total-count;
+                        badge-always: true;
+                        badge-green: true;
                         clicked => { root.select-tab(2); }
                     }
                     NavItem {
