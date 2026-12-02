@@ -192,11 +192,6 @@ export component TorrentCard inherits Rectangle {
                         fg: Theme.status-info;
                         bg: Theme.status-info.transparentize(0.84);
                     }
-                    if item.quality-badge != "" : MetaBadge {
-                        label: item.quality-badge;
-                        fg: Theme.accent;
-                        bg: Theme.accent-soft;
-                    }
                     if item.rating-kp != "" : MetaBadge {
                         label: item.rating-kp;
                         fg: Theme.status-warning;
@@ -206,6 +201,11 @@ export component TorrentCard inherits Rectangle {
                         label: item.rating-imdb;
                         fg: Theme.status-info;
                         bg: Theme.status-info.transparentize(0.84);
+                    }
+                    if item.quality-badge != "" : MetaBadge {
+                        label: item.quality-badge;
+                        fg: Theme.accent;
+                        bg: Theme.accent-soft;
                     }
                     if item.playlists-label != "" : MetaBadge {
                         label: item.playlists-label;

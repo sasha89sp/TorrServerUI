@@ -123,8 +123,6 @@ export component TorrentsView inherits Rectangle {
     in property <string> torrents-status-note: "";
 
     in-out property <string> magnet-input;
-    in-out property <string> selected-hash;
-    in-out property <string> selected-title;
     in-out property <string> menu-open-hash;
     in-out property <bool> drawer-open: false;
 
@@ -372,11 +370,9 @@ export component TorrentsView inherits Rectangle {
 
                     for item in root.torrents : TorrentCard {
                         item: item;
-                        selected: item.hash == selected-hash;
+                        selected: item.hash == DetailsState.selected-hash;
                         menu-open: root.menu-open-hash == item.hash;
                         select-card => {
-                            root.selected-hash = item.hash;
-                            root.selected-title = item.title;
                             DetailsState.select-torrent(item.hash);
                             if !inline-details { root.drawer-open = true; }
                         }
@@ -399,8 +395,8 @@ export component TorrentsView inherits Rectangle {
             Rectangle { width: 1px; background: Theme.border-default; }
             DetailsInspector {
                 horizontal-stretch: 1;
-                selected-title: root.selected-title;
-                selected-hash: root.selected-hash;
+                selected-title: DetailsState.selected-title;
+                selected-hash: DetailsState.selected-hash;
                 show-back-button: false;
                 play-torrent(h) => { root.play-torrent(h); }
                 download-m3u(h) => { root.download-torrent-m3u(h); }
@@ -417,8 +413,8 @@ export component TorrentsView inherits Rectangle {
             x: parent.width - self.width;
             y: 0px;
             height: parent.height;
-            selected-title: root.selected-title;
-            selected-hash: root.selected-hash;
+            selected-title: DetailsState.selected-title;
+            selected-hash: DetailsState.selected-hash;
             show-back-button: true;
             close-details => { root.drawer-open = false; }
             play-torrent(h) => { root.play-torrent(h); }

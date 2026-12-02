@@ -282,7 +282,7 @@ pub fn push_lightbox_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow, idx: usiz
     }
 }
 
-fn load_slint_image_capped(path_str: &str, max_w: u32, max_h: u32) -> Option<Image> {
+pub(crate) fn load_slint_image_capped(path_str: &str, max_w: u32, max_h: u32) -> Option<Image> {
     let resolved = resolve_image_file_path(path_str)?;
     if let Some((w, h, rgba)) = torrserver_infra::load_downscaled_rgba(&resolved, max_w, max_h) {
         let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&rgba, w, h);

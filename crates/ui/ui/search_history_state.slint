@@ -1,4 +1,4 @@
-import { SearchResultRow, HistoryItemRow } from "types.slint";
+import { SearchResultRow, HistoryItemRow, FrameThumbRow } from "types.slint";
 
 export global SearchState {
     in-out property <string> query: "";
@@ -14,7 +14,7 @@ export global SearchState {
     in-out property <bool> enable-jacred: true;
     in-out property <string> rutor-url: "https://rutor.info";
     in-out property <string> rutracker-url: "https://rutracker.org";
-    in-out property <string> jacred-url: "https://jacred.xyz";
+    in-out property <string> jacred-url: "auto";
     in-out property <string> jacred-api-key: "";
     in-out property <bool> jacred-testing: false;
     in-out property <string> jacred-test-status: "";
@@ -22,6 +22,33 @@ export global SearchState {
     in-out property <string> rutracker-cookie: "";
     in-out property <bool> has-rutracker-cookie: false;
     in-out property <[SearchResultRow]> results;
+
+    // Toggleable Right Search Inspector (Variant B preview)
+    in-out property <bool> show-inspector: true;
+    in-out property <string> selected-id: "";
+    in-out property <string> selected-title: "";
+    in-out property <string> selected-provider: "";
+    in-out property <string> selected-quality: "";
+    in-out property <string> selected-size: "";
+    in-out property <string> selected-seeds: "";
+    in-out property <string> selected-date: "";
+    in-out property <string> selected-topic-url: "";
+    in-out property <bool> selected-favorite: false;
+    in-out property <bool> selected-in-library: false;
+
+    in-out property <bool> preview-loading: false;
+    in-out property <string> preview-title: "";
+    in-out property <string> preview-subtitle: "";
+    in-out property <string> preview-year: "";
+    in-out property <string> preview-rating-kp: "";
+    in-out property <string> preview-rating-imdb: "";
+    in-out property <string> preview-genres: "";
+    in-out property <string> preview-synopsis: "";
+    in-out property <string> preview-source: "";
+    in-out property <string> preview-trailer-url: "";
+    in-out property <bool> preview-has-poster: false;
+    in-out property <image> preview-poster-image;
+    in-out property <[FrameThumbRow]> preview-frames;
 
     callback submit-search(string);
     callback load-top24();
@@ -39,6 +66,12 @@ export global SearchState {
     callback download-result-offline(string);
     callback toggle-result-favorite(string);
     callback open-result-topic(string);
+
+    callback toggle-inspector();
+    callback select-result(string);
+    callback refresh-selected-preview();
+    callback open-preview-trailer(string);
+    callback open-preview-lightbox(int);
 }
 
 export global HistoryState {

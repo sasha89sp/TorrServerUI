@@ -1,7 +1,8 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 use torrserver_core::{
     build_magnet_with_trackers, extract_infohash_from_magnet, filter_and_sort_search_results,
-    format_bytes, SearchProvider, SearchProviderFilter, SearchQualityFilter, SearchSort,
+    SearchProvider, SearchProviderFilter, SearchQualityFilter, SearchSort,
 };
 use torrserver_infra::fetch_rutracker_topic_magnet;
 use torrserver_platform::open_url_in_browser;
@@ -42,6 +43,7 @@ pub fn push_search_config_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     ss.set_jacred_api_key(SharedString::from(jacred_key));
     ss.set_rutracker_proxy(SharedString::from(cfg.rutracker_proxy.as_str()));
     ss.set_has_rutracker_cookie(has_cookie);
+    ss.set_show_inspector(cfg.show_search_inspector);
 }
 
 pub fn push_search_results_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
@@ -77,45 +79,32 @@ pub fn push_search_results_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         .lock()
         .unwrap_or_else(|e| e.into_inner());
 
+    let live_hashes: HashSet<String> = ctrl
+        .engine
+        .live_torrents
+        .lock()
+        .map(|g| g.iter().map(|t| t.hash.to_ascii_lowercase()).collect())
+        .unwrap_or_default();
+
     let rows: Vec<SearchResultRow> = visible
-        .into_iter()
-        .map(|r| {
-            let quality = r
-                .quality_tags
-                .iter()
-                .map(|t| t.label())
-                .collect::<Vec<_>>()
-                .join(" ");
-            let fav_key = if !r.infohash.is_empty() {
-                r.infohash.as_str()
-            } else {
-                r.id.as_str()
-            };
-            SearchResultRow {
-                id: SharedString::from(r.id.as_str()),
-                infohash: SharedString::from(r.infohash.as_str()),
-                title: SharedString::from(r.title.as_str()),
-                provider: SharedString::from(r.provider.label()),
-                quality_badge: SharedString::from(quality),
-                size_text: SharedString::from(if r.size_bytes > 0 {
-                    format_bytes(r.size_bytes)
-                } else {
-                    "—".to_string()
-                }),
-                seeds_text: SharedString::from(format!("▲ {} / {}", r.seeds, r.leeches)),
-                date_text: SharedString::from(r.published_label.as_str()),
-                topic_url: SharedString::from(r.topic_url.as_str()),
-                favorite: history.is_favorite(fav_key),
-            }
-        })
+        .iter()
+        .map(|r| crate::search_preview_bridge::build_search_result_row(ctrl, r, &history, &live_hashes))
         .collect();
 
-    ui.global::<SearchState>()
-        .set_results(ModelRc::new(VecModel::from(rows)));
+    let ss = ui.global::<SearchState>();
+    let sel_id = ctrl.search.current_selected_id();
+    if !sel_id.is_empty() {
+        if let Some(sel_row) = rows.iter().find(|row| row.id.as_str() == sel_id) {
+            ss.set_selected_favorite(sel_row.favorite);
+            ss.set_selected_in_library(sel_row.in_library);
+        }
+    }
+    ss.set_results(ModelRc::new(VecModel::from(rows)));
 }
 
 pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     crate::search_config_bridge::wire_search_config_callbacks(ctrl, ui);
+    crate::search_preview_bridge::wire_search_preview_callbacks(ctrl, ui);
     let ss = ui.global::<SearchState>();
 
     {

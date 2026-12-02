@@ -5,9 +5,9 @@ use std::sync::Arc;
 use std::time::Duration;
 use torrserver_core::{TorrentDetailsData, TorrentMetadata};
 use torrserver_infra::{
-    ensure_card_thumbnail, find_cached_card_thumb_path, find_cached_poster_path,
-    load_cached_ratings_map, resolve_metadata_with_options, MetadataResolveOptions,
-    TorrServerClient,
+    cached_metadata_missing_ratings, ensure_card_thumbnail, find_cached_card_thumb_path,
+    find_cached_poster_path, load_cached_ratings_map, resolve_metadata_with_options,
+    MetadataResolveOptions, TorrServerClient,
 };
 use torrserver_ui::slint;
 use torrserver_ui::MainWindow;
@@ -235,8 +235,8 @@ pub fn start_background_poster_fetcher(
                 continue;
             }
 
-            // Phase 2 (network): resolve missing posters/ratings gently (2 per cycle)
-            let candidates: Vec<(String, String, Option<String>, Option<String>)> = {
+            // Phase 2 (network): resolve missing posters OR upgrade legacy cached posters missing ratings (2 per cycle)
+            let candidates: Vec<(String, String, Option<String>, Option<String>, bool)> = {
                 let live = c
                     .engine
                     .live_torrents
@@ -255,20 +255,25 @@ pub fn start_background_poster_fetcher(
                     })
                     .unwrap_or_default();
                 live.into_iter()
-                    .filter(|t| {
+                    .filter_map(|t| {
                         let key = t.hash.to_ascii_lowercase();
-                        !attempted.contains(&key)
-                            && find_cached_poster_path(&c.storage.paths.posters_dir, &key).is_none()
-                    })
-                    .take(2)
-                    .map(|t| {
-                        let key = t.hash.to_ascii_lowercase();
+                        if attempted.contains(&key) {
+                            return None;
+                        }
+                        let missing_poster =
+                            find_cached_poster_path(&c.storage.paths.posters_dir, &key).is_none();
+                        let missing_ratings = !missing_poster
+                            && cached_metadata_missing_ratings(&c.storage.paths.posters_dir, &key);
+                        if !missing_poster && !missing_ratings {
+                            return None;
+                        }
                         let (poster_h, topic_h) = backup_hints
                             .get(&key)
                             .cloned()
                             .unwrap_or((None, None));
-                        (key, t.title, poster_h, topic_h)
+                        Some((key, t.title, poster_h, topic_h, missing_ratings))
                     })
+                    .take(2)
                     .collect()
             };
 
@@ -295,7 +300,7 @@ pub fn start_background_poster_fetcher(
             let client = c.engine.build_client(&eng);
 
             let mut any_update = false;
-            for (hash, title, poster_hint, topic_hint) in candidates {
+            for (hash, title, poster_hint, topic_hint, upgrade_ratings) in candidates {
                 attempted.insert(hash.clone());
                 let details = TorrentDetailsData {
                     hash: hash.clone(),
@@ -314,7 +319,7 @@ pub fn start_background_poster_fetcher(
                         tmdb_api_key: &tmdb_key,
                         settings: &meta_cfg,
                         read_only: c.storage.read_only,
-                        force_refresh: false,
+                        force_refresh: upgrade_ratings,
                         vpn_socks5h_proxy: vpn_proxy.as_deref(),
                     },
                 )

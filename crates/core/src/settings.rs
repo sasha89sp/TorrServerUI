@@ -245,6 +245,7 @@ pub struct SearchSettings {
     pub enable_rutor: bool,
     pub enable_rutracker: bool,
     pub enable_jacred: bool,
+    pub show_search_inspector: bool,
 }
 
 impl Default for SearchSettings {
@@ -252,11 +253,12 @@ impl Default for SearchSettings {
         Self {
             rutor_url: "https://rutor.info".to_string(),
             rutracker_url: "https://rutracker.org".to_string(),
-            jacred_url: "https://jacred.xyz".to_string(),
+            jacred_url: "auto".to_string(),
             rutracker_proxy: String::new(),
             enable_rutor: true,
             enable_rutracker: true,
             enable_jacred: true,
+            show_search_inspector: true,
         }
     }
 }

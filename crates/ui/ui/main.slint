@@ -359,7 +359,7 @@ export component MainWindow inherits Window {
                         import-torrents-json => { root.import-torrents-json(); }
                     }
 
-                    if active-tab == 1 : SearchView { vertical-stretch: 1; narrow-pane: root.pane-width < 840px; }
+                    if active-tab == 1 : SearchView { vertical-stretch: 1; pane-width: root.pane-width; }
                     if active-tab == 2 : DownloadsView { vertical-stretch: 1; narrow-pane: root.pane-width < 880px; }
                     if active-tab == 3 : HistoryView { vertical-stretch: 1; }
                     if active-tab == 4 && PlatformCapsState.supports-workspace : WorkspaceView { vertical-stretch: 1; }

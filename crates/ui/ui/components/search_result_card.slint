@@ -1,0 +1,209 @@
+import { Theme } from "../theme.slint";
+import { SearchResultRow } from "../types.slint";
+import { MetadataSettingsState } from "../metadata_state.slint";
+
+component SrIconBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    callback clicked();
+
+    height: 26px;
+    min-width: 28px;
+    border-radius: Theme.radius-control;
+    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
+              : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+    border-width: primary ? 0px : 1px;
+    border-color: Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: primary ? Theme.text-on-accent : Theme.text-primary;
+            font-size: Theme.font-badge;
+            font-weight: primary ? 700 : 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component SrSvgBtn inherits Rectangle {
+    in property <image> icon;
+    in property <color> tint: Theme.text-primary;
+    callback clicked();
+
+    width: 28px;
+    height: 26px;
+    border-radius: Theme.radius-control;
+    background: ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    Image {
+        source: root.icon;
+        width: 13px;
+        height: 13px;
+        colorize: root.tint;
+    }
+}
+
+component SrBadge inherits Rectangle {
+    in property <string> label;
+    in property <color> fg;
+    in property <color> bg;
+
+    height: 18px;
+    border-radius: 4px;
+    background: root.bg;
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        Text {
+            text: root.label;
+            color: root.fg;
+            font-size: 10px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component SearchResultCard inherits Rectangle {
+    in property <SearchResultRow> item;
+    in property <bool> selected: false;
+
+    callback select-clicked();
+    callback play-clicked();
+    callback download-clicked();
+    callback add-clicked();
+    callback favorite-clicked();
+    callback open-topic-clicked();
+
+    vertical-stretch: 0;
+    min-height: 58px;
+    border-radius: Theme.radius-card;
+    background: selected ? Theme.accent.transparentize(0.9)
+              : (row-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
+    border-width: 1px;
+    border-color: selected ? Theme.accent
+                : (row-ta.has-hover ? Theme.accent.transparentize(0.6) : Theme.border-default);
+
+    row-ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.select-clicked(); }
+    }
+
+    HorizontalLayout {
+        padding: 10px;
+        spacing: 10px;
+        alignment: space-between;
+
+        // Variant B compact poster thumbnail (rendered only when already cached on disk / clicked)
+        if item.has-poster : Rectangle {
+            width: 36px;
+            height: 50px;
+            border-radius: 5px;
+            background: Theme.bg-subtle;
+            border-width: 1px;
+            border-color: Theme.border-default;
+            clip: true;
+
+            Image {
+                source: item.poster-image;
+                width: 100%;
+                height: 100%;
+                image-fit: cover;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 5px;
+            alignment: center;
+
+            Text {
+                text: item.title;
+                color: Theme.text-primary;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                overflow: elide;
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+
+                SrBadge {
+                    label: item.provider;
+                    fg: Theme.status-info;
+                    bg: Theme.status-info.transparentize(0.84);
+                }
+                if MetadataSettingsState.show-ratings-cards && item.rating-kp != "" : SrBadge {
+                    label: item.rating-kp;
+                    fg: Theme.status-warning;
+                    bg: Theme.status-warning.transparentize(0.84);
+                }
+                if MetadataSettingsState.show-ratings-cards && item.rating-imdb != "" : SrBadge {
+                    label: item.rating-imdb;
+                    fg: Theme.status-info;
+                    bg: Theme.status-info.transparentize(0.84);
+                }
+                if item.quality-badge != "" : SrBadge {
+                    label: item.quality-badge;
+                    fg: Theme.accent;
+                    bg: Theme.accent-soft;
+                }
+                if item.in-library : SrBadge {
+                    label: "В библиотеке";
+                    fg: Theme.status-success;
+                    bg: Theme.status-success.transparentize(0.84);
+                }
+                Text { text: item.size-text; color: Theme.text-secondary; font-size: Theme.font-badge; vertical-alignment: center; }
+                Text { text: item.seeds-text; color: Theme.status-success; font-size: Theme.font-badge; font-weight: 600; vertical-alignment: center; }
+                if item.date-text != "" : Text { text: item.date-text; color: Theme.text-muted; font-size: Theme.font-badge; vertical-alignment: center; }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 4px;
+            alignment: end;
+
+            SrIconBtn {
+                label: "▶";
+                primary: true;
+                clicked => { root.play-clicked(); }
+            }
+            SrSvgBtn {
+                icon: @image-url("../icons/download.svg");
+                tint: Theme.accent;
+                clicked => { root.download-clicked(); }
+            }
+            SrIconBtn {
+                label: "+";
+                clicked => { root.add-clicked(); }
+            }
+            SrSvgBtn {
+                icon: item.favorite ? @image-url("../icons/star.svg") : @image-url("../icons/star_outline.svg");
+                tint: item.favorite ? Theme.status-warning : Theme.text-secondary;
+                clicked => { root.favorite-clicked(); }
+            }
+            if item.topic-url != "" : SrSvgBtn {
+                icon: @image-url("../icons/external.svg");
+                tint: Theme.text-secondary;
+                clicked => { root.open-topic-clicked(); }
+            }
+        }
+    }
+}

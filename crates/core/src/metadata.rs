@@ -121,6 +121,35 @@ pub fn build_youtube_trailer_search_url(title: &str, year: Option<u16>) -> Strin
     )
 }
 
+/// Deterministic, filesystem-safe cache key (`s_<16hex>`) based on cleaned media title + year,
+/// allowing multiple search results for the same movie/series to share one cached poster & ratings.
+pub fn media_title_cache_key(raw_title: &str) -> String {
+    let (variants, year) = split_media_title_variants(raw_title);
+    let primary = variants
+        .first()
+        .map(String::as_str)
+        .unwrap_or(raw_title)
+        .trim()
+        .to_lowercase();
+    let normalized: String = primary
+        .chars()
+        .filter(|c| c.is_alphanumeric() || *c == ' ')
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let key_src = match year {
+        Some(y) => format!("{normalized}|{y}"),
+        None => normalized,
+    };
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in key_src.as_bytes() {
+        h ^= *b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    format!("s_{h:016x}")
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct TorrentDetailsData {
     pub hash: String,

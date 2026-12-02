@@ -1,11 +1,12 @@
 pub mod jacred;
+pub mod jacred_parse;
 pub mod rutor;
 pub mod rutracker;
 
 use reqwest::Client;
 use torrserver_core::{deduplicate_search_results, SearchResult, SearchSettings};
 
-pub use jacred::test_jacred_connection;
+pub use jacred::{test_jacred_connection, test_jacred_detailed, JacRedTestReport};
 pub use rutracker::fetch_rutracker_topic_magnet;
 
 #[derive(Debug, Clone, Default)]

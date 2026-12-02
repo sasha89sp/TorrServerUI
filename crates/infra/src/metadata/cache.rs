@@ -21,6 +21,20 @@ pub fn find_cached_poster_path(posters_dir: &Path, hash: &str) -> Option<PathBuf
     None
 }
 
+/// Returns true when `<hash>.json` is missing or has neither KP nor IMDb ratings stored
+/// (e.g. legacy pre-ADR-019 poster cache entries that need a ratings refresh).
+pub fn cached_metadata_missing_ratings(posters_dir: &Path, hash: &str) -> bool {
+    let safe = sanitize_hash_key(hash);
+    let path = posters_dir.join(format!("{safe}.json"));
+    let Ok(raw) = fs::read_to_string(path) else {
+        return true;
+    };
+    let Ok(meta) = serde_json::from_str::<TorrentMetadata>(&raw) else {
+        return true;
+    };
+    meta.rating_kp.is_none() && meta.rating_imdb.is_none()
+}
+
 /// Scans cached `<hash>.json` metadata files in `UserData/torrserver/posters/` (background thread!)
 /// and returns `(rating_kp, rating_imdb)` for instant card badge rendering without UI-thread I/O.
 pub fn load_cached_ratings_map(

@@ -17,8 +17,8 @@ use torrserver_core::{
 };
 
 pub use cache::{
-    detect_image_extension, find_cached_poster_path, load_cached_ratings_map,
-    METADATA_CACHE_TTL_SECS,
+    cached_metadata_missing_ratings, detect_image_extension, find_cached_poster_path,
+    load_cached_ratings_map, METADATA_CACHE_TTL_SECS,
 };
 use cache::{
     download_cached_image, load_cached_metadata, make_meta_portable, sanitize_hash_key,
@@ -112,8 +112,9 @@ pub async fn resolve_metadata_with_options(
     let now = Utc::now().timestamp();
     let cfg = opts.settings;
 
+    let prev_cached = load_cached_metadata(posters_dir, &safe_hash, now);
     if !opts.force_refresh {
-        if let Some(cached) = load_cached_metadata(posters_dir, &safe_hash, now) {
+        if let Some(cached) = prev_cached {
             return cached;
         }
     }
@@ -285,6 +286,25 @@ pub async fn resolve_metadata_with_options(
     if cfg.enable_kp_xml_rating && (meta.rating_kp.is_none() || meta.rating_imdb.is_none()) {
         if let Some(kp_id) = meta.kp_id {
             let _ = apply_kp_xml_ratings(&client, &mut meta, kp_id).await;
+        }
+    }
+
+    // Preserve previously cached ratings / kp_id / trailer on transient network hiccups during force_refresh
+    if let Some(prev) = prev_cached {
+        let same_title = prev.title.eq_ignore_ascii_case(&meta.title) || meta.title.trim().is_empty();
+        if same_title {
+            if meta.rating_kp.is_none() {
+                meta.rating_kp = prev.rating_kp;
+            }
+            if meta.rating_imdb.is_none() {
+                meta.rating_imdb = prev.rating_imdb;
+            }
+            if meta.kp_id.is_none() {
+                meta.kp_id = prev.kp_id;
+            }
+            if meta.trailer_url.is_none() {
+                meta.trailer_url = prev.trailer_url;
+            }
         }
     }
 

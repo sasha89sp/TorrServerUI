@@ -97,27 +97,51 @@ export component SearchSettingsCard inherits Rectangle {
             spacing: 10px;
             alignment: start;
             Text {
-                text: "Пресет зеркала JacRed / Jackett:";
+                text: "Зеркала JacRed / Jackett:";
                 color: Theme.text-secondary;
                 font-size: Theme.font-meta;
                 vertical-alignment: center;
             }
             SelectDropdown {
-                width: 240px;
-                popup-min-width: 250px;
+                width: 280px;
+                popup-min-width: 290px;
                 options: [
-                    "https://jacred.xyz",
+                    "Все 12 публичных зеркал (auto)",
                     "https://jac.red",
+                    "https://ru.jac.black",
+                    "https://ru.jacred.stream",
+                    "https://jac-red.ru",
+                    "https://jacred.su",
+                    "http://jacblack.ru:9117",
                     "https://jr.maxvol.pro",
+                    "https://jacred.viewbox.dev",
+                    "https://jac.stull.xyz",
+                    "https://nmjc.duckdns.org",
                     "http://127.0.0.1:9117",
                 ];
-                selected-index: SearchState.jacred-url == "https://jacred.xyz" ? 0
+                selected-index: (SearchState.jacred-url == "" || SearchState.jacred-url == "auto" || SearchState.jacred-url == "https://jacred.xyz") ? 0
                     : (SearchState.jacred-url == "https://jac.red" ? 1
-                    : (SearchState.jacred-url == "https://jr.maxvol.pro" ? 2
-                    : (SearchState.jacred-url == "http://127.0.0.1:9117" ? 3 : -1)));
-                current-text: SearchState.jacred-url != "" ? SearchState.jacred-url : "https://jacred.xyz";
-                selected(_, url) => { SearchState.set-jacred-preset(url); }
+                    : (SearchState.jacred-url == "https://ru.jac.black" ? 2
+                    : (SearchState.jacred-url == "https://ru.jacred.stream" ? 3
+                    : (SearchState.jacred-url == "https://jac-red.ru" ? 4
+                    : (SearchState.jacred-url == "https://jacred.su" ? 5
+                    : (SearchState.jacred-url == "http://jacblack.ru:9117" ? 6
+                    : (SearchState.jacred-url == "https://jr.maxvol.pro" ? 7
+                    : (SearchState.jacred-url == "https://jacred.viewbox.dev" ? 8
+                    : (SearchState.jacred-url == "https://jac.stull.xyz" ? 9
+                    : (SearchState.jacred-url == "https://nmjc.duckdns.org" ? 10
+                    : (SearchState.jacred-url == "http://127.0.0.1:9117" ? 11 : -1)))))))))));
+                current-text: (SearchState.jacred-url == "" || SearchState.jacred-url == "auto" || SearchState.jacred-url == "https://jacred.xyz")
+                    ? "Все 12 публичных зеркал (auto)" : SearchState.jacred-url;
+                selected(idx, url) => { SearchState.set-jacred-preset(idx == 0 ? "auto" : url); }
             }
+        }
+
+        Text {
+            text: "В режиме «auto» опрашиваются одновременно все 12 публичных зеркал (ключи pp и viewbox подставляются автоматически). Можно также указать свои URL через запятую.";
+            color: Theme.text-muted;
+            font-size: 11px;
+            wrap: word-wrap;
         }
 
         HorizontalLayout {
@@ -126,13 +150,13 @@ export component SearchSettingsCard inherits Rectangle {
             LineEdit {
                 horizontal-stretch: 2;
                 text <=> SearchState.jacred-url;
-                placeholder-text: "https://jacred.xyz или http://127.0.0.1:9117";
+                placeholder-text: "auto (все 12 зеркал) или URL через запятую";
             }
             LineEdit {
                 horizontal-stretch: 1;
                 text <=> SearchState.jacred-api-key;
                 input-type: password;
-                placeholder-text: "API-ключ (опционально)";
+                placeholder-text: "API-ключ (для своего сервера)";
             }
             SrcBtn {
                 label: SearchState.jacred-testing ? "Проверка…" : "Проверить";

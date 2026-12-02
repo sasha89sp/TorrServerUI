@@ -4,6 +4,8 @@ import { Strings } from "../strings.slint";
 import { SearchState } from "../search_history_state.slint";
 import { MiniConsoleState, PlatformCapsState, PlaylistsState } from "../stage8_state.slint";
 import { SearchSettingsCard } from "search_settings_card.slint";
+import { SearchResultCard } from "search_result_card.slint";
+import { SearchInspector } from "search_inspector.slint";
 
 component SearchChip inherits Rectangle {
     in property <string> label;
@@ -82,7 +84,6 @@ component SearchIconChip inherits Rectangle {
 component RowIconBtn inherits Rectangle {
     in property <string> label;
     in property <bool> primary: false;
-    in property <bool> accent-text: false;
     callback clicked();
 
     height: 26px;
@@ -104,7 +105,7 @@ component RowIconBtn inherits Rectangle {
         alignment: center;
         Text {
             text: root.label;
-            color: primary ? Theme.text-on-accent : (accent-text ? Theme.status-warning : Theme.text-primary);
+            color: primary ? Theme.text-on-accent : Theme.text-primary;
             font-size: Theme.font-badge;
             font-weight: primary ? 700 : 500;
             vertical-alignment: center;
@@ -112,179 +113,146 @@ component RowIconBtn inherits Rectangle {
     }
 }
 
-component RowSvgBtn inherits Rectangle {
-    in property <image> icon;
-    in property <color> tint: Theme.text-primary;
-    callback clicked();
-
-    width: 28px;
-    height: 26px;
-    border-radius: Theme.radius-control;
-    background: ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
-    border-width: 1px;
-    border-color: Theme.border-default;
-
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-
-    Image {
-        source: root.icon;
-        width: 13px;
-        height: 13px;
-        colorize: root.tint;
-    }
-}
-
 export component SearchView inherits Rectangle {
+    in property <length> pane-width: 1100px;
+    property <bool> show-config: false;
+    property <bool> drawer-open: false;
+    property <bool> narrow-pane: root.pane-width < 840px;
+    property <bool> inline-inspector: SearchState.show-inspector && root.pane-width >= 940px;
+
     background: Theme.bg-base;
     clip: true;
-    property <bool> show-config: false;
-    in property <bool> narrow-pane: false;
 
-    VerticalLayout {
-        padding: narrow-pane ? 10px : 12px;
-        spacing: 7px;
+    HorizontalLayout {
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        spacing: 0px;
 
-        // Top Search Bar Row 1: Mode + Input + Find (+ right controls when wide)
-        HorizontalLayout {
-            spacing: 6px;
-            height: 32px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            padding: narrow-pane ? 10px : 12px;
+            spacing: 7px;
 
-            SearchChip {
-                label: Strings.search-tab-search;
-                active: SearchState.mode == 0;
-                clicked => {
-                    SearchState.mode = 0;
-                    if SearchState.query != "" {
-                        SearchState.submit-search(SearchState.query);
-                    }
-                }
-            }
-            SearchChip {
-                label: Strings.search-tab-top24;
-                active: SearchState.mode == 1;
-                clicked => { SearchState.load-top24(); }
-            }
-
-            LineEdit {
-                horizontal-stretch: 1;
-                text <=> SearchState.query;
-                placeholder-text: Strings.search-placeholder;
-                accepted(val) => { SearchState.submit-search(val); }
-            }
-
-            RowIconBtn {
-                label: SearchState.loading ? "..." : Strings.search-btn-find;
-                primary: true;
-                clicked => { SearchState.submit-search(SearchState.query); }
-            }
-
-            if !narrow-pane && PlatformCapsState.supports-builtin-browser : RowIconBtn {
-                label: SearchState.has-rutracker-cookie ? (Strings.search-btn-webview + " ✓") : Strings.search-btn-webview;
-                clicked => { SearchState.open-rutracker-webview(); }
-            }
-
-            if !narrow-pane : SearchIconChip {
-                icon: @image-url("../icons/shield.svg");
-                label: MiniConsoleState.vpn-mode-label;
-                active: MiniConsoleState.vpn-dot-state == 1 || MiniConsoleState.vpn-dot-state == 2;
-                clicked => { MiniConsoleState.cycle-vpn-mode(); }
-            }
-
-            if !narrow-pane : SearchChip {
-                label: "→ " + PlaylistsState.target-add-playlist-name;
-                active: false;
-                clicked => { PlaylistsState.cycle-target-add-playlist(); }
-            }
-
-            if !narrow-pane : SearchIconChip {
-                icon: @image-url("../icons/settings.svg");
-                label: "JacRed";
-                active: root.show-config;
-                clicked => { root.show-config = !root.show-config; }
-            }
-        }
-
-        // Top Search Bar Row 2 when in Split View / narrow pane
-        if narrow-pane : HorizontalLayout {
-            spacing: 5px;
-            alignment: start;
-
-            if PlatformCapsState.supports-builtin-browser : RowIconBtn {
-                label: SearchState.has-rutracker-cookie ? "Браузер ✓" : "Браузер";
-                clicked => { SearchState.open-rutracker-webview(); }
-            }
-            SearchIconChip {
-                icon: @image-url("../icons/shield.svg");
-                label: MiniConsoleState.vpn-mode-label;
-                active: MiniConsoleState.vpn-dot-state == 1 || MiniConsoleState.vpn-dot-state == 2;
-                clicked => { MiniConsoleState.cycle-vpn-mode(); }
-            }
-            SearchChip {
-                label: "→ " + PlaylistsState.target-add-playlist-name;
-                active: false;
-                clicked => { PlaylistsState.cycle-target-add-playlist(); }
-            }
-            SearchIconChip {
-                icon: @image-url("../icons/settings.svg");
-                label: "JacRed";
-                active: root.show-config;
-                clicked => { root.show-config = !root.show-config; }
-            }
-        }
-
-        // Collapsible Full Sources / JacRed / RuTracker Config Panel
-        if root.show-config : SearchSettingsCard {
-            show-title: false;
-        }
-
-        // Filter & Sort Bar (single row when wide, 2 clean rows in Split View)
-        if !narrow-pane : HorizontalLayout {
-            spacing: 6px;
-            alignment: space-between;
-
-            HorizontalLayout {
-                spacing: 4px;
-                SearchChip { label: Strings.filter-all; active: SearchState.quality-filter == 0; clicked => { SearchState.set-quality-filter(0); } }
-                SearchChip { label: "4K"; active: SearchState.quality-filter == 1; clicked => { SearchState.set-quality-filter(1); } }
-                SearchChip { label: "1080p"; active: SearchState.quality-filter == 2; clicked => { SearchState.set-quality-filter(2); } }
-                SearchChip { label: "HDR"; active: SearchState.quality-filter == 3; clicked => { SearchState.set-quality-filter(3); } }
-                SearchChip { label: "HEVC"; active: SearchState.quality-filter == 4; clicked => { SearchState.set-quality-filter(4); } }
-            }
-
-            HorizontalLayout {
-                spacing: 4px;
-                SearchChip { label: Strings.filter-all; active: SearchState.provider-filter == 0; clicked => { SearchState.set-provider-filter(0); } }
-                SearchChip { label: "RuTor"; active: SearchState.provider-filter == 1; clicked => { SearchState.set-provider-filter(1); } }
-                SearchChip { label: "RuTracker"; active: SearchState.provider-filter == 2; clicked => { SearchState.set-provider-filter(2); } }
-                SearchChip { label: "JacRed"; active: SearchState.provider-filter == 3; clicked => { SearchState.set-provider-filter(3); } }
-            }
-
-            HorizontalLayout {
-                spacing: 4px;
-                SearchChip { label: Strings.search-sort-seeds; active: SearchState.sort-mode == 0; clicked => { SearchState.set-sort-mode(0); } }
-                SearchChip { label: Strings.search-sort-size; active: SearchState.sort-mode == 1; clicked => { SearchState.set-sort-mode(1); } }
-                SearchChip { label: Strings.search-sort-date; active: SearchState.sort-mode == 2; clicked => { SearchState.set-sort-mode(2); } }
-                SearchChip { label: Strings.search-sort-title; active: SearchState.sort-mode == 3; clicked => { SearchState.set-sort-mode(3); } }
-            }
-        }
-
-        if narrow-pane : VerticalLayout {
-            spacing: 5px;
-            HorizontalLayout {
-                spacing: 4px;
-                alignment: start;
-                SearchChip { label: Strings.filter-all; active: SearchState.quality-filter == 0; clicked => { SearchState.set-quality-filter(0); } }
-                SearchChip { label: "4K"; active: SearchState.quality-filter == 1; clicked => { SearchState.set-quality-filter(1); } }
-                SearchChip { label: "1080p"; active: SearchState.quality-filter == 2; clicked => { SearchState.set-quality-filter(2); } }
-                SearchChip { label: "HDR"; active: SearchState.quality-filter == 3; clicked => { SearchState.set-quality-filter(3); } }
-                SearchChip { label: "HEVC"; active: SearchState.quality-filter == 4; clicked => { SearchState.set-quality-filter(4); } }
-            }
+            // Top Search Bar Row 1
             HorizontalLayout {
                 spacing: 6px;
+                height: 32px;
+
+                SearchChip {
+                    label: Strings.search-tab-search;
+                    active: SearchState.mode == 0;
+                    clicked => {
+                        SearchState.mode = 0;
+                        if SearchState.query != "" {
+                            SearchState.submit-search(SearchState.query);
+                        }
+                    }
+                }
+                SearchChip {
+                    label: Strings.search-tab-top24;
+                    active: SearchState.mode == 1;
+                    clicked => { SearchState.load-top24(); }
+                }
+
+                LineEdit {
+                    horizontal-stretch: 1;
+                    text <=> SearchState.query;
+                    placeholder-text: Strings.search-placeholder;
+                    accepted(val) => { SearchState.submit-search(val); }
+                }
+
+                RowIconBtn {
+                    label: SearchState.loading ? "..." : Strings.search-btn-find;
+                    primary: true;
+                    clicked => { SearchState.submit-search(SearchState.query); }
+                }
+
+                if !narrow-pane && PlatformCapsState.supports-builtin-browser : RowIconBtn {
+                    label: SearchState.has-rutracker-cookie ? (Strings.search-btn-webview + " ✓") : Strings.search-btn-webview;
+                    clicked => { SearchState.open-rutracker-webview(); }
+                }
+
+                if !narrow-pane : SearchIconChip {
+                    icon: @image-url("../icons/shield.svg");
+                    label: MiniConsoleState.vpn-mode-label;
+                    active: MiniConsoleState.vpn-dot-state == 1 || MiniConsoleState.vpn-dot-state == 2;
+                    clicked => { MiniConsoleState.cycle-vpn-mode(); }
+                }
+
+                if !narrow-pane : SearchChip {
+                    label: "→ " + PlaylistsState.target-add-playlist-name;
+                    active: false;
+                    clicked => { PlaylistsState.cycle-target-add-playlist(); }
+                }
+
+                if !narrow-pane : SearchIconChip {
+                    icon: @image-url("../icons/layout.svg");
+                    label: "Обзор";
+                    active: SearchState.show-inspector;
+                    clicked => { SearchState.toggle-inspector(); }
+                }
+
+                if !narrow-pane : SearchIconChip {
+                    icon: @image-url("../icons/settings.svg");
+                    label: "JacRed";
+                    active: root.show-config;
+                    clicked => { root.show-config = !root.show-config; }
+                }
+            }
+
+            // Top Search Bar Row 2 when in Split View / narrow pane
+            if narrow-pane : HorizontalLayout {
+                spacing: 5px;
+                alignment: start;
+
+                if PlatformCapsState.supports-builtin-browser : RowIconBtn {
+                    label: SearchState.has-rutracker-cookie ? "Браузер ✓" : "Браузер";
+                    clicked => { SearchState.open-rutracker-webview(); }
+                }
+                SearchIconChip {
+                    icon: @image-url("../icons/shield.svg");
+                    label: MiniConsoleState.vpn-mode-label;
+                    active: MiniConsoleState.vpn-dot-state == 1 || MiniConsoleState.vpn-dot-state == 2;
+                    clicked => { MiniConsoleState.cycle-vpn-mode(); }
+                }
+                SearchChip {
+                    label: "→ " + PlaylistsState.target-add-playlist-name;
+                    active: false;
+                    clicked => { PlaylistsState.cycle-target-add-playlist(); }
+                }
+                SearchIconChip {
+                    icon: @image-url("../icons/layout.svg");
+                    label: "Обзор";
+                    active: SearchState.show-inspector;
+                    clicked => {
+                        SearchState.toggle-inspector();
+                        if !SearchState.show-inspector { root.drawer-open = false; }
+                    }
+                }
+                SearchIconChip {
+                    icon: @image-url("../icons/settings.svg");
+                    label: "JacRed";
+                    active: root.show-config;
+                    clicked => { root.show-config = !root.show-config; }
+                }
+            }
+
+            if root.show-config : SearchSettingsCard {
+                show-title: false;
+            }
+
+            // Filter & Sort Bar
+            if !narrow-pane : HorizontalLayout {
+                spacing: 6px;
                 alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 4px;
+                    SearchChip { label: Strings.filter-all; active: SearchState.quality-filter == 0; clicked => { SearchState.set-quality-filter(0); } }
+                    SearchChip { label: "4K"; active: SearchState.quality-filter == 1; clicked => { SearchState.set-quality-filter(1); } }
+                    SearchChip { label: "1080p"; active: SearchState.quality-filter == 2; clicked => { SearchState.set-quality-filter(2); } }
+                    SearchChip { label: "HDR"; active: SearchState.quality-filter == 3; clicked => { SearchState.set-quality-filter(3); } }
+                    SearchChip { label: "HEVC"; active: SearchState.quality-filter == 4; clicked => { SearchState.set-quality-filter(4); } }
+                }
                 HorizontalLayout {
                     spacing: 4px;
                     SearchChip { label: Strings.filter-all; active: SearchState.provider-filter == 0; clicked => { SearchState.set-provider-filter(0); } }
@@ -297,164 +265,136 @@ export component SearchView inherits Rectangle {
                     SearchChip { label: Strings.search-sort-seeds; active: SearchState.sort-mode == 0; clicked => { SearchState.set-sort-mode(0); } }
                     SearchChip { label: Strings.search-sort-size; active: SearchState.sort-mode == 1; clicked => { SearchState.set-sort-mode(1); } }
                     SearchChip { label: Strings.search-sort-date; active: SearchState.sort-mode == 2; clicked => { SearchState.set-sort-mode(2); } }
+                    SearchChip { label: Strings.search-sort-title; active: SearchState.sort-mode == 3; clicked => { SearchState.set-sort-mode(3); } }
                 }
             }
-        }
 
-        // Per-provider counts + status note
-        if SearchState.provider-summary != "" || SearchState.status-note != "" : HorizontalLayout {
-            spacing: 10px;
-            if SearchState.provider-summary != "" : Text {
-                text: SearchState.provider-summary;
-                color: Theme.status-info;
-                font-size: Theme.font-badge;
-                font-weight: 600;
-            }
-            if SearchState.status-note != "" : Text {
-                text: SearchState.status-note;
-                color: Theme.text-secondary;
-                font-size: Theme.font-badge;
-                overflow: elide;
-                horizontal-stretch: 1;
-            }
-        }
-
-        // Empty State or Results List
-        if SearchState.results.length == 0 : Rectangle {
-            vertical-stretch: 1;
-            border-radius: Theme.radius-card;
-            background: Theme.bg-surface;
-            border-width: 1px;
-            border-color: Theme.border-default;
-
-            VerticalLayout {
-                alignment: center;
-                spacing: 6px;
-                padding: 24px;
-                Text {
-                    text: SearchState.loading ? "..." : Strings.search-empty-title;
-                    color: Theme.text-primary;
-                    font-size: Theme.font-panel-title;
-                    font-weight: 600;
-                    horizontal-alignment: center;
+            if narrow-pane : VerticalLayout {
+                spacing: 5px;
+                HorizontalLayout {
+                    spacing: 4px;
+                    alignment: start;
+                    SearchChip { label: Strings.filter-all; active: SearchState.quality-filter == 0; clicked => { SearchState.set-quality-filter(0); } }
+                    SearchChip { label: "4K"; active: SearchState.quality-filter == 1; clicked => { SearchState.set-quality-filter(1); } }
+                    SearchChip { label: "1080p"; active: SearchState.quality-filter == 2; clicked => { SearchState.set-quality-filter(2); } }
+                    SearchChip { label: "HDR"; active: SearchState.quality-filter == 3; clicked => { SearchState.set-quality-filter(3); } }
+                    SearchChip { label: "HEVC"; active: SearchState.quality-filter == 4; clicked => { SearchState.set-quality-filter(4); } }
                 }
-                Text {
-                    text: Strings.search-empty-hint;
-                    color: Theme.text-secondary;
-                    font-size: Theme.font-body;
-                    horizontal-alignment: center;
-                    wrap: word-wrap;
-                }
-            }
-        }
-
-        if SearchState.results.length > 0 : search-sv := ScrollView {
-            vertical-stretch: 1;
-            VerticalLayout {
-                width: search-sv.visible-width;
-                spacing: 6px;
-                alignment: start;
-
-                for item in SearchState.results : Rectangle {
-                    vertical-stretch: 0;
-                    min-height: 58px;
-                    border-radius: Theme.radius-card;
-                    background: row-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface;
-                    border-width: 1px;
-                    border-color: row-ta.has-hover ? Theme.accent.transparentize(0.6) : Theme.border-default;
-
-                    row-ta := TouchArea { }
-
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: space-between;
                     HorizontalLayout {
-                        padding: 10px;
-                        spacing: 10px;
-                        alignment: space-between;
-
-                        VerticalLayout {
-                            horizontal-stretch: 1;
-                            spacing: 5px;
-                            alignment: center;
-
-                            Text {
-                                text: item.title;
-                                color: Theme.text-primary;
-                                font-size: Theme.font-body;
-                                font-weight: 600;
-                                overflow: elide;
-                            }
-
-                            HorizontalLayout {
-                                spacing: 7px;
-                                alignment: start;
-
-                                Rectangle {
-                                    height: 18px;
-                                    border-radius: 4px;
-                                    background: Theme.status-info.transparentize(0.84);
-                                    HorizontalLayout {
-                                        padding-left: 6px; padding-right: 6px;
-                                        Text {
-                                            text: item.provider;
-                                            color: Theme.status-info;
-                                            font-size: 10px;
-                                            font-weight: 600;
-                                            vertical-alignment: center;
-                                        }
-                                    }
-                                }
-                                if item.quality-badge != "" : Rectangle {
-                                    height: 18px;
-                                    border-radius: 4px;
-                                    background: Theme.accent-soft;
-                                    HorizontalLayout {
-                                        padding-left: 6px; padding-right: 6px;
-                                        Text {
-                                            text: item.quality-badge;
-                                            color: Theme.accent;
-                                            font-size: 10px;
-                                            font-weight: 600;
-                                            vertical-alignment: center;
-                                        }
-                                    }
-                                }
-                                Text { text: item.size-text; color: Theme.text-secondary; font-size: Theme.font-badge; vertical-alignment: center; }
-                                Text { text: item.seeds-text; color: Theme.status-success; font-size: Theme.font-badge; font-weight: 600; vertical-alignment: center; }
-                                if item.date-text != "" : Text { text: item.date-text; color: Theme.text-muted; font-size: Theme.font-badge; vertical-alignment: center; }
-                            }
-                        }
-
-                        HorizontalLayout {
-                            spacing: 4px;
-                            alignment: end;
-
-                            RowIconBtn {
-                                label: "▶";
-                                primary: true;
-                                clicked => { SearchState.add-and-play-result(item.id); }
-                            }
-                            RowSvgBtn {
-                                icon: @image-url("../icons/download.svg");
-                                tint: Theme.accent;
-                                clicked => { SearchState.download-result-offline(item.id); }
-                            }
-                            RowIconBtn {
-                                label: "+";
-                                clicked => { SearchState.add-result(item.id); }
-                            }
-                            RowSvgBtn {
-                                icon: item.favorite ? @image-url("../icons/star.svg") : @image-url("../icons/star_outline.svg");
-                                tint: item.favorite ? Theme.status-warning : Theme.text-secondary;
-                                clicked => { SearchState.toggle-result-favorite(item.id); }
-                            }
-                            if item.topic-url != "" : RowSvgBtn {
-                                icon: @image-url("../icons/external.svg");
-                                tint: Theme.text-secondary;
-                                clicked => { SearchState.open-result-topic(item.topic-url); }
-                            }
-                        }
+                        spacing: 4px;
+                        SearchChip { label: Strings.filter-all; active: SearchState.provider-filter == 0; clicked => { SearchState.set-provider-filter(0); } }
+                        SearchChip { label: "RuTor"; active: SearchState.provider-filter == 1; clicked => { SearchState.set-provider-filter(1); } }
+                        SearchChip { label: "RuTracker"; active: SearchState.provider-filter == 2; clicked => { SearchState.set-provider-filter(2); } }
+                        SearchChip { label: "JacRed"; active: SearchState.provider-filter == 3; clicked => { SearchState.set-provider-filter(3); } }
+                    }
+                    HorizontalLayout {
+                        spacing: 4px;
+                        SearchChip { label: Strings.search-sort-seeds; active: SearchState.sort-mode == 0; clicked => { SearchState.set-sort-mode(0); } }
+                        SearchChip { label: Strings.search-sort-size; active: SearchState.sort-mode == 1; clicked => { SearchState.set-sort-mode(1); } }
+                        SearchChip { label: Strings.search-sort-date; active: SearchState.sort-mode == 2; clicked => { SearchState.set-sort-mode(2); } }
                     }
                 }
             }
+
+            // Per-provider counts + status note
+            if SearchState.provider-summary != "" || SearchState.status-note != "" : HorizontalLayout {
+                spacing: 10px;
+                if SearchState.provider-summary != "" : Text {
+                    text: SearchState.provider-summary;
+                    color: Theme.status-info;
+                    font-size: Theme.font-badge;
+                    font-weight: 600;
+                }
+                if SearchState.status-note != "" : Text {
+                    text: SearchState.status-note;
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-badge;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+            }
+
+            // Empty State or Results List
+            if SearchState.results.length == 0 : Rectangle {
+                vertical-stretch: 1;
+                border-radius: Theme.radius-card;
+                background: Theme.bg-surface;
+                border-width: 1px;
+                border-color: Theme.border-default;
+
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 6px;
+                    padding: 24px;
+                    Text {
+                        text: SearchState.loading ? "..." : Strings.search-empty-title;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-panel-title;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: Strings.search-empty-hint;
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-body;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            if SearchState.results.length > 0 : search-sv := ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    width: search-sv.visible-width;
+                    spacing: 6px;
+                    alignment: start;
+
+                    for item in SearchState.results : SearchResultCard {
+                        item: item;
+                        selected: item.id == SearchState.selected-id;
+                        select-clicked => {
+                            SearchState.select-result(item.id);
+                            if !inline-inspector && SearchState.show-inspector {
+                                root.drawer-open = true;
+                            }
+                        }
+                        play-clicked => { SearchState.add-and-play-result(item.id); }
+                        download-clicked => { SearchState.download-result-offline(item.id); }
+                        add-clicked => { SearchState.add-result(item.id); }
+                        favorite-clicked => { SearchState.toggle-result-favorite(item.id); }
+                        open-topic-clicked => { SearchState.open-result-topic(item.topic-url); }
+                    }
+                }
+            }
+        }
+
+        // Inline right SearchInspector when enabled and pane is wide enough
+        if inline-inspector : HorizontalLayout {
+            width: 356px;
+            Rectangle { width: 1px; background: Theme.border-default; }
+            SearchInspector {
+                horizontal-stretch: 1;
+                show-close-button: false;
+            }
+        }
+    }
+
+    // Drawer overlay on narrow / Split View panes
+    if !inline-inspector && SearchState.show-inspector && root.drawer-open : Rectangle {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        background: #00000080;
+        TouchArea { clicked => { root.drawer-open = false; } }
+        SearchInspector {
+            width: min(356px, parent.width);
+            x: parent.width - self.width;
+            y: 0px;
+            height: parent.height;
+            show-close-button: true;
+            close-requested => { root.drawer-open = false; }
         }
     }
 }

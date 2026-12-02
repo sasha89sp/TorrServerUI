@@ -1,6 +1,7 @@
 use std::sync::Mutex;
 use torrserver_core::{
     HistoryStore, SearchProviderFilter, SearchQualityFilter, SearchResult, SearchSort,
+    TorrentMetadata,
 };
 
 pub struct SearchContext {
@@ -10,6 +11,8 @@ pub struct SearchContext {
     pub sort_mode: Mutex<SearchSort>,
     pub rutracker_cookie: Mutex<String>,
     pub jacred_api_key: Mutex<String>,
+    pub selected_id: Mutex<String>,
+    pub preview_meta: Mutex<Option<TorrentMetadata>>,
 }
 
 impl Default for SearchContext {
@@ -21,6 +24,8 @@ impl Default for SearchContext {
             sort_mode: Mutex::new(SearchSort::Seeds),
             rutracker_cookie: Mutex::new(String::new()),
             jacred_api_key: Mutex::new(String::new()),
+            selected_id: Mutex::new(String::new()),
+            preview_meta: Mutex::new(None),
         }
     }
 }
@@ -31,6 +36,13 @@ impl SearchContext {
             .lock()
             .ok()
             .and_then(|g| g.iter().find(|r| r.id == id).cloned())
+    }
+
+    pub fn current_selected_id(&self) -> String {
+        self.selected_id
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_default()
     }
 
     pub fn current_cookie(&self) -> String {

@@ -25,6 +25,7 @@ mod playlists_export;
 mod poster_sync;
 mod search_bridge;
 mod search_config_bridge;
+mod search_preview_bridge;
 mod search_state;
 mod search_webview;
 mod stage8_helpers;

@@ -1,0 +1,450 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { SearchState } from "../search_history_state.slint";
+import { MetadataSettingsState } from "../metadata_state.slint";
+
+component InspTabBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+    height: 36px;
+    horizontal-stretch: 1;
+    background: ta.has-hover && !active ? Theme.bg-subtle.transparentize(0.45) : transparent;
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    Text {
+        text: root.label;
+        color: active ? Theme.accent : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+        font-size: Theme.font-meta; font-weight: active ? 600 : 500;
+        horizontal-alignment: center; vertical-alignment: center;
+    }
+    if active : Rectangle {
+        x: 10px; y: parent.height - 2px; width: parent.width - 20px; height: 2px;
+        border-radius: 1px; background: Theme.accent;
+    }
+}
+
+component InspRatingPill inherits Rectangle {
+    in property <string> label;
+    in property <color> fg;
+    in property <color> bg;
+    in property <color> border-col;
+    height: 21px; border-radius: 5px; background: root.bg; border-width: 1px; border-color: root.border-col;
+    HorizontalLayout {
+        padding-left: 7px; padding-right: 7px;
+        Text { text: root.label; color: root.fg; font-size: Theme.font-badge; font-weight: 700; vertical-alignment: center; }
+    }
+}
+
+component InspIconBtn inherits Rectangle {
+    in property <string> label;
+    in property <image> icon;
+    in property <bool> clickable: true;
+    callback clicked();
+    height: 28px; min-width: 72px; border-radius: 7px;
+    background: clickable ? (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle) : Theme.bg-subtle.transparentize(0.35);
+    border-width: 1px; border-color: clickable && ta.has-hover ? Theme.accent.transparentize(0.45) : Theme.border-default;
+    ta := TouchArea { enabled: root.clickable; mouse-cursor: root.clickable ? pointer : default; clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 9px; padding-right: 10px; spacing: 5px; alignment: center;
+        VerticalLayout {
+            alignment: center;
+            Image { source: root.icon; width: 13px; height: 13px; colorize: root.clickable ? Theme.text-primary : Theme.text-muted; }
+        }
+        Text {
+            text: root.label; color: root.clickable ? Theme.text-primary : Theme.text-muted;
+            font-size: Theme.font-badge; font-weight: root.clickable ? 600 : 500; vertical-alignment: center;
+        }
+    }
+}
+
+component InspActionBtn inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+    height: 30px; min-width: 34px; border-radius: Theme.radius-control;
+    background: ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+    border-width: 1px; border-color: Theme.border-default;
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 10px; padding-right: 10px; alignment: center;
+        Text { text: root.label; color: Theme.text-primary; font-size: Theme.font-badge; font-weight: 600; vertical-alignment: center; horizontal-alignment: center; }
+    }
+}
+
+component InspSqIconBtn inherits Rectangle {
+    in property <image> icon;
+    in property <color> tint: Theme.text-primary;
+    callback clicked();
+    width: 34px; height: 32px; border-radius: Theme.radius-control;
+    background: ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+    border-width: 1px; border-color: Theme.border-default;
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    Image { source: root.icon; width: 14px; height: 14px; colorize: root.tint; }
+}
+
+export component SearchInspector inherits Rectangle {
+    in property <bool> show-close-button: false;
+    callback close-requested();
+
+    property <int> active-subtab: 0; // 0 = Обзор, 1 = Кадры
+    background: Theme.bg-surface;
+
+    VerticalLayout {
+        spacing: 0px;
+
+        // Top Header (Tabs + optional close/drawer button)
+        HorizontalLayout {
+            height: 38px;
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 4px;
+
+            if show-close-button : VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 26px;
+                    height: 26px;
+                    border-radius: Theme.radius-control;
+                    background: close-ta.has-hover ? Theme.bg-elevated : transparent;
+                    close-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.close-requested(); }
+                    }
+                    Image {
+                        source: @image-url("../icons/close.svg");
+                        width: 12px;
+                        height: 12px;
+                        colorize: Theme.text-secondary;
+                    }
+                }
+            }
+
+            InspTabBtn {
+                label: Strings.details-tab-overview;
+                active: root.active-subtab == 0;
+                clicked => { root.active-subtab = 0; }
+            }
+            InspTabBtn {
+                label: Strings.details-tab-frames;
+                active: root.active-subtab == 1;
+                clicked => { root.active-subtab = 1; }
+            }
+        }
+
+        Rectangle { height: 1px; background: Theme.border-default; }
+
+        if SearchState.selected-id == "" : VerticalLayout {
+            vertical-stretch: 1;
+            padding: 20px;
+            spacing: 8px;
+            alignment: center;
+            Text {
+                text: "Выберите раздачу в поиске";
+                color: Theme.text-primary;
+                font-size: Theme.font-panel-title;
+                font-weight: 600;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: "Нажмите на любую строку результатов, чтобы загрузить постер, оценки КП / IMDb, описание, кадры и ссылку на трейлер без добавления в TorrServer.";
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+
+        if SearchState.selected-id != "" : sv := ScrollView {
+            vertical-stretch: 1;
+
+            VerticalLayout {
+                width: sv.visible-width;
+                padding: 14px;
+                spacing: 12px;
+                alignment: start;
+
+                if root.active-subtab == 0 : VerticalLayout {
+                    spacing: 12px;
+
+                    // Hero Block: Poster (86x122 + Year) + Title/Subtitle + KP/IMDb + Trailer/Source
+                    HorizontalLayout {
+                        spacing: 12px;
+                        alignment: start;
+
+                        Rectangle {
+                            width: 86px;
+                            height: 122px;
+                            border-radius: 8px;
+                            background: @linear-gradient(155deg, #2B1F4A 0%, #161822 100%);
+                            border-width: 1px;
+                            border-color: Theme.border-default;
+                            clip: true;
+
+                            if SearchState.preview-has-poster : Image {
+                                source: SearchState.preview-poster-image;
+                                width: 100%;
+                                height: 100%;
+                                image-fit: cover;
+                            }
+
+                            if !SearchState.preview-has-poster : VerticalLayout {
+                                alignment: center;
+                                HorizontalLayout {
+                                    alignment: center;
+                                    if SearchState.preview-loading : Text {
+                                        text: "…";
+                                        color: Theme.text-muted;
+                                        font-size: 20px;
+                                        font-weight: 600;
+                                    }
+                                    if !SearchState.preview-loading : Image {
+                                        source: @image-url("../icons/film.svg");
+                                        width: 24px;
+                                        height: 24px;
+                                        colorize: Theme.text-muted;
+                                    }
+                                }
+                            }
+
+                            if SearchState.preview-year != "" : Rectangle {
+                                x: 0px;
+                                y: parent.height - 22px;
+                                width: parent.width;
+                                height: 22px;
+                                background: @linear-gradient(180deg, #00000000 0%, #000000cc 100%);
+                                Text {
+                                    x: 6px;
+                                    width: parent.width - 12px;
+                                    height: parent.height;
+                                    text: SearchState.preview-year;
+                                    color: #FFFFFF;
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 6px;
+                            alignment: start;
+
+                            Text {
+                                text: SearchState.preview-title != "" ? SearchState.preview-title : SearchState.selected-title;
+                                color: Theme.text-primary;
+                                font-size: 14px;
+                                font-weight: 700;
+                                wrap: word-wrap;
+                            }
+
+                            if SearchState.preview-subtitle != "" : Text {
+                                text: SearchState.preview-subtitle;
+                                color: Theme.text-secondary;
+                                font-size: Theme.font-badge;
+                                wrap: word-wrap;
+                            }
+
+                            if MetadataSettingsState.show-ratings-overview && (SearchState.preview-rating-kp != "" || SearchState.preview-rating-imdb != "") : HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+                                if SearchState.preview-rating-kp != "" : InspRatingPill {
+                                    label: SearchState.preview-rating-kp;
+                                    fg: Theme.status-warning;
+                                    bg: Theme.status-warning.transparentize(0.82);
+                                    border-col: Theme.status-warning.transparentize(0.62);
+                                }
+                                if SearchState.preview-rating-imdb != "" : InspRatingPill {
+                                    label: SearchState.preview-rating-imdb;
+                                    fg: Theme.status-info;
+                                    bg: Theme.status-info.transparentize(0.82);
+                                    border-col: Theme.status-info.transparentize(0.62);
+                                }
+                            }
+
+                            if (MetadataSettingsState.show-trailer-button && SearchState.preview-trailer-url != "") || SearchState.selected-provider != "" : HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+                                if MetadataSettingsState.show-trailer-button && SearchState.preview-trailer-url != "" : InspIconBtn {
+                                    label: "Трейлер";
+                                    icon: @image-url("../icons/film.svg");
+                                    clickable: true;
+                                    clicked => { SearchState.open-preview-trailer(SearchState.preview-trailer-url); }
+                                }
+                                if SearchState.selected-provider != "" : InspIconBtn {
+                                    label: SearchState.selected-provider;
+                                    icon: @image-url("../icons/link.svg");
+                                    clickable: SearchState.selected-topic-url != "";
+                                    clicked => {
+                                        if SearchState.selected-topic-url != "" {
+                                            SearchState.open-result-topic(SearchState.selected-topic-url);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Release Summary Strip (size, seeds, quality, in-library status)
+                    Rectangle {
+                        border-radius: Theme.radius-control;
+                        background: Theme.bg-subtle;
+                        border-width: 1px;
+                        border-color: Theme.border-default;
+                        VerticalLayout {
+                            padding: 8px;
+                            spacing: 5px;
+                            Text {
+                                text: SearchState.selected-title;
+                                color: Theme.text-primary;
+                                font-size: Theme.font-badge;
+                                font-weight: 500;
+                                wrap: word-wrap;
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: start;
+                                if SearchState.selected-quality != "" : Text { text: SearchState.selected-quality; color: Theme.accent; font-size: 11px; font-weight: 600; }
+                                Text { text: SearchState.selected-size; color: Theme.text-secondary; font-size: 11px; }
+                                Text { text: SearchState.selected-seeds; color: Theme.status-success; font-size: 11px; font-weight: 600; }
+                                if SearchState.selected-date != "" : Text { text: SearchState.selected-date; color: Theme.text-muted; font-size: 11px; }
+                            }
+                            if SearchState.selected-in-library : Text {
+                                text: "✓ Уже есть в вашей библиотеке TorrServer";
+                                color: Theme.status-success;
+                                font-size: 11px;
+                                font-weight: 600;
+                            }
+                        }
+                    }
+
+                    if SearchState.preview-genres != "" : Text {
+                        text: SearchState.preview-genres;
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-badge;
+                        wrap: word-wrap;
+                    }
+
+                    if SearchState.preview-synopsis != "" : Text {
+                        text: SearchState.preview-synopsis;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-meta;
+                        wrap: word-wrap;
+                    }
+
+                    if SearchState.preview-synopsis == "" && !SearchState.preview-loading : Text {
+                        text: "Описание не найдено — нажмите «Обновить инфо» или добавьте ключ Kinopoisk/TMDB в Настройках → Метаданные.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-badge;
+                        wrap: word-wrap;
+                    }
+
+                    // Source + Refresh row
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: space-between;
+                        Text {
+                            text: SearchState.preview-loading ? "Загрузка метаданных..."
+                                : (SearchState.preview-source != "" ? ("Источник: " + SearchState.preview-source) : "");
+                            color: Theme.text-muted;
+                            font-size: 11px;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                        InspActionBtn {
+                            label: SearchState.preview-loading ? "…" : Strings.details-btn-refresh;
+                            clicked => { SearchState.refresh-selected-preview(); }
+                        }
+                    }
+                }
+
+                // Subtab 1: Frames grid (click opens global FrameLightbox)
+                if root.active-subtab == 1 : VerticalLayout {
+                    spacing: 8px;
+
+                    if SearchState.preview-frames.length == 0 : Text {
+                        text: SearchState.preview-loading ? "Загрузка кадров..." : Strings.details-no-frames;
+                        color: Theme.text-muted;
+                        font-size: Theme.font-meta;
+                        wrap: word-wrap;
+                    }
+
+                    for frame in SearchState.preview-frames : Rectangle {
+                        height: 144px;
+                        border-radius: Theme.radius-control;
+                        background: Theme.bg-subtle;
+                        border-width: 1px;
+                        border-color: frame-ta.has-hover ? Theme.accent : Theme.border-default;
+                        clip: true;
+
+                        frame-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { SearchState.open-preview-lightbox(frame.index); }
+                        }
+
+                        if frame.has-image : Image {
+                            source: frame.img;
+                            width: 100%;
+                            height: 100%;
+                            image-fit: cover;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Sticky Bottom Action Bar
+        if SearchState.selected-id != "" : Rectangle {
+            vertical-stretch: 0;
+            background: Theme.bg-surface;
+
+            VerticalLayout {
+                spacing: 0px;
+                Rectangle { height: 1px; background: Theme.border-default; }
+                HorizontalLayout {
+                    padding: 10px;
+                    spacing: 6px;
+                    Rectangle {
+                        height: 32px;
+                        horizontal-stretch: 1;
+                        border-radius: Theme.radius-control;
+                        background: watch-ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent;
+                        watch-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { SearchState.add-and-play-result(SearchState.selected-id); }
+                        }
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: 6px;
+                            VerticalLayout {
+                                alignment: center;
+                                Image { source: @image-url("../icons/play.svg"); width: 12px; height: 12px; colorize: Theme.text-on-accent; }
+                            }
+                            Text {
+                                text: "Смотреть";
+                                color: Theme.text-on-accent;
+                                font-size: Theme.font-badge;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    InspActionBtn {
+                        label: "+";
+                        clicked => { SearchState.add-result(SearchState.selected-id); }
+                    }
+                    InspSqIconBtn {
+                        icon: @image-url("../icons/download.svg");
+                        clicked => { SearchState.download-result-offline(SearchState.selected-id); }
+                    }
+                    InspSqIconBtn {
+                        icon: SearchState.selected-favorite ? @image-url("../icons/star.svg") : @image-url("../icons/star_outline.svg");
+                        tint: SearchState.selected-favorite ? Theme.status-warning : Theme.text-primary;
+                        clicked => { SearchState.toggle-result-favorite(SearchState.selected-id); }
+                    }
+                }
+            }
+        }
+    }
+}
