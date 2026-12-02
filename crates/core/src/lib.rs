@@ -22,8 +22,8 @@ pub use history::{HistoryEntry, HistoryStore, HISTORY_MAX_ITEMS};
 pub use i18n::{strings_for, StringsBundle};
 pub use metadata::{
     build_youtube_trailer_search_url, clean_media_title, detect_file_codec, is_valid_poster_url,
-    split_media_title_variants, FrameItem, MetadataSource, SpeedHistory, TorrentDetailsData,
-    TorrentMetadata, SPEED_HISTORY_POINTS,
+    media_title_cache_key, split_media_title_variants, FrameItem, MetadataSource, SpeedHistory,
+    TorrentDetailsData, TorrentMetadata, SPEED_HISTORY_POINTS,
 };
 pub use metadata_settings::MetadataSettings;
 pub use models::{
