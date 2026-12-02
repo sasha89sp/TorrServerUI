@@ -120,12 +120,12 @@ export component SearchInspector inherits Rectangle {
             }
 
             InspTabBtn {
-                label: Strings.details-tab-overview;
+                label: Strings.tab-overview;
                 active: root.active-subtab == 0;
                 clicked => { root.active-subtab = 0; }
             }
             InspTabBtn {
-                label: Strings.details-tab-frames;
+                label: Strings.tab-frames;
                 active: root.active-subtab == 1;
                 clicked => { root.active-subtab = 1; }
             }
@@ -353,7 +353,7 @@ export component SearchInspector inherits Rectangle {
                             horizontal-stretch: 1;
                         }
                         InspActionBtn {
-                            label: SearchState.preview-loading ? "…" : Strings.details-btn-refresh;
+                            label: SearchState.preview-loading ? "…" : Strings.details-refresh-meta;
                             clicked => { SearchState.refresh-selected-preview(); }
                         }
                     }
@@ -364,7 +364,7 @@ export component SearchInspector inherits Rectangle {
                     spacing: 8px;
 
                     if SearchState.preview-frames.length == 0 : Text {
-                        text: SearchState.preview-loading ? "Загрузка кадров..." : Strings.details-no-frames;
+                        text: SearchState.preview-loading ? "Загрузка кадров..." : Strings.details-frames-empty;
                         color: Theme.text-muted;
                         font-size: Theme.font-meta;
                         wrap: word-wrap;
