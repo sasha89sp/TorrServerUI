@@ -180,6 +180,7 @@ export component MainWindow inherits Window {
     property <bool> show-slot2: layout-mode == 0 && WorkspaceState.layout-slots >= 2 && active-tab != 4 && active-tab != 6 && WorkspaceState.slot2-tab != active-tab;
     property <bool> show-slot3: show-slot2 && WorkspaceState.layout-slots == 3 && root.width >= 1340px && WorkspaceState.slot3-tab != active-tab && WorkspaceState.slot3-tab != WorkspaceState.slot2-tab;
     property <int> visible-pane-count: show-slot3 ? 3 : (show-slot2 ? 2 : 1);
+    property <length> pane-width: (root.width - (layout-mode == 2 ? 0px : (effective-sidebar-mode == 0 ? 240px : (effective-sidebar-mode == 1 ? 56px : 0px)))) / root.visible-pane-count;
 
     forward-focus: hotkey-scope;
 
@@ -325,8 +326,7 @@ export component MainWindow inherits Window {
                                 spacing: 0px;
 
                     if active-tab == 0 : TorrentsView {
-                        vertical-stretch: 1;
-                        layout-mode: root.layout-mode;
+                        vertical-stretch: 1; layout-mode: root.layout-mode; pane-width: root.pane-width;
                         torrents: root.torrents;
                         active-filter: root.active-filter;
                         active-sort: root.active-sort;
@@ -359,8 +359,8 @@ export component MainWindow inherits Window {
                         import-torrents-json => { root.import-torrents-json(); }
                     }
 
-                    if active-tab == 1 : SearchView { vertical-stretch: 1; }
-                    if active-tab == 2 : DownloadsView { vertical-stretch: 1; }
+                    if active-tab == 1 : SearchView { vertical-stretch: 1; narrow-pane: root.pane-width < 840px; }
+                    if active-tab == 2 : DownloadsView { vertical-stretch: 1; narrow-pane: root.pane-width < 880px; }
                     if active-tab == 3 : HistoryView { vertical-stretch: 1; }
                     if active-tab == 4 && PlatformCapsState.supports-workspace : WorkspaceView { vertical-stretch: 1; }
                     if active-tab == 5 : DiagnosticsView { vertical-stretch: 1; data-dir-path: root.data-dir-path; }
@@ -451,19 +451,15 @@ export component MainWindow inherits Window {
                             }
                         }
                         if root.show-slot2 : SplitPane {
-                            x: ws-area.width / root.visible-pane-count;
-                            y: 0px;
-                            width: ws-area.width / root.visible-pane-count;
-                            height: ws-area.height;
-                            slot-number: 2; pane-tab: WorkspaceState.slot2-tab;
+                            x: ws-area.width / root.visible-pane-count; y: 0px;
+                            width: ws-area.width / root.visible-pane-count; height: ws-area.height;
+                            slot-number: 2; pane-tab: WorkspaceState.slot2-tab; pane-width: root.pane-width;
                             data-dir-path: root.data-dir-path; app-version: root.app-version; changelog-text: root.changelog-text;
                         }
                         if root.show-slot3 : SplitPane {
-                            x: (ws-area.width / root.visible-pane-count) * 2;
-                            y: 0px;
-                            width: ws-area.width - (ws-area.width / root.visible-pane-count) * 2;
-                            height: ws-area.height;
-                            slot-number: 3; pane-tab: WorkspaceState.slot3-tab;
+                            x: (ws-area.width / root.visible-pane-count) * 2; y: 0px;
+                            width: ws-area.width - (ws-area.width / root.visible-pane-count) * 2; height: ws-area.height;
+                            slot-number: 3; pane-tab: WorkspaceState.slot3-tab; pane-width: root.pane-width;
                             data-dir-path: root.data-dir-path; app-version: root.app-version; changelog-text: root.changelog-text;
                         }
                     }

@@ -141,7 +141,7 @@ export component SearchView inherits Rectangle {
     background: Theme.bg-base;
     clip: true;
     property <bool> show-config: false;
-    property <bool> narrow-pane: root.width < 840px;
+    in property <bool> narrow-pane: false;
 
     VerticalLayout {
         padding: narrow-pane ? 10px : 12px;

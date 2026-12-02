@@ -39,6 +39,7 @@ component SlotChip inherits Rectangle {
 export component SplitPane inherits Rectangle {
     in property <int> slot-number: 2;
     in property <int> pane-tab: 1;
+    in property <length> pane-width: 600px;
     in property <string> data-dir-path: "UserData";
     in property <string> app-version: "v1.1.0";
     in property <string> changelog-text: "";
@@ -122,8 +123,8 @@ export component SplitPane inherits Rectangle {
 
             Rectangle { height: 1px; background: Theme.border-default; }
 
-            if pane-tab == 1 : SearchView { vertical-stretch: 1; }
-            if pane-tab == 2 : DownloadsView { vertical-stretch: 1; }
+            if pane-tab == 1 : SearchView { vertical-stretch: 1; narrow-pane: root.pane-width < 840px; }
+            if pane-tab == 2 : DownloadsView { vertical-stretch: 1; narrow-pane: root.pane-width < 880px; }
             if pane-tab == 3 : HistoryView { vertical-stretch: 1; }
             if pane-tab == 5 : DiagnosticsView {
                 vertical-stretch: 1;

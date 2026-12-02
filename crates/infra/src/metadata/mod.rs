@@ -221,6 +221,23 @@ pub async fn resolve_metadata_with_options(
                     break;
                 }
             }
+            if cfg.enable_kp_xml_rating
+                && cfg.enable_ruwiki
+                && meta.kp_id.is_none()
+                && meta.rating_kp.is_none()
+            {
+                if let Some(ref tt) = imdb_id {
+                    let _ = apply_level5_wikidata_ruwiki(
+                        &client,
+                        &mut meta,
+                        &ru_query,
+                        year_hint,
+                        is_series,
+                        Some(tt.as_str()),
+                    )
+                    .await;
+                }
+            }
         }
         if cfg.enable_tvmaze && is_series && meta.poster_url.is_none() {
             let _ = apply_level_tvmaze(&client, &mut meta, &variants, year_hint).await;

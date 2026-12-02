@@ -143,8 +143,9 @@ export component TorrentsView inherits Rectangle {
     callback export-torrents-json();
     callback import-torrents-json();
 
-    property <bool> inline-details: layout-mode == 0 && root.width >= 940px;
-    property <bool> narrow-pane: root.width < 740px;
+    in property <length> pane-width: 1100px;
+    property <bool> inline-details: layout-mode == 0 && root.pane-width >= 940px;
+    property <bool> narrow-pane: root.pane-width < 740px;
 
     background: Theme.bg-base;
     clip: true;
@@ -156,7 +157,7 @@ export component TorrentsView inherits Rectangle {
             spacing: 0px;
 
             // 1. Smart Playlists Bar (top bar-strip matching simulator)
-            PlaylistsBar {}
+            PlaylistsBar { narrow: root.pane-width < 680px; }
             Rectangle { height: 1px; background: Theme.border-default; }
 
             // 2. Tightly grouped Telemetry & Batch Export Strip

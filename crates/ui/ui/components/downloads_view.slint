@@ -174,7 +174,7 @@ component DlBackendControls inherits HorizontalLayout {
 export component DownloadsView inherits Rectangle {
     background: Theme.bg-base;
     clip: true;
-    property <bool> narrow-pane: root.width < 880px;
+    in property <bool> narrow-pane: false;
 
     VerticalLayout {
         padding: narrow-pane ? 10px : 16px;

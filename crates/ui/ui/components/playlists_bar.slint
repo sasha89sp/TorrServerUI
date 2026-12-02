@@ -49,7 +49,7 @@ component PlChip inherits Rectangle {
 export component PlaylistsBar inherits Rectangle {
     property <bool> creating: false;
     property <bool> export-open: false;
-    property <bool> narrow: root.width < 680px;
+    in property <bool> narrow: false;
     vertical-stretch: 0;
     background: Theme.bg-surface;
     clip: true;
