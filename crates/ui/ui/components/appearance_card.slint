@@ -1,0 +1,181 @@
+import { LineEdit } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { SelectDropdown, CheckRow } from "ui_controls.slint";
+
+component AccentSwatch inherits Rectangle {
+    in property <color> swatch-color;
+    in property <bool> selected: false;
+    callback clicked();
+
+    width: 26px;
+    height: 26px;
+    border-radius: 13px;
+    background: swatch-color;
+    border-width: selected ? 2px : 1px;
+    border-color: selected ? Theme.text-primary : Theme.border-default;
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    if selected : Rectangle {
+        width: 8px;
+        height: 8px;
+        border-radius: 4px;
+        background: #FFFFFF;
+    }
+}
+
+export component AppearanceCard inherits Rectangle {
+    in property <int> theme-mode: 2;
+    in property <bool> use-system-accent: false;
+    in-out property <string> accent-color: "#60CDFF";
+    in property <int> language-index: 0;
+
+    callback set-theme-mode(int);
+    callback toggle-system-accent();
+    callback set-accent-color(string);
+    callback set-language(int);
+
+    vertical-stretch: 0;
+    border-radius: Theme.radius-card;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+        alignment: start;
+
+        Text {
+            text: Strings.settings-appearance;
+            color: Theme.text-primary;
+            font-size: Theme.font-panel-title;
+            font-weight: 600;
+        }
+
+        HorizontalLayout {
+            spacing: 14px;
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 5px;
+                Text {
+                    text: Strings.settings-theme;
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-badge;
+                }
+                SelectDropdown {
+                    options: [Strings.theme-dark, Strings.theme-light, Strings.theme-auto];
+                    selected-index: root.theme-mode;
+                    selected(idx, _) => { root.set-theme-mode(idx); }
+                }
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 5px;
+                Text {
+                    text: Strings.settings-language;
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-badge;
+                }
+                SelectDropdown {
+                    options: ["Русский (RU)", "English (EN)"];
+                    selected-index: root.language-index;
+                    selected(idx, _) => { root.set-language(idx); }
+                }
+            }
+        }
+
+        CheckRow {
+            label: Strings.settings-system-accent;
+            checked: root.use-system-accent;
+            toggled => { root.toggle-system-accent(); }
+        }
+
+        VerticalLayout {
+            spacing: 6px;
+            alignment: start;
+
+            Text {
+                text: "Акцентный цвет (при выключенном акценте ОС)";
+                color: Theme.text-secondary;
+                font-size: Theme.font-badge;
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+
+                AccentSwatch {
+                    swatch-color: #60CDFF;
+                    selected: !root.use-system-accent && (root.accent-color == "#60CDFF" || root.accent-color == "#60cdff");
+                    clicked => { root.set-accent-color("#60CDFF"); }
+                }
+                AccentSwatch {
+                    swatch-color: #3B82F6;
+                    selected: !root.use-system-accent && (root.accent-color == "#3B82F6" || root.accent-color == "#3b82f6");
+                    clicked => { root.set-accent-color("#3B82F6"); }
+                }
+                AccentSwatch {
+                    swatch-color: #10B981;
+                    selected: !root.use-system-accent && (root.accent-color == "#10B981" || root.accent-color == "#10b981");
+                    clicked => { root.set-accent-color("#10B981"); }
+                }
+                AccentSwatch {
+                    swatch-color: #A855F7;
+                    selected: !root.use-system-accent && (root.accent-color == "#A855F7" || root.accent-color == "#a855f7");
+                    clicked => { root.set-accent-color("#A855F7"); }
+                }
+                AccentSwatch {
+                    swatch-color: #F59E0B;
+                    selected: !root.use-system-accent && (root.accent-color == "#F59E0B" || root.accent-color == "#f59e0b");
+                    clicked => { root.set-accent-color("#F59E0B"); }
+                }
+                AccentSwatch {
+                    swatch-color: #F97316;
+                    selected: !root.use-system-accent && (root.accent-color == "#F97316" || root.accent-color == "#f97316");
+                    clicked => { root.set-accent-color("#F97316"); }
+                }
+                AccentSwatch {
+                    swatch-color: #EC4899;
+                    selected: !root.use-system-accent && (root.accent-color == "#EC4899" || root.accent-color == "#ec4899");
+                    clicked => { root.set-accent-color("#EC4899"); }
+                }
+
+                LineEdit {
+                    width: 112px;
+                    height: 28px;
+                    placeholder-text: "#60CDFF";
+                    text <=> root.accent-color;
+                    accepted(val) => { root.set-accent-color(val); }
+                }
+
+                Rectangle {
+                    height: 28px;
+                    border-radius: Theme.radius-control;
+                    background: apply-ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent;
+                    apply-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.set-accent-color(root.accent-color); }
+                    }
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        Text {
+                            text: "Применить";
+                            color: Theme.text-on-accent;
+                            font-size: Theme.font-badge;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,139 @@
+import { Theme } from "../theme.slint";
+import { WorkspaceState } from "../stage67_state.slint";
+import { SearchView } from "search_view.slint";
+import { DownloadsView } from "downloads_view.slint";
+import { HistoryView } from "history_view.slint";
+import { DiagnosticsView } from "diagnostics_view.slint";
+import { AboutView } from "secondary_views.slint";
+
+component SlotChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 22px;
+    border-radius: 4px;
+    background: active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : transparent);
+    border-width: active ? 1px : 0px;
+    border-color: Theme.accent;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 7px;
+        padding-right: 7px;
+        Text {
+            text: root.label;
+            color: active ? Theme.accent : Theme.text-secondary;
+            font-size: 11px;
+            font-weight: active ? 600 : 400;
+            vertical-alignment: center;
+        }
+    }
+}
+
+/// Secondary / tertiary workspace split pane rendered alongside the active tab in 2/3 and 3/3 modes.
+export component SplitPane inherits Rectangle {
+    in property <int> slot-number: 2;
+    in property <int> pane-tab: 1;
+    in property <string> data-dir-path: "UserData";
+    in property <string> app-version: "v1.1.0";
+    in property <string> changelog-text: "";
+
+    background: Theme.bg-base;
+    clip: true;
+
+    HorizontalLayout {
+        spacing: 0px;
+
+        Rectangle {
+            width: 1px;
+            background: Theme.border-default;
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 0px;
+
+            // Compact pane switcher header
+            Rectangle {
+                height: 32px;
+                vertical-stretch: 0;
+                background: Theme.bg-surface;
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 4px;
+                    alignment: space-between;
+
+                    HorizontalLayout {
+                        spacing: 3px;
+                        alignment: start;
+
+                        SlotChip {
+                            label: "Поиск";
+                            active: pane-tab == 1;
+                            clicked => { WorkspaceState.set-slot-tab(root.slot-number, 1); }
+                        }
+                        SlotChip {
+                            label: "Загрузки";
+                            active: pane-tab == 2;
+                            clicked => { WorkspaceState.set-slot-tab(root.slot-number, 2); }
+                        }
+                        SlotChip {
+                            label: "История";
+                            active: pane-tab == 3;
+                            clicked => { WorkspaceState.set-slot-tab(root.slot-number, 3); }
+                        }
+                        SlotChip {
+                            label: "Диагностика";
+                            active: pane-tab == 5;
+                            clicked => { WorkspaceState.set-slot-tab(root.slot-number, 5); }
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 22px;
+                            height: 22px;
+                            border-radius: 4px;
+                            background: close-ta.has-hover ? Theme.bg-elevated : transparent;
+                            close-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    WorkspaceState.set-layout-slots(root.slot-number == 3 ? 2 : 1);
+                                }
+                            }
+                            Image {
+                                source: @image-url("../icons/close.svg");
+                                width: 11px;
+                                height: 11px;
+                                colorize: Theme.text-secondary;
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.border-default; }
+
+            if pane-tab == 1 : SearchView { vertical-stretch: 1; }
+            if pane-tab == 2 : DownloadsView { vertical-stretch: 1; }
+            if pane-tab == 3 : HistoryView { vertical-stretch: 1; }
+            if pane-tab == 5 : DiagnosticsView {
+                vertical-stretch: 1;
+                data-dir-path: root.data-dir-path;
+            }
+            if pane-tab == 7 : AboutView {
+                vertical-stretch: 1;
+                app-version: root.app-version;
+                changelog-text: root.changelog-text;
+            }
+        }
+    }
+}

@@ -11,6 +11,8 @@ pub enum MetadataSource {
     TorrServerLampa,
     TrackerHtml,
     KinopoiskApi,
+    ItunesApi,
+    TvMazeApi,
     ImdbJsonLd,
     WikidataRuWiki,
     FallbackTitle,
@@ -22,6 +24,8 @@ impl MetadataSource {
             Self::TorrServerLampa => "TorrServer / Lampa",
             Self::TrackerHtml => "RuTracker / RuTor",
             Self::KinopoiskApi => "Kinopoisk API",
+            Self::ItunesApi => "Apple / iTunes",
+            Self::TvMazeApi => "TVMaze",
             Self::ImdbJsonLd => "IMDb",
             Self::WikidataRuWiki => "Wikidata + RuWiki",
             Self::FallbackTitle => "Title",
@@ -206,6 +210,80 @@ pub fn clean_media_title(raw: &str) -> (String, Option<u16>) {
 
     let cleaned = kept_words.join(" ").trim().to_string();
     (cleaned, year)
+}
+
+/// Returns true for real HTTP(S) or embedded `data:image/` poster URLs, rejecting known placeholders
+/// such as `tsrvwc.ru/no-poster.jpg`.
+pub fn is_valid_poster_url(raw: &str) -> bool {
+    let t = raw.trim();
+    if t.is_empty() {
+        return false;
+    }
+    let lower = t.to_ascii_lowercase();
+    if lower.starts_with("data:image/") && lower.contains(";base64,") {
+        return t.len() <= 512 * 1024;
+    }
+    if !(lower.starts_with("http://") || lower.starts_with("https://")) {
+        return false;
+    }
+    !lower.contains("no-poster")
+        && !lower.contains("noposter")
+        && !lower.contains("no_poster")
+        && !lower.contains("placeholder")
+}
+
+/// Splits dual-language torrent titles like `"Плетёный муж / Wicker (2026) WEB-DL 1080p от New-Team"`
+/// into clean individual query variants (`["Wicker", "Плетёный муж"]`) plus the extracted year.
+/// Latin/English variants are ordered first for international APIs (IMDb/TVMaze) while preserving Cyrillic variants.
+pub fn split_media_title_variants(raw: &str) -> (Vec<String>, Option<u16>) {
+    let year = extract_release_year(raw);
+    let mut pre = raw.to_string();
+    while let (Some(start), Some(end)) = (pre.find('['), pre.find(']')) {
+        if end > start {
+            pre.replace_range(start..=end, " ");
+        } else {
+            break;
+        }
+    }
+    // Truncate at release group markers or year parenthesis before splitting on `/`
+    if let Some(pos) = pre.find(" от ") {
+        pre.truncate(pos);
+    }
+    if let Some(pos) = pre.find('|') {
+        pre.truncate(pos);
+    }
+    if let Some(y) = year {
+        let y_paren = format!("({y}");
+        if let Some(pos) = pre.find(&y_paren) {
+            pre.truncate(pos);
+        }
+    }
+
+    let mut latin = Vec::new();
+    let mut cyrillic = Vec::new();
+    for segment in pre.split('/') {
+        let (clean, _) = clean_media_title(segment);
+        let trimmed = clean.trim();
+        if trimmed.len() < 2 {
+            continue;
+        }
+        let has_cyr = trimmed.chars().any(|c| ('\u{0400}'..='\u{04FF}').contains(&c));
+        let target = if has_cyr { &mut cyrillic } else { &mut latin };
+        if !target.iter().any(|x: &String| x.eq_ignore_ascii_case(trimmed)) {
+            target.push(trimmed.to_string());
+        }
+    }
+
+    let mut out = Vec::new();
+    out.extend(latin);
+    out.extend(cyrillic);
+    if out.is_empty() {
+        let (fallback, _) = clean_media_title(raw);
+        if !fallback.is_empty() {
+            out.push(fallback);
+        }
+    }
+    (out, year)
 }
 
 fn extract_release_year(text: &str) -> Option<u16> {

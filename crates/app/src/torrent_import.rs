@@ -201,7 +201,11 @@ pub fn import_torrents_json_action(ctrl: &Arc<AppController>, weak: slint::Weak<
                     let c = client.clone();
                     let r = rec.clone();
                     handles.push(tokio::spawn(async move {
-                        c.add_magnet(&r.magnet, Some(&r.title), r.poster.as_deref())
+                        let http_poster = r
+                            .poster
+                            .as_deref()
+                            .filter(|p| p.starts_with("http://") || p.starts_with("https://"));
+                        c.add_magnet(&r.magnet, Some(&r.title), http_poster)
                             .await
                             .is_ok()
                     }));

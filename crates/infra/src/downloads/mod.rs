@@ -1,7 +1,9 @@
 pub mod aria2;
+pub mod aria2_installer;
 pub mod matrix_dl;
 
 pub use aria2::{Aria2Manager, Aria2RuntimeState, Aria2TaskStatus};
+pub use aria2_installer::download_aria2_binary_with_proxy;
 pub use matrix_dl::{
     download_via_matrix_http, MatrixDownloadOutcome, MatrixDownloadRequest, MatrixProgressUpdate,
 };

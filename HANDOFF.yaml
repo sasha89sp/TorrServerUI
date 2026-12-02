@@ -1,27 +1,23 @@
 project: TorrServerUI
 version: "1.1.0"
 current_stage: 8
-last_updated: "2026-12-01"
+last_updated: "2026-12-02"
 next_action: >
-  Реализована выборочная публикация плейлистов в TorrServer (Lampa / Smart TV) и исправлены визуальные
-  дефекты со скриншота Windows:
-  (1) Выборочная публикация плейлистов в TorrServer / Lampa (playlists.rs, playlists_bridge.rs,
-  playlists_export.rs, engine_bridge.rs, torrent_import.rs, torrent_actions.rs, search_bridge.rs,
-  storage_downloads_card.slint): в Настройках → Плейлисты и WebDAV добавлены переключатель
-  «Публиковать в TorrServer (Lampa / TV) только выбранные плейлисты», галочки для каждого плейлиста
-  (по умолчанию выбран «Мой») и кнопка немедленной синхронизации. Скрытые плейлисты остаются в локальной
-  базе TorrServerUI, не отправляются в MatriX при импорте/добавлении/Watchdog, удаляются из MatriX при
-  синхронизации (не затрагивая активные стримы/загрузки и локальный бэкап) и при клике «Смотреть»
-  подгружаются автоматически;
-  (2) Исправлено растягивание верхней карточки в Загрузках и на других экранах: проставлен
-  vertical-stretch: 0 на всех карточках, шапках, строках и контролах (downloads_view.slint,
-  torrents_view.slint, playlists_bar.slint, torrent_card.slint, settings_view.slint,
-  storage_downloads_card.slint, engine_settings_card.slint, players_settings_card.slint,
-  sync_security_card.slint, vpn_settings_card.slint, search_settings_card.slint,
-  details_overview_tab.slint, details_files_tab.slint, details_frames_peers.slint, ui_controls.slint);
-  (3) Исправлены символы «квадратики» □ в Windows Segoe UI: добавлены векторные SVG-иконки
-  chevron_down.svg, close.svg и pause.svg, а также подключён refresh.svg вместо текстовых символов
-  ▾, ✕, ⏸, ↻ во всех выпадающих списках, кнопках загрузок, настроек и тост-уведомлений.
+  Завершён комплексный пакет доработок v1.1.0:
+  (1) Детерминированная сортировка раздач (тай-брейк по hash) и сохранение точного порядка при импорте JSON;
+  (2) Сериальное воспроизведение через полный .m3u-плейлист со стартом с текущей непросмотренной серии
+  (маркеры ▶ / [✓]) и двусторонняя синхронизация просмотренных серий с MatriX /viewed;
+  (3) Гибридный бесключевой каскад метаданных (TVMaze + Apple/iTunes + IMDb + RuWiki + Kinopoisk,
+  фильтр no-poster.jpg, декодер data:image;base64), реальные постеры на карточках раздач,
+  фоновый загрузчик постеров (poster_sync.rs) и публикация HTTP-постеров / Lampa JSON в MatriX для Lampa по LAN;
+  (4) Кнопка «Открыть папку» в Офлайн-загрузках и Настройках, прямая кнопка «Скачать локально» в Поиске,
+  исправление .no_proxy() и автоустановщик aria2c (Win64) в 1 клик, мульти-зеркальный failover JacRed;
+  (5) 100% портативность путей (to_portable_path / resolve_portable_path с автоперепривязкой UserData/...)
+  и полный локальный автобэкап (app_data.db + settings.json + torrents_saved.json + history.json + secrets.enc,
+  4-ступенчатое расписание, восстановление, открытие папки бэкапов);
+  (6) Выбор кастомного акцентного цвета (7 пресетов + HEX), живой Конструктор (порядок/видимость сайдбара
+  + реальный Split View 2/3 и 3/3 в main.slint), кликабельный счётчик ОШИБКИ / ПРЕДУПР. в Диагностике +
+  бейдж ошибок в сайдбаре, правка ScrollView visible-width и замена оставшихся Unicode-глифов на SVG.
   Следующий шаг: запустить сборку Windows x64 в GitHub Actions (.github/workflows/build-windows.yml).
 stages:
   - id: 0

@@ -2,6 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DownloadsState, PlatformCapsState, PlaylistsState } from "../stage8_state.slint";
+import { WorkspaceState, DiagnosticsState } from "../stage67_state.slint";
 import { SidebarConsole } from "sidebar_console.slint";
 
 component NavItem inherits Rectangle {
@@ -12,6 +13,7 @@ component NavItem inherits Rectangle {
     in property <int> badge-count: -1;
     in property <bool> badge-always: false;
     in property <bool> badge-green: false;
+    in property <bool> badge-danger: false;
     callback clicked();
 
     height: 36px;
@@ -56,7 +58,8 @@ component NavItem inherits Rectangle {
                 min-width: 22px;
                 border-radius: 10px;
                 background: active ? Theme.accent
-                    : (badge-green ? Theme.status-success.transparentize(0.82) : Theme.bg-subtle);
+                    : (badge-danger ? Theme.status-danger.transparentize(0.80)
+                        : (badge-green ? Theme.status-success.transparentize(0.82) : Theme.bg-subtle));
 
                 HorizontalLayout {
                     padding-left: 6px;
@@ -64,7 +67,8 @@ component NavItem inherits Rectangle {
                     Text {
                         text: "\{badge-count}";
                         color: active ? Theme.text-on-accent
-                            : (badge-green ? Theme.status-success : Theme.text-secondary);
+                            : (badge-danger ? Theme.status-danger
+                                : (badge-green ? Theme.status-success : Theme.text-secondary));
                         font-size: 10px;
                         font-weight: 700;
                         horizontal-alignment: center;
@@ -228,66 +232,35 @@ export component Sidebar inherits Rectangle {
                     spacing: 3px;
                     alignment: start;
 
-                    NavItem {
-                        icon: @image-url("../icons/torrents.svg");
-                        label: Strings.nav-torrents;
-                        active: active-tab == 0;
-                        icons-only: icons-only;
-                        badge-count: torrents-count;
-                        badge-always: true;
-                        clicked => { root.select-tab(0); }
-                    }
-                    NavItem {
-                        icon: @image-url("../icons/search.svg");
-                        label: Strings.nav-search;
-                        active: active-tab == 1;
-                        icons-only: icons-only;
-                        clicked => { root.select-tab(1); }
-                    }
-                    NavItem {
-                        icon: @image-url("../icons/download.svg");
-                        label: Strings.nav-downloads;
-                        active: active-tab == 2;
-                        icons-only: icons-only;
-                        badge-count: DownloadsState.active-count > 0 ? DownloadsState.active-count : DownloadsState.total-count;
-                        badge-always: true;
-                        badge-green: true;
-                        clicked => { root.select-tab(2); }
-                    }
-                    NavItem {
-                        icon: @image-url("../icons/history.svg");
-                        label: Strings.nav-history;
-                        active: active-tab == 3;
-                        icons-only: icons-only;
-                        clicked => { root.select-tab(3); }
-                    }
-                    if PlatformCapsState.supports-workspace : NavItem {
-                        icon: @image-url("../icons/layout.svg");
-                        label: Strings.nav-workspace;
-                        active: active-tab == 4;
-                        icons-only: icons-only;
-                        clicked => { root.select-tab(4); }
-                    }
-                    NavItem {
-                        icon: @image-url("../icons/activity.svg");
-                        label: Strings.nav-diagnostics;
-                        active: active-tab == 5;
-                        icons-only: icons-only;
-                        clicked => { root.select-tab(5); }
-                    }
-                    NavItem {
-                        icon: @image-url("../icons/settings.svg");
-                        label: Strings.nav-settings;
-                        active: active-tab == 6;
-                        icons-only: icons-only;
-                        clicked => { root.select-tab(6); }
-                    }
-                    NavItem {
-                        icon: @image-url("../icons/info.svg");
-                        label: Strings.nav-about;
-                        active: active-tab == 7;
-                        icons-only: icons-only;
-                        clicked => { root.select-tab(7); }
+                    for m in WorkspaceState.modules : VerticalLayout {
+                        vertical-stretch: 0;
+                        if m.visible && (m.tab-index != 4 || PlatformCapsState.supports-workspace) : NavItem {
+                            icon: m.tab-index == 0 ? @image-url("../icons/torrents.svg")
+                                : (m.tab-index == 1 ? @image-url("../icons/search.svg")
+                                : (m.tab-index == 2 ? @image-url("../icons/download.svg")
+                                : (m.tab-index == 3 ? @image-url("../icons/history.svg")
+                                : (m.tab-index == 4 ? @image-url("../icons/layout.svg")
+                                : (m.tab-index == 5 ? @image-url("../icons/activity.svg")
+                                : (m.tab-index == 6 ? @image-url("../icons/settings.svg")
+                                : @image-url("../icons/info.svg")))))));
+                            label: m.tab-index == 0 ? Strings.nav-torrents
+                                : (m.tab-index == 1 ? Strings.nav-search
+                                : (m.tab-index == 2 ? Strings.nav-downloads
+                                : (m.tab-index == 3 ? Strings.nav-history
+                                : (m.tab-index == 4 ? Strings.nav-workspace
+                                : (m.tab-index == 5 ? Strings.nav-diagnostics
+                                : (m.tab-index == 6 ? Strings.nav-settings
+                                : Strings.nav-about))))));
+                            active: active-tab == m.tab-index;
+                            icons-only: icons-only;
+                            badge-count: m.tab-index == 0 ? torrents-count
+                                : (m.tab-index == 2 ? (DownloadsState.active-count > 0 ? DownloadsState.active-count : DownloadsState.total-count)
+                                : (m.tab-index == 5 ? DiagnosticsState.error-count : -1));
+                            badge-always: m.tab-index == 0 || m.tab-index == 2;
+                            badge-green: m.tab-index == 2;
+                            badge-danger: m.tab-index == 5;
+                            clicked => { root.select-tab(m.tab-index); }
+                        }
                     }
                 }
             }

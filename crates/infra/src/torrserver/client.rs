@@ -43,8 +43,8 @@ pub struct TorrServerRemoteSettings {
 
 #[derive(Clone)]
 pub struct TorrServerClient {
-    http: Client,
-    base_url: String,
+    pub(crate) http: Client,
+    pub(crate) base_url: String,
     basic_auth: Option<(String, String)>,
 }
 
@@ -78,7 +78,7 @@ impl TorrServerClient {
         &self.base_url
     }
 
-    fn with_auth(&self, req: RequestBuilder) -> RequestBuilder {
+    pub(crate) fn with_auth(&self, req: RequestBuilder) -> RequestBuilder {
         match &self.basic_auth {
             Some((user, pass)) => req.basic_auth(user, Some(pass)),
             None => req,

@@ -296,6 +296,37 @@ pub fn reveal_in_file_manager(path: &Path) -> Result<(), String> {
     }
 }
 
+/// Opens a directory directly in the native OS file manager, creating it first if needed.
+pub fn open_directory_in_file_manager(dir: &Path) -> Result<(), String> {
+    if !dir.exists() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(dir)
+            .spawn()
+            .map_err(|e| format!("Не удалось открыть Finder: {e}"))?;
+        Ok(())
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer.exe")
+            .arg(dir)
+            .spawn()
+            .map_err(|e| format!("Не удалось открыть Проводник: {e}"))?;
+        Ok(())
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(dir)
+            .spawn()
+            .map_err(|e| format!("Не удалось открыть файловый менеджер: {e}"))?;
+        Ok(())
+    }
+}
+
 /// Grants executable bit (`chmod +x`) to downloaded binaries on macOS/Linux.
 pub fn set_executable_permission(path: &Path) -> Result<(), String> {
     #[cfg(unix)]

@@ -103,6 +103,15 @@ export component DownloadsSettingsCard inherits Rectangle {
                 selected(idx, _) => { DownloadsState.set-backend(idx); }
             }
 
+            if PlatformCapsState.supports-aria2 && PlatformCapsState.is-windows : StBtn {
+                label: DownloadsState.aria2-downloading ? "Скачивание…" : "Скачать aria2c";
+                primary: !DownloadsState.aria2-installed;
+                clicked => {
+                    if !DownloadsState.aria2-downloading {
+                        DownloadsState.download-aria2-binary();
+                    }
+                }
+            }
             if PlatformCapsState.supports-aria2 : StBtn {
                 label: "Указать aria2c…";
                 clicked => { DownloadsState.pick-aria2-binary(); }
@@ -167,6 +176,10 @@ export component DownloadsSettingsCard inherits Rectangle {
                 horizontal-stretch: 1;
                 vertical-alignment: center;
                 overflow: elide;
+            }
+            StBtn {
+                label: "Открыть папку";
+                clicked => { DownloadsState.open-downloads-dir(); }
             }
             StBtn {
                 label: "Выбрать папку…";

@@ -17,9 +17,11 @@ mod engine_bridge;
 mod engine_callbacks;
 mod engine_state;
 mod history_bridge;
+mod local_backup_bridge;
 mod os_bridge;
 mod playlists_bridge;
 mod playlists_export;
+mod poster_sync;
 mod search_bridge;
 mod search_config_bridge;
 mod search_state;
@@ -257,6 +259,7 @@ fn main() {
 
     // Start TorrServer Watchdog, MatriX release check, player discovery, Wake-from-Sleep, and Clipboard Monitor.
     start_background_services(&controller, ui.as_weak());
+    poster_sync::start_background_poster_fetcher(&controller, ui.as_weak());
     // Start Stage 6-8 background services: backup scheduler, Self-Check, crash.log probe, 2s Profiler, aria2c idle reaper.
     start_backup_scheduler(&controller);
     refresh_crash_status_async(&controller, ui.as_weak());

@@ -108,6 +108,7 @@ pub fn re_render_torrents_from_cache(ctrl: &Arc<AppController>, ui: &MainWindow)
         &torrents,
         &ctrl.playlists,
         &ctrl.downloads,
+        &ctrl.storage.paths.posters_dir,
         filter,
         sort,
         tel.down_bps,
@@ -254,8 +255,12 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
                     let mut final_torrents = snap.torrents.clone();
                     if !published_restore.is_empty() {
                         for rec in published_restore {
+                            let http_poster = rec
+                                .poster
+                                .as_deref()
+                                .filter(|p| p.starts_with("http://") || p.starts_with("https://"));
                             let _ = client
-                                .add_magnet(&rec.magnet, Some(&rec.title), rec.poster.as_deref())
+                                .add_magnet(&rec.magnet, Some(&rec.title), http_poster)
                                 .await;
                         }
                         if let Ok(refreshed) = client.list_torrents().await {

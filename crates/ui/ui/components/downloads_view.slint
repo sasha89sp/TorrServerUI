@@ -153,11 +153,22 @@ export component DownloadsView inherits Rectangle {
                             }
                         }
 
-                        Text {
-                            text: "Папка: " + DownloadsState.downloads-dir + " • " + DownloadsState.queue-summary-text;
-                            color: Theme.text-muted;
-                            font-size: Theme.font-badge;
-                            overflow: elide;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+
+                            Text {
+                                text: "Папка: " + DownloadsState.downloads-dir + " • " + DownloadsState.queue-summary-text;
+                                color: Theme.text-muted;
+                                font-size: Theme.font-badge;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                            }
+                            if PlatformCapsState.supports-finder-reveal : DlBtn {
+                                label: "Открыть папку";
+                                clicked => { DownloadsState.open-downloads-dir(); }
+                            }
                         }
                     }
 

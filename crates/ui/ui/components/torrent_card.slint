@@ -139,7 +139,7 @@ export component TorrentCard inherits Rectangle {
         HorizontalLayout {
             spacing: 12px;
 
-            // 42x58 Gradient Mini-Poster thumbnail (matching simulator .mini-poster)
+            // 42x58 Poster thumbnail (real cached poster when available, gradient + tag fallback)
             Rectangle {
                 width: 42px;
                 height: 58px;
@@ -149,7 +149,14 @@ export component TorrentCard inherits Rectangle {
                 border-color: item.is-active ? Theme.accent.transparentize(0.4) : #ffffff1a;
                 clip: true;
 
-                VerticalLayout {
+                if item.has-poster : Image {
+                    source: item.poster-image;
+                    width: 100%;
+                    height: 100%;
+                    image-fit: cover;
+                }
+
+                if !item.has-poster : VerticalLayout {
                     padding-top: 5px;
                     padding-bottom: 5px;
                     alignment: end;

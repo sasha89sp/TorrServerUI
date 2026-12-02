@@ -67,6 +67,33 @@ component HistBtn inherits Rectangle {
     }
 }
 
+component HistIconBtn inherits Rectangle {
+    in property <image> icon;
+    in property <bool> primary: false;
+    in property <color> tint: Theme.text-primary;
+    callback clicked();
+
+    width: 28px;
+    height: 26px;
+    border-radius: Theme.radius-control;
+    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
+              : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
+    border-width: primary ? 0px : 1px;
+    border-color: Theme.border-subtle;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    Image {
+        source: root.icon;
+        width: 13px;
+        height: 13px;
+        colorize: primary ? Theme.text-on-accent : root.tint;
+    }
+}
+
 export component HistoryView inherits Rectangle {
     background: Theme.bg-base;
 
@@ -139,13 +166,15 @@ export component HistoryView inherits Rectangle {
             }
         }
 
-        if HistoryState.entries.length > 0 : ScrollView {
+        if HistoryState.entries.length > 0 : hist-sv := ScrollView {
             vertical-stretch: 1;
             VerticalLayout {
+                width: hist-sv.visible-width;
                 spacing: 6px;
                 alignment: start;
 
                 for entry in HistoryState.entries : Rectangle {
+                    vertical-stretch: 0;
                     min-height: 54px;
                     border-radius: Theme.radius-card;
                     background: hta.has-hover ? Theme.bg-elevated : Theme.bg-surface;
@@ -199,8 +228,8 @@ export component HistoryView inherits Rectangle {
                             spacing: 4px;
                             alignment: end;
 
-                            HistBtn {
-                                label: "▶";
+                            HistIconBtn {
+                                icon: @image-url("../icons/play.svg");
                                 primary: true;
                                 clicked => { HistoryState.play-entry(entry.hash); }
                             }
@@ -208,17 +237,19 @@ export component HistoryView inherits Rectangle {
                                 label: Strings.history-readd-btn;
                                 clicked => { HistoryState.readd-entry(entry.hash); }
                             }
-                            HistBtn {
-                                label: entry.favorite ? "★" : "☆";
-                                star: entry.favorite;
+                            HistIconBtn {
+                                icon: entry.favorite ? @image-url("../icons/star.svg") : @image-url("../icons/star_outline.svg");
+                                tint: entry.favorite ? Theme.status-warning : Theme.text-secondary;
                                 clicked => { HistoryState.toggle-favorite(entry.hash); }
                             }
-                            if entry.topic-url != "" : HistBtn {
-                                label: "↗";
+                            if entry.topic-url != "" : HistIconBtn {
+                                icon: @image-url("../icons/external.svg");
+                                tint: Theme.text-secondary;
                                 clicked => { HistoryState.open-entry-topic(entry.topic-url); }
                             }
-                            HistBtn {
-                                label: "×";
+                            HistIconBtn {
+                                icon: @image-url("../icons/close.svg");
+                                tint: Theme.text-secondary;
                                 clicked => { HistoryState.remove-entry(entry.hash); }
                             }
                         }

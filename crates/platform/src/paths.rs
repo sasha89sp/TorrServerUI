@@ -64,6 +64,13 @@ impl DataPaths {
         }
     }
 
+    pub fn app_root(&self) -> PathBuf {
+        self.root
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| self.root.clone())
+    }
+
     pub fn required_directories(&self) -> [&Path; 13] {
         [
             self.root.as_path(),
@@ -162,6 +169,62 @@ pub fn resolve_data_paths(cli_override: Option<&Path>) -> (DataPaths, LegacyPath
         legacy_config_json: base.join("config.json"),
     };
     (DataPaths::from_root(root), legacy)
+}
+
+/// Converts a path inside `base_dir` to a portable `./relative/path` string so moving the
+/// application folder across drives/directories preserves every reference.
+pub fn to_portable_path(base_dir: &Path, path: &Path) -> String {
+    if let Ok(rel) = path.strip_prefix(base_dir) {
+        let joined = rel
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join("/");
+        if joined.is_empty() {
+            return ".".to_string();
+        }
+        return format!("./{joined}");
+    }
+    path.display().to_string()
+}
+
+/// Resolves a stored portable or absolute path against `base_dir`.
+/// Also automatically rebases legacy absolute paths containing `UserData/` if the portable folder
+/// was moved to another drive or directory.
+pub fn resolve_portable_path(base_dir: &Path, stored: &str) -> PathBuf {
+    let trimmed = stored.trim();
+    if trimmed.is_empty() {
+        return PathBuf::new();
+    }
+    if let Some(rel) = trimmed
+        .strip_prefix("./")
+        .or_else(|| trimmed.strip_prefix(".\\"))
+    {
+        let mut out = base_dir.to_path_buf();
+        for seg in rel.split(['/', '\\']).filter(|s| !s.is_empty()) {
+            out.push(seg);
+        }
+        return out;
+    }
+    let direct = PathBuf::from(trimmed);
+    if !direct.is_absolute() {
+        return base_dir.join(direct);
+    }
+    if direct.exists() {
+        return direct;
+    }
+    let lower = trimmed.replace('\\', "/").to_ascii_lowercase();
+    if let Some(pos) = lower.find("/userdata/") {
+        let suffix = &trimmed[pos + "/userdata/".len()..];
+        let mut rebased = base_dir.join("UserData");
+        for seg in suffix.split(['/', '\\']).filter(|s| !s.is_empty()) {
+            rebased.push(seg);
+        }
+        if rebased.exists() || rebased.parent().map(Path::exists).unwrap_or(false) {
+            return rebased;
+        }
+    }
+    direct
 }
 
 /// Checks if `dir` can be created and written to without panicking.

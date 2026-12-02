@@ -35,15 +35,32 @@ fn build_jackett_v2_url(base: &str, api_key: &str, query: &str) -> String {
     }
 }
 
-fn alternate_jacred_mirror(base: &str) -> Option<&'static str> {
-    let lower = base.to_ascii_lowercase();
-    if lower.contains("jacred.xyz") {
-        Some("https://jac.red")
-    } else if lower.contains("jac.red") {
-        Some("https://jacred.xyz")
-    } else {
-        None
+const PUBLIC_JACRED_MIRRORS: &[&str] = &[
+    "https://jacred.xyz",
+    "https://jac.red",
+    "https://jr.maxvol.pro",
+];
+
+fn build_jacred_candidates(raw_input: &str) -> Vec<String> {
+    let mut list: Vec<String> = raw_input
+        .split([',', ';', '\n'])
+        .map(|s| s.trim().trim_end_matches('/'))
+        .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
+        .map(String::from)
+        .collect();
+
+    let is_public = list.iter().any(|u| {
+        let l = u.to_ascii_lowercase();
+        l.contains("jacred.xyz") || l.contains("jac.red") || l.contains("maxvol.pro")
+    });
+    if is_public {
+        for mirror in PUBLIC_JACRED_MIRRORS {
+            if !list.iter().any(|u| u.eq_ignore_ascii_case(mirror)) {
+                list.push((*mirror).to_string());
+            }
+        }
     }
+    list
 }
 
 pub async fn search_jacred(
@@ -52,20 +69,18 @@ pub async fn search_jacred(
     api_key: &str,
     query: &str,
 ) -> Result<Vec<SearchResult>, String> {
-    let base = base_url.trim().trim_end_matches('/');
-    if base.is_empty() {
+    let candidates = build_jacred_candidates(base_url);
+    if candidates.is_empty() {
         return Err("JacRed URL не задан".to_string());
     }
-    let primary = search_jacred_single(client, base, api_key, query).await;
-    if primary.is_ok() {
-        return primary;
-    }
-    if let Some(mirror) = alternate_jacred_mirror(base) {
-        if let Ok(items) = search_jacred_single(client, mirror, api_key, query).await {
-            return Ok(items);
+    let mut last_err = String::new();
+    for base in &candidates {
+        match search_jacred_single(client, base, api_key, query).await {
+            Ok(items) => return Ok(items),
+            Err(err) => last_err = err,
         }
     }
-    primary
+    Err(last_err)
 }
 
 async fn search_jacred_single(
@@ -93,22 +108,19 @@ pub async fn fetch_jacred_top24(
     base_url: &str,
     api_key: &str,
 ) -> Result<Vec<SearchResult>, String> {
-    let base = base_url.trim().trim_end_matches('/');
-    if base.is_empty() {
+    let candidates = build_jacred_candidates(base_url);
+    if candidates.is_empty() {
         return Err("JacRed URL не задан".to_string());
     }
-    let url = build_jacred_url(base, api_key, "search=&sort=sid");
-    let primary = fetch_and_parse_jacred(client, &url).await;
-    if primary.is_ok() {
-        return primary;
-    }
-    if let Some(mirror) = alternate_jacred_mirror(base) {
-        let fallback_url = build_jacred_url(mirror, api_key, "search=&sort=sid");
-        if let Ok(items) = fetch_and_parse_jacred(client, &fallback_url).await {
-            return Ok(items);
+    let mut last_err = String::new();
+    for base in &candidates {
+        let url = build_jacred_url(base, api_key, "search=&sort=sid");
+        match fetch_and_parse_jacred(client, &url).await {
+            Ok(items) => return Ok(items),
+            Err(err) => last_err = err,
         }
     }
-    primary
+    Err(last_err)
 }
 
 /// Tests connectivity against a JacRed / Jackett-compatible endpoint and returns `(results_count, ping_ms)`.

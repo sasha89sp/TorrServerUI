@@ -25,6 +25,7 @@ import { AboutView } from "components/secondary_views.slint";
 import { FrameLightbox } from "components/frame_lightbox.slint";
 import { DbConflictModal } from "components/db_conflict_modal.slint";
 import { MainOverlays } from "components/overlays.slint";
+import { SplitPane } from "components/split_pane.slint";
 import { DetachedWindow } from "detached_window.slint";
 
 export {
@@ -53,6 +54,7 @@ export component MainWindow inherits Window {
     in-out property <int> sidebar-mode: 0;
     in-out property <int> theme-mode: 2;
     in-out property <bool> use-system-accent: true;
+    in-out property <string> accent-color: "#60CDFF";
     in-out property <int> language-index: 0;
     in-out property <int> autostart-mode: 0;
     in-out property <bool> autostart-needs-repair: false;
@@ -125,6 +127,7 @@ export component MainWindow inherits Window {
     callback cycle-sidebar-mode();
     callback set-theme-mode(int);
     callback toggle-system-accent();
+    callback set-accent-color(string);
     callback set-language(int);
     callback set-autostart-mode(int);
     callback repair-autostart();
@@ -302,6 +305,14 @@ export component MainWindow inherits Window {
                         }
                     }
 
+                    HorizontalLayout {
+                        vertical-stretch: 1;
+                        spacing: 0px;
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 0px;
+
                     if active-tab == 0 : TorrentsView {
                         vertical-stretch: 1;
                         layout-mode: root.layout-mode;
@@ -337,26 +348,11 @@ export component MainWindow inherits Window {
                         import-torrents-json => { root.import-torrents-json(); }
                     }
 
-                    if active-tab == 1 : SearchView {
-                        vertical-stretch: 1;
-                    }
-
-                    if active-tab == 2 : DownloadsView {
-                        vertical-stretch: 1;
-                    }
-
-                    if active-tab == 3 : HistoryView {
-                        vertical-stretch: 1;
-                    }
-
-                    if active-tab == 4 && PlatformCapsState.supports-workspace : WorkspaceView {
-                        vertical-stretch: 1;
-                    }
-
-                    if active-tab == 5 : DiagnosticsView {
-                        vertical-stretch: 1;
-                        data-dir-path: root.data-dir-path;
-                    }
+                    if active-tab == 1 : SearchView { vertical-stretch: 1; }
+                    if active-tab == 2 : DownloadsView { vertical-stretch: 1; }
+                    if active-tab == 3 : HistoryView { vertical-stretch: 1; }
+                    if active-tab == 4 && PlatformCapsState.supports-workspace : WorkspaceView { vertical-stretch: 1; }
+                    if active-tab == 5 : DiagnosticsView { vertical-stretch: 1; data-dir-path: root.data-dir-path; }
 
                     if active-tab == 6 : SettingsView {
                         vertical-stretch: 1;
@@ -394,6 +390,7 @@ export component MainWindow inherits Window {
 
                         theme-mode: root.theme-mode;
                         use-system-accent: root.use-system-accent;
+                        accent-color <=> root.accent-color;
                         language-index: root.language-index;
                         autostart-mode: root.autostart-mode;
                         autostart-needs-repair: root.autostart-needs-repair;
@@ -425,9 +422,9 @@ export component MainWindow inherits Window {
                         rescan-players => { root.rescan-players(); }
                         pick-custom-player-exe => { root.pick-custom-player-exe(); }
                         save-player-args(args) => { root.save-player-args(args); }
-
                         set-theme-mode(m) => { root.set-theme-mode(m); }
                         toggle-system-accent => { root.toggle-system-accent(); }
+                        set-accent-color(hex) => { root.set-accent-color(hex); }
                         set-language(lang) => { root.set-language(lang); }
                         set-autostart-mode(m) => { root.set-autostart-mode(m); }
                         repair-autostart => { root.repair-autostart(); }
@@ -438,56 +435,45 @@ export component MainWindow inherits Window {
                     }
 
                     if active-tab == 7 : AboutView {
-                        vertical-stretch: 1;
-                        app-version: root.app-version;
-                        changelog-text: root.changelog-text;
+                        vertical-stretch: 1; app-version: root.app-version; changelog-text: root.changelog-text;
+                    }
+                        }
+                        if layout-mode == 0 && WorkspaceState.layout-slots >= 2 && active-tab != 4 && active-tab != 6 && WorkspaceState.slot2-tab != active-tab : SplitPane {
+                            horizontal-stretch: 1; slot-number: 2; pane-tab: WorkspaceState.slot2-tab;
+                            data-dir-path: root.data-dir-path; app-version: root.app-version; changelog-text: root.changelog-text;
+                        }
+                        if layout-mode == 0 && WorkspaceState.layout-slots == 3 && root.width >= 1340px && active-tab != 4 && active-tab != 6 && WorkspaceState.slot3-tab != active-tab && WorkspaceState.slot3-tab != WorkspaceState.slot2-tab : SplitPane {
+                            horizontal-stretch: 1; slot-number: 3; pane-tab: WorkspaceState.slot3-tab;
+                            data-dir-path: root.data-dir-path; app-version: root.app-version; changelog-text: root.changelog-text;
+                        }
                     }
                 }
             }
         }
 
         if layout-mode != 2 : StatusBar {
-            engine-online: root.engine-online;
-            engine-endpoint: root.engine-endpoint;
-            webdav-status: root.webdav-status;
-            cpu-text: DiagnosticsState.cpu-text;
-            ram-text: DiagnosticsState.ws-text;
-            ping-text: root.telemetry-ping;
-            app-version: root.app-version;
+            engine-online: root.engine-online; engine-endpoint: root.engine-endpoint;
+            webdav-status: root.webdav-status; cpu-text: DiagnosticsState.cpu-text;
+            ram-text: DiagnosticsState.ws-text; ping-text: root.telemetry-ping; app-version: root.app-version;
         }
-
         if layout-mode == 2 : MobileBottomNav {
-            active-tab: root.active-tab;
-            select-tab(idx) => { root.active-tab = idx; }
+            active-tab: root.active-tab; select-tab(idx) => { root.active-tab = idx; }
         }
     }
 
     MainOverlays {
-        x: 0px;
-        y: 0px;
-        width: parent.width;
-        height: parent.height;
-        layout-mode: root.layout-mode;
-        sidebar-tooltip: sidebar.active-tooltip;
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        layout-mode: root.layout-mode; sidebar-tooltip: sidebar.active-tooltip;
     }
-
     if DetailsState.lightbox-open : FrameLightbox {
-        x: 0px;
-        y: 0px;
-        width: parent.width;
-        height: parent.height;
-        caption: DetailsState.lightbox-caption;
-        has-image: DetailsState.lightbox-has-image;
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        caption: DetailsState.lightbox-caption; has-image: DetailsState.lightbox-has-image;
         frame-image: DetailsState.lightbox-image;
         close-lightbox => { DetailsState.close-lightbox(); }
         prev-frame => { DetailsState.lightbox-prev(); }
         next-frame => { DetailsState.lightbox-next(); }
     }
-
     if SyncSecurityState.conflict-open : DbConflictModal {
-        x: 0px;
-        y: 0px;
-        width: parent.width;
-        height: parent.height;
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
     }
 }

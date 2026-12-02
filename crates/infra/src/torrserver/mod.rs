@@ -4,6 +4,7 @@ pub mod manager;
 pub mod network;
 pub mod releases;
 pub mod scrape;
+pub mod sync_api;
 
 pub use client::{EngineProbe, TorrServerClient, TorrServerError, TorrServerRemoteSettings};
 pub use details::fetch_torrent_details;

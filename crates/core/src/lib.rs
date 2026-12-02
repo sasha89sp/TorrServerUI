@@ -20,8 +20,9 @@ pub use events::{AppEvent, EventBus};
 pub use history::{HistoryEntry, HistoryStore, HISTORY_MAX_ITEMS};
 pub use i18n::{strings_for, StringsBundle};
 pub use metadata::{
-    clean_media_title, detect_file_codec, FrameItem, MetadataSource, SpeedHistory,
-    TorrentDetailsData, TorrentMetadata, SPEED_HISTORY_POINTS,
+    clean_media_title, detect_file_codec, is_valid_poster_url, split_media_title_variants,
+    FrameItem, MetadataSource, SpeedHistory, TorrentDetailsData, TorrentMetadata,
+    SPEED_HISTORY_POINTS,
 };
 pub use models::{
     compute_layout_mode, parse_quality_tags, DiagnosticEvent, EngineHealth, LayoutMode, LogLevel,

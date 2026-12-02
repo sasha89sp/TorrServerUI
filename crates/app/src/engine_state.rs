@@ -37,6 +37,7 @@ impl Default for TelemetrySnapshot {
 
 pub struct EngineContext {
     pub manager: LocalEngineManager,
+    pub app_root: PathBuf,
     pub backup: Arc<Mutex<TorrentsBackupStore>>,
     pub live_torrents: Arc<Mutex<Vec<TorrentItem>>>,
     pub players: Arc<Mutex<Vec<DetectedPlayer>>>,
@@ -51,11 +52,17 @@ pub struct EngineContext {
 
 impl EngineContext {
     pub fn new(torrserver_dir: PathBuf, keep_alive_on_exit: bool, high_priority: bool) -> Self {
+        let app_root = torrserver_dir
+            .parent()
+            .and_then(|u| u.parent())
+            .map(std::path::Path::to_path_buf)
+            .unwrap_or_else(|| torrserver_dir.clone());
         let backup = TorrentsBackupStore::load(&torrserver_dir);
         let initial_torrents = merge_live_with_backup(&[], &backup.records);
         let manager = LocalEngineManager::new(torrserver_dir, keep_alive_on_exit, high_priority);
         Self {
             manager,
+            app_root,
             backup: Arc::new(Mutex::new(backup)),
             live_torrents: Arc::new(Mutex::new(initial_torrents)),
             players: Arc::new(Mutex::new(Vec::new())),
@@ -86,7 +93,7 @@ impl EngineContext {
     pub fn resolve_selected_player_exe(&self, player: &PlayerSettings) -> Option<PathBuf> {
         let custom = player.custom_exe_path.trim();
         if !custom.is_empty() {
-            let p = PathBuf::from(custom);
+            let p = torrserver_platform::resolve_portable_path(&self.app_root, custom);
             if p.is_file() {
                 return Some(p);
             }

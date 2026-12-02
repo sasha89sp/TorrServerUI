@@ -54,6 +54,7 @@ impl WebDavProvider {
 pub enum BackupSchedule {
     Off,
     Daily,
+    Every3Days,
     Weekly,
 }
 
@@ -68,6 +69,7 @@ impl BackupSchedule {
         match self {
             Self::Off => None,
             Self::Daily => Some(24 * 60 * 60),
+            Self::Every3Days => Some(3 * 24 * 60 * 60),
             Self::Weekly => Some(7 * 24 * 60 * 60),
         }
     }
@@ -76,14 +78,16 @@ impl BackupSchedule {
         match self {
             Self::Off => 0,
             Self::Daily => 1,
-            Self::Weekly => 2,
+            Self::Every3Days => 2,
+            Self::Weekly => 3,
         }
     }
 
     pub fn from_index(idx: i32) -> Self {
         match idx {
             1 => Self::Daily,
-            2 => Self::Weekly,
+            2 => Self::Every3Days,
+            3 => Self::Weekly,
             _ => Self::Off,
         }
     }
@@ -98,6 +102,7 @@ pub struct WebDavSettings {
     pub remote_folder: String,
     pub username: String,
     pub backup_schedule: BackupSchedule,
+    pub backup_include_secrets: bool,
     pub last_sync_at: i64,
     pub last_backup_at: i64,
     pub last_synced_db_hash: String,
@@ -112,6 +117,7 @@ impl Default for WebDavSettings {
             remote_folder: "TorrServerUI".to_string(),
             username: String::new(),
             backup_schedule: BackupSchedule::Off,
+            backup_include_secrets: false,
             last_sync_at: 0,
             last_backup_at: 0,
             last_synced_db_hash: String::new(),
@@ -148,17 +154,23 @@ impl WebDavSettings {
 #[serde(default)]
 pub struct WorkspaceSettings {
     pub active_preset_id: String,
-    /// 1 = 1/3 focused, 2 = 2/3 split, 3 = 3/3 full studio
+    /// 1 = 1/3 focused (single view), 2 = 2/3 split, 3 = 3/3 full studio
     pub layout_slots: u8,
     pub module_order: Vec<String>,
+    pub hidden_modules: Vec<String>,
+    pub slot2_tab: i32,
+    pub slot3_tab: i32,
 }
 
 impl Default for WorkspaceSettings {
     fn default() -> Self {
         Self {
-            active_preset_id: "preset-studio".to_string(),
-            layout_slots: 2,
+            active_preset_id: "preset-focus".to_string(),
+            layout_slots: 1,
             module_order: default_module_order(),
+            hidden_modules: Vec::new(),
+            slot2_tab: 1,
+            slot3_tab: 2,
         }
     }
 }
@@ -176,17 +188,34 @@ pub fn default_module_order() -> Vec<String> {
     ]
 }
 
+fn default_slot2_tab() -> i32 {
+    1
+}
+
+fn default_slot3_tab() -> i32 {
+    2
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkspaceLayoutPayload {
     pub layout_slots: u8,
     pub module_order: Vec<String>,
+    #[serde(default)]
+    pub hidden_modules: Vec<String>,
+    #[serde(default = "default_slot2_tab")]
+    pub slot2_tab: i32,
+    #[serde(default = "default_slot3_tab")]
+    pub slot3_tab: i32,
 }
 
 pub fn default_workspace_presets(now: i64) -> Vec<WorkspacePreset> {
-    let make = |id: &str, name: &str, slots: u8| {
+    let make = |id: &str, name: &str, slots: u8, slot2: i32, slot3: i32| {
         let payload = WorkspaceLayoutPayload {
             layout_slots: slots,
             module_order: default_module_order(),
+            hidden_modules: Vec::new(),
+            slot2_tab: slot2,
+            slot3_tab: slot3,
         };
         WorkspacePreset {
             id: id.to_string(),
@@ -197,9 +226,9 @@ pub fn default_workspace_presets(now: i64) -> Vec<WorkspacePreset> {
         }
     };
     vec![
-        make("preset-focus", "Focus (1/3)", 1),
-        make("preset-studio", "Balanced (2/3)", 2),
-        make("preset-full", "Full Deck (3/3)", 3),
+        make("preset-focus", "Focus (1/3)", 1, 1, 2),
+        make("preset-studio", "Split (2/3)", 2, 1, 2),
+        make("preset-full", "Full Deck (3/3)", 3, 1, 2),
     ]
 }
 

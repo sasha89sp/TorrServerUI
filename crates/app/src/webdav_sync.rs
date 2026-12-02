@@ -394,7 +394,7 @@ pub fn resolve_db_conflict_action(
     });
 }
 
-/// Runs periodic scheduled `VACUUM INTO` backups (Daily / Weekly, rotating 3 copies).
+/// Runs periodic scheduled full local backups (`app_data.db` + `settings.json` + playlists/history + optional `secrets.enc`, rotating 5 copies).
 pub fn start_backup_scheduler(ctrl: &Arc<AppController>) {
     let c = Arc::clone(ctrl);
     ctrl.runtime.spawn(async move {
@@ -405,11 +405,17 @@ pub fn start_backup_scheduler(ctrl: &Arc<AppController>) {
             if c.storage.read_only {
                 continue;
             }
-            let (sched, last) = c
+            let (sched, last, include_secrets) = c
                 .settings
                 .lock()
-                .map(|s| (s.webdav.backup_schedule, s.webdav.last_backup_at))
-                .unwrap_or((BackupSchedule::Off, 0));
+                .map(|s| {
+                    (
+                        s.webdav.backup_schedule,
+                        s.webdav.last_backup_at,
+                        s.webdav.backup_include_secrets,
+                    )
+                })
+                .unwrap_or((BackupSchedule::Off, 0, false));
             let Some(interval) = sched.interval_secs() else {
                 continue;
             };
@@ -418,13 +424,18 @@ pub fn start_backup_scheduler(ctrl: &Arc<AppController>) {
                 continue;
             }
             let db = c.db.clone();
-            let dir = c.storage.paths.backups_dir.clone();
-            if let Ok(Ok(dest)) =
-                tokio::task::spawn_blocking(move || db.backup_vacuum_into(&dir)).await
+            let paths = c.storage.paths.clone();
+            if let Ok(Ok(info)) = tokio::task::spawn_blocking(move || {
+                torrserver_infra::create_full_local_backup(&paths, &db, include_secrets)
+            })
+            .await
             {
                 c.mutate_settings(|s| s.webdav.last_backup_at = now);
-                c.logger
-                    .info(format!("Scheduled SQLite backup created: {}", dest.display()));
+                c.logger.info(format!(
+                    "Scheduled full local backup created ({} files): {}",
+                    info.files_count,
+                    info.dir_path.display()
+                ));
             }
         }
     });

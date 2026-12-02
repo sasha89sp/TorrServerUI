@@ -3,13 +3,16 @@ use std::path::Path;
 use std::sync::Arc;
 use torrserver_core::{
     format_bytes, format_speed, select_next_unwatched_file, PeerInfo, TorrentFile, TorrentItem,
-    TorrentMetadata, SPEED_HISTORY_POINTS,
+    TorrentMetadata, TorrentNote, SPEED_HISTORY_POINTS,
 };
+use torrserver_platform::resolve_portable_path;
 use torrserver_ui::slint::{self, ComponentHandle, Image, ModelRc, SharedString, VecModel};
 use torrserver_ui::{
     DetailsState, FrameThumbRow, MainWindow, PeerRow, SpeedPoint, TorrentFileRow,
 };
 
+use crate::details_state::now_unix_secs;
+use crate::ui_sync::push_logs_to_ui;
 use crate::viewmodel::AppController;
 
 pub fn init_details_speed_graph(ui: &MainWindow) {
@@ -251,8 +254,58 @@ pub fn push_lightbox_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow, idx: usiz
 fn load_slint_image(path_str: &str) -> Option<Image> {
     let path = Path::new(path_str);
     if path.is_file() {
-        Image::load_from_path(path).ok()
-    } else {
-        None
+        return Image::load_from_path(path).ok();
     }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(root) = exe.parent() {
+            let rebased = resolve_portable_path(root, path_str);
+            if rebased.is_file() {
+                return Image::load_from_path(&rebased).ok();
+            }
+        }
+    }
+    None
+}
+
+pub fn persist_note_async(
+    ctrl: &Arc<AppController>,
+    weak: slint::Weak<MainWindow>,
+    hash: String,
+    note: String,
+    watched_files_json: String,
+    announce_in_ui: bool,
+) {
+    let db = ctrl.db.clone();
+    let logger = ctrl.logger.clone();
+    let record = TorrentNote {
+        hash,
+        note,
+        watched_files_json,
+        updated_at: now_unix_secs(),
+    };
+    ctrl.runtime.spawn_blocking(move || {
+        let msg = match db.upsert_torrent_note(&record) {
+            Ok(()) => {
+                if announce_in_ui {
+                    logger.info(format!("Saved note for {}", record.hash));
+                }
+                Some("Note saved to SQLite.".to_string())
+            }
+            Err(err) => {
+                logger.warn(format!("Failed to persist torrent note: {err}"));
+                Some(format!("Note save failed: {err}"))
+            }
+        };
+        if announce_in_ui {
+            let logs = logger.recent_events();
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(win) = weak.upgrade() {
+                    if let Some(text) = msg {
+                        win.set_torrents_status_note(SharedString::from(text));
+                    }
+                    push_logs_to_ui(&win, &logs);
+                }
+            });
+        }
+    });
 }

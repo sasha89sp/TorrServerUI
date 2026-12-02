@@ -277,14 +277,21 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         ss.on_add_result(move |id| {
-            add_search_result_action(&c, w.clone(), id.to_string(), false);
+            add_search_result_action(&c, w.clone(), id.to_string(), false, false);
         });
     }
     {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         ss.on_add_and_play_result(move |id| {
-            add_search_result_action(&c, w.clone(), id.to_string(), true);
+            add_search_result_action(&c, w.clone(), id.to_string(), true, false);
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ss.on_download_result_offline(move |id| {
+            add_search_result_action(&c, w.clone(), id.to_string(), false, true);
         });
     }
     {
@@ -382,6 +389,7 @@ fn add_search_result_action(
     weak: slint::Weak<MainWindow>,
     id: String,
     play_after: bool,
+    offline_after: bool,
 ) {
     let Some(item) = ctrl.search.find_result(&id) else {
         return;
@@ -423,7 +431,7 @@ fn add_search_result_action(
             .playlists
             .is_playlist_published(&pl_cfg.target_add_playlist_id, &pl_cfg);
 
-        if !play_after && !publish_target {
+        if !play_after && !offline_after && !publish_target {
             let local_hash = if !item.infohash.is_empty() {
                 item.infohash.trim().to_ascii_lowercase()
             } else {
@@ -460,6 +468,12 @@ fn add_search_result_action(
                 set_search_note(&weak, format!("Added to TorrServer: {}", item.title));
                 if play_after && !effective_hash.is_empty() {
                     play_torrent_action(&ctrl_bg, weak.clone(), effective_hash);
+                } else if offline_after && !effective_hash.is_empty() {
+                    crate::downloads_worker::queue_or_open_torrent_offline(
+                        &ctrl_bg,
+                        weak.clone(),
+                        effective_hash,
+                    );
                 }
             }
             Err(err) => {

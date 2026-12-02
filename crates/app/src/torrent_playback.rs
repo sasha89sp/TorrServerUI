@@ -1,12 +1,16 @@
+use std::collections::HashSet;
 use std::fs;
 use std::sync::Arc;
-use torrserver_core::{build_magnet_with_trackers, select_next_unwatched_file};
+use torrserver_core::{
+    build_magnet_with_trackers, extract_episode_code, select_next_unwatched_file, TorrentFile,
+    TorrentNote,
+};
 use torrserver_infra::fetch_torrent_details;
 use torrserver_platform::launch_video_player_with_title;
 use torrserver_ui::slint;
 use torrserver_ui::MainWindow;
 
-use crate::details_state::parse_watched_files_json;
+use crate::details_state::{format_watched_files_json, now_unix_secs, parse_watched_files_json};
 use crate::downloads_bridge::notify_playback_started;
 use crate::history_bridge::record_playback_in_history;
 use crate::stage8_helpers::show_toast;
@@ -24,23 +28,21 @@ pub(crate) async fn ensure_torrent_in_matrix(
             return Some(details);
         }
     }
-    let backup_rec = ctrl
-        .engine
-        .backup
-        .lock()
-        .ok()
-        .and_then(|b| {
-            b.records
-                .get(&hash.to_ascii_lowercase())
-                .or_else(|| b.records.values().find(|r| r.hash.eq_ignore_ascii_case(hash)))
-                .cloned()
-        });
+    let backup_rec = ctrl.engine.backup.lock().ok().and_then(|b| {
+        b.records
+            .get(&hash.to_ascii_lowercase())
+            .or_else(|| b.records.values().find(|r| r.hash.eq_ignore_ascii_case(hash)))
+            .cloned()
+    });
     let magnet = backup_rec
         .as_ref()
         .map(|r| r.magnet.clone())
         .filter(|m| !m.trim().is_empty())
         .unwrap_or_else(|| build_magnet_with_trackers(hash, title));
-    let poster = backup_rec.as_ref().and_then(|r| r.poster.as_deref());
+    let poster = backup_rec
+        .as_ref()
+        .and_then(|r| r.poster.as_deref())
+        .filter(|p| p.starts_with("http://") || p.starts_with("https://"));
     let eff_title = backup_rec
         .as_ref()
         .map(|r| r.title.as_str())
@@ -74,6 +76,65 @@ pub(crate) fn mask_url_credentials(raw: &str) -> String {
     raw.to_string()
 }
 
+/// Builds an `.m3u` playlist containing ALL video episodes of a series, ordered starting from
+/// `start_file_id` (so every player automatically starts on the next unwatched episode while
+/// still exposing the full season with `[✓]` tags on watched episodes for Next/Prev navigation).
+fn build_series_m3u_playlist(
+    client: &torrserver_infra::TorrServerClient,
+    hash: &str,
+    files: &[TorrentFile],
+    watched: &HashSet<i32>,
+    start_file_id: i32,
+) -> String {
+    let mut videos: Vec<&TorrentFile> = files.iter().filter(|f| f.is_video).collect();
+    if videos.is_empty() {
+        videos = files.iter().collect();
+    }
+    videos.sort_by(|a, b| {
+        let ka = extract_episode_code(&a.path);
+        let kb = extract_episode_code(&b.path);
+        match (ka, kb) {
+            (Some(ea), Some(eb)) => ea.cmp(&eb).then_with(|| a.id.cmp(&b.id)),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => a.path.to_lowercase().cmp(&b.path.to_lowercase()),
+        }
+    });
+
+    let start_pos = videos
+        .iter()
+        .position(|f| f.id == start_file_id)
+        .unwrap_or(0);
+
+    let mut ordered = Vec::with_capacity(videos.len());
+    ordered.extend_from_slice(&videos[start_pos..]);
+    ordered.extend_from_slice(&videos[..start_pos]);
+
+    let mut out = String::from("#EXTM3U\n");
+    for f in ordered {
+        let short_name = f
+            .path
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or(&f.path)
+            .replace(['\r', '\n'], " ");
+        let prefix = if f.id == start_file_id {
+            "▶ "
+        } else if watched.contains(&f.id) || f.watched {
+            "[✓] "
+        } else {
+            ""
+        };
+        let label = match extract_episode_code(&f.path) {
+            Some(code) => format!("{prefix}{code} — {short_name}"),
+            None => format!("{prefix}{short_name}"),
+        };
+        let url = client.build_stream_url(hash, f.id, &f.path);
+        out.push_str(&format!("#EXTINF:-1,{label}\n{url}\n"));
+    }
+    out
+}
+
 pub fn play_torrent_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>, hash: String) {
     notify_playback_started(ctrl, &weak);
     let ctrl_cl = Arc::clone(ctrl);
@@ -94,46 +155,83 @@ pub fn play_torrent_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
 
         let db = ctrl_cl.db.clone();
         let h_db = hash.to_ascii_lowercase();
-        let watched_ids: Vec<i32> = tokio::task::spawn_blocking(move || {
-            db.get_torrent_note(&h_db)
-                .ok()
-                .flatten()
-                .map(|n| {
-                    parse_watched_files_json(&n.watched_files_json)
-                        .into_iter()
-                        .collect()
-                })
-                .unwrap_or_default()
-        })
-        .await
-        .unwrap_or_default();
+        let (existing_note, mut watched_set): (String, HashSet<i32>) =
+            tokio::task::spawn_blocking(move || {
+                db.get_torrent_note(&h_db)
+                    .ok()
+                    .flatten()
+                    .map(|n| (n.note, parse_watched_files_json(&n.watched_files_json)))
+                    .unwrap_or_default()
+            })
+            .await
+            .unwrap_or_default();
+
+        // Merge viewed episodes stored on TorrServer MatriX (`/viewed`) for LAN sync.
+        if let Ok(remote_viewed) = client.list_viewed(&hash).await {
+            for id in remote_viewed {
+                watched_set.insert(id);
+            }
+        }
+        let watched_vec: Vec<i32> = watched_set.iter().copied().collect();
 
         let details_opt = ensure_torrent_in_matrix(&ctrl_cl, &client, &hash, &title).await;
+        let video_count = details_opt
+            .as_ref()
+            .map(|d| d.files.iter().filter(|f| f.is_video).count())
+            .unwrap_or(0);
         let smart_series_target = details_opt.as_ref().and_then(|details| {
             if details.files.len() > 1 {
-                select_next_unwatched_file(&details.files, &watched_ids)
+                select_next_unwatched_file(&details.files, &watched_vec)
             } else {
                 None
             }
         });
 
-        let (target, play_title) = if let Some(ep) = smart_series_target {
+        let mut auto_marked_file_id: Option<i32> = None;
+        let (target, play_title) = if let (Some(ep), Some(details)) =
+            (smart_series_target, details_opt.as_ref())
+        {
             let label = match ep.episode_tag {
                 Some(ref tag) => format!("{title} ({tag})"),
                 None => ep.file_name.clone(),
             };
+            auto_marked_file_id = Some(ep.file_id);
             if ep.is_resume {
                 show_toast(&ctrl_cl.runtime, &weak, format!("▶ Продолжить: {label}"));
             }
-            (
-                client.build_stream_url(&hash, ep.file_id, &ep.file_name),
-                label,
-            )
+            if video_count > 1 && !ctrl_cl.storage.read_only {
+                let m3u_body =
+                    build_series_m3u_playlist(&client, &hash, &details.files, &watched_set, ep.file_id);
+                let m3u_path = ctrl_cl
+                    .storage
+                    .paths
+                    .playlists_dir
+                    .join(format!("{hash}_series.m3u"));
+                let wp = m3u_path.clone();
+                let write_ok = tokio::task::spawn_blocking(move || {
+                    if let Some(p) = wp.parent() {
+                        let _ = fs::create_dir_all(p);
+                    }
+                    fs::write(wp, m3u_body)
+                })
+                .await
+                .ok()
+                .and_then(Result::ok)
+                .is_some();
+                if write_ok {
+                    (m3u_path.display().to_string(), label)
+                } else {
+                    (client.build_stream_url(&hash, ep.file_id, &ep.file_name), label)
+                }
+            } else {
+                (client.build_stream_url(&hash, ep.file_id, &ep.file_name), label)
+            }
         } else if let Some(single) = details_opt
             .as_ref()
             .and_then(|d| d.files.first())
             .filter(|_| details_opt.as_ref().map(|d| d.files.len()).unwrap_or(0) == 1)
         {
+            auto_marked_file_id = Some(single.id);
             (
                 client.build_stream_url(&hash, single.id, &single.path),
                 title.clone(),
@@ -193,6 +291,19 @@ pub fn play_torrent_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
 
         match launch_res {
             Ok(Ok(())) => {
+                // Mark started episode as watched locally and on MatriX `/viewed`
+                if let Some(fid) = auto_marked_file_id {
+                    watched_set.insert(fid);
+                    let rec = TorrentNote {
+                        hash: hash.to_ascii_lowercase(),
+                        note: existing_note,
+                        watched_files_json: format_watched_files_json(&watched_set),
+                        updated_at: now_unix_secs(),
+                    };
+                    let db2 = ctrl_cl.db.clone();
+                    let _ = tokio::task::spawn_blocking(move || db2.upsert_torrent_note(&rec)).await;
+                    let _ = client.mark_file_viewed(&hash, fid).await;
+                }
                 let (tracker, size_bytes) = ctrl_cl
                     .engine
                     .find_torrent(&hash)

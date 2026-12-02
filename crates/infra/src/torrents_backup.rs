@@ -207,6 +207,21 @@ impl TorrentsBackupStore {
         false
     }
 
+    pub fn update_poster(&mut self, hash: &str, poster_url: &str) -> bool {
+        let key = hash.trim().to_ascii_lowercase();
+        let trimmed = poster_url.trim();
+        if trimmed.is_empty() || !torrserver_core::is_valid_poster_url(trimmed) {
+            return false;
+        }
+        if let Some(rec) = self.records.get_mut(&key) {
+            if rec.poster.as_deref() != Some(trimmed) {
+                rec.poster = Some(trimmed.to_string());
+                return true;
+            }
+        }
+        false
+    }
+
     pub fn remove_local(&mut self, hash: &str, torrents_dir: &Path, read_only: bool) {
         let key = hash.trim().to_ascii_lowercase();
         self.restore_attempts.remove(&key);
@@ -325,6 +340,9 @@ pub fn merge_live_with_backup(
             if enriched.seeds == 0 && enriched.peers == 0 && (rec.seeds > 0 || rec.peers > 0) {
                 enriched.seeds = rec.seeds;
                 enriched.peers = rec.peers;
+            }
+            if rec.added_at > 0 {
+                enriched.added_at = rec.added_at;
             }
         }
         merged.push(enriched);

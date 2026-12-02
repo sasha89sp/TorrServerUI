@@ -59,26 +59,30 @@
 - `crates/infra/src/db_stage8.rs` — CRUD-операции SQLite v2 для таблиц `playlists`, `playlist_torrents` (M:N) и `offline_downloads`.
 - `crates/infra/src/downloads/mod.rs` — экспорты подсистемы офлайн-загрузок и Менеджер хранилища (`compute_storage_usage`, `clear_poster_cache`, `delete_watched_downloads`).
 - `crates/infra/src/downloads/matrix_dl.rs` — встроенный последовательный HTTP Range загрузчик MatriX (`*.part`, pre-flight проверка свободного места, лимит скорости, атомарный rename).
-- `crates/infra/src/downloads/aria2.rs` — менеджер On-Demand `aria2c` (`127.0.0.1` JSON-RPC со случайным токеном сессии, 45 с автовыключение, автопауза при стриминге, live-лимиты, очистка `.aria2`).
+- `crates/infra/src/downloads/aria2.rs` — менеджер On-Demand `aria2c` (`127.0.0.1` JSON-RPC со случайным токеном сессии, `.no_proxy()`, портативный путь, 45 с автовыключение, автопауза при стриминге, live-лимиты, очистка `.aria2`).
+- `crates/infra/src/downloads/aria2_installer.rs` — автоустановщик `aria2c` (Win64) с GitHub Releases в `UserData/modules/aria2/` с извлечением из ZIP-архива.
+- `crates/infra/src/local_backup.rs` — полный портативный локальный бэкап (`app_data.db` через `VACUUM INTO`, `settings.json`, `torrents_saved.json`, `history.json`, опционально `secrets.enc`, ротация 5 копий) и восстановление с превентивной резервной копией.
 - `crates/infra/src/vpn_proxy.rs` — локальный непривилегированный SOCKS5-прокси AmneziaWG (`socks5h://`, генератор конфига, failover-сортировка профилей, `TrackerFailCache`, чистая остановка).
 - `crates/infra/src/logging.rs` — файловый логгер `torrserver-ui.log` с ротацией 1 МБ и буфером 300 событий.
 - `crates/infra/src/crash.rs` — паник-хук с записью backtrace в `UserData/crash.log`.
-- `crates/infra/src/torrents_backup.rs` — локальный бэкап раздач (`torrents_saved.json`, `torrents_links.json`, `torrents_meta.json`), сохранение сидов/пиров, слияние `merge_live_with_backup` без автоудаления пользовательских раздач, щадящее автовосстановление (до 4 за тик) и экспорт JSON.
-- `crates/infra/src/torrents_import_parser.rs` — универсальный парсер импорта JSON (массив, обёртка `torrents`/`items`/`records`/`links`, одиночный объект, карта `hash -> magnet`, извлечение `poster`/`size_bytes`/`seeds`/`peers`).
+- `crates/infra/src/torrents_backup.rs` — локальный бэкап раздач (`torrents_saved.json`, `torrents_links.json`, `torrents_meta.json`), сохранение сидов/пиров, слияние `merge_live_with_backup` без автоудаления пользовательских раздач, сохранение точного порядка импорта, щадящее автовосстановление (до 4 за тик) и экспорт JSON.
+- `crates/infra/src/torrents_import_parser.rs` — универсальный парсер импорта JSON с сохранением точного порядка записей (массив, обёртка `torrents`/`items`/`records`/`links`, одиночный объект, карта `hash -> magnet`, извлечение `poster`/`size_bytes`/`seeds`/`peers`).
 - `crates/infra/src/torrserver/mod.rs` — экспорты подсистемы движка TorrServer.
 - `crates/infra/src/torrserver/client.rs` — HTTP-клиент TorrServer (`/echo` + детект Silo, `/torrents`, `/torrent/upload`, `/settings`, `/playlist`, Basic Auth, URL потока).
+- `crates/infra/src/torrserver/sync_api.rs` — API синхронизации TorrServer MatriX: `/viewed` (чтение/отметка/снятие просмотренных серий) и `action: set` (обновление постера и Lampa JSON для LAN-клиентов).
 - `crates/infra/src/torrserver/details.rs` — запрос `POST /torrents` (`action: get`) с проверкой пустого ответа `{}`, парсинг `file_stats`, пиров/роя, постера, JSON Lampa и URL темы трекера.
 - `crates/infra/src/torrserver/scrape.rs` — пакетный BEP-15 UDP-скрейпер публичных трекеров (до 50 хешей на датаграмму) для отображения живых сидов/пиров у простаивающих раздач.
 - `crates/infra/src/torrserver/releases.rs` — загрузчик версий MatriX с GitHub (3 попытки, прогресс, Windows-only PE `MZ`-проверка, `chmod +x` на Unix).
 - `crates/infra/src/torrserver/network.rs` — определение локального и LAN IPv4 адреса (UDP-проба) для Smart TV.
 - `crates/infra/src/torrserver/manager.rs` — менеджер локального процесса `TorrServer` (`CREATE_NO_WINDOW`, переподключение, приоритет, Watchdog после 3 сбоев, `keep_alive_on_exit`).
-- `crates/infra/src/metadata/mod.rs` — оркестратор 5-уровневого каскада метаданных (с опциональным `socks5h://` прокси AmneziaWG), дисковый кеш 7 дней (`UserData/torrserver/posters/<hash>.json`) и проверка magic bytes.
-- `crates/infra/src/metadata/providers.rs` — провайдеры уровней 1–3: TorrServer/Lampa, HTML RuTracker/RuTor (`og:image`, `postImg`), Kinopoisk Unofficial API v2.1/v2.2.
-- `crates/infra/src/metadata/external.rs` — провайдеры уровней 4–5: IMDb Suggestion + JSON-LD (`application/ld+json`) и Wikidata (`P345`) → RuWikipedia REST summary.
+- `crates/infra/src/metadata/mod.rs` — оркестратор гибридного каскада метаданных (с опциональным `socks5h://` прокси AmneziaWG), дисковый кеш 7 дней (`UserData/torrserver/posters/<hash>.json`), портативные пути, отклонение заглушек `no-poster` и проверка magic bytes.
+- `crates/infra/src/metadata/providers.rs` — провайдеры уровней 1–3: TorrServer/Lampa (включая `data:image;base64`), HTML RuTracker/RuTor (`og:image`, `postImg`), Kinopoisk Unofficial API v2.1/v2.2.
+- `crates/infra/src/metadata/external.rs` — провайдеры IMDb Suggestion + JSON-LD (`application/ld+json`) и Wikidata (`P345`) → RuWikipedia REST summary.
+- `crates/infra/src/metadata/hybrid.rs` — бесключевые провайдеры метаданных и постеров: TVMaze (сериалы), Apple/iTunes Search (фильмы и сериалы) и декодер `data:image;base64`.
 - `crates/infra/src/search/mod.rs` — параллельный агрегатор поиска и «Топ 24ч» (с поддержкой `socks5h://` прокси AmneziaWG) с дедупликацией и сбором предупреждений.
 - `crates/infra/src/search/rutor.rs` — HTTP-парсер поиска и «Топ 24ч» RuTor + общие HTML-утилиты.
 - `crates/infra/src/search/rutracker.rs` — HTTP-клиент и парсер RuTracker (`WINDOWS_1251` через `encoding_rs`, HTTP/SOCKS5-прокси, Cookie, детект Cloudflare/логина, загрузка magnet со страницы темы).
-- `crates/infra/src/search/jacred.rs` — JSON API провайдер поиска, «Топ 24ч» и проверки подключения JacRed / Jackett (`/api/v1.0/torrents` + fallback `/api/v2.0/indexers/all/results`, автопереключение зеркал `jacred.xyz` ↔ `jac.red`, `apikey`, двойной парсер `[...]` / `{"Results": [...]}` и `infoHash` magnet fallback).
+- `crates/infra/src/search/jacred.rs` — JSON API провайдер поиска, «Топ 24ч» и проверки подключения JacRed / Jackett с мульти-URL и автопереключением публичных зеркал (`jacred.xyz`, `jac.red`, `jr.maxvol.pro`), `apikey`, двойным парсером `[...]` / `{"Results": [...]}` и `infoHash` magnet fallback.
 - `crates/infra/src/history_store.rs` — загрузка и атомарная запись истории/избранного `UserData/torrserver/history.json` (`.tmp` + `rename`, RO-safe).
 - `crates/infra/src/secrets.rs` — хранилище секретов `UserData/secrets.enc`: Windows DPAPI / macOS Keychain и кроссплатформенный мастер-пароль (`Argon2id` + `ChaCha20-Poly1305` AEAD, атомарная запись).
 - `crates/infra/src/webdav.rs` — WebDAV-клиент (`PROPFIND`, `MKCOL`, `.sync.lock` 120 с, `GET`/`PUT`/`DELETE` по белому списку имён включая `vpn_secrets.enc`, `sha256_hex`).
@@ -120,13 +124,15 @@
 - `crates/ui/ui/components/history_view.slint` — экран «История и Избранное»: фильтр Все / Избранное, поиск, очистка истории, воспроизведение с автодобавлением.
 - `crates/ui/ui/components/workspace_view.slint` — экран «Рабочее пространство»: сетки 1/3, 2/3, 3/3, SQLite-пресеты, порядок модулей, открепление в `DetachedWindow`, внешние `.exe`-модули.
 - `crates/ui/ui/components/diagnostics_view.slint` — экран «Диагностика и Профайлер»: автопроверка, Live-профайлер (2 с, скрытие Win-метрик по `PlatformCapsState`), статус/очистка `crash.log`, фильтр логов и экспорт Markdown-снимка для ИИ.
-- `crates/ui/ui/components/sync_security_card.slint` — карточки `SecretStore` (DPAPI/Keychain / Мастер-пароль) и `WebDAV` внутри Настроек.
+- `crates/ui/ui/components/appearance_card.slint` — карточка «Оформление» в Настройках (тема, язык, акцент ОС, 7 пресетов акцентного цвета и ручной HEX-ввод).
+- `crates/ui/ui/components/split_pane.slint` — боковые панели Split View (Слот 2 / Слот 3) для Конструктора рабочего пространства (`2/3 Split` и `3/3 Full Studio`).
+- `crates/ui/ui/components/sync_security_card.slint` — карточки `SecretStore` (DPAPI/Keychain / Мастер-пароль), `WebDAV` и `LocalBackupCard` (полный локальный автобэкап, восстановление, папка бэкапов) внутри Настроек.
 - `crates/ui/ui/components/db_conflict_modal.slint` — модальный диалог разрешения конфликта `app_data.db`.
 - `crates/ui/ui/components/engine_settings_card.slint` — карточка настроек движка TorrServer (Local/Remote, Basic Auth, MatriX, LAN IP, `/settings`, опциональный Kinopoisk API Key).
 - `crates/ui/ui/components/players_settings_card.slint` — карточка видеоплееров (автопоиск, свой `.exe`, CLI-аргументы).
 - `crates/ui/ui/components/settings_view.slint` — экран настроек со вкладками с подчёркиванием по симулятору (*Основные / ОС*, *Движок TorrServer*, *Поиск и JacRed*, *Загрузки и aria2c*, *AmneziaWG VPN*, *Плейлисты и WebDAV*, *Менеджер места*).
 - `crates/ui/ui/components/secondary_views.slint` — экран «О программе» (проверка обновлений GitHub Releases + встроенный `CHANGELOG.md`).
-- `crates/ui/ui/icons/*.svg` — векторные Fluent-иконки (`app_icon`, `menu`, `torrents`, `download`, `search`, `history`, `layout`, `activity`, `settings`, `info`, `external`, `refresh`, `globe`, `copy`, `cloud`, `shield`, `swap`, `more`, `chevron_down`, `close`, `pause`).
+- `crates/ui/ui/icons/*.svg` — векторные Fluent-иконки (`app_icon`, `menu`, `torrents`, `download`, `search`, `history`, `layout`, `activity`, `settings`, `info`, `external`, `refresh`, `globe`, `copy`, `cloud`, `shield`, `swap`, `more`, `chevron_down`, `close`, `pause`, `play`, `folder`, `star`, `star_outline`, `arrow_up`, `arrow_down`).
 
 ## Слой `app` (`crates/app` — точка входа `TorrServerUI.exe`)
 - `crates/app/Cargo.toml` — манифест бинарного крейта `TorrServerUI`.
@@ -140,7 +146,9 @@
 - `crates/app/src/vpn_failover.rs` — политика failover AmneziaWG (Выкл/Авто/Всегда, кеш 20 мин) для поиска, Топ 24ч и `--proxy-server` встроенного браузера.
 - `crates/app/src/playlists_bridge.rs` — состояние `PlaylistsContext`, фильтрация раздач, проверка правил публикации плейлистов в TorrServer/Lampa (`is_playlist_published`/`is_hash_published`) и колбэки умных плейлистов.
 - `crates/app/src/playlists_export.rs` — привязка раздач к целевому плейлисту, локальное сохранение скрытых раздач, синхронизация опубликованных плейлистов с TorrServer MatriX (Lampa/TV), «Удалить везде» и экспорт плейлистов в JSON/M3U.
-- `crates/app/src/downloads_state.rs` — потокобезопасное состояние `DownloadsContext` (очередь, флаги паузы/отмены, `aria2c`, Wake Lock, сводка хранилища).
+- `crates/app/src/poster_sync.rs` — мемоизированная загрузка постеров для карточек раздач, фоновый загрузчик отсутствующих постеров и публикация найденных HTTP-постеров / Lampa JSON обратно в MatriX для Lampa по LAN.
+- `crates/app/src/local_backup_bridge.rs` — колбэки полного локального бэкапа, восстановления из папки бэкапа с обновлением UI и открытия `UserData/Backups/`.
+- `crates/app/src/downloads_state.rs` — потокобезопасное состояние `DownloadsContext` (очередь, флаги паузы/отмены, `aria2c`, Wake Lock, сводка хранилища, портативные пути).
 - `crates/app/src/downloads_ui.rs` — проекция `DownloadsState` и плашки движка загрузок в `MiniConsoleState`, локальное воспроизведение скачанных файлов без интернета.
 - `crates/app/src/downloads_bridge.rs` — колбэки `DownloadsState`/`MiniConsoleState`/`DetailsState` (офлайн-очередь, автопауза `aria2c` при стриминге, Менеджер хранилища).
 - `crates/app/src/downloads_worker.rs` — диспетчер очереди, быстрая кнопка сохранения (`⬇`/`✓`), последовательный HTTP Range загрузчик MatriX и обновление записей БД.

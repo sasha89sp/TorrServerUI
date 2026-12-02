@@ -29,6 +29,10 @@ pub fn push_logs_to_ui(ui: &MainWindow, logs: &[DiagnosticEvent]) {
     ui.set_logs(ModelRc::new(VecModel::from(rows)));
 
     let ds = ui.global::<DiagnosticsState>();
+    let err_cnt = logs.iter().filter(|e| e.level == torrserver_core::LogLevel::Error).count() as i32;
+    let warn_cnt = logs.iter().filter(|e| e.level == torrserver_core::LogLevel::Warn).count() as i32;
+    ds.set_error_count(err_cnt);
+    ds.set_warn_count(warn_cnt);
     let level = ds.get_log_level_filter();
     let query = ds.get_log_search_query().to_string();
     let filtered = filter_diagnostic_logs(logs, level, &query);
@@ -134,6 +138,7 @@ pub fn push_torrents_view_to_ui(
     all_torrents: &[TorrentItem],
     playlists: &PlaylistsContext,
     downloads: &DownloadsContext,
+    posters_dir: &std::path::Path,
     filter: TorrentFilter,
     sort: TorrentSort,
     down_bps: u64,
@@ -184,6 +189,8 @@ pub fn push_torrents_view_to_ui(
             let play_label = if t.is_series { "▶ Продолжить" } else { "▶" };
             let poster_tag = extract_poster_tag(&t.title, &quality);
             let poster_palette = (t.hash.bytes().fold(0u32, |acc, b| acc.wrapping_add(b as u32)) % 6) as i32;
+            let (has_poster, poster_image) =
+                crate::poster_sync::load_card_poster_cached(posters_dir, &t.hash);
             TorrentSummaryRow {
                 hash: SharedString::from(t.hash.as_str()),
                 title: SharedString::from(t.title.as_str()),
@@ -191,6 +198,8 @@ pub fn push_torrents_view_to_ui(
                 quality_badge: SharedString::from(quality),
                 poster_tag: SharedString::from(poster_tag),
                 poster_palette,
+                has_poster,
+                poster_image,
                 speed_text: SharedString::from(format_speed(t.down_speed_bps)),
                 up_speed_text: SharedString::from(format_speed(t.up_speed_bps)),
                 size_text: SharedString::from(format_bytes(t.size_bytes)),
@@ -258,8 +267,16 @@ pub fn apply_theme(
         } else {
             theme.set_use_custom_accent(false);
         }
+    } else if let Some((r, g, b)) = parse_hex_rgb(settings.accent_color.trim()) {
+        // Apply user-selected custom accent color (default #60CDFF in Dark / #0067C0 in Light).
+        let is_default_dark_hex = settings.accent_color.trim().eq_ignore_ascii_case("#60CDFF");
+        if !is_dark && is_default_dark_hex {
+            theme.set_use_custom_accent(false);
+        } else {
+            theme.set_custom_accent(Color::from_rgb_u8(r, g, b));
+            theme.set_use_custom_accent(true);
+        }
     } else {
-        // Use simulator Fluent Dark (#60CDFF) / Fluent Light (#0067C0) palette cleanly.
         theme.set_use_custom_accent(false);
     }
     is_dark

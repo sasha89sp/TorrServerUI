@@ -5,7 +5,8 @@ import { PlayerRow } from "../types.slint";
 import { EngineSettingsCard } from "engine_settings_card.slint";
 import { PlayersSettingsCard } from "players_settings_card.slint";
 import { SearchSettingsCard } from "search_settings_card.slint";
-import { SyncSecurityCard } from "sync_security_card.slint";
+import { SyncSecurityCard, LocalBackupCard } from "sync_security_card.slint";
+import { AppearanceCard } from "appearance_card.slint";
 import { VpnSettingsCard } from "vpn_settings_card.slint";
 import { DownloadsSettingsCard, PlaylistsPrefsCard, StorageManagerCard } from "storage_downloads_card.slint";
 import { DownloadsState, PlatformCapsState } from "../stage8_state.slint";
@@ -86,6 +87,7 @@ export component SettingsView inherits Rectangle {
     // Appearance & Windows properties
     in property <int> theme-mode: 2;
     in property <bool> use-system-accent: false;
+    in-out property <string> accent-color: "#60CDFF";
     in property <int> language-index: 0;
     in property <int> autostart-mode: 0;
     in property <bool> autostart-needs-repair: false;
@@ -124,6 +126,7 @@ export component SettingsView inherits Rectangle {
     // Appearance & OS callbacks
     callback set-theme-mode(int);
     callback toggle-system-accent();
+    callback set-accent-color(string);
     callback set-language(int);
     callback set-autostart-mode(int);
     callback repair-autostart();
@@ -303,65 +306,15 @@ export component SettingsView inherits Rectangle {
                         save-player-args(args) => { root.save-player-args(args); }
                     }
 
-                    Rectangle {
-                        vertical-stretch: 0;
-                        border-radius: Theme.radius-card;
-                        background: Theme.bg-surface;
-                        border-width: 1px;
-                        border-color: Theme.border-default;
-
-                        VerticalLayout {
-                            padding: 16px;
-                            spacing: 10px;
-                            alignment: start;
-
-                            Text {
-                                text: Strings.settings-appearance;
-                                color: Theme.text-primary;
-                                font-size: Theme.font-panel-title;
-                                font-weight: 600;
-                            }
-
-                            HorizontalLayout {
-                                spacing: 14px;
-
-                                VerticalLayout {
-                                    horizontal-stretch: 1;
-                                    spacing: 5px;
-                                    Text {
-                                        text: Strings.settings-theme;
-                                        color: Theme.text-secondary;
-                                        font-size: Theme.font-badge;
-                                    }
-                                    SelectDropdown {
-                                        options: [Strings.theme-dark, Strings.theme-light, Strings.theme-auto];
-                                        selected-index: root.theme-mode;
-                                        selected(idx, _) => { root.set-theme-mode(idx); }
-                                    }
-                                }
-
-                                VerticalLayout {
-                                    horizontal-stretch: 1;
-                                    spacing: 5px;
-                                    Text {
-                                        text: Strings.settings-language;
-                                        color: Theme.text-secondary;
-                                        font-size: Theme.font-badge;
-                                    }
-                                    SelectDropdown {
-                                        options: ["Русский (RU)", "English (EN)"];
-                                        selected-index: root.language-index;
-                                        selected(idx, _) => { root.set-language(idx); }
-                                    }
-                                }
-                            }
-
-                            CheckRow {
-                                label: Strings.settings-system-accent;
-                                checked: use-system-accent;
-                                toggled => { root.toggle-system-accent(); }
-                            }
-                        }
+                    AppearanceCard {
+                        theme-mode: root.theme-mode;
+                        use-system-accent: root.use-system-accent;
+                        accent-color <=> root.accent-color;
+                        language-index: root.language-index;
+                        set-theme-mode(m) => { root.set-theme-mode(m); }
+                        toggle-system-accent => { root.toggle-system-accent(); }
+                        set-accent-color(hex) => { root.set-accent-color(hex); }
+                        set-language(l) => { root.set-language(l); }
                     }
                 }
 
@@ -433,6 +386,10 @@ export component SettingsView inherits Rectangle {
                     spacing: 14px;
                     alignment: start;
                     StorageManagerCard {}
+                    LocalBackupCard {
+                        read-only-mode: root.read-only-mode;
+                        storage-status-note: root.storage-status-note;
+                    }
 
                     Rectangle {
                         vertical-stretch: 0;
@@ -463,19 +420,6 @@ export component SettingsView inherits Rectangle {
                                 color: read-only-mode ? Theme.status-warning : Theme.status-success;
                                 font-size: Theme.font-meta;
                                 font-weight: 600;
-                            }
-                            if !read-only-mode : HorizontalLayout {
-                                alignment: start;
-                                SettingsBtn {
-                                    label: Strings.settings-backup-now;
-                                    clicked => { root.trigger-db-backup(); }
-                                }
-                            }
-                            if storage-status-note != "" : Text {
-                                text: storage-status-note;
-                                color: Theme.accent;
-                                font-size: Theme.font-badge;
-                                wrap: word-wrap;
                             }
                         }
                     }

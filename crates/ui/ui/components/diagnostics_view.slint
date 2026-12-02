@@ -71,13 +71,15 @@ export component DiagnosticsView inherits Rectangle {
     in property <string> data-dir-path;
     background: Theme.bg-base;
 
-    ScrollView {
+    diag-sv := ScrollView {
         width: parent.width;
         height: parent.height;
 
         VerticalLayout {
+            width: diag-sv.visible-width;
             padding: 16px;
             spacing: 12px;
+            alignment: start;
 
             HorizontalLayout {
                 spacing: 8px;
@@ -109,6 +111,7 @@ export component DiagnosticsView inherits Rectangle {
 
             // Live Profiler Card (2s Win32 telemetry)
             Rectangle {
+                vertical-stretch: 0;
                 border-radius: Theme.radius-card;
                 background: Theme.bg-surface;
                 border-width: 1px;
@@ -147,6 +150,57 @@ export component DiagnosticsView inherits Rectangle {
                         MetricTile { label: "CPU"; value: DiagnosticsState.cpu-text; }
                         MetricTile { label: "Working Set"; value: DiagnosticsState.ws-text; }
                         MetricTile { label: "Private Bytes"; value: DiagnosticsState.private-text; }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: 54px;
+                            border-radius: Theme.radius-control;
+                            background: err-ta.has-hover ? Theme.bg-subtle : Theme.bg-elevated;
+                            border-width: 1px;
+                            border-color: DiagnosticsState.error-count > 0
+                                ? Theme.status-danger
+                                : (DiagnosticsState.warn-count > 0 ? Theme.status-warning : Theme.border-default);
+
+                            err-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    DiagnosticsState.set-log-level-filter(DiagnosticsState.error-count > 0 ? 3 : 2);
+                                }
+                            }
+
+                            VerticalLayout {
+                                padding: 8px;
+                                spacing: 2px;
+                                alignment: center;
+                                Text {
+                                    text: "ОШИБКИ / ПРЕДУПР.";
+                                    color: Theme.text-muted;
+                                    font-size: Theme.font-badge;
+                                    overflow: elide;
+                                }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    alignment: start;
+                                    Text {
+                                        text: "\{DiagnosticsState.error-count}";
+                                        color: DiagnosticsState.error-count > 0 ? Theme.status-danger : Theme.status-success;
+                                        font-size: Theme.font-panel-title;
+                                        font-weight: 700;
+                                    }
+                                    Text {
+                                        text: "/";
+                                        color: Theme.text-muted;
+                                        font-size: Theme.font-panel-title;
+                                        font-weight: 600;
+                                    }
+                                    Text {
+                                        text: "\{DiagnosticsState.warn-count}";
+                                        color: DiagnosticsState.warn-count > 0 ? Theme.status-warning : Theme.text-secondary;
+                                        font-size: Theme.font-panel-title;
+                                        font-weight: 700;
+                                    }
+                                }
+                            }
+                        }
                     }
                     if PlatformCapsState.supports-win-metrics : HorizontalLayout {
                         spacing: 8px;
@@ -192,6 +246,7 @@ export component DiagnosticsView inherits Rectangle {
 
             // System Self-Check Card
             Rectangle {
+                vertical-stretch: 0;
                 border-radius: Theme.radius-card;
                 background: Theme.bg-surface;
                 border-width: 1px;
@@ -239,6 +294,7 @@ export component DiagnosticsView inherits Rectangle {
 
             // Rolling Event Log Viewer (up to 300 events)
             Rectangle {
+                vertical-stretch: 0;
                 border-radius: Theme.radius-card;
                 background: Theme.bg-surface;
                 border-width: 1px;
@@ -269,12 +325,12 @@ export component DiagnosticsView inherits Rectangle {
                             clicked => { DiagnosticsState.set-log-level-filter(1); }
                         }
                         DiagBtn {
-                            label: "WARN";
+                            label: "WARN (" + DiagnosticsState.warn-count + ")";
                             active: DiagnosticsState.log-level-filter == 2;
                             clicked => { DiagnosticsState.set-log-level-filter(2); }
                         }
                         DiagBtn {
-                            label: "ERROR";
+                            label: "ERROR (" + DiagnosticsState.error-count + ")";
                             active: DiagnosticsState.log-level-filter == 3;
                             clicked => { DiagnosticsState.set-log-level-filter(3); }
                         }

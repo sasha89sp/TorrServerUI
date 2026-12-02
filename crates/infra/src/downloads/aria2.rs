@@ -53,6 +53,7 @@ struct Aria2Inner {
 impl Aria2Manager {
     pub fn new(aria2_dir: PathBuf, rpc_port: u16, bt_port: u16) -> Self {
         let http = Client::builder()
+            .no_proxy()
             .connect_timeout(Duration::from_secs(3))
             .timeout(Duration::from_secs(8))
             .build()
@@ -73,14 +74,21 @@ impl Aria2Manager {
 
     /// Discovers `aria2c` in custom path, `UserData/modules/aria2/`, or macOS Homebrew paths.
     pub fn locate_binary(&self, custom_path: &str) -> Option<PathBuf> {
+        let guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let app_root = guard
+            .aria2_dir
+            .parent()
+            .and_then(|m| m.parent())
+            .and_then(|u| u.parent())
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| guard.aria2_dir.clone());
         let trimmed = custom_path.trim();
         if !trimmed.is_empty() {
-            let p = PathBuf::from(trimmed);
+            let p = torrserver_platform::resolve_portable_path(&app_root, trimmed);
             if p.is_file() {
                 return Some(p);
             }
         }
-        let guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         #[cfg(target_os = "windows")]
         let local_candidates = [guard.aria2_dir.join("aria2c.exe")];
         #[cfg(not(target_os = "windows"))]

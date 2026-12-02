@@ -11,6 +11,8 @@ export struct TorrentSummaryRow {
     quality-badge: string,
     poster-tag: string,
     poster-palette: int,
+    has-poster: bool,
+    poster-image: image,
     speed-text: string,
     up-speed-text: string,
     size-text: string,
@@ -96,6 +98,8 @@ export struct ModuleOrderRow {
     id: string,
     title: string,
     tab-index: int,
+    visible: bool,
+    pinned: bool,
 }
 
 export struct ExternalModuleRow {

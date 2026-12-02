@@ -2,6 +2,7 @@ import { LineEdit, ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { WorkspaceState } from "../stage67_state.slint";
+import { SelectDropdown } from "ui_controls.slint";
 
 component WsBtn inherits Rectangle {
     in property <string> label;
@@ -12,11 +13,11 @@ component WsBtn inherits Rectangle {
     height: 28px;
     min-width: 34px;
     border-radius: Theme.radius-control;
-    background: accent ? Theme.accent : (active ? Theme.accent-soft : Theme.bg-subtle);
+    background: accent ? Theme.accent : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
     border-width: 1px;
     border-color: (accent || active) ? Theme.accent : Theme.border-default;
 
-    TouchArea {
+    ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
@@ -35,17 +36,43 @@ component WsBtn inherits Rectangle {
     }
 }
 
+component WsIconBtn inherits Rectangle {
+    in property <image> icon;
+    callback clicked();
+
+    width: 28px;
+    height: 28px;
+    border-radius: Theme.radius-control;
+    background: ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    Image {
+        source: root.icon;
+        width: 13px;
+        height: 13px;
+        colorize: Theme.text-primary;
+    }
+}
+
 export component WorkspaceView inherits Rectangle {
     property <string> new-preset-name: "";
     background: Theme.bg-base;
 
-    ScrollView {
+    ws-sv := ScrollView {
         width: parent.width;
         height: parent.height;
 
         VerticalLayout {
+            width: ws-sv.visible-width;
             padding: 16px;
             spacing: 12px;
+            alignment: start;
 
             Text {
                 text: Strings.workspace-title;
@@ -63,6 +90,7 @@ export component WorkspaceView inherits Rectangle {
 
             // Layout Slots & SQLite Presets card
             Rectangle {
+                vertical-stretch: 0;
                 border-radius: Theme.radius-card;
                 background: Theme.bg-surface;
                 border-width: 1px;
@@ -71,6 +99,7 @@ export component WorkspaceView inherits Rectangle {
                 VerticalLayout {
                     padding: 14px;
                     spacing: 10px;
+                    alignment: start;
 
                     Text {
                         text: Strings.workspace-presets-section;
@@ -81,6 +110,7 @@ export component WorkspaceView inherits Rectangle {
 
                     HorizontalLayout {
                         spacing: 8px;
+                        alignment: start;
                         WsBtn {
                             label: "1/3 Focus";
                             active: WorkspaceState.layout-slots == 1;
@@ -95,6 +125,47 @@ export component WorkspaceView inherits Rectangle {
                             label: "3/3 Full Studio";
                             active: WorkspaceState.layout-slots == 3;
                             clicked => { WorkspaceState.set-layout-slots(3); }
+                        }
+                    }
+
+                    if WorkspaceState.layout-slots >= 2 : HorizontalLayout {
+                        spacing: 12px;
+                        alignment: start;
+
+                        VerticalLayout {
+                            spacing: 4px;
+                            Text {
+                                text: "Правая панель (Слот 2):";
+                                color: Theme.text-secondary;
+                                font-size: Theme.font-badge;
+                            }
+                            SelectDropdown {
+                                width: 190px;
+                                popup-min-width: 190px;
+                                options: ["Поиск и Топ 24ч", "Загрузки (Офлайн)", "История и Избранное", "Диагностика"];
+                                selected-index: WorkspaceState.slot2-tab == 1 ? 0 : (WorkspaceState.slot2-tab == 2 ? 1 : (WorkspaceState.slot2-tab == 3 ? 2 : 3));
+                                selected(idx, _) => {
+                                    WorkspaceState.set-slot-tab(2, idx == 0 ? 1 : (idx == 1 ? 2 : (idx == 2 ? 3 : 5)));
+                                }
+                            }
+                        }
+
+                        if WorkspaceState.layout-slots == 3 : VerticalLayout {
+                            spacing: 4px;
+                            Text {
+                                text: "Третья панель (Слот 3, >= 1340px):";
+                                color: Theme.text-secondary;
+                                font-size: Theme.font-badge;
+                            }
+                            SelectDropdown {
+                                width: 190px;
+                                popup-min-width: 190px;
+                                options: ["Поиск и Топ 24ч", "Загрузки (Офлайн)", "История и Избранное", "Диагностика"];
+                                selected-index: WorkspaceState.slot3-tab == 1 ? 0 : (WorkspaceState.slot3-tab == 2 ? 1 : (WorkspaceState.slot3-tab == 3 ? 2 : 3));
+                                selected(idx, _) => {
+                                    WorkspaceState.set-slot-tab(3, idx == 0 ? 1 : (idx == 1 ? 2 : (idx == 2 ? 3 : 5)));
+                                }
+                            }
                         }
                     }
 
@@ -122,6 +193,7 @@ export component WorkspaceView inherits Rectangle {
 
                     for preset in WorkspaceState.presets : Rectangle {
                         height: 38px;
+                        vertical-stretch: 0;
                         border-radius: Theme.radius-control;
                         background: preset.active ? Theme.accent-soft : Theme.bg-elevated;
                         border-width: 1px;
@@ -148,12 +220,12 @@ export component WorkspaceView inherits Rectangle {
                                 vertical-alignment: center;
                             }
                             WsBtn {
-                                label: preset.active ? "✓" : "Apply";
+                                label: preset.active ? "Активен" : "Применить";
                                 active: preset.active;
                                 clicked => { WorkspaceState.apply-preset(preset.id); }
                             }
-                            WsBtn {
-                                label: "×";
+                            WsIconBtn {
+                                icon: @image-url("../icons/close.svg");
                                 clicked => { WorkspaceState.delete-preset(preset.id); }
                             }
                         }
@@ -161,8 +233,9 @@ export component WorkspaceView inherits Rectangle {
                 }
             }
 
-            // Module Order & Detached Window launcher
+            // Module Order, Visibility & Detached Window launcher
             Rectangle {
+                vertical-stretch: 0;
                 border-radius: Theme.radius-card;
                 background: Theme.bg-surface;
                 border-width: 1px;
@@ -171,6 +244,7 @@ export component WorkspaceView inherits Rectangle {
                 VerticalLayout {
                     padding: 14px;
                     spacing: 8px;
+                    alignment: start;
 
                     Text {
                         text: Strings.workspace-modules-section;
@@ -179,10 +253,18 @@ export component WorkspaceView inherits Rectangle {
                         font-weight: 600;
                     }
 
+                    Text {
+                        text: "Порядок и видимость мгновенно применяются к левой панели навигации.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-badge;
+                        wrap: word-wrap;
+                    }
+
                     for m in WorkspaceState.modules : Rectangle {
                         height: 36px;
+                        vertical-stretch: 0;
                         border-radius: Theme.radius-control;
-                        background: Theme.bg-elevated;
+                        background: m.visible ? Theme.bg-elevated : Theme.bg-base;
                         border-width: 1px;
                         border-color: Theme.border-default;
 
@@ -193,18 +275,29 @@ export component WorkspaceView inherits Rectangle {
 
                             Text {
                                 text: m.title;
-                                color: Theme.text-primary;
+                                color: m.visible ? Theme.text-primary : Theme.text-muted;
                                 font-size: Theme.font-body;
                                 vertical-alignment: center;
                                 horizontal-stretch: 1;
                                 overflow: elide;
                             }
-                            WsBtn {
-                                label: "↑";
+                            if m.pinned : Text {
+                                text: "Закреплён";
+                                color: Theme.text-muted;
+                                font-size: Theme.font-badge;
+                                vertical-alignment: center;
+                            }
+                            if !m.pinned : WsBtn {
+                                label: m.visible ? "Видим" : "Скрыт";
+                                active: m.visible;
+                                clicked => { WorkspaceState.toggle-module-visible(m.id); }
+                            }
+                            WsIconBtn {
+                                icon: @image-url("../icons/arrow_up.svg");
                                 clicked => { WorkspaceState.move-module(m.id, -1); }
                             }
-                            WsBtn {
-                                label: "↓";
+                            WsIconBtn {
+                                icon: @image-url("../icons/arrow_down.svg");
                                 clicked => { WorkspaceState.move-module(m.id, 1); }
                             }
                             WsBtn {
@@ -218,6 +311,7 @@ export component WorkspaceView inherits Rectangle {
 
             // External Modules (UserData/modules/*.exe)
             Rectangle {
+                vertical-stretch: 0;
                 border-radius: Theme.radius-card;
                 background: Theme.bg-surface;
                 border-width: 1px;
@@ -226,6 +320,7 @@ export component WorkspaceView inherits Rectangle {
                 VerticalLayout {
                     padding: 14px;
                     spacing: 8px;
+                    alignment: start;
 
                     HorizontalLayout {
                         spacing: 8px;
@@ -244,13 +339,14 @@ export component WorkspaceView inherits Rectangle {
                     }
 
                     if WorkspaceState.external-modules.length == 0 : Text {
-                        text: "No external .exe plugins found in UserData/modules/.";
+                        text: "Внешние плагины (.exe) в папке UserData/modules/ не найдены.";
                         color: Theme.text-muted;
                         font-size: Theme.font-meta;
                     }
 
                     for ext in WorkspaceState.external-modules : Rectangle {
                         height: 44px;
+                        vertical-stretch: 0;
                         border-radius: Theme.radius-control;
                         background: Theme.bg-elevated;
                         border-width: 1px;

@@ -43,6 +43,14 @@ pub fn push_filtered_logs_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         .map(|g| g.clone())
         .unwrap_or_default();
     let all = ctrl.logger.recent_events();
+    let err_cnt = all
+        .iter()
+        .filter(|e| e.level == torrserver_core::LogLevel::Error)
+        .count() as i32;
+    let warn_cnt = all
+        .iter()
+        .filter(|e| e.level == torrserver_core::LogLevel::Warn)
+        .count() as i32;
     let filtered = filter_diagnostic_logs(&all, level, &query);
     let rows: Vec<DiagnosticLogRow> = filtered
         .iter()
@@ -53,8 +61,10 @@ pub fn push_filtered_logs_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
             message: SharedString::from(ev.message.as_str()),
         })
         .collect();
-    ui.global::<DiagnosticsState>()
-        .set_filtered_logs(ModelRc::new(VecModel::from(rows)));
+    let ds = ui.global::<DiagnosticsState>();
+    ds.set_error_count(err_cnt);
+    ds.set_warn_count(warn_cnt);
+    ds.set_filtered_logs(ModelRc::new(VecModel::from(rows)));
 }
 
 pub fn refresh_crash_status_async(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {

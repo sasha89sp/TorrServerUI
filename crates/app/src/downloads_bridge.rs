@@ -3,9 +3,12 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use torrserver_core::{format_bytes, DownloadBackendKind, DownloadStatus};
-use torrserver_infra::{clear_poster_cache, delete_watched_downloads};
+use torrserver_infra::{
+    clear_poster_cache, delete_watched_downloads, download_aria2_binary_with_proxy,
+};
 use torrserver_platform::{
-    pick_directory, pick_executable_file, reveal_in_file_manager, PlatformCapabilities,
+    open_directory_in_file_manager, pick_directory, pick_executable_file, reveal_in_file_manager,
+    to_portable_path, PlatformCapabilities,
 };
 use torrserver_ui::slint::{self, ComponentHandle};
 use torrserver_ui::{DetailsState, DownloadsState, MainWindow, MiniConsoleState};
@@ -172,10 +175,28 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             let w_bg = w.clone();
             c.runtime.spawn_blocking(move || {
                 if let Some(dir) = pick_directory() {
+                    let portable = to_portable_path(&c_bg.storage.paths.app_root(), &dir);
                     c_bg.mutate_settings(|s| {
-                        s.downloads.custom_downloads_dir = dir.display().to_string();
+                        s.downloads.custom_downloads_dir = portable;
                     });
                     refresh_storage_usage_async(&c_bg, w_bg);
+                }
+            });
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_open_downloads_dir(move || {
+            let dl_cfg = c.settings.lock().map(|s| s.downloads.clone()).unwrap_or_default();
+            let dir = c
+                .downloads
+                .effective_downloads_dir(&dl_cfg, &c.storage.paths.downloads_dir);
+            let c_bg = Arc::clone(&c);
+            let w_bg = w.clone();
+            c.runtime.spawn_blocking(move || {
+                if let Err(err) = open_directory_in_file_manager(&dir) {
+                    show_toast(&c_bg.runtime, &w_bg, err);
                 }
             });
         });
@@ -188,8 +209,9 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             let w_bg = w.clone();
             c.runtime.spawn_blocking(move || {
                 if let Some(bin) = pick_executable_file() {
+                    let portable = to_portable_path(&c_bg.storage.paths.app_root(), &bin);
                     c_bg.mutate_settings(|s| {
-                        s.downloads.aria2_custom_path = bin.display().to_string();
+                        s.downloads.aria2_custom_path = portable;
                     });
                     show_toast(&c_bg.runtime, &w_bg, format!("aria2c выбран: {}", bin.display()));
                     let _ = slint::invoke_from_event_loop(move || {
@@ -198,6 +220,50 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                         }
                     });
                 }
+            });
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_download_aria2_binary(move || {
+            if let Some(win) = w.upgrade() {
+                win.global::<DownloadsState>().set_aria2_downloading(true);
+            }
+            show_toast(&c.runtime, &w, "Скачивание aria2c (Win64) с GitHub Releases...");
+            let c_bg = Arc::clone(&c);
+            let w_bg = w.clone();
+            c.runtime.spawn(async move {
+                let proxy = crate::vpn_bridge::resolve_active_vpn_socks5h(&c_bg);
+                let res = download_aria2_binary_with_proxy(
+                    &c_bg.storage.paths.aria2_dir,
+                    proxy.as_deref(),
+                )
+                .await;
+                match res {
+                    Ok(bin_path) => {
+                        c_bg.mutate_settings(|s| {
+                            s.downloads.aria2_custom_path.clear();
+                        });
+                        c_bg.logger
+                            .info(format!("Downloaded aria2c binary to {}", bin_path.display()));
+                        show_toast(
+                            &c_bg.runtime,
+                            &w_bg,
+                            "✓ aria2c установлен в UserData/modules/aria2!",
+                        );
+                    }
+                    Err(err) => {
+                        c_bg.logger.warn(format!("aria2c download failed: {err}"));
+                        show_toast(&c_bg.runtime, &w_bg, format!("Ошибка загрузки aria2c: {err}"));
+                    }
+                }
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(win) = w_bg.upgrade() {
+                        win.global::<DownloadsState>().set_aria2_downloading(false);
+                        sync_downloads_ui(&c_bg, &win);
+                    }
+                });
             });
         });
     }

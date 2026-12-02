@@ -1,16 +1,14 @@
 use std::collections::HashSet;
 use std::sync::Arc;
-use torrserver_core::{TorrentDetailsData, TorrentNote};
+use torrserver_core::TorrentDetailsData;
 use torrserver_infra::{fetch_torrent_details, resolve_metadata_cascade_with_proxy};
 use torrserver_platform::{launch_video_player_with_title, open_url_in_browser};
 use torrserver_ui::slint::{self, ComponentHandle, SharedString};
 use torrserver_ui::{DetailsState, MainWindow};
 
-use crate::details_state::{
-    format_watched_files_json, now_unix_secs, parse_watched_files_json,
-};
+use crate::details_state::{format_watched_files_json, parse_watched_files_json};
 use crate::details_ui::{
-    init_details_speed_graph, push_files_to_ui, push_lightbox_to_ui,
+    init_details_speed_graph, persist_note_async, push_files_to_ui, push_lightbox_to_ui,
     push_metadata_and_frames_to_ui, push_peers_to_ui, step_lightbox,
 };
 use crate::downloads_bridge::notify_playback_started;
@@ -113,18 +111,20 @@ pub fn wire_details_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             if h.is_empty() {
                 return;
             }
-            let (watched_snapshot, watched_json) = {
+            let (is_now_watched, watched_snapshot, watched_json) = {
                 let mut guard = c
                     .details
                     .watched_ids
                     .lock()
                     .unwrap_or_else(|e| e.into_inner());
-                if guard.contains(&file_id) {
+                let now_watched = if guard.contains(&file_id) {
                     guard.remove(&file_id);
+                    false
                 } else {
                     guard.insert(file_id);
-                }
-                (guard.clone(), format_watched_files_json(&guard))
+                    true
+                };
+                (now_watched, guard.clone(), format_watched_files_json(&guard))
             };
             let files = c.details.snapshot_files();
             let video_only = c.details.video_only();
@@ -132,7 +132,17 @@ pub fn wire_details_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             if let Some(win) = w.upgrade() {
                 push_files_to_ui(&c, &win, &h, &files, &watched_snapshot, video_only);
             }
-            persist_note_async(&c, w.clone(), h, note, watched_json, false);
+            persist_note_async(&c, w.clone(), h.clone(), note, watched_json, false);
+            let c_v = Arc::clone(&c);
+            c.runtime.spawn(async move {
+                let eng = c_v.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
+                let client = c_v.engine.build_client(&eng);
+                if is_now_watched {
+                    let _ = client.mark_file_viewed(&h, file_id).await;
+                } else {
+                    let _ = client.remove_file_viewed(&h, file_id).await;
+                }
+            });
         });
     }
     {
@@ -259,16 +269,10 @@ pub fn load_torrent_details_action(
             .and_then(Result::ok)
             .flatten();
 
-        let (note_text, watched_ids) = match note_row {
+        let (note_text, mut watched_ids) = match note_row {
             Some(row) => (row.note, parse_watched_files_json(&row.watched_files_json)),
             None => (String::new(), HashSet::new()),
         };
-        if let Ok(mut n) = ctrl_bg.details.note_text.lock() {
-            *n = note_text.clone();
-        }
-        if let Ok(mut w) = ctrl_bg.details.watched_ids.lock() {
-            *w = watched_ids.clone();
-        }
 
         let engine_cfg = ctrl_bg
             .settings
@@ -276,7 +280,19 @@ pub fn load_torrent_details_action(
             .map(|s| s.engine.clone())
             .unwrap_or_default();
         let client = ctrl_bg.engine.build_client(&engine_cfg);
-        let details_data = match fetch_torrent_details(&client, &hash_norm).await {
+        if let Ok(remote_viewed) = client.list_viewed(&hash_norm).await {
+            for id in remote_viewed {
+                watched_ids.insert(id);
+            }
+        }
+        if let Ok(mut n) = ctrl_bg.details.note_text.lock() {
+            *n = note_text.clone();
+        }
+        if let Ok(mut w) = ctrl_bg.details.watched_ids.lock() {
+            *w = watched_ids.clone();
+        }
+
+        let mut details_data = match fetch_torrent_details(&client, &hash_norm).await {
             Ok(data) => data,
             Err(err) => {
                 ctrl_bg.logger.warn(format!(
@@ -289,6 +305,17 @@ pub fn load_torrent_details_action(
                 }
             }
         };
+        if !torrserver_core::is_valid_poster_url(&details_data.poster_hint) {
+            if let Some(saved_poster) = ctrl_bg
+                .engine
+                .backup
+                .lock()
+                .ok()
+                .and_then(|b| b.records.get(&hash_norm).and_then(|r| r.poster.clone()))
+            {
+                details_data.poster_hint = saved_poster;
+            }
+        }
 
         let raw_title = if !details_data.title.trim().is_empty() && details_data.title != hash_norm
         {
@@ -344,6 +371,16 @@ pub fn load_torrent_details_action(
         )
         .await;
 
+        crate::poster_sync::sync_resolved_poster_to_matrix(
+            &ctrl_bg,
+            &client,
+            &hash_norm,
+            &raw_title,
+            &meta,
+            &details_data.data_json_hint,
+        )
+        .await;
+
         if ctrl_bg.details.current_selected_hash() != hash_norm {
             return;
         }
@@ -352,9 +389,11 @@ pub fn load_torrent_details_action(
         }
 
         let weak_done = weak.clone();
+        let ctrl_done = Arc::clone(&ctrl_bg);
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(win) = weak_done.upgrade() {
                 push_metadata_and_frames_to_ui(&win, &meta);
+                crate::engine_bridge::re_render_torrents_from_cache(&ctrl_done, &win);
             }
         });
     });
@@ -415,6 +454,7 @@ fn play_single_file_action(
 
         let status = match res {
             Ok(Ok(())) => {
+                let _ = client.mark_file_viewed(&hash_norm, file_id).await;
                 let (title, tracker, size_bytes) = ctrl_bg
                     .engine
                     .find_torrent(&hash_norm)
@@ -444,48 +484,5 @@ fn play_single_file_action(
                 push_logs_to_ui(&win, &logs);
             }
         });
-    });
-}
-
-fn persist_note_async(
-    ctrl: &Arc<AppController>,
-    weak: slint::Weak<MainWindow>,
-    hash: String,
-    note: String,
-    watched_files_json: String,
-    announce_in_ui: bool,
-) {
-    let db = ctrl.db.clone();
-    let logger = ctrl.logger.clone();
-    let record = TorrentNote {
-        hash,
-        note,
-        watched_files_json,
-        updated_at: now_unix_secs(),
-    };
-    ctrl.runtime.spawn_blocking(move || {
-        let msg = match db.upsert_torrent_note(&record) {
-            Ok(()) => {
-                if announce_in_ui {
-                    logger.info(format!("Saved note for {}", record.hash));
-                }
-                Some("Note saved to SQLite.".to_string())
-            }
-            Err(err) => {
-                logger.warn(format!("Failed to persist torrent note: {err}"));
-                Some(format!("Note save failed: {err}"))
-            }
-        };
-        if announce_in_ui {
-            let logs = logger.recent_events();
-            let _ = slint::invoke_from_event_loop(move || {
-                if let Some(win) = weak.upgrade() {
-                    if let Some(text) = msg {
-                        win.set_torrents_status_note(SharedString::from(text));
-                    }
-                    push_logs_to_ui(&win, &logs);
-                }
-            });
-        }
     });
 }

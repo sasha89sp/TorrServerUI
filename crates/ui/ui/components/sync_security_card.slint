@@ -175,10 +175,10 @@ export component SyncSecurityCard inherits VerticalLayout {
                 VerticalLayout {
                     horizontal-stretch: 1;
                     spacing: 4px;
-                    Text { text: "Автобэкап SQLite БД"; color: Theme.text-muted; font-size: Theme.font-badge; }
+                    Text { text: "Автобэкап локально"; color: Theme.text-muted; font-size: Theme.font-badge; }
                     SelectDropdown {
                         align-right: true;
-                        options: [Strings.webdav-schedule-off, Strings.webdav-schedule-daily, Strings.webdav-schedule-weekly];
+                        options: ["Выкл", "Ежедневно", "Раз в 3 дня", "Еженедельно"];
                         selected-index: SyncSecurityState.backup-schedule;
                         selected(idx, _) => { SyncSecurityState.set-backup-schedule(idx); }
                     }
@@ -245,6 +245,98 @@ export component SyncSecurityCard inherits VerticalLayout {
                 font-size: Theme.font-badge;
                 wrap: word-wrap;
             }
+        }
+    }
+}
+
+export component LocalBackupCard inherits Rectangle {
+    in property <bool> read-only-mode: false;
+    in property <string> storage-status-note: "";
+
+    vertical-stretch: 0;
+    border-radius: Theme.radius-card;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 10px;
+        alignment: start;
+
+        Text {
+            text: "Полный локальный бэкап (настройки, БД, плейлисты)";
+            color: Theme.text-primary;
+            font-size: Theme.font-panel-title;
+            font-weight: 600;
+        }
+
+        Text {
+            text: "Сохраняет app_data.db, settings.json, плейлисты и историю в UserData/Backups/ (хранятся 5 последних копий).";
+            color: Theme.text-muted;
+            font-size: Theme.font-badge;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            spacing: 12px;
+            alignment: start;
+
+            CheckRow {
+                label: "Автобэкап по расписанию";
+                checked: SyncSecurityState.backup-schedule != 0;
+                font-size: Theme.font-meta;
+                toggled => {
+                    SyncSecurityState.set-backup-schedule(SyncSecurityState.backup-schedule == 0 ? 1 : 0);
+                }
+            }
+
+            SelectDropdown {
+                width: 170px;
+                popup-min-width: 170px;
+                options: ["Выкл", "Ежедневно", "Раз в 3 дня", "Еженедельно"];
+                selected-index: SyncSecurityState.backup-schedule;
+                selected(idx, _) => { SyncSecurityState.set-backup-schedule(idx); }
+            }
+        }
+
+        CheckRow {
+            label: "Включать зашифрованное хранилище секретов (secrets.enc)";
+            checked: SyncSecurityState.backup-include-secrets;
+            font-size: Theme.font-meta;
+            toggled => { SyncSecurityState.toggle-backup-include-secrets(); }
+        }
+
+        Text {
+            text: "Последний бэкап: " + SyncSecurityState.backup-last-text;
+            color: Theme.text-secondary;
+            font-size: Theme.font-badge;
+        }
+
+        if !root.read-only-mode : HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+
+            SyncBtn {
+                label: "Создать бэкап сейчас";
+                accent: true;
+                clicked => { SyncSecurityState.create-full-backup-now(); }
+            }
+            SyncBtn {
+                label: "Восстановить из бэкапа…";
+                clicked => { SyncSecurityState.restore-full-backup(); }
+            }
+            SyncBtn {
+                label: "Открыть папку бэкапов";
+                clicked => { SyncSecurityState.open-backups-dir(); }
+            }
+        }
+
+        if root.storage-status-note != "" : Text {
+            text: root.storage-status-note;
+            color: Theme.accent;
+            font-size: Theme.font-badge;
+            wrap: word-wrap;
         }
     }
 }

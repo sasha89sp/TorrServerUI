@@ -53,6 +53,7 @@ export component AboutView inherits Rectangle {
 
         // GitHub Releases update check card
         Rectangle {
+            vertical-stretch: 0;
             border-radius: Theme.radius-card;
             background: Theme.bg-surface;
             border-width: 1px;
@@ -118,11 +119,13 @@ export component AboutView inherits Rectangle {
             border-width: 1px;
             border-color: Theme.border-default;
 
-            ScrollView {
+            about-sv := ScrollView {
                 width: parent.width;
                 height: parent.height;
                 VerticalLayout {
+                    width: about-sv.visible-width;
                     padding: 12px;
+                    alignment: start;
                     Text {
                         text: changelog-text;
                         color: Theme.text-primary;

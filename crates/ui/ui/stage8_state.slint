@@ -82,6 +82,7 @@ export global DownloadsState {
     // 0 = MatriX (.part), 1 = aria2c
     in-out property <int> backend-index: 0;
     in-out property <bool> aria2-installed: false;
+    in-out property <bool> aria2-downloading: false;
     in-out property <string> aria2-path-hint: "";
     in-out property <int> aria2-parallel: 2;
     in-out property <int> parallel-index: 1;
@@ -116,7 +117,9 @@ export global DownloadsState {
     callback set-aria2-parallel(int);
     callback toggle-download-option(int);
     callback pick-downloads-dir();
+    callback open-downloads-dir();
     callback pick-aria2-binary();
+    callback download-aria2-binary();
     callback rescan-aria2();
     callback pause-download(string);
     callback resume-download(string);

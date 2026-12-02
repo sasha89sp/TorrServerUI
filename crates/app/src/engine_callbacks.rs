@@ -341,8 +341,12 @@ pub fn wire_stage3_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             let weak_ui = w.clone();
             c.runtime.spawn_blocking(move || {
                 if let Some(path) = pick_executable_file() {
+                    let portable = torrserver_platform::to_portable_path(
+                        &ctrl_bg.storage.paths.app_root(),
+                        &path,
+                    );
                     let next = ctrl_bg.mutate_settings(|s| {
-                        s.player.custom_exe_path = path.display().to_string();
+                        s.player.custom_exe_path = portable;
                         s.player.selected_player.clear();
                     });
                     let players = ctrl_bg

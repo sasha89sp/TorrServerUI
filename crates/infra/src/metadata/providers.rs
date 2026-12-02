@@ -7,8 +7,8 @@ use torrserver_core::{
 /// Level 1: TorrServer / Lampa embedded poster and JSON `data` fields.
 pub fn apply_level1_lampa(meta: &mut TorrentMetadata, details: &TorrentDetailsData) -> bool {
     let mut updated = false;
-    if meta.poster_url.is_none() && is_http_url(&details.poster_hint) {
-        meta.poster_url = Some(details.poster_hint.clone());
+    if meta.poster_url.is_none() && torrserver_core::is_valid_poster_url(&details.poster_hint) {
+        meta.poster_url = Some(details.poster_hint.trim().to_string());
         updated = true;
     }
     if meta.tracker_url.is_none() && is_http_url(&details.tracker_url_hint) {

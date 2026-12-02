@@ -6,10 +6,13 @@ use torrserver_core::{
     DownloadSettings, DownloadStatus, OfflineDownloadRecord, StorageUsageSummary,
 };
 use torrserver_infra::{AppDatabase, Aria2Manager};
-use torrserver_platform::{set_android_foreground_service, WakeLockGuard};
+use torrserver_platform::{
+    resolve_portable_path, set_android_foreground_service, WakeLockGuard,
+};
 
 pub struct DownloadsContext {
     pub aria2: Aria2Manager,
+    pub app_root: PathBuf,
     pub records: Mutex<Vec<OfflineDownloadRecord>>,
     pub cancel_pause: Mutex<HashMap<String, (Arc<AtomicBool>, Arc<AtomicBool>)>>,
     pub aria2_gids: Mutex<HashMap<String, String>>,
@@ -21,15 +24,35 @@ pub struct DownloadsContext {
 
 impl DownloadsContext {
     pub fn bootstrap(db: &AppDatabase, aria2_dir: PathBuf, cfg: &DownloadSettings) -> Self {
+        let app_root = aria2_dir
+            .parent()
+            .and_then(|m| m.parent())
+            .and_then(|u| u.parent())
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| aria2_dir.clone());
         let mut records = db.list_offline_downloads().unwrap_or_default();
         for rec in &mut records {
+            let mut changed = false;
+            if !rec.save_path.trim().is_empty() {
+                let resolved = resolve_portable_path(&app_root, &rec.save_path);
+                let resolved_str = resolved.display().to_string();
+                if resolved_str != rec.save_path {
+                    rec.save_path = resolved_str;
+                    changed = true;
+                }
+            }
             if rec.status == DownloadStatus::Downloading {
                 rec.status = DownloadStatus::Paused;
                 rec.speed_bps = 0;
+                changed = true;
+            }
+            if changed {
+                let _ = db.upsert_offline_download(rec);
             }
         }
         Self {
             aria2: Aria2Manager::new(aria2_dir, cfg.aria2_rpc_port, cfg.aria2_bt_port),
+            app_root,
             records: Mutex::new(records),
             cancel_pause: Mutex::new(HashMap::new()),
             aria2_gids: Mutex::new(HashMap::new()),
@@ -45,7 +68,7 @@ impl DownloadsContext {
         if custom.is_empty() {
             default_dir.to_path_buf()
         } else {
-            PathBuf::from(custom)
+            resolve_portable_path(&self.app_root, custom)
         }
     }
 

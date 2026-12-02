@@ -112,6 +112,31 @@ component RowIconBtn inherits Rectangle {
     }
 }
 
+component RowSvgBtn inherits Rectangle {
+    in property <image> icon;
+    in property <color> tint: Theme.text-primary;
+    callback clicked();
+
+    width: 28px;
+    height: 26px;
+    border-radius: Theme.radius-control;
+    background: ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    Image {
+        source: root.icon;
+        width: 13px;
+        height: 13px;
+        colorize: root.tint;
+    }
+}
+
 export component SearchView inherits Rectangle {
     background: Theme.bg-base;
     property <bool> show-config: false;
@@ -263,13 +288,15 @@ export component SearchView inherits Rectangle {
             }
         }
 
-        if SearchState.results.length > 0 : ScrollView {
+        if SearchState.results.length > 0 : search-sv := ScrollView {
             vertical-stretch: 1;
             VerticalLayout {
+                width: search-sv.visible-width;
                 spacing: 6px;
                 alignment: start;
 
                 for item in SearchState.results : Rectangle {
+                    vertical-stretch: 0;
                     min-height: 58px;
                     border-radius: Theme.radius-card;
                     background: row-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface;
@@ -345,17 +372,23 @@ export component SearchView inherits Rectangle {
                                 primary: true;
                                 clicked => { SearchState.add-and-play-result(item.id); }
                             }
+                            RowSvgBtn {
+                                icon: @image-url("../icons/download.svg");
+                                tint: Theme.accent;
+                                clicked => { SearchState.download-result-offline(item.id); }
+                            }
                             RowIconBtn {
                                 label: "+";
                                 clicked => { SearchState.add-result(item.id); }
                             }
-                            RowIconBtn {
-                                label: item.favorite ? "★" : "☆";
-                                accent-text: item.favorite;
+                            RowSvgBtn {
+                                icon: item.favorite ? @image-url("../icons/star.svg") : @image-url("../icons/star_outline.svg");
+                                tint: item.favorite ? Theme.status-warning : Theme.text-secondary;
                                 clicked => { SearchState.toggle-result-favorite(item.id); }
                             }
-                            if item.topic-url != "" : RowIconBtn {
-                                label: "↗";
+                            if item.topic-url != "" : RowSvgBtn {
+                                icon: @image-url("../icons/external.svg");
+                                tint: Theme.text-secondary;
                                 clicked => { SearchState.open-result-topic(item.topic-url); }
                             }
                         }

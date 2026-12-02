@@ -3,6 +3,7 @@ pub mod db;
 pub mod db_stage8;
 pub mod downloads;
 pub mod history_store;
+pub mod local_backup;
 pub mod logging;
 pub mod metadata;
 pub mod search;
@@ -19,15 +20,17 @@ pub mod webdav;
 pub use crash::install_panic_hook;
 pub use db::{AppDatabase, DbError};
 pub use downloads::{
-    clear_poster_cache, compute_storage_usage, delete_watched_downloads, download_via_matrix_http,
-    resolve_download_target_path, sanitize_fs_segment, Aria2Manager, Aria2RuntimeState,
-    Aria2TaskStatus, MatrixDownloadOutcome, MatrixDownloadRequest, MatrixProgressUpdate,
+    clear_poster_cache, compute_storage_usage, delete_watched_downloads,
+    download_aria2_binary_with_proxy, download_via_matrix_http, resolve_download_target_path,
+    sanitize_fs_segment, Aria2Manager, Aria2RuntimeState, Aria2TaskStatus, MatrixDownloadOutcome,
+    MatrixDownloadRequest, MatrixProgressUpdate,
 };
 pub use history_store::{load_history, save_history_atomic};
+pub use local_backup::{create_full_local_backup, restore_full_local_backup, FullBackupInfo};
 pub use logging::AppLogger;
 pub use metadata::{
-    detect_image_extension, resolve_metadata_cascade, resolve_metadata_cascade_with_proxy,
-    METADATA_CACHE_TTL_SECS,
+    detect_image_extension, find_cached_poster_path, resolve_metadata_cascade,
+    resolve_metadata_cascade_with_proxy, METADATA_CACHE_TTL_SECS,
 };
 pub use search::{
     build_search_client, fetch_rutracker_topic_magnet, run_aggregated_search,

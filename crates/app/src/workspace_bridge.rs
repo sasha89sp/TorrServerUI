@@ -126,10 +126,15 @@ pub fn push_workspace_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         .iter()
         .map(|id| {
             let (title, tab_idx) = module_meta(id);
+            let pinned = is_pinned_module(id);
+            let visible =
+                pinned || !settings.workspace.hidden_modules.iter().any(|h| h == id);
             ModuleOrderRow {
                 id: SharedString::from(id.as_str()),
                 title: SharedString::from(title),
                 tab_index: tab_idx,
+                visible,
+                pinned,
             }
         })
         .collect();
@@ -152,6 +157,8 @@ pub fn push_workspace_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
 
     let ws = ui.global::<WorkspaceState>();
     ws.set_layout_slots(settings.workspace.layout_slots as i32);
+    ws.set_slot2_tab(settings.workspace.slot2_tab);
+    ws.set_slot3_tab(settings.workspace.slot3_tab);
     ws.set_active_preset_id(SharedString::from(active_id));
     ws.set_presets(ModelRc::new(VecModel::from(preset_rows)));
     ws.set_modules(ModelRc::new(VecModel::from(module_rows)));
@@ -192,6 +199,9 @@ pub fn wire_workspace_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             let payload = WorkspaceLayoutPayload {
                 layout_slots: ws_cfg.layout_slots,
                 module_order: ws_cfg.module_order,
+                hidden_modules: ws_cfg.hidden_modules,
+                slot2_tab: ws_cfg.slot2_tab,
+                slot3_tab: ws_cfg.slot3_tab,
             };
             let id = format!("preset-{now}");
             let preset = WorkspacePreset {
@@ -250,6 +260,9 @@ pub fn wire_workspace_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                         if !payload.module_order.is_empty() {
                             s.workspace.module_order = payload.module_order;
                         }
+                        s.workspace.hidden_modules = payload.hidden_modules;
+                        s.workspace.slot2_tab = payload.slot2_tab;
+                        s.workspace.slot3_tab = payload.slot3_tab;
                     });
                     c.logger
                         .info(format!("Applied workspace preset '{}'", preset.name));
@@ -307,6 +320,44 @@ pub fn wire_workspace_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                         let item = s.workspace.module_order.remove(pos);
                         s.workspace.module_order.insert(new_pos, item);
                     }
+                }
+            });
+            if let Some(win) = w.upgrade() {
+                push_workspace_to_ui(&c, &win);
+            }
+        });
+    }
+
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ws.on_toggle_module_visible(move |id| {
+            let target = id.to_string();
+            if is_pinned_module(&target) {
+                return;
+            }
+            c.mutate_settings(|s| {
+                if let Some(pos) = s.workspace.hidden_modules.iter().position(|h| h == &target) {
+                    s.workspace.hidden_modules.remove(pos);
+                } else {
+                    s.workspace.hidden_modules.push(target.clone());
+                }
+            });
+            if let Some(win) = w.upgrade() {
+                push_workspace_to_ui(&c, &win);
+            }
+        });
+    }
+
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ws.on_set_slot_tab(move |slot, tab| {
+            c.mutate_settings(|s| {
+                if slot == 2 {
+                    s.workspace.slot2_tab = tab;
+                } else if slot == 3 {
+                    s.workspace.slot3_tab = tab;
                 }
             });
             if let Some(win) = w.upgrade() {
@@ -391,16 +442,20 @@ pub fn wire_workspace_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     }
 }
 
+fn is_pinned_module(id: &str) -> bool {
+    matches!(id, "torrents" | "workspace" | "settings")
+}
+
 fn module_meta(id: &str) -> (&'static str, i32) {
     match id {
-        "torrents" => ("Torrents", 0),
-        "search" => ("Search & Top 24h", 1),
-        "downloads" => ("Offline Downloads", 2),
-        "history" => ("History & Favorites", 3),
-        "workspace" => ("Workspace", 4),
-        "diagnostics" => ("Diagnostics & Profiler", 5),
-        "settings" => ("Settings", 6),
-        "about" => ("About", 7),
-        _ => ("Module", 0),
+        "torrents" => ("Раздачи", 0),
+        "search" => ("Поиск и Топ 24ч", 1),
+        "downloads" => ("Загрузки (Офлайн)", 2),
+        "history" => ("История и Избранное", 3),
+        "workspace" => ("Конструктор", 4),
+        "diagnostics" => ("Диагностика", 5),
+        "settings" => ("Настройки", 6),
+        "about" => ("О программе", 7),
+        _ => ("Модуль", 0),
     }
 }

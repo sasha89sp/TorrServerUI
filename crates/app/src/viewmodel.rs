@@ -2,10 +2,11 @@ use std::sync::{Arc, Mutex};
 use tokio::runtime::Handle;
 use torrserver_core::{AppSettings, AutostartMode};
 use torrserver_infra::{
-    detect_network_endpoints, save_settings_atomic, AppDatabase, AppLogger, StorageState,
+    create_full_local_backup, detect_network_endpoints, save_settings_atomic, AppDatabase,
+    AppLogger, StorageState,
 };
 use torrserver_platform::{
-    apply_autostart, detect_system_appearance, inspect_autostart,
+    apply_autostart, detect_system_appearance, inspect_autostart, parse_hex_rgb,
     set_current_process_high_priority, SystemAppearance,
 };
 use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecModel};
@@ -81,6 +82,7 @@ impl AppController {
         ui.set_sidebar_mode(settings.sidebar_mode.as_index());
         ui.set_theme_mode(theme_to_index(settings.theme));
         ui.set_use_system_accent(settings.use_system_accent);
+        ui.set_accent_color(SharedString::from(settings.accent_color.as_str()));
         ui.set_language_index(lang_to_index(settings.language));
         ui.set_autostart_mode(autostart_to_index(settings.autostart_mode));
         ui.set_autostart_needs_repair(autostart.needs_repair);
@@ -182,6 +184,37 @@ impl AppController {
                 let appearance = detect_system_appearance();
                 if let Some(win) = weak.upgrade() {
                     win.set_use_system_accent(next.use_system_accent);
+                    apply_theme(&win, &next, &appearance, ctrl.os_ctx.hwnd());
+                }
+            });
+        }
+
+        {
+            let ctrl = Arc::clone(self);
+            let weak = ui.as_weak();
+            ui.on_set_accent_color(move |hex| {
+                let raw = hex.trim().to_string();
+                let normalized = if raw.starts_with('#') {
+                    raw
+                } else {
+                    format!("#{raw}")
+                };
+                if parse_hex_rgb(&normalized).is_none() {
+                    crate::stage8_helpers::show_toast(
+                        &ctrl.runtime,
+                        &weak,
+                        "Некорректный HEX-цвет (пример: #60CDFF)",
+                    );
+                    return;
+                }
+                let next = ctrl.mutate_settings(|s| {
+                    s.accent_color = normalized.clone();
+                    s.use_system_accent = false;
+                });
+                let appearance = detect_system_appearance();
+                if let Some(win) = weak.upgrade() {
+                    win.set_accent_color(SharedString::from(next.accent_color.as_str()));
+                    win.set_use_system_accent(false);
                     apply_theme(&win, &next, &appearance, ctrl.os_ctx.hwnd());
                 }
             });
@@ -300,19 +333,28 @@ impl AppController {
             let weak = ui.as_weak();
             ui.on_trigger_db_backup(move || {
                 let db = ctrl.db.clone();
-                let backups_dir = ctrl.storage.paths.backups_dir.clone();
+                let paths = ctrl.storage.paths.clone();
+                let include_secrets = ctrl
+                    .settings
+                    .lock()
+                    .map(|s| s.webdav.backup_include_secrets)
+                    .unwrap_or(false);
                 let logger = ctrl.logger.clone();
                 let weak_inner = weak.clone();
 
                 ctrl.runtime.spawn_blocking(move || {
-                    let note = match db.backup_vacuum_into(&backups_dir) {
-                        Ok(dest) => {
-                            let msg = format!("DB backup saved: {}", dest.display());
+                    let note = match create_full_local_backup(&paths, &db, include_secrets) {
+                        Ok(info) => {
+                            let msg = format!(
+                                "Полный бэкап ({} ф.): {}",
+                                info.files_count,
+                                info.dir_path.display()
+                            );
                             logger.info(msg.clone());
                             msg
                         }
                         Err(err) => {
-                            let msg = format!("Backup failed: {err}");
+                            let msg = format!("Ошибка бэкапа: {err}");
                             logger.warn(msg.clone());
                             msg
                         }

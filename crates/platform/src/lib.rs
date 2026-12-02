@@ -15,15 +15,19 @@ pub mod window_win;
 
 pub use autostart::{apply_autostart, inspect_autostart, AutostartStatus};
 pub use capabilities::{
-    free_disk_space_bytes, is_android_foreground_service_active, reveal_in_file_manager,
-    set_android_foreground_service, set_executable_permission, PlatformCapabilities, WakeLockGuard,
+    free_disk_space_bytes, is_android_foreground_service_active, open_directory_in_file_manager,
+    reveal_in_file_manager, set_android_foreground_service, set_executable_permission,
+    PlatformCapabilities, WakeLockGuard,
 };
 pub use clipboard::{get_clipboard_text, set_clipboard_text};
 pub use dialogs::{
     pick_directory, pick_executable_file, pick_json_file, pick_torrent_file, pick_vpn_conf_file,
 };
 pub use dpapi::{dpapi_protect, dpapi_unprotect};
-pub use paths::{probe_directory_writable, resolve_data_paths, DataPaths, LegacyPaths};
+pub use paths::{
+    probe_directory_writable, resolve_data_paths, resolve_portable_path, to_portable_path,
+    DataPaths, LegacyPaths,
+};
 pub use player::{
     discover_video_players, launch_video_player, launch_video_player_with_title, DetectedPlayer,
 };

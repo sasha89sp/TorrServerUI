@@ -17,8 +17,8 @@ pub fn parse_import_json_str(raw: &str) -> Result<Vec<SavedTorrentRecord>, Strin
 
     match &root {
         Value::Array(arr) => {
-            for item in arr {
-                if let Some(rec) = parse_value_record(item, None, now) {
+            for (idx, item) in arr.iter().enumerate() {
+                if let Some(rec) = parse_value_record(item, None, now - (idx as i64)) {
                     parsed.push(rec);
                 }
             }
@@ -28,8 +28,8 @@ pub fn parse_import_json_str(raw: &str) -> Result<Vec<SavedTorrentRecord>, Strin
             for wrapper_key in ["torrents", "items", "records", "links"] {
                 if let Some(Value::Array(arr)) = map.get(wrapper_key) {
                     found_wrapper = true;
-                    for item in arr {
-                        if let Some(rec) = parse_value_record(item, None, now) {
+                    for (idx, item) in arr.iter().enumerate() {
+                        if let Some(rec) = parse_value_record(item, None, now - (idx as i64)) {
                             parsed.push(rec);
                         }
                     }
@@ -40,8 +40,9 @@ pub fn parse_import_json_str(raw: &str) -> Result<Vec<SavedTorrentRecord>, Strin
                 if let Some(single) = parse_value_record(&root, None, now) {
                     parsed.push(single);
                 } else {
-                    for (k, v) in map {
-                        if let Some(rec) = parse_value_record(v, Some(k.as_str()), now) {
+                    for (idx, (k, v)) in map.iter().enumerate() {
+                        if let Some(rec) = parse_value_record(v, Some(k.as_str()), now - (idx as i64))
+                        {
                             parsed.push(rec);
                         }
                     }
@@ -193,13 +194,13 @@ fn extract_btih_hash(magnet: &str) -> Option<String> {
 
 fn normalize_poster_url(raw: &str) -> Option<String> {
     let t = raw.trim();
-    let lower = t.to_ascii_lowercase();
-    if t.is_empty()
-        || t.len() > 2048
-        || !(lower.starts_with("http://") || lower.starts_with("https://"))
-        || lower.contains("no-poster")
-    {
+    if !torrserver_core::is_valid_poster_url(t) {
         return None;
+    }
+    if t.starts_with("http://") || t.starts_with("https://") {
+        if t.len() > 2048 {
+            return None;
+        }
     }
     Some(t.to_string())
 }

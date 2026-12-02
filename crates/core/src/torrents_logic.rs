@@ -129,13 +129,33 @@ pub fn filter_and_sort_torrents(
         .collect();
 
     match sort {
-        TorrentSort::Newest => result.sort_by(|a, b| b.added_at.cmp(&a.added_at)),
-        TorrentSort::Oldest => result.sort_by(|a, b| a.added_at.cmp(&b.added_at)),
-        TorrentSort::Name => {
-            result.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
-        }
-        TorrentSort::Size => result.sort_by(|a, b| b.size_bytes.cmp(&a.size_bytes)),
-        TorrentSort::Speed => result.sort_by(|a, b| b.down_speed_bps.cmp(&a.down_speed_bps)),
+        TorrentSort::Newest => result.sort_by(|a, b| {
+            b.added_at
+                .cmp(&a.added_at)
+                .then_with(|| a.hash.cmp(&b.hash))
+        }),
+        TorrentSort::Oldest => result.sort_by(|a, b| {
+            a.added_at
+                .cmp(&b.added_at)
+                .then_with(|| a.hash.cmp(&b.hash))
+        }),
+        TorrentSort::Name => result.sort_by(|a, b| {
+            a.title
+                .to_lowercase()
+                .cmp(&b.title.to_lowercase())
+                .then_with(|| a.hash.cmp(&b.hash))
+        }),
+        TorrentSort::Size => result.sort_by(|a, b| {
+            b.size_bytes
+                .cmp(&a.size_bytes)
+                .then_with(|| a.hash.cmp(&b.hash))
+        }),
+        TorrentSort::Speed => result.sort_by(|a, b| {
+            b.down_speed_bps
+                .cmp(&a.down_speed_bps)
+                .then_with(|| b.added_at.cmp(&a.added_at))
+                .then_with(|| a.hash.cmp(&b.hash))
+        }),
     }
     result
 }
@@ -145,12 +165,24 @@ pub fn detect_is_series(title: &str, video_file_count: usize) -> bool {
         return true;
     }
     let upper = title.to_uppercase();
-    upper.contains("S01")
-        || upper.contains("S02")
-        || upper.contains("SEASON")
+    if upper.contains("SEASON")
         || upper.contains("СЕЗОН")
         || upper.contains("СЕРИИ")
         || upper.contains("СЕРИАЛ")
+    {
+        return true;
+    }
+    let bytes = upper.as_bytes();
+    for i in 0..bytes.len().saturating_sub(2) {
+        if bytes[i] == b'S'
+            && bytes[i + 1].is_ascii_digit()
+            && bytes[i + 2].is_ascii_digit()
+            && (i == 0 || !bytes[i - 1].is_ascii_alphanumeric())
+        {
+            return true;
+        }
+    }
+    false
 }
 
 pub fn format_bytes(bytes: u64) -> String {
