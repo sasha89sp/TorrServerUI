@@ -155,9 +155,9 @@ fn extract_aria2_zip_win(aria2_dir: &Path, zip_bytes: &[u8]) -> Result<PathBuf, 
         Some(src) => {
             if let Err(err) = fs::copy(&src, &target) {
                 Err(format!("Не удалось скопировать aria2c.exe: {err}"))
-            } else if !validate_pe_binary(&target) {
+            } else if let Err(err) = validate_pe_binary(&target, 200_000) {
                 let _ = fs::remove_file(&target);
-                Err("Файл aria2c.exe не прошёл проверку заголовка PE".to_string())
+                Err(format!("Файл aria2c.exe не прошёл проверку PE: {err}"))
             } else {
                 Ok(target)
             }
