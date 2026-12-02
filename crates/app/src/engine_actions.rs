@@ -403,12 +403,15 @@ pub fn rescan_players_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWi
             .map(|s| s.clone())
             .unwrap_or_default();
         let logs = ctrl_cl.logger.recent_events();
+        let weak_sc = weak.clone();
+        let ctrl_sc = Arc::clone(&ctrl_cl);
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(win) = weak.upgrade() {
                 push_players_to_ui(&win, &found, &settings);
                 push_logs_to_ui(&win, &logs);
             }
         });
+        crate::diagnostics_tasks::run_self_check_action(&ctrl_sc, weak_sc);
     });
 }
 

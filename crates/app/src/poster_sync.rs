@@ -5,25 +5,47 @@ use std::sync::Arc;
 use std::time::Duration;
 use torrserver_core::{TorrentDetailsData, TorrentMetadata};
 use torrserver_infra::{
-    find_cached_poster_path, resolve_metadata_cascade_with_proxy, TorrServerClient,
+    ensure_card_thumbnail, find_cached_card_thumb_path, find_cached_poster_path,
+    load_cached_ratings_map, resolve_metadata_with_options, MetadataResolveOptions,
+    TorrServerClient,
 };
 use torrserver_ui::slint;
 use torrserver_ui::MainWindow;
 
 use crate::engine_bridge::re_render_torrents_from_cache;
+use crate::ui_sync::invalidate_torrents_ui_fingerprint;
 use crate::viewmodel::AppController;
 use crate::vpn_bridge::resolve_active_vpn_socks5h;
+
+const MAX_CARD_THUMB_CACHE: usize = 256;
 
 thread_local! {
     static CARD_POSTER_CACHE: RefCell<HashMap<String, (PathBuf, slint::Image)>> =
         RefCell::new(HashMap::new());
 }
 
-/// Loads a cached poster image for a torrent card on the UI thread, memoizing decoded images
-/// in a thread-local map so 1.6s telemetry refreshes never re-decode JPEGs/PNGs from disk.
+/// Evicts a single torrent hash from the UI-thread card thumbnail cache (e.g. after manual refresh).
+pub fn evict_card_poster_cache(hash: &str) {
+    let key = hash.trim().to_ascii_lowercase();
+    CARD_POSTER_CACHE.with(|cell| {
+        cell.borrow_mut().remove(&key);
+    });
+    invalidate_torrents_ui_fingerprint();
+}
+
+/// Clears all decoded card thumbnails from UI RAM (e.g. after clearing poster cache in Settings).
+pub fn clear_card_poster_cache() {
+    CARD_POSTER_CACHE.with(|cell| {
+        cell.borrow_mut().clear();
+    });
+    invalidate_torrents_ui_fingerprint();
+}
+
+/// Loads ONLY the compact `84x116` JPEG thumbnail (`<hash>_thumb.jpg`) for a torrent card on the UI thread.
+/// Never decodes multi-megapixel full-res posters into Slint RGBA RAM (~39 KB per card instead of ~14 MB).
 pub fn load_card_poster_cached(posters_dir: &Path, hash: &str) -> (bool, slint::Image) {
     let key = hash.trim().to_ascii_lowercase();
-    let Some(path) = find_cached_poster_path(posters_dir, &key) else {
+    let Some(path) = find_cached_card_thumb_path(posters_dir, &key) else {
         return (false, slint::Image::default());
     };
     CARD_POSTER_CACHE.with(|cell| {
@@ -34,7 +56,7 @@ pub fn load_card_poster_cached(posters_dir: &Path, hash: &str) -> (bool, slint::
             }
         }
         if let Ok(img) = slint::Image::load_from_path(&path) {
-            if cache.len() > 300 {
+            if cache.len() >= MAX_CARD_THUMB_CACHE {
                 cache.clear();
             }
             cache.insert(key, (path, img.clone()));
@@ -111,38 +133,124 @@ pub async fn sync_resolved_poster_to_matrix(
         .await;
 }
 
-/// Gently resolves missing posters for library torrents in the background (max 2 per cycle),
-/// caches them on disk so torrent cards display real posters, and syncs them to MatriX for Lampa LAN.
+/// Gently generates missing `84x116` thumbnails for already-cached posters (fast local pass)
+/// and resolves missing posters for library torrents in the background (max 2 per cycle),
+/// syncing discovered HTTP posters to MatriX for Lampa LAN.
 pub fn start_background_poster_fetcher(
     ctrl: &Arc<AppController>,
     weak: slint::Weak<MainWindow>,
 ) {
     let c = Arc::clone(ctrl);
     ctrl.runtime.spawn(async move {
+        // Phase 0 (startup): preload cached KP/IMDb ratings from posters/*.json off the UI thread
+        {
+            let dir = c.storage.paths.posters_dir.clone();
+            let ratings = tokio::task::spawn_blocking(move || load_cached_ratings_map(&dir))
+                .await
+                .unwrap_or_default();
+            if c.details.load_card_ratings_batch(ratings) > 0 {
+                let c_ui = Arc::clone(&c);
+                let w_ui = weak.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    invalidate_torrents_ui_fingerprint();
+                    if let Some(win) = w_ui.upgrade() {
+                        re_render_torrents_from_cache(&c_ui, &win);
+                    }
+                });
+            }
+        }
+
         let mut attempted: HashSet<String> = HashSet::new();
-        tokio::time::sleep(Duration::from_secs(4)).await;
+        let mut last_rescan_gen = c.details.poster_rescan_generation();
+        let mut manual_rescan_active = false;
+        tokio::time::sleep(Duration::from_secs(2)).await;
 
         loop {
+            let cur_gen = c.details.poster_rescan_generation();
+            if cur_gen != last_rescan_gen {
+                last_rescan_gen = cur_gen;
+                attempted.clear();
+                manual_rescan_active = true;
+            }
+
             if !c.os_ctx.is_visible() {
                 tokio::time::sleep(Duration::from_secs(8)).await;
                 continue;
             }
 
-            let candidates: Vec<(String, String, Option<String>)> = {
+            // Phase 1 (local disk only): convert any legacy full-res cached posters into tiny 84x116 thumbs
+            if !c.storage.read_only {
+                let need_thumbs: Vec<String> = {
+                    let live = c
+                        .engine
+                        .live_torrents
+                        .lock()
+                        .map(|g| g.clone())
+                        .unwrap_or_default();
+                    live.into_iter()
+                        .map(|t| t.hash.to_ascii_lowercase())
+                        .filter(|key| {
+                            find_cached_card_thumb_path(&c.storage.paths.posters_dir, key).is_none()
+                                && find_cached_poster_path(&c.storage.paths.posters_dir, key).is_some()
+                        })
+                        .take(24)
+                        .collect()
+                };
+                if !need_thumbs.is_empty() {
+                    let dir = c.storage.paths.posters_dir.clone();
+                    let made_any = tokio::task::spawn_blocking(move || {
+                        let mut created = false;
+                        for key in need_thumbs {
+                            if ensure_card_thumbnail(&dir, &key).is_some() {
+                                created = true;
+                            }
+                        }
+                        created
+                    })
+                    .await
+                    .unwrap_or(false);
+
+                    if made_any {
+                        let c_ui = Arc::clone(&c);
+                        let w_ui = weak.clone();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            invalidate_torrents_ui_fingerprint();
+                            if let Some(win) = w_ui.upgrade() {
+                                re_render_torrents_from_cache(&c_ui, &win);
+                            }
+                        });
+                    }
+                    tokio::time::sleep(Duration::from_millis(350)).await;
+                    continue;
+                }
+            }
+
+            let meta_cfg = c
+                .settings
+                .lock()
+                .map(|s| s.metadata.clone())
+                .unwrap_or_default();
+            if !meta_cfg.auto_fetch && !manual_rescan_active {
+                tokio::time::sleep(Duration::from_secs(6)).await;
+                continue;
+            }
+
+            // Phase 2 (network): resolve missing posters/ratings gently (2 per cycle)
+            let candidates: Vec<(String, String, Option<String>, Option<String>)> = {
                 let live = c
                     .engine
                     .live_torrents
                     .lock()
                     .map(|g| g.clone())
                     .unwrap_or_default();
-                let backup_posters: std::collections::HashMap<String, String> = c
+                let backup_hints: HashMap<String, (Option<String>, Option<String>)> = c
                     .engine
                     .backup
                     .lock()
                     .map(|b| {
                         b.records
                             .iter()
-                            .filter_map(|(h, r)| r.poster.clone().map(|p| (h.clone(), p)))
+                            .map(|(h, r)| (h.clone(), (r.poster.clone(), r.topic_url.clone())))
                             .collect()
                     })
                     .unwrap_or_default();
@@ -155,13 +263,17 @@ pub fn start_background_poster_fetcher(
                     .take(2)
                     .map(|t| {
                         let key = t.hash.to_ascii_lowercase();
-                        let hint = backup_posters.get(&key).cloned();
-                        (key, t.title, hint)
+                        let (poster_h, topic_h) = backup_hints
+                            .get(&key)
+                            .cloned()
+                            .unwrap_or((None, None));
+                        (key, t.title, poster_h, topic_h)
                     })
                     .collect()
             };
 
             if candidates.is_empty() {
+                manual_rescan_active = false;
                 tokio::time::sleep(Duration::from_secs(12)).await;
                 continue;
             }
@@ -172,41 +284,60 @@ pub fn start_background_poster_fetcher(
                 .lock()
                 .map(|g| g.clone())
                 .unwrap_or_default();
+            let tmdb_key = c
+                .details
+                .tmdb_api_key
+                .lock()
+                .map(|g| g.clone())
+                .unwrap_or_default();
             let vpn_proxy = resolve_active_vpn_socks5h(&c);
             let eng = c.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
             let client = c.engine.build_client(&eng);
 
-            let mut any_new_poster = false;
-            for (hash, title, poster_hint) in candidates {
+            let mut any_update = false;
+            for (hash, title, poster_hint, topic_hint) in candidates {
                 attempted.insert(hash.clone());
                 let details = TorrentDetailsData {
                     hash: hash.clone(),
                     title: title.clone(),
                     poster_hint: poster_hint.unwrap_or_default(),
+                    tracker_url_hint: topic_hint.unwrap_or_default(),
                     ..Default::default()
                 };
-                let meta = resolve_metadata_cascade_with_proxy(
+                let meta = resolve_metadata_with_options(
                     &hash,
                     &title,
                     &details,
                     &c.storage.paths.posters_dir,
-                    &kp_key,
-                    c.storage.read_only,
-                    false,
-                    vpn_proxy.as_deref(),
+                    MetadataResolveOptions {
+                        kinopoisk_api_key: &kp_key,
+                        tmdb_api_key: &tmdb_key,
+                        settings: &meta_cfg,
+                        read_only: c.storage.read_only,
+                        force_refresh: false,
+                        vpn_socks5h_proxy: vpn_proxy.as_deref(),
+                    },
                 )
                 .await;
 
                 if meta.poster_local_path.is_some() {
-                    any_new_poster = true;
+                    any_update = true;
                 }
-                sync_resolved_poster_to_matrix(&c, &client, &hash, &title, &meta, "").await;
+                if c.details
+                    .set_card_rating(&hash, meta.rating_kp, meta.rating_imdb)
+                {
+                    any_update = true;
+                }
+                if meta_cfg.sync_posters_to_matrix {
+                    sync_resolved_poster_to_matrix(&c, &client, &hash, &title, &meta, "").await;
+                }
             }
 
-            if any_new_poster {
+            if any_update {
                 let c_ui = Arc::clone(&c);
                 let w_ui = weak.clone();
                 let _ = slint::invoke_from_event_loop(move || {
+                    invalidate_torrents_ui_fingerprint();
                     if let Some(win) = w_ui.upgrade() {
                         re_render_torrents_from_cache(&c_ui, &win);
                     }

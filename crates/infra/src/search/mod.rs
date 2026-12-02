@@ -75,10 +75,9 @@ pub async fn run_aggregated_search_with_proxy(
     };
     let jacred_fut = async {
         if cfg.enable_jacred {
-            Some((
-                "JacRed",
-                jacred::search_jacred(&client, &cfg.jacred_url, jacred_api_key, q).await,
-            ))
+            Some(
+                jacred::search_jacred_parallel(&client, &cfg.jacred_url, jacred_api_key, q).await,
+            )
         } else {
             None
         }
@@ -89,7 +88,7 @@ pub async fn run_aggregated_search_with_proxy(
     let mut combined = Vec::new();
     let mut warnings = Vec::new();
     let mut provider_statuses = Vec::new();
-    for (name, res) in [rutor_res, rutracker_res, jacred_res].into_iter().flatten() {
+    for (name, res) in [rutor_res, rutracker_res].into_iter().flatten() {
         match res {
             Ok(mut items) => {
                 provider_statuses.push(format!("{name}: {}", items.len()));
@@ -97,6 +96,23 @@ pub async fn run_aggregated_search_with_proxy(
             }
             Err(err) => {
                 provider_statuses.push(format!("{name}: ошибка"));
+                warnings.push(err);
+            }
+        }
+    }
+    if let Some(j_res) = jacred_res {
+        match j_res {
+            Ok(mut jr) => {
+                let status = if jr.total > 1 {
+                    format!("JacRed: {} ({}/{})", jr.items.len(), jr.responded, jr.total)
+                } else {
+                    format!("JacRed: {}", jr.items.len())
+                };
+                provider_statuses.push(status);
+                combined.append(&mut jr.items);
+            }
+            Err(err) => {
+                provider_statuses.push("JacRed: ошибка".to_string());
                 warnings.push(err);
             }
         }
@@ -135,10 +151,9 @@ pub async fn run_top24_fetch_with_proxy(
     };
     let jacred_fut = async {
         if cfg.enable_jacred {
-            Some((
-                "JacRed",
-                jacred::fetch_jacred_top24(&client, &cfg.jacred_url, jacred_api_key).await,
-            ))
+            Some(
+                jacred::fetch_jacred_top24_parallel(&client, &cfg.jacred_url, jacred_api_key).await,
+            )
         } else {
             None
         }
@@ -148,7 +163,7 @@ pub async fn run_top24_fetch_with_proxy(
     let mut combined = Vec::new();
     let mut warnings = Vec::new();
     let mut provider_statuses = Vec::new();
-    for (name, res) in [rutor_res, jacred_res].into_iter().flatten() {
+    if let Some((name, res)) = rutor_res {
         match res {
             Ok(mut items) => {
                 provider_statuses.push(format!("{name}: {}", items.len()));
@@ -156,6 +171,23 @@ pub async fn run_top24_fetch_with_proxy(
             }
             Err(err) => {
                 provider_statuses.push(format!("{name}: ошибка"));
+                warnings.push(err);
+            }
+        }
+    }
+    if let Some(j_res) = jacred_res {
+        match j_res {
+            Ok(mut jr) => {
+                let status = if jr.total > 1 {
+                    format!("JacRed: {} ({}/{})", jr.items.len(), jr.responded, jr.total)
+                } else {
+                    format!("JacRed: {}", jr.items.len())
+                };
+                provider_statuses.push(status);
+                combined.append(&mut jr.items);
+            }
+            Err(err) => {
+                provider_statuses.push("JacRed: ошибка".to_string());
                 warnings.push(err);
             }
         }

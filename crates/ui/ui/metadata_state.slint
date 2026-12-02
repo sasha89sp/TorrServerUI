@@ -1,0 +1,27 @@
+export global MetadataSettingsState {
+    in-out property <string> kinopoisk-api-key: "";
+    in-out property <string> tmdb-api-key: "";
+
+    in-out property <bool> auto-fetch: true;
+    in-out property <bool> sync-posters-to-matrix: true;
+    in-out property <bool> prefer-ru-for-cyrillic: true;
+
+    in-out property <bool> enable-tracker-html: true;
+    in-out property <bool> enable-kp-api: true;
+    in-out property <bool> enable-tmdb-api: true;
+    in-out property <bool> enable-kp-xml-rating: true;
+    in-out property <bool> enable-ruwiki: true;
+    in-out property <bool> enable-itunes: true;
+    in-out property <bool> enable-imdb: true;
+    in-out property <bool> enable-tvmaze: true;
+
+    in-out property <bool> show-ratings-overview: true;
+    in-out property <bool> show-ratings-cards: true;
+    in-out property <bool> show-trailer-button: true;
+
+    in-out property <string> status-note: "";
+
+    callback save-api-keys(string, string);
+    callback toggle-option(int);
+    callback rescan-missing-posters();
+}

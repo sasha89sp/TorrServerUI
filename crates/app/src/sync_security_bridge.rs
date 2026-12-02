@@ -8,7 +8,7 @@ use torrserver_infra::{
 };
 use torrserver_ui::slint::{self, ComponentHandle, SharedString};
 use torrserver_ui::{
-    DetailsState, MainWindow, MiniConsoleState, SearchState, SyncSecurityState,
+    MainWindow, MetadataSettingsState, MiniConsoleState, SearchState, SyncSecurityState,
 };
 
 use crate::ui_sync::push_logs_to_ui;
@@ -29,6 +29,9 @@ pub fn apply_loaded_secrets_to_runtime(
     if let Ok(mut g) = ctrl.details.kinopoisk_api_key.lock() {
         *g = bundle.kinopoisk_api_key.clone();
     }
+    if let Ok(mut g) = ctrl.details.tmdb_api_key.lock() {
+        *g = bundle.tmdb_api_key.clone();
+    }
     if let Ok(mut g) = ctrl.search.rutracker_cookie.lock() {
         *g = bundle.rutracker_cookie.clone();
     }
@@ -36,8 +39,9 @@ pub fn apply_loaded_secrets_to_runtime(
         *g = bundle.jacred_api_key.clone();
     }
     ui.set_engine_auth_pass(SharedString::from(bundle.engine_auth_pass.as_str()));
-    ui.global::<DetailsState>()
-        .set_kinopoisk_api_key(SharedString::from(bundle.kinopoisk_api_key.as_str()));
+    let ms = ui.global::<MetadataSettingsState>();
+    ms.set_kinopoisk_api_key(SharedString::from(bundle.kinopoisk_api_key.as_str()));
+    ms.set_tmdb_api_key(SharedString::from(bundle.tmdb_api_key.as_str()));
     let ss = ui.global::<SearchState>();
     ss.set_has_rutracker_cookie(!bundle.rutracker_cookie.trim().is_empty());
     ss.set_jacred_api_key(SharedString::from(bundle.jacred_api_key.as_str()));

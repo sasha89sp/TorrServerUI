@@ -197,6 +197,16 @@ export component TorrentCard inherits Rectangle {
                         fg: Theme.accent;
                         bg: Theme.accent-soft;
                     }
+                    if item.rating-kp != "" : MetaBadge {
+                        label: item.rating-kp;
+                        fg: Theme.status-warning;
+                        bg: Theme.status-warning.transparentize(0.84);
+                    }
+                    if item.rating-imdb != "" : MetaBadge {
+                        label: item.rating-imdb;
+                        fg: Theme.status-info;
+                        bg: Theme.status-info.transparentize(0.84);
+                    }
                     if item.playlists-label != "" : MetaBadge {
                         label: item.playlists-label;
                         fg: Theme.text-secondary;

@@ -4,6 +4,8 @@ use torrserver_core::{
     percent_encode_basic, FrameItem, MetadataSource, TorrentDetailsData, TorrentMetadata,
 };
 
+use crate::metadata::tmdb_kp::{extract_kp_id_from_html, pick_kp_trailer_url};
+
 /// Level 1: TorrServer / Lampa embedded poster and JSON `data` fields.
 pub fn apply_level1_lampa(meta: &mut TorrentMetadata, details: &TorrentDetailsData) -> bool {
     let mut updated = false;
@@ -147,6 +149,11 @@ pub async fn apply_level2_tracker_html(client: &Client, meta: &mut TorrentMetada
             }
         }
     }
+    if meta.kp_id.is_none() {
+        if let Some(id) = extract_kp_id_from_html(&html) {
+            meta.kp_id = Some(id);
+        }
+    }
     if updated {
         meta.source = MetadataSource::TrackerHtml;
     }
@@ -242,13 +249,43 @@ pub async fn apply_level3_kinopoisk(
                 if let Some(len) = d.get("filmLength").and_then(Value::as_u64) {
                     meta.runtime_min = Some(len as u16);
                 }
+                meta.kp_id = Some(film_id);
                 if let Some(arr) = d.get("genres").and_then(Value::as_array) {
                     meta.genres = arr
                         .iter()
                         .filter_map(|g| g.get("genre").and_then(Value::as_str).map(String::from))
                         .collect();
                 }
+                if meta.countries.is_empty() {
+                    if let Some(arr) = d.get("countries").and_then(Value::as_array) {
+                        meta.countries = arr
+                            .iter()
+                            .filter_map(|c| c.get("country").and_then(Value::as_str).map(String::from))
+                            .take(3)
+                            .collect();
+                    }
+                }
                 meta.source = MetadataSource::KinopoiskApi;
+            }
+        }
+    }
+
+    if meta.trailer_url.is_none() {
+        let vid_url = format!("https://kinopoiskapiunofficial.tech/api/v2.2/films/{film_id}/videos");
+        if let Ok(v_resp) = client
+            .get(&vid_url)
+            .header("X-API-KEY", api_key.trim())
+            .send()
+            .await
+        {
+            if v_resp.status().is_success() {
+                if let Ok(vv) = v_resp.json::<Value>().await {
+                    if let Some(items) = vv.get("items").and_then(Value::as_array) {
+                        if let Some(url) = pick_kp_trailer_url(items) {
+                            meta.trailer_url = Some(url);
+                        }
+                    }
+                }
             }
         }
     }

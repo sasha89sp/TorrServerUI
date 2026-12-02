@@ -1,4 +1,5 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use torrserver_core::{PeerInfo, SpeedHistory, TorrentFile, TorrentMetadata};
@@ -15,6 +16,9 @@ pub struct DetailsContext {
     pub speed_history: Mutex<SpeedHistory>,
     pub lightbox_index: Mutex<usize>,
     pub kinopoisk_api_key: Mutex<String>,
+    pub tmdb_api_key: Mutex<String>,
+    pub card_ratings: Mutex<HashMap<String, (Option<f32>, Option<f32>)>>,
+    pub poster_rescan_gen: AtomicU64,
 }
 
 impl Default for DetailsContext {
@@ -31,6 +35,9 @@ impl Default for DetailsContext {
             speed_history: Mutex::new(SpeedHistory::default()),
             lightbox_index: Mutex::new(0),
             kinopoisk_api_key: Mutex::new(String::new()),
+            tmdb_api_key: Mutex::new(String::new()),
+            card_ratings: Mutex::new(HashMap::new()),
+            poster_rescan_gen: AtomicU64::new(0),
         }
     }
 }
@@ -57,6 +64,60 @@ impl DetailsContext {
 
     pub fn note(&self) -> String {
         self.note_text.lock().map(|g| g.clone()).unwrap_or_default()
+    }
+
+    pub fn set_card_rating(&self, hash: &str, kp: Option<f32>, imdb: Option<f32>) -> bool {
+        let key = hash.trim().to_ascii_lowercase();
+        if key.is_empty() || (kp.is_none() && imdb.is_none()) {
+            return false;
+        }
+        if let Ok(mut map) = self.card_ratings.lock() {
+            let prev = map.get(&key).copied();
+            if prev != Some((kp, imdb)) {
+                map.insert(key, (kp, imdb));
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn load_card_ratings_batch(&self, items: HashMap<String, (Option<f32>, Option<f32>)>) -> usize {
+        if items.is_empty() {
+            return 0;
+        }
+        if let Ok(mut map) = self.card_ratings.lock() {
+            let mut added = 0;
+            for (k, v) in items {
+                if map.insert(k, v).is_none() {
+                    added += 1;
+                }
+            }
+            return added;
+        }
+        0
+    }
+
+    pub fn get_card_rating(&self, hash: &str) -> (Option<f32>, Option<f32>) {
+        let key = hash.trim().to_ascii_lowercase();
+        self.card_ratings
+            .lock()
+            .ok()
+            .and_then(|map| map.get(&key).copied())
+            .unwrap_or((None, None))
+    }
+
+    pub fn clear_card_ratings(&self) {
+        if let Ok(mut map) = self.card_ratings.lock() {
+            map.clear();
+        }
+    }
+
+    pub fn bump_poster_rescan(&self) {
+        self.poster_rescan_gen.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn poster_rescan_generation(&self) -> u64 {
+        self.poster_rescan_gen.load(Ordering::Relaxed)
     }
 }
 

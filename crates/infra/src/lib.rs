@@ -29,8 +29,10 @@ pub use history_store::{load_history, save_history_atomic};
 pub use local_backup::{create_full_local_backup, restore_full_local_backup, FullBackupInfo};
 pub use logging::AppLogger;
 pub use metadata::{
-    detect_image_extension, find_cached_poster_path, resolve_metadata_cascade,
-    resolve_metadata_cascade_with_proxy, METADATA_CACHE_TTL_SECS,
+    detect_image_extension, ensure_card_thumbnail, find_cached_card_thumb_path,
+    find_cached_poster_path, load_cached_ratings_map, load_downscaled_rgba,
+    resolve_metadata_cascade, resolve_metadata_cascade_with_proxy, resolve_metadata_with_options,
+    MetadataResolveOptions, METADATA_CACHE_TTL_SECS,
 };
 pub use search::{
     build_search_client, fetch_rutracker_topic_magnet, run_aggregated_search,

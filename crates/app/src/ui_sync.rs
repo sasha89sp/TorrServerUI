@@ -1,7 +1,6 @@
 use torrserver_core::{
-    count_filters, filter_and_sort_torrents, filter_diagnostic_logs, format_bytes, format_speed,
-    strings_for, AppSettings, AutostartMode, DiagnosticEvent, EngineMode, Language, ThemeMode,
-    TorrentFilter, TorrentItem, TorrentSort, TorrentStatus,
+    filter_diagnostic_logs, strings_for, AppSettings, AutostartMode, DiagnosticEvent, EngineMode,
+    Language, ThemeMode, TorrentFilter, TorrentSort,
 };
 use torrserver_infra::NetworkEndpoints;
 use torrserver_platform::{
@@ -10,12 +9,10 @@ use torrserver_platform::{
 use torrserver_ui::slint::{Color, ComponentHandle, ModelRc, SharedString, VecModel};
 use torrserver_ui::{
     DiagnosticLogRow, DiagnosticsState, MainWindow, MiniConsoleState, PlayerRow, Strings, Theme,
-    TorrentSummaryRow,
 };
 
-use crate::downloads_bridge::DownloadsContext;
-use crate::playlists_bridge::PlaylistsContext;
 use crate::stage8_helpers::{apply_stage8_strings, extract_lan_short};
+pub use crate::torrents_ui::{invalidate_torrents_ui_fingerprint, push_torrents_view_to_ui};
 
 pub fn push_logs_to_ui(ui: &MainWindow, logs: &[DiagnosticEvent]) {
     let rows: Vec<DiagnosticLogRow> = logs
@@ -130,109 +127,6 @@ pub fn push_players_to_ui(ui: &MainWindow, players: &[DetectedPlayer], settings:
     ui.set_selected_player_id(SharedString::from(sel_id));
     ui.set_custom_player_exe(SharedString::from(custom_exe));
     ui.set_custom_player_args(SharedString::from(settings.player.custom_args.as_str()));
-}
-
-#[allow(clippy::too_many_arguments)]
-pub fn push_torrents_view_to_ui(
-    ui: &MainWindow,
-    all_torrents: &[TorrentItem],
-    playlists: &PlaylistsContext,
-    downloads: &DownloadsContext,
-    posters_dir: &std::path::Path,
-    filter: TorrentFilter,
-    sort: TorrentSort,
-    down_bps: u64,
-    up_bps: u64,
-    cache_bytes: u64,
-    ping_ms: u32,
-    online: bool,
-    version_label: &str,
-    silo_warning: &str,
-) {
-    let scoped = playlists.filter_torrents(all_torrents);
-    let counts = count_filters(&scoped);
-    ui.set_filter_all_count(counts.all as i32);
-    ui.set_filter_active_count(counts.active as i32);
-    ui.set_filter_4k_count(counts.uhd_4k_hdr as i32);
-    ui.set_filter_series_count(counts.series as i32);
-    ui.set_filter_done_count(counts.done as i32);
-    ui.set_active_filter(filter_to_index(filter));
-    ui.set_active_sort(sort_to_index(sort));
-
-    ui.set_engine_online(online);
-    ui.set_engine_version_label(SharedString::from(version_label));
-    ui.set_engine_silo_warning(SharedString::from(silo_warning));
-    ui.set_telemetry_down(SharedString::from(format_speed(down_bps)));
-    ui.set_telemetry_up(SharedString::from(format_speed(up_bps)));
-    ui.set_telemetry_cache(SharedString::from(format_bytes(cache_bytes)));
-    ui.set_telemetry_ping(SharedString::from(if online {
-        format!("{ping_ms} ms")
-    } else {
-        "-- ms".to_string()
-    }));
-
-    let visible = filter_and_sort_torrents(&scoped, filter, sort);
-    let rows: Vec<TorrentSummaryRow> = visible
-        .into_iter()
-        .map(|t| {
-            let quality = t
-                .tags
-                .iter()
-                .map(|tag| tag.label())
-                .collect::<Vec<_>>()
-                .join(" ");
-            let is_active = matches!(t.status, TorrentStatus::Active | TorrentStatus::Buffering)
-                || t.down_speed_bps > 0;
-            let is_downloaded = downloads.is_torrent_downloaded(&t.hash);
-            let is_queued = downloads.is_torrent_queued(&t.hash);
-            let playlists_label = playlists.playlists_label_for_hash(&t.hash);
-            let play_label = if t.is_series { "▶ Продолжить" } else { "▶" };
-            let poster_tag = extract_poster_tag(&t.title, &quality);
-            let poster_palette = (t.hash.bytes().fold(0u32, |acc, b| acc.wrapping_add(b as u32)) % 6) as i32;
-            let (has_poster, poster_image) =
-                crate::poster_sync::load_card_poster_cached(posters_dir, &t.hash);
-            TorrentSummaryRow {
-                hash: SharedString::from(t.hash.as_str()),
-                title: SharedString::from(t.title.as_str()),
-                tracker: SharedString::from(t.tracker.as_str()),
-                quality_badge: SharedString::from(quality),
-                poster_tag: SharedString::from(poster_tag),
-                poster_palette,
-                has_poster,
-                poster_image,
-                speed_text: SharedString::from(format_speed(t.down_speed_bps)),
-                up_speed_text: SharedString::from(format_speed(t.up_speed_bps)),
-                size_text: SharedString::from(format_bytes(t.size_bytes)),
-                peers_text: SharedString::from(format!("▲ {}/{}", t.seeds, t.peers)),
-                cache_text: SharedString::from(format!("RAM {}", format_bytes(t.cache_bytes))),
-                pct_text: SharedString::from(format!("{}%", t.preload_pct.min(100))),
-                progress: (t.preload_pct as f32 / 100.0).clamp(0.0, 1.0),
-                is_active,
-                play_label: SharedString::from(play_label),
-                is_downloaded,
-                is_queued,
-                playlists_label: SharedString::from(playlists_label),
-            }
-        })
-        .collect();
-    ui.set_torrents(ModelRc::new(VecModel::from(rows)));
-}
-
-fn extract_poster_tag(title: &str, quality: &str) -> String {
-    for tok in title.split(|c: char| !c.is_ascii_digit()) {
-        if tok.len() == 4 && (tok.starts_with("19") || tok.starts_with("20")) {
-            return tok.to_string();
-        }
-    }
-    if quality.contains("4K") || quality.contains("2160") {
-        "4K".to_string()
-    } else if quality.contains("HDR") {
-        "HDR".to_string()
-    } else if quality.contains("1080") {
-        "FHD".to_string()
-    } else {
-        "HD".to_string()
-    }
 }
 
 pub fn apply_theme(

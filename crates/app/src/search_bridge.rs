@@ -442,6 +442,7 @@ fn add_search_result_action(
                     &ctrl_bg, &weak, &local_hash, &item.title, &magnet, item.provider.label(),
                     item.size_bytes, item.seeds, item.seeds.saturating_add(item.leeches),
                 );
+                if let Ok(mut b) = ctrl_bg.engine.backup.lock() { if b.update_topic_url(&local_hash, &item.topic_url) { let _ = b.persist(&ctrl_bg.storage.paths.torrserver_dir, ctrl_bg.storage.read_only); } }
                 set_search_note(&weak, format!("Добавлено локально (скрыто от Lampa): {}", item.title));
                 return;
             }
@@ -461,6 +462,7 @@ fn add_search_result_action(
                         &effective_hash, &item.title, &magnet, item.provider.label(),
                         None, None, item.size_bytes, item.seeds, item.seeds.saturating_add(item.leeches),
                     );
+                    backup.update_topic_url(&effective_hash, &item.topic_url);
                     let _ = backup.persist(&ctrl_bg.storage.paths.torrserver_dir, ctrl_bg.storage.read_only);
                 }
                 assign_torrent_to_target_playlist(&ctrl_bg, &weak, &effective_hash);

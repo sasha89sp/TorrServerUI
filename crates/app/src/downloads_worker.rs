@@ -15,7 +15,8 @@ use torrserver_ui::MainWindow;
 
 use crate::details_state::parse_watched_files_json;
 pub use crate::downloads_aria2::{
-    refresh_storage_usage_async, spawn_aria2_download, start_downloads_maintenance_loop,
+    claim_aria2_targets, clear_fallback_mark, mark_fallback_once, refresh_storage_usage_async,
+    spawn_aria2_download, start_downloads_maintenance_loop, update_record_and_ui,
 };
 use crate::downloads_bridge::{open_local_downloaded_file, sync_downloads_ui};
 use crate::engine_bridge::re_render_torrents_from_cache;
@@ -149,19 +150,34 @@ fn enqueue_download_record(
         .effective_downloads_dir(&dl_cfg, &ctrl.storage.paths.downloads_dir);
     let target_path = resolve_download_target_path(&base_dir, &torrent_title, &file_name, is_multi);
 
-    let backend = if PlatformCapabilities::current().supports_aria2
-        && dl_cfg.backend == DownloadBackendKind::Aria2
-    {
-        if ctrl.downloads.aria2.locate_binary(&dl_cfg.aria2_custom_path).is_some() {
-            DownloadBackendKind::Aria2
-        } else if dl_cfg.aria2_fallback_matrix {
+    let aria2_ok = PlatformCapabilities::current().supports_aria2
+        && ctrl
+            .downloads
+            .aria2
+            .locate_binary(&dl_cfg.aria2_custom_path)
+            .is_some();
+    let backend = match dl_cfg.backend {
+        DownloadBackendKind::Hybrid if aria2_ok => DownloadBackendKind::Hybrid,
+        DownloadBackendKind::Hybrid => {
+            show_toast(
+                &ctrl.runtime,
+                &weak,
+                "aria2c не найден — Гибрид использует MatriX.",
+            );
+            DownloadBackendKind::Matrix
+        }
+        DownloadBackendKind::Aria2 if aria2_ok => DownloadBackendKind::Aria2,
+        DownloadBackendKind::Aria2
+            if PlatformCapabilities::current().supports_aria2 && dl_cfg.aria2_fallback_matrix =>
+        {
             show_toast(
                 &ctrl.runtime,
                 &weak,
                 "aria2c не найден — используем встроенный MatriX.",
             );
             DownloadBackendKind::Matrix
-        } else {
+        }
+        DownloadBackendKind::Aria2 if PlatformCapabilities::current().supports_aria2 => {
             show_toast(
                 &ctrl.runtime,
                 &weak,
@@ -169,8 +185,7 @@ fn enqueue_download_record(
             );
             return;
         }
-    } else {
-        DownloadBackendKind::Matrix
+        _ => DownloadBackendKind::Matrix,
     };
 
     let rec_id = format!("{hash}:{file_id}");
@@ -231,35 +246,20 @@ pub fn pump_download_queue(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
         .lock()
         .map(|s| s.downloads.clone())
         .unwrap_or_default();
-
-    // Dispatch Aria2 queued items up to `aria2_parallel`.
-    let aria2_targets: Vec<OfflineDownloadRecord> = {
-        let list = ctrl
+    let aria2_available = PlatformCapabilities::current().supports_aria2
+        && ctrl
             .downloads
-            .records
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        let active = list
-            .iter()
-            .filter(|r| {
-                r.backend == DownloadBackendKind::Aria2 && r.status == DownloadStatus::Downloading
-            })
-            .count();
-        let slots = (dl_cfg.aria2_parallel.clamp(1, 3) as usize).saturating_sub(active);
-        list.iter()
-            .filter(|r| {
-                r.backend == DownloadBackendKind::Aria2 && r.status == DownloadStatus::Queued
-            })
-            .take(slots)
-            .cloned()
-            .collect()
-    };
+            .aria2
+            .locate_binary(&dl_cfg.aria2_custom_path)
+            .is_some();
 
+    // Dispatch Aria2 + Hybrid queued items into free aria2c slots.
+    let aria2_targets = claim_aria2_targets(ctrl, aria2_available, dl_cfg.aria2_parallel);
     for rec in aria2_targets {
         spawn_aria2_download(ctrl, weak.clone(), rec);
     }
 
-    // Dispatch MatriX sequential worker (strictly 1 active at a time).
+    // Dispatch MatriX sequential worker (simultaneously takes remaining Hybrid or Matrix tasks).
     if ctrl
         .downloads
         .matrix_worker_busy
@@ -271,17 +271,25 @@ pub fn pump_download_queue(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
         ctrl.runtime.spawn(async move {
             loop {
                 let next_rec = {
-                    let list = c
+                    let mut list = c
                         .downloads
                         .records
                         .lock()
                         .unwrap_or_else(|e| e.into_inner());
-                    list.iter()
-                        .find(|r| {
-                            r.backend == DownloadBackendKind::Matrix
-                                && r.status == DownloadStatus::Queued
-                        })
-                        .cloned()
+                    if let Some(r) = list.iter_mut().find(|r| {
+                        r.backend == DownloadBackendKind::Matrix
+                            && r.status == DownloadStatus::Queued
+                    }) {
+                        Some(r.clone())
+                    } else if let Some(r) = list.iter_mut().find(|r| {
+                        r.backend == DownloadBackendKind::Hybrid
+                            && r.status == DownloadStatus::Queued
+                    }) {
+                        r.backend = DownloadBackendKind::Matrix;
+                        Some(r.clone())
+                    } else {
+                        None
+                    }
                 };
                 let Some(rec) = next_rec else {
                     break;
@@ -433,6 +441,7 @@ async fn run_matrix_single_download(
             rec.speed_bps = 0;
             rec.status = DownloadStatus::Completed;
             rec.updated_at = Utc::now().timestamp();
+            clear_fallback_mark(&rec.id);
             update_record_and_ui(ctrl, weak, &rec, true);
             ctrl.logger.info(format!(
                 "Completed MatriX offline download: {} ({} bytes)",
@@ -449,41 +458,26 @@ async fn run_matrix_single_download(
         Ok(MatrixDownloadOutcome::Cancelled) => {}
         Err(err) => {
             rec.speed_bps = 0;
-            rec.status = DownloadStatus::Error;
-            rec.error_message = err.clone();
-            update_record_and_ui(ctrl, weak, &rec, true);
-            ctrl.logger.warn(format!("MatriX download failed: {err}"));
-            show_toast(&ctrl.runtime, weak, format!("Ошибка загрузки: {err}"));
-        }
-    }
-}
-
-pub fn update_record_and_ui(
-    ctrl: &Arc<AppController>,
-    weak: &slint::Weak<MainWindow>,
-    rec: &OfflineDownloadRecord,
-    persist_db: bool,
-) {
-    if let Ok(mut list) = ctrl.downloads.records.lock() {
-        if let Some(item) = list.iter_mut().find(|r| r.id == rec.id) {
-            *item = rec.clone();
-        }
-    }
-    if persist_db {
-        let db = ctrl.db.clone();
-        let snap = rec.clone();
-        ctrl.runtime.spawn_blocking(move || {
-            let _ = db.upsert_offline_download(&snap);
-        });
-    }
-    let c_ui = Arc::clone(ctrl);
-    let w_ui = weak.clone();
-    let _ = slint::invoke_from_event_loop(move || {
-        if let Some(win) = w_ui.upgrade() {
-            sync_downloads_ui(&c_ui, &win);
-            if persist_db {
-                re_render_torrents_from_cache(&c_ui, &win);
+            let dl_cfg = ctrl.settings.lock().map(|s| s.downloads.clone()).unwrap_or_default();
+            let can_aria2_fb = dl_cfg.backend == DownloadBackendKind::Hybrid
+                && PlatformCapabilities::current().supports_aria2
+                && ctrl.downloads.aria2.locate_binary(&dl_cfg.aria2_custom_path).is_some()
+                && mark_fallback_once(&rec.id);
+            if can_aria2_fb {
+                rec.backend = DownloadBackendKind::Aria2;
+                rec.status = DownloadStatus::Queued;
+                rec.error_message.clear();
+                update_record_and_ui(ctrl, weak, &rec, true);
+                ctrl.logger.warn(format!("MatriX download failed ({err}); falling back to aria2c"));
+                show_toast(&ctrl.runtime, weak, "MatriX сбой — переключаем задачу на aria2c");
+                pump_download_queue(ctrl, weak.clone());
+            } else {
+                rec.status = DownloadStatus::Error;
+                rec.error_message = err.clone();
+                update_record_and_ui(ctrl, weak, &rec, true);
+                ctrl.logger.warn(format!("MatriX download failed: {err}"));
+                show_toast(&ctrl.runtime, weak, format!("Ошибка загрузки: {err}"));
             }
         }
-    });
+    }
 }

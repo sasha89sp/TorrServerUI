@@ -83,7 +83,7 @@ export component DownloadsSettingsCard inherits Rectangle {
         alignment: start;
 
         Text {
-            text: "Офлайн-загрузки (MatriX / aria2c)";
+            text: "Офлайн-загрузки (MatriX / aria2c / Гибрид)";
             color: Theme.text-primary;
             font-size: Theme.font-panel-title;
             font-weight: 600;
@@ -95,9 +95,9 @@ export component DownloadsSettingsCard inherits Rectangle {
 
             SelectDropdown {
                 horizontal-stretch: 1;
-                popup-min-width: 260px;
+                popup-min-width: 280px;
                 options: PlatformCapsState.supports-aria2
-                    ? ["TorrServer MatriX (.part)", "Внешний модуль aria2c (.aria2)"]
+                    ? ["TorrServer MatriX (.part)", "Внешний модуль aria2c (.aria2)", "Гибрид (MatriX + aria2c одновременно)"]
                     : ["TorrServer MatriX (.part)"];
                 selected-index: DownloadsState.backend-index;
                 selected(idx, _) => { DownloadsState.set-backend(idx); }

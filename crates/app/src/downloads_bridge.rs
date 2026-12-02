@@ -75,15 +75,16 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 return;
             }
             let next = c.mutate_settings(|s| s.downloads.backend = s.downloads.backend.toggle());
-            let label = if next.downloads.backend == DownloadBackendKind::Aria2 {
-                "Движок загрузок: aria2c"
-            } else {
-                "Движок загрузок: MatriX"
+            let label = match next.downloads.backend {
+                DownloadBackendKind::Aria2 => "Движок загрузок: aria2c",
+                DownloadBackendKind::Hybrid => "Движок загрузок: Гибрид (MatriX + aria2c)",
+                DownloadBackendKind::Matrix => "Движок загрузок: MatriX",
             };
             show_toast(&c.runtime, &w, label);
             if let Some(win) = w.upgrade() {
                 sync_downloads_ui(&c, &win);
             }
+            pump_download_queue(&c, w.clone());
         });
     }
     {
@@ -109,6 +110,7 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             if let Some(win) = w.upgrade() {
                 sync_downloads_ui(&c, &win);
             }
+            pump_download_queue(&c, w.clone());
         });
     }
     {
@@ -303,6 +305,7 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let w = ui.as_weak();
         ds.on_resume_download(move |id| {
             let id_str = id.to_string();
+            crate::downloads_aria2::clear_fallback_mark(&id_str);
             if let Ok(mut list) = c.downloads.records.lock() {
                 if let Some(rec) = list.iter_mut().find(|r| r.id == id_str) {
                     rec.status = DownloadStatus::Queued;
@@ -325,6 +328,7 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let w = ui.as_weak();
         ds.on_cancel_download(move |id| {
             let id_str = id.to_string();
+            crate::downloads_aria2::clear_fallback_mark(&id_str);
             if let Ok(flags) = c.downloads.cancel_pause.lock() {
                 if let Some((cancel, _)) = flags.get(&id_str) {
                     cancel.store(true, Ordering::Relaxed);
@@ -357,6 +361,7 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     let _ = c_bg.db.delete_offline_download(&rec.id);
                 }
                 show_toast(&c_bg.runtime, &w_bg, "Загрузка отменена и временные файлы удалены.");
+                pump_download_queue(&c_bg, w_bg.clone());
                 refresh_storage_usage_async(&c_bg, w_bg.clone());
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(win) = w_bg.upgrade() {
@@ -406,6 +411,15 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                         &w_bg,
                         format!("Кеш постеров очищен (освобождено {})", format_bytes(freed)),
                     );
+                    let c_ui = Arc::clone(&c_bg);
+                    let w_ui = w_bg.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        crate::poster_sync::clear_card_poster_cache();
+                        c_ui.details.clear_card_ratings();
+                        if let Some(win) = w_ui.upgrade() {
+                            re_render_torrents_from_cache(&c_ui, &win);
+                        }
+                    });
                     refresh_storage_usage_async(&c_bg, w_bg);
                 }
                 Err(err) => show_toast(&c_bg.runtime, &w_bg, err),

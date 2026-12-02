@@ -34,6 +34,8 @@ pub struct SavedTorrentRecord {
     pub seeds: u32,
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub peers: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub topic_url: Option<String>,
 }
 
 fn is_zero(v: &u64) -> bool {
@@ -148,6 +150,7 @@ impl TorrentsBackupStore {
             prev.map(|p| p.size_bytes).unwrap_or(0)
         };
         let kept_poster = poster.or_else(|| prev.and_then(|p| p.poster.clone()));
+        let kept_topic_url = prev.and_then(|p| p.topic_url.clone());
 
         self.records.insert(
             key.clone(),
@@ -162,6 +165,7 @@ impl TorrentsBackupStore {
                 size_bytes: kept_size,
                 seeds: kept_seeds,
                 peers: kept_peers,
+                topic_url: kept_topic_url,
             },
         );
     }
@@ -190,6 +194,9 @@ impl TorrentsBackupStore {
             if rec.poster.is_none() {
                 rec.poster = prev.poster.clone();
             }
+            if rec.topic_url.is_none() {
+                rec.topic_url = prev.topic_url.clone();
+            }
         }
         self.restore_attempts.remove(&key);
         self.records.insert(key, rec);
@@ -216,6 +223,21 @@ impl TorrentsBackupStore {
         if let Some(rec) = self.records.get_mut(&key) {
             if rec.poster.as_deref() != Some(trimmed) {
                 rec.poster = Some(trimmed.to_string());
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn update_topic_url(&mut self, hash: &str, url: &str) -> bool {
+        let key = hash.trim().to_ascii_lowercase();
+        let trimmed = url.trim();
+        if !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
+            return false;
+        }
+        if let Some(rec) = self.records.get_mut(&key) {
+            if rec.topic_url.as_deref() != Some(trimmed) {
+                rec.topic_url = Some(trimmed.to_string());
                 return true;
             }
         }
@@ -271,6 +293,7 @@ impl TorrentsBackupStore {
                     size_bytes: t.size_bytes,
                     seeds: t.seeds,
                     peers: t.peers,
+                    topic_url: None,
                 });
         }
 

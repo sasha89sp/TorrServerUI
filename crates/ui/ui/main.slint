@@ -1,14 +1,14 @@
 import { Theme } from "theme.slint";
 import { Strings } from "strings.slint";
 import { DetailsState } from "details_state.slint";
+import { MetadataSettingsState } from "metadata_state.slint";
 import { SearchState, HistoryState } from "search_history_state.slint";
 import { SyncSecurityState, WorkspaceState, DiagnosticsState } from "stage67_state.slint";
 import { PlatformCapsState, MiniConsoleState, PlaylistsState, DownloadsState, VpnState } from "stage8_state.slint";
 import {
-    DiagnosticLogRow, TorrentSummaryRow, PlayerRow, TorrentFileRow, FrameThumbRow,
-    PeerRow, SpeedPoint, SearchResultRow, HistoryItemRow, WorkspacePresetRow,
-    ModuleOrderRow, ExternalModuleRow, SelfCheckRow, DetachedItemRow,
-    PlaylistRow, DownloadItemRow, AmneziaConfigRow,
+    DiagnosticLogRow, TorrentSummaryRow, PlayerRow, TorrentFileRow, FrameThumbRow, PeerRow, SpeedPoint,
+    SearchResultRow, HistoryItemRow, WorkspacePresetRow, ModuleOrderRow, ExternalModuleRow, SelfCheckRow,
+    DetachedItemRow, PlaylistRow, DownloadItemRow, AmneziaConfigRow,
 } from "types.slint";
 import { Sidebar } from "components/sidebar.slint";
 import { StatusBar } from "components/statusbar.slint";
@@ -29,7 +29,7 @@ import { SplitPane } from "components/split_pane.slint";
 import { DetachedWindow } from "detached_window.slint";
 
 export {
-    Theme, Strings, DetailsState, SearchState, HistoryState,
+    Theme, Strings, DetailsState, MetadataSettingsState, SearchState, HistoryState,
     SyncSecurityState, WorkspaceState, DiagnosticsState,
     PlatformCapsState, MiniConsoleState, PlaylistsState, DownloadsState, VpnState,
     DetachedWindow, DiagnosticLogRow, TorrentSummaryRow, PlayerRow, TorrentFileRow,
@@ -177,6 +177,9 @@ export component MainWindow inherits Window {
     callback save-player-args(string);
 
     property <int> effective-sidebar-mode: layout-mode == 2 ? 2 : (layout-mode == 1 && sidebar-mode == 0 ? 1 : sidebar-mode);
+    property <bool> show-slot2: layout-mode == 0 && WorkspaceState.layout-slots >= 2 && active-tab != 4 && active-tab != 6 && WorkspaceState.slot2-tab != active-tab;
+    property <bool> show-slot3: show-slot2 && WorkspaceState.layout-slots == 3 && root.width >= 1340px && WorkspaceState.slot3-tab != active-tab && WorkspaceState.slot3-tab != WorkspaceState.slot2-tab;
+    property <int> visible-pane-count: show-slot3 ? 3 : (show-slot2 ? 2 : 1);
 
     forward-focus: hotkey-scope;
 
@@ -305,13 +308,21 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    HorizontalLayout {
+                    ws-area := Rectangle {
                         vertical-stretch: 1;
-                        spacing: 0px;
+                        clip: true;
 
-                        VerticalLayout {
-                            horizontal-stretch: 1;
-                            spacing: 0px;
+                        Rectangle {
+                            x: 0px;
+                            y: 0px;
+                            width: ws-area.width / root.visible-pane-count;
+                            height: ws-area.height;
+                            clip: true;
+
+                            VerticalLayout {
+                                width: parent.width;
+                                height: parent.height;
+                                spacing: 0px;
 
                     if active-tab == 0 : TorrentsView {
                         vertical-stretch: 1;
@@ -437,13 +448,22 @@ export component MainWindow inherits Window {
                     if active-tab == 7 : AboutView {
                         vertical-stretch: 1; app-version: root.app-version; changelog-text: root.changelog-text;
                     }
+                            }
                         }
-                        if layout-mode == 0 && WorkspaceState.layout-slots >= 2 && active-tab != 4 && active-tab != 6 && WorkspaceState.slot2-tab != active-tab : SplitPane {
-                            horizontal-stretch: 1; slot-number: 2; pane-tab: WorkspaceState.slot2-tab;
+                        if root.show-slot2 : SplitPane {
+                            x: ws-area.width / root.visible-pane-count;
+                            y: 0px;
+                            width: ws-area.width / root.visible-pane-count;
+                            height: ws-area.height;
+                            slot-number: 2; pane-tab: WorkspaceState.slot2-tab;
                             data-dir-path: root.data-dir-path; app-version: root.app-version; changelog-text: root.changelog-text;
                         }
-                        if layout-mode == 0 && WorkspaceState.layout-slots == 3 && root.width >= 1340px && active-tab != 4 && active-tab != 6 && WorkspaceState.slot3-tab != active-tab && WorkspaceState.slot3-tab != WorkspaceState.slot2-tab : SplitPane {
-                            horizontal-stretch: 1; slot-number: 3; pane-tab: WorkspaceState.slot3-tab;
+                        if root.show-slot3 : SplitPane {
+                            x: (ws-area.width / root.visible-pane-count) * 2;
+                            y: 0px;
+                            width: ws-area.width - (ws-area.width / root.visible-pane-count) * 2;
+                            height: ws-area.height;
+                            slot-number: 3; pane-tab: WorkspaceState.slot3-tab;
                             data-dir-path: root.data-dir-path; app-version: root.app-version; changelog-text: root.changelog-text;
                         }
                     }

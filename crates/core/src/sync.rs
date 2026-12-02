@@ -237,6 +237,7 @@ pub fn default_workspace_presets(now: i64) -> Vec<WorkspacePreset> {
 pub struct SecretBundle {
     pub engine_auth_pass: String,
     pub kinopoisk_api_key: String,
+    pub tmdb_api_key: String,
     pub rutracker_cookie: String,
     pub jacred_api_key: String,
     pub webdav_password: String,

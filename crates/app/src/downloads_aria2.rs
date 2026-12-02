@@ -10,9 +10,91 @@ use torrserver_ui::slint;
 use torrserver_ui::MainWindow;
 
 use crate::downloads_bridge::sync_downloads_ui;
-use crate::downloads_worker::{pump_download_queue, update_record_and_ui};
+use crate::downloads_worker::pump_download_queue;
+use crate::engine_bridge::re_render_torrents_from_cache;
 use crate::stage8_helpers::show_toast;
 use crate::viewmodel::AppController;
+
+use std::collections::HashSet;
+use std::sync::{Mutex, OnceLock};
+
+static FALLBACK_ATTEMPTED: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+
+fn fallback_set() -> &'static Mutex<HashSet<String>> {
+    FALLBACK_ATTEMPTED.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+/// Returns `true` the first time a download record requests cross-backend fallback,
+/// preventing infinite ping-pong loops between `aria2c` and `MatriX`.
+pub fn mark_fallback_once(rec_id: &str) -> bool {
+    fallback_set()
+        .lock()
+        .map(|mut set| set.insert(rec_id.to_string()))
+        .unwrap_or(false)
+}
+
+/// Resets cross-backend fallback tracking when a download is manually resumed, cancelled, or completed.
+pub fn clear_fallback_mark(rec_id: &str) {
+    if let Ok(mut set) = fallback_set().lock() {
+        set.remove(rec_id);
+    }
+}
+
+/// Claims up to `slots` queued Aria2/Hybrid downloads atomically under lock,
+/// transitioning claimed records to `Downloading` (`Aria2`) so concurrent pumps never double-spawn.
+pub fn claim_aria2_targets(
+    ctrl: &Arc<AppController>,
+    aria2_available: bool,
+    aria2_parallel: u8,
+) -> Vec<OfflineDownloadRecord> {
+    let mut list = ctrl
+        .downloads
+        .records
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if !aria2_available {
+        for rec in list.iter_mut() {
+            if rec.backend == DownloadBackendKind::Hybrid && rec.status == DownloadStatus::Queued {
+                rec.backend = DownloadBackendKind::Matrix;
+            }
+        }
+        return Vec::new();
+    }
+    let active = list
+        .iter()
+        .filter(|r| {
+            r.backend == DownloadBackendKind::Aria2 && r.status == DownloadStatus::Downloading
+        })
+        .count();
+    let mut slots = (aria2_parallel.clamp(1, 3) as usize).saturating_sub(active);
+    let mut claimed = Vec::new();
+    // Pass 1: explicit Aria2 queued items
+    for rec in list.iter_mut() {
+        if slots == 0 {
+            break;
+        }
+        if rec.backend == DownloadBackendKind::Aria2 && rec.status == DownloadStatus::Queued {
+            rec.status = DownloadStatus::Downloading;
+            rec.error_message.clear();
+            claimed.push(rec.clone());
+            slots -= 1;
+        }
+    }
+    // Pass 2: Hybrid queued items (simultaneously fills aria2c slots while MatriX takes another item)
+    for rec in list.iter_mut() {
+        if slots == 0 {
+            break;
+        }
+        if rec.backend == DownloadBackendKind::Hybrid && rec.status == DownloadStatus::Queued {
+            rec.backend = DownloadBackendKind::Aria2;
+            rec.status = DownloadStatus::Downloading;
+            rec.error_message.clear();
+            claimed.push(rec.clone());
+            slots -= 1;
+        }
+    }
+    claimed
+}
 
 pub fn spawn_aria2_download(
     ctrl: &Arc<AppController>,
@@ -22,6 +104,9 @@ pub fn spawn_aria2_download(
     let c = Arc::clone(ctrl);
     ctrl.runtime.spawn(async move {
         let dl_cfg = c.settings.lock().map(|s| s.downloads.clone()).unwrap_or_default();
+        let allow_matrix_fallback =
+            dl_cfg.aria2_fallback_matrix || dl_cfg.backend == DownloadBackendKind::Hybrid;
+        rec.backend = DownloadBackendKind::Aria2;
         rec.status = DownloadStatus::Downloading;
         update_record_and_ui(&c, &weak, &rec, true);
 
@@ -49,7 +134,7 @@ pub fn spawn_aria2_download(
         {
             Ok(g) => g,
             Err(err) => {
-                if dl_cfg.aria2_fallback_matrix {
+                if allow_matrix_fallback && mark_fallback_once(&rec.id) {
                     rec.backend = DownloadBackendKind::Matrix;
                     rec.status = DownloadStatus::Queued;
                     rec.error_message.clear();
@@ -60,6 +145,7 @@ pub fn spawn_aria2_download(
                     rec.status = DownloadStatus::Error;
                     rec.error_message = err;
                     update_record_and_ui(&c, &weak, &rec, true);
+                    pump_download_queue(&c, weak);
                 }
                 return;
             }
@@ -93,6 +179,7 @@ pub fn spawn_aria2_download(
                             rec.status = DownloadStatus::Completed;
                             rec.speed_bps = 0;
                             rec.updated_at = Utc::now().timestamp();
+                            clear_fallback_mark(&rec.id);
                             update_record_and_ui(&c, &weak, &rec, true);
                             show_toast(
                                 &c.runtime,
@@ -101,7 +188,26 @@ pub fn spawn_aria2_download(
                             );
                             break;
                         }
-                        "error" | "removed" => {
+                        "error" => {
+                            rec.speed_bps = 0;
+                            if allow_matrix_fallback && mark_fallback_once(&rec.id) {
+                                rec.backend = DownloadBackendKind::Matrix;
+                                rec.status = DownloadStatus::Queued;
+                                rec.error_message.clear();
+                                update_record_and_ui(&c, &weak, &rec, true);
+                                show_toast(
+                                    &c.runtime,
+                                    &weak,
+                                    "aria2c вернул ошибку — переключаем задачу на MatriX",
+                                );
+                            } else {
+                                rec.status = DownloadStatus::Error;
+                                rec.error_message = st.error_message;
+                                update_record_and_ui(&c, &weak, &rec, true);
+                            }
+                            break;
+                        }
+                        "removed" => {
                             rec.status = DownloadStatus::Error;
                             rec.speed_bps = 0;
                             rec.error_message = st.error_message;
@@ -118,6 +224,7 @@ pub fn spawn_aria2_download(
                 Err(_) => break,
             }
         }
+        pump_download_queue(&c, weak.clone());
         refresh_storage_usage_async(&c, weak);
     });
 }
@@ -165,6 +272,36 @@ pub fn start_downloads_maintenance_loop(ctrl: &Arc<AppController>, weak: slint::
                         sync_downloads_ui(&c_ui, &win);
                     }
                 });
+            }
+        }
+    });
+}
+
+pub fn update_record_and_ui(
+    ctrl: &Arc<AppController>,
+    weak: &slint::Weak<MainWindow>,
+    rec: &OfflineDownloadRecord,
+    persist_db: bool,
+) {
+    if let Ok(mut list) = ctrl.downloads.records.lock() {
+        if let Some(item) = list.iter_mut().find(|r| r.id == rec.id) {
+            *item = rec.clone();
+        }
+    }
+    if persist_db {
+        let db = ctrl.db.clone();
+        let snap = rec.clone();
+        ctrl.runtime.spawn_blocking(move || {
+            let _ = db.upsert_offline_download(&snap);
+        });
+    }
+    let c_ui = Arc::clone(ctrl);
+    let w_ui = weak.clone();
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(win) = w_ui.upgrade() {
+            sync_downloads_ui(&c_ui, &win);
+            if persist_db {
+                re_render_torrents_from_cache(&c_ui, &win);
             }
         }
     });

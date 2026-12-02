@@ -113,17 +113,22 @@ export component DetailsInspector inherits Rectangle {
                     meta-title: DetailsState.meta-title != "" ? DetailsState.meta-title : root.selected-title;
                     meta-original-title: DetailsState.meta-original-title;
                     meta-subtitle: DetailsState.meta-subtitle;
-                    meta-ratings: DetailsState.meta-ratings;
+                    meta-year: DetailsState.meta-year;
+                    meta-rating-kp: DetailsState.meta-rating-kp;
+                    meta-rating-imdb: DetailsState.meta-rating-imdb;
                     meta-genres: DetailsState.meta-genres;
                     meta-synopsis: DetailsState.meta-synopsis;
                     meta-source: DetailsState.meta-source;
                     meta-tracker-url: DetailsState.meta-tracker-url;
+                    meta-origin-label: DetailsState.meta-origin-label;
+                    meta-trailer-url: DetailsState.meta-trailer-url;
                     meta-loading: DetailsState.meta-loading;
                     has-poster: DetailsState.has-poster;
                     poster-image: DetailsState.poster-image;
                     note-text <=> DetailsState.note-text;
                     refresh-metadata(h) => { DetailsState.refresh-metadata(h); }
                     open-tracker-url(u) => { DetailsState.open-tracker-url(u); }
+                    open-trailer(u) => { DetailsState.open-trailer(u); }
                     save-torrent-note(h, n) => { DetailsState.save-torrent-note(h, n); }
                 }
 

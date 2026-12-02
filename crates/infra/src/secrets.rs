@@ -198,6 +198,7 @@ mod tests {
         let bundle = SecretBundle {
             engine_auth_pass: "s3cr3t-engine".into(),
             kinopoisk_api_key: "kp-demo-token".into(),
+            tmdb_api_key: "tmdb-demo-key".into(),
             rutracker_cookie: "bb_session=xyz".into(),
             jacred_api_key: "jr-demo-key".into(),
             webdav_password: "dav-app-password".into(),

@@ -11,6 +11,7 @@ pub enum MetadataSource {
     TorrServerLampa,
     TrackerHtml,
     KinopoiskApi,
+    TmdbApi,
     ItunesApi,
     TvMazeApi,
     ImdbJsonLd,
@@ -24,6 +25,7 @@ impl MetadataSource {
             Self::TorrServerLampa => "TorrServer / Lampa",
             Self::TrackerHtml => "RuTracker / RuTor",
             Self::KinopoiskApi => "Kinopoisk API",
+            Self::TmdbApi => "TMDB",
             Self::ItunesApi => "Apple / iTunes",
             Self::TvMazeApi => "TVMaze",
             Self::ImdbJsonLd => "IMDb",
@@ -57,6 +59,10 @@ pub struct TorrentMetadata {
     pub frames: Vec<FrameItem>,
     pub source: MetadataSource,
     pub tracker_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trailer_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kp_id: Option<u64>,
     pub fetched_at: i64,
 }
 
@@ -83,6 +89,8 @@ impl TorrentMetadata {
             frames: Vec::new(),
             source: MetadataSource::FallbackTitle,
             tracker_url: None,
+            trailer_url: None,
+            kp_id: None,
             fetched_at,
         }
     }
@@ -92,6 +100,25 @@ impl TorrentMetadata {
             && !self.synopsis.trim().is_empty()
             && (self.rating_kp.is_some() || self.rating_imdb.is_some())
     }
+}
+
+/// Builds a guaranteed YouTube trailer search URL when no direct trailer video URL was returned.
+pub fn build_youtube_trailer_search_url(title: &str, year: Option<u16>) -> String {
+    let (clean, extracted_year) = clean_media_title(title);
+    let base = if clean.trim().is_empty() {
+        title.trim().to_string()
+    } else {
+        clean
+    };
+    let y = year.or(extracted_year);
+    let query = match y {
+        Some(yr) => format!("{base} {yr} трейлер русский"),
+        None => format!("{base} трейлер русский"),
+    };
+    format!(
+        "https://www.youtube.com/results?search_query={}",
+        crate::torrents_logic::percent_encode_basic(&query)
+    )
 }
 
 #[derive(Debug, Clone, Default)]
@@ -180,15 +207,20 @@ pub fn clean_media_title(raw: &str) -> (String, Option<u16>) {
         }
     }
 
-    // Truncate at common release quality/codec markers
+    // Strip parenthesized season/episode info like "(0-3 сезоны: 1-56 серии...)" or "(Сезон 1)"
+    s = strip_season_parentheses(&s);
+
+    // Truncate at common release quality/codec/series markers
     let stop_tokens = [
         "2160P", "1080P", "720P", "480P", "4K", "UHD", "HDR", "BDREMUX", "REMUX", "BLURAY",
         "BDRIP", "WEB-DL", "WEBDL", "WEBRIP", "HDTV", "HEVC", "X265", "H265", "X264", "H264",
-        "AV1", "DOLBY", "S01", "S02", "S03", "SEASON", "СЕЗОН", "СЕРИИ",
+        "AV1", "DOLBY", "S01", "S02", "S03", "S04", "S05", "SEASON", "SEASONS", "EPISODE",
+        "СЕЗОН", "СЕЗОНЫ", "СЕЗОНОВ", "СЕЗОНА", "СЕРИИ", "СЕРИЙ", "СЕРИЯ", "ВЫПУСК",
     ];
 
     let mut kept_words = Vec::new();
-    for token in s.split_whitespace() {
+    let tokens: Vec<&str> = s.split_whitespace().collect();
+    for (idx, token) in tokens.iter().enumerate() {
         let stripped = token.trim_matches(|c: char| matches!(c, '(' | ')' | '-' | '/' | ',' | ':'));
         if stripped.is_empty() {
             continue;
@@ -196,6 +228,21 @@ pub fn clean_media_title(raw: &str) -> (String, Option<u16>) {
         let upper = stripped.to_uppercase();
         if stop_tokens.iter().any(|stop| upper == *stop || upper.starts_with(stop)) {
             break;
+        }
+        // Stop on range tokens like "0-3", "1-16", "1-56" when followed by series words or after title words
+        if !kept_words.is_empty() && is_numeric_range_token(stripped) {
+            if let Some(next_tok) = tokens.get(idx + 1) {
+                let nu = next_tok
+                    .trim_matches(|c: char| matches!(c, '(' | ')' | '-' | '/' | ',' | ':'))
+                    .to_uppercase();
+                if nu.starts_with("СЕЗОН")
+                    || nu.starts_with("СЕРИ")
+                    || nu.starts_with("SEASON")
+                    || nu.starts_with("ИЗ")
+                {
+                    break;
+                }
+            }
         }
         if let Some(y) = year {
             if stripped == y.to_string() && !kept_words.is_empty() {
@@ -210,6 +257,44 @@ pub fn clean_media_title(raw: &str) -> (String, Option<u16>) {
 
     let cleaned = kept_words.join(" ").trim().to_string();
     (cleaned, year)
+}
+
+fn is_numeric_range_token(s: &str) -> bool {
+    let Some((a, b)) = s.split_once('-') else {
+        return false;
+    };
+    !a.is_empty()
+        && !b.is_empty()
+        && a.chars().all(|c| c.is_ascii_digit())
+        && b.chars().all(|c| c.is_ascii_digit())
+}
+
+fn strip_season_parentheses(input: &str) -> String {
+    let mut out = input.to_string();
+    let mut search_from = 0usize;
+    while let Some(rel_start) = out[search_from..].find('(') {
+        let start = search_from + rel_start;
+        let end = out[start..]
+            .find(')')
+            .map(|e| start + e)
+            .unwrap_or(out.len().saturating_sub(1));
+        let inner = out[start..=end].to_uppercase();
+        let is_series_paren = inner.contains("СЕЗОН")
+            || inner.contains("СЕРИ")
+            || inner.contains("SEASON")
+            || inner.contains("EPISODE")
+            || inner.contains("БОРИС")
+            || inner.contains("WEB-DL");
+        if is_series_paren && start > 0 {
+            out.truncate(start);
+            break;
+        }
+        search_from = end.saturating_add(1);
+        if search_from >= out.len() {
+            break;
+        }
+    }
+    out
 }
 
 /// Returns true for real HTTP(S) or embedded `data:image/` poster URLs, rejecting known placeholders
@@ -258,6 +343,7 @@ pub fn split_media_title_variants(raw: &str) -> (Vec<String>, Option<u16>) {
             pre.truncate(pos);
         }
     }
+    pre = strip_season_parentheses(&pre);
 
     let mut latin = Vec::new();
     let mut cyrillic = Vec::new();

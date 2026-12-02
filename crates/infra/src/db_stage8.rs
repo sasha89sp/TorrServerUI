@@ -234,11 +234,7 @@ impl AppDatabase {
                 downloaded_bytes: row.get::<_, i64>(7)?.max(0) as u64,
                 speed_bps: 0,
                 status: DownloadStatus::from_str_lossy(&status_raw),
-                backend: if backend_raw == "aria2" {
-                    DownloadBackendKind::Aria2
-                } else {
-                    DownloadBackendKind::Matrix
-                },
+                backend: DownloadBackendKind::from_str_lossy(&backend_raw),
                 watched: row.get::<_, i64>(10)? != 0,
                 error_message: row.get(11)?,
                 updated_at: row.get(12)?,

@@ -103,11 +103,19 @@ pub fn re_render_torrents_from_cache(ctrl: &Arc<AppController>, ui: &MainWindow)
         .map(|g| g.clone())
         .unwrap_or_default();
 
+    let show_card_ratings = ctrl
+        .settings
+        .lock()
+        .map(|s| s.metadata.show_ratings_cards)
+        .unwrap_or(true);
+
     push_torrents_view_to_ui(
         ui,
         &torrents,
         &ctrl.playlists,
         &ctrl.downloads,
+        &ctrl.details,
+        show_card_ratings,
         &ctrl.storage.paths.posters_dir,
         filter,
         sort,

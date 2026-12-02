@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use torrserver_core::{percent_encode_basic, MetadataSource, TorrentMetadata};
 
 use crate::metadata::detect_image_extension;
+use crate::metadata::matcher::{title_matches_candidate, year_matches_hint};
 use crate::metadata::providers::{is_http_url, push_unique_frame};
 
 const MAX_DATA_IMAGE_BYTES: usize = 2 * 1024 * 1024;
@@ -34,6 +35,7 @@ pub fn save_base64_data_image(data_uri: &str, posters_dir: &Path, stem: &str) ->
 }
 
 /// Free keyless TVMaze lookup — excels at series posters, descriptions, ratings, and genres.
+/// Verifies title similarity and year hint to avoid grabbing unrelated foreign shows.
 pub async fn apply_level_tvmaze(
     client: &Client,
     meta: &mut TorrentMetadata,
@@ -61,21 +63,18 @@ pub async fn apply_level_tvmaze(
         if items.is_empty() {
             continue;
         }
-        let chosen = items
-            .iter()
-            .filter_map(|it| it.get("show"))
-            .find(|show| {
-                year_hint
-                    .and_then(|yh| {
-                        show.get("premiered")
-                            .and_then(Value::as_str)
-                            .and_then(|d| d.get(0..4))
-                            .and_then(|s| s.parse::<u16>().ok())
-                            .map(|y| y.abs_diff(yh) <= 1)
-                    })
-                    .unwrap_or(false)
-            })
-            .or_else(|| items.first().and_then(|it| it.get("show")));
+        let chosen = items.iter().filter_map(|it| it.get("show")).find(|show| {
+            let name = show.get("name").and_then(Value::as_str).unwrap_or("");
+            if !title_matches_candidate(trimmed, name) {
+                return false;
+            }
+            let cand_year = show
+                .get("premiered")
+                .and_then(Value::as_str)
+                .and_then(|d| d.get(0..4))
+                .and_then(|s| s.parse::<u16>().ok());
+            year_matches_hint(cand_year, year_hint)
+        });
 
         let Some(show) = chosen else {
             continue;
@@ -142,6 +141,7 @@ pub async fn apply_level_tvmaze(
 }
 
 /// Free keyless Apple / iTunes Media Search lookup (supports RU and EN movies & TV shows).
+/// Strictly verifies candidate title & year before accepting a poster.
 pub async fn apply_level_itunes(
     client: &Client,
     meta: &mut TorrentMetadata,
@@ -160,7 +160,7 @@ pub async fn apply_level_itunes(
             .any(|c| ('\u{0400}'..='\u{04FF}').contains(&c));
         let country = if has_cyr { "ru" } else { "us" };
         let url = format!(
-            "https://itunes.apple.com/search?term={}&media={media}&limit=5&country={country}",
+            "https://itunes.apple.com/search?term={}&media={media}&limit=8&country={country}",
             percent_encode_basic(trimmed)
         );
         let Ok(resp) = client.get(&url).send().await else {
@@ -178,20 +178,23 @@ pub async fn apply_level_itunes(
         if results.is_empty() {
             continue;
         }
-        let chosen = results
-            .iter()
-            .find(|r| {
-                year_hint
-                    .and_then(|yh| {
-                        r.get("releaseDate")
-                            .and_then(Value::as_str)
-                            .and_then(|d| d.get(0..4))
-                            .and_then(|s| s.parse::<u16>().ok())
-                            .map(|y| y.abs_diff(yh) <= 1)
-                    })
-                    .unwrap_or(false)
-            })
-            .or_else(|| results.first());
+        let chosen = results.iter().find(|r| {
+            let track = r.get("trackName").and_then(Value::as_str).unwrap_or("");
+            let coll = r.get("collectionName").and_then(Value::as_str).unwrap_or("");
+            let artist = r.get("artistName").and_then(Value::as_str).unwrap_or("");
+            let matched_title = (!track.is_empty() && title_matches_candidate(trimmed, track))
+                || (!coll.is_empty() && title_matches_candidate(trimmed, coll))
+                || (is_series && !artist.is_empty() && title_matches_candidate(trimmed, artist));
+            if !matched_title {
+                return false;
+            }
+            let cand_year = r
+                .get("releaseDate")
+                .and_then(Value::as_str)
+                .and_then(|d| d.get(0..4))
+                .and_then(|s| s.parse::<u16>().ok());
+            year_matches_hint(cand_year, year_hint)
+        });
 
         let Some(item) = chosen else {
             continue;

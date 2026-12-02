@@ -1,20 +1,19 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 use torrserver_core::TorrentDetailsData;
-use torrserver_infra::{fetch_torrent_details, resolve_metadata_cascade_with_proxy};
-use torrserver_platform::{launch_video_player_with_title, open_url_in_browser};
+use torrserver_infra::{
+    fetch_torrent_details, resolve_metadata_with_options, MetadataResolveOptions,
+};
+use torrserver_platform::open_url_in_browser;
 use torrserver_ui::slint::{self, ComponentHandle, SharedString};
 use torrserver_ui::{DetailsState, MainWindow};
 
 use crate::details_state::{format_watched_files_json, parse_watched_files_json};
 use crate::details_ui::{
-    init_details_speed_graph, persist_note_async, push_files_to_ui, push_lightbox_to_ui,
-    push_metadata_and_frames_to_ui, push_peers_to_ui, step_lightbox,
+    init_details_speed_graph, persist_note_async, play_single_file_action, push_files_to_ui,
+    push_lightbox_to_ui, push_metadata_and_frames_to_ui, push_peers_to_ui, resolve_origin_label,
+    step_lightbox,
 };
-use crate::downloads_bridge::notify_playback_started;
-use crate::history_bridge::record_playback_in_history;
-use crate::sync_security_bridge::persist_secret_mutation;
-use crate::ui_sync::push_logs_to_ui;
 use crate::viewmodel::AppController;
 use crate::vpn_bridge::resolve_active_vpn_socks5h;
 
@@ -47,6 +46,20 @@ pub fn wire_details_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 c.runtime.spawn_blocking(move || {
                     if let Err(err) = open_url_in_browser(&u) {
                         logger.warn(format!("Failed to open tracker URL: {err}"));
+                    }
+                });
+            }
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        ds.on_open_trailer(move |url| {
+            let u = url.trim().to_string();
+            if u.starts_with("http://") || u.starts_with("https://") {
+                let logger = c.logger.clone();
+                c.runtime.spawn_blocking(move || {
+                    if let Err(err) = open_url_in_browser(&u) {
+                        logger.warn(format!("Failed to open trailer URL: {err}"));
                     }
                 });
             }
@@ -176,27 +189,6 @@ pub fn wire_details_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let w = ui.as_weak();
         ds.on_lightbox_next(move || step_lightbox(&c, &w, 1));
     }
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        ds.on_save_kinopoisk_key(move |key| {
-            let trimmed = key.trim().to_string();
-            if let Ok(mut guard) = c.details.kinopoisk_api_key.lock() {
-                *guard = trimmed.clone();
-            }
-            persist_secret_mutation(&c, |b| b.kinopoisk_api_key = trimmed.clone());
-            c.logger.info(if trimmed.is_empty() {
-                "Cleared Kinopoisk API key in SecretStore"
-            } else {
-                "Stored Kinopoisk Unofficial API key in encrypted SecretStore"
-            });
-            if let Some(win) = w.upgrade() {
-                win.global::<DetailsState>()
-                    .set_kinopoisk_api_key(SharedString::from(trimmed));
-                c.refresh_logs_in_ui(&win);
-            }
-        });
-    }
 }
 
 pub fn load_torrent_details_action(
@@ -305,15 +297,25 @@ pub fn load_torrent_details_action(
                 }
             }
         };
+        let (backup_poster, backup_topic_url, backup_tracker) = ctrl_bg
+            .engine
+            .backup
+            .lock()
+            .ok()
+            .and_then(|b| {
+                b.records
+                    .get(&hash_norm)
+                    .map(|r| (r.poster.clone(), r.topic_url.clone(), r.tracker.clone()))
+            })
+            .unwrap_or((None, None, String::new()));
         if !torrserver_core::is_valid_poster_url(&details_data.poster_hint) {
-            if let Some(saved_poster) = ctrl_bg
-                .engine
-                .backup
-                .lock()
-                .ok()
-                .and_then(|b| b.records.get(&hash_norm).and_then(|r| r.poster.clone()))
-            {
+            if let Some(saved_poster) = backup_poster {
                 details_data.poster_hint = saved_poster;
+            }
+        }
+        if details_data.tracker_url_hint.trim().is_empty() {
+            if let Some(saved_url) = backup_topic_url {
+                details_data.tracker_url_hint = saved_url;
             }
         }
 
@@ -358,28 +360,55 @@ pub fn load_torrent_details_action(
             .lock()
             .map(|g| g.clone())
             .unwrap_or_default();
+        let tmdb_key = ctrl_bg
+            .details
+            .tmdb_api_key
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_default();
+        let meta_cfg = ctrl_bg
+            .settings
+            .lock()
+            .map(|s| s.metadata.clone())
+            .unwrap_or_default();
         let vpn_proxy = resolve_active_vpn_socks5h(&ctrl_bg);
-        let meta = resolve_metadata_cascade_with_proxy(
+        let meta = resolve_metadata_with_options(
             &hash_norm,
             &raw_title,
             &details_data,
             &ctrl_bg.storage.paths.posters_dir,
-            &kp_key,
-            ctrl_bg.storage.read_only,
-            force_refresh,
-            vpn_proxy.as_deref(),
+            MetadataResolveOptions {
+                kinopoisk_api_key: &kp_key,
+                tmdb_api_key: &tmdb_key,
+                settings: &meta_cfg,
+                read_only: ctrl_bg.storage.read_only,
+                force_refresh,
+                vpn_socks5h_proxy: vpn_proxy.as_deref(),
+            },
         )
         .await;
 
-        crate::poster_sync::sync_resolved_poster_to_matrix(
-            &ctrl_bg,
-            &client,
-            &hash_norm,
-            &raw_title,
-            &meta,
-            &details_data.data_json_hint,
-        )
-        .await;
+        ctrl_bg
+            .details
+            .set_card_rating(&hash_norm, meta.rating_kp, meta.rating_imdb);
+
+        if meta_cfg.sync_posters_to_matrix {
+            crate::poster_sync::sync_resolved_poster_to_matrix(
+                &ctrl_bg,
+                &client,
+                &hash_norm,
+                &raw_title,
+                &meta,
+                &details_data.data_json_hint,
+            )
+            .await;
+        }
+
+        let origin_label = resolve_origin_label(
+            cached_torrent.as_ref().map(|t| t.tracker.as_str()).unwrap_or(""),
+            &backup_tracker,
+            meta.tracker_url.as_deref(),
+        );
 
         if ctrl_bg.details.current_selected_hash() != hash_norm {
             return;
@@ -390,98 +419,14 @@ pub fn load_torrent_details_action(
 
         let weak_done = weak.clone();
         let ctrl_done = Arc::clone(&ctrl_bg);
+        let h_done = hash_norm.clone();
         let _ = slint::invoke_from_event_loop(move || {
+            if force_refresh {
+                crate::poster_sync::evict_card_poster_cache(&h_done);
+            }
             if let Some(win) = weak_done.upgrade() {
-                push_metadata_and_frames_to_ui(&win, &meta);
+                push_metadata_and_frames_to_ui(&win, &meta, &origin_label);
                 crate::engine_bridge::re_render_torrents_from_cache(&ctrl_done, &win);
-            }
-        });
-    });
-}
-
-fn play_single_file_action(
-    ctrl: &Arc<AppController>,
-    weak: slint::Weak<MainWindow>,
-    hash: String,
-    file_id: i32,
-    file_name: String,
-) {
-    let hash_norm = hash.trim().to_ascii_lowercase();
-    if hash_norm.is_empty() {
-        return;
-    }
-
-    let (watched_snapshot, watched_json) = {
-        let mut guard = ctrl
-            .details
-            .watched_ids
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        guard.insert(file_id);
-        (guard.clone(), format_watched_files_json(&guard))
-    };
-    let files = ctrl.details.snapshot_files();
-    let video_only = ctrl.details.video_only();
-    let note = ctrl.details.note();
-    if let Some(win) = weak.upgrade() {
-        push_files_to_ui(ctrl, &win, &hash_norm, &files, &watched_snapshot, video_only);
-    }
-    persist_note_async(ctrl, weak.clone(), hash_norm.clone(), note, watched_json, false);
-    notify_playback_started(ctrl, &weak);
-
-    let ctrl_bg = Arc::clone(ctrl);
-    ctrl.runtime.spawn(async move {
-        let settings = ctrl_bg.settings.lock().map(|s| s.clone()).unwrap_or_default();
-        let client = ctrl_bg.engine.build_client(&settings.engine);
-        let player_exe = ctrl_bg.engine.resolve_selected_player_exe(&settings.player);
-        let custom_args = settings.player.custom_args.clone();
-        let _ = crate::torrent_actions::ensure_torrent_in_matrix(
-            &ctrl_bg, &client, &hash_norm, &file_name,
-        )
-        .await;
-        let stream_url = client.build_stream_url(&hash_norm, file_id, &file_name);
-        let masked_url = crate::torrent_actions::mask_url_credentials(&stream_url);
-        let title_arg = file_name.clone();
-        let res = tokio::task::spawn_blocking(move || {
-            launch_video_player_with_title(
-                player_exe.as_deref(),
-                &custom_args,
-                &stream_url,
-                Some(&title_arg),
-            )
-        })
-        .await;
-
-        let status = match res {
-            Ok(Ok(())) => {
-                let _ = client.mark_file_viewed(&hash_norm, file_id).await;
-                let (title, tracker, size_bytes) = ctrl_bg
-                    .engine
-                    .find_torrent(&hash_norm)
-                    .map(|t| (t.title, t.tracker, t.size_bytes))
-                    .unwrap_or_else(|| (file_name.clone(), String::new(), 0));
-                record_playback_in_history(
-                    &ctrl_bg, &weak, &hash_norm, &title, "", &tracker, "", size_bytes,
-                );
-                ctrl_bg.logger.info(format!(
-                    "Playing file #{file_id} ({file_name}) -> {masked_url}"
-                ));
-                format!("Playing: {file_name}")
-            }
-            Ok(Err(err)) => {
-                ctrl_bg.logger.warn(format!("File playback launch failed: {err}"));
-                format!("Player error: {err}")
-            }
-            Err(err) => {
-                ctrl_bg.logger.warn(format!("Player task failed: {err}"));
-                "Player launch failed".to_string()
-            }
-        };
-        let logs = ctrl_bg.logger.recent_events();
-        let _ = slint::invoke_from_event_loop(move || {
-            if let Some(win) = weak.upgrade() {
-                win.set_torrents_status_note(SharedString::from(status));
-                push_logs_to_ui(&win, &logs);
             }
         });
     });

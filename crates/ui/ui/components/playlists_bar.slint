@@ -49,34 +49,63 @@ component PlChip inherits Rectangle {
 export component PlaylistsBar inherits Rectangle {
     property <bool> creating: false;
     property <bool> export-open: false;
+    property <bool> narrow: root.width < 680px;
     vertical-stretch: 0;
     background: Theme.bg-surface;
+    clip: true;
 
     VerticalLayout {
-        padding-left: 14px;
-        padding-right: 14px;
-        padding-top: 8px;
-        padding-bottom: 8px;
+        padding-left: narrow ? 10px : 14px;
+        padding-right: narrow ? 10px : 14px;
+        padding-top: 7px;
+        padding-bottom: 7px;
         spacing: 6px;
 
         HorizontalLayout {
-            spacing: 6px;
+            spacing: 5px;
+            alignment: narrow ? start : space-between;
 
-            for pl in PlaylistsState.playlists : PlChip {
-                label: pl.name;
-                count-text: "\{pl.count}";
-                active: pl.active;
-                clicked => { PlaylistsState.select-playlist(pl.id); }
+            HorizontalLayout {
+                spacing: 5px;
+                alignment: start;
+
+                for pl in PlaylistsState.playlists : PlChip {
+                    label: pl.name;
+                    count-text: "\{pl.count}";
+                    active: pl.active;
+                    clicked => { PlaylistsState.select-playlist(pl.id); }
+                }
+
+                if !narrow && PlaylistsState.active-playlist-id != "all" && PlaylistsState.active-playlist-id != "mine" && PlaylistsState.active-playlist-id != "shared" : PlChip {
+                    label: "Удалить";
+                    danger: true;
+                    clicked => { PlaylistsState.delete-playlist(PlaylistsState.active-playlist-id); }
+                }
             }
 
-            if PlaylistsState.active-playlist-id != "all" && PlaylistsState.active-playlist-id != "mine" && PlaylistsState.active-playlist-id != "shared" : PlChip {
-                label: "Удалить";
-                danger: true;
-                clicked => { PlaylistsState.delete-playlist(PlaylistsState.active-playlist-id); }
+            if !narrow : HorizontalLayout {
+                spacing: 5px;
+                alignment: end;
+                PlChip {
+                    label: "→ " + PlaylistsState.target-add-playlist-name;
+                    clicked => { PlaylistsState.cycle-target-add-playlist(); }
+                }
+                PlChip {
+                    label: root.creating ? "Отмена" : "+ Новый";
+                    active: root.creating;
+                    clicked => { root.creating = !root.creating; }
+                }
+                PlChip {
+                    label: "Экспорт";
+                    active: root.export-open;
+                    clicked => { root.export-open = !root.export-open; }
+                }
             }
+        }
 
-            Rectangle { horizontal-stretch: 1; }
-
+        if narrow : HorizontalLayout {
+            spacing: 5px;
+            alignment: start;
             PlChip {
                 label: "→ " + PlaylistsState.target-add-playlist-name;
                 clicked => { PlaylistsState.cycle-target-add-playlist(); }
@@ -90,6 +119,11 @@ export component PlaylistsBar inherits Rectangle {
                 label: "Экспорт";
                 active: root.export-open;
                 clicked => { root.export-open = !root.export-open; }
+            }
+            if PlaylistsState.active-playlist-id != "all" && PlaylistsState.active-playlist-id != "mine" && PlaylistsState.active-playlist-id != "shared" : PlChip {
+                label: "Удалить";
+                danger: true;
+                clicked => { PlaylistsState.delete-playlist(PlaylistsState.active-playlist-id); }
             }
         }
 

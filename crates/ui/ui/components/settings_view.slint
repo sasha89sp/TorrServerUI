@@ -5,6 +5,7 @@ import { PlayerRow } from "../types.slint";
 import { EngineSettingsCard } from "engine_settings_card.slint";
 import { PlayersSettingsCard } from "players_settings_card.slint";
 import { SearchSettingsCard } from "search_settings_card.slint";
+import { MetadataSettingsCard } from "metadata_settings_card.slint";
 import { SyncSecurityCard, LocalBackupCard } from "sync_security_card.slint";
 import { AppearanceCard } from "appearance_card.slint";
 import { VpnSettingsCard } from "vpn_settings_card.slint";
@@ -45,8 +46,8 @@ component SettingsBtn inherits Rectangle {
 }
 
 export component SettingsView inherits Rectangle {
-    // 0 = Основные / ОС, 1 = Движок TorrServer, 2 = Поиск и JacRed,
-    // 3 = Загрузки и aria2c, 4 = AmneziaWG VPN, 5 = Плейлисты и WebDAV, 6 = Менеджер места
+    // 0 = Основные / ОС, 1 = Движок, 2 = Поиск, 3 = Метаданные,
+    // 4 = Загрузки, 5 = AmneziaWG, 6 = Плейлисты / WebDAV, 7 = Хранилище
     in-out property <int> settings-tab: 0;
 
     // Engine properties
@@ -156,12 +157,13 @@ export component SettingsView inherits Rectangle {
 
                 for tab-name[idx] in [
                     "Основные / ОС",
-                    "Движок TorrServer",
-                    "Поиск и JacRed",
-                    "Загрузки и aria2c",
-                    "AmneziaWG VPN",
-                    "Плейлисты и WebDAV",
-                    "Менеджер места",
+                    "Движок",
+                    "Поиск",
+                    "Метаданные",
+                    "Загрузки",
+                    "AmneziaWG",
+                    "Плейлисты / WebDAV",
+                    "Хранилище",
                 ] : Rectangle {
                     height: 44px;
                     background: t-ta.has-hover && settings-tab != idx ? Theme.bg-elevated.transparentize(0.45) : transparent;
@@ -172,8 +174,8 @@ export component SettingsView inherits Rectangle {
                     }
 
                     HorizontalLayout {
-                        padding-left: 10px;
-                        padding-right: 10px;
+                        padding-left: 8px;
+                        padding-right: 8px;
                         Text {
                             text: tab-name;
                             color: settings-tab == idx ? Theme.accent : Theme.text-secondary;
@@ -367,22 +369,25 @@ export component SettingsView inherits Rectangle {
                 // TAB 2: Поиск и JacRed
                 if settings-tab == 2 : SearchSettingsCard {}
 
-                // TAB 3: Загрузки и aria2c
-                if settings-tab == 3 : DownloadsSettingsCard {}
+                // TAB 3: Метаданные, постеры и оценки
+                if settings-tab == 3 : MetadataSettingsCard {}
 
-                // TAB 4: AmneziaWG VPN
-                if settings-tab == 4 : VpnSettingsCard {}
+                // TAB 4: Загрузки и aria2c
+                if settings-tab == 4 : DownloadsSettingsCard {}
 
-                // TAB 5: Плейлисты и WebDAV
-                if settings-tab == 5 : VerticalLayout {
+                // TAB 5: AmneziaWG VPN
+                if settings-tab == 5 : VpnSettingsCard {}
+
+                // TAB 6: Плейлисты и WebDAV
+                if settings-tab == 6 : VerticalLayout {
                     spacing: 14px;
                     alignment: start;
                     PlaylistsPrefsCard {}
                     SyncSecurityCard {}
                 }
 
-                // TAB 6: Менеджер места
-                if settings-tab == 6 : VerticalLayout {
+                // TAB 7: Хранилище и бэкапы
+                if settings-tab == 7 : VerticalLayout {
                     spacing: 14px;
                     alignment: start;
                     StorageManagerCard {}

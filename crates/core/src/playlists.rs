@@ -60,6 +60,7 @@ impl Default for PlaylistSettings {
 pub enum DownloadBackendKind {
     Matrix,
     Aria2,
+    Hybrid,
 }
 
 impl Default for DownloadBackendKind {
@@ -72,7 +73,8 @@ impl DownloadBackendKind {
     pub fn toggle(self) -> Self {
         match self {
             Self::Matrix => Self::Aria2,
-            Self::Aria2 => Self::Matrix,
+            Self::Aria2 => Self::Hybrid,
+            Self::Hybrid => Self::Matrix,
         }
     }
 
@@ -80,12 +82,14 @@ impl DownloadBackendKind {
         match self {
             Self::Matrix => 0,
             Self::Aria2 => 1,
+            Self::Hybrid => 2,
         }
     }
 
     pub fn from_index(idx: i32) -> Self {
         match idx {
             1 => Self::Aria2,
+            2 => Self::Hybrid,
             _ => Self::Matrix,
         }
     }
@@ -94,6 +98,15 @@ impl DownloadBackendKind {
         match self {
             Self::Matrix => "matrix",
             Self::Aria2 => "aria2",
+            Self::Hybrid => "hybrid",
+        }
+    }
+
+    pub fn from_str_lossy(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "aria2" => Self::Aria2,
+            "hybrid" => Self::Hybrid,
+            _ => Self::Matrix,
         }
     }
 }

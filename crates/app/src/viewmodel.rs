@@ -23,6 +23,7 @@ use crate::downloads_bridge::{sync_downloads_ui, wire_downloads_callbacks, Downl
 use crate::engine_callbacks::wire_stage3_callbacks;
 use crate::engine_state::EngineContext;
 use crate::history_bridge::{push_history_to_ui, wire_history_callbacks};
+use crate::metadata_bridge::{push_metadata_settings_to_ui, wire_metadata_settings_callbacks};
 use crate::os_bridge::WindowOsContext;
 use crate::playlists_bridge::{sync_playlists_ui, wire_playlists_callbacks, PlaylistsContext};
 use crate::search_bridge::{push_search_config_to_ui, wire_search_callbacks};
@@ -121,6 +122,7 @@ impl AppController {
 
         init_details_speed_graph(ui);
         apply_loaded_secrets_to_runtime(self, ui, &self.sync_sec.snapshot_secrets());
+        push_metadata_settings_to_ui(self, ui);
         push_search_config_to_ui(self, ui);
         push_history_to_ui(self, ui);
         push_sync_security_to_ui(self, ui);
@@ -134,6 +136,7 @@ impl AppController {
         self.wire_callbacks(ui);
         wire_stage3_callbacks(self, ui);
         wire_details_callbacks(self, ui);
+        wire_metadata_settings_callbacks(self, ui);
         wire_search_callbacks(self, ui);
         wire_history_callbacks(self, ui);
         wire_sync_security_callbacks(self, ui);

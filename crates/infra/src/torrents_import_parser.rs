@@ -81,6 +81,7 @@ fn parse_value_record(val: &Value, key_hint: Option<&str>, now: i64) -> Option<S
             size_bytes: 0,
             seeds: 0,
             peers: 0,
+            topic_url: None,
         });
     }
 
@@ -164,6 +165,21 @@ fn parse_value_record(val: &Value, key_hint: Option<&str>, now: i64) -> Option<S
         .and_then(Value::as_u64)
         .unwrap_or(0) as u32;
 
+    let topic_url = obj
+        .get("topic_url")
+        .or_else(|| obj.get("tracker_url"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
+        .map(String::from)
+        .or_else(|| {
+            if !data_str.is_empty() && data_str.chars().all(|c| c.is_ascii_digit()) {
+                Some(format!("https://rutor.info/torrent/{data_str}"))
+            } else {
+                None
+            }
+        });
+
     Some(SavedTorrentRecord {
         hash: raw_hash,
         title,
@@ -175,6 +191,7 @@ fn parse_value_record(val: &Value, key_hint: Option<&str>, now: i64) -> Option<S
         size_bytes,
         seeds,
         peers,
+        topic_url,
     })
 }
 

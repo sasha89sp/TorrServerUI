@@ -1,7 +1,6 @@
 import { LineEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
-import { DetailsState } from "../details_state.slint";
 import { DownloadsState } from "../stage8_state.slint";
 import { SelectDropdown, CheckRow } from "ui_controls.slint";
 
@@ -452,25 +451,6 @@ export component EngineSettingsCard inherits Rectangle {
             EngineBtn {
                 label: Strings.engine-btn-pull-remote;
                 clicked => { root.pull-engine-settings(); }
-            }
-        }
-
-        Rectangle { height: 1px; background: Theme.border-default; }
-
-        // Optional Level-3 Kinopoisk Unofficial API key
-        HorizontalLayout {
-            spacing: 8px;
-            height: 32px;
-            LineEdit {
-                horizontal-stretch: 1;
-                text <=> DetailsState.kinopoisk-api-key;
-                input-type: password;
-                placeholder-text: Strings.engine-kp-key-placeholder;
-                accepted(val) => { DetailsState.save-kinopoisk-key(val); }
-            }
-            EngineBtn {
-                label: Strings.details-save-note;
-                clicked => { DetailsState.save-kinopoisk-key(DetailsState.kinopoisk-api-key); }
             }
         }
     }

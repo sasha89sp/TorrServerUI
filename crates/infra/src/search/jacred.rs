@@ -1,11 +1,19 @@
 use chrono::{DateTime, Utc};
 use reqwest::Client;
 use serde_json::Value;
-use std::time::Instant;
+use std::time::{Duration, Instant};
+use tokio::task::JoinSet;
 use torrserver_core::{
-    build_magnet_with_trackers, extract_infohash_from_magnet, parse_quality_tags,
-    percent_encode_basic, SearchProvider, SearchResult,
+    build_magnet_with_trackers, deduplicate_search_results, extract_infohash_from_magnet,
+    parse_quality_tags, percent_encode_basic, SearchProvider, SearchResult,
 };
+
+#[derive(Debug, Clone)]
+pub struct JacRedParallelResult {
+    pub items: Vec<SearchResult>,
+    pub responded: usize,
+    pub total: usize,
+}
 
 fn build_jacred_url(base: &str, api_key: &str, query_suffix: &str) -> String {
     let key = api_key.trim();
@@ -49,10 +57,11 @@ fn build_jacred_candidates(raw_input: &str) -> Vec<String> {
         .map(String::from)
         .collect();
 
-    let is_public = list.iter().any(|u| {
-        let l = u.to_ascii_lowercase();
-        l.contains("jacred.xyz") || l.contains("jac.red") || l.contains("maxvol.pro")
-    });
+    let is_public = list.is_empty()
+        || list.iter().any(|u| {
+            let l = u.to_ascii_lowercase();
+            l.contains("jacred.xyz") || l.contains("jac.red") || l.contains("maxvol.pro")
+        });
     if is_public {
         for mirror in PUBLIC_JACRED_MIRRORS {
             if !list.iter().any(|u| u.eq_ignore_ascii_case(mirror)) {
@@ -63,24 +72,73 @@ fn build_jacred_candidates(raw_input: &str) -> Vec<String> {
     list
 }
 
+/// Queries all configured / public JacRed mirrors simultaneously (`tokio::task::JoinSet`),
+/// merges all responses, and deduplicates by infohash keeping the highest seed count.
+pub async fn search_jacred_parallel(
+    client: &Client,
+    base_url: &str,
+    api_key: &str,
+    query: &str,
+) -> Result<JacRedParallelResult, String> {
+    let candidates = build_jacred_candidates(base_url);
+    if candidates.is_empty() {
+        return Err("JacRed URL не задан".to_string());
+    }
+    let total = candidates.len();
+    let mut set = JoinSet::new();
+
+    for base in candidates {
+        let cl = client.clone();
+        let key = api_key.to_string();
+        let q = query.to_string();
+        set.spawn(async move {
+            tokio::time::timeout(
+                Duration::from_secs(7),
+                search_jacred_single(&cl, &base, &key, &q),
+            )
+            .await
+            .unwrap_or_else(|_| Err(format!("JacRed таймаут ({base})")))
+        });
+    }
+
+    let mut combined = Vec::new();
+    let mut responded = 0usize;
+    let mut last_err = String::new();
+    while let Some(joined) = set.join_next().await {
+        match joined {
+            Ok(Ok(mut items)) => {
+                responded += 1;
+                combined.append(&mut items);
+            }
+            Ok(Err(err)) => last_err = err,
+            Err(err) => last_err = format!("JacRed задача: {err}"),
+        }
+    }
+
+    if responded == 0 {
+        return Err(if last_err.is_empty() {
+            "Ни одно зеркало JacRed не ответило".to_string()
+        } else {
+            last_err
+        });
+    }
+    let items = deduplicate_search_results(combined);
+    Ok(JacRedParallelResult {
+        items,
+        responded,
+        total,
+    })
+}
+
 pub async fn search_jacred(
     client: &Client,
     base_url: &str,
     api_key: &str,
     query: &str,
 ) -> Result<Vec<SearchResult>, String> {
-    let candidates = build_jacred_candidates(base_url);
-    if candidates.is_empty() {
-        return Err("JacRed URL не задан".to_string());
-    }
-    let mut last_err = String::new();
-    for base in &candidates {
-        match search_jacred_single(client, base, api_key, query).await {
-            Ok(items) => return Ok(items),
-            Err(err) => last_err = err,
-        }
-    }
-    Err(last_err)
+    search_jacred_parallel(client, base_url, api_key, query)
+        .await
+        .map(|r| r.items)
 }
 
 async fn search_jacred_single(
@@ -103,24 +161,77 @@ async fn search_jacred_single(
     }
 }
 
+/// Fetches Top 24h trending torrents across all JacRed mirrors in parallel and deduplicates.
+pub async fn fetch_jacred_top24_parallel(
+    client: &Client,
+    base_url: &str,
+    api_key: &str,
+) -> Result<JacRedParallelResult, String> {
+    let candidates = build_jacred_candidates(base_url);
+    if candidates.is_empty() {
+        return Err("JacRed URL не задан".to_string());
+    }
+    let total = candidates.len();
+    let mut set = JoinSet::new();
+
+    for base in candidates {
+        let cl = client.clone();
+        let key = api_key.to_string();
+        set.spawn(async move {
+            tokio::time::timeout(Duration::from_secs(7), async {
+                let url_sid = build_jacred_url(&base, &key, "search=&sort=sid");
+                let res = fetch_and_parse_jacred(&cl, &url_sid).await;
+                match res {
+                    Ok(items) if !items.is_empty() => Ok(items),
+                    Ok(_) => {
+                        let url_alt = build_jacred_url(&base, &key, "sort=sid");
+                        fetch_and_parse_jacred(&cl, &url_alt).await
+                    }
+                    Err(e) => Err(e),
+                }
+            })
+            .await
+            .unwrap_or_else(|_| Err(format!("JacRed Top24 таймаут ({base})")))
+        });
+    }
+
+    let mut combined = Vec::new();
+    let mut responded = 0usize;
+    let mut last_err = String::new();
+    while let Some(joined) = set.join_next().await {
+        match joined {
+            Ok(Ok(mut items)) => {
+                responded += 1;
+                combined.append(&mut items);
+            }
+            Ok(Err(err)) => last_err = err,
+            Err(err) => last_err = format!("JacRed задача: {err}"),
+        }
+    }
+
+    if responded == 0 {
+        return Err(if last_err.is_empty() {
+            "Ни одно зеркало JacRed не ответило".to_string()
+        } else {
+            last_err
+        });
+    }
+    let items = deduplicate_search_results(combined);
+    Ok(JacRedParallelResult {
+        items,
+        responded,
+        total,
+    })
+}
+
 pub async fn fetch_jacred_top24(
     client: &Client,
     base_url: &str,
     api_key: &str,
 ) -> Result<Vec<SearchResult>, String> {
-    let candidates = build_jacred_candidates(base_url);
-    if candidates.is_empty() {
-        return Err("JacRed URL не задан".to_string());
-    }
-    let mut last_err = String::new();
-    for base in &candidates {
-        let url = build_jacred_url(base, api_key, "search=&sort=sid");
-        match fetch_and_parse_jacred(client, &url).await {
-            Ok(items) => return Ok(items),
-            Err(err) => last_err = err,
-        }
-    }
-    Err(last_err)
+    fetch_jacred_top24_parallel(client, base_url, api_key)
+        .await
+        .map(|r| r.items)
 }
 
 /// Tests connectivity against a JacRed / Jackett-compatible endpoint and returns `(results_count, ping_ms)`.
@@ -134,9 +245,9 @@ pub async fn test_jacred_connection(
         return Err("Укажите URL JacRed (например https://jacred.xyz)".to_string());
     }
     let started = Instant::now();
-    let items = search_jacred(client, base, api_key, "matrix").await?;
+    let res = search_jacred_parallel(client, base, api_key, "matrix").await?;
     let ms = started.elapsed().as_millis().min(u32::MAX as u128) as u32;
-    Ok((items.len(), ms))
+    Ok((res.items.len(), ms))
 }
 
 async fn fetch_and_parse_jacred(client: &Client, url: &str) -> Result<Vec<SearchResult>, String> {

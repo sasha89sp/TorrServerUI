@@ -2,16 +2,18 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 use torrserver_core::{
-    format_bytes, format_speed, select_next_unwatched_file, PeerInfo, TorrentFile, TorrentItem,
-    TorrentMetadata, TorrentNote, SPEED_HISTORY_POINTS,
+    build_youtube_trailer_search_url, format_bytes, format_speed, select_next_unwatched_file,
+    PeerInfo, TorrentFile, TorrentItem, TorrentMetadata, TorrentNote, SPEED_HISTORY_POINTS,
 };
-use torrserver_platform::resolve_portable_path;
+use torrserver_platform::{launch_video_player_with_title, resolve_portable_path};
 use torrserver_ui::slint::{self, ComponentHandle, Image, ModelRc, SharedString, VecModel};
 use torrserver_ui::{
     DetailsState, FrameThumbRow, MainWindow, PeerRow, SpeedPoint, TorrentFileRow,
 };
 
-use crate::details_state::now_unix_secs;
+use crate::details_state::{format_watched_files_json, now_unix_secs};
+use crate::downloads_bridge::notify_playback_started;
+use crate::history_bridge::record_playback_in_history;
 use crate::ui_sync::push_logs_to_ui;
 use crate::viewmodel::AppController;
 
@@ -137,40 +139,61 @@ pub fn push_peers_to_ui(ui: &MainWindow, peers: &[PeerInfo]) {
         .set_peers(ModelRc::new(VecModel::from(rows)));
 }
 
-pub fn push_metadata_and_frames_to_ui(ui: &MainWindow, meta: &TorrentMetadata) {
+pub fn push_metadata_and_frames_to_ui(
+    ui: &MainWindow,
+    meta: &TorrentMetadata,
+    origin_label: &str,
+) {
     let ds = ui.global::<DetailsState>();
     ds.set_meta_loading(false);
     ds.set_meta_title(SharedString::from(meta.title.as_str()));
     ds.set_meta_original_title(SharedString::from(meta.original_title.as_str()));
+    ds.set_meta_year(SharedString::from(
+        meta.year.map(|y| y.to_string()).unwrap_or_default(),
+    ));
 
     let mut sub_parts = Vec::new();
-    if let Some(y) = meta.year {
-        sub_parts.push(y.to_string());
+    let orig = meta.original_title.trim();
+    if !orig.is_empty() && !orig.eq_ignore_ascii_case(meta.title.trim()) {
+        sub_parts.push(orig.to_string());
     }
     if !meta.countries.is_empty() {
         sub_parts.push(meta.countries.join(", "));
     }
     if let Some(mins) = meta.runtime_min {
-        sub_parts.push(format!("{mins} min"));
+        sub_parts.push(format!("{mins} мин"));
     }
     ds.set_meta_subtitle(SharedString::from(sub_parts.join(" • ")));
 
-    let mut rating_parts = Vec::new();
-    if let Some(kp) = meta.rating_kp {
-        rating_parts.push(format!("KP {kp:.1}"));
-    }
-    if let Some(imdb) = meta.rating_imdb {
-        rating_parts.push(format!("IMDb {imdb:.1}"));
-    }
-    ds.set_meta_ratings(SharedString::from(rating_parts.join("  •  ")));
+    ds.set_meta_rating_kp(SharedString::from(
+        meta.rating_kp
+            .map(|kp| format!("КП {kp:.1}"))
+            .unwrap_or_default(),
+    ));
+    ds.set_meta_rating_imdb(SharedString::from(
+        meta.rating_imdb
+            .map(|imdb| format!("IMDb {imdb:.1}"))
+            .unwrap_or_default(),
+    ));
     ds.set_meta_genres(SharedString::from(meta.genres.join(", ")));
     ds.set_meta_synopsis(SharedString::from(meta.synopsis.as_str()));
     ds.set_meta_source(SharedString::from(meta.source.label()));
     ds.set_meta_tracker_url(SharedString::from(
         meta.tracker_url.as_deref().unwrap_or(""),
     ));
+    ds.set_meta_origin_label(SharedString::from(origin_label));
+    let trailer_url = meta
+        .trailer_url
+        .clone()
+        .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
+        .unwrap_or_else(|| build_youtube_trailer_search_url(&meta.title, meta.year));
+    ds.set_meta_trailer_url(SharedString::from(trailer_url));
 
-    match meta.poster_local_path.as_deref().and_then(load_slint_image) {
+    match meta
+        .poster_local_path
+        .as_deref()
+        .and_then(|p| load_slint_image_capped(p, 360, 520))
+    {
         Some(img) => {
             ds.set_poster_image(img);
             ds.set_has_poster(true);
@@ -186,7 +209,11 @@ pub fn push_metadata_and_frames_to_ui(ui: &MainWindow, meta: &TorrentMetadata) {
         .iter()
         .enumerate()
         .map(|(idx, f)| {
-            let (has_image, img) = match f.local_path.as_deref().and_then(load_slint_image) {
+            let (has_image, img) = match f
+                .local_path
+                .as_deref()
+                .and_then(|p| load_slint_image_capped(p, 320, 200))
+            {
                 Some(i) => (true, i),
                 None => (false, Image::default()),
             };
@@ -237,7 +264,11 @@ pub fn push_lightbox_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow, idx: usiz
     let ds = ui.global::<DetailsState>();
     if let Some(frame) = frame_opt {
         ds.set_lightbox_caption(SharedString::from(frame.caption.as_str()));
-        match frame.local_path.as_deref().and_then(load_slint_image) {
+        match frame
+            .local_path
+            .as_deref()
+            .and_then(|p| load_slint_image_capped(p, 1280, 720))
+        {
             Some(img) => {
                 ds.set_lightbox_image(img);
                 ds.set_lightbox_has_image(true);
@@ -251,16 +282,25 @@ pub fn push_lightbox_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow, idx: usiz
     }
 }
 
-fn load_slint_image(path_str: &str) -> Option<Image> {
+fn load_slint_image_capped(path_str: &str, max_w: u32, max_h: u32) -> Option<Image> {
+    let resolved = resolve_image_file_path(path_str)?;
+    if let Some((w, h, rgba)) = torrserver_infra::load_downscaled_rgba(&resolved, max_w, max_h) {
+        let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&rgba, w, h);
+        return Some(Image::from_rgba8(buf));
+    }
+    Image::load_from_path(&resolved).ok()
+}
+
+fn resolve_image_file_path(path_str: &str) -> Option<std::path::PathBuf> {
     let path = Path::new(path_str);
     if path.is_file() {
-        return Image::load_from_path(path).ok();
+        return Some(path.to_path_buf());
     }
     if let Ok(exe) = std::env::current_exe() {
         if let Some(root) = exe.parent() {
             let rebased = resolve_portable_path(root, path_str);
             if rebased.is_file() {
-                return Image::load_from_path(&rebased).ok();
+                return Some(rebased);
             }
         }
     }
@@ -307,5 +347,121 @@ pub fn persist_note_async(
                 }
             });
         }
+    });
+}
+
+pub fn resolve_origin_label(
+    live_tracker: &str,
+    backup_tracker: &str,
+    tracker_url: Option<&str>,
+) -> String {
+    if let Some(u) = tracker_url {
+        let low = u.to_ascii_lowercase();
+        if low.contains("rutracker") {
+            return "RuTracker".to_string();
+        }
+        if low.contains("rutor") {
+            return "RuTor".to_string();
+        }
+        if low.contains("jacred") {
+            return "JacRed".to_string();
+        }
+        if low.contains("nnmclub") {
+            return "NNM-Club".to_string();
+        }
+    }
+    for candidate in [live_tracker.trim(), backup_tracker.trim()] {
+        if !candidate.is_empty() && !matches!(candidate, "TorrServer" | "Библиотека") {
+            return candidate.to_string();
+        }
+    }
+    "Magnet".to_string()
+}
+
+pub fn play_single_file_action(
+    ctrl: &Arc<AppController>,
+    weak: slint::Weak<MainWindow>,
+    hash: String,
+    file_id: i32,
+    file_name: String,
+) {
+    let hash_norm = hash.trim().to_ascii_lowercase();
+    if hash_norm.is_empty() {
+        return;
+    }
+
+    let (watched_snapshot, watched_json) = {
+        let mut guard = ctrl
+            .details
+            .watched_ids
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        guard.insert(file_id);
+        (guard.clone(), format_watched_files_json(&guard))
+    };
+    let files = ctrl.details.snapshot_files();
+    let video_only = ctrl.details.video_only();
+    let note = ctrl.details.note();
+    if let Some(win) = weak.upgrade() {
+        push_files_to_ui(ctrl, &win, &hash_norm, &files, &watched_snapshot, video_only);
+    }
+    persist_note_async(ctrl, weak.clone(), hash_norm.clone(), note, watched_json, false);
+    notify_playback_started(ctrl, &weak);
+
+    let ctrl_bg = Arc::clone(ctrl);
+    ctrl.runtime.spawn(async move {
+        let settings = ctrl_bg.settings.lock().map(|s| s.clone()).unwrap_or_default();
+        let client = ctrl_bg.engine.build_client(&settings.engine);
+        let player_exe = ctrl_bg.engine.resolve_selected_player_exe(&settings.player);
+        let custom_args = settings.player.custom_args.clone();
+        let _ = crate::torrent_actions::ensure_torrent_in_matrix(
+            &ctrl_bg, &client, &hash_norm, &file_name,
+        )
+        .await;
+        let stream_url = client.build_stream_url(&hash_norm, file_id, &file_name);
+        let masked_url = crate::torrent_actions::mask_url_credentials(&stream_url);
+        let title_arg = file_name.clone();
+        let res = tokio::task::spawn_blocking(move || {
+            launch_video_player_with_title(
+                player_exe.as_deref(),
+                &custom_args,
+                &stream_url,
+                Some(&title_arg),
+            )
+        })
+        .await;
+
+        let status = match res {
+            Ok(Ok(())) => {
+                let _ = client.mark_file_viewed(&hash_norm, file_id).await;
+                let (title, tracker, size_bytes) = ctrl_bg
+                    .engine
+                    .find_torrent(&hash_norm)
+                    .map(|t| (t.title, t.tracker, t.size_bytes))
+                    .unwrap_or_else(|| (file_name.clone(), String::new(), 0));
+                record_playback_in_history(
+                    &ctrl_bg, &weak, &hash_norm, &title, "", &tracker, "", size_bytes,
+                );
+                ctrl_bg.logger.info(format!(
+                    "Playing file #{file_id} ({file_name}) -> {masked_url}"
+                ));
+                format!("Playing: {file_name}")
+            }
+            Ok(Err(err)) => {
+                ctrl_bg.logger.warn(format!("File playback launch failed: {err}"));
+                format!("Player error: {err}")
+            }
+            Err(err) => {
+                ctrl_bg.logger.warn(format!("Player task failed: {err}"));
+                "Player launch failed".to_string()
+            }
+        };
+        let logs = ctrl_bg.logger.recent_events();
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(win) = weak.upgrade() {
+                win.set_torrents_status_note(SharedString::from(status));
+                push_logs_to_ui(&win, &logs);
+            }
+        });
     });
 }

@@ -72,6 +72,19 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
             }
             Aria2RuntimeState::Sleeping => (0, "aria2c • Спит".to_string()),
         },
+        DownloadBackendKind::Hybrid => {
+            if active_count > 0 && total_speed_bps > 0 {
+                (1, format!("Гибрид • {}", format_speed(total_speed_bps)))
+            } else if aria2_bin.is_none() {
+                (2, "Гибрид (только MatriX)".to_string())
+            } else if aria2_state == Aria2RuntimeState::PausedStream {
+                (2, "Гибрид • Пауза (стрим)".to_string())
+            } else if active_count > 0 {
+                (1, "Гибрид • Активен".to_string())
+            } else {
+                (0, "Загрузки: Гибрид".to_string())
+            }
+        }
     };
 
     let mc = ui.global::<MiniConsoleState>();
@@ -115,10 +128,10 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 }),
                 status: SharedString::from(r.status.as_str()),
                 status_label: SharedString::from(status_label),
-                backend_label: SharedString::from(if r.backend == DownloadBackendKind::Aria2 {
-                    "aria2c"
-                } else {
-                    "MatriX"
+                backend_label: SharedString::from(match r.backend {
+                    DownloadBackendKind::Aria2 => "aria2c",
+                    DownloadBackendKind::Hybrid => "Гибрид",
+                    DownloadBackendKind::Matrix => "MatriX",
                 }),
                 progress: (r.progress_pct() / 100.0).clamp(0.0, 1.0),
                 watched: r.watched,
