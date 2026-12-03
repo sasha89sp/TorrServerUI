@@ -62,10 +62,20 @@ pub fn push_engine_settings_to_ui(
         endpoints.lan_url.as_deref().unwrap_or(""),
     ));
     let mc = ui.global::<MiniConsoleState>();
-    mc.set_lan_ip_short(SharedString::from(extract_lan_short(
-        endpoints.lan_url.as_deref(),
-        &endpoints.local_url,
-    )));
+    let base_short = extract_lan_short(endpoints.lan_url.as_deref(), &endpoints.local_url);
+    let effective_short = if settings.downloads.lan_bridge_enabled {
+        let host = base_short.split(':').next().unwrap_or("127.0.0.1");
+        let port = if settings.downloads.lan_bridge_port < 1024 {
+            8091
+        } else {
+            settings.downloads.lan_bridge_port
+        };
+        format!("{host}:{port}")
+    } else {
+        base_short
+    };
+    mc.set_lan_ip_short(SharedString::from(effective_short));
+    mc.set_lan_bridge_active(settings.downloads.lan_bridge_enabled);
     mc.set_webdav_rev_label(SharedString::from(format!("rev. {}", settings.revision)));
     ui.set_engine_cache_mb(eng.cache_size_mb as i32);
     ui.set_engine_preload_pct(eng.preload_pct as i32);

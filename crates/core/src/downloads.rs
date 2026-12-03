@@ -1,0 +1,306 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DownloadBackendKind {
+    Matrix,
+    Aria2,
+    Hybrid,
+}
+
+impl Default for DownloadBackendKind {
+    fn default() -> Self {
+        Self::Matrix
+    }
+}
+
+impl DownloadBackendKind {
+    pub fn toggle(self) -> Self {
+        match self {
+            Self::Matrix => Self::Aria2,
+            Self::Aria2 => Self::Hybrid,
+            Self::Hybrid => Self::Matrix,
+        }
+    }
+
+    pub fn as_index(self) -> i32 {
+        match self {
+            Self::Matrix => 0,
+            Self::Aria2 => 1,
+            Self::Hybrid => 2,
+        }
+    }
+
+    pub fn from_index(idx: i32) -> Self {
+        match idx {
+            1 => Self::Aria2,
+            2 => Self::Hybrid,
+            _ => Self::Matrix,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Matrix => "matrix",
+            Self::Aria2 => "aria2",
+            Self::Hybrid => "hybrid",
+        }
+    }
+
+    pub fn from_str_lossy(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "aria2" => Self::Aria2,
+            "hybrid" => Self::Hybrid,
+            _ => Self::Matrix,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SeedingMode {
+    Off,
+    Ratio1,
+    Ratio2,
+    Unlimited,
+}
+
+impl Default for SeedingMode {
+    fn default() -> Self {
+        Self::Ratio1
+    }
+}
+
+impl SeedingMode {
+    pub fn as_index(self) -> i32 {
+        match self {
+            Self::Off => 0,
+            Self::Ratio1 => 1,
+            Self::Ratio2 => 2,
+            Self::Unlimited => 3,
+        }
+    }
+
+    pub fn from_index(idx: i32) -> Self {
+        match idx {
+            0 => Self::Off,
+            2 => Self::Ratio2,
+            3 => Self::Unlimited,
+            _ => Self::Ratio1,
+        }
+    }
+
+    /// Returns `aria2c --seed-ratio` argument, or `None` when seeding is disabled (`--seed-time=0`).
+    pub fn aria2_seed_ratio(self) -> Option<&'static str> {
+        match self {
+            Self::Off => None,
+            Self::Ratio1 => Some("1.0"),
+            Self::Ratio2 => Some("2.0"),
+            Self::Unlimited => Some("0.0"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DownloadStatus {
+    Queued,
+    Downloading,
+    Seeding,
+    Paused,
+    PausedStream,
+    Completed,
+    Error,
+}
+
+impl Default for DownloadStatus {
+    fn default() -> Self {
+        Self::Queued
+    }
+}
+
+impl DownloadStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Queued => "queued",
+            Self::Downloading => "downloading",
+            Self::Seeding => "seeding",
+            Self::Paused => "paused",
+            Self::PausedStream => "paused_stream",
+            Self::Completed => "completed",
+            Self::Error => "error",
+        }
+    }
+
+    pub fn from_str_lossy(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "downloading" => Self::Downloading,
+            "seeding" => Self::Seeding,
+            "paused" => Self::Paused,
+            "paused_stream" => Self::PausedStream,
+            "completed" => Self::Completed,
+            "error" => Self::Error,
+            _ => Self::Queued,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OfflineDownloadRecord {
+    pub id: String,
+    pub torrent_hash: String,
+    pub torrent_title: String,
+    pub file_id: i32,
+    pub file_name: String,
+    /// Exact final file path on disk (used for `✓ На диске` offline playback and Reveal in Finder).
+    pub save_path: String,
+    pub size_bytes: u64,
+    pub downloaded_bytes: u64,
+    pub uploaded_bytes: u64,
+    pub speed_bps: u64,
+    pub upload_speed_bps: u64,
+    pub status: DownloadStatus,
+    pub backend: DownloadBackendKind,
+    pub watched: bool,
+    pub error_message: String,
+    pub updated_at: i64,
+}
+
+impl Default for OfflineDownloadRecord {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            torrent_hash: String::new(),
+            torrent_title: String::new(),
+            file_id: 1,
+            file_name: String::new(),
+            save_path: String::new(),
+            size_bytes: 0,
+            downloaded_bytes: 0,
+            uploaded_bytes: 0,
+            speed_bps: 0,
+            upload_speed_bps: 0,
+            status: DownloadStatus::Queued,
+            backend: DownloadBackendKind::Matrix,
+            watched: false,
+            error_message: String::new(),
+            updated_at: 0,
+        }
+    }
+}
+
+impl OfflineDownloadRecord {
+    pub fn is_on_disk(&self) -> bool {
+        matches!(self.status, DownloadStatus::Completed | DownloadStatus::Seeding)
+    }
+
+    pub fn progress_pct(&self) -> f32 {
+        if self.is_on_disk() {
+            return 100.0;
+        }
+        if self.size_bytes == 0 {
+            return 0.0;
+        }
+        ((self.downloaded_bytes as f64 / self.size_bytes as f64) * 100.0).clamp(0.0, 100.0) as f32
+    }
+
+    pub fn ratio(&self) -> f64 {
+        let denom = self.size_bytes.max(self.downloaded_bytes);
+        if denom == 0 {
+            0.0
+        } else {
+            self.uploaded_bytes as f64 / denom as f64
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DownloadSettings {
+    pub backend: DownloadBackendKind,
+    /// 0 = unlimited; otherwise 5, 10, 20 MB/s.
+    pub speed_limit_mbps: u32,
+    /// 0 = unlimited; otherwise 1, 2, 5, 10 MB/s for aria2c seeding upload.
+    pub aria2_upload_limit_mbps: u32,
+    /// 1..=3 parallel downloads for aria2c (MatriX backend is always sequential 1).
+    pub aria2_parallel: u8,
+    /// Seeding policy for aria2c after reaching 100% (default 1:1 ratio).
+    pub aria2_seeding_mode: SeedingMode,
+    pub aria2_seed_time_zero: bool,
+    /// true = `file-allocation=trunc`, false = `file-allocation=none`.
+    pub aria2_file_alloc_trunc: bool,
+    pub aria2_dht_pex: bool,
+    /// Automatically pause/throttle aria2c while streaming in TorrServer.
+    pub aria2_auto_pause_on_play: bool,
+    /// Automatically fall back to MatriX if aria2c binary is missing or fails.
+    pub aria2_fallback_matrix: bool,
+    pub aria2_custom_path: String,
+    pub aria2_rpc_port: u16,
+    pub aria2_bt_port: u16,
+    pub custom_downloads_dir: String,
+    pub wake_lock_enabled: bool,
+    pub refresh_lan_on_wake: bool,
+    pub check_matrix_releases_on_start: bool,
+    /// Smart LAN Bridge for Lampa / Smart TV (`http://<LAN_IP>:8091` + `/offline.m3u`).
+    pub lan_bridge_enabled: bool,
+    pub lan_bridge_port: u16,
+    /// When true, files downloaded to disk appear in Lampa even if removed from TorrServer.
+    pub lan_bridge_expose_offline_only: bool,
+}
+
+impl Default for DownloadSettings {
+    fn default() -> Self {
+        Self {
+            backend: DownloadBackendKind::Matrix,
+            speed_limit_mbps: 0,
+            aria2_upload_limit_mbps: 0,
+            aria2_parallel: 2,
+            aria2_seeding_mode: SeedingMode::Ratio1,
+            aria2_seed_time_zero: false,
+            aria2_file_alloc_trunc: true,
+            aria2_dht_pex: true,
+            aria2_auto_pause_on_play: true,
+            aria2_fallback_matrix: true,
+            aria2_custom_path: String::new(),
+            aria2_rpc_port: 16800,
+            aria2_bt_port: 51413,
+            custom_downloads_dir: String::new(),
+            wake_lock_enabled: true,
+            refresh_lan_on_wake: true,
+            check_matrix_releases_on_start: true,
+            lan_bridge_enabled: true,
+            lan_bridge_port: 8091,
+            lan_bridge_expose_offline_only: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OfflineTrafficStats {
+    pub total_downloaded_bytes: u64,
+    pub total_uploaded_bytes: u64,
+    pub active_seeding_count: u32,
+    pub live_down_bps: u64,
+    pub live_up_bps: u64,
+}
+
+impl OfflineTrafficStats {
+    pub fn ratio(&self) -> f64 {
+        if self.total_downloaded_bytes == 0 {
+            0.0
+        } else {
+            self.total_uploaded_bytes as f64 / self.total_downloaded_bytes as f64
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StorageUsageSummary {
+    pub downloads_bytes: u64,
+    pub watched_downloads_bytes: u64,
+    pub posters_bytes: u64,
+    pub ts_cache_bytes: u64,
+    pub backups_bytes: u64,
+    pub free_disk_bytes: u64,
+}

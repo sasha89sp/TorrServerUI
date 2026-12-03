@@ -25,7 +25,8 @@
 - `crates/core/src/history.rs` — доменная модель истории просмотров и избранного (`HistoryStore`, `HistoryEntry`, лимит 200 записей с сохранением избранных).
 - `crates/core/src/sync.rs` — модели WebDAV (`WebDavProvider`, `BackupSchedule`, `WebDavSettings`), Workspace (`WorkspaceSettings`, `WorkspaceLayoutPayload`, дефолтные пресеты), `SecretBundle` (включая `kinopoisk_api_key`, `tmdb_api_key`, `jacred_api_key` и `amnezia_configs_json`), `DbConflictResolution` и сравнение SemVer (`is_newer_version`).
 - `crates/core/src/vpn.rs` — доменная логика AmneziaWG (`AmneziaMode`, `AmneziaConfigEntry`, парсер `.conf`/`vpn://...`, `TrackerFailCache` на 20 мин).
-- `crates/core/src/playlists.rs` — модели умных плейлистов (`Playlist`, экспорт JSON/M3U), офлайн-загрузок (`OfflineDownloadRecord`, `DownloadBackendKind`, `DownloadStatus`, `StorageUsageSummary`) и выбор следующей серии (`select_next_unwatched_file`, `extract_episode_code`).
+- `crates/core/src/downloads.rs` — доменные модели офлайн-загрузок (`DownloadBackendKind`, `SeedingMode`, `DownloadStatus::Seeding`, `OfflineDownloadRecord` с `uploaded_bytes`/`ratio()`, `DownloadSettings` включая лимит отдачи и параметры LAN-моста, `OfflineTrafficStats`, `StorageUsageSummary`).
+- `crates/core/src/playlists.rs` — модели умных плейлистов (`Playlist`, экспорт JSON/M3U) и выбор следующей серии (`select_next_unwatched_file`, `extract_episode_code`) с реэкспортом моделей загрузок.
 - `crates/core/src/diagnostics.rs` — модели самопроверки (`SelfCheckItem`), профайлера (`ProfilerSample`), статуса `crash.log`, обновлений (`AppUpdateInfo`), генератор Markdown-снимка без секретов (`build_ai_markdown_snapshot`) и фильтрация логов.
 - `crates/core/src/events.rs` — потокобезопасная шина событий `EventBus`.
 - `crates/core/src/modules.rs` — трейт `AppModule` и реестр модулей `ModuleRegistry` (встроенные + внешние `.exe`).
@@ -57,11 +58,13 @@
 - `crates/infra/src/storage.rs` — инициализация `UserData/`, автомиграция, Read-Only Fallback и сканер `UserData/modules/`.
 - `crates/infra/src/settings_store.rs` — загрузка и атомарная запись `settings.json` (`.tmp` + `rename`) с защитой от даунгрейда схемы.
 - `crates/infra/src/db.rs` — SQLite (`app_data.db`: WAL, `busy_timeout = 5000`, `user_version = 2`, `?immutable=1`, `VACUUM INTO` с ротацией 3 копий, `wal_checkpoint(TRUNCATE)`).
-- `crates/infra/src/db_stage8.rs` — CRUD-операции SQLite v2 для таблиц `playlists`, `playlist_torrents` (M:N) и `offline_downloads`.
-- `crates/infra/src/downloads/mod.rs` — экспорты подсистемы офлайн-загрузок и Менеджер хранилища (`compute_storage_usage`, `clear_poster_cache`, `delete_watched_downloads`).
+- `crates/infra/src/db_stage8.rs` — CRUD-операции SQLite v2 для таблиц `playlists`, `playlist_torrents` (M:N), `offline_downloads` (миграция `uploaded_bytes`) и пожизненных счётчиков трафика `aria2c` в `kv_meta`.
+- `crates/infra/src/downloads/mod.rs` — экспорты подсистемы офлайн-загрузок (`LanBridgeManager`), Менеджер хранилища (`compute_storage_usage`, `clear_poster_cache`, `delete_watched_downloads` с учётом `is_on_disk()`).
 - `crates/infra/src/downloads/matrix_dl.rs` — встроенный последовательный HTTP Range загрузчик MatriX (`*.part`, pre-flight проверка свободного места, лимит скорости, атомарный rename).
-- `crates/infra/src/downloads/aria2.rs` — менеджер On-Demand `aria2c` (`127.0.0.1` JSON-RPC со случайным токеном сессии, `.no_proxy()`, портативный путь, 45 с автовыключение, автопауза при стриминге, live-лимиты, очистка `.aria2`).
+- `crates/infra/src/downloads/aria2.rs` — менеджер On-Demand `aria2c` (`127.0.0.1` JSON-RPC со случайным токеном сессии, `.no_proxy()`, портативный путь, 45 с автовыключение с учётом активных раздач, честная раздача по `SeedingMode` и `add_seeding_task`/`stop_seeding_task`, live-лимиты загрузки и отдачи, автопауза при стриминге).
 - `crates/infra/src/downloads/aria2_installer.rs` — автоустановщик `aria2c` (Win64) с GitHub Releases в `UserData/modules/aria2/` с извлечением из ZIP-архива.
+- `crates/infra/src/downloads/lan_bridge.rs` — встроенный «Умный LAN-мост» (`http://<LAN_IP>:8091`) для Lampa/Smart TV: перехват `/stream` и `/play/` с мгновенной отдачей скачанных файлов с диска, `/offline.m3u`, `/offline/<id>`, опциональное подмешивание офлайн-файлов в `POST /torrents` (`expose_offline_only`) и прозрачный прокси в MatriX.
+- `crates/infra/src/downloads/lan_bridge_http.rs` — HTTP/1.1 парсер, стриминг локальных файлов с поддержкой `206 Partial Content` (Range), генератор `/offline.m3u` и виртуальных JSON-карточек TorrServer.
 - `crates/infra/src/local_backup.rs` — полный портативный локальный бэкап (`app_data.db` через `VACUUM INTO`, `settings.json`, `torrents_saved.json`, `history.json`, опционально `secrets.enc`, ротация 5 копий) и восстановление с превентивной резервной копией.
 - `crates/infra/src/vpn_proxy.rs` — локальный непривилегированный SOCKS5-прокси AmneziaWG (`socks5h://`, генератор конфига, failover-сортировка профилей, `TrackerFailCache`, чистая остановка).
 - `crates/infra/src/logging.rs` — файловый логгер `torrserver-ui.log` с ротацией 1 МБ и буфером 300 событий.
@@ -116,9 +119,10 @@
 - `crates/ui/ui/components/statusbar.slint` — нижний статус-бар `28px`.
 - `crates/ui/ui/components/mobile_nav.slint` — нижняя мобильная навигация `56px` (`44×44px`).
 - `crates/ui/ui/components/playlists_bar.slint` — панель переключения умных плейлистов, создания, выбора целевого плейлиста и экспорта JSON/M3U.
-- `crates/ui/ui/components/downloads_view.slint` — экран «Загрузки (Офлайн)» по дизайну симулятора: объединённая шапка с сегментированным переключателем `MatriX`/`aria2c`, выпадающими списками потоков и лимита скорости, чекбоксом автопаузы и компактными карточками очереди.
+- `crates/ui/ui/components/download_item_card.slint` — карточка задачи офлайн-загрузок и раздачи (`Раздавать / Стоп раздачи`, рейтинг `R`, кнопка копирования прямой LAN-ссылки, локальный запуск и управление).
+- `crates/ui/ui/components/downloads_view.slint` — экран «Загрузки (Офлайн)»: верхняя плашка пожизненной статистики трафика `aria2c` (Скачано / Отдано / Рейтинг) и статуса Умного LAN-моста (`URL` / `M3U`), шапка с переключателем `MatriX`/`aria2c`/`Гибрид`, режимом раздачи и лимитом отдачи.
 - `crates/ui/ui/components/vpn_settings_card.slint` — карточка встроенного AmneziaWG в Настройках (выпадающий режим работы, до 3 конфигов, импорт `.conf`/буфер/`vpn://`, failover-тест).
-- `crates/ui/ui/components/storage_downloads_card.slint` — модульные карточки Настроек с выпадающими списками и чекбоксами: `DownloadsSettingsCard`, `PlaylistsPrefsCard` (включая выборочную публикацию плейлистов в TorrServer / Lampa) и `StorageManagerCard` (4-колоночная сводка места).
+- `crates/ui/ui/components/storage_downloads_card.slint` — модульные карточки Настроек: `DownloadsSettingsCard` (включая политику раздачи `aria2c`, лимит отдачи и блок настроек «Умного LAN-моста для Lampa и Smart TV» с переключением Вариант A/B), `PlaylistsPrefsCard` и `StorageManagerCard`.
 - `crates/ui/ui/components/details_inspector.slint` — правая панель деталей с `alignment: start`, умной кнопкой `▶ Продолжить` и кнопкой быстрого сохранения (`⬇` / `✓ На диске`).
 - `crates/ui/ui/components/details_overview_tab.slint` — вкладка «Обзор» (hero-блок: постер `86×122` с годом в левом нижнем углу, подзаголовок `Оригинал • Страна`, цветные плашки `КП` и `IMDb`, кнопки `Трейлер` и источника `RuTracker`/`RuTor`/`JacRed`, жанры, плейлисты, синопсис, заметка SQLite).
 - `crates/ui/ui/components/details_files_tab.slint` — вкладка «Файлы» (заголовок с чекбоксом «Только видео», компактные строки файлов с отметками просмотра, кодеками, воспроизведением и быстрым сохранением `⬇`/`✓`).
@@ -158,11 +162,12 @@
 - `crates/app/src/playlists_export.rs` — привязка раздач к целевому плейлисту, локальное сохранение скрытых раздач, синхронизация опубликованных плейлистов с TorrServer MatriX (Lampa/TV), «Удалить везде» и экспорт плейлистов в JSON/M3U.
 - `crates/app/src/poster_sync.rs` — мемоизированная загрузка постеров для карточек раздач, фоновый загрузчик отсутствующих постеров и догрузка оценок для старых кешированных записей без рейтингов, а также публикация найденных HTTP-постеров / Lampa JSON обратно в MatriX.
 - `crates/app/src/local_backup_bridge.rs` — колбэки полного локального бэкапа, восстановления из папки бэкапа с обновлением UI и открытия `UserData/Backups/`.
-- `crates/app/src/downloads_state.rs` — потокобезопасное состояние `DownloadsContext` (очередь, флаги паузы/отмены, `aria2c`, Wake Lock, сводка хранилища, портативные пути).
-- `crates/app/src/downloads_ui.rs` — проекция `DownloadsState` и плашки движка загрузок в `MiniConsoleState`, локальное воспроизведение скачанных файлов без интернета.
+- `crates/app/src/downloads_state.rs` — потокобезопасное состояние `DownloadsContext` (очередь, флаги паузы/отмены, `aria2c`, `LanBridgeManager`, атомарные счётчики трафика `aria2c`, Wake Lock, сводка хранилища, портативные пути).
+- `crates/app/src/downloads_ui.rs` — проекция `DownloadsState` (статистика трафика, статус LAN-моста, режимы раздачи и отдачи) и плашки движка загрузок в `MiniConsoleState`, локальное воспроизведение скачанных файлов без интернета.
 - `crates/app/src/downloads_bridge.rs` — колбэки `DownloadsState`/`MiniConsoleState`/`DetailsState` (офлайн-очередь, автопауза `aria2c` при стриминге, Менеджер хранилища).
+- `crates/app/src/lan_bridge_app.rs` — жизненный цикл «Умного LAN-моста» (`ensure_lan_bridge_listener`, `sync_lan_bridge_state`), автовозобновление и ручное управление раздачей `aria2c`, колбэки режима раздачи, лимита отдачи и копирования LAN/M3U ссылок.
 - `crates/app/src/downloads_worker.rs` — диспетчер очереди, быстрая кнопка сохранения (`⬇`/`✓`), последовательный HTTP Range загрузчик MatriX и обновление записей БД.
-- `crates/app/src/downloads_aria2.rs` — воркер On-Demand `aria2c` с fallback на MatriX, расчёт объёма хранилища и 5-секундный цикл автосна `aria2c` (45 с).
+- `crates/app/src/downloads_aria2.rs` — воркер On-Demand `aria2c` (`poll_aria2_task_loop`: скачивание → активная раздача → достижение рейтинга, учёт дельт трафика в SQLite), расчёт объёма хранилища и 5-секундный цикл автосна `aria2c` (не усыпляет при активной раздаче).
 - `crates/app/src/engine_state.rs` — потокобезопасное состояние движка (`EngineContext`).
 - `crates/app/src/engine_bridge.rs` — фоновые сервисы (Watchdog с `merge_live_with_backup`, фоновый UDP-скрейп сидов/пиров каждые 5 мин, детектор Wake-from-Sleep, опциональная проверка релизов MatriX, автовосстановление раздач, монитор буфера обмена).
 - `crates/app/src/engine_actions.rs` — асинхронные действия управления движком (пошаговый перезапуск с опросом `/echo`, скачивание MatriX, `/settings`, плееры, LAN IP).

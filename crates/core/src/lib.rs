@@ -1,4 +1,5 @@
 pub mod diagnostics;
+pub mod downloads;
 pub mod events;
 pub mod history;
 pub mod i18n;
@@ -17,6 +18,10 @@ pub use diagnostics::{
     build_ai_markdown_snapshot, filter_diagnostic_logs, AppUpdateInfo, CrashLogStatus,
     DiagnosticSnapshotInput, ProfilerSample, SelfCheckItem, SelfCheckStatus,
 };
+pub use downloads::{
+    DownloadBackendKind, DownloadSettings, DownloadStatus, OfflineDownloadRecord,
+    OfflineTrafficStats, SeedingMode, StorageUsageSummary,
+};
 pub use events::{AppEvent, EventBus};
 pub use history::{HistoryEntry, HistoryStore, HISTORY_MAX_ITEMS};
 pub use i18n::{strings_for, StringsBundle};
@@ -34,9 +39,8 @@ pub use models::{
 pub use modules::{AppModule, BuiltinModule, ExternalPluginDescriptor, ModuleRegistry};
 pub use playlists::{
     export_playlist_json, export_playlist_m3u, extract_episode_code, select_next_unwatched_file,
-    DownloadBackendKind, DownloadSettings, DownloadStatus, OfflineDownloadRecord, Playlist,
-    PlaylistExportBundle, PlaylistExportItem, PlaylistSettings, SmartPlayTarget,
-    StorageUsageSummary, PLAYLIST_ALL_ID, PLAYLIST_MINE_ID, PLAYLIST_SHARED_ID,
+    Playlist, PlaylistExportBundle, PlaylistExportItem, PlaylistSettings, SmartPlayTarget,
+    PLAYLIST_ALL_ID, PLAYLIST_MINE_ID, PLAYLIST_SHARED_ID,
 };
 pub use search::{
     deduplicate_search_results, extract_infohash_from_magnet, filter_and_sort_search_results,

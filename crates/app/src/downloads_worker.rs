@@ -198,7 +198,9 @@ fn enqueue_download_record(
         save_path: target_path.display().to_string(),
         size_bytes,
         downloaded_bytes: 0,
+        uploaded_bytes: 0,
         speed_bps: 0,
+        upload_speed_bps: 0,
         status: DownloadStatus::Queued,
         backend,
         watched: false,
@@ -443,6 +445,12 @@ async fn run_matrix_single_download(
             rec.updated_at = Utc::now().timestamp();
             clear_fallback_mark(&rec.id);
             update_record_and_ui(ctrl, weak, &rec, true);
+            {
+                let c_lan = Arc::clone(ctrl);
+                ctrl.runtime.spawn_blocking(move || {
+                    crate::lan_bridge_app::sync_lan_bridge_state(&c_lan);
+                });
+            }
             ctrl.logger.info(format!(
                 "Completed MatriX offline download: {} ({} bytes)",
                 rec.file_name, total_bytes

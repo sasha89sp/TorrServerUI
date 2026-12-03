@@ -26,7 +26,10 @@ pub struct Aria2TaskStatus {
     pub status: String,
     pub total_length: u64,
     pub completed_length: u64,
+    pub upload_length: u64,
     pub download_speed: u64,
+    pub upload_speed: u64,
+    pub is_seeding: bool,
     pub primary_file_path: String,
     pub error_message: String,
 }
@@ -177,11 +180,8 @@ impl Aria2Manager {
             "none"
         };
         let parallel = cfg.aria2_parallel.clamp(1, 3);
-        let limit_str = if cfg.speed_limit_mbps == 0 {
-            "0".to_string()
-        } else {
-            format!("{}M", cfg.speed_limit_mbps)
-        };
+        let limit_str = if cfg.speed_limit_mbps == 0 { "0".to_string() } else { format!("{}M", cfg.speed_limit_mbps) };
+        let up_limit_str = if cfg.aria2_upload_limit_mbps == 0 { "0".to_string() } else { format!("{}M", cfg.aria2_upload_limit_mbps) };
 
         let mut cmd = Command::new(&bin);
         cmd.args([
@@ -190,9 +190,11 @@ impl Aria2Manager {
             &format!("--rpc-listen-port={rpc_port}"),
             &format!("--rpc-secret={secret}"),
             "--continue=true",
+            "--bt-save-metadata=true",
             &format!("--file-allocation={file_alloc}"),
             &format!("--max-concurrent-downloads={parallel}"),
             &format!("--max-overall-download-limit={limit_str}"),
+            &format!("--max-overall-upload-limit={up_limit_str}"),
             &format!("--listen-port={bt_port}"),
             &format!("--dht-listen-port={bt_port}"),
             &format!("--dht-file-path={}", dht_file.display()),
@@ -201,12 +203,11 @@ impl Aria2Manager {
             "--bt-remove-unselected-file=true",
             "--summary-interval=0",
         ]);
-        if cfg.aria2_seed_time_zero {
-            cmd.arg("--seed-time=0");
+        match cfg.aria2_seeding_mode.aria2_seed_ratio() {
+            Some(ratio) => { cmd.arg(format!("--seed-ratio={ratio}")); }
+            None => { cmd.arg("--seed-time=0"); }
         }
-        cmd.stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
+        cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         #[cfg(target_os = "windows")]
         {
             use std::os::windows::process::CommandExt;
@@ -244,50 +245,57 @@ impl Aria2Manager {
         magnet_uri: &str,
         select_file_index: Option<i32>,
     ) -> Result<String, String> {
+        self.add_bt_task(cfg, target_dir, cached_torrent_path, magnet_uri, select_file_index, false).await
+    }
+
+    /// Re-attaches a completed `aria2c` file for BitTorrent seeding without re-downloading.
+    pub async fn add_seeding_task(
+        &self,
+        cfg: &DownloadSettings,
+        target_dir: &Path,
+        cached_torrent_path: Option<&Path>,
+        magnet_uri: &str,
+        select_file_index: Option<i32>,
+    ) -> Result<String, String> {
+        self.add_bt_task(cfg, target_dir, cached_torrent_path, magnet_uri, select_file_index, true).await
+    }
+
+    async fn add_bt_task(
+        &self,
+        cfg: &DownloadSettings,
+        target_dir: &Path,
+        cached_torrent_path: Option<&Path>,
+        magnet_uri: &str,
+        select_file_index: Option<i32>,
+        seed_existing: bool,
+    ) -> Result<String, String> {
         self.ensure_started(cfg).await?;
         let _ = fs::create_dir_all(target_dir);
-
         let mut opts = serde_json::Map::new();
-        opts.insert(
-            "dir".to_string(),
-            Value::String(target_dir.to_string_lossy().to_string()),
-        );
+        opts.insert("dir".to_string(), Value::String(target_dir.to_string_lossy().to_string()));
         if let Some(idx) = select_file_index {
             if idx > 0 {
                 opts.insert("select-file".to_string(), Value::String(idx.to_string()));
             }
         }
-        if cfg.aria2_seed_time_zero {
-            opts.insert("seed-time".to_string(), Value::String("0".to_string()));
-        }
-
-        if let Some(tp) = cached_torrent_path {
-            if tp.is_file() {
-                if let Ok(bytes) = fs::read(tp) {
-                    let b64 = BASE64.encode(bytes);
-                    let res = self
-                        .rpc_call(
-                            "aria2.addTorrent",
-                            vec![Value::String(b64), json!([]), Value::Object(opts)],
-                        )
-                        .await?;
-                    return res
-                        .as_str()
-                        .map(ToOwned::to_owned)
-                        .ok_or_else(|| "aria2.addTorrent returned invalid GID".to_string());
-                }
+        if seed_existing {
+            opts.insert("bt-seed-unverified".to_string(), Value::String("true".to_string()));
+            opts.insert("seed-ratio".to_string(), Value::String(cfg.aria2_seeding_mode.aria2_seed_ratio().unwrap_or("1.0").to_string()));
+        } else {
+            match cfg.aria2_seeding_mode.aria2_seed_ratio() {
+                Some(ratio) => { opts.insert("seed-ratio".to_string(), Value::String(ratio.to_string())); }
+                None => { opts.insert("seed-time".to_string(), Value::String("0".to_string())); }
             }
         }
 
-        let res = self
-            .rpc_call(
-                "aria2.addUri",
-                vec![json!([magnet_uri]), Value::Object(opts)],
-            )
-            .await?;
-        res.as_str()
-            .map(ToOwned::to_owned)
-            .ok_or_else(|| "aria2.addUri returned invalid GID".to_string())
+        if let Some(tp) = cached_torrent_path.filter(|p| p.is_file()) {
+            if let Ok(bytes) = fs::read(tp) {
+                let res = self.rpc_call("aria2.addTorrent", vec![Value::String(BASE64.encode(bytes)), json!([]), Value::Object(opts)]).await?;
+                return res.as_str().map(ToOwned::to_owned).ok_or_else(|| "aria2.addTorrent returned invalid GID".to_string());
+            }
+        }
+        let res = self.rpc_call("aria2.addUri", vec![json!([magnet_uri]), Value::Object(opts)]).await?;
+        res.as_str().map(ToOwned::to_owned).ok_or_else(|| "aria2.addUri returned invalid GID".to_string())
     }
 
     pub async fn tell_status(&self, gid: &str) -> Result<Aria2TaskStatus, String> {
@@ -313,40 +321,39 @@ impl Aria2Manager {
             .unwrap_or("")
             .to_string();
 
+        let total_length = parse_u64("totalLength");
+        let completed_length = parse_u64("completedLength");
+        let status = res.get("status").and_then(|v| v.as_str()).unwrap_or("waiting").to_string();
+        let seeder_flag = res.get("seeder").and_then(|v| v.as_str()) == Some("true");
+        let is_seeding = seeder_flag || (status == "active" && total_length > 0 && completed_length >= total_length);
+
         Ok(Aria2TaskStatus {
             gid: gid.to_string(),
-            status: res
-                .get("status")
-                .and_then(|v| v.as_str())
-                .unwrap_or("waiting")
-                .to_string(),
-            total_length: parse_u64("totalLength"),
-            completed_length: parse_u64("completedLength"),
+            status,
+            total_length,
+            completed_length,
+            upload_length: parse_u64("uploadLength"),
             download_speed: parse_u64("downloadSpeed"),
+            upload_speed: parse_u64("uploadSpeed"),
+            is_seeding,
             primary_file_path,
-            error_message: res
-                .get("errorMessage")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string(),
+            error_message: res.get("errorMessage").and_then(|v| v.as_str()).unwrap_or("").to_string(),
         })
     }
 
-    pub async fn apply_live_options(&self, speed_limit_mbps: u32, parallel: u8) -> Result<(), String> {
-        let limit = if speed_limit_mbps == 0 {
-            "0".to_string()
-        } else {
-            format!("{speed_limit_mbps}M")
-        };
-        let _ = self
-            .rpc_call(
-                "aria2.changeGlobalOption",
-                vec![json!({
-                    "max-overall-download-limit": limit,
-                    "max-concurrent-downloads": parallel.clamp(1, 3).to_string()
-                })],
-            )
-            .await?;
+    pub async fn apply_live_options(
+        &self,
+        speed_limit_mbps: u32,
+        upload_limit_mbps: u32,
+        parallel: u8,
+    ) -> Result<(), String> {
+        let dl_lim = if speed_limit_mbps == 0 { "0".to_string() } else { format!("{speed_limit_mbps}M") };
+        let ul_lim = if upload_limit_mbps == 0 { "0".to_string() } else { format!("{upload_limit_mbps}M") };
+        let _ = self.rpc_call("aria2.changeGlobalOption", vec![json!({
+            "max-overall-download-limit": dl_lim,
+            "max-overall-upload-limit": ul_lim,
+            "max-concurrent-downloads": parallel.clamp(1, 3).to_string()
+        })]).await?;
         Ok(())
     }
 
@@ -359,21 +366,18 @@ impl Aria2Manager {
         if !running {
             return;
         }
-        let method = if active_playback {
-            "aria2.pauseAll"
-        } else {
-            "aria2.unpauseAll"
-        };
+        let method = if active_playback { "aria2.pauseAll" } else { "aria2.unpauseAll" };
         let _ = self.rpc_call(method, vec![]).await;
     }
 
+    /// Stops an active seeding task in `aria2c` while preserving the completed file on disk.
+    pub async fn stop_seeding_task(&self, gid: &str) {
+        let _ = self.rpc_call("aria2.forceRemove", vec![Value::String(gid.to_string())]).await;
+        let _ = self.rpc_call("aria2.removeDownloadResult", vec![Value::String(gid.to_string())]).await;
+    }
+
     pub async fn cancel_and_cleanup(&self, gid: &str, partial_file: &Path) {
-        let _ = self
-            .rpc_call("aria2.forceRemove", vec![Value::String(gid.to_string())])
-            .await;
-        let _ = self
-            .rpc_call("aria2.removeDownloadResult", vec![Value::String(gid.to_string())])
-            .await;
+        self.stop_seeding_task(gid).await;
         if partial_file.is_file() {
             let _ = fs::remove_file(partial_file);
         }

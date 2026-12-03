@@ -27,6 +27,7 @@ export global MiniConsoleState {
     in-out property <int> dl-engine-state: 0;
     in-out property <string> dl-engine-label: "Загрузки: MatriX";
     in-out property <string> lan-ip-short: "127.0.0.1:8090";
+    in-out property <bool> lan-bridge-active: false;
     in-out property <bool> matrix-restarting: false;
     in-out property <string> matrix-update-badge: "";
     // 0 = off/gray, 1 = auto/blue, 2 = active/green, 3 = error/red
@@ -79,7 +80,7 @@ export global PlaylistsState {
 }
 
 export global DownloadsState {
-    // 0 = MatriX (.part), 1 = aria2c
+    // 0 = MatriX (.part), 1 = aria2c, 2 = Hybrid
     in-out property <int> backend-index: 0;
     in-out property <bool> aria2-installed: false;
     in-out property <bool> aria2-downloading: false;
@@ -88,8 +89,12 @@ export global DownloadsState {
     in-out property <int> parallel-index: 1;
     in-out property <int> speed-limit-mbps: 0;
     in-out property <int> speed-limit-index: 0;
+    // Seeding mode: 0 = Off, 1 = Ratio 1:1, 2 = Ratio 2:1, 3 = Unlimited
+    in-out property <int> seeding-mode-index: 1;
+    // Upload limit index: 0 = Unlimited, 1 = 1 MB/s, 2 = 2 MB/s, 3 = 5 MB/s, 4 = 10 MB/s
+    in-out property <int> upload-limit-index: 0;
     in-out property <string> queue-summary-text: "0 активн., 0 в очереди";
-    in-out property <bool> aria2-seed-zero: true;
+    in-out property <bool> aria2-seed-zero: false;
     in-out property <bool> aria2-file-alloc-trunc: true;
     in-out property <bool> aria2-dht-pex: true;
     in-out property <bool> aria2-auto-pause: true;
@@ -101,9 +106,24 @@ export global DownloadsState {
     in-out property <string> downloads-dir: "";
     in-out property <string> free-space-text: "-- ГБ";
     in-out property <int> active-count: 0;
+    in-out property <int> seeding-count: 0;
     in-out property <int> total-count: 0;
     in-out property <string> status-note: "";
     in-out property <[DownloadItemRow]> items;
+
+    // Lifetime + live aria2c traffic stats
+    in-out property <string> stats-downloaded-text: "0 Б";
+    in-out property <string> stats-uploaded-text: "0 Б";
+    in-out property <string> stats-ratio-text: "0.00";
+    in-out property <string> stats-live-down-text: "";
+    in-out property <string> stats-live-up-text: "";
+
+    // Smart LAN Bridge (Lampa / Smart TV + /offline.m3u)
+    in-out property <bool> lan-bridge-enabled: true;
+    in-out property <bool> lan-bridge-running: false;
+    in-out property <string> lan-bridge-url: "http://127.0.0.1:8091";
+    in-out property <string> lan-bridge-m3u-url: "http://127.0.0.1:8091/offline.m3u";
+    in-out property <bool> lan-bridge-expose-offline: true;
 
     // Storage Manager breakdown
     in-out property <string> size-downloads-text: "0 Б";
@@ -115,7 +135,15 @@ export global DownloadsState {
     callback set-backend(int);
     callback set-speed-limit(int);
     callback set-aria2-parallel(int);
+    callback set-seeding-mode(int);
+    callback set-upload-limit(int);
     callback toggle-download-option(int);
+    callback toggle-item-seeding(string);
+    callback toggle-lan-bridge();
+    callback toggle-lan-bridge-expose-offline();
+    callback copy-lan-bridge-url();
+    callback copy-lan-m3u-url();
+    callback copy-item-lan-url(string);
     callback pick-downloads-dir();
     callback open-downloads-dir();
     callback pick-aria2-binary();

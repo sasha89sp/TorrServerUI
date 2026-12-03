@@ -130,15 +130,44 @@ export component DownloadsSettingsCard inherits Rectangle {
         }
 
         if PlatformCapsState.supports-aria2 : VerticalLayout {
-            spacing: 6px;
+            spacing: 8px;
             alignment: start;
 
-            CheckRow {
-                label: "Не раздавать после скачивания (--seed-time=0)";
-                checked: DownloadsState.aria2-seed-zero;
-                font-size: Theme.font-meta;
-                toggled => { DownloadsState.toggle-download-option(0); }
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+
+                Text {
+                    text: "Раздача после скачивания (aria2c):";
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-meta;
+                    vertical-alignment: center;
+                }
+                SelectDropdown {
+                    width: 196px;
+                    popup-min-width: 210px;
+                    options: ["Выкл (не раздавать)", "До рейтинга 1.0 (1:1)", "До рейтинга 2.0 (2:1)", "Без ограничений"];
+                    selected-index: DownloadsState.seeding-mode-index;
+                    selected(idx, _) => { DownloadsState.set-seeding-mode(idx); }
+                }
+
+                Text {
+                    text: "Лимит отдачи:";
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-meta;
+                    vertical-alignment: center;
+                }
+                SelectDropdown {
+                    width: 120px;
+                    popup-min-width: 130px;
+                    options: ["Без лимита", "1 МБ/с", "2 МБ/с", "5 МБ/с", "10 МБ/с"];
+                    selected-index: DownloadsState.upload-limit-index;
+                    selected(idx, _) => {
+                        DownloadsState.set-upload-limit(idx == 1 ? 1 : (idx == 2 ? 2 : (idx == 3 ? 5 : (idx == 4 ? 10 : 0))));
+                    }
+                }
             }
+
             CheckRow {
                 label: "Мгновенное выделение места (--file-allocation=trunc)";
                 checked: DownloadsState.aria2-file-alloc-trunc;
@@ -162,6 +191,85 @@ export component DownloadsSettingsCard inherits Rectangle {
                 checked: DownloadsState.aria2-fallback-matrix;
                 font-size: Theme.font-meta;
                 toggled => { DownloadsState.toggle-download-option(4); }
+            }
+        }
+
+        Rectangle { height: 1px; background: Theme.border-default; }
+
+        // Smart LAN Bridge for Lampa / Smart TV + /offline.m3u
+        Text {
+            text: "Умный LAN-мост для Lampa и Smart TV";
+            color: Theme.text-primary;
+            font-size: Theme.font-body;
+            font-weight: 600;
+        }
+
+        CheckRow {
+            label: "Включить LAN-мост (отдавать скачанные файлы в Lampa и на ТВ напрямую с диска)";
+            checked: DownloadsState.lan-bridge-enabled;
+            font-size: Theme.font-meta;
+            toggled => { DownloadsState.toggle-lan-bridge(); }
+        }
+
+        if DownloadsState.lan-bridge-enabled : CheckRow {
+            label: "Показывать в списке Lampa офлайн-файлы, удалённые из TorrServer (с пометкой [На диске])";
+            checked: DownloadsState.lan-bridge-expose-offline;
+            font-size: Theme.font-meta;
+            toggled => { DownloadsState.toggle-lan-bridge-expose-offline(); }
+        }
+
+        Text {
+            text: "Укажите адрес LAN-моста в настройках TorrServer в Lampa: скачанные фильмы пойдут мгновенно с диска без нагрузки на сеть, а остальные запросы прозрачно пройдут в TorrServer.";
+            color: Theme.text-muted;
+            font-size: Theme.font-badge;
+            wrap: word-wrap;
+        }
+
+        if DownloadsState.lan-bridge-enabled : HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 30px;
+                border-radius: Theme.radius-control;
+                background: Theme.bg-base;
+                border-width: 1px;
+                border-color: DownloadsState.lan-bridge-running
+                    ? Theme.status-success.transparentize(0.55)
+                    : Theme.border-default;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 6px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 7px;
+                            height: 7px;
+                            border-radius: 4px;
+                            background: DownloadsState.lan-bridge-running ? Theme.status-success : Theme.status-warning;
+                        }
+                    }
+                    Text {
+                        text: DownloadsState.lan-bridge-url + "   •   M3U: " + DownloadsState.lan-bridge-m3u-url;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-badge;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+                }
+            }
+
+            StBtn {
+                label: "Копировать URL";
+                primary: true;
+                clicked => { DownloadsState.copy-lan-bridge-url(); }
+            }
+            StBtn {
+                label: "Копировать M3U";
+                clicked => { DownloadsState.copy-lan-m3u-url(); }
             }
         }
 

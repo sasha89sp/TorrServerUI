@@ -364,6 +364,7 @@ fn run_migrations(conn: &Connection) -> Result<(), DbError> {
     if version < 2 {
         crate::db_stage8::migrate_to_v2(conn)?;
     }
+    crate::db_stage8::ensure_offline_downloads_columns(conn);
     Ok(())
 }
 

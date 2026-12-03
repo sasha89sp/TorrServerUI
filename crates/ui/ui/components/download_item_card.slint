@@ -1,0 +1,241 @@
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { DownloadItemRow } from "../types.slint";
+import { DownloadsState, PlatformCapsState } from "../stage8_state.slint";
+
+export component DlBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> active: false;
+    in property <bool> danger: false;
+    in property <bool> icon-only: false;
+    callback clicked();
+
+    height: 28px;
+    min-width: icon-only ? 28px : 44px;
+    border-radius: Theme.radius-control;
+    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
+        : (danger ? (ta.has-hover ? Theme.status-danger : Theme.bg-subtle)
+        : (active ? Theme.status-success.transparentize(0.84)
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle)));
+    border-width: primary ? 0px : 1px;
+    border-color: danger && ta.has-hover ? Theme.status-danger
+        : (active ? Theme.status-success.transparentize(0.5) : Theme.border-default);
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: icon-only ? 6px : 10px;
+        padding-right: icon-only ? 6px : 10px;
+        Text {
+            text: root.label;
+            color: primary ? Theme.text-on-accent
+                : (danger ? (ta.has-hover ? Theme.text-on-accent : Theme.status-danger)
+                : (active ? Theme.status-success : Theme.text-primary));
+            font-size: Theme.font-badge;
+            font-weight: (primary || active) ? 600 : 500;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component DlIconBtn inherits Rectangle {
+    in property <image> icon;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    callback clicked();
+
+    width: 28px;
+    height: 28px;
+    border-radius: Theme.radius-control;
+    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
+        : (danger ? (ta.has-hover ? Theme.status-danger : Theme.bg-subtle)
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
+    border-width: primary ? 0px : 1px;
+    border-color: danger && ta.has-hover ? Theme.status-danger : Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    Image {
+        source: root.icon;
+        width: 13px;
+        height: 13px;
+        colorize: primary ? Theme.text-on-accent
+            : (danger ? (ta.has-hover ? Theme.text-on-accent : Theme.status-danger) : Theme.text-primary);
+    }
+}
+
+export component DownloadItemCard inherits Rectangle {
+    in property <DownloadItemRow> item;
+
+    property <bool> is-on-disk: item.status == "completed" || item.status == "seeding";
+    property <bool> is-seeding: item.status == "seeding";
+
+    vertical-stretch: 0;
+    border-radius: Theme.radius-card;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: is-seeding ? Theme.accent.transparentize(0.45)
+        : (item.status == "completed" ? Theme.status-success.transparentize(0.55)
+        : (item.status == "error" ? Theme.status-danger : Theme.border-default));
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        alignment: start;
+
+        HorizontalLayout {
+            spacing: 12px;
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 4px;
+                alignment: center;
+
+                Text {
+                    text: (item.file-name != "" ? item.file-name : item.title)
+                        + ((item.status == "downloading" || item.status == "paused" || item.status == "paused_stream")
+                            ? (item.backend-label == "aria2c" ? " (.aria2)" : " (.part)")
+                            : "");
+                    color: Theme.text-primary;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+
+                    Text {
+                        text: item.size-text;
+                        color: Theme.text-muted;
+                        font-size: Theme.font-badge;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        text: "• " + item.backend-label;
+                        color: Theme.text-muted;
+                        font-size: Theme.font-badge;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        text: is-seeding
+                            ? ("На диске • Раздаётся "
+                                + (item.upload-speed-text != "" ? item.upload-speed-text : "0 Б/с")
+                                + " • Отдано " + item.uploaded-text
+                                + (item.ratio-text != "" ? " (R " + item.ratio-text + ")" : ""))
+                            : (item.status == "completed"
+                                ? ("Готово • Офлайн"
+                                    + (item.uploaded-text != "" ? " • Отдано " + item.uploaded-text + (item.ratio-text != "" ? " (R " + item.ratio-text + ")" : "") : "")
+                                    + (item.watched ? " • Просмотрено" : ""))
+                                : (item.status == "downloading"
+                                    ? "\{item.speed-text != "" ? item.speed-text : "Загрузка"} • \{round(item.progress * 100)}%"
+                                    : (item.status == "paused" || item.status == "paused_stream"
+                                        ? "\{item.status-label} • \{round(item.progress * 100)}%"
+                                        : item.status-label)));
+                        color: is-seeding ? Theme.accent
+                            : (item.status == "completed" ? Theme.status-success
+                            : (item.status == "error" ? Theme.status-danger
+                            : ((item.status == "paused" || item.status == "paused_stream") ? Theme.status-warning
+                            : (item.status == "downloading" ? Theme.accent : Theme.text-secondary))));
+                        font-size: Theme.font-badge;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: end;
+
+                if is-on-disk : VerticalLayout {
+                    alignment: center;
+                    DlBtn {
+                        label: Strings.downloads-open-local;
+                        primary: true;
+                        clicked => { DownloadsState.open-local-file(item.save-path); }
+                    }
+                }
+                if is-on-disk && DownloadsState.lan-bridge-running : VerticalLayout {
+                    alignment: center;
+                    DlBtn {
+                        label: "LAN";
+                        clicked => { DownloadsState.copy-item-lan-url(item.id); }
+                    }
+                }
+                if is-on-disk && item.can-seed && PlatformCapsState.supports-aria2 : VerticalLayout {
+                    alignment: center;
+                    DlBtn {
+                        label: is-seeding ? "Стоп раздачи" : "Раздавать";
+                        active: is-seeding;
+                        clicked => { DownloadsState.toggle-item-seeding(item.id); }
+                    }
+                }
+                if is-on-disk && PlatformCapsState.supports-finder-reveal : VerticalLayout {
+                    alignment: center;
+                    DlBtn {
+                        label: PlatformCapsState.is-macos ? "Finder" : Strings.downloads-reveal-folder;
+                        clicked => { DownloadsState.reveal-in-finder(item.save-path); }
+                    }
+                }
+                if item.status == "downloading" : VerticalLayout {
+                    alignment: center;
+                    DlIconBtn {
+                        icon: @image-url("../icons/pause.svg");
+                        clicked => { DownloadsState.pause-download(item.id); }
+                    }
+                }
+                if item.status == "paused" || item.status == "paused_stream" || item.status == "error" : VerticalLayout {
+                    alignment: center;
+                    DlIconBtn {
+                        icon: @image-url("../icons/play.svg");
+                        primary: true;
+                        clicked => { DownloadsState.resume-download(item.id); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    DlIconBtn {
+                        icon: @image-url("../icons/close.svg");
+                        danger: true;
+                        clicked => { DownloadsState.cancel-download(item.id); }
+                    }
+                }
+            }
+        }
+
+        if item.error-text != "" : Text {
+            text: item.error-text;
+            color: Theme.status-danger;
+            font-size: Theme.font-badge;
+            wrap: word-wrap;
+        }
+
+        if !is-on-disk : Rectangle {
+            height: 4px;
+            border-radius: 2px;
+            background: Theme.bg-subtle;
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                height: 4px;
+                width: parent.width * max(0.0, min(1.0, item.progress));
+                border-radius: 2px;
+                background: item.status == "error" ? Theme.status-danger
+                    : ((item.status == "paused" || item.status == "paused_stream") ? Theme.status-warning : Theme.accent);
+            }
+        }
+    }
+}

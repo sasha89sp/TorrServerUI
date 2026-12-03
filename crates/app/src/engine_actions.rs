@@ -424,9 +424,12 @@ pub fn refresh_endpoints_action(ctrl: &Arc<AppController>, weak: slint::Weak<Mai
             .map(|s| s.clone())
             .unwrap_or_default();
         let endpoints = detect_network_endpoints(settings.engine.port);
+        crate::lan_bridge_app::sync_lan_bridge_state(&ctrl_cl);
+        let c_ui = Arc::clone(&ctrl_cl);
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(win) = weak.upgrade() {
                 push_engine_settings_to_ui(&win, &settings, &endpoints);
+                crate::downloads_bridge::sync_downloads_ui(&c_ui, &win);
             }
         });
     });

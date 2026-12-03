@@ -59,7 +59,16 @@ pub fn migrate_to_v2(conn: &Connection) -> Result<(), DbError> {
          VALUES(?1, ?2, 1, 1, ?3)",
         params![PLAYLIST_SHARED_ID, "Общее", now],
     )?;
+    ensure_offline_downloads_columns(conn);
     Ok(())
+}
+
+/// Idempotently adds `uploaded_bytes` to existing v2 databases without requiring a schema bump.
+pub fn ensure_offline_downloads_columns(conn: &Connection) {
+    let _ = conn.execute(
+        "ALTER TABLE offline_downloads ADD COLUMN uploaded_bytes INTEGER NOT NULL DEFAULT 0",
+        [],
+    );
 }
 
 impl AppDatabase {
@@ -214,15 +223,31 @@ impl AppDatabase {
             return Ok(Vec::new());
         };
         let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
-        let mut stmt = conn.prepare(
-            "SELECT id, torrent_hash, torrent_title, file_id, file_name, save_path,
-                    size_bytes, downloaded_bytes, status, backend, watched, error_message, updated_at
+        let query_with_ul = "SELECT id, torrent_hash, torrent_title, file_id, file_name, save_path,
+                    size_bytes, downloaded_bytes, status, backend, watched, error_message, updated_at,
+                    uploaded_bytes
              FROM offline_downloads
-             ORDER BY updated_at DESC",
-        )?;
+             ORDER BY updated_at DESC";
+        let (has_ul, mut stmt) = match conn.prepare(query_with_ul) {
+            Ok(s) => (true, s),
+            Err(_) => (
+                false,
+                conn.prepare(
+                    "SELECT id, torrent_hash, torrent_title, file_id, file_name, save_path,
+                            size_bytes, downloaded_bytes, status, backend, watched, error_message, updated_at
+                     FROM offline_downloads
+                     ORDER BY updated_at DESC",
+                )?,
+            ),
+        };
         let iter = stmt.query_map([], |row| {
             let status_raw: String = row.get(8)?;
             let backend_raw: String = row.get(9)?;
+            let uploaded = if has_ul {
+                row.get::<_, i64>(13)?.max(0) as u64
+            } else {
+                0
+            };
             Ok(OfflineDownloadRecord {
                 id: row.get(0)?,
                 torrent_hash: row.get(1)?,
@@ -232,7 +257,9 @@ impl AppDatabase {
                 save_path: row.get(5)?,
                 size_bytes: row.get::<_, i64>(6)?.max(0) as u64,
                 downloaded_bytes: row.get::<_, i64>(7)?.max(0) as u64,
+                uploaded_bytes: uploaded,
                 speed_bps: 0,
+                upload_speed_bps: 0,
                 status: DownloadStatus::from_str_lossy(&status_raw),
                 backend: DownloadBackendKind::from_str_lossy(&backend_raw),
                 watched: row.get::<_, i64>(10)? != 0,
@@ -258,13 +285,14 @@ impl AppDatabase {
         conn.execute(
             "INSERT INTO offline_downloads(
                  id, torrent_hash, torrent_title, file_id, file_name, save_path,
-                 size_bytes, downloaded_bytes, status, backend, watched, error_message, updated_at
-             ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                 size_bytes, downloaded_bytes, uploaded_bytes, status, backend, watched, error_message, updated_at
+             ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
              ON CONFLICT(id) DO UPDATE SET
                torrent_title = excluded.torrent_title,
                save_path = excluded.save_path,
                size_bytes = excluded.size_bytes,
                downloaded_bytes = excluded.downloaded_bytes,
+               uploaded_bytes = excluded.uploaded_bytes,
                status = excluded.status,
                backend = excluded.backend,
                watched = excluded.watched,
@@ -279,6 +307,7 @@ impl AppDatabase {
                 rec.save_path,
                 rec.size_bytes as i64,
                 rec.downloaded_bytes as i64,
+                rec.uploaded_bytes as i64,
                 rec.status.as_str(),
                 rec.backend.as_str(),
                 if rec.watched { 1i64 } else { 0i64 },
@@ -299,5 +328,27 @@ impl AppDatabase {
         let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
         conn.execute("DELETE FROM offline_downloads WHERE id = ?1", params![id])?;
         Ok(())
+    }
+
+    /// Loads cumulative lifetime `aria2c` downloaded and uploaded byte counters from `kv_meta`.
+    pub fn load_aria2_traffic_totals(&self) -> (u64, u64) {
+        let dl = self
+            .get_kv("aria2_total_downloaded_bytes")
+            .ok()
+            .flatten()
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(0);
+        let ul = self
+            .get_kv("aria2_total_uploaded_bytes")
+            .ok()
+            .flatten()
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(0);
+        (dl, ul)
+    }
+
+    pub fn save_aria2_traffic_totals(&self, downloaded: u64, uploaded: u64) {
+        let _ = self.set_kv("aria2_total_downloaded_bytes", &downloaded.to_string());
+        let _ = self.set_kv("aria2_total_uploaded_bytes", &uploaded.to_string());
     }
 }

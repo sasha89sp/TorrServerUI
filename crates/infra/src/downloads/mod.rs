@@ -1,16 +1,19 @@
 pub mod aria2;
 pub mod aria2_installer;
+pub mod lan_bridge;
+pub mod lan_bridge_http;
 pub mod matrix_dl;
 
 pub use aria2::{Aria2Manager, Aria2RuntimeState, Aria2TaskStatus};
 pub use aria2_installer::download_aria2_binary_with_proxy;
+pub use lan_bridge::{LanBridgeManager, LanBridgeState, LanOfflineEntry};
 pub use matrix_dl::{
     download_via_matrix_http, MatrixDownloadOutcome, MatrixDownloadRequest, MatrixProgressUpdate,
 };
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use torrserver_core::{DownloadStatus, OfflineDownloadRecord, StorageUsageSummary};
+use torrserver_core::{OfflineDownloadRecord, StorageUsageSummary};
 use torrserver_platform::{free_disk_space_bytes, DataPaths};
 
 /// Resolves the exact final save path on disk:
@@ -65,7 +68,7 @@ pub fn compute_storage_usage(
     let downloads_bytes = directory_size_bytes(downloads_dir);
     let watched_downloads_bytes = records
         .iter()
-        .filter(|r| r.status == DownloadStatus::Completed && r.watched)
+        .filter(|r| r.is_on_disk() && r.watched)
         .map(|r| {
             fs::metadata(&r.save_path)
                 .map(|m| m.len())
@@ -110,7 +113,7 @@ pub fn delete_watched_downloads(records: &[OfflineDownloadRecord]) -> (Vec<Strin
     let mut removed_ids = Vec::new();
     let mut freed = 0u64;
     for rec in records {
-        if rec.status == DownloadStatus::Completed && rec.watched {
+        if rec.is_on_disk() && rec.watched {
             let p = Path::new(&rec.save_path);
             if p.is_file() {
                 let sz = fs::metadata(p).map(|m| m.len()).unwrap_or(0);

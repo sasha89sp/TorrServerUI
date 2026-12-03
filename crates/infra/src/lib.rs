@@ -22,8 +22,9 @@ pub use db::{AppDatabase, DbError};
 pub use downloads::{
     clear_poster_cache, compute_storage_usage, delete_watched_downloads,
     download_aria2_binary_with_proxy, download_via_matrix_http, resolve_download_target_path,
-    sanitize_fs_segment, Aria2Manager, Aria2RuntimeState, Aria2TaskStatus, MatrixDownloadOutcome,
-    MatrixDownloadRequest, MatrixProgressUpdate,
+    sanitize_fs_segment, Aria2Manager, Aria2RuntimeState, Aria2TaskStatus, LanBridgeManager,
+    LanBridgeState, LanOfflineEntry, MatrixDownloadOutcome, MatrixDownloadRequest,
+    MatrixProgressUpdate,
 };
 pub use history_store::{load_history, save_history_atomic};
 pub use local_backup::{create_full_local_backup, restore_full_local_backup, FullBackupInfo};

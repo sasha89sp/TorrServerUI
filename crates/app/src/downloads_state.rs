@@ -1,22 +1,26 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use torrserver_core::{
-    DownloadSettings, DownloadStatus, OfflineDownloadRecord, StorageUsageSummary,
+    DownloadBackendKind, DownloadSettings, DownloadStatus, OfflineDownloadRecord, SeedingMode,
+    StorageUsageSummary,
 };
-use torrserver_infra::{AppDatabase, Aria2Manager};
+use torrserver_infra::{AppDatabase, Aria2Manager, LanBridgeManager};
 use torrserver_platform::{
     resolve_portable_path, set_android_foreground_service, WakeLockGuard,
 };
 
 pub struct DownloadsContext {
     pub aria2: Aria2Manager,
+    pub lan_bridge: LanBridgeManager,
     pub app_root: PathBuf,
     pub records: Mutex<Vec<OfflineDownloadRecord>>,
     pub cancel_pause: Mutex<HashMap<String, (Arc<AtomicBool>, Arc<AtomicBool>)>>,
     pub aria2_gids: Mutex<HashMap<String, String>>,
     pub speed_limit_mbps: Arc<AtomicU32>,
+    pub aria2_total_downloaded: AtomicU64,
+    pub aria2_total_uploaded: AtomicU64,
     pub wake_lock: Mutex<Option<WakeLockGuard>>,
     pub matrix_worker_busy: Arc<AtomicBool>,
     pub storage_usage: Mutex<StorageUsageSummary>,
@@ -45,18 +49,44 @@ impl DownloadsContext {
                 rec.status = DownloadStatus::Paused;
                 rec.speed_bps = 0;
                 changed = true;
+            } else if rec.status == DownloadStatus::Seeding {
+                rec.speed_bps = 0;
+                rec.upload_speed_bps = 0;
+                if cfg.aria2_seeding_mode == SeedingMode::Off
+                    || !Path::new(&rec.save_path).is_file()
+                {
+                    rec.status = DownloadStatus::Completed;
+                    changed = true;
+                }
             }
             if changed {
                 let _ = db.upsert_offline_download(rec);
             }
         }
+
+        let (mut tot_dl, mut tot_ul) = db.load_aria2_traffic_totals();
+        if tot_dl == 0 && tot_ul == 0 {
+            for r in &records {
+                if r.backend == DownloadBackendKind::Aria2 {
+                    tot_dl = tot_dl.saturating_add(r.downloaded_bytes);
+                    tot_ul = tot_ul.saturating_add(r.uploaded_bytes);
+                }
+            }
+            if tot_dl > 0 || tot_ul > 0 {
+                db.save_aria2_traffic_totals(tot_dl, tot_ul);
+            }
+        }
+
         Self {
             aria2: Aria2Manager::new(aria2_dir, cfg.aria2_rpc_port, cfg.aria2_bt_port),
+            lan_bridge: LanBridgeManager::new(),
             app_root,
             records: Mutex::new(records),
             cancel_pause: Mutex::new(HashMap::new()),
             aria2_gids: Mutex::new(HashMap::new()),
             speed_limit_mbps: Arc::new(AtomicU32::new(cfg.speed_limit_mbps)),
+            aria2_total_downloaded: AtomicU64::new(tot_dl),
+            aria2_total_uploaded: AtomicU64::new(tot_ul),
             wake_lock: Mutex::new(None),
             matrix_worker_busy: Arc::new(AtomicBool::new(false)),
             storage_usage: Mutex::new(StorageUsageSummary::default()),
@@ -72,12 +102,37 @@ impl DownloadsContext {
         }
     }
 
+    pub fn add_aria2_traffic_delta(&self, dl_delta: u64, ul_delta: u64) -> (u64, u64) {
+        let dl = if dl_delta > 0 {
+            self.aria2_total_downloaded
+                .fetch_add(dl_delta, Ordering::Relaxed)
+                .saturating_add(dl_delta)
+        } else {
+            self.aria2_total_downloaded.load(Ordering::Relaxed)
+        };
+        let ul = if ul_delta > 0 {
+            self.aria2_total_uploaded
+                .fetch_add(ul_delta, Ordering::Relaxed)
+                .saturating_add(ul_delta)
+        } else {
+            self.aria2_total_uploaded.load(Ordering::Relaxed)
+        };
+        (dl, ul)
+    }
+
+    pub fn aria2_traffic_totals(&self) -> (u64, u64) {
+        (
+            self.aria2_total_downloaded.load(Ordering::Relaxed),
+            self.aria2_total_uploaded.load(Ordering::Relaxed),
+        )
+    }
+
     pub fn is_torrent_downloaded(&self, hash: &str) -> bool {
         let h = hash.trim().to_ascii_lowercase();
         let guard = self.records.lock().unwrap_or_else(|e| e.into_inner());
         guard.iter().any(|r| {
             r.torrent_hash.eq_ignore_ascii_case(&h)
-                && r.status == DownloadStatus::Completed
+                && r.is_on_disk()
                 && Path::new(&r.save_path).is_file()
         })
     }
@@ -103,7 +158,7 @@ impl DownloadsContext {
         guard.iter().any(|r| {
             r.torrent_hash.eq_ignore_ascii_case(&h)
                 && r.file_id == file_id
-                && r.status == DownloadStatus::Completed
+                && r.is_on_disk()
                 && Path::new(&r.save_path).is_file()
         })
     }
@@ -132,7 +187,7 @@ impl DownloadsContext {
             .find(|r| {
                 r.torrent_hash.eq_ignore_ascii_case(&h)
                     && file_id.map(|fid| r.file_id == fid).unwrap_or(true)
-                    && r.status == DownloadStatus::Completed
+                    && r.is_on_disk()
                     && Path::new(&r.save_path).is_file()
             })
             .map(|r| r.save_path.clone())
@@ -143,6 +198,18 @@ impl DownloadsContext {
         guard
             .iter()
             .any(|r| matches!(r.status, DownloadStatus::Downloading | DownloadStatus::Queued))
+    }
+
+    /// Returns `true` while any `aria2c` task is downloading, queued, or actively seeding.
+    pub fn has_active_aria2_tasks(&self) -> bool {
+        let guard = self.records.lock().unwrap_or_else(|e| e.into_inner());
+        guard.iter().any(|r| {
+            r.backend == DownloadBackendKind::Aria2
+                && matches!(
+                    r.status,
+                    DownloadStatus::Downloading | DownloadStatus::Queued | DownloadStatus::Seeding
+                )
+        })
     }
 
     pub fn update_wake_lock(&self, enabled: bool) -> bool {
@@ -159,6 +226,7 @@ impl DownloadsContext {
     }
 
     pub fn shutdown_all(&self) {
+        self.lan_bridge.stop();
         if let Ok(flags) = self.cancel_pause.lock() {
             for (_, pause) in flags.values() {
                 pause.store(true, Ordering::Relaxed);

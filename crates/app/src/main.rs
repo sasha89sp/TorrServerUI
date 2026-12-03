@@ -17,6 +17,7 @@ mod engine_bridge;
 mod engine_callbacks;
 mod engine_state;
 mod history_bridge;
+mod lan_bridge_app;
 mod local_backup_bridge;
 mod metadata_bridge;
 mod os_bridge;
@@ -269,6 +270,8 @@ fn main() {
     run_self_check_action(&controller, ui.as_weak());
     start_live_profiler_loop(&controller, ui.as_weak());
     start_downloads_maintenance_loop(&controller, ui.as_weak());
+    lan_bridge_app::ensure_lan_bridge_listener(&controller, ui.as_weak());
+    lan_bridge_app::auto_resume_seeding_on_startup(&controller, ui.as_weak());
 
     // Start Single Instance IPC listener to restore window on secondary launch.
     let weak_ipc = ui.as_weak();

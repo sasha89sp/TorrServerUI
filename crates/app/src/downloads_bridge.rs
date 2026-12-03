@@ -38,11 +38,13 @@ pub fn notify_playback_started(ctrl: &Arc<AppController>, weak: &slint::Weak<Mai
         c.downloads.aria2.pause_for_playback(true).await;
         if let Ok(mut list) = c.downloads.records.lock() {
             for rec in list.iter_mut() {
-                if rec.backend == DownloadBackendKind::Aria2
-                    && rec.status == DownloadStatus::Downloading
-                {
-                    rec.status = DownloadStatus::PausedStream;
-                    rec.speed_bps = 0;
+                if rec.backend == DownloadBackendKind::Aria2 {
+                    if rec.status == DownloadStatus::Downloading {
+                        rec.status = DownloadStatus::PausedStream;
+                        rec.speed_bps = 0;
+                    } else if rec.status == DownloadStatus::Seeding {
+                        rec.upload_speed_bps = 0;
+                    }
                 }
             }
         }
@@ -121,9 +123,10 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             c.downloads.speed_limit_mbps.store(lim, Ordering::Relaxed);
             let next = c.mutate_settings(|s| s.downloads.speed_limit_mbps = lim);
             let aria2 = c.downloads.aria2.clone();
+            let up_lim = next.downloads.aria2_upload_limit_mbps;
             let par = next.downloads.aria2_parallel;
             c.runtime.spawn(async move {
-                let _ = aria2.apply_live_options(lim, par).await;
+                let _ = aria2.apply_live_options(lim, up_lim, par).await;
             });
             if let Some(win) = w.upgrade() {
                 sync_downloads_ui(&c, &win);
@@ -138,8 +141,9 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             let next = c.mutate_settings(|s| s.downloads.aria2_parallel = clamped);
             let aria2 = c.downloads.aria2.clone();
             let lim = next.downloads.speed_limit_mbps;
+            let up_lim = next.downloads.aria2_upload_limit_mbps;
             c.runtime.spawn(async move {
-                let _ = aria2.apply_live_options(lim, clamped).await;
+                let _ = aria2.apply_live_options(lim, up_lim, clamped).await;
             });
             if let Some(win) = w.upgrade() {
                 sync_downloads_ui(&c, &win);
@@ -352,13 +356,22 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     let target = PathBuf::from(&rec.save_path);
                     let part = PathBuf::from(format!("{}.part", rec.save_path));
                     if let Some(g) = gid {
-                        c_bg.downloads.aria2.cancel_and_cleanup(&g, &target).await;
+                        if rec.is_on_disk() {
+                            c_bg.downloads.aria2.stop_seeding_task(&g).await;
+                        } else {
+                            c_bg.downloads.aria2.cancel_and_cleanup(&g, &target).await;
+                        }
                     }
                     let _ = fs::remove_file(&part);
-                    if rec.status != DownloadStatus::Completed {
+                    if !rec.is_on_disk() {
                         let _ = fs::remove_file(&target);
                     }
                     let _ = c_bg.db.delete_offline_download(&rec.id);
+                    let c_lan = Arc::clone(&c_bg);
+                    let _ = tokio::task::spawn_blocking(move || {
+                        crate::lan_bridge_app::sync_lan_bridge_state(&c_lan);
+                    })
+                    .await;
                 }
                 show_toast(&c_bg.runtime, &w_bg, "Загрузка отменена и временные файлы удалены.");
                 pump_download_queue(&c_bg, w_bg.clone());
@@ -445,7 +458,20 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 }
                 for id in &removed_ids {
                     let _ = c_bg.db.delete_offline_download(id);
+                    if let Some(gid) = c_bg
+                        .downloads
+                        .aria2_gids
+                        .lock()
+                        .ok()
+                        .and_then(|mut m| m.remove(id))
+                    {
+                        let aria2 = c_bg.downloads.aria2.clone();
+                        c_bg.runtime.spawn(async move {
+                            aria2.stop_seeding_task(&gid).await;
+                        });
+                    }
                 }
+                crate::lan_bridge_app::sync_lan_bridge_state(&c_bg);
                 show_toast(
                     &c_bg.runtime,
                     &w_bg,
@@ -459,4 +485,5 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             });
         });
     }
+    crate::lan_bridge_app::wire_lan_and_seeding_callbacks(ctrl, ui);
 }

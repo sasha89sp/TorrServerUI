@@ -229,9 +229,18 @@ export component SidebarConsole inherits Rectangle {
                     padding-left: 7px;
                     padding-right: 7px;
                     spacing: 5px;
+                    if MiniConsoleState.lan-bridge-active : VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 6px;
+                            height: 6px;
+                            border-radius: 3px;
+                            background: Theme.status-success;
+                        }
+                    }
                     Text {
-                        text: "LAN";
-                        color: Theme.text-muted;
+                        text: MiniConsoleState.lan-bridge-active ? "LAN+" : "LAN";
+                        color: MiniConsoleState.lan-bridge-active ? Theme.status-success : Theme.text-muted;
                         font-size: 10px;
                         font-weight: 600;
                         vertical-alignment: center;

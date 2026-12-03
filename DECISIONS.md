@@ -152,4 +152,21 @@
     - Кнопка «Проверить» вызывает `test_jacred_detailed` и показывает точное число и имена ответивших хостов. Парсер JSON вынесен в `jacred_parse.rs` для соблюдения лимита ≤ 500 строк на файл.
 - **Причина:** Позволяет просматривать подробную информацию, постер, оценки, трейлер и кадры прямо в Поиске без нагрузки на трекеры/API и без добавления раздачи в TorrServer, окончательно устраняет сброс оценок при навигации по вкладкам и радикально повышает отказоустойчивость поиска JacRed.
 
+## ADR-021: Честная раздача через aria2c (1:1), статистика трафика и Умный LAN-мост для Lampa / Smart TV
+- **Дата:** 2026-12-03
+- **Решение:**
+  - **Новые крейты не добавлялись** — HTTP-сервер и прокси «Умного LAN-моста» реализованы поверх уже подключённых `tokio::net::TcpListener`, `tokio::fs::File`, `reqwest`, `serde_json` и `base64`.
+  - **Честная раздача `aria2c` (Вариант А, по умолчанию 1:1) (`crates/core/src/downloads.rs`, `crates/infra/src/downloads/aria2.rs`, `crates/app/src/downloads_aria2.rs`, `lan_bridge_app.rs`):**
+    - Введена настройка `SeedingMode` (`Off` → `--seed-time=0`, `Ratio1` по умолчанию → `--seed-ratio=1.0`, `Ratio2` → `--seed-ratio=2.0`, `Unlimited` → `--seed-ratio=0.0`), лимит скорости отдачи `aria2_upload_limit_mbps` (`0/1/2/5/10` МБ/с через `aria2.changeGlobalOption`), сохранение метаданных `--bt-save-metadata=true`, автовозобновление активных раздач при перезапуске (`auto_resume_seeding_on_startup`), ручная кнопка «Раздавать / Стоп раздачи» на карточке (`DownloadItemCard`) и защита `aria2c` от автосна пока есть задачи в статусе `Seeding`.
+    - Статус `DownloadStatus::Seeding` трактуется методом `OfflineDownloadRecord::is_on_disk()` как доступный на диске (`✓ На диске`) для локального просмотра и LAN-стриминга.
+  - **Статистика трафика `aria2c` (`crates/infra/src/db_stage8.rs`, `crates/app/src/downloads_state.rs`, `downloads_ui.rs`, `crates/ui/ui/components/downloads_view.slint`):**
+    - Учитывается исключительно трафик офлайн-загрузок `aria2c`; пожизненные счётчики (`aria2_total_downloaded_bytes`, `aria2_total_uploaded_bytes`) сохраняются в SQLite `kv_meta` (не обнуляются при удалении задач), а отдача по файлу пишется в `offline_downloads.uploaded_bytes`. Сверху вкладки «Загрузки» отображаются *Скачано*, *Отдано* и *Рейтинг* с живой скоростью.
+  - **Умный LAN-мост для Lampa и Smart TV (`crates/infra/src/downloads/lan_bridge.rs`, `lan_bridge_http.rs`, `crates/ui/ui/components/storage_downloads_card.slint`, `ui_sync.rs`):**
+    - Поднимается встроенный HTTP/1.1 + `206 Partial Content` Range-сервер по умолчанию на `http://<LAN_IP>:8091` (пробрасывается в мини-пульт сайдбара с зелёным индикатором `LAN+`).
+    - Запросы `/stream` и `/play/<hash>/<index>` для уже скачанных файлов мгновенно отдаются напрямую с диска без нагрузки на сеть; прочие запросы прозрачно проксируются в TorrServer MatriX (с поддержкой Basic Auth). Дополнительно доступны автоплейлист `/offline.m3u` и прямая LAN-ссылка на каждой карточке.
+    - Переключатель `lan_bridge_expose_offline_only` (по умолчанию включён) управляет поведением `POST /torrents` (`list`/`get` + fallback `/echo`): при включении Lampa видит также офлайн-файлы, удалённые из TorrServer, с пометкой `[На диске]` (Вариант А); при выключении `/torrents` проксируется напрямую в MatriX (Вариант Б).
+  - **Соблюдение лимита 500 строк:** модели загрузок вынесены из `core/src/playlists.rs` в `core/src/downloads.rs`, карточка задачи вынесена в `download_item_card.slint`, а HTTP-парсер моста — в `lan_bridge_http.rs`.
+- **Причина:** Позволяет честно поддерживать рейтинг на торрент-трекерах после скачивания, видеть прозрачную статистику отдачи и мгновенно смотреть 4K/HDR-фильмы с диска ПК на телевизоре/приставке в Lampa или по `.m3u` даже при удалении раздачи из TorrServer или отсутствии интернета.
+
+
 

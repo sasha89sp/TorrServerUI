@@ -1,6 +1,8 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use torrserver_core::{format_bytes, format_speed, DownloadBackendKind, DownloadStatus};
+use torrserver_core::{
+    format_bytes, format_speed, DownloadBackendKind, DownloadStatus, OfflineTrafficStats,
+};
 use torrserver_infra::Aria2RuntimeState;
 use torrserver_platform::{
     is_android_foreground_service_active, launch_video_player_with_title, PlatformCapabilities,
@@ -43,11 +45,37 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         .iter()
         .filter(|r| matches!(r.status, DownloadStatus::Downloading | DownloadStatus::Queued))
         .count() as i32;
+    let seeding_count = records
+        .iter()
+        .filter(|r| r.status == DownloadStatus::Seeding)
+        .count() as i32;
     let total_speed_bps: u64 = records
         .iter()
         .filter(|r| r.status == DownloadStatus::Downloading)
         .map(|r| r.speed_bps)
         .sum();
+    let aria2_live_down_bps: u64 = records
+        .iter()
+        .filter(|r| r.backend == DownloadBackendKind::Aria2 && r.status == DownloadStatus::Downloading)
+        .map(|r| r.speed_bps)
+        .sum();
+    let aria2_live_up_bps: u64 = records
+        .iter()
+        .filter(|r| {
+            r.backend == DownloadBackendKind::Aria2
+                && matches!(r.status, DownloadStatus::Downloading | DownloadStatus::Seeding)
+        })
+        .map(|r| r.upload_speed_bps)
+        .sum();
+
+    let (tot_dl, tot_ul) = ctrl.downloads.aria2_traffic_totals();
+    let traffic = OfflineTrafficStats {
+        total_downloaded_bytes: tot_dl,
+        total_uploaded_bytes: tot_ul,
+        active_seeding_count: seeding_count.max(0) as u32,
+        live_down_bps: aria2_live_down_bps,
+        live_up_bps: aria2_live_up_bps,
+    };
 
     let aria2_bin = ctrl.downloads.aria2.locate_binary(&cfg.aria2_custom_path);
     let aria2_state = ctrl.downloads.aria2.runtime_state(&cfg.aria2_custom_path);
@@ -66,6 +94,10 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
             Aria2RuntimeState::Active => {
                 if total_speed_bps > 0 {
                     (1, format!("aria2c • {}", format_speed(total_speed_bps)))
+                } else if aria2_live_up_bps > 0 {
+                    (1, format!("aria2c • ↑ {}", format_speed(aria2_live_up_bps)))
+                } else if seeding_count > 0 {
+                    (1, format!("aria2c • Раздач: {seeding_count}"))
                 } else {
                     (1, "aria2c • Активен".to_string())
                 }
@@ -79,7 +111,9 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 (2, "Гибрид (только MatriX)".to_string())
             } else if aria2_state == Aria2RuntimeState::PausedStream {
                 (2, "Гибрид • Пауза (стрим)".to_string())
-            } else if active_count > 0 {
+            } else if aria2_live_up_bps > 0 {
+                (1, format!("Гибрид • ↑ {}", format_speed(aria2_live_up_bps)))
+            } else if active_count > 0 || seeding_count > 0 {
                 (1, "Гибрид • Активен".to_string())
             } else {
                 (0, "Загрузки: Гибрид".to_string())
@@ -87,9 +121,14 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         }
     };
 
+    let lan_running = ctrl.downloads.lan_bridge.is_running();
+    let lan_base_url = ctrl.downloads.lan_bridge.build_base_url();
+    let lan_m3u_url = format!("{lan_base_url}/offline.m3u");
+
     let mc = ui.global::<MiniConsoleState>();
     mc.set_dl_engine_state(dl_state);
     mc.set_dl_engine_label(SharedString::from(dl_label));
+    mc.set_lan_bridge_active(cfg.lan_bridge_enabled && lan_running);
 
     let wake_active = ctrl.downloads.update_wake_lock(cfg.wake_lock_enabled);
     ui.global::<PlatformCapsState>()
@@ -103,9 +142,31 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 DownloadStatus::Downloading => "Загрузка",
                 DownloadStatus::Paused => "Пауза",
                 DownloadStatus::PausedStream => "Пауза (стрим)",
-                DownloadStatus::Completed => "✓ На диске",
+                DownloadStatus::Seeding => "На диске • Раздаётся",
+                DownloadStatus::Completed => "На диске",
                 DownloadStatus::Error => "Ошибка",
             };
+            let uploaded_text = if r.uploaded_bytes > 0 || r.status == DownloadStatus::Seeding {
+                format_bytes(r.uploaded_bytes)
+            } else {
+                String::new()
+            };
+            let upload_speed_text = if r.upload_speed_bps > 0 {
+                format_speed(r.upload_speed_bps)
+            } else {
+                String::new()
+            };
+            let ratio_text = if r.uploaded_bytes > 0 || r.status == DownloadStatus::Seeding {
+                format!("{:.2}", r.ratio())
+            } else {
+                String::new()
+            };
+            let can_seed = caps.supports_aria2
+                && aria2_bin.is_some()
+                && r.backend == DownloadBackendKind::Aria2
+                && r.is_on_disk()
+                && Path::new(&r.save_path).is_file();
+
             DownloadItemRow {
                 id: SharedString::from(r.id.as_str()),
                 torrent_hash: SharedString::from(r.torrent_hash.as_str()),
@@ -126,6 +187,9 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 } else {
                     String::new()
                 }),
+                uploaded_text: SharedString::from(uploaded_text),
+                upload_speed_text: SharedString::from(upload_speed_text),
+                ratio_text: SharedString::from(ratio_text),
                 status: SharedString::from(r.status.as_str()),
                 status_label: SharedString::from(status_label),
                 backend_label: SharedString::from(match r.backend {
@@ -135,6 +199,7 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 }),
                 progress: (r.progress_pct() / 100.0).clamp(0.0, 1.0),
                 watched: r.watched,
+                can_seed,
                 error_text: SharedString::from(r.error_message.as_str()),
             }
         })
@@ -148,11 +213,22 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         .iter()
         .filter(|r| r.status == DownloadStatus::Queued)
         .count() as i32;
-    let queue_summary = format!("{downloading_count} активн., {queued_count} в очереди");
+    let queue_summary = if seeding_count > 0 {
+        format!("{downloading_count} активн., {queued_count} в очереди, {seeding_count} раздаётся")
+    } else {
+        format!("{downloading_count} активн., {queued_count} в очереди")
+    };
     let speed_limit_index = match cfg.speed_limit_mbps {
         5 => 1,
         10 => 2,
         20 => 3,
+        _ => 0,
+    };
+    let upload_limit_index = match cfg.aria2_upload_limit_mbps {
+        1 => 1,
+        2 => 2,
+        5 => 3,
+        10 => 4,
         _ => 0,
     };
     let parallel_index = (cfg.aria2_parallel.clamp(1, 3) - 1) as i32;
@@ -173,6 +249,8 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     ds.set_parallel_index(parallel_index);
     ds.set_speed_limit_mbps(cfg.speed_limit_mbps as i32);
     ds.set_speed_limit_index(speed_limit_index);
+    ds.set_seeding_mode_index(cfg.aria2_seeding_mode.as_index());
+    ds.set_upload_limit_index(upload_limit_index);
     ds.set_queue_summary_text(SharedString::from(queue_summary));
     ds.set_aria2_seed_zero(cfg.aria2_seed_time_zero);
     ds.set_aria2_file_alloc_trunc(cfg.aria2_file_alloc_trunc);
@@ -186,7 +264,35 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     ds.set_downloads_dir(SharedString::from(dl_dir.display().to_string()));
     ds.set_free_space_text(SharedString::from(format_bytes(usage.free_disk_bytes)));
     ds.set_active_count(active_count);
+    ds.set_seeding_count(seeding_count);
     ds.set_total_count(records.len() as i32);
+
+    // aria2c lifetime + live traffic stats
+    ds.set_stats_downloaded_text(SharedString::from(format_bytes(
+        traffic.total_downloaded_bytes,
+    )));
+    ds.set_stats_uploaded_text(SharedString::from(format_bytes(
+        traffic.total_uploaded_bytes,
+    )));
+    ds.set_stats_ratio_text(SharedString::from(format!("{:.2}", traffic.ratio())));
+    ds.set_stats_live_down_text(SharedString::from(if traffic.live_down_bps > 0 {
+        format_speed(traffic.live_down_bps)
+    } else {
+        String::new()
+    }));
+    ds.set_stats_live_up_text(SharedString::from(if traffic.live_up_bps > 0 {
+        format_speed(traffic.live_up_bps)
+    } else {
+        String::new()
+    }));
+
+    // Smart LAN Bridge state
+    ds.set_lan_bridge_enabled(cfg.lan_bridge_enabled);
+    ds.set_lan_bridge_running(lan_running);
+    ds.set_lan_bridge_url(SharedString::from(lan_base_url));
+    ds.set_lan_bridge_m3u_url(SharedString::from(lan_m3u_url));
+    ds.set_lan_bridge_expose_offline(cfg.lan_bridge_expose_offline_only);
+
     ds.set_size_downloads_text(SharedString::from(format_bytes(usage.downloads_bytes)));
     ds.set_size_watched_text(SharedString::from(format_bytes(usage.watched_downloads_bytes)));
     ds.set_size_posters_text(SharedString::from(format_bytes(usage.posters_bytes)));
@@ -219,7 +325,6 @@ pub fn open_local_downloaded_file(
         match launch_video_player_with_title(player_exe.as_deref(), &args, &save_path, Some(&title))
         {
             Ok(()) => {
-                // Mark matching offline record as watched so Storage Manager can clean it up later.
                 if let Ok(mut list) = c_bg.downloads.records.lock() {
                     if let Some(rec) = list.iter_mut().find(|r| r.save_path == save_path) {
                         rec.watched = true;
