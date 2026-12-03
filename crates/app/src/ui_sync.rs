@@ -63,6 +63,7 @@ pub fn push_engine_settings_to_ui(
     ));
     let mc = ui.global::<MiniConsoleState>();
     let base_short = extract_lan_short(endpoints.lan_url.as_deref(), &endpoints.local_url);
+    mc.set_matrix_lan_ip_short(SharedString::from(base_short.as_str()));
     let effective_short = if settings.downloads.lan_bridge_enabled {
         let host = base_short.split(':').next().unwrap_or("127.0.0.1");
         let port = if settings.downloads.lan_bridge_port < 1024 {

@@ -304,7 +304,7 @@ export component EngineSettingsCard inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
             Text {
-                text: "Local: " + local-endpoint-url + (lan-endpoint-url != "" ? "   •   LAN: " + lan-endpoint-url : "");
+                text: "Local: " + local-endpoint-url + (lan-endpoint-url != "" ? "   •   LAN MatriX: " + lan-endpoint-url : "");
                 color: Theme.text-primary;
                 font-size: Theme.font-meta;
                 vertical-alignment: center;
@@ -322,6 +322,21 @@ export component EngineSettingsCard inherits Rectangle {
             EngineBtn {
                 label: Strings.engine-btn-refresh-ip;
                 clicked => { root.refresh-network-endpoints(); }
+            }
+        }
+        if DownloadsState.lan-bridge-running : HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: "Lampa / Smart TV (LAN-мост + офлайн): " + DownloadsState.lan-bridge-url;
+                color: Theme.status-success;
+                font-size: Theme.font-meta;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            EngineBtn {
+                label: "Копировать Lampa";
+                clicked => { DownloadsState.copy-lan-bridge-url(); }
             }
         }
 

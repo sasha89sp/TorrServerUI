@@ -410,9 +410,12 @@ pub fn wire_stage3_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         mc.on_copy_lan_ip(move || {
-            let ip = w
+            let (ip, bridge_active) = w
                 .upgrade()
-                .map(|win| win.global::<MiniConsoleState>().get_lan_ip_short().to_string())
+                .map(|win| {
+                    let g = win.global::<MiniConsoleState>();
+                    (g.get_lan_ip_short().to_string(), g.get_lan_bridge_active())
+                })
                 .unwrap_or_default();
             if ip.is_empty() {
                 return;
@@ -420,7 +423,41 @@ pub fn wire_stage3_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             let c_bg = Arc::clone(&c);
             let w_bg = w.clone();
             c.runtime.spawn_blocking(move || match set_clipboard_text(&ip) {
-                Ok(()) => show_toast(&c_bg.runtime, &w_bg, format!("LAN IP скопирован: {ip}")),
+                Ok(()) => {
+                    let label = if bridge_active {
+                        format!("Адрес Lampa (LAN-мост) скопирован: {ip}")
+                    } else {
+                        format!("LAN IP скопирован: {ip}")
+                    };
+                    show_toast(&c_bg.runtime, &w_bg, label);
+                }
+                Err(e) => show_toast(&c_bg.runtime, &w_bg, format!("Ошибка буфера: {e}")),
+            });
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        mc.on_copy_matrix_lan_ip(move || {
+            let ip = w
+                .upgrade()
+                .map(|win| {
+                    win.global::<MiniConsoleState>()
+                        .get_matrix_lan_ip_short()
+                        .to_string()
+                })
+                .unwrap_or_default();
+            if ip.is_empty() {
+                return;
+            }
+            let c_bg = Arc::clone(&c);
+            let w_bg = w.clone();
+            c.runtime.spawn_blocking(move || match set_clipboard_text(&ip) {
+                Ok(()) => show_toast(
+                    &c_bg.runtime,
+                    &w_bg,
+                    format!("Прямой LAN IP MatriX скопирован: {ip}"),
+                ),
                 Err(e) => show_toast(&c_bg.runtime, &w_bg, format!("Ошибка буфера: {e}")),
             });
         });

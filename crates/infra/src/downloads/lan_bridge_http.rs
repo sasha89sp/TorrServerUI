@@ -112,6 +112,17 @@ pub fn query_param(query: &str, name: &str) -> Option<String> {
     None
 }
 
+pub fn has_query_flag(query: &str, name: &str) -> bool {
+    for pair in query.split('&') {
+        let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+        if k.trim().eq_ignore_ascii_case(name) {
+            let val = v.trim();
+            return !val.eq_ignore_ascii_case("false") && val != "0";
+        }
+    }
+    false
+}
+
 pub fn percent_decode_basic(input: &str) -> String {
     let bytes = input.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
@@ -362,6 +373,26 @@ pub fn build_virtual_torrent_json(hash: &str, group: &[&LanOfflineEntry]) -> Val
     })
 }
 
+pub fn build_offline_stat_json(entry: &LanOfflineEntry) -> Value {
+    json!({
+        "title": entry.torrent_title,
+        "name": entry.torrent_title,
+        "hash": entry.torrent_hash,
+        "poster": entry.poster_url,
+        "stat": 3,
+        "stat_string": "Offline on disk",
+        "loaded_size": entry.size_bytes,
+        "torrent_size": entry.size_bytes,
+        "preloaded_bytes": entry.size_bytes,
+        "timestamp": entry.updated_at,
+        "file_stats": [{
+            "id": entry.file_id.max(1),
+            "path": entry.file_name,
+            "length": entry.size_bytes
+        }]
+    })
+}
+
 pub fn should_mark_stream_viewed(req: &ParsedHttpRequest) -> bool {
     if req.method != "GET" {
         return false;
@@ -372,14 +403,12 @@ pub fn should_mark_stream_viewed(req: &ParsedHttpRequest) -> bool {
     if !req.path.starts_with("/stream") {
         return false;
     }
-    // Exclude TorrServer preload/stat probe queries so only real playback triggers viewed state
-    for pair in req.query.split('&') {
-        let key = pair.split('=').next().unwrap_or("").trim();
-        if key.eq_ignore_ascii_case("preload") || key.eq_ignore_ascii_case("stat") {
-            return false;
-        }
-    }
-    true
+    // Exclude TorrServer preload/stat/m3u/save probe queries so only real playback triggers viewed state
+    !(has_query_flag(&req.query, "preload")
+        || has_query_flag(&req.query, "stat")
+        || has_query_flag(&req.query, "m3u")
+        || has_query_flag(&req.query, "m3u8")
+        || has_query_flag(&req.query, "save"))
 }
 
 pub fn record_and_spawn_lan_viewed(

@@ -9,8 +9,8 @@ use tokio::task::JoinHandle;
 use torrserver_core::percent_encode_basic;
 
 use super::lan_bridge_http::{
-    build_offline_m3u, percent_decode_basic, query_param, read_http_request,
-    record_and_spawn_lan_viewed, should_mark_stream_viewed, stream_local_file,
+    build_offline_m3u, build_offline_stat_json, has_query_flag, percent_decode_basic, query_param,
+    read_http_request, record_and_spawn_lan_viewed, should_mark_stream_viewed, stream_local_file,
     write_simple_response, LanViewedEvent, ParsedHttpRequest,
 };
 use super::lan_bridge_proxy::{
@@ -279,27 +279,62 @@ async fn handle_connection(
         return;
     }
 
-    // 3. Intercept Lampa/MatriX `/stream` and `/play/<hash>/<index>` when file is already on disk
+    // 3. Intercept Lampa/MatriX `/stream` and `/play/<hash>/<index>` when file is already on disk.
+    // Never stream the MKV file for TorrServer probe/control flags (?stat, ?preload, ?m3u, ?m3u8, ?save).
+    let mut offline_stat_fallback: Option<LanOfflineEntry> = None;
     if matches!(req.method.as_str(), "GET" | "HEAD")
         && (req.path.starts_with("/stream") || req.path.starts_with("/play/"))
     {
         if let Some((hash, index_opt)) = extract_stream_hash_and_index(&req) {
-            if snap.auto_mark_viewed && should_mark_stream_viewed(&req) {
-                record_and_spawn_lan_viewed(
-                    &http,
-                    &snap.upstream_url,
-                    snap.upstream_auth_header.clone(),
-                    &hash,
-                    index_opt.unwrap_or(1),
-                    &viewed_dedup,
-                    &pending_viewed,
-                    &state_arc,
-                );
-            }
-            if let Some(local_path) = match_local_offline_file(&snap.offline_files, &hash, index_opt)
-            {
-                stream_local_file(&mut stream, &local_path, range, head_only).await;
-                return;
+            let is_stream_path = req.path.starts_with("/stream");
+            let is_preload = is_stream_path && has_query_flag(&req.query, "preload");
+            let is_stat = is_stream_path && has_query_flag(&req.query, "stat");
+            let is_meta_probe = is_stat
+                || (is_stream_path
+                    && (has_query_flag(&req.query, "m3u")
+                        || has_query_flag(&req.query, "m3u8")
+                        || has_query_flag(&req.query, "save")));
+
+            let local_match = match_local_offline_entry(&snap.offline_files, &hash, index_opt);
+            if is_preload {
+                if local_match.is_some() {
+                    write_simple_response(
+                        &mut stream,
+                        "200 OK",
+                        "text/plain; charset=utf-8",
+                        b"OK",
+                        head_only,
+                    )
+                    .await;
+                    return;
+                }
+            } else if is_meta_probe {
+                if is_stat {
+                    offline_stat_fallback = local_match.cloned();
+                }
+            } else {
+                if snap.auto_mark_viewed && should_mark_stream_viewed(&req) {
+                    record_and_spawn_lan_viewed(
+                        &http,
+                        &snap.upstream_url,
+                        snap.upstream_auth_header.clone(),
+                        &hash,
+                        index_opt.unwrap_or(1),
+                        &viewed_dedup,
+                        &pending_viewed,
+                        &state_arc,
+                    );
+                }
+                if let Some(entry) = local_match {
+                    stream_local_file(
+                        &mut stream,
+                        &PathBuf::from(&entry.save_path),
+                        range,
+                        head_only,
+                    )
+                    .await;
+                    return;
+                }
             }
         }
     }
@@ -348,8 +383,38 @@ async fn handle_connection(
 
     // 7. Transparent reverse proxy to TorrServer MatriX for all other requests
     match send_upstream(&http, &snap, &req).await {
-        Ok(resp) => forward_reqwest_response(&mut stream, resp, head_only).await,
+        Ok(resp) => {
+            if !resp.status().is_success() {
+                if let Some(ref entry) = offline_stat_fallback {
+                    let payload = serde_json::to_vec(&build_offline_stat_json(entry))
+                        .unwrap_or_else(|_| b"{}".to_vec());
+                    write_simple_response(
+                        &mut stream,
+                        "200 OK",
+                        "application/json; charset=utf-8",
+                        &payload,
+                        head_only,
+                    )
+                    .await;
+                    return;
+                }
+            }
+            forward_reqwest_response(&mut stream, resp, head_only).await;
+        }
         Err(err) => {
+            if let Some(ref entry) = offline_stat_fallback {
+                let payload = serde_json::to_vec(&build_offline_stat_json(entry))
+                    .unwrap_or_else(|_| b"{}".to_vec());
+                write_simple_response(
+                    &mut stream,
+                    "200 OK",
+                    "application/json; charset=utf-8",
+                    &payload,
+                    head_only,
+                )
+                .await;
+                return;
+            }
             let msg = format!("Upstream TorrServer unavailable: {err}");
             write_simple_response(
                 &mut stream,
@@ -382,11 +447,11 @@ fn extract_stream_hash_and_index(req: &ParsedHttpRequest) -> Option<(String, Opt
     Some((hash, idx))
 }
 
-fn match_local_offline_file(
-    entries: &[LanOfflineEntry],
+fn match_local_offline_entry<'a>(
+    entries: &'a [LanOfflineEntry],
     hash: &str,
     file_index: Option<i32>,
-) -> Option<PathBuf> {
+) -> Option<&'a LanOfflineEntry> {
     let matches: Vec<&LanOfflineEntry> = entries
         .iter()
         .filter(|e| {
@@ -398,13 +463,13 @@ fn match_local_offline_file(
     }
     if let Some(idx) = file_index {
         if let Some(exact) = matches.iter().find(|e| e.file_id == idx) {
-            return Some(PathBuf::from(&exact.save_path));
+            return Some(*exact);
         }
         // Single-file torrent tolerance (index 0 or 1)
         if matches.len() == 1 && idx <= 1 {
-            return Some(PathBuf::from(&matches[0].save_path));
+            return Some(matches[0]);
         }
         return None;
     }
-    Some(PathBuf::from(&matches[0].save_path))
+    Some(matches[0])
 }

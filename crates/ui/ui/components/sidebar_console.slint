@@ -89,7 +89,7 @@ export component SidebarConsole inherits Rectangle {
 
     out property <string> active-tooltip: !icons-only ? ""
         : (dl-pill.hovered ? MiniConsoleState.dl-engine-label
-        : (ip-pill.hovered ? "LAN: " + MiniConsoleState.lan-ip-short
+        : (ip-pill.hovered ? ((MiniConsoleState.lan-bridge-active ? "Lampa: " : "LAN: ") + MiniConsoleState.lan-ip-short)
         : (mx-pill.hovered ? "MatriX (" + root.engine-label + ") — перезапуск"
         : (vpn-pill.hovered ? "AmneziaWG: " + MiniConsoleState.vpn-mode-label
         : (wd-pill.hovered ? "WebDAV " + MiniConsoleState.webdav-rev-label : "")))));
@@ -214,7 +214,7 @@ export component SidebarConsole inherits Rectangle {
                 }
             }
 
-            // 2. LAN IP for Lampa (1-click copy)
+            // 2. LAN IP for Lampa (1-click copy) + direct MatriX LAN IP sub-row
             Rectangle {
                 height: 24px;
                 border-radius: Theme.radius-control;
@@ -239,7 +239,7 @@ export component SidebarConsole inherits Rectangle {
                         }
                     }
                     Text {
-                        text: MiniConsoleState.lan-bridge-active ? "LAN+" : "LAN";
+                        text: MiniConsoleState.lan-bridge-active ? "Lampa" : "LAN";
                         color: MiniConsoleState.lan-bridge-active ? Theme.status-success : Theme.text-muted;
                         font-size: 10px;
                         font-weight: 600;
@@ -260,6 +260,47 @@ export component SidebarConsole inherits Rectangle {
                             width: 12px;
                             height: 12px;
                             colorize: ip-ta.has-hover ? Theme.accent : Theme.text-muted;
+                        }
+                    }
+                }
+            }
+
+            if MiniConsoleState.lan-bridge-active && MiniConsoleState.matrix-lan-ip-short != "" : Rectangle {
+                height: 20px;
+                border-radius: Theme.radius-control;
+                background: mxip-ta.has-hover ? Theme.bg-subtle : transparent;
+
+                mxip-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { MiniConsoleState.copy-matrix-lan-ip(); }
+                }
+
+                HorizontalLayout {
+                    padding-left: 7px;
+                    padding-right: 7px;
+                    spacing: 5px;
+                    Text {
+                        text: "MatriX";
+                        color: Theme.text-muted;
+                        font-size: 10px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: MiniConsoleState.matrix-lan-ip-short;
+                        color: Theme.text-secondary;
+                        font-size: 10px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            source: @image-url("../icons/copy.svg");
+                            width: 11px;
+                            height: 11px;
+                            colorize: mxip-ta.has-hover ? Theme.accent : Theme.text-muted;
                         }
                     }
                 }

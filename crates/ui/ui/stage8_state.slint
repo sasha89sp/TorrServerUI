@@ -27,6 +27,7 @@ export global MiniConsoleState {
     in-out property <int> dl-engine-state: 0;
     in-out property <string> dl-engine-label: "Загрузки: MatriX";
     in-out property <string> lan-ip-short: "127.0.0.1:8090";
+    in-out property <string> matrix-lan-ip-short: "127.0.0.1:8090";
     in-out property <bool> lan-bridge-active: false;
     in-out property <bool> matrix-restarting: false;
     in-out property <string> matrix-update-badge: "";
@@ -40,6 +41,7 @@ export global MiniConsoleState {
     callback open-downloads-tab();
     callback toggle-download-backend();
     callback copy-lan-ip();
+    callback copy-matrix-lan-ip();
     callback restart-matrix();
     callback open-matrix-web();
     callback cycle-vpn-mode();
