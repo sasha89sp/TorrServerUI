@@ -38,6 +38,7 @@ mod torrent_actions;
 mod torrent_import;
 mod torrent_playback;
 mod torrents_ui;
+mod tv_cast_app;
 mod ui_strings_stage67;
 mod ui_sync;
 mod viewmodel;
@@ -274,6 +275,7 @@ fn main() {
     start_downloads_maintenance_loop(&controller, ui.as_weak());
     lan_bridge_app::ensure_lan_bridge_listener(&controller, ui.as_weak());
     lan_bridge_app::auto_resume_seeding_on_startup(&controller, ui.as_weak());
+    tv_cast_app::scan_tv_devices_async(&controller, ui.as_weak(), false);
 
     // Start Single Instance IPC listener to restore window on secondary launch.
     let weak_ipc = ui.as_weak();

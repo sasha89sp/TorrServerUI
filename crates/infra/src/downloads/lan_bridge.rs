@@ -8,13 +8,16 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
 use torrserver_core::percent_encode_basic;
 
+use super::dlna_server::{handle_dlna_request, spawn_dlna_ssdp_responder};
 use super::lan_bridge_http::{
-    build_offline_m3u, build_offline_stat_json, has_query_flag, percent_decode_basic, query_param,
+    build_offline_m3u, build_offline_stat_json, has_query_flag, percent_decode_basic,
     read_http_request, record_and_spawn_lan_viewed, should_mark_stream_viewed, stream_local_file,
-    write_simple_response, LanViewedEvent, ParsedHttpRequest,
+    write_simple_response, LanViewedEvent,
 };
+use super::lan_bridge_msx::handle_msx_or_root_request;
 use super::lan_bridge_proxy::{
-    forward_reqwest_response, handle_torrents_post, handle_viewed_post, send_upstream,
+    extract_stream_hash_and_index, forward_reqwest_response, handle_torrents_post,
+    handle_viewed_post, match_local_offline_entry, send_upstream,
 };
 
 #[derive(Debug, Clone, Default)]
@@ -38,6 +41,7 @@ pub struct LanBridgeState {
     pub port: u16,
     pub expose_offline_only: bool,
     pub auto_mark_viewed: bool,
+    pub dlna_enabled: bool,
     pub offline_files: Vec<LanOfflineEntry>,
     pub viewed_by_hash: HashMap<String, Vec<i32>>,
 }
@@ -51,6 +55,7 @@ impl Default for LanBridgeState {
             port: 8091,
             expose_offline_only: true,
             auto_mark_viewed: true,
+            dlna_enabled: true,
             offline_files: Vec::new(),
             viewed_by_hash: HashMap::new(),
         }
@@ -76,6 +81,7 @@ impl LanBridgeState {
 pub struct LanBridgeManager {
     state: Arc<Mutex<LanBridgeState>>,
     server: Arc<Mutex<Option<(u16, JoinHandle<()>)>>>,
+    dlna_ssdp: Arc<Mutex<Option<JoinHandle<()>>>>,
     http: Client,
     viewed_dedup: Arc<Mutex<HashMap<(String, i32), Instant>>>,
     pending_viewed: Arc<Mutex<Vec<LanViewedEvent>>>,
@@ -97,6 +103,7 @@ impl LanBridgeManager {
         Self {
             state: Arc::new(Mutex::new(LanBridgeState::default())),
             server: Arc::new(Mutex::new(None)),
+            dlna_ssdp: Arc::new(Mutex::new(None)),
             http,
             viewed_dedup: Arc::new(Mutex::new(HashMap::new())),
             pending_viewed: Arc::new(Mutex::new(Vec::new())),
@@ -155,14 +162,24 @@ impl LanBridgeManager {
         format!("{base}/offline/{enc_id}/{enc_file}")
     }
 
-    /// Ensures the Smart LAN Bridge listener is running on `0.0.0.0:<port>` when `enabled == true`,
-    /// or stopped cleanly when `enabled == false`.
+    /// Ensures the Smart LAN Bridge listener and optional DLNA SSDP responder are active.
     pub async fn sync_listener(&self, enabled: bool, raw_port: u16) -> Result<bool, String> {
+        let dlna_on = self.state.lock().map(|s| s.dlna_enabled).unwrap_or(true);
+        self.sync_listener_with_dlna(enabled, raw_port, dlna_on).await
+    }
+
+    pub async fn sync_listener_with_dlna(
+        &self,
+        enabled: bool,
+        raw_port: u16,
+        dlna_enabled: bool,
+    ) -> Result<bool, String> {
         let port = if raw_port < 1024 { 8091 } else { raw_port };
         if !enabled {
             self.stop();
             return Ok(false);
         }
+        self.sync_dlna_ssdp(dlna_enabled);
         {
             let guard = self.server.lock().unwrap_or_else(|e| e.into_inner());
             if let Some((bound_port, ref handle)) = *guard {
@@ -172,6 +189,7 @@ impl LanBridgeManager {
             }
         }
         self.stop();
+        self.sync_dlna_ssdp(dlna_enabled);
 
         let addr: SocketAddr = ([0, 0, 0, 0], port).into();
         let listener = TcpListener::bind(addr)
@@ -205,9 +223,29 @@ impl LanBridgeManager {
         Ok(true)
     }
 
+    fn sync_dlna_ssdp(&self, enabled: bool) {
+        if let Ok(mut guard) = self.dlna_ssdp.lock() {
+            if !enabled {
+                if let Some(h) = guard.take() {
+                    h.abort();
+                }
+                return;
+            }
+            let alive = guard.as_ref().map(|h| !h.is_finished()).unwrap_or(false);
+            if !alive {
+                *guard = spawn_dlna_ssdp_responder(Arc::clone(&self.state), true);
+            }
+        }
+    }
+
     pub fn stop(&self) {
         if let Ok(mut guard) = self.server.lock() {
             if let Some((_, handle)) = guard.take() {
+                handle.abort();
+            }
+        }
+        if let Ok(mut guard) = self.dlna_ssdp.lock() {
+            if let Some(handle) = guard.take() {
                 handle.abort();
             }
         }
@@ -233,7 +271,13 @@ async fn handle_connection(
     let snap = state_arc.lock().map(|g| g.clone()).unwrap_or_default();
     let range = req.headers.get("range").map(String::as_str);
 
-    // 1. Auto-generated M3U playlist of all completed offline downloads
+    // 1. `/all.m3u`, Media Station X (`/msx/*`), `/` hub, DLNA (`/dlna/*`), and `/offline.m3u`
+    if handle_msx_or_root_request(&mut stream, &http, &snap, &req, head_only).await {
+        return;
+    }
+    if handle_dlna_request(&mut stream, &http, &snap, &req, head_only).await {
+        return;
+    }
     if req.path.eq_ignore_ascii_case("/offline.m3u") {
         let base = format!("http://{}:{}", snap.lan_ip, snap.port);
         let m3u = build_offline_m3u(&base, &snap.offline_files);
@@ -426,50 +470,4 @@ async fn handle_connection(
             .await;
         }
     }
-}
-
-fn extract_stream_hash_and_index(req: &ParsedHttpRequest) -> Option<(String, Option<i32>)> {
-    if let Some(rest) = req.path.strip_prefix("/play/") {
-        let mut parts = rest.split('/');
-        let hash = parts.next()?.trim().to_ascii_lowercase();
-        let idx = parts.next().and_then(|s| s.parse::<i32>().ok());
-        if !hash.is_empty() {
-            return Some((hash, idx));
-        }
-    }
-    let link = query_param(&req.query, "link")?;
-    let hash = torrserver_core::extract_infohash_from_magnet(&link)
-        .unwrap_or_else(|| link.trim().to_ascii_lowercase());
-    if hash.is_empty() {
-        return None;
-    }
-    let idx = query_param(&req.query, "index").and_then(|s| s.parse::<i32>().ok());
-    Some((hash, idx))
-}
-
-fn match_local_offline_entry<'a>(
-    entries: &'a [LanOfflineEntry],
-    hash: &str,
-    file_index: Option<i32>,
-) -> Option<&'a LanOfflineEntry> {
-    let matches: Vec<&LanOfflineEntry> = entries
-        .iter()
-        .filter(|e| {
-            e.torrent_hash.eq_ignore_ascii_case(hash) && PathBuf::from(&e.save_path).is_file()
-        })
-        .collect();
-    if matches.is_empty() {
-        return None;
-    }
-    if let Some(idx) = file_index {
-        if let Some(exact) = matches.iter().find(|e| e.file_id == idx) {
-            return Some(*exact);
-        }
-        // Single-file torrent tolerance (index 0 or 1)
-        if matches.len() == 1 && idx <= 1 {
-            return Some(matches[0]);
-        }
-        return None;
-    }
-    Some(matches[0])
 }

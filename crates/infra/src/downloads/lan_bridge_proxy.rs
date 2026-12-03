@@ -8,7 +8,8 @@ use tokio::net::TcpStream;
 
 use super::lan_bridge::{LanBridgeState, LanOfflineEntry};
 use super::lan_bridge_http::{
-    build_virtual_torrent_json, write_simple_response, LanViewedEvent, ParsedHttpRequest,
+    build_virtual_torrent_json, query_param, write_simple_response, LanViewedEvent,
+    ParsedHttpRequest,
 };
 
 pub(super) async fn handle_torrents_post(
@@ -272,6 +273,10 @@ pub(super) async fn forward_reqwest_response(
     let reason = status.canonical_reason().unwrap_or("OK");
     let mut hdr = format!("HTTP/1.1 {} {reason}\r\n", status.as_u16());
     let mut has_cors = false;
+    let mut has_dlna_mode = false;
+    let mut has_dlna_features = false;
+    let mut has_accept_ranges = false;
+    let mut is_media = false;
     for (k, v) in resp.headers() {
         let name = k.as_str();
         if name.eq_ignore_ascii_case("transfer-encoding")
@@ -281,9 +286,31 @@ pub(super) async fn forward_reqwest_response(
         }
         if name.eq_ignore_ascii_case("access-control-allow-origin") {
             has_cors = true;
+        } else if name.eq_ignore_ascii_case("transfermode.dlna.org") {
+            has_dlna_mode = true;
+        } else if name.eq_ignore_ascii_case("contentfeatures.dlna.org") {
+            has_dlna_features = true;
+        } else if name.eq_ignore_ascii_case("accept-ranges") {
+            has_accept_ranges = true;
+        } else if name.eq_ignore_ascii_case("content-type") {
+            if let Ok(ct) = v.to_str() {
+                let low = ct.to_ascii_lowercase();
+                is_media = low.starts_with("video/") || low.starts_with("audio/");
+            }
         }
         if let Ok(val) = v.to_str() {
             hdr.push_str(&format!("{name}: {val}\r\n"));
+        }
+    }
+    if is_media {
+        if !has_accept_ranges {
+            hdr.push_str("Accept-Ranges: bytes\r\n");
+        }
+        if !has_dlna_mode {
+            hdr.push_str("transferMode.dlna.org: Streaming\r\n");
+        }
+        if !has_dlna_features {
+            hdr.push_str("contentFeatures.dlna.org: DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n");
         }
     }
     if !has_cors {
@@ -301,4 +328,49 @@ pub(super) async fn forward_reqwest_response(
         }
     }
     let _ = stream.flush().await;
+}
+
+pub(super) fn extract_stream_hash_and_index(req: &ParsedHttpRequest) -> Option<(String, Option<i32>)> {
+    if let Some(rest) = req.path.strip_prefix("/play/") {
+        let mut parts = rest.split('/');
+        let hash = parts.next()?.trim().to_ascii_lowercase();
+        let idx = parts.next().and_then(|s| s.parse::<i32>().ok());
+        if !hash.is_empty() {
+            return Some((hash, idx));
+        }
+    }
+    let link = query_param(&req.query, "link")?;
+    let hash = torrserver_core::extract_infohash_from_magnet(&link)
+        .unwrap_or_else(|| link.trim().to_ascii_lowercase());
+    if hash.is_empty() {
+        return None;
+    }
+    let idx = query_param(&req.query, "index").and_then(|s| s.parse::<i32>().ok());
+    Some((hash, idx))
+}
+
+pub(super) fn match_local_offline_entry<'a>(
+    entries: &'a [LanOfflineEntry],
+    hash: &str,
+    file_index: Option<i32>,
+) -> Option<&'a LanOfflineEntry> {
+    let matches: Vec<&LanOfflineEntry> = entries
+        .iter()
+        .filter(|e| {
+            e.torrent_hash.eq_ignore_ascii_case(hash) && PathBuf::from(&e.save_path).is_file()
+        })
+        .collect();
+    if matches.is_empty() {
+        return None;
+    }
+    if let Some(idx) = file_index {
+        if let Some(exact) = matches.iter().find(|e| e.file_id == idx) {
+            return Some(*exact);
+        }
+        if matches.len() == 1 && idx <= 1 {
+            return Some(matches[0]);
+        }
+        return None;
+    }
+    Some(matches[0])
 }

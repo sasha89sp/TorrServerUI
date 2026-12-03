@@ -300,6 +300,11 @@ export component TorrentCard inherits Rectangle {
         if root.menu-open : HorizontalLayout {
             spacing: 6px;
             alignment: end;
+            CardActionBtn {
+                label: "На ТВ";
+                active: true;
+                clicked => { DetailsState.cast-torrent-to-tv(item.hash); root.toggle-menu(); }
+            }
             CardActionBtn { label: Strings.action-drop; clicked => { root.drop-clicked(); } }
             CardActionBtn { label: Strings.action-magnet; clicked => { root.copy-magnet-clicked(); } }
             CardActionBtn { label: Strings.btn-m3u; clicked => { root.download-m3u-clicked(); } }

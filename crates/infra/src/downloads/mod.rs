@@ -1,8 +1,11 @@
 pub mod aria2;
 pub mod aria2_installer;
 pub mod aria2_rpc;
+pub mod dlna_cast;
+pub mod dlna_server;
 pub mod lan_bridge;
 pub mod lan_bridge_http;
+pub mod lan_bridge_msx;
 pub mod lan_bridge_proxy;
 pub mod matrix_dl;
 
@@ -11,6 +14,7 @@ pub use aria2_installer::download_aria2_binary_with_proxy;
 pub use aria2_rpc::{
     match_aria2_file_index, merge_magnet_trackers, Aria2FileEntry, Aria2TaskStatus,
 };
+pub use dlna_cast::{cast_media_to_renderer, discover_tv_renderers, DlnaRendererDevice};
 pub use lan_bridge::{LanBridgeManager, LanBridgeState, LanOfflineEntry};
 pub use lan_bridge_http::LanViewedEvent;
 pub use matrix_dl::{

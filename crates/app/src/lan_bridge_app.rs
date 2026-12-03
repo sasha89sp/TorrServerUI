@@ -102,6 +102,7 @@ pub fn build_lan_bridge_state(ctrl: &AppController) -> LanBridgeState {
         },
         expose_offline_only: dl.lan_bridge_expose_offline_only,
         auto_mark_viewed: dl.lan_bridge_auto_mark_viewed,
+        dlna_enabled: dl.dlna_server_enabled,
         offline_files,
         viewed_by_hash,
     }
@@ -121,23 +122,29 @@ pub fn ensure_lan_bridge_listener(ctrl: &Arc<AppController>, weak: slint::Weak<M
             .unwrap_or_default();
         c.downloads.lan_bridge.update_state(state);
 
-        let (enabled, port, eng_port) = c
+        let (enabled, port, dlna_on, eng_port) = c
             .settings
             .lock()
             .map(|s| {
                 (
                     s.downloads.lan_bridge_enabled,
                     s.downloads.lan_bridge_port,
+                    s.downloads.dlna_server_enabled,
                     s.engine.port,
                 )
             })
-            .unwrap_or((true, 8091, 8090));
+            .unwrap_or((true, 8091, true, 8090));
 
-        match c.downloads.lan_bridge.sync_listener(enabled, port).await {
+        match c
+            .downloads
+            .lan_bridge
+            .sync_listener_with_dlna(enabled, port, dlna_on)
+            .await
+        {
             Ok(true) => {
                 let url = c.downloads.lan_bridge.build_base_url();
                 c.logger
-                    .info(format!("Smart LAN Bridge active on {url} (M3U: {url}/offline.m3u)"));
+                    .info(format!("Smart LAN Bridge active on {url} (M3U: {url}/all.m3u, DLNA={dlna_on})"));
             }
             Ok(false) => {
                 c.logger.info("Smart LAN Bridge stopped");

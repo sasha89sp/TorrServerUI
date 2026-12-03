@@ -18,7 +18,8 @@ use torrserver_core::{
 
 pub use cache::{
     cached_metadata_missing_ratings, clone_cached_metadata_to_hash, detect_image_extension,
-    find_cached_poster_path, load_cached_ratings_map, METADATA_CACHE_TTL_SECS,
+    find_cached_poster_path, load_cached_ratings_map, save_title_cache_mirror,
+    try_reuse_cached_by_title, METADATA_CACHE_TTL_SECS, METADATA_NEGATIVE_CACHE_TTL_SECS,
 };
 use cache::{
     download_cached_image, load_cached_metadata, make_meta_portable, sanitize_hash_key,
@@ -116,6 +117,16 @@ pub async fn resolve_metadata_with_options(
     if !opts.force_refresh {
         if let Some(cached) = prev_cached {
             return cached;
+        }
+        if !opts.read_only {
+            if let Some(mut cloned) = try_reuse_cached_by_title(posters_dir, raw_title, &safe_hash) {
+                if cloned.tracker_url.is_none()
+                    && crate::metadata::providers::is_http_url(&details.tracker_url_hint)
+                {
+                    cloned.tracker_url = Some(details.tracker_url_hint.clone());
+                }
+                return cloned;
+            }
         }
     }
 
@@ -282,6 +293,48 @@ pub async fn resolve_metadata_with_options(
         }
     }
 
+    // Relaxed multi-word fallback pass (ignores release year mismatch when strict pass found no poster)
+    if meta.poster_url.is_none() && year_hint.is_some() {
+        let multi_word: Vec<String> = variants
+            .iter()
+            .filter(|v| v.split_whitespace().count() >= 2)
+            .cloned()
+            .collect();
+        if !multi_word.is_empty() {
+            if cfg.enable_tmdb_api && !opts.tmdb_api_key.trim().is_empty() {
+                if let Some(tt) = apply_level_tmdb(
+                    &client,
+                    &mut meta,
+                    &ru_query,
+                    &primary_query,
+                    None,
+                    is_series,
+                    opts.tmdb_api_key,
+                )
+                .await
+                {
+                    if imdb_id.is_none() {
+                        imdb_id = Some(tt);
+                    }
+                }
+            }
+            if meta.poster_url.is_none() && cfg.enable_itunes {
+                let _ = apply_level_itunes(&client, &mut meta, &multi_word, None, is_series).await;
+            }
+            if meta.poster_url.is_none() && cfg.enable_imdb {
+                for q in &multi_word {
+                    if let Some(tt) = apply_level4_imdb(&client, &mut meta, q, None, is_series).await
+                    {
+                        if imdb_id.is_none() {
+                            imdb_id = Some(tt);
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
     // Keyless Kinopoisk XML ratings (`rating.kinopoisk.ru/<kp_id>.xml`) whenever `kp_id` was discovered
     if cfg.enable_kp_xml_rating && (meta.rating_kp.is_none() || meta.rating_imdb.is_none()) {
         if let Some(kp_id) = meta.kp_id {
@@ -356,6 +409,9 @@ pub async fn resolve_metadata_with_options(
         // Persist strictly portable relative filenames inside `<hash>.json` so moving the app folder never breaks cache!
         let portable_meta = make_meta_portable(&meta);
         let _ = save_cached_metadata(posters_dir, &safe_hash, &portable_meta);
+        if meta.poster_url.is_some() && meta.poster_local_path.is_some() {
+            save_title_cache_mirror(posters_dir, raw_title, &safe_hash);
+        }
     }
 
     meta

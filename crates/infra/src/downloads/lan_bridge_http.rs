@@ -262,6 +262,8 @@ pub async fn stream_local_file(
          Content-Type: {mime}\r\n\
          Accept-Ranges: bytes\r\n\
          Content-Length: {len}\r\n\
+         transferMode.dlna.org: Streaming\r\n\
+         contentFeatures.dlna.org: DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n\
          Access-Control-Allow-Origin: *\r\n\
          Connection: close\r\n"
     );

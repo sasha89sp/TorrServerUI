@@ -140,6 +140,7 @@ export component DetailsInspector inherits Rectangle {
                     play-file(h, fid, fname) => { DetailsState.play-file(h, fid, fname); }
                     toggle-file-watched(h, fid) => { DetailsState.toggle-file-watched(h, fid); }
                     save-file-offline(h, fid, fname) => { DetailsState.save-file-offline(h, fid, fname); }
+                    cast-file-to-tv(h, fid, fname) => { DetailsState.cast-file-to-tv(h, fid, fname); }
                 }
 
                 if selected-hash != "" && details-tab == 2 : DetailsFramesTab {
@@ -221,6 +222,30 @@ export component DetailsInspector inherits Rectangle {
 
             Rectangle {
                 width: 48px;
+                border-radius: Theme.radius-control;
+                background: tv-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                border-width: 1px;
+                border-color: Theme.border-default;
+                tv-ta := TouchArea {
+                    mouse-cursor: selected-hash != "" ? pointer : default;
+                    clicked => {
+                        if root.selected-hash != "" {
+                            DetailsState.cast-torrent-to-tv(root.selected-hash);
+                        }
+                    }
+                }
+                Text {
+                    text: "На ТВ";
+                    color: Theme.text-primary;
+                    font-size: Theme.font-badge;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            Rectangle {
+                width: 44px;
                 border-radius: Theme.radius-control;
                 background: m3u-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
                 border-width: 1px;

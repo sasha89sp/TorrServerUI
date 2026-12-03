@@ -138,13 +138,9 @@ pub async fn apply_level2_tracker_html(client: &Client, meta: &mut TorrentMetada
 
     let mut updated = false;
     if meta.poster_url.is_none() {
-        if let Some(og_img) = extract_meta_content(&html, "og:image")
-            .or_else(|| extract_attr_after_marker(&html, "class=\"postImg", "title=\""))
-        {
-            if is_http_url(&og_img) {
-                meta.poster_url = Some(og_img);
-                updated = true;
-            }
+        if let Some(cover) = extract_tracker_poster_url(&html) {
+            meta.poster_url = Some(cover);
+            updated = true;
         }
     }
     if meta.synopsis.is_empty() {
@@ -327,18 +323,91 @@ pub async fn apply_level3_kinopoisk(
     meta.source == MetadataSource::KinopoiskApi
 }
 
+fn extract_tracker_poster_url(html: &str) -> Option<String> {
+    if let Some(og) = extract_meta_content(html, "og:image") {
+        let clean = decode_basic_html_url(&og);
+        if is_good_tracker_poster_url(&clean) {
+            return Some(clean);
+        }
+    }
+    for marker in ["class=\"postImg", "class='postImg", "postImg"] {
+        let mut cursor = 0usize;
+        while let Some(rel) = html[cursor..].find(marker) {
+            let start = cursor + rel;
+            let snippet = &html[start..html.len().min(start + 450)];
+            for attr in ["title=", "src=", "data-src="] {
+                if let Some(raw) = extract_attr_any_quote(snippet, attr) {
+                    let clean = decode_basic_html_url(&raw);
+                    if is_good_tracker_poster_url(&clean) {
+                        return Some(clean);
+                    }
+                }
+            }
+            cursor = start + marker.len();
+            if cursor >= html.len() {
+                break;
+            }
+        }
+    }
+    let body_slice = html
+        .find("id=\"details\"")
+        .or_else(|| html.find("class=\"post_body\""))
+        .map(|pos| &html[pos..html.len().min(pos + 24_000)])
+        .unwrap_or(html);
+    let mut cursor = 0usize;
+    while let Some(rel) = body_slice[cursor..].find("<img") {
+        let start = cursor + rel;
+        let snippet = &body_slice[start..body_slice.len().min(start + 450)];
+        for attr in ["src=", "data-src="] {
+            if let Some(raw) = extract_attr_any_quote(snippet, attr) {
+                let clean = decode_basic_html_url(&raw);
+                if is_good_tracker_poster_url(&clean) {
+                    return Some(clean);
+                }
+            }
+        }
+        cursor = start + 4;
+        if cursor >= body_slice.len() {
+            break;
+        }
+    }
+    None
+}
+
+fn decode_basic_html_url(raw: &str) -> String {
+    raw.trim()
+        .replace("&amp;", "&")
+        .replace("&#38;", "&")
+}
+
+fn is_good_tracker_poster_url(url: &str) -> bool {
+    if !is_http_url(url) || !torrserver_core::is_valid_poster_url(url) {
+        return false;
+    }
+    let low = url.to_ascii_lowercase();
+    let bad = [
+        "avatar", "smile", "smilies", "icon", "button", "logo", "banner", "advert", "counter",
+        "stat", "rank", "star", "favicon", ".gif", ".svg", ".ico", "rutracker.org/forum/images",
+        "rutor.info/s/", "rutor.is/s/", "tracker.gif", "magnet", "download",
+    ];
+    !bad.iter().any(|pat| low.contains(pat))
+}
+
 fn extract_meta_content(html: &str, property: &str) -> Option<String> {
     let pos = html.find(property)?;
     let snippet = &html[pos..html.len().min(pos + 400)];
-    extract_attr_after_marker(snippet, "content=", "\"")
+    extract_attr_any_quote(snippet, "content=")
 }
 
-fn extract_attr_after_marker(text: &str, marker: &str, open_quote: &str) -> Option<String> {
+fn extract_attr_any_quote(text: &str, marker: &str) -> Option<String> {
     let pos = text.find(marker)?;
-    let rest = &text[pos + marker.len()..];
-    let q_start = rest.find(open_quote)? + open_quote.len();
-    let val_rest = &rest[q_start..];
-    let q_end = val_rest.find('"')?;
+    let rest = text[pos + marker.len()..].trim_start();
+    let quote = rest.chars().next()?;
+    if quote != '"' && quote != '\'' {
+        return None;
+    }
+    let val_rest = &rest[1..];
+    let q_end = val_rest.find(quote)?;
     Some(val_rest[..q_end].trim().to_string())
 }
 

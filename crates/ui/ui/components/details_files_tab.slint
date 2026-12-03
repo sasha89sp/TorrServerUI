@@ -12,6 +12,7 @@ export component DetailsFilesTab inherits VerticalLayout {
     callback play-file(string, int, string);
     callback toggle-file-watched(string, int);
     callback save-file-offline(string, int, string);
+    callback cast-file-to-tv(string, int, string);
 
     spacing: 8px;
     alignment: start;
@@ -152,6 +153,31 @@ export component DetailsFilesTab inherits VerticalLayout {
                         width: 13px;
                         height: 13px;
                         colorize: Theme.text-secondary;
+                    }
+                }
+            }
+
+            // Cast specific file to Smart TV
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 28px;
+                    height: 26px;
+                    border-radius: Theme.radius-control;
+                    background: tvf-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                    border-width: 1px;
+                    border-color: Theme.border-default;
+                    tvf-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.cast-file-to-tv(root.selected-hash, f.id, f.name); }
+                    }
+                    Text {
+                        text: "ТВ";
+                        color: Theme.text-primary;
+                        font-size: 10px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
                     }
                 }
             }

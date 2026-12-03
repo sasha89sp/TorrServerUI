@@ -22,6 +22,14 @@ pub fn year_matches_hint(candidate_year: Option<u16>, year_hint: Option<u16>) ->
     }
 }
 
+/// Checks whether a candidate year matches within ±2 years for multi-word fallback retries.
+pub fn year_matches_hint_relaxed(candidate_year: Option<u16>, year_hint: Option<u16>) -> bool {
+    match (candidate_year, year_hint) {
+        (Some(cy), Some(yh)) => cy.abs_diff(yh) <= 2,
+        _ => true,
+    }
+}
+
 /// Transliterates Russian Cyrillic text into standard Latin equivalents so we can recognize
 /// genuine transliterated titles on IMDb/TVMaze (e.g. "Праздники" -> "prazdniki") while
 /// rejecting completely unrelated foreign titles (e.g. "Holidays" / "U.F.O.").

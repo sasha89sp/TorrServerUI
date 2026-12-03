@@ -6,7 +6,7 @@ use torrserver_core::{
     DownloadBackendKind, DownloadSettings, DownloadStatus, OfflineDownloadRecord, SeedingMode,
     StorageUsageSummary,
 };
-use torrserver_infra::{AppDatabase, Aria2Manager, LanBridgeManager};
+use torrserver_infra::{AppDatabase, Aria2Manager, DlnaRendererDevice, LanBridgeManager};
 use torrserver_platform::{
     resolve_portable_path, set_android_foreground_service, WakeLockGuard,
 };
@@ -24,6 +24,8 @@ pub struct DownloadsContext {
     pub wake_lock: Mutex<Option<WakeLockGuard>>,
     pub matrix_worker_busy: Arc<AtomicBool>,
     pub storage_usage: Mutex<StorageUsageSummary>,
+    pub tv_devices: Mutex<Vec<DlnaRendererDevice>>,
+    pub tv_scanning: Arc<AtomicBool>,
 }
 
 impl DownloadsContext {
@@ -90,6 +92,8 @@ impl DownloadsContext {
             wake_lock: Mutex::new(None),
             matrix_worker_busy: Arc::new(AtomicBool::new(false)),
             storage_usage: Mutex::new(StorageUsageSummary::default()),
+            tv_devices: Mutex::new(Vec::new()),
+            tv_scanning: Arc::new(AtomicBool::new(false)),
         }
     }
 

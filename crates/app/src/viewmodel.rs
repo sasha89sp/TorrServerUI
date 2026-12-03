@@ -145,6 +145,7 @@ impl AppController {
         wire_vpn_callbacks(self, ui);
         wire_playlists_callbacks(self, ui);
         wire_downloads_callbacks(self, ui);
+        crate::tv_cast_app::wire_tv_cast_callbacks(self, ui);
         is_dark
     }
 

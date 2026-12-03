@@ -120,13 +120,20 @@ export global DownloadsState {
     in-out property <string> stats-live-down-text: "";
     in-out property <string> stats-live-up-text: "";
 
-    // Smart LAN Bridge (Lampa / Smart TV + /offline.m3u)
+    // Smart LAN Bridge (Lampa / Smart TV / OTTPlayer / MSX / DLNA)
     in-out property <bool> lan-bridge-enabled: true;
     in-out property <bool> lan-bridge-running: false;
     in-out property <string> lan-bridge-url: "http://127.0.0.1:8091";
     in-out property <string> lan-bridge-m3u-url: "http://127.0.0.1:8091/offline.m3u";
+    in-out property <string> lan-bridge-all-m3u-url: "http://127.0.0.1:8091/all.m3u";
+    in-out property <string> lan-bridge-msx-url: "127.0.0.1:8091";
     in-out property <bool> lan-bridge-expose-offline: true;
     in-out property <bool> lan-bridge-auto-mark-viewed: true;
+    in-out property <bool> dlna-server-enabled: true;
+    in-out property <[string]> tv-device-labels: ["ТВ не выбраны (нажмите «Найти ТВ»)"];
+    in-out property <int> selected-tv-index: 0;
+    in-out property <bool> has-tv-devices: false;
+    in-out property <bool> tv-scanning: false;
 
     // Storage Manager breakdown
     in-out property <string> size-downloads-text: "0 Б";
@@ -145,8 +152,14 @@ export global DownloadsState {
     callback toggle-lan-bridge();
     callback toggle-lan-bridge-expose-offline();
     callback toggle-lan-bridge-auto-mark-viewed();
+    callback toggle-dlna-server();
     callback copy-lan-bridge-url();
     callback copy-lan-m3u-url();
+    callback copy-lan-all-m3u-url();
+    callback copy-lan-msx-url();
+    callback scan-tv-devices();
+    callback select-tv-device(int);
+    callback cast-offline-to-tv(string);
     callback copy-item-lan-url(string);
     callback pick-downloads-dir();
     callback open-downloads-dir();

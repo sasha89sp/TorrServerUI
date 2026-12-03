@@ -11,6 +11,7 @@ pub mod playlists;
 pub mod search;
 pub mod settings;
 pub mod sync;
+pub mod title_clean;
 pub mod torrents_logic;
 pub mod vpn;
 
@@ -27,8 +28,8 @@ pub use history::{HistoryEntry, HistoryStore, HISTORY_MAX_ITEMS};
 pub use i18n::{strings_for, StringsBundle};
 pub use metadata::{
     build_youtube_trailer_search_url, clean_media_title, detect_file_codec, is_valid_poster_url,
-    media_title_cache_key, split_media_title_variants, FrameItem, MetadataSource, SpeedHistory,
-    TorrentDetailsData, TorrentMetadata, SPEED_HISTORY_POINTS,
+    media_title_cache_key, normalize_yo, split_media_title_variants, FrameItem, MetadataSource,
+    SpeedHistory, TorrentDetailsData, TorrentMetadata, SPEED_HISTORY_POINTS,
 };
 pub use metadata_settings::{MetadataSettings, SearchPreviewScope};
 pub use models::{

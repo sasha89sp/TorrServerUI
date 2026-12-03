@@ -1,13 +1,14 @@
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use torrserver_core::{TorrentDetailsData, TorrentMetadata};
 use torrserver_infra::{
     cached_metadata_missing_ratings, ensure_card_thumbnail, find_cached_card_thumb_path,
     find_cached_poster_path, load_cached_ratings_map, resolve_metadata_with_options,
-    MetadataResolveOptions, TorrServerClient,
+    try_reuse_cached_by_title, MetadataResolveOptions, TorrServerClient,
+    METADATA_NEGATIVE_CACHE_TTL_SECS,
 };
 use torrserver_ui::slint;
 use torrserver_ui::MainWindow;
@@ -160,12 +161,15 @@ pub fn start_background_poster_fetcher(
             }
         }
 
-        let mut attempted: HashSet<String> = HashSet::new();
+        let mut attempted: HashMap<String, Instant> = HashMap::new();
+        let retry_ttl = Duration::from_secs(METADATA_NEGATIVE_CACHE_TTL_SECS.max(60) as u64);
         let mut last_rescan_gen = c.details.poster_rescan_generation();
         let mut manual_rescan_active = false;
         tokio::time::sleep(Duration::from_secs(2)).await;
 
         loop {
+            let now_inst = Instant::now();
+            attempted.retain(|_, ts| now_inst.saturating_duration_since(*ts) < retry_ttl);
             let cur_gen = c.details.poster_rescan_generation();
             if cur_gen != last_rescan_gen {
                 last_rescan_gen = cur_gen;
@@ -260,7 +264,7 @@ pub fn start_background_poster_fetcher(
                 live.into_iter()
                     .filter_map(|t| {
                         let key = t.hash.to_ascii_lowercase();
-                        if attempted.contains(&key) {
+                        if attempted.contains_key(&key) {
                             return None;
                         }
                         let missing_poster =
@@ -322,7 +326,25 @@ pub fn start_background_poster_fetcher(
                         continue;
                     }
                 }
-                attempted.insert(hash.clone());
+                attempted.insert(hash.clone(), Instant::now());
+                if !upgrade_ratings && !c.storage.read_only {
+                    let dir = c.storage.paths.posters_dir.clone();
+                    let t_clone = title.clone();
+                    let h_clone = hash.clone();
+                    if let Ok(Some(reused)) = tokio::task::spawn_blocking(move || {
+                        try_reuse_cached_by_title(&dir, &t_clone, &h_clone)
+                    })
+                    .await
+                    {
+                        let has_new_rating =
+                            c.details
+                                .set_card_rating(&hash, reused.rating_kp, reused.rating_imdb);
+                        if reused.poster_local_path.is_some() || has_new_rating {
+                            updated_hashes.push((hash.clone(), reused));
+                        }
+                        continue;
+                    }
+                }
                 let mut details = details_hint.unwrap_or_else(|| TorrentDetailsData {
                     hash: hash.clone(),
                     title: title.clone(),

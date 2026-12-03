@@ -2,12 +2,14 @@ use reqwest::Client;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use torrserver_core::TorrentMetadata;
+use torrserver_core::{media_title_cache_key, TorrentMetadata};
 
 use crate::metadata::providers::is_http_url;
 
-pub const METADATA_CACHE_TTL_SECS: i64 = 7 * 24 * 3600;
+pub const METADATA_CACHE_TTL_SECS: i64 = 14 * 24 * 3600;
+pub const METADATA_NEGATIVE_CACHE_TTL_SECS: i64 = 2 * 3600;
 const MAX_IMAGE_BYTES: usize = 6 * 1024 * 1024;
+const MIN_IMAGE_BYTES: usize = 512;
 
 /// Fast O(1) disk lookup for an already cached poster file (`<hash>_poster.{jpg,png,webp}`).
 pub fn find_cached_poster_path(posters_dir: &Path, hash: &str) -> Option<PathBuf> {
@@ -103,7 +105,12 @@ pub(crate) fn load_cached_metadata(
     let path = posters_dir.join(format!("{safe_hash}.json"));
     let raw = fs::read_to_string(path).ok()?;
     let mut meta: TorrentMetadata = serde_json::from_str(&raw).ok()?;
-    if now.saturating_sub(meta.fetched_at) > METADATA_CACHE_TTL_SECS {
+    let ttl = if meta.poster_url.is_some() {
+        METADATA_CACHE_TTL_SECS
+    } else {
+        METADATA_NEGATIVE_CACHE_TTL_SECS
+    };
+    if now.saturating_sub(meta.fetched_at) > ttl {
         return None;
     }
     if let Some(ref stored) = meta.poster_local_path {
@@ -197,6 +204,38 @@ pub fn clone_cached_metadata_to_hash(
     Some(meta)
 }
 
+/// Attempts to reuse a previously cached rich poster+metadata entry stored under the normalized
+/// `media_title_cache_key(raw_title)` and clones it onto `to_hash`.
+pub fn try_reuse_cached_by_title(
+    posters_dir: &Path,
+    raw_title: &str,
+    to_hash: &str,
+) -> Option<TorrentMetadata> {
+    if raw_title.trim().is_empty() {
+        return None;
+    }
+    let title_key = media_title_cache_key(raw_title);
+    let now = chrono::Utc::now().timestamp();
+    let existing = load_cached_metadata(posters_dir, &title_key, now)?;
+    if existing.poster_url.is_none() || existing.poster_local_path.is_none() {
+        return None;
+    }
+    clone_cached_metadata_to_hash(posters_dir, &title_key, to_hash, raw_title)
+}
+
+/// Mirrors a successfully resolved metadata entry (with poster) under `media_title_cache_key`
+/// so duplicate releases of the same film/series reuse the cached poster instantly.
+pub fn save_title_cache_mirror(posters_dir: &Path, raw_title: &str, from_hash: &str) {
+    if raw_title.trim().is_empty() {
+        return;
+    }
+    let title_key = media_title_cache_key(raw_title);
+    if title_key == sanitize_hash_key(from_hash) {
+        return;
+    }
+    let _ = clone_cached_metadata_to_hash(posters_dir, from_hash, &title_key, raw_title);
+}
+
 pub(crate) async fn download_cached_image(
     client: &Client,
     url: &str,
@@ -211,7 +250,7 @@ pub(crate) async fn download_cached_image(
         return None;
     }
     let bytes = resp.bytes().await.ok()?;
-    if bytes.is_empty() || bytes.len() > MAX_IMAGE_BYTES {
+    if bytes.len() < MIN_IMAGE_BYTES || bytes.len() > MAX_IMAGE_BYTES {
         return None;
     }
     let ext = detect_image_extension(&bytes)?;

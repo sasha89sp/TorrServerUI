@@ -183,4 +183,20 @@
     - В `EngineSettingsCard` добавлен пресет `32 МБ`; Watchdog автоматически отправляет `/settings` при подключении/перезапуске MatriX, а каждое изменение параметров движка в UI сразу синхронизирует `/settings` (Вариант 2).
 - **Причина:** Устраняет простой `aria2c`/Гибрид на `0%`, синхронизирует просмотренные серии между Tizen/Android Lampa, обеспечивает совпадение постеров при переносе из Поиска в Библиотеку, показывает реальных сидов роя с настраиваемым интервалом и исключает расхождение кеша RAM (`32 MB` vs `256 MB`) в MatriX.
 
+## ADR-023: Умные постеры (разделённый TTL + кэш по названию) и 4 режима для старых Samsung / Smart TV
+- **Дата:** 2026-12-03
+- **Решение:**
+  - **Новые крейты не добавлялись** — SSDP, UPnP XML/SOAP, M3U и MSX JSON реализованы поверх уже подключённых `tokio::net::UdpSocket`/`TcpListener`, `reqwest` и `serde_json`.
+  - **Умный каскад и кэш постеров (`crates/core/src/title_clean.rs`, `crates/infra/src/metadata/cache.rs`, `providers.rs`, `matcher.rs`, `mod.rs`, `crates/app/src/poster_sync.rs`):**
+    - Парсер названий вынесен в отдельный модуль `title_clean.rs` (соблюдение лимита 500 строк); добавлена фильтрация релизных/озвучковых токенов (`Extended`, `Remastered`, `Director's Cut`, `BDRemux`, `WEB-DL`, `MVO`/`DVO`/`VO`/`SUB`, `из N`), нормализация `ё→е` в `media_title_cache_key`, запасной вариант названия после `:` и ослабленный проход без года для длинных заголовков.
+    - В `providers.rs` добавлено прямое извлечение обложки с HTML тем RuTor/RuTracker (`og:image`, `postImg`, `#details`/`.post_body`) с фильтром аватаров и иконок трекера.
+    - В `cache.rs` и `poster_sync.rs` введён **разделённый TTL**: 14 дней для успешных постеров и **2 часа** (`METADATA_NEGATIVE_CACHE_TTL_SECS`) при отсутствии постера (`poster_url == None`), а также мгновенное локальное переиспользование постера/рейтингов между разными раздачами одного фильма по `media_title_cache_key` (`s_<hash>`).
+  - **Все 4 режима для старых Samsung TV и телевизоров без Lampa (`crates/infra/src/downloads/lan_bridge_msx.rs`, `dlna_server.rs`, `dlna_cast.rs`, `lan_bridge_http.rs`, `lan_bridge_proxy.rs`, `lan_bridge.rs`, `crates/app/src/tv_cast_app.rs`):**
+    1. **Универсальный плейлист `/all.m3u`** (офлайн с диска + вся библиотека MatriX) для OTTPlayer, SS IPTV и ForkPlayer.
+    2. **Media Station X (`/msx/start.json`, `/msx/menu.json`, `/msx/offline.json`, `/msx/library.json`, `/msx/torrent.json`)** + информационная LAN-страница `/` для запуска в приложении Media Station X без сторонних серверов.
+    3. **Встроенный DLNA/UPnP MediaServer (`/dlna/device.xml`, `ContentDirectory:1`, `ConnectionManager:1`, SSDP `239.255.255.250:1900` с fallback при занятом порте `1900`)** + DLNA HTTP-заголовки (`transferMode.dlna.org: Streaming`, `contentFeatures.dlna.org`) на локальных и проксированных потоках.
+    4. **1-кликовая отправка «На ТВ» (UPnP MediaRenderer `M-SEARCH` + SOAP `SetAVTransportURI`/`Play`):** сканер телевизоров и кнопка «На ТВ» на карточках Загрузок, в меню `⋮` раздач, в футере Деталей (с автовыбором следующей непросмотренной серии) и на каждом файле вкладки «Файлы».
+- **Причина:** Повышает процент успешного нахождения постеров на сложных релизах и мгновенно подтягивает обложки для дублей без лишних запросов, а также даёт владельцам старых телевизоров Samsung (Orsay/ранний Tizen без Lampa) все четыре способа просмотра как уже скачанных с диска, так и потоковых фильмов из MatriX.
+
+
 

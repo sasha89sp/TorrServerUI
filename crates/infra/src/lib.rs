@@ -20,12 +20,12 @@ pub mod webdav;
 pub use crash::install_panic_hook;
 pub use db::{AppDatabase, DbError};
 pub use downloads::{
-    clear_poster_cache, compute_storage_usage, delete_watched_downloads,
-    download_aria2_binary_with_proxy, download_via_matrix_http, match_aria2_file_index,
-    merge_magnet_trackers, resolve_download_target_path, sanitize_fs_segment, Aria2FileEntry,
-    Aria2Manager, Aria2RuntimeState, Aria2TaskStatus, LanBridgeManager, LanBridgeState,
-    LanOfflineEntry, LanViewedEvent, MatrixDownloadOutcome, MatrixDownloadRequest,
-    MatrixProgressUpdate,
+    cast_media_to_renderer, clear_poster_cache, compute_storage_usage, delete_watched_downloads,
+    discover_tv_renderers, download_aria2_binary_with_proxy, download_via_matrix_http,
+    match_aria2_file_index, merge_magnet_trackers, resolve_download_target_path,
+    sanitize_fs_segment, Aria2FileEntry, Aria2Manager, Aria2RuntimeState, Aria2TaskStatus,
+    DlnaRendererDevice, LanBridgeManager, LanBridgeState, LanOfflineEntry, LanViewedEvent,
+    MatrixDownloadOutcome, MatrixDownloadRequest, MatrixProgressUpdate,
 };
 pub use history_store::{load_history, save_history_atomic};
 pub use local_backup::{create_full_local_backup, restore_full_local_backup, FullBackupInfo};
@@ -34,8 +34,8 @@ pub use metadata::{
     cached_metadata_missing_ratings, clone_cached_metadata_to_hash, detect_image_extension,
     ensure_card_thumbnail, find_cached_card_thumb_path, find_cached_poster_path,
     load_cached_ratings_map, load_downscaled_rgba, resolve_metadata_cascade,
-    resolve_metadata_cascade_with_proxy, resolve_metadata_with_options, MetadataResolveOptions,
-    METADATA_CACHE_TTL_SECS,
+    resolve_metadata_cascade_with_proxy, resolve_metadata_with_options, try_reuse_cached_by_title,
+    MetadataResolveOptions, METADATA_CACHE_TTL_SECS, METADATA_NEGATIVE_CACHE_TTL_SECS,
 };
 pub use search::{
     build_search_client, fetch_rutracker_topic_magnet, run_aggregated_search,

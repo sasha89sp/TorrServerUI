@@ -101,12 +101,47 @@ export component DownloadsView inherits Rectangle {
                         }
 
                         if DownloadsState.lan-bridge-running : DlBtn {
-                            label: "Lampa URL";
+                            label: "Lampa";
                             clicked => { DownloadsState.copy-lan-bridge-url(); }
                         }
                         if DownloadsState.lan-bridge-running : DlBtn {
-                            label: "M3U";
-                            clicked => { DownloadsState.copy-lan-m3u-url(); }
+                            label: "Все M3U";
+                            clicked => { DownloadsState.copy-lan-all-m3u-url(); }
+                        }
+                        if DownloadsState.lan-bridge-running : DlBtn {
+                            label: "MSX";
+                            clicked => { DownloadsState.copy-lan-msx-url(); }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+
+                    Text {
+                        text: "ТВ (DLNA):";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-badge;
+                        vertical-alignment: center;
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        SelectDropdown {
+                            popup-min-width: 240px;
+                            control-height: 28px;
+                            options: DownloadsState.tv-device-labels;
+                            selected-index: DownloadsState.selected-tv-index;
+                            selected(idx, _) => { DownloadsState.select-tv-device(idx); }
+                        }
+                    }
+                    DlBtn {
+                        label: DownloadsState.tv-scanning ? "Поиск…" : "Найти ТВ";
+                        clicked => {
+                            if !DownloadsState.tv-scanning {
+                                DownloadsState.scan-tv-devices();
+                            }
                         }
                     }
                 }

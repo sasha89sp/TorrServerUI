@@ -168,6 +168,14 @@ export component DownloadItemCard inherits Rectangle {
                         clicked => { DownloadsState.open-local-file(item.save-path); }
                     }
                 }
+                if is-on-disk : VerticalLayout {
+                    alignment: center;
+                    DlBtn {
+                        label: "На ТВ";
+                        active: DownloadsState.has-tv-devices;
+                        clicked => { DownloadsState.cast-offline-to-tv(item.id); }
+                    }
+                }
                 if is-on-disk && DownloadsState.lan-bridge-running : VerticalLayout {
                     alignment: center;
                     DlBtn {

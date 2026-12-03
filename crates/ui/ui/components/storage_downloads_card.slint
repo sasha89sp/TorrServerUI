@@ -211,8 +211,15 @@ export component DownloadsSettingsCard inherits Rectangle {
             toggled => { DownloadsState.toggle-lan-bridge-auto-mark-viewed(); }
         }
 
+        if DownloadsState.lan-bridge-enabled : CheckRow {
+            label: "Встроенный DLNA/UPnP-сервер (фильмы видны в «Источники» на старых Samsung TV)";
+            checked: DownloadsState.dlna-server-enabled;
+            font-size: Theme.font-meta;
+            toggled => { DownloadsState.toggle-dlna-server(); }
+        }
+
         Text {
-            text: "Укажите адрес LAN-моста в настройках TorrServer в Lampa: скачанные фильмы пойдут мгновенно с диска без нагрузки на сеть, а остальные запросы прозрачно пройдут в TorrServer.";
+            text: "Lampa: укажите LAN-адрес. Старые Samsung TV (без Lampa): «Источники -> DLNA», OTTPlayer/SS IPTV (`/all.m3u` или `/offline.m3u`), Media Station X (`msx` адрес) или кнопка «На ТВ» прямо с ПК.";
             color: Theme.text-muted;
             font-size: Theme.font-badge;
             wrap: word-wrap;
@@ -245,7 +252,7 @@ export component DownloadsSettingsCard inherits Rectangle {
                         }
                     }
                     Text {
-                        text: DownloadsState.lan-bridge-url + "   •   M3U: " + DownloadsState.lan-bridge-m3u-url;
+                        text: DownloadsState.lan-bridge-url + "   •   MSX: " + DownloadsState.lan-bridge-msx-url;
                         color: Theme.text-primary;
                         font-size: Theme.font-badge;
                         vertical-alignment: center;
@@ -256,13 +263,47 @@ export component DownloadsSettingsCard inherits Rectangle {
             }
 
             StBtn {
-                label: "Копировать URL";
+                label: "Lampa URL";
                 primary: true;
                 clicked => { DownloadsState.copy-lan-bridge-url(); }
             }
             StBtn {
-                label: "Копировать M3U";
+                label: "Все M3U";
+                clicked => { DownloadsState.copy-lan-all-m3u-url(); }
+            }
+            StBtn {
+                label: "Офлайн M3U";
                 clicked => { DownloadsState.copy-lan-m3u-url(); }
+            }
+            StBtn {
+                label: "MSX URL";
+                clicked => { DownloadsState.copy-lan-msx-url(); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Text {
+                text: "Телевизор для «На ТВ»:";
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                vertical-alignment: center;
+            }
+            SelectDropdown {
+                horizontal-stretch: 1;
+                popup-min-width: 260px;
+                options: DownloadsState.tv-device-labels;
+                selected-index: DownloadsState.selected-tv-index;
+                selected(idx, _) => { DownloadsState.select-tv-device(idx); }
+            }
+            StBtn {
+                label: DownloadsState.tv-scanning ? "Поиск ТВ…" : "Найти ТВ";
+                clicked => {
+                    if !DownloadsState.tv-scanning {
+                        DownloadsState.scan-tv-devices();
+                    }
+                }
             }
         }
 

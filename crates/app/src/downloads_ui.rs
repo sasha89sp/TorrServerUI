@@ -286,13 +286,14 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         String::new()
     }));
 
-    // Smart LAN Bridge state
+    // Smart LAN Bridge & TV Cast state
     ds.set_lan_bridge_enabled(cfg.lan_bridge_enabled);
     ds.set_lan_bridge_running(lan_running);
-    ds.set_lan_bridge_url(SharedString::from(lan_base_url));
+    ds.set_lan_bridge_url(SharedString::from(lan_base_url.as_str()));
     ds.set_lan_bridge_m3u_url(SharedString::from(lan_m3u_url));
     ds.set_lan_bridge_expose_offline(cfg.lan_bridge_expose_offline_only);
     ds.set_lan_bridge_auto_mark_viewed(cfg.lan_bridge_auto_mark_viewed);
+    crate::tv_cast_app::push_tv_cast_state_to_ui(ctrl, ui, &cfg, &lan_base_url);
 
     ds.set_size_downloads_text(SharedString::from(format_bytes(usage.downloads_bytes)));
     ds.set_size_watched_text(SharedString::from(format_bytes(usage.watched_downloads_bytes)));

@@ -249,6 +249,10 @@ pub struct DownloadSettings {
     pub lan_bridge_expose_offline_only: bool,
     /// Automatically mark series/files as viewed across TVs when streamed via Smart LAN Bridge.
     pub lan_bridge_auto_mark_viewed: bool,
+    /// Built-in UPnP/DLNA MediaServer on the Smart LAN Bridge (for older Samsung Orsay/Tizen TVs).
+    pub dlna_server_enabled: bool,
+    /// Remembered UDN of the preferred DLNA MediaRenderer TV for 1-click casting.
+    pub preferred_tv_udn: String,
 }
 
 impl Default for DownloadSettings {
@@ -275,6 +279,8 @@ impl Default for DownloadSettings {
             lan_bridge_port: 8091,
             lan_bridge_expose_offline_only: true,
             lan_bridge_auto_mark_viewed: true,
+            dlna_server_enabled: true,
+            preferred_tv_udn: String::new(),
         }
     }
 }
