@@ -76,6 +76,7 @@ pub fn save_local_unpublished_torrent(
     title: &str,
     magnet: &str,
     tracker: &str,
+    poster: Option<String>,
     size_bytes: u64,
     seeds: u32,
     peers: u32,
@@ -86,7 +87,7 @@ pub fn save_local_unpublished_torrent(
             .backup
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        backup.record_added_full(hash, title, magnet, tracker, None, None, size_bytes, seeds, peers);
+        backup.record_added_full(hash, title, magnet, tracker, None, poster, size_bytes, seeds, peers);
         let _ = backup.persist(&ctrl.storage.paths.torrserver_dir, ctrl.storage.read_only);
         let cur = ctrl
             .engine
@@ -100,6 +101,7 @@ pub fn save_local_unpublished_torrent(
         *live = merged;
     }
     assign_torrent_to_target_playlist(ctrl, weak, hash);
+    ctrl.details.wake_poster_fetcher();
 }
 
 pub fn delete_torrent_everywhere_impl(

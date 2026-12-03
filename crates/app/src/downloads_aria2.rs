@@ -2,14 +2,16 @@ use chrono::Utc;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
-use torrserver_core::{
-    build_magnet_with_trackers, DownloadBackendKind, DownloadStatus, OfflineDownloadRecord,
-};
-use torrserver_infra::compute_storage_usage;
+use std::time::{Duration, Instant};
+use torrserver_core::{DownloadBackendKind, DownloadStatus, OfflineDownloadRecord};
+use torrserver_infra::match_aria2_file_index;
 use torrserver_ui::slint;
 use torrserver_ui::MainWindow;
 
+pub use crate::downloads_aria2_helpers::{
+    refresh_storage_usage_async, start_downloads_maintenance_loop,
+};
+use crate::downloads_aria2_helpers::{resolve_aria2_magnet, transition_followed_by};
 use crate::downloads_bridge::sync_downloads_ui;
 use crate::downloads_worker::pump_download_queue;
 use crate::engine_bridge::re_render_torrents_from_cache;
@@ -107,7 +109,7 @@ pub fn spawn_aria2_download(
             .map(PathBuf::from)
             .unwrap_or_else(|| c.storage.paths.downloads_dir.clone());
         let cached_opt = locate_cached_torrent_file(&c, &rec);
-        let magnet = build_magnet_with_trackers(&rec.torrent_hash, &rec.torrent_title);
+        let magnet = resolve_aria2_magnet(&c, &rec.torrent_hash, &rec.torrent_title);
 
         let gid = match c
             .downloads
@@ -148,13 +150,11 @@ pub fn spawn_aria2_download(
     });
 }
 
-/// Polls an active `aria2c` task through download -> seeding (ratio target) -> completion,
-/// tracking exact byte deltas into lifetime SQLite counters and syncing Smart LAN Bridge.
 pub async fn poll_aria2_task_loop(
     c: Arc<AppController>,
     weak: slint::Weak<MainWindow>,
     mut rec: OfflineDownloadRecord,
-    gid: String,
+    mut gid: String,
     allow_matrix_fallback: bool,
     started_as_seeding: bool,
 ) {
@@ -166,6 +166,8 @@ pub async fn poll_aria2_task_loop(
     };
     let mut prev_session_ul: u64 = 0;
     let mut announced_done = started_as_seeding;
+    let mut applied_select = false;
+    let mut last_progress_at = Instant::now();
     let mut ticks: u32 = 0;
 
     loop {
@@ -177,36 +179,66 @@ pub async fn poll_aria2_task_loop(
         tokio::time::sleep(Duration::from_millis(interval_ms)).await;
         ticks = ticks.wrapping_add(1);
 
-        let still_active = c
+        let local_state = c
             .downloads
             .records
             .lock()
-            .map(|l| {
-                l.iter()
-                    .find(|r| r.id == rec.id)
-                    .map(|r| {
-                        !(rec.status == DownloadStatus::Seeding
-                            && r.status == DownloadStatus::Completed)
-                    })
-                    .unwrap_or(false)
-            })
-            .unwrap_or(false);
-        if !still_active {
+            .ok()
+            .and_then(|l| l.iter().find(|r| r.id == rec.id).map(|r| r.status));
+        let Some(cur_status) = local_state else {
             break;
+        };
+        if rec.status == DownloadStatus::Seeding && cur_status == DownloadStatus::Completed {
+            break;
+        }
+        if cur_status == DownloadStatus::Paused || cur_status == DownloadStatus::PausedStream {
+            last_progress_at = Instant::now();
         }
 
         match c.downloads.aria2.tell_status(&gid).await {
             Ok(st) => {
-                if !st.primary_file_path.is_empty() {
+                if !started_as_seeding && !st.followed_by.is_empty() {
+                    let next_gid = st.followed_by[0].clone();
+                    if next_gid != gid {
+                        transition_followed_by(&c, &mut rec, &mut gid, next_gid, &mut applied_select)
+                            .await;
+                        prev_session_dl = 0;
+                        last_progress_at = Instant::now();
+                        update_record_and_ui(&c, &weak, &rec, true);
+                        continue;
+                    }
+                }
+
+                let is_metadata_task = st.primary_file_path.starts_with("[METADATA]");
+                if !is_metadata_task && !st.primary_file_path.is_empty() {
                     rec.save_path = st.primary_file_path.clone();
                 }
-                let dl_delta = if started_as_seeding {
+                if !started_as_seeding && !is_metadata_task && !applied_select && !st.files.is_empty()
+                {
+                    if let Some(idx) = match_aria2_file_index(&st.files, &rec.file_name) {
+                        if st.files.len() > 1 {
+                            let _ = c.downloads.aria2.change_select_file(&gid, idx).await;
+                        }
+                        if let Some(entry) = st.files.iter().find(|f| f.index == idx) {
+                            if !entry.path.is_empty() {
+                                rec.save_path = entry.path.clone();
+                            }
+                            if entry.length > 0 {
+                                rec.size_bytes = entry.length;
+                            }
+                        }
+                        applied_select = true;
+                    }
+                }
+
+                let dl_delta = if started_as_seeding || is_metadata_task {
                     0
                 } else {
                     st.completed_length.saturating_sub(prev_session_dl)
                 };
                 let ul_delta = st.upload_length.saturating_sub(prev_session_ul);
-                if !started_as_seeding && st.completed_length > prev_session_dl {
+                if !started_as_seeding && !is_metadata_task && st.completed_length > prev_session_dl
+                {
                     prev_session_dl = st.completed_length;
                 }
                 if st.upload_length > prev_session_ul {
@@ -218,43 +250,105 @@ pub async fn poll_aria2_task_loop(
                         persist_traffic_totals(&c, tot_dl, tot_ul);
                     }
                 }
+                if dl_delta > 0 || st.download_speed > 0 || st.status == "paused" {
+                    last_progress_at = Instant::now();
+                }
 
-                rec.size_bytes = st.total_length.max(rec.size_bytes);
-                if !started_as_seeding {
-                    rec.downloaded_bytes = st.completed_length.max(rec.downloaded_bytes);
+                if !is_metadata_task {
+                    rec.size_bytes = st.total_length.max(rec.size_bytes);
+                    if !started_as_seeding {
+                        rec.downloaded_bytes = st.completed_length.max(rec.downloaded_bytes);
+                    }
                 }
                 rec.uploaded_bytes = base_uploaded.saturating_add(st.upload_length);
-                rec.speed_bps = if st.is_seeding { 0 } else { st.download_speed };
+                rec.speed_bps = if st.is_seeding || is_metadata_task {
+                    0
+                } else {
+                    st.download_speed
+                };
                 rec.upload_speed_bps = st.upload_speed;
 
-                if st.status == "active" && st.is_seeding {
-                    let first_transition = !announced_done;
+                if !started_as_seeding
+                    && !announced_done
+                    && !is_metadata_task
+                    && st.status == "active"
+                    && st.is_seeding
+                {
                     rec.status = DownloadStatus::Seeding;
                     rec.speed_bps = 0;
-                    if first_transition {
-                        announced_done = true;
-                        rec.downloaded_bytes = rec.size_bytes.max(rec.downloaded_bytes);
-                        rec.updated_at = Utc::now().timestamp();
-                        clear_fallback_mark(&rec.id);
-                        let (tot_dl, tot_ul) = c.downloads.aria2_traffic_totals();
-                        persist_traffic_totals(&c, tot_dl, tot_ul);
+                    announced_done = true;
+                    rec.downloaded_bytes = rec.size_bytes.max(rec.downloaded_bytes);
+                    rec.updated_at = Utc::now().timestamp();
+                    clear_fallback_mark(&rec.id);
+                    let (tot_dl, tot_ul) = c.downloads.aria2_traffic_totals();
+                    persist_traffic_totals(&c, tot_dl, tot_ul);
+                    update_record_and_ui(&c, &weak, &rec, true);
+                    sync_lan_bridge_async(&c);
+                    show_toast(
+                        &c.runtime,
+                        &weak,
+                        format!("✓ Скачано (aria2c): {} — идёт раздача", rec.file_name),
+                    );
+                    pump_download_queue(&c, weak.clone());
+                    refresh_storage_usage_async(&c, weak.clone());
+                    continue;
+                } else if started_as_seeding && st.status == "active" && st.is_seeding {
+                    update_record_and_ui(&c, &weak, &rec, ticks % 12 == 0);
+                    continue;
+                }
+
+                // Detect stuck 0-byte / 0-peer downloads (DHT/trackers unreachable)
+                if !started_as_seeding
+                    && !announced_done
+                    && matches!(st.status.as_str(), "active" | "waiting")
+                    && rec.downloaded_bytes == 0
+                    && st.download_speed == 0
+                {
+                    let stalled_secs = last_progress_at.elapsed().as_secs();
+                    let fb_limit = if st.connections == 0 && st.num_seeders == 0 {
+                        25
+                    } else {
+                        40
+                    };
+                    if allow_matrix_fallback && stalled_secs >= fb_limit && mark_fallback_once(&rec.id)
+                    {
+                        c.downloads.aria2.stop_seeding_task(&gid).await;
+                        rec.backend = DownloadBackendKind::Matrix;
+                        rec.status = DownloadStatus::Queued;
+                        rec.speed_bps = 0;
+                        rec.error_message.clear();
                         update_record_and_ui(&c, &weak, &rec, true);
-                        sync_lan_bridge_async(&c);
+                        c.logger.warn(format!(
+                            "aria2c stalled ({stalled_secs}s, conns={}, seeders={}); switching {} to MatriX",
+                            st.connections, st.num_seeders, rec.file_name
+                        ));
                         show_toast(
                             &c.runtime,
                             &weak,
-                            format!("✓ Скачано (aria2c): {} — идёт раздача", rec.file_name),
+                            "aria2c не получил пиры/метаданные — переход на MatriX",
                         );
-                        pump_download_queue(&c, weak.clone());
-                        refresh_storage_usage_async(&c, weak.clone());
-                    } else {
-                        update_record_and_ui(&c, &weak, &rec, ticks % 12 == 0);
+                        break;
+                    } else if !allow_matrix_fallback && stalled_secs >= 60 {
+                        c.downloads.aria2.stop_seeding_task(&gid).await;
+                        rec.status = DownloadStatus::Error;
+                        rec.speed_bps = 0;
+                        rec.error_message = "aria2c: 0 пиров / нет ответа DHT и трекеров за 60с (попробуйте Гибрид или MatriX)".to_string();
+                        update_record_and_ui(&c, &weak, &rec, true);
+                        break;
                     }
-                    continue;
                 }
 
                 match st.status.as_str() {
                     "complete" => {
+                        if !st.followed_by.is_empty() && !started_as_seeding {
+                            let next_gid = st.followed_by[0].clone();
+                            transition_followed_by(&c, &mut rec, &mut gid, next_gid, &mut applied_select)
+                                .await;
+                            prev_session_dl = 0;
+                            last_progress_at = Instant::now();
+                            update_record_and_ui(&c, &weak, &rec, true);
+                            continue;
+                        }
                         rec.status = DownloadStatus::Completed;
                         rec.speed_bps = 0;
                         rec.upload_speed_bps = 0;
@@ -353,56 +447,6 @@ fn sync_lan_bridge_async(ctrl: &Arc<AppController>) {
     let c = Arc::clone(ctrl);
     ctrl.runtime.spawn_blocking(move || {
         sync_lan_bridge_state(&c);
-    });
-}
-
-pub fn refresh_storage_usage_async(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
-    let c = Arc::clone(ctrl);
-    ctrl.runtime.spawn_blocking(move || {
-        let dl_cfg = c.settings.lock().map(|s| s.downloads.clone()).unwrap_or_default();
-        let dl_dir = c
-            .downloads
-            .effective_downloads_dir(&dl_cfg, &c.storage.paths.downloads_dir);
-        let records = c.downloads.records.lock().map(|g| g.clone()).unwrap_or_default();
-        let usage = compute_storage_usage(&c.storage.paths, &dl_dir, &records);
-        if let Ok(mut g) = c.downloads.storage_usage.lock() {
-            *g = usage;
-        }
-        sync_lan_bridge_state(&c);
-        let _ = slint::invoke_from_event_loop(move || {
-            if let Some(win) = weak.upgrade() {
-                sync_downloads_ui(&c, &win);
-            }
-        });
-    });
-}
-
-/// Periodic 5-second maintenance loop:
-/// - Shuts down On-Demand `aria2c` after 45s idle (kept alive while downloading or seeding).
-/// - Refreshes free disk space, LAN bridge offline snapshot, and mini-console status pill.
-pub fn start_downloads_maintenance_loop(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
-    refresh_storage_usage_async(ctrl, weak.clone());
-    let c = Arc::clone(ctrl);
-    ctrl.runtime.spawn(async move {
-        let mut tick_count: u64 = 0;
-        loop {
-            tokio::time::sleep(Duration::from_secs(5)).await;
-            tick_count = tick_count.wrapping_add(1);
-            let has_aria2_work = c.downloads.has_active_aria2_tasks();
-            let has_dl = c.downloads.has_active_downloads();
-            c.downloads.aria2.maybe_shutdown_if_idle(has_aria2_work).await;
-            if tick_count % 6 == 0 || has_dl {
-                refresh_storage_usage_async(&c, weak.clone());
-            } else {
-                let c_ui = Arc::clone(&c);
-                let w_ui = weak.clone();
-                let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(win) = w_ui.upgrade() {
-                        sync_downloads_ui(&c_ui, &win);
-                    }
-                });
-            }
-        }
     });
 }
 

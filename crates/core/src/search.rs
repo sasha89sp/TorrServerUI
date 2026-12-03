@@ -61,6 +61,16 @@ pub struct SearchResult {
     pub published_at: i64,
     pub published_label: String,
     pub quality_tags: Vec<QualityTag>,
+    #[serde(default)]
+    pub poster_url: String,
+    #[serde(default)]
+    pub kp_id: Option<u64>,
+    #[serde(default)]
+    pub imdb_id: String,
+    #[serde(default)]
+    pub rating_kp: Option<f32>,
+    #[serde(default)]
+    pub rating_imdb: Option<f32>,
 }
 
 impl SearchResult {
@@ -122,6 +132,11 @@ pub fn deduplicate_search_results(items: Vec<SearchResult>) -> Vec<SearchResult>
                 let fallback_magnet = existing.magnet.clone();
                 let fallback_topic = existing.topic_url.clone();
                 let fallback_hash = existing.infohash.clone();
+                let fallback_poster = existing.poster_url.clone();
+                let fallback_kp_id = existing.kp_id;
+                let fallback_imdb_id = existing.imdb_id.clone();
+                let fallback_rkp = existing.rating_kp;
+                let fallback_rimdb = existing.rating_imdb;
                 *existing = item;
                 if existing.magnet.is_empty() {
                     existing.magnet = fallback_magnet;
@@ -132,12 +147,42 @@ pub fn deduplicate_search_results(items: Vec<SearchResult>) -> Vec<SearchResult>
                 if existing.infohash.is_empty() {
                     existing.infohash = fallback_hash;
                 }
+                if existing.poster_url.is_empty() {
+                    existing.poster_url = fallback_poster;
+                }
+                if existing.kp_id.is_none() {
+                    existing.kp_id = fallback_kp_id;
+                }
+                if existing.imdb_id.is_empty() {
+                    existing.imdb_id = fallback_imdb_id;
+                }
+                if existing.rating_kp.is_none() {
+                    existing.rating_kp = fallback_rkp;
+                }
+                if existing.rating_imdb.is_none() {
+                    existing.rating_imdb = fallback_rimdb;
+                }
             } else {
                 if existing.magnet.is_empty() && !item.magnet.is_empty() {
                     existing.magnet = item.magnet;
                 }
                 if existing.topic_url.is_empty() && !item.topic_url.is_empty() {
                     existing.topic_url = item.topic_url;
+                }
+                if existing.poster_url.is_empty() && !item.poster_url.is_empty() {
+                    existing.poster_url = item.poster_url;
+                }
+                if existing.kp_id.is_none() {
+                    existing.kp_id = item.kp_id;
+                }
+                if existing.imdb_id.is_empty() && !item.imdb_id.is_empty() {
+                    existing.imdb_id = item.imdb_id;
+                }
+                if existing.rating_kp.is_none() {
+                    existing.rating_kp = item.rating_kp;
+                }
+                if existing.rating_imdb.is_none() {
+                    existing.rating_imdb = item.rating_imdb;
                 }
             }
         } else {
@@ -247,6 +292,11 @@ mod tests {
             published_at: 1000,
             published_label: "Today".into(),
             quality_tags: Vec::new(),
+            poster_url: String::new(),
+            kp_id: None,
+            imdb_id: String::new(),
+            rating_kp: None,
+            rating_imdb: None,
         }
     }
 

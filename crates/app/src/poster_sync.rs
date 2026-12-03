@@ -231,7 +231,10 @@ pub fn start_background_poster_fetcher(
                 .map(|s| s.metadata.clone())
                 .unwrap_or_default();
             if !meta_cfg.auto_fetch && !manual_rescan_active {
-                tokio::time::sleep(Duration::from_secs(6)).await;
+                tokio::select! {
+                    _ = tokio::time::sleep(Duration::from_secs(6)) => {}
+                    _ = c.details.poster_notify.notified() => {}
+                }
                 continue;
             }
 
@@ -279,7 +282,10 @@ pub fn start_background_poster_fetcher(
 
             if candidates.is_empty() {
                 manual_rescan_active = false;
-                tokio::time::sleep(Duration::from_secs(12)).await;
+                tokio::select! {
+                    _ = tokio::time::sleep(Duration::from_secs(12)) => {}
+                    _ = c.details.poster_notify.notified() => {}
+                }
                 continue;
             }
 
@@ -299,16 +305,35 @@ pub fn start_background_poster_fetcher(
             let eng = c.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
             let client = c.engine.build_client(&eng);
 
-            let mut any_update = false;
-            for (hash, title, poster_hint, topic_hint, upgrade_ratings) in candidates {
+            let mut updated_hashes: Vec<(String, TorrentMetadata)> = Vec::new();
+            let mut deferred_raw_hash = false;
+            for (hash, mut title, poster_hint, topic_hint, upgrade_ratings) in candidates {
+                let mut details_hint = None;
+                if is_raw_hex_title(&title, &hash) {
+                    if let Ok(det) = torrserver_infra::fetch_torrent_details(&client, &hash).await {
+                        if !det.title.trim().is_empty() && !is_raw_hex_title(&det.title, &hash) {
+                            title = det.title.clone();
+                        }
+                        details_hint = Some(det);
+                    }
+                    if is_raw_hex_title(&title, &hash) && poster_hint.is_none() {
+                        // MatriX hasn't received torrent metadata from peers yet; retry soon without blacklisting.
+                        deferred_raw_hash = true;
+                        continue;
+                    }
+                }
                 attempted.insert(hash.clone());
-                let details = TorrentDetailsData {
+                let mut details = details_hint.unwrap_or_else(|| TorrentDetailsData {
                     hash: hash.clone(),
                     title: title.clone(),
-                    poster_hint: poster_hint.unwrap_or_default(),
-                    tracker_url_hint: topic_hint.unwrap_or_default(),
                     ..Default::default()
-                };
+                });
+                if details.poster_hint.is_empty() {
+                    details.poster_hint = poster_hint.unwrap_or_default();
+                }
+                if details.tracker_url_hint.is_empty() {
+                    details.tracker_url_hint = topic_hint.unwrap_or_default();
+                }
                 let meta = resolve_metadata_with_options(
                     &hash,
                     &title,
@@ -325,31 +350,66 @@ pub fn start_background_poster_fetcher(
                 )
                 .await;
 
-                if meta.poster_local_path.is_some() {
-                    any_update = true;
-                }
-                if c.details
-                    .set_card_rating(&hash, meta.rating_kp, meta.rating_imdb)
-                {
-                    any_update = true;
+                let has_new_rating = c.details.set_card_rating(&hash, meta.rating_kp, meta.rating_imdb);
+                if meta.poster_local_path.is_some() || has_new_rating {
+                    updated_hashes.push((hash.clone(), meta.clone()));
                 }
                 if meta_cfg.sync_posters_to_matrix {
-                    sync_resolved_poster_to_matrix(&c, &client, &hash, &title, &meta, "").await;
+                    sync_resolved_poster_to_matrix(
+                        &c,
+                        &client,
+                        &hash,
+                        &title,
+                        &meta,
+                        &details.data_json_hint,
+                    )
+                    .await;
                 }
             }
 
-            if any_update {
+            if !updated_hashes.is_empty() {
                 let c_ui = Arc::clone(&c);
                 let w_ui = weak.clone();
+                let selected_open = c.details.current_selected_hash();
+                let open_match = updated_hashes
+                    .iter()
+                    .find(|(h, _)| h.eq_ignore_ascii_case(&selected_open))
+                    .map(|(_, m)| m.clone());
+                if let Some(ref open_m) = open_match {
+                    if let Ok(mut g) = c.details.metadata.lock() {
+                        *g = Some(open_m.clone());
+                    }
+                }
                 let _ = slint::invoke_from_event_loop(move || {
+                    for (h, _) in &updated_hashes {
+                        evict_card_poster_cache(h);
+                    }
                     invalidate_torrents_ui_fingerprint();
                     if let Some(win) = w_ui.upgrade() {
                         re_render_torrents_from_cache(&c_ui, &win);
+                        if let Some(ref m) = open_match {
+                            crate::details_ui::push_metadata_and_frames_to_ui(&win, m, "");
+                        }
                     }
                 });
             }
 
-            tokio::time::sleep(Duration::from_secs(3)).await;
+            let delay = if deferred_raw_hash {
+                Duration::from_secs(2)
+            } else {
+                Duration::from_secs(3)
+            };
+            tokio::select! {
+                _ = tokio::time::sleep(delay) => {}
+                _ = c.details.poster_notify.notified() => {}
+            }
         }
     });
+}
+
+fn is_raw_hex_title(title: &str, hash: &str) -> bool {
+    let t = title.trim();
+    t.is_empty()
+        || t.eq_ignore_ascii_case(hash.trim())
+        || (t.len() == 40 && t.chars().all(|c| c.is_ascii_hexdigit()))
 }

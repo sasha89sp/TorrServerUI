@@ -1,0 +1,170 @@
+import { Theme } from "../theme.slint";
+import { DownloadsState, PlatformCapsState } from "../stage8_state.slint";
+import { SelectDropdown } from "ui_controls.slint";
+
+export component DlSegBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    out property <bool> hovered: ta.has-hover;
+    callback clicked();
+
+    border-radius: 5px;
+    background: active ? Theme.bg-elevated : transparent;
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        Text {
+            text: root.label;
+            color: active ? Theme.accent : Theme.text-secondary;
+            font-size: Theme.font-badge;
+            font-weight: active ? 600 : 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component TrafficMetricPill inherits Rectangle {
+    in property <image> icon;
+    in property <bool> show-icon: true;
+    in property <color> icon-color: Theme.accent;
+    in property <string> label;
+    in property <string> value-text;
+    in property <string> live-text: "";
+
+    height: 28px;
+    border-radius: Theme.radius-control;
+    background: Theme.bg-base;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 5px;
+        alignment: start;
+
+        if show-icon : VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 12px;
+                height: 12px;
+                colorize: root.icon-color;
+            }
+        }
+        Text {
+            text: root.label + ":";
+            color: Theme.text-muted;
+            font-size: Theme.font-badge;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.value-text;
+            color: Theme.text-primary;
+            font-size: Theme.font-badge;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        if live-text != "" : Text {
+            text: "(" + root.live-text + ")";
+            color: root.icon-color;
+            font-size: Theme.font-badge;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component DlBackendControls inherits HorizontalLayout {
+    out property <bool> hybrid-hovered: PlatformCapsState.supports-aria2 && hyb-btn.hovered;
+    spacing: 8px;
+
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            height: 30px;
+            border-radius: 7px;
+            background: Theme.bg-subtle;
+            border-width: 1px;
+            border-color: Theme.border-default;
+
+            HorizontalLayout {
+                padding: 2px;
+                spacing: 2px;
+                DlSegBtn {
+                    label: "MatriX";
+                    active: DownloadsState.backend-index == 0;
+                    clicked => { DownloadsState.set-backend(0); }
+                }
+                if PlatformCapsState.supports-aria2 : DlSegBtn {
+                    label: DownloadsState.aria2-installed ? "aria2c" : "aria2c (нет)";
+                    active: DownloadsState.backend-index == 1;
+                    clicked => { DownloadsState.set-backend(1); }
+                }
+                HorizontalLayout {
+                    visible: PlatformCapsState.supports-aria2;
+                    width: PlatformCapsState.supports-aria2 ? hyb-btn.implicit-width : 0px;
+                    clip: true;
+                    hyb-btn := DlSegBtn {
+                        label: "Гибрид";
+                        active: DownloadsState.backend-index == 2;
+                        clicked => {
+                            if PlatformCapsState.supports-aria2 {
+                                DownloadsState.set-backend(2);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if PlatformCapsState.supports-aria2 : HorizontalLayout {
+        spacing: 5px;
+        Text {
+            text: "Потоки:";
+            color: Theme.text-muted;
+            font-size: Theme.font-badge;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            SelectDropdown {
+                width: 54px;
+                popup-min-width: 68px;
+                control-height: 28px;
+                options: ["1", "2", "3"];
+                selected-index: DownloadsState.parallel-index;
+                selected(idx, _) => { DownloadsState.set-aria2-parallel(idx + 1); }
+            }
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 5px;
+        Text {
+            text: "Скач.:";
+            color: Theme.text-muted;
+            font-size: Theme.font-badge;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            SelectDropdown {
+                width: 108px;
+                popup-min-width: 124px;
+                control-height: 28px;
+                align-right: true;
+                options: ["Без лимита", "5 МБ/с", "10 МБ/с", "20 МБ/с"];
+                selected-index: DownloadsState.speed-limit-index;
+                selected(idx, _) => {
+                    DownloadsState.set-speed-limit(idx == 1 ? 5 : (idx == 2 ? 10 : (idx == 3 ? 20 : 0)));
+                }
+            }
+        }
+    }
+}

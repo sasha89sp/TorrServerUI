@@ -21,19 +21,21 @@ pub use crash::install_panic_hook;
 pub use db::{AppDatabase, DbError};
 pub use downloads::{
     clear_poster_cache, compute_storage_usage, delete_watched_downloads,
-    download_aria2_binary_with_proxy, download_via_matrix_http, resolve_download_target_path,
-    sanitize_fs_segment, Aria2Manager, Aria2RuntimeState, Aria2TaskStatus, LanBridgeManager,
-    LanBridgeState, LanOfflineEntry, MatrixDownloadOutcome, MatrixDownloadRequest,
+    download_aria2_binary_with_proxy, download_via_matrix_http, match_aria2_file_index,
+    merge_magnet_trackers, resolve_download_target_path, sanitize_fs_segment, Aria2FileEntry,
+    Aria2Manager, Aria2RuntimeState, Aria2TaskStatus, LanBridgeManager, LanBridgeState,
+    LanOfflineEntry, LanViewedEvent, MatrixDownloadOutcome, MatrixDownloadRequest,
     MatrixProgressUpdate,
 };
 pub use history_store::{load_history, save_history_atomic};
 pub use local_backup::{create_full_local_backup, restore_full_local_backup, FullBackupInfo};
 pub use logging::AppLogger;
 pub use metadata::{
-    cached_metadata_missing_ratings, detect_image_extension, ensure_card_thumbnail,
-    find_cached_card_thumb_path, find_cached_poster_path, load_cached_ratings_map,
-    load_downscaled_rgba, resolve_metadata_cascade, resolve_metadata_cascade_with_proxy,
-    resolve_metadata_with_options, MetadataResolveOptions, METADATA_CACHE_TTL_SECS,
+    cached_metadata_missing_ratings, clone_cached_metadata_to_hash, detect_image_extension,
+    ensure_card_thumbnail, find_cached_card_thumb_path, find_cached_poster_path,
+    load_cached_ratings_map, load_downscaled_rgba, resolve_metadata_cascade,
+    resolve_metadata_cascade_with_proxy, resolve_metadata_with_options, MetadataResolveOptions,
+    METADATA_CACHE_TTL_SECS,
 };
 pub use search::{
     build_search_client, fetch_rutracker_topic_magnet, run_aggregated_search,
@@ -51,9 +53,9 @@ pub use torrserver::{
     detect_network_endpoints, download_matrix_binary, download_matrix_binary_with_proxy,
     fallback_matrix_releases, fetch_matrix_releases, fetch_matrix_releases_with_proxy,
     fetch_torrent_details, install_local_binary, latest_direct_release,
-    scrape_udp_trackers_blocking, validate_pe_binary, EngineProbe, LocalEngineManager,
-    MatriXRelease, NetworkEndpoints, SwarmCounts, TorrServerClient, TorrServerError,
-    TorrServerRemoteSettings, WatchdogSnapshot,
+    scrape_udp_targets_blocking, scrape_udp_trackers_blocking, validate_pe_binary, EngineProbe,
+    LocalEngineManager, MatriXRelease, NetworkEndpoints, SwarmCounts, TorrServerClient,
+    TorrServerError, TorrServerRemoteSettings, WatchdogSnapshot,
 };
 pub use updates::{
     check_github_app_update, clear_crash_log, export_text_artifact, inspect_crash_log,

@@ -124,6 +124,7 @@ export global DownloadsState {
     in-out property <string> lan-bridge-url: "http://127.0.0.1:8091";
     in-out property <string> lan-bridge-m3u-url: "http://127.0.0.1:8091/offline.m3u";
     in-out property <bool> lan-bridge-expose-offline: true;
+    in-out property <bool> lan-bridge-auto-mark-viewed: true;
 
     // Storage Manager breakdown
     in-out property <string> size-downloads-text: "0 Б";
@@ -141,6 +142,7 @@ export global DownloadsState {
     callback toggle-item-seeding(string);
     callback toggle-lan-bridge();
     callback toggle-lan-bridge-expose-offline();
+    callback toggle-lan-bridge-auto-mark-viewed();
     callback copy-lan-bridge-url();
     callback copy-lan-m3u-url();
     callback copy-item-lan-url(string);

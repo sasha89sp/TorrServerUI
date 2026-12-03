@@ -164,8 +164,9 @@ pub fn import_torrents_json_action(ctrl: &Arc<AppController>, weak: slint::Weak<
             );
         }
 
-        // 3. Scrape live seeders/peers in background right away.
+        // 3. Scrape live seeders/peers and fetch missing posters in background right away.
         trigger_swarm_scrape(&ctrl_cl, weak.clone());
+        ctrl_cl.details.wake_poster_fetcher();
 
         if !publish_target {
             ctrl_cl.logger.info(format!(

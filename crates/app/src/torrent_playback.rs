@@ -301,7 +301,12 @@ pub fn play_torrent_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
                         updated_at: now_unix_secs(),
                     };
                     let db2 = ctrl_cl.db.clone();
-                    let _ = tokio::task::spawn_blocking(move || db2.upsert_torrent_note(&rec)).await;
+                    let c_lan = Arc::clone(&ctrl_cl);
+                    let _ = tokio::task::spawn_blocking(move || {
+                        let _ = db2.upsert_torrent_note(&rec);
+                        crate::lan_bridge_app::sync_lan_bridge_state(&c_lan);
+                    })
+                    .await;
                     let _ = client.mark_file_viewed(&hash, fid).await;
                 }
                 let (tracker, size_bytes) = ctrl_cl

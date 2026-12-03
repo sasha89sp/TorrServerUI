@@ -50,6 +50,71 @@ fn first_u64(item: &Value, keys: &[&str]) -> u64 {
     0
 }
 
+fn first_f32(item: &Value, keys: &[&str]) -> Option<f32> {
+    for k in keys {
+        if let Some(v) = item.get(*k) {
+            if let Some(n) = v.as_f64() {
+                let f = n as f32;
+                if f > 0.0 && f <= 10.0 {
+                    return Some(f);
+                }
+            } else if let Some(s) = v.as_str() {
+                if let Ok(f) = s.trim().replace(',', ".").parse::<f32>() {
+                    if f > 0.0 && f <= 10.0 {
+                        return Some(f);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+fn nested_str<'a>(item: &'a Value, keys: &[&str]) -> &'a str {
+    let top = first_str(item, keys);
+    if !top.is_empty() {
+        return top;
+    }
+    if let Some(info) = item.get("info") {
+        return first_str(info, keys);
+    }
+    ""
+}
+
+fn nested_u64(item: &Value, keys: &[&str]) -> u64 {
+    let top = first_u64(item, keys);
+    if top > 0 {
+        return top;
+    }
+    if let Some(info) = item.get("info") {
+        return first_u64(info, keys);
+    }
+    0
+}
+
+fn nested_f32(item: &Value, keys: &[&str]) -> Option<f32> {
+    if let Some(top) = first_f32(item, keys) {
+        return Some(top);
+    }
+    item.get("info").and_then(|info| first_f32(info, keys))
+}
+
+fn normalize_imdb_id(raw: &str) -> String {
+    let t = raw.trim();
+    if t.is_empty() || t == "0" {
+        return String::new();
+    }
+    let lower = t.to_ascii_lowercase();
+    if lower.starts_with("tt") && lower[2..].chars().all(|c| c.is_ascii_digit()) && lower.len() >= 6
+    {
+        return lower;
+    }
+    if t.chars().all(|c| c.is_ascii_digit()) && t.len() >= 5 {
+        return format!("tt{t}");
+    }
+    String::new()
+}
+
 pub fn parse_jacred_json(val: &Value) -> Vec<SearchResult> {
     let Some(arr) = extract_items_array(val) else {
         return Vec::new();
@@ -87,6 +152,31 @@ pub fn parse_jacred_json(val: &Value) -> Vec<SearchResult> {
             .unwrap_or_else(|_| now.saturating_sub((idx as i64) * 60));
         let published_label = create_time.get(0..10).unwrap_or("JacRed").to_string();
 
+        let poster_raw = nested_str(
+            item,
+            &["poster", "Poster", "img", "image", "cover", "poster_url", "poster_path"],
+        );
+        let poster_url = if poster_raw.starts_with("http://") || poster_raw.starts_with("https://") {
+            poster_raw.to_string()
+        } else if poster_raw.starts_with("//") && poster_raw.len() > 2 {
+            format!("https:{poster_raw}")
+        } else if poster_raw.starts_with('/') && poster_raw.len() > 4 {
+            format!("https://image.tmdb.org/t/p/w500{poster_raw}")
+        } else {
+            String::new()
+        };
+        let kp_val = nested_u64(item, &["kp", "kinopoisk", "kpId", "kp_id", "kinopoisk_id"]);
+        let kp_id = if kp_val > 0 { Some(kp_val) } else { None };
+        let imdb_id = normalize_imdb_id(nested_str(item, &["imdb", "imdbId", "imdb_id", "Imdb"]));
+        let rating_kp = nested_f32(
+            item,
+            &["kp_rating", "rating_kp", "kinopoisk_rating", "kpRating"],
+        );
+        let rating_imdb = nested_f32(
+            item,
+            &["imdb_rating", "rating_imdb", "imdbRating", "rating"],
+        );
+
         let id = if !infohash.is_empty() {
             format!("jacred:{infohash}")
         } else {
@@ -107,6 +197,11 @@ pub fn parse_jacred_json(val: &Value) -> Vec<SearchResult> {
             published_at,
             published_label,
             quality_tags: tags,
+            poster_url,
+            kp_id,
+            imdb_id,
+            rating_kp,
+            rating_imdb,
         });
     }
     out
@@ -127,7 +222,11 @@ mod tests {
                 "sid": 210,
                 "pir": 15,
                 "createTime": "2026-11-28T12:00:00Z",
-                "url": "https://rutor.info/torrent/1"
+                "url": "https://rutor.info/torrent/1",
+                "poster": "https://image.tmdb.org/t/p/w500/test.jpg",
+                "kp_rating": 7.8,
+                "imdb_rating": "8.0",
+                "imdb": "tt1856101"
             }
         ]);
         let parsed = parse_jacred_json(&payload);
@@ -135,6 +234,9 @@ mod tests {
         assert_eq!(parsed[0].seeds, 210);
         assert_eq!(parsed[0].published_label, "2026-11-28");
         assert_eq!(parsed[0].infohash, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+        assert_eq!(parsed[0].poster_url, "https://image.tmdb.org/t/p/w500/test.jpg");
+        assert_eq!(parsed[0].imdb_id, "tt1856101");
+        assert!(parsed[0].rating_kp.unwrap_or(0.0) > 7.7);
     }
 
     #[test]
@@ -148,7 +250,11 @@ mod tests {
                     "Seeders": 88,
                     "Peers": 12,
                     "PublishDate": "2026-11-30T10:00:00Z",
-                    "Details": "https://example.org/topic/42"
+                    "Details": "https://example.org/topic/42",
+                    "info": {
+                        "kp": 4540126,
+                        "kp_rating": 8.2
+                    }
                 }
             ]
         });
@@ -157,5 +263,6 @@ mod tests {
         assert_eq!(parsed[0].infohash, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
         assert!(parsed[0].magnet.starts_with("magnet:?xt=urn:btih:"));
         assert_eq!(parsed[0].seeds, 88);
+        assert_eq!(parsed[0].kp_id, Some(4540126));
     }
 }

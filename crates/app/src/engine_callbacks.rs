@@ -7,7 +7,7 @@ use torrserver_ui::{MainWindow, MiniConsoleState};
 use crate::engine_actions::{
     download_matrix_action, pick_local_engine_exe_action, pull_engine_settings_action,
     push_engine_settings_action, refresh_endpoints_action, refresh_matrix_releases_action,
-    rescan_players_action, restart_engine_action,
+    rescan_players_action, restart_engine_action, sync_engine_settings_bg,
 };
 use crate::engine_bridge::re_render_torrents_from_cache;
 use crate::stage8_helpers::show_toast;
@@ -243,6 +243,7 @@ pub fn wire_stage3_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             if let Some(win) = w.upgrade() {
                 win.set_engine_cache_mb(next.engine.cache_size_mb as i32);
             }
+            sync_engine_settings_bg(&c);
         });
     }
     {
@@ -253,6 +254,7 @@ pub fn wire_stage3_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             if let Some(win) = w.upgrade() {
                 win.set_engine_preload_pct(next.engine.preload_pct as i32);
             }
+            sync_engine_settings_bg(&c);
         });
     }
     {
@@ -263,6 +265,7 @@ pub fn wire_stage3_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             if let Some(win) = w.upgrade() {
                 win.set_engine_readahead_pct(next.engine.readahead_pct as i32);
             }
+            sync_engine_settings_bg(&c);
         });
     }
     {
@@ -273,6 +276,7 @@ pub fn wire_stage3_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             if let Some(win) = w.upgrade() {
                 win.set_engine_connections(next.engine.connections_limit as i32);
             }
+            sync_engine_settings_bg(&c);
         });
     }
     {
@@ -297,6 +301,31 @@ pub fn wire_stage3_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 win.set_engine_rutor(next.engine.rutor_search);
                 win.set_engine_keep_alive(next.engine.keep_alive_on_exit);
             }
+            if idx <= 3 {
+                sync_engine_settings_bg(&c);
+            }
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ui.on_save_engine_seeds_interval(move |raw| {
+            let Ok(parsed) = raw.trim().parse::<u64>() else {
+                show_toast(&c.runtime, &w, "Введите число секунд (0 = выкл, или 5..86400)");
+                return;
+            };
+            let next = c.mutate_settings(|s| s.engine.seeds_refresh_interval_secs = parsed);
+            let secs = next.engine.seeds_refresh_interval_secs;
+            c.engine.scrape_notify.notify_one();
+            if let Some(win) = w.upgrade() {
+                win.set_engine_seeds_interval_text(SharedString::from(secs.to_string()));
+            }
+            let note = if secs == 0 {
+                "Автообновление сидов выключено".to_string()
+            } else {
+                format!("Интервал обновления сидов: {secs} сек")
+            };
+            show_toast(&c.runtime, &w, note);
         });
     }
     {

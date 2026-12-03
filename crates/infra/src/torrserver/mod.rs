@@ -15,4 +15,4 @@ pub use releases::{
     fetch_matrix_releases, fetch_matrix_releases_with_proxy, install_local_binary,
     latest_direct_release, validate_pe_binary, MatriXRelease,
 };
-pub use scrape::{scrape_udp_trackers_blocking, SwarmCounts};
+pub use scrape::{scrape_udp_targets_blocking, scrape_udp_trackers_blocking, SwarmCounts};

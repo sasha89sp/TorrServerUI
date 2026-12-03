@@ -19,6 +19,7 @@ pub struct DetailsContext {
     pub tmdb_api_key: Mutex<String>,
     pub card_ratings: Mutex<HashMap<String, (Option<f32>, Option<f32>)>>,
     pub poster_rescan_gen: AtomicU64,
+    pub poster_notify: tokio::sync::Notify,
 }
 
 impl Default for DetailsContext {
@@ -38,6 +39,7 @@ impl Default for DetailsContext {
             tmdb_api_key: Mutex::new(String::new()),
             card_ratings: Mutex::new(HashMap::new()),
             poster_rescan_gen: AtomicU64::new(0),
+            poster_notify: tokio::sync::Notify::new(),
         }
     }
 }
@@ -114,6 +116,11 @@ impl DetailsContext {
 
     pub fn bump_poster_rescan(&self) {
         self.poster_rescan_gen.fetch_add(1, Ordering::Relaxed);
+        self.poster_notify.notify_one();
+    }
+
+    pub fn wake_poster_fetcher(&self) {
+        self.poster_notify.notify_one();
     }
 
     pub fn poster_rescan_generation(&self) -> u64 {

@@ -102,6 +102,7 @@ export component MainWindow inherits Window {
     in property <bool> engine-dlna: true;
     in property <bool> engine-rutor: true;
     in property <bool> engine-keep-alive: true;
+    in-out property <string> engine-seeds-interval-text: "60";
     in property <[PlayerRow]> players;
     in property <[string]> player-option-labels: ["Системный (.m3u)"];
     in property <[string]> player-option-ids: [""];
@@ -171,6 +172,7 @@ export component MainWindow inherits Window {
     callback toggle-engine-flag(int);
     callback push-engine-settings();
     callback pull-engine-settings();
+    callback save-engine-seeds-interval(string);
     callback select-player(string);
     callback rescan-players();
     callback pick-custom-player-exe();
@@ -367,51 +369,29 @@ export component MainWindow inherits Window {
 
                     if active-tab == 6 : SettingsView {
                         vertical-stretch: 1;
-                        engine-mode: root.engine-mode;
-                        engine-port-text <=> root.engine-port-text;
-                        engine-remote-url <=> root.engine-remote-url;
-                        engine-auth-user <=> root.engine-auth-user;
-                        engine-auth-pass <=> root.engine-auth-pass;
-                        engine-selected-release: root.engine-selected-release;
-                        matrix-latest-tag: root.matrix-latest-tag;
-                        matrix-releases: root.matrix-releases;
-                        engine-downloading: root.engine-downloading;
-                        engine-download-progress: root.engine-download-progress;
-                        engine-download-speed: root.engine-download-speed;
-                        engine-download-status: root.engine-download-status;
-                        engine-silo-warning: root.engine-silo-warning;
-                        local-endpoint-url: root.local-endpoint-url;
-                        lan-endpoint-url: root.lan-endpoint-url;
-                        engine-cache-mb: root.engine-cache-mb;
-                        engine-preload-pct: root.engine-preload-pct;
-                        engine-readahead-pct: root.engine-readahead-pct;
-                        engine-connections: root.engine-connections;
-                        engine-disk-cache: root.engine-disk-cache;
-                        engine-ipv6: root.engine-ipv6;
-                        engine-dlna: root.engine-dlna;
-                        engine-rutor: root.engine-rutor;
-                        engine-keep-alive: root.engine-keep-alive;
-                        players: root.players;
-                        player-option-labels: root.player-option-labels;
-                        player-option-ids: root.player-option-ids;
-                        selected-player-index: root.selected-player-index;
-                        selected-player-id: root.selected-player-id;
-                        custom-player-exe: root.custom-player-exe;
-                        custom-player-args <=> root.custom-player-args;
-
-                        theme-mode: root.theme-mode;
-                        use-system-accent: root.use-system-accent;
-                        accent-color <=> root.accent-color;
-                        language-index: root.language-index;
-                        autostart-mode: root.autostart-mode;
-                        autostart-needs-repair: root.autostart-needs-repair;
-                        minimize-on-start: root.minimize-on-start;
-                        minimize-on-close: root.minimize-on-close;
-                        high-priority-mode: root.high-priority-mode;
-                        data-dir-path: root.data-dir-path;
-                        read-only-mode: root.read-only-mode;
+                        engine-mode: root.engine-mode; engine-port-text <=> root.engine-port-text;
+                        engine-remote-url <=> root.engine-remote-url; engine-auth-user <=> root.engine-auth-user;
+                        engine-auth-pass <=> root.engine-auth-pass; engine-selected-release: root.engine-selected-release;
+                        matrix-latest-tag: root.matrix-latest-tag; matrix-releases: root.matrix-releases;
+                        engine-downloading: root.engine-downloading; engine-download-progress: root.engine-download-progress;
+                        engine-download-speed: root.engine-download-speed; engine-download-status: root.engine-download-status;
+                        engine-silo-warning: root.engine-silo-warning; local-endpoint-url: root.local-endpoint-url;
+                        lan-endpoint-url: root.lan-endpoint-url; engine-cache-mb: root.engine-cache-mb;
+                        engine-preload-pct: root.engine-preload-pct; engine-readahead-pct: root.engine-readahead-pct;
+                        engine-connections: root.engine-connections; engine-disk-cache: root.engine-disk-cache;
+                        engine-ipv6: root.engine-ipv6; engine-dlna: root.engine-dlna;
+                        engine-rutor: root.engine-rutor; engine-keep-alive: root.engine-keep-alive;
+                        engine-seeds-interval-text <=> root.engine-seeds-interval-text;
+                        players: root.players; player-option-labels: root.player-option-labels;
+                        player-option-ids: root.player-option-ids; selected-player-index: root.selected-player-index;
+                        selected-player-id: root.selected-player-id; custom-player-exe: root.custom-player-exe;
+                        custom-player-args <=> root.custom-player-args; theme-mode: root.theme-mode;
+                        use-system-accent: root.use-system-accent; accent-color <=> root.accent-color;
+                        language-index: root.language-index; autostart-mode: root.autostart-mode;
+                        autostart-needs-repair: root.autostart-needs-repair; minimize-on-start: root.minimize-on-start;
+                        minimize-on-close: root.minimize-on-close; high-priority-mode: root.high-priority-mode;
+                        data-dir-path: root.data-dir-path; read-only-mode: root.read-only-mode;
                         storage-status-note: root.storage-status-note;
-
                         set-engine-mode(m) => { root.set-engine-mode(m); }
                         save-engine-connection(p, u, usr, pwd) => { root.save-engine-connection(p, u, usr, pwd); }
                         select-matrix-release(t) => { root.select-matrix-release(t); }
@@ -429,6 +409,7 @@ export component MainWindow inherits Window {
                         toggle-engine-flag(idx) => { root.toggle-engine-flag(idx); }
                         push-engine-settings => { root.push-engine-settings(); }
                         pull-engine-settings => { root.pull-engine-settings(); }
+                        save-engine-seeds-interval(v) => { root.save-engine-seeds-interval(v); }
                         select-player(id) => { root.select-player(id); }
                         rescan-players => { root.rescan-players(); }
                         pick-custom-player-exe => { root.pick-custom-player-exe(); }

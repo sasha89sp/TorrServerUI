@@ -106,6 +106,11 @@ pub fn parse_rutor_html(html: &str, base_url: &str) -> Vec<SearchResult> {
             published_at: now.saturating_sub((results.len() as i64) * 60),
             published_label: date_label,
             quality_tags: tags,
+            poster_url: String::new(),
+            kp_id: None,
+            imdb_id: String::new(),
+            rating_kp: None,
+            rating_imdb: None,
         });
         if results.len() >= 100 {
             break;

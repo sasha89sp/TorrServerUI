@@ -277,8 +277,10 @@ impl TorrentsBackupStore {
                     if t.size_bytes > 0 {
                         existing.size_bytes = t.size_bytes;
                     }
-                    if t.seeds > 0 || t.peers > 0 {
+                    if existing.seeds == 0 || t.seeds > existing.seeds {
                         existing.seeds = t.seeds;
+                    }
+                    if existing.peers == 0 || t.peers > existing.peers {
                         existing.peers = t.peers;
                     }
                 })
@@ -360,8 +362,10 @@ pub fn merge_live_with_backup(
             if enriched.size_bytes == 0 && rec.size_bytes > 0 {
                 enriched.size_bytes = rec.size_bytes;
             }
-            if enriched.seeds == 0 && enriched.peers == 0 && (rec.seeds > 0 || rec.peers > 0) {
+            if rec.seeds > enriched.seeds {
                 enriched.seeds = rec.seeds;
+            }
+            if rec.peers > enriched.peers {
                 enriched.peers = rec.peers;
             }
             if rec.added_at > 0 {

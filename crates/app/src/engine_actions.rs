@@ -206,7 +206,17 @@ pub fn download_matrix_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainW
                     .map(|s| s.engine.clone())
                     .unwrap_or_default();
                 let start_msg = match ctrl_cl.engine.manager.restart_local(&eng) {
-                    Ok(()) => format!("Установлен {} ({}) и запущен.", rel.tag, format_bytes(bytes)),
+                    Ok(()) => {
+                        let cl = ctrl_cl.engine.build_client(&eng);
+                        for _ in 0..8 {
+                            tokio::time::sleep(Duration::from_millis(350)).await;
+                            if cl.probe_echo().await.health == torrserver_core::EngineHealth::Online {
+                                let _ = cl.push_settings(&eng).await;
+                                break;
+                            }
+                        }
+                        format!("Установлен {} ({}) и запущен.", rel.tag, format_bytes(bytes))
+                    }
                     Err(e) => format!("Установлен {}, запуск с предупреждением: {e}", rel.tag),
                 };
                 set_download_progress(&weak, false, 1.0, "", start_msg.clone());
@@ -242,15 +252,9 @@ pub fn pick_local_engine_exe_action(ctrl: &Arc<AppController>, weak: slint::Weak
         };
         match outcome {
             Ok(_) => {
-                let eng = ctrl_cl
-                    .settings
-                    .lock()
-                    .map(|s| s.engine.clone())
-                    .unwrap_or_default();
+                let eng = ctrl_cl.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
                 let _ = ctrl_cl.engine.manager.restart_local(&eng);
-                ctrl_cl
-                    .logger
-                    .info(format!("Installed local TorrServer binary: {}", picked.display()));
+                ctrl_cl.logger.info(format!("Installed local TorrServer binary: {}", picked.display()));
                 set_engine_status(&weak, format!("Установлен локальный файл: {}", picked.display()));
             }
             Err(err) => {
@@ -272,11 +276,7 @@ pub fn restart_engine_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWi
 
     let ctrl_cl = Arc::clone(ctrl);
     ctrl.runtime.spawn(async move {
-        let eng = ctrl_cl
-            .settings
-            .lock()
-            .map(|s| s.engine.clone())
-            .unwrap_or_default();
+        let eng = ctrl_cl.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
         let mgr = ctrl_cl.engine.manager.clone();
         let eng_restart = eng.clone();
         let restart_res = tokio::task::spawn_blocking(move || mgr.restart_local(&eng_restart))
@@ -296,6 +296,9 @@ pub fn restart_engine_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWi
                     }
                 }
                 let msg = if ready {
+                    if let Err(err) = client.push_settings(&eng).await {
+                        ctrl_cl.logger.warn(format!("Post-restart /settings sync: {err}"));
+                    }
                     "TorrServer MatriX перезапущен (/echo OK)."
                 } else {
                     "TorrServer перезапущен (ожидание /echo...)."
@@ -323,17 +326,11 @@ pub fn restart_engine_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWi
 pub fn push_engine_settings_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
     let ctrl_cl = Arc::clone(ctrl);
     ctrl.runtime.spawn(async move {
-        let eng = ctrl_cl
-            .settings
-            .lock()
-            .map(|s| s.engine.clone())
-            .unwrap_or_default();
+        let eng = ctrl_cl.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
         let client = ctrl_cl.engine.build_client(&eng);
         match client.push_settings(&eng).await {
             Ok(()) => {
-                ctrl_cl
-                    .logger
-                    .info("Pushed engine parameters to TorrServer /settings");
+                ctrl_cl.logger.info("Pushed engine parameters to TorrServer /settings");
                 set_engine_status(&weak, "Параметры применены в TorrServer.");
             }
             Err(err) => {
@@ -345,14 +342,27 @@ pub fn push_engine_settings_action(ctrl: &Arc<AppController>, weak: slint::Weak<
     });
 }
 
+pub fn sync_engine_settings_bg(ctrl: &Arc<AppController>) {
+    let ctrl_cl = Arc::clone(ctrl);
+    ctrl.runtime.spawn(async move {
+        let eng = ctrl_cl.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
+        let client = ctrl_cl.engine.build_client(&eng);
+        match client.push_settings(&eng).await {
+            Ok(()) => ctrl_cl.logger.info(format!(
+                "Auto-synced MatriX /settings (CacheSize={} MB)",
+                eng.cache_size_mb
+            )),
+            Err(err) => ctrl_cl
+                .logger
+                .warn(format!("Auto-sync MatriX /settings failed: {err}")),
+        }
+    });
+}
+
 pub fn pull_engine_settings_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
     let ctrl_cl = Arc::clone(ctrl);
     ctrl.runtime.spawn(async move {
-        let eng = ctrl_cl
-            .settings
-            .lock()
-            .map(|s| s.engine.clone())
-            .unwrap_or_default();
+        let eng = ctrl_cl.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
         let client = ctrl_cl.engine.build_client(&eng);
         match client.get_settings().await {
             Ok(remote) => {
@@ -372,9 +382,7 @@ pub fn pull_engine_settings_action(ctrl: &Arc<AppController>, weak: slint::Weak<
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(win) = weak_ui.upgrade() {
                         push_engine_settings_to_ui(&win, &updated, &endpoints);
-                        win.set_engine_download_status(SharedString::from(
-                            "Настройки загружены из TorrServer.",
-                        ));
+                        win.set_engine_download_status(SharedString::from("Настройки загружены из TorrServer."));
                     }
                 });
             }
@@ -391,17 +399,11 @@ pub fn rescan_players_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWi
     let ctrl_cl = Arc::clone(ctrl);
     ctrl.runtime.spawn_blocking(move || {
         let found = discover_video_players();
-        ctrl_cl
-            .logger
-            .info(format!("Auto-discovered {} video player(s)", found.len()));
+        ctrl_cl.logger.info(format!("Auto-discovered {} video player(s)", found.len()));
         if let Ok(mut guard) = ctrl_cl.engine.players.lock() {
             *guard = found.clone();
         }
-        let settings = ctrl_cl
-            .settings
-            .lock()
-            .map(|s| s.clone())
-            .unwrap_or_default();
+        let settings = ctrl_cl.settings.lock().map(|s| s.clone()).unwrap_or_default();
         let logs = ctrl_cl.logger.recent_events();
         let weak_sc = weak.clone();
         let ctrl_sc = Arc::clone(&ctrl_cl);
@@ -418,11 +420,7 @@ pub fn rescan_players_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWi
 pub fn refresh_endpoints_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
     let ctrl_cl = Arc::clone(ctrl);
     ctrl.runtime.spawn_blocking(move || {
-        let settings = ctrl_cl
-            .settings
-            .lock()
-            .map(|s| s.clone())
-            .unwrap_or_default();
+        let settings = ctrl_cl.settings.lock().map(|s| s.clone()).unwrap_or_default();
         let endpoints = detect_network_endpoints(settings.engine.port);
         crate::lan_bridge_app::sync_lan_bridge_state(&ctrl_cl);
         let c_ui = Arc::clone(&ctrl_cl);

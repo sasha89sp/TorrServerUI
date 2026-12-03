@@ -195,11 +195,8 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let w = ui.as_weak();
         ds.on_open_downloads_dir(move || {
             let dl_cfg = c.settings.lock().map(|s| s.downloads.clone()).unwrap_or_default();
-            let dir = c
-                .downloads
-                .effective_downloads_dir(&dl_cfg, &c.storage.paths.downloads_dir);
-            let c_bg = Arc::clone(&c);
-            let w_bg = w.clone();
+            let dir = c.downloads.effective_downloads_dir(&dl_cfg, &c.storage.paths.downloads_dir);
+            let (c_bg, w_bg) = (Arc::clone(&c), w.clone());
             c.runtime.spawn_blocking(move || {
                 if let Err(err) = open_directory_in_file_manager(&dir) {
                     show_toast(&c_bg.runtime, &w_bg, err);
@@ -211,19 +208,14 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         ds.on_pick_aria2_binary(move || {
-            let c_bg = Arc::clone(&c);
-            let w_bg = w.clone();
+            let (c_bg, w_bg) = (Arc::clone(&c), w.clone());
             c.runtime.spawn_blocking(move || {
                 if let Some(bin) = pick_executable_file() {
                     let portable = to_portable_path(&c_bg.storage.paths.app_root(), &bin);
-                    c_bg.mutate_settings(|s| {
-                        s.downloads.aria2_custom_path = portable;
-                    });
+                    c_bg.mutate_settings(|s| s.downloads.aria2_custom_path = portable);
                     show_toast(&c_bg.runtime, &w_bg, format!("aria2c выбран: {}", bin.display()));
                     let _ = slint::invoke_from_event_loop(move || {
-                        if let Some(win) = w_bg.upgrade() {
-                            sync_downloads_ui(&c_bg, &win);
-                        }
+                        if let Some(win) = w_bg.upgrade() { sync_downloads_ui(&c_bg, &win); }
                     });
                 }
             });
@@ -233,31 +225,16 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         ds.on_download_aria2_binary(move || {
-            if let Some(win) = w.upgrade() {
-                win.global::<DownloadsState>().set_aria2_downloading(true);
-            }
+            if let Some(win) = w.upgrade() { win.global::<DownloadsState>().set_aria2_downloading(true); }
             show_toast(&c.runtime, &w, "Скачивание aria2c (Win64) с GitHub Releases...");
-            let c_bg = Arc::clone(&c);
-            let w_bg = w.clone();
+            let (c_bg, w_bg) = (Arc::clone(&c), w.clone());
             c.runtime.spawn(async move {
                 let proxy = crate::vpn_bridge::resolve_active_vpn_socks5h(&c_bg);
-                let res = download_aria2_binary_with_proxy(
-                    &c_bg.storage.paths.aria2_dir,
-                    proxy.as_deref(),
-                )
-                .await;
-                match res {
+                match download_aria2_binary_with_proxy(&c_bg.storage.paths.aria2_dir, proxy.as_deref()).await {
                     Ok(bin_path) => {
-                        c_bg.mutate_settings(|s| {
-                            s.downloads.aria2_custom_path.clear();
-                        });
-                        c_bg.logger
-                            .info(format!("Downloaded aria2c binary to {}", bin_path.display()));
-                        show_toast(
-                            &c_bg.runtime,
-                            &w_bg,
-                            "✓ aria2c установлен в UserData/modules/aria2!",
-                        );
+                        c_bg.mutate_settings(|s| s.downloads.aria2_custom_path.clear());
+                        c_bg.logger.info(format!("Downloaded aria2c binary to {}", bin_path.display()));
+                        show_toast(&c_bg.runtime, &w_bg, "✓ aria2c установлен в UserData/modules/aria2!");
                     }
                     Err(err) => {
                         c_bg.logger.warn(format!("aria2c download failed: {err}"));
@@ -277,9 +254,7 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         ds.on_rescan_aria2(move || {
-            if let Some(win) = w.upgrade() {
-                sync_downloads_ui(&c, &win);
-            }
+            if let Some(win) = w.upgrade() { sync_downloads_ui(&c, &win); }
         });
     }
     {
@@ -288,9 +263,7 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         ds.on_pause_download(move |id| {
             let id_str = id.to_string();
             if let Ok(flags) = c.downloads.cancel_pause.lock() {
-                if let Some((_, pause)) = flags.get(&id_str) {
-                    pause.store(true, Ordering::Relaxed);
-                }
+                if let Some((_, pause)) = flags.get(&id_str) { pause.store(true, Ordering::Relaxed); }
             }
             if let Ok(mut list) = c.downloads.records.lock() {
                 if let Some(rec) = list.iter_mut().find(|r| r.id == id_str) {
@@ -299,9 +272,11 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     let _ = c.db.upsert_offline_download(rec);
                 }
             }
-            if let Some(win) = w.upgrade() {
-                sync_downloads_ui(&c, &win);
+            if let Some(gid) = c.downloads.aria2_gids.lock().ok().and_then(|g| g.get(&id_str).cloned()) {
+                let aria2 = c.downloads.aria2.clone();
+                c.runtime.spawn(async move { let _ = aria2.pause_task(&gid).await; });
             }
+            if let Some(win) = w.upgrade() { sync_downloads_ui(&c, &win); }
         });
     }
     {
@@ -310,21 +285,29 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         ds.on_resume_download(move |id| {
             let id_str = id.to_string();
             crate::downloads_aria2::clear_fallback_mark(&id_str);
+            let existing_gid = c.downloads.aria2_gids.lock().ok().and_then(|g| g.get(&id_str).cloned());
+            let mut resumed_live_aria2 = false;
             if let Ok(mut list) = c.downloads.records.lock() {
                 if let Some(rec) = list.iter_mut().find(|r| r.id == id_str) {
-                    rec.status = DownloadStatus::Queued;
                     rec.error_message.clear();
+                    if rec.backend == DownloadBackendKind::Aria2 && existing_gid.is_some() {
+                        rec.status = DownloadStatus::Downloading;
+                        resumed_live_aria2 = true;
+                    } else {
+                        rec.status = DownloadStatus::Queued;
+                    }
                     let _ = c.db.upsert_offline_download(rec);
                 }
             }
             let aria2 = c.downloads.aria2.clone();
             c.runtime.spawn(async move {
                 aria2.pause_for_playback(false).await;
+                if let Some(gid) = existing_gid.filter(|_| resumed_live_aria2) {
+                    let _ = aria2.unpause_task(&gid).await;
+                }
             });
-            if let Some(win) = w.upgrade() {
-                sync_downloads_ui(&c, &win);
-            }
-            pump_download_queue(&c, w.clone());
+            if let Some(win) = w.upgrade() { sync_downloads_ui(&c, &win); }
+            if !resumed_live_aria2 { pump_download_queue(&c, w.clone()); }
         });
     }
     {
@@ -334,23 +317,14 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             let id_str = id.to_string();
             crate::downloads_aria2::clear_fallback_mark(&id_str);
             if let Ok(flags) = c.downloads.cancel_pause.lock() {
-                if let Some((cancel, _)) = flags.get(&id_str) {
-                    cancel.store(true, Ordering::Relaxed);
-                }
+                if let Some((cancel, _)) = flags.get(&id_str) { cancel.store(true, Ordering::Relaxed); }
             }
             let removed = {
                 let mut list = c.downloads.records.lock().unwrap_or_else(|e| e.into_inner());
-                let pos = list.iter().position(|r| r.id == id_str);
-                pos.map(|i| list.remove(i))
+                list.iter().position(|r| r.id == id_str).map(|i| list.remove(i))
             };
-            let gid = c
-                .downloads
-                .aria2_gids
-                .lock()
-                .ok()
-                .and_then(|mut g| g.remove(&id_str));
-            let c_bg = Arc::clone(&c);
-            let w_bg = w.clone();
+            let gid = c.downloads.aria2_gids.lock().ok().and_then(|mut g| g.remove(&id_str));
+            let (c_bg, w_bg) = (Arc::clone(&c), w.clone());
             c.runtime.spawn(async move {
                 if let Some(rec) = removed {
                     let target = PathBuf::from(&rec.save_path);
@@ -363,15 +337,10 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                         }
                     }
                     let _ = fs::remove_file(&part);
-                    if !rec.is_on_disk() {
-                        let _ = fs::remove_file(&target);
-                    }
+                    if !rec.is_on_disk() { let _ = fs::remove_file(&target); }
                     let _ = c_bg.db.delete_offline_download(&rec.id);
                     let c_lan = Arc::clone(&c_bg);
-                    let _ = tokio::task::spawn_blocking(move || {
-                        crate::lan_bridge_app::sync_lan_bridge_state(&c_lan);
-                    })
-                    .await;
+                    let _ = tokio::task::spawn_blocking(move || crate::lan_bridge_app::sync_lan_bridge_state(&c_lan)).await;
                 }
                 show_toast(&c_bg.runtime, &w_bg, "Загрузка отменена и временные файлы удалены.");
                 pump_download_queue(&c_bg, w_bg.clone());

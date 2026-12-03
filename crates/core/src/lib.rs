@@ -30,7 +30,7 @@ pub use metadata::{
     media_title_cache_key, split_media_title_variants, FrameItem, MetadataSource, SpeedHistory,
     TorrentDetailsData, TorrentMetadata, SPEED_HISTORY_POINTS,
 };
-pub use metadata_settings::MetadataSettings;
+pub use metadata_settings::{MetadataSettings, SearchPreviewScope};
 pub use models::{
     compute_layout_mode, parse_quality_tags, DiagnosticEvent, EngineHealth, LayoutMode, LogLevel,
     PeerInfo, QualityTag, TorrentFile, TorrentFilter, TorrentItem, TorrentNote, TorrentSort,

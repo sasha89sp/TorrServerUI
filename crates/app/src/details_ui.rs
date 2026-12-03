@@ -323,9 +323,11 @@ pub fn persist_note_async(
         watched_files_json,
         updated_at: now_unix_secs(),
     };
+    let c_sync = Arc::clone(ctrl);
     ctrl.runtime.spawn_blocking(move || {
         let msg = match db.upsert_torrent_note(&record) {
             Ok(()) => {
+                crate::lan_bridge_app::sync_lan_bridge_state(&c_sync);
                 if announce_in_ui {
                     logger.info(format!("Saved note for {}", record.hash));
                 }

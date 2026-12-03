@@ -247,6 +247,8 @@ pub struct DownloadSettings {
     pub lan_bridge_port: u16,
     /// When true, files downloaded to disk appear in Lampa even if removed from TorrServer.
     pub lan_bridge_expose_offline_only: bool,
+    /// Automatically mark series/files as viewed across TVs when streamed via Smart LAN Bridge.
+    pub lan_bridge_auto_mark_viewed: bool,
 }
 
 impl Default for DownloadSettings {
@@ -272,6 +274,7 @@ impl Default for DownloadSettings {
             lan_bridge_enabled: true,
             lan_bridge_port: 8091,
             lan_bridge_expose_offline_only: true,
+            lan_bridge_auto_mark_viewed: true,
         }
     }
 }

@@ -1,0 +1,110 @@
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { DownloadsState } from "../stage8_state.slint";
+import { StBtn } from "storage_downloads_card.slint";
+
+component UsageStatBox inherits Rectangle {
+    in property <string> label;
+    in property <string> value-text;
+    in property <color> value-color: Theme.text-primary;
+
+    horizontal-stretch: 1;
+    border-radius: 8px;
+    background: Theme.bg-base;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 4px;
+        alignment: start;
+
+        Text {
+            text: root.label;
+            color: Theme.text-muted;
+            font-size: Theme.font-badge;
+            overflow: elide;
+        }
+        Text {
+            text: root.value-text;
+            color: root.value-color;
+            font-size: 16px;
+            font-weight: 700;
+            overflow: elide;
+        }
+    }
+}
+
+export component StorageManagerCard inherits Rectangle {
+    vertical-stretch: 0;
+    border-radius: Theme.radius-card;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+        alignment: start;
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: Strings.storage-manager-title;
+                color: Theme.text-primary;
+                font-size: Theme.font-panel-title;
+                font-weight: 600;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            StBtn {
+                label: "Пересчитать";
+                clicked => { DownloadsState.refresh-storage-usage(); }
+            }
+        }
+
+        // Simulator 4-column storage summary boxes
+        HorizontalLayout {
+            spacing: 8px;
+            UsageStatBox {
+                label: "Офлайн-загрузки";
+                value-text: DownloadsState.size-downloads-text;
+                value-color: Theme.accent;
+            }
+            UsageStatBox {
+                label: "Кеш постеров";
+                value-text: DownloadsState.size-posters-text;
+            }
+            UsageStatBox {
+                label: "Кеш TorrServer";
+                value-text: DownloadsState.size-ts-cache-text;
+            }
+            UsageStatBox {
+                label: "Свободно на диске";
+                value-text: DownloadsState.free-space-text;
+                value-color: Theme.status-success;
+            }
+        }
+
+        Text {
+            text: "Просмотренные загрузки: " + DownloadsState.size-watched-text
+                + "   •   Бэкапы SQLite: " + DownloadsState.size-backups-text;
+            color: Theme.text-muted;
+            font-size: Theme.font-badge;
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            StBtn {
+                label: Strings.storage-clear-posters;
+                clicked => { DownloadsState.clear-poster-cache(); }
+            }
+            StBtn {
+                label: Strings.storage-clear-watched;
+                danger: true;
+                clicked => { DownloadsState.clear-watched-downloads(); }
+            }
+        }
+    }
+}

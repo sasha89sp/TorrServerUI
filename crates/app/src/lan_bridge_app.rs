@@ -76,6 +76,21 @@ pub fn build_lan_bridge_state(ctrl: &AppController) -> LanBridgeState {
         })
         .collect();
 
+    let mut viewed_by_hash: HashMap<String, Vec<i32>> = HashMap::new();
+    if let Ok(notes) = ctrl.db.list_all_torrent_notes() {
+        for n in notes {
+            let set = crate::details_state::parse_watched_files_json(&n.watched_files_json);
+            if !set.is_empty() {
+                let h = n.hash.trim().to_ascii_lowercase();
+                if !h.is_empty() {
+                    let mut ids: Vec<i32> = set.into_iter().filter(|&x| x > 0).collect();
+                    ids.sort_unstable();
+                    viewed_by_hash.insert(h, ids);
+                }
+            }
+        }
+    }
+
     LanBridgeState {
         upstream_url: eng.effective_base_url(),
         upstream_auth_header,
@@ -86,7 +101,9 @@ pub fn build_lan_bridge_state(ctrl: &AppController) -> LanBridgeState {
             dl.lan_bridge_port
         },
         expose_offline_only: dl.lan_bridge_expose_offline_only,
+        auto_mark_viewed: dl.lan_bridge_auto_mark_viewed,
         offline_files,
+        viewed_by_hash,
     }
 }
 
@@ -405,6 +422,28 @@ pub fn wire_lan_and_seeding_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow
             c.runtime.spawn_blocking(move || {
                 sync_lan_bridge_state(&c_bg);
             });
+            if let Some(win) = w.upgrade() {
+                sync_downloads_ui(&c, &win);
+            }
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_toggle_lan_bridge_auto_mark_viewed(move || {
+            let next = c.mutate_settings(|s| {
+                s.downloads.lan_bridge_auto_mark_viewed = !s.downloads.lan_bridge_auto_mark_viewed;
+            });
+            let c_bg = Arc::clone(&c);
+            c.runtime.spawn_blocking(move || {
+                sync_lan_bridge_state(&c_bg);
+            });
+            let msg = if next.downloads.lan_bridge_auto_mark_viewed {
+                "Автоотметка просмотренных серий между ТВ (Lampa Sync) включена."
+            } else {
+                "Автоотметка просмотренных серий между ТВ отключена."
+            };
+            show_toast(&c.runtime, &w, msg);
             if let Some(win) = w.upgrade() {
                 sync_downloads_ui(&c, &win);
             }

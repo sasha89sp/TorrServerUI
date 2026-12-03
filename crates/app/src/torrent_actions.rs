@@ -4,14 +4,60 @@ use std::sync::Arc;
 use torrserver_core::{
     build_magnet_with_trackers, extract_infohash_from_magnet, normalize_magnet_or_hash,
 };
+use torrserver_infra::merge_live_with_backup;
 use torrserver_platform::{get_clipboard_text, pick_torrent_file, set_clipboard_text};
 use torrserver_ui::slint::{self, SharedString};
 use torrserver_ui::MainWindow;
 
+use crate::engine_bridge::{re_render_torrents_from_cache, trigger_swarm_scrape};
 use crate::playlists_bridge::assign_torrent_to_target_playlist;
 use crate::playlists_export::save_local_unpublished_torrent;
 use crate::ui_sync::push_logs_to_ui;
 use crate::viewmodel::AppController;
+
+fn extract_magnet_dn(magnet: &str) -> Option<String> {
+    let query = magnet.split_once('?')?.1;
+    for part in query.split('&') {
+        if let Some(val) = part.strip_prefix("dn=").or_else(|| part.strip_prefix("DN=")) {
+            let decoded = val.replace('+', " ");
+            let trimmed = decoded.trim();
+            if !trimmed.is_empty() && !trimmed.contains('%') {
+                return Some(trimmed.to_string());
+            }
+            if !trimmed.is_empty() {
+                return Some(percent_decode_utf8(trimmed));
+            }
+        }
+    }
+    None
+}
+
+fn percent_decode_utf8(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(h), Some(l)) = (hex_nibble(bytes[i + 1]), hex_nibble(bytes[i + 2])) {
+                out.push((h << 4) | l);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).trim().to_string()
+}
+
+fn hex_nibble(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
 
 pub fn add_magnet_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>, raw: String) {
     let Some(magnet) = normalize_magnet_or_hash(&raw) else {
@@ -29,9 +75,14 @@ pub fn add_magnet_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow
             .playlists
             .is_playlist_published(&pl_cfg.target_add_playlist_id, &pl_cfg);
 
+        let dn_title = extract_magnet_dn(&magnet);
         if !publish_target {
             if let Some(hash) = extract_infohash_from_magnet(&magnet) {
-                save_local_unpublished_torrent(&ctrl_cl, &weak, &hash, &hash, &magnet, "Magnet", 0, 0, 0);
+                let init_title = dn_title.unwrap_or_else(|| hash.clone());
+                save_local_unpublished_torrent(
+                    &ctrl_cl, &weak, &hash, &init_title, &magnet, "Magnet", None, 0, 0, 0,
+                );
+                trigger_swarm_scrape(&ctrl_cl, weak.clone());
                 ctrl_cl.logger.info(format!("Added magnet locally (unpublished playlist): {hash}"));
                 set_torrents_note(&weak, format!("Добавлено локально (скрыто от Lampa): {hash}"));
                 push_recent_logs(&ctrl_cl, &weak);
@@ -40,21 +91,29 @@ pub fn add_magnet_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow
         }
 
         let client = ctrl_cl.engine.build_client(&eng);
-        match client.add_magnet(&magnet, None, None).await {
+        match client.add_magnet(&magnet, dn_title.as_deref(), None).await {
             Ok(hash) => {
-                {
+                let init_title = dn_title.unwrap_or_else(|| hash.clone());
+                let merged = {
                     let mut backup = ctrl_cl
                         .engine
                         .backup
                         .lock()
                         .unwrap_or_else(|e| e.into_inner());
-                    backup.record_added(&hash, &hash, &magnet, "Magnet", None);
+                    backup.record_added(&hash, &init_title, &magnet, "Magnet", None);
                     let _ = backup.persist(
                         &ctrl_cl.storage.paths.torrserver_dir,
                         ctrl_cl.storage.read_only,
                     );
+                    let cur = ctrl_cl.engine.live_torrents.lock().map(|g| g.clone()).unwrap_or_default();
+                    merge_live_with_backup(&cur, &backup.records)
+                };
+                if let Ok(mut live) = ctrl_cl.engine.live_torrents.lock() {
+                    *live = merged;
                 }
                 assign_torrent_to_target_playlist(&ctrl_cl, &weak, &hash);
+                ctrl_cl.details.wake_poster_fetcher();
+                trigger_swarm_scrape(&ctrl_cl, weak.clone());
                 ctrl_cl.logger.info(format!("Added magnet torrent: {hash}"));
                 set_torrents_note(&weak, format!("Added torrent ({hash})"));
             }
@@ -160,6 +219,23 @@ pub fn upload_torrent_paths_action(
         }
 
         if uploaded > 0 {
+            let merged = {
+                let b = ctrl_cl.engine.backup.lock().unwrap_or_else(|e| e.into_inner());
+                let cur = ctrl_cl.engine.live_torrents.lock().map(|g| g.clone()).unwrap_or_default();
+                merge_live_with_backup(&cur, &b.records)
+            };
+            if let Ok(mut live) = ctrl_cl.engine.live_torrents.lock() {
+                *live = merged;
+            }
+            let c_ui = Arc::clone(&ctrl_cl);
+            let w_ui = weak.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(win) = w_ui.upgrade() {
+                    re_render_torrents_from_cache(&c_ui, &win);
+                }
+            });
+            ctrl_cl.details.wake_poster_fetcher();
+            trigger_swarm_scrape(&ctrl_cl, weak.clone());
             set_torrents_note(&weak, format!("Uploaded {uploaded} .torrent file(s)."));
         }
         push_recent_logs(&ctrl_cl, &weak);

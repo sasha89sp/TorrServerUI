@@ -172,6 +172,8 @@ pub struct EngineSettings {
     pub dlna: bool,
     pub rutor_search: bool,
     pub keep_alive_on_exit: bool,
+    /// Periodic UDP swarm seeds/peers refresh interval in seconds (0 = disabled).
+    pub seeds_refresh_interval_secs: u64,
 }
 
 impl Default for EngineSettings {
@@ -192,6 +194,7 @@ impl Default for EngineSettings {
             dlna: true,
             rutor_search: true,
             keep_alive_on_exit: true,
+            seeds_refresh_interval_secs: 60,
         }
     }
 }
@@ -206,6 +209,9 @@ impl EngineSettings {
         }
         self.preload_pct = self.preload_pct.min(100);
         self.readahead_pct = self.readahead_pct.min(100);
+        if self.seeds_refresh_interval_secs > 0 {
+            self.seeds_refresh_interval_secs = self.seeds_refresh_interval_secs.clamp(5, 86400);
+        }
         self
     }
 

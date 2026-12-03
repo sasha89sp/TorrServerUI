@@ -202,6 +202,29 @@ impl AppDatabase {
         Ok(())
     }
 
+    pub fn list_all_torrent_notes(&self) -> Result<Vec<TorrentNote>, DbError> {
+        let Some(ref arc) = self.conn else {
+            return Ok(Vec::new());
+        };
+        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
+        let mut stmt = conn.prepare(
+            "SELECT hash, note, watched_files_json, updated_at FROM torrents_notes",
+        )?;
+        let iter = stmt.query_map([], |row| {
+            Ok(TorrentNote {
+                hash: row.get(0)?,
+                note: row.get(1)?,
+                watched_files_json: row.get(2)?,
+                updated_at: row.get(3)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for item in iter {
+            out.push(item?);
+        }
+        Ok(out)
+    }
+
     /// Creates a consistent backup via `VACUUM INTO` and rotates older copies keeping 3 latest.
     pub fn backup_vacuum_into(&self, backups_dir: &Path) -> Result<PathBuf, DbError> {
         if self.read_only {

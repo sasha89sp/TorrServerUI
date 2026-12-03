@@ -134,6 +134,69 @@ pub(crate) fn save_cached_metadata(
     Ok(())
 }
 
+/// Clones cached metadata JSON, poster image, thumbnail, and frames from `from_key` (e.g. Search
+/// preview key) onto `to_hash` (e.g. MatriX torrent infohash) so adding a torrent preserves the exact poster.
+pub fn clone_cached_metadata_to_hash(
+    posters_dir: &Path,
+    from_key: &str,
+    to_hash: &str,
+    raw_title_hint: &str,
+) -> Option<TorrentMetadata> {
+    let from_safe = sanitize_hash_key(from_key);
+    let to_safe = sanitize_hash_key(to_hash);
+    if from_safe.is_empty() || to_safe.is_empty() {
+        return None;
+    }
+    let now = chrono::Utc::now().timestamp();
+    let mut meta = load_cached_metadata(posters_dir, &from_safe, now)?;
+    if from_safe == to_safe {
+        return Some(meta);
+    }
+
+    for ext in ["jpg", "png", "webp"] {
+        let _ = fs::remove_file(posters_dir.join(format!("{to_safe}_poster.{ext}")));
+    }
+    let _ = fs::remove_file(posters_dir.join(format!("{to_safe}_thumb.jpg")));
+
+    if let Some(ref src_poster) = meta.poster_local_path {
+        let src_path = Path::new(src_poster);
+        if src_path.is_file() {
+            let ext = src_path.extension().and_then(|s| s.to_str()).unwrap_or("jpg");
+            let dst_path = posters_dir.join(format!("{to_safe}_poster.{ext}"));
+            if fs::copy(src_path, &dst_path).is_ok() {
+                meta.poster_local_path = Some(dst_path.display().to_string());
+            }
+        }
+    }
+
+    let from_thumb = posters_dir.join(format!("{from_safe}_thumb.jpg"));
+    if from_thumb.is_file() {
+        let to_thumb = posters_dir.join(format!("{to_safe}_thumb.jpg"));
+        let _ = fs::copy(&from_thumb, &to_thumb);
+    }
+
+    for (idx, frame) in meta.frames.iter_mut().take(4).enumerate() {
+        if let Some(ref src_frame) = frame.local_path {
+            let src_path = Path::new(src_frame);
+            if src_path.is_file() {
+                let ext = src_path.extension().and_then(|s| s.to_str()).unwrap_or("jpg");
+                let dst_path = posters_dir.join(format!("{to_safe}_frame_{idx}.{ext}"));
+                if fs::copy(src_path, &dst_path).is_ok() {
+                    frame.local_path = Some(dst_path.display().to_string());
+                }
+            }
+        }
+    }
+
+    meta.hash = to_safe.clone();
+    if meta.title.trim().is_empty() && !raw_title_hint.trim().is_empty() {
+        meta.title = raw_title_hint.trim().to_string();
+    }
+    let portable = make_meta_portable(&meta);
+    let _ = save_cached_metadata(posters_dir, &to_safe, &portable);
+    Some(meta)
+}
+
 pub(crate) async fn download_cached_image(
     client: &Client,
     url: &str,

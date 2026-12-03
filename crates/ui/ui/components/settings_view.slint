@@ -9,7 +9,8 @@ import { MetadataSettingsCard } from "metadata_settings_card.slint";
 import { SyncSecurityCard, LocalBackupCard } from "sync_security_card.slint";
 import { AppearanceCard } from "appearance_card.slint";
 import { VpnSettingsCard } from "vpn_settings_card.slint";
-import { DownloadsSettingsCard, PlaylistsPrefsCard, StorageManagerCard } from "storage_downloads_card.slint";
+import { DownloadsSettingsCard, PlaylistsPrefsCard } from "storage_downloads_card.slint";
+import { StorageManagerCard } from "storage_manager_card.slint";
 import { DownloadsState, PlatformCapsState } from "../stage8_state.slint";
 import { SelectDropdown, CheckRow } from "ui_controls.slint";
 
@@ -75,6 +76,7 @@ export component SettingsView inherits Rectangle {
     in property <bool> engine-dlna: true;
     in property <bool> engine-rutor: true;
     in property <bool> engine-keep-alive: true;
+    in-out property <string> engine-seeds-interval-text: "60";
 
     // Video players properties
     in property <[PlayerRow]> players;
@@ -117,6 +119,7 @@ export component SettingsView inherits Rectangle {
     callback toggle-engine-flag(int);
     callback push-engine-settings();
     callback pull-engine-settings();
+    callback save-engine-seeds-interval(string);
 
     // Players callbacks
     callback select-player(string);
@@ -346,6 +349,7 @@ export component SettingsView inherits Rectangle {
                     engine-dlna: root.engine-dlna;
                     engine-rutor: root.engine-rutor;
                     engine-keep-alive: root.engine-keep-alive;
+                    engine-seeds-interval-text <=> root.engine-seeds-interval-text;
 
                     set-engine-mode(m) => { root.set-engine-mode(m); }
                     save-engine-connection(p, u, usr, pwd) => { root.save-engine-connection(p, u, usr, pwd); }
@@ -364,6 +368,7 @@ export component SettingsView inherits Rectangle {
                     toggle-engine-flag(idx) => { root.toggle-engine-flag(idx); }
                     push-engine-settings => { root.push-engine-settings(); }
                     pull-engine-settings => { root.pull-engine-settings(); }
+                    save-engine-seeds-interval(v) => { root.save-engine-seeds-interval(v); }
                 }
 
                 // TAB 2: Поиск и JacRed

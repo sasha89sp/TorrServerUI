@@ -3,7 +3,7 @@ import { Strings } from "../strings.slint";
 import { DownloadsState, PlatformCapsState, PlaylistsState, MiniConsoleState } from "../stage8_state.slint";
 import { SelectDropdown, CheckRow } from "ui_controls.slint";
 
-component StBtn inherits Rectangle {
+export component StBtn inherits Rectangle {
     in property <string> label;
     in property <bool> primary: false;
     in property <bool> danger: false;
@@ -34,38 +34,6 @@ component StBtn inherits Rectangle {
             font-weight: primary ? 600 : 500;
             vertical-alignment: center;
             horizontal-alignment: center;
-        }
-    }
-}
-
-component UsageStatBox inherits Rectangle {
-    in property <string> label;
-    in property <string> value-text;
-    in property <color> value-color: Theme.text-primary;
-
-    horizontal-stretch: 1;
-    border-radius: 8px;
-    background: Theme.bg-base;
-    border-width: 1px;
-    border-color: Theme.border-default;
-
-    VerticalLayout {
-        padding: 12px;
-        spacing: 4px;
-        alignment: start;
-
-        Text {
-            text: root.label;
-            color: Theme.text-muted;
-            font-size: Theme.font-badge;
-            overflow: elide;
-        }
-        Text {
-            text: root.value-text;
-            color: root.value-color;
-            font-size: 16px;
-            font-weight: 700;
-            overflow: elide;
         }
     }
 }
@@ -127,6 +95,24 @@ export component DownloadsSettingsCard inherits Rectangle {
             color: DownloadsState.aria2-installed ? Theme.status-success : Theme.text-muted;
             font-size: Theme.font-badge;
             overflow: elide;
+        }
+
+        if PlatformCapsState.supports-aria2 && DownloadsState.backend-index == 2 : Rectangle {
+            vertical-stretch: 0;
+            border-radius: 6px;
+            background: Theme.accent-soft;
+            border-width: 1px;
+            border-color: Theme.accent.transparentize(0.65);
+
+            HorizontalLayout {
+                padding: 8px;
+                Text {
+                    text: "Режим «Гибрид»: новые загрузки стартуют через быстрый многопоточный aria2c (до 3 параллельных файлов). Если aria2c не находит пиры или возвращает сбой, задача автоматически переключается на движок TorrServer MatriX.";
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-badge;
+                    wrap: word-wrap;
+                }
+            }
         }
 
         if PlatformCapsState.supports-aria2 : VerticalLayout {
@@ -216,6 +202,13 @@ export component DownloadsSettingsCard inherits Rectangle {
             checked: DownloadsState.lan-bridge-expose-offline;
             font-size: Theme.font-meta;
             toggled => { DownloadsState.toggle-lan-bridge-expose-offline(); }
+        }
+
+        if DownloadsState.lan-bridge-enabled : CheckRow {
+            label: "Синхронизировать просмотренные серии между всеми ТВ через LAN-мост (Lampa Sync)";
+            checked: DownloadsState.lan-bridge-auto-mark-viewed;
+            font-size: Theme.font-meta;
+            toggled => { DownloadsState.toggle-lan-bridge-auto-mark-viewed(); }
         }
 
         Text {
@@ -403,80 +396,6 @@ export component PlaylistsPrefsCard inherits Rectangle {
                 label: "Синхронизировать с TorrServer сейчас";
                 primary: true;
                 clicked => { PlaylistsState.sync-published-to-matrix(); }
-            }
-        }
-    }
-}
-
-export component StorageManagerCard inherits Rectangle {
-    vertical-stretch: 0;
-    border-radius: Theme.radius-card;
-    background: Theme.bg-surface;
-    border-width: 1px;
-    border-color: Theme.border-default;
-
-    VerticalLayout {
-        padding: 16px;
-        spacing: 12px;
-        alignment: start;
-
-        HorizontalLayout {
-            spacing: 8px;
-            Text {
-                text: Strings.storage-manager-title;
-                color: Theme.text-primary;
-                font-size: Theme.font-panel-title;
-                font-weight: 600;
-                horizontal-stretch: 1;
-                vertical-alignment: center;
-            }
-            StBtn {
-                label: "Пересчитать";
-                clicked => { DownloadsState.refresh-storage-usage(); }
-            }
-        }
-
-        // Simulator 4-column storage summary boxes
-        HorizontalLayout {
-            spacing: 8px;
-            UsageStatBox {
-                label: "Офлайн-загрузки";
-                value-text: DownloadsState.size-downloads-text;
-                value-color: Theme.accent;
-            }
-            UsageStatBox {
-                label: "Кеш постеров";
-                value-text: DownloadsState.size-posters-text;
-            }
-            UsageStatBox {
-                label: "Кеш TorrServer";
-                value-text: DownloadsState.size-ts-cache-text;
-            }
-            UsageStatBox {
-                label: "Свободно на диске";
-                value-text: DownloadsState.free-space-text;
-                value-color: Theme.status-success;
-            }
-        }
-
-        Text {
-            text: "Просмотренные загрузки: " + DownloadsState.size-watched-text
-                + "   •   Бэкапы SQLite: " + DownloadsState.size-backups-text;
-            color: Theme.text-muted;
-            font-size: Theme.font-badge;
-        }
-
-        HorizontalLayout {
-            spacing: 8px;
-            alignment: start;
-            StBtn {
-                label: Strings.storage-clear-posters;
-                clicked => { DownloadsState.clear-poster-cache(); }
-            }
-            StBtn {
-                label: Strings.storage-clear-watched;
-                danger: true;
-                clicked => { DownloadsState.clear-watched-downloads(); }
             }
         }
     }

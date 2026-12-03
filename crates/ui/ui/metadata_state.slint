@@ -15,6 +15,7 @@ export global MetadataSettingsState {
     in-out property <bool> enable-imdb: true;
     in-out property <bool> enable-tvmaze: true;
 
+    in-out property <int> search-preview-scope: 0;
     in-out property <bool> show-ratings-overview: true;
     in-out property <bool> show-ratings-cards: true;
     in-out property <bool> show-trailer-button: true;
@@ -22,6 +23,7 @@ export global MetadataSettingsState {
     in-out property <string> status-note: "";
 
     callback save-api-keys(string, string);
+    callback set-search-preview-scope(int);
     callback toggle-option(int);
     callback rescan-missing-posters();
 }

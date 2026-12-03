@@ -48,6 +48,7 @@ pub struct EngineContext {
     pub last_clipboard_magnet: Arc<Mutex<String>>,
     pub telemetry: Arc<Mutex<TelemetrySnapshot>>,
     pub downloading_matrix: Arc<AtomicBool>,
+    pub scrape_notify: tokio::sync::Notify,
 }
 
 impl EngineContext {
@@ -73,6 +74,7 @@ impl EngineContext {
             last_clipboard_magnet: Arc::new(Mutex::new(String::new())),
             telemetry: Arc::new(Mutex::new(TelemetrySnapshot::default())),
             downloading_matrix: Arc::new(AtomicBool::new(false)),
+            scrape_notify: tokio::sync::Notify::new(),
         }
     }
 

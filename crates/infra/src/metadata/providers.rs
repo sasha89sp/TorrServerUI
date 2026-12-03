@@ -72,6 +72,12 @@ pub fn apply_level1_lampa(meta: &mut TorrentMetadata, details: &TorrentDetailsDa
             updated = true;
         }
     }
+    if meta.kp_id.is_none() {
+        if let Some(kp) = root.get("kp_id").and_then(Value::as_u64).filter(|&n| n > 0) {
+            meta.kp_id = Some(kp);
+            updated = true;
+        }
+    }
     if meta.year.is_none() {
         if let Some(rd) = root
             .get("release_date")

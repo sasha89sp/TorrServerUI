@@ -3,7 +3,7 @@ use std::path::Path;
 use std::sync::Arc;
 use torrserver_core::{
     build_youtube_trailer_search_url, format_bytes, media_title_cache_key, HistoryStore,
-    SearchResult, TorrentDetailsData, TorrentMetadata,
+    SearchPreviewScope, SearchResult, TorrentMetadata,
 };
 use torrserver_infra::{
     find_cached_card_thumb_path, resolve_metadata_with_options, MetadataResolveOptions,
@@ -14,23 +14,47 @@ use torrserver_ui::{DetailsState, FrameThumbRow, MainWindow, SearchResultRow, Se
 
 use crate::details_ui::load_slint_image_capped;
 use crate::poster_sync::{evict_card_poster_cache, load_card_poster_cached};
+use crate::search_add::build_search_details_data;
 use crate::search_bridge::push_search_results_to_ui;
 use crate::viewmodel::AppController;
 use crate::vpn_bridge::resolve_active_vpn_socks5h;
 
-/// Resolves the best local cache key for a SearchResult (Variant B):
-/// prefers an already-cached `infohash` thumbnail if present, otherwise uses the shared
-/// normalized `media_title_cache_key(&title)` so all releases of the same movie share 1 fetch.
-pub fn resolve_search_cache_key(posters_dir: &Path, item: &SearchResult) -> String {
+fn sanitize_search_id_key(id: &str) -> String {
+    let s: String = id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .map(|c| c.to_ascii_lowercase())
+        .take(48)
+        .collect();
+    if s.is_empty() {
+        "search_item".to_string()
+    } else {
+        s
+    }
+}
+
+/// Resolves the local cache key for a `SearchResult` respecting the user's `SearchPreviewScope`.
+pub fn resolve_search_cache_key(
+    posters_dir: &Path,
+    item: &SearchResult,
+    scope: SearchPreviewScope,
+) -> String {
     let ih = item.infohash.trim().to_ascii_lowercase();
+    if scope == SearchPreviewScope::SelectedOnly {
+        return if !ih.is_empty() {
+            ih
+        } else {
+            sanitize_search_id_key(&item.id)
+        };
+    }
     if !ih.is_empty() && find_cached_card_thumb_path(posters_dir, &ih).is_some() {
         return ih;
     }
     media_title_cache_key(&item.title)
 }
 
-/// Builds a `SearchResultRow` enriched with zero-network Variant B cached mini-poster,
-/// cached KP/IMDb ratings, and library membership flag.
+/// Builds a `SearchResultRow` enriched with cached mini-poster, KP/IMDb ratings (cached or direct
+/// from JacRed), and library membership flag respecting `SearchPreviewScope`.
 pub fn build_search_result_row(
     ctrl: &Arc<AppController>,
     r: &SearchResult,
@@ -51,30 +75,43 @@ pub fn build_search_result_row(
     };
     let in_library = !ih.is_empty() && live_hashes.contains(&ih);
     let posters_dir = &ctrl.storage.paths.posters_dir;
+    let scope = ctrl
+        .settings
+        .lock()
+        .map(|s| s.metadata.search_preview_scope)
+        .unwrap_or_default();
     let title_key = media_title_cache_key(&r.title);
+    let release_key = if !ih.is_empty() {
+        ih.clone()
+    } else {
+        sanitize_search_id_key(&r.id)
+    };
 
-    let (has_poster, poster_image) = if !ih.is_empty() {
-        let by_hash = load_card_poster_cached(posters_dir, &ih);
+    let (has_poster, poster_image) = if scope == SearchPreviewScope::SelectedOnly {
+        load_card_poster_cached(posters_dir, &release_key)
+    } else {
+        let by_hash = if !ih.is_empty() {
+            load_card_poster_cached(posters_dir, &ih)
+        } else {
+            (false, Image::default())
+        };
         if by_hash.0 {
             by_hash
         } else {
             load_card_poster_cached(posters_dir, &title_key)
         }
-    } else {
-        load_card_poster_cached(posters_dir, &title_key)
     };
 
     let (kp, imdb) = {
-        let from_hash = if !ih.is_empty() {
-            ctrl.details.get_card_rating(&ih)
+        let from_rel = ctrl.details.get_card_rating(&release_key);
+        let (rk, ri) = if from_rel.0.is_some() || from_rel.1.is_some() {
+            from_rel
+        } else if scope != SearchPreviewScope::SelectedOnly {
+            ctrl.details.get_card_rating(&title_key)
         } else {
             (None, None)
         };
-        if from_hash.0.is_some() || from_hash.1.is_some() {
-            from_hash
-        } else {
-            ctrl.details.get_card_rating(&title_key)
-        }
+        (rk.or(r.rating_kp), ri.or(r.rating_imdb))
     };
 
     let palette = (title_key
@@ -265,7 +302,16 @@ pub fn load_search_preview_action(
 
     let c_bg = Arc::clone(ctrl);
     ctrl.runtime.spawn(async move {
-        let cache_key = resolve_search_cache_key(&c_bg.storage.paths.posters_dir, &item);
+        let meta_cfg = c_bg
+            .settings
+            .lock()
+            .map(|s| s.metadata.clone())
+            .unwrap_or_default();
+        let cache_key = resolve_search_cache_key(
+            &c_bg.storage.paths.posters_dir,
+            &item,
+            meta_cfg.search_preview_scope,
+        );
         let kp_key = c_bg
             .details
             .kinopoisk_api_key
@@ -278,19 +324,9 @@ pub fn load_search_preview_action(
             .lock()
             .map(|g| g.clone())
             .unwrap_or_default();
-        let meta_cfg = c_bg
-            .settings
-            .lock()
-            .map(|s| s.metadata.clone())
-            .unwrap_or_default();
         let vpn_proxy = resolve_active_vpn_socks5h(&c_bg);
 
-        let details = TorrentDetailsData {
-            hash: cache_key.clone(),
-            title: item.title.clone(),
-            tracker_url_hint: item.topic_url.clone(),
-            ..Default::default()
-        };
+        let details = build_search_details_data(cache_key.clone(), &item);
 
         let meta = resolve_metadata_with_options(
             &cache_key,

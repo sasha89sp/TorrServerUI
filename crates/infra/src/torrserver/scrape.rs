@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::{ToSocketAddrs, UdpSocket};
 use std::time::Duration;
 
@@ -11,6 +11,9 @@ const PUBLIC_UDP_TRACKERS: &[&str] = &[
     "tracker.opentrackr.org:1337",
     "open.stealth.si:80",
     "tracker.torrent.eu.org:451",
+    "explodie.org:6969",
+    "exodus.desync.com:6969",
+    "tracker.openbittorrent.com:6969",
 ];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -19,57 +22,129 @@ pub struct SwarmCounts {
     pub peers: u32,
 }
 
-/// Queries public BEP-15 UDP trackers in batched packets (up to 50 infohashes per datagram)
-/// to populate live `(seeds, peers)` for idle TorrServer torrents without waking the swarm.
+pub fn extract_udp_tracker_addrs(magnet: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let Some(q) = magnet.split_once('?').map(|(_, q)| q) else {
+        return out;
+    };
+    for pair in q.split('&') {
+        let Some((k, v)) = pair.split_once('=') else { continue; };
+        if !k.eq_ignore_ascii_case("tr") {
+            continue;
+        }
+        let decoded = v
+            .replace("%3A", ":")
+            .replace("%3a", ":")
+            .replace("%2F", "/")
+            .replace("%2f", "/");
+        if let Some(rest) = decoded.trim().strip_prefix("udp://") {
+            let host_port = rest.split('/').next().unwrap_or("").trim();
+            if host_port.contains(':') && !host_port.contains(' ') && !out.iter().any(|s| s == host_port) {
+                out.push(host_port.to_string());
+            }
+        }
+    }
+    out
+}
+
+/// Queries public + magnet-specific BEP-15 UDP trackers concurrently across tracker hosts
+/// to populate live `(seeds, peers)` without waking the torrent swarm.
 pub fn scrape_udp_trackers_blocking(hashes: &[String]) -> HashMap<String, SwarmCounts> {
-    let valid: Vec<(String, [u8; 20])> = hashes
-        .iter()
-        .filter_map(|h| {
-            let norm = h.trim().to_ascii_lowercase();
-            decode_hex_infohash(&norm).map(|bytes| (norm, bytes))
-        })
-        .collect();
-    if valid.is_empty() {
+    let pairs: Vec<(String, String)> = hashes.iter().map(|h| (h.clone(), String::new())).collect();
+    scrape_udp_targets_blocking(&pairs)
+}
+
+/// Concurrent BEP-15 UDP scraper supporting per-torrent magnet trackers + public UDP trackers.
+pub fn scrape_udp_targets_blocking(targets: &[(String, String)]) -> HashMap<String, SwarmCounts> {
+    let mut valid_hashes: HashMap<String, [u8; 20]> = HashMap::new();
+    let mut by_tracker: HashMap<String, Vec<(String, [u8; 20])>> = HashMap::new();
+    let mut seen_per_tracker: HashMap<String, HashSet<String>> = HashMap::new();
+
+    for (raw_hash, magnet) in targets {
+        let norm = raw_hash.trim().to_ascii_lowercase();
+        let Some(bytes) = decode_hex_infohash(&norm) else {
+            continue;
+        };
+        valid_hashes.insert(norm.clone(), bytes);
+
+        for tr in PUBLIC_UDP_TRACKERS {
+            let tr_s = (*tr).to_string();
+            if seen_per_tracker.entry(tr_s.clone()).or_default().insert(norm.clone()) {
+                by_tracker.entry(tr_s).or_default().push((norm.clone(), bytes));
+            }
+        }
+        for tr_s in extract_udp_tracker_addrs(magnet).into_iter().take(4) {
+            if seen_per_tracker.entry(tr_s.clone()).or_default().insert(norm.clone()) {
+                by_tracker.entry(tr_s).or_default().push((norm.clone(), bytes));
+            }
+        }
+    }
+    if valid_hashes.is_empty() {
         return HashMap::new();
     }
 
-    let mut totals: HashMap<String, SwarmCounts> = HashMap::new();
-    for tracker in PUBLIC_UDP_TRACKERS {
-        let Ok(mut addrs) = tracker.to_socket_addrs() else {
-            continue;
-        };
-        let Some(addr) = addrs.find(|a| a.is_ipv4()).or_else(|| addrs.next()) else {
-            continue;
-        };
-        let bind_addr = if addr.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" };
-        let Ok(sock) = UdpSocket::bind(bind_addr) else {
-            continue;
-        };
-        let _ = sock.set_read_timeout(Some(Duration::from_millis(1800)));
-        let _ = sock.set_write_timeout(Some(Duration::from_millis(1200)));
-        if sock.connect(addr).is_err() {
-            continue;
+    let mut tracker_jobs: Vec<(String, Vec<(String, [u8; 20])>)> = by_tracker.into_iter().collect();
+    tracker_jobs.sort_by(|a, b| b.1.len().cmp(&a.1.len()));
+    tracker_jobs.truncate(10);
+
+    let totals = std::sync::Mutex::new(HashMap::<String, SwarmCounts>::new());
+    std::thread::scope(|s| {
+        for (tracker, items) in &tracker_jobs {
+            let totals_ref = &totals;
+            s.spawn(move || {
+                let res = scrape_single_tracker(tracker, items);
+                if let Ok(mut guard) = totals_ref.lock() {
+                    for (hash, swarm) in res {
+                        let entry = guard.entry(hash).or_default();
+                        if swarm.seeds > entry.seeds {
+                            entry.seeds = swarm.seeds;
+                        }
+                        if swarm.peers > entry.peers {
+                            entry.peers = swarm.peers;
+                        }
+                    }
+                }
+            });
         }
+    });
 
-        let Some(conn_id) = udp_connect(&sock) else {
-            continue;
-        };
+    totals.into_inner().unwrap_or_default()
+}
 
-        for chunk in valid.chunks(CHUNK_LIMIT) {
-            if let Some(stats) = udp_scrape_chunk(&sock, conn_id, chunk) {
-                for (hash, swarm) in stats {
-                    let entry = totals.entry(hash).or_default();
-                    if swarm.seeds > entry.seeds {
-                        entry.seeds = swarm.seeds;
-                    }
-                    if swarm.peers > entry.peers {
-                        entry.peers = swarm.peers;
-                    }
+fn scrape_single_tracker(tracker: &str, valid: &[(String, [u8; 20])]) -> HashMap<String, SwarmCounts> {
+    let mut out = HashMap::new();
+    let Ok(mut addrs) = tracker.to_socket_addrs() else {
+        return out;
+    };
+    let Some(addr) = addrs.find(|a| a.is_ipv4()).or_else(|| addrs.next()) else {
+        return out;
+    };
+    let bind_addr = if addr.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" };
+    let Ok(sock) = UdpSocket::bind(bind_addr) else {
+        return out;
+    };
+    let _ = sock.set_read_timeout(Some(Duration::from_millis(1200)));
+    let _ = sock.set_write_timeout(Some(Duration::from_millis(900)));
+    if sock.connect(addr).is_err() {
+        return out;
+    }
+    let Some(conn_id) = udp_connect(&sock) else {
+        return out;
+    };
+    for chunk in valid.chunks(CHUNK_LIMIT) {
+        if let Some(stats) = udp_scrape_chunk(&sock, conn_id, chunk) {
+            for (hash, swarm) in stats {
+                let entry = out.entry(hash).or_default();
+                if swarm.seeds > entry.seeds {
+                    entry.seeds = swarm.seeds;
+                }
+                if swarm.peers > entry.peers {
+                    entry.peers = swarm.peers;
                 }
             }
         }
     }
-    totals
+    out
 }
 
 fn udp_connect(sock: &UdpSocket) -> Option<u64> {

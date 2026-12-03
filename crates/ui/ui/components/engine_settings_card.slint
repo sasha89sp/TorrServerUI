@@ -64,6 +64,7 @@ export component EngineSettingsCard inherits Rectangle {
     in property <bool> engine-dlna: true;
     in property <bool> engine-rutor: true;
     in property <bool> engine-keep-alive: true;
+    in-out property <string> engine-seeds-interval-text: "60";
 
     callback set-engine-mode(int);
     callback save-engine-connection(string, string, string, string);
@@ -82,6 +83,7 @@ export component EngineSettingsCard inherits Rectangle {
     callback toggle-engine-flag(int);
     callback push-engine-settings();
     callback pull-engine-settings();
+    callback save-engine-seeds-interval(string);
 
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
@@ -340,10 +342,10 @@ export component EngineSettingsCard inherits Rectangle {
                 spacing: 4px;
                 Text { text: "Кеш RAM (МБ)"; color: Theme.text-muted; font-size: Theme.font-badge; }
                 SelectDropdown {
-                    options: ["64 МБ", "128 МБ", "256 МБ", "512 МБ"];
-                    selected-index: engine-cache-mb == 64 ? 0 : (engine-cache-mb == 256 ? 2 : (engine-cache-mb == 512 ? 3 : 1));
+                    options: ["32 МБ", "64 МБ", "128 МБ", "256 МБ", "512 МБ"];
+                    selected-index: engine-cache-mb <= 32 ? 0 : (engine-cache-mb <= 64 ? 1 : (engine-cache-mb <= 128 ? 2 : (engine-cache-mb <= 256 ? 3 : 4)));
                     selected(idx, _) => {
-                        root.set-engine-cache-mb(idx == 0 ? 64 : (idx == 2 ? 256 : (idx == 3 ? 512 : 128)));
+                        root.set-engine-cache-mb(idx == 0 ? 32 : (idx == 1 ? 64 : (idx == 2 ? 128 : (idx == 3 ? 256 : 512))));
                     }
                 }
             }
@@ -437,6 +439,26 @@ export component EngineSettingsCard inherits Rectangle {
                     font-size: Theme.font-meta;
                     toggled => { DownloadsState.toggle-download-option(7); }
                 }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: "Автообновление сидов (сек, 0 = выкл):";
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                vertical-alignment: center;
+            }
+            LineEdit {
+                width: 84px;
+                height: 30px;
+                text <=> root.engine-seeds-interval-text;
+                placeholder-text: "60";
+            }
+            EngineBtn {
+                label: "Сохранить";
+                clicked => { root.save-engine-seeds-interval(root.engine-seeds-interval-text); }
             }
         }
 

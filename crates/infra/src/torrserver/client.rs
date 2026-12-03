@@ -311,18 +311,31 @@ impl TorrServerClient {
     pub async fn push_settings(&self, cfg: &EngineSettings) -> Result<(), TorrServerError> {
         let norm = cfg.clone().normalized();
         let url = format!("{}/settings", self.base_url);
+        let mut sets_obj = match self
+            .with_auth(self.http.post(&url).json(&json!({ "action": "get" })))
+            .send()
+            .await
+        {
+            Ok(resp) if resp.status().is_success() => resp
+                .json::<Value>()
+                .await
+                .ok()
+                .and_then(|v| v.as_object().cloned())
+                .unwrap_or_default(),
+            _ => serde_json::Map::new(),
+        };
+        sets_obj.insert("CacheSize".to_string(), json!((norm.cache_size_mb as u64) * 1024 * 1024));
+        sets_obj.insert("PreloadCache".to_string(), json!(norm.preload_pct));
+        sets_obj.insert("ReaderReadAHead".to_string(), json!(norm.readahead_pct));
+        sets_obj.insert("ConnectionsLimit".to_string(), json!(norm.connections_limit));
+        sets_obj.insert("UseDisk".to_string(), json!(norm.use_disk_cache));
+        sets_obj.insert("EnableIPv6".to_string(), json!(norm.ipv6));
+        sets_obj.insert("EnableDLNA".to_string(), json!(norm.dlna));
+        sets_obj.insert("EnableRutorSearch".to_string(), json!(norm.rutor_search));
+
         let payload = json!({
             "action": "set",
-            "sets": {
-                "CacheSize": (norm.cache_size_mb as u64) * 1024 * 1024,
-                "PreloadCache": norm.preload_pct,
-                "ReaderReadAHead": norm.readahead_pct,
-                "ConnectionsLimit": norm.connections_limit,
-                "UseDisk": norm.use_disk_cache,
-                "EnableIPv6": norm.ipv6,
-                "EnableDLNA": norm.dlna,
-                "EnableRutorSearch": norm.rutor_search
-            }
+            "sets": Value::Object(sets_obj)
         });
         let resp = self
             .with_auth(self.http.post(&url).json(&payload))

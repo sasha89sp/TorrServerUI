@@ -1,12 +1,18 @@
 pub mod aria2;
 pub mod aria2_installer;
+pub mod aria2_rpc;
 pub mod lan_bridge;
 pub mod lan_bridge_http;
+pub mod lan_bridge_proxy;
 pub mod matrix_dl;
 
-pub use aria2::{Aria2Manager, Aria2RuntimeState, Aria2TaskStatus};
+pub use aria2::{Aria2Manager, Aria2RuntimeState};
 pub use aria2_installer::download_aria2_binary_with_proxy;
+pub use aria2_rpc::{
+    match_aria2_file_index, merge_magnet_trackers, Aria2FileEntry, Aria2TaskStatus,
+};
 pub use lan_bridge::{LanBridgeManager, LanBridgeState, LanOfflineEntry};
+pub use lan_bridge_http::LanViewedEvent;
 pub use matrix_dl::{
     download_via_matrix_http, MatrixDownloadOutcome, MatrixDownloadRequest, MatrixProgressUpdate,
 };

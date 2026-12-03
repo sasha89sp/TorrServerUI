@@ -86,6 +86,9 @@ pub fn push_engine_settings_to_ui(
     ui.set_engine_dlna(eng.dlna);
     ui.set_engine_rutor(eng.rutor_search);
     ui.set_engine_keep_alive(eng.keep_alive_on_exit);
+    ui.set_engine_seeds_interval_text(SharedString::from(
+        eng.seeds_refresh_interval_secs.to_string(),
+    ));
     ui.set_clipboard_monitor(settings.clipboard_monitor);
 }
 

@@ -1,5 +1,41 @@
 use serde::{Deserialize, Serialize};
 
+/// Controls how poster, ratings, and frames are loaded from Search results.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SearchPreviewScope {
+    /// Fetch and share metadata by cleaned film/series title across all matching rows.
+    AllMatching,
+    /// Fetch and store metadata strictly per selected release (`infohash` / item id).
+    SelectedOnly,
+    /// Automatically resolve posters and ratings in the background across the whole search result list.
+    EntireQuery,
+}
+
+impl Default for SearchPreviewScope {
+    fn default() -> Self {
+        Self::AllMatching
+    }
+}
+
+impl SearchPreviewScope {
+    pub fn as_index(self) -> i32 {
+        match self {
+            Self::AllMatching => 0,
+            Self::SelectedOnly => 1,
+            Self::EntireQuery => 2,
+        }
+    }
+
+    pub fn from_index(idx: i32) -> Self {
+        match idx {
+            1 => Self::SelectedOnly,
+            2 => Self::EntireQuery,
+            _ => Self::AllMatching,
+        }
+    }
+}
+
 /// Persistent user configuration for the hybrid metadata, poster, ratings, and trailer pipeline.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -10,6 +46,8 @@ pub struct MetadataSettings {
     pub sync_posters_to_matrix: bool,
     /// Prefer Russian-language sources (RuWiki, iTunes RU) first for Cyrillic-only titles.
     pub prefer_ru_for_cyrillic: bool,
+    /// Search result preview / poster loading scope.
+    pub search_preview_scope: SearchPreviewScope,
 
     // Individual providers in the metadata cascade
     pub enable_tracker_html: bool,
@@ -33,6 +71,7 @@ impl Default for MetadataSettings {
             auto_fetch: true,
             sync_posters_to_matrix: true,
             prefer_ru_for_cyrillic: true,
+            search_preview_scope: SearchPreviewScope::AllMatching,
             enable_tracker_html: true,
             enable_kp_api: true,
             enable_tmdb_api: true,

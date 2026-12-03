@@ -17,8 +17,8 @@ use torrserver_core::{
 };
 
 pub use cache::{
-    cached_metadata_missing_ratings, detect_image_extension, find_cached_poster_path,
-    load_cached_ratings_map, METADATA_CACHE_TTL_SECS,
+    cached_metadata_missing_ratings, clone_cached_metadata_to_hash, detect_image_extension,
+    find_cached_poster_path, load_cached_ratings_map, METADATA_CACHE_TTL_SECS,
 };
 use cache::{
     download_cached_image, load_cached_metadata, make_meta_portable, sanitize_hash_key,

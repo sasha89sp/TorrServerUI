@@ -1,29 +1,26 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 use torrserver_core::{
-    build_magnet_with_trackers, extract_infohash_from_magnet, filter_and_sort_search_results,
-    SearchProvider, SearchProviderFilter, SearchQualityFilter, SearchSort,
+    build_magnet_with_trackers, filter_and_sort_search_results, SearchProviderFilter,
+    SearchQualityFilter, SearchSort,
 };
-use torrserver_infra::fetch_rutracker_topic_magnet;
 use torrserver_platform::open_url_in_browser;
 use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecModel};
 use torrserver_ui::{MainWindow, SearchResultRow, SearchState};
 
 use crate::details_state::now_unix_secs;
 use crate::history_bridge::{persist_history_async, push_history_to_ui};
-use crate::playlists_bridge::assign_torrent_to_target_playlist;
-use crate::playlists_export::save_local_unpublished_torrent;
+use crate::search_add::{
+    add_search_result_action, seed_search_results_metadata, spawn_search_batch_enrichment,
+};
 use crate::search_state::{
     index_to_provider_filter, index_to_quality_filter, index_to_search_sort,
 };
 use crate::search_webview::launch_rutracker_webview_action;
 use crate::sync_security_bridge::persist_secret_mutation;
-use crate::torrent_actions::play_torrent_action;
 use crate::ui_sync::push_logs_to_ui;
 use crate::viewmodel::AppController;
-use crate::vpn_bridge::{
-    resolve_active_vpn_socks5h, run_search_with_vpn_failover, run_top24_with_vpn_failover,
-};
+use crate::vpn_bridge::{run_search_with_vpn_failover, run_top24_with_vpn_failover};
 
 pub fn push_search_config_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let cfg = ctrl
@@ -346,6 +343,8 @@ fn finish_search_update(
     label: &str,
 ) {
     let count = results.len();
+    let generation = ctrl.search.bump_query_generation();
+    seed_search_results_metadata(ctrl, &results);
     if let Ok(mut guard) = ctrl.search.raw_results.lock() {
         *guard = results;
     }
@@ -371,117 +370,5 @@ fn finish_search_update(
             push_logs_to_ui(&win, &logs);
         }
     });
-}
-
-fn add_search_result_action(
-    ctrl: &Arc<AppController>,
-    weak: slint::Weak<MainWindow>,
-    id: String,
-    play_after: bool,
-    offline_after: bool,
-) {
-    let Some(item) = ctrl.search.find_result(&id) else {
-        return;
-    };
-    let ctrl_bg = Arc::clone(ctrl);
-    ctrl.runtime.spawn(async move {
-        let mut magnet = item.magnet.clone();
-        if magnet.trim().is_empty() && item.provider == SearchProvider::RuTracker {
-            let manual_proxy = ctrl_bg
-                .settings
-                .lock()
-                .map(|s| s.search.rutracker_proxy.clone())
-                .unwrap_or_default();
-            let proxy = resolve_active_vpn_socks5h(&ctrl_bg).unwrap_or(manual_proxy);
-            let cookie = ctrl_bg.search.current_cookie();
-            match fetch_rutracker_topic_magnet(&proxy, &cookie, &item.topic_url).await {
-                Ok(m) => magnet = m,
-                Err(err) => {
-                    ctrl_bg.logger.warn(format!("RuTracker magnet resolve: {err}"));
-                    set_search_note(&weak, err);
-                    return;
-                }
-            }
-        }
-        if magnet.trim().is_empty() && !item.infohash.is_empty() {
-            magnet = build_magnet_with_trackers(&item.infohash, &item.title);
-        }
-        if magnet.trim().is_empty() {
-            set_search_note(&weak, "Magnet URI unavailable for this result.");
-            return;
-        }
-
-        let (eng, pl_cfg) = ctrl_bg
-            .settings
-            .lock()
-            .map(|s| (s.engine.clone(), s.playlists.clone()))
-            .unwrap_or_default();
-        let publish_target = ctrl_bg
-            .playlists
-            .is_playlist_published(&pl_cfg.target_add_playlist_id, &pl_cfg);
-
-        if !play_after && !offline_after && !publish_target {
-            let local_hash = if !item.infohash.is_empty() {
-                item.infohash.trim().to_ascii_lowercase()
-            } else {
-                extract_infohash_from_magnet(&magnet).unwrap_or_default()
-            };
-            if !local_hash.is_empty() {
-                save_local_unpublished_torrent(
-                    &ctrl_bg, &weak, &local_hash, &item.title, &magnet, item.provider.label(),
-                    item.size_bytes, item.seeds, item.seeds.saturating_add(item.leeches),
-                );
-                if let Ok(mut b) = ctrl_bg.engine.backup.lock() { if b.update_topic_url(&local_hash, &item.topic_url) { let _ = b.persist(&ctrl_bg.storage.paths.torrserver_dir, ctrl_bg.storage.read_only); } }
-                set_search_note(&weak, format!("Добавлено локально (скрыто от Lampa): {}", item.title));
-                return;
-            }
-        }
-
-        let client = ctrl_bg.engine.build_client(&eng);
-        match client.add_magnet(&magnet, Some(&item.title), None).await {
-            Ok(hash) => {
-                let effective_hash = if hash.is_empty() {
-                    extract_infohash_from_magnet(&magnet).unwrap_or_default()
-                } else {
-                    hash
-                };
-                {
-                    let mut backup = ctrl_bg.engine.backup.lock().unwrap_or_else(|e| e.into_inner());
-                    backup.record_added_full(
-                        &effective_hash, &item.title, &magnet, item.provider.label(),
-                        None, None, item.size_bytes, item.seeds, item.seeds.saturating_add(item.leeches),
-                    );
-                    backup.update_topic_url(&effective_hash, &item.topic_url);
-                    let _ = backup.persist(&ctrl_bg.storage.paths.torrserver_dir, ctrl_bg.storage.read_only);
-                }
-                assign_torrent_to_target_playlist(&ctrl_bg, &weak, &effective_hash);
-                ctrl_bg.logger.info(format!("Added search result from {}: {} ({effective_hash})", item.provider.label(), item.title));
-                set_search_note(&weak, format!("Added to TorrServer: {}", item.title));
-                if play_after && !effective_hash.is_empty() {
-                    play_torrent_action(&ctrl_bg, weak.clone(), effective_hash);
-                } else if offline_after && !effective_hash.is_empty() {
-                    crate::downloads_worker::queue_or_open_torrent_offline(
-                        &ctrl_bg,
-                        weak.clone(),
-                        effective_hash,
-                    );
-                }
-            }
-            Err(err) => {
-                ctrl_bg.logger.warn(format!("Add search result failed: {err}"));
-                set_search_note(&weak, format!("Add failed: {err}"));
-            }
-        }
-    });
-}
-
-fn set_search_note(weak: &slint::Weak<MainWindow>, msg: impl Into<String>) {
-    let text = msg.into();
-    let w = weak.clone();
-    let _ = slint::invoke_from_event_loop(move || {
-        if let Some(win) = w.upgrade() {
-            win.global::<SearchState>()
-                .set_status_note(SharedString::from(text));
-        }
-    });
+    spawn_search_batch_enrichment(ctrl, weak, generation);
 }

@@ -1,0 +1,180 @@
+use std::collections::HashSet;
+use std::sync::Arc;
+use torrserver_core::{OfflineDownloadRecord, TorrentNote};
+use torrserver_infra::{match_aria2_file_index, merge_magnet_trackers};
+use torrserver_ui::slint;
+use torrserver_ui::MainWindow;
+
+use crate::details_state::{format_watched_files_json, now_unix_secs, parse_watched_files_json};
+use crate::details_ui::push_files_to_ui;
+use crate::viewmodel::AppController;
+
+pub fn resolve_aria2_magnet(ctrl: &AppController, hash: &str, title: &str) -> String {
+    let saved_magnet = ctrl
+        .engine
+        .backup
+        .lock()
+        .ok()
+        .and_then(|b| {
+            b.records
+                .get(&hash.to_ascii_lowercase())
+                .or_else(|| b.records.values().find(|r| r.hash.eq_ignore_ascii_case(hash)))
+                .map(|r| r.magnet.clone())
+        })
+        .unwrap_or_default();
+    merge_magnet_trackers(&saved_magnet, hash, title)
+}
+
+pub async fn transition_followed_by(
+    c: &Arc<AppController>,
+    rec: &mut OfflineDownloadRecord,
+    gid: &mut String,
+    child_gid: String,
+    applied_select: &mut bool,
+) {
+    *gid = child_gid.clone();
+    if let Ok(mut gids) = c.downloads.aria2_gids.lock() {
+        gids.insert(rec.id.clone(), child_gid);
+    }
+    *applied_select = false;
+    if let Ok(child_st) = c.downloads.aria2.tell_status(gid).await {
+        if let Some(idx) = match_aria2_file_index(&child_st.files, &rec.file_name) {
+            if child_st.files.len() > 1 {
+                let _ = c.downloads.aria2.change_select_file(gid, idx).await;
+            }
+            *applied_select = true;
+            if let Some(entry) = child_st.files.iter().find(|f| f.index == idx) {
+                if !entry.path.is_empty() && !entry.path.starts_with("[METADATA]") {
+                    rec.save_path = entry.path.clone();
+                }
+                if entry.length > 0 {
+                    rec.size_bytes = entry.length;
+                }
+            }
+        }
+        if rec.size_bytes == 0 && child_st.total_length > 0 {
+            rec.size_bytes = child_st.total_length;
+        }
+        c.logger.info(format!(
+            "aria2c metadata resolved -> followedBy GID={gid} ({})",
+            rec.file_name
+        ));
+    }
+}
+
+pub fn flush_lan_viewed_events_to_db(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
+    let events = ctrl.downloads.lan_bridge.drain_viewed_events();
+    if events.is_empty() {
+        return;
+    }
+    let c = Arc::clone(ctrl);
+    ctrl.runtime.spawn_blocking(move || {
+        let mut updated_selected: Option<(String, HashSet<i32>)> = None;
+        let selected_hash = c.details.current_selected_hash();
+
+        let mut grouped: std::collections::HashMap<String, Vec<(i32, bool)>> =
+            std::collections::HashMap::new();
+        for ev in events {
+            let h = ev.hash.trim().to_ascii_lowercase();
+            if !h.is_empty() && ev.file_id > 0 {
+                grouped.entry(h).or_default().push((ev.file_id, ev.viewed));
+            }
+        }
+
+        for (h, ops) in grouped {
+            let existing = c.db.get_torrent_note(&h).ok().flatten();
+            let (note_text, mut watched) = match existing {
+                Some(row) => (row.note, parse_watched_files_json(&row.watched_files_json)),
+                None => (String::new(), HashSet::new()),
+            };
+            let mut changed = false;
+            for (fid, is_viewed) in ops {
+                if is_viewed {
+                    changed |= watched.insert(fid);
+                } else {
+                    changed |= watched.remove(&fid);
+                }
+            }
+            if !changed {
+                continue;
+            }
+            let rec = TorrentNote {
+                hash: h.clone(),
+                note: note_text,
+                watched_files_json: format_watched_files_json(&watched),
+                updated_at: now_unix_secs(),
+            };
+            let _ = c.db.upsert_torrent_note(&rec);
+            if h.eq_ignore_ascii_case(&selected_hash) {
+                if let Ok(mut guard) = c.details.watched_ids.lock() {
+                    *guard = watched.clone();
+                }
+                updated_selected = Some((h, watched));
+            }
+        }
+
+        crate::lan_bridge_app::sync_lan_bridge_state(&c);
+        if let Some((h, watched)) = updated_selected {
+            let c_ui = Arc::clone(&c);
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(win) = weak.upgrade() {
+                    let files = c_ui.details.snapshot_files();
+                    let video_only = c_ui.details.video_only();
+                    push_files_to_ui(&c_ui, &win, &h, &files, &watched, video_only);
+                }
+            });
+        }
+    });
+}
+
+pub fn refresh_storage_usage_async(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
+    let c = Arc::clone(ctrl);
+    ctrl.runtime.spawn_blocking(move || {
+        let dl_cfg = c.settings.lock().map(|s| s.downloads.clone()).unwrap_or_default();
+        let dl_dir = c
+            .downloads
+            .effective_downloads_dir(&dl_cfg, &c.storage.paths.downloads_dir);
+        let records = c.downloads.records.lock().map(|g| g.clone()).unwrap_or_default();
+        let usage = torrserver_infra::compute_storage_usage(&c.storage.paths, &dl_dir, &records);
+        if let Ok(mut g) = c.downloads.storage_usage.lock() {
+            *g = usage;
+        }
+        crate::lan_bridge_app::sync_lan_bridge_state(&c);
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(win) = weak.upgrade() {
+                crate::downloads_bridge::sync_downloads_ui(&c, &win);
+            }
+        });
+    });
+}
+
+/// Periodic 5-second maintenance loop:
+/// - Flushes LAN TV `/viewed` events into SQLite.
+/// - Shuts down On-Demand `aria2c` after 45s idle (kept alive while downloading or seeding).
+/// - Refreshes free disk space, LAN bridge offline snapshot, and mini-console status pill.
+pub fn start_downloads_maintenance_loop(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
+    refresh_storage_usage_async(ctrl, weak.clone());
+    let c = Arc::clone(ctrl);
+    ctrl.runtime.spawn(async move {
+        let mut tick_count: u64 = 0;
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            tick_count = tick_count.wrapping_add(1);
+            flush_lan_viewed_events_to_db(&c, weak.clone());
+            let has_aria2_work = c.downloads.has_active_aria2_tasks();
+            let has_dl = c.downloads.has_active_downloads();
+            c.downloads.aria2.maybe_shutdown_if_idle(has_aria2_work).await;
+            if tick_count % 6 == 0 || has_dl {
+                refresh_storage_usage_async(&c, weak.clone());
+            } else {
+                let c_ui = Arc::clone(&c);
+                let w_ui = weak.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(win) = w_ui.upgrade() {
+                        crate::downloads_bridge::sync_downloads_ui(&c_ui, &win);
+                    }
+                });
+            }
+        }
+    });
+}

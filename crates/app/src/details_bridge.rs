@@ -272,10 +272,29 @@ pub fn load_torrent_details_action(
             .map(|s| s.engine.clone())
             .unwrap_or_default();
         let client = ctrl_bg.engine.build_client(&engine_cfg);
+        let mut remote_added = false;
         if let Ok(remote_viewed) = client.list_viewed(&hash_norm).await {
             for id in remote_viewed {
-                watched_ids.insert(id);
+                if watched_ids.insert(id) {
+                    remote_added = true;
+                }
             }
+        }
+        if remote_added {
+            let db_sync = ctrl_bg.db.clone();
+            let c_lan = Arc::clone(&ctrl_bg);
+            let h_sync = hash_norm.clone();
+            let n_sync = note_text.clone();
+            let w_json = format_watched_files_json(&watched_ids);
+            tokio::task::spawn_blocking(move || {
+                let _ = db_sync.upsert_torrent_note(&torrserver_core::TorrentNote {
+                    hash: h_sync,
+                    note: n_sync,
+                    watched_files_json: w_json,
+                    updated_at: crate::details_state::now_unix_secs(),
+                });
+                crate::lan_bridge_app::sync_lan_bridge_state(&c_lan);
+            });
         }
         if let Ok(mut n) = ctrl_bg.details.note_text.lock() {
             *n = note_text.clone();

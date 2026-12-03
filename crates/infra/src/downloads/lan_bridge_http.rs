@@ -1,12 +1,21 @@
+use reqwest::Client;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
+use std::time::{Duration, Instant};
 use tokio::fs::File;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt, SeekFrom};
 use tokio::net::TcpStream;
 use torrserver_core::percent_encode_basic;
 
-use super::lan_bridge::LanOfflineEntry;
+use super::lan_bridge::{LanBridgeState, LanOfflineEntry};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LanViewedEvent {
+    pub hash: String,
+    pub file_id: i32,
+    pub viewed: bool,
+}
 
 pub struct ParsedHttpRequest {
     pub method: String,
@@ -352,3 +361,80 @@ pub fn build_virtual_torrent_json(hash: &str, group: &[&LanOfflineEntry]) -> Val
         "data": data_str
     })
 }
+
+pub fn should_mark_stream_viewed(req: &ParsedHttpRequest) -> bool {
+    if req.method != "GET" {
+        return false;
+    }
+    if req.path.starts_with("/play/") {
+        return true;
+    }
+    if !req.path.starts_with("/stream") {
+        return false;
+    }
+    // Exclude TorrServer preload/stat probe queries so only real playback triggers viewed state
+    for pair in req.query.split('&') {
+        let key = pair.split('=').next().unwrap_or("").trim();
+        if key.eq_ignore_ascii_case("preload") || key.eq_ignore_ascii_case("stat") {
+            return false;
+        }
+    }
+    true
+}
+
+pub fn record_and_spawn_lan_viewed(
+    http: &Client,
+    upstream_url: &str,
+    auth_header: Option<String>,
+    hash: &str,
+    file_index: i32,
+    dedup: &std::sync::Mutex<HashMap<(String, i32), Instant>>,
+    pending: &std::sync::Mutex<Vec<LanViewedEvent>>,
+    state_arc: &std::sync::Mutex<LanBridgeState>,
+) {
+    let key_hash = hash.trim().to_ascii_lowercase();
+    if key_hash.is_empty() {
+        return;
+    }
+    let idx = file_index.max(1);
+    let now = Instant::now();
+    {
+        let Ok(mut map) = dedup.lock() else { return; };
+        map.retain(|_, ts| now.saturating_duration_since(*ts) < Duration::from_secs(120));
+        let key = (key_hash.clone(), idx);
+        if let Some(prev) = map.get(&key) {
+            if now.saturating_duration_since(*prev) < Duration::from_secs(30) {
+                return;
+            }
+        }
+        map.insert(key, now);
+    }
+    if let Ok(mut st) = state_arc.lock() {
+        let list = st.viewed_by_hash.entry(key_hash.clone()).or_default();
+        if !list.contains(&idx) {
+            list.push(idx);
+        }
+    }
+    if let Ok(mut queue) = pending.lock() {
+        if queue.len() < 256 {
+            queue.push(LanViewedEvent {
+                hash: key_hash.clone(),
+                file_id: idx,
+                viewed: true,
+            });
+        }
+    }
+    let url = format!("{}/viewed", upstream_url.trim_end_matches('/'));
+    let http_cl = http.clone();
+    tokio::spawn(async move {
+        let mut builder = http_cl
+            .post(&url)
+            .timeout(Duration::from_secs(4))
+            .json(&json!({ "action": "set", "hash": key_hash, "file_index": idx }));
+        if let Some(ref auth) = auth_header {
+            builder = builder.header("authorization", auth);
+        }
+        let _ = builder.send().await;
+    });
+}
+

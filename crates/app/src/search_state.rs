@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use torrserver_core::{
     HistoryStore, SearchProviderFilter, SearchQualityFilter, SearchResult, SearchSort,
@@ -13,6 +14,7 @@ pub struct SearchContext {
     pub jacred_api_key: Mutex<String>,
     pub selected_id: Mutex<String>,
     pub preview_meta: Mutex<Option<TorrentMetadata>>,
+    pub query_generation: AtomicU64,
 }
 
 impl Default for SearchContext {
@@ -26,11 +28,20 @@ impl Default for SearchContext {
             jacred_api_key: Mutex::new(String::new()),
             selected_id: Mutex::new(String::new()),
             preview_meta: Mutex::new(None),
+            query_generation: AtomicU64::new(0),
         }
     }
 }
 
 impl SearchContext {
+    pub fn bump_query_generation(&self) -> u64 {
+        self.query_generation.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    pub fn query_generation(&self) -> u64 {
+        self.query_generation.load(Ordering::Relaxed)
+    }
+
     pub fn find_result(&self, id: &str) -> Option<SearchResult> {
         self.raw_results
             .lock()

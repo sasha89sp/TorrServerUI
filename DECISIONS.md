@@ -168,5 +168,19 @@
   - **Соблюдение лимита 500 строк:** модели загрузок вынесены из `core/src/playlists.rs` в `core/src/downloads.rs`, карточка задачи вынесена в `download_item_card.slint`, а HTTP-парсер моста — в `lan_bridge_http.rs`.
 - **Причина:** Позволяет честно поддерживать рейтинг на торрент-трекерах после скачивания, видеть прозрачную статистику отдачи и мгновенно смотреть 4K/HDR-фильмы с диска ПК на телевизоре/приставке в Lampa или по `.m3u` даже при удалении раздачи из TorrServer или отсутствии интернета.
 
+## ADR-022: Исправление aria2c/Гибрид, кросс-ТВ синхронизация Lampa `/viewed`, 3 режима превью Поиска, перенос постеров и автосинхронизация MatriX `/settings`
+- **Дата:** 2026-12-03
+- **Решение:**
+  - **Зависимости (`Cargo.toml`):** новые крейты не добавлялись; у уже подключённого `tokio` включены фичи `"fs"`, `"io-util"`, `"net"` для асинхронного потокового чтения файлов (`tokio::fs::File`), сетевого слушателя и буферного I/O в Умном LAN-мосте.
+  - **`aria2c` и Гибрид (`crates/infra/src/downloads/aria2.rs`, `aria2_rpc.rs`, `crates/app/src/downloads_aria2.rs`, `downloads_aria2_helpers.rs`):** исправлена зависающая на `0%` загрузка в `aria2c`/Гибрид за счёт слияния RU+глобальных UDP/HTTP трекеров в magnet, флагов `--bt-request-peer-speed-limit=10M` / одного `--dht-entry-point`, `"pause": "false"`, отслеживания смены GID (`followedBy` от `[METADATA]`), fast-fail лога `aria2c.log` и переключения в MatriX при простое на `0%` (25/40 с); добавлено всплывающее описание режима «Гибрид» при наведении.
+  - **Кросс-ТВ синхронизация `/viewed` (`crates/infra/src/downloads/lan_bridge_proxy.rs`, `downloads_aria2_helpers.rs`):** Умный LAN-мост перехватывает `POST /viewed` от любых ТВ-клиентов Lampa (`set`/`get`), сохраняет отметки серий в общую SQLite-базу и транслирует их в MatriX (управляется настройкой `lan_bridge_auto_mark_viewed`).
+  - **3 режима превью Поиска + JacRed + перенос постеров (`crates/core/src/metadata_settings.rs`, `crates/app/src/search_add.rs`, `poster_sync.rs`, `torrent_actions.rs`, `crates/infra/src/search/jacred_parse.rs`):**
+    - Настройка `SearchPreviewScope`: *Все совпадения (по названию)*, *Только выделенная раздача* или *Весь поисковый запрос (автофон)* (пакетная догрузка чанками по 3 с отменой по `query_generation`).
+    - Нормализованы пути TMDB `//` и `/...` в парсере JacRed; оценки КП/IMDb засеваются в карточки Поиска напрямую из ответа JacRed и далее уточняются каскадом.
+    - При добавлении из Поиска в Библиотеку кешированный постер/кадры/оценки клонируются на итоговый `effective_hash` и сразу публикуются в MatriX; при прямом добавлении magnet извлекается `&dn=`, моментально пробуждается `poster_notify` и запускается `trigger_swarm_scrape`.
+  - **Точные сиды роя + автосинхронизация RAM-кеша MatriX (`crates/infra/src/torrents_backup.rs`, `crates/app/src/engine_bridge.rs`, `engine_actions.rs`, `engine_callbacks.rs`, `crates/ui/ui/components/engine_settings_card.slint`):**
+    - `reconcile_with_server` и `merge_live_with_backup` не затирают более высокое число сидов с UDP-трекеров числом локально подключённых пиров MatriX; добавлено поле произвольного интервала автообновления сидов (`seeds_refresh_interval_secs`, `0 = выкл`, пробуждение через `scrape_notify`) с опросом трекеров из magnet.
+    - В `EngineSettingsCard` добавлен пресет `32 МБ`; Watchdog автоматически отправляет `/settings` при подключении/перезапуске MatriX, а каждое изменение параметров движка в UI сразу синхронизирует `/settings` (Вариант 2).
+- **Причина:** Устраняет простой `aria2c`/Гибрид на `0%`, синхронизирует просмотренные серии между Tizen/Android Lampa, обеспечивает совпадение постеров при переносе из Поиска в Библиотеку, показывает реальных сидов роя с настраиваемым интервалом и исключает расхождение кеша RAM (`32 MB` vs `256 MB`) в MatriX.
 
 

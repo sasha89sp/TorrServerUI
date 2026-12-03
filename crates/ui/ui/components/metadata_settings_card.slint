@@ -2,7 +2,7 @@ import { LineEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { MetadataSettingsState } from "../metadata_state.slint";
 import { DownloadsState } from "../stage8_state.slint";
-import { CheckRow } from "ui_controls.slint";
+import { CheckRow, SelectDropdown } from "ui_controls.slint";
 
 component MetaBtn inherits Rectangle {
     in property <string> label;
@@ -110,6 +110,28 @@ export component MetadataSettingsCard inherits Rectangle {
                 checked: MetadataSettingsState.prefer-ru-for-cyrillic;
                 font-size: Theme.font-meta;
                 toggled => { MetadataSettingsState.toggle-option(2); }
+            }
+
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+                Text {
+                    text: "Подгрузка постеров и инфо в Поиске:";
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-meta;
+                    vertical-alignment: center;
+                }
+                SelectDropdown {
+                    width: 280px;
+                    popup-min-width: 300px;
+                    options: [
+                        "Все совпадения (по названию)",
+                        "Только выделенная раздача",
+                        "Весь поисковый запрос (автофон)"
+                    ];
+                    selected-index: MetadataSettingsState.search-preview-scope;
+                    selected(idx, _) => { MetadataSettingsState.set-search-preview-scope(idx); }
+                }
             }
         }
 

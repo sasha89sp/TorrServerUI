@@ -3,7 +3,7 @@ use std::time::{Duration, Instant, SystemTime};
 use torrserver_core::{extract_magnet_from_clipboard, EngineHealth, TorrentFilter, TorrentSort};
 use torrserver_infra::{
     fallback_matrix_releases, fetch_matrix_releases_with_proxy, merge_live_with_backup,
-    scrape_udp_trackers_blocking,
+    scrape_udp_targets_blocking,
 };
 use torrserver_platform::get_clipboard_text;
 use torrserver_ui::slint;
@@ -22,18 +22,23 @@ use crate::ui_sync::push_torrents_view_to_ui;
 use crate::viewmodel::AppController;
 
 pub fn trigger_swarm_scrape(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
-    let hashes: Vec<String> = ctrl
+    let targets: Vec<(String, String)> = ctrl
         .engine
         .backup
         .lock()
-        .map(|b| b.records.keys().cloned().collect())
+        .map(|b| {
+            b.records
+                .values()
+                .map(|r| (r.hash.clone(), r.magnet.clone()))
+                .collect()
+        })
         .unwrap_or_default();
-    if hashes.is_empty() {
+    if targets.is_empty() {
         return;
     }
     let ctrl_bg = Arc::clone(ctrl);
     ctrl.runtime.spawn_blocking(move || {
-        let scraped = scrape_udp_trackers_blocking(&hashes);
+        let scraped = scrape_udp_targets_blocking(&targets);
         if scraped.is_empty() {
             return;
         }
@@ -134,15 +139,28 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
     rescan_players_action(ctrl, weak.clone());
     refresh_endpoints_action(ctrl, weak.clone());
 
-    // Background BEP-15 UDP tracker scrape on startup (3s) and every 5 minutes so idle playlists show real seeds.
+    // Background BEP-15 UDP tracker scrape on startup (3s) and per user interval (0 = disabled).
     {
         let ctrl_sc = Arc::clone(ctrl);
         let weak_sc = weak.clone();
         ctrl.runtime.spawn(async move {
             tokio::time::sleep(Duration::from_secs(3)).await;
             loop {
+                let interval_secs = ctrl_sc
+                    .settings
+                    .lock()
+                    .map(|s| s.engine.seeds_refresh_interval_secs)
+                    .unwrap_or(60);
+                if interval_secs == 0 {
+                    ctrl_sc.engine.scrape_notify.notified().await;
+                    continue;
+                }
                 trigger_swarm_scrape(&ctrl_sc, weak_sc.clone());
-                tokio::time::sleep(Duration::from_secs(300)).await;
+                let wait_secs = interval_secs.clamp(5, 86400);
+                tokio::select! {
+                    _ = tokio::time::sleep(Duration::from_secs(wait_secs)) => {}
+                    _ = ctrl_sc.engine.scrape_notify.notified() => {}
+                }
             }
         });
     }
@@ -202,6 +220,7 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
                     .warn(format!("Local TorrServer auto-start: {err}")),
             }
 
+            let mut was_online = false;
             loop {
                 let engine_cfg = ctrl_wd
                     .settings
@@ -222,6 +241,18 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
                 }
 
                 let online = snap.probe.health == EngineHealth::Online;
+                if online && !was_online {
+                    match client.push_settings(&engine_cfg).await {
+                        Ok(()) => ctrl_wd.logger.info(format!(
+                            "Synced local MatriX /settings (CacheSize={} MB) on connect",
+                            engine_cfg.cache_size_mb
+                        )),
+                        Err(err) => ctrl_wd
+                            .logger
+                            .warn(format!("Initial MatriX /settings sync failed: {err}")),
+                    }
+                }
+                was_online = online;
                 let silo_warning = snap.probe.hint.clone().unwrap_or_default();
                 let version_label = if online {
                     if snap.probe.version.is_empty() {

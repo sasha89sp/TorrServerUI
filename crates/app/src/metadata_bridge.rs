@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use torrserver_core::SearchPreviewScope;
 use torrserver_ui::slint::{ComponentHandle, SharedString};
 use torrserver_ui::{MainWindow, MetadataSettingsState};
 
@@ -44,6 +45,7 @@ pub fn push_metadata_settings_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) 
     ms.set_enable_imdb(cfg.enable_imdb);
     ms.set_enable_tvmaze(cfg.enable_tvmaze);
 
+    ms.set_search_preview_scope(cfg.search_preview_scope.as_index());
     ms.set_show_ratings_overview(cfg.show_ratings_overview);
     ms.set_show_ratings_cards(cfg.show_ratings_cards);
     ms.set_show_trailer_button(cfg.show_trailer_button);
@@ -91,6 +93,23 @@ pub fn wire_metadata_settings_callbacks(ctrl: &Arc<AppController>, ui: &MainWind
     {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
+        ms.on_set_search_preview_scope(move |idx| {
+            let scope = SearchPreviewScope::from_index(idx);
+            c.mutate_settings(|s| s.metadata.search_preview_scope = scope);
+            let gen = c.search.bump_query_generation();
+            if let Some(win) = w.upgrade() {
+                push_metadata_settings_to_ui(&c, &win);
+                crate::search_bridge::push_search_results_to_ui(&c, &win);
+            }
+            if scope == SearchPreviewScope::EntireQuery {
+                crate::search_add::spawn_search_batch_enrichment(&c, &w, gen);
+            }
+        });
+    }
+
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
         ms.on_toggle_option(move |idx| {
             c.mutate_settings(|s| s.metadata.toggle_by_index(idx));
             if let Some(win) = w.upgrade() {
@@ -98,6 +117,7 @@ pub fn wire_metadata_settings_callbacks(ctrl: &Arc<AppController>, ui: &MainWind
                 if idx == 12 {
                     invalidate_torrents_ui_fingerprint();
                     re_render_torrents_from_cache(&c, &win);
+                    crate::search_bridge::push_search_results_to_ui(&c, &win);
                 }
             }
         });
