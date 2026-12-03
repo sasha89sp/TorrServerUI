@@ -42,10 +42,10 @@ pub fn build_lan_bridge_state(ctrl: &AppController) -> LanBridgeState {
     let upstream_auth_header = LanBridgeState::basic_auth_header(&eng.basic_auth_user, &auth_pass);
 
     let mut posters_by_hash: HashMap<String, String> = HashMap::new();
-    if let Ok(list) = ctrl.engine.live_torrents.lock() {
-        for t in list.iter() {
-            if !t.poster.is_empty() {
-                posters_by_hash.insert(t.hash.to_ascii_lowercase(), t.poster.clone());
+    if let Ok(backup) = ctrl.engine.backup.lock() {
+        for (h, rec) in &backup.records {
+            if let Some(p) = rec.poster.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                posters_by_hash.insert(h.to_ascii_lowercase(), p.to_string());
             }
         }
     }
