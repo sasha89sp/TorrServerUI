@@ -7,7 +7,7 @@ use torrserver_core::{
     SeedingMode,
 };
 use torrserver_infra::{detect_network_endpoints, LanBridgeState, LanOfflineEntry};
-use torrserver_platform::{copy_text_to_clipboard, PlatformCapabilities};
+use torrserver_platform::{set_clipboard_text, PlatformCapabilities};
 use torrserver_ui::slint::{self, ComponentHandle};
 use torrserver_ui::{DownloadsState, MainWindow};
 
@@ -42,7 +42,7 @@ pub fn build_lan_bridge_state(ctrl: &AppController) -> LanBridgeState {
     let upstream_auth_header = LanBridgeState::basic_auth_header(&eng.basic_auth_user, &auth_pass);
 
     let mut posters_by_hash: HashMap<String, String> = HashMap::new();
-    if let Ok(list) = ctrl.engine.torrents.lock() {
+    if let Ok(list) = ctrl.engine.live_torrents.lock() {
         for t in list.iter() {
             if !t.poster.is_empty() {
                 posters_by_hash.insert(t.hash.to_ascii_lowercase(), t.poster.clone());
@@ -454,7 +454,7 @@ pub fn wire_lan_and_seeding_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow
         let w = ui.as_weak();
         ds.on_copy_lan_bridge_url(move || {
             let url = c.downloads.lan_bridge.build_base_url();
-            let _ = copy_text_to_clipboard(&url);
+            let _ = set_clipboard_text(&url);
             show_toast(&c.runtime, &w, format!("LAN-мост для Lampa скопирован: {url}"));
         });
     }
@@ -463,7 +463,7 @@ pub fn wire_lan_and_seeding_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow
         let w = ui.as_weak();
         ds.on_copy_lan_m3u_url(move || {
             let url = format!("{}/offline.m3u", c.downloads.lan_bridge.build_base_url());
-            let _ = copy_text_to_clipboard(&url);
+            let _ = set_clipboard_text(&url);
             show_toast(&c.runtime, &w, format!("Плейлист скопирован: {url}"));
         });
     }
@@ -483,7 +483,7 @@ pub fn wire_lan_and_seeding_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow
                     .downloads
                     .lan_bridge
                     .build_item_url(&rec.id, &rec.save_path);
-                let _ = copy_text_to_clipboard(&url);
+                let _ = set_clipboard_text(&url);
                 show_toast(&c.runtime, &w, format!("LAN-ссылка скопирована: {}", rec.file_name));
             }
         });

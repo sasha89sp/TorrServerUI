@@ -74,7 +74,7 @@ pub fn seed_search_results_metadata(ctrl: &Arc<AppController>, results: &[Search
     ctrl.details.load_card_ratings_batch(batch);
 }
 
-fn read_api_keys_and_proxy(ctrl: &AppController) -> (String, String, Option<String>) {
+fn read_api_keys_and_proxy(ctrl: &Arc<AppController>) -> (String, String, Option<String>) {
     let kp = ctrl.details.kinopoisk_api_key.lock().map(|g| g.clone()).unwrap_or_default();
     let tmdb = ctrl.details.tmdb_api_key.lock().map(|g| g.clone()).unwrap_or_default();
     (kp, tmdb, resolve_active_vpn_socks5h(ctrl))
