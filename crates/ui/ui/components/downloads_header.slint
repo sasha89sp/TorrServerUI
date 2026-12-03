@@ -7,12 +7,14 @@ export component DlSegBtn inherits Rectangle {
     in property <bool> active: false;
     out property <bool> hovered: ta.has-hover;
     callback clicked();
+    callback hover-changed(bool);
 
     border-radius: 5px;
     background: active ? Theme.bg-elevated : transparent;
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+        changed has-hover => { root.hover-changed(ta.has-hover); }
     }
     HorizontalLayout {
         padding-left: 8px;
@@ -80,7 +82,8 @@ export component TrafficMetricPill inherits Rectangle {
 }
 
 export component DlBackendControls inherits HorizontalLayout {
-    out property <bool> hybrid-hovered: PlatformCapsState.supports-aria2 && hyb-btn.hovered;
+    property <bool> hyb-hover-state: false;
+    out property <bool> hybrid-hovered: PlatformCapsState.supports-aria2 && root.hyb-hover-state;
     spacing: 8px;
 
     VerticalLayout {
@@ -105,19 +108,11 @@ export component DlBackendControls inherits HorizontalLayout {
                     active: DownloadsState.backend-index == 1;
                     clicked => { DownloadsState.set-backend(1); }
                 }
-                HorizontalLayout {
-                    visible: PlatformCapsState.supports-aria2;
-                    width: PlatformCapsState.supports-aria2 ? hyb-btn.implicit-width : 0px;
-                    clip: true;
-                    hyb-btn := DlSegBtn {
-                        label: "Гибрид";
-                        active: DownloadsState.backend-index == 2;
-                        clicked => {
-                            if PlatformCapsState.supports-aria2 {
-                                DownloadsState.set-backend(2);
-                            }
-                        }
-                    }
+                if PlatformCapsState.supports-aria2 : DlSegBtn {
+                    label: "Гибрид";
+                    active: DownloadsState.backend-index == 2;
+                    clicked => { DownloadsState.set-backend(2); }
+                    hover-changed(h) => { root.hyb-hover-state = h; }
                 }
             }
         }
