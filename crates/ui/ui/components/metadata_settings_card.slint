@@ -69,13 +69,13 @@ export component MetadataSettingsCard inherits Rectangle {
                 padding: 10px;
                 spacing: 4px;
                 Text {
-                    text: "Порядок каскада получения инфо (результат кешируется локально на 7 дней):";
+                    text: "Порядок каскада получения инфо (кешируется локально на 14 дней, промахи — на 2 ч):";
                     color: Theme.text-primary;
                     font-size: Theme.font-badge;
                     font-weight: 600;
                 }
                 Text {
-                    text: "1) Lampa / TorrServer  →  2) Страница трекера (RuTracker/RuTor)  →  3) Кинопоиск API  →  4) TMDB API  →  5) RuWiki / Wikidata, Apple iTunes RU, IMDb, TVMaze  →  6) Бесключевые рейтинги КП XML";
+                    text: "1) Lampa / TorrServer  →  2) Страница трекера (RuTracker/RuTor)  →  3) Кинопоиск API / TMDB API (если заданы)  →  4) Бесключевые: Кинопоиск Direct, Wikidata RU, Stremio Cinemeta, RuWiki, Apple iTunes RU, IMDb, TVMaze, JacRed  →  5) Рейтинги КП XML";
                     color: Theme.text-secondary;
                     font-size: Theme.font-badge;
                     wrap: word-wrap;

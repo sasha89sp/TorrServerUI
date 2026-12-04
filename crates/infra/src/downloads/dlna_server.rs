@@ -6,7 +6,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::net::{TcpStream, UdpSocket};
 use tokio::task::JoinHandle;
-use torrserver_core::percent_encode_basic;
 
 use super::lan_bridge::LanBridgeState;
 use super::lan_bridge_http::{guess_mime_type, write_simple_response, ParsedHttpRequest};

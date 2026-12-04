@@ -3,15 +3,12 @@ version: "1.1.0"
 current_stage: 8
 last_updated: "2026-12-04"
 next_action: >
-  Завершён пакет доработок Этапа 8 (ADR-024 — усиленная бесключевая загрузка постеров без API-ключей):
-  (1) Прямой русский HD-постер Кинопоиска по `kp_id` (`st.kp.yandex.net/images/film_big/` + валидация заглушек);
-  (2) Мост `RU -> ID + EN` через Wikidata (`wbsearchentities` + пакетный `wbgetentities` для `P2603`/`P345`/оригинального названия);
-  (3) Открытый бесключевой каталог Stremio Cinemeta (`v3-cinemeta.strem.io` по `imdb_id` и поиску);
-  (4) Быстрый JacRed fallback по 4 зеркалам с ранним выходом по `infohash`/названию для «голых» magnet-ссылок;
-  (5) Повторный проход с допуском года ±2 и обрезкой подзаголовков + автовосстановление постера при сбое
-  «мёртвого» хостинга трекера и строгий 14-дневный TTL в `cache.rs` только при наличии локального файла.
-  Все файлы `.rs`/`.slint` проверены через `wc -l`: строго <= 498 строк, 0 TODO/заглушек, обновлены
-  `ATLAS.md`, `DECISIONS.md` (`ADR-024`) и `CHANGELOG.md`.
+  Завершён пакет доработок Этапа 8 (ADR-024 — усиленная бесключевая загрузка постеров без API-ключей)
+  и исправлены ошибки CI-сборки после рефакторинга `metadata.rs`:
+  (1) Восстановлены `TorrentDetailsData` и `SpeedHistory` в `crates/core/src/metadata.rs` (устраняет `E0432` и warning неиспользуемых импортов);
+  (2) Убрано неиспользуемое поле `authors` из `[workspace.package]` в `Cargo.toml` и неиспользуемый импорт `percent_encode_basic` в `dlna_server.rs`;
+  (3) Актуализировано описание каскада метаданных в `metadata_settings_card.slint` (14 дней / промахи 2 ч + новые бесключевые источники ADR-024);
+  (4) Проведён полный аудит всех крейтов `core`/`infra`/`app`/`ui`: все файлы `.rs`/`.slint` <= 500 строк, 0 TODO/заглушек.
   Следующий шаг: запустить сборку Windows x64 в GitHub Actions (.github/workflows/build-windows.yml).
 stages:
   - id: 0

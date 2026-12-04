@@ -127,6 +127,72 @@ pub fn build_youtube_trailer_search_url(title: &str, year: Option<u16>) -> Strin
     )
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct TorrentDetailsData {
+    pub hash: String,
+    pub title: String,
+    pub files: Vec<TorrentFile>,
+    pub peers: Vec<PeerInfo>,
+    pub poster_hint: String,
+    pub data_json_hint: String,
+    pub tracker_url_hint: String,
+    pub down_speed_bps: u64,
+    pub up_speed_bps: u64,
+    pub connected_seeders: u32,
+    pub active_peers: u32,
+    pub total_peers: u32,
+}
+
+#[derive(Debug, Clone)]
+pub struct SpeedHistory {
+    samples: VecDeque<u64>,
+}
+
+impl Default for SpeedHistory {
+    fn default() -> Self {
+        Self {
+            samples: VecDeque::from(vec![0u64; SPEED_HISTORY_POINTS]),
+        }
+    }
+}
+
+impl SpeedHistory {
+    pub fn push(&mut self, bps: u64) {
+        if self.samples.len() >= SPEED_HISTORY_POINTS {
+            self.samples.pop_front();
+        }
+        self.samples.push_back(bps);
+    }
+
+    pub fn clear(&mut self) {
+        self.samples.clear();
+        self.samples.resize(SPEED_HISTORY_POINTS, 0);
+    }
+
+    pub fn peak_bps(&self) -> u64 {
+        self.samples.iter().copied().max().unwrap_or(0)
+    }
+
+    /// Returns `(normalized_height_0_to_1, raw_bps)` pairs padded to `SPEED_HISTORY_POINTS`.
+    pub fn normalized_points(&self) -> Vec<(f32, u64)> {
+        let peak = self.peak_bps().max(1);
+        let mut out = Vec::with_capacity(SPEED_HISTORY_POINTS);
+        let pad = SPEED_HISTORY_POINTS.saturating_sub(self.samples.len());
+        for _ in 0..pad {
+            out.push((0.0, 0));
+        }
+        for &bps in &self.samples {
+            let ratio = if bps == 0 {
+                0.0
+            } else {
+                (bps as f32 / peak as f32).clamp(0.06, 1.0)
+            };
+            out.push((ratio, bps));
+        }
+        out
+    }
+}
+
 pub use crate::title_clean::{
     clean_media_title, detect_file_codec, is_valid_poster_url, media_title_cache_key,
     normalize_yo, split_media_title_variants,
