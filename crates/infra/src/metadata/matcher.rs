@@ -16,18 +16,72 @@ pub fn is_cyrillic_only_variants(variants: &[String]) -> bool {
 
 /// Checks whether a candidate year matches the torrent's extracted year hint within ±1 year.
 pub fn year_matches_hint(candidate_year: Option<u16>, year_hint: Option<u16>) -> bool {
+    year_matches_with_tolerance(candidate_year, year_hint, 1)
+}
+
+/// Checks whether a candidate year matches within ±2 years for relaxed fallback retries.
+pub fn year_matches_hint_relaxed(candidate_year: Option<u16>, year_hint: Option<u16>) -> bool {
+    year_matches_with_tolerance(candidate_year, year_hint, 2)
+}
+
+/// Checks whether a candidate year matches `year_hint` within `max_diff` years.
+pub fn year_matches_with_tolerance(
+    candidate_year: Option<u16>,
+    year_hint: Option<u16>,
+    max_diff: u16,
+) -> bool {
     match (candidate_year, year_hint) {
-        (Some(cy), Some(yh)) => cy.abs_diff(yh) <= 1,
+        (Some(cy), Some(yh)) => cy.abs_diff(yh) <= max_diff,
         _ => true,
     }
 }
 
-/// Checks whether a candidate year matches within ±2 years for multi-word fallback retries.
-pub fn year_matches_hint_relaxed(candidate_year: Option<u16>, year_hint: Option<u16>) -> bool {
-    match (candidate_year, year_hint) {
-        (Some(cy), Some(yh)) => cy.abs_diff(yh) <= 2,
-        _ => true,
+/// Produces shorter base titles by trimming subtitles after `:`, ` — `, or ` - `
+/// (e.g. `"Blade Runner: The Final Cut"` -> `"Blade Runner"`).
+pub fn expand_subtitle_trimmed_variants(variants: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    for v in variants {
+        for sep in [":", " — ", " – ", " - "] {
+            if let Some(pos) = v.find(sep) {
+                let head = v[..pos].trim();
+                if head.chars().count() >= 3
+                    && !variants.iter().any(|e| e.eq_ignore_ascii_case(head))
+                    && !out.iter().any(|e: &String| e.eq_ignore_ascii_case(head))
+                {
+                    out.push(head.to_string());
+                }
+            }
+        }
     }
+    out
+}
+
+/// Returns true when a Wikidata Russian or English entity description indicates a film, series, or anime.
+pub fn is_wikidata_media_description(desc: &str) -> bool {
+    let low = desc.to_lowercase();
+    let markers = [
+        "фильм",
+        "сериал",
+        "телесериал",
+        "мультфильм",
+        "мультсериал",
+        "мини-сериал",
+        "ситком",
+        "кинолент",
+        "кинокартин",
+        "кинокомед",
+        "аниме",
+        "film",
+        "movie",
+        "television",
+        "tv series",
+        "miniseries",
+        "animated",
+        "anime",
+        "sitcom",
+        "web series",
+    ];
+    markers.iter().any(|m| low.contains(m))
 }
 
 /// Transliterates Russian Cyrillic text into standard Latin equivalents so we can recognize

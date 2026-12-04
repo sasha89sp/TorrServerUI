@@ -105,16 +105,17 @@ pub(crate) fn load_cached_metadata(
     let path = posters_dir.join(format!("{safe_hash}.json"));
     let raw = fs::read_to_string(path).ok()?;
     let mut meta: TorrentMetadata = serde_json::from_str(&raw).ok()?;
-    let ttl = if meta.poster_url.is_some() {
+    if let Some(ref stored) = meta.poster_local_path {
+        meta.poster_local_path = resolve_portable_poster_file(posters_dir, stored);
+    }
+    let has_valid_poster = meta.poster_url.is_some() && meta.poster_local_path.is_some();
+    let ttl = if has_valid_poster {
         METADATA_CACHE_TTL_SECS
     } else {
         METADATA_NEGATIVE_CACHE_TTL_SECS
     };
     if now.saturating_sub(meta.fetched_at) > ttl {
         return None;
-    }
-    if let Some(ref stored) = meta.poster_local_path {
-        meta.poster_local_path = resolve_portable_poster_file(posters_dir, stored);
     }
     for frame in &mut meta.frames {
         if let Some(ref stored) = frame.local_path {

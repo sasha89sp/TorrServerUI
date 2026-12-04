@@ -11,11 +11,14 @@ pub enum MetadataSource {
     TorrServerLampa,
     TrackerHtml,
     KinopoiskApi,
+    KinopoiskDirect,
     TmdbApi,
+    CinemetaApi,
     ItunesApi,
     TvMazeApi,
     ImdbJsonLd,
     WikidataRuWiki,
+    JacRedMeta,
     FallbackTitle,
 }
 
@@ -25,11 +28,14 @@ impl MetadataSource {
             Self::TorrServerLampa => "TorrServer / Lampa",
             Self::TrackerHtml => "RuTracker / RuTor",
             Self::KinopoiskApi => "Kinopoisk API",
+            Self::KinopoiskDirect => "Kinopoisk",
             Self::TmdbApi => "TMDB",
+            Self::CinemetaApi => "Cinemeta",
             Self::ItunesApi => "Apple / iTunes",
             Self::TvMazeApi => "TVMaze",
             Self::ImdbJsonLd => "IMDb",
             Self::WikidataRuWiki => "Wikidata + RuWiki",
+            Self::JacRedMeta => "JacRed",
             Self::FallbackTitle => "Title",
         }
     }

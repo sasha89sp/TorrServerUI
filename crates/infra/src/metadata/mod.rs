@@ -1,6 +1,9 @@
 pub mod cache;
+pub mod cinemeta;
 pub mod external;
 pub mod hybrid;
+pub mod keyless;
+pub mod keyless_fallback;
 pub mod matcher;
 pub mod providers;
 pub mod thumbs;
@@ -8,7 +11,6 @@ pub mod tmdb_kp;
 
 use chrono::Utc;
 use reqwest::Client;
-use std::fs;
 use std::path::Path;
 use std::time::Duration;
 use torrserver_core::{
@@ -21,12 +23,12 @@ pub use cache::{
     find_cached_poster_path, load_cached_ratings_map, save_title_cache_mirror,
     try_reuse_cached_by_title, METADATA_CACHE_TTL_SECS, METADATA_NEGATIVE_CACHE_TTL_SECS,
 };
-use cache::{
-    download_cached_image, load_cached_metadata, make_meta_portable, sanitize_hash_key,
-    save_cached_metadata,
-};
+use cache::{load_cached_metadata, sanitize_hash_key};
+use cinemeta::{apply_level_cinemeta_by_id, apply_level_cinemeta_search};
 use external::{apply_level4_imdb, apply_level5_wikidata_ruwiki};
-use hybrid::{apply_level_itunes, apply_level_tvmaze, save_base64_data_image};
+use hybrid::{apply_level_itunes, apply_level_tvmaze};
+use keyless::{apply_kp_direct_poster, lookup_wikidata_ru_bridge};
+use keyless_fallback::{persist_resolved_metadata, run_relaxed_and_jacred_pass};
 use matcher::is_cyrillic_only_variants;
 use providers::{apply_level1_lampa, apply_level2_tracker_html, apply_level3_kinopoisk};
 pub use thumbs::{
@@ -131,7 +133,7 @@ pub async fn resolve_metadata_with_options(
     }
 
     let mut meta = TorrentMetadata::fallback(&safe_hash, raw_title, now);
-    let (variants, year_hint) = split_media_title_variants(raw_title);
+    let (mut variants, year_hint) = split_media_title_variants(raw_title);
     let primary_query = variants.first().cloned().unwrap_or_default();
     let ru_query = variants
         .iter()
@@ -157,6 +159,11 @@ pub async fn resolve_metadata_with_options(
     // Level 2: RuTracker / RuTor HTML parsing (when topic URL is known)
     if cfg.enable_tracker_html && (!meta.is_rich() || meta.kp_id.is_none()) {
         let _ = apply_level2_tracker_html(&client, &mut meta).await;
+    }
+
+    // P1 (Early): Keyless direct Russian HD poster from Kinopoisk when kp_id is already known
+    if meta.poster_url.is_none() && meta.kp_id.is_some() {
+        let _ = apply_kp_direct_poster(&client, &mut meta).await;
     }
 
     // Level 3: Kinopoisk Unofficial API v2.1 / v2.2 (when optional API key is provided)
@@ -202,8 +209,44 @@ pub async fn resolve_metadata_with_options(
         }
     }
 
+    // P2: Keyless Wikidata RU -> (kp_id, imdb_id, original EN title) bridge for Cyrillic titles
+    let has_cyr_query = ru_query
+        .chars()
+        .any(|c| ('\u{0400}'..='\u{04FF}').contains(&c));
+    if cfg.enable_ruwiki
+        && has_cyr_query
+        && (meta.poster_url.is_none() || meta.kp_id.is_none() || imdb_id.is_none())
+    {
+        if let Some(hit) = lookup_wikidata_ru_bridge(&client, &ru_query, year_hint, 1).await {
+            if meta.kp_id.is_none() {
+                meta.kp_id = hit.kp_id;
+            }
+            if imdb_id.is_none() {
+                imdb_id = hit.imdb_id;
+            }
+            if let Some(en) = hit.en_title {
+                if meta.original_title.is_empty() {
+                    meta.original_title = en.clone();
+                }
+                if !variants.iter().any(|v| v.eq_ignore_ascii_case(&en)) {
+                    variants.push(en);
+                }
+            }
+            if meta.poster_url.is_none() && meta.kp_id.is_some() {
+                let _ = apply_kp_direct_poster(&client, &mut meta).await;
+            }
+        }
+    }
+
+    // P3 (Direct by IMDb ID): Fast keyless Stremio Cinemeta CDN lookup
+    if let Some(ref tt) = imdb_id {
+        if !meta.is_rich() || meta.poster_url.is_none() || meta.rating_imdb.is_none() {
+            let _ = apply_level_cinemeta_by_id(&client, &mut meta, tt, is_series).await;
+        }
+    }
+
     if cyrillic_only {
-        // Russian-first cascade: RuWikipedia Smart Media Search -> Apple/iTunes RU -> strict IMDb/TVMaze
+        // Russian-first cascade: RuWikipedia -> iTunes RU -> Cinemeta -> IMDb -> TVMaze
         if cfg.enable_ruwiki
             && (meta.poster_url.is_none() || meta.synopsis.is_empty() || meta.kp_id.is_none())
         {
@@ -219,6 +262,16 @@ pub async fn resolve_metadata_with_options(
         }
         if cfg.enable_itunes && (meta.poster_url.is_none() || meta.synopsis.is_empty()) {
             let _ = apply_level_itunes(&client, &mut meta, &variants, year_hint, is_series).await;
+        }
+        if meta.poster_url.is_none() || meta.rating_imdb.is_none() {
+            if let Some(tt) =
+                apply_level_cinemeta_search(&client, &mut meta, &variants, year_hint, 1, is_series)
+                    .await
+            {
+                if imdb_id.is_none() {
+                    imdb_id = Some(tt);
+                }
+            }
         }
         if cfg.enable_imdb
             && (!meta.is_rich() || meta.poster_url.is_none() || meta.rating_imdb.is_none())
@@ -255,7 +308,17 @@ pub async fn resolve_metadata_with_options(
             let _ = apply_level_tvmaze(&client, &mut meta, &variants, year_hint).await;
         }
     } else {
-        // International / dual-language cascade
+        // International / dual-language cascade: Cinemeta -> TVMaze -> IMDb -> iTunes -> RuWiki
+        if !meta.is_rich() || meta.poster_url.is_none() || meta.rating_imdb.is_none() {
+            if let Some(tt) =
+                apply_level_cinemeta_search(&client, &mut meta, &variants, year_hint, 1, is_series)
+                    .await
+            {
+                if imdb_id.is_none() {
+                    imdb_id = Some(tt);
+                }
+            }
+        }
         if cfg.enable_tvmaze && is_series && (!meta.is_rich() || meta.poster_url.is_none()) {
             let _ = apply_level_tvmaze(&client, &mut meta, &variants, year_hint).await;
         }
@@ -293,46 +356,27 @@ pub async fn resolve_metadata_with_options(
         }
     }
 
-    // Relaxed multi-word fallback pass (ignores release year mismatch when strict pass found no poster)
-    if meta.poster_url.is_none() && year_hint.is_some() {
-        let multi_word: Vec<String> = variants
-            .iter()
-            .filter(|v| v.split_whitespace().count() >= 2)
-            .cloned()
-            .collect();
-        if !multi_word.is_empty() {
-            if cfg.enable_tmdb_api && !opts.tmdb_api_key.trim().is_empty() {
-                if let Some(tt) = apply_level_tmdb(
-                    &client,
-                    &mut meta,
-                    &ru_query,
-                    &primary_query,
-                    None,
-                    is_series,
-                    opts.tmdb_api_key,
-                )
-                .await
-                {
-                    if imdb_id.is_none() {
-                        imdb_id = Some(tt);
-                    }
-                }
-            }
-            if meta.poster_url.is_none() && cfg.enable_itunes {
-                let _ = apply_level_itunes(&client, &mut meta, &multi_word, None, is_series).await;
-            }
-            if meta.poster_url.is_none() && cfg.enable_imdb {
-                for q in &multi_word {
-                    if let Some(tt) = apply_level4_imdb(&client, &mut meta, q, None, is_series).await
-                    {
-                        if imdb_id.is_none() {
-                            imdb_id = Some(tt);
-                        }
-                        break;
-                    }
-                }
-            }
-        }
+    // P1 (Late): Direct Kinopoisk poster if kp_id was discovered via IMDb/Cinemeta -> Wikidata
+    if meta.poster_url.is_none() && meta.kp_id.is_some() {
+        let _ = apply_kp_direct_poster(&client, &mut meta).await;
+    }
+
+    // P4 + P5: ±2 year tolerance, subtitle-trimmed retry, and JacRed infohash/title fallback
+    if meta.poster_url.is_none() {
+        run_relaxed_and_jacred_pass(
+            &client,
+            &mut meta,
+            &safe_hash,
+            &mut variants,
+            &ru_query,
+            &primary_query,
+            year_hint,
+            is_series,
+            cfg,
+            opts.tmdb_api_key,
+            &mut imdb_id,
+        )
+        .await;
     }
 
     // Keyless Kinopoisk XML ratings (`rating.kinopoisk.ru/<kp_id>.xml`) whenever `kp_id` was discovered
@@ -363,55 +407,19 @@ pub async fn resolve_metadata_with_options(
 
     // Cache poster, compact 84x116 card thumbnail, and up to 4 frames locally on disk
     if !opts.read_only {
-        if opts.force_refresh && meta.poster_url.is_none() {
-            // Clear stale wrong poster/thumb files on manual refresh when no valid match exists
-            for ext in ["jpg", "png", "webp"] {
-                let _ = fs::remove_file(posters_dir.join(format!("{safe_hash}_poster.{ext}")));
-            }
-            let _ = fs::remove_file(posters_dir.join(format!("{safe_hash}_thumb.jpg")));
-        }
-        if let Some(ref poster_url) = meta.poster_url {
-            let saved_opt = if poster_url.trim().to_ascii_lowercase().starts_with("data:image/") {
-                let uri = poster_url.clone();
-                let dir = posters_dir.to_path_buf();
-                let stem = format!("{safe_hash}_poster");
-                tokio::task::spawn_blocking(move || save_base64_data_image(&uri, &dir, &stem))
-                    .await
-                    .ok()
-                    .flatten()
-            } else {
-                download_cached_image(&client, poster_url, posters_dir, &format!("{safe_hash}_poster"))
-                    .await
-            };
-            if let Some(saved) = saved_opt {
-                meta.poster_local_path = Some(saved.display().to_string());
-                let thumb_src = saved.clone();
-                let thumb_dir = posters_dir.to_path_buf();
-                let thumb_hash = safe_hash.clone();
-                let _ = tokio::task::spawn_blocking(move || {
-                    generate_card_thumbnail(&thumb_src, &thumb_dir, &thumb_hash)
-                })
-                .await;
-            }
-        }
-        for (idx, frame) in meta.frames.iter_mut().take(4).enumerate() {
-            if let Some(saved) = download_cached_image(
-                &client,
-                &frame.url,
-                posters_dir,
-                &format!("{safe_hash}_frame_{idx}"),
-            )
-            .await
-            {
-                frame.local_path = Some(saved.display().to_string());
-            }
-        }
-        // Persist strictly portable relative filenames inside `<hash>.json` so moving the app folder never breaks cache!
-        let portable_meta = make_meta_portable(&meta);
-        let _ = save_cached_metadata(posters_dir, &safe_hash, &portable_meta);
-        if meta.poster_url.is_some() && meta.poster_local_path.is_some() {
-            save_title_cache_mirror(posters_dir, raw_title, &safe_hash);
-        }
+        persist_resolved_metadata(
+            &client,
+            &mut meta,
+            &safe_hash,
+            raw_title,
+            posters_dir,
+            opts.force_refresh,
+            &variants,
+            year_hint,
+            is_series,
+            imdb_id.as_deref(),
+        )
+        .await;
     }
 
     meta

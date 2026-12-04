@@ -399,6 +399,62 @@ pub async fn test_jacred_connection(
     Ok((report.total_items, report.elapsed_ms))
 }
 
+/// Lightweight JacRed metadata lookup: races up to 4 fast mirrors (3.5s cap) and aborts
+/// remaining tasks as soon as a result matching `infohash_hint` or carrying poster/IDs arrives.
+pub async fn lookup_jacred_fast_sample(
+    client: &Client,
+    query: &str,
+    infohash_hint: &str,
+) -> Vec<SearchResult> {
+    let q = query.trim();
+    if q.len() < 2 {
+        return Vec::new();
+    }
+    let endpoints: Vec<JacRedEndpoint> = build_jacred_endpoints("auto", "")
+        .into_iter()
+        .take(4)
+        .collect();
+    if endpoints.is_empty() {
+        return Vec::new();
+    }
+
+    let hash_lc = infohash_hint.trim().to_ascii_lowercase();
+    let mut set = JoinSet::new();
+    for ep in endpoints {
+        let cl = client.clone();
+        let q_owned = q.to_string();
+        set.spawn(async move {
+            tokio::time::timeout(
+                Duration::from_millis(3500),
+                search_jacred_single(&cl, &ep.url, &ep.api_key, &q_owned),
+            )
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .unwrap_or_default()
+        });
+    }
+
+    let mut combined = Vec::new();
+    while let Some(joined) = set.join_next().await {
+        if let Ok(mut items) = joined {
+            let has_exact_or_rich = items.iter().any(|it| {
+                let hash_hit = !hash_lc.is_empty()
+                    && !it.infohash.is_empty()
+                    && it.infohash.eq_ignore_ascii_case(&hash_lc);
+                let rich = !it.poster_url.is_empty() || it.kp_id.is_some() || !it.imdb_id.is_empty();
+                hash_hit || rich
+            });
+            combined.append(&mut items);
+            if has_exact_or_rich {
+                set.abort_all();
+                break;
+            }
+        }
+    }
+    deduplicate_search_results(combined)
+}
+
 async fn fetch_and_parse_jacred(client: &Client, url: &str) -> Result<Vec<SearchResult>, String> {
     let resp = client
         .get(url)

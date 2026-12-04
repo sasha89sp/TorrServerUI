@@ -1,19 +1,17 @@
 project: TorrServerUI
 version: "1.1.0"
 current_stage: 8
-last_updated: "2026-12-03"
+last_updated: "2026-12-04"
 next_action: >
-  Завершён пакет доработок Этапа 8 (ADR-023):
-  (1) Умный каскад и кэш постеров: разделённый TTL (14 дней для постера / 2 часа при неудаче),
-  мгновенное переиспользование обложек/оценок между раздачами одного названия (`media_title_cache_key`,
-  `title_clean.rs` с фильтрацией озвучек/релиз-тегов и `ё->е`), прямое извлечение обложки со страниц
-  RuTor/RuTracker и ослабленный fallback без года;
-  (2) Все 4 варианта просмотра на старых Samsung / Smart TV без Lampa поверх Умного LAN-моста (`:8091`):
-  универсальный `/all.m3u`, нативный интерфейс Media Station X (`/msx/start.json`), встроенный
-  DLNA/UPnP MediaServer (SSDP 1900 + `/dlna/*` + потоковые DLNA-заголовки) и 1-кликовая отправка
-  «На ТВ» (UPnP MediaRenderer AVTransport) из Загрузок, меню раздачи, футера Деталей и вкладки «Файлы».
+  Завершён пакет доработок Этапа 8 (ADR-024 — усиленная бесключевая загрузка постеров без API-ключей):
+  (1) Прямой русский HD-постер Кинопоиска по `kp_id` (`st.kp.yandex.net/images/film_big/` + валидация заглушек);
+  (2) Мост `RU -> ID + EN` через Wikidata (`wbsearchentities` + пакетный `wbgetentities` для `P2603`/`P345`/оригинального названия);
+  (3) Открытый бесключевой каталог Stremio Cinemeta (`v3-cinemeta.strem.io` по `imdb_id` и поиску);
+  (4) Быстрый JacRed fallback по 4 зеркалам с ранним выходом по `infohash`/названию для «голых» magnet-ссылок;
+  (5) Повторный проход с допуском года ±2 и обрезкой подзаголовков + автовосстановление постера при сбое
+  «мёртвого» хостинга трекера и строгий 14-дневный TTL в `cache.rs` только при наличии локального файла.
   Все файлы `.rs`/`.slint` проверены через `wc -l`: строго <= 498 строк, 0 TODO/заглушек, обновлены
-  `ATLAS.md`, `DECISIONS.md` (`ADR-023`) и `CHANGELOG.md`.
+  `ATLAS.md`, `DECISIONS.md` (`ADR-024`) и `CHANGELOG.md`.
   Следующий шаг: запустить сборку Windows x64 в GitHub Actions (.github/workflows/build-windows.yml).
 stages:
   - id: 0
