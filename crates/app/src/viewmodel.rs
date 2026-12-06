@@ -28,7 +28,9 @@ use crate::os_bridge::WindowOsContext;
 use crate::playlists_bridge::{sync_playlists_ui, wire_playlists_callbacks, PlaylistsContext};
 use crate::search_bridge::{push_search_config_to_ui, wire_search_callbacks};
 use crate::search_state::{HistoryContext, SearchContext};
-use crate::stage8_helpers::{apply_platform_capabilities, sync_mini_console_revision};
+use crate::stage8_helpers::{
+    apply_platform_capabilities, sync_mini_console_revision, wire_mobile_ui_callbacks,
+};
 use crate::sync_security_bridge::{
     apply_loaded_secrets_to_runtime, push_sync_security_to_ui, wire_sync_security_callbacks,
 };
@@ -146,6 +148,7 @@ impl AppController {
         wire_playlists_callbacks(self, ui);
         wire_downloads_callbacks(self, ui);
         crate::tv_cast_app::wire_tv_cast_callbacks(self, ui);
+        wire_mobile_ui_callbacks(self, ui);
         is_dark
     }
 
@@ -343,27 +346,34 @@ impl AppController {
                     .lock()
                     .map(|s| s.webdav.backup_include_secrets)
                     .unwrap_or(false);
-                let logger = ctrl.logger.clone();
+                let ctrl_bg = Arc::clone(&ctrl);
                 let weak_inner = weak.clone();
 
                 ctrl.runtime.spawn_blocking(move || {
-                    let note = match create_full_local_backup(&paths, &db, include_secrets) {
+                    let (note, created_dir) = match create_full_local_backup(&paths, &db, include_secrets) {
                         Ok(info) => {
                             let msg = format!(
                                 "Полный бэкап ({} ф.): {}",
                                 info.files_count,
                                 info.dir_path.display()
                             );
-                            logger.info(msg.clone());
-                            msg
+                            ctrl_bg.logger.info(msg.clone());
+                            (msg, Some(info.dir_path))
                         }
                         Err(err) => {
                             let msg = format!("Ошибка бэкапа: {err}");
-                            logger.warn(msg.clone());
-                            msg
+                            ctrl_bg.logger.warn(msg.clone());
+                            (msg, None)
                         }
                     };
-                    let logs = logger.recent_events();
+                    if let Some(dir_path) = created_dir {
+                        let c_up = Arc::clone(&ctrl_bg);
+                        ctrl_bg.runtime.spawn(async move {
+                            crate::local_backup_bridge::upload_backup_to_webdav_if_enabled(&c_up, dir_path)
+                                .await;
+                        });
+                    }
+                    let logs = ctrl_bg.logger.recent_events();
                     let _ = slint::invoke_from_event_loop(move || {
                         if let Some(win) = weak_inner.upgrade() {
                             win.set_storage_status_note(SharedString::from(note));

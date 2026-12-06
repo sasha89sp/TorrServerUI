@@ -201,6 +201,158 @@ impl WebDavClient {
     pub async fn release_lock(&self) {
         let _ = self.delete_file(".sync.lock").await;
     }
+
+    fn validate_subpath(subpath: &str) -> Result<&str, String> {
+        let clean = subpath.trim().trim_matches('/');
+        if clean.is_empty() || clean.contains("..") {
+            return Err(format!("Invalid WebDAV subpath: {subpath}"));
+        }
+        if !clean
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '/'))
+        {
+            return Err(format!("Unsafe characters in WebDAV subpath: {subpath}"));
+        }
+        Ok(clean)
+    }
+
+    async fn ensure_subpath(&self, subpath: &str) -> Result<(), String> {
+        let clean = Self::validate_subpath(subpath)?;
+        let mkcol = Method::from_bytes(b"MKCOL")
+            .map_err(|_| "Failed to construct MKCOL method".to_string())?;
+        let url = format!("{}/{}/{}", self.base_url, self.folder, clean);
+        let resp = self
+            .apply_auth(self.http.request(mkcol, &url))
+            .send()
+            .await
+            .map_err(|e| format!("WebDAV MKCOL {clean} error: {e}"))?;
+        let code = resp.status().as_u16();
+        if matches!(code, 200 | 201 | 204 | 301 | 405) {
+            Ok(())
+        } else {
+            Err(format!("WebDAV MKCOL {clean} failed (HTTP {code})"))
+        }
+    }
+
+    async fn put_subpath_bytes(&self, subpath: &str, data: Vec<u8>) -> Result<(), String> {
+        let clean = Self::validate_subpath(subpath)?;
+        let url = format!("{}/{}/{}", self.base_url, self.folder, clean);
+        let resp = self
+            .apply_auth(self.http.put(&url).body(data))
+            .send()
+            .await
+            .map_err(|e| format!("WebDAV PUT {clean} failed: {e}"))?;
+        if !resp.status().is_success() {
+            return Err(format!(
+                "WebDAV PUT {clean} returned HTTP {}",
+                resp.status().as_u16()
+            ));
+        }
+        Ok(())
+    }
+
+    async fn get_subpath_bytes(&self, subpath: &str) -> Result<Option<Vec<u8>>, String> {
+        let clean = Self::validate_subpath(subpath)?;
+        let url = format!("{}/{}/{}", self.base_url, self.folder, clean);
+        let resp = self
+            .apply_auth(self.http.get(&url))
+            .send()
+            .await
+            .map_err(|e| format!("WebDAV GET {clean} failed: {e}"))?;
+        if resp.status() == StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        if !resp.status().is_success() {
+            return Err(format!(
+                "WebDAV GET {clean} returned HTTP {}",
+                resp.status().as_u16()
+            ));
+        }
+        let bytes = resp
+            .bytes()
+            .await
+            .map_err(|e| format!("WebDAV read {clean} failed: {e}"))?;
+        Ok(Some(bytes.to_vec()))
+    }
+
+    async fn delete_subpath(&self, subpath: &str) -> Result<(), String> {
+        let clean = Self::validate_subpath(subpath)?;
+        let url = format!("{}/{}/{}", self.base_url, self.folder, clean);
+        let resp = self
+            .apply_auth(self.http.delete(&url))
+            .send()
+            .await
+            .map_err(|e| format!("WebDAV DELETE {clean} failed: {e}"))?;
+        let status = resp.status();
+        if status.is_success() || status == StatusCode::NOT_FOUND {
+            Ok(())
+        } else {
+            Err(format!(
+                "WebDAV DELETE {clean} returned HTTP {}",
+                status.as_u16()
+            ))
+        }
+    }
+
+    /// Uploads a full local backup snapshot folder to `<folder>/backups/<backup_name>/`
+    /// and rotates remote copies keeping the latest `max_keep` snapshots.
+    pub async fn upload_backup_folder(
+        &self,
+        backup_name: &str,
+        files: &[(String, Vec<u8>)],
+        max_keep: usize,
+    ) -> Result<usize, String> {
+        if !backup_name.starts_with("full_backup_") || backup_name.contains('/') {
+            return Err(format!("Invalid backup folder name: {backup_name}"));
+        }
+        self.ensure_folder().await?;
+        self.ensure_subpath("backups").await?;
+        let remote_dir = format!("backups/{backup_name}");
+        self.ensure_subpath(&remote_dir).await?;
+
+        let mut uploaded = 0usize;
+        for (name, bytes) in files {
+            let allowed = matches!(
+                name.as_str(),
+                "manifest.json"
+                    | "app_data.db"
+                    | "settings.json"
+                    | "torrents_saved.json"
+                    | "history.json"
+                    | "secrets.enc"
+            );
+            if !allowed {
+                continue;
+            }
+            self.put_subpath_bytes(&format!("{remote_dir}/{name}"), bytes.clone())
+                .await?;
+            uploaded += 1;
+        }
+
+        // Track and rotate remote backups via `backups/index.json`.
+        let mut index: Vec<String> = self
+            .get_subpath_bytes("backups/index.json")
+            .await
+            .ok()
+            .flatten()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+        if !index.iter().any(|x| x == backup_name) {
+            index.push(backup_name.to_string());
+        }
+        index.sort();
+        let keep = max_keep.max(1);
+        while index.len() > keep {
+            let stale = index.remove(0);
+            if stale.starts_with("full_backup_") && !stale.contains('/') {
+                let _ = self.delete_subpath(&format!("backups/{stale}")).await;
+            }
+        }
+        if let Ok(idx_bytes) = serde_json::to_vec_pretty(&index) {
+            let _ = self.put_subpath_bytes("backups/index.json", idx_bytes).await;
+        }
+        Ok(uploaded)
+    }
 }
 
 pub fn sha256_hex(bytes: &[u8]) -> String {

@@ -2,6 +2,7 @@ import { LineEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { SelectDropdown, CheckRow } from "ui_controls.slint";
+import { MobileUiState } from "../stage8_state.slint";
 
 component AccentSwatch inherits Rectangle {
     in property <color> swatch-color;
@@ -174,6 +175,43 @@ export component AppearanceCard inherits Rectangle {
                             vertical-alignment: center;
                         }
                     }
+                }
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: Theme.border-default;
+        }
+
+        VerticalLayout {
+            spacing: 8px;
+            alignment: start;
+
+            Text {
+                text: "Мобильный и компактный режим (< 640px / Android)";
+                color: Theme.text-secondary;
+                font-size: Theme.font-badge;
+                font-weight: 600;
+            }
+
+            CheckRow {
+                label: "Скрывать нижнюю панель навигации (меню доступно свайпом слева или кнопкой ≡)";
+                checked: MobileUiState.hide-bottom-nav;
+                toggled => { MobileUiState.toggle-hide-bottom-nav(); }
+            }
+
+            VerticalLayout {
+                spacing: 5px;
+                Text {
+                    text: "Позиция статус-бара на мобильных устройствах";
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-badge;
+                }
+                SelectDropdown {
+                    options: ["Сверху (под шапкой)", "Снизу", "Скрыт"];
+                    selected-index: MobileUiState.status-bar-pos;
+                    selected(idx, _) => { MobileUiState.set-status-bar-pos(idx); }
                 }
             }
         }

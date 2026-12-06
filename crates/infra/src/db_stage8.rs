@@ -1,11 +1,29 @@
 use chrono::Utc;
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OpenFlags};
+use std::path::Path;
 use torrserver_core::{
     DownloadBackendKind, DownloadStatus, OfflineDownloadRecord, Playlist, PLAYLIST_MINE_ID,
     PLAYLIST_SHARED_ID,
 };
+use torrserver_platform::{resolve_portable_path, to_portable_path};
 
 use crate::db::{AppDatabase, DbError};
+
+/// Reads `kv_meta["last_app_version"]` without opening the database for writing or mutating WAL.
+pub fn peek_recorded_app_version(db_path: &Path) -> Option<String> {
+    if !db_path.is_file() {
+        return None;
+    }
+    let conn = Connection::open_with_flags(
+        db_path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .ok()?;
+    let mut stmt = conn
+        .prepare("SELECT value FROM kv_meta WHERE key = 'last_app_version'")
+        .ok()?;
+    stmt.query_row([], |row| row.get::<_, String>(0)).ok()
+}
 
 pub fn migrate_to_v2(conn: &Connection) -> Result<(), DbError> {
     let now = Utc::now().timestamp();
@@ -267,9 +285,18 @@ impl AppDatabase {
                 updated_at: row.get(12)?,
             })
         })?;
+        let app_root = self.app_root().map(Path::to_path_buf);
         let mut out = Vec::new();
         for item in iter {
-            out.push(item?);
+            let mut rec = item?;
+            if let Some(ref root) = app_root {
+                if !rec.save_path.trim().is_empty() {
+                    rec.save_path = resolve_portable_path(root, &rec.save_path)
+                        .to_string_lossy()
+                        .to_string();
+                }
+            }
+            out.push(rec);
         }
         Ok(out)
     }
@@ -280,6 +307,12 @@ impl AppDatabase {
         }
         let Some(arc) = self.conn_arc() else {
             return Err(DbError::ReadOnly);
+        };
+        let stored_save_path = match self.app_root() {
+            Some(root) if !rec.save_path.trim().is_empty() => {
+                to_portable_path(root, Path::new(&rec.save_path))
+            }
+            _ => rec.save_path.clone(),
         };
         let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
         conn.execute(
@@ -304,7 +337,7 @@ impl AppDatabase {
                 rec.torrent_title,
                 rec.file_id,
                 rec.file_name,
-                rec.save_path,
+                stored_save_path,
                 rec.size_bytes as i64,
                 rec.downloaded_bytes as i64,
                 rec.uploaded_bytes as i64,
@@ -350,5 +383,40 @@ impl AppDatabase {
     pub fn save_aria2_traffic_totals(&self, downloaded: u64, uploaded: u64) {
         let _ = self.set_kv("aria2_total_downloaded_bytes", &downloaded.to_string());
         let _ = self.set_kv("aria2_total_uploaded_bytes", &uploaded.to_string());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn refuses_downgrade_over_newer_user_version() {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("tsui_db_downgrade_{stamp}"));
+        let db_path = dir.join("UserData").join("app_data.db");
+
+        let db = AppDatabase::open(&db_path, false).expect("open db");
+        db.set_kv("last_app_version", "v9.9.9").expect("set ver");
+        drop(db);
+
+        assert_eq!(peek_recorded_app_version(&db_path).as_deref(), Some("v9.9.9"));
+        let conn = Connection::open(&db_path).expect("raw open");
+        conn.execute_batch("PRAGMA user_version = 99;").expect("bump version");
+        drop(conn);
+
+        let err = AppDatabase::open(&db_path, false);
+        assert!(matches!(err, Err(DbError::NewerSchema { found: 99, .. })));
+
+        let ro = AppDatabase::open(&db_path, true).expect("ro fallback");
+        assert!(ro.is_read_only());
+        assert_eq!(ro.get_kv("last_app_version").unwrap().as_deref(), Some("v9.9.9"));
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

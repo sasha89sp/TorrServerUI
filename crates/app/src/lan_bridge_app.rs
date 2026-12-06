@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use torrserver_core::{
     build_magnet_with_trackers, DownloadBackendKind, DownloadStatus, OfflineDownloadRecord,
-    SeedingMode,
+    SeedingMode, TorrentSort,
 };
 use torrserver_infra::{detect_network_endpoints, LanBridgeState, LanOfflineEntry};
 use torrserver_platform::{set_clipboard_text, PlatformCapabilities};
@@ -91,18 +91,16 @@ pub fn build_lan_bridge_state(ctrl: &AppController) -> LanBridgeState {
         }
     }
 
+    let active_sort = ctrl.engine.active_sort.lock().map(|g| *g).unwrap_or(TorrentSort::Newest);
     LanBridgeState {
         upstream_url: eng.effective_base_url(),
         upstream_auth_header,
         lan_ip,
-        port: if dl.lan_bridge_port < 1024 {
-            8091
-        } else {
-            dl.lan_bridge_port
-        },
+        port: if dl.lan_bridge_port < 1024 { 8091 } else { dl.lan_bridge_port },
         expose_offline_only: dl.lan_bridge_expose_offline_only,
         auto_mark_viewed: dl.lan_bridge_auto_mark_viewed,
         dlna_enabled: dl.dlna_server_enabled,
+        active_sort,
         offline_files,
         viewed_by_hash,
     }

@@ -68,12 +68,10 @@ pub fn wire_stage3_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         ui.on_set_torrent_sort(move |idx| {
-            if let Ok(mut g) = c.engine.active_sort.lock() {
-                *g = index_to_sort(idx);
-            }
-            if let Some(win) = w.upgrade() {
-                re_render_torrents_from_cache(&c, &win);
-            }
+            let next_sort = index_to_sort(idx);
+            if let Ok(mut g) = c.engine.active_sort.lock() { *g = next_sort; }
+            c.downloads.lan_bridge.set_sort(next_sort);
+            if let Some(win) = w.upgrade() { re_render_torrents_from_cache(&c, &win); }
         });
     }
     {

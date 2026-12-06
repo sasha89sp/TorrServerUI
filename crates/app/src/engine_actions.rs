@@ -243,8 +243,10 @@ pub fn pick_local_engine_exe_action(ctrl: &Arc<AppController>, weak: slint::Weak
         let dest = ctrl_cl.engine.manager.default_binary_path();
         ctrl_cl.engine.manager.stop_managed_process();
         let outcome = if ctrl_cl.storage.read_only {
+            let portable =
+                torrserver_platform::to_portable_path(&ctrl_cl.storage.paths.app_root(), &picked);
             ctrl_cl.mutate_settings(|s| {
-                s.engine.custom_binary_path = picked.display().to_string();
+                s.engine.custom_binary_path = portable;
             });
             Ok(0)
         } else {

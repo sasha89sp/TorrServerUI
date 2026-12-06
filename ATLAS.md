@@ -148,7 +148,8 @@
 - `crates/ui/ui/components/history_view.slint` — экран «История и Избранное»: фильтр Все / Избранное, поиск, очистка истории, воспроизведение с автодобавлением.
 - `crates/ui/ui/components/workspace_view.slint` — экран «Рабочее пространство»: сетки 1/3, 2/3, 3/3, SQLite-пресеты, порядок модулей, открепление в `DetachedWindow`, внешние `.exe`-модули.
 - `crates/ui/ui/components/diagnostics_view.slint` — экран «Диагностика и Профайлер»: автопроверка, Live-профайлер (2 с, скрытие Win-метрик по `PlatformCapsState`), статус/очистка `crash.log`, фильтр логов и экспорт Markdown-снимка для ИИ.
-- `crates/ui/ui/components/appearance_card.slint` — карточка «Оформление» в Настройках (тема, язык, акцент ОС, 7 пресетов акцентного цвета и ручной HEX-ввод).
+- `crates/ui/ui/components/appearance_card.slint` — карточка «Оформление» в Настройках (тема, язык, акцент ОС, 7 пресетов акцентного цвета, ручной HEX-ввод, скрытие нижней мобильной панели и выбор позиции мобильного статус-бара Сверху/Снизу/Скрыт).
+- `crates/ui/ui/components/mobile_drawer.slint` — выдвижная боковая панель мобильного режима (`< 640px` / Android) со свайпом от левого края, анимацией, полной навигацией, встроенным мини-пультом и закрытием свайпом влево или тапом по фону.
 - `crates/ui/ui/components/split_pane.slint` — боковые панели Split View (Слот 2 / Слот 3) для Конструктора рабочего пространства (`2/3 Split` и `3/3 Full Studio`).
 - `crates/ui/ui/components/sync_security_card.slint` — карточки `SecretStore` (DPAPI/Keychain / Мастер-пароль), `WebDAV` и `LocalBackupCard` (полный локальный автобэкап, восстановление, папка бэкапов) внутри Настроек.
 - `crates/ui/ui/components/db_conflict_modal.slint` — модальный диалог разрешения конфликта `app_data.db`.
@@ -161,18 +162,18 @@
 
 ## Слой `app` (`crates/app` — точка входа `TorrServerUI.exe`)
 - `crates/app/Cargo.toml` — манифест бинарного крейта `TorrServerUI`.
-- `crates/app/build.rs` — встраивание Per-Monitor V2 манифеста, стека 8 МБ и PE-ресурса (`torrserverui.ico` 16/32/48px + `VERSIONINFO`) на MSVC.
+- `crates/app/build.rs` — встраивание Per-Monitor V2 манифеста, стека 8 МБ и PE-ресурса (`torrserverui.ico` 16/32/48px DIB + 256×256 PNG-in-ICO + `VERSIONINFO`) на MSVC.
 - `crates/app/app.manifest` — Windows 10/11 Per-Monitor V2 DPI-aware манифест.
-- `crates/app/src/main.rs` — точка входа, Single Instance, паник-хук, инициализация всех контекстов (`Engine`, `Vpn`, `Playlists`, `Downloads`, `SyncSecurity`, `Workspace`, `Diagnostics`), фоновые циклы, трей и гарантированное завершение VPN/`aria2c`/WakeLock/TorrServer/`wal_checkpoint`.
+- `crates/app/src/main.rs` — точка входа, Single Instance, паник-хук, автобэкап `pre_upgrade_*` при обновлении `.exe`, защита SQLite `user_version` от даунгрейда с переходом в Read-Only, инициализация всех контекстов, фоновые циклы, трей и гарантированное завершение.
 - `crates/app/src/cli.rs` — парсер `--data-dir` и `--minimized` / `-m`.
 - `crates/app/src/os_bridge.rs` — мост Win32 `HWND`: геометрия окна, DWM dark titlebar, `WM_DROPFILES`, системный трей и фокус окна.
-- `crates/app/src/stage8_helpers.rs` — инициализация `PlatformCapsState`, синхронизация строк Этапа 8 и общие тост-уведомления.
+- `crates/app/src/stage8_helpers.rs` — инициализация `PlatformCapsState`, синхронизация/колбэки `MobileUiState`, строки Этапа 8 и общие тост-уведомления.
 - `crates/app/src/vpn_bridge.rs` — состояние `VpnContext`, синхронизация `VpnState`/`MiniConsoleState` и колбэки импорта/управления профилями AmneziaWG.
 - `crates/app/src/vpn_failover.rs` — политика failover AmneziaWG (Выкл/Авто/Всегда, кеш 20 мин) для поиска, Топ 24ч и `--proxy-server` встроенного браузера.
 - `crates/app/src/playlists_bridge.rs` — состояние `PlaylistsContext`, фильтрация раздач, проверка правил публикации плейлистов в TorrServer/Lampa (`is_playlist_published`/`is_hash_published`) и колбэки умных плейлистов.
 - `crates/app/src/playlists_export.rs` — привязка раздач к целевому плейлисту, локальное сохранение скрытых раздач, синхронизация опубликованных плейлистов с TorrServer MatriX (Lampa/TV), «Удалить везде» и экспорт плейлистов в JSON/M3U.
 - `crates/app/src/poster_sync.rs` — мемоизированная загрузка постеров для карточек раздач, фоновый загрузчик отсутствующих постеров и догрузка оценок для старых кешированных записей без рейтингов, а также публикация найденных HTTP-постеров / Lampa JSON обратно в MatriX.
-- `crates/app/src/local_backup_bridge.rs` — колбэки полного локального бэкапа, восстановления из папки бэкапа с обновлением UI и открытия `UserData/Backups/`.
+- `crates/app/src/local_backup_bridge.rs` — колбэки полного локального бэкапа, автовыгрузки бэкапов в WebDAV-облако (`backups/full_backup_*`), восстановления из папки бэкапа с обновлением UI и открытия `UserData/Backups/`.
 - `crates/app/src/downloads_state.rs` — потокобезопасное состояние `DownloadsContext` (очередь, флаги паузы/отмены, `aria2c`, `LanBridgeManager`, атомарные счётчики трафика `aria2c`, Wake Lock, сводка хранилища, портативные пути).
 - `crates/app/src/downloads_ui.rs` — проекция `DownloadsState` (статистика трафика, статус LAN-моста, режимы раздачи и отдачи) и плашки движка загрузок в `MiniConsoleState`, локальное воспроизведение скачанных файлов без интернета.
 - `crates/app/src/downloads_bridge.rs` — колбэки `DownloadsState`/`MiniConsoleState`/`DetailsState` (офлайн-очередь, автопауза `aria2c` при стриминге, Менеджер хранилища).

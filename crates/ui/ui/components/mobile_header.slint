@@ -1,6 +1,6 @@
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
-import { MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
+import { MiniConsoleState, MobileUiState, PlatformCapsState } from "../stage8_state.slint";
 
 component HeaderPill inherits Rectangle {
     in property <string> label: "";
@@ -74,6 +74,26 @@ export component MobileHeader inherits Rectangle {
             padding-left: 10px;
             padding-right: 10px;
             spacing: 6px;
+
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 30px;
+                    height: 30px;
+                    border-radius: Theme.radius-control;
+                    background: menu-ta.has-hover ? Theme.bg-elevated : transparent;
+                    menu-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { MobileUiState.drawer-open = !MobileUiState.drawer-open; }
+                    }
+                    Image {
+                        source: @image-url("../icons/menu.svg");
+                        width: 18px;
+                        height: 18px;
+                        colorize: Theme.text-primary;
+                    }
+                }
+            }
 
             Text {
                 text: Strings.app-title;

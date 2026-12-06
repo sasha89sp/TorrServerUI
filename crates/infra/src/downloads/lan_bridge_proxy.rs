@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tokio::io::AsyncWriteExt;
 use tokio::net::TcpStream;
+use torrserver_core::TorrentSort;
 
 use super::lan_bridge::{LanBridgeState, LanOfflineEntry};
 use super::lan_bridge_http::{
@@ -33,26 +34,29 @@ pub(super) async fn handle_torrents_post(
                 .unwrap_or_default(),
             _ => Vec::new(),
         };
-        let mut existing: HashSet<String> = list
-            .iter()
-            .filter_map(|v| v.get("hash").and_then(Value::as_str))
-            .map(|h| h.trim().to_ascii_lowercase())
-            .collect();
+        if snap.expose_offline_only {
+            let mut existing: HashSet<String> = list
+                .iter()
+                .filter_map(|v| v.get("hash").and_then(Value::as_str))
+                .map(|h| h.trim().to_ascii_lowercase())
+                .collect();
 
-        let mut grouped: BTreeMap<String, Vec<&LanOfflineEntry>> = BTreeMap::new();
-        for e in &snap.offline_files {
-            if !PathBuf::from(&e.save_path).is_file() {
-                continue;
+            let mut grouped: BTreeMap<String, Vec<&LanOfflineEntry>> = BTreeMap::new();
+            for e in &snap.offline_files {
+                if !PathBuf::from(&e.save_path).is_file() {
+                    continue;
+                }
+                let h = e.torrent_hash.trim().to_ascii_lowercase();
+                if !h.is_empty() && !existing.contains(&h) {
+                    grouped.entry(h).or_default().push(e);
+                }
             }
-            let h = e.torrent_hash.trim().to_ascii_lowercase();
-            if !h.is_empty() && !existing.contains(&h) {
-                grouped.entry(h).or_default().push(e);
+            for (h, grp) in grouped {
+                existing.insert(h.clone());
+                list.push(build_virtual_torrent_json(&h, &grp));
             }
         }
-        for (h, grp) in grouped {
-            existing.insert(h.clone());
-            list.push(build_virtual_torrent_json(&h, &grp));
-        }
+        sort_torrents_json(&mut list, snap.active_sort);
         let payload = serde_json::to_vec(&Value::Array(list)).unwrap_or_else(|_| b"[]".to_vec());
         write_simple_response(
             stream,
@@ -65,7 +69,7 @@ pub(super) async fn handle_torrents_post(
         return true;
     }
 
-    if action == "get" {
+    if action == "get" && snap.expose_offline_only {
         let target_hash = body_json
             .get("hash")
             .and_then(Value::as_str)
@@ -116,6 +120,46 @@ pub(super) async fn handle_torrents_post(
         }
     }
     false
+}
+
+fn json_ts(v: &Value) -> i64 {
+    v.get("timestamp").and_then(Value::as_i64).unwrap_or(0)
+}
+
+fn json_hash(v: &Value) -> String {
+    v.get("hash")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase()
+}
+
+fn json_title(v: &Value) -> String {
+    v.get("title")
+        .or_else(|| v.get("name"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_lowercase()
+}
+
+fn json_size(v: &Value) -> u64 {
+    v.get("torrent_size").and_then(Value::as_u64).unwrap_or(0)
+}
+
+fn json_speed(v: &Value) -> u64 {
+    v.get("download_speed")
+        .and_then(|x| x.as_u64().or_else(|| x.as_f64().map(|f| f.max(0.0) as u64)))
+        .unwrap_or(0)
+}
+
+fn sort_torrents_json(list: &mut [Value], sort: TorrentSort) {
+    match sort {
+        TorrentSort::Newest => list.sort_by(|a, b| json_ts(b).cmp(&json_ts(a)).then_with(|| json_hash(a).cmp(&json_hash(b)))),
+        TorrentSort::Oldest => list.sort_by(|a, b| json_ts(a).cmp(&json_ts(b)).then_with(|| json_hash(a).cmp(&json_hash(b)))),
+        TorrentSort::Name => list.sort_by(|a, b| json_title(a).cmp(&json_title(b)).then_with(|| json_hash(a).cmp(&json_hash(b)))),
+        TorrentSort::Size => list.sort_by(|a, b| json_size(b).cmp(&json_size(a)).then_with(|| json_hash(a).cmp(&json_hash(b)))),
+        TorrentSort::Speed => list.sort_by(|a, b| json_speed(b).cmp(&json_speed(a)).then_with(|| json_ts(b).cmp(&json_ts(a))).then_with(|| json_hash(a).cmp(&json_hash(b)))),
+    }
 }
 
 /// Syncs Lampa `/viewed` marks across Smart TVs by merging local SQLite viewed state

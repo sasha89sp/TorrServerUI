@@ -95,6 +95,38 @@ impl SidebarMode {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+pub enum MobileStatusBarPos {
+    Top,
+    Bottom,
+    Hidden,
+}
+
+impl Default for MobileStatusBarPos {
+    fn default() -> Self {
+        Self::Top
+    }
+}
+
+impl MobileStatusBarPos {
+    pub fn as_index(self) -> i32 {
+        match self {
+            Self::Top => 0,
+            Self::Bottom => 1,
+            Self::Hidden => 2,
+        }
+    }
+
+    pub fn from_index(idx: i32) -> Self {
+        match idx {
+            1 => Self::Bottom,
+            2 => Self::Hidden,
+            _ => Self::Top,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum EngineMode {
     Local,
     Remote,
@@ -281,6 +313,8 @@ pub struct AppSettings {
     pub accent_color: String,
     pub language: Language,
     pub sidebar_mode: SidebarMode,
+    pub mobile_hide_bottom_nav: bool,
+    pub mobile_status_bar_pos: MobileStatusBarPos,
     pub minimize_to_tray_on_start: bool,
     pub minimize_to_tray_on_close: bool,
     pub autostart_mode: AutostartMode,
@@ -314,6 +348,8 @@ impl Default for AppSettings {
             accent_color: "#60CDFF".to_string(),
             language: Language::Ru,
             sidebar_mode: SidebarMode::Full,
+            mobile_hide_bottom_nav: false,
+            mobile_status_bar_pos: MobileStatusBarPos::Top,
             minimize_to_tray_on_start: false,
             minimize_to_tray_on_close: true,
             autostart_mode: AutostartMode::Off,

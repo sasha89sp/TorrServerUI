@@ -1,0 +1,260 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { MobileUiState, PlatformCapsState } from "../stage8_state.slint";
+import { SidebarConsole } from "sidebar_console.slint";
+
+component DrawerNavItem inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> active: false;
+    in property <int> badge-count: -1;
+    callback clicked();
+
+    height: 40px;
+    border-radius: Theme.radius-control;
+    background: active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : transparent);
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 10px;
+
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 18px;
+                height: 18px;
+                colorize: active ? Theme.accent : Theme.text-secondary;
+            }
+        }
+
+        Text {
+            text: root.label;
+            color: active ? Theme.accent : Theme.text-primary;
+            font-size: Theme.font-body;
+            font-weight: active ? 600 : 400;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+
+        if badge-count >= 0 : VerticalLayout {
+            alignment: center;
+            Rectangle {
+                height: 18px;
+                min-width: 22px;
+                border-radius: 9px;
+                background: active ? Theme.accent : Theme.bg-elevated;
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    Text {
+                        text: badge-count;
+                        color: active ? Theme.text-on-accent : Theme.text-secondary;
+                        font-size: 10px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component MobileDrawer inherits Rectangle {
+    in property <int> active-tab: 0;
+    in property <int> torrents-count: 0;
+    in property <bool> engine-online: false;
+    in property <string> engine-label: "MatriX";
+    callback select-tab(int);
+
+    property <length> drawer-w: 272px;
+
+    background: transparent;
+
+    // Left-edge swipe-to-open strip when drawer is closed
+    if !MobileUiState.drawer-open : Rectangle {
+        x: 0px;
+        y: 44px;
+        width: 18px;
+        height: parent.height - 44px;
+        background: transparent;
+
+        edge-ta := TouchArea {
+            moved => {
+                if (self.pressed && (self.mouse-x - self.pressed-x) > 32px) {
+                    MobileUiState.drawer-open = true;
+                }
+            }
+        }
+    }
+
+    // Scrim backdrop when drawer is open (tap or swipe left to close)
+    if MobileUiState.drawer-open : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        background: #000000.transparentize(0.48);
+
+        scrim-ta := TouchArea {
+            clicked => { MobileUiState.drawer-open = false; }
+            moved => {
+                if (self.pressed && (self.mouse-x - self.pressed-x) < -28px) {
+                    MobileUiState.drawer-open = false;
+                }
+            }
+        }
+    }
+
+    // Sliding navigation drawer
+    drawer-panel := Rectangle {
+        x: MobileUiState.drawer-open ? 0px : -root.drawer-w - 8px;
+        y: 0px;
+        width: root.drawer-w;
+        height: parent.height;
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: Theme.border-default;
+        clip: true;
+
+        animate x {
+            duration: 180ms;
+            easing: ease-out;
+        }
+
+        // Background swipe-left detector inside drawer
+        panel-swipe := TouchArea {
+            moved => {
+                if (self.pressed && (self.mouse-x - self.pressed-x) < -40px) {
+                    MobileUiState.drawer-open = false;
+                }
+            }
+        }
+
+        VerticalLayout {
+            padding: 10px;
+            spacing: 8px;
+
+            // Drawer header
+            HorizontalLayout {
+                height: 36px;
+                spacing: 8px;
+
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: @image-url("../icons/app_icon.svg");
+                        width: 22px;
+                        height: 22px;
+                    }
+                }
+
+                Text {
+                    text: Strings.app-title;
+                    color: Theme.text-primary;
+                    font-size: Theme.font-panel-title;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+
+                Rectangle {
+                    width: 30px;
+                    height: 30px;
+                    border-radius: Theme.radius-control;
+                    background: close-ta.has-hover ? Theme.bg-elevated : transparent;
+                    close-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { MobileUiState.drawer-open = false; }
+                    }
+                    Image {
+                        source: @image-url("../icons/close.svg");
+                        width: 16px;
+                        height: 16px;
+                        colorize: Theme.text-secondary;
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 1px;
+                background: Theme.border-default;
+            }
+
+            ScrollView {
+                vertical-stretch: 1;
+
+                VerticalLayout {
+                    spacing: 4px;
+                    alignment: start;
+
+                    DrawerNavItem {
+                        icon: @image-url("../icons/torrents.svg");
+                        label: Strings.nav-torrents;
+                        active: root.active-tab == 0;
+                        badge-count: root.torrents-count;
+                        clicked => { root.select-tab(0); MobileUiState.drawer-open = false; }
+                    }
+                    DrawerNavItem {
+                        icon: @image-url("../icons/search.svg");
+                        label: Strings.nav-search;
+                        active: root.active-tab == 1;
+                        clicked => { root.select-tab(1); MobileUiState.drawer-open = false; }
+                    }
+                    DrawerNavItem {
+                        icon: @image-url("../icons/download.svg");
+                        label: Strings.nav-downloads;
+                        active: root.active-tab == 2;
+                        clicked => { root.select-tab(2); MobileUiState.drawer-open = false; }
+                    }
+                    DrawerNavItem {
+                        icon: @image-url("../icons/history.svg");
+                        label: Strings.nav-history;
+                        active: root.active-tab == 3;
+                        clicked => { root.select-tab(3); MobileUiState.drawer-open = false; }
+                    }
+                    if PlatformCapsState.supports-workspace : DrawerNavItem {
+                        icon: @image-url("../icons/layout.svg");
+                        label: Strings.nav-workspace;
+                        active: root.active-tab == 4;
+                        clicked => { root.select-tab(4); MobileUiState.drawer-open = false; }
+                    }
+                    DrawerNavItem {
+                        icon: @image-url("../icons/activity.svg");
+                        label: Strings.nav-diagnostics;
+                        active: root.active-tab == 5;
+                        clicked => { root.select-tab(5); MobileUiState.drawer-open = false; }
+                    }
+                    DrawerNavItem {
+                        icon: @image-url("../icons/settings.svg");
+                        label: Strings.nav-settings;
+                        active: root.active-tab == 6;
+                        clicked => { root.select-tab(6); MobileUiState.drawer-open = false; }
+                    }
+                    DrawerNavItem {
+                        icon: @image-url("../icons/info.svg");
+                        label: Strings.nav-about;
+                        active: root.active-tab == 7;
+                        clicked => { root.select-tab(7); MobileUiState.drawer-open = false; }
+                    }
+                }
+            }
+
+            SidebarConsole {
+                icons-only: false;
+                engine-online: root.engine-online;
+                engine-label: root.engine-label;
+            }
+        }
+    }
+}

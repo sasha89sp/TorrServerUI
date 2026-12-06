@@ -1,6 +1,10 @@
 use chrono::Utc;
+use std::path::PathBuf;
 use std::sync::Arc;
-use torrserver_infra::{create_full_local_backup, load_history, restore_full_local_backup};
+use torrserver_infra::{
+    collect_backup_files, create_full_local_backup, load_history, restore_full_local_backup,
+    WebDavClient,
+};
 use torrserver_platform::{
     detect_system_appearance, open_directory_in_file_manager, pick_directory,
 };
@@ -46,23 +50,30 @@ pub fn wire_local_backup_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             let c_bg = Arc::clone(&c);
             let w_bg = w.clone();
             c.runtime.spawn_blocking(move || {
-                let (ok, note) = match create_full_local_backup(&paths, &db, include_secrets) {
-                    Ok(info) => {
-                        let now = Utc::now().timestamp();
-                        c_bg.mutate_settings(|s| s.webdav.last_backup_at = now);
-                        let msg = format!(
-                            "Полный бэкап сохранён ({} ф.): {}",
-                            info.files_count,
-                            info.dir_path.display()
-                        );
-                        c_bg.logger.info(msg.clone());
-                        (true, msg)
-                    }
-                    Err(err) => {
-                        c_bg.logger.warn(format!("Ошибка полного бэкапа: {err}"));
-                        (false, err)
-                    }
-                };
+                let (ok, note, created_dir) =
+                    match create_full_local_backup(&paths, &db, include_secrets) {
+                        Ok(info) => {
+                            let now = Utc::now().timestamp();
+                            c_bg.mutate_settings(|s| s.webdav.last_backup_at = now);
+                            let msg = format!(
+                                "Полный бэкап сохранён ({} ф.): {}",
+                                info.files_count,
+                                info.dir_path.display()
+                            );
+                            c_bg.logger.info(msg.clone());
+                            (true, msg, Some(info.dir_path))
+                        }
+                        Err(err) => {
+                            c_bg.logger.warn(format!("Ошибка полного бэкапа: {err}"));
+                            (false, err, None)
+                        }
+                    };
+                if let Some(dir_path) = created_dir {
+                    let c_up = Arc::clone(&c_bg);
+                    c_bg.runtime.spawn(async move {
+                        upload_backup_to_webdav_if_enabled(&c_up, dir_path).await;
+                    });
+                }
                 if ok {
                     show_toast(&c_bg.runtime, &w_bg, "Полный локальный бэкап создан");
                     refresh_storage_usage_async(&c_bg, w_bg.clone());
@@ -135,6 +146,7 @@ pub fn wire_local_backup_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                                 win.set_language_index(lang_to_index(cfg.language));
                                 apply_theme(&win, &cfg, &app, c_bg.os_ctx.hwnd());
                                 apply_strings(&win, cfg.language);
+                                crate::stage8_helpers::sync_mobile_ui_props(&c_bg, &win);
                                 sync_playlists_ui(&c_bg, &win);
                                 push_history_to_ui(&c_bg, &win);
                                 push_sync_security_to_ui(&c_bg, &win);
@@ -165,5 +177,47 @@ pub fn wire_local_backup_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 }
             });
         });
+    }
+}
+
+/// Uploads a completed `full_backup_*` directory to WebDAV cloud (`<folder>/backups/<name>/`)
+/// whenever WebDAV is enabled and credentials are unlocked. Rotates remote copies (max 5).
+pub async fn upload_backup_to_webdav_if_enabled(ctrl: &Arc<AppController>, backup_dir: PathBuf) {
+    let webdav_cfg = ctrl
+        .settings
+        .lock()
+        .map(|s| s.webdav.clone())
+        .unwrap_or_default();
+    if !webdav_cfg.enabled || webdav_cfg.username.trim().is_empty() {
+        return;
+    }
+    let pw = ctrl.sync_sec.snapshot_secrets().webdav_password;
+    let Ok(client) = WebDavClient::from_settings(&webdav_cfg, &pw) else {
+        return;
+    };
+    let Some(folder_name) = backup_dir
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(str::to_string)
+    else {
+        return;
+    };
+    let dir_clone = backup_dir.clone();
+    let files = tokio::task::spawn_blocking(move || collect_backup_files(&dir_clone))
+        .await
+        .unwrap_or_default();
+    if files.is_empty() {
+        return;
+    }
+    match client.upload_backup_folder(&folder_name, &files, 5).await {
+        Ok(cnt) => {
+            ctrl.logger.info(format!(
+                "Full backup uploaded to WebDAV ({cnt} files): backups/{folder_name}"
+            ));
+        }
+        Err(err) => {
+            ctrl.logger
+                .warn(format!("WebDAV cloud backup upload skipped/failed: {err}"));
+        }
     }
 }

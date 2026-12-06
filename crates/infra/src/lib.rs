@@ -19,6 +19,7 @@ pub mod webdav;
 
 pub use crash::install_panic_hook;
 pub use db::{AppDatabase, DbError};
+pub use db_stage8::peek_recorded_app_version;
 pub use downloads::{
     cast_media_to_renderer, clear_poster_cache, compute_storage_usage, delete_watched_downloads,
     discover_tv_renderers, download_aria2_binary_with_proxy, download_via_matrix_http,
@@ -28,7 +29,10 @@ pub use downloads::{
     MatrixDownloadOutcome, MatrixDownloadRequest, MatrixProgressUpdate,
 };
 pub use history_store::{load_history, save_history_atomic};
-pub use local_backup::{create_full_local_backup, restore_full_local_backup, FullBackupInfo};
+pub use local_backup::{
+    collect_backup_files, create_full_local_backup, create_pre_upgrade_backup_if_needed,
+    is_version_downgrade, restore_full_local_backup, FullBackupInfo,
+};
 pub use logging::AppLogger;
 pub use metadata::{
     cached_metadata_missing_ratings, clone_cached_metadata_to_hash, detect_image_extension,

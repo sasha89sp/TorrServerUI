@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
-use torrserver_core::percent_encode_basic;
+use torrserver_core::{percent_encode_basic, TorrentSort};
 
 use super::dlna_server::{handle_dlna_request, spawn_dlna_ssdp_responder};
 use super::lan_bridge_http::{
@@ -42,6 +42,7 @@ pub struct LanBridgeState {
     pub expose_offline_only: bool,
     pub auto_mark_viewed: bool,
     pub dlna_enabled: bool,
+    pub active_sort: TorrentSort,
     pub offline_files: Vec<LanOfflineEntry>,
     pub viewed_by_hash: HashMap<String, Vec<i32>>,
 }
@@ -56,6 +57,7 @@ impl Default for LanBridgeState {
             expose_offline_only: true,
             auto_mark_viewed: true,
             dlna_enabled: true,
+            active_sort: TorrentSort::Newest,
             offline_files: Vec::new(),
             viewed_by_hash: HashMap::new(),
         }
@@ -125,6 +127,12 @@ impl LanBridgeManager {
         }
         if let Ok(mut guard) = self.state.lock() {
             *guard = next;
+        }
+    }
+
+    pub fn set_sort(&self, sort: TorrentSort) {
+        if let Ok(mut guard) = self.state.lock() {
+            guard.active_sort = sort;
         }
     }
 
@@ -418,8 +426,8 @@ async fn handle_connection(
         return;
     }
 
-    // 6. Lampa `POST /torrents` (`list` and `get`) — optionally expose disk-only offline files
-    if req.method == "POST" && req.path == "/torrents" && snap.expose_offline_only {
+    // 6. Lampa `POST /torrents` (`list` and `get`) — sync sort order with TorrServerUI + optional offline entries
+    if req.method == "POST" && req.path == "/torrents" {
         if handle_torrents_post(&mut stream, &http, &snap, &req).await {
             return;
         }

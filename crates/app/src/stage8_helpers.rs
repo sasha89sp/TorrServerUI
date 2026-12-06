@@ -1,9 +1,11 @@
 use std::sync::Arc;
 use std::time::Duration;
-use torrserver_core::StringsBundle;
+use torrserver_core::{MobileStatusBarPos, StringsBundle};
 use torrserver_platform::{is_android_foreground_service_active, PlatformCapabilities};
 use torrserver_ui::slint::{self, ComponentHandle, SharedString};
-use torrserver_ui::{MainWindow, MiniConsoleState, PlatformCapsState, Strings, Theme};
+use torrserver_ui::{
+    MainWindow, MiniConsoleState, MobileUiState, PlatformCapsState, Strings, Theme,
+};
 
 use crate::viewmodel::AppController;
 
@@ -114,4 +116,47 @@ pub fn sync_mini_console_revision(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let rev = ctrl.settings.lock().map(|s| s.revision).unwrap_or(1);
     ui.global::<MiniConsoleState>()
         .set_webdav_rev_label(SharedString::from(format!("rev. {rev}")));
+}
+
+pub fn sync_mobile_ui_props(ctrl: &AppController, ui: &MainWindow) {
+    let (hide_nav, sb_pos) = ctrl
+        .settings
+        .lock()
+        .map(|s| (s.mobile_hide_bottom_nav, s.mobile_status_bar_pos.as_index()))
+        .unwrap_or((false, 0));
+    let m = ui.global::<MobileUiState>();
+    m.set_hide_bottom_nav(hide_nav);
+    m.set_status_bar_pos(sb_pos);
+}
+
+pub fn wire_mobile_ui_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
+    sync_mobile_ui_props(ctrl, ui);
+    let m = ui.global::<MobileUiState>();
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        m.on_toggle_hide_bottom_nav(move || {
+            let next = c.mutate_settings(|s| {
+                s.mobile_hide_bottom_nav = !s.mobile_hide_bottom_nav;
+            });
+            if let Some(win) = w.upgrade() {
+                win.global::<MobileUiState>()
+                    .set_hide_bottom_nav(next.mobile_hide_bottom_nav);
+            }
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        m.on_set_status_bar_pos(move |idx| {
+            let pos = MobileStatusBarPos::from_index(idx);
+            let next = c.mutate_settings(|s| {
+                s.mobile_status_bar_pos = pos;
+            });
+            if let Some(win) = w.upgrade() {
+                win.global::<MobileUiState>()
+                    .set_status_bar_pos(next.mobile_status_bar_pos.as_index());
+            }
+        });
+    }
 }

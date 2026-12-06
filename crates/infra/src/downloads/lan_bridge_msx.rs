@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 use std::time::Duration;
 use tokio::net::TcpStream;
-use torrserver_core::{format_bytes, percent_encode_basic};
+use torrserver_core::{format_bytes, percent_encode_basic, TorrentSort};
 
 use super::lan_bridge::{LanBridgeState, LanOfflineEntry};
 use super::lan_bridge_http::{
@@ -28,6 +28,7 @@ pub(super) struct TvTorrentEntry {
     pub poster_url: String,
     pub synopsis: String,
     pub total_size: u64,
+    pub added_at: i64,
     pub files: Vec<TvFileEntry>,
 }
 
@@ -111,6 +112,7 @@ pub(super) async fn fetch_tv_catalog(http: &Client, snap: &LanBridgeState) -> Ve
         let title = item.get("title").or_else(|| item.get("name")).and_then(Value::as_str).unwrap_or(&hash).trim().to_string();
         let poster_url = item.get("poster").and_then(Value::as_str).unwrap_or("").trim().to_string();
         let total_size = item.get("torrent_size").and_then(Value::as_u64).unwrap_or(0);
+        let added_at = item.get("timestamp").and_then(Value::as_i64).unwrap_or(0);
         let synopsis = extract_synopsis_from_data(item.get("data").and_then(Value::as_str));
 
         let mut parsed_files = parse_matrix_files(&item);
@@ -135,7 +137,7 @@ pub(super) async fn fetch_tv_catalog(http: &Client, snap: &LanBridgeState) -> Ve
             tv_files.push(TvFileEntry { file_id: fid.max(1), name: short_name, size_bytes, url, mime, is_offline });
         }
         if !tv_files.is_empty() {
-            out.push(TvTorrentEntry { hash, title, poster_url, synopsis, total_size, files: tv_files });
+            out.push(TvTorrentEntry { hash, title, poster_url, synopsis, total_size, added_at, files: tv_files });
         }
     }
 
@@ -164,7 +166,15 @@ pub(super) async fn fetch_tv_catalog(http: &Client, snap: &LanBridgeState) -> Ve
                 }
             })
             .collect();
-        out.push(TvTorrentEntry { hash, title: first.torrent_title.clone(), poster_url: first.poster_url.clone(), synopsis: String::new(), total_size, files });
+        let added_at = grp.iter().map(|e| e.updated_at).max().unwrap_or(first.updated_at);
+        out.push(TvTorrentEntry { hash, title: first.torrent_title.clone(), poster_url: first.poster_url.clone(), synopsis: String::new(), total_size, added_at, files });
+    }
+
+    match snap.active_sort {
+        TorrentSort::Newest | TorrentSort::Speed => out.sort_by(|a, b| b.added_at.cmp(&a.added_at).then_with(|| a.hash.cmp(&b.hash))),
+        TorrentSort::Oldest => out.sort_by(|a, b| a.added_at.cmp(&b.added_at).then_with(|| a.hash.cmp(&b.hash))),
+        TorrentSort::Name => out.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()).then_with(|| a.hash.cmp(&b.hash))),
+        TorrentSort::Size => out.sort_by(|a, b| b.total_size.cmp(&a.total_size).then_with(|| a.hash.cmp(&b.hash))),
     }
 
     out

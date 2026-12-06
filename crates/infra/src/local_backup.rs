@@ -89,12 +89,126 @@ pub fn create_full_local_backup(
         let _ = fs::write(dest_dir.join("manifest.json"), json);
     }
 
-    rotate_old_full_backups(&paths.backups_dir, MAX_FULL_BACKUPS);
+    rotate_prefixed_backups(&paths.backups_dir, "full_backup_", MAX_FULL_BACKUPS);
 
     Ok(FullBackupInfo {
         dir_path: dest_dir,
         files_count: files.len(),
     })
+}
+
+fn parse_semver_tuple(raw: &str) -> Option<(u32, u32, u32)> {
+    let clean = raw.trim().trim_start_matches(['v', 'V']);
+    let core = clean.split(['-', '+']).next().unwrap_or(clean);
+    let mut parts = core.split('.');
+    let major = parts.next()?.parse::<u32>().ok()?;
+    let minor = parts.next().unwrap_or("0").parse::<u32>().ok()?;
+    let patch = parts.next().unwrap_or("0").parse::<u32>().ok()?;
+    Some((major, minor, patch))
+}
+
+pub fn is_version_upgrade(prev: &str, current: &str) -> bool {
+    match (parse_semver_tuple(prev), parse_semver_tuple(current)) {
+        (Some(p), Some(c)) => c > p,
+        _ => prev.trim() != current.trim(),
+    }
+}
+
+pub fn is_version_downgrade(prev: &str, current: &str) -> bool {
+    match (parse_semver_tuple(prev), parse_semver_tuple(current)) {
+        (Some(p), Some(c)) => c < p,
+        _ => false,
+    }
+}
+
+fn sanitize_ver_tag(v: &str) -> String {
+    v.trim()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-') { c } else { '_' })
+        .collect()
+}
+
+/// Automatically snapshots `UserData/` into `UserData/Backups/pre_upgrade_<prev>_to_<curr>_<ts>/`
+/// before opening/migrating `app_data.db` whenever a newer `.exe` version is launched over existing data.
+pub fn create_pre_upgrade_backup_if_needed(
+    paths: &DataPaths,
+    prev_version: Option<&str>,
+    current_version: &str,
+    read_only: bool,
+) -> Result<Option<FullBackupInfo>, String> {
+    if read_only {
+        return Ok(None);
+    }
+    let Some(prev) = prev_version.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(None);
+    };
+    if !is_version_upgrade(prev, current_version) {
+        return Ok(None);
+    }
+    fs::create_dir_all(&paths.backups_dir)
+        .map_err(|e| format!("Не удалось создать папку pre_upgrade бэкапов: {e}"))?;
+    let stamp = Utc::now().format("%Y%m%d_%H%M%S");
+    let tag_prev = sanitize_ver_tag(prev);
+    let tag_curr = sanitize_ver_tag(current_version);
+    let dest_dir = paths
+        .backups_dir
+        .join(format!("pre_upgrade_{tag_prev}_to_{tag_curr}_{stamp}"));
+    fs::create_dir_all(&dest_dir)
+        .map_err(|e| format!("Не удалось создать каталог pre_upgrade бэкапа: {e}"))?;
+
+    let mut files = Vec::new();
+    let copy_if = |src: &Path, name: &str, dst: &Path, list: &mut Vec<String>| {
+        if src.is_file() && fs::copy(src, dst.join(name)).is_ok() {
+            list.push(name.to_string());
+        }
+    };
+    copy_if(&paths.app_data_db, "app_data.db", &dest_dir, &mut files);
+    let wal = PathBuf::from(format!("{}-wal", paths.app_data_db.display()));
+    let shm = PathBuf::from(format!("{}-shm", paths.app_data_db.display()));
+    copy_if(&wal, "app_data.db-wal", &dest_dir, &mut files);
+    copy_if(&shm, "app_data.db-shm", &dest_dir, &mut files);
+    copy_if(&paths.settings_json, "settings.json", &dest_dir, &mut files);
+    let torrents_saved = paths.torrserver_dir.join("torrents_saved.json");
+    copy_if(&torrents_saved, "torrents_saved.json", &dest_dir, &mut files);
+    copy_if(&paths.history_json, "history.json", &dest_dir, &mut files);
+    copy_if(&paths.secrets_enc, "secrets.enc", &dest_dir, &mut files);
+
+    let manifest = FullBackupManifest {
+        created_at_utc: Utc::now().to_rfc3339(),
+        timestamp: Utc::now().timestamp(),
+        files: files.clone(),
+        includes_secrets: files.iter().any(|f| f == "secrets.enc"),
+    };
+    if let Ok(json) = serde_json::to_vec_pretty(&manifest) {
+        let _ = fs::write(dest_dir.join("manifest.json"), json);
+    }
+
+    rotate_prefixed_backups(&paths.backups_dir, "pre_upgrade_", 3);
+    Ok(Some(FullBackupInfo {
+        dir_path: dest_dir,
+        files_count: files.len(),
+    }))
+}
+
+/// Reads all standard files inside a `full_backup_*` directory for cloud WebDAV upload.
+pub fn collect_backup_files(backup_dir: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut out = Vec::new();
+    for name in [
+        "manifest.json",
+        "app_data.db",
+        "settings.json",
+        "torrents_saved.json",
+        "history.json",
+        "secrets.enc",
+    ] {
+        let path = backup_dir.join(name);
+        if path.is_file() {
+            if let Ok(bytes) = fs::read(&path) {
+                out.push((name.to_string(), bytes));
+            }
+        }
+    }
+    out
 }
 
 /// Restores application state from a previously created `full_backup_*` directory.
@@ -157,7 +271,7 @@ pub fn restore_full_local_backup(
     Ok(restored_settings)
 }
 
-fn rotate_old_full_backups(backups_dir: &Path, keep: usize) {
+fn rotate_prefixed_backups(backups_dir: &Path, prefix: &str, keep: usize) {
     let Ok(entries) = fs::read_dir(backups_dir) else {
         return;
     };
@@ -168,7 +282,7 @@ fn rotate_old_full_backups(backups_dir: &Path, keep: usize) {
             p.is_dir()
                 && p.file_name()
                     .and_then(|n| n.to_str())
-                    .map(|n| n.starts_with("full_backup_"))
+                    .map(|n| n.starts_with(prefix))
                     .unwrap_or(false)
         })
         .collect();
@@ -176,5 +290,20 @@ fn rotate_old_full_backups(backups_dir: &Path, keep: usize) {
     while dirs.len() > keep {
         let oldest = dirs.remove(0);
         let _ = fs::remove_dir_all(oldest);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_semver_upgrade_and_downgrade() {
+        assert!(is_version_upgrade("v1.0.9", "v1.1.0"));
+        assert!(is_version_upgrade("1.1.0", "v1.2.0"));
+        assert!(!is_version_upgrade("v1.1.0", "v1.1.0"));
+        assert!(!is_version_upgrade("v1.2.0", "v1.1.0"));
+        assert!(is_version_downgrade("v1.2.0", "v1.1.0"));
+        assert!(!is_version_downgrade("v1.1.0", "v1.2.0"));
     }
 }

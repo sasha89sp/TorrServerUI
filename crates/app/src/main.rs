@@ -66,9 +66,10 @@ use sync_security_state::SyncSecurityContext;
 use tokio::runtime::Builder as RuntimeBuilder;
 use torrserver_core::{AppSettings, ModuleRegistry, SecretBundle, SecretStoreMode};
 use torrserver_infra::{
-    bootstrap_storage, inspect_secrets_file_mode, install_panic_hook, load_history,
-    load_secrets_dpapi, load_settings, save_settings_atomic, scan_external_modules, AppDatabase,
-    AppLogger, SettingsStoreError,
+    bootstrap_storage, create_pre_upgrade_backup_if_needed, inspect_secrets_file_mode,
+    install_panic_hook, is_version_downgrade, load_history, load_secrets_dpapi, load_settings,
+    peek_recorded_app_version, save_settings_atomic, scan_external_modules, AppDatabase, AppLogger,
+    DbError, SettingsStoreError,
 };
 use torrserver_platform::{
     acquire_single_instance, detect_system_appearance, set_android_foreground_service,
@@ -83,7 +84,7 @@ use workspace_bridge::WorkspaceContext;
 
 fn main() {
     let cli = CliArgs::parse_from_env();
-    let storage = bootstrap_storage(cli.data_dir.as_deref());
+    let mut storage = bootstrap_storage(cli.data_dir.as_deref());
 
     // Single Instance guard bound to SHA-256 of UserData/ path.
     let single_instance_guard = match acquire_single_instance(&storage.paths.root) {
@@ -138,13 +139,51 @@ fn main() {
         logger.warn(format!("Process priority init warning: {err}"));
     }
 
+    // Pre-upgrade automatic backup before opening/migrating app_data.db on .exe upgrade.
+    let recorded_ver = peek_recorded_app_version(&storage.paths.app_data_db);
+    let version_downgraded = recorded_ver
+        .as_deref()
+        .map(|prev| is_version_downgrade(prev, APP_VERSION))
+        .unwrap_or(false);
+    if version_downgraded {
+        let prev = recorded_ver.as_deref().unwrap_or("unknown");
+        logger.warn(format!(
+            "App version downgrade detected ({prev} -> {APP_VERSION}); skipping upgrade backup."
+        ));
+    } else if let Ok(Some(info)) = create_pre_upgrade_backup_if_needed(
+        &storage.paths,
+        recorded_ver.as_deref(),
+        APP_VERSION,
+        storage.read_only,
+    ) {
+        logger.info(format!(
+            "Auto pre-upgrade backup created ({} files) before {APP_VERSION}: {}",
+            info.files_count,
+            info.dir_path.display()
+        ));
+    }
+
     let db = match AppDatabase::open(&storage.paths.app_data_db, storage.read_only) {
         Ok(database) => {
             logger.info(format!(
                 "SQLite app_data.db ready (read_only={})",
                 database.is_read_only()
             ));
+            if !database.is_read_only() && !version_downgraded {
+                let _ = database.set_kv("last_app_version", APP_VERSION);
+            }
             database
+        }
+        Err(DbError::NewerSchema { found, supported }) => {
+            settings_write_locked = true;
+            storage.read_only = true;
+            let msg = format!(
+                "Защита от отката БД: app_data.db версии {found} новее поддерживаемой {supported}. Включён режим только чтения."
+            );
+            storage.warnings.push(msg.clone());
+            logger.error(msg);
+            AppDatabase::open(&storage.paths.app_data_db, true)
+                .unwrap_or_else(|_| AppDatabase::empty_read_only())
         }
         Err(err) => {
             logger.error(format!(

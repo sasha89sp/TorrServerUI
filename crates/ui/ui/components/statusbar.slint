@@ -11,8 +11,9 @@ export component StatusBar inherits Rectangle {
     in property <string> dht-text: "0";
     in property <string> ping-text: "-- ms";
     in property <string> app-version: "v1.1.0";
+    in property <bool> compact: false;
 
-    height: 30px;
+    height: compact ? 24px : 30px;
     background: Theme.bg-surface;
 
     VerticalLayout {
@@ -42,7 +43,7 @@ export component StatusBar inherits Rectangle {
                 }
 
                 Text {
-                    text: (engine-online ? "Online" : Strings.status-offline) + " • " + engine-endpoint;
+                    text: compact ? (engine-online ? "Online" : Strings.status-offline) : ((engine-online ? "Online" : Strings.status-offline) + " • " + engine-endpoint);
                     color: Theme.text-primary;
                     font-size: Theme.font-badge;
                     font-weight: 500;
@@ -104,14 +105,14 @@ export component StatusBar inherits Rectangle {
             Rectangle { horizontal-stretch: 1; }
 
             HorizontalLayout {
-                spacing: 12px;
+                spacing: compact ? 8px : 12px;
                 alignment: end;
 
-                Text { text: "CPU " + cpu-text; color: Theme.text-secondary; font-size: Theme.font-badge; font-weight: 500; vertical-alignment: center; }
+                if !compact : Text { text: "CPU " + cpu-text; color: Theme.text-secondary; font-size: Theme.font-badge; font-weight: 500; vertical-alignment: center; }
                 Text { text: "RAM " + ram-text; color: Theme.text-secondary; font-size: Theme.font-badge; font-weight: 500; vertical-alignment: center; }
-                Text { text: "DHT " + dht-text; color: Theme.text-secondary; font-size: Theme.font-badge; vertical-alignment: center; }
+                if !compact : Text { text: "DHT " + dht-text; color: Theme.text-secondary; font-size: Theme.font-badge; vertical-alignment: center; }
                 Text { text: "Ping " + ping-text; color: Theme.status-success; font-size: Theme.font-badge; vertical-alignment: center; }
-                VerticalLayout {
+                if !compact : VerticalLayout {
                     alignment: center;
                     Rectangle {
                         height: 19px;

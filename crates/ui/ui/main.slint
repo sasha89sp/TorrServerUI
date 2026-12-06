@@ -4,7 +4,7 @@ import { DetailsState } from "details_state.slint";
 import { MetadataSettingsState } from "metadata_state.slint";
 import { SearchState, HistoryState } from "search_history_state.slint";
 import { SyncSecurityState, WorkspaceState, DiagnosticsState } from "stage67_state.slint";
-import { PlatformCapsState, MiniConsoleState, PlaylistsState, DownloadsState, VpnState } from "stage8_state.slint";
+import { PlatformCapsState, MiniConsoleState, MobileUiState, PlaylistsState, DownloadsState, VpnState } from "stage8_state.slint";
 import {
     DiagnosticLogRow, TorrentSummaryRow, PlayerRow, TorrentFileRow, FrameThumbRow, PeerRow, SpeedPoint,
     SearchResultRow, HistoryItemRow, WorkspacePresetRow, ModuleOrderRow, ExternalModuleRow, SelfCheckRow,
@@ -14,6 +14,7 @@ import { Sidebar } from "components/sidebar.slint";
 import { StatusBar } from "components/statusbar.slint";
 import { MobileHeader } from "components/mobile_header.slint";
 import { MobileBottomNav } from "components/mobile_nav.slint";
+import { MobileDrawer } from "components/mobile_drawer.slint";
 import { TorrentsView } from "components/torrents_view.slint";
 import { SearchView } from "components/search_view.slint";
 import { DownloadsView } from "components/downloads_view.slint";
@@ -31,7 +32,7 @@ import { DetachedWindow } from "detached_window.slint";
 export {
     Theme, Strings, DetailsState, MetadataSettingsState, SearchState, HistoryState,
     SyncSecurityState, WorkspaceState, DiagnosticsState,
-    PlatformCapsState, MiniConsoleState, PlaylistsState, DownloadsState, VpnState,
+    PlatformCapsState, MiniConsoleState, MobileUiState, PlaylistsState, DownloadsState, VpnState,
     DetachedWindow, DiagnosticLogRow, TorrentSummaryRow, PlayerRow, TorrentFileRow,
     FrameThumbRow, PeerRow, SpeedPoint, SearchResultRow, HistoryItemRow,
     WorkspacePresetRow, ModuleOrderRow, ExternalModuleRow, SelfCheckRow, DetachedItemRow,
@@ -196,6 +197,7 @@ export component MainWindow inherits Window {
                     DetailsState.close-lightbox();
                     return EventResult.accept;
                 }
+                if (MobileUiState.drawer-open) { MobileUiState.drawer-open = false; return EventResult.accept; }
                 if (MiniConsoleState.toast-message != "") {
                     MiniConsoleState.dismiss-toast();
                     return EventResult.accept;
@@ -227,8 +229,11 @@ export component MainWindow inherits Window {
         height: root.height;
         spacing: 0px;
 
-        if layout-mode == 2 : MobileHeader {
-            engine-online: root.engine-online;
+        if layout-mode == 2 : MobileHeader { engine-online: root.engine-online; }
+        if layout-mode == 2 && MobileUiState.status-bar-pos == 0 : StatusBar {
+            compact: true; engine-online: root.engine-online; engine-endpoint: root.engine-endpoint;
+            webdav-status: root.webdav-status; cpu-text: DiagnosticsState.cpu-text;
+            ram-text: DiagnosticsState.ws-text; ping-text: root.telemetry-ping; app-version: root.app-version;
         }
 
         if read-only-mode : Rectangle {
@@ -448,16 +453,22 @@ export component MainWindow inherits Window {
             }
         }
 
-        if layout-mode != 2 : StatusBar {
-            engine-online: root.engine-online; engine-endpoint: root.engine-endpoint;
+        if layout-mode != 2 || MobileUiState.status-bar-pos == 1 : StatusBar {
+            compact: layout-mode == 2; engine-online: root.engine-online; engine-endpoint: root.engine-endpoint;
             webdav-status: root.webdav-status; cpu-text: DiagnosticsState.cpu-text;
             ram-text: DiagnosticsState.ws-text; ping-text: root.telemetry-ping; app-version: root.app-version;
         }
-        if layout-mode == 2 : MobileBottomNav {
+        if layout-mode == 2 && !MobileUiState.hide-bottom-nav : MobileBottomNav {
             active-tab: root.active-tab; select-tab(idx) => { root.active-tab = idx; }
         }
     }
 
+    if layout-mode == 2 : MobileDrawer {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        active-tab: root.active-tab; torrents-count: root.filter-all-count;
+        engine-online: root.engine-online; engine-label: root.engine-version-label;
+        select-tab(idx) => { root.active-tab = idx; }
+    }
     MainOverlays {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
         layout-mode: root.layout-mode; sidebar-tooltip: sidebar.active-tooltip;

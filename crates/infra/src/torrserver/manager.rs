@@ -3,7 +3,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use torrserver_core::{EngineHealth, EngineMode, EngineSettings, TorrentItem};
-use torrserver_platform::set_process_priority_by_pid;
+use torrserver_platform::{resolve_portable_path, set_process_priority_by_pid};
 
 use crate::torrserver::client::{EngineProbe, TorrServerClient};
 
@@ -46,7 +46,12 @@ impl LocalEngineManager {
     pub fn resolve_binary_path(&self, custom_binary: &str) -> PathBuf {
         let trimmed = custom_binary.trim();
         if !trimmed.is_empty() {
-            let p = PathBuf::from(trimmed);
+            let app_root = self
+                .torrserver_dir
+                .parent()
+                .and_then(Path::parent)
+                .unwrap_or(self.torrserver_dir.as_path());
+            let p = resolve_portable_path(app_root, trimmed);
             if p.is_file() {
                 return p;
             }

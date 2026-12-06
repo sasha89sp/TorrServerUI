@@ -1,14 +1,17 @@
 project: TorrServerUI
 version: "1.1.0"
 current_stage: 8
-last_updated: "2026-12-04"
+last_updated: "2026-12-06"
 next_action: >
-  Завершён пакет доработок Этапа 8 (ADR-024 — усиленная бесключевая загрузка постеров без API-ключей)
-  и исправлены ошибки CI-сборки после рефакторинга `metadata.rs`:
-  (1) Восстановлены `TorrentDetailsData` и `SpeedHistory` в `crates/core/src/metadata.rs` (устраняет `E0432` и warning неиспользуемых импортов);
-  (2) Убрано неиспользуемое поле `authors` из `[workspace.package]` в `Cargo.toml` и неиспользуемый импорт `percent_encode_basic` в `dlna_server.rs`;
-  (3) Актуализировано описание каскада метаданных в `metadata_settings_card.slint` (14 дней / промахи 2 ч + новые бесключевые источники ADR-024);
-  (4) Проведён полный аудит всех крейтов `core`/`infra`/`app`/`ui`: все файлы `.rs`/`.slint` <= 500 строк, 0 TODO/заглушек.
+  Завершён пакет доработок ADR-025 (устранение ключевых пробелов спецификации и мобильного UX):
+  (1) Smart LAN Bridge (:8091) синхронизирует активную сортировку (`active_sort`, по умолчанию `timestamp DESC`) для Lampa (`POST /torrents`), MSX, DLNA и `/all.m3u`;
+  (2) Автобэкап при обновлении заменой `.exe` (`UserData/Backups/pre_upgrade_<prev>_to_<curr>_<ts>/`, ротация 3 шт.) перед открытием и миграциями `app_data.db`;
+  (3) Полная защита от даунгрейда SQLite (`PRAGMA user_version > DB_SCHEMA_VERSION`): безопасный переход в Read-Only режим БД и блокировка записи `settings.json` с предупреждением;
+  (4) Автозагрузка плановых и ручных полных бэкапов в облако WebDAV (`<folder>/backups/full_backup_*`, ротация 5 копий через `backups/index.json`);
+  (5) 100% переносимые относительные `./...` пути для `offline_downloads.save_path`, кастомного `TorrServer.exe` и кэша постеров/кадров;
+  (6) Мобильная боковая шторка `MobileDrawer` (свайп с левого края, кнопка-гамбургер, полная навигация + мини-пульт, закрытие свайпом/кликом/Esc);
+  (7) Настройки мобильного UI в `AppearanceCard`: скрытие нижней панели навигации и позиция статус-бара (Сверху / Снизу / Скрыт) + компактный режим `StatusBar`;
+  (8) Встроенная иконка 256×256 PNG-в-ICO в Windows `.exe` через `crates/app/build.rs` без новых зависимостей.
   Следующий шаг: запустить сборку Windows x64 в GitHub Actions (.github/workflows/build-windows.yml).
 stages:
   - id: 0

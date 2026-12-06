@@ -50,8 +50,9 @@ pub use search::{
 };
 pub use settings::{
     merge_settings, validate_schema_version, AppSettings, AutostartMode, EngineMode,
-    EngineSettings, Language, PlayerSettings, SearchSettings, SecretStoreMode, SettingsMergeResult,
-    SettingsVersionError, SidebarMode, ThemeMode, WindowGeometry, SETTINGS_SCHEMA_VERSION,
+    EngineSettings, Language, MobileStatusBarPos, PlayerSettings, SearchSettings, SecretStoreMode,
+    SettingsMergeResult, SettingsVersionError, SidebarMode, ThemeMode, WindowGeometry,
+    SETTINGS_SCHEMA_VERSION,
 };
 pub use sync::{
     default_module_order, default_workspace_presets, is_newer_version, BackupSchedule,

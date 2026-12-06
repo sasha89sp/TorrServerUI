@@ -436,6 +436,8 @@ pub fn start_backup_scheduler(ctrl: &Arc<AppController>) {
                     info.files_count,
                     info.dir_path.display()
                 ));
+                crate::local_backup_bridge::upload_backup_to_webdav_if_enabled(&c, info.dir_path)
+                    .await;
             }
         }
     });

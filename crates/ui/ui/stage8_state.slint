@@ -196,3 +196,13 @@ export global VpnState {
     callback import-from-clipboard();
     callback test-vpn-failover();
 }
+
+export global MobileUiState {
+    in-out property <bool> drawer-open: false;
+    in-out property <bool> hide-bottom-nav: false;
+    // 0 = Top, 1 = Bottom, 2 = Hidden
+    in-out property <int> status-bar-pos: 0;
+
+    callback toggle-hide-bottom-nav();
+    callback set-status-bar-pos(int);
+}

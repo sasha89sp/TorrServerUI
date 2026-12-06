@@ -19,36 +19,47 @@ pub enum DbError {
     ReadOnly,
     #[error("Database mutex poisoned")]
     LockPoisoned,
+    #[error("app_data.db user_version={found} is newer than supported version {supported}")]
+    NewerSchema { found: u32, supported: u32 },
 }
 
 #[derive(Clone)]
 pub struct AppDatabase {
     conn: Option<Arc<Mutex<Connection>>>,
     read_only: bool,
+    app_root: Option<PathBuf>,
 }
 
 impl AppDatabase {
     pub fn open(db_path: &Path, read_only: bool) -> Result<Self, DbError> {
+        let app_root = db_path.parent().and_then(Path::parent).map(Path::to_path_buf);
         if read_only {
             if !db_path.exists() {
-                return Ok(Self {
-                    conn: None,
-                    read_only: true,
-                });
+                return Ok(Self { conn: None, read_only: true, app_root });
             }
             let uri = sqlite_immutable_uri(db_path);
             let flags = OpenFlags::SQLITE_OPEN_READ_ONLY
                 | OpenFlags::SQLITE_OPEN_URI
                 | OpenFlags::SQLITE_OPEN_NO_MUTEX;
             let conn = Connection::open_with_flags(uri, flags)?;
-            return Ok(Self {
-                conn: Some(Arc::new(Mutex::new(conn))),
-                read_only: true,
-            });
+            return Ok(Self { conn: Some(Arc::new(Mutex::new(conn))), read_only: true, app_root });
         }
 
         if let Some(parent) = db_path.parent() {
             fs::create_dir_all(parent)?;
+        }
+        if db_path.exists() {
+            if let Ok(ro) = Connection::open_with_flags(
+                db_path,
+                OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+            ) {
+                let found: u32 = ro
+                    .pragma_query_value(None, "user_version", |row| row.get(0))
+                    .unwrap_or(0);
+                if found > DB_SCHEMA_VERSION {
+                    return Err(DbError::NewerSchema { found, supported: DB_SCHEMA_VERSION });
+                }
+            }
         }
         let conn = Connection::open(db_path)?;
         conn.execute_batch(
@@ -58,21 +69,19 @@ impl AppDatabase {
         )?;
         run_migrations(&conn)?;
 
-        Ok(Self {
-            conn: Some(Arc::new(Mutex::new(conn))),
-            read_only: false,
-        })
+        Ok(Self { conn: Some(Arc::new(Mutex::new(conn))), read_only: false, app_root })
     }
 
     pub fn empty_read_only() -> Self {
-        Self {
-            conn: None,
-            read_only: true,
-        }
+        Self { conn: None, read_only: true, app_root: None }
     }
 
     pub fn is_read_only(&self) -> bool {
         self.read_only
+    }
+
+    pub(crate) fn app_root(&self) -> Option<&Path> {
+        self.app_root.as_deref()
     }
 
     pub(crate) fn conn_arc(&self) -> Option<&Arc<Mutex<Connection>>> {
@@ -359,6 +368,9 @@ impl AppDatabase {
 
 fn run_migrations(conn: &Connection) -> Result<(), DbError> {
     let version: u32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    if version > DB_SCHEMA_VERSION {
+        return Err(DbError::NewerSchema { found: version, supported: DB_SCHEMA_VERSION });
+    }
     if version < 1 {
         conn.execute_batch(
             "BEGIN;
