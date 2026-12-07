@@ -112,6 +112,10 @@ pub fn add_magnet_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow
                     *live = merged;
                 }
                 assign_torrent_to_target_playlist(&ctrl_cl, &weak, &hash);
+                let c_lan = Arc::clone(&ctrl_cl);
+                let _ = tokio::task::spawn_blocking(move || {
+                    crate::lan_bridge_app::sync_lan_bridge_state(&c_lan);
+                });
                 ctrl_cl.details.wake_poster_fetcher();
                 trigger_swarm_scrape(&ctrl_cl, weak.clone());
                 ctrl_cl.logger.info(format!("Added magnet torrent: {hash}"));
@@ -227,6 +231,10 @@ pub fn upload_torrent_paths_action(
             if let Ok(mut live) = ctrl_cl.engine.live_torrents.lock() {
                 *live = merged;
             }
+            let c_lan = Arc::clone(&ctrl_cl);
+            let _ = tokio::task::spawn_blocking(move || {
+                crate::lan_bridge_app::sync_lan_bridge_state(&c_lan);
+            });
             let c_ui = Arc::clone(&ctrl_cl);
             let w_ui = weak.clone();
             let _ = slint::invoke_from_event_loop(move || {
@@ -301,6 +309,10 @@ pub fn delete_torrent_action(
         if let Ok(mut live) = ctrl_cl.engine.live_torrents.lock() {
             live.retain(|t| !t.hash.eq_ignore_ascii_case(&hash));
         }
+        let c_lan = Arc::clone(&ctrl_cl);
+        let _ = tokio::task::spawn_blocking(move || {
+            crate::lan_bridge_app::sync_lan_bridge_state(&c_lan);
+        });
         match server_res {
             Ok(()) => {
                 ctrl_cl.logger.info(format!("Deleted torrent {hash} from server & local backup"));

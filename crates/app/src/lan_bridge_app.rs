@@ -41,14 +41,8 @@ pub fn build_lan_bridge_state(ctrl: &AppController) -> LanBridgeState {
         .unwrap_or_default();
     let upstream_auth_header = LanBridgeState::basic_auth_header(&eng.basic_auth_user, &auth_pass);
 
-    let mut posters_by_hash: HashMap<String, String> = HashMap::new();
-    if let Ok(backup) = ctrl.engine.backup.lock() {
-        for (h, rec) in &backup.records {
-            if let Some(p) = rec.poster.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-                posters_by_hash.insert(h.to_ascii_lowercase(), p.to_string());
-            }
-        }
-    }
+    let (posters_by_hash, added_at_by_hash, viewed_by_hash) =
+        crate::episode_sync::collect_lan_bridge_maps(ctrl);
 
     let records = ctrl
         .downloads
@@ -76,21 +70,6 @@ pub fn build_lan_bridge_state(ctrl: &AppController) -> LanBridgeState {
         })
         .collect();
 
-    let mut viewed_by_hash: HashMap<String, Vec<i32>> = HashMap::new();
-    if let Ok(notes) = ctrl.db.list_all_torrent_notes() {
-        for n in notes {
-            let set = crate::details_state::parse_watched_files_json(&n.watched_files_json);
-            if !set.is_empty() {
-                let h = n.hash.trim().to_ascii_lowercase();
-                if !h.is_empty() {
-                    let mut ids: Vec<i32> = set.into_iter().filter(|&x| x > 0).collect();
-                    ids.sort_unstable();
-                    viewed_by_hash.insert(h, ids);
-                }
-            }
-        }
-    }
-
     let active_sort = ctrl.engine.active_sort.lock().map(|g| *g).unwrap_or(TorrentSort::Newest);
     LanBridgeState {
         upstream_url: eng.effective_base_url(),
@@ -103,6 +82,7 @@ pub fn build_lan_bridge_state(ctrl: &AppController) -> LanBridgeState {
         active_sort,
         offline_files,
         viewed_by_hash,
+        added_at_by_hash,
     }
 }
 
@@ -470,6 +450,15 @@ pub fn wire_lan_and_seeding_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow
             let url = format!("{}/offline.m3u", c.downloads.lan_bridge.build_base_url());
             let _ = set_clipboard_text(&url);
             show_toast(&c.runtime, &w, format!("Плейлист скопирован: {url}"));
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_copy_lan_lampa_plugin_url(move || {
+            let url = format!("{}/lampa-sync.js", c.downloads.lan_bridge.build_base_url());
+            let _ = set_clipboard_text(&url);
+            show_toast(&c.runtime, &w, format!("Плагин Lampa Sync скопирован: {url}"));
         });
     }
     {

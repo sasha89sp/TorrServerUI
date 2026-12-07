@@ -81,12 +81,13 @@ pub fn migrate_to_v2(conn: &Connection) -> Result<(), DbError> {
     Ok(())
 }
 
-/// Idempotently adds `uploaded_bytes` to existing v2 databases without requiring a schema bump.
+/// Idempotently adds `uploaded_bytes` and `lampa_timeline` without requiring a schema bump.
 pub fn ensure_offline_downloads_columns(conn: &Connection) {
     let _ = conn.execute(
         "ALTER TABLE offline_downloads ADD COLUMN uploaded_bytes INTEGER NOT NULL DEFAULT 0",
         [],
     );
+    crate::db_lampa::ensure_lampa_timeline_table(conn);
 }
 
 impl AppDatabase {

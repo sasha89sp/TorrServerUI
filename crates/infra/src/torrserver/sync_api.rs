@@ -93,10 +93,47 @@ impl TorrServerClient {
             if !item_hash.is_empty() && !item_hash.eq_ignore_ascii_case(hash) {
                 continue;
             }
-            if let Some(idx) = item.get("file_index").and_then(Value::as_i64) {
-                if idx > 0 {
-                    out.push(idx as i32);
-                }
+            if let Some(idx) = item.get("file_index").and_then(parse_json_file_index) {
+                out.push(idx);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Lists all viewed `(hash_lowercase, file_index)` pairs stored inside MatriX (`/viewed`).
+    pub async fn list_all_viewed(&self) -> Result<Vec<(String, i32)>, TorrServerError> {
+        let url = format!("{}/viewed", self.base_url);
+        let payload = json!({ "action": "list" });
+        let resp = self
+            .with_auth(self.http.post(&url).json(&payload))
+            .send()
+            .await?;
+        let status = resp.status();
+        let body = resp.text().await.unwrap_or_default();
+        if !status.is_success() {
+            return Err(TorrServerError::Status(status.as_u16(), body));
+        }
+        let trimmed = body.trim();
+        if trimmed.is_empty() || trimmed == "null" {
+            return Ok(Vec::new());
+        }
+        let val: Value = serde_json::from_str(trimmed)?;
+        let Some(arr) = val.as_array() else {
+            return Ok(Vec::new());
+        };
+        let mut out = Vec::new();
+        for item in arr {
+            let hash = item
+                .get("hash")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim()
+                .to_ascii_lowercase();
+            if hash.is_empty() {
+                continue;
+            }
+            if let Some(idx) = item.get("file_index").and_then(parse_json_file_index) {
+                out.push((hash, idx));
             }
         }
         Ok(out)
@@ -128,3 +165,17 @@ impl TorrServerClient {
         Ok(())
     }
 }
+
+fn parse_json_file_index(val: &Value) -> Option<i32> {
+    let raw = match val {
+        Value::Number(n) => n.as_i64(),
+        Value::String(s) => s.trim().parse::<i64>().ok(),
+        _ => None,
+    }?;
+    if raw >= 0 {
+        Some((raw as i32).max(1))
+    } else {
+        None
+    }
+}
+

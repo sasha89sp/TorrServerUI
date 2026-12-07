@@ -268,6 +268,10 @@ export component DownloadsSettingsCard inherits Rectangle {
                 clicked => { DownloadsState.copy-lan-bridge-url(); }
             }
             StBtn {
+                label: "Плагин Lampa";
+                clicked => { DownloadsState.copy-lan-lampa-plugin-url(); }
+            }
+            StBtn {
                 label: "Все M3U";
                 clicked => { DownloadsState.copy-lan-all-m3u-url(); }
             }
@@ -279,6 +283,13 @@ export component DownloadsSettingsCard inherits Rectangle {
                 label: "MSX URL";
                 clicked => { DownloadsState.copy-lan-msx-url(); }
             }
+        }
+
+        if DownloadsState.lan-bridge-enabled : Text {
+            text: "Синхронизация таймкодов между Android TV и Samsung Tizen (без CUB): в Lampa → Расширения добавьте " + DownloadsState.lan-bridge-lampa-plugin-url;
+            color: Theme.text-muted;
+            font-size: Theme.font-badge;
+            wrap: word-wrap;
         }
 
         HorizontalLayout {

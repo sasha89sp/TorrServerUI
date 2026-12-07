@@ -17,6 +17,7 @@ mod engine_actions;
 mod engine_bridge;
 mod engine_callbacks;
 mod engine_state;
+mod episode_sync;
 mod history_bridge;
 mod lan_bridge_app;
 mod local_backup_bridge;
@@ -313,6 +314,7 @@ fn main() {
     start_live_profiler_loop(&controller, ui.as_weak());
     start_downloads_maintenance_loop(&controller, ui.as_weak());
     lan_bridge_app::ensure_lan_bridge_listener(&controller, ui.as_weak());
+    episode_sync::bootstrap_episode_sync(&controller, ui.as_weak());
     lan_bridge_app::auto_resume_seeding_on_startup(&controller, ui.as_weak());
     tv_cast_app::scan_tv_devices_async(&controller, ui.as_weak(), false);
 

@@ -20,7 +20,7 @@ pub use diagnostics::{
     DiagnosticSnapshotInput, ProfilerSample, SelfCheckItem, SelfCheckStatus,
 };
 pub use downloads::{
-    DownloadBackendKind, DownloadSettings, DownloadStatus, OfflineDownloadRecord,
+    DownloadBackendKind, DownloadSettings, DownloadStatus, LampaSyncRow, OfflineDownloadRecord,
     OfflineTrafficStats, SeedingMode, StorageUsageSummary,
 };
 pub use events::{AppEvent, EventBus};

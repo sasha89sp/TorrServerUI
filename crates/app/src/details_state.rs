@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use torrserver_core::{PeerInfo, SpeedHistory, TorrentFile, TorrentMetadata};
 
 pub struct DetailsContext {
@@ -18,6 +18,10 @@ pub struct DetailsContext {
     pub kinopoisk_api_key: Mutex<String>,
     pub tmdb_api_key: Mutex<String>,
     pub card_ratings: Mutex<HashMap<String, (Option<f32>, Option<f32>)>>,
+    pub files_by_hash: Mutex<HashMap<String, Vec<TorrentFile>>>,
+    pub watched_by_hash: Mutex<HashMap<String, HashSet<i32>>>,
+    pub recently_unwatched: Mutex<HashMap<(String, i32), Instant>>,
+    pub card_play_labels: Mutex<HashMap<String, String>>,
     pub poster_rescan_gen: AtomicU64,
     pub poster_notify: tokio::sync::Notify,
 }
@@ -38,6 +42,10 @@ impl Default for DetailsContext {
             kinopoisk_api_key: Mutex::new(String::new()),
             tmdb_api_key: Mutex::new(String::new()),
             card_ratings: Mutex::new(HashMap::new()),
+            files_by_hash: Mutex::new(HashMap::new()),
+            watched_by_hash: Mutex::new(HashMap::new()),
+            recently_unwatched: Mutex::new(HashMap::new()),
+            card_play_labels: Mutex::new(HashMap::new()),
             poster_rescan_gen: AtomicU64::new(0),
             poster_notify: tokio::sync::Notify::new(),
         }
@@ -125,6 +133,116 @@ impl DetailsContext {
 
     pub fn poster_rescan_generation(&self) -> u64 {
         self.poster_rescan_gen.load(Ordering::Relaxed)
+    }
+
+    pub fn set_files_for_hash(&self, hash: &str, files: &[TorrentFile]) {
+        let key = hash.trim().to_ascii_lowercase();
+        if key.is_empty() || files.is_empty() {
+            return;
+        }
+        if let Ok(mut map) = self.files_by_hash.lock() {
+            if map.len() > 800 && !map.contains_key(&key) {
+                map.clear();
+            }
+            map.insert(key, files.to_vec());
+        }
+    }
+
+    pub fn get_files_for_hash(&self, hash: &str) -> Option<Vec<TorrentFile>> {
+        let key = hash.trim().to_ascii_lowercase();
+        self.files_by_hash.lock().ok().and_then(|m| m.get(&key).cloned())
+    }
+
+    pub fn has_files_cached(&self, hash: &str) -> bool {
+        let key = hash.trim().to_ascii_lowercase();
+        self.files_by_hash.lock().map(|m| m.contains_key(&key)).unwrap_or(false)
+    }
+
+    pub fn set_watched_for_hash(&self, hash: &str, watched: &HashSet<i32>) {
+        let key = hash.trim().to_ascii_lowercase();
+        if key.is_empty() {
+            return;
+        }
+        if let Ok(mut map) = self.watched_by_hash.lock() {
+            if watched.is_empty() {
+                map.remove(&key);
+            } else {
+                map.insert(key, watched.clone());
+            }
+        }
+    }
+
+    pub fn seed_watched_map(&self, watched_map: HashMap<String, HashSet<i32>>) {
+        if let Ok(mut map) = self.watched_by_hash.lock() {
+            for (h, ids) in watched_map {
+                if !ids.is_empty() {
+                    map.entry(h).or_default().extend(ids);
+                }
+            }
+        }
+    }
+
+    pub fn get_watched_for_hash(&self, hash: &str) -> HashSet<i32> {
+        let key = hash.trim().to_ascii_lowercase();
+        self.watched_by_hash
+            .lock()
+            .ok()
+            .and_then(|m| m.get(&key).cloned())
+            .unwrap_or_default()
+    }
+
+    pub fn mark_recently_unwatched(&self, hash: &str, file_id: i32) {
+        let key = (hash.trim().to_ascii_lowercase(), file_id.max(1));
+        if let Ok(mut map) = self.recently_unwatched.lock() {
+            let now = Instant::now();
+            map.retain(|_, ts| now.saturating_duration_since(*ts) < Duration::from_secs(60));
+            map.insert(key, now);
+        }
+    }
+
+    pub fn clear_recently_unwatched(&self, hash: &str, file_id: i32) {
+        let key = (hash.trim().to_ascii_lowercase(), file_id.max(1));
+        if let Ok(mut map) = self.recently_unwatched.lock() {
+            map.remove(&key);
+        }
+    }
+
+    pub fn is_recently_unwatched(&self, hash: &str, file_id: i32) -> bool {
+        let key = (hash.trim().to_ascii_lowercase(), file_id.max(1));
+        if let Ok(mut map) = self.recently_unwatched.lock() {
+            let now = Instant::now();
+            map.retain(|_, ts| now.saturating_duration_since(*ts) < Duration::from_secs(60));
+            return map.contains_key(&key);
+        }
+        false
+    }
+
+    pub fn set_card_play_label(&self, hash: &str, label: String) -> bool {
+        let key = hash.trim().to_ascii_lowercase();
+        if key.is_empty() {
+            return false;
+        }
+        if let Ok(mut map) = self.card_play_labels.lock() {
+            if map.get(&key) != Some(&label) {
+                map.insert(key, label);
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn get_card_play_label(&self, hash: &str, is_series: bool) -> String {
+        let key = hash.trim().to_ascii_lowercase();
+        if let Ok(map) = self.card_play_labels.lock() {
+            if let Some(lbl) = map.get(&key) {
+                return lbl.clone();
+            }
+        }
+        if is_series {
+            "▶ Продолжить".to_string()
+        } else {
+            "▶".to_string()
+        }
     }
 }
 

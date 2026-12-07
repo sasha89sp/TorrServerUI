@@ -105,6 +105,8 @@ pub fn flush_lan_viewed_events_to_db(ctrl: &Arc<AppController>, weak: slint::Wea
                 updated_at: now_unix_secs(),
             };
             let _ = c.db.upsert_torrent_note(&rec);
+            c.details.set_watched_for_hash(&h, &watched);
+            crate::episode_sync::recompute_card_play_label(&c, &h, true);
             if h.eq_ignore_ascii_case(&selected_hash) {
                 if let Ok(mut guard) = c.details.watched_ids.lock() {
                     *guard = watched.clone();
@@ -114,16 +116,17 @@ pub fn flush_lan_viewed_events_to_db(ctrl: &Arc<AppController>, weak: slint::Wea
         }
 
         crate::lan_bridge_app::sync_lan_bridge_state(&c);
-        if let Some((h, watched)) = updated_selected {
-            let c_ui = Arc::clone(&c);
-            let _ = slint::invoke_from_event_loop(move || {
-                if let Some(win) = weak.upgrade() {
+        let c_ui = Arc::clone(&c);
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(win) = weak.upgrade() {
+                if let Some((h, watched)) = updated_selected {
                     let files = c_ui.details.snapshot_files();
                     let video_only = c_ui.details.video_only();
                     push_files_to_ui(&c_ui, &win, &h, &files, &watched, video_only);
                 }
-            });
-        }
+                crate::engine_bridge::re_render_torrents_from_cache(&c_ui, &win);
+            }
+        });
     });
 }
 
@@ -161,6 +164,7 @@ pub fn start_downloads_maintenance_loop(ctrl: &Arc<AppController>, weak: slint::
             tokio::time::sleep(std::time::Duration::from_secs(5)).await;
             tick_count = tick_count.wrapping_add(1);
             flush_lan_viewed_events_to_db(&c, weak.clone());
+            crate::episode_sync::sync_viewed_and_episodes_tick(&c, &weak, tick_count % 3 == 0).await;
             let has_aria2_work = c.downloads.has_active_aria2_tasks();
             let has_dl = c.downloads.has_active_downloads();
             c.downloads.aria2.maybe_shutdown_if_idle(has_aria2_work).await;

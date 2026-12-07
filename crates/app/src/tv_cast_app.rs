@@ -48,6 +48,7 @@ pub fn push_tv_cast_state_to_ui(
 ) {
     let ds = ui.global::<DownloadsState>();
     let all_m3u = format!("{}/all.m3u", lan_base_url.trim_end_matches('/'));
+    let lampa_plugin = format!("{}/lampa-sync.js", lan_base_url.trim_end_matches('/'));
     let msx_host = lan_base_url
         .trim_start_matches("http://")
         .trim_start_matches("https://")
@@ -81,6 +82,7 @@ pub fn push_tv_cast_state_to_ui(
 
     ds.set_dlna_server_enabled(cfg.dlna_server_enabled);
     ds.set_lan_bridge_all_m3u_url(SharedString::from(all_m3u));
+    ds.set_lan_bridge_lampa_plugin_url(SharedString::from(lampa_plugin));
     ds.set_lan_bridge_msx_url(SharedString::from(msx_host));
     ds.set_tv_scanning(scanning);
     ds.set_has_tv_devices(!devices.is_empty());

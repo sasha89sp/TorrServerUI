@@ -314,6 +314,14 @@ impl AppDatabase {
             )
             .unwrap_or(0)
             > 0;
+        let has_lampa: bool = conn
+            .query_row(
+                "SELECT COUNT(*) FROM cloud_snap.sqlite_master WHERE type='table' AND name='lampa_timeline'",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .unwrap_or(0)
+            > 0;
 
         let mut sql = String::from(
             "BEGIN IMMEDIATE;
@@ -339,6 +347,13 @@ impl AppDatabase {
                 "DELETE FROM playlist_torrents;
                  INSERT INTO playlist_torrents(playlist_id, torrent_hash, added_at)
                    SELECT playlist_id, torrent_hash, added_at FROM cloud_snap.playlist_torrents;",
+            );
+        }
+        if has_lampa {
+            sql.push_str(
+                "DELETE FROM lampa_timeline;
+                 INSERT INTO lampa_timeline(kind, item_key, payload_json, updated_at)
+                   SELECT kind, item_key, payload_json, updated_at FROM cloud_snap.lampa_timeline;",
             );
         }
         sql.push_str("COMMIT;");

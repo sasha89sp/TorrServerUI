@@ -291,9 +291,20 @@ pub fn play_torrent_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
 
         match launch_res {
             Ok(Ok(())) => {
+                if let Some(ref d) = details_opt {
+                    ctrl_cl.details.set_files_for_hash(&hash, &d.files);
+                }
                 // Mark started episode as watched locally and on MatriX `/viewed`
                 if let Some(fid) = auto_marked_file_id {
+                    ctrl_cl.details.clear_recently_unwatched(&hash, fid);
                     watched_set.insert(fid);
+                    ctrl_cl.details.set_watched_for_hash(&hash, &watched_set);
+                    crate::episode_sync::recompute_card_play_label(&ctrl_cl, &hash, details_opt.as_ref().map(|d| d.files.len() > 1).unwrap_or(false));
+                    if ctrl_cl.details.current_selected_hash().eq_ignore_ascii_case(&hash) {
+                        if let Ok(mut g) = ctrl_cl.details.watched_ids.lock() {
+                            *g = watched_set.clone();
+                        }
+                    }
                     let rec = TorrentNote {
                         hash: hash.to_ascii_lowercase(),
                         note: existing_note,
@@ -302,9 +313,22 @@ pub fn play_torrent_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
                     };
                     let db2 = ctrl_cl.db.clone();
                     let c_lan = Arc::clone(&ctrl_cl);
+                    let w_ui = weak.clone();
+                    let h_ui = hash.to_ascii_lowercase();
+                    let w_snap = watched_set.clone();
                     let _ = tokio::task::spawn_blocking(move || {
                         let _ = db2.upsert_torrent_note(&rec);
                         crate::lan_bridge_app::sync_lan_bridge_state(&c_lan);
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(win) = w_ui.upgrade() {
+                                if c_lan.details.current_selected_hash().eq_ignore_ascii_case(&h_ui) {
+                                    let files = c_lan.details.snapshot_files();
+                                    let vo = c_lan.details.video_only();
+                                    crate::details_ui::push_files_to_ui(&c_lan, &win, &h_ui, &files, &w_snap, vo);
+                                }
+                                crate::engine_bridge::re_render_torrents_from_cache(&c_lan, &win);
+                            }
+                        });
                     })
                     .await;
                     let _ = client.mark_file_viewed(&hash, fid).await;

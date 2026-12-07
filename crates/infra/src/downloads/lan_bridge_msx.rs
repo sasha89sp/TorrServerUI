@@ -112,7 +112,13 @@ pub(super) async fn fetch_tv_catalog(http: &Client, snap: &LanBridgeState) -> Ve
         let title = item.get("title").or_else(|| item.get("name")).and_then(Value::as_str).unwrap_or(&hash).trim().to_string();
         let poster_url = item.get("poster").and_then(Value::as_str).unwrap_or("").trim().to_string();
         let total_size = item.get("torrent_size").and_then(Value::as_u64).unwrap_or(0);
-        let added_at = item.get("timestamp").and_then(Value::as_i64).unwrap_or(0);
+        let matrix_ts = item.get("timestamp").and_then(Value::as_i64).unwrap_or(0);
+        let added_at = snap
+            .added_at_by_hash
+            .get(&hash)
+            .copied()
+            .filter(|&v| v > 0)
+            .unwrap_or(matrix_ts);
         let synopsis = extract_synopsis_from_data(item.get("data").and_then(Value::as_str));
 
         let mut parsed_files = parse_matrix_files(&item);
@@ -420,6 +426,7 @@ pub(super) async fn handle_msx_or_root_request(
              <style>body{{font-family:sans-serif;background:#111;color:#eee;padding:24px}}code{{background:#222;padding:3px 7px;border-radius:4px}}a{{color:#60cdff}}</style>\
              </head><body><h2>TorrServerUI Smart LAN Bridge</h2>\
              <p><b>Lampa URL:</b> <code>{base}</code></p>\
+             <p><b>Lampa Sync Plugin (Android TV / Tizen):</b> <a href='{base}/lampa-sync.js'><code>{base}/lampa-sync.js</code></a></p>\
              <p><b>All M3U (OTTPlayer / SS IPTV / ForkPlayer):</b> <a href='{base}/all.m3u'><code>{base}/all.m3u</code></a></p>\
              <p><b>Offline M3U:</b> <a href='{base}/offline.m3u'><code>{base}/offline.m3u</code></a></p>\
              <p><b>Media Station X (Samsung App Store):</b> <code>{}:{}</code> (<code>/msx/start.json</code>)</p>\

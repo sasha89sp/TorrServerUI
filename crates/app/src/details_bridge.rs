@@ -139,15 +139,28 @@ pub fn wire_details_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 };
                 (now_watched, guard.clone(), format_watched_files_json(&guard))
             };
+            if is_now_watched {
+                c.details.clear_recently_unwatched(&h, file_id);
+            } else {
+                c.details.mark_recently_unwatched(&h, file_id);
+            }
+            c.details.set_watched_for_hash(&h, &watched_snapshot);
+            crate::episode_sync::recompute_card_play_label(&c, &h, true);
             let files = c.details.snapshot_files();
             let video_only = c.details.video_only();
             let note = c.details.note();
             if let Some(win) = w.upgrade() {
                 push_files_to_ui(&c, &win, &h, &files, &watched_snapshot, video_only);
+                crate::engine_bridge::re_render_torrents_from_cache(&c, &win);
             }
             persist_note_async(&c, w.clone(), h.clone(), note, watched_json, false);
             let c_v = Arc::clone(&c);
             c.runtime.spawn(async move {
+                let c_sync = Arc::clone(&c_v);
+                let _ = tokio::task::spawn_blocking(move || {
+                    crate::lan_bridge_app::sync_lan_bridge_state(&c_sync);
+                })
+                .await;
                 let eng = c_v.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
                 let client = c_v.engine.build_client(&eng);
                 if is_now_watched {
@@ -275,11 +288,12 @@ pub fn load_torrent_details_action(
         let mut remote_added = false;
         if let Ok(remote_viewed) = client.list_viewed(&hash_norm).await {
             for id in remote_viewed {
-                if watched_ids.insert(id) {
+                if !ctrl_bg.details.is_recently_unwatched(&hash_norm, id) && watched_ids.insert(id) {
                     remote_added = true;
                 }
             }
         }
+        ctrl_bg.details.set_watched_for_hash(&hash_norm, &watched_ids);
         if remote_added {
             let db_sync = ctrl_bg.db.clone();
             let c_lan = Arc::clone(&ctrl_bg);
@@ -352,6 +366,8 @@ pub fn load_torrent_details_action(
         if let Ok(mut f) = ctrl_bg.details.files.lock() {
             *f = details_data.files.clone();
         }
+        ctrl_bg.details.set_files_for_hash(&hash_norm, &details_data.files);
+        crate::episode_sync::recompute_card_play_label(&ctrl_bg, &hash_norm, details_data.files.len() > 1);
         if let Ok(mut p) = ctrl_bg.details.peers.lock() {
             *p = details_data.peers.clone();
         }

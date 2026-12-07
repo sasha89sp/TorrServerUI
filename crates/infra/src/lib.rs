@@ -1,5 +1,6 @@
 pub mod crash;
 pub mod db;
+pub mod db_lampa;
 pub mod db_stage8;
 pub mod downloads;
 pub mod history_store;

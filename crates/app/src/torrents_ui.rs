@@ -84,6 +84,7 @@ pub fn push_torrents_view_to_ui(
         downloads.is_torrent_downloaded(&t.hash).hash(&mut hasher);
         downloads.is_torrent_queued(&t.hash).hash(&mut hasher);
         playlists.playlists_label_for_hash(&t.hash).hash(&mut hasher);
+        details.get_card_play_label(&t.hash, t.is_series).hash(&mut hasher);
         if show_card_ratings {
             let (r_kp, r_imdb) = details.get_card_rating(&t.hash);
             r_kp.map(|v| (v * 10.0).round() as i32).hash(&mut hasher);
@@ -114,7 +115,7 @@ pub fn push_torrents_view_to_ui(
             let is_downloaded = downloads.is_torrent_downloaded(&t.hash);
             let is_queued = downloads.is_torrent_queued(&t.hash);
             let playlists_label = playlists.playlists_label_for_hash(&t.hash);
-            let play_label = if t.is_series { "▶ Продолжить" } else { "▶" };
+            let play_label = details.get_card_play_label(&t.hash, t.is_series);
             let poster_tag = extract_poster_tag(&t.title, &quality);
             let poster_palette =
                 (t.hash.bytes().fold(0u32, |acc, b| acc.wrapping_add(b as u32)) % 6) as i32;

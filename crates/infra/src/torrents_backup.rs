@@ -283,13 +283,14 @@ impl TorrentsBackupStore {
                     if existing.peers == 0 || t.peers > existing.peers {
                         existing.peers = t.peers;
                     }
+                    if existing.added_at <= 0 && t.added_at > 0 { existing.added_at = t.added_at; }
                 })
                 .or_insert_with(|| SavedTorrentRecord {
                     hash: key,
                     title: t.title.clone(),
                     magnet: build_magnet_with_trackers(&t.hash, &t.title),
                     tracker: t.tracker.clone(),
-                    added_at: t.added_at,
+                    added_at: if t.added_at > 0 { t.added_at } else { Utc::now().timestamp() },
                     torrent_file: None,
                     poster: None,
                     size_bytes: t.size_bytes,
@@ -299,21 +300,14 @@ impl TorrentsBackupStore {
                 });
         }
 
-        let mut to_restore = Vec::new();
-        for (hash, rec) in &self.records {
-            if live_hashes.contains(hash) {
-                continue;
-            }
-            let tries = self.restore_attempts.entry(hash.clone()).or_insert(0);
-            if *tries < MAX_RESTORE_ATTEMPTS {
-                *tries += 1;
-                to_restore.push(rec.clone());
-                if to_restore.len() >= MAX_RESTORE_PER_TICK {
-                    break;
-                }
-            }
-        }
-        to_restore
+        let mut missing: Vec<SavedTorrentRecord> = self.records.iter()
+            .filter(|(h, _)| !live_hashes.contains(*h))
+            .filter(|(h, _)| *self.restore_attempts.get(*h).unwrap_or(&0) < MAX_RESTORE_ATTEMPTS)
+            .map(|(_, r)| r.clone()).collect();
+        missing.sort_by_key(|r| r.added_at);
+        missing.truncate(MAX_RESTORE_PER_TICK);
+        for rec in &missing { *self.restore_attempts.entry(rec.hash.clone()).or_insert(0) += 1; }
+        missing
     }
 
     pub fn export_to_json(&self, exports_dir: &Path) -> Result<PathBuf, String> {

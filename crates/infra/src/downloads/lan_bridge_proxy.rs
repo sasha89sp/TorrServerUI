@@ -56,7 +56,9 @@ pub(super) async fn handle_torrents_post(
                 list.push(build_virtual_torrent_json(&h, &grp));
             }
         }
+        inject_authoritative_timestamps(&mut list, &snap.added_at_by_hash);
         sort_torrents_json(&mut list, snap.active_sort);
+        normalize_sorted_timestamps(&mut list, snap.active_sort);
         let payload = serde_json::to_vec(&Value::Array(list)).unwrap_or_else(|_| b"[]".to_vec());
         write_simple_response(
             stream,
@@ -84,11 +86,22 @@ pub(super) async fn handle_torrents_post(
                 if let Ok(bytes) = resp.bytes().await {
                     let trimmed = std::str::from_utf8(&bytes).unwrap_or("").trim();
                     if !trimmed.is_empty() && trimmed != "{}" && trimmed != "null" {
+                        let out_bytes = if let (Some(&ts), Ok(mut val)) = (
+                            snap.added_at_by_hash.get(&target_hash).filter(|&&v| v > 0),
+                            serde_json::from_slice::<Value>(&bytes),
+                        ) {
+                            if let Some(obj) = val.as_object_mut() {
+                                obj.insert("timestamp".to_string(), json!(ts));
+                            }
+                            serde_json::to_vec(&val).unwrap_or_else(|_| bytes.to_vec())
+                        } else {
+                            bytes.to_vec()
+                        };
                         write_simple_response(
                             stream,
                             "200 OK",
                             "application/json; charset=utf-8",
-                            &bytes,
+                            &out_bytes,
                             false,
                         )
                         .await;
@@ -152,6 +165,22 @@ fn json_speed(v: &Value) -> u64 {
         .unwrap_or(0)
 }
 
+fn inject_authoritative_timestamps(
+    list: &mut [Value],
+    added_at_by_hash: &std::collections::HashMap<String, i64>,
+) {
+    for item in list.iter_mut() {
+        let h = json_hash(item);
+        if let Some(&auth_ts) = added_at_by_hash.get(&h) {
+            if auth_ts > 0 {
+                if let Some(obj) = item.as_object_mut() {
+                    obj.insert("timestamp".to_string(), json!(auth_ts));
+                }
+            }
+        }
+    }
+}
+
 fn sort_torrents_json(list: &mut [Value], sort: TorrentSort) {
     match sort {
         TorrentSort::Newest => list.sort_by(|a, b| json_ts(b).cmp(&json_ts(a)).then_with(|| json_hash(a).cmp(&json_hash(b)))),
@@ -159,6 +188,46 @@ fn sort_torrents_json(list: &mut [Value], sort: TorrentSort) {
         TorrentSort::Name => list.sort_by(|a, b| json_title(a).cmp(&json_title(b)).then_with(|| json_hash(a).cmp(&json_hash(b)))),
         TorrentSort::Size => list.sort_by(|a, b| json_size(b).cmp(&json_size(a)).then_with(|| json_hash(a).cmp(&json_hash(b)))),
         TorrentSort::Speed => list.sort_by(|a, b| json_speed(b).cmp(&json_speed(a)).then_with(|| json_ts(b).cmp(&json_ts(a))).then_with(|| json_hash(a).cmp(&json_hash(b)))),
+    }
+}
+
+/// Ensures Lampa/MatriX clients sorting by `timestamp DESC` observe the exact `active_sort` order.
+fn normalize_sorted_timestamps(list: &mut [Value], sort: TorrentSort) {
+    let now = chrono::Utc::now().timestamp();
+    if matches!(sort, TorrentSort::Newest) {
+        let mut ceiling = i64::MAX;
+        for (idx, item) in list.iter_mut().enumerate() {
+            let mut ts = json_ts(item);
+            if ts <= 0 {
+                ts = (now - idx as i64).max(1);
+            }
+            if ts >= ceiling {
+                ts = (ceiling - 1).max(1);
+            }
+            ceiling = ts;
+            if let Some(obj) = item.as_object_mut() {
+                obj.insert("timestamp".to_string(), json!(ts));
+            }
+        }
+    } else {
+        for (idx, item) in list.iter_mut().enumerate() {
+            if let Some(obj) = item.as_object_mut() {
+                obj.insert("timestamp".to_string(), json!((now - idx as i64).max(1)));
+            }
+        }
+    }
+}
+
+fn parse_viewed_file_index(v: Option<&Value>) -> Option<i32> {
+    let raw = match v? {
+        Value::Number(n) => n.as_i64(),
+        Value::String(s) => s.trim().parse::<i64>().ok(),
+        _ => None,
+    }?;
+    if raw >= 0 {
+        Some((raw as i32).max(1))
+    } else {
+        None
     }
 }
 
@@ -185,8 +254,7 @@ pub(super) async fn handle_viewed_post(
 
     match action {
         "set" | "rem" => {
-            if let Some(idx) = body_json.get("file_index").and_then(Value::as_i64) {
-                let fid = (idx as i32).max(1);
+            if let Some(fid) = parse_viewed_file_index(body_json.get("file_index")) {
                 let viewed = action == "set";
                 if !req_hash.is_empty() {
                     if let Ok(mut st) = state_arc.lock() {
@@ -238,12 +306,11 @@ pub(super) async fn handle_viewed_post(
                                 .unwrap_or(req_hash.as_str())
                                 .trim()
                                 .to_ascii_lowercase();
-                            let fid = item
-                                .get("file_index")
-                                .and_then(Value::as_i64)
-                                .unwrap_or(0) as i32;
-                            if !ih.is_empty() && fid > 0 && seen.insert((ih, fid)) {
-                                merged.push(item);
+                            let Some(fid) = parse_viewed_file_index(item.get("file_index")) else {
+                                continue;
+                            };
+                            if !ih.is_empty() && seen.insert((ih.clone(), fid)) {
+                                merged.push(json!({ "hash": ih, "file_index": fid }));
                             }
                         }
                     }
@@ -255,8 +322,9 @@ pub(super) async fn handle_viewed_post(
                     continue;
                 }
                 for &fid in ids {
-                    if fid > 0 && seen.insert((h.clone(), fid)) {
-                        merged.push(json!({ "hash": h, "file_index": fid }));
+                    let norm_fid = fid.max(1);
+                    if seen.insert((h.clone(), norm_fid)) {
+                        merged.push(json!({ "hash": h, "file_index": norm_fid }));
                     }
                 }
             }
@@ -360,6 +428,7 @@ pub(super) async fn forward_reqwest_response(
     if !has_cors {
         hdr.push_str("Access-Control-Allow-Origin: *\r\n");
     }
+    hdr.push_str("Access-Control-Allow-Private-Network: true\r\n");
     hdr.push_str("Connection: close\r\n\r\n");
 
     if stream.write_all(hdr.as_bytes()).await.is_err() || head_only {

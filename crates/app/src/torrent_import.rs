@@ -176,10 +176,18 @@ pub fn import_torrents_json_action(ctrl: &Arc<AppController>, weak: slint::Weak<
             return;
         }
 
+        let mut sorted_records = records;
+        sorted_records.sort_by_key(|r| r.added_at);
+
         // 4. Gently register imported torrents in MatriX in small chunks without ever dropping records.
         let ctrl_async = Arc::clone(&ctrl_cl);
         let weak_async = weak.clone();
         ctrl_cl.runtime.spawn(async move {
+            let c_lan = Arc::clone(&ctrl_async);
+            let _ = tokio::task::spawn_blocking(move || {
+                crate::lan_bridge_app::sync_lan_bridge_state(&c_lan);
+            })
+            .await;
             let eng = ctrl_async
                 .settings
                 .lock()
@@ -196,7 +204,7 @@ pub fn import_torrents_json_action(ctrl: &Arc<AppController>, weak: slint::Weak<
             }
 
             let mut added_online = 0usize;
-            for chunk in records.chunks(4) {
+            for chunk in sorted_records.chunks(4) {
                 let mut handles = Vec::with_capacity(chunk.len());
                 for rec in chunk {
                     let c = client.clone();

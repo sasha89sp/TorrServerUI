@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
-use torrserver_core::{percent_encode_basic, TorrentSort};
+use torrserver_core::{percent_encode_basic, LampaSyncRow, TorrentSort};
 
 use super::dlna_server::{handle_dlna_request, spawn_dlna_ssdp_responder};
 use super::lan_bridge_http::{
@@ -14,6 +14,7 @@ use super::lan_bridge_http::{
     read_http_request, record_and_spawn_lan_viewed, should_mark_stream_viewed, stream_local_file,
     write_simple_response, LanViewedEvent,
 };
+use super::lan_bridge_lampa::{handle_lampa_request, LampaSyncStore};
 use super::lan_bridge_msx::handle_msx_or_root_request;
 use super::lan_bridge_proxy::{
     extract_stream_hash_and_index, forward_reqwest_response, handle_torrents_post,
@@ -45,6 +46,7 @@ pub struct LanBridgeState {
     pub active_sort: TorrentSort,
     pub offline_files: Vec<LanOfflineEntry>,
     pub viewed_by_hash: HashMap<String, Vec<i32>>,
+    pub added_at_by_hash: HashMap<String, i64>,
 }
 
 impl Default for LanBridgeState {
@@ -60,6 +62,7 @@ impl Default for LanBridgeState {
             active_sort: TorrentSort::Newest,
             offline_files: Vec::new(),
             viewed_by_hash: HashMap::new(),
+            added_at_by_hash: HashMap::new(),
         }
     }
 }
@@ -87,21 +90,16 @@ pub struct LanBridgeManager {
     http: Client,
     viewed_dedup: Arc<Mutex<HashMap<(String, i32), Instant>>>,
     pending_viewed: Arc<Mutex<Vec<LanViewedEvent>>>,
+    lampa_store: Arc<Mutex<LampaSyncStore>>,
 }
 
 impl Default for LanBridgeManager {
-    fn default() -> Self {
-        Self::new()
-    }
+    fn default() -> Self { Self::new() }
 }
 
 impl LanBridgeManager {
     pub fn new() -> Self {
-        let http = Client::builder()
-            .no_proxy()
-            .connect_timeout(Duration::from_secs(4))
-            .build()
-            .unwrap_or_else(|_| Client::new());
+        let http = Client::builder().no_proxy().connect_timeout(Duration::from_secs(4)).build().unwrap_or_else(|_| Client::new());
         Self {
             state: Arc::new(Mutex::new(LanBridgeState::default())),
             server: Arc::new(Mutex::new(None)),
@@ -109,6 +107,7 @@ impl LanBridgeManager {
             http,
             viewed_dedup: Arc::new(Mutex::new(HashMap::new())),
             pending_viewed: Arc::new(Mutex::new(Vec::new())),
+            lampa_store: Arc::new(Mutex::new(LampaSyncStore::default())),
         }
     }
 
@@ -116,31 +115,26 @@ impl LanBridgeManager {
         if let Ok(pending) = self.pending_viewed.lock() {
             for ev in pending.iter() {
                 let entry = next.viewed_by_hash.entry(ev.hash.clone()).or_default();
-                if ev.viewed {
-                    if !entry.contains(&ev.file_id) {
-                        entry.push(ev.file_id);
-                    }
-                } else {
-                    entry.retain(|&x| x != ev.file_id);
-                }
+                if ev.viewed { if !entry.contains(&ev.file_id) { entry.push(ev.file_id); } } else { entry.retain(|&x| x != ev.file_id); }
             }
         }
-        if let Ok(mut guard) = self.state.lock() {
-            *guard = next;
-        }
+        if let Ok(mut guard) = self.state.lock() { *guard = next; }
     }
 
     pub fn set_sort(&self, sort: TorrentSort) {
-        if let Ok(mut guard) = self.state.lock() {
-            guard.active_sort = sort;
-        }
+        if let Ok(mut guard) = self.state.lock() { guard.active_sort = sort; }
     }
 
     pub fn drain_viewed_events(&self) -> Vec<LanViewedEvent> {
-        self.pending_viewed
-            .lock()
-            .map(|mut q| std::mem::take(&mut *q))
-            .unwrap_or_default()
+        self.pending_viewed.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default()
+    }
+
+    pub fn seed_lampa_sync(&self, rows: Vec<LampaSyncRow>) {
+        if let Ok(mut guard) = self.lampa_store.lock() { guard.seed_from_db(rows); }
+    }
+
+    pub fn take_dirty_lampa_sync(&self) -> Vec<LampaSyncRow> {
+        self.lampa_store.lock().map(|mut g| g.take_dirty_rows()).unwrap_or_default()
     }
 
     pub fn is_running(&self) -> bool {
@@ -208,6 +202,7 @@ impl LanBridgeManager {
         let http = self.http.clone();
         let dedup_arc = Arc::clone(&self.viewed_dedup);
         let pending_arc = Arc::clone(&self.pending_viewed);
+        let lampa_arc = Arc::clone(&self.lampa_store);
         let handle = tokio::spawn(async move {
             loop {
                 let Ok((socket, _peer)) = listener.accept().await else {
@@ -219,8 +214,9 @@ impl LanBridgeManager {
                 let cl = http.clone();
                 let dd = Arc::clone(&dedup_arc);
                 let pv = Arc::clone(&pending_arc);
+                let ls = Arc::clone(&lampa_arc);
                 tokio::spawn(async move {
-                    handle_connection(socket, st, cl, dd, pv).await;
+                    handle_connection(socket, st, cl, dd, pv, ls).await;
                 });
             }
         });
@@ -266,10 +262,9 @@ async fn handle_connection(
     http: Client,
     viewed_dedup: Arc<Mutex<HashMap<(String, i32), Instant>>>,
     pending_viewed: Arc<Mutex<Vec<LanViewedEvent>>>,
+    lampa_store: Arc<Mutex<LampaSyncStore>>,
 ) {
-    let Some(req) = read_http_request(&mut stream).await else {
-        return;
-    };
+    let Some(req) = read_http_request(&mut stream).await else { return; };
     let head_only = req.method == "HEAD";
     if req.method == "OPTIONS" {
         write_simple_response(&mut stream, "204 No Content", "text/plain", b"", true).await;
@@ -278,8 +273,13 @@ async fn handle_connection(
 
     let snap = state_arc.lock().map(|g| g.clone()).unwrap_or_default();
     let range = req.headers.get("range").map(String::as_str);
+    let trimmed_path = req.path.trim_end_matches('/');
+    let norm_path = if trimmed_path.is_empty() { "/" } else { trimmed_path };
 
-    // 1. `/all.m3u`, Media Station X (`/msx/*`), `/` hub, DLNA (`/dlna/*`), and `/offline.m3u`
+    // 1. `/all.m3u`, MSX, `/`, DLNA, Lampa sync plugin, and `/offline.m3u`
+    if handle_lampa_request(&mut stream, &snap, &lampa_store, &req, norm_path, head_only).await {
+        return;
+    }
     if handle_msx_or_root_request(&mut stream, &http, &snap, &req, head_only).await {
         return;
     }
@@ -392,42 +392,28 @@ async fn handle_connection(
     }
 
     // 4. Lampa `/viewed` cross-TV sync (intercept even if expose_offline_only is false)
-    if req.method == "POST" && req.path == "/viewed" {
+    if req.method == "POST" && norm_path == "/viewed" {
         if handle_viewed_post(&mut stream, &http, &state_arc, &pending_viewed, &snap, &req).await {
             return;
         }
     }
 
     // 5. Lampa `/echo` fallback when MatriX is stopped but offline files are exposed
-    if req.method == "GET" && req.path == "/echo" {
+    if req.method == "GET" && norm_path == "/echo" {
         if let Ok(resp) = send_upstream(&http, &snap, &req).await {
             forward_reqwest_response(&mut stream, resp, head_only).await;
             return;
         }
         if snap.expose_offline_only && !snap.offline_files.is_empty() {
-            write_simple_response(
-                &mut stream,
-                "200 OK",
-                "text/plain; charset=utf-8",
-                b"MatriX.OfflineBridge",
-                head_only,
-            )
-            .await;
+            write_simple_response(&mut stream, "200 OK", "text/plain; charset=utf-8", b"MatriX.OfflineBridge", head_only).await;
             return;
         }
-        write_simple_response(
-            &mut stream,
-            "502 Bad Gateway",
-            "text/plain",
-            b"TorrServer offline",
-            head_only,
-        )
-        .await;
+        write_simple_response(&mut stream, "502 Bad Gateway", "text/plain", b"TorrServer offline", head_only).await;
         return;
     }
 
     // 6. Lampa `POST /torrents` (`list` and `get`) — sync sort order with TorrServerUI + optional offline entries
-    if req.method == "POST" && req.path == "/torrents" {
+    if req.method == "POST" && norm_path == "/torrents" {
         if handle_torrents_post(&mut stream, &http, &snap, &req).await {
             return;
         }

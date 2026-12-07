@@ -246,7 +246,7 @@ pub fn sync_published_torrents_with_matrix(
             server_hashes.insert(h);
         }
 
-        let missing_published: Vec<_> = c_bg
+        let mut missing_published: Vec<_> = c_bg
             .engine
             .backup
             .lock()
@@ -263,6 +263,7 @@ pub fn sync_published_torrents_with_matrix(
                     .collect()
             })
             .unwrap_or_default();
+        missing_published.sort_by_key(|r| r.added_at);
 
         let mut added_count = 0usize;
         for chunk in missing_published.chunks(4) {
@@ -294,6 +295,11 @@ pub fn sync_published_torrents_with_matrix(
                 *live = merged;
             }
         }
+        let c_lan = Arc::clone(&c_bg);
+        let _ = tokio::task::spawn_blocking(move || {
+            crate::lan_bridge_app::sync_lan_bridge_state(&c_lan);
+        })
+        .await;
 
         c_bg.logger.info(format!(
             "TorrServer (Lampa) playlist sync: published +{added_count}, hidden {hidden_count} (selective={})",

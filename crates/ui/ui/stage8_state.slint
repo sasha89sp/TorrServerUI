@@ -127,6 +127,7 @@ export global DownloadsState {
     in-out property <string> lan-bridge-m3u-url: "http://127.0.0.1:8091/offline.m3u";
     in-out property <string> lan-bridge-all-m3u-url: "http://127.0.0.1:8091/all.m3u";
     in-out property <string> lan-bridge-msx-url: "127.0.0.1:8091";
+    in-out property <string> lan-bridge-lampa-plugin-url: "http://127.0.0.1:8091/lampa-sync.js";
     in-out property <bool> lan-bridge-expose-offline: true;
     in-out property <bool> lan-bridge-auto-mark-viewed: true;
     in-out property <bool> dlna-server-enabled: true;
@@ -157,6 +158,7 @@ export global DownloadsState {
     callback copy-lan-m3u-url();
     callback copy-lan-all-m3u-url();
     callback copy-lan-msx-url();
+    callback copy-lan-lampa-plugin-url();
     callback scan-tv-devices();
     callback select-tv-device(int);
     callback cast-offline-to-tv(string);

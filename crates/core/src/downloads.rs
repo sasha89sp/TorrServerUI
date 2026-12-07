@@ -313,3 +313,12 @@ pub struct StorageUsageSummary {
     pub backups_bytes: u64,
     pub free_disk_bytes: u64,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LampaSyncRow {
+    pub kind: String,
+    pub key: String,
+    pub payload_json: String,
+    pub updated_at: i64,
+}
+

@@ -212,6 +212,7 @@ pub async fn write_simple_response(
          Content-Type: {content_type}\r\n\
          Content-Length: {}\r\n\
          Access-Control-Allow-Origin: *\r\n\
+         Access-Control-Allow-Private-Network: true\r\n\
          Access-Control-Allow-Methods: GET, POST, HEAD, OPTIONS\r\n\
          Access-Control-Allow-Headers: *\r\n\
          Connection: close\r\n\r\n",
