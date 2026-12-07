@@ -137,6 +137,22 @@ impl LanBridgeManager {
         self.lampa_store.lock().map(|mut g| g.take_dirty_rows()).unwrap_or_default()
     }
 
+    pub fn record_pc_playback_progress(&self, hash: &str, file_id: i32, pos_secs: u64, dur_secs: u64) {
+        let h = hash.trim().to_ascii_lowercase();
+        if h.is_empty() || pos_secs == 0 {
+            return;
+        }
+        let pct = if dur_secs > 0 { ((pos_secs * 100) / dur_secs).min(100) } else { 0 };
+        let mut map = serde_json::Map::new();
+        map.insert(
+            format!("tsui_{h}_{}", file_id.max(1)),
+            serde_json::json!({ "hash": h, "file_id": file_id.max(1), "time": pos_secs, "duration": dur_secs, "percent": pct }),
+        );
+        if let Ok(mut g) = self.lampa_store.lock() {
+            g.merge_kind_map("file_view", &map);
+        }
+    }
+
     pub fn is_running(&self) -> bool {
         self.server
             .lock()

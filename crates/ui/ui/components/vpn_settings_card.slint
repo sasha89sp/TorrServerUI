@@ -105,6 +105,60 @@ export component VpnSettingsCard inherits Rectangle {
             toggled => { VpnState.toggle-fallback-direct(); }
         }
 
+        // 1-click AmneziaWG / wireproxy binary installer row
+        Rectangle {
+            border-radius: Theme.radius-control;
+            background: Theme.bg-base;
+            border-width: 1px;
+            border-color: VpnState.proxy-installed ? Theme.status-success.transparentize(0.55) : Theme.border-default;
+
+            VerticalLayout {
+                padding: 10px;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: VpnState.proxy-installed
+                            ? "✓ Прокси-модуль awg-proxy установлен"
+                            : "Прокси-модуль awg-proxy / wireproxy не найден";
+                        color: VpnState.proxy-installed ? Theme.status-success : Theme.status-warning;
+                        font-size: Theme.font-badge;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    VpnBtn {
+                        label: VpnState.proxy-downloading
+                            ? "Загрузка..."
+                            : (VpnState.proxy-installed ? "Переустановить" : "Установить прокси");
+                        primary: !VpnState.proxy-installed;
+                        clicked => {
+                            if !VpnState.proxy-downloading {
+                                VpnState.download-vpn-proxy();
+                            }
+                        }
+                    }
+                    VpnBtn {
+                        label: "Выбрать файл";
+                        clicked => { VpnState.pick-vpn-proxy-binary(); }
+                    }
+                    VpnBtn {
+                        label: "↻";
+                        clicked => { VpnState.rescan-vpn-proxy(); }
+                    }
+                }
+
+                if VpnState.proxy-path-hint != "" : Text {
+                    text: VpnState.proxy-path-hint;
+                    color: Theme.text-muted;
+                    font-size: Theme.font-caption;
+                    overflow: elide;
+                }
+            }
+        }
+
         // Config import (.conf / clipboard / vpn://)
         HorizontalLayout {
             spacing: 6px;

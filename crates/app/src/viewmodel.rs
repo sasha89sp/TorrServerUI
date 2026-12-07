@@ -134,6 +134,7 @@ impl AppController {
         sync_vpn_ui(self, ui);
         sync_playlists_ui(self, ui);
         sync_downloads_ui(self, ui);
+        crate::series_tracker_bridge::sync_series_tracker_ui(self, ui);
 
         self.wire_callbacks(ui);
         wire_stage3_callbacks(self, ui);
@@ -148,6 +149,7 @@ impl AppController {
         wire_playlists_callbacks(self, ui);
         wire_downloads_callbacks(self, ui);
         crate::tv_cast_app::wire_tv_cast_callbacks(self, ui);
+        crate::series_tracker_bridge::wire_series_tracker_callbacks(self, ui);
         wire_mobile_ui_callbacks(self, ui);
         is_dark
     }

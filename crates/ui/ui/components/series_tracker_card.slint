@@ -1,0 +1,131 @@
+import { Theme } from "../theme.slint";
+import { SeriesTrackerState } from "../stage8_state.slint";
+import { CheckRow, SelectDropdown } from "ui_controls.slint";
+
+component TrackerBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> disabled: false;
+    callback clicked();
+
+    height: 30px;
+    min-width: 110px;
+    border-radius: Theme.radius-control;
+    background: disabled ? Theme.bg-subtle
+        : (primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
+    border-width: primary ? 0px : 1px;
+    border-color: Theme.border-default;
+    opacity: disabled ? 0.55 : 1.0;
+
+    ta := TouchArea {
+        mouse-cursor: disabled ? default : pointer;
+        clicked => {
+            if (!root.disabled) {
+                root.clicked();
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text {
+            text: root.label;
+            color: primary && !disabled ? Theme.text-on-accent : Theme.text-primary;
+            font-size: Theme.font-meta;
+            font-weight: primary ? 600 : 500;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component SeriesTrackerCard inherits Rectangle {
+    vertical-stretch: 0;
+    border-radius: Theme.radius-card;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 10px;
+        alignment: start;
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: "Трекер новых серий (опционально)";
+                color: Theme.text-primary;
+                font-size: Theme.font-panel-title;
+                font-weight: 600;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            if SeriesTrackerState.updates-count > 0 : Rectangle {
+                height: 20px;
+                border-radius: 4px;
+                background: Theme.status-success.transparentize(0.8);
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    Text {
+                        text: "Обновлений: " + SeriesTrackerState.updates-count;
+                        color: Theme.status-success;
+                        font-size: 11px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        Text {
+            text: "Проверяет страницы раздач на RuTor/RuTracker (через AmneziaWG при необходимости) и JacRed. При нажатии «Обновить» старая раздача автоматически заменяется в MatriX с переносом просмотренных серий, позиции просмотра, заметок, плейлистов и постера.";
+            color: Theme.text-muted;
+            font-size: Theme.font-meta;
+            wrap: word-wrap;
+        }
+
+        CheckRow {
+            label: "Включить автопроверку новых серий для сериалов в библиотеке";
+            checked: SeriesTrackerState.enabled;
+            toggled => { SeriesTrackerState.toggle-enabled(); }
+        }
+
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+
+            Text {
+                text: "Интервал проверки:";
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                vertical-alignment: center;
+            }
+
+            SelectDropdown {
+                width: 170px;
+                popup-min-width: 170px;
+                options: ["Каждые 3 ч", "Каждые 6 ч", "Каждые 12 ч", "Раз в 24 ч"];
+                selected-index: SeriesTrackerState.interval-index;
+                selected(idx, _) => { SeriesTrackerState.set-interval-index(idx); }
+            }
+
+            TrackerBtn {
+                label: SeriesTrackerState.checking ? "Проверка..." : "Проверить сейчас";
+                primary: true;
+                disabled: SeriesTrackerState.checking;
+                clicked => { SeriesTrackerState.check-now(); }
+            }
+        }
+
+        if SeriesTrackerState.status-note != "" : Text {
+            text: SeriesTrackerState.status-note;
+            color: Theme.accent;
+            font-size: Theme.font-meta;
+            wrap: word-wrap;
+        }
+    }
+}

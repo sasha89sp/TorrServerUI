@@ -5,6 +5,7 @@ import { PlayerRow } from "../types.slint";
 import { EngineSettingsCard } from "engine_settings_card.slint";
 import { PlayersSettingsCard } from "players_settings_card.slint";
 import { SearchSettingsCard } from "search_settings_card.slint";
+import { SeriesTrackerCard } from "series_tracker_card.slint";
 import { MetadataSettingsCard } from "metadata_settings_card.slint";
 import { SyncSecurityCard, LocalBackupCard } from "sync_security_card.slint";
 import { AppearanceCard } from "appearance_card.slint";
@@ -371,8 +372,13 @@ export component SettingsView inherits Rectangle {
                     save-engine-seeds-interval(v) => { root.save-engine-seeds-interval(v); }
                 }
 
-                // TAB 2: Поиск и JacRed
-                if settings-tab == 2 : SearchSettingsCard {}
+                // TAB 2: Поиск, JacRed и трекер новых серий
+                if settings-tab == 2 : VerticalLayout {
+                    spacing: 14px;
+                    alignment: start;
+                    SearchSettingsCard {}
+                    SeriesTrackerCard {}
+                }
 
                 // TAB 3: Метаданные, постеры и оценки
                 if settings-tab == 3 : MetadataSettingsCard {}

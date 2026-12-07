@@ -430,14 +430,15 @@ pub fn launch_video_player_with_title(
     #[cfg(target_os = "macos")]
     {
         let _ = (custom_args, media_title);
-        Command::new("open")
-            .arg(stream_url_or_m3u)
-            .spawn()
-            .map_err(|e| format!("macOS open failed: {e}"))?;
+        Command::new("open").arg(stream_url_or_m3u).spawn().map_err(|e| format!("macOS open failed: {e}"))?;
         Ok(())
     }
-
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    #[cfg(target_os = "android")]
+    {
+        let _ = custom_args;
+        crate::android_bridge::open_video_intent(stream_url_or_m3u, media_title.unwrap_or(""))
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "android")))]
     {
         let _ = (custom_args, media_title);
         let _ = Command::new("xdg-open").arg(stream_url_or_m3u).spawn();
@@ -447,19 +448,12 @@ pub fn launch_video_player_with_title(
 
 #[cfg(target_os = "macos")]
 fn focus_macos_player(exe_lower: &str) {
-    let app_name = if exe_lower.contains("iina") {
-        Some("IINA")
-    } else if exe_lower.contains("vlc") {
-        Some("VLC")
-    } else if exe_lower.contains("mpv") {
-        Some("mpv")
-    } else {
-        None
-    };
-    if let Some(app) = app_name {
-        let _ = Command::new("/usr/bin/osascript")
-            .args(["-e", &format!("tell application \"{app}\" to activate")])
-            .spawn();
+    let app = if exe_lower.contains("iina") { Some("IINA") }
+        else if exe_lower.contains("vlc") { Some("VLC") }
+        else if exe_lower.contains("mpv") { Some("mpv") }
+        else { None };
+    if let Some(a) = app {
+        let _ = Command::new("/usr/bin/osascript").args(["-e", &format!("tell application \"{a}\" to activate")]).spawn();
     }
 }
 
@@ -471,23 +465,18 @@ fn split_cli_args(raw: &str) -> Vec<String> {
         match ch {
             '"' => in_quotes = !in_quotes,
             c if c.is_whitespace() && !in_quotes => {
-                if !current.is_empty() {
-                    args.push(std::mem::take(&mut current));
-                }
+                if !current.is_empty() { args.push(std::mem::take(&mut current)); }
             }
             c => current.push(c),
         }
     }
-    if !current.is_empty() {
-        args.push(current);
-    }
+    if !current.is_empty() { args.push(current); }
     args
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
     #[test]
     fn splits_quoted_player_cli_arguments() {
         let args = split_cli_args(r#"--fullscreen --title="My Movie" --cache=yes"#);

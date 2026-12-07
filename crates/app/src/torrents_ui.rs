@@ -85,6 +85,10 @@ pub fn push_torrents_view_to_ui(
         downloads.is_torrent_queued(&t.hash).hash(&mut hasher);
         playlists.playlists_label_for_hash(&t.hash).hash(&mut hasher);
         details.get_card_play_label(&t.hash, t.is_series).hash(&mut hasher);
+        details
+            .get_series_update(&t.hash)
+            .map(|u| u.badge_text)
+            .hash(&mut hasher);
         if show_card_ratings {
             let (r_kp, r_imdb) = details.get_card_rating(&t.hash);
             r_kp.map(|v| (v * 10.0).round() as i32).hash(&mut hasher);
@@ -130,6 +134,10 @@ pub fn push_torrents_view_to_ui(
             } else {
                 (String::new(), String::new())
             };
+            let update_badge = details
+                .get_series_update(&t.hash)
+                .map(|u| u.badge_text)
+                .unwrap_or_default();
             TorrentSummaryRow {
                 hash: SharedString::from(t.hash.as_str()),
                 title: SharedString::from(t.title.as_str()),
@@ -153,6 +161,8 @@ pub fn push_torrents_view_to_ui(
                 playlists_label: SharedString::from(playlists_label),
                 rating_kp: SharedString::from(rating_kp),
                 rating_imdb: SharedString::from(rating_imdb),
+                is_series: t.is_series,
+                update_badge: SharedString::from(update_badge),
             }
         })
         .collect();

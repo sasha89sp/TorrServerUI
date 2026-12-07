@@ -2,10 +2,11 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 use torrserver_core::{
-    build_youtube_trailer_search_url, format_bytes, format_speed, select_next_unwatched_file,
-    PeerInfo, TorrentFile, TorrentItem, TorrentMetadata, TorrentNote, SPEED_HISTORY_POINTS,
+    build_youtube_trailer_search_url, format_bytes, format_mmss, format_speed,
+    select_next_unwatched_file, PeerInfo, PlaybackPosition, TorrentFile, TorrentItem,
+    TorrentMetadata, TorrentNote, SPEED_HISTORY_POINTS,
 };
-use torrserver_platform::{launch_video_player_with_title, resolve_portable_path};
+use torrserver_platform::{launch_video_player_with_ipc, resolve_portable_path};
 use torrserver_ui::slint::{self, ComponentHandle, Image, ModelRc, SharedString, VecModel};
 use torrserver_ui::{
     DetailsState, FrameThumbRow, MainWindow, PeerRow, SpeedPoint, TorrentFileRow,
@@ -111,18 +112,38 @@ pub fn push_files_to_ui(
     ds.set_is_queued(ctrl.downloads.is_torrent_queued(hash));
 
     let watched_vec: Vec<i32> = watched.iter().copied().collect();
+    let target_fid = select_next_unwatched_file(files, &watched_vec)
+        .map(|t| t.file_id)
+        .or_else(|| files.first().map(|f| f.id))
+        .unwrap_or(1);
+    let resume_sfx = resume_seconds_for(ctrl, hash, target_fid)
+        .map(|p| format!(" ({})", format_mmss(p)))
+        .unwrap_or_default();
     let smart_label = match select_next_unwatched_file(files, &watched_vec) {
-        Some(target) if target.is_resume => match target.episode_tag {
-            Some(ep) => format!("▶ Продолжить {ep}"),
-            None => "▶ Продолжить".to_string(),
+        Some(target) if target.is_resume || !resume_sfx.is_empty() => match target.episode_tag {
+            Some(ep) => format!("▶ Продолжить {ep}{resume_sfx}"),
+            None => format!("▶ Продолжить{resume_sfx}"),
         },
         Some(target) if files.len() > 1 => match target.episode_tag {
             Some(ep) => format!("▶ Смотреть {ep}"),
             None => "▶ Смотреть".to_string(),
         },
-        _ => "▶ Смотреть".to_string(),
+        _ => format!("▶ Смотреть{resume_sfx}"),
     };
     ds.set_smart_play_label(SharedString::from(smart_label));
+}
+
+fn resume_seconds_for(ctrl: &AppController, hash: &str, file_id: i32) -> Option<u32> {
+    ctrl.details.get_playback_position(hash, file_id).and_then(|(p, d)| {
+        let rec = PlaybackPosition {
+            hash: String::new(),
+            file_id,
+            position_secs: p,
+            duration_secs: d,
+            updated_at: 0,
+        };
+        rec.should_resume().then_some(p)
+    })
 }
 
 pub fn push_peers_to_ui(ui: &MainWindow, peers: &[PeerInfo]) {
@@ -422,19 +443,21 @@ pub fn play_single_file_action(
         .await;
         let stream_url = client.build_stream_url(&hash_norm, file_id, &file_name);
         let masked_url = crate::torrent_actions::mask_url_credentials(&stream_url);
+        let resume_secs = resume_seconds_for(&ctrl_bg, &hash_norm, file_id);
         let title_arg = file_name.clone();
         let res = tokio::task::spawn_blocking(move || {
-            launch_video_player_with_title(
-                player_exe.as_deref(),
-                &custom_args,
-                &stream_url,
-                Some(&title_arg),
-            )
+            launch_video_player_with_ipc(player_exe.as_deref(), &custom_args, &stream_url, Some(&title_arg), resume_secs)
         })
         .await;
 
         let status = match res {
-            Ok(Ok(())) => {
+            Ok(Ok(ipc_handle_opt)) => {
+                if let Some(ipc_handle) = ipc_handle_opt {
+                    let is_series = ctrl_bg.details.get_files_for_hash(&hash_norm).map(|f| f.len() > 1).unwrap_or(false);
+                    crate::playback_ipc::spawn_player_position_monitor(
+                        &ctrl_bg, weak.clone(), ipc_handle, hash_norm.clone(), file_id, is_series,
+                    );
+                }
                 let _ = client.mark_file_viewed(&hash_norm, file_id).await;
                 let (title, tracker, size_bytes) = ctrl_bg
                     .engine

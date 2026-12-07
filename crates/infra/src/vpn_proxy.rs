@@ -30,6 +30,8 @@ struct ProxyInner {
 pub struct VpnRuntimeStatus {
     pub running: bool,
     pub error: bool,
+    pub proxy_installed: bool,
+    pub proxy_path_hint: String,
     pub active_config_id: String,
     pub active_config_name: String,
     pub socks5h_url: String,
@@ -52,6 +54,13 @@ impl AmneziaProxyManager {
         }
     }
 
+    pub fn vpn_dir(&self) -> PathBuf {
+        self.inner
+            .lock()
+            .map(|g| g.vpn_dir.clone())
+            .unwrap_or_default()
+    }
+
     pub fn socks5h_url(&self) -> String {
         let guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         format!("socks5h://127.0.0.1:{}", guard.socks_port)
@@ -59,6 +68,11 @@ impl AmneziaProxyManager {
 
     pub fn status(&self, cfg: &AmneziaSettings) -> VpnRuntimeStatus {
         let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let found_bin = find_local_proxy_binary(&guard.vpn_dir);
+        let proxy_installed = found_bin.is_some();
+        let proxy_path_hint = found_bin
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| guard.vpn_dir.display().to_string());
         let running = Self::is_child_alive(&mut guard) || is_loopback_port_open(guard.socks_port);
         let socks = format!("socks5h://127.0.0.1:{}", guard.socks_port);
         let error = !guard.last_error.is_empty();
@@ -66,6 +80,8 @@ impl AmneziaProxyManager {
             guard.last_error.clone()
         } else if cfg.mode == AmneziaMode::Off {
             "AmneziaWG выключен (поиск напрямую)".to_string()
+        } else if !proxy_installed && !running {
+            "Прокси-модуль awg-proxy не установлен — нажмите «Установить прокси».".to_string()
         } else if running && !guard.active_config_name.is_empty() {
             format!("SOCKS5h 127.0.0.1:{} • {}", guard.socks_port, guard.active_config_name)
         } else if cfg.configs_meta.is_empty() {
@@ -80,6 +96,8 @@ impl AmneziaProxyManager {
         VpnRuntimeStatus {
             running,
             error,
+            proxy_installed,
+            proxy_path_hint,
             active_config_id: guard.active_config_id.clone().unwrap_or_default(),
             active_config_name: guard.active_config_name.clone(),
             socks5h_url: socks,

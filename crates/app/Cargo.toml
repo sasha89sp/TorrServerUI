@@ -4,6 +4,11 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[lib]
+name = "torrserver_app"
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
+
 [[bin]]
 name = "TorrServerUI"
 path = "src/main.rs"
@@ -12,9 +17,14 @@ path = "src/main.rs"
 chrono.workspace = true
 raw-window-handle.workspace = true
 serde_json.workspace = true
-slint.workspace = true
 tokio.workspace = true
 torrserver-core = { path = "../core" }
 torrserver-infra = { path = "../infra" }
 torrserver-platform = { path = "../platform" }
 torrserver-ui = { path = "../ui" }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+slint = { workspace = true, features = ["backend-winit"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+slint = { workspace = true, features = ["backend-android-activity-06"] }

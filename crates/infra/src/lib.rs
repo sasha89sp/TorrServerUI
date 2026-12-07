@@ -9,12 +9,14 @@ pub mod logging;
 pub mod metadata;
 pub mod search;
 pub mod secrets;
+pub mod series_check;
 pub mod settings_store;
 pub mod storage;
 pub mod torrents_backup;
 pub mod torrents_import_parser;
 pub mod torrserver;
 pub mod updates;
+pub mod vpn_installer;
 pub mod vpn_proxy;
 pub mod webdav;
 
@@ -51,6 +53,7 @@ pub use secrets::{
     inspect_secrets_file_mode, load_secrets_dpapi, load_secrets_master, save_secrets_dpapi,
     save_secrets_master,
 };
+pub use series_check::{check_series_for_update, SeriesCheckInput};
 pub use settings_store::{load_settings, save_settings_atomic, SettingsStoreError};
 pub use storage::{bootstrap_storage, scan_external_modules, StorageState};
 pub use torrents_backup::{merge_live_with_backup, SavedTorrentRecord, TorrentsBackupStore};
@@ -64,6 +67,10 @@ pub use torrserver::{
 };
 pub use updates::{
     check_github_app_update, clear_crash_log, export_text_artifact, inspect_crash_log,
+    poll_vlc_http_position,
+};
+pub use vpn_installer::{
+    download_vpn_proxy_binary, find_installed_vpn_proxy, install_local_vpn_proxy_binary,
 };
 pub use vpn_proxy::{
     build_search_http_client, select_ordered_configs, AmneziaProxyManager, VpnRuntimeStatus,

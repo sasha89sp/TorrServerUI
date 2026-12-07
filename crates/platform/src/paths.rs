@@ -131,7 +131,19 @@ pub fn default_data_root() -> PathBuf {
         }
         executable_directory().join("UserData")
     }
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    #[cfg(target_os = "android")]
+    {
+        if let Some(dir) = crate::android_bridge::android_internal_data_dir() {
+            return dir.join("UserData");
+        }
+        if let Ok(custom) = std::env::var("TORRSERVERUI_DATA_DIR") {
+            if !custom.trim().is_empty() {
+                return PathBuf::from(custom);
+            }
+        }
+        PathBuf::from("/data/user/0/com.torrserverui.app/files/UserData")
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "android")))]
     {
         if let Ok(custom) = std::env::var("TORRSERVERUI_DATA_DIR") {
             if !custom.trim().is_empty() {

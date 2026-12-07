@@ -55,10 +55,15 @@ pub fn dpapi_protect(plaintext: &[u8]) -> Result<Vec<u8>, String> {
         macos_keychain_protect(plaintext)
     }
 
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    #[cfg(target_os = "android")]
+    {
+        crate::android_bridge::android_keystore_protect(plaintext)
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "android")))]
     {
         let _ = plaintext;
-        Err("Native OS secret store requires Windows DPAPI or macOS Keychain; use Master Password mode.".to_string())
+        Err("Native OS secret store requires Windows DPAPI, macOS Keychain, or Android Keystore; use Master Password mode.".to_string())
     }
 }
 
@@ -118,10 +123,15 @@ pub fn dpapi_unprotect(ciphertext: &[u8]) -> Result<Vec<u8>, String> {
         macos_keychain_unprotect(ciphertext)
     }
 
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    #[cfg(target_os = "android")]
+    {
+        crate::android_bridge::android_keystore_unprotect(ciphertext)
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "android")))]
     {
         let _ = ciphertext;
-        Err("Native OS secret store requires Windows DPAPI or macOS Keychain; use Master Password mode.".to_string())
+        Err("Native OS secret store requires Windows DPAPI, macOS Keychain, or Android Keystore; use Master Password mode.".to_string())
     }
 }
 

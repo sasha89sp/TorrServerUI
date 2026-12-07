@@ -2,7 +2,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use torrserver_core::{PeerInfo, SpeedHistory, TorrentFile, TorrentMetadata};
+use torrserver_core::{
+    PeerInfo, PlaybackPosition, SeriesUpdateNotice, SpeedHistory, TorrentFile, TorrentMetadata,
+};
 
 pub struct DetailsContext {
     pub selected_hash: Mutex<String>,
@@ -22,6 +24,8 @@ pub struct DetailsContext {
     pub watched_by_hash: Mutex<HashMap<String, HashSet<i32>>>,
     pub recently_unwatched: Mutex<HashMap<(String, i32), Instant>>,
     pub card_play_labels: Mutex<HashMap<String, String>>,
+    pub positions_by_key: Mutex<HashMap<(String, i32), (u64, u64)>>,
+    pub series_updates: Mutex<HashMap<String, SeriesUpdateNotice>>,
     pub poster_rescan_gen: AtomicU64,
     pub poster_notify: tokio::sync::Notify,
 }
@@ -46,6 +50,8 @@ impl Default for DetailsContext {
             watched_by_hash: Mutex::new(HashMap::new()),
             recently_unwatched: Mutex::new(HashMap::new()),
             card_play_labels: Mutex::new(HashMap::new()),
+            positions_by_key: Mutex::new(HashMap::new()),
+            series_updates: Mutex::new(HashMap::new()),
             poster_rescan_gen: AtomicU64::new(0),
             poster_notify: tokio::sync::Notify::new(),
         }
@@ -243,6 +249,58 @@ impl DetailsContext {
         } else {
             "▶".to_string()
         }
+    }
+
+    pub fn seed_playback_positions(&self, rows: Vec<PlaybackPosition>) {
+        if let Ok(mut map) = self.positions_by_key.lock() {
+            for r in rows {
+                let h = r.hash.trim().to_ascii_lowercase();
+                if !h.is_empty() && r.position_secs > 0 {
+                    map.insert((h, r.file_id.max(1)), (r.position_secs, r.duration_secs));
+                }
+            }
+        }
+    }
+
+    pub fn set_playback_position(&self, hash: &str, file_id: i32, pos_secs: u64, dur_secs: u64) {
+        let key = (hash.trim().to_ascii_lowercase(), file_id.max(1));
+        if let Ok(mut map) = self.positions_by_key.lock() {
+            if pos_secs == 0 {
+                map.remove(&key);
+            } else {
+                map.insert(key, (pos_secs, dur_secs));
+            }
+        }
+    }
+
+    pub fn get_playback_position(&self, hash: &str, file_id: i32) -> Option<(u64, u64)> {
+        let key = (hash.trim().to_ascii_lowercase(), file_id.max(1));
+        self.positions_by_key.lock().ok()?.get(&key).copied()
+    }
+
+    pub fn set_series_update(&self, notice: SeriesUpdateNotice) {
+        let key = notice.old_hash.trim().to_ascii_lowercase();
+        if !key.is_empty() {
+            if let Ok(mut map) = self.series_updates.lock() {
+                map.insert(key, notice);
+            }
+        }
+    }
+
+    pub fn remove_series_update(&self, old_hash: &str) {
+        let key = old_hash.trim().to_ascii_lowercase();
+        if let Ok(mut map) = self.series_updates.lock() {
+            map.remove(&key);
+        }
+    }
+
+    pub fn get_series_update(&self, hash: &str) -> Option<SeriesUpdateNotice> {
+        let key = hash.trim().to_ascii_lowercase();
+        self.series_updates.lock().ok()?.get(&key).cloned()
+    }
+
+    pub fn series_updates_count(&self) -> usize {
+        self.series_updates.lock().map(|m| m.len()).unwrap_or(0)
     }
 }
 

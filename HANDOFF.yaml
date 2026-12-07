@@ -3,11 +3,13 @@ version: "1.1.0"
 current_stage: 8
 last_updated: "2026-12-07"
 next_action: >
-  Завершён пакет доработок ADR-026 (паритет сортировки Lampa и сквозная синхронизация серий Android TV ↔ Tizen ↔ TorrServerUI):
-  (1) Smart LAN Bridge (:8091) инъектирует авторитетные `added_at_by_hash` и нормализованные убывающие `timestamp` в `POST /torrents` (`list`/`get`) с учётом `active_sort`, а восстановление/импорт в MatriX выполняется в порядке `added_at ASC`, гарантируя идентичную сортировку «Новые сверху» в разделе «Торренты» Lampa, MSX, DLNA и `/all.m3u`;
-  (2) Двусторонняя синхронизация просмотренных серий (`MatriX /viewed` ↔ SQLite `torrents_notes` ↔ `DetailsContext`) с 60-секундным льготным окном ручного снятия отметки (`recently_unwatched`), отметкой серии просмотренной при старте и динамической кнопкой `▶ Продолжить S01E04` на карточках сериалов;
-  (3) Межкастовый ES5-плагин Lampa без CUB: `GET /lampa-sync.js` + `GET/POST /lampa/timeline?since=<rev>` + SQLite-таблица `lampa_timeline` (синхронизация `file_view`, `online_watched_last`, `torrents_view` между Android TV и Samsung Tizen), плюс кнопка «Плагин Lampa» в настройках LAN-моста и ссылка на корневой странице `/`.
-  Следующий шаг: запустить сборку Windows x64 в GitHub Actions (.github/workflows/build-windows.yml).
+  Завершён пакет доработок ADR-027:
+  (1) 1-кликовый автоустановщик прокси-бинарника AmneziaWG (`wireproxy-awg`/`wireproxy`) в `UserData/vpn/` + ручной выбор и пересканирование;
+  (2) Единая точная позиция просмотра (Варианты А + Б): автоотметка серий на Умном LAN-мосте (`:8091`, фильтр probe-запросов `<4 КБ`), SQLite `playback_positions`, IPC-мониторинг MPV/VLC + аргументы возобновления, бейджи `▶ Продолжить S01E04 (24:15)` и синхронизация прогресса ПК в `lampa_timeline`;
+  (3) Опциональный трекер новых серий (выключен по умолчанию, настройка интервала `3/6/12/24 ч`, ручная проверка, исключение отдельных сериалов, бейдж `+N серии` и 1-кликовая автозамена старой раздачи в MatriX с миграцией просмотренных серий по `SxxExx`, позиций, заметок, плейлистов и постера);
+  (4) Полноценный нативный Android/Android TV клиент: `android_main` (`backend-android-activity-06`), JNI-мост (`MainActivity.kt`, `TorrServerForegroundService.kt`), внешние плееры (Vimu/MX/VLC/Nova/Just Player), Android Keystore AES-256-GCM, `TorrServer-android-arm64`, Gradle-проект `android/` и CI `.github/workflows/build-android.yml`.
+  Все файлы `.rs` и `.slint` строго ≤ 500 строк, заглушек/TODO нет.
+  Следующий шаг: запушить изменения в GitHub и запустить сборки Windows x64 (`.github/workflows/build-windows.yml`) и Android arm64 APK (`.github/workflows/build-android.yml`).
 stages:
   - id: 0
     name: "Каркас, документация и CI"

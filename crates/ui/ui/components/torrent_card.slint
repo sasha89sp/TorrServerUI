@@ -1,7 +1,7 @@
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DetailsState } from "../details_state.slint";
-import { PlaylistsState } from "../stage8_state.slint";
+import { PlaylistsState, SeriesTrackerState } from "../stage8_state.slint";
 import { TorrentSummaryRow } from "../types.slint";
 
 component CardActionBtn inherits Rectangle {
@@ -212,14 +212,24 @@ export component TorrentCard inherits Rectangle {
                         fg: Theme.text-secondary;
                         bg: Theme.bg-subtle;
                     }
+                    if item.update-badge != "" : MetaBadge {
+                        label: item.update-badge;
+                        fg: Theme.status-success;
+                        bg: Theme.status-success.transparentize(0.82);
+                    }
                 }
             }
 
-            // 3 compact right action buttons matching simulator (▶, download/✓, ⋮)
+            // Right action buttons (Обновить if new episode, ▶, download/✓, ⋮)
             VerticalLayout {
                 alignment: start;
                 HorizontalLayout {
                     spacing: 6px;
+                    if item.update-badge != "" : CardActionBtn {
+                        label: "↻ Обновить";
+                        success: true;
+                        clicked => { SeriesTrackerState.apply-update(item.hash); }
+                    }
                     CardActionBtn {
                         label: item.play-label != "" ? item.play-label : "▶";
                         primary: true;
@@ -308,6 +318,10 @@ export component TorrentCard inherits Rectangle {
             CardActionBtn { label: Strings.action-drop; clicked => { root.drop-clicked(); } }
             CardActionBtn { label: Strings.action-magnet; clicked => { root.copy-magnet-clicked(); } }
             CardActionBtn { label: Strings.btn-m3u; clicked => { root.download-m3u-clicked(); } }
+            if item.is-series : CardActionBtn {
+                label: "Отсл. серии";
+                clicked => { SeriesTrackerState.toggle-exclude-hash(item.hash); root.toggle-menu(); }
+            }
             if PlaylistsState.active-playlist-id != "all" : CardActionBtn {
                 label: "Убрать из списка";
                 clicked => { PlaylistsState.remove-torrent-from-playlist(item.hash); root.toggle-menu(); }

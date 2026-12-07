@@ -9,6 +9,7 @@ pub mod models;
 pub mod modules;
 pub mod playlists;
 pub mod search;
+pub mod series_tracker;
 pub mod settings;
 pub mod sync;
 pub mod title_clean;
@@ -20,8 +21,9 @@ pub use diagnostics::{
     DiagnosticSnapshotInput, ProfilerSample, SelfCheckItem, SelfCheckStatus,
 };
 pub use downloads::{
-    DownloadBackendKind, DownloadSettings, DownloadStatus, LampaSyncRow, OfflineDownloadRecord,
-    OfflineTrafficStats, SeedingMode, StorageUsageSummary,
+    format_mmss, DownloadBackendKind, DownloadSettings, DownloadStatus, LampaSyncRow,
+    OfflineDownloadRecord, OfflineTrafficStats, PlaybackPosition, SeedingMode,
+    StorageUsageSummary,
 };
 pub use events::{AppEvent, EventBus};
 pub use history::{HistoryEntry, HistoryStore, HISTORY_MAX_ITEMS};
@@ -47,6 +49,10 @@ pub use search::{
     deduplicate_search_results, extract_infohash_from_magnet, filter_and_sort_search_results,
     parse_human_size, SearchProvider, SearchProviderFilter, SearchQualityFilter, SearchResult,
     SearchSort,
+};
+pub use series_tracker::{
+    extract_max_episode_number, extract_season_number, format_series_update_badge,
+    SeriesTrackerSettings, SeriesUpdateNotice,
 };
 pub use settings::{
     merge_settings, validate_schema_version, AppSettings, AutostartMode, EngineMode,

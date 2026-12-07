@@ -2,11 +2,11 @@ use std::collections::HashSet;
 use std::fs;
 use std::sync::Arc;
 use torrserver_core::{
-    build_magnet_with_trackers, extract_episode_code, select_next_unwatched_file, TorrentFile,
-    TorrentNote,
+    build_magnet_with_trackers, extract_episode_code, format_mmss, select_next_unwatched_file,
+    PlaybackPosition, TorrentFile, TorrentNote,
 };
 use torrserver_infra::fetch_torrent_details;
-use torrserver_platform::launch_video_player_with_title;
+use torrserver_platform::launch_video_player_with_ipc;
 use torrserver_ui::slint;
 use torrserver_ui::MainWindow;
 
@@ -199,7 +199,7 @@ pub fn play_torrent_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
             if ep.is_resume {
                 show_toast(&ctrl_cl.runtime, &weak, format!("▶ Продолжить: {label}"));
             }
-            if video_count > 1 && !ctrl_cl.storage.read_only {
+            if video_count > 1 && !ctrl_cl.storage.read_only && !cfg!(target_os = "android") {
                 let m3u_body =
                     build_series_m3u_playlist(&client, &hash, &details.files, &watched_set, ep.file_id);
                 let m3u_path = ctrl_cl
@@ -240,7 +240,8 @@ pub fn play_torrent_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
             let url_or_m3u = match client.fetch_playlist_m3u(Some(&hash)).await {
                 Ok(m3u_content)
                     if torrserver_infra::TorrServerClient::m3u_has_valid_streams(&m3u_content)
-                        && !ctrl_cl.storage.read_only =>
+                        && !ctrl_cl.storage.read_only
+                        && !cfg!(target_os = "android") =>
                 {
                     let m3u_path = ctrl_cl
                         .storage
@@ -269,6 +270,32 @@ pub fn play_torrent_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
             (url_or_m3u, title.clone())
         };
 
+        let active_file_id = auto_marked_file_id.unwrap_or(1);
+        let is_series_hint = details_opt
+            .as_ref()
+            .map(|d| d.files.len() > 1)
+            .unwrap_or(false);
+        let resume_secs = ctrl_cl
+            .details
+            .get_playback_position(&hash, active_file_id)
+            .and_then(|(pos, dur)| {
+                let probe = PlaybackPosition {
+                    hash: String::new(),
+                    file_id: active_file_id,
+                    position_secs: pos,
+                    duration_secs: dur,
+                    updated_at: 0,
+                };
+                probe.should_resume().then_some(pos)
+            });
+        if let Some(sec) = resume_secs {
+            show_toast(
+                &ctrl_cl.runtime,
+                &weak,
+                format!("▶ Продолжить с {} — {play_title}", format_mmss(sec)),
+            );
+        }
+
         let player_label = player_exe
             .as_ref()
             .map(|p| p.display().to_string())
@@ -280,17 +307,28 @@ pub fn play_torrent_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
 
         let title_for_player = play_title.clone();
         let launch_res = tokio::task::spawn_blocking(move || {
-            launch_video_player_with_title(
+            launch_video_player_with_ipc(
                 player_exe.as_deref(),
                 &custom_args,
                 &target,
                 Some(&title_for_player),
+                resume_secs,
             )
         })
         .await;
 
         match launch_res {
-            Ok(Ok(())) => {
+            Ok(Ok(ipc_handle_opt)) => {
+                if let Some(ipc_handle) = ipc_handle_opt {
+                    crate::playback_ipc::spawn_player_position_monitor(
+                        &ctrl_cl,
+                        weak.clone(),
+                        ipc_handle,
+                        hash.clone(),
+                        active_file_id,
+                        is_series_hint,
+                    );
+                }
                 if let Some(ref d) = details_opt {
                     ctrl_cl.details.set_files_for_hash(&hash, &d.files);
                 }

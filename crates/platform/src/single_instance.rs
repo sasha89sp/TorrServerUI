@@ -1,11 +1,12 @@
-use interprocess::local_socket::{
-    prelude::*, GenericNamespaced, ListenerOptions, Stream,
-};
+#[cfg(not(target_os = "android"))]
+use interprocess::local_socket::{prelude::*, GenericNamespaced, ListenerOptions, Stream};
 use sha2::{Digest, Sha256};
+#[cfg(not(target_os = "android"))]
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+#[cfg(not(target_os = "android"))]
 use std::thread;
 
 pub enum SingleInstanceOutcome {
@@ -26,41 +27,50 @@ impl SingleInstanceGuard {
     where
         F: Fn() + Send + Sync + 'static,
     {
-        let name = self
-            .ipc_name
-            .clone()
-            .to_ns_name::<GenericNamespaced>()
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
-        let listener = ListenerOptions::new().name(name).create_sync()?;
-        let shutdown = Arc::clone(&self.shutdown);
+        #[cfg(target_os = "android")]
+        {
+            let _ = (&self.ipc_name, on_show);
+            Ok(())
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let name = self
+                .ipc_name
+                .clone()
+                .to_ns_name::<GenericNamespaced>()
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+            let listener = ListenerOptions::new().name(name).create_sync()?;
+            let shutdown = Arc::clone(&self.shutdown);
 
-        thread::Builder::new()
-            .name("tsui-ipc".to_string())
-            .spawn(move || {
-                for conn in listener.incoming().flatten() {
-                    if shutdown.load(Ordering::Relaxed) {
-                        break;
-                    }
-                    let mut reader = BufReader::new(conn);
-                    let mut line = String::new();
-                    if reader.read_line(&mut line).is_ok() {
-                        let cmd = line.trim();
-                        if cmd == "SHOW" {
-                            on_show();
-                        } else if cmd == "QUIT" {
+            thread::Builder::new()
+                .name("tsui-ipc".to_string())
+                .spawn(move || {
+                    for conn in listener.incoming().flatten() {
+                        if shutdown.load(Ordering::Relaxed) {
                             break;
                         }
+                        let mut reader = BufReader::new(conn);
+                        let mut line = String::new();
+                        if reader.read_line(&mut line).is_ok() {
+                            let cmd = line.trim();
+                            if cmd == "SHOW" {
+                                on_show();
+                            } else if cmd == "QUIT" {
+                                break;
+                            }
+                        }
                     }
-                }
-            })?;
+                })?;
 
-        Ok(())
+            Ok(())
+        }
     }
 }
 
 impl Drop for SingleInstanceGuard {
     fn drop(&mut self) {
         self.shutdown.store(true, Ordering::Relaxed);
+        #[cfg(not(target_os = "android"))]
         let _ = send_ipc_command(&self.ipc_name, "QUIT");
         #[cfg(target_os = "windows")]
         unsafe {
@@ -127,6 +137,7 @@ pub fn acquire_single_instance(data_dir: &Path) -> SingleInstanceOutcome {
     })
 }
 
+#[cfg(not(target_os = "android"))]
 fn send_ipc_command(ipc_name: &str, command: &str) -> std::io::Result<()> {
     let name = ipc_name
         .to_ns_name::<GenericNamespaced>()

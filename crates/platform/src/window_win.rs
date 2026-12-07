@@ -314,7 +314,12 @@ pub fn open_url_in_browser(url: &str) -> Result<(), String> {
         Ok(())
     }
 
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "android")]
+    {
+        crate::android_bridge::open_browser_url(trimmed)
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "android")))]
     {
         let _ = trimmed;
         Ok(())

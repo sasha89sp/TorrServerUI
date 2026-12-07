@@ -1,6 +1,9 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-use torrserver_core::{select_next_unwatched_file, EngineHealth, TorrentFile, TorrentNote};
+use torrserver_core::{
+    format_mmss, select_next_unwatched_file, EngineHealth, PlaybackPosition, TorrentFile,
+    TorrentNote,
+};
 use torrserver_infra::fetch_torrent_details;
 use torrserver_ui::slint;
 use torrserver_ui::MainWindow;
@@ -57,15 +60,23 @@ pub fn collect_lan_bridge_maps(
     (posters_by_hash, added_at_by_hash, viewed_by_hash)
 }
 
-/// Computes the exact series play button label (e.g. `"▶ Продолжить S01E04"` or `"▶ S01E01"`).
+/// Computes the exact play button label (e.g. `"▶ Продолжить S01E04 (24:15)"` or `"▶ 18:40"`).
 pub fn compute_series_play_label(
     files: &[TorrentFile],
     watched: &HashSet<i32>,
     is_series: bool,
+    resume_secs: Option<u64>,
 ) -> String {
+    let time_suffix = resume_secs
+        .filter(|&s| s >= 15)
+        .map(|s| format!(" ({})", format_mmss(s)))
+        .unwrap_or_default();
+
     if files.is_empty() {
         return if is_series {
-            "▶ Продолжить".to_string()
+            format!("▶ Продолжить{time_suffix}")
+        } else if !time_suffix.is_empty() {
+            format!("▶{time_suffix}")
         } else {
             "▶".to_string()
         };
@@ -73,22 +84,48 @@ pub fn compute_series_play_label(
     let video_count = files.iter().filter(|f| f.is_video).count();
     let multi = is_series || files.len() > 1 || video_count > 1;
     if !multi {
-        return "▶".to_string();
+        return if !time_suffix.is_empty() {
+            format!("▶{time_suffix}")
+        } else {
+            "▶".to_string()
+        };
     }
     let watched_vec: Vec<i32> = watched.iter().copied().collect();
     if let Some(target) = select_next_unwatched_file(files, &watched_vec) {
         if let Some(ep) = target.episode_tag {
-            return if watched.is_empty() {
+            return if watched.is_empty() && time_suffix.is_empty() {
                 format!("▶ {ep}")
             } else {
-                format!("▶ Продолжить {ep}")
+                format!("▶ Продолжить {ep}{time_suffix}")
             };
         }
-        if !watched.is_empty() {
-            return format!("▶ Продолжить #{}", target.file_id.max(1));
+        if !watched.is_empty() || !time_suffix.is_empty() {
+            return format!("▶ Продолжить #{}{time_suffix}", target.file_id.max(1));
         }
     }
-    "▶ Продолжить".to_string()
+    format!("▶ Продолжить{time_suffix}")
+}
+
+fn active_resume_secs_for_torrent(
+    ctrl: &AppController,
+    hash: &str,
+    files: &[TorrentFile],
+    watched: &HashSet<i32>,
+) -> Option<u64> {
+    let watched_vec: Vec<i32> = watched.iter().copied().collect();
+    let target_fid = select_next_unwatched_file(files, &watched_vec)
+        .map(|t| t.file_id)
+        .or_else(|| files.first().map(|f| f.id))
+        .unwrap_or(1);
+    let (pos, dur) = ctrl.details.get_playback_position(hash, target_fid)?;
+    let probe = PlaybackPosition {
+        hash: String::new(),
+        file_id: target_fid,
+        position_secs: pos,
+        duration_secs: dur,
+        updated_at: 0,
+    };
+    probe.should_resume().then_some(pos)
 }
 
 pub fn recompute_card_play_label(ctrl: &AppController, hash: &str, is_series_hint: bool) -> bool {
@@ -96,15 +133,17 @@ pub fn recompute_card_play_label(ctrl: &AppController, hash: &str, is_series_hin
     if h.is_empty() {
         return false;
     }
-    let Some(files) = ctrl.details.get_files_for_hash(&h) else {
-        return false;
-    };
+    let files = ctrl.details.get_files_for_hash(&h).unwrap_or_default();
     let watched = ctrl.details.get_watched_for_hash(&h);
-    let label = compute_series_play_label(&files, &watched, is_series_hint);
+    let resume_secs = active_resume_secs_for_torrent(ctrl, &h, &files, &watched);
+    if files.is_empty() && resume_secs.is_none() {
+        return false;
+    }
+    let label = compute_series_play_label(&files, &watched, is_series_hint, resume_secs);
     ctrl.details.set_card_play_label(&h, label)
 }
 
-/// Seeds SQLite Lampa timeline rows + viewed episode map at startup and kicks off first sync.
+/// Seeds SQLite Lampa timeline rows, saved playback positions, and viewed episode map at startup.
 pub fn bootstrap_episode_sync(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
     let c = Arc::clone(ctrl);
     ctrl.runtime.spawn(async move {
@@ -112,6 +151,9 @@ pub fn bootstrap_episode_sync(ctrl: &Arc<AppController>, weak: slint::Weak<MainW
         let _ = tokio::task::spawn_blocking(move || {
             if let Ok(rows) = c_db.db.list_lampa_sync_rows() {
                 c_db.downloads.lan_bridge.seed_lampa_sync(rows);
+            }
+            if let Ok(positions) = c_db.db.list_playback_positions() {
+                c_db.details.seed_playback_positions(positions);
             }
             if let Ok(notes) = c_db.db.list_all_torrent_notes() {
                 let mut map = HashMap::new();

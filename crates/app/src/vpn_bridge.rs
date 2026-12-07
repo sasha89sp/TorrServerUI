@@ -4,8 +4,11 @@ use std::sync::{Arc, Mutex};
 use torrserver_core::{
     parse_amnezia_import, parse_secret_vpn_configs, AmneziaConfigEntry, AmneziaMode, Language,
 };
-use torrserver_infra::{select_ordered_configs, AmneziaProxyManager};
-use torrserver_platform::{get_clipboard_text, pick_vpn_conf_file};
+use torrserver_infra::{
+    download_vpn_proxy_binary, install_local_vpn_proxy_binary, select_ordered_configs,
+    AmneziaProxyManager,
+};
+use torrserver_platform::{get_clipboard_text, pick_executable_file, pick_vpn_conf_file};
 use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecModel};
 use torrserver_ui::{AmneziaConfigRow, MainWindow, MiniConsoleState, VpnState};
 
@@ -92,6 +95,8 @@ pub fn sync_vpn_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     vs.set_mode_index(cfg.mode.as_index());
     vs.set_error_state(status.error);
     vs.set_running(status.running);
+    vs.set_proxy_installed(status.proxy_installed);
+    vs.set_proxy_path_hint(SharedString::from(status.proxy_path_hint));
     vs.set_fallback_to_direct(cfg.fallback_to_direct);
     vs.set_active_config_name(SharedString::from(status.active_config_name));
     vs.set_status_note(SharedString::from(status.status_note));
@@ -295,6 +300,93 @@ pub fn wire_vpn_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     }
                 });
             });
+        });
+    }
+
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        vs.on_download_vpn_proxy(move || {
+            if c.storage.read_only {
+                show_toast(&c.runtime, &w, "Режим только чтения: установка прокси недоступна.");
+                return;
+            }
+            if let Some(win) = w.upgrade() {
+                win.global::<VpnState>().set_proxy_downloading(true);
+            }
+            let c_bg = Arc::clone(&c);
+            let w_bg = w.clone();
+            c.runtime.spawn(async move {
+                let vpn_dir = c_bg.vpn.manager.vpn_dir();
+                let res = download_vpn_proxy_binary(&vpn_dir, None).await;
+                match res {
+                    Ok((path, label)) => {
+                        c_bg.vpn.manager.clear_error();
+                        c_bg.logger.info(format!(
+                            "Installed AmneziaWG proxy ({label}) -> {}",
+                            path.display()
+                        ));
+                        show_toast(
+                            &c_bg.runtime,
+                            &w_bg,
+                            format!("Установлен прокси-модуль: {label}"),
+                        );
+                    }
+                    Err(err) => {
+                        c_bg.vpn.manager.set_error(err.clone());
+                        c_bg.logger.warn(format!("VPN proxy install failed: {err}"));
+                        show_toast(&c_bg.runtime, &w_bg, err);
+                    }
+                }
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(win) = w_bg.upgrade() {
+                        win.global::<VpnState>().set_proxy_downloading(false);
+                        sync_vpn_ui(&c_bg, &win);
+                    }
+                });
+            });
+        });
+    }
+
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        vs.on_pick_vpn_proxy_binary(move || {
+            let c_bg = Arc::clone(&c);
+            let w_bg = w.clone();
+            c.runtime.spawn_blocking(move || {
+                let Some(src) = pick_executable_file() else {
+                    return;
+                };
+                let vpn_dir = c_bg.vpn.manager.vpn_dir();
+                match install_local_vpn_proxy_binary(&vpn_dir, &src) {
+                    Ok(dst) => {
+                        c_bg.vpn.manager.clear_error();
+                        c_bg.logger.info(format!("Installed local VPN proxy -> {}", dst.display()));
+                        show_toast(&c_bg.runtime, &w_bg, "Прокси-модуль AmneziaWG установлен");
+                    }
+                    Err(err) => {
+                        c_bg.vpn.manager.set_error(err.clone());
+                        show_toast(&c_bg.runtime, &w_bg, err);
+                    }
+                }
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(win) = w_bg.upgrade() {
+                        sync_vpn_ui(&c_bg, &win);
+                    }
+                });
+            });
+        });
+    }
+
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        vs.on_rescan_vpn_proxy(move || {
+            c.vpn.manager.clear_error();
+            if let Some(win) = w.upgrade() {
+                sync_vpn_ui(&c, &win);
+            }
         });
     }
 }

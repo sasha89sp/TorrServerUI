@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use thiserror::Error;
 use crate::metadata_settings::MetadataSettings;
 use crate::playlists::{DownloadSettings, PlaylistSettings};
+use crate::series_tracker::SeriesTrackerSettings;
 use crate::sync::{WebDavSettings, WorkspaceSettings};
 use crate::vpn::AmneziaSettings;
 
@@ -331,6 +332,7 @@ pub struct AppSettings {
     pub playlists: PlaylistSettings,
     pub downloads: DownloadSettings,
     pub metadata: MetadataSettings,
+    pub series_tracker: SeriesTrackerSettings,
     pub update_repo: String,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
@@ -366,6 +368,7 @@ impl Default for AppSettings {
             playlists: PlaylistSettings::default(),
             downloads: DownloadSettings::default(),
             metadata: MetadataSettings::default(),
+            series_tracker: SeriesTrackerSettings::default(),
             update_repo: "YouROK/TorrServer".to_string(),
             extra: BTreeMap::new(),
         }

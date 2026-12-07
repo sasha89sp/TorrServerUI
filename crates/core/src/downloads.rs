@@ -322,3 +322,43 @@ pub struct LampaSyncRow {
     pub updated_at: i64,
 }
 
+/// Exact playback position in seconds for a torrent file (synced from PC MPV/VLC IPC and Lampa).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlaybackPosition {
+    pub hash: String,
+    pub file_id: i32,
+    pub position_secs: u64,
+    pub duration_secs: u64,
+    pub updated_at: i64,
+}
+
+impl PlaybackPosition {
+    pub fn progress_pct(&self) -> u8 {
+        if self.duration_secs == 0 {
+            return 0;
+        }
+        ((self.position_secs.saturating_mul(100)) / self.duration_secs).min(100) as u8
+    }
+
+    pub fn should_resume(&self) -> bool {
+        if self.position_secs < 10 {
+            return false;
+        }
+        if self.duration_secs > 0 && self.progress_pct() >= 92 {
+            return false;
+        }
+        true
+    }
+}
+
+pub fn format_mmss(total_secs: u64) -> String {
+    let hrs = total_secs / 3600;
+    let mins = (total_secs % 3600) / 60;
+    let secs = total_secs % 60;
+    if hrs > 0 {
+        format!("{hrs}:{mins:02}:{secs:02}")
+    } else {
+        format!("{mins:02}:{secs:02}")
+    }
+}
+

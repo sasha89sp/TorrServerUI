@@ -35,7 +35,12 @@ pub fn get_clipboard_text() -> Option<String> {
         result
     }
 
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "android")]
+    {
+        crate::android_bridge::get_clipboard_text_jni()
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "android")))]
     {
         None
     }
@@ -87,7 +92,12 @@ pub fn set_clipboard_text(text: &str) -> Result<(), String> {
         Ok(())
     }
 
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "android")]
+    {
+        crate::android_bridge::set_clipboard_text_jni(text)
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "android")))]
     {
         let _ = text;
         Ok(())

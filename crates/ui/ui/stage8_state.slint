@@ -183,6 +183,9 @@ export global VpnState {
     in-out property <int> mode-index: 1;
     in-out property <bool> error-state: false;
     in-out property <bool> running: false;
+    in-out property <bool> proxy-installed: false;
+    in-out property <bool> proxy-downloading: false;
+    in-out property <string> proxy-path-hint: "";
     in-out property <bool> fallback-to-direct: false;
     in-out property <string> active-config-name: "";
     in-out property <string> status-note: "";
@@ -197,6 +200,9 @@ export global VpnState {
     callback import-from-text(string);
     callback import-from-clipboard();
     callback test-vpn-failover();
+    callback download-vpn-proxy();
+    callback pick-vpn-proxy-binary();
+    callback rescan-vpn-proxy();
 }
 
 export global MobileUiState {
@@ -208,3 +214,19 @@ export global MobileUiState {
     callback toggle-hide-bottom-nav();
     callback set-status-bar-pos(int);
 }
+
+export global SeriesTrackerState {
+    in-out property <bool> enabled: false;
+    // 0 = 3h, 1 = 6h, 2 = 12h, 3 = 24h
+    in-out property <int> interval-index: 1;
+    in-out property <bool> checking: false;
+    in-out property <int> updates-count: 0;
+    in-out property <string> status-note: "";
+
+    callback toggle-enabled();
+    callback set-interval-index(int);
+    callback check-now();
+    callback apply-update(string);
+    callback toggle-exclude-hash(string);
+}
+

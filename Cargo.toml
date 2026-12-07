@@ -20,14 +20,15 @@ thiserror = "2.0"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 tokio = { version = "1.41", features = ["rt-multi-thread", "sync", "time", "macros", "fs", "io-util", "net"] }
-slint = { version = "1.9", default-features = false, features = ["compat-1-2", "std", "backend-winit", "renderer-femtovg", "renderer-software", "raw-window-handle-06"] }
+slint = { version = "1.9", default-features = false, features = ["compat-1-2", "std", "renderer-femtovg", "renderer-software", "raw-window-handle-06"] }
 slint-build = "1.9"
 winreg = "0.52"
 sha2 = "0.10"
 interprocess = "2.2"
+jni = "0.21"
 raw-window-handle = "0.6"
 tray-icon = "0.19"
-reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls-native-roots", "system-proxy", "http2", "socks"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls-native-roots", "rustls-tls-webpki-roots", "system-proxy", "http2", "socks"] }
 rfd = "0.15"
 encoding_rs = "0.8"
 wry = { version = "0.47", default-features = false, features = ["os-webview"] }

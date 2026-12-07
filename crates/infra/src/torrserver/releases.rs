@@ -32,7 +32,11 @@ fn platform_matrix_asset_name() -> &'static str {
     {
         "TorrServer-darwin-amd64"
     }
-    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    #[cfg(target_os = "android")]
+    {
+        "TorrServer-android-arm64"
+    }
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos"), not(target_os = "android")))]
     {
         "TorrServer-linux-amd64"
     }

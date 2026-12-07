@@ -1,3 +1,4 @@
+pub mod android_bridge;
 pub mod autostart;
 pub mod capabilities;
 pub mod clipboard;
@@ -5,6 +6,7 @@ pub mod dialogs;
 pub mod dpapi;
 pub mod paths;
 pub mod player;
+pub mod player_ipc;
 pub mod priority;
 pub mod profiler;
 pub mod single_instance;
@@ -13,6 +15,7 @@ pub mod tray;
 pub mod webview_win;
 pub mod window_win;
 
+pub use android_bridge::{android_internal_data_dir, init_android_runtime};
 pub use autostart::{apply_autostart, inspect_autostart, AutostartStatus};
 pub use capabilities::{
     free_disk_space_bytes, is_android_foreground_service_active, open_directory_in_file_manager,
@@ -31,6 +34,7 @@ pub use paths::{
 pub use player::{
     discover_video_players, launch_video_player, launch_video_player_with_title, DetectedPlayer,
 };
+pub use player_ipc::{launch_video_player_with_ipc, PlayerIpcHandle, PlayerLaunchRequest};
 pub use priority::{set_current_process_high_priority, set_process_priority_by_pid};
 pub use profiler::{launch_external_module, ProcessProfiler};
 pub use single_instance::{

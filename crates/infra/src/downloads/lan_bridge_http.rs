@@ -400,6 +400,18 @@ pub fn should_mark_stream_viewed(req: &ParsedHttpRequest) -> bool {
     if req.method != "GET" {
         return false;
     }
+    // Skip tiny bounded probe requests (e.g. `Range: bytes=0-1` or `bytes=0-1023`) from thumbnailers/sniffers
+    if let Some(rh) = req.headers.get("range") {
+        if let Some(spec) = rh.trim().strip_prefix("bytes=") {
+            if let Some((s, e)) = spec.split(',').next().and_then(|p| p.trim().split_once('-')) {
+                if let (Ok(start), Ok(end)) = (s.trim().parse::<u64>(), e.trim().parse::<u64>()) {
+                    if start == 0 && end < 4096 {
+                        return false;
+                    }
+                }
+            }
+        }
+    }
     if req.path.starts_with("/play/") {
         return true;
     }

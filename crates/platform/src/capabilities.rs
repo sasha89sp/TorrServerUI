@@ -125,9 +125,20 @@ static ANDROID_FG_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 /// Controls the Android Foreground Service state while TorrServer or offline downloads are active.
 /// On non-Android builds, records the desired state cleanly without failing.
-pub fn set_android_foreground_service(active: bool, _reason: &str) -> bool {
-    ANDROID_FG_ACTIVE.store(active, Ordering::SeqCst);
-    active
+pub fn set_android_foreground_service(active: bool, reason: &str) -> bool {
+    #[cfg(target_os = "android")]
+    {
+        let ok = crate::android_bridge::set_foreground_service_jni(active, reason);
+        let eff = active && ok;
+        ANDROID_FG_ACTIVE.store(eff, Ordering::SeqCst);
+        eff
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = reason;
+        ANDROID_FG_ACTIVE.store(active, Ordering::SeqCst);
+        active
+    }
 }
 
 pub fn is_android_foreground_service_active() -> bool {

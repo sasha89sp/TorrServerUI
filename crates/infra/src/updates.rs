@@ -139,3 +139,34 @@ pub fn export_text_artifact(
     fs::rename(&tmp, &dest).map_err(|e| format!("Finalize export file failed: {e}"))?;
     Ok(dest)
 }
+
+/// Queries VLC's local ephemeral HTTP status endpoint (`127.0.0.1:<port>/requests/status.json`)
+/// for `(position_secs, duration_secs)`.
+pub async fn poll_vlc_http_position(port: u16, password: &str) -> Option<(u64, u64)> {
+    let client = Client::builder()
+        .connect_timeout(Duration::from_secs(2))
+        .timeout(Duration::from_secs(3))
+        .no_proxy()
+        .build()
+        .ok()?;
+    let url = format!("http://127.0.0.1:{port}/requests/status.json");
+    let resp = client
+        .get(&url)
+        .basic_auth("", Some(password))
+        .send()
+        .await
+        .ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let val: serde_json::Value = resp.json().await.ok()?;
+    let time = val
+        .get("time")
+        .and_then(|v| v.as_u64().or_else(|| v.as_f64().map(|f| f.max(0.0) as u64)))?;
+    let length = val
+        .get("length")
+        .and_then(|v| v.as_u64().or_else(|| v.as_f64().map(|f| f.max(0.0) as u64)))
+        .unwrap_or(0);
+    Some((time, length))
+}
+
