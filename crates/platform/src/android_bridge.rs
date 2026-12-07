@@ -204,7 +204,7 @@ mod jni_impl {
             return Err(format!("Android Keystore {method} returned null"));
         }
         let j_arr = JByteArray::from(out_obj);
-        env.convert_byte_array(j_arr)
+        env.convert_byte_array(&j_arr)
             .map_err(|e| format!("JNI convert_byte_array failed: {e}"))
     }
 }

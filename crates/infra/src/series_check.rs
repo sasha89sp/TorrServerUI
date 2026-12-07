@@ -142,7 +142,7 @@ async fn check_via_search(
     if old_ep == 0 {
         return None;
     }
-    let base_name = clean_media_title(old_title);
+    let (base_name, _) = clean_media_title(old_title);
     if base_name.chars().count() < 3 {
         return None;
     }
@@ -181,7 +181,8 @@ async fn check_via_search(
         if cand_hash.len() < 16 || cand_hash == old_hash {
             continue;
         }
-        let cand_clean = normalize_for_match(&clean_media_title(&item.title));
+        let (cand_title_clean, _) = clean_media_title(&item.title);
+        let cand_clean = normalize_for_match(&cand_title_clean);
         if !titles_compatible(&norm_base, &cand_clean) {
             continue;
         }
@@ -230,8 +231,8 @@ async fn check_via_search(
         old_episodes: old_ep,
         new_episodes: new_ep,
         badge_text,
-        source: chosen.tracker,
-        tracker_url: chosen.tracker_url,
+        source: chosen.provider.label().to_string(),
+        tracker_url: chosen.topic_url,
         detected_at: Utc::now().timestamp(),
     })
 }

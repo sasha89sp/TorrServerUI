@@ -6,7 +6,7 @@ use torrserver_core::{
     PlaybackPosition, TorrentFile, TorrentNote,
 };
 use torrserver_infra::fetch_torrent_details;
-use torrserver_platform::launch_video_player_with_ipc;
+use torrserver_platform::{launch_video_player_with_ipc, PlayerLaunchRequest};
 use torrserver_ui::slint;
 use torrserver_ui::MainWindow;
 
@@ -307,13 +307,13 @@ pub fn play_torrent_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
 
         let title_for_player = play_title.clone();
         let launch_res = tokio::task::spawn_blocking(move || {
-            launch_video_player_with_ipc(
-                player_exe.as_deref(),
-                &custom_args,
-                &target,
-                Some(&title_for_player),
-                resume_secs,
-            )
+            launch_video_player_with_ipc(PlayerLaunchRequest {
+                player_exe: player_exe.as_deref(),
+                custom_args: &custom_args,
+                target: &target,
+                media_title: Some(&title_for_player),
+                start_secs: resume_secs,
+            })
         })
         .await;
 

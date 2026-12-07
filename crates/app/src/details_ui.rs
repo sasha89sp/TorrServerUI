@@ -6,7 +6,9 @@ use torrserver_core::{
     select_next_unwatched_file, PeerInfo, PlaybackPosition, TorrentFile, TorrentItem,
     TorrentMetadata, TorrentNote, SPEED_HISTORY_POINTS,
 };
-use torrserver_platform::{launch_video_player_with_ipc, resolve_portable_path};
+use torrserver_platform::{
+    launch_video_player_with_ipc, resolve_portable_path, PlayerLaunchRequest,
+};
 use torrserver_ui::slint::{self, ComponentHandle, Image, ModelRc, SharedString, VecModel};
 use torrserver_ui::{
     DetailsState, FrameThumbRow, MainWindow, PeerRow, SpeedPoint, TorrentFileRow,
@@ -133,7 +135,7 @@ pub fn push_files_to_ui(
     ds.set_smart_play_label(SharedString::from(smart_label));
 }
 
-fn resume_seconds_for(ctrl: &AppController, hash: &str, file_id: i32) -> Option<u32> {
+fn resume_seconds_for(ctrl: &AppController, hash: &str, file_id: i32) -> Option<u64> {
     ctrl.details.get_playback_position(hash, file_id).and_then(|(p, d)| {
         let rec = PlaybackPosition {
             hash: String::new(),
@@ -446,7 +448,13 @@ pub fn play_single_file_action(
         let resume_secs = resume_seconds_for(&ctrl_bg, &hash_norm, file_id);
         let title_arg = file_name.clone();
         let res = tokio::task::spawn_blocking(move || {
-            launch_video_player_with_ipc(player_exe.as_deref(), &custom_args, &stream_url, Some(&title_arg), resume_secs)
+            launch_video_player_with_ipc(PlayerLaunchRequest {
+                player_exe: player_exe.as_deref(),
+                custom_args: &custom_args,
+                target: &stream_url,
+                media_title: Some(&title_arg),
+                start_secs: resume_secs,
+            })
         })
         .await;
 
