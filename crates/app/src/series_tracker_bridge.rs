@@ -185,10 +185,21 @@ pub fn check_series_updates_now(ctrl: &Arc<AppController>, weak: slint::Weak<Mai
 
         let mut found_new = 0usize;
         for chunk in candidates.chunks(2) {
-            let futs = chunk.iter().map(|item| {
-                check_series_for_update(item, &search_cfg, &cookie, &jr_key, vpn_proxy.as_deref())
-            });
-            for notice in futures_or_pair(futs).await.into_iter().flatten() {
+            let notices = match chunk {
+                [a, b] => {
+                    let (ra, rb) = tokio::join!(
+                        check_series_for_update(a, &search_cfg, &cookie, &jr_key, vpn_proxy.as_deref()),
+                        check_series_for_update(b, &search_cfg, &cookie, &jr_key, vpn_proxy.as_deref()),
+                    );
+                    vec![ra, rb]
+                }
+                [a] => vec![
+                    check_series_for_update(a, &search_cfg, &cookie, &jr_key, vpn_proxy.as_deref())
+                        .await,
+                ],
+                _ => Vec::new(),
+            };
+            for notice in notices.into_iter().flatten() {
                 found_new += 1;
                 c.details.set_series_update(notice);
             }
@@ -219,22 +230,6 @@ pub fn check_series_updates_now(ctrl: &Arc<AppController>, weak: slint::Weak<Mai
             }
         });
     });
-}
-
-async fn futures_or_pair<I, F, T>(iter: I) -> Vec<T>
-where
-    I: IntoIterator<Item = F>,
-    F: std::future::Future<Output = T>,
-{
-    let mut it = iter.into_iter();
-    match (it.next(), it.next()) {
-        (Some(a), Some(b)) => {
-            let (ra, rb) = tokio::join!(a, b);
-            vec![ra, rb]
-        }
-        (Some(a), None) => vec![a.await],
-        _ => Vec::new(),
-    }
 }
 
 /// 1-click **"Обновить раздачу"**: replaces the old series torrent in MatriX with the updated one
