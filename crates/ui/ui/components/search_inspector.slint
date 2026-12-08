@@ -363,11 +363,28 @@ export component SearchInspector inherits Rectangle {
                 if root.active-subtab == 1 : VerticalLayout {
                     spacing: 8px;
 
-                    if SearchState.preview-frames.length == 0 : Text {
-                        text: SearchState.preview-loading ? "Загрузка кадров..." : Strings.details-frames-empty;
-                        color: Theme.text-muted;
-                        font-size: Theme.font-meta;
-                        wrap: word-wrap;
+                    if SearchState.preview-frames.length == 0 : VerticalLayout {
+                        spacing: 8px;
+                        alignment: start;
+
+                        Text {
+                            text: SearchState.preview-loading ? "Загрузка кадров..." : Strings.details-frames-empty;
+                            color: Theme.text-muted;
+                            font-size: Theme.font-meta;
+                            wrap: word-wrap;
+                        }
+
+                        HorizontalLayout {
+                            alignment: start;
+                            InspActionBtn {
+                                label: SearchState.preview-loading ? "Загрузка кадров..." : "Загрузить кадры";
+                                clicked => {
+                                    if !SearchState.preview-loading {
+                                        SearchState.load-preview-frames-now();
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     for frame in SearchState.preview-frames : Rectangle {

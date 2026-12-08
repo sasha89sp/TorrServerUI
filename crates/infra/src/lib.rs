@@ -74,6 +74,7 @@ pub use vpn_installer::{
     download_vpn_proxy_binary, find_installed_vpn_proxy, install_local_vpn_proxy_binary,
 };
 pub use vpn_proxy::{
-    build_search_http_client, select_ordered_configs, AmneziaProxyManager, VpnRuntimeStatus,
+    build_search_http_client, probe_vpn_tunnel, select_ordered_configs, AmneziaProxyManager,
+    VpnRuntimeStatus,
 };
 pub use webdav::{sha256_hex, RemoteDbMeta, WebDavClient, WebDavLock, SYNC_LOCK_TTL_SECS};

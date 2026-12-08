@@ -47,57 +47,72 @@ pub async fn run_search_with_vpn_failover(
                 ctrl.vpn.manager.mark_direct_failed(&search_cfg.rutracker_url);
             }
 
+            let mut last_start_err = String::new();
             for entry in select_ordered_configs(&vpn_cfg, &configs) {
                 let mgr = ctrl.vpn.manager.clone();
                 let e_cl = entry.clone();
-                if let Ok(Ok(socks)) =
-                    tokio::task::spawn_blocking(move || mgr.ensure_started_for_config(&e_cl)).await
+                match tokio::task::spawn_blocking(move || mgr.ensure_started_for_config(&e_cl))
+                    .await
                 {
-                    let res = run_aggregated_search_with_proxy(
-                        search_cfg,
-                        cookie,
-                        jacred_api_key,
-                        query,
-                        Some(&socks),
-                    )
-                    .await;
-                    if !res.results.is_empty() || res.warnings.is_empty() {
-                        ctrl.vpn.manager.clear_error();
-                        refresh_vpn_ui_async(ctrl, weak);
-                        return res;
+                    Ok(Ok(socks)) => {
+                        let res = run_aggregated_search_with_proxy(
+                            search_cfg,
+                            cookie,
+                            jacred_api_key,
+                            query,
+                            Some(&socks),
+                        )
+                        .await;
+                        if !res.results.is_empty() || res.warnings.is_empty() {
+                            ctrl.vpn.manager.clear_error();
+                            refresh_vpn_ui_async(ctrl, weak);
+                            return res;
+                        }
                     }
+                    Ok(Err(err)) => last_start_err = err,
+                    Err(_) => {}
                 }
             }
 
-            let msg = "AmneziaWG: все конфиги недоступны (поиск остановлен без возврата в обычную сеть).";
-            ctrl.vpn.manager.set_error(msg);
+            let msg = if !last_start_err.is_empty() {
+                last_start_err
+            } else {
+                "AmneziaWG: все конфиги недоступны (поиск остановлен без возврата в обычную сеть)."
+                    .to_string()
+            };
+            ctrl.vpn.manager.set_error(msg.clone());
             refresh_vpn_ui_async(ctrl, weak);
             SearchAggregateOutcome {
                 results: Vec::new(),
-                warnings: vec![msg.to_string()],
+                warnings: vec![msg],
                 provider_statuses: Vec::new(),
             }
         }
         AmneziaMode::Always => {
+            let mut last_start_err = String::new();
             for entry in select_ordered_configs(&vpn_cfg, &configs) {
                 let mgr = ctrl.vpn.manager.clone();
                 let e_cl = entry.clone();
-                if let Ok(Ok(socks)) =
-                    tokio::task::spawn_blocking(move || mgr.ensure_started_for_config(&e_cl)).await
+                match tokio::task::spawn_blocking(move || mgr.ensure_started_for_config(&e_cl))
+                    .await
                 {
-                    let res = run_aggregated_search_with_proxy(
-                        search_cfg,
-                        cookie,
-                        jacred_api_key,
-                        query,
-                        Some(&socks),
-                    )
-                    .await;
-                    if !res.results.is_empty() || res.warnings.is_empty() {
-                        ctrl.vpn.manager.clear_error();
-                        refresh_vpn_ui_async(ctrl, weak);
-                        return res;
+                    Ok(Ok(socks)) => {
+                        let res = run_aggregated_search_with_proxy(
+                            search_cfg,
+                            cookie,
+                            jacred_api_key,
+                            query,
+                            Some(&socks),
+                        )
+                        .await;
+                        if !res.results.is_empty() || res.warnings.is_empty() {
+                            ctrl.vpn.manager.clear_error();
+                            refresh_vpn_ui_async(ctrl, weak);
+                            return res;
+                        }
                     }
+                    Ok(Err(err)) => last_start_err = err,
+                    Err(_) => {}
                 }
             }
 
@@ -114,12 +129,17 @@ pub async fn run_search_with_vpn_failover(
                 .await;
             }
 
-            let msg = "AmneziaWG (Всегда): все конфиги недоступны (fallback в обычную сеть выключен).";
-            ctrl.vpn.manager.set_error(msg);
+            let msg = if !last_start_err.is_empty() {
+                last_start_err
+            } else {
+                "AmneziaWG (Всегда): все конфиги недоступны (fallback в обычную сеть выключен)."
+                    .to_string()
+            };
+            ctrl.vpn.manager.set_error(msg.clone());
             refresh_vpn_ui_async(ctrl, weak);
             SearchAggregateOutcome {
                 results: Vec::new(),
-                warnings: vec![msg.to_string()],
+                warnings: vec![msg],
                 provider_statuses: Vec::new(),
             }
         }

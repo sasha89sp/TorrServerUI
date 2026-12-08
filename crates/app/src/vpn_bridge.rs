@@ -5,8 +5,8 @@ use torrserver_core::{
     parse_amnezia_import, parse_secret_vpn_configs, AmneziaConfigEntry, AmneziaMode, Language,
 };
 use torrserver_infra::{
-    download_vpn_proxy_binary, install_local_vpn_proxy_binary, select_ordered_configs,
-    AmneziaProxyManager,
+    download_vpn_proxy_binary, install_local_vpn_proxy_binary, probe_vpn_tunnel,
+    select_ordered_configs, AmneziaProxyManager,
 };
 use torrserver_platform::{get_clipboard_text, pick_executable_file, pick_vpn_conf_file};
 use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecModel};
@@ -269,7 +269,8 @@ pub fn wire_vpn_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 if ordered.is_empty() {
                     c_bg.vpn.manager.set_error("Нет конфигов AmneziaWG для проверки.");
                 } else {
-                    let mut ok_name = None;
+                    let mut ok_summary: Option<String> = None;
+                    let mut last_err = String::new();
                     for entry in ordered {
                         let mgr = c_bg.vpn.manager.clone();
                         let e_cl = entry.clone();
@@ -277,21 +278,32 @@ pub fn wire_vpn_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                             mgr.ensure_started_for_config(&e_cl)
                         })
                         .await
-                        .ok()
-                        .and_then(Result::ok);
-                        if started.is_some() {
-                            ok_name = Some(entry.name);
-                            break;
+                        .map_err(|e| format!("Ошибка запуска потока прокси: {e}"))
+                        .and_then(|r| r);
+                        match started {
+                            Ok(socks) => match probe_vpn_tunnel(&socks).await {
+                                Ok(trace) => {
+                                    ok_summary = Some(format!("{} ({trace})", entry.name));
+                                    break;
+                                }
+                                Err(err) => last_err = format!("{}: {err}", entry.name),
+                            },
+                            Err(err) => last_err = err,
                         }
                     }
-                    if let Some(name) = ok_name {
+                    if let Some(summary) = ok_summary {
                         c_bg.vpn.manager.clear_error();
-                        show_toast(&c_bg.runtime, &w_bg, format!("AmneziaWG готов: {name}"));
+                        c_bg.logger.info(format!("AmneziaWG probe OK: {summary}"));
+                        show_toast(&c_bg.runtime, &w_bg, format!("AmneziaWG работает: {summary}"));
                     } else {
-                        c_bg.vpn
-                            .manager
-                            .set_error("Все конфиги AmneziaWG недоступны.");
-                        show_toast(&c_bg.runtime, &w_bg, "Ошибка failover AmneziaWG");
+                        let err_msg = if last_err.is_empty() {
+                            "Все конфиги AmneziaWG недоступны.".to_string()
+                        } else {
+                            last_err
+                        };
+                        c_bg.vpn.manager.set_error(err_msg.clone());
+                        c_bg.logger.warn(format!("AmneziaWG probe failed: {err_msg}"));
+                        show_toast(&c_bg.runtime, &w_bg, err_msg);
                     }
                 }
                 let _ = slint::invoke_from_event_loop(move || {
@@ -326,11 +338,30 @@ pub fn wire_vpn_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                             "Installed AmneziaWG proxy ({label}) -> {}",
                             path.display()
                         ));
-                        show_toast(
-                            &c_bg.runtime,
-                            &w_bg,
-                            format!("Установлен прокси-модуль: {label}"),
-                        );
+                        let cfg = c_bg
+                            .settings
+                            .lock()
+                            .map(|s| s.amnezia.clone())
+                            .unwrap_or_default();
+                        let configs = c_bg.vpn.snapshot_configs();
+                        let mut toast = format!("Установлен прокси-модуль: {label}");
+                        if cfg.mode != AmneziaMode::Off {
+                            if let Some(first) = select_ordered_configs(&cfg, &configs).into_iter().next() {
+                                let mgr = c_bg.vpn.manager.clone();
+                                let entry = first.clone();
+                                if let Ok(Ok(_)) = tokio::task::spawn_blocking(move || {
+                                    mgr.ensure_started_for_config(&entry)
+                                })
+                                .await
+                                {
+                                    toast = format!(
+                                        "Установлен {label} и запущен профиль «{}»",
+                                        first.name
+                                    );
+                                }
+                            }
+                        }
+                        show_toast(&c_bg.runtime, &w_bg, toast);
                     }
                     Err(err) => {
                         c_bg.vpn.manager.set_error(err.clone());

@@ -176,7 +176,18 @@ pub fn wire_search_preview_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow)
         ss.on_refresh_selected_preview(move || {
             let cur = c.search.current_selected_id();
             if !cur.is_empty() {
-                load_search_preview_action(&c, w.clone(), cur, true);
+                load_search_preview_internal(&c, w.clone(), cur, true, false);
+            }
+        });
+    }
+
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ss.on_load_preview_frames_now(move || {
+            let cur = c.search.current_selected_id();
+            if !cur.is_empty() {
+                load_search_preview_internal(&c, w.clone(), cur, true, true);
             }
         });
     }
@@ -243,6 +254,16 @@ pub fn load_search_preview_action(
     weak: slint::Weak<MainWindow>,
     result_id: String,
     force_refresh: bool,
+) {
+    load_search_preview_internal(ctrl, weak, result_id, force_refresh, false);
+}
+
+fn load_search_preview_internal(
+    ctrl: &Arc<AppController>,
+    weak: slint::Weak<MainWindow>,
+    result_id: String,
+    force_refresh: bool,
+    force_load_frames: bool,
 ) {
     let Some(item) = ctrl.search.find_result(&result_id) else {
         return;
@@ -339,7 +360,7 @@ pub fn load_search_preview_action(
                 settings: &meta_cfg,
                 read_only: c_bg.storage.read_only,
                 force_refresh,
-                force_load_frames: false,
+                force_load_frames,
                 vpn_socks5h_proxy: vpn_proxy.as_deref(),
             },
         )

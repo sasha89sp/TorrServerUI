@@ -299,6 +299,54 @@ pub fn build_search_http_client(
         .map_err(|e| format!("Failed to build HTTP client: {e}"))
 }
 
+/// Verifies real end-to-end traffic through the local `socks5h://` AmneziaWG tunnel using
+/// Cloudflare's lightweight `/cdn-cgi/trace` endpoint (returns tunnel IP/country/WARP status).
+pub async fn probe_vpn_tunnel(socks5h_url: &str) -> Result<String, String> {
+    let client = build_search_http_client(Some(socks5h_url), 5, 7)?;
+    let resp = client
+        .get("https://1.1.1.1/cdn-cgi/trace")
+        .send()
+        .await
+        .map_err(|e| format!("Туннель не отвечает через {socks5h_url}: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!(
+            "Проверка туннеля вернула HTTP {}",
+            resp.status().as_u16()
+        ));
+    }
+    let body = resp
+        .text()
+        .await
+        .map_err(|e| format!("Ошибка чтения ответа туннеля: {e}"))?;
+    let mut ip = "";
+    let mut loc = "";
+    let mut warp = "";
+    for line in body.lines() {
+        if let Some(v) = line.strip_prefix("ip=") {
+            ip = v.trim();
+        } else if let Some(v) = line.strip_prefix("loc=") {
+            loc = v.trim();
+        } else if let Some(v) = line.strip_prefix("warp=") {
+            warp = v.trim();
+        }
+    }
+    let mut parts = Vec::new();
+    if !ip.is_empty() {
+        parts.push(ip.to_string());
+    }
+    if !loc.is_empty() {
+        parts.push(loc.to_string());
+    }
+    if warp == "on" || warp == "plus" {
+        parts.push(format!("WARP {warp}"));
+    }
+    if parts.is_empty() {
+        Ok("HTTP 200 OK".to_string())
+    } else {
+        Ok(parts.join(" • "))
+    }
+}
+
 fn find_local_proxy_binary(vpn_dir: &Path) -> Option<PathBuf> {
     #[cfg(target_os = "windows")]
     let names = ["awg-proxy.exe", "wireproxy.exe", "amneziawg-proxy.exe"];
