@@ -169,6 +169,7 @@ pub async fn apply_level3_kinopoisk(
     query: &str,
     year_hint: Option<u16>,
     api_key: &str,
+    fetch_frames: bool,
 ) -> bool {
     if api_key.trim().is_empty() || query.trim().is_empty() {
         return false;
@@ -292,26 +293,32 @@ pub async fn apply_level3_kinopoisk(
         }
     }
 
-    let img_url = format!(
-        "https://kinopoiskapiunofficial.tech/api/v2.2/films/{film_id}/images?type=STILL&page=1"
-    );
-    if let Ok(i_resp) = client
-        .get(&img_url)
-        .header("X-API-KEY", api_key.trim())
-        .send()
-        .await
-    {
-        if i_resp.status().is_success() {
-            if let Ok(iv) = i_resp.json::<Value>().await {
-                if let Some(items) = iv.get("items").and_then(Value::as_array) {
-                    for (idx, it) in items.iter().take(4).enumerate() {
-                        if let Some(u) = it
-                            .get("previewUrl")
-                            .or_else(|| it.get("imageUrl"))
-                            .and_then(Value::as_str)
-                        {
-                            if is_http_url(u) {
-                                push_unique_frame(&mut meta.frames, u.to_string(), &format!("Frame {}", idx + 1));
+    if fetch_frames {
+        let img_url = format!(
+            "https://kinopoiskapiunofficial.tech/api/v2.2/films/{film_id}/images?type=STILL&page=1"
+        );
+        if let Ok(i_resp) = client
+            .get(&img_url)
+            .header("X-API-KEY", api_key.trim())
+            .send()
+            .await
+        {
+            if i_resp.status().is_success() {
+                if let Ok(iv) = i_resp.json::<Value>().await {
+                    if let Some(items) = iv.get("items").and_then(Value::as_array) {
+                        for (idx, it) in items.iter().take(4).enumerate() {
+                            if let Some(u) = it
+                                .get("previewUrl")
+                                .or_else(|| it.get("imageUrl"))
+                                .and_then(Value::as_str)
+                            {
+                                if is_http_url(u) {
+                                    push_unique_frame(
+                                        &mut meta.frames,
+                                        u.to_string(),
+                                        &format!("Frame {}", idx + 1),
+                                    );
+                                }
                             }
                         }
                     }

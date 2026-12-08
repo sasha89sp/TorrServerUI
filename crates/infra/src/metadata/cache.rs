@@ -297,6 +297,113 @@ pub(crate) fn sanitize_hash_key(hash: &str) -> String {
     }
 }
 
+/// Compacts `UserData/torrserver/posters/` in place: removes all cached `*_frame_*` images,
+/// downscales any heavy `*_poster.{jpg,png,webp}` (> 40 KB or non-JPEG) to compact `180x260` JPEG,
+/// and updates portable `<hash>.json` metadata. Returns `(files_processed, bytes_freed)`.
+pub fn compact_posters_cache(posters_dir: &Path) -> (usize, u64) {
+    let Ok(entries) = fs::read_dir(posters_dir) else {
+        return (0, 0);
+    };
+    let mut files: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_file())
+        .collect();
+    files.sort();
+
+    let mut processed: usize = 0;
+    let mut freed_bytes: u64 = 0;
+
+    // 1) Delete all cached backdrop/still frame images (`<hash>_frame_<n>.*`)
+    for path in &files {
+        let name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if name.contains("_frame_") {
+            let size = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+            if fs::remove_file(path).is_ok() {
+                processed += 1;
+                freed_bytes = freed_bytes.saturating_add(size);
+            }
+        }
+    }
+
+    // 2) Downscale heavy full-res posters (`> 40 KB` or `.png`/`.webp`) into compact 180x260 JPEG
+    for path in &files {
+        if !path.is_file() {
+            continue;
+        }
+        let Some(ext) = path.extension().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let ext_l = ext.to_ascii_lowercase();
+        if !matches!(ext_l.as_str(), "jpg" | "png" | "webp") {
+            continue;
+        }
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let Some(hash_stem) = stem.strip_suffix("_poster") else {
+            continue;
+        };
+        let old_len = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+        if ext_l == "jpg" && old_len <= 40_000 {
+            continue;
+        }
+        if let Some(compact) =
+            crate::metadata::thumbs::compress_poster_to_compact_jpeg(path, posters_dir, hash_stem)
+        {
+            let new_len = fs::metadata(&compact).map(|m| m.len()).unwrap_or(0);
+            freed_bytes = freed_bytes.saturating_add(old_len.saturating_sub(new_len));
+            processed += 1;
+            if crate::metadata::thumbs::find_cached_card_thumb_path(posters_dir, hash_stem).is_none()
+            {
+                let _ = crate::metadata::thumbs::generate_card_thumbnail(
+                    &compact,
+                    posters_dir,
+                    hash_stem,
+                );
+            }
+        }
+    }
+
+    // 3) Update `<hash>.json` metadata to clear removed frames and point to compact `.jpg`
+    for path in &files {
+        if path.extension().and_then(|s| s.to_str()) != Some("json") {
+            continue;
+        }
+        let Some(hash_stem) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let Ok(raw) = fs::read_to_string(path) else {
+            continue;
+        };
+        let Ok(mut meta) = serde_json::from_str::<TorrentMetadata>(&raw) else {
+            continue;
+        };
+        let mut changed = false;
+        if !meta.frames.is_empty() {
+            meta.frames.clear();
+            changed = true;
+        }
+        let compact_jpg = format!("{hash_stem}_poster.jpg");
+        if posters_dir.join(&compact_jpg).is_file()
+            && meta.poster_local_path.as_deref() != Some(compact_jpg.as_str())
+        {
+            meta.poster_local_path = Some(compact_jpg);
+            changed = true;
+        }
+        if changed {
+            let portable = make_meta_portable(&meta);
+            let _ = save_cached_metadata(posters_dir, hash_stem, &portable);
+        }
+    }
+
+    (processed, freed_bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

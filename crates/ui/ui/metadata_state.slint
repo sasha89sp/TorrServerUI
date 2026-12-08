@@ -19,6 +19,8 @@ export global MetadataSettingsState {
     in-out property <bool> show-ratings-overview: true;
     in-out property <bool> show-ratings-cards: true;
     in-out property <bool> show-trailer-button: true;
+    in-out property <bool> skip-frames: true;
+    in-out property <bool> compact-posters-only: true;
 
     in-out property <string> status-note: "";
 
@@ -26,4 +28,5 @@ export global MetadataSettingsState {
     callback set-search-preview-scope(int);
     callback toggle-option(int);
     callback rescan-missing-posters();
+    callback compact-poster-cache();
 }

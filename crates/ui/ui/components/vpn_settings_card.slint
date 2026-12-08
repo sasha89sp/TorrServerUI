@@ -41,6 +41,32 @@ component VpnBtn inherits Rectangle {
     }
 }
 
+component VpnIconBtn inherits Rectangle {
+    in property <image> icon;
+    callback clicked();
+
+    width: 30px;
+    height: 30px;
+    border-radius: Theme.radius-control;
+    background: ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    Image {
+        width: 14px;
+        height: 14px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: root.icon;
+        colorize: ta.has-hover ? Theme.text-primary : Theme.text-secondary;
+    }
+}
+
 export component VpnSettingsCard inherits Rectangle {
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
@@ -144,8 +170,8 @@ export component VpnSettingsCard inherits Rectangle {
                         label: "Выбрать файл";
                         clicked => { VpnState.pick-vpn-proxy-binary(); }
                     }
-                    VpnBtn {
-                        label: "↻";
+                    VpnIconBtn {
+                        icon: @image-url("../icons/refresh.svg");
                         clicked => { VpnState.rescan-vpn-proxy(); }
                     }
                 }

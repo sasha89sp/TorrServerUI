@@ -152,6 +152,7 @@ pub fn spawn_search_batch_enrichment(
                             settings: &cfg_c,
                             read_only: ro,
                             force_refresh: false,
+                            force_load_frames: false,
                             vpn_socks5h_proxy: vpn_c.as_deref(),
                         },
                     )
@@ -422,6 +423,7 @@ async fn resolve_and_sync_added_item(
             settings: &meta_cfg,
             read_only: ctrl.storage.read_only,
             force_refresh: false,
+            force_load_frames: false,
             vpn_socks5h_proxy: vpn_proxy.as_deref(),
         },
     )

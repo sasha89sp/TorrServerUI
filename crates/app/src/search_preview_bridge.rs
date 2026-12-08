@@ -339,6 +339,7 @@ pub fn load_search_preview_action(
                 settings: &meta_cfg,
                 read_only: c_bg.storage.read_only,
                 force_refresh,
+                force_load_frames: false,
                 vpn_socks5h_proxy: vpn_proxy.as_deref(),
             },
         )

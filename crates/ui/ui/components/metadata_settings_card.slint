@@ -111,6 +111,18 @@ export component MetadataSettingsCard inherits Rectangle {
                 font-size: Theme.font-meta;
                 toggled => { MetadataSettingsState.toggle-option(2); }
             }
+            CheckRow {
+                label: "Не загружать кадры из фильмов (экономит RAM и диск; можно загрузить вручную во вкладке «Кадры»)";
+                checked: MetadataSettingsState.skip-frames;
+                font-size: Theme.font-meta;
+                toggled => { MetadataSettingsState.toggle-option(14); }
+            }
+            CheckRow {
+                label: "Экономные постеры (сразу сжимать в 180×260 JPEG ~15 КБ и удалять тяжёлые оригиналы)";
+                checked: MetadataSettingsState.compact-posters-only;
+                font-size: Theme.font-meta;
+                toggled => { MetadataSettingsState.toggle-option(15); }
+            }
 
             HorizontalLayout {
                 spacing: 10px;
@@ -325,6 +337,11 @@ export component MetadataSettingsCard inherits Rectangle {
             MetaBtn {
                 label: "Догрузить отсутствующие";
                 clicked => { MetadataSettingsState.rescan-missing-posters(); }
+            }
+
+            MetaBtn {
+                label: "Сжать кеш";
+                clicked => { MetadataSettingsState.compact-poster-cache(); }
             }
 
             MetaBtn {

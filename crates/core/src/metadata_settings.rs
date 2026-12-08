@@ -63,6 +63,12 @@ pub struct MetadataSettings {
     pub show_ratings_overview: bool,
     pub show_ratings_cards: bool,
     pub show_trailer_button: bool,
+
+    // RAM & disk cache economy (enabled by default)
+    /// Skip downloading backdrop/still frame images automatically (can still be loaded on demand).
+    pub skip_frames: bool,
+    /// Immediately re-encode posters into compact 180x260 JPEG (~15 KB) and discard heavy originals.
+    pub compact_posters_only: bool,
 }
 
 impl Default for MetadataSettings {
@@ -83,6 +89,8 @@ impl Default for MetadataSettings {
             show_ratings_overview: true,
             show_ratings_cards: true,
             show_trailer_button: true,
+            skip_frames: true,
+            compact_posters_only: true,
         }
     }
 }
@@ -105,6 +113,8 @@ impl MetadataSettings {
             11 => self.show_ratings_overview = !self.show_ratings_overview,
             12 => self.show_ratings_cards = !self.show_ratings_cards,
             13 => self.show_trailer_button = !self.show_trailer_button,
+            14 => self.skip_frames = !self.skip_frames,
+            15 => self.compact_posters_only = !self.compact_posters_only,
             _ => {}
         }
     }

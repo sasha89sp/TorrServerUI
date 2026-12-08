@@ -38,11 +38,12 @@ pub use local_backup::{
 };
 pub use logging::AppLogger;
 pub use metadata::{
-    cached_metadata_missing_ratings, clone_cached_metadata_to_hash, detect_image_extension,
-    ensure_card_thumbnail, find_cached_card_thumb_path, find_cached_poster_path,
-    load_cached_ratings_map, load_downscaled_rgba, resolve_metadata_cascade,
-    resolve_metadata_cascade_with_proxy, resolve_metadata_with_options, try_reuse_cached_by_title,
-    MetadataResolveOptions, METADATA_CACHE_TTL_SECS, METADATA_NEGATIVE_CACHE_TTL_SECS,
+    cached_metadata_missing_ratings, clone_cached_metadata_to_hash, compact_posters_cache,
+    detect_image_extension, ensure_card_thumbnail, find_cached_card_thumb_path,
+    find_cached_poster_path, load_cached_ratings_map, load_downscaled_rgba,
+    resolve_metadata_cascade, resolve_metadata_cascade_with_proxy, resolve_metadata_with_options,
+    try_reuse_cached_by_title, MetadataResolveOptions, METADATA_CACHE_TTL_SECS,
+    METADATA_NEGATIVE_CACHE_TTL_SECS,
 };
 pub use search::{
     build_search_client, fetch_rutracker_topic_magnet, run_aggregated_search,

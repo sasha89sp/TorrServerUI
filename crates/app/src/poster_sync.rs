@@ -367,6 +367,7 @@ pub fn start_background_poster_fetcher(
                         settings: &meta_cfg,
                         read_only: c.storage.read_only,
                         force_refresh: upgrade_ratings,
+                        force_load_frames: false,
                         vpn_socks5h_proxy: vpn_proxy.as_deref(),
                     },
                 )

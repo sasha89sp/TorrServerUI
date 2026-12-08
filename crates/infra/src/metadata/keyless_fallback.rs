@@ -339,6 +339,8 @@ pub async fn persist_resolved_metadata(
     raw_title: &str,
     posters_dir: &Path,
     force_refresh: bool,
+    compact_posters_only: bool,
+    download_frames: bool,
     variants: &[String],
     year_hint: Option<u16>,
     is_series: bool,
@@ -389,27 +391,48 @@ pub async fn persist_resolved_metadata(
     }
 
     if let Some(saved) = saved_opt {
-        meta.poster_local_path = Some(saved.display().to_string());
-        let thumb_src = saved.clone();
         let thumb_dir = posters_dir.to_path_buf();
         let thumb_hash = safe_hash.to_string();
-        let _ = tokio::task::spawn_blocking(move || {
-            crate::metadata::thumbs::generate_card_thumbnail(&thumb_src, &thumb_dir, &thumb_hash)
+        let final_path = tokio::task::spawn_blocking(move || {
+            let poster_path = if compact_posters_only {
+                crate::metadata::thumbs::compress_poster_to_compact_jpeg(
+                    &saved,
+                    &thumb_dir,
+                    &thumb_hash,
+                )
+                .unwrap_or(saved)
+            } else {
+                saved
+            };
+            let _ = crate::metadata::thumbs::generate_card_thumbnail(
+                &poster_path,
+                &thumb_dir,
+                &thumb_hash,
+            );
+            poster_path
         })
-        .await;
+        .await
+        .ok();
+        if let Some(p) = final_path {
+            meta.poster_local_path = Some(p.display().to_string());
+        }
     }
 
-    for (idx, frame) in meta.frames.iter_mut().take(4).enumerate() {
-        if let Some(saved) = download_cached_image(
-            client,
-            &frame.url,
-            posters_dir,
-            &format!("{safe_hash}_frame_{idx}"),
-        )
-        .await
-        {
-            frame.local_path = Some(saved.display().to_string());
+    if download_frames {
+        for (idx, frame) in meta.frames.iter_mut().take(4).enumerate() {
+            if let Some(saved) = download_cached_image(
+                client,
+                &frame.url,
+                posters_dir,
+                &format!("{safe_hash}_frame_{idx}"),
+            )
+            .await
+            {
+                frame.local_path = Some(saved.display().to_string());
+            }
         }
+    } else {
+        meta.frames.clear();
     }
 
     let portable_meta = crate::metadata::cache::make_meta_portable(meta);

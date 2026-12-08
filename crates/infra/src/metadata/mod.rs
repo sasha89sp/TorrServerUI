@@ -19,9 +19,10 @@ use torrserver_core::{
 };
 
 pub use cache::{
-    cached_metadata_missing_ratings, clone_cached_metadata_to_hash, detect_image_extension,
-    find_cached_poster_path, load_cached_ratings_map, save_title_cache_mirror,
-    try_reuse_cached_by_title, METADATA_CACHE_TTL_SECS, METADATA_NEGATIVE_CACHE_TTL_SECS,
+    cached_metadata_missing_ratings, clone_cached_metadata_to_hash, compact_posters_cache,
+    detect_image_extension, find_cached_poster_path, load_cached_ratings_map,
+    save_title_cache_mirror, try_reuse_cached_by_title, METADATA_CACHE_TTL_SECS,
+    METADATA_NEGATIVE_CACHE_TTL_SECS,
 };
 use cache::{load_cached_metadata, sanitize_hash_key};
 use cinemeta::{apply_level_cinemeta_by_id, apply_level_cinemeta_search};
@@ -32,8 +33,8 @@ use keyless_fallback::{persist_resolved_metadata, run_relaxed_and_jacred_pass};
 use matcher::is_cyrillic_only_variants;
 use providers::{apply_level1_lampa, apply_level2_tracker_html, apply_level3_kinopoisk};
 pub use thumbs::{
-    ensure_card_thumbnail, find_cached_card_thumb_path, generate_card_thumbnail,
-    load_downscaled_rgba,
+    compress_poster_to_compact_jpeg, ensure_card_thumbnail, find_cached_card_thumb_path,
+    generate_card_thumbnail, load_downscaled_rgba,
 };
 use tmdb_kp::{apply_kp_xml_ratings, apply_level_tmdb};
 
@@ -45,6 +46,7 @@ pub struct MetadataResolveOptions<'a> {
     pub settings: &'a MetadataSettings,
     pub read_only: bool,
     pub force_refresh: bool,
+    pub force_load_frames: bool,
     pub vpn_socks5h_proxy: Option<&'a str>,
 }
 
@@ -95,6 +97,7 @@ pub async fn resolve_metadata_cascade_with_proxy(
             settings: &defaults,
             read_only,
             force_refresh,
+            force_load_frames: false,
             vpn_socks5h_proxy,
         },
     )
@@ -166,9 +169,11 @@ pub async fn resolve_metadata_with_options(
         let _ = apply_kp_direct_poster(&client, &mut meta).await;
     }
 
+    let want_frames = !cfg.skip_frames || opts.force_load_frames;
+
     // Level 3: Kinopoisk Unofficial API v2.1 / v2.2 (when optional API key is provided)
     if cfg.enable_kp_api
-        && (!meta.is_rich() || meta.rating_kp.is_none())
+        && (!meta.is_rich() || meta.rating_kp.is_none() || (want_frames && meta.frames.is_empty()))
         && !opts.kinopoisk_api_key.trim().is_empty()
     {
         for q in [&ru_query, &primary_query] {
@@ -179,6 +184,7 @@ pub async fn resolve_metadata_with_options(
                     q,
                     year_hint,
                     opts.kinopoisk_api_key,
+                    want_frames,
                 )
                 .await
             {
@@ -323,7 +329,9 @@ pub async fn resolve_metadata_with_options(
             let _ = apply_level_tvmaze(&client, &mut meta, &variants, year_hint).await;
         }
         if cfg.enable_imdb
-            && (!meta.is_rich() || meta.frames.is_empty() || meta.rating_imdb.is_none())
+            && (!meta.is_rich()
+                || (want_frames && meta.frames.is_empty())
+                || meta.rating_imdb.is_none())
         {
             for q in &variants {
                 if let Some(tt) =
@@ -405,7 +413,7 @@ pub async fn resolve_metadata_with_options(
         }
     }
 
-    // Cache poster, compact 84x116 card thumbnail, and up to 4 frames locally on disk
+    // Cache compact poster, 84x116 card thumbnail, and optional frames on disk
     if !opts.read_only {
         persist_resolved_metadata(
             &client,
@@ -414,6 +422,8 @@ pub async fn resolve_metadata_with_options(
             raw_title,
             posters_dir,
             opts.force_refresh,
+            cfg.compact_posters_only,
+            want_frames,
             &variants,
             year_hint,
             is_series,

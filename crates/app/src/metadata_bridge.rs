@@ -1,8 +1,10 @@
 use std::sync::Arc;
-use torrserver_core::SearchPreviewScope;
-use torrserver_ui::slint::{ComponentHandle, SharedString};
+use torrserver_core::{format_bytes, SearchPreviewScope};
+use torrserver_infra::compact_posters_cache;
+use torrserver_ui::slint::{self, ComponentHandle, SharedString};
 use torrserver_ui::{MainWindow, MetadataSettingsState};
 
+use crate::downloads_aria2_helpers::refresh_storage_usage_async;
 use crate::engine_bridge::re_render_torrents_from_cache;
 use crate::stage8_helpers::show_toast;
 use crate::sync_security_bridge::persist_secret_mutation;
@@ -49,6 +51,8 @@ pub fn push_metadata_settings_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) 
     ms.set_show_ratings_overview(cfg.show_ratings_overview);
     ms.set_show_ratings_cards(cfg.show_ratings_cards);
     ms.set_show_trailer_button(cfg.show_trailer_button);
+    ms.set_skip_frames(cfg.skip_frames);
+    ms.set_compact_posters_only(cfg.compact_posters_only);
 }
 
 pub fn wire_metadata_settings_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
@@ -136,6 +140,43 @@ pub fn wire_metadata_settings_callbacks(ctrl: &Arc<AppController>, ui: &MainWind
                     .set_status_note(SharedString::from(msg));
                 c.refresh_logs_in_ui(&win);
             }
+        });
+    }
+
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ms.on_compact_poster_cache(move || {
+            let c_bg = Arc::clone(&c);
+            let w_bg = w.clone();
+            c.runtime.spawn_blocking(move || {
+                let (processed, freed) =
+                    compact_posters_cache(&c_bg.storage.paths.posters_dir);
+                let msg = if processed == 0 && freed == 0 {
+                    "Кеш постеров уже компактен (кадры и тяжёлые оригиналы не найдены)."
+                        .to_string()
+                } else {
+                    format!(
+                        "Кеш постеров сжат: обработано {processed} ф., освобождено {}",
+                        format_bytes(freed)
+                    )
+                };
+                c_bg.logger.info(msg.clone());
+                show_toast(&c_bg.runtime, &w_bg, msg.clone());
+                let c_ui = Arc::clone(&c_bg);
+                let w_ui = w_bg.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    crate::poster_sync::clear_card_poster_cache();
+                    invalidate_torrents_ui_fingerprint();
+                    if let Some(win) = w_ui.upgrade() {
+                        win.global::<MetadataSettingsState>()
+                            .set_status_note(SharedString::from(msg));
+                        re_render_torrents_from_cache(&c_ui, &win);
+                        c_ui.refresh_logs_in_ui(&win);
+                    }
+                });
+                refresh_storage_usage_async(&c_bg, w_bg);
+            });
         });
     }
 }

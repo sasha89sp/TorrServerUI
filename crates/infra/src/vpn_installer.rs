@@ -5,20 +5,22 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
+#[cfg(target_os = "windows")]
 use crate::torrserver::validate_pe_binary;
 
-/// Ordered list of GitHub repositories providing unprivileged WireGuard / AmneziaWG SOCKS5 proxy binaries.
-/// AmneziaWG-aware forks are checked first (supporting Jc/Jmin/Jmax/S1/S2/H1..H4 obfuscation),
-/// followed by upstream `pufferffish/wireproxy` as a reliable fallback for standard WireGuard configs.
+/// Ordered list of GitHub repositories providing unprivileged AmneziaWG / WireGuard SOCKS5 proxy binaries.
+/// `bropines/awg-wireproxy` is checked first (full AmneziaWG 1.0/1.5/2.0 Jc/Jmin/Jmax/S1..S4/H1..H4 & WARP),
+/// followed by other AWG forks and upstream `windtf/wireproxy` for standard WireGuard configs.
 const VPN_PROXY_REPOS: &[(&str, &str)] = &[
+    ("bropines/awg-wireproxy", "awg-wireproxy"),
+    ("ageich/wireproxy-awg", "wireproxy-awg"),
     ("artem-russkikh/wireproxy-awg", "wireproxy-awg"),
-    ("octeep/wireproxy", "wireproxy"),
-    ("pufferffish/wireproxy", "wireproxy"),
+    ("windtf/wireproxy", "wireproxy"),
 ];
 
 #[cfg(target_os = "windows")]
 const FALLBACK_WIN64_ARCHIVE: &str =
-    "https://github.com/pufferffish/wireproxy/releases/latest/download/wireproxy_windows_amd64.tar.gz";
+    "https://github.com/windtf/wireproxy/releases/latest/download/wireproxy_windows_amd64.tar.gz";
 
 #[cfg(target_os = "windows")]
 pub fn proxy_binary_names() -> &'static [&'static str] {
@@ -175,7 +177,15 @@ fn pick_matching_platform_asset(release_json: &Value) -> Option<String> {
             .get("browser_download_url")
             .and_then(Value::as_str)
             .unwrap_or("");
-        if !url.starts_with("https://") || name.ends_with(".sha256") || name.ends_with(".txt") || name.ends_with(".sig") {
+        if !url.starts_with("https://")
+            || name.ends_with(".sha256")
+            || name.ends_with(".txt")
+            || name.ends_with(".sig")
+            || name.ends_with(".asc")
+            || name.ends_with(".deb")
+            || name.ends_with(".rpm")
+            || name.ends_with(".apk")
+        {
             continue;
         }
         let os_ok = os_tokens.iter().any(|t| name.contains(t));
@@ -305,7 +315,7 @@ fn run_archive_extract(archive: &Path, extract_dir: &Path, is_zip: bool) -> bool
             .status()
             .map(|s| s.success())
             .unwrap_or(false);
-        if tar_ok {
+        if tar_ok && dir_has_any_entry(extract_dir) {
             return true;
         }
         if is_zip {
@@ -319,7 +329,8 @@ fn run_archive_extract(archive: &Path, extract_dir: &Path, is_zip: bool) -> bool
                 .creation_flags(CREATE_NO_WINDOW)
                 .status()
                 .map(|s| s.success())
-                .unwrap_or(false);
+                .unwrap_or(false)
+                && dir_has_any_entry(extract_dir);
         }
         false
     }
@@ -341,28 +352,87 @@ fn run_archive_extract(archive: &Path, extract_dir: &Path, is_zip: bool) -> bool
     }
 }
 
+#[cfg(target_os = "windows")]
+fn dir_has_any_entry(dir: &Path) -> bool {
+    fs::read_dir(dir)
+        .ok()
+        .and_then(|mut it| it.next())
+        .is_some()
+}
+
 fn find_extracted_proxy_binary(dir: &Path) -> Option<PathBuf> {
-    let entries = fs::read_dir(dir).ok()?;
+    let mut best: Option<(u8, u64, PathBuf)> = None;
+    scan_extracted_binaries(dir, &mut best);
+    best.map(|(_, _, p)| p)
+}
+
+fn scan_extracted_binaries(dir: &Path, best: &mut Option<(u8, u64, PathBuf)>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
     for entry in entries.flatten() {
         let p = entry.path();
         if p.is_dir() {
-            if let Some(found) = find_extracted_proxy_binary(&p) {
-                return Some(found);
-            }
-        } else if let Some(name) = p.file_name().and_then(|s| s.to_str()) {
-            let lower = name.to_ascii_lowercase();
-            let is_match = lower.contains("wireproxy") || lower.contains("awg-proxy");
-            #[cfg(target_os = "windows")]
-            let ext_ok = lower.ends_with(".exe");
-            #[cfg(not(target_os = "windows"))]
-            let ext_ok = !lower.ends_with(".md")
-                && !lower.ends_with(".txt")
-                && !lower.ends_with(".conf")
-                && !lower.ends_with(".json");
-            if is_match && ext_ok {
-                return Some(p);
-            }
+            scan_extracted_binaries(&p, best);
+            continue;
+        }
+        let Ok(meta) = fs::metadata(&p) else {
+            continue;
+        };
+        let size = meta.len();
+        if size < 150_000 || !is_native_executable_magic(&p) {
+            continue;
+        }
+        let lower = p
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if lower.ends_with(".md")
+            || lower.ends_with(".txt")
+            || lower.ends_with(".conf")
+            || lower.ends_with(".json")
+            || lower.ends_with(".sig")
+        {
+            continue;
+        }
+        let name_hit = lower.contains("awg") || lower.contains("wireproxy");
+        let score: u8 = if name_hit && lower.ends_with(".exe") {
+            3
+        } else if name_hit {
+            2
+        } else {
+            1
+        };
+        let replace = match best {
+            Some((b_score, b_size, _)) => score > *b_score || (score == *b_score && size > *b_size),
+            None => true,
+        };
+        if replace {
+            *best = Some((score, size, p));
         }
     }
-    None
+}
+
+fn is_native_executable_magic(path: &Path) -> bool {
+    use std::io::Read;
+    let Ok(mut file) = fs::File::open(path) else {
+        return false;
+    };
+    let mut magic = [0u8; 4];
+    if file.read_exact(&mut magic).is_err() {
+        return false;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        magic[0] == b'M' && magic[1] == b'Z'
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        magic == [0x7F, b'E', b'L', b'F']
+            || magic == [0xCF, 0xFA, 0xED, 0xFE]
+            || magic == [0xFE, 0xED, 0xFA, 0xCF]
+            || magic == [0xCA, 0xFE, 0xBA, 0xBE]
+            || magic == [0xCE, 0xFA, 0xED, 0xFE]
+    }
 }

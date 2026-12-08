@@ -56,17 +56,56 @@ component FrameThumbCard inherits Rectangle {
 
 export component DetailsFramesTab inherits VerticalLayout {
     in property <[FrameThumbRow]> frames;
+    in property <bool> loading: false;
     callback open-lightbox(int);
+    callback load-frames-now();
 
     spacing: 8px;
     alignment: start;
     vertical-stretch: 0;
 
-    if frames.length == 0 : Text {
-        text: Strings.details-frames-empty;
-        color: Theme.text-muted;
-        font-size: Theme.font-meta;
-        wrap: word-wrap;
+    if frames.length == 0 : VerticalLayout {
+        spacing: 8px;
+        alignment: start;
+
+        Text {
+            text: Strings.details-frames-empty;
+            color: Theme.text-muted;
+            font-size: Theme.font-meta;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            alignment: start;
+            Rectangle {
+                height: 30px;
+                border-radius: Theme.radius-control;
+                background: load-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                border-width: 1px;
+                border-color: Theme.border-default;
+
+                load-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        if !root.loading {
+                            root.load-frames-now();
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    Text {
+                        text: root.loading ? "Загрузка кадров..." : "Загрузить кадры";
+                        color: Theme.text-primary;
+                        font-size: Theme.font-badge;
+                        font-weight: 500;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
     }
 
     // 2-column thumbnail grid (up to 4 cached frames)

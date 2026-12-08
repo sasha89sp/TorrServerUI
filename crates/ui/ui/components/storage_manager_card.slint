@@ -1,6 +1,7 @@
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DownloadsState } from "../stage8_state.slint";
+import { MetadataSettingsState } from "../metadata_state.slint";
 import { StBtn } from "storage_downloads_card.slint";
 
 component UsageStatBox inherits Rectangle {
@@ -96,6 +97,10 @@ export component StorageManagerCard inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
             alignment: start;
+            StBtn {
+                label: "Сжать кеш (убрать кадры)";
+                clicked => { MetadataSettingsState.compact-poster-cache(); }
+            }
             StBtn {
                 label: Strings.storage-clear-posters;
                 clicked => { DownloadsState.clear-poster-cache(); }

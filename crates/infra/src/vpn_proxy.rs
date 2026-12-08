@@ -148,11 +148,13 @@ impl AmneziaProxyManager {
             .map_err(|e| format!("Не удалось записать конфиг прокси: {e}"))?;
 
         if let Some(bin) = find_local_proxy_binary(&guard.vpn_dir) {
+            let log_path = guard.vpn_dir.join("awg-proxy.log");
+            let (out_stdio, err_stdio) = open_proxy_log_stdio(&log_path);
             let mut cmd = Command::new(&bin);
             cmd.args(["-c", &conf_path.to_string_lossy()])
                 .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null());
+                .stdout(out_stdio)
+                .stderr(err_stdio);
             #[cfg(target_os = "windows")]
             {
                 use std::os::windows::process::CommandExt;
@@ -160,7 +162,24 @@ impl AmneziaProxyManager {
                 cmd.creation_flags(CREATE_NO_WINDOW);
             }
             match cmd.spawn() {
-                Ok(child) => {
+                Ok(mut child) => {
+                    let socks_port = guard.socks_port;
+                    for _ in 0..15 {
+                        if is_loopback_port_open(socks_port) {
+                            break;
+                        }
+                        if let Ok(Some(status)) = child.try_wait() {
+                            let msg = format_proxy_exit_error(&log_path, status.code());
+                            guard.last_error = msg.clone();
+                            return Err(msg);
+                        }
+                        std::thread::sleep(Duration::from_millis(100));
+                    }
+                    if let Ok(Some(status)) = child.try_wait() {
+                        let msg = format_proxy_exit_error(&log_path, status.code());
+                        guard.last_error = msg.clone();
+                        return Err(msg);
+                    }
                     guard.child = Some(child);
                     guard.active_config_id = Some(entry.id.clone());
                     guard.active_config_name = entry.name.clone();
@@ -168,7 +187,10 @@ impl AmneziaProxyManager {
                     return Ok(socks_url);
                 }
                 Err(err) => {
-                    let msg = format!("Не удалось запустить AmneziaWG прокси ({}): {err}", bin.display());
+                    let msg = format!(
+                        "Не удалось запустить AmneziaWG прокси ({}): {err}",
+                        bin.display()
+                    );
                     guard.last_error = msg.clone();
                     return Err(msg);
                 }
@@ -301,15 +323,58 @@ fn is_loopback_port_open(port: u16) -> bool {
     .is_ok()
 }
 
+fn open_proxy_log_stdio(log_path: &Path) -> (Stdio, Stdio) {
+    match fs::File::create(log_path) {
+        Ok(file) => {
+            let err_stdio = file
+                .try_clone()
+                .map(Stdio::from)
+                .unwrap_or_else(|_| Stdio::null());
+            (Stdio::from(file), err_stdio)
+        }
+        Err(_) => (Stdio::null(), Stdio::null()),
+    }
+}
+
+fn format_proxy_exit_error(log_path: &Path, exit_code: Option<i32>) -> String {
+    let code_str = exit_code
+        .map(|c| c.to_string())
+        .unwrap_or_else(|| "?".to_string());
+    let tail = fs::read_to_string(log_path)
+        .ok()
+        .and_then(|txt| {
+            txt.lines()
+                .rev()
+                .map(str::trim)
+                .find(|l| !l.is_empty())
+                .map(|s| s.chars().take(180).collect::<String>())
+        })
+        .unwrap_or_default();
+    if tail.is_empty() {
+        format!(
+            "awg-proxy завершился сразу (код {code_str}). Нажмите «Переустановить» для загрузки awg-wireproxy."
+        )
+    } else {
+        format!("awg-proxy завершился (код {code_str}): {tail}")
+    }
+}
+
 fn build_wireproxy_config(entry: &AmneziaConfigEntry, socks_port: u16) -> String {
+    let raw = entry.raw_config.trim();
+    if raw.to_ascii_lowercase().contains("[socks5]") {
+        return format!(
+            "# TorrServerUI local unprivileged AmneziaWG SOCKS5h proxy (no TUN/UAC)\n\
+             # Profile: {}\n\
+             {}\n",
+            entry.name, raw
+        );
+    }
     format!(
         "# TorrServerUI local unprivileged AmneziaWG SOCKS5h proxy (no TUN/UAC)\n\
          # Profile: {}\n\
          {}\n\n\
          [Socks5]\n\
          BindAddress = 127.0.0.1:{}\n",
-        entry.name,
-        entry.raw_config.trim(),
-        socks_port
+        entry.name, raw, socks_port
     )
 }

@@ -8,6 +8,10 @@ use std::path::{Path, PathBuf};
 pub const CARD_THUMB_W: u32 = 84;
 pub const CARD_THUMB_H: u32 = 116;
 
+/// Compact detail-panel poster dimensions (~12-20 KB JPEG on disk, tiny RAM footprint).
+pub const COMPACT_POSTER_W: u32 = 180;
+pub const COMPACT_POSTER_H: u32 = 260;
+
 /// O(1) disk lookup for an existing compact card thumbnail (`<hash>_thumb.jpg`).
 pub fn find_cached_card_thumb_path(posters_dir: &Path, hash: &str) -> Option<PathBuf> {
     let safe = sanitize_hash(hash);
@@ -50,6 +54,55 @@ pub fn generate_card_thumbnail(
     if fs::rename(&tmp, &target).is_err() {
         let _ = fs::remove_file(&target);
         fs::rename(&tmp, &target).ok()?;
+    }
+    Some(target)
+}
+
+/// Proportionally downscales `src_path` to fit within `180x260` and atomically writes a compact
+/// JPEG (`<safe>_poster.jpg`, ~12-20 KB), removing heavy `.png`/`.webp` originals if present.
+pub fn compress_poster_to_compact_jpeg(
+    src_path: &Path,
+    posters_dir: &Path,
+    hash: &str,
+) -> Option<PathBuf> {
+    if !src_path.is_file() {
+        return None;
+    }
+    let safe = sanitize_hash(hash);
+    let target = posters_dir.join(format!("{safe}_poster.jpg"));
+    let img = image::open(src_path).ok()?;
+    let resized = if img.width() > COMPACT_POSTER_W || img.height() > COMPACT_POSTER_H {
+        img.resize(COMPACT_POSTER_W, COMPACT_POSTER_H, FilterType::Triangle)
+    } else {
+        img
+    };
+    let rgb = resized.to_rgb8();
+
+    fs::create_dir_all(posters_dir).ok()?;
+    let tmp = posters_dir.join(format!("{safe}_poster.jpg.tmp"));
+    let mut encoded = Vec::with_capacity(16_384);
+    let mut encoder = JpegEncoder::new_with_quality(&mut encoded, 82);
+    encoder
+        .encode(
+            rgb.as_raw(),
+            rgb.width(),
+            rgb.height(),
+            ExtendedColorType::Rgb8,
+        )
+        .ok()?;
+    fs::write(&tmp, &encoded).ok()?;
+    if fs::rename(&tmp, &target).is_err() {
+        let _ = fs::remove_file(&target);
+        fs::rename(&tmp, &target).ok()?;
+    }
+    if src_path != target {
+        let _ = fs::remove_file(src_path);
+    }
+    for ext in ["png", "webp"] {
+        let extra = posters_dir.join(format!("{safe}_poster.{ext}"));
+        if extra.is_file() {
+            let _ = fs::remove_file(extra);
+        }
     }
     Some(target)
 }

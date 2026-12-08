@@ -33,7 +33,17 @@ pub fn wire_details_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         ds.on_refresh_metadata(move |hash| {
             let h = hash.to_string();
             if !h.is_empty() {
-                load_torrent_details_action(&c, w.clone(), h, true);
+                load_torrent_details_internal(&c, w.clone(), h, true, false);
+            }
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_load_frames_now(move || {
+            let h = c.details.current_selected_hash();
+            if !h.is_empty() {
+                load_torrent_details_internal(&c, w.clone(), h, true, true);
             }
         });
     }
@@ -209,6 +219,16 @@ pub fn load_torrent_details_action(
     weak: slint::Weak<MainWindow>,
     hash: String,
     force_refresh: bool,
+) {
+    load_torrent_details_internal(ctrl, weak, hash, force_refresh, false);
+}
+
+fn load_torrent_details_internal(
+    ctrl: &Arc<AppController>,
+    weak: slint::Weak<MainWindow>,
+    hash: String,
+    force_refresh: bool,
+    force_load_frames: bool,
 ) {
     let hash_norm = hash.trim().to_ascii_lowercase();
     if hash_norm.is_empty() {
@@ -418,6 +438,7 @@ pub fn load_torrent_details_action(
                 settings: &meta_cfg,
                 read_only: ctrl_bg.storage.read_only,
                 force_refresh,
+                force_load_frames,
                 vpn_socks5h_proxy: vpn_proxy.as_deref(),
             },
         )
