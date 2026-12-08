@@ -10,6 +10,7 @@ use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecMode
 use torrserver_ui::{DiagnosticLogRow, DiagnosticsState, MainWindow};
 
 use crate::diagnostics_tasks::{compose_markdown_snapshot, run_self_check_action};
+use crate::stage8_helpers::show_toast;
 use crate::viewmodel::{AppController, APP_VERSION};
 
 pub struct DiagnosticsContext {
@@ -54,7 +55,6 @@ pub fn push_filtered_logs_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let filtered = filter_diagnostic_logs(&all, level, &query);
     let rows: Vec<DiagnosticLogRow> = filtered
         .iter()
-        .rev()
         .map(|ev| DiagnosticLogRow {
             timestamp: SharedString::from(ev.timestamp.as_str()),
             level: SharedString::from(ev.level.as_str()),
@@ -136,6 +136,71 @@ pub fn wire_diagnostics_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             if let Some(win) = w.upgrade() {
                 push_filtered_logs_to_ui(&c, &win);
             }
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_copy_log_line(move |line| {
+            let text = line.to_string();
+            if text.trim().is_empty() {
+                return;
+            }
+            let c_bg = Arc::clone(&c);
+            let w_bg = w.clone();
+            c.runtime.spawn_blocking(move || {
+                let note = match set_clipboard_text(&text) {
+                    Ok(()) => "Строка журнала скопирована в буфер обмена.".to_string(),
+                    Err(err) => format!("Не удалось скопировать строку: {err}"),
+                };
+                show_toast(&c_bg.runtime, &w_bg, note.clone());
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(win) = w_bg.upgrade() {
+                        win.global::<DiagnosticsState>()
+                            .set_status_note(SharedString::from(note));
+                    }
+                });
+            });
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_copy_filtered_logs(move || {
+            let level = c.diag.log_level_filter.lock().map(|g| *g).unwrap_or(0);
+            let query = c
+                .diag
+                .log_search_query
+                .lock()
+                .map(|g| g.clone())
+                .unwrap_or_default();
+            let all = c.logger.recent_events();
+            let filtered = filter_diagnostic_logs(&all, level, &query);
+            let count = filtered.len();
+            let payload: String = filtered
+                .iter()
+                .map(|ev| format!("{} [{}] {}", ev.timestamp, ev.level.as_str(), ev.message))
+                .collect::<Vec<_>>()
+                .join("\n");
+            let c_bg = Arc::clone(&c);
+            let w_bg = w.clone();
+            c.runtime.spawn_blocking(move || {
+                let note = if payload.is_empty() {
+                    "Журнал пуст — нечего копировать.".to_string()
+                } else {
+                    match set_clipboard_text(&payload) {
+                        Ok(()) => format!("Скопировано строк журнала: {count}"),
+                        Err(err) => format!("Не удалось скопировать журнал: {err}"),
+                    }
+                };
+                show_toast(&c_bg.runtime, &w_bg, note.clone());
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(win) = w_bg.upgrade() {
+                        win.global::<DiagnosticsState>()
+                            .set_status_note(SharedString::from(note));
+                    }
+                });
+            });
         });
     }
     {

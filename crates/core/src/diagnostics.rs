@@ -130,9 +130,8 @@ pub fn build_ai_markdown_snapshot(input: &DiagnosticSnapshotInput<'_>) -> String
         input.profiler.user_objects
     ));
 
-    md.push_str("\n## Recent Logs (last 40 events, secrets excluded)\n```text\n");
-    let start = input.logs.len().saturating_sub(40);
-    for ev in &input.logs[start..] {
+    md.push_str("\n## Recent Logs (last 40 events, newest first, secrets excluded)\n```text\n");
+    for ev in input.logs.iter().take(40) {
         md.push_str(&format!(
             "{} [{}] {}\n",
             ev.timestamp,

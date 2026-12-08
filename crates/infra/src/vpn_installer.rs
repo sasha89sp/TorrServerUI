@@ -1,9 +1,12 @@
+use flate2::read::GzDecoder;
 use reqwest::Client;
 use serde_json::Value;
 use std::fs;
+use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
+use tar::Archive;
+use zip::ZipArchive;
 
 #[cfg(target_os = "windows")]
 use crate::torrserver::validate_pe_binary;
@@ -21,6 +24,8 @@ const VPN_PROXY_REPOS: &[(&str, &str)] = &[
 #[cfg(target_os = "windows")]
 const FALLBACK_WIN64_ARCHIVE: &str =
     "https://github.com/windtf/wireproxy/releases/latest/download/wireproxy_windows_amd64.tar.gz";
+
+const MIN_PROXY_BINARY_BYTES: usize = 150_000;
 
 #[cfg(target_os = "windows")]
 pub fn proxy_binary_names() -> &'static [&'static str] {
@@ -49,26 +54,18 @@ pub fn install_local_vpn_proxy_binary(vpn_dir: &Path, src: &Path) -> Result<Path
     }
     fs::create_dir_all(vpn_dir)
         .map_err(|e| format!("Не удалось создать папку vpn: {e}"))?;
-    #[cfg(target_os = "windows")]
-    let target = vpn_dir.join("awg-proxy.exe");
-    #[cfg(not(target_os = "windows"))]
-    let target = vpn_dir.join("awg-proxy");
-
+    let target = target_binary_path(vpn_dir);
     if src != target {
         fs::copy(src, &target)
             .map_err(|e| format!("Не удалось скопировать прокси-модуль: {e}"))?;
     }
-    #[cfg(target_os = "windows")]
-    if let Err(err) = validate_pe_binary(&target, 150_000) {
-        let _ = fs::remove_file(&target);
-        return Err(format!("Файл прокси не прошёл проверку PE (MZ): {err}"));
-    }
-    #[cfg(unix)]
-    set_unix_exec_bit(&target)?;
+    finalize_installed_binary(&target)?;
     Ok(target)
 }
 
 /// Downloads a ready-to-run AmneziaWG / WireGuard SOCKS5 proxy binary from GitHub Releases into `vpn_dir`.
+/// Uses pure-Rust in-memory extraction (`flate2`/`tar`/`zip`) so non-ASCII paths (e.g. Cyrillic) and
+/// Android environments work reliably without spawning external `tar.exe`/`powershell.exe`.
 pub async fn download_vpn_proxy_binary(
     vpn_dir: &Path,
     proxy_url: Option<&str>,
@@ -83,28 +80,47 @@ pub async fn download_vpn_proxy_binary(
         .map_err(|e| format!("Ошибка загрузки прокси-модуля ({source_label}): {e}"))?;
     if !resp.status().is_success() {
         return Err(format!(
-            "GitHub вернул HTTP {} при загрузке {source_label}",
+            "GitHub вернул HTTP {} при загрузке {source_label} ({asset_url})",
             resp.status().as_u16()
         ));
     }
     let bytes = resp
         .bytes()
         .await
-        .map_err(|e| format!("Ошибка чтения архива прокси-модуля: {e}"))?;
-    if bytes.len() < 150_000 {
-        return Err("Скачанный файл прокси-модуля повреждён или слишком мал.".to_string());
+        .map_err(|e| format!("Ошибка чтения архива прокси-модуля ({source_label}): {e}"))?;
+    if bytes.len() < MIN_PROXY_BINARY_BYTES {
+        return Err(format!(
+            "Скачанный файл прокси-модуля ({source_label}) слишком мал ({} байт).",
+            bytes.len()
+        ));
     }
 
     let dir_owned = vpn_dir.to_path_buf();
     let payload = bytes.to_vec();
-    let url_lower = asset_url.to_ascii_lowercase();
+    let label_owned = source_label.clone();
+    let asset_name = asset_url
+        .rsplit('/')
+        .next()
+        .unwrap_or(&asset_url)
+        .to_string();
     let installed = tokio::task::spawn_blocking(move || {
-        extract_or_install_asset(&dir_owned, &payload, &url_lower)
+        extract_and_install_in_memory(&dir_owned, &payload, &label_owned, &asset_name)
     })
     .await
     .map_err(|e| format!("Ошибка установки прокси-модуля: {e}"))??;
 
     Ok((installed, source_label))
+}
+
+fn target_binary_path(vpn_dir: &Path) -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        vpn_dir.join("awg-proxy.exe")
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        vpn_dir.join("awg-proxy")
+    }
 }
 
 fn build_client(proxy_url: Option<&str>) -> Result<Client, String> {
@@ -122,7 +138,8 @@ fn build_client(proxy_url: Option<&str>) -> Result<Client, String> {
 
 async fn resolve_best_release_asset(client: &Client) -> Result<(String, String), String> {
     for (repo, label) in VPN_PROXY_REPOS {
-        let api_url = format!("https://api.github.com/repos/{repo}/releases/latest");
+        // Query `/releases?per_page=5` instead of `/releases/latest` so pre-releases are also found.
+        let api_url = format!("https://api.github.com/repos/{repo}/releases?per_page=5");
         let Ok(resp) = client
             .get(&api_url)
             .header("Accept", "application/vnd.github+json")
@@ -137,12 +154,20 @@ async fn resolve_best_release_asset(client: &Client) -> Result<(String, String),
         let Ok(val) = resp.json::<Value>().await else {
             continue;
         };
-        let tag = val
-            .get("tag_name")
-            .and_then(Value::as_str)
-            .unwrap_or("latest");
-        if let Some(url) = pick_matching_platform_asset(&val) {
-            return Ok((url, format!("{label} {tag}")));
+        let Some(releases) = val.as_array() else {
+            continue;
+        };
+        for rel in releases {
+            if rel.get("draft").and_then(Value::as_bool).unwrap_or(false) {
+                continue;
+            }
+            let tag = rel
+                .get("tag_name")
+                .and_then(Value::as_str)
+                .unwrap_or("latest");
+            if let Some(url) = pick_matching_platform_asset(rel) {
+                return Ok((url, format!("{label} {tag}")));
+            }
         }
     }
 
@@ -164,7 +189,7 @@ async fn resolve_best_release_asset(client: &Client) -> Result<(String, String),
 
 fn pick_matching_platform_asset(release_json: &Value) -> Option<String> {
     let assets = release_json.get("assets")?.as_array()?;
-    let (os_tokens, arch_tokens): (&[&str], &[&str]) = target_os_arch_tokens();
+    let (os_ok_tokens, os_deny_tokens, arch_ok_tokens, arch_deny_tokens) = platform_asset_rules();
 
     let mut best: Option<(u8, String)> = None;
     for asset in assets {
@@ -177,27 +202,21 @@ fn pick_matching_platform_asset(release_json: &Value) -> Option<String> {
             .get("browser_download_url")
             .and_then(Value::as_str)
             .unwrap_or("");
-        if !url.starts_with("https://")
-            || name.ends_with(".sha256")
-            || name.ends_with(".txt")
-            || name.ends_with(".sig")
-            || name.ends_with(".asc")
-            || name.ends_with(".deb")
-            || name.ends_with(".rpm")
-            || name.ends_with(".apk")
-        {
+        if !url.starts_with("https://") || is_non_binary_asset_name(&name) {
             continue;
         }
-        let os_ok = os_tokens.iter().any(|t| name.contains(t));
-        let arch_ok = arch_tokens.iter().any(|t| name.contains(t));
-        if !os_ok || !arch_ok {
+        if !asset_matches_rules(
+            &name,
+            os_ok_tokens,
+            os_deny_tokens,
+            arch_ok_tokens,
+            arch_deny_tokens,
+        ) {
             continue;
         }
         let score = if name.ends_with(".exe") {
             3
-        } else if name.ends_with(".zip") {
-            2
-        } else if name.ends_with(".tar.gz") || name.ends_with(".tgz") {
+        } else if name.ends_with(".zip") || name.ends_with(".tar.gz") || name.ends_with(".tgz") {
             2
         } else {
             1
@@ -209,77 +228,217 @@ fn pick_matching_platform_asset(release_json: &Value) -> Option<String> {
     best.map(|(_, u)| u)
 }
 
-fn target_os_arch_tokens() -> (&'static [&'static str], &'static [&'static str]) {
-    #[cfg(target_os = "windows")]
-    let os: &[&str] = &["windows", "win64", "win"];
-    #[cfg(target_os = "macos")]
-    let os: &[&str] = &["darwin", "macos", "osx"];
-    #[cfg(target_os = "android")]
-    let os: &[&str] = &["android", "linux"];
-    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "android")))]
-    let os: &[&str] = &["linux"];
-
-    #[cfg(target_arch = "aarch64")]
-    let arch: &[&str] = &["arm64", "aarch64"];
-    #[cfg(not(target_arch = "aarch64"))]
-    let arch: &[&str] = &["amd64", "x86_64", "x64"];
-
-    (os, arch)
+fn is_non_binary_asset_name(name: &str) -> bool {
+    const BAD_EXTS: &[&str] = &[
+        ".sha256", ".sha512", ".md5", ".txt", ".sig", ".asc", ".deb", ".rpm", ".apk", ".msi",
+        ".pkg", ".sbom",
+    ];
+    BAD_EXTS.iter().any(|ext| name.ends_with(ext)) || name.contains("checksum")
 }
 
-fn extract_or_install_asset(
+fn asset_matches_rules(
+    name: &str,
+    os_ok: &[&str],
+    os_deny: &[&str],
+    arch_ok: &[&str],
+    arch_deny: &[&str],
+) -> bool {
+    if os_deny.iter().any(|t| name.contains(t)) || arch_deny.iter().any(|t| name.contains(t)) {
+        return false;
+    }
+    os_ok.iter().any(|t| name.contains(t)) && arch_ok.iter().any(|t| name.contains(t))
+}
+
+#[allow(clippy::type_complexity)]
+fn platform_asset_rules() -> (
+    &'static [&'static str],
+    &'static [&'static str],
+    &'static [&'static str],
+    &'static [&'static str],
+) {
+    // IMPORTANT: Never use bare `"win"` on Windows because `"darwin".contains("win")` is true!
+    #[cfg(target_os = "windows")]
+    let (os_ok, os_deny): (&[&str], &[&str]) = (
+        &["windows", "win64", "win32"],
+        &["darwin", "macos", "osx", "linux", "android", "freebsd", "openbsd", "netbsd"],
+    );
+    #[cfg(target_os = "macos")]
+    let (os_ok, os_deny): (&[&str], &[&str]) = (
+        &["darwin", "macos", "osx"],
+        &["windows", "win64", "win32", "linux", "android", "freebsd"],
+    );
+    #[cfg(target_os = "android")]
+    let (os_ok, os_deny): (&[&str], &[&str]) = (
+        &["android", "linux"],
+        &["windows", "win64", "win32", "darwin", "macos", "osx", "freebsd"],
+    );
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "android")))]
+    let (os_ok, os_deny): (&[&str], &[&str]) = (
+        &["linux"],
+        &["windows", "win64", "win32", "darwin", "macos", "osx", "android", "freebsd"],
+    );
+
+    #[cfg(target_arch = "aarch64")]
+    let (arch_ok, arch_deny): (&[&str], &[&str]) = (
+        &["arm64", "aarch64"],
+        &["amd64", "x86_64", "x64", "386", "i386", "armv7", "mips"],
+    );
+    #[cfg(not(target_arch = "aarch64"))]
+    let (arch_ok, arch_deny): (&[&str], &[&str]) = (
+        &["amd64", "x86_64", "x64"],
+        &["arm64", "aarch64", "armv7", "armv6", "386", "i386", "mips", "riscv"],
+    );
+
+    (os_ok, os_deny, arch_ok, arch_deny)
+}
+
+fn extract_and_install_in_memory(
     vpn_dir: &Path,
     bytes: &[u8],
-    url_lower: &str,
+    source_label: &str,
+    asset_name: &str,
 ) -> Result<PathBuf, String> {
     fs::create_dir_all(vpn_dir).map_err(|e| format!("Не удалось создать папку vpn: {e}"))?;
-    #[cfg(target_os = "windows")]
-    let target = vpn_dir.join("awg-proxy.exe");
-    #[cfg(not(target_os = "windows"))]
-    let target = vpn_dir.join("awg-proxy");
+    let target = target_binary_path(vpn_dir);
 
-    let is_archive = url_lower.ends_with(".zip")
-        || url_lower.ends_with(".tar.gz")
-        || url_lower.ends_with(".tgz");
+    let bin_bytes = extract_proxy_binary_bytes(bytes, source_label, asset_name)?;
+    let tmp = vpn_dir.join("_awg_proxy_install.tmp");
+    fs::write(&tmp, &bin_bytes).map_err(|e| format!("Ошибка записи прокси-модуля: {e}"))?;
+    if fs::rename(&tmp, &target).is_err() {
+        let _ = fs::remove_file(&target);
+        fs::rename(&tmp, &target).map_err(|e| format!("Не удалось обновить awg-proxy: {e}"))?;
+    }
+    finalize_installed_binary(&target)?;
+    Ok(target)
+}
 
-    if !is_archive {
-        fs::write(&target, bytes).map_err(|e| format!("Ошибка записи прокси-модуля: {e}"))?;
-        finalize_installed_binary(&target)?;
-        return Ok(target);
+fn extract_proxy_binary_bytes(
+    bytes: &[u8],
+    source_label: &str,
+    asset_name: &str,
+) -> Result<Vec<u8>, String> {
+    // 1) Raw uncompressed executable
+    if is_native_executable_bytes(bytes) && bytes.len() >= MIN_PROXY_BINARY_BYTES {
+        return Ok(bytes.to_vec());
     }
 
-    let archive_name = if url_lower.ends_with(".zip") {
-        "vpn_proxy_download.zip"
-    } else {
-        "vpn_proxy_download.tar.gz"
-    };
-    let archive_path = vpn_dir.join(archive_name);
-    let extract_dir = vpn_dir.join("_vpn_extract_tmp");
-    let _ = fs::remove_dir_all(&extract_dir);
-    fs::create_dir_all(&extract_dir)
-        .map_err(|e| format!("Не удалось создать временную папку распаковки: {e}"))?;
-    fs::write(&archive_path, bytes).map_err(|e| format!("Ошибка записи архива: {e}"))?;
+    let mut seen_entries: Vec<String> = Vec::new();
+    let mut best: Option<(u8, Vec<u8>)> = None;
 
-    let extracted_ok = run_archive_extract(&archive_path, &extract_dir, url_lower.ends_with(".zip"));
-    let result = if !extracted_ok {
-        Err("Не удалось распаковать архив прокси-модуля.".to_string())
-    } else if let Some(found) = find_extracted_proxy_binary(&extract_dir) {
-        fs::copy(&found, &target)
-            .map_err(|e| format!("Не удалось скопировать прокси-модуль: {e}"))
-            .and_then(|_| finalize_installed_binary(&target))
-            .map(|_| target.clone())
-    } else {
-        Err("В архиве не найден исполняемый файл awg-proxy / wireproxy.".to_string())
-    };
+    // 2) ZIP archive (magic: PK\x03\x04)
+    if bytes.len() >= 4 && &bytes[0..4] == b"PK\x03\x04" {
+        let mut archive = ZipArchive::new(Cursor::new(bytes))
+            .map_err(|e| format!("Не удалось открыть ZIP ({source_label} / {asset_name}): {e}"))?;
+        for i in 0..archive.len() {
+            let Ok(mut file) = archive.by_index(i) else {
+                continue;
+            };
+            if file.is_dir() {
+                continue;
+            }
+            let name = file.name().to_string();
+            let mut data = Vec::new();
+            if file.read_to_end(&mut data).is_ok() {
+                seen_entries.push(format!("{name} ({} KB)", data.len() / 1024));
+                consider_candidate(&name, data, &mut best);
+            }
+        }
+    }
+    // 3) GZIP / .tar.gz archive (magic: 0x1F 0x8B)
+    else if bytes.len() >= 2 && bytes[0] == 0x1F && bytes[1] == 0x8B {
+        let mut decoder = GzDecoder::new(Cursor::new(bytes));
+        let mut gunzipped = Vec::new();
+        decoder
+            .read_to_end(&mut gunzipped)
+            .map_err(|e| format!("Не удалось распаковать GZIP ({source_label} / {asset_name}): {e}"))?;
 
-    let _ = fs::remove_file(&archive_path);
-    let _ = fs::remove_dir_all(&extract_dir);
-    result
+        if is_native_executable_bytes(&gunzipped) && gunzipped.len() >= MIN_PROXY_BINARY_BYTES {
+            return Ok(gunzipped);
+        }
+
+        let mut tar = Archive::new(Cursor::new(&gunzipped));
+        if let Ok(entries) = tar.entries() {
+            for entry_res in entries {
+                let Ok(mut entry) = entry_res else {
+                    continue;
+                };
+                if !entry.header().entry_type().is_file() {
+                    continue;
+                }
+                let name = entry
+                    .path()
+                    .ok()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default();
+                let mut data = Vec::new();
+                if entry.read_to_end(&mut data).is_ok() {
+                    seen_entries.push(format!("{name} ({} KB)", data.len() / 1024));
+                    consider_candidate(&name, data, &mut best);
+                }
+            }
+        }
+    }
+
+    if let Some((_, payload)) = best {
+        return Ok(payload);
+    }
+
+    let entries_preview = if seen_entries.is_empty() {
+        "архив пуст или неизвестный формат".to_string()
+    } else {
+        seen_entries.into_iter().take(6).collect::<Vec<_>>().join(", ")
+    };
+    Err(format!(
+        "В архиве {source_label} ({asset_name}) не найден исполняемый файл для этой ОС. Содержимое: {entries_preview}"
+    ))
+}
+
+fn consider_candidate(name: &str, data: Vec<u8>, best: &mut Option<(u8, Vec<u8>)>) {
+    if data.len() < MIN_PROXY_BINARY_BYTES || !is_native_executable_bytes(&data) {
+        return;
+    }
+    let lower = name.to_ascii_lowercase();
+    let name_hit = lower.contains("awg") || lower.contains("wireproxy");
+    let score: u8 = if name_hit && lower.ends_with(".exe") {
+        3
+    } else if name_hit {
+        2
+    } else {
+        1
+    };
+    let replace = match best {
+        Some((b_score, b_data)) => {
+            score > *b_score || (score == *b_score && data.len() > b_data.len())
+        }
+        None => true,
+    };
+    if replace {
+        *best = Some((score, data));
+    }
+}
+
+fn is_native_executable_bytes(bytes: &[u8]) -> bool {
+    if bytes.len() < 4 {
+        return false;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        bytes[0] == b'M' && bytes[1] == b'Z'
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let magic = &bytes[0..4];
+        magic == [0x7F, b'E', b'L', b'F']
+            || magic == [0xCF, 0xFA, 0xED, 0xFE]
+            || magic == [0xFE, 0xED, 0xFA, 0xCF]
+            || magic == [0xCA, 0xFE, 0xBA, 0xBE]
+            || magic == [0xCE, 0xFA, 0xED, 0xFE]
+    }
 }
 
 fn finalize_installed_binary(target: &Path) -> Result<(), String> {
     #[cfg(target_os = "windows")]
-    if let Err(err) = validate_pe_binary(target, 150_000) {
+    if let Err(err) = validate_pe_binary(target, MIN_PROXY_BINARY_BYTES as u64) {
         let _ = fs::remove_file(target);
         return Err(format!("Прокси-модуль не прошёл проверку PE: {err}"));
     }
@@ -299,140 +458,19 @@ fn set_unix_exec_bit(path: &Path) -> Result<(), String> {
         .map_err(|e| format!("Не удалось выставить chmod +x: {e}"))
 }
 
-fn run_archive_extract(archive: &Path, extract_dir: &Path, is_zip: bool) -> bool {
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let tar_ok = Command::new("tar.exe")
-            .args([
-                "-xf",
-                &archive.display().to_string(),
-                "-C",
-                &extract_dir.display().to_string(),
-            ])
-            .creation_flags(CREATE_NO_WINDOW)
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false);
-        if tar_ok && dir_has_any_entry(extract_dir) {
-            return true;
-        }
-        if is_zip {
-            let ps_cmd = format!(
-                "Expand-Archive -LiteralPath '{}' -DestinationPath '{}' -Force",
-                archive.display().to_string().replace('\'', "''"),
-                extract_dir.display().to_string().replace('\'', "''")
-            );
-            return Command::new("powershell.exe")
-                .args(["-NoProfile", "-NonInteractive", "-Command", &ps_cmd])
-                .creation_flags(CREATE_NO_WINDOW)
-                .status()
-                .map(|s| s.success())
-                .unwrap_or(false)
-                && dir_has_any_entry(extract_dir);
-        }
-        false
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        if is_zip {
-            Command::new("unzip")
-                .args(["-o", &archive.display().to_string(), "-d", &extract_dir.display().to_string()])
-                .status()
-                .map(|s| s.success())
-                .unwrap_or(false)
-        } else {
-            Command::new("tar")
-                .args(["-xzf", &archive.display().to_string(), "-C", &extract_dir.display().to_string()])
-                .status()
-                .map(|s| s.success())
-                .unwrap_or(false)
-        }
-    }
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-#[cfg(target_os = "windows")]
-fn dir_has_any_entry(dir: &Path) -> bool {
-    fs::read_dir(dir)
-        .ok()
-        .and_then(|mut it| it.next())
-        .is_some()
-}
-
-fn find_extracted_proxy_binary(dir: &Path) -> Option<PathBuf> {
-    let mut best: Option<(u8, u64, PathBuf)> = None;
-    scan_extracted_binaries(dir, &mut best);
-    best.map(|(_, _, p)| p)
-}
-
-fn scan_extracted_binaries(dir: &Path, best: &mut Option<(u8, u64, PathBuf)>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let p = entry.path();
-        if p.is_dir() {
-            scan_extracted_binaries(&p, best);
-            continue;
-        }
-        let Ok(meta) = fs::metadata(&p) else {
-            continue;
-        };
-        let size = meta.len();
-        if size < 150_000 || !is_native_executable_magic(&p) {
-            continue;
-        }
-        let lower = p
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        if lower.ends_with(".md")
-            || lower.ends_with(".txt")
-            || lower.ends_with(".conf")
-            || lower.ends_with(".json")
-            || lower.ends_with(".sig")
-        {
-            continue;
-        }
-        let name_hit = lower.contains("awg") || lower.contains("wireproxy");
-        let score: u8 = if name_hit && lower.ends_with(".exe") {
-            3
-        } else if name_hit {
-            2
-        } else {
-            1
-        };
-        let replace = match best {
-            Some((b_score, b_size, _)) => score > *b_score || (score == *b_score && size > *b_size),
-            None => true,
-        };
-        if replace {
-            *best = Some((score, size, p));
-        }
-    }
-}
-
-fn is_native_executable_magic(path: &Path) -> bool {
-    use std::io::Read;
-    let Ok(mut file) = fs::File::open(path) else {
-        return false;
-    };
-    let mut magic = [0u8; 4];
-    if file.read_exact(&mut magic).is_err() {
-        return false;
-    }
-    #[cfg(target_os = "windows")]
-    {
-        magic[0] == b'M' && magic[1] == b'Z'
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        magic == [0x7F, b'E', b'L', b'F']
-            || magic == [0xCF, 0xFA, 0xED, 0xFE]
-            || magic == [0xFE, 0xED, 0xFA, 0xCF]
-            || magic == [0xCA, 0xFE, 0xBA, 0xBE]
-            || magic == [0xCE, 0xFA, 0xED, 0xFE]
+    #[test]
+    fn darwin_never_matches_windows_asset_rules() {
+        let ok_os = &["windows", "win64", "win32"];
+        let no_os = &["darwin", "macos", "osx", "linux", "android", "freebsd"];
+        let ok_arch = &["amd64", "x86_64", "x64"];
+        let no_arch = &["arm64", "aarch64", "386"];
+        assert!(!asset_matches_rules("wireproxy_darwin_amd64.tar.gz", ok_os, no_os, ok_arch, no_arch));
+        assert!(asset_matches_rules("awg-wireproxy_windows_amd64.tar.gz", ok_os, no_os, ok_arch, no_arch));
+        assert!(asset_matches_rules("awg-wireproxy_1.0.9_windows_x86_64.zip", ok_os, no_os, ok_arch, no_arch));
+        assert!(!asset_matches_rules("wireproxy_windows_arm64.tar.gz", ok_os, no_os, ok_arch, no_arch));
     }
 }

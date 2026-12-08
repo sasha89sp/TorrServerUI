@@ -35,7 +35,6 @@ pub fn push_logs_to_ui(ui: &MainWindow, logs: &[DiagnosticEvent]) {
     let filtered = filter_diagnostic_logs(logs, level, &query);
     let filtered_rows: Vec<DiagnosticLogRow> = filtered
         .iter()
-        .rev()
         .map(|ev| DiagnosticLogRow {
             timestamp: SharedString::from(ev.timestamp.as_str()),
             level: SharedString::from(ev.level.as_str()),

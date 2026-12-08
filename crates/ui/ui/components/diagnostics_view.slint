@@ -233,11 +233,15 @@ export component DiagnosticsView inherits Rectangle {
                         border-color: Theme.status-danger;
                         VerticalLayout {
                             padding: 8px;
-                            Text {
+                            TextInput {
                                 text: DiagnosticsState.crash-preview;
                                 color: Theme.text-secondary;
                                 font-size: Theme.font-badge;
+                                read-only: true;
+                                single-line: false;
                                 wrap: word-wrap;
+                                selection-background-color: Theme.accent;
+                                selection-foreground-color: Theme.text-on-accent;
                             }
                         }
                     }
@@ -341,6 +345,10 @@ export component DiagnosticsView inherits Rectangle {
                             text <=> DiagnosticsState.log-search-query;
                             edited(val) => { DiagnosticsState.set-log-search-query(val); }
                         }
+                        DiagBtn {
+                            label: "Копировать";
+                            clicked => { DiagnosticsState.copy-filtered-logs(); }
+                        }
                     }
 
                     for entry in DiagnosticsState.filtered-logs : HorizontalLayout {
@@ -350,6 +358,7 @@ export component DiagnosticsView inherits Rectangle {
                             color: Theme.text-muted;
                             font-size: Theme.font-badge;
                             width: 62px;
+                            vertical-alignment: top;
                         }
                         Text {
                             text: "[" + entry.level + "]";
@@ -357,13 +366,40 @@ export component DiagnosticsView inherits Rectangle {
                             font-size: Theme.font-badge;
                             font-weight: 600;
                             width: 52px;
+                            vertical-alignment: top;
                         }
-                        Text {
+                        TextInput {
                             text: entry.message;
                             color: Theme.text-primary;
                             font-size: Theme.font-badge;
+                            read-only: true;
+                            single-line: false;
                             wrap: word-wrap;
                             horizontal-stretch: 1;
+                            selection-background-color: Theme.accent;
+                            selection-foreground-color: Theme.text-on-accent;
+                        }
+                        Rectangle {
+                            width: 22px;
+                            height: 22px;
+                            border-radius: 4px;
+                            background: copy-row-ta.has-hover ? Theme.bg-elevated : transparent;
+
+                            copy-row-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    DiagnosticsState.copy-log-line(entry.timestamp + " [" + entry.level + "] " + entry.message);
+                                }
+                            }
+
+                            Image {
+                                width: 12px;
+                                height: 12px;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                source: @image-url("../icons/copy.svg");
+                                colorize: copy-row-ta.has-hover ? Theme.accent : Theme.text-muted;
+                            }
                         }
                     }
                 }

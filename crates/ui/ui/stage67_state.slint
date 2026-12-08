@@ -113,6 +113,8 @@ export global DiagnosticsState {
     callback run-self-check();
     callback set-log-level-filter(int);
     callback set-log-search-query(string);
+    callback copy-filtered-logs();
+    callback copy-log-line(string);
     callback copy-ai-snapshot();
     callback export-ai-snapshot();
     callback export-profiler();
