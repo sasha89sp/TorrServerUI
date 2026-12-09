@@ -12,6 +12,7 @@ export component DetailsFilesTab inherits VerticalLayout {
     callback play-file(string, int, string);
     callback toggle-file-watched(string, int);
     callback save-file-offline(string, int, string);
+    callback save-all-files-offline(string);
     callback cast-file-to-tv(string, int, string);
 
     spacing: 8px;
@@ -29,6 +30,30 @@ export component DetailsFilesTab inherits VerticalLayout {
             font-size: Theme.font-badge;
             vertical-alignment: center;
             horizontal-stretch: 1;
+        }
+
+        if files.length > 1 : Rectangle {
+            height: 24px;
+            border-radius: Theme.radius-control;
+            background: all-dl-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+            border-width: 1px;
+            border-color: Theme.border-default;
+            all-dl-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.save-all-files-offline(root.selected-hash); }
+            }
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 4px;
+                Text {
+                    text: "⬇ Скачать все";
+                    color: Theme.accent;
+                    font-size: Theme.font-badge;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+            }
         }
 
         CheckRow {

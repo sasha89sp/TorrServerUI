@@ -25,6 +25,7 @@ import { SettingsView } from "components/settings_view.slint";
 import { AboutView } from "components/secondary_views.slint";
 import { FrameLightbox } from "components/frame_lightbox.slint";
 import { DbConflictModal } from "components/db_conflict_modal.slint";
+import { SeriesDownloadModal } from "components/series_download_modal.slint";
 import { MainOverlays } from "components/overlays.slint";
 import { SplitPane } from "components/split_pane.slint";
 import { DetachedWindow } from "detached_window.slint";
@@ -193,6 +194,10 @@ export component MainWindow inherits Window {
 
         key-pressed(event) => {
             if (event.text == Key.Escape) {
+                if (DownloadsState.series-prompt-open) {
+                    DownloadsState.confirm-series-download(2);
+                    return EventResult.accept;
+                }
                 if (DetailsState.lightbox-open) {
                     DetailsState.close-lightbox();
                     return EventResult.accept;
@@ -482,6 +487,9 @@ export component MainWindow inherits Window {
         next-frame => { DetailsState.lightbox-next(); }
     }
     if SyncSecurityState.conflict-open : DbConflictModal {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+    }
+    if DownloadsState.series-prompt-open : SeriesDownloadModal {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
     }
 }
