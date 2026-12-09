@@ -15,9 +15,12 @@ use torrserver_ui::{DetailsState, DownloadsState, MainWindow, MiniConsoleState};
 
 pub use crate::downloads_state::DownloadsContext;
 pub use crate::downloads_ui::{open_local_downloaded_file, sync_downloads_ui};
+use crate::downloads_series::{
+    handle_confirm_series_download, handle_pause_all_downloads, handle_resume_all_downloads,
+    handle_save_all_files_offline, handle_save_torrent_offline,
+};
 use crate::downloads_worker::{
-    pump_download_queue, queue_or_open_file_offline, queue_or_open_torrent_offline,
-    refresh_storage_usage_async,
+    pump_download_queue, queue_or_open_file_offline, refresh_storage_usage_async,
 };
 use crate::engine_bridge::re_render_torrents_from_cache;
 use crate::stage8_helpers::show_toast;
@@ -93,7 +96,14 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         det.on_save_torrent_offline(move |hash| {
-            queue_or_open_torrent_offline(&c, w.clone(), hash.to_string());
+            handle_save_torrent_offline(&c, w.clone(), hash.to_string());
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        det.on_save_all_files_offline(move |hash| {
+            handle_save_all_files_offline(&c, w.clone(), hash.to_string());
         });
     }
     {
@@ -102,6 +112,23 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         det.on_save_file_offline(move |hash, file_id, file_name| {
             queue_or_open_file_offline(&c, w.clone(), hash.to_string(), file_id, file_name.to_string());
         });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_confirm_series_download(move |choice| {
+            handle_confirm_series_download(&c, w.clone(), choice);
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_pause_all_downloads(move || handle_pause_all_downloads(&c, w.clone()));
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_resume_all_downloads(move || handle_resume_all_downloads(&c, w.clone()));
     }
     {
         let c = Arc::clone(ctrl);

@@ -86,6 +86,7 @@ pub async fn run_search_with_vpn_failover(
                 results: Vec::new(),
                 warnings: vec![msg],
                 provider_statuses: Vec::new(),
+                ..Default::default()
             }
         }
         AmneziaMode::Always => {
@@ -141,6 +142,7 @@ pub async fn run_search_with_vpn_failover(
                 results: Vec::new(),
                 warnings: vec![msg],
                 provider_statuses: Vec::new(),
+                ..Default::default()
             }
         }
     }
@@ -197,6 +199,7 @@ pub async fn run_top24_with_vpn_failover(
         results: Vec::new(),
         warnings: vec![msg.to_string()],
         provider_statuses: Vec::new(),
+        ..Default::default()
     }
 }
 

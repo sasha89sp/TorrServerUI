@@ -388,7 +388,7 @@ pub fn add_search_result_action(
                 if play_after && !effective_hash.is_empty() {
                     crate::torrent_actions::play_torrent_action(&ctrl_bg, weak.clone(), effective_hash);
                 } else if offline_after && !effective_hash.is_empty() {
-                    crate::downloads_worker::queue_or_open_torrent_offline(&ctrl_bg, weak.clone(), effective_hash);
+                    crate::downloads_series::handle_save_torrent_offline(&ctrl_bg, weak.clone(), effective_hash);
                 }
             }
             Err(err) => {

@@ -138,6 +138,8 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     outcome.results,
                     outcome.warnings,
                     outcome.provider_statuses,
+                    outcome.corrected_query,
+                    outcome.smart_fallback_used,
                     "Поиск",
                 );
             });
@@ -170,6 +172,8 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     outcome.results,
                     outcome.warnings,
                     outcome.provider_statuses,
+                    None,
+                    false,
                     "Топ 24ч",
                 );
             });
@@ -334,12 +338,15 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn finish_search_update(
     ctrl: &Arc<AppController>,
     weak: &slint::Weak<MainWindow>,
     results: Vec<torrserver_core::SearchResult>,
     warnings: Vec<String>,
     provider_statuses: Vec<String>,
+    corrected_query: Option<String>,
+    smart_fallback_used: bool,
     label: &str,
 ) {
     let count = results.len();
@@ -352,10 +359,21 @@ fn finish_search_update(
         ctrl.logger.warn(format!("{label}: {warn}"));
     }
     let summary = provider_statuses.join("  •  ");
-    let note = if warnings.is_empty() {
-        format!("{label}: найдено {count} раздач(и).")
+    let prefix = if let Some(ref corr) = corrected_query {
+        ctrl.logger
+            .info(format!("Smart search canonical correction -> '{corr}' ({count} items)"));
+        format!("Показаны результаты для «{corr}» • найдено {count} раздач(и).")
+    } else if smart_fallback_used {
+        ctrl.logger
+            .info(format!("Smart search fuzzy fallback recovered {count} items"));
+        format!("Умный поиск: найдено {count} раздач(и).")
     } else {
-        format!("{label}: {count} раздач(и) • {}", warnings.join(" | "))
+        format!("{label}: найдено {count} раздач(и).")
+    };
+    let note = if warnings.is_empty() {
+        prefix
+    } else {
+        format!("{prefix} • {}", warnings.join(" | "))
     };
     let ctrl_ui = Arc::clone(ctrl);
     let weak_ui = weak.clone();

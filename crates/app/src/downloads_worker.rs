@@ -2,9 +2,7 @@ use chrono::Utc;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use torrserver_core::{
-    select_next_unwatched_file, DownloadBackendKind, DownloadStatus, OfflineDownloadRecord,
-};
+use torrserver_core::{DownloadBackendKind, DownloadStatus, OfflineDownloadRecord};
 use torrserver_infra::{
     download_via_matrix_http, resolve_download_target_path, MatrixDownloadOutcome,
     MatrixDownloadRequest,
@@ -13,7 +11,6 @@ use torrserver_platform::PlatformCapabilities;
 use torrserver_ui::slint;
 use torrserver_ui::MainWindow;
 
-use crate::details_state::parse_watched_files_json;
 pub use crate::downloads_aria2::{
     claim_aria2_targets, clear_fallback_mark, mark_fallback_once, refresh_storage_usage_async,
     spawn_aria2_download, start_downloads_maintenance_loop, update_record_and_ui,
@@ -22,79 +19,6 @@ use crate::downloads_bridge::{open_local_downloaded_file, sync_downloads_ui};
 use crate::engine_bridge::re_render_torrents_from_cache;
 use crate::stage8_helpers::show_toast;
 use crate::viewmodel::AppController;
-
-/// Handles Quick Save (`⬇` / `✓`) on a torrent row or Details footer:
-/// - If already downloaded (`✓`), opens locally without internet.
-/// - For movies queues the primary file; for series queues the next unwatched episode.
-pub fn queue_or_open_torrent_offline(
-    ctrl: &Arc<AppController>,
-    weak: slint::Weak<MainWindow>,
-    hash: String,
-) {
-    let h = hash.trim().to_ascii_lowercase();
-    if h.is_empty() {
-        return;
-    }
-    if let Some(existing_path) = ctrl.downloads.find_completed_path(&h, None) {
-        open_local_downloaded_file(ctrl, &weak, existing_path);
-        return;
-    }
-
-    let c_bg = Arc::clone(ctrl);
-    let w_bg = weak.clone();
-    ctrl.runtime.spawn(async move {
-        let eng = c_bg.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
-        let client = c_bg.engine.build_client(&eng);
-        let torrent_title = c_bg
-            .engine
-            .find_torrent(&h)
-            .map(|t| t.title)
-            .unwrap_or_else(|| h.clone());
-
-        let db = c_bg.db.clone();
-        let h_db = h.clone();
-        let watched_vec: Vec<i32> = tokio::task::spawn_blocking(move || {
-            db.get_torrent_note(&h_db)
-                .ok()
-                .flatten()
-                .map(|n| parse_watched_files_json(&n.watched_files_json).into_iter().collect())
-                .unwrap_or_default()
-        })
-        .await
-        .unwrap_or_default();
-
-        let (file_id, file_name, size_bytes, is_multi) =
-            match crate::torrent_playback::ensure_torrent_in_matrix(&c_bg, &client, &h, &torrent_title)
-                .await
-            {
-                Some(details) if !details.files.is_empty() => {
-                    let multi = details.files.len() > 1;
-                    if let Some(target) = select_next_unwatched_file(&details.files, &watched_vec) {
-                        let sz = details
-                            .files
-                            .iter()
-                            .find(|f| f.id == target.file_id)
-                            .map(|f| f.size_bytes)
-                            .unwrap_or(0);
-                        (target.file_id, target.file_name, sz, multi)
-                    } else {
-                        let first = &details.files[0];
-                        (first.id, first.path.clone(), first.size_bytes, multi)
-                    }
-                }
-                _ => {
-                    let sz = c_bg
-                        .engine
-                        .find_torrent(&h)
-                        .map(|t| t.size_bytes)
-                        .unwrap_or(0);
-                    (1, format!("{torrent_title}.mkv"), sz, false)
-                }
-            };
-
-        enqueue_download_record(&c_bg, w_bg, h, torrent_title, file_id, file_name, size_bytes, is_multi);
-    });
-}
 
 /// Handles Quick Save (`⬇` / `✓`) for a specific file in the Files tab.
 pub fn queue_or_open_file_offline(
@@ -129,6 +53,50 @@ pub fn queue_or_open_file_offline(
     enqueue_download_record(ctrl, weak, h, torrent_title, file_id, file_name, size_bytes, is_multi);
 }
 
+pub(crate) fn resolve_effective_backend(
+    ctrl: &Arc<AppController>,
+    weak: &slint::Weak<MainWindow>,
+    dl_cfg: &torrserver_core::DownloadSettings,
+) -> Option<DownloadBackendKind> {
+    let aria2_ok = PlatformCapabilities::current().supports_aria2
+        && ctrl
+            .downloads
+            .aria2
+            .locate_binary(&dl_cfg.aria2_custom_path)
+            .is_some();
+    match dl_cfg.backend {
+        DownloadBackendKind::Hybrid if aria2_ok => Some(DownloadBackendKind::Hybrid),
+        DownloadBackendKind::Hybrid => {
+            show_toast(
+                &ctrl.runtime,
+                weak,
+                "aria2c не найден — Гибрид использует MatriX.",
+            );
+            Some(DownloadBackendKind::Matrix)
+        }
+        DownloadBackendKind::Aria2 if aria2_ok => Some(DownloadBackendKind::Aria2),
+        DownloadBackendKind::Aria2
+            if PlatformCapabilities::current().supports_aria2 && dl_cfg.aria2_fallback_matrix =>
+        {
+            show_toast(
+                &ctrl.runtime,
+                weak,
+                "aria2c не найден — используем встроенный MatriX.",
+            );
+            Some(DownloadBackendKind::Matrix)
+        }
+        DownloadBackendKind::Aria2 if PlatformCapabilities::current().supports_aria2 => {
+            show_toast(
+                &ctrl.runtime,
+                weak,
+                "aria2c не установлен. Установите aria2c или переключитесь на MatriX.",
+            );
+            None
+        }
+        _ => Some(DownloadBackendKind::Matrix),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn enqueue_download_record(
     ctrl: &Arc<AppController>,
@@ -150,42 +118,8 @@ fn enqueue_download_record(
         .effective_downloads_dir(&dl_cfg, &ctrl.storage.paths.downloads_dir);
     let target_path = resolve_download_target_path(&base_dir, &torrent_title, &file_name, is_multi);
 
-    let aria2_ok = PlatformCapabilities::current().supports_aria2
-        && ctrl
-            .downloads
-            .aria2
-            .locate_binary(&dl_cfg.aria2_custom_path)
-            .is_some();
-    let backend = match dl_cfg.backend {
-        DownloadBackendKind::Hybrid if aria2_ok => DownloadBackendKind::Hybrid,
-        DownloadBackendKind::Hybrid => {
-            show_toast(
-                &ctrl.runtime,
-                &weak,
-                "aria2c не найден — Гибрид использует MatriX.",
-            );
-            DownloadBackendKind::Matrix
-        }
-        DownloadBackendKind::Aria2 if aria2_ok => DownloadBackendKind::Aria2,
-        DownloadBackendKind::Aria2
-            if PlatformCapabilities::current().supports_aria2 && dl_cfg.aria2_fallback_matrix =>
-        {
-            show_toast(
-                &ctrl.runtime,
-                &weak,
-                "aria2c не найден — используем встроенный MatriX.",
-            );
-            DownloadBackendKind::Matrix
-        }
-        DownloadBackendKind::Aria2 if PlatformCapabilities::current().supports_aria2 => {
-            show_toast(
-                &ctrl.runtime,
-                &weak,
-                "aria2c не установлен. Установите aria2c или переключитесь на MatriX.",
-            );
-            return;
-        }
-        _ => DownloadBackendKind::Matrix,
+    let Some(backend) = resolve_effective_backend(ctrl, &weak, &dl_cfg) else {
+        return;
     };
 
     let rec_id = format!("{hash}:{file_id}");

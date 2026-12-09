@@ -113,6 +113,13 @@ export global DownloadsState {
     in-out property <string> status-note: "";
     in-out property <[DownloadItemRow]> items;
 
+    // Series download choice dialog (Variant B: whole series vs next episode)
+    in-out property <bool> series-prompt-open: false;
+    in-out property <string> series-prompt-title: "";
+    in-out property <string> series-prompt-all-label: "";
+    in-out property <string> series-prompt-next-label: "";
+    in-out property <string> series-prompt-next-file: "";
+
     // Lifetime + live aria2c traffic stats
     in-out property <string> stats-downloaded-text: "0 Б";
     in-out property <string> stats-uploaded-text: "0 Б";
@@ -176,6 +183,9 @@ export global DownloadsState {
     callback refresh-storage-usage();
     callback clear-poster-cache();
     callback clear-watched-downloads();
+    callback confirm-series-download(int);
+    callback pause-all-downloads();
+    callback resume-all-downloads();
 }
 
 export global VpnState {

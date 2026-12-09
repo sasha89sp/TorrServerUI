@@ -235,6 +235,14 @@ export component DownloadsView inherits Rectangle {
                             horizontal-stretch: 1;
                             vertical-alignment: center;
                         }
+                        if DownloadsState.total-count > 0 : DlBtn {
+                            label: "Пауза все";
+                            clicked => { DownloadsState.pause-all-downloads(); }
+                        }
+                        if DownloadsState.total-count > 0 : DlBtn {
+                            label: "Старт все";
+                            clicked => { DownloadsState.resume-all-downloads(); }
+                        }
                         if PlatformCapsState.supports-finder-reveal : DlBtn {
                             label: "Открыть папку";
                             clicked => { DownloadsState.open-downloads-dir(); }

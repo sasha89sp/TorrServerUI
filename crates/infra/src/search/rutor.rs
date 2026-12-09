@@ -14,7 +14,14 @@ pub async fn search_rutor(
     if base.is_empty() {
         return Err("RuTor URL is empty".to_string());
     }
-    let url = format!("{base}/search/0/0/000/2/{}", percent_encode_basic(query));
+    let cleaned = super::smart::clean_tracker_query(query);
+    let q = if cleaned.is_empty() {
+        query.trim()
+    } else {
+        cleaned.as_str()
+    };
+    // Mode `100` searches all words in any order (unlike `000` exact phrase which breaks when prepositions like "и" are omitted).
+    let url = format!("{base}/search/0/0/100/2/{}", percent_encode_basic(q));
     fetch_and_parse_rutor(client, base, &url).await
 }
 

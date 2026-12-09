@@ -11,6 +11,21 @@ use torrserver_platform::{
     resolve_portable_path, set_android_foreground_service, WakeLockGuard,
 };
 
+#[derive(Debug, Clone)]
+pub struct SeriesEpisodeTarget {
+    pub file_id: i32,
+    pub file_name: String,
+    pub size_bytes: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct PendingSeriesDownload {
+    pub hash: String,
+    pub torrent_title: String,
+    pub all_targets: Vec<SeriesEpisodeTarget>,
+    pub next_target: SeriesEpisodeTarget,
+}
+
 pub struct DownloadsContext {
     pub aria2: Aria2Manager,
     pub lan_bridge: LanBridgeManager,
@@ -26,6 +41,7 @@ pub struct DownloadsContext {
     pub storage_usage: Mutex<StorageUsageSummary>,
     pub tv_devices: Mutex<Vec<DlnaRendererDevice>>,
     pub tv_scanning: Arc<AtomicBool>,
+    pub pending_series_prompt: Mutex<Option<PendingSeriesDownload>>,
 }
 
 impl DownloadsContext {
@@ -94,6 +110,7 @@ impl DownloadsContext {
             storage_usage: Mutex::new(StorageUsageSummary::default()),
             tv_devices: Mutex::new(Vec::new()),
             tv_scanning: Arc::new(AtomicBool::new(false)),
+            pending_series_prompt: Mutex::new(None),
         }
     }
 

@@ -2,8 +2,10 @@ pub mod jacred;
 pub mod jacred_parse;
 pub mod rutor;
 pub mod rutracker;
+pub mod smart;
 
 use reqwest::Client;
+use tokio::task::JoinSet;
 use torrserver_core::{deduplicate_search_results, SearchResult, SearchSettings};
 
 pub use jacred::{test_jacred_connection, test_jacred_detailed, JacRedTestReport};
@@ -14,6 +16,8 @@ pub struct SearchAggregateOutcome {
     pub results: Vec<SearchResult>,
     pub warnings: Vec<String>,
     pub provider_statuses: Vec<String>,
+    pub corrected_query: Option<String>,
+    pub smart_fallback_used: bool,
 }
 
 pub fn build_search_client(proxy_url: Option<&str>, timeout_secs: u64) -> Client {
@@ -22,7 +26,7 @@ pub fn build_search_client(proxy_url: Option<&str>, timeout_secs: u64) -> Client
 }
 
 /// Runs concurrent searches across all enabled providers (RuTor, RuTracker, JacRed)
-/// and deduplicates results by infohash / normalized title.
+/// with 3-level smart fallback and deduplication by infohash / normalized title.
 pub async fn run_aggregated_search(
     cfg: &SearchSettings,
     rutracker_cookie: &str,
@@ -32,28 +36,17 @@ pub async fn run_aggregated_search(
     run_aggregated_search_with_proxy(cfg, rutracker_cookie, jacred_api_key, query, None).await
 }
 
-/// Runs concurrent searches through an optional `socks5h://` proxy (AmneziaWG) when active.
-pub async fn run_aggregated_search_with_proxy(
+async fn run_provider_pass(
+    client: &Client,
     cfg: &SearchSettings,
+    effective_rt_proxy: &str,
     rutracker_cookie: &str,
     jacred_api_key: &str,
-    query: &str,
-    vpn_socks5h_proxy: Option<&str>,
-) -> SearchAggregateOutcome {
-    let q = query.trim();
-    if q.is_empty() {
-        return SearchAggregateOutcome::default();
-    }
-    let timeout_secs = if vpn_socks5h_proxy.is_some() { 10 } else { 8 };
-    let client = build_search_client(vpn_socks5h_proxy, timeout_secs);
-    let effective_rt_proxy = vpn_socks5h_proxy
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .unwrap_or(&cfg.rutracker_proxy);
-
+    q: &str,
+) -> (Vec<SearchResult>, Vec<String>, Vec<String>) {
     let rutor_fut = async {
         if cfg.enable_rutor {
-            Some(("RuTor", rutor::search_rutor(&client, &cfg.rutor_url, q).await))
+            Some(("RuTor", rutor::search_rutor(client, &cfg.rutor_url, q).await))
         } else {
             None
         }
@@ -77,7 +70,7 @@ pub async fn run_aggregated_search_with_proxy(
     let jacred_fut = async {
         if cfg.enable_jacred {
             Some(
-                jacred::search_jacred_parallel(&client, &cfg.jacred_url, jacred_api_key, q).await,
+                jacred::search_jacred_parallel(client, &cfg.jacred_url, jacred_api_key, q).await,
             )
         } else {
             None
@@ -119,12 +112,106 @@ pub async fn run_aggregated_search_with_proxy(
         }
     }
 
-    let mut results = deduplicate_search_results(combined);
+    (combined, warnings, provider_statuses)
+}
+
+/// Runs concurrent searches through an optional `socks5h://` proxy (AmneziaWG) when active.
+/// Automatically applies Level 1 (RuTor all-words), Level 2 (smart sub-queries + local fuzzy filter),
+/// and Level 3 (keyless canonical title auto-correction) when exact search finds too few results.
+pub async fn run_aggregated_search_with_proxy(
+    cfg: &SearchSettings,
+    rutracker_cookie: &str,
+    jacred_api_key: &str,
+    query: &str,
+    vpn_socks5h_proxy: Option<&str>,
+) -> SearchAggregateOutcome {
+    let q = query.trim();
+    if q.is_empty() {
+        return SearchAggregateOutcome::default();
+    }
+    let timeout_secs = if vpn_socks5h_proxy.is_some() { 10 } else { 8 };
+    let client = build_search_client(vpn_socks5h_proxy, timeout_secs);
+    let effective_rt_proxy = vpn_socks5h_proxy
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&cfg.rutracker_proxy);
+
+    // Level 1: Primary search across all enabled providers (RuTor uses mode 100 all-words).
+    let (mut combined, mut warnings, mut provider_statuses) =
+        run_provider_pass(&client, cfg, effective_rt_proxy, rutracker_cookie, jacred_api_key, q)
+            .await;
+
+    let mut results = deduplicate_search_results(std::mem::take(&mut combined));
+    let mut smart_fallback_used = false;
+    let mut corrected_query: Option<String> = None;
+
+    // Level 2: Smart sub-queries + local fuzzy token filter (fixes missing prepositions like "и"
+    // on JacRed substring indexes and minor punctuation differences).
+    if results.len() < 3 && cfg.enable_jacred {
+        let subqueries = smart::build_smart_subqueries(q);
+        if !subqueries.is_empty() {
+            let mut set = JoinSet::new();
+            for sq in subqueries {
+                let cl = client.clone();
+                let j_url = cfg.jacred_url.clone();
+                let j_key = jacred_api_key.to_string();
+                set.spawn(async move {
+                    jacred::search_jacred_parallel(&cl, &j_url, &j_key, &sq)
+                        .await
+                        .map(|r| r.items)
+                        .unwrap_or_default()
+                });
+            }
+            let mut broad = Vec::new();
+            while let Some(joined) = set.join_next().await {
+                if let Ok(mut items) = joined {
+                    broad.append(&mut items);
+                }
+            }
+            let filtered = smart::filter_and_rank_fuzzy(q, deduplicate_search_results(broad));
+            if !filtered.is_empty() {
+                let prev_len = results.len();
+                results.extend(filtered);
+                results = deduplicate_search_results(results);
+                if results.len() > prev_len {
+                    smart_fallback_used = true;
+                }
+            }
+        }
+    }
+
+    // Level 3: Canonical title auto-correction via keyless RuWikipedia / iTunes / Wikidata
+    // when typos or phrasing prevented trackers from finding enough results.
+    if results.len() < 3 {
+        if let Some(canonical) = smart::resolve_canonical_title(&client, q).await {
+            let (mut c_items, c_warns, c_statuses) = run_provider_pass(
+                &client,
+                cfg,
+                effective_rt_proxy,
+                rutracker_cookie,
+                jacred_api_key,
+                &canonical,
+            )
+            .await;
+            if !c_items.is_empty() {
+                results.append(&mut c_items);
+                results = deduplicate_search_results(results);
+                corrected_query = Some(canonical);
+                provider_statuses = c_statuses;
+                if warnings.is_empty() {
+                    warnings = c_warns;
+                }
+            }
+        }
+    }
+
     results.sort_by(|a, b| b.seeds.cmp(&a.seeds));
     SearchAggregateOutcome {
         results,
         warnings,
         provider_statuses,
+        corrected_query,
+        smart_fallback_used,
     }
 }
 
@@ -200,5 +287,7 @@ pub async fn run_top24_fetch_with_proxy(
         results,
         warnings,
         provider_statuses,
+        corrected_query: None,
+        smart_fallback_used: false,
     }
 }

@@ -8,6 +8,7 @@ mod diagnostics_tasks;
 mod downloads_aria2;
 mod downloads_aria2_helpers;
 mod downloads_bridge;
+mod downloads_series;
 mod downloads_state;
 mod downloads_ui;
 mod downloads_worker;

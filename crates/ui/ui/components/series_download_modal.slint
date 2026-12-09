@@ -1,0 +1,134 @@
+import { Theme } from "../theme.slint";
+import { DownloadsState } from "../stage8_state.slint";
+
+component SeriesChoiceBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> accent: false;
+    in property <bool> subtle: false;
+    callback clicked();
+
+    height: 36px;
+    border-radius: Theme.radius-control;
+    background: accent
+        ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
+        : (subtle
+            ? (ta.has-hover ? Theme.bg-elevated : transparent)
+            : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
+    border-width: 1px;
+    border-color: accent ? Theme.accent : Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text {
+            text: root.label;
+            color: accent ? Theme.text-on-accent : (subtle ? Theme.text-secondary : Theme.text-primary);
+            font-size: Theme.font-meta;
+            font-weight: accent ? 700 : 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+export component SeriesDownloadModal inherits Rectangle {
+    background: #000000b8;
+
+    // Clicking outside the card cancels the dialog cleanly
+    TouchArea {
+        clicked => { DownloadsState.confirm-series-download(2); }
+    }
+
+    Rectangle {
+        width: min(parent.width - 32px, 460px);
+        height: 274px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: Theme.radius-card;
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: Theme.accent.transparentize(0.45);
+
+        // Swallow inner clicks so they don't bubble to backdrop cancel
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 18px;
+            spacing: 12px;
+
+            Text {
+                text: "Скачивание сериала";
+                color: Theme.text-primary;
+                font-size: Theme.font-panel-title;
+                font-weight: 700;
+            }
+
+            Text {
+                text: DownloadsState.series-prompt-title;
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                wrap: word-wrap;
+                max-height: 36px;
+                overflow: elide;
+            }
+
+            Rectangle {
+                border-radius: Theme.radius-control;
+                background: Theme.bg-elevated;
+                border-width: 1px;
+                border-color: Theme.border-default;
+
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 4px;
+
+                    Text {
+                        text: "Следующая серия:";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-badge;
+                    }
+                    Text {
+                        text: DownloadsState.series-prompt-next-file;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-meta;
+                        font-weight: 500;
+                        overflow: elide;
+                    }
+                }
+            }
+
+            VerticalLayout {
+                spacing: 8px;
+
+                SeriesChoiceBtn {
+                    label: DownloadsState.series-prompt-all-label;
+                    accent: true;
+                    clicked => { DownloadsState.confirm-series-download(1); }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    SeriesChoiceBtn {
+                        horizontal-stretch: 2;
+                        label: DownloadsState.series-prompt-next-label;
+                        clicked => { DownloadsState.confirm-series-download(0); }
+                    }
+
+                    SeriesChoiceBtn {
+                        horizontal-stretch: 1;
+                        label: "Отмена";
+                        subtle: true;
+                        clicked => { DownloadsState.confirm-series-download(2); }
+                    }
+                }
+            }
+        }
+    }
+}
