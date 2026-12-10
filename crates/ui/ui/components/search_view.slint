@@ -301,12 +301,17 @@ export component SearchView inherits Rectangle {
 
             // Per-provider counts + status note
             if SearchState.provider-summary != "" || SearchState.status-note != "" : HorizontalLayout {
-                spacing: 10px;
+                spacing: 8px;
                 if SearchState.provider-summary != "" : Text {
                     text: SearchState.provider-summary;
                     color: Theme.status-info;
                     font-size: Theme.font-badge;
                     font-weight: 600;
+                }
+                if SearchState.provider-summary != "" && SearchState.status-note != "" : Text {
+                    text: "•";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-badge;
                 }
                 if SearchState.status-note != "" : Text {
                     text: SearchState.status-note;

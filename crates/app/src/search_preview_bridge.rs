@@ -2,8 +2,8 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 use torrserver_core::{
-    build_youtube_trailer_search_url, format_bytes, media_title_cache_key, HistoryStore,
-    SearchPreviewScope, SearchResult, TorrentMetadata,
+    build_youtube_trailer_search_url, clean_media_title, format_bytes, media_title_cache_key,
+    HistoryStore, SearchPreviewScope, SearchResult, TorrentMetadata,
 };
 use torrserver_infra::{
     find_cached_card_thumb_path, resolve_metadata_with_options, MetadataResolveOptions,
@@ -134,7 +134,12 @@ pub fn build_search_result_row(
         date_text: SharedString::from(r.published_label.as_str()),
         topic_url: SharedString::from(r.topic_url.as_str()),
         favorite: history.is_favorite(fav_key),
-        poster_tag: SharedString::from(""),
+        poster_tag: SharedString::from(
+            clean_media_title(&r.title)
+                .1
+                .map(|y| y.to_string())
+                .unwrap_or_default(),
+        ),
         poster_palette: palette,
         has_poster,
         poster_image,
@@ -297,6 +302,8 @@ fn load_search_preview_internal(
         let w_init = weak.clone();
         let id_ui = result_id.clone();
         let title_ui = item.title.clone();
+        let (clean_title_ui, year_opt) = clean_media_title(&item.title);
+        let year_ui = year_opt.map(|y| y.to_string()).unwrap_or_default();
         let prov_ui = item.provider.label().to_string();
         let qual_ui = quality.clone();
         let size_ui = size_text.clone();
@@ -316,6 +323,19 @@ fn load_search_preview_internal(
                 ss.set_selected_topic_url(SharedString::from(topic_ui));
                 ss.set_selected_favorite(is_fav);
                 ss.set_selected_in_library(in_library);
+                // Clear stale preview from previous selection immediately while loading.
+                ss.set_preview_title(SharedString::from(clean_title_ui));
+                ss.set_preview_year(SharedString::from(year_ui));
+                ss.set_preview_subtitle(SharedString::from(""));
+                ss.set_preview_rating_kp(SharedString::from(""));
+                ss.set_preview_rating_imdb(SharedString::from(""));
+                ss.set_preview_genres(SharedString::from(""));
+                ss.set_preview_synopsis(SharedString::from(""));
+                ss.set_preview_source(SharedString::from(""));
+                ss.set_preview_trailer_url(SharedString::from(""));
+                ss.set_preview_has_poster(false);
+                ss.set_preview_poster_image(Image::default());
+                ss.set_preview_frames(ModelRc::new(VecModel::from(Vec::<FrameThumbRow>::new())));
                 ss.set_preview_loading(true);
             }
         });

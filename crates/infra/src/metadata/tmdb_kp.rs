@@ -313,21 +313,6 @@ pub async fn apply_kp_xml_ratings(
     updated
 }
 
-/// Extracts numeric Kinopoisk ID from tracker HTML links (`kinopoisk.ru/film/12345/` or `/series/12345/`).
-pub fn extract_kp_id_from_html(html: &str) -> Option<u64> {
-    for marker in ["kinopoisk.ru/film/", "kinopoisk.ru/series/"] {
-        if let Some(pos) = html.find(marker) {
-            let rest = &html[pos + marker.len()..];
-            let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
-            if digits.len() >= 3 {
-                if let Ok(id) = digits.parse::<u64>() {
-                    return Some(id);
-                }
-            }
-        }
-    }
-    None
-}
 
 /// Resolves Kinopoisk film ID (Wikidata property `P2603`) given a Wikidata Q-item ID (e.g. `Q12345`).
 pub async fn lookup_kp_id_via_wikidata_qid(client: &Client, qid: &str) -> Option<u64> {
@@ -421,13 +406,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_kp_xml_and_html_id() {
+    fn parses_kp_xml_ratings() {
         let xml = r#"<rating><kp_rating num_vote="125000">8.234</kp_rating><imdb_rating num_vote="410000">8.7</imdb_rating></rating>"#;
         assert!((extract_xml_tag_f32(xml, "kp_rating").unwrap() - 8.234).abs() < 0.01);
         assert!((extract_xml_tag_f32(xml, "imdb_rating").unwrap() - 8.7).abs() < 0.01);
-        assert_eq!(
-            extract_kp_id_from_html(r#"<a href="https://www.kinopoisk.ru/series/505898/">KP</a>"#),
-            Some(505898)
-        );
     }
 }

@@ -8,6 +8,7 @@ pub mod matcher;
 pub mod providers;
 pub mod thumbs;
 pub mod tmdb_kp;
+pub mod tracker_html;
 
 use chrono::Utc;
 use reqwest::Client;
@@ -160,9 +161,16 @@ pub async fn resolve_metadata_with_options(
         });
 
     // Level 2: RuTracker / RuTor HTML parsing (when topic URL is known)
-    if cfg.enable_tracker_html && (!meta.is_rich() || meta.kp_id.is_none()) {
-        let _ = apply_level2_tracker_html(&client, &mut meta).await;
-    }
+    let html_hit = if cfg.enable_tracker_html
+        && (!meta.is_rich()
+            || meta.kp_id.is_none()
+            || meta.rating_kp.is_none()
+            || meta.rating_imdb.is_none())
+    {
+        apply_level2_tracker_html(&client, &mut meta).await
+    } else {
+        Default::default()
+    };
 
     // P1 (Early): Keyless direct Russian HD poster from Kinopoisk when kp_id is already known
     if meta.poster_url.is_none() && meta.kp_id.is_some() {
@@ -193,7 +201,7 @@ pub async fn resolve_metadata_with_options(
         }
     }
 
-    let mut imdb_id: Option<String> = None;
+    let mut imdb_id: Option<String> = html_hit.imdb_id;
 
     // Level 3.5: TMDB v3/v4 API (Russian synopsis, HD poster, countries, trailer, IMDb ID)
     if cfg.enable_tmdb_api
@@ -392,6 +400,13 @@ pub async fn resolve_metadata_with_options(
         if let Some(kp_id) = meta.kp_id {
             let _ = apply_kp_xml_ratings(&client, &mut meta, kp_id).await;
         }
+    }
+    // Fallback to plain-text ratings parsed from the tracker topic HTML if still missing
+    if meta.rating_kp.is_none() {
+        meta.rating_kp = html_hit.text_rating_kp;
+    }
+    if meta.rating_imdb.is_none() {
+        meta.rating_imdb = html_hit.text_rating_imdb;
     }
 
     // Preserve previously cached ratings / kp_id / trailer on transient network hiccups during force_refresh

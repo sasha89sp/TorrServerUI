@@ -4,7 +4,18 @@ use torrserver_core::{
     percent_encode_basic, FrameItem, MetadataSource, TorrentDetailsData, TorrentMetadata,
 };
 
-use crate::metadata::tmdb_kp::{extract_kp_id_from_html, pick_kp_trailer_url};
+use crate::metadata::tmdb_kp::pick_kp_trailer_url;
+use crate::metadata::tracker_html::{
+    extract_imdb_id_from_html, extract_kp_id_from_html, extract_text_ratings_from_html,
+};
+
+#[derive(Debug, Clone, Default)]
+pub struct TrackerHtmlHit {
+    pub updated: bool,
+    pub imdb_id: Option<String>,
+    pub text_rating_kp: Option<f32>,
+    pub text_rating_imdb: Option<f32>,
+}
 
 /// Level 1: TorrServer / Lampa embedded poster and JSON `data` fields.
 pub fn apply_level1_lampa(meta: &mut TorrentMetadata, details: &TorrentDetailsData) -> bool {
@@ -118,48 +129,54 @@ pub fn apply_level1_lampa(meta: &mut TorrentMetadata, details: &TorrentDetailsDa
     updated
 }
 
-/// Level 2: Lightweight HTML parsing of RuTracker / RuTor topic pages (`og:image`, `postImg`).
-pub async fn apply_level2_tracker_html(client: &Client, meta: &mut TorrentMetadata) -> bool {
+/// Level 2: Lightweight HTML parsing of RuTracker / RuTor topic pages (`og:image`, `postImg`,
+/// Kinopoisk badge/link ID, IMDb link ID, and fallback text ratings).
+pub async fn apply_level2_tracker_html(client: &Client, meta: &mut TorrentMetadata) -> TrackerHtmlHit {
+    let mut hit = TrackerHtmlHit::default();
     let Some(ref url) = meta.tracker_url else {
-        return false;
+        return hit;
     };
     if !is_http_url(url) {
-        return false;
+        return hit;
     }
     let Ok(resp) = client.get(url).send().await else {
-        return false;
+        return hit;
     };
     if !resp.status().is_success() {
-        return false;
+        return hit;
     }
     let Ok(html) = resp.text().await else {
-        return false;
+        return hit;
     };
 
-    let mut updated = false;
     if meta.poster_url.is_none() {
         if let Some(cover) = extract_tracker_poster_url(&html) {
             meta.poster_url = Some(cover);
-            updated = true;
+            hit.updated = true;
         }
     }
     if meta.synopsis.is_empty() {
         if let Some(desc) = extract_meta_content(&html, "og:description") {
             if desc.len() >= 24 {
                 meta.synopsis = desc;
-                updated = true;
+                hit.updated = true;
             }
         }
     }
     if meta.kp_id.is_none() {
         if let Some(id) = extract_kp_id_from_html(&html) {
             meta.kp_id = Some(id);
+            hit.updated = true;
         }
     }
-    if updated {
+    hit.imdb_id = extract_imdb_id_from_html(&html);
+    let (text_kp, text_imdb) = extract_text_ratings_from_html(&html);
+    hit.text_rating_kp = text_kp;
+    hit.text_rating_imdb = text_imdb;
+    if hit.updated {
         meta.source = MetadataSource::TrackerHtml;
     }
-    updated
+    hit
 }
 
 /// Level 3: Kinopoisk Unofficial API v2.1 search + v2.2 film details & stills.

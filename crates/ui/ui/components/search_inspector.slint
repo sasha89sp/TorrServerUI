@@ -352,8 +352,8 @@ export component SearchInspector inherits Rectangle {
                             overflow: elide;
                             horizontal-stretch: 1;
                         }
-                        InspActionBtn {
-                            label: SearchState.preview-loading ? "…" : Strings.details-refresh-meta;
+                        if !SearchState.preview-loading : InspActionBtn {
+                            label: Strings.details-refresh-meta;
                             clicked => { SearchState.refresh-selected-preview(); }
                         }
                     }
