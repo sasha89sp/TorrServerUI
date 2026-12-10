@@ -8,7 +8,8 @@ next_action: >
   (2) Без плагина: расширен перехват `/stream` и `/play/` (`?hash=` fallback для VLC на Android) и добавлена поддержка `GET /viewed` (вместе с `POST /viewed`) со слиянием SQLite + MatriX + LAN-моста;
   (3) С плагином `lampa-sync.js`: JS вынесен в `crates/infra/src/downloads/lan_bridge_lampa_js.rs`, добавлен `epoch` сессии с автосбросом `since = 0` после перезапуска ПК, монотонное слияние прогресса (`file_view` и `online_watched_last`) на сервере и клиенте, pull-first при пробуждении ТВ и живое обновление `Lampa.Timeline` (`noevent=false` + `Lampa.Timeline.update`);
   (4) В `PlaylistRow` добавлено поле `in-selected`, активные плейлисты в «Обзоре» подсвечиваются галочкой `✓` и безопасно переключаются кликом;
-  (5) В `.github/workflows/build-android.yml` обновлён `actions/setup-java@v5`, убран `android-actions/setup-android@v3` и добавлена прямая установка официального Google `commandlinetools-linux`; также исправлены ошибки сборки Windows CI в `crates/app/src/torrent_actions.rs`.
+  (5) В Настройки → Загрузки добавлена подробная карточка-инструкция (`lampa_sync_guide_card.slint`, встроена в `settings_view.slint`) с описанием работы Умного LAN-моста (`:8091`), возможностей и пошаговой настройкой режимов «Без плагина» и «С плагином `lampa-sync.js`» для Android TV и Samsung Tizen (с кнопками копирования `:8091` и `/lampa-sync.js`);
+  (6) В `.github/workflows/build-android.yml` обновлён `actions/setup-java@v5`, убран `android-actions/setup-android@v3`, добавлена проверка прав записи SDK перед fallback в `$HOME/android-sdk`, и `chmod +x` вызывается только на собственных файлах без `Operation not permitted` на системном `sdkmanager`; также исправлены ошибки сборки Windows CI в `crates/app/src/torrent_actions.rs`.
   Все файлы `.rs` и `.slint` строго ≤ 500 строк, заглушек/TODO нет.
   Следующий шаг: запушить изменения в GitHub и проверить успешную сборку Windows x64 (`build-windows.yml`) и Android arm64 APK (`build-android.yml`).
 stages:

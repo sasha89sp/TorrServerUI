@@ -29,13 +29,22 @@ jobs:
         run: |
           set -euo pipefail
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          if ! mkdir -p "${SDK_ROOT}" 2>/dev/null || [ ! -w "${SDK_ROOT}" ]; then
+          can_write_sdk() {
+            local d="$1"
+            (
+              mkdir -p "${d}/licenses" "${d}/platforms" "${d}/ndk" &&
+              touch "${d}/licenses/.ci_w" "${d}/platforms/.ci_w" "${d}/ndk/.ci_w" &&
+              rm -f "${d}/licenses/.ci_w" "${d}/platforms/.ci_w" "${d}/ndk/.ci_w"
+            ) 2>/dev/null
+          }
+          if ! can_write_sdk "${SDK_ROOT}"; then
             SDK_ROOT="${HOME}/android-sdk"
             mkdir -p "${SDK_ROOT}"
           fi
 
-          SDKMANAGER="$(command -v sdkmanager || find "${SDK_ROOT}/cmdline-tools" -type f -name sdkmanager 2>/dev/null | head -n 1 || true)"
-          if [ -z "${SDKMANAGER}" ]; then
+          mkdir -p "${SDK_ROOT}/cmdline-tools"
+          SDKMANAGER="$(find "${SDK_ROOT}/cmdline-tools" -type f -name sdkmanager 2>/dev/null | head -n 1 || true)"
+          if [ -z "${SDKMANAGER}" ] || [ ! -x "${SDKMANAGER}" ]; then
             echo "Downloading Android command-line tools..."
             TMP_ZIP="/tmp/android-cmdline-tools.zip"
             TMP_DIR="/tmp/android-cmdline-unpack"
@@ -47,9 +56,9 @@ jobs:
             mv "${TMP_DIR}/cmdline-tools" "${SDK_ROOT}/cmdline-tools/latest"
             rm -rf "${TMP_ZIP}" "${TMP_DIR}"
             SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+            chmod +x "${SDKMANAGER}"
           fi
 
-          chmod +x "${SDKMANAGER}"
           set +o pipefail
           yes | "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --licenses > /dev/null || true
           set -o pipefail

@@ -11,6 +11,7 @@ import { SyncSecurityCard, LocalBackupCard } from "sync_security_card.slint";
 import { AppearanceCard } from "appearance_card.slint";
 import { VpnSettingsCard } from "vpn_settings_card.slint";
 import { DownloadsSettingsCard, PlaylistsPrefsCard } from "storage_downloads_card.slint";
+import { LampaSyncGuideCard } from "lampa_sync_guide_card.slint";
 import { StorageManagerCard } from "storage_manager_card.slint";
 import { DownloadsState, PlatformCapsState } from "../stage8_state.slint";
 import { SelectDropdown, CheckRow } from "ui_controls.slint";
@@ -383,8 +384,13 @@ export component SettingsView inherits Rectangle {
                 // TAB 3: Метаданные, постеры и оценки
                 if settings-tab == 3 : MetadataSettingsCard {}
 
-                // TAB 4: Загрузки и aria2c
-                if settings-tab == 4 : DownloadsSettingsCard {}
+                // TAB 4: Загрузки, aria2c и инструкция LAN-моста / плагина Lampa
+                if settings-tab == 4 : VerticalLayout {
+                    spacing: 14px;
+                    alignment: start;
+                    DownloadsSettingsCard {}
+                    LampaSyncGuideCard {}
+                }
 
                 // TAB 5: AmneziaWG VPN
                 if settings-tab == 5 : VpnSettingsCard {}

@@ -1,0 +1,185 @@
+import { Theme } from "../theme.slint";
+import { DownloadsState } from "../stage8_state.slint";
+
+component GuideCopyBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    callback clicked();
+
+    height: 26px;
+    min-width: 72px;
+    border-radius: Theme.radius-control;
+    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+    border-width: primary ? 0px : 1px;
+    border-color: Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text {
+            text: root.label;
+            color: primary ? Theme.text-on-accent : Theme.text-primary;
+            font-size: Theme.font-badge;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+component GuideModeBox inherits Rectangle {
+    in property <string> badge;
+    in property <string> title;
+    in property <string> body;
+    in property <bool> highlighted: false;
+
+    vertical-stretch: 0;
+    border-radius: 6px;
+    background: highlighted ? Theme.accent-soft : Theme.bg-base;
+    border-width: 1px;
+    border-color: highlighted ? Theme.accent.transparentize(0.55) : Theme.border-default;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 6px;
+        alignment: start;
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+
+            Rectangle {
+                height: 20px;
+                border-radius: 4px;
+                background: highlighted ? Theme.accent : Theme.bg-elevated;
+                HorizontalLayout {
+                    padding-left: 7px;
+                    padding-right: 7px;
+                    Text {
+                        text: root.badge;
+                        color: highlighted ? Theme.text-on-accent : Theme.text-secondary;
+                        font-size: 11px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            Text {
+                text: root.title;
+                color: Theme.text-primary;
+                font-size: Theme.font-meta;
+                font-weight: 600;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+            }
+        }
+
+        Text {
+            text: root.body;
+            color: Theme.text-secondary;
+            font-size: Theme.font-badge;
+            wrap: word-wrap;
+        }
+    }
+}
+
+export component LampaSyncGuideCard inherits Rectangle {
+    vertical-stretch: 0;
+    border-radius: Theme.radius-card;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+        alignment: start;
+
+        Text {
+            text: "Инструкция: как работает синхронизация Lampa и Smart TV";
+            color: Theme.text-primary;
+            font-size: Theme.font-panel-title;
+            font-weight: 600;
+            wrap: word-wrap;
+        }
+
+        Text {
+            text: "Умный LAN-мост TorrServerUI работает прокси-слоем на порту 8091 перед TorrServer MatriX (8090): сохраняет единый порядок новых раздач (включая [LAMPA]), отдаёт скачанные файлы с диска без интернета и синхронизирует просмотренные серии между ПК, Android TV и Samsung Tizen без аккаунта CUB.";
+            color: Theme.text-secondary;
+            font-size: Theme.font-badge;
+            wrap: word-wrap;
+        }
+
+        // Quick URLs bar with 1-click copy buttons
+        Rectangle {
+            vertical-stretch: 0;
+            border-radius: 6px;
+            background: Theme.bg-base;
+            border-width: 1px;
+            border-color: Theme.border-default;
+
+            VerticalLayout {
+                padding: 10px;
+                spacing: 8px;
+                alignment: start;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "1. Адрес TorrServer для Lampa:  " + DownloadsState.lan-bridge-url;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-badge;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    GuideCopyBtn {
+                        label: "Копировать :8091";
+                        primary: true;
+                        clicked => { DownloadsState.copy-lan-bridge-url(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "2. Ссылка плагина для Lampa:  " + DownloadsState.lan-bridge-lampa-plugin-url;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-badge;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    GuideCopyBtn {
+                        label: "Копировать плагин";
+                        clicked => { DownloadsState.copy-lan-lampa-plugin-url(); }
+                    }
+                }
+            }
+        }
+
+        GuideModeBox {
+            badge: "Вариант 1";
+            title: "Без плагина (только порт 8091 в настройках Lampa)";
+            highlighted: false;
+            body: "Что даёт:\n• Единая сортировка раздач на всех ТВ и ПК (новые [LAMPA]-торренты сразу сверху).\n• Мгновенный запуск скачанных офлайн-файлов с диска.\n• Автоматическая отметка просмотренных серий (/viewed) между ПК, Android TV (включая встроенный/внешний VLC) и Samsung Tizen.\n\nКак настроить:\n1. Включите «Умный LAN-мост» и «Синхронизировать просмотренные серии» выше.\n2. На обоих ТВ откройте Lampa → Настройки → TorrServer → Основная ссылка и впишите адрес с портом 8091 (кнопка «Копировать :8091»).\n\nОграничение: без плагина сама Lampa не отправляет на сервер точный таймкод паузы (например, 24:15) и номер последней серии для своих внутренних полосок на карточке — они синхронизируются только в Варианте 2.";
+        }
+
+        GuideModeBox {
+            badge: "Вариант 2";
+            title: "С плагином lampa-sync.js (полная синхронизация серий, секунд и прогресса)";
+            highlighted: true;
+            body: "Что даёт плагин:\n• Всё из Варианта 1, плюс сквозная синхронизация точных секунд паузы и процентов просмотра (file_view), последней открытой серии сериала (online_watched_last) и истории карточек (torrents_view).\n• Встроенная защита не даёт спящему ТВ перезаписать более свежую серию или больший прогресс, а отметки обновляются на другом ТВ без перезапуска Lampa.\n• Полностью на чистом ES5 — работает на старых и новых Samsung Tizen (Chromium 56+) и Android TV без регистрации в CUB.\n\nУстановка на Android TV:\n1. Настройте ссылку TorrServer на порт 8091 (как в Варианте 1).\n2. Нажмите «Копировать плагин» и вставьте адрес вида http://<IP-ПК>:8091/lampa-sync.js в Lampa → Настройки → Расширения → Добавить плагин.\n3. Сохраните и перезапустите Lampa.\n\nУстановка на Samsung Tizen:\n1. Убедитесь, что ПК и телевизор в одной домашней сети, а в TorrServer указан порт 8091.\n2. Откройте Lampa → Настройки → Расширения → Добавить плагин и введите ту же ссылку .../lampa-sync.js (удобнее всего через смартфон в SmartThings или код синхронизации плагинов).\n3. Полностью закройте и снова откройте Lampa на ТВ.\n\nПримечание про VLC на Android: сторонний VLC не всегда передаёт секунду остановки обратно в Lampa, но порт 8091 всё равно сохранит отметку просмотренной серии. Для переноса точных секунд используйте встроенный плеер Lampa или плеер Tizen.";
+        }
+    }
+}
