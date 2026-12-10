@@ -139,6 +139,8 @@ export component DetailsInspector inherits Rectangle {
                     toggle-video-only => { DetailsState.toggle-video-only(); }
                     play-file(h, fid, fname) => { DetailsState.play-file(h, fid, fname); }
                     toggle-file-watched(h, fid) => { DetailsState.toggle-file-watched(h, fid); }
+                    mark-watched-up-to(h, fid) => { DetailsState.mark-watched-up-to(h, fid); }
+                    clear-all-watched(h) => { DetailsState.clear-all-watched(h); }
                     save-file-offline(h, fid, fname) => { DetailsState.save-file-offline(h, fid, fname); }
                     save-all-files-offline(h) => { DetailsState.save-all-files-offline(h); }
                     cast-file-to-tv(h, fid, fname) => { DetailsState.cast-file-to-tv(h, fid, fname); }

@@ -9,7 +9,8 @@ use torrserver_ui::slint;
 use torrserver_ui::MainWindow;
 
 use crate::details_state::{format_watched_files_json, now_unix_secs, parse_watched_files_json};
-use crate::details_ui::push_files_to_ui;
+use crate::details_ui::{persist_note_async, push_files_to_ui};
+use crate::stage8_helpers::show_toast;
 use crate::viewmodel::AppController;
 
 /// Collects posters, authoritative `added_at` timestamps, and SQLite viewed marks for the LAN Bridge.
@@ -345,4 +346,129 @@ pub async fn sync_viewed_and_episodes_tick(
             }
         });
     }
+}
+
+pub fn toggle_file_watched_action(
+    ctrl: &Arc<AppController>,
+    weak: slint::Weak<MainWindow>,
+    hash: String,
+    file_id: i32,
+) {
+    let h = hash.trim().to_ascii_lowercase();
+    if h.is_empty() {
+        return;
+    }
+    let (is_now_watched, watched_snapshot, watched_json) = {
+        let mut guard = ctrl.details.watched_ids.lock().unwrap_or_else(|e| e.into_inner());
+        let now_watched = if guard.contains(&file_id) {
+            guard.remove(&file_id);
+            false
+        } else {
+            guard.insert(file_id);
+            true
+        };
+        (now_watched, guard.clone(), format_watched_files_json(&guard))
+    };
+    if is_now_watched {
+        ctrl.details.clear_recently_unwatched(&h, file_id);
+    } else {
+        ctrl.details.mark_recently_unwatched(&h, file_id);
+    }
+    ctrl.details.set_watched_for_hash(&h, &watched_snapshot);
+    recompute_card_play_label(ctrl, &h, true);
+    let files = ctrl.details.snapshot_files();
+    let video_only = ctrl.details.video_only();
+    let note = ctrl.details.note();
+    if let Some(win) = weak.upgrade() {
+        push_files_to_ui(ctrl, &win, &h, &files, &watched_snapshot, video_only);
+        crate::engine_bridge::re_render_torrents_from_cache(ctrl, &win);
+    }
+    persist_note_async(ctrl, weak.clone(), h.clone(), note, watched_json, false);
+    let c_v = Arc::clone(ctrl);
+    ctrl.runtime.spawn(async move {
+        let c_sync = Arc::clone(&c_v);
+        let _ = tokio::task::spawn_blocking(move || crate::lan_bridge_app::sync_lan_bridge_state(&c_sync)).await;
+        let eng = c_v.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
+        let client = c_v.engine.build_client(&eng);
+        if is_now_watched {
+            let _ = client.mark_file_viewed(&h, file_id).await;
+        } else {
+            let _ = client.remove_file_viewed(&h, file_id).await;
+        }
+    });
+}
+
+pub fn bulk_set_watched_action(
+    ctrl: &Arc<AppController>,
+    weak: slint::Weak<MainWindow>,
+    hash: String,
+    up_to_file_id: Option<i32>,
+) {
+    let h = hash.trim().to_ascii_lowercase();
+    if h.is_empty() {
+        return;
+    }
+    let files = if ctrl.details.current_selected_hash().eq_ignore_ascii_case(&h) {
+        ctrl.details.snapshot_files()
+    } else {
+        ctrl.details.get_files_for_hash(&h).unwrap_or_default()
+    };
+    let (watched_snapshot, watched_json, added_ids, removed_ids) = {
+        let mut guard = ctrl.details.watched_ids.lock().unwrap_or_else(|e| e.into_inner());
+        let prev = guard.clone();
+        if let Some(target_id) = up_to_file_id {
+            let has_video = files.iter().any(|f| f.is_video);
+            let mut matched = false;
+            for f in &files {
+                if !has_video || f.is_video || f.id == target_id {
+                    guard.insert(f.id);
+                }
+                if f.id == target_id {
+                    matched = true;
+                    break;
+                }
+            }
+            if !matched && target_id > 0 {
+                guard.insert(target_id);
+            }
+        } else {
+            guard.clear();
+        }
+        let added: Vec<i32> = guard.difference(&prev).copied().collect();
+        let removed: Vec<i32> = prev.difference(&guard).copied().collect();
+        (guard.clone(), format_watched_files_json(&guard), added, removed)
+    };
+    for &fid in &added_ids {
+        ctrl.details.clear_recently_unwatched(&h, fid);
+    }
+    for &fid in &removed_ids {
+        ctrl.details.mark_recently_unwatched(&h, fid);
+    }
+    ctrl.details.set_watched_for_hash(&h, &watched_snapshot);
+    recompute_card_play_label(ctrl, &h, files.len() > 1);
+    let video_only = ctrl.details.video_only();
+    let note = ctrl.details.note();
+    if let Some(win) = weak.upgrade() {
+        push_files_to_ui(ctrl, &win, &h, &files, &watched_snapshot, video_only);
+        crate::engine_bridge::re_render_torrents_from_cache(ctrl, &win);
+    }
+    persist_note_async(ctrl, weak.clone(), h.clone(), note, watched_json, false);
+    let toast_msg = match up_to_file_id {
+        Some(_) => format!("Отмечено до выбранной серии ({} шт.)", watched_snapshot.len()),
+        None => "Отметки просмотра сброшены".to_string(),
+    };
+    show_toast(&ctrl.runtime, &weak, toast_msg);
+    let c_v = Arc::clone(ctrl);
+    ctrl.runtime.spawn(async move {
+        let c_sync = Arc::clone(&c_v);
+        let _ = tokio::task::spawn_blocking(move || crate::lan_bridge_app::sync_lan_bridge_state(&c_sync)).await;
+        let eng = c_v.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
+        let client = c_v.engine.build_client(&eng);
+        for fid in added_ids {
+            let _ = client.mark_file_viewed(&h, fid).await;
+        }
+        for fid in removed_ids {
+            let _ = client.remove_file_viewed(&h, fid).await;
+        }
+    });
 }

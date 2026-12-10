@@ -110,6 +110,13 @@ pub fn wire_stage3_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
+        ui.on_discover_lan_engine(move || {
+            crate::lan_discover::discover_lan_engine_action(&c, w.clone());
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
         ui.on_select_matrix_release(move |tag| {
             let next = c.mutate_settings(|s| {
                 s.engine.selected_release = tag.to_string();

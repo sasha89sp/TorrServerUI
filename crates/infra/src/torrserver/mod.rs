@@ -9,7 +9,9 @@ pub mod sync_api;
 pub use client::{EngineProbe, TorrServerClient, TorrServerError, TorrServerRemoteSettings};
 pub use details::fetch_torrent_details;
 pub use manager::{LocalEngineManager, WatchdogSnapshot};
-pub use network::{detect_network_endpoints, NetworkEndpoints};
+pub use network::{
+    detect_network_endpoints, discover_lan_torrservers, DiscoveredLanServer, NetworkEndpoints,
+};
 pub use releases::{
     download_matrix_binary, download_matrix_binary_with_proxy, fallback_matrix_releases,
     fetch_matrix_releases, fetch_matrix_releases_with_proxy, install_local_binary,

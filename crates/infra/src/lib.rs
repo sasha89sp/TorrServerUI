@@ -28,8 +28,9 @@ pub use downloads::{
     discover_tv_renderers, download_aria2_binary_with_proxy, download_via_matrix_http,
     match_aria2_file_index, merge_magnet_trackers, resolve_download_target_path,
     sanitize_fs_segment, Aria2FileEntry, Aria2Manager, Aria2RuntimeState, Aria2TaskStatus,
-    DlnaRendererDevice, LanBridgeManager, LanBridgeState, LanOfflineEntry, LanViewedEvent,
-    MatrixDownloadOutcome, MatrixDownloadRequest, MatrixProgressUpdate,
+    DlnaRendererDevice, LanBridgeManager, LanBridgeState, LanBridgeTelemetry, LanOfflineEntry,
+    LanViewedEvent, MatrixDownloadOutcome, MatrixDownloadRequest, MatrixProgressUpdate,
+    StreamWakeGuard,
 };
 pub use history_store::{load_history, save_history_atomic};
 pub use local_backup::{
@@ -59,12 +60,13 @@ pub use settings_store::{load_settings, save_settings_atomic, SettingsStoreError
 pub use storage::{bootstrap_storage, scan_external_modules, StorageState};
 pub use torrents_backup::{merge_live_with_backup, SavedTorrentRecord, TorrentsBackupStore};
 pub use torrserver::{
-    detect_network_endpoints, download_matrix_binary, download_matrix_binary_with_proxy,
-    fallback_matrix_releases, fetch_matrix_releases, fetch_matrix_releases_with_proxy,
-    fetch_torrent_details, install_local_binary, latest_direct_release,
-    scrape_udp_targets_blocking, scrape_udp_trackers_blocking, validate_pe_binary, EngineProbe,
-    LocalEngineManager, MatriXRelease, NetworkEndpoints, SwarmCounts, TorrServerClient,
-    TorrServerError, TorrServerRemoteSettings, WatchdogSnapshot,
+    detect_network_endpoints, discover_lan_torrservers, download_matrix_binary,
+    download_matrix_binary_with_proxy, fallback_matrix_releases, fetch_matrix_releases,
+    fetch_matrix_releases_with_proxy, fetch_torrent_details, install_local_binary,
+    latest_direct_release, scrape_udp_targets_blocking, scrape_udp_trackers_blocking,
+    validate_pe_binary, DiscoveredLanServer, EngineProbe, LocalEngineManager, MatriXRelease,
+    NetworkEndpoints, SwarmCounts, TorrServerClient, TorrServerError, TorrServerRemoteSettings,
+    WatchdogSnapshot,
 };
 pub use updates::{
     check_github_app_update, clear_crash_log, export_text_artifact, inspect_crash_log,

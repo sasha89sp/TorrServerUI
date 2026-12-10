@@ -106,6 +106,7 @@ export component SettingsView inherits Rectangle {
     // Engine callbacks
     callback set-engine-mode(int);
     callback save-engine-connection(string, string, string, string);
+    callback discover-lan-engine();
     callback select-matrix-release(string);
     callback refresh-matrix-releases();
     callback download-matrix-release();
@@ -355,6 +356,7 @@ export component SettingsView inherits Rectangle {
 
                     set-engine-mode(m) => { root.set-engine-mode(m); }
                     save-engine-connection(p, u, usr, pwd) => { root.save-engine-connection(p, u, usr, pwd); }
+                    discover-lan-engine => { root.discover-lan-engine(); }
                     select-matrix-release(t) => { root.select-matrix-release(t); }
                     refresh-matrix-releases => { root.refresh-matrix-releases(); }
                     download-matrix-release => { root.download-matrix-release(); }

@@ -19,6 +19,7 @@ mod engine_state;
 mod episode_sync;
 mod history_bridge;
 mod lan_bridge_app;
+mod lan_discover;
 mod local_backup_bridge;
 mod metadata_bridge;
 mod os_bridge;

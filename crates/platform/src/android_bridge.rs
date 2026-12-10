@@ -31,11 +31,14 @@ mod jni_impl {
         let Ok(vm) = (unsafe { JavaVM::from_raw(vm_ptr as *mut jni::sys::JavaVM) }) else {
             return;
         };
-        let Ok(env) = vm.attach_current_thread() else {
-            return;
+        let activity_res = {
+            let Ok(env) = vm.attach_current_thread() else {
+                return;
+            };
+            let raw_activity = unsafe { JObject::from_raw(activity_ptr as jni::sys::jobject) };
+            env.new_global_ref(&raw_activity)
         };
-        let raw_activity = unsafe { JObject::from_raw(activity_ptr as jni::sys::jobject) };
-        if let Ok(activity) = env.new_global_ref(&raw_activity) {
+        if let Ok(activity) = activity_res {
             let _ = ANDROID_CTX.set(AndroidContext { vm, activity });
         }
     }

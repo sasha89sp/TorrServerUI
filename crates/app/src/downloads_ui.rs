@@ -291,6 +291,9 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     ds.set_lan_bridge_running(lan_running);
     ds.set_lan_bridge_url(SharedString::from(lan_base_url.as_str()));
     ds.set_lan_bridge_m3u_url(SharedString::from(lan_m3u_url));
+    ds.set_lan_bridge_clients_hint(SharedString::from(
+        ctrl.downloads.lan_bridge.client_status_hint(),
+    ));
     ds.set_lan_bridge_expose_offline(cfg.lan_bridge_expose_offline_only);
     ds.set_lan_bridge_auto_mark_viewed(cfg.lan_bridge_auto_mark_viewed);
     crate::tv_cast_app::push_tv_cast_state_to_ui(ctrl, ui, &cfg, &lan_base_url);

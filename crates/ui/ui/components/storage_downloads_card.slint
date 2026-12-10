@@ -292,6 +292,14 @@ export component DownloadsSettingsCard inherits Rectangle {
             wrap: word-wrap;
         }
 
+        if DownloadsState.lan-bridge-enabled && DownloadsState.lan-bridge-clients-hint != "" : Text {
+            text: DownloadsState.lan-bridge-clients-hint;
+            color: DownloadsState.lan-bridge-running ? Theme.accent : Theme.text-muted;
+            font-size: Theme.font-badge;
+            font-weight: 600;
+            wrap: word-wrap;
+        }
+
         HorizontalLayout {
             spacing: 8px;
             alignment: start;

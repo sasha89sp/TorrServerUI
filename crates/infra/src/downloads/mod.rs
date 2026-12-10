@@ -4,11 +4,13 @@ pub mod aria2_rpc;
 pub mod dlna_cast;
 pub mod dlna_server;
 pub mod lan_bridge;
+mod lan_bridge_conn;
 pub mod lan_bridge_http;
 pub mod lan_bridge_lampa;
 mod lan_bridge_lampa_js;
 pub mod lan_bridge_msx;
 pub mod lan_bridge_proxy;
+pub mod lan_bridge_telemetry;
 pub mod matrix_dl;
 
 pub use aria2::{Aria2Manager, Aria2RuntimeState};
@@ -20,6 +22,7 @@ pub use dlna_cast::{cast_media_to_renderer, discover_tv_renderers, DlnaRendererD
 pub use lan_bridge::{LanBridgeManager, LanBridgeState, LanOfflineEntry};
 pub use lan_bridge_http::LanViewedEvent;
 pub use lan_bridge_lampa::LampaSyncStore;
+pub use lan_bridge_telemetry::{LanBridgeTelemetry, StreamWakeGuard};
 pub use matrix_dl::{
     download_via_matrix_http, MatrixDownloadOutcome, MatrixDownloadRequest, MatrixProgressUpdate,
 };

@@ -240,6 +240,7 @@ pub struct DownloadSettings {
     pub aria2_bt_port: u16,
     pub custom_downloads_dir: String,
     pub wake_lock_enabled: bool,
+    pub wake_lock_on_lan_stream: bool,
     pub refresh_lan_on_wake: bool,
     pub check_matrix_releases_on_start: bool,
     /// Smart LAN Bridge for Lampa / Smart TV (`http://<LAN_IP>:8091` + `/offline.m3u`).
@@ -273,6 +274,7 @@ impl Default for DownloadSettings {
             aria2_bt_port: 51413,
             custom_downloads_dir: String::new(),
             wake_lock_enabled: true,
+            wake_lock_on_lan_stream: true,
             refresh_lan_on_wake: true,
             check_matrix_releases_on_start: true,
             lan_bridge_enabled: true,

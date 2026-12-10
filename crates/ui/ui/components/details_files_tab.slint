@@ -11,6 +11,8 @@ export component DetailsFilesTab inherits VerticalLayout {
     callback toggle-video-only();
     callback play-file(string, int, string);
     callback toggle-file-watched(string, int);
+    callback mark-watched-up-to(string, int);
+    callback clear-all-watched(string);
     callback save-file-offline(string, int, string);
     callback save-all-files-offline(string);
     callback cast-file-to-tv(string, int, string);
@@ -30,6 +32,29 @@ export component DetailsFilesTab inherits VerticalLayout {
             font-size: Theme.font-badge;
             vertical-alignment: center;
             horizontal-stretch: 1;
+        }
+
+        if files.length > 1 : Rectangle {
+            height: 24px;
+            border-radius: Theme.radius-control;
+            background: clr-w-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+            border-width: 1px;
+            border-color: Theme.border-default;
+            clr-w-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.clear-all-watched(root.selected-hash); }
+            }
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                Text {
+                    text: "Сбросить ✓";
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-badge;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                }
+            }
         }
 
         if files.length > 1 : Rectangle {
@@ -146,6 +171,33 @@ export component DetailsFilesTab inherits VerticalLayout {
                         font-size: 10px;
                         font-weight: 600;
                         overflow: elide;
+                    }
+                }
+            }
+
+            // Mark watched up to this episode
+            if files.length > 1 : VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    height: 26px;
+                    border-radius: Theme.radius-control;
+                    background: upto-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                    border-width: 1px;
+                    border-color: Theme.border-default;
+                    upto-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.mark-watched-up-to(root.selected-hash, f.id); }
+                    }
+                    HorizontalLayout {
+                        padding-left: 6px;
+                        padding-right: 6px;
+                        Text {
+                            text: "До этой ✓";
+                            color: Theme.text-secondary;
+                            font-size: 10px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
                     }
                 }
             }

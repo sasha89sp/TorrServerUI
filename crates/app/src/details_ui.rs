@@ -21,9 +21,7 @@ use crate::ui_sync::push_logs_to_ui;
 use crate::viewmodel::AppController;
 
 pub fn init_details_speed_graph(ui: &MainWindow) {
-    let empty: Vec<SpeedPoint> = (0..SPEED_HISTORY_POINTS)
-        .map(|_| SpeedPoint { ratio: 0.06 })
-        .collect();
+    let empty: Vec<SpeedPoint> = (0..SPEED_HISTORY_POINTS).map(|_| SpeedPoint { ratio: 0.06 }).collect();
     let ds = ui.global::<DetailsState>();
     ds.set_speed_points(ModelRc::new(VecModel::from(empty)));
     ds.set_speed_peak_text(SharedString::from("0 B/s"));

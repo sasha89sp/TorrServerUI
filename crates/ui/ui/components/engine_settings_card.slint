@@ -69,6 +69,7 @@ export component EngineSettingsCard inherits Rectangle {
 
     callback set-engine-mode(int);
     callback save-engine-connection(string, string, string, string);
+    callback discover-lan-engine();
     callback select-matrix-release(string);
     callback refresh-matrix-releases();
     callback download-matrix-release();
@@ -159,6 +160,10 @@ export component EngineSettingsCard inherits Rectangle {
                 horizontal-stretch: 2;
                 text <=> root.engine-remote-url;
                 placeholder-text: Strings.engine-remote-url;
+            }
+            if engine-mode == 1 : EngineBtn {
+                label: "Найти в сети";
+                clicked => { root.discover-lan-engine(); }
             }
             LineEdit {
                 horizontal-stretch: 1;

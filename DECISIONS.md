@@ -349,5 +349,17 @@
     - Удалён устаревший экшен `android-actions/setup-android@v3` (конфликтующий с принудительным Node.js 24), `actions/setup-java` обновлён до `v5`, а официальный пакет Google `commandlinetools-linux` устанавливается напрямую через `curl` + `unzip` (с проверкой реальных прав записи по каталогам SDK перед fallback в `$HOME/android-sdk` и вызовом `chmod +x` только при необходимости, без `Operation not permitted` на системном `sdkmanager`).
 - **Причина:** Устраняет исчезновение новых `[LAMPA]`-раздач из верха списка на телевизоре, гарантирует консистентность просмотренных серий между Android TV (включая VLC) и Samsung Tizen как без плагина, так и с `lampa-sync.js`, делает принадлежность раздачи к плейлистам наглядной и стабилизирует сборку Android APK в GitHub Actions.
 
-
-
+## ADR-034: Исправление сборки Android JNI, живая телеметрия LAN-моста + Wake Lock для ТВ, массовая отметка серий и автопоиск TorrServer в сети
+- **Дата:** 2026-12-10
+- **Решение:**
+  - **Новые крейты не добавлялись** — все возможности реализованы поверх `tokio::net::TcpStream`, `tokio::task::JoinSet`, `reqwest` и существующего JNI-моста Android.
+  - **Исправление сборки Android `libtorrserver_app.so` (`crates/platform/src/android_bridge.rs`):** приведён метод `with_env` к сигнатуре `jni::JavaVM::attach_current_thread(&self) -> AttachGuard<'_>` без несуществующего замыкания-варианта, что восстановило чистую компиляцию под `aarch64-linux-android`.
+  - **Живая телеметрия клиентов LAN-моста и Wake Lock при стриминге на ТВ (`crates/infra/src/downloads/{lan_bridge_telemetry,lan_bridge_conn,lan_bridge,mod}.rs`, `crates/app/src/{downloads_state,downloads_ui}.rs`, `crates/ui/ui/{stage8_state,components/storage_downloads_card}.slint`):**
+    - Обработчик `handle_connection` вынесен в отдельный модуль `lan_bridge_conn.rs` (для удержания `lan_bridge.rs` < 500 строк).
+    - `LanBridgeTelemetry` отслеживает активные IP-клиенты ТВ/Lampa за последние 120 секунд и удерживает `StreamWakeGuard` (плюс 90-секундное grace-окно между Range-запросами) при отдаче видео через `/offline/`, `/stream` или `/play/`.
+    - `DownloadsContext::update_wake_lock` активирует системный Wake Lock и `TorrServerForegroundService` (Android) не только во время офлайн-загрузок, но и во время активного стриминга на телевизор, а в Настройках → Загрузки выводится живой статус подключённых ТВ-клиентов.
+  - **Массовая отметка серий в деталях (`crates/ui/ui/{details_state,components/details_inspector,components/details_files_tab}.slint`, `crates/app/src/{details_bridge,episode_sync}.rs`):**
+    - Во вкладке «Файлы» (при >1 файле) добавлена кнопка **«Сбросить ✓»** в заголовке и кнопка **«До этой ✓»** в каждой строке серии; обработчик `toggle_file_watched_action` перенесён в `episode_sync.rs` для сохранения лимита 500 строк в `details_bridge.rs`. Массовые операции синхронизируют SQLite, бейджи карточек, `LanBridgeState` и MatriX `/viewed` с учётом `recently_unwatched`.
+  - **Автопоиск серверов TorrServer в локальной сети (`crates/infra/src/torrserver/{network,mod}.rs`, `crates/app/src/{lan_discover,engine_callbacks,lib}.rs`, `crates/ui/ui/{main,components/settings_view,components/engine_settings_card}.slint`):**
+    - В режиме `Удалённый` рядом с полем URL добавлена кнопка **«Найти в сети»**, параллельно сканирующая подсеть `/24` (`Semaphore(48)` + `TcpStream::connect` + `GET /echo`) на портах `8091` (LAN-мост) и `8090` (MatriX) с циклическим переключением при наличии нескольких серверов.
+- **Причина:** Устраняет ошибку компиляции Android JNI, предотвращает засыпание ПК/смартфона во время просмотра фильма на Smart TV через LAN-мост, ускоряет управление длинными сериалами и избавляет от ручного ввода IP при настройке удалённого клиента на Android/ноутбуке.

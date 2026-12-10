@@ -234,11 +234,20 @@ impl DownloadsContext {
     }
 
     pub fn update_wake_lock(&self, enabled: bool) -> bool {
-        let need_lock = enabled && self.has_active_downloads();
+        let dl_active = self.has_active_downloads();
+        let tv_streaming = self.lan_bridge.is_streaming_active();
+        let need_lock = enabled && (dl_active || tv_streaming);
         let mut guard = self.wake_lock.lock().unwrap_or_else(|e| e.into_inner());
         if need_lock && guard.is_none() {
             *guard = Some(WakeLockGuard::acquire());
-            set_android_foreground_service(true, "Offline download active");
+            let reason = if tv_streaming && dl_active {
+                "Стрим на ТВ и офлайн-загрузка активны"
+            } else if tv_streaming {
+                "Стрим на ТВ через LAN-мост активен"
+            } else {
+                "Офлайн-загрузка активна"
+            };
+            set_android_foreground_service(true, reason);
         } else if !need_lock && guard.is_some() {
             *guard = None;
             set_android_foreground_service(false, "Downloads idle");

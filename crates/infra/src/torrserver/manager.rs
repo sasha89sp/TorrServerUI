@@ -40,7 +40,7 @@ impl LocalEngineManager {
     }
 
     pub fn default_binary_path(&self) -> PathBuf {
-        self.torrserver_dir.join("TorrServer-windows-amd64.exe")
+        self.torrserver_dir.join(platform_binary_filename())
     }
 
     pub fn resolve_binary_path(&self, custom_binary: &str) -> PathBuf {
@@ -124,6 +124,9 @@ impl LocalEngineManager {
             }
         }
 
+        #[cfg(unix)]
+        let _ = torrserver_platform::set_executable_permission(binary);
+
         let mut cmd = Command::new(binary);
         cmd.args([
             "--port",
@@ -149,9 +152,16 @@ impl LocalEngineManager {
             cmd.creation_flags(CREATE_NO_WINDOW);
         }
 
-        let spawned = cmd
-            .spawn()
-            .map_err(|e| format!("Failed to start TorrServer ({}): {e}", binary.display()))?;
+        let spawned = cmd.spawn().map_err(|e| {
+            #[cfg(target_os = "android")]
+            if e.kind() == std::io::ErrorKind::PermissionDenied {
+                return format!(
+                    "Android W^X блокирует запуск скачанного бинарника ({}): {e}. Используйте «Удалённый сервер» (кнопка «Найти в сети» в Настройки -> Движок) для подключения к ПК или внешний TorrServer на Android.",
+                    binary.display()
+                );
+            }
+            format!("Failed to start TorrServer ({}): {e}", binary.display())
+        })?;
 
         let high = self.high_priority.load(Ordering::Relaxed);
         let _ = set_process_priority_by_pid(spawned.id(), high);
@@ -238,5 +248,28 @@ impl LocalEngineManager {
             total_up_bps: 0,
             total_cache_bytes: 0,
         }
+    }
+}
+
+fn platform_binary_filename() -> &'static str {
+    #[cfg(target_os = "windows")]
+    {
+        "TorrServer-windows-amd64.exe"
+    }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        "TorrServer-darwin-arm64"
+    }
+    #[cfg(all(target_os = "macos", not(target_arch = "aarch64")))]
+    {
+        "TorrServer-darwin-amd64"
+    }
+    #[cfg(target_os = "android")]
+    {
+        "TorrServer-android-arm64"
+    }
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos"), not(target_os = "android")))]
+    {
+        "TorrServer-linux-amd64"
     }
 }
