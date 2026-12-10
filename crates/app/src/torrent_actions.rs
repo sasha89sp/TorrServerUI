@@ -285,18 +285,21 @@ pub fn drop_all_cache_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWi
     ctrl.runtime.spawn(async move {
         let eng = ctrl_cl.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
         let client = ctrl_cl.engine.build_client(&eng);
-        let list = match client.list_torrents().await {
-            Ok(live) => live,
-            Err(_) => ctrl_cl.engine.live_torrents.lock().map(|g| g.clone()).unwrap_or_default(),
+        let (list, from_live) = match client.list_torrents().await {
+            Ok(live) => (live, true),
+            Err(_) => (
+                ctrl_cl.engine.live_torrents.lock().map(|g| g.clone()).unwrap_or_default(),
+                false,
+            ),
         };
         let active: Vec<(String, u64)> = list
             .iter()
             .filter(|t| {
                 t.cache_bytes > 0
-                    || t.status != TorrentStatus::Idle
+                    || matches!(t.status, TorrentStatus::Active | TorrentStatus::Buffering)
                     || t.down_speed_bps > 0
                     || t.up_speed_bps > 0
-                    || t.peers_connected > 0
+                    || (from_live && t.peers > 0)
             })
             .map(|t| (t.hash.clone(), t.cache_bytes))
             .collect();
@@ -319,10 +322,8 @@ pub fn drop_all_cache_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWi
 
         if let Ok(fresh) = client.list_torrents().await {
             let merged = {
-                let mut backup = ctrl_cl.engine.backup.lock().unwrap_or_else(|e| e.into_inner());
-                let m = merge_live_with_backup(&fresh, &mut backup);
-                let _ = backup.persist(&ctrl_cl.storage.paths.torrserver_dir, ctrl_cl.storage.read_only);
-                m
+                let backup = ctrl_cl.engine.backup.lock().unwrap_or_else(|e| e.into_inner());
+                merge_live_with_backup(&fresh, &backup.records)
             };
             if let Ok(mut live) = ctrl_cl.engine.live_torrents.lock() {
                 *live = merged;
