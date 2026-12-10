@@ -213,7 +213,15 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
             {
                 Ok(true) => ctrl_wd
                     .logger
-                    .info(format!("Started local TorrServer on port {}", init_engine.port)),
+                    .info(if init_engine.low_memory_mode {
+                        format!(
+                            "Started local TorrServer on port {} (GOGC=50, GOMEMLIMIT={}MiB)",
+                            init_engine.port,
+                            init_engine.go_memory_limit_mb()
+                        )
+                    } else {
+                        format!("Started local TorrServer on port {}", init_engine.port)
+                    }),
                 Ok(false) => {}
                 Err(err) => ctrl_wd
                     .logger

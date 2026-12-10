@@ -301,12 +301,19 @@ pub fn restart_engine_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWi
                     if let Err(err) = client.push_settings(&eng).await {
                         ctrl_cl.logger.warn(format!("Post-restart /settings sync: {err}"));
                     }
-                    "TorrServer MatriX перезапущен (/echo OK)."
+                    if eng.low_memory_mode {
+                        format!(
+                            "TorrServer MatriX перезапущен (GOGC=50, лимит {} МБ).",
+                            eng.go_memory_limit_mb()
+                        )
+                    } else {
+                        "TorrServer MatriX перезапущен (/echo OK).".to_string()
+                    }
                 } else {
-                    "TorrServer перезапущен (ожидание /echo...)."
+                    "TorrServer перезапущен (ожидание /echo...).".to_string()
                 };
-                ctrl_cl.logger.info(msg);
-                set_engine_status(&weak, msg);
+                ctrl_cl.logger.info(msg.clone());
+                set_engine_status(&weak, msg.clone());
                 show_toast(&ctrl_cl.runtime, &weak, msg);
             }
             Err(err) => {
@@ -463,6 +470,22 @@ fn set_engine_status(weak: &slint::Weak<MainWindow>, msg: impl Into<String>) {
             win.set_engine_download_status(SharedString::from(text));
         }
     });
+}
+
+pub fn toggle_engine_low_memory_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
+    let next = ctrl.mutate_settings(|s| s.engine.low_memory_mode = !s.engine.low_memory_mode);
+    let limit_mb = next.engine.go_memory_limit_mb();
+    if let Some(win) = weak.upgrade() {
+        let mc = win.global::<MiniConsoleState>();
+        mc.set_engine_low_memory(next.engine.low_memory_mode);
+        mc.set_engine_mem_limit_hint(SharedString::from(format!("{limit_mb} МБ")));
+    }
+    let msg = if next.engine.low_memory_mode {
+        format!("Экономия ОЗУ MatriX включена (GOGC=50, лимит {limit_mb} МБ). Перезапустите движок.")
+    } else {
+        "Экономия ОЗУ MatriX выключена. Перезапустите движок для применения.".to_string()
+    };
+    show_toast(&ctrl.runtime, &weak, msg);
 }
 
 fn push_recent_logs(ctrl: &Arc<AppController>, weak: &slint::Weak<MainWindow>) {

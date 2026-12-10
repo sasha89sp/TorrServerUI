@@ -70,7 +70,7 @@ pub fn strings_ru() -> StringsBundle {
         engine_disk_cache: "Кэш на диске",
         engine_ipv6: "IPv6",
         engine_dlna: "DLNA",
-        engine_rutor: "Поиск RuTor",
+        engine_rutor: "Встроенный поиск RuTor (в MatriX, ~500 МБ ОЗУ)",
         engine_keep_alive: "Оставлять движок при выходе",
         engine_btn_apply_remote: "Отправить в TorrServer",
         engine_btn_pull_remote: "Считать с сервера",

@@ -304,7 +304,7 @@ impl TorrServerClient {
             use_disk_cache: val.get("UseDisk").and_then(Value::as_bool).unwrap_or(false),
             ipv6: val.get("EnableIPv6").and_then(Value::as_bool).unwrap_or(false),
             dlna: val.get("EnableDLNA").and_then(Value::as_bool).unwrap_or(true),
-            rutor_search: val.get("EnableRutorSearch").and_then(Value::as_bool).unwrap_or(true),
+            rutor_search: val.get("EnableRutorSearch").and_then(Value::as_bool).unwrap_or(false),
         })
     }
 

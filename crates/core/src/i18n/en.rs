@@ -70,7 +70,7 @@ pub fn strings_en() -> StringsBundle {
         engine_disk_cache: "Disk Cache",
         engine_ipv6: "IPv6",
         engine_dlna: "DLNA",
-        engine_rutor: "RuTor Search",
+        engine_rutor: "Built-in RuTor index (MatriX, ~500 MB RAM)",
         engine_keep_alive: "Keep engine running on exit",
         engine_btn_apply_remote: "Push to TorrServer",
         engine_btn_pull_remote: "Pull from Server",

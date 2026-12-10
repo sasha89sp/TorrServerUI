@@ -197,6 +197,7 @@ export component TorrentsView inherits Rectangle {
                                 alignment: center;
                                 HorizontalLayout {
                                     spacing: 5px;
+                                    CompactStripBtn { label: "Сбросить кэш"; clicked => { MiniConsoleState.drop-all-cache(); } }
                                     CompactStripBtn { label: Strings.btn-m3u-all; clicked => { root.download-all-m3u(); } }
                                     CompactStripBtn { label: Strings.btn-export-json; clicked => { root.export-torrents-json(); } }
                                     CompactStripBtn { label: Strings.btn-import-json; clicked => { root.import-torrents-json(); } }
@@ -208,6 +209,7 @@ export component TorrentsView inherits Rectangle {
                     if layout-mode != 2 && narrow-pane : HorizontalLayout {
                         spacing: 5px;
                         alignment: start;
+                        CompactStripBtn { label: "Сбросить кэш"; clicked => { MiniConsoleState.drop-all-cache(); } }
                         CompactStripBtn { label: Strings.btn-m3u-all; clicked => { root.download-all-m3u(); } }
                         CompactStripBtn { label: Strings.btn-export-json; clicked => { root.export-torrents-json(); } }
                         CompactStripBtn { label: Strings.btn-import-json; clicked => { root.import-torrents-json(); } }

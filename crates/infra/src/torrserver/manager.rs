@@ -95,7 +95,7 @@ impl LocalEngineManager {
             ));
         }
 
-        self.spawn_process(&bin, settings.port)?;
+        self.spawn_process(&bin, settings)?;
         Ok(true)
     }
 
@@ -108,10 +108,10 @@ impl LocalEngineManager {
         if !bin.is_file() {
             return Err(format!("TorrServer binary not found at {}", bin.display()));
         }
-        self.spawn_process(&bin, settings.port)
+        self.spawn_process(&bin, settings)
     }
 
-    fn spawn_process(&self, binary: &Path, port: u16) -> Result<(), String> {
+    fn spawn_process(&self, binary: &Path, settings: &EngineSettings) -> Result<(), String> {
         let mut guard = self
             .child
             .lock()
@@ -127,13 +127,20 @@ impl LocalEngineManager {
         let mut cmd = Command::new(binary);
         cmd.args([
             "--port",
-            &port.to_string(),
+            &settings.port.to_string(),
             "--path",
             &self.torrserver_dir.to_string_lossy(),
         ])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+
+        if settings.low_memory_mode {
+            let limit_mb = settings.go_memory_limit_mb();
+            cmd.env("GOGC", "50")
+                .env("GOMEMLIMIT", format!("{limit_mb}MiB"))
+                .env("GODEBUG", "madvdontneed=1");
+        }
 
         #[cfg(target_os = "windows")]
         {

@@ -2,7 +2,8 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 use torrserver_core::{
-    build_magnet_with_trackers, extract_infohash_from_magnet, normalize_magnet_or_hash,
+    build_magnet_with_trackers, extract_infohash_from_magnet, format_bytes,
+    normalize_magnet_or_hash, TorrentStatus,
 };
 use torrserver_infra::merge_live_with_backup;
 use torrserver_platform::{get_clipboard_text, pick_torrent_file, set_clipboard_text};
@@ -12,6 +13,7 @@ use torrserver_ui::MainWindow;
 use crate::engine_bridge::{re_render_torrents_from_cache, trigger_swarm_scrape};
 use crate::playlists_bridge::assign_torrent_to_target_playlist;
 use crate::playlists_export::save_local_unpublished_torrent;
+use crate::stage8_helpers::show_toast;
 use crate::ui_sync::push_logs_to_ui;
 use crate::viewmodel::AppController;
 
@@ -272,6 +274,77 @@ pub fn drop_torrent_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
                 set_torrents_note(&weak, format!("Drop failed: {err}"));
             }
         }
+        push_recent_logs(&ctrl_cl, &weak);
+    });
+}
+
+/// Drops RAM cache and active peer sessions for every warm/active torrent in TorrServer
+/// without deleting any torrents from the user's list.
+pub fn drop_all_cache_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
+    let ctrl_cl = Arc::clone(ctrl);
+    ctrl.runtime.spawn(async move {
+        let eng = ctrl_cl.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
+        let client = ctrl_cl.engine.build_client(&eng);
+        let list = match client.list_torrents().await {
+            Ok(live) => live,
+            Err(_) => ctrl_cl.engine.live_torrents.lock().map(|g| g.clone()).unwrap_or_default(),
+        };
+        let active: Vec<(String, u64)> = list
+            .iter()
+            .filter(|t| {
+                t.cache_bytes > 0
+                    || t.status != TorrentStatus::Idle
+                    || t.down_speed_bps > 0
+                    || t.up_speed_bps > 0
+                    || t.peers_connected > 0
+            })
+            .map(|t| (t.hash.clone(), t.cache_bytes))
+            .collect();
+
+        if active.is_empty() {
+            let msg = "Кэш RAM уже пуст (активных раздач нет).";
+            set_torrents_note(&weak, msg);
+            show_toast(&ctrl_cl.runtime, &weak, msg);
+            return;
+        }
+
+        let mut dropped = 0usize;
+        let mut freed_bytes = 0u64;
+        for (hash, cache_bytes) in active {
+            if client.drop_torrent(&hash).await.is_ok() {
+                dropped += 1;
+                freed_bytes = freed_bytes.saturating_add(cache_bytes);
+            }
+        }
+
+        if let Ok(fresh) = client.list_torrents().await {
+            let merged = {
+                let mut backup = ctrl_cl.engine.backup.lock().unwrap_or_else(|e| e.into_inner());
+                let m = merge_live_with_backup(&fresh, &mut backup);
+                let _ = backup.persist(&ctrl_cl.storage.paths.torrserver_dir, ctrl_cl.storage.read_only);
+                m
+            };
+            if let Ok(mut live) = ctrl_cl.engine.live_torrents.lock() {
+                *live = merged;
+            }
+            let c_ui = Arc::clone(&ctrl_cl);
+            let w_ui = weak.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(win) = w_ui.upgrade() {
+                    win.set_telemetry_cache(SharedString::from("0 B"));
+                    re_render_torrents_from_cache(&c_ui, &win);
+                }
+            });
+        }
+
+        let msg = if freed_bytes > 0 {
+            format!("Кэш RAM сброшен ({dropped} разд., ~{}).", format_bytes(freed_bytes))
+        } else {
+            format!("Кэш RAM сброшен ({dropped} активн. разд.).")
+        };
+        ctrl_cl.logger.info(format!("Dropped RAM cache for {dropped} torrent(s)"));
+        set_torrents_note(&weak, msg.clone());
+        show_toast(&ctrl_cl.runtime, &weak, msg);
         push_recent_logs(&ctrl_cl, &weak);
     });
 }

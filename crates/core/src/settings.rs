@@ -205,6 +205,8 @@ pub struct EngineSettings {
     pub dlna: bool,
     pub rutor_search: bool,
     pub keep_alive_on_exit: bool,
+    /// Enable Go runtime memory optimizations (`GOGC=50`, dynamic `GOMEMLIMIT`) for local MatriX.
+    pub low_memory_mode: bool,
     /// Periodic UDP swarm seeds/peers refresh interval in seconds (0 = disabled).
     pub seeds_refresh_interval_secs: u64,
 }
@@ -225,8 +227,9 @@ impl Default for EngineSettings {
             use_disk_cache: false,
             ipv6: false,
             dlna: true,
-            rutor_search: true,
+            rutor_search: false,
             keep_alive_on_exit: true,
+            low_memory_mode: true,
             seeds_refresh_interval_secs: 60,
         }
     }
@@ -246,6 +249,25 @@ impl EngineSettings {
             self.seeds_refresh_interval_secs = self.seeds_refresh_interval_secs.clamp(5, 86400);
         }
         self
+    }
+
+    /// Computes a safe Go `GOMEMLIMIT` (in MiB) for the local TorrServer MatriX process.
+    /// Accounts for RAM cache size (2x overhead + headroom) and MatriX's optional built-in
+    /// RuTor in-memory index (+640 MiB when enabled) to avoid GC thrashing.
+    pub fn go_memory_limit_mb(&self) -> u32 {
+        let base = if self.use_disk_cache {
+            192
+        } else {
+            self.cache_size_mb
+                .saturating_mul(2)
+                .saturating_add(128)
+                .max(256)
+        };
+        if self.rutor_search {
+            base.saturating_add(640)
+        } else {
+            base
+        }
     }
 
     pub fn effective_base_url(&self) -> String {

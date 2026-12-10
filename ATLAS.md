@@ -164,7 +164,8 @@
 - `crates/ui/ui/components/split_pane.slint` — боковые панели Split View (Слот 2 / Слот 3) для Конструктора рабочего пространства (`2/3 Split` и `3/3 Full Studio`).
 - `crates/ui/ui/components/sync_security_card.slint` — карточки `SecretStore` (DPAPI/Keychain / Мастер-пароль), `WebDAV` и `LocalBackupCard` (полный локальный автобэкап, восстановление, папка бэкапов) внутри Настроек.
 - `crates/ui/ui/components/db_conflict_modal.slint` — модальный диалог разрешения конфликта `app_data.db`.
-- `crates/ui/ui/components/engine_settings_card.slint` — карточка настроек движка TorrServer (Local/Remote, Basic Auth, MatriX, LAN IP, `/settings`).
+- `crates/ui/ui/components/engine_settings_card.slint` — карточка настроек движка TorrServer (Local/Remote, Basic Auth, MatriX, LAN IP).
+- `crates/ui/ui/components/engine_tuning_section.slint` — подсекция тонкой настройки MatriX (`/settings`, кэш/предзагрузка, экономия ОЗУ `GOGC=50`/динамический `GOMEMLIMIT`, предупреждение об индексе RuTor, интервал сидов и «Сбросить кэш RAM»).
 - `crates/ui/ui/components/metadata_settings_card.slint` — выделенная карточка вкладки «Метаданные» в Настройках (описание каскада, ключи Kinopoisk/TMDB API в `SecretStore`, 8 переключателей провайдеров, настройки отображения оценок/трейлера/источника и управление кешем постеров).
 - `crates/ui/ui/components/players_settings_card.slint` — карточка видеоплееров (автопоиск, свой `.exe`, CLI-аргументы).
 - `crates/ui/ui/components/settings_view.slint` — экран настроек с 8 компактными вкладками с подчёркиванием (*Основные*, *Движок*, *Поиск*, *Метаданные*, *Загрузки*, *VPN*, *Плейлисты*, *Хранилище*).

@@ -77,6 +77,11 @@ pub fn push_engine_settings_to_ui(
     mc.set_lan_ip_short(SharedString::from(effective_short));
     mc.set_lan_bridge_active(settings.downloads.lan_bridge_enabled);
     mc.set_webdav_rev_label(SharedString::from(format!("rev. {}", settings.revision)));
+    mc.set_engine_low_memory(eng.low_memory_mode);
+    mc.set_engine_mem_limit_hint(SharedString::from(format!(
+        "{} МБ",
+        eng.go_memory_limit_mb()
+    )));
     ui.set_engine_cache_mb(eng.cache_size_mb as i32);
     ui.set_engine_preload_pct(eng.preload_pct as i32);
     ui.set_engine_readahead_pct(eng.readahead_pct as i32);

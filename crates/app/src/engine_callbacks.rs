@@ -8,14 +8,16 @@ use crate::engine_actions::{
     download_matrix_action, pick_local_engine_exe_action, pull_engine_settings_action,
     push_engine_settings_action, refresh_endpoints_action, refresh_matrix_releases_action,
     rescan_players_action, restart_engine_action, sync_engine_settings_bg,
+    toggle_engine_low_memory_action,
 };
 use crate::engine_bridge::re_render_torrents_from_cache;
 use crate::stage8_helpers::show_toast;
 use crate::sync_security_bridge::persist_secret_mutation;
 use crate::torrent_actions::{
     add_magnet_action, copy_magnet_action, delete_torrent_action, download_m3u_action,
-    drop_torrent_action, export_torrents_json_action, import_torrents_json_action,
-    paste_and_add_action, pick_and_upload_torrent_action, play_torrent_action,
+    drop_all_cache_action, drop_torrent_action, export_torrents_json_action,
+    import_torrents_json_action, paste_and_add_action, pick_and_upload_torrent_action,
+    play_torrent_action,
 };
 use crate::ui_sync::{
     index_to_engine_mode, index_to_filter, index_to_sort, push_engine_settings_to_ui,
@@ -25,48 +27,25 @@ use crate::viewmodel::AppController;
 
 pub fn wire_stage3_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     // Torrents toolbar & row callbacks
+    { let (c, w) = (Arc::clone(ctrl), ui.as_weak()); ui.on_add_magnet(move |raw| add_magnet_action(&c, w.clone(), raw.to_string())); }
+    { let (c, w) = (Arc::clone(ctrl), ui.as_weak()); ui.on_paste_and_add(move || paste_and_add_action(&c, w.clone())); }
+    { let (c, w) = (Arc::clone(ctrl), ui.as_weak()); ui.on_pick_torrent_file(move || pick_and_upload_torrent_action(&c, w.clone())); }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        ui.on_add_magnet(move |raw| add_magnet_action(&c, w.clone(), raw.to_string()));
-    }
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        ui.on_paste_and_add(move || paste_and_add_action(&c, w.clone()));
-    }
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        ui.on_pick_torrent_file(move || pick_and_upload_torrent_action(&c, w.clone()));
-    }
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ui.on_toggle_clipboard_monitor(move || {
-            let next = c.mutate_settings(|s| {
-                s.clipboard_monitor = !s.clipboard_monitor;
-            });
-            if let Some(win) = w.upgrade() {
-                win.set_clipboard_monitor(next.clipboard_monitor);
-            }
+            let next = c.mutate_settings(|s| s.clipboard_monitor = !s.clipboard_monitor);
+            if let Some(win) = w.upgrade() { win.set_clipboard_monitor(next.clipboard_monitor); }
         });
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ui.on_set_torrent_filter(move |idx| {
-            if let Ok(mut g) = c.engine.active_filter.lock() {
-                *g = index_to_filter(idx);
-            }
-            if let Some(win) = w.upgrade() {
-                re_render_torrents_from_cache(&c, &win);
-            }
+            if let Ok(mut g) = c.engine.active_filter.lock() { *g = index_to_filter(idx); }
+            if let Some(win) = w.upgrade() { re_render_torrents_from_cache(&c, &win); }
         });
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ui.on_set_torrent_sort(move |idx| {
             let next_sort = index_to_sort(idx);
             if let Ok(mut g) = c.engine.active_sort.lock() { *g = next_sort; }
@@ -74,48 +53,14 @@ pub fn wire_stage3_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             if let Some(win) = w.upgrade() { re_render_torrents_from_cache(&c, &win); }
         });
     }
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        ui.on_play_torrent(move |hash| play_torrent_action(&c, w.clone(), hash.to_string()));
-    }
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        ui.on_drop_torrent(move |hash| drop_torrent_action(&c, w.clone(), hash.to_string()));
-    }
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        ui.on_copy_torrent_magnet(move |hash| copy_magnet_action(&c, w.clone(), hash.to_string()));
-    }
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        ui.on_download_torrent_m3u(move |hash| {
-            download_m3u_action(&c, w.clone(), Some(hash.to_string()));
-        });
-    }
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        ui.on_delete_torrent(move |hash| delete_torrent_action(&c, w.clone(), hash.to_string()));
-    }
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        ui.on_download_all_m3u(move || download_m3u_action(&c, w.clone(), None));
-    }
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        ui.on_export_torrents_json(move || export_torrents_json_action(&c, w.clone()));
-    }
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        ui.on_import_torrents_json(move || import_torrents_json_action(&c, w.clone()));
-    }
+    { let (c, w) = (Arc::clone(ctrl), ui.as_weak()); ui.on_play_torrent(move |hash| play_torrent_action(&c, w.clone(), hash.to_string())); }
+    { let (c, w) = (Arc::clone(ctrl), ui.as_weak()); ui.on_drop_torrent(move |hash| drop_torrent_action(&c, w.clone(), hash.to_string())); }
+    { let (c, w) = (Arc::clone(ctrl), ui.as_weak()); ui.on_copy_torrent_magnet(move |hash| copy_magnet_action(&c, w.clone(), hash.to_string())); }
+    { let (c, w) = (Arc::clone(ctrl), ui.as_weak()); ui.on_download_torrent_m3u(move |hash| download_m3u_action(&c, w.clone(), Some(hash.to_string()))); }
+    { let (c, w) = (Arc::clone(ctrl), ui.as_weak()); ui.on_delete_torrent(move |hash| delete_torrent_action(&c, w.clone(), hash.to_string())); }
+    { let (c, w) = (Arc::clone(ctrl), ui.as_weak()); ui.on_download_all_m3u(move || download_m3u_action(&c, w.clone(), None)); }
+    { let (c, w) = (Arc::clone(ctrl), ui.as_weak()); ui.on_export_torrents_json(move || export_torrents_json_action(&c, w.clone())); }
+    { let (c, w) = (Arc::clone(ctrl), ui.as_weak()); ui.on_import_torrents_json(move || import_torrents_json_action(&c, w.clone())); }
 
     // Engine Settings callbacks
     {
@@ -240,6 +185,11 @@ pub fn wire_stage3_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             let next = c.mutate_settings(|s| s.engine.cache_size_mb = mb.max(16) as u32);
             if let Some(win) = w.upgrade() {
                 win.set_engine_cache_mb(next.engine.cache_size_mb as i32);
+                win.global::<MiniConsoleState>()
+                    .set_engine_mem_limit_hint(SharedString::from(format!(
+                        "{} МБ",
+                        next.engine.go_memory_limit_mb()
+                    )));
             }
             sync_engine_settings_bg(&c);
         });
@@ -298,9 +248,21 @@ pub fn wire_stage3_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 win.set_engine_dlna(next.engine.dlna);
                 win.set_engine_rutor(next.engine.rutor_search);
                 win.set_engine_keep_alive(next.engine.keep_alive_on_exit);
+                win.global::<MiniConsoleState>()
+                    .set_engine_mem_limit_hint(SharedString::from(format!(
+                        "{} МБ",
+                        next.engine.go_memory_limit_mb()
+                    )));
             }
             if idx <= 3 {
                 sync_engine_settings_bg(&c);
+            }
+            if idx == 3 && !next.engine.rutor_search {
+                show_toast(
+                    &c.runtime,
+                    &w,
+                    "Встроенная база RuTor выключена — перезапустите MatriX для освобождения ~500 МБ ОЗУ",
+                );
             }
         });
     }
@@ -488,11 +450,18 @@ pub fn wire_stage3_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         });
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         mc.on_trigger_wake_refresh(move || {
             refresh_endpoints_action(&c, w.clone());
             show_toast(&c.runtime, &w, "LAN IP и статус TorrServer обновлены");
         });
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        mc.on_toggle_engine_low_memory(move || toggle_engine_low_memory_action(&c, w.clone()));
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        mc.on_drop_all_cache(move || drop_all_cache_action(&c, w.clone()));
     }
 }

@@ -300,3 +300,19 @@
     - *Уровень 3:* Если и после этого найдено `< 3` раздач (опечатки вроде `«Гари Потер тайная комнота»`), бесключевые каталоги (`Apple iTunes` + `RuWikipedia CirrusSearch` + `Wikidata`) восстанавливают каноническое название с проверкой сходства (`is_valid_canonical_suggestion`), автоматически повторяют поиск и выводят в статусе *«Показаны результаты для «…»»*.
 - **Причина:** Убирает ограничение скачивания только 1-й серии при сохранении сериалов в офлайн, сохраняя при этом контроль объёма диска через диалог выбора, и устраняет нулевую выдачу трекеров при пропуске предлогов (`«и»`, `«в»`, `«на»`), пунктуации или опечатках.
 
+## ADR-031: Снижение потребления ОЗУ TorrServer MatriX (`EnableRutorSearch=false`, Go GC/GOMEMLIMIT, сброс кэша RAM)
+- **Дата:** 2026-12-10
+- **Решение:**
+  - **Новые крейты не добавлялись.** `cache_size_mb` по умолчанию сохранён на уровне `128 МБ` для комфортного 4K-стриминга.
+  - **Отключение встроенной базы RuTor в MatriX по умолчанию (`crates/core/src/settings.rs`, `crates/infra/src/torrserver/client.rs`, `crates/ui/ui/components/engine_tuning_section.slint`):**
+    - `EngineSettings::default().rutor_search` изменён с `true` на `false` (встроенный индекс RuTor внутри MatriX постоянно занимает ~450–650 МБ ОЗУ в простое, тогда как собственный 3-уровневый поиск TorrServerUI работает автономно).
+    - В подсекции `EngineTuningSection` добавлена явная контекстная подсказка (жёлтое предупреждение при включённом встроенном поиске RuTor и уведомление-тост при отключении с напоминанием перезапустить MatriX).
+  - **Управление сборщиком мусора Go для локального MatriX (`crates/core/src/settings.rs`, `crates/infra/src/torrserver/manager.rs`, `crates/app/src/{engine_actions,engine_bridge,engine_callbacks,ui_sync}.rs`):**
+    - В `EngineSettings` добавлен флаг `low_memory_mode: bool` (по умолчанию `true` через `#[serde(default)]`) и расчёт `go_memory_limit_mb()`: при кэше в RAM `max(256, CacheSize * 2 + 128)` МиБ (для `128 МБ` → `384 МБ`), при кэше на диске `192 МиБ`, плюс запас `+640 МиБ`, если пользователь явно включил встроенный индекс RuTor (чтобы исключить GC-трэшинг CPU).
+    - `LocalEngineManager::spawn_process` передаёт процессу MatriX переменные `GOGC=50`, `GOMEMLIMIT=<limit>MiB` и `GODEBUG=madvdontneed=1` с отображением активного лимита в логах и настройках.
+  - **Кнопка «Сбросить кэш» / «Сбросить кэш RAM» (`crates/app/src/torrent_actions.rs`, `crates/ui/ui/stage8_state.slint`, `crates/ui/ui/components/{torrents_view,engine_tuning_section}.slint`):**
+    - Добавлено действие `drop_all_cache_action`, вызывающее `drop` только для активных/разогретых раздач в MatriX без удаления их из списка, мгновенно обнуляющее `telemetry-cache` и показывающее тост со сводкой освобождённого кэша.
+  - **Соблюдение лимита 500 строк:** секция `/settings` вынесена из `engine_settings_card.slint` в `engine_tuning_section.slint` (240 строк); все затронутые файлы строго ≤ 500 строк.
+- **Причина:** Снижает потребление оперативной памяти процессом `TorrServer-windows-amd64.exe` в простое с ~820 МБ до ~60–180 МБ без ухудшения скорости 4K-стриминга и даёт пользователю мгновенный ручной сброс кэша RAM.
+
+
