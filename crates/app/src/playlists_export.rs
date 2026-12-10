@@ -68,6 +68,61 @@ pub fn assign_torrents_batch_to_playlist(
     });
 }
 
+/// Toggles membership of `hash` in playlist `pid` from Details Overview pills.
+/// Prevents accidental deletion if `pid` is the torrent's sole remaining playlist.
+pub fn toggle_torrent_playlist_membership(
+    ctrl: &Arc<AppController>,
+    weak: slint::Weak<MainWindow>,
+    hash: String,
+    pid: String,
+) {
+    let h = hash.trim().to_ascii_lowercase();
+    let p = pid.trim().to_string();
+    if h.is_empty() || p.is_empty() || p == PLAYLIST_ALL_ID {
+        return;
+    }
+    let (already_in, total_playlists_for_hash) = ctrl
+        .playlists
+        .links
+        .lock()
+        .map(|links| {
+            let in_p = links.get(&p).map(|s| s.contains(&h)).unwrap_or(false);
+            let total = links.values().filter(|s| s.contains(&h)).count();
+            (in_p, total)
+        })
+        .unwrap_or((false, 0));
+
+    if already_in && total_playlists_for_hash <= 1 {
+        show_toast(
+            &ctrl.runtime,
+            &weak,
+            "Это единственный плейлист раздачи. Для удаления нажмите «Удалить везде».",
+        );
+        return;
+    }
+
+    let db = ctrl.db.clone();
+    let c_bg = Arc::clone(ctrl);
+    let w_bg = weak.clone();
+    ctrl.runtime.spawn_blocking(move || {
+        if already_in {
+            let _ = db.remove_torrent_from_playlist(&p, &h);
+            c_bg.playlists.reload_from_db(&db);
+            show_toast(&c_bg.runtime, &w_bg, "Раздача убрана из плейлиста.");
+        } else {
+            let _ = db.assign_torrent_to_playlist(&p, &h);
+            c_bg.playlists.reload_from_db(&db);
+            show_toast(&c_bg.runtime, &w_bg, "Раздача добавлена в плейлист.");
+        }
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(win) = w_bg.upgrade() {
+                sync_playlists_ui(&c_bg, &win);
+                re_render_torrents_from_cache(&c_bg, &win);
+            }
+        });
+    });
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn save_local_unpublished_torrent(
     ctrl: &Arc<AppController>,

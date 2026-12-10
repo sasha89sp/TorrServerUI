@@ -7,6 +7,7 @@ use torrserver_core::LampaSyncRow;
 
 use super::lan_bridge::LanBridgeState;
 use super::lan_bridge_http::{query_param, write_simple_response, ParsedHttpRequest};
+use super::lan_bridge_lampa_js::render_lampa_sync_js;
 
 const MAX_LAMPA_KEYS: usize = 4000;
 const ALLOWED_KINDS: [&str; 3] = ["file_view", "online_watched_last", "torrents_view"];
@@ -20,14 +21,31 @@ struct StoredLampaEntry {
 
 /// In-memory Lampa timeline & progress store synchronized across TVs (`:8091/lampa/timeline`)
 /// and persisted asynchronously to SQLite `lampa_timeline`.
-#[derive(Debug, Default)]
+/// Tracks a process `epoch` so TVs waking from standby after a PC restart automatically re-sync.
+#[derive(Debug)]
 pub struct LampaSyncStore {
+    epoch: u64,
     rev: u64,
     entries: HashMap<(String, String), StoredLampaEntry>,
     dirty: HashMap<(String, String), (String, i64)>,
 }
 
+impl Default for LampaSyncStore {
+    fn default() -> Self {
+        Self {
+            epoch: Utc::now().timestamp().max(1) as u64,
+            rev: 0,
+            entries: HashMap::new(),
+            dirty: HashMap::new(),
+        }
+    }
+}
+
 impl LampaSyncStore {
+    pub fn epoch(&self) -> u64 {
+        self.epoch
+    }
+
     pub fn seed_from_db(&mut self, rows: Vec<LampaSyncRow>) {
         for row in rows {
             if !is_allowed_kind(&row.kind) || row.key.trim().is_empty() {
@@ -74,6 +92,9 @@ impl LampaSyncStore {
                 if prev.payload_json == payload_json {
                     continue;
                 }
+                if !should_accept_entry(kind, &prev.payload_json, val) {
+                    continue;
+                }
             }
             self.rev = self.rev.saturating_add(1);
             let rev = self.rev;
@@ -94,12 +115,19 @@ impl LampaSyncStore {
         changed
     }
 
-    pub fn snapshot_since(&self, since_rev: u64) -> Value {
+    pub fn snapshot_since(&self, since_rev: u64, client_epoch: u64) -> Value {
+        let effective_since = if (client_epoch != 0 && client_epoch != self.epoch)
+            || since_rev > self.rev
+        {
+            0
+        } else {
+            since_rev
+        };
         let mut file_view = Map::new();
         let mut online_watched_last = Map::new();
         let mut torrents_view = Map::new();
         for ((kind, key), entry) in &self.entries {
-            if entry.rev <= since_rev {
+            if entry.rev <= effective_since {
                 continue;
             }
             let Ok(val) = serde_json::from_str::<Value>(&entry.payload_json) else {
@@ -119,6 +147,7 @@ impl LampaSyncStore {
             }
         }
         json!({
+            "epoch": self.epoch,
             "rev": self.rev,
             "file_view": file_view,
             "online_watched_last": online_watched_last,
@@ -164,6 +193,64 @@ fn is_allowed_kind(kind: &str) -> bool {
     ALLOWED_KINDS.contains(&kind)
 }
 
+fn json_num_f64(val: &Value, field: &str) -> Option<f64> {
+    let v = val.get(field)?;
+    if let Some(n) = v.as_f64() {
+        return Some(n);
+    }
+    v.as_str().and_then(|s| s.trim().parse::<f64>().ok())
+}
+
+fn json_num_u64(val: &Value, field: &str) -> Option<u64> {
+    let v = val.get(field)?;
+    if let Some(n) = v.as_u64() {
+        return Some(n);
+    }
+    if let Some(f) = v.as_f64() {
+        if f >= 0.0 {
+            return Some(f as u64);
+        }
+    }
+    v.as_str().and_then(|s| s.trim().parse::<u64>().ok())
+}
+
+/// Monotonic progress-preserving check: prevents a stale TV waking from standby
+/// from overwriting a higher episode or further playback position from another TV.
+fn should_accept_entry(kind: &str, prev_json: &str, next_val: &Value) -> bool {
+    let Ok(prev_val) = serde_json::from_str::<Value>(prev_json) else {
+        return true;
+    };
+    if !prev_val.is_object() || !next_val.is_object() {
+        return true;
+    }
+    match kind {
+        "file_view" => {
+            let prev_pct = json_num_f64(&prev_val, "percent").unwrap_or(0.0);
+            let next_pct = json_num_f64(next_val, "percent").unwrap_or(0.0);
+            let prev_time = json_num_f64(&prev_val, "time").unwrap_or(0.0);
+            let next_time = json_num_f64(next_val, "time").unwrap_or(0.0);
+            if next_pct + 0.01 < prev_pct {
+                return false;
+            }
+            if (next_pct - prev_pct).abs() <= 0.01 && next_time + 0.5 < prev_time {
+                return false;
+            }
+            true
+        }
+        "online_watched_last" => {
+            let prev_s = json_num_u64(&prev_val, "season").unwrap_or(0);
+            let prev_e = json_num_u64(&prev_val, "episode").unwrap_or(0);
+            let next_s = json_num_u64(next_val, "season").unwrap_or(0);
+            let next_e = json_num_u64(next_val, "episode").unwrap_or(0);
+            if (prev_s > 0 || prev_e > 0) && (next_s > 0 || next_e > 0) {
+                return (next_s, next_e) >= (prev_s, prev_e);
+            }
+            true
+        }
+        _ => true,
+    }
+}
+
 pub(super) async fn handle_lampa_request(
     stream: &mut TcpStream,
     snap: &LanBridgeState,
@@ -191,10 +278,13 @@ pub(super) async fn handle_lampa_request(
             let since = query_param(&req.query, "since")
                 .and_then(|s| s.trim().parse::<u64>().ok())
                 .unwrap_or(0);
+            let epoch = query_param(&req.query, "epoch")
+                .and_then(|s| s.trim().parse::<u64>().ok())
+                .unwrap_or(0);
             let payload = lampa_store
                 .lock()
-                .map(|g| g.snapshot_since(since))
-                .unwrap_or_else(|_| json!({ "rev": 0 }));
+                .map(|g| g.snapshot_since(since, epoch))
+                .unwrap_or_else(|_| json!({ "epoch": 0, "rev": 0 }));
             let bytes = serde_json::to_vec(&payload).unwrap_or_else(|_| b"{}".to_vec());
             write_simple_response(
                 stream,
@@ -219,6 +309,7 @@ pub(super) async fn handle_lampa_request(
                 return true;
             };
             let since = body.get("since").and_then(Value::as_u64).unwrap_or(0);
+            let epoch = body.get("epoch").and_then(Value::as_u64).unwrap_or(0);
             let mut merged = 0usize;
             let resp_val = if let Ok(mut guard) = lampa_store.lock() {
                 for kind in ALLOWED_KINDS {
@@ -226,13 +317,13 @@ pub(super) async fn handle_lampa_request(
                         merged += guard.merge_kind_map(kind, map);
                     }
                 }
-                let mut snap_val = guard.snapshot_since(since);
+                let mut snap_val = guard.snapshot_since(since, epoch);
                 if let Some(obj) = snap_val.as_object_mut() {
                     obj.insert("merged".to_string(), json!(merged));
                 }
                 snap_val
             } else {
-                json!({ "rev": 0, "merged": 0 })
+                json!({ "epoch": 0, "rev": 0, "merged": 0 })
             };
             let bytes = serde_json::to_vec(&resp_val).unwrap_or_else(|_| b"{}".to_vec());
             write_simple_response(
@@ -250,243 +341,48 @@ pub(super) async fn handle_lampa_request(
     false
 }
 
-/// Pure ES5 plugin for Lampa (Samsung Tizen Chromium 56+ & Android TV WebView safe).
-fn render_lampa_sync_js(lan_ip: &str, port: u16) -> String {
-    let fallback_base = format!("http://{}:{}", lan_ip, port);
-    LAMPA_SYNC_JS_TEMPLATE.replace("__FALLBACK_BASE__", &fallback_base)
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn epoch_mismatch_and_stale_rev_reset_snapshot() {
+        let mut store = LampaSyncStore::default();
+        let mut map = Map::new();
+        map.insert("ep5".into(), json!({"season": 1, "episode": 5}));
+        assert_eq!(store.merge_kind_map("online_watched_last", &map), 1);
+
+        let same_epoch = store.snapshot_since(store.rev, store.epoch());
+        assert!(same_epoch["online_watched_last"].as_object().unwrap().is_empty());
+
+        let old_epoch = store.snapshot_since(store.rev, store.epoch().wrapping_sub(99));
+        assert_eq!(old_epoch["online_watched_last"]["ep5"]["episode"], 5);
+
+        let future_rev = store.snapshot_since(9999, store.epoch());
+        assert_eq!(future_rev["online_watched_last"]["ep5"]["episode"], 5);
+    }
+
+    #[test]
+    fn monotonic_merge_blocks_downgrade() {
+        let mut store = LampaSyncStore::default();
+        let mut ep5 = Map::new();
+        ep5.insert("show1".into(), json!({"season": 1, "episode": 5}));
+        assert_eq!(store.merge_kind_map("online_watched_last", &ep5), 1);
+
+        let mut ep4 = Map::new();
+        ep4.insert("show1".into(), json!({"season": 1, "episode": 4}));
+        assert_eq!(store.merge_kind_map("online_watched_last", &ep4), 0);
+
+        let mut ep6 = Map::new();
+        ep6.insert("show1".into(), json!({"season": 1, "episode": 6}));
+        assert_eq!(store.merge_kind_map("online_watched_last", &ep6), 1);
+
+        let mut fv80 = Map::new();
+        fv80.insert("f1".into(), json!({"percent": 80, "time": 2400}));
+        assert_eq!(store.merge_kind_map("file_view", &fv80), 1);
+
+        let mut fv30 = Map::new();
+        fv30.insert("f1".into(), json!({"percent": 30, "time": 900}));
+        assert_eq!(store.merge_kind_map("file_view", &fv30), 0);
+    }
 }
-
-const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function () {
-  'use strict';
-  if (window.__tsuiLampaSyncLoaded) return;
-  window.__tsuiLampaSyncLoaded = true;
-
-  function detectBase() {
-    try {
-      var scripts = document.getElementsByTagName('script');
-      for (var i = scripts.length - 1; i >= 0; i--) {
-        var src = scripts[i].src || '';
-        if (src.indexOf('lampa-sync.js') !== -1) {
-          var m = src.match(/^(https?:\/\/[^\/]+)/i);
-          if (m && m[1]) return m[1];
-        }
-      }
-    } catch (e) {}
-    return '__FALLBACK_BASE__';
-  }
-
-  var BASE = detectBase();
-  var KEYS = ['file_view', 'online_watched_last', 'torrents_view'];
-  var lastRev = 0;
-  var lastSent = {};
-  var applyingRemote = false;
-  var pushTimer = null;
-  var syncBusy = false;
-
-  function readStore(key) {
-    try {
-      if (window.Lampa && Lampa.Storage) {
-        var defVal = key === 'torrents_view' ? [] : {};
-        return Lampa.Storage.get(key, defVal);
-      }
-      var raw = localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : (key === 'torrents_view' ? [] : {});
-    } catch (e) {
-      return key === 'torrents_view' ? [] : {};
-    }
-  }
-
-  function writeStore(key, val) {
-    try {
-      if (window.Lampa && Lampa.Storage) {
-        Lampa.Storage.set(key, val, true);
-      } else {
-        localStorage.setItem(key, JSON.stringify(val));
-      }
-    } catch (e) {}
-  }
-
-  function toMap(key, val) {
-    var out = {};
-    if (!val) return out;
-    if (Object.prototype.toString.call(val) === '[object Array]') {
-      for (var i = 0; i < val.length; i++) {
-        var el = val[i];
-        if (!el) continue;
-        var k = (typeof el === 'object' && el.hash) ? String(el.hash) : String(el);
-        if (k) out[k] = el;
-      }
-      return out;
-    }
-    if (typeof val === 'object') {
-      for (var p in val) {
-        if (Object.prototype.hasOwnProperty.call(val, p) && val[p] !== undefined && val[p] !== null) {
-          out[p] = val[p];
-        }
-      }
-    }
-    return out;
-  }
-
-  function applyRemote(data) {
-    if (!data || typeof data !== 'object') return;
-    if (typeof data.rev === 'number' && data.rev > lastRev) {
-      lastRev = data.rev;
-    }
-    applyingRemote = true;
-    try {
-      for (var i = 0; i < KEYS.length; i++) {
-        var key = KEYS[i];
-        var incoming = data[key];
-        if (!incoming || typeof incoming !== 'object') continue;
-        var hasProps = false;
-        for (var check in incoming) {
-          if (Object.prototype.hasOwnProperty.call(incoming, check)) { hasProps = true; break; }
-        }
-        if (!hasProps) continue;
-
-        var curr = readStore(key);
-        if (key === 'torrents_view' && Object.prototype.toString.call(curr) === '[object Array]') {
-          var idxMap = toMap(key, curr);
-          for (var tk in incoming) {
-            if (Object.prototype.hasOwnProperty.call(incoming, tk)) idxMap[tk] = incoming[tk];
-          }
-          var mergedArr = [];
-          for (var mk in idxMap) {
-            if (Object.prototype.hasOwnProperty.call(idxMap, mk)) mergedArr.push(idxMap[mk]);
-          }
-          writeStore(key, mergedArr);
-          lastSent[key] = toMap(key, mergedArr);
-        } else {
-          var obj = (curr && typeof curr === 'object') ? curr : {};
-          for (var k in incoming) {
-            if (Object.prototype.hasOwnProperty.call(incoming, k)) {
-              obj[k] = incoming[k];
-            }
-          }
-          writeStore(key, obj);
-          lastSent[key] = toMap(key, obj);
-        }
-      }
-    } catch (e) {}
-    applyingRemote = false;
-  }
-
-  function collectDiffPayload() {
-    var payload = { since: lastRev };
-    var any = false;
-    for (var i = 0; i < KEYS.length; i++) {
-      var key = KEYS[i];
-      var curMap = toMap(key, readStore(key));
-      var prevMap = lastSent[key] || {};
-      var diff = {};
-      var keyChanged = false;
-      for (var p in curMap) {
-        if (!Object.prototype.hasOwnProperty.call(curMap, p)) continue;
-        var curStr = JSON.stringify(curMap[p]);
-        var prevStr = Object.prototype.hasOwnProperty.call(prevMap, p) ? JSON.stringify(prevMap[p]) : null;
-        if (curStr !== prevStr) {
-          diff[p] = curMap[p];
-          keyChanged = true;
-        }
-      }
-      if (keyChanged) {
-        payload[key] = diff;
-        lastSent[key] = curMap;
-        any = true;
-      }
-    }
-    return any ? payload : null;
-  }
-
-  function requestJson(method, url, bodyObj, cb) {
-    try {
-      var xhr = new XMLHttpRequest();
-      xhr.open(method, url, true);
-      xhr.timeout = 5000;
-      if (bodyObj) xhr.setRequestHeader('Content-Type', 'application/json');
-      xhr.onreadystatechange = function () {
-        if (xhr.readyState !== 4) return;
-        if (xhr.status >= 200 && xhr.status < 300) {
-          try {
-            cb(null, JSON.parse(xhr.responseText || '{}'));
-          } catch (e) { cb(e); }
-        } else {
-          cb(new Error('HTTP ' + xhr.status));
-        }
-      };
-      xhr.onerror = function () { cb(new Error('network')); };
-      xhr.send(bodyObj ? JSON.stringify(bodyObj) : null);
-    } catch (e) {
-      cb(e);
-    }
-  }
-
-  function pullThenPush() {
-    if (syncBusy) return;
-    syncBusy = true;
-    var diff = collectDiffPayload();
-    if (diff && lastRev > 0) {
-      requestJson('POST', BASE + '/lampa/timeline', diff, function (err, data) {
-        syncBusy = false;
-        if (!err && data) applyRemote(data);
-      });
-    } else {
-      requestJson('GET', BASE + '/lampa/timeline?since=' + encodeURIComponent(String(lastRev)), null, function (err, data) {
-        syncBusy = false;
-        if (!err && data) {
-          applyRemote(data);
-          var initialDiff = collectDiffPayload();
-          if (initialDiff) {
-            requestJson('POST', BASE + '/lampa/timeline', initialDiff, function (e2, d2) {
-              if (!e2 && d2) applyRemote(d2);
-            });
-          }
-        }
-      });
-    }
-  }
-
-  function schedulePush() {
-    if (applyingRemote) return;
-    if (pushTimer) clearTimeout(pushTimer);
-    pushTimer = setTimeout(function () {
-      pushTimer = null;
-      pullThenPush();
-    }, 800);
-  }
-
-  function attachListeners() {
-    if (!window.Lampa || !Lampa.Storage) return false;
-    try {
-      if (Lampa.Storage.listener && Lampa.Storage.listener.follow) {
-        Lampa.Storage.listener.follow('change', function (e) {
-          if (e && (e.name === 'file_view' || e.name === 'online_watched_last' || e.name === 'torrents_view')) {
-            schedulePush();
-          }
-        });
-      }
-      if (Lampa.Timeline && Lampa.Timeline.listener && Lampa.Timeline.listener.follow) {
-        Lampa.Timeline.listener.follow('update', schedulePush);
-      }
-      if (Lampa.Player && Lampa.Player.listener && Lampa.Player.listener.follow) {
-        Lampa.Player.listener.follow('destroy', schedulePush);
-      }
-    } catch (e) {}
-    pullThenPush();
-    setInterval(pullThenPush, 15000);
-    document.addEventListener('visibilitychange', function () {
-      if (!document.hidden) pullThenPush();
-    });
-    return true;
-  }
-
-  var bootTries = 0;
-  var bootTimer = setInterval(function () {
-    bootTries++;
-    if (attachListeners() || bootTries > 40) {
-      clearInterval(bootTimer);
-    }
-  }, 500);
-})();
-"#;

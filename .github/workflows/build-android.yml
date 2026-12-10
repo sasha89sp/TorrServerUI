@@ -20,28 +20,60 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK command-line tools
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android Platform 35 and NDK
+      - name: Install Android SDK Platform 35 and NDK
         run: |
-          SDKMANAGER="$(command -v sdkmanager || find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools" -type f -name sdkmanager 2>/dev/null | head -n 1)"
-          test -n "${SDKMANAGER}"
-          yes | "${SDKMANAGER}" --licenses > /dev/null || true
-          "${SDKMANAGER}" "platforms;android-35" "build-tools;35.0.0" "ndk;27.1.12297006"
-          NDK_DIR="${ANDROID_HOME}/ndk/27.1.12297006"
-          ANDROID_JAR_PATH="${ANDROID_HOME}/platforms/android-35/android.jar"
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if ! mkdir -p "${SDK_ROOT}" 2>/dev/null || [ ! -w "${SDK_ROOT}" ]; then
+            SDK_ROOT="${HOME}/android-sdk"
+            mkdir -p "${SDK_ROOT}"
+          fi
+
+          SDKMANAGER="$(command -v sdkmanager || find "${SDK_ROOT}/cmdline-tools" -type f -name sdkmanager 2>/dev/null | head -n 1 || true)"
+          if [ -z "${SDKMANAGER}" ]; then
+            echo "Downloading Android command-line tools..."
+            TMP_ZIP="/tmp/android-cmdline-tools.zip"
+            TMP_DIR="/tmp/android-cmdline-unpack"
+            rm -rf "${TMP_ZIP}" "${TMP_DIR}"
+            curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o "${TMP_ZIP}"
+            mkdir -p "${TMP_DIR}" "${SDK_ROOT}/cmdline-tools"
+            unzip -q "${TMP_ZIP}" -d "${TMP_DIR}"
+            rm -rf "${SDK_ROOT}/cmdline-tools/latest"
+            mv "${TMP_DIR}/cmdline-tools" "${SDK_ROOT}/cmdline-tools/latest"
+            rm -rf "${TMP_ZIP}" "${TMP_DIR}"
+            SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          fi
+
+          chmod +x "${SDKMANAGER}"
+          set +o pipefail
+          yes | "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --licenses > /dev/null || true
+          set -o pipefail
+
+          "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;27.1.12297006"
+
+          NDK_DIR="${SDK_ROOT}/ndk/27.1.12297006"
+          ANDROID_JAR_PATH="${SDK_ROOT}/platforms/android-35/android.jar"
           test -f "${ANDROID_JAR_PATH}"
+          test -d "${NDK_DIR}"
+
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=${NDK_DIR}" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=${NDK_DIR}" >> "$GITHUB_ENV"
           echo "ANDROID_NDK=${NDK_DIR}" >> "$GITHUB_ENV"
           echo "ANDROID_PLATFORM=android-35" >> "$GITHUB_ENV"
           echo "ANDROID_JAR=${ANDROID_JAR_PATH}" >> "$GITHUB_ENV"
+          echo "${SDK_ROOT}/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "${SDK_ROOT}/platform-tools" >> "$GITHUB_PATH"
 
       - name: Install Rust stable with aarch64-linux-android target
         uses: dtolnay/rust-toolchain@stable

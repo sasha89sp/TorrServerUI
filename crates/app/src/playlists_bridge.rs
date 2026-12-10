@@ -13,6 +13,7 @@ pub use crate::playlists_export::{
     assign_torrent_to_target_playlist, assign_torrents_batch_to_playlist,
     delete_torrent_everywhere_impl, export_active_playlist, sync_published_torrents_with_matrix,
     toggle_playlist_published_action, toggle_publish_selected_only_action,
+    toggle_torrent_playlist_membership,
 };
 use crate::stage8_helpers::show_toast;
 use crate::torrent_actions::delete_torrent_action;
@@ -169,6 +170,7 @@ pub fn sync_playlists_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         .unwrap_or_default();
     let total_torrents = existing_hashes.len() as i32;
 
+    let selected_hash = ctrl.details.current_selected_hash();
     let mut rows = Vec::new();
     rows.push(PlaylistRow {
         id: SharedString::from(PLAYLIST_ALL_ID),
@@ -177,6 +179,7 @@ pub fn sync_playlists_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         is_system: true,
         active: active == PLAYLIST_ALL_ID,
         published: !cfg.publish_selected_only,
+        in_selected: false,
     });
 
     for p in &playlists {
@@ -188,10 +191,12 @@ pub fn sync_playlists_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         {
             continue;
         }
-        let count = links
-            .get(&p.id)
+        let set_opt = links.get(&p.id);
+        let count = set_opt
             .map(|s| s.iter().filter(|h| existing_hashes.contains(*h)).count())
             .unwrap_or(0) as i32;
+        let in_selected = !selected_hash.is_empty()
+            && set_opt.map(|s| s.contains(&selected_hash)).unwrap_or(false);
         rows.push(PlaylistRow {
             id: SharedString::from(p.id.as_str()),
             name: SharedString::from(p.name.as_str()),
@@ -199,6 +204,7 @@ pub fn sync_playlists_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
             is_system: p.is_system,
             active: active == p.id,
             published: ctrl.playlists.is_playlist_published(&p.id, &cfg),
+            in_selected,
         });
     }
 
@@ -341,22 +347,7 @@ pub fn wire_playlists_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         ps.on_assign_torrent_playlist(move |hash, pid| {
-            let h = hash.trim().to_ascii_lowercase();
-            let p = pid.to_string();
-            let db = c.db.clone();
-            let c_bg = Arc::clone(&c);
-            let w_bg = w.clone();
-            c.runtime.spawn_blocking(move || {
-                let _ = db.assign_torrent_to_playlist(&p, &h);
-                c_bg.playlists.reload_from_db(&db);
-                show_toast(&c_bg.runtime, &w_bg, "Раздача добавлена в плейлист.");
-                let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(win) = w_bg.upgrade() {
-                        sync_playlists_ui(&c_bg, &win);
-                        re_render_torrents_from_cache(&c_bg, &win);
-                    }
-                });
-            });
+            toggle_torrent_playlist_membership(&c, w.clone(), hash.to_string(), pid.to_string());
         });
     }
 

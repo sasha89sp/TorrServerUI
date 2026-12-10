@@ -6,6 +6,7 @@ pub mod dlna_server;
 pub mod lan_bridge;
 pub mod lan_bridge_http;
 pub mod lan_bridge_lampa;
+mod lan_bridge_lampa_js;
 pub mod lan_bridge_msx;
 pub mod lan_bridge_proxy;
 pub mod matrix_dl;

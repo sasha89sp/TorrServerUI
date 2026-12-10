@@ -3,12 +3,14 @@ version: "1.1.0"
 current_stage: 8
 last_updated: "2026-12-10"
 next_action: >
-  Завершены доработки ADR-032 (дизайн карточек Поиска, сброс превью и усиленный парсер HTML трекеров):
-  (1) В `SearchResultCard` убран `alignment: space-between` и добавлен постоянный слот постера `36×50` (кешированный постер или 6-цветная градиентная заглушка с `film.svg` и годом релиза `poster-tag`), выравнивающий все строки выдачи по единой левой колонке;
-  (2) При клике по новой раздаче в Поиске все `preview-*` поля `SearchState` сбрасываются мгновенно (подставляется очищенное название и год новой строки), кнопка обновления скрывается во время загрузки в `search_inspector.slint`, а в `search_view.slint` добавлен разделитель `•` между счётчиками и статусом;
-  (3) Парсер HTML тем RuTor/RuTracker вынесен в `crates/infra/src/metadata/tracker_html.rs` и усилен: распознаёт информеры `rating.kinopoisk.ru/<id>.gif`, ссылки `/level/1/film/<id>` и CDN-постеры для `kp_id`, извлекает `imdb_id` (`imdb.com/title/tt...`) для мгновенного Cinemeta lookup и умеет читать резервные текстовые оценки `Кинопоиск` / `IMDb` из описания раздачи.
+  Завершены доработки ADR-033 (автосортировка и автоплейлисты [LAMPA]-раздач, синхронизация серий между ТВ без плагина и с lampa-sync.js, подсветка активных плейлистов в Обзоре и исправление CI Android APK):
+  (1) LAN-мост (`lan_bridge_proxy.rs`) перехватывает `POST /torrents` (`action: "add"`) и сразу записывает `added_at` в `LanBridgeState.added_at_by_hash`, а Watchdog (`engine_bridge.rs`) автоматически привязывает новые внешние и непривязанные живые раздачи к целевому плейлисту (`target_add_playlist_id`) и синхронизирует LAN-мост;
+  (2) Без плагина: расширен перехват `/stream` и `/play/` (`?hash=` fallback для VLC на Android) и добавлена поддержка `GET /viewed` (вместе с `POST /viewed`) со слиянием SQLite + MatriX + LAN-моста;
+  (3) С плагином `lampa-sync.js`: JS вынесен в `crates/infra/src/downloads/lan_bridge_lampa_js.rs`, добавлен `epoch` сессии с автосбросом `since = 0` после перезапуска ПК, монотонное слияние прогресса (`file_view` и `online_watched_last`) на сервере и клиенте, pull-first при пробуждении ТВ и живое обновление `Lampa.Timeline` (`noevent=false` + `Lampa.Timeline.update`);
+  (4) В `PlaylistRow` добавлено поле `in-selected`, активные плейлисты в «Обзоре» подсвечиваются галочкой `✓` и безопасно переключаются кликом;
+  (5) В `.github/workflows/build-android.yml` обновлён `actions/setup-java@v5`, убран `android-actions/setup-android@v3` и добавлена прямая установка официального Google `commandlinetools-linux`; также исправлены ошибки сборки Windows CI в `crates/app/src/torrent_actions.rs`.
   Все файлы `.rs` и `.slint` строго ≤ 500 строк, заглушек/TODO нет.
-  Следующий шаг: запушить изменения в GitHub и запустить сборки Windows x64 (`build-windows.yml`) и Android arm64 APK (`build-android.yml`).
+  Следующий шаг: запушить изменения в GitHub и проверить успешную сборку Windows x64 (`build-windows.yml`) и Android arm64 APK (`build-android.yml`).
 stages:
   - id: 0
     name: "Каркас, документация и CI"

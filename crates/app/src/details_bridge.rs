@@ -268,6 +268,7 @@ fn load_torrent_details_internal(
 
     {
         let weak_init = weak.clone();
+        let ctrl_init = Arc::clone(ctrl);
         let h_ui = hash_norm.clone();
         let t_ui = initial_title.clone();
         let _ = slint::invoke_from_event_loop(move || {
@@ -277,6 +278,7 @@ fn load_torrent_details_internal(
                 ds.set_selected_title(SharedString::from(t_ui));
                 ds.set_meta_loading(true);
                 ds.set_lightbox_open(false);
+                crate::playlists_bridge::sync_playlists_ui(&ctrl_init, &win);
                 if hash_changed {
                     init_details_speed_graph(&win);
                 }

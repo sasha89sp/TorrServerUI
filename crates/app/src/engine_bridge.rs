@@ -275,24 +275,37 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
                 };
 
                 if online && snap.list_ok {
-                    let pl_cfg = ctrl_wd
-                        .settings
-                        .lock()
-                        .map(|s| s.playlists.clone())
-                        .unwrap_or_default();
-                    let to_restore = {
-                        let mut backup = ctrl_wd
-                            .engine
-                            .backup
-                            .lock()
-                            .unwrap_or_else(|e| e.into_inner());
+                    let pl_cfg = ctrl_wd.settings.lock().map(|s| s.playlists.clone()).unwrap_or_default();
+                    let (to_restore, external_added) = {
+                        let mut backup = ctrl_wd.engine.backup.lock().unwrap_or_else(|e| e.into_inner());
+                        let new_ext: Vec<String> = snap
+                            .torrents
+                            .iter()
+                            .map(|t| t.hash.trim().to_ascii_lowercase())
+                            .filter(|h| !h.is_empty() && !backup.records.contains_key(h))
+                            .collect();
                         let restore_list = backup.reconcile_with_server(&snap.torrents);
-                        let _ = backup.persist(
-                            &ctrl_wd.storage.paths.torrserver_dir,
-                            ctrl_wd.storage.read_only,
-                        );
-                        restore_list
+                        let _ = backup.persist(&ctrl_wd.storage.paths.torrserver_dir, ctrl_wd.storage.read_only);
+                        (restore_list, new_ext)
                     };
+
+                    // Auto-assign externally added torrents (e.g. [LAMPA]) and any unlinked live torrents to target playlist
+                    let linked_all = ctrl_wd.playlists.all_linked_hashes();
+                    let mut to_link: Vec<String> = external_added.clone();
+                    for t in &snap.torrents {
+                        let h = t.hash.trim().to_ascii_lowercase();
+                        if !h.is_empty() && !linked_all.contains(&h) && !to_link.contains(&h) {
+                            to_link.push(h);
+                        }
+                    }
+                    if !to_link.is_empty() {
+                        crate::playlists_export::assign_torrents_batch_to_playlist(
+                            &ctrl_wd,
+                            &weak_wd,
+                            pl_cfg.target_add_playlist_id.clone(),
+                            to_link,
+                        );
+                    }
 
                     let published_restore: Vec<_> = to_restore
                         .into_iter()
@@ -302,13 +315,8 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
                     let mut final_torrents = snap.torrents.clone();
                     if !published_restore.is_empty() {
                         for rec in published_restore {
-                            let http_poster = rec
-                                .poster
-                                .as_deref()
-                                .filter(|p| p.starts_with("http://") || p.starts_with("https://"));
-                            let _ = client
-                                .add_magnet(&rec.magnet, Some(&rec.title), http_poster)
-                                .await;
+                            let http_poster = rec.poster.as_deref().filter(|p| p.starts_with("http://") || p.starts_with("https://"));
+                            let _ = client.add_magnet(&rec.magnet, Some(&rec.title), http_poster).await;
                         }
                         if let Ok(refreshed) = client.list_torrents().await {
                             if !refreshed.is_empty() {
@@ -324,8 +332,16 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
                         .map(|b| merge_live_with_backup(&final_torrents, &b.records))
                         .unwrap_or(final_torrents);
 
+                    let prev_len = ctrl_wd.engine.live_torrents.lock().map(|g| g.len()).unwrap_or(0);
+                    let list_changed = !external_added.is_empty() || merged.len() != prev_len;
                     if let Ok(mut live) = ctrl_wd.engine.live_torrents.lock() {
                         *live = merged;
+                    }
+                    if list_changed {
+                        let c_lan = Arc::clone(&ctrl_wd);
+                        let _ = tokio::task::spawn_blocking(move || {
+                            crate::lan_bridge_app::sync_lan_bridge_state(&c_lan);
+                        });
                     }
                 } else if online {
                     if let Some(ref err) = snap.list_error {

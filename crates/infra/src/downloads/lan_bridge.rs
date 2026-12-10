@@ -18,7 +18,7 @@ use super::lan_bridge_lampa::{handle_lampa_request, LampaSyncStore};
 use super::lan_bridge_msx::handle_msx_or_root_request;
 use super::lan_bridge_proxy::{
     extract_stream_hash_and_index, forward_reqwest_response, handle_torrents_post,
-    handle_viewed_post, match_local_offline_entry, send_upstream,
+    handle_viewed_get, handle_viewed_post, match_local_offline_entry, send_upstream,
 };
 
 #[derive(Debug, Clone, Default)]
@@ -408,8 +408,15 @@ async fn handle_connection(
     }
 
     // 4. Lampa `/viewed` cross-TV sync (intercept even if expose_offline_only is false)
-    if req.method == "POST" && norm_path == "/viewed" {
-        if handle_viewed_post(&mut stream, &http, &state_arc, &pending_viewed, &snap, &req).await {
+    if norm_path == "/viewed" {
+        if req.method == "POST"
+            && handle_viewed_post(&mut stream, &http, &state_arc, &pending_viewed, &snap, &req).await
+        {
+            return;
+        }
+        if matches!(req.method.as_str(), "GET" | "HEAD")
+            && handle_viewed_get(&mut stream, &http, &snap, &req, head_only).await
+        {
             return;
         }
     }
@@ -428,9 +435,9 @@ async fn handle_connection(
         return;
     }
 
-    // 6. Lampa `POST /torrents` (`list` and `get`) — sync sort order with TorrServerUI + optional offline entries
+    // 6. Lampa `POST /torrents` (`add`, `list`, `get`) — keep TV sort order synced + optional offline entries
     if req.method == "POST" && norm_path == "/torrents" {
-        if handle_torrents_post(&mut stream, &http, &snap, &req).await {
+        if handle_torrents_post(&mut stream, &http, &state_arc, &snap, &req).await {
             return;
         }
     }

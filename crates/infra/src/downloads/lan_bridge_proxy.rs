@@ -16,6 +16,7 @@ use super::lan_bridge_http::{
 pub(super) async fn handle_torrents_post(
     stream: &mut TcpStream,
     http: &Client,
+    state_arc: &Arc<Mutex<LanBridgeState>>,
     snap: &LanBridgeState,
     req: &ParsedHttpRequest,
 ) -> bool {
@@ -23,6 +24,41 @@ pub(super) async fn handle_torrents_post(
         return false;
     };
     let action = body_json.get("action").and_then(Value::as_str).unwrap_or("");
+
+    if action == "add" {
+        let req_hash_hint = body_json
+            .get("link")
+            .and_then(Value::as_str)
+            .and_then(torrserver_core::extract_infohash_from_magnet)
+            .or_else(|| {
+                body_json
+                    .get("hash")
+                    .and_then(Value::as_str)
+                    .map(|s| s.trim().to_ascii_lowercase())
+                    .filter(|s| !s.is_empty())
+            });
+        let Ok(resp) = send_upstream(http, snap, req).await else {
+            return false;
+        };
+        let status = resp.status();
+        let bytes = resp.bytes().await.unwrap_or_default();
+        if status.is_success() {
+            let resp_hash = serde_json::from_slice::<Value>(&bytes)
+                .ok()
+                .and_then(|v| v.get("hash").and_then(Value::as_str).map(|s| s.trim().to_ascii_lowercase()))
+                .filter(|s| !s.is_empty())
+                .or(req_hash_hint);
+            if let Some(h) = resp_hash {
+                if let Ok(mut st) = state_arc.lock() {
+                    st.added_at_by_hash.insert(h, chrono::Utc::now().timestamp());
+                }
+            }
+        }
+        let reason = status.canonical_reason().unwrap_or("OK");
+        let status_line = format!("{} {reason}", status.as_u16());
+        write_simple_response(stream, &status_line, "application/json; charset=utf-8", &bytes, false).await;
+        return true;
+    }
 
     if action == "list" {
         let mut list: Vec<Value> = match send_upstream(http, snap, req).await {
@@ -60,14 +96,7 @@ pub(super) async fn handle_torrents_post(
         sort_torrents_json(&mut list, snap.active_sort);
         normalize_sorted_timestamps(&mut list, snap.active_sort);
         let payload = serde_json::to_vec(&Value::Array(list)).unwrap_or_else(|_| b"[]".to_vec());
-        write_simple_response(
-            stream,
-            "200 OK",
-            "application/json; charset=utf-8",
-            &payload,
-            false,
-        )
-        .await;
+        write_simple_response(stream, "200 OK", "application/json; charset=utf-8", &payload, false).await;
         return true;
     }
 
@@ -97,14 +126,7 @@ pub(super) async fn handle_torrents_post(
                         } else {
                             bytes.to_vec()
                         };
-                        write_simple_response(
-                            stream,
-                            "200 OK",
-                            "application/json; charset=utf-8",
-                            &out_bytes,
-                            false,
-                        )
-                        .await;
+                        write_simple_response(stream, "200 OK", "application/json; charset=utf-8", &out_bytes, false).await;
                         return true;
                     }
                 }
@@ -113,22 +135,11 @@ pub(super) async fn handle_torrents_post(
         let grp: Vec<&LanOfflineEntry> = snap
             .offline_files
             .iter()
-            .filter(|e| {
-                e.torrent_hash.eq_ignore_ascii_case(&target_hash)
-                    && PathBuf::from(&e.save_path).is_file()
-            })
+            .filter(|e| e.torrent_hash.eq_ignore_ascii_case(&target_hash) && PathBuf::from(&e.save_path).is_file())
             .collect();
         if !grp.is_empty() {
-            let v = build_virtual_torrent_json(&target_hash, &grp);
-            let payload = serde_json::to_vec(&v).unwrap_or_else(|_| b"{}".to_vec());
-            write_simple_response(
-                stream,
-                "200 OK",
-                "application/json; charset=utf-8",
-                &payload,
-                false,
-            )
-            .await;
+            let payload = serde_json::to_vec(&build_virtual_torrent_json(&target_hash, &grp)).unwrap_or_else(|_| b"{}".to_vec());
+            write_simple_response(stream, "200 OK", "application/json; charset=utf-8", &payload, false).await;
             return true;
         }
     }
@@ -281,68 +292,65 @@ pub(super) async fn handle_viewed_post(
             if let Ok(resp) = send_upstream(http, snap, req).await {
                 forward_reqwest_response(stream, resp, false).await;
             } else {
-                write_simple_response(
-                    stream,
-                    "200 OK",
-                    "application/json; charset=utf-8",
-                    b"{}",
-                    false,
-                )
-                .await;
+                write_simple_response(stream, "200 OK", "application/json; charset=utf-8", b"{}", false).await;
             }
             true
         }
         "list" => {
-            let mut merged: Vec<Value> = Vec::new();
-            let mut seen: HashSet<(String, i32)> = HashSet::new();
-
-            if let Ok(resp) = send_upstream(http, snap, req).await {
-                if resp.status().is_success() {
-                    if let Ok(Value::Array(arr)) = resp.json::<Value>().await {
-                        for item in arr {
-                            let ih = item
-                                .get("hash")
-                                .and_then(Value::as_str)
-                                .unwrap_or(req_hash.as_str())
-                                .trim()
-                                .to_ascii_lowercase();
-                            let Some(fid) = parse_viewed_file_index(item.get("file_index")) else {
-                                continue;
-                            };
-                            if !ih.is_empty() && seen.insert((ih.clone(), fid)) {
-                                merged.push(json!({ "hash": ih, "file_index": fid }));
-                            }
-                        }
-                    }
-                }
-            }
-
-            for (h, ids) in &snap.viewed_by_hash {
-                if !req_hash.is_empty() && !h.eq_ignore_ascii_case(&req_hash) {
-                    continue;
-                }
-                for &fid in ids {
-                    let norm_fid = fid.max(1);
-                    if seen.insert((h.clone(), norm_fid)) {
-                        merged.push(json!({ "hash": h, "file_index": norm_fid }));
-                    }
-                }
-            }
-
-            let payload =
-                serde_json::to_vec(&Value::Array(merged)).unwrap_or_else(|_| b"[]".to_vec());
-            write_simple_response(
-                stream,
-                "200 OK",
-                "application/json; charset=utf-8",
-                &payload,
-                false,
-            )
-            .await;
+            let merged = collect_merged_viewed(http, snap, req, &req_hash).await;
+            let payload = serde_json::to_vec(&Value::Array(merged)).unwrap_or_else(|_| b"[]".to_vec());
+            write_simple_response(stream, "200 OK", "application/json; charset=utf-8", &payload, false).await;
             true
         }
         _ => false,
     }
+}
+
+pub(super) async fn handle_viewed_get(
+    stream: &mut TcpStream,
+    http: &Client,
+    snap: &LanBridgeState,
+    req: &ParsedHttpRequest,
+    head_only: bool,
+) -> bool {
+    let req_hash = query_param(&req.query, "hash").unwrap_or_default().trim().to_ascii_lowercase();
+    let merged = collect_merged_viewed(http, snap, req, &req_hash).await;
+    let payload = serde_json::to_vec(&Value::Array(merged)).unwrap_or_else(|_| b"[]".to_vec());
+    write_simple_response(stream, "200 OK", "application/json; charset=utf-8", &payload, head_only).await;
+    true
+}
+
+async fn collect_merged_viewed(
+    http: &Client,
+    snap: &LanBridgeState,
+    req: &ParsedHttpRequest,
+    req_hash: &str,
+) -> Vec<Value> {
+    let mut merged: Vec<Value> = Vec::new();
+    let mut seen: HashSet<(String, i32)> = HashSet::new();
+    if let Ok(resp) = send_upstream(http, snap, req).await {
+        if resp.status().is_success() {
+            if let Ok(Value::Array(arr)) = resp.json::<Value>().await {
+                for item in arr {
+                    let ih = item.get("hash").and_then(Value::as_str).unwrap_or(req_hash).trim().to_ascii_lowercase();
+                    let Some(fid) = parse_viewed_file_index(item.get("file_index")) else { continue; };
+                    if !ih.is_empty() && seen.insert((ih.clone(), fid)) {
+                        merged.push(json!({ "hash": ih, "file_index": fid }));
+                    }
+                }
+            }
+        }
+    }
+    for (h, ids) in &snap.viewed_by_hash {
+        if !req_hash.is_empty() && !h.eq_ignore_ascii_case(req_hash) { continue; }
+        for &fid in ids {
+            let norm_fid = fid.max(1);
+            if seen.insert((h.clone(), norm_fid)) {
+                merged.push(json!({ "hash": h, "file_index": norm_fid }));
+            }
+        }
+    }
+    merged
 }
 
 pub(super) async fn send_upstream(
@@ -452,7 +460,7 @@ pub(super) fn extract_stream_hash_and_index(req: &ParsedHttpRequest) -> Option<(
             return Some((hash, idx));
         }
     }
-    let link = query_param(&req.query, "link")?;
+    let link = query_param(&req.query, "link").or_else(|| query_param(&req.query, "hash"))?;
     let hash = torrserver_core::extract_infohash_from_magnet(&link)
         .unwrap_or_else(|| link.trim().to_ascii_lowercase());
     if hash.is_empty() {

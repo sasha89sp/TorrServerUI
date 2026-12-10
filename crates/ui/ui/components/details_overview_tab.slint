@@ -313,9 +313,9 @@ export component DetailsOverviewTab inherits VerticalLayout {
                     height: pl.id != "all" ? 24px : 0px;
                     min-width: pl.id != "all" ? 42px : 0px;
                     border-radius: Theme.radius-control;
-                    background: pl-ta.has-hover ? Theme.accent-soft : Theme.bg-subtle;
+                    background: pl.in-selected || pl-ta.has-hover ? Theme.accent-soft : Theme.bg-subtle;
                     border-width: pl.id != "all" ? 1px : 0px;
-                    border-color: pl-ta.has-hover ? Theme.accent : Theme.border-default;
+                    border-color: pl.in-selected || pl-ta.has-hover ? Theme.accent : Theme.border-default;
                     pl-ta := TouchArea {
                         mouse-cursor: pointer;
                         clicked => { PlaylistsState.assign-torrent-playlist(root.selected-hash, pl.id); }
@@ -324,9 +324,10 @@ export component DetailsOverviewTab inherits VerticalLayout {
                         padding-left: pl.id != "all" ? 8px : 0px;
                         padding-right: pl.id != "all" ? 8px : 0px;
                         Text {
-                            text: "+ " + pl.name;
-                            color: pl-ta.has-hover ? Theme.accent : Theme.text-primary;
+                            text: (pl.in-selected ? "✓ " : "+ ") + pl.name;
+                            color: pl.in-selected || pl-ta.has-hover ? Theme.accent : Theme.text-primary;
                             font-size: Theme.font-badge;
+                            font-weight: pl.in-selected ? 600 : 400;
                             vertical-alignment: center;
                         }
                     }
