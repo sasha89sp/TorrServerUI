@@ -335,6 +335,7 @@ pub struct AppSettings {
     pub use_system_accent: bool,
     pub accent_color: String,
     pub language: Language,
+    pub simple_mode: bool,
     pub sidebar_mode: SidebarMode,
     pub mobile_hide_bottom_nav: bool,
     pub mobile_status_bar_pos: MobileStatusBarPos,
@@ -371,6 +372,7 @@ impl Default for AppSettings {
             use_system_accent: false,
             accent_color: "#60CDFF".to_string(),
             language: Language::Ru,
+            simple_mode: cfg!(target_os = "macos"),
             sidebar_mode: SidebarMode::Full,
             mobile_hide_bottom_nav: false,
             mobile_status_bar_pos: MobileStatusBarPos::Top,
@@ -448,51 +450,5 @@ pub fn merge_settings(local: &AppSettings, remote: &AppSettings) -> SettingsMerg
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn preserves_unknown_extra_fields_on_roundtrip() {
-        let raw = r#"{
-            "schema_version": 2,
-            "revision": 5,
-            "device_id": "dev-1",
-            "theme": "dark",
-            "future_feature_flag": true,
-            "nested_unknown": {"x": 42}
-        }"#;
-        let parsed: AppSettings = serde_json::from_str(raw).expect("parse settings");
-        assert_eq!(parsed.revision, 5);
-        assert_eq!(parsed.extra.get("future_feature_flag"), Some(&Value::Bool(true)));
-        let serialized = serde_json::to_string(&parsed).expect("serialize settings");
-        assert!(serialized.contains("future_feature_flag"));
-        assert!(serialized.contains("nested_unknown"));
-    }
-
-    #[test]
-    fn rejects_newer_schema_version() {
-        assert!(validate_schema_version(2).is_ok());
-        assert!(matches!(
-            validate_schema_version(3),
-            Err(SettingsVersionError::NewerSchema { found: 3, supported: 2 })
-        ));
-    }
-
-    #[test]
-    fn merges_by_revision_without_relying_on_clocks() {
-        let mut local = AppSettings::default();
-        local.revision = 10;
-        local.updated_at = 100;
-        local.device_id = "dev-a".into();
-
-        let mut remote = local.clone();
-        remote.revision = 11;
-        remote.updated_at = 50; // Older clock, higher revision wins!
-        remote.device_id = "dev-b".into();
-
-        assert!(matches!(
-            merge_settings(&local, &remote),
-            SettingsMergeResult::UseRemote(_)
-        ));
-    }
-}
+#[path = "settings_tests.rs"]
+mod tests;

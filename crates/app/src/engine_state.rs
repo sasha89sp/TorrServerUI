@@ -103,11 +103,15 @@ impl EngineContext {
             }
         }
         let selected_id = player.selected_player.trim();
-        if !selected_id.is_empty() {
-            if let Ok(list) = self.players.lock() {
-                if let Some(found) = list.iter().find(|p| p.id == selected_id) {
-                    if found.exe_path.is_file() {
-                        return Some(found.exe_path.clone());
+        if let Ok(list) = self.players.lock() {
+            if !selected_id.is_empty() {
+                if let Some(found) = list.iter().find(|p| p.id == selected_id && p.exe_path.is_file()) {
+                    return Some(found.exe_path.clone());
+                }
+            } else if cfg!(target_os = "macos") {
+                if let Some(best) = crate::simple_mode_bridge::pick_preferred_macos_player(&list) {
+                    if best.exe_path.is_file() {
+                        return Some(best.exe_path.clone());
                     }
                 }
             }

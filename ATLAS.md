@@ -12,12 +12,14 @@
 - `CHANGELOG.md` — история версий (встраивается в бинарник через `include_str!`).
 - `Cargo.toml` — корневой манифест Cargo workspace (5 крейтов, профиль `release`).
 - `.github/workflows/build-windows.yml` — автосборка Windows x64 portable (`TorrServerUI-win-x64-portable.zip`).
+- `.github/workflows/build-macos.yml` — автосборка macOS Apple Silicon (`arm64`) и Intel (`x64`) (`.app` с `AppIcon.icns`, ad-hoc `codesign`, `.dmg` + `.zip`).
 - `.github/workflows/build-android.yml` — автосборка Android arm64 APK (`setup-java@v5`, прямая загрузка официального Android `commandlinetools`, `cargo-ndk` → `libtorrserver_app.so` → Gradle `TorrServerUI-android-arm64.apk`).
 
 ## Слой `core` (`crates/core` — 0% привязки к ОС)
 - `crates/core/Cargo.toml` — манифест крейта `torrserver-core`.
 - `crates/core/src/lib.rs` — публичные реэкспорты доменного слоя.
-- `crates/core/src/settings.rs` — `AppSettings` (`schema_version = 2`, `revision`, `extra`, `EngineSettings`, `PlayerSettings`, `SearchSettings`, `WebDavSettings`, `WorkspaceSettings`, `AmneziaSettings`, `PlaylistSettings`, `DownloadSettings`, `MetadataSettings`, `SeriesTrackerSettings`, `update_repo`), валидация версии и слияние.
+- `crates/core/src/settings.rs` — `AppSettings` (`schema_version = 2`, `revision`, `extra`, `simple_mode`, `EngineSettings`, `PlayerSettings`, `SearchSettings`, `WebDavSettings`, `WorkspaceSettings`, `AmneziaSettings`, `PlaylistSettings`, `DownloadSettings`, `MetadataSettings`, `SeriesTrackerSettings`, `update_repo`), валидация версии и слияние.
+- `crates/core/src/settings_tests.rs` — юнит-тесты `AppSettings` и политики `revision`.
 - `crates/core/src/series_tracker.rs` — настройки и парсер опционального трекера новых серий (`SeriesTrackerSettings`, `SeriesUpdateNotice`, `extract_max_episode_number`, `extract_season_number`, `format_series_update_badge`).
 - `crates/core/src/metadata_settings.rs` — настройки каскада метаданных (`MetadataSettings`: 8 переключателей провайдеров, флаги показа рейтингов/трейлера/источника, автозагрузка постеров и публикация в MatriX/Lampa).
 - `crates/core/src/models.rs` — доменные модели раздач, файлов, пиров, пресетов, `LayoutMode` и парсер тегов качества/кодеков.
@@ -25,6 +27,7 @@
 - `crates/core/src/title_clean.rs` — нормализация и разбор названий (`clean_media_title`, `normalize_yo`, `media_title_cache_key`, `split_media_title_variants`, `extract_release_year`, `is_valid_poster_url`, `detect_file_codec`) с фильтрацией стоп-токенов релизов.
 - `crates/core/src/metadata.rs` — модели каскада метаданных (`TorrentMetadata`, `MetadataSource::TmdbApi`, `trailer_url`, `kp_id`, `FrameItem`, `TorrentDetailsData`), генератор fallback-поиска трейлера на YouTube (`build_youtube_trailer_search_url`), 16-точечный буфер `SpeedHistory` и реэкспорт `title_clean`.
 - `crates/core/src/search.rs` — модели поиска (`SearchProvider`, `SearchResult`, фильтры качества/провайдера, сортировка), парсер размеров (`parse_human_size`) и дедупликация результатов (infohash + нормализованное название).
+- `crates/core/src/search_advice.rs` — классификатор результатов поиска (`analyze_search_result`, `SearchAdviceKind`: *«Оптимально»*, *«Большой файл»*, *«Нет источников»*).
 - `crates/core/src/history.rs` — доменная модель истории просмотров и избранного (`HistoryStore`, `HistoryEntry`, лимит 200 записей с сохранением избранных).
 - `crates/core/src/sync.rs` — модели WebDAV (`WebDavProvider`, `BackupSchedule`, `WebDavSettings`), Workspace (`WorkspaceSettings`, `WorkspaceLayoutPayload`, дефолтные пресеты), `SecretBundle` (включая `kinopoisk_api_key`, `tmdb_api_key`, `jacred_api_key` и `amnezia_configs_json`), `DbConflictResolution` и сравнение SemVer (`is_newer_version`).
 - `crates/core/src/vpn.rs` — доменная логика AmneziaWG (`AmneziaMode`, `AmneziaConfigEntry`, парсер `.conf`/`vpn://...`, `TrackerFailCache` на 20 мин).
@@ -177,6 +180,8 @@
 - `crates/ui/ui/components/matrix_update_card.slint` — карточка проверки обновлений движка TorrServer MatriX (`YouROK/TorrServer`) внизу вкладки «Настройки → Движок» с выделяемым описанием релиза и кнопкой «Копировать описание».
 - `crates/ui/ui/components/metadata_settings_card.slint` — выделенная карточка вкладки «Метаданные» в Настройках (описание каскада, ключи Kinopoisk/TMDB API в `SecretStore`, 8 переключателей провайдеров, настройки отображения оценок/трейлера/источника и управление кешем постеров).
 - `crates/ui/ui/components/players_settings_card.slint` — карточка видеоплееров (автопоиск, свой `.exe`, CLI-аргументы).
+- `crates/ui/ui/components/simple_mode_card.slint` — карточка переключения «Простого режима (Для дома)» в **Настройки → Основные** с подсказкой для macOS о плеере `IINA`.
+- `crates/ui/ui/components/mac_player_modal.slint` — дружелюбное модальное окно предложения установки `IINA` (`iina.io` + «Проверить снова») при отсутствии MKV-плеера на macOS.
 - `crates/ui/ui/components/settings_view.slint` — экран настроек с 8 компактными вкладками с горизонтальной прокруткой для мобильных экранов (*Основные*, *Движок* + `MatrixUpdateCard`, *Поиск*, *Метаданные*, *Загрузки*, *VPN*, *Плейлисты*, *Хранилище*).
 - `crates/ui/ui/components/secondary_views.slint` — экран «О программе» (проверка обновлений самого `TorrServerUI` на `sasha89sp/TorrServerUI`, свободно выделяемые блоки описания релиза и встроенного `CHANGELOG.md` с кнопками копирования).
 - `crates/ui/ui/icons/*.svg` — векторные Fluent-иконки (`app_icon`, `menu`, `torrents`, `download`, `search`, `history`, `layout`, `activity`, `settings`, `info`, `external`, `refresh`, `globe`, `copy`, `cloud`, `shield`, `swap`, `more`, `chevron_down`, `close`, `pause`, `play`, `folder`, `star`, `star_outline`, `arrow_up`, `arrow_down`, `film`, `link`).
@@ -191,6 +196,7 @@
 - `crates/app/src/series_tracker_bridge.rs` — контроллер опционального трекера новых серий (колбэки `SeriesTrackerState`, периодический цикл, исключение сериалов и 1-кликовая автозамена раздачи в MatriX с миграцией просмотренных серий по `SxxExx`, позиций, заметок, плейлистов и постера).
 - `crates/app/src/cli.rs` — парсер `--data-dir` и `--minimized` / `-m`.
 - `crates/app/src/os_bridge.rs` — мост Win32 `HWND`: геометрия окна, DWM dark titlebar, `WM_DROPFILES`, системный трей и фокус окна.
+- `crates/app/src/simple_mode_bridge.rs` — контроллер «Простого режима (Для дома)», автовыбор `IINA`/`VLC`/`mpv` и модальный мастер установки плеера на macOS, автозагрузка движка MatriX при первом запуске.
 - `crates/app/src/stage8_helpers.rs` — инициализация `PlatformCapsState`, синхронизация/колбэки `MobileUiState`, строки Этапа 8 и общие тост-уведомления.
 - `crates/app/src/vpn_bridge.rs` — состояние `VpnContext`, синхронизация `VpnState`/`MiniConsoleState` и колбэки импорта/управления профилями AmneziaWG.
 - `crates/app/src/vpn_failover.rs` — политика failover AmneziaWG (Выкл/Авто/Всегда, кеш 20 мин) для поиска, Топ 24ч и `--proxy-server` встроенного браузера.

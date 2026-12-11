@@ -35,18 +35,27 @@ pub fn get_clipboard_text() -> Option<String> {
         result
     }
 
+    #[cfg(target_os = "macos")]
+    {
+        let out = std::process::Command::new("/usr/bin/pbpaste").output().ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        return String::from_utf8(out.stdout).ok();
+    }
+
     #[cfg(target_os = "android")]
     {
         crate::android_bridge::get_clipboard_text_jni()
     }
 
-    #[cfg(not(any(target_os = "windows", target_os = "android")))]
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "android")))]
     {
         None
     }
 }
 
-/// Copies UTF-8 text to the OS clipboard (Windows CF_UNICODETEXT).
+/// Copies UTF-8 text to the OS clipboard (Windows CF_UNICODETEXT / macOS pbcopy / Android).
 pub fn set_clipboard_text(text: &str) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     unsafe {
@@ -92,12 +101,32 @@ pub fn set_clipboard_text(text: &str) -> Result<(), String> {
         Ok(())
     }
 
+    #[cfg(target_os = "macos")]
+    {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        let mut child = Command::new("/usr/bin/pbcopy")
+            .stdin(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("pbcopy failed: {e}"))?;
+        if let Some(mut stdin) = child.stdin.take() {
+            stdin
+                .write_all(text.as_bytes())
+                .map_err(|e| format!("pbcopy stdin failed: {e}"))?;
+        }
+        let status = child.wait().map_err(|e| format!("pbcopy wait failed: {e}"))?;
+        if !status.success() {
+            return Err("pbcopy returned non-zero status".to_string());
+        }
+        Ok(())
+    }
+
     #[cfg(target_os = "android")]
     {
         crate::android_bridge::set_clipboard_text_jni(text)
     }
 
-    #[cfg(not(any(target_os = "windows", target_os = "android")))]
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "android")))]
     {
         let _ = text;
         Ok(())

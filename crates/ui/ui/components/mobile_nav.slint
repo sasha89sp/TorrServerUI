@@ -1,5 +1,6 @@
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
+import { PlatformCapsState } from "../stage8_state.slint";
 
 component MobileNavButton inherits Rectangle {
     in property <image> icon;
@@ -62,7 +63,7 @@ export component MobileBottomNav inherits Rectangle {
 
             MobileNavButton {
                 icon: @image-url("../icons/torrents.svg");
-                label: Strings.mobile-torrents;
+                label: PlatformCapsState.simple-mode ? "Фильмы" : Strings.mobile-torrents;
                 active: active-tab == 0;
                 clicked => { root.select-tab(0); }
             }
@@ -74,11 +75,11 @@ export component MobileBottomNav inherits Rectangle {
             }
             MobileNavButton {
                 icon: @image-url("../icons/download.svg");
-                label: Strings.mobile-downloads;
+                label: PlatformCapsState.simple-mode ? "Скачанные" : Strings.mobile-downloads;
                 active: active-tab == 2;
                 clicked => { root.select-tab(2); }
             }
-            MobileNavButton {
+            if !PlatformCapsState.simple-mode : MobileNavButton {
                 icon: @image-url("../icons/history.svg");
                 label: Strings.mobile-history;
                 active: active-tab == 3;

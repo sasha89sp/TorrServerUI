@@ -1,6 +1,7 @@
 import { Theme } from "../theme.slint";
 import { SearchResultRow } from "../types.slint";
 import { MetadataSettingsState } from "../metadata_state.slint";
+import { PlatformCapsState } from "../stage8_state.slint";
 
 component SrIconBtn inherits Rectangle {
     in property <string> label;
@@ -105,6 +106,7 @@ export component SearchResultCard inherits Rectangle {
 
     vertical-stretch: 0;
     min-height: 68px;
+    opacity: item.is-dead ? 0.52 : 1.0;
     border-radius: Theme.radius-card;
     background: selected ? Theme.accent.transparentize(0.9)
               : (row-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
@@ -177,10 +179,17 @@ export component SearchResultCard inherits Rectangle {
                 spacing: 6px;
                 alignment: start;
 
-                SrBadge {
+                if !PlatformCapsState.simple-mode : SrBadge {
                     label: item.provider;
                     fg: Theme.status-info;
                     bg: Theme.status-info.transparentize(0.84);
+                }
+                if item.advice-badge != "" : SrBadge {
+                    label: item.advice-badge;
+                    fg: item.advice-kind == 1 ? Theme.status-success
+                        : (item.advice-kind == 2 ? Theme.status-warning : Theme.status-danger);
+                    bg: item.advice-kind == 1 ? Theme.status-success.transparentize(0.84)
+                        : (item.advice-kind == 2 ? Theme.status-warning.transparentize(0.84) : Theme.status-danger.transparentize(0.84));
                 }
                 if MetadataSettingsState.show-ratings-cards && item.rating-kp != "" : SrBadge {
                     label: item.rating-kp;
@@ -203,8 +212,8 @@ export component SearchResultCard inherits Rectangle {
                     bg: Theme.status-success.transparentize(0.84);
                 }
                 Text { text: item.size-text; color: Theme.text-secondary; font-size: Theme.font-badge; vertical-alignment: center; }
-                Text { text: item.seeds-text; color: Theme.status-success; font-size: Theme.font-badge; font-weight: 600; vertical-alignment: center; }
-                if item.date-text != "" : Text { text: item.date-text; color: Theme.text-muted; font-size: Theme.font-badge; vertical-alignment: center; }
+                if !PlatformCapsState.simple-mode : Text { text: item.seeds-text; color: item.is-dead ? Theme.status-danger : Theme.status-success; font-size: Theme.font-badge; font-weight: 600; vertical-alignment: center; }
+                if item.date-text != "" && !PlatformCapsState.simple-mode : Text { text: item.date-text; color: Theme.text-muted; font-size: Theme.font-badge; vertical-alignment: center; }
             }
         }
 
@@ -213,16 +222,20 @@ export component SearchResultCard inherits Rectangle {
             alignment: end;
 
             SrIconBtn {
-                label: "▶";
+                label: PlatformCapsState.simple-mode ? "▶ Смотреть" : "▶";
                 primary: true;
                 clicked => { root.play-clicked(); }
             }
-            SrSvgBtn {
+            if PlatformCapsState.simple-mode : SrIconBtn {
+                label: "⬇ Скачать";
+                clicked => { root.download-clicked(); }
+            }
+            if !PlatformCapsState.simple-mode : SrSvgBtn {
                 icon: @image-url("../icons/download.svg");
                 tint: Theme.accent;
                 clicked => { root.download-clicked(); }
             }
-            SrIconBtn {
+            if !PlatformCapsState.simple-mode : SrIconBtn {
                 label: "+";
                 clicked => { root.add-clicked(); }
             }
@@ -231,7 +244,7 @@ export component SearchResultCard inherits Rectangle {
                 tint: item.favorite ? Theme.status-warning : Theme.text-secondary;
                 clicked => { root.favorite-clicked(); }
             }
-            if item.topic-url != "" : SrSvgBtn {
+            if !PlatformCapsState.simple-mode && item.topic-url != "" : SrSvgBtn {
                 icon: @image-url("../icons/external.svg");
                 tint: Theme.text-secondary;
                 clicked => { root.open-topic-clicked(); }

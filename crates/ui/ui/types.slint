@@ -87,6 +87,9 @@ export struct SearchResultRow {
     rating-kp: string,
     rating-imdb: string,
     in-library: bool,
+    advice-badge: string,
+    advice-kind: int, // 0=normal, 1=optimal, 2=large, 3=dead
+    is-dead: bool,
 }
 
 export struct HistoryItemRow {

@@ -11,7 +11,7 @@ use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecMode
 use torrserver_ui::{MainWindow, MiniConsoleState};
 
 use crate::stage8_helpers::show_toast;
-use crate::ui_sync::{push_engine_settings_to_ui, push_logs_to_ui, push_players_to_ui};
+use crate::ui_sync::{push_engine_settings_to_ui, push_logs_to_ui};
 use crate::viewmodel::AppController;
 
 fn resolve_optional_vpn_proxy(ctrl: &AppController) -> Option<String> {
@@ -412,13 +412,13 @@ pub fn rescan_players_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWi
         if let Ok(mut guard) = ctrl_cl.engine.players.lock() {
             *guard = found.clone();
         }
-        let settings = ctrl_cl.settings.lock().map(|s| s.clone()).unwrap_or_default();
         let logs = ctrl_cl.logger.recent_events();
         let weak_sc = weak.clone();
         let ctrl_sc = Arc::clone(&ctrl_cl);
+        let ctrl_ui = Arc::clone(&ctrl_cl);
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(win) = weak.upgrade() {
-                push_players_to_ui(&win, &found, &settings);
+                crate::simple_mode_bridge::sync_players_after_scan(&ctrl_ui, &win, &found);
                 push_logs_to_ui(&win, &logs);
             }
         });

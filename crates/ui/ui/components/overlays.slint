@@ -1,11 +1,12 @@
 import { Theme } from "../theme.slint";
 import { DetailsState } from "../details_state.slint";
 import { SyncSecurityState } from "../stage67_state.slint";
-import { MiniConsoleState, DownloadsState } from "../stage8_state.slint";
+import { MiniConsoleState, DownloadsState, PlatformCapsState } from "../stage8_state.slint";
 import { FrameLightbox } from "frame_lightbox.slint";
 import { DbConflictModal } from "db_conflict_modal.slint";
 import { SeriesDownloadModal } from "series_download_modal.slint";
 import { DeleteDownloadModal } from "delete_download_modal.slint";
+import { MacPlayerModal } from "mac_player_modal.slint";
 
 export component MainOverlays inherits Rectangle {
     in property <int> layout-mode: 0;
@@ -113,4 +114,5 @@ export component MainOverlays inherits Rectangle {
     if SyncSecurityState.conflict-open : DbConflictModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
     if DownloadsState.series-prompt-open : SeriesDownloadModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
     if DownloadsState.delete-prompt-open : DeleteDownloadModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
+    if PlatformCapsState.player-prompt-open : MacPlayerModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
 }

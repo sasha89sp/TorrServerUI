@@ -393,6 +393,11 @@ pub fn open_local_downloaded_file(
         .to_string();
     let settings = ctrl.settings.lock().map(|s| s.clone()).unwrap_or_default();
     let player_exe = ctrl.engine.resolve_selected_player_exe(&settings.player);
+    if player_exe.is_none()
+        && crate::simple_mode_bridge::maybe_prompt_macos_player(ctrl, weak, &title)
+    {
+        return;
+    }
     let args = settings.player.custom_args.clone();
     let c_bg = Arc::clone(ctrl);
     let w_bg = weak.clone();

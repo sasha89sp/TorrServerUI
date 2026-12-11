@@ -1,0 +1,112 @@
+import { Theme } from "../theme.slint";
+import { PlatformCapsState } from "../stage8_state.slint";
+
+component ModalActionBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> success: false;
+    callback clicked();
+
+    height: 34px;
+    border-radius: Theme.radius-control;
+    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
+        : (success ? Theme.status-success.transparentize(0.84)
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
+    border-width: primary ? 0px : 1px;
+    border-color: success ? Theme.status-success : Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text {
+            text: root.label;
+            color: primary ? Theme.text-on-accent
+                : (success ? Theme.status-success : Theme.text-primary);
+            font-size: Theme.font-meta;
+            font-weight: (primary || success) ? 700 : 500;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component MacPlayerModal inherits Rectangle {
+    background: #00000090;
+
+    TouchArea {
+        clicked => { PlatformCapsState.dismiss-player-prompt(); }
+    }
+
+    Rectangle {
+        width: min(460px, parent.width - 28px);
+        height: box.preferred-height;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 10px;
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: Theme.accent.transparentize(0.4);
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000080;
+
+        TouchArea {}
+
+        box := VerticalLayout {
+            padding: 18px;
+            spacing: 12px;
+
+            Text {
+                text: "Нужен видеоплеер для Mac (рекомендуем IINA)";
+                color: Theme.text-primary;
+                font-size: Theme.font-panel-title;
+                font-weight: 700;
+                wrap: word-wrap;
+            }
+
+            Text {
+                text: "Встроенный плеер macOS (QuickTime) не открывает торрент-потоки и большинство фильмов .mkv. Бесплатный плеер IINA создан специально для Mac — скачайте его, перетащите в «Программы» и нажмите «Проверить снова».";
+                color: Theme.text-secondary;
+                font-size: Theme.font-body;
+                wrap: word-wrap;
+            }
+
+            if PlatformCapsState.player-prompt-reason != "" : Text {
+                text: PlatformCapsState.player-prompt-reason;
+                color: Theme.text-muted;
+                font-size: Theme.font-badge;
+                wrap: word-wrap;
+            }
+
+            VerticalLayout {
+                spacing: 8px;
+
+                ModalActionBtn {
+                    label: "Открыть сайт IINA (iina.io)";
+                    primary: true;
+                    clicked => { PlatformCapsState.open-iina-download(); }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    ModalActionBtn {
+                        horizontal-stretch: 1;
+                        label: "Проверить снова";
+                        success: true;
+                        clicked => { PlatformCapsState.rescan-macos-players(); }
+                    }
+
+                    ModalActionBtn {
+                        label: "Закрыть";
+                        clicked => { PlatformCapsState.dismiss-player-prompt(); }
+                    }
+                }
+            }
+        }
+    }
+}

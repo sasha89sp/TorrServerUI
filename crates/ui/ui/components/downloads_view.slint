@@ -16,7 +16,7 @@ export component DownloadsView inherits Rectangle {
         spacing: 10px;
 
         // Top Traffic Stats (aria2c) + Smart LAN Bridge Quick Bar
-        Rectangle {
+        if !PlatformCapsState.simple-mode : Rectangle {
             vertical-stretch: 0;
             border-radius: Theme.radius-card;
             background: Theme.bg-surface;
@@ -257,87 +257,91 @@ export component DownloadsView inherits Rectangle {
                     }
                 }
 
-                dl-ctrl := DlBackendControls {
-                    alignment: start;
-                }
+                if !PlatformCapsState.simple-mode : VerticalLayout {
+                    spacing: 9px;
 
-                if dl-ctrl.hybrid-hovered : Rectangle {
-                    vertical-stretch: 0;
-                    border-radius: 6px;
-                    background: Theme.accent-soft;
-                    border-width: 1px;
-                    border-color: Theme.accent.transparentize(0.6);
-
-                    HorizontalLayout {
-                        padding-left: 10px;
-                        padding-right: 10px;
-                        padding-top: 6px;
-                        padding-bottom: 6px;
-                        Text {
-                            text: "Режим «Гибрид»: быстрая многопоточная загрузка через aria2c (с поддержкой DHT, PEX и раздачи). Если aria2c не находит пиры за 25–40с или завершается с ошибкой, задача автоматически переходит на движок TorrServer MatriX.";
-                            color: Theme.text-primary;
-                            font-size: Theme.font-badge;
-                            wrap: word-wrap;
-                        }
-                    }
-                }
-
-                if PlatformCapsState.supports-aria2 : Rectangle {
-                    height: 1px;
-                    background: Theme.border-default;
-                }
-
-                if PlatformCapsState.supports-aria2 : HorizontalLayout {
-                    spacing: 10px;
-                    alignment: space-between;
-
-                    CheckRow {
-                        horizontal-stretch: 1;
-                        label: "Автопауза aria2c при старте просмотра в TorrServer";
-                        checked: DownloadsState.aria2-auto-pause;
-                        font-size: Theme.font-meta;
-                        toggled => { DownloadsState.toggle-download-option(3); }
+                    dl-ctrl := DlBackendControls {
+                        alignment: start;
                     }
 
-                    HorizontalLayout {
-                        spacing: 6px;
-                        alignment: end;
+                    if dl-ctrl.hybrid-hovered : Rectangle {
+                        vertical-stretch: 0;
+                        border-radius: 6px;
+                        background: Theme.accent-soft;
+                        border-width: 1px;
+                        border-color: Theme.accent.transparentize(0.6);
 
-                        Text {
-                            text: "Раздача:";
-                            color: Theme.text-muted;
-                            font-size: Theme.font-badge;
-                            vertical-alignment: center;
-                        }
-                        VerticalLayout {
-                            alignment: center;
-                            SelectDropdown {
-                                width: 108px;
-                                popup-min-width: 148px;
-                                control-height: 28px;
-                                options: ["Выкл", "До 1:1 (1.0)", "До 2:1 (2.0)", "Безлимит"];
-                                selected-index: DownloadsState.seeding-mode-index;
-                                selected(idx, _) => { DownloadsState.set-seeding-mode(idx); }
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            padding-top: 6px;
+                            padding-bottom: 6px;
+                            Text {
+                                text: "Режим «Гибрид»: быстрая многопоточная загрузка через aria2c (с поддержкой DHT, PEX и раздачи). Если aria2c не находит пиры за 25–40с или завершается с ошибкой, задача автоматически переходит на движок TorrServer MatriX.";
+                                color: Theme.text-primary;
+                                font-size: Theme.font-badge;
+                                wrap: word-wrap;
                             }
                         }
+                    }
 
-                        if !narrow-pane : Text {
-                            text: "Отдача:";
-                            color: Theme.text-muted;
-                            font-size: Theme.font-badge;
-                            vertical-alignment: center;
+                    if PlatformCapsState.supports-aria2 : Rectangle {
+                        height: 1px;
+                        background: Theme.border-default;
+                    }
+
+                    if PlatformCapsState.supports-aria2 : HorizontalLayout {
+                        spacing: 10px;
+                        alignment: space-between;
+
+                        CheckRow {
+                            horizontal-stretch: 1;
+                            label: "Автопауза aria2c при старте просмотра в TorrServer";
+                            checked: DownloadsState.aria2-auto-pause;
+                            font-size: Theme.font-meta;
+                            toggled => { DownloadsState.toggle-download-option(3); }
                         }
-                        if !narrow-pane : VerticalLayout {
-                            alignment: center;
-                            SelectDropdown {
-                                width: 102px;
-                                popup-min-width: 120px;
-                                control-height: 28px;
-                                align-right: true;
-                                options: ["Без лимита", "1 МБ/с", "2 МБ/с", "5 МБ/с", "10 МБ/с"];
-                                selected-index: DownloadsState.upload-limit-index;
-                                selected(idx, _) => {
-                                    DownloadsState.set-upload-limit(idx == 1 ? 1 : (idx == 2 ? 2 : (idx == 3 ? 5 : (idx == 4 ? 10 : 0))));
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: end;
+
+                            Text {
+                                text: "Раздача:";
+                                color: Theme.text-muted;
+                                font-size: Theme.font-badge;
+                                vertical-alignment: center;
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                SelectDropdown {
+                                    width: 108px;
+                                    popup-min-width: 148px;
+                                    control-height: 28px;
+                                    options: ["Выкл", "До 1:1 (1.0)", "До 2:1 (2.0)", "Безлимит"];
+                                    selected-index: DownloadsState.seeding-mode-index;
+                                    selected(idx, _) => { DownloadsState.set-seeding-mode(idx); }
+                                }
+                            }
+
+                            if !narrow-pane : Text {
+                                text: "Отдача:";
+                                color: Theme.text-muted;
+                                font-size: Theme.font-badge;
+                                vertical-alignment: center;
+                            }
+                            if !narrow-pane : VerticalLayout {
+                                alignment: center;
+                                SelectDropdown {
+                                    width: 102px;
+                                    popup-min-width: 120px;
+                                    control-height: 28px;
+                                    align-right: true;
+                                    options: ["Без лимита", "1 МБ/с", "2 МБ/с", "5 МБ/с", "10 МБ/с"];
+                                    selected-index: DownloadsState.upload-limit-index;
+                                    selected(idx, _) => {
+                                        DownloadsState.set-upload-limit(idx == 1 ? 1 : (idx == 2 ? 2 : (idx == 3 ? 5 : (idx == 4 ? 10 : 0))));
+                                    }
                                 }
                             }
                         }

@@ -152,6 +152,11 @@ pub fn play_torrent_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
             .find_torrent(&hash)
             .map(|t| t.title)
             .unwrap_or_else(|| "video.mkv".to_string());
+        if player_exe.is_none()
+            && crate::simple_mode_bridge::maybe_prompt_macos_player(&ctrl_cl, &weak, &title)
+        {
+            return;
+        }
 
         let db = ctrl_cl.db.clone();
         let h_db = hash.to_ascii_lowercase();

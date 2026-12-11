@@ -48,7 +48,7 @@ impl TrayHandle {
         #[cfg(not(target_os = "windows"))]
         {
             let _ = (labels, on_action);
-            Ok(Self {})
+            Err("System tray unsupported on this platform".to_string())
         }
     }
 }

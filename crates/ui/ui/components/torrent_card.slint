@@ -1,7 +1,7 @@
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DetailsState } from "../details_state.slint";
-import { PlaylistsState, SeriesTrackerState } from "../stage8_state.slint";
+import { PlaylistsState, SeriesTrackerState, PlatformCapsState } from "../stage8_state.slint";
 import { TorrentSummaryRow } from "../types.slint";
 
 component CardActionBtn inherits Rectangle {
@@ -187,7 +187,7 @@ export component TorrentCard inherits Rectangle {
                 HorizontalLayout {
                     spacing: 5px;
                     alignment: start;
-                    if item.tracker != "" : MetaBadge {
+                    if !PlatformCapsState.simple-mode && item.tracker != "" : MetaBadge {
                         label: item.tracker;
                         fg: Theme.status-info;
                         bg: Theme.status-info.transparentize(0.84);
@@ -207,7 +207,7 @@ export component TorrentCard inherits Rectangle {
                         fg: Theme.accent;
                         bg: Theme.accent-soft;
                     }
-                    if item.playlists-label != "" : MetaBadge {
+                    if !PlatformCapsState.simple-mode && item.playlists-label != "" : MetaBadge {
                         label: item.playlists-label;
                         fg: Theme.text-secondary;
                         bg: Theme.bg-subtle;
@@ -236,7 +236,7 @@ export component TorrentCard inherits Rectangle {
                         clicked => { SeriesTrackerState.apply-update(item.hash); }
                     }
                     CardActionBtn {
-                        label: item.play-label != "" ? item.play-label : "▶";
+                        label: item.play-label != "" ? item.play-label : (PlatformCapsState.simple-mode ? "▶ Смотреть" : "▶");
                         primary: true;
                         clicked => { root.play-clicked(); }
                     }
@@ -260,7 +260,7 @@ export component TorrentCard inherits Rectangle {
         }
 
         // Exact simulator left/right bottom telemetry row
-        HorizontalLayout {
+        if !PlatformCapsState.simple-mode : HorizontalLayout {
             spacing: 12px;
             HorizontalLayout {
                 spacing: 12px;
@@ -299,7 +299,7 @@ export component TorrentCard inherits Rectangle {
         }
 
         // 4px preload progress bar
-        Rectangle {
+        if !PlatformCapsState.simple-mode || item.is-active : Rectangle {
             height: 4px;
             border-radius: 2px;
             background: Theme.bg-base;

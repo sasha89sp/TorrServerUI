@@ -121,6 +121,9 @@ pub fn spawn_system_tray(
     ctrl: &Arc<AppController>,
     language: Language,
 ) -> Option<TrayHandle> {
+    if !torrserver_platform::PlatformCapabilities::current().supports_tray {
+        return None;
+    }
     let bundle = strings_for(language);
     let labels = TrayLabels {
         tooltip: format!("{} {}", bundle.app_title, crate::viewmodel::APP_VERSION),

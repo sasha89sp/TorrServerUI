@@ -442,20 +442,8 @@ fn finalize_installed_binary(target: &Path) -> Result<(), String> {
         let _ = fs::remove_file(target);
         return Err(format!("Прокси-модуль не прошёл проверку PE: {err}"));
     }
-    #[cfg(unix)]
-    set_unix_exec_bit(target)?;
+    torrserver_platform::set_executable_permission(target)?;
     Ok(())
-}
-
-#[cfg(unix)]
-fn set_unix_exec_bit(path: &Path) -> Result<(), String> {
-    use std::os::unix::fs::PermissionsExt;
-    let mut perms = fs::metadata(path)
-        .map_err(|e| format!("Не удалось прочитать права файла: {e}"))?
-        .permissions();
-    perms.set_mode(0o755);
-    fs::set_permissions(path, perms)
-        .map_err(|e| format!("Не удалось выставить chmod +x: {e}"))
 }
 
 #[cfg(test)]

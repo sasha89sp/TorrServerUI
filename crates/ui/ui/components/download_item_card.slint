@@ -101,12 +101,12 @@ component DownloadCardActions inherits HorizontalLayout {
     if is-on-disk : VerticalLayout {
         alignment: center;
         DlBtn {
-            label: compact ? "Открыть" : Strings.downloads-open-local;
+            label: PlatformCapsState.simple-mode ? "▶ Смотреть" : (compact ? "Открыть" : Strings.downloads-open-local);
             primary: true;
             clicked => { DownloadsState.open-local-file(item.save-path); }
         }
     }
-    if is-on-disk : VerticalLayout {
+    if is-on-disk && !PlatformCapsState.simple-mode : VerticalLayout {
         alignment: center;
         DlBtn {
             label: "На ТВ";
@@ -115,7 +115,7 @@ component DownloadCardActions inherits HorizontalLayout {
             clicked => { DownloadsState.cast-offline-to-tv(item.id); }
         }
     }
-    if is-on-disk && DownloadsState.lan-bridge-running : VerticalLayout {
+    if is-on-disk && !PlatformCapsState.simple-mode && DownloadsState.lan-bridge-running : VerticalLayout {
         alignment: center;
         DlBtn {
             label: "LAN";
@@ -132,7 +132,7 @@ component DownloadCardActions inherits HorizontalLayout {
             clicked => { DownloadsState.toggle-item-watched(item.id); }
         }
     }
-    if is-on-disk && item.can-seed && PlatformCapsState.supports-aria2 : VerticalLayout {
+    if is-on-disk && !PlatformCapsState.simple-mode && item.can-seed && PlatformCapsState.supports-aria2 : VerticalLayout {
         alignment: center;
         DlBtn {
             label: is-seeding ? "Стоп раздачи" : "Раздавать";
@@ -144,7 +144,7 @@ component DownloadCardActions inherits HorizontalLayout {
     if is-on-disk && PlatformCapsState.supports-finder-reveal : VerticalLayout {
         alignment: center;
         DlBtn {
-            label: PlatformCapsState.is-macos ? "Finder" : Strings.downloads-reveal-folder;
+            label: PlatformCapsState.simple-mode ? (PlatformCapsState.is-macos ? "Показать в Finder" : "Показать в папке") : (PlatformCapsState.is-macos ? "Finder" : Strings.downloads-reveal-folder);
             clicked => { DownloadsState.reveal-in-finder(item.save-path); }
         }
     }
@@ -226,7 +226,7 @@ export component DownloadItemCard inherits Rectangle {
                         vertical-alignment: center;
                     }
 
-                    Text {
+                    if !PlatformCapsState.simple-mode : Text {
                         text: "• " + item.backend-label;
                         color: Theme.text-muted;
                         font-size: Theme.font-badge;
@@ -234,7 +234,12 @@ export component DownloadItemCard inherits Rectangle {
                     }
 
                     Text {
-                        text: is-seeding
+                        text: PlatformCapsState.simple-mode
+                            ? (is-on-disk ? ("Готово на диске" + (item.watched ? " • Просмотрено" : ""))
+                                : (item.status == "downloading"
+                                    ? "\{round(item.progress * 100)}%"
+                                    : item.status-label))
+                            : (is-seeding
                             ? ("На диске • Раздаётся "
                                 + (item.upload-speed-text != "" ? item.upload-speed-text : "0 Б/с")
                                 + " • Отдано " + item.uploaded-text
@@ -247,7 +252,7 @@ export component DownloadItemCard inherits Rectangle {
                                     ? "\{item.speed-text != "" ? item.speed-text : "Загрузка"} • \{round(item.progress * 100)}%"
                                     : (item.status == "paused" || item.status == "paused_stream"
                                         ? "\{item.status-label} • \{round(item.progress * 100)}%"
-                                        : item.status-label)));
+                                        : item.status-label))));
                         color: is-seeding ? Theme.accent
                             : (item.status == "completed" ? Theme.status-success
                             : (item.status == "error" ? Theme.status-danger

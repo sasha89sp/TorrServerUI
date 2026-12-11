@@ -137,41 +137,32 @@ pub fn discover_video_players() -> Vec<DetectedPlayer> {
 
 #[cfg(target_os = "macos")]
 fn discover_macos_players(found: &mut Vec<DetectedPlayer>, seen_ids: &mut HashSet<String>) {
+    let home_apps = std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Applications"));
     let candidates: &[(&str, &str, &[&str])] = &[
-        (
-            "iina",
-            "IINA",
-            &[
-                "/Applications/IINA.app/Contents/MacOS/iina-cli",
-                "/Applications/IINA.app/Contents/MacOS/IINA",
-            ],
-        ),
-        (
-            "mpv",
-            "MPV",
-            &[
-                "/opt/homebrew/bin/mpv",
-                "/usr/local/bin/mpv",
-                "/Applications/mpv.app/Contents/MacOS/mpv",
-            ],
-        ),
-        (
-            "vlc",
-            "VLC",
-            &["/Applications/VLC.app/Contents/MacOS/VLC"],
-        ),
+        ("iina", "IINA", &["IINA.app/Contents/MacOS/iina-cli", "IINA.app/Contents/MacOS/IINA"]),
+        ("vlc", "VLC", &["VLC.app/Contents/MacOS/VLC"]),
+        ("mpv", "MPV", &["/opt/homebrew/bin/mpv", "/usr/local/bin/mpv", "mpv.app/Contents/MacOS/mpv"]),
     ];
     for (id, name, paths) in candidates {
+        let mut resolved = Vec::new();
         for raw in *paths {
-            let p = PathBuf::from(raw);
-            if p.is_file() && seen_ids.insert((*id).to_string()) {
+            if raw.starts_with('/') {
+                resolved.push(PathBuf::from(raw));
+            } else {
+                resolved.push(PathBuf::from("/Applications").join(raw));
+                if let Some(ref ha) = home_apps {
+                    resolved.push(ha.join(raw));
+                }
+            }
+        }
+        if let Some(p) = resolved.into_iter().find(|p| p.is_file()) {
+            if seen_ids.insert((*id).to_string()) {
                 found.push(DetectedPlayer {
                     id: (*id).to_string(),
                     name: (*name).to_string(),
                     exe_path: p,
                     source: "macos-apps",
                 });
-                break;
             }
         }
     }

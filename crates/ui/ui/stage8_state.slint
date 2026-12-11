@@ -23,8 +23,17 @@ export global PlatformCapsState {
     // Desktop viewport preview: 0 = Desktop (Windows), 1 = Tablet (768px), 2 = Android Phone (412px)
     in-out property <bool> can-preview-device: true;
     in-out property <int> preview-mode: 0;
+    in-out property <bool> simple-mode: false;
+    in-out property <bool> macos-player-missing: false;
+    in-out property <bool> player-prompt-open: false;
+    in-out property <string> player-prompt-reason: "";
 
     callback set-preview-mode(int);
+    callback toggle-simple-mode();
+    callback open-iina-download();
+    callback rescan-macos-players();
+    callback dismiss-player-prompt();
+    callback play-anyway-system();
 }
 
 export global MiniConsoleState {

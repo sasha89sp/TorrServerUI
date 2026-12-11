@@ -118,6 +118,7 @@ impl AppController {
         }
 
         apply_platform_capabilities(ui);
+        crate::simple_mode_bridge::sync_simple_mode_ui(self, ui);
         let is_dark = apply_theme(ui, &settings, &self.appearance, self.os_ctx.hwnd());
         apply_strings(ui, settings.language);
         self.refresh_logs_in_ui(ui);
@@ -151,6 +152,7 @@ impl AppController {
         crate::tv_cast_app::wire_tv_cast_callbacks(self, ui);
         crate::series_tracker_bridge::wire_series_tracker_callbacks(self, ui);
         wire_mobile_ui_callbacks(self, ui);
+        crate::simple_mode_bridge::wire_simple_mode_callbacks(self, ui);
         is_dark
     }
 

@@ -199,10 +199,11 @@ export component DetailsInspector inherits Rectangle {
             Rectangle {
                 min-width: 88px;
                 border-radius: Theme.radius-control;
-                background: DetailsState.is-downloaded ? Theme.status-success.transparentize(0.82)
-                    : (save-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+                opacity: selected-hash != "" ? 1.0 : 0.42;
+                background: DetailsState.is-downloaded && selected-hash != "" ? Theme.status-success.transparentize(0.82)
+                    : (selected-hash != "" && save-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
                 border-width: 1px;
-                border-color: DetailsState.is-downloaded ? Theme.status-success : Theme.border-default;
+                border-color: DetailsState.is-downloaded && selected-hash != "" ? Theme.status-success : Theme.border-default;
                 save-ta := TouchArea {
                     mouse-cursor: selected-hash != "" ? pointer : default;
                     clicked => {
@@ -215,10 +216,10 @@ export component DetailsInspector inherits Rectangle {
                     padding-left: 10px;
                     padding-right: 10px;
                     Text {
-                        text: DetailsState.is-downloaded ? Strings.btn-on-disk : (DetailsState.is-queued ? "В очереди…" : Strings.btn-save-offline);
-                        color: DetailsState.is-downloaded ? Theme.status-success : Theme.text-primary;
+                        text: DetailsState.is-downloaded && selected-hash != "" ? Strings.btn-on-disk : (DetailsState.is-queued && selected-hash != "" ? "В очереди…" : Strings.btn-save-offline);
+                        color: selected-hash == "" ? Theme.text-muted : (DetailsState.is-downloaded ? Theme.status-success : Theme.text-primary);
                         font-size: Theme.font-badge;
-                        font-weight: DetailsState.is-downloaded ? 700 : 500;
+                        font-weight: DetailsState.is-downloaded && selected-hash != "" ? 700 : 500;
                         horizontal-alignment: center;
                         vertical-alignment: center;
                     }
@@ -228,7 +229,8 @@ export component DetailsInspector inherits Rectangle {
             Rectangle {
                 width: 48px;
                 border-radius: Theme.radius-control;
-                background: tv-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                opacity: selected-hash != "" ? 1.0 : 0.42;
+                background: selected-hash != "" && tv-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
                 border-width: 1px;
                 border-color: Theme.border-default;
                 tv-ta := TouchArea {
@@ -241,7 +243,7 @@ export component DetailsInspector inherits Rectangle {
                 }
                 Text {
                     text: "На ТВ";
-                    color: Theme.text-primary;
+                    color: selected-hash != "" ? Theme.text-primary : Theme.text-muted;
                     font-size: Theme.font-badge;
                     font-weight: 600;
                     horizontal-alignment: center;
@@ -252,7 +254,8 @@ export component DetailsInspector inherits Rectangle {
             Rectangle {
                 width: 44px;
                 border-radius: Theme.radius-control;
-                background: m3u-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                opacity: selected-hash != "" ? 1.0 : 0.42;
+                background: selected-hash != "" && m3u-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
                 border-width: 1px;
                 border-color: Theme.border-default;
                 m3u-ta := TouchArea {
@@ -265,7 +268,7 @@ export component DetailsInspector inherits Rectangle {
                 }
                 Text {
                     text: Strings.btn-m3u;
-                    color: Theme.text-primary;
+                    color: selected-hash != "" ? Theme.text-primary : Theme.text-muted;
                     font-size: Theme.font-badge;
                     font-weight: 600;
                     horizontal-alignment: center;

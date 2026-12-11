@@ -118,6 +118,9 @@ pub fn build_search_result_row(
         .bytes()
         .fold(0u32, |acc, b| acc.wrapping_add(b as u32))
         % 6) as i32;
+    let adv = torrserver_core::analyze_search_result(r);
+    let size_text = if r.size_bytes > 0 { format_bytes(r.size_bytes) } else { "—".to_string() };
+    let year_tag = clean_media_title(&r.title).1.map(|y| y.to_string()).unwrap_or_default();
 
     SearchResultRow {
         id: SharedString::from(r.id.as_str()),
@@ -125,27 +128,21 @@ pub fn build_search_result_row(
         title: SharedString::from(r.title.as_str()),
         provider: SharedString::from(r.provider.label()),
         quality_badge: SharedString::from(quality),
-        size_text: SharedString::from(if r.size_bytes > 0 {
-            format_bytes(r.size_bytes)
-        } else {
-            "—".to_string()
-        }),
+        size_text: SharedString::from(size_text),
         seeds_text: SharedString::from(format!("▲ {} / {}", r.seeds, r.leeches)),
         date_text: SharedString::from(r.published_label.as_str()),
         topic_url: SharedString::from(r.topic_url.as_str()),
         favorite: history.is_favorite(fav_key),
-        poster_tag: SharedString::from(
-            clean_media_title(&r.title)
-                .1
-                .map(|y| y.to_string())
-                .unwrap_or_default(),
-        ),
+        poster_tag: SharedString::from(year_tag),
         poster_palette: palette,
         has_poster,
         poster_image,
         rating_kp: SharedString::from(kp.map(|v| format!("КП {v:.1}")).unwrap_or_default()),
         rating_imdb: SharedString::from(imdb.map(|v| format!("IMDb {v:.1}")).unwrap_or_default()),
         in_library,
+        advice_badge: SharedString::from(adv.badge),
+        advice_kind: adv.kind as i32,
+        is_dead: adv.is_dead,
     }
 }
 

@@ -123,7 +123,7 @@ export component MainWindow inherits Window {
     in property <bool> read-only-mode: false;
     in property <string> data-dir-path: "UserData";
     in property <string> storage-status-note: "";
-    in property <string> app-version: "v1.1.0";
+    in property <string> app-version: "v1.2.0";
     in property <string> changelog-text: "";
     in property <bool> engine-online: false;
     in property <string> engine-version-label: "MatriX Idle";
@@ -202,6 +202,7 @@ export component MainWindow inherits Window {
 
         key-pressed(event) => {
             if (event.text == Key.Escape) {
+                if (PlatformCapsState.player-prompt-open) { PlatformCapsState.dismiss-player-prompt(); return EventResult.accept; }
                 if (DownloadsState.delete-prompt-open) { DownloadsState.confirm-remove-download(2); return EventResult.accept; }
                 if (DownloadsState.series-prompt-open) { DownloadsState.confirm-series-download(2); return EventResult.accept; }
                 if (DetailsState.lightbox-open) { DetailsState.close-lightbox(); return EventResult.accept; }

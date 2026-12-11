@@ -362,7 +362,7 @@ pub fn open_directory_in_file_manager(dir: &Path) -> Result<(), String> {
     }
 }
 
-/// Grants executable bit (`chmod +x`) to downloaded binaries on macOS/Linux.
+/// Grants executable bit (`chmod +x`) to downloaded binaries on macOS/Linux and clears macOS quarantine.
 pub fn set_executable_permission(path: &Path) -> Result<(), String> {
     #[cfg(unix)]
     {
@@ -373,6 +373,13 @@ pub fn set_executable_permission(path: &Path) -> Result<(), String> {
         perms.set_mode(0o755);
         std::fs::set_permissions(path, perms)
             .map_err(|e| format!("Cannot chmod +x {}: {e}", path.display()))?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("/usr/bin/xattr")
+            .args(["-d", "com.apple.quarantine"])
+            .arg(path)
+            .output();
     }
     #[cfg(not(unix))]
     {

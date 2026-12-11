@@ -69,7 +69,15 @@ pub fn push_search_results_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         .map(|g| *g)
         .unwrap_or(SearchSort::Seeds);
 
-    let visible = filter_and_sort_search_results(&raw, q_filter, p_filter, sort);
+    let simple_mode = ctrl
+        .settings
+        .lock()
+        .map(|s| s.simple_mode)
+        .unwrap_or(false);
+    let mut visible = filter_and_sort_search_results(&raw, q_filter, p_filter, sort);
+    if simple_mode && visible.iter().any(|r| r.seeds > 0) {
+        visible.retain(|r| r.seeds > 0);
+    }
     let history = ctrl
         .history
         .store
@@ -177,6 +185,24 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     "Топ 24ч",
                 );
             });
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ss.on_ensure_initial_top24(move || {
+            let has_results = c.search.raw_results.lock().map(|g| !g.is_empty()).unwrap_or(false);
+            if has_results {
+                return;
+            }
+            if let Some(win) = w.upgrade() {
+                let s = win.global::<SearchState>();
+                if s.get_loading() || s.get_initial_top24_requested() {
+                    return;
+                }
+                s.set_initial_top24_requested(true);
+                s.invoke_load_top24();
+            }
         });
     }
     {

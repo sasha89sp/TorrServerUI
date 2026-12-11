@@ -239,6 +239,14 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
                     .logger
                     .warn(format!("Local TorrServer auto-start: {err}")),
             }
+            if !cfg!(target_os = "android")
+                && init_engine.mode == torrserver_core::EngineMode::Local
+                && init_engine.custom_binary_path.trim().is_empty()
+                && !ctrl_wd.storage.read_only
+                && !ctrl_wd.engine.manager.default_binary_path().is_file()
+            {
+                crate::simple_mode_bridge::auto_download_matrix_on_first_run(&ctrl_wd, &weak_wd);
+            }
 
             let mut was_online = false;
             loop {

@@ -87,7 +87,7 @@ export component Sidebar inherits Rectangle {
     in property <int> torrents-count: 0;
     in property <bool> engine-online: false;
     in property <string> engine-label: "MatriX";
-    out property <string> active-tooltip: mini-console.active-tooltip;
+    out property <string> active-tooltip: PlatformCapsState.simple-mode ? "" : mini-console.active-tooltip;
     callback select-tab(int);
     callback cycle-mode();
     callback detach-requested();
@@ -181,7 +181,7 @@ export component Sidebar inherits Rectangle {
             }
 
             // Active Playlist (click to cycle) & OS Platform badges
-            if !icons-only : HorizontalLayout {
+            if !icons-only && !PlatformCapsState.simple-mode : HorizontalLayout {
                 spacing: 5px;
                 alignment: start;
                 Rectangle {
@@ -244,7 +244,7 @@ export component Sidebar inherits Rectangle {
 
                     for m in WorkspaceState.modules : VerticalLayout {
                         vertical-stretch: 0;
-                        if m.visible && (m.tab-index != 4 || PlatformCapsState.supports-workspace) : NavItem {
+                        if m.visible && (m.tab-index != 4 || PlatformCapsState.supports-workspace) && (!PlatformCapsState.simple-mode || (m.tab-index != 3 && m.tab-index != 4 && m.tab-index != 5)) : NavItem {
                             icon: m.tab-index == 0 ? @image-url("../icons/torrents.svg")
                                 : (m.tab-index == 1 ? @image-url("../icons/search.svg")
                                 : (m.tab-index == 2 ? @image-url("../icons/download.svg")
@@ -253,14 +253,19 @@ export component Sidebar inherits Rectangle {
                                 : (m.tab-index == 5 ? @image-url("../icons/activity.svg")
                                 : (m.tab-index == 6 ? @image-url("../icons/settings.svg")
                                 : @image-url("../icons/info.svg")))))));
-                            label: m.tab-index == 0 ? Strings.nav-torrents
-                                : (m.tab-index == 1 ? Strings.nav-search
-                                : (m.tab-index == 2 ? Strings.nav-downloads
-                                : (m.tab-index == 3 ? Strings.nav-history
-                                : (m.tab-index == 4 ? Strings.nav-workspace
-                                : (m.tab-index == 5 ? Strings.nav-diagnostics
-                                : (m.tab-index == 6 ? Strings.nav-settings
-                                : Strings.nav-about))))));
+                            label: PlatformCapsState.simple-mode
+                                ? (m.tab-index == 0 ? "Мои фильмы"
+                                    : (m.tab-index == 1 ? "Поиск фильмов"
+                                    : (m.tab-index == 2 ? "Скачанные"
+                                    : (m.tab-index == 6 ? Strings.nav-settings : Strings.nav-about))))
+                                : (m.tab-index == 0 ? Strings.nav-torrents
+                                    : (m.tab-index == 1 ? Strings.nav-search
+                                    : (m.tab-index == 2 ? Strings.nav-downloads
+                                    : (m.tab-index == 3 ? Strings.nav-history
+                                    : (m.tab-index == 4 ? Strings.nav-workspace
+                                    : (m.tab-index == 5 ? Strings.nav-diagnostics
+                                    : (m.tab-index == 6 ? Strings.nav-settings
+                                    : Strings.nav-about)))))));
                             active: active-tab == m.tab-index;
                             icons-only: icons-only;
                             badge-count: m.tab-index == 0 ? torrents-count
@@ -275,11 +280,17 @@ export component Sidebar inherits Rectangle {
                 }
             }
 
-            // Sticky 5-row bottom mini-console (collapses cleanly in 56px icons-only mode)
-            mini-console := SidebarConsole {
-                icons-only: root.icons-only;
-                engine-online: root.engine-online;
-                engine-label: root.engine-label;
+            // Sticky 5-row bottom mini-console (collapsed cleanly in simple-mode and icons-only mode)
+            Rectangle {
+                height: PlatformCapsState.simple-mode ? 0px : mini-console.preferred-height;
+                visible: !PlatformCapsState.simple-mode;
+                clip: true;
+                mini-console := SidebarConsole {
+                    width: parent.width;
+                    icons-only: root.icons-only;
+                    engine-online: root.engine-online;
+                    engine-label: root.engine-label;
+                }
             }
         }
 

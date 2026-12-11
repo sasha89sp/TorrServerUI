@@ -200,36 +200,36 @@ export component MobileDrawer inherits Rectangle {
 
                     DrawerNavItem {
                         icon: @image-url("../icons/torrents.svg");
-                        label: Strings.nav-torrents;
+                        label: PlatformCapsState.simple-mode ? "Мои фильмы" : Strings.nav-torrents;
                         active: root.active-tab == 0;
                         badge-count: root.torrents-count;
                         clicked => { root.select-tab(0); MobileUiState.drawer-open = false; }
                     }
                     DrawerNavItem {
                         icon: @image-url("../icons/search.svg");
-                        label: Strings.nav-search;
+                        label: PlatformCapsState.simple-mode ? "Поиск фильмов" : Strings.nav-search;
                         active: root.active-tab == 1;
                         clicked => { root.select-tab(1); MobileUiState.drawer-open = false; }
                     }
                     DrawerNavItem {
                         icon: @image-url("../icons/download.svg");
-                        label: Strings.nav-downloads;
+                        label: PlatformCapsState.simple-mode ? "Скачанные" : Strings.nav-downloads;
                         active: root.active-tab == 2;
                         clicked => { root.select-tab(2); MobileUiState.drawer-open = false; }
                     }
-                    DrawerNavItem {
+                    if !PlatformCapsState.simple-mode : DrawerNavItem {
                         icon: @image-url("../icons/history.svg");
                         label: Strings.nav-history;
                         active: root.active-tab == 3;
                         clicked => { root.select-tab(3); MobileUiState.drawer-open = false; }
                     }
-                    if PlatformCapsState.supports-workspace : DrawerNavItem {
+                    if PlatformCapsState.supports-workspace && !PlatformCapsState.simple-mode : DrawerNavItem {
                         icon: @image-url("../icons/layout.svg");
                         label: Strings.nav-workspace;
                         active: root.active-tab == 4;
                         clicked => { root.select-tab(4); MobileUiState.drawer-open = false; }
                     }
-                    DrawerNavItem {
+                    if !PlatformCapsState.simple-mode : DrawerNavItem {
                         icon: @image-url("../icons/activity.svg");
                         label: Strings.nav-diagnostics;
                         active: root.active-tab == 5;
@@ -250,7 +250,7 @@ export component MobileDrawer inherits Rectangle {
                 }
             }
 
-            SidebarConsole {
+            if !PlatformCapsState.simple-mode : SidebarConsole {
                 icons-only: false;
                 engine-online: root.engine-online;
                 engine-label: root.engine-label;

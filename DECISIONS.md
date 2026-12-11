@@ -419,3 +419,23 @@
   - **Мобильная адаптация Настроек (`412px`) и соблюдение лимита 500 строк (`crates/ui/ui/components/{playlists_prefs_card,storage_downloads_card,storage_manager_card,engine_settings_card,engine_tuning_section,players_settings_card,appearance_card,settings_view,overlays}.slint`):**
     - `PlaylistsPrefsCard` вынесен в отдельный файл `playlists_prefs_card.slint`, общие модальные окна перенесены в `MainOverlays` (`overlays.slint`), а все карточки Настроек адаптируются при ширине `< 520px` (сетка `2×2` в Хранилище и параметрах Движка, перенос кнопок LAN-моста, `aria2c`, плееров и палитры акцентов) для чистого отображения в Android-превью на Windows и на смартфонах.
 - **Причина:** Исключает случайное удаление скачанных фильмов с диска, делает удобными крупные библиотеки (30+ офлайн-файлов и 100+ раздач), объясняет компактные кнопки при наведении и обеспечивает аккуратную вёрстку всех настроек на мобильных экранах.
+
+## ADR-038: Простой режим («Для дома»), автозагрузка Топ 24ч + подсказки в Поиске, нативный macOS и сборка `.app`/`.dmg` (`v1.2.0`)
+- **Дата:** 2026-12-11
+- **Решение:**
+  - **Новые крейты не добавлялись.** Все функции реализованы в существующей 5-крейтной архитектуре с соблюдением лимита ≤ 500 строк на каждый файл (тесты `AppSettings` вынесены в `crates/core/src/settings_tests.rs`).
+  - **Простой режим (`AppSettings::simple_mode`, `crates/app/src/simple_mode_bridge.rs`, `crates/ui/ui/components/simple_mode_card.slint`):**
+    - На macOS включается по умолчанию при первом запуске (`cfg!(target_os = "macos")`), на Windows/Android — по желанию в **Настройки → Основные**.
+    - Скрывает технические вкладки (*История*, *Конструктор*, *Диагностика*), мини-пульт сайдбара, нижний статус-бар, строки LAN-моста/DLNA/`aria2c`, телеметрию кэша/сидов и технические кнопки; оставляет понятные названия разделов (*«Мои фильмы»*, *«Поиск фильмов»*, *«Скачанные»*) и крупные кнопки **«▶ Смотреть»** / **«⬇ Скачать»**.
+  - **Автозагрузка «Топ 24ч» и подсказки качества (`crates/core/src/search_advice.rs`, `crates/app/src/search_bridge.rs`, `search_preview_bridge.rs`, `crates/ui/ui/components/{search_view,search_result_card}.slint`):**
+    - При первом открытии экрана «Поиск» автоматически вызывается `ensure-initial-top24` для загрузки «Топ 24ч» (устраняет пустой экран) и добавлена кнопка ручной загрузки.
+    - Классификатор `analyze_search_result` присваивает понятные бейджи (*«Оптимально»*, *«Большой файл»*, *«Нет источников»*); мёртвые раздачи с `0` сидов приглушаются в полном режиме и скрываются в «Простом режиме» (при наличии живых источников).
+  - **Нативная готовность macOS (`crates/platform/src/{capabilities,clipboard,player,tray}.rs`, `crates/app/src/{lib,engine_bridge,engine_state,torrent_playback,downloads_ui}.rs`, `crates/ui/ui/components/mac_player_modal.slint`):**
+    - Закрытие окна на платформах без системного трея (`!PlatformCapabilities::current().supports_tray`) всегда завершает event loop без «подвисания» скрытого окна.
+    - При первом десктопном запуске без установленного локального бинарника `TorrServer` автоматически запускается загрузка `MatriX` со снятием macOS quarantine (`xattr -d com.apple.quarantine`) и `chmod +x`.
+    - Поиск плееров macOS проверяет `/Applications` и `~/Applications` с автовыбором приоритета `IINA` → `VLC` → `mpv`; если MKV-плеер не найден, перед попыткой запуска видео показывается дружелюбное окно `MacPlayerModal` с переходом на `iina.io` и повторной проверкой; буфер обмена macOS использует нативные `/usr/bin/pbcopy` и `/usr/bin/pbpaste`.
+  - **Правки визуала и GitHub Actions macOS (`.github/workflows/build-macos.yml`, `playlists_bar.slint`, `details_inspector.slint`):**
+    - Убран `space-between` в `PlaylistsBar`, мешавший прокрутке всех чипов плейлистов; кнопки `Сохранить / На ТВ / .m3u` в `DetailsInspector` приглушаются при отсутствии выбранной раздачи.
+    - Добавлен workflow `build-macos.yml` (матрица `aarch64-apple-darwin` + `x86_64-apple-darwin` на `macos-14`, `MACOSX_DEPLOYMENT_TARGET=11.0`) с генерацией `AppIcon.icns`, сборкой `TorrServerUI.app`, ad-hoc `codesign`, упаковкой `.dmg` (с симлинком `/Applications`) и `.zip`, и обновлена версия workspace до `1.2.0`.
+- **Причина:** Позволяет нетехническому пользователю на MacBook сразу найти фильм, включить просмотр или скачать в 1–2 клика без установки консольных зависимостей и без ручной борьбы с пустым экраном или QuickTime.
+

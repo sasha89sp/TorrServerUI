@@ -9,6 +9,7 @@ pub mod models;
 pub mod modules;
 pub mod playlists;
 pub mod search;
+pub mod search_advice;
 pub mod series_tracker;
 pub mod settings;
 pub mod sync;
@@ -50,6 +51,7 @@ pub use search::{
     parse_human_size, SearchProvider, SearchProviderFilter, SearchQualityFilter, SearchResult,
     SearchSort,
 };
+pub use search_advice::{analyze_search_result, SearchAdvice, SearchAdviceKind};
 pub use series_tracker::{
     extract_max_episode_number, extract_season_number, format_series_update_badge,
     SeriesTrackerSettings, SeriesUpdateNotice,

@@ -35,6 +35,7 @@ mod search_preview_bridge;
 mod search_state;
 mod search_webview;
 mod series_tracker_bridge;
+mod simple_mode_bridge;
 mod stage8_helpers;
 mod sync_security_bridge;
 mod sync_security_state;
@@ -404,7 +405,8 @@ pub fn run_torrserver_ui(cli_data_dir: Option<PathBuf>, cli_start_minimized: boo
         }
 
         let tray = spawn_system_tray(&ui, &controller, initial_language);
-        let tray_available = tray.is_some();
+        let tray_available =
+            torrserver_platform::PlatformCapabilities::current().supports_tray && tray.is_some();
 
         if start_minimized && tray_available {
             let _ = ui.hide();
