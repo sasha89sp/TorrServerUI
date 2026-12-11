@@ -1,13 +1,18 @@
 #[cfg(target_os = "windows")]
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+#[cfg(target_os = "windows")]
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::sync::Arc;
 use torrserver_core::{strings_for, Language};
+#[cfg(target_os = "windows")]
 use torrserver_platform::{
-    apply_window_dark_titlebar, apply_window_geometry, apply_window_icon, capture_window_geometry,
-    install_torrent_drop_handler, open_url_in_browser, restore_and_focus_window, TrayAction,
-    TrayHandle, TrayLabels,
+    apply_window_dark_titlebar, apply_window_geometry, apply_window_icon,
+    install_torrent_drop_handler,
+};
+use torrserver_platform::{
+    capture_window_geometry, open_url_in_browser, restore_and_focus_window, TrayAction, TrayHandle,
+    TrayLabels,
 };
 use torrserver_ui::slint::{self, ComponentHandle};
 use torrserver_ui::MainWindow;

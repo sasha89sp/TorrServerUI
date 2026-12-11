@@ -16,11 +16,11 @@ use crate::stage8_helpers::show_toast;
 use crate::viewmodel::AppController;
 
 pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
-    let cfg = ctrl
+    let (cfg, engine_port) = ctrl
         .settings
         .lock()
-        .map(|s| s.downloads.clone())
-        .unwrap_or_default();
+        .map(|s| (s.downloads.clone(), s.engine.port))
+        .unwrap_or_else(|_| (Default::default(), 8090));
     let caps = PlatformCapabilities::current();
     let effective_backend = if caps.supports_aria2 {
         cfg.backend
@@ -137,7 +137,7 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         .next()
         .filter(|h| !h.is_empty() && *h != "127.0.0.1")
     {
-        let eng_port = settings.engine.port;
+        let eng_port = if engine_port == 0 { 8090 } else { engine_port };
         let bridge_port = if cfg.lan_bridge_port < 1024 {
             8091
         } else {
