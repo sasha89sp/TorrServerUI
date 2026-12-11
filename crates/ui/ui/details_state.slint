@@ -6,6 +6,7 @@ export global DetailsState {
     in-out property <string> smart-play-label: "▶ Смотреть";
     in-out property <bool> is-downloaded: false;
     in-out property <bool> is-queued: false;
+    in-out property <bool> is-watched: false;
 
     // Overview tab (hybrid metadata cascade + SQLite note)
     in-out property <string> meta-title: "";
@@ -62,4 +63,6 @@ export global DetailsState {
     callback save-file-offline(string, int, string);
     callback cast-torrent-to-tv(string);
     callback cast-file-to-tv(string, int, string);
+    callback toggle-torrent-watched(string);
+    callback copy-infohash(string);
 }

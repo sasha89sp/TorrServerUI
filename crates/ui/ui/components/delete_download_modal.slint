@@ -1,0 +1,159 @@
+import { Theme } from "../theme.slint";
+import { DownloadsState } from "../stage8_state.slint";
+
+component DeleteChoiceBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> danger: false;
+    in property <bool> subtle: false;
+    callback clicked();
+
+    height: 36px;
+    border-radius: Theme.radius-control;
+    background: danger
+        ? (ta.has-hover ? Theme.status-danger : Theme.status-danger.transparentize(0.84))
+        : (subtle
+            ? (ta.has-hover ? Theme.bg-elevated : transparent)
+            : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
+    border-width: 1px;
+    border-color: danger ? Theme.status-danger.transparentize(0.35) : Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text {
+            text: root.label;
+            color: danger
+                ? (ta.has-hover ? Theme.text-on-accent : Theme.status-danger)
+                : (subtle ? Theme.text-secondary : Theme.text-primary);
+            font-size: Theme.font-meta;
+            font-weight: danger ? 700 : 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+export component DeleteDownloadModal inherits Rectangle {
+    background: #000000b8;
+
+    TouchArea {
+        clicked => { DownloadsState.confirm-remove-download(2); }
+    }
+
+    Rectangle {
+        width: min(parent.width - 32px, 460px);
+        height: 292px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: Theme.radius-card;
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: Theme.status-danger.transparentize(0.5);
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 18px;
+            spacing: 12px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: space-between;
+
+                Text {
+                    text: "Удалить загрузку?";
+                    color: Theme.text-primary;
+                    font-size: Theme.font-panel-title;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+
+                if DownloadsState.delete-prompt-size != "" : Rectangle {
+                    height: 22px;
+                    border-radius: 5px;
+                    background: Theme.bg-elevated;
+                    border-width: 1px;
+                    border-color: Theme.border-default;
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        Text {
+                            text: DownloadsState.delete-prompt-size;
+                            color: Theme.text-secondary;
+                            font-size: Theme.font-badge;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+
+            Text {
+                text: DownloadsState.delete-prompt-title;
+                color: Theme.text-primary;
+                font-size: Theme.font-meta;
+                font-weight: 600;
+                wrap: word-wrap;
+                max-height: 36px;
+                overflow: elide;
+            }
+
+            Rectangle {
+                border-radius: Theme.radius-control;
+                background: Theme.bg-elevated;
+                border-width: 1px;
+                border-color: Theme.border-default;
+
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 4px;
+
+                    Text {
+                        text: "Файл на диске:";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-badge;
+                    }
+                    Text {
+                        text: DownloadsState.delete-prompt-path;
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-badge;
+                        overflow: elide;
+                    }
+                }
+            }
+
+            VerticalLayout {
+                spacing: 8px;
+
+                DeleteChoiceBtn {
+                    label: "Убрать только из списка (оставить файл)";
+                    clicked => { DownloadsState.confirm-remove-download(0); }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    DeleteChoiceBtn {
+                        horizontal-stretch: 2;
+                        label: "Удалить файл с диска";
+                        danger: true;
+                        clicked => { DownloadsState.confirm-remove-download(1); }
+                    }
+
+                    DeleteChoiceBtn {
+                        horizontal-stretch: 1;
+                        label: "Отмена";
+                        subtle: true;
+                        clicked => { DownloadsState.confirm-remove-download(2); }
+                    }
+                }
+            }
+        }
+    }
+}

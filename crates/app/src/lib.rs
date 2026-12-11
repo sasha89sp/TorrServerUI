@@ -5,6 +5,7 @@ mod details_state;
 mod details_ui;
 mod diagnostics_bridge;
 mod diagnostics_tasks;
+mod downloads_actions;
 mod downloads_aria2;
 mod downloads_aria2_helpers;
 mod downloads_bridge;
@@ -47,6 +48,7 @@ mod ui_sync;
 mod viewmodel;
 mod vpn_bridge;
 mod vpn_failover;
+mod watched_actions;
 mod webdav_sync;
 mod workspace_bridge;
 

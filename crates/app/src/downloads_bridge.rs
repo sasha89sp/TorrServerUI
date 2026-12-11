@@ -341,44 +341,13 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         ds.on_cancel_download(move |id| {
-            let id_str = id.to_string();
-            crate::downloads_aria2::clear_fallback_mark(&id_str);
-            if let Ok(flags) = c.downloads.cancel_pause.lock() {
-                if let Some((cancel, _)) = flags.get(&id_str) { cancel.store(true, Ordering::Relaxed); }
-            }
-            let removed = {
-                let mut list = c.downloads.records.lock().unwrap_or_else(|e| e.into_inner());
-                list.iter().position(|r| r.id == id_str).map(|i| list.remove(i))
-            };
-            let gid = c.downloads.aria2_gids.lock().ok().and_then(|mut g| g.remove(&id_str));
-            let (c_bg, w_bg) = (Arc::clone(&c), w.clone());
-            c.runtime.spawn(async move {
-                if let Some(rec) = removed {
-                    let target = PathBuf::from(&rec.save_path);
-                    let part = PathBuf::from(format!("{}.part", rec.save_path));
-                    if let Some(g) = gid {
-                        if rec.is_on_disk() {
-                            c_bg.downloads.aria2.stop_seeding_task(&g).await;
-                        } else {
-                            c_bg.downloads.aria2.cancel_and_cleanup(&g, &target).await;
-                        }
-                    }
-                    let _ = fs::remove_file(&part);
-                    if !rec.is_on_disk() { let _ = fs::remove_file(&target); }
-                    let _ = c_bg.db.delete_offline_download(&rec.id);
-                    let c_lan = Arc::clone(&c_bg);
-                    let _ = tokio::task::spawn_blocking(move || crate::lan_bridge_app::sync_lan_bridge_state(&c_lan)).await;
-                }
-                show_toast(&c_bg.runtime, &w_bg, "Загрузка отменена и временные файлы удалены.");
-                pump_download_queue(&c_bg, w_bg.clone());
-                refresh_storage_usage_async(&c_bg, w_bg.clone());
-                let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(win) = w_bg.upgrade() {
-                        sync_downloads_ui(&c_bg, &win);
-                        re_render_torrents_from_cache(&c_bg, &win);
-                    }
-                });
-            });
+            crate::downloads_actions::remove_download_now(
+                &c,
+                &w,
+                id.to_string(),
+                false,
+                "Загрузка отменена и временные файлы удалены.",
+            );
         });
     }
     {
@@ -481,5 +450,6 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             });
         });
     }
+    crate::downloads_actions::wire_downloads_extra_callbacks(ctrl, ui);
     crate::lan_bridge_app::wire_lan_and_seeding_callbacks(ctrl, ui);
 }

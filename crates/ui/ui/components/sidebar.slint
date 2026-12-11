@@ -191,6 +191,10 @@ export component Sidebar inherits Rectangle {
                     pl-badge-ta := TouchArea {
                         mouse-cursor: pointer;
                         clicked => { MiniConsoleState.cycle-active-playlist(); }
+                        changed has-hover => {
+                            MiniConsoleState.hover-tooltip = self.has-hover
+                                ? "Кликните, чтобы переключить активный плейлист" : "";
+                        }
                     }
                     HorizontalLayout {
                         padding-left: 7px;

@@ -1,12 +1,13 @@
-import { LineEdit } from "std-widgets.slint";
+import { LineEdit, ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
-import { PlaylistsState } from "../stage8_state.slint";
+import { PlaylistsState, MiniConsoleState } from "../stage8_state.slint";
 
 component PlChip inherits Rectangle {
     in property <string> label;
     in property <string> count-text: "";
     in property <bool> active: false;
     in property <bool> danger: false;
+    in property <string> tooltip-text: "";
     callback clicked();
 
     height: 28px;
@@ -22,6 +23,11 @@ component PlChip inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+        changed has-hover => {
+            if root.tooltip-text != "" {
+                MiniConsoleState.hover-tooltip = self.has-hover ? root.tooltip-text : "";
+            }
+        }
     }
 
     HorizontalLayout {
@@ -65,21 +71,28 @@ export component PlaylistsBar inherits Rectangle {
             spacing: 5px;
             alignment: narrow ? start : space-between;
 
-            HorizontalLayout {
-                spacing: 5px;
-                alignment: start;
+            ScrollView {
+                horizontal-stretch: 1;
+                height: 30px;
+                vertical-scrollbar-policy: always-off;
+                horizontal-scrollbar-policy: as-needed;
 
-                for pl in PlaylistsState.playlists : PlChip {
-                    label: pl.name;
-                    count-text: "\{pl.count}";
-                    active: pl.active;
-                    clicked => { PlaylistsState.select-playlist(pl.id); }
-                }
+                HorizontalLayout {
+                    spacing: 5px;
+                    alignment: start;
 
-                if !narrow && PlaylistsState.active-playlist-id != "all" && PlaylistsState.active-playlist-id != "mine" && PlaylistsState.active-playlist-id != "shared" : PlChip {
-                    label: "Удалить";
-                    danger: true;
-                    clicked => { PlaylistsState.delete-playlist(PlaylistsState.active-playlist-id); }
+                    for pl in PlaylistsState.playlists : PlChip {
+                        label: pl.name;
+                        count-text: "\{pl.count}";
+                        active: pl.active;
+                        clicked => { PlaylistsState.select-playlist(pl.id); }
+                    }
+
+                    if !narrow && PlaylistsState.active-playlist-id != "all" && PlaylistsState.active-playlist-id != "mine" && PlaylistsState.active-playlist-id != "shared" : PlChip {
+                        label: "Удалить";
+                        danger: true;
+                        clicked => { PlaylistsState.delete-playlist(PlaylistsState.active-playlist-id); }
+                    }
                 }
             }
 
@@ -88,6 +101,7 @@ export component PlaylistsBar inherits Rectangle {
                 alignment: end;
                 PlChip {
                     label: "→ " + PlaylistsState.target-add-playlist-name;
+                    tooltip-text: "Куда попадают новые раздачи при добавлении (нажмите для переключения)";
                     clicked => { PlaylistsState.cycle-target-add-playlist(); }
                 }
                 PlChip {
@@ -96,8 +110,9 @@ export component PlaylistsBar inherits Rectangle {
                     clicked => { root.creating = !root.creating; }
                 }
                 PlChip {
-                    label: "Экспорт";
+                    label: "Плейлист ↓";
                     active: root.export-open;
+                    tooltip-text: "Экспортировать активный плейлист в JSON или .m3u";
                     clicked => { root.export-open = !root.export-open; }
                 }
             }
@@ -108,6 +123,7 @@ export component PlaylistsBar inherits Rectangle {
             alignment: start;
             PlChip {
                 label: "→ " + PlaylistsState.target-add-playlist-name;
+                tooltip-text: "Целевой плейлист для новых раздач";
                 clicked => { PlaylistsState.cycle-target-add-playlist(); }
             }
             PlChip {
@@ -116,8 +132,9 @@ export component PlaylistsBar inherits Rectangle {
                 clicked => { root.creating = !root.creating; }
             }
             PlChip {
-                label: "Экспорт";
+                label: "Плейлист ↓";
                 active: root.export-open;
+                tooltip-text: "Экспортировать активный плейлист в JSON или .m3u";
                 clicked => { root.export-open = !root.export-open; }
             }
             if PlaylistsState.active-playlist-id != "all" && PlaylistsState.active-playlist-id != "mine" && PlaylistsState.active-playlist-id != "shared" : PlChip {

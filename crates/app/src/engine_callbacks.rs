@@ -53,6 +53,13 @@ pub fn wire_stage3_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             if let Some(win) = w.upgrade() { re_render_torrents_from_cache(&c, &win); }
         });
     }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ui.on_set_torrents_search(move |q| {
+            if let Ok(mut g) = c.engine.search_query.lock() { *g = q.to_string(); }
+            if let Some(win) = w.upgrade() { re_render_torrents_from_cache(&c, &win); }
+        });
+    }
     { let (c, w) = (Arc::clone(ctrl), ui.as_weak()); ui.on_play_torrent(move |hash| play_torrent_action(&c, w.clone(), hash.to_string())); }
     { let (c, w) = (Arc::clone(ctrl), ui.as_weak()); ui.on_drop_torrent(move |hash| drop_torrent_action(&c, w.clone(), hash.to_string())); }
     { let (c, w) = (Arc::clone(ctrl), ui.as_weak()); ui.on_copy_torrent_magnet(move |hash| copy_magnet_action(&c, w.clone(), hash.to_string())); }

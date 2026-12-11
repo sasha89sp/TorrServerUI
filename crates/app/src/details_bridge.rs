@@ -178,6 +178,20 @@ pub fn wire_details_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let w = ui.as_weak();
         ds.on_lightbox_next(move || step_lightbox(&c, &w, 1));
     }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_toggle_torrent_watched(move |hash| {
+            crate::watched_actions::toggle_torrent_watched_action(&c, w.clone(), hash.to_string());
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_copy_infohash(move |hash| {
+            crate::watched_actions::copy_infohash_action(&c, w.clone(), hash.to_string());
+        });
+    }
 }
 
 pub fn load_torrent_details_action(
@@ -237,11 +251,17 @@ fn load_torrent_details_internal(
         let ctrl_init = Arc::clone(ctrl);
         let h_ui = hash_norm.clone();
         let t_ui = initial_title.clone();
+        let is_series_init = cached_torrent.as_ref().map(|t| t.is_series).unwrap_or(false);
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(win) = weak_init.upgrade() {
                 let ds = win.global::<DetailsState>();
-                ds.set_selected_hash(SharedString::from(h_ui));
+                ds.set_selected_hash(SharedString::from(h_ui.as_str()));
                 ds.set_selected_title(SharedString::from(t_ui));
+                ds.set_is_watched(crate::watched_actions::is_torrent_watched(
+                    &ctrl_init.details,
+                    &h_ui,
+                    is_series_init,
+                ));
                 ds.set_meta_loading(true);
                 ds.set_lightbox_open(false);
                 crate::playlists_bridge::sync_playlists_ui(&ctrl_init, &win);
@@ -365,6 +385,8 @@ fn load_torrent_details_internal(
         let peers_push = details_data.peers.clone();
         let watched_push = watched_ids.clone();
         let note_push = note_text.clone();
+        let is_series_mid = cached_torrent.as_ref().map(|t| t.is_series).unwrap_or(false)
+            || details_data.files.len() > 1;
         let weak_mid = weak.clone();
         let ctrl_mid = Arc::clone(&ctrl_bg);
         let h_mid = hash_norm.clone();
@@ -372,6 +394,11 @@ fn load_torrent_details_internal(
             if let Some(win) = weak_mid.upgrade() {
                 let ds = win.global::<DetailsState>();
                 ds.set_note_text(SharedString::from(note_push));
+                ds.set_is_watched(crate::watched_actions::is_torrent_watched(
+                    &ctrl_mid.details,
+                    &h_mid,
+                    is_series_mid,
+                ));
                 push_files_to_ui(&ctrl_mid, &win, &h_mid, &files_push, &watched_push, video_only);
                 push_peers_to_ui(&win, &peers_push);
             }

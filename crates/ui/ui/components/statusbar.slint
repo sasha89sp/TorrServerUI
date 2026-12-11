@@ -64,22 +64,42 @@ export component StatusBar inherits Rectangle {
                 spacing: 8px;
                 alignment: start;
 
-                VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        width: 8px;
-                        height: 8px;
-                        border-radius: 4px;
-                        background: engine-online ? Theme.status-success : Theme.status-warning;
-                    }
-                }
+                Rectangle {
+                    height: 20px;
+                    border-radius: 4px;
+                    background: online-ta.has-hover ? Theme.bg-elevated : transparent;
 
-                Text {
-                    text: compact ? (engine-online ? "Online" : Strings.status-offline) : ((engine-online ? "Online" : Strings.status-offline) + " • " + engine-endpoint);
-                    color: Theme.text-primary;
-                    font-size: Theme.font-badge;
-                    font-weight: 500;
-                    vertical-alignment: center;
+                    online-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { MiniConsoleState.open-matrix-web(); }
+                        changed has-hover => {
+                            MiniConsoleState.hover-tooltip = self.has-hover
+                                ? "Открыть веб-интерфейс MatriX в браузере" : "";
+                        }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 4px;
+                        padding-right: 4px;
+                        spacing: 6px;
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 8px;
+                                height: 8px;
+                                border-radius: 4px;
+                                background: engine-online ? Theme.status-success : Theme.status-warning;
+                            }
+                        }
+
+                        Text {
+                            text: compact ? (engine-online ? "Online" : Strings.status-offline) : ((engine-online ? "Online" : Strings.status-offline) + " • " + engine-endpoint);
+                            color: online-ta.has-hover ? Theme.accent : Theme.text-primary;
+                            font-size: Theme.font-badge;
+                            font-weight: 500;
+                            vertical-alignment: center;
+                        }
+                    }
                 }
 
                 // AmneziaWG pill: muted when Off, accent/success only when active
@@ -97,6 +117,10 @@ export component StatusBar inherits Rectangle {
                         awg-ta := TouchArea {
                             mouse-cursor: pointer;
                             clicked => { MiniConsoleState.cycle-vpn-mode(); }
+                            changed has-hover => {
+                                MiniConsoleState.hover-tooltip = self.has-hover
+                                    ? "Переключить режим AmneziaWG (Выкл / Авто / Всегда)" : "";
+                            }
                         }
 
                         HorizontalLayout {
@@ -192,13 +216,21 @@ export component StatusBar inherits Rectangle {
                     Rectangle {
                         height: 19px;
                         border-radius: 4px;
-                        background: Theme.bg-elevated;
+                        background: ver-ta.has-hover ? Theme.bg-subtle : Theme.bg-elevated;
+                        ver-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { MiniConsoleState.open-about-tab(); }
+                            changed has-hover => {
+                                MiniConsoleState.hover-tooltip = self.has-hover
+                                    ? "Открыть раздел «О программе» и обновления" : "";
+                            }
+                        }
                         HorizontalLayout {
                             padding-left: 6px;
                             padding-right: 6px;
                             Text {
                                 text: app-version;
-                                color: Theme.text-muted;
+                                color: ver-ta.has-hover ? Theme.accent : Theme.text-muted;
                                 font-size: 10px;
                                 font-weight: 600;
                                 vertical-alignment: center;

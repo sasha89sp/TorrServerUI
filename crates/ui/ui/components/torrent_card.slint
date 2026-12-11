@@ -212,6 +212,11 @@ export component TorrentCard inherits Rectangle {
                         fg: Theme.text-secondary;
                         bg: Theme.bg-subtle;
                     }
+                    if item.is-watched : MetaBadge {
+                        label: "✓ Просмотрено";
+                        fg: Theme.status-success;
+                        bg: Theme.status-success.transparentize(0.82);
+                    }
                     if item.update-badge != "" : MetaBadge {
                         label: item.update-badge;
                         fg: Theme.status-success;
@@ -314,6 +319,11 @@ export component TorrentCard inherits Rectangle {
                 label: "На ТВ";
                 active: true;
                 clicked => { DetailsState.cast-torrent-to-tv(item.hash); root.toggle-menu(); }
+            }
+            CardActionBtn {
+                label: item.is-watched ? "✓ Просмотрено" : "Просмотрено";
+                success: item.is-watched;
+                clicked => { DetailsState.toggle-torrent-watched(item.hash); root.toggle-menu(); }
             }
             CardActionBtn { label: Strings.action-drop; clicked => { root.drop-clicked(); } }
             CardActionBtn { label: Strings.action-magnet; clicked => { root.copy-magnet-clicked(); } }

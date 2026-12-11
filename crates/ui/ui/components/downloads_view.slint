@@ -4,7 +4,7 @@ import { Strings } from "../strings.slint";
 import { DownloadsState, PlatformCapsState } from "../stage8_state.slint";
 import { SelectDropdown, CheckRow } from "ui_controls.slint";
 import { DlBtn, DownloadItemCard } from "download_item_card.slint";
-import { TrafficMetricPill, DlBackendControls } from "downloads_header.slint";
+import { TrafficMetricPill, DlBackendControls, DlFilterBar } from "downloads_header.slint";
 
 export component DownloadsView inherits Rectangle {
     background: Theme.bg-base;
@@ -102,14 +102,17 @@ export component DownloadsView inherits Rectangle {
 
                         if DownloadsState.lan-bridge-running : DlBtn {
                             label: "Lampa";
+                            tooltip-text: "Скопировать URL LAN-моста для Lampa (" + DownloadsState.lan-bridge-url + ")";
                             clicked => { DownloadsState.copy-lan-bridge-url(); }
                         }
                         if DownloadsState.lan-bridge-running : DlBtn {
                             label: "Все M3U";
+                            tooltip-text: "Скопировать общий M3U8-плейлист раздач (" + DownloadsState.lan-bridge-all-m3u-url + ")";
                             clicked => { DownloadsState.copy-lan-all-m3u-url(); }
                         }
                         if DownloadsState.lan-bridge-running : DlBtn {
                             label: "MSX";
+                            tooltip-text: "Скопировать адрес для Media Station X (" + DownloadsState.lan-bridge-msx-url + ")";
                             clicked => { DownloadsState.copy-lan-msx-url(); }
                         }
                     }
@@ -348,6 +351,10 @@ export component DownloadsView inherits Rectangle {
                     wrap: word-wrap;
                 }
             }
+        }
+
+        if DownloadsState.total-count > 0 : DlFilterBar {
+            narrow-pane: root.narrow-pane;
         }
 
         // Queue & Completed / Seeding offline items

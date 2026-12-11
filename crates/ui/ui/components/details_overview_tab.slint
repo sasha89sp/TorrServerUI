@@ -1,27 +1,37 @@
 import { LineEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
+import { DetailsState } from "../details_state.slint";
 import { MetadataSettingsState } from "../metadata_state.slint";
-import { PlaylistsState } from "../stage8_state.slint";
+import { PlaylistsState, MiniConsoleState } from "../stage8_state.slint";
 
 component MetaActionPill inherits Rectangle {
     in property <string> label;
     in property <bool> primary: false;
+    in property <bool> active: false;
     in property <bool> danger: false;
+    in property <string> tooltip-text: "";
     callback clicked();
 
     height: 26px;
     min-width: 56px;
     border-radius: Theme.radius-control;
     background: primary ? Theme.accent
+        : (active ? (ta.has-hover ? Theme.status-success.transparentize(0.75) : Theme.status-success.transparentize(0.84))
         : (danger ? (ta.has-hover ? Theme.status-danger : Theme.bg-subtle)
-        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle)));
     border-width: primary ? 0px : 1px;
-    border-color: danger && ta.has-hover ? Theme.status-danger : Theme.border-default;
+    border-color: active ? Theme.status-success
+        : (danger && ta.has-hover ? Theme.status-danger : Theme.border-default);
 
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+        changed has-hover => {
+            if root.tooltip-text != "" {
+                MiniConsoleState.hover-tooltip = self.has-hover ? root.tooltip-text : "";
+            }
+        }
     }
 
     HorizontalLayout {
@@ -30,10 +40,11 @@ component MetaActionPill inherits Rectangle {
         Text {
             text: root.label;
             color: primary ? Theme.text-on-accent
+                : (active ? Theme.status-success
                 : (danger ? (ta.has-hover ? Theme.text-on-accent : Theme.status-danger)
-                : Theme.text-primary);
+                : Theme.text-primary));
             font-size: Theme.font-badge;
-            font-weight: primary ? 600 : 500;
+            font-weight: (primary || active) ? 600 : 500;
             vertical-alignment: center;
             horizontal-alignment: center;
         }
@@ -269,18 +280,25 @@ export component DetailsOverviewTab inherits VerticalLayout {
         }
     }
 
-    // Secondary action pills
+    // Secondary action pills: safe actions left, destructive action right
     HorizontalLayout {
         spacing: 6px;
-        alignment: start;
 
         MetaActionPill {
             label: Strings.details-refresh-meta;
             clicked => { root.refresh-metadata(root.selected-hash); }
         }
         MetaActionPill {
+            label: DetailsState.is-watched ? "✓ Просмотрено" : "Просмотрено";
+            active: DetailsState.is-watched;
+            tooltip-text: DetailsState.is-watched ? "Снять отметку «Просмотрено»" : "Отметить раздачу как просмотренную";
+            clicked => { DetailsState.toggle-torrent-watched(root.selected-hash); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        MetaActionPill {
             label: "Удалить везде";
             danger: true;
+            tooltip-text: "Удалить раздачу из TorrServer, плейлистов и очереди загрузок";
             clicked => { PlaylistsState.delete-torrent-everywhere(root.selected-hash); }
         }
     }
@@ -352,11 +370,15 @@ export component DetailsOverviewTab inherits VerticalLayout {
                 font-size: 10px;
                 font-weight: 600;
             }
-            Text {
+            TextInput {
                 text: meta-synopsis;
                 color: Theme.text-secondary;
                 font-size: Theme.font-meta;
+                read-only: true;
+                single-line: false;
                 wrap: word-wrap;
+                selection-background-color: Theme.accent;
+                selection-foreground-color: Theme.text-on-accent;
             }
         }
     }
@@ -392,11 +414,28 @@ export component DetailsOverviewTab inherits VerticalLayout {
             }
         }
 
-        Text {
-            text: "InfoHash: " + selected-hash;
-            color: Theme.text-muted;
-            font-size: 10px;
-            overflow: elide;
+        Rectangle {
+            height: 22px;
+            border-radius: 4px;
+            background: hash-ta.has-hover ? Theme.bg-elevated : transparent;
+            hash-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { DetailsState.copy-infohash(root.selected-hash); }
+                changed has-hover => {
+                    MiniConsoleState.hover-tooltip = self.has-hover ? "Нажмите, чтобы скопировать InfoHash" : "";
+                }
+            }
+            HorizontalLayout {
+                padding-left: 4px;
+                padding-right: 4px;
+                Text {
+                    text: hash-ta.has-hover ? ("InfoHash: " + selected-hash + "  •  Копировать") : ("InfoHash: " + selected-hash);
+                    color: hash-ta.has-hover ? Theme.accent : Theme.text-muted;
+                    font-size: 10px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
         }
     }
 }

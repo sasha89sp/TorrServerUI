@@ -118,6 +118,13 @@ pub fn re_render_torrents_from_cache(ctrl: &Arc<AppController>, ui: &MainWindow)
         .map(|s| s.metadata.show_ratings_cards)
         .unwrap_or(true);
 
+    let search_query = ctrl
+        .engine
+        .search_query
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+
     push_torrents_view_to_ui(
         ui,
         &torrents,
@@ -128,6 +135,7 @@ pub fn re_render_torrents_from_cache(ctrl: &Arc<AppController>, ui: &MainWindow)
         &ctrl.storage.paths.posters_dir,
         filter,
         sort,
+        &search_query,
         tel.down_bps,
         tel.up_bps,
         tel.cache_bytes,

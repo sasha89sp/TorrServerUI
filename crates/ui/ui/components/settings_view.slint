@@ -10,7 +10,8 @@ import { MetadataSettingsCard } from "metadata_settings_card.slint";
 import { SyncSecurityCard, LocalBackupCard } from "sync_security_card.slint";
 import { AppearanceCard } from "appearance_card.slint";
 import { VpnSettingsCard } from "vpn_settings_card.slint";
-import { DownloadsSettingsCard, PlaylistsPrefsCard } from "storage_downloads_card.slint";
+import { DownloadsSettingsCard } from "storage_downloads_card.slint";
+import { PlaylistsPrefsCard } from "playlists_prefs_card.slint";
 import { LampaSyncGuideCard } from "lampa_sync_guide_card.slint";
 import { StorageManagerCard } from "storage_manager_card.slint";
 import { MatrixUpdateCard } from "matrix_update_card.slint";
@@ -218,11 +219,11 @@ export component SettingsView inherits Rectangle {
 
             VerticalLayout {
                 width: set-sv.visible-width;
-                padding: 18px;
+                padding: root.width < 520px ? 10px : 18px;
                 spacing: 14px;
                 alignment: start;
 
-                // TAB 0: Основные / ОС (Dropdowns + Checkboxes matching simulator!)
+                // TAB 0: Основные / ОС
                 if settings-tab == 0 : VerticalLayout {
                     spacing: 14px;
                     alignment: start;
@@ -235,7 +236,7 @@ export component SettingsView inherits Rectangle {
                         border-color: Theme.border-default;
 
                         VerticalLayout {
-                            padding: 16px;
+                            padding: root.width < 520px ? 12px : 16px;
                             spacing: 10px;
                             alignment: start;
 
@@ -246,27 +247,29 @@ export component SettingsView inherits Rectangle {
                                 font-weight: 600;
                             }
 
-                            if PlatformCapsState.supports-win-autostart : HorizontalLayout {
+                            if PlatformCapsState.supports-win-autostart && root.width >= 520px : HorizontalLayout {
                                 spacing: 10px;
                                 alignment: start;
-                                Text {
-                                    text: "Автозапуск Windows:";
-                                    color: Theme.text-secondary;
-                                    font-size: Theme.font-meta;
-                                    vertical-alignment: center;
-                                }
+                                Text { text: "Автозапуск Windows:"; color: Theme.text-secondary; font-size: Theme.font-meta; vertical-alignment: center; }
                                 SelectDropdown {
-                                    width: 240px;
-                                    popup-min-width: 240px;
+                                    width: 240px; popup-min-width: 240px;
                                     options: [Strings.autostart-off, Strings.autostart-shortcut, Strings.autostart-registry];
                                     selected-index: root.autostart-mode;
                                     selected(idx, _) => { root.set-autostart-mode(idx); }
                                 }
-                                if autostart-needs-repair : SettingsBtn {
-                                    label: Strings.btn-repair-autostart;
-                                    warning: true;
-                                    clicked => { root.repair-autostart(); }
+                                if autostart-needs-repair : SettingsBtn { label: Strings.btn-repair-autostart; warning: true; clicked => { root.repair-autostart(); } }
+                            }
+
+                            if PlatformCapsState.supports-win-autostart && root.width < 520px : VerticalLayout {
+                                spacing: 6px;
+                                Text { text: "Автозапуск Windows:"; color: Theme.text-secondary; font-size: Theme.font-meta; }
+                                SelectDropdown {
+                                    popup-min-width: 220px;
+                                    options: [Strings.autostart-off, Strings.autostart-shortcut, Strings.autostart-registry];
+                                    selected-index: root.autostart-mode;
+                                    selected(idx, _) => { root.set-autostart-mode(idx); }
                                 }
+                                if autostart-needs-repair : SettingsBtn { label: Strings.btn-repair-autostart; warning: true; clicked => { root.repair-autostart(); } }
                             }
 
                             if PlatformCapsState.supports-simple-autostart : CheckRow {

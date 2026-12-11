@@ -87,6 +87,8 @@ export component EngineSettingsCard inherits Rectangle {
     callback pull-engine-settings();
     callback save-engine-seeds-interval(string);
 
+    property <bool> compact: root.width < 520px;
+
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
     background: Theme.bg-surface;
@@ -94,7 +96,7 @@ export component EngineSettingsCard inherits Rectangle {
     border-color: Theme.border-default;
 
     VerticalLayout {
-        padding: 16px;
+        padding: compact ? 12px : 16px;
         spacing: 12px;
         alignment: start;
 
@@ -123,127 +125,118 @@ export component EngineSettingsCard inherits Rectangle {
         }
 
         // Mode dropdown + quick controls
-        HorizontalLayout {
+        if !compact : HorizontalLayout {
             spacing: 8px;
-
             SelectDropdown {
-                width: 210px;
+                width: 210px; popup-min-width: 220px;
+                options: [Strings.engine-mode-local, Strings.engine-mode-remote];
+                selected-index: root.engine-mode;
+                selected(idx, _) => { root.set-engine-mode(idx); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            EngineBtn { label: Strings.engine-btn-restart; clicked => { root.restart-engine(); } }
+            EngineBtn { label: Strings.engine-btn-open-web; clicked => { root.open-web-ui(); } }
+        }
+
+        if compact : VerticalLayout {
+            spacing: 8px;
+            SelectDropdown {
                 popup-min-width: 220px;
                 options: [Strings.engine-mode-local, Strings.engine-mode-remote];
                 selected-index: root.engine-mode;
                 selected(idx, _) => { root.set-engine-mode(idx); }
             }
-
-            Rectangle { horizontal-stretch: 1; }
-
-            EngineBtn {
-                label: Strings.engine-btn-restart;
-                clicked => { root.restart-engine(); }
-            }
-            EngineBtn {
-                label: Strings.engine-btn-open-web;
-                clicked => { root.open-web-ui(); }
+            HorizontalLayout {
+                spacing: 8px;
+                EngineBtn { horizontal-stretch: 1; label: Strings.engine-btn-restart; clicked => { root.restart-engine(); } }
+                EngineBtn { horizontal-stretch: 1; label: Strings.engine-btn-open-web; clicked => { root.open-web-ui(); } }
             }
         }
 
         // Connection inputs
-        HorizontalLayout {
+        if !compact : HorizontalLayout {
             spacing: 8px;
             height: 32px;
-
-            if engine-mode == 0 : LineEdit {
-                width: 110px;
-                text <=> root.engine-port-text;
-                placeholder-text: Strings.engine-port;
-            }
-            if engine-mode == 1 : LineEdit {
-                horizontal-stretch: 2;
-                text <=> root.engine-remote-url;
-                placeholder-text: Strings.engine-remote-url;
-            }
-            if engine-mode == 1 : EngineBtn {
-                label: "Найти в сети";
-                clicked => { root.discover-lan-engine(); }
-            }
-            LineEdit {
-                horizontal-stretch: 1;
-                text <=> root.engine-auth-user;
-                placeholder-text: Strings.engine-auth-user;
-            }
-            LineEdit {
-                horizontal-stretch: 1;
-                text <=> root.engine-auth-pass;
-                input-type: password;
-                placeholder-text: Strings.engine-auth-pass;
-            }
+            if engine-mode == 0 : LineEdit { width: 110px; text <=> root.engine-port-text; placeholder-text: Strings.engine-port; }
+            if engine-mode == 1 : LineEdit { horizontal-stretch: 2; text <=> root.engine-remote-url; placeholder-text: Strings.engine-remote-url; }
+            if engine-mode == 1 : EngineBtn { label: "Найти в сети"; clicked => { root.discover-lan-engine(); } }
+            LineEdit { horizontal-stretch: 1; text <=> root.engine-auth-user; placeholder-text: Strings.engine-auth-user; }
+            LineEdit { horizontal-stretch: 1; text <=> root.engine-auth-pass; input-type: password; placeholder-text: Strings.engine-auth-pass; }
             EngineBtn {
-                label: Strings.engine-btn-save-conn;
-                primary: true;
-                clicked => {
-                    root.save-engine-connection(
-                        root.engine-port-text,
-                        root.engine-remote-url,
-                        root.engine-auth-user,
-                        root.engine-auth-pass
-                    );
+                label: Strings.engine-btn-save-conn; primary: true;
+                clicked => { root.save-engine-connection(root.engine-port-text, root.engine-remote-url, root.engine-auth-user, root.engine-auth-pass); }
+            }
+        }
+
+        if compact : VerticalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 6px; height: 32px;
+                if engine-mode == 0 : LineEdit { horizontal-stretch: 1; text <=> root.engine-port-text; placeholder-text: Strings.engine-port; }
+                if engine-mode == 1 : LineEdit { horizontal-stretch: 1; text <=> root.engine-remote-url; placeholder-text: Strings.engine-remote-url; }
+                if engine-mode == 1 : EngineBtn { label: "Найти в сети"; clicked => { root.discover-lan-engine(); } }
+            }
+            HorizontalLayout {
+                spacing: 6px; height: 32px;
+                LineEdit { horizontal-stretch: 1; text <=> root.engine-auth-user; placeholder-text: Strings.engine-auth-user; }
+                LineEdit { horizontal-stretch: 1; text <=> root.engine-auth-pass; input-type: password; placeholder-text: Strings.engine-auth-pass; }
+                EngineBtn {
+                    label: "Сохр."; primary: true;
+                    clicked => { root.save-engine-connection(root.engine-port-text, root.engine-remote-url, root.engine-auth-user, root.engine-auth-pass); }
                 }
             }
         }
 
         Rectangle { height: 1px; background: Theme.border-default; }
 
-        // MatriX binary version dropdown + actions
         Text {
             text: Strings.engine-matrix-section;
             color: Theme.text-secondary;
             font-size: Theme.font-meta;
+            wrap: word-wrap;
         }
 
-        HorizontalLayout {
+        if !compact : HorizontalLayout {
             spacing: 8px;
-
             SelectDropdown {
-                horizontal-stretch: 1;
-                popup-min-width: 220px;
-                options: root.matrix-releases;
-                selected-index: -1;
-                current-text: engine-selected-release == "auto"
-                    ? (matrix-latest-tag != "" ? ("Последняя (" + matrix-latest-tag + ")") : "Последняя (auto)")
-                    : engine-selected-release;
+                horizontal-stretch: 1; popup-min-width: 220px; options: root.matrix-releases; selected-index: -1;
+                current-text: engine-selected-release == "auto" ? (matrix-latest-tag != "" ? ("Последняя (" + matrix-latest-tag + ")") : "Последняя (auto)") : engine-selected-release;
                 selected(_, tag) => { root.select-matrix-release(tag); }
             }
-
-            EngineBtn {
-                label: "Auto";
-                active: engine-selected-release == "auto";
-                clicked => { root.select-matrix-release("auto"); }
-            }
+            EngineBtn { label: "Auto"; active: engine-selected-release == "auto"; clicked => { root.select-matrix-release("auto"); } }
             Rectangle {
-                width: 30px;
-                height: 30px;
-                border-radius: Theme.radius-control;
+                width: 30px; height: 30px; border-radius: Theme.radius-control;
                 background: rel-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
-                border-width: 1px;
-                border-color: Theme.border-default;
-                rel-ta := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.refresh-matrix-releases(); }
+                border-width: 1px; border-color: Theme.border-default;
+                rel-ta := TouchArea { mouse-cursor: pointer; clicked => { root.refresh-matrix-releases(); } }
+                Image { source: @image-url("../icons/refresh.svg"); width: 14px; height: 14px; colorize: Theme.text-primary; }
+            }
+            EngineBtn { label: engine-downloading ? "Скачивание…" : Strings.engine-btn-download; primary: true; clicked => { root.download-matrix-release(); } }
+            EngineBtn { label: Strings.engine-btn-pick-exe; clicked => { root.pick-local-engine-exe(); } }
+        }
+
+        if compact : VerticalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 6px;
+                SelectDropdown {
+                    horizontal-stretch: 1; popup-min-width: 220px; options: root.matrix-releases; selected-index: -1;
+                    current-text: engine-selected-release == "auto" ? (matrix-latest-tag != "" ? ("Последняя (" + matrix-latest-tag + ")") : "Последняя (auto)") : engine-selected-release;
+                    selected(_, tag) => { root.select-matrix-release(tag); }
                 }
-                Image {
-                    source: @image-url("../icons/refresh.svg");
-                    width: 14px;
-                    height: 14px;
-                    colorize: Theme.text-primary;
+                EngineBtn { label: "Auto"; active: engine-selected-release == "auto"; clicked => { root.select-matrix-release("auto"); } }
+                Rectangle {
+                    width: 30px; height: 30px; border-radius: Theme.radius-control;
+                    background: rel-c-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                    border-width: 1px; border-color: Theme.border-default;
+                    rel-c-ta := TouchArea { mouse-cursor: pointer; clicked => { root.refresh-matrix-releases(); } }
+                    Image { source: @image-url("../icons/refresh.svg"); width: 14px; height: 14px; colorize: Theme.text-primary; }
                 }
             }
-            EngineBtn {
-                label: engine-downloading ? "Скачивание…" : Strings.engine-btn-download;
-                primary: true;
-                clicked => { root.download-matrix-release(); }
-            }
-            EngineBtn {
-                label: Strings.engine-btn-pick-exe;
-                clicked => { root.pick-local-engine-exe(); }
+            HorizontalLayout {
+                spacing: 6px;
+                EngineBtn { horizontal-stretch: 1; label: engine-downloading ? "Скачивание…" : Strings.engine-btn-download; primary: true; clicked => { root.download-matrix-release(); } }
+                EngineBtn { horizontal-stretch: 1; label: Strings.engine-btn-pick-exe; clicked => { root.pick-local-engine-exe(); } }
             }
         }
 
@@ -307,48 +300,49 @@ export component EngineSettingsCard inherits Rectangle {
             font-size: Theme.font-meta;
         }
 
-        HorizontalLayout {
+        if !compact : HorizontalLayout {
             spacing: 8px;
             Text {
                 text: "Local: " + local-endpoint-url + (lan-endpoint-url != "" ? "   •   LAN MatriX: " + lan-endpoint-url : "");
-                color: Theme.text-primary;
-                font-size: Theme.font-meta;
-                vertical-alignment: center;
-                horizontal-stretch: 1;
-                overflow: elide;
+                color: Theme.text-primary; font-size: Theme.font-meta;
+                vertical-alignment: center; horizontal-stretch: 1; overflow: elide;
             }
-            EngineBtn {
-                label: Strings.engine-btn-copy + " Local";
-                clicked => { root.copy-text(root.local-endpoint-url); }
+            EngineBtn { label: Strings.engine-btn-copy + " Local"; clicked => { root.copy-text(root.local-endpoint-url); } }
+            if lan-endpoint-url != "" : EngineBtn { label: Strings.engine-btn-copy + " LAN"; clicked => { root.copy-text(root.lan-endpoint-url); } }
+            EngineBtn { label: Strings.engine-btn-refresh-ip; clicked => { root.refresh-network-endpoints(); } }
+        }
+        if compact : VerticalLayout {
+            spacing: 6px;
+            Text {
+                text: "Local: " + local-endpoint-url + (lan-endpoint-url != "" ? "\nLAN MatriX: " + lan-endpoint-url : "");
+                color: Theme.text-primary; font-size: Theme.font-badge; wrap: word-wrap;
             }
-            if lan-endpoint-url != "" : EngineBtn {
-                label: Strings.engine-btn-copy + " LAN";
-                clicked => { root.copy-text(root.lan-endpoint-url); }
-            }
-            EngineBtn {
-                label: Strings.engine-btn-refresh-ip;
-                clicked => { root.refresh-network-endpoints(); }
+            HorizontalLayout {
+                spacing: 6px;
+                EngineBtn { horizontal-stretch: 1; label: "Local URL"; clicked => { root.copy-text(root.local-endpoint-url); } }
+                if lan-endpoint-url != "" : EngineBtn { horizontal-stretch: 1; label: "LAN URL"; clicked => { root.copy-text(root.lan-endpoint-url); } }
+                EngineBtn { horizontal-stretch: 1; label: Strings.engine-btn-refresh-ip; clicked => { root.refresh-network-endpoints(); } }
             }
         }
-        if DownloadsState.lan-bridge-running : HorizontalLayout {
+        if DownloadsState.lan-bridge-running && !compact : HorizontalLayout {
             spacing: 8px;
             Text {
                 text: "Lampa / Smart TV (LAN-мост + офлайн): " + DownloadsState.lan-bridge-url;
-                color: Theme.status-success;
-                font-size: Theme.font-meta;
-                vertical-alignment: center;
-                horizontal-stretch: 1;
-                overflow: elide;
+                color: Theme.status-success; font-size: Theme.font-meta;
+                vertical-alignment: center; horizontal-stretch: 1; overflow: elide;
             }
-            EngineBtn {
-                label: "Копировать Lampa";
-                clicked => { DownloadsState.copy-lan-bridge-url(); }
-            }
+            EngineBtn { label: "Копировать Lampa"; clicked => { DownloadsState.copy-lan-bridge-url(); } }
+        }
+        if DownloadsState.lan-bridge-running && compact : VerticalLayout {
+            spacing: 6px;
+            Text { text: "LAN-мост: " + DownloadsState.lan-bridge-url; color: Theme.status-success; font-size: Theme.font-badge; overflow: elide; }
+            EngineBtn { label: "Копировать Lampa URL"; clicked => { DownloadsState.copy-lan-bridge-url(); } }
         }
 
         Rectangle { height: 1px; background: Theme.border-default; }
 
         EngineTuningSection {
+            compact: root.compact;
             engine-cache-mb: root.engine-cache-mb;
             engine-preload-pct: root.engine-preload-pct;
             engine-readahead-pct: root.engine-readahead-pct;

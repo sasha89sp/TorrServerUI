@@ -1,5 +1,11 @@
 import { Theme } from "../theme.slint";
-import { MiniConsoleState } from "../stage8_state.slint";
+import { DetailsState } from "../details_state.slint";
+import { SyncSecurityState } from "../stage67_state.slint";
+import { MiniConsoleState, DownloadsState } from "../stage8_state.slint";
+import { FrameLightbox } from "frame_lightbox.slint";
+import { DbConflictModal } from "db_conflict_modal.slint";
+import { SeriesDownloadModal } from "series_download_modal.slint";
+import { DeleteDownloadModal } from "delete_download_modal.slint";
 
 export component MainOverlays inherits Rectangle {
     in property <int> layout-mode: 0;
@@ -7,11 +13,14 @@ export component MainOverlays inherits Rectangle {
 
     background: transparent;
 
-    // Floating tooltip for 56px icons-only mini-console
-    if layout-mode != 2 && sidebar-tooltip != "" : Rectangle {
-        x: 62px;
-        y: parent.height - 64px;
-        width: min(260px, max(120px, tip-row.preferred-width));
+    property <string> active-tip: root.sidebar-tooltip != "" ? root.sidebar-tooltip : MiniConsoleState.hover-tooltip;
+    property <bool> is-sidebar-tip: root.sidebar-tooltip != "";
+
+    // Floating tooltip for 56px mini-console icons & compact action buttons
+    if active-tip != "" && (layout-mode != 2 || !is-sidebar-tip) : Rectangle {
+        x: is-sidebar-tip ? 62px : max(12px, (parent.width - self.width) / 2);
+        y: is-sidebar-tip ? (parent.height - 64px) : (parent.height - self.height - (layout-mode == 2 ? 76px : 40px));
+        width: min(parent.width - 24px, max(120px, tip-row.preferred-width));
         height: 28px;
         border-radius: Theme.radius-control;
         background: Theme.dark-mode ? #11151D : #FFFFFF;
@@ -25,7 +34,7 @@ export component MainOverlays inherits Rectangle {
             padding-left: 10px;
             padding-right: 10px;
             Text {
-                text: root.sidebar-tooltip;
+                text: root.active-tip;
                 color: Theme.text-primary;
                 font-size: Theme.font-badge;
                 font-weight: 600;
@@ -92,4 +101,16 @@ export component MainOverlays inherits Rectangle {
             }
         }
     }
+
+    if DetailsState.lightbox-open : FrameLightbox {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        caption: DetailsState.lightbox-caption; has-image: DetailsState.lightbox-has-image;
+        frame-image: DetailsState.lightbox-image;
+        close-lightbox => { DetailsState.close-lightbox(); }
+        prev-frame => { DetailsState.lightbox-prev(); }
+        next-frame => { DetailsState.lightbox-next(); }
+    }
+    if SyncSecurityState.conflict-open : DbConflictModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
+    if DownloadsState.series-prompt-open : SeriesDownloadModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
+    if DownloadsState.delete-prompt-open : DeleteDownloadModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
 }

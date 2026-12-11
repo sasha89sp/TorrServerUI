@@ -3,6 +3,7 @@ import { MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
 
 component MiniIconBtn inherits Rectangle {
     in property <image> icon;
+    in property <string> tooltip-text: "";
     callback clicked();
 
     width: 24px;
@@ -13,6 +14,13 @@ component MiniIconBtn inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+        changed has-hover => {
+            if (self.has-hover && root.tooltip-text != "") {
+                MiniConsoleState.hover-tooltip = root.tooltip-text;
+            } else if (!self.has-hover && root.tooltip-text != "" && MiniConsoleState.hover-tooltip == root.tooltip-text) {
+                MiniConsoleState.hover-tooltip = "";
+            }
+        }
     }
 
     Image {
@@ -208,6 +216,7 @@ export component SidebarConsole inherits Rectangle {
                         alignment: center;
                         MiniIconBtn {
                             icon: @image-url("../icons/swap.svg");
+                            tooltip-text: "Переключить движок загрузок (MatriX / aria2c / Гибрид)";
                             clicked => { MiniConsoleState.toggle-download-backend(); }
                         }
                     }
@@ -223,6 +232,15 @@ export component SidebarConsole inherits Rectangle {
                 ip-ta := TouchArea {
                     mouse-cursor: pointer;
                     clicked => { MiniConsoleState.copy-lan-ip(); }
+                    changed has-hover => {
+                        if (self.has-hover) {
+                            MiniConsoleState.hover-tooltip = MiniConsoleState.lan-bridge-active
+                                ? ("Скопировать адрес Lampa / LAN-моста: " + MiniConsoleState.lan-ip-short)
+                                : ("Скопировать LAN-адрес: " + MiniConsoleState.lan-ip-short);
+                        } else {
+                            MiniConsoleState.hover-tooltip = "";
+                        }
+                    }
                 }
 
                 HorizontalLayout {
@@ -273,6 +291,10 @@ export component SidebarConsole inherits Rectangle {
                 mxip-ta := TouchArea {
                     mouse-cursor: pointer;
                     clicked => { MiniConsoleState.copy-matrix-lan-ip(); }
+                    changed has-hover => {
+                        MiniConsoleState.hover-tooltip = self.has-hover
+                            ? ("Скопировать прямой LAN-адрес MatriX: " + MiniConsoleState.matrix-lan-ip-short) : "";
+                    }
                 }
 
                 HorizontalLayout {
@@ -351,6 +373,7 @@ export component SidebarConsole inherits Rectangle {
                         alignment: center;
                         MiniIconBtn {
                             icon: @image-url("../icons/refresh.svg");
+                            tooltip-text: "Перезапустить сервер TorrServer MatriX";
                             clicked => { MiniConsoleState.restart-matrix(); }
                         }
                     }
@@ -358,6 +381,7 @@ export component SidebarConsole inherits Rectangle {
                         alignment: center;
                         MiniIconBtn {
                             icon: @image-url("../icons/globe.svg");
+                            tooltip-text: "Открыть веб-интерфейс MatriX в браузере";
                             clicked => { MiniConsoleState.open-matrix-web(); }
                         }
                     }
@@ -373,6 +397,10 @@ export component SidebarConsole inherits Rectangle {
                 vpn-ta := TouchArea {
                     mouse-cursor: pointer;
                     clicked => { MiniConsoleState.cycle-vpn-mode(); }
+                    changed has-hover => {
+                        MiniConsoleState.hover-tooltip = self.has-hover
+                            ? "Переключить AmneziaWG (Выкл / Авто / Всегда)" : "";
+                    }
                 }
 
                 HorizontalLayout {
@@ -416,6 +444,10 @@ export component SidebarConsole inherits Rectangle {
                 wd-ta := TouchArea {
                     mouse-cursor: pointer;
                     clicked => { MiniConsoleState.sync-webdav-now(); }
+                    changed has-hover => {
+                        MiniConsoleState.hover-tooltip = self.has-hover
+                            ? ("Синхронизировать настройки и плейлисты с WebDAV (" + MiniConsoleState.webdav-rev-label + ")") : "";
+                    }
                 }
 
                 HorizontalLayout {

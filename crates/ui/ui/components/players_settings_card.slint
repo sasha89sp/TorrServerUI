@@ -51,6 +51,8 @@ export component PlayersSettingsCard inherits Rectangle {
     callback pick-custom-player-exe();
     callback save-player-args(string);
 
+    property <bool> compact: root.width < 520px;
+
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
     background: Theme.bg-surface;
@@ -58,7 +60,7 @@ export component PlayersSettingsCard inherits Rectangle {
     border-color: Theme.border-default;
 
     VerticalLayout {
-        padding: 16px;
+        padding: compact ? 12px : 16px;
         spacing: 10px;
         alignment: start;
 
@@ -69,8 +71,7 @@ export component PlayersSettingsCard inherits Rectangle {
             font-weight: 600;
         }
 
-        // Simulator-style single-row dropdown + custom exe + rescan
-        HorizontalLayout {
+        if !compact : HorizontalLayout {
             spacing: 8px;
 
             SelectDropdown {
@@ -107,6 +108,46 @@ export component PlayersSettingsCard inherits Rectangle {
                     height: 14px;
                     colorize: Theme.text-primary;
                 }
+            }
+        }
+
+        if compact : VerticalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 6px;
+                SelectDropdown {
+                    horizontal-stretch: 1;
+                    popup-min-width: 240px;
+                    options: root.player-option-labels;
+                    selected-index: root.selected-player-index;
+                    selected(idx, _) => {
+                        if idx >= 0 && idx < root.player-option-ids.length {
+                            root.select-player(root.player-option-ids[idx]);
+                        }
+                    }
+                }
+                Rectangle {
+                    width: 30px;
+                    height: 30px;
+                    border-radius: Theme.radius-control;
+                    background: rescan-c-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                    border-width: 1px;
+                    border-color: Theme.border-default;
+                    rescan-c-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.rescan-players(); }
+                    }
+                    Image {
+                        source: @image-url("../icons/refresh.svg");
+                        width: 14px;
+                        height: 14px;
+                        colorize: Theme.text-primary;
+                    }
+                }
+            }
+            if PlatformCapsState.supports-custom-player-exe : PlayerBtn {
+                label: Strings.players-btn-custom-exe;
+                clicked => { root.pick-custom-player-exe(); }
             }
         }
 

@@ -159,8 +159,47 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         p_caps.set_android_fg_active(is_android_foreground_service_active());
     }
 
+    let active_filter = ctrl
+        .downloads
+        .active_filter
+        .load(std::sync::atomic::Ordering::Relaxed)
+        .clamp(0, 4);
+    let dl_all_count = records.len() as i32;
+    let dl_active_count = records
+        .iter()
+        .filter(|r| {
+            matches!(
+                r.status,
+                DownloadStatus::Downloading
+                    | DownloadStatus::Queued
+                    | DownloadStatus::Paused
+                    | DownloadStatus::PausedStream
+                    | DownloadStatus::Error
+            )
+        })
+        .count() as i32;
+    let dl_done_count = records.iter().filter(|r| r.is_on_disk()).count() as i32;
+    let watched_count = records
+        .iter()
+        .filter(|r| r.is_on_disk() && r.watched)
+        .count() as i32;
+
     let rows: Vec<DownloadItemRow> = records
         .iter()
+        .filter(|r| match active_filter {
+            1 => matches!(
+                r.status,
+                DownloadStatus::Downloading
+                    | DownloadStatus::Queued
+                    | DownloadStatus::Paused
+                    | DownloadStatus::PausedStream
+                    | DownloadStatus::Error
+            ),
+            2 => r.status == DownloadStatus::Seeding,
+            3 => r.is_on_disk(),
+            4 => r.is_on_disk() && r.watched,
+            _ => true,
+        })
         .map(|r| {
             let status_label = match r.status {
                 DownloadStatus::Queued => "В очереди",
@@ -291,6 +330,12 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     ds.set_active_count(active_count);
     ds.set_seeding_count(seeding_count);
     ds.set_total_count(records.len() as i32);
+    ds.set_active_dl_filter(active_filter);
+    ds.set_dl_all_count(dl_all_count);
+    ds.set_dl_active_count(dl_active_count);
+    ds.set_dl_seeding_count(seeding_count);
+    ds.set_dl_done_count(dl_done_count);
+    ds.set_watched_count(watched_count);
 
     // aria2c lifetime + live traffic stats
     ds.set_stats_downloaded_text(SharedString::from(format_bytes(

@@ -1,7 +1,7 @@
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DownloadItemRow } from "../types.slint";
-import { DownloadsState, PlatformCapsState } from "../stage8_state.slint";
+import { DownloadsState, MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
 
 export component DlBtn inherits Rectangle {
     in property <string> label;
@@ -10,6 +10,7 @@ export component DlBtn inherits Rectangle {
     in property <bool> danger: false;
     in property <bool> icon-only: false;
     in property <length> custom-min-width: 0px;
+    in property <string> tooltip-text: "";
     callback clicked();
 
     height: 28px;
@@ -26,6 +27,13 @@ export component DlBtn inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+        changed has-hover => {
+            if (self.has-hover && root.tooltip-text != "") {
+                MiniConsoleState.hover-tooltip = root.tooltip-text;
+            } else if (!self.has-hover && root.tooltip-text != "" && MiniConsoleState.hover-tooltip == root.tooltip-text) {
+                MiniConsoleState.hover-tooltip = "";
+            }
+        }
     }
 
     HorizontalLayout {
@@ -48,6 +56,7 @@ export component DlIconBtn inherits Rectangle {
     in property <image> icon;
     in property <bool> primary: false;
     in property <bool> danger: false;
+    in property <string> tooltip-text: "";
     callback clicked();
 
     width: 28px;
@@ -62,6 +71,13 @@ export component DlIconBtn inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+        changed has-hover => {
+            if (self.has-hover && root.tooltip-text != "") {
+                MiniConsoleState.hover-tooltip = root.tooltip-text;
+            } else if (!self.has-hover && root.tooltip-text != "" && MiniConsoleState.hover-tooltip == root.tooltip-text) {
+                MiniConsoleState.hover-tooltip = "";
+            }
+        }
     }
 
     Image {
@@ -95,6 +111,7 @@ component DownloadCardActions inherits HorizontalLayout {
         DlBtn {
             label: "На ТВ";
             active: DownloadsState.has-tv-devices;
+            tooltip-text: "Отправить файл на выбранный Smart TV (DLNA)";
             clicked => { DownloadsState.cast-offline-to-tv(item.id); }
         }
     }
@@ -102,7 +119,17 @@ component DownloadCardActions inherits HorizontalLayout {
         alignment: center;
         DlBtn {
             label: "LAN";
+            tooltip-text: "Скопировать прямую LAN-ссылку на этот файл";
             clicked => { DownloadsState.copy-item-lan-url(item.id); }
+        }
+    }
+    if is-on-disk : VerticalLayout {
+        alignment: center;
+        DlBtn {
+            label: item.watched ? "✓ Просм." : "Просм.";
+            active: item.watched;
+            tooltip-text: item.watched ? "Снять отметку «Просмотрено»" : "Отметить как просмотренное вручную";
+            clicked => { DownloadsState.toggle-item-watched(item.id); }
         }
     }
     if is-on-disk && item.can-seed && PlatformCapsState.supports-aria2 : VerticalLayout {
@@ -125,6 +152,7 @@ component DownloadCardActions inherits HorizontalLayout {
         alignment: center;
         DlIconBtn {
             icon: @image-url("../icons/pause.svg");
+            tooltip-text: "Поставить загрузку на паузу";
             clicked => { DownloadsState.pause-download(item.id); }
         }
     }
@@ -133,6 +161,7 @@ component DownloadCardActions inherits HorizontalLayout {
         DlIconBtn {
             icon: @image-url("../icons/play.svg");
             primary: true;
+            tooltip-text: "Возобновить загрузку";
             clicked => { DownloadsState.resume-download(item.id); }
         }
     }
@@ -141,7 +170,8 @@ component DownloadCardActions inherits HorizontalLayout {
         DlIconBtn {
             icon: @image-url("../icons/close.svg");
             danger: true;
-            clicked => { DownloadsState.cancel-download(item.id); }
+            tooltip-text: is-on-disk ? "Убрать из списка или удалить файл с диска" : "Отменить загрузку и удалить временные файлы";
+            clicked => { DownloadsState.request-remove-download(item.id); }
         }
     }
 }

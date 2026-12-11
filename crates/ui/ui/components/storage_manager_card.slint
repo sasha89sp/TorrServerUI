@@ -37,6 +37,8 @@ component UsageStatBox inherits Rectangle {
 }
 
 export component StorageManagerCard inherits Rectangle {
+    property <bool> compact: root.width < 520px;
+
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
     background: Theme.bg-surface;
@@ -44,7 +46,7 @@ export component StorageManagerCard inherits Rectangle {
     border-color: Theme.border-default;
 
     VerticalLayout {
-        padding: 16px;
+        padding: compact ? 12px : 16px;
         spacing: 12px;
         alignment: start;
 
@@ -57,6 +59,7 @@ export component StorageManagerCard inherits Rectangle {
                 font-weight: 600;
                 horizontal-stretch: 1;
                 vertical-alignment: center;
+                overflow: elide;
             }
             StBtn {
                 label: "Пересчитать";
@@ -64,8 +67,7 @@ export component StorageManagerCard inherits Rectangle {
             }
         }
 
-        // Simulator 4-column storage summary boxes
-        HorizontalLayout {
+        if !compact : HorizontalLayout {
             spacing: 8px;
             UsageStatBox {
                 label: "Офлайн-загрузки";
@@ -87,14 +89,43 @@ export component StorageManagerCard inherits Rectangle {
             }
         }
 
+        if compact : VerticalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 8px;
+                UsageStatBox {
+                    label: "Офлайн-загрузки";
+                    value-text: DownloadsState.size-downloads-text;
+                    value-color: Theme.accent;
+                }
+                UsageStatBox {
+                    label: "Кеш постеров";
+                    value-text: DownloadsState.size-posters-text;
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                UsageStatBox {
+                    label: "Кеш TorrServer";
+                    value-text: DownloadsState.size-ts-cache-text;
+                }
+                UsageStatBox {
+                    label: "Свободно на диске";
+                    value-text: DownloadsState.free-space-text;
+                    value-color: Theme.status-success;
+                }
+            }
+        }
+
         Text {
             text: "Просмотренные загрузки: " + DownloadsState.size-watched-text
                 + "   •   Бэкапы SQLite: " + DownloadsState.size-backups-text;
             color: Theme.text-muted;
             font-size: Theme.font-badge;
+            wrap: word-wrap;
         }
 
-        HorizontalLayout {
+        if !compact : HorizontalLayout {
             spacing: 8px;
             alignment: start;
             StBtn {
@@ -109,6 +140,28 @@ export component StorageManagerCard inherits Rectangle {
                 label: Strings.storage-clear-watched;
                 danger: true;
                 clicked => { DownloadsState.clear-watched-downloads(); }
+            }
+        }
+
+        if compact : VerticalLayout {
+            spacing: 8px;
+            StBtn {
+                label: "Сжать кеш (убрать кадры)";
+                clicked => { MetadataSettingsState.compact-poster-cache(); }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                StBtn {
+                    horizontal-stretch: 1;
+                    label: Strings.storage-clear-posters;
+                    clicked => { DownloadsState.clear-poster-cache(); }
+                }
+                StBtn {
+                    horizontal-stretch: 1;
+                    label: Strings.storage-clear-watched;
+                    danger: true;
+                    clicked => { DownloadsState.clear-watched-downloads(); }
+                }
             }
         }
     }

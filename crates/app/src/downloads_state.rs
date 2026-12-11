@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use torrserver_core::{
     DownloadBackendKind, DownloadSettings, DownloadStatus, OfflineDownloadRecord, SeedingMode,
@@ -42,6 +42,8 @@ pub struct DownloadsContext {
     pub tv_devices: Mutex<Vec<DlnaRendererDevice>>,
     pub tv_scanning: Arc<AtomicBool>,
     pub pending_series_prompt: Mutex<Option<PendingSeriesDownload>>,
+    pub active_filter: AtomicI32,
+    pub pending_delete_id: Mutex<Option<String>>,
 }
 
 impl DownloadsContext {
@@ -111,6 +113,8 @@ impl DownloadsContext {
             tv_devices: Mutex::new(Vec::new()),
             tv_scanning: Arc::new(AtomicBool::new(false)),
             pending_series_prompt: Mutex::new(None),
+            active_filter: AtomicI32::new(0),
+            pending_delete_id: Mutex::new(None),
         }
     }
 

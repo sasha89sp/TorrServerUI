@@ -1,0 +1,136 @@
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { PlaylistsState } from "../stage8_state.slint";
+import { SelectDropdown, CheckRow } from "ui_controls.slint";
+import { StBtn } from "storage_downloads_card.slint";
+
+export component PlaylistsPrefsCard inherits Rectangle {
+    property <bool> compact: root.width < 520px;
+
+    vertical-stretch: 0;
+    border-radius: Theme.radius-card;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    VerticalLayout {
+        padding: compact ? 12px : 16px;
+        spacing: 10px;
+        alignment: start;
+
+        Text {
+            text: "Умные плейлисты (настройки этого устройства)";
+            color: Theme.text-primary;
+            font-size: Theme.font-panel-title;
+            font-weight: 600;
+            wrap: word-wrap;
+        }
+
+        if !compact : HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+            Text {
+                text: "Плейлист по умолчанию:";
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                vertical-alignment: center;
+            }
+            SelectDropdown {
+                width: 220px;
+                popup-min-width: 220px;
+                options: PlaylistsState.playlist-option-labels;
+                selected-index: PlaylistsState.default-playlist-index;
+                selected(idx, _) => {
+                    if idx >= 0 && idx < PlaylistsState.playlist-option-ids.length {
+                        PlaylistsState.set-default-playlist(PlaylistsState.playlist-option-ids[idx]);
+                    }
+                }
+            }
+        }
+
+        if compact : VerticalLayout {
+            spacing: 5px;
+            Text {
+                text: "Плейлист по умолчанию:";
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+            }
+            SelectDropdown {
+                popup-min-width: 220px;
+                options: PlaylistsState.playlist-option-labels;
+                selected-index: PlaylistsState.default-playlist-index;
+                selected(idx, _) => {
+                    if idx >= 0 && idx < PlaylistsState.playlist-option-ids.length {
+                        PlaylistsState.set-default-playlist(PlaylistsState.playlist-option-ids[idx]);
+                    }
+                }
+            }
+        }
+
+        CheckRow {
+            label: Strings.playlist-hide-others;
+            checked: PlaylistsState.hide-other-playlists;
+            font-size: Theme.font-meta;
+            toggled => { PlaylistsState.toggle-hide-other-playlists(); }
+        }
+
+        Rectangle { height: 1px; background: Theme.border-default; }
+
+        Text {
+            text: "Публикация в TorrServer (Lampa / Smart TV)";
+            color: Theme.text-primary;
+            font-size: Theme.font-body;
+            font-weight: 600;
+            wrap: word-wrap;
+        }
+
+        CheckRow {
+            label: "Публиковать в TorrServer (Lampa / TV) только выбранные плейлисты";
+            checked: PlaylistsState.publish-selected-only;
+            font-size: Theme.font-meta;
+            toggled => { PlaylistsState.toggle-publish-selected-only(); }
+        }
+
+        Text {
+            text: "Невыбранные плейлисты хранятся локально в TorrServerUI и не попадают в Lampa / Smart TV. При нажатии «Смотреть» раздача подгружается автоматически.";
+            color: Theme.text-muted;
+            font-size: Theme.font-badge;
+            wrap: word-wrap;
+        }
+
+        if PlaylistsState.publish-selected-only : Rectangle {
+            vertical-stretch: 0;
+            border-radius: Theme.radius-control;
+            background: Theme.bg-base;
+            border-width: 1px;
+            border-color: Theme.border-default;
+
+            VerticalLayout {
+                padding: 10px;
+                spacing: 4px;
+                alignment: start;
+
+                for pl in PlaylistsState.playlists : VerticalLayout {
+                    vertical-stretch: 0;
+                    if pl.id != "all" : CheckRow {
+                        label: "\{pl.name} (\{pl.count})";
+                        checked: pl.published;
+                        font-size: Theme.font-meta;
+                        toggled => { PlaylistsState.toggle-playlist-published(pl.id); }
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: compact ? stretch : start;
+            StBtn {
+                horizontal-stretch: compact ? 1 : 0;
+                label: "Синхронизировать с TorrServer сейчас";
+                primary: true;
+                clicked => { PlaylistsState.sync-published-to-matrix(); }
+            }
+        }
+    }
+}

@@ -23,9 +23,6 @@ import { WorkspaceView } from "components/workspace_view.slint";
 import { DiagnosticsView } from "components/diagnostics_view.slint";
 import { SettingsView } from "components/settings_view.slint";
 import { AboutView } from "components/secondary_views.slint";
-import { FrameLightbox } from "components/frame_lightbox.slint";
-import { DbConflictModal } from "components/db_conflict_modal.slint";
-import { SeriesDownloadModal } from "components/series_download_modal.slint";
 import { MainOverlays } from "components/overlays.slint";
 import { SplitPane } from "components/split_pane.slint";
 import { DevicePreviewBar } from "components/device_preview_bar.slint";
@@ -156,6 +153,7 @@ export component MainWindow inherits Window {
     callback toggle-clipboard-monitor();
     callback set-torrent-filter(int);
     callback set-torrent-sort(int);
+    callback set-torrents-search(string);
     callback play-torrent(string);
     callback drop-torrent(string);
     callback copy-torrent-magnet(string);
@@ -204,6 +202,7 @@ export component MainWindow inherits Window {
 
         key-pressed(event) => {
             if (event.text == Key.Escape) {
+                if (DownloadsState.delete-prompt-open) { DownloadsState.confirm-remove-download(2); return EventResult.accept; }
                 if (DownloadsState.series-prompt-open) { DownloadsState.confirm-series-download(2); return EventResult.accept; }
                 if (DetailsState.lightbox-open) { DetailsState.close-lightbox(); return EventResult.accept; }
                 if (MobileUiState.drawer-open) { MobileUiState.drawer-open = false; return EventResult.accept; }
@@ -270,7 +269,7 @@ export component MainWindow inherits Window {
                 torrents-count: root.filter-all-count;
                 engine-online: root.engine-online;
                 engine-label: root.engine-version-label;
-                select-tab(idx) => { root.active-tab = idx; }
+                select-tab(idx) => { root.active-tab = idx; MiniConsoleState.hover-tooltip = ""; }
                 cycle-mode => { root.cycle-sidebar-mode(); }
                 detach-requested => { root.detach-requested(); }
             }
@@ -361,6 +360,7 @@ export component MainWindow inherits Window {
                         toggle-clipboard-monitor => { root.toggle-clipboard-monitor(); }
                         set-torrent-filter(idx) => { root.set-torrent-filter(idx); }
                         set-torrent-sort(idx) => { root.set-torrent-sort(idx); }
+                        set-torrents-search(q) => { root.set-torrents-search(q); }
                         play-torrent(h) => { root.play-torrent(h); }
                         drop-torrent(h) => { root.drop-torrent(h); }
                         copy-torrent-magnet(h) => { root.copy-torrent-magnet(h); }
@@ -465,7 +465,7 @@ export component MainWindow inherits Window {
             ram-text: DiagnosticsState.ws-text; ping-text: root.telemetry-ping; app-version: root.app-version;
         }
         if layout-mode == 2 && !MobileUiState.hide-bottom-nav : MobileBottomNav {
-            active-tab: root.active-tab; select-tab(idx) => { root.active-tab = idx; }
+            active-tab: root.active-tab; select-tab(idx) => { root.active-tab = idx; MiniConsoleState.hover-tooltip = ""; }
         }
     }
 
@@ -473,21 +473,11 @@ export component MainWindow inherits Window {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
             active-tab: root.active-tab; torrents-count: root.filter-all-count;
             engine-online: root.engine-online; engine-label: root.engine-version-label;
-            select-tab(idx) => { root.active-tab = idx; }
+            select-tab(idx) => { root.active-tab = idx; MiniConsoleState.hover-tooltip = ""; }
         }
         MainOverlays {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
             layout-mode: root.layout-mode; sidebar-tooltip: sidebar.active-tooltip;
         }
-        if DetailsState.lightbox-open : FrameLightbox {
-            x: 0px; y: 0px; width: parent.width; height: parent.height;
-            caption: DetailsState.lightbox-caption; has-image: DetailsState.lightbox-has-image;
-            frame-image: DetailsState.lightbox-image;
-            close-lightbox => { DetailsState.close-lightbox(); }
-            prev-frame => { DetailsState.lightbox-prev(); }
-            next-frame => { DetailsState.lightbox-next(); }
-        }
-        if SyncSecurityState.conflict-open : DbConflictModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
-        if DownloadsState.series-prompt-open : SeriesDownloadModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
     }
 }

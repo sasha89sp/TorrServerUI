@@ -33,6 +33,7 @@ pub fn push_torrents_view_to_ui(
     posters_dir: &std::path::Path,
     filter: TorrentFilter,
     sort: TorrentSort,
+    search_query: &str,
     down_bps: u64,
     up_bps: u64,
     cache_bytes: u64,
@@ -63,11 +64,20 @@ pub fn push_torrents_view_to_ui(
         "-- ms".to_string()
     }));
 
-    let visible = filter_and_sort_torrents(&scoped, filter, sort);
+    let mut visible = filter_and_sort_torrents(&scoped, filter, sort);
+    let needle = search_query.trim().to_ascii_lowercase();
+    if !needle.is_empty() {
+        visible.retain(|t| {
+            t.title.to_ascii_lowercase().contains(&needle)
+                || t.hash.to_ascii_lowercase().contains(&needle)
+                || t.tracker.to_ascii_lowercase().contains(&needle)
+        });
+    }
 
     // Structural fingerprint skips redundant 1.6s Watchdog VecModel rebuilds when idle
     let mut hasher = DefaultHasher::new();
     visible.len().hash(&mut hasher);
+    needle.hash(&mut hasher);
     show_card_ratings.hash(&mut hasher);
     for t in &visible {
         t.hash.hash(&mut hasher);
@@ -85,6 +95,7 @@ pub fn push_torrents_view_to_ui(
         downloads.is_torrent_queued(&t.hash).hash(&mut hasher);
         playlists.playlists_label_for_hash(&t.hash).hash(&mut hasher);
         details.get_card_play_label(&t.hash, t.is_series).hash(&mut hasher);
+        crate::watched_actions::is_torrent_watched(details, &t.hash, t.is_series).hash(&mut hasher);
         details
             .get_series_update(&t.hash)
             .map(|u| u.badge_text)
@@ -118,6 +129,7 @@ pub fn push_torrents_view_to_ui(
                 || t.down_speed_bps > 0;
             let is_downloaded = downloads.is_torrent_downloaded(&t.hash);
             let is_queued = downloads.is_torrent_queued(&t.hash);
+            let is_watched = crate::watched_actions::is_torrent_watched(details, &t.hash, t.is_series);
             let playlists_label = playlists.playlists_label_for_hash(&t.hash);
             let play_label = details.get_card_play_label(&t.hash, t.is_series);
             let poster_tag = extract_poster_tag(&t.title, &quality);
@@ -162,6 +174,7 @@ pub fn push_torrents_view_to_ui(
                 rating_kp: SharedString::from(rating_kp),
                 rating_imdb: SharedString::from(rating_imdb),
                 is_series: t.is_series,
+                is_watched,
                 update_badge: SharedString::from(update_badge),
             }
         })

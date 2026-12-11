@@ -218,6 +218,14 @@ pub fn wire_mobile_ui_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     }
     {
         let w = ui.as_weak();
+        mc.on_open_about_tab(move || {
+            if let Some(win) = w.upgrade() {
+                win.set_active_tab(7);
+            }
+        });
+    }
+    {
+        let w = ui.as_weak();
         mc.on_cycle_active_playlist(move || {
             if let Some(win) = w.upgrade() {
                 let ps = win.global::<PlaylistsState>();

@@ -123,6 +123,7 @@ export component TorrentsView inherits Rectangle {
     in property <string> torrents-status-note: "";
 
     in-out property <string> magnet-input;
+    in-out property <string> torrents-search-query: "";
     in-out property <string> menu-open-hash;
     in-out property <bool> drawer-open: false;
 
@@ -132,6 +133,7 @@ export component TorrentsView inherits Rectangle {
     callback toggle-clipboard-monitor();
     callback set-torrent-filter(int);
     callback set-torrent-sort(int);
+    callback set-torrents-search(string);
     callback play-torrent(string);
     callback drop-torrent(string);
     callback copy-torrent-magnet(string);
@@ -291,17 +293,24 @@ export component TorrentsView inherits Rectangle {
                     }
 
                     HorizontalLayout {
-                        spacing: 5px;
-                        FilterPill { label: "\{Strings.filter-all} (\{filter-all-count})"; active: active-filter == 0; clicked => { root.set-torrent-filter(0); } }
-                        FilterPill { label: "\{Strings.filter-active} (\{filter-active-count})"; active: active-filter == 1; clicked => { root.set-torrent-filter(1); } }
-                        FilterPill { label: "\{Strings.filter-4k} (\{filter-4k-count})"; active: active-filter == 2; clicked => { root.set-torrent-filter(2); } }
-                        FilterPill { label: "\{Strings.filter-series} (\{filter-series-count})"; active: active-filter == 3; clicked => { root.set-torrent-filter(3); } }
-                        if !narrow-pane : FilterPill { label: "\{Strings.filter-done} (\{filter-done-count})"; active: active-filter == 4; clicked => { root.set-torrent-filter(4); } }
+                        spacing: 6px;
+                        height: 30px;
 
-                        Rectangle { horizontal-stretch: 1; }
-
-                        if !narrow-pane : SelectDropdown {
-                            width: 124px;
+                        LineEdit {
+                            horizontal-stretch: 1;
+                            text <=> root.torrents-search-query;
+                            placeholder-text: "Поиск по раздачам (название, трекер, infohash)…";
+                            edited(val) => { root.set-torrents-search(val); }
+                        }
+                        if root.torrents-search-query != "" : ActionBtn {
+                            label: "×";
+                            clicked => {
+                                root.torrents-search-query = "";
+                                root.set-torrents-search("");
+                            }
+                        }
+                        if narrow-pane : SelectDropdown {
+                            width: 120px;
                             popup-min-width: 146px;
                             control-height: 28px;
                             align-right: true;
@@ -311,11 +320,24 @@ export component TorrentsView inherits Rectangle {
                         }
                     }
 
-                    if narrow-pane : HorizontalLayout {
+                    HorizontalLayout {
                         spacing: 6px;
-                        FilterPill { label: "\{Strings.filter-done} (\{filter-done-count})"; active: active-filter == 4; clicked => { root.set-torrent-filter(4); } }
-                        Rectangle { horizontal-stretch: 1; }
-                        SelectDropdown {
+                        ScrollView {
+                            horizontal-stretch: 1;
+                            height: 30px;
+                            vertical-scrollbar-policy: always-off;
+                            HorizontalLayout {
+                                spacing: 5px;
+                                alignment: start;
+                                FilterPill { label: "\{Strings.filter-all} (\{filter-all-count})"; active: active-filter == 0; clicked => { root.set-torrent-filter(0); } }
+                                FilterPill { label: "\{Strings.filter-active} (\{filter-active-count})"; active: active-filter == 1; clicked => { root.set-torrent-filter(1); } }
+                                FilterPill { label: "\{Strings.filter-4k} (\{filter-4k-count})"; active: active-filter == 2; clicked => { root.set-torrent-filter(2); } }
+                                FilterPill { label: "\{Strings.filter-series} (\{filter-series-count})"; active: active-filter == 3; clicked => { root.set-torrent-filter(3); } }
+                                FilterPill { label: "\{Strings.filter-done} (\{filter-done-count})"; active: active-filter == 4; clicked => { root.set-torrent-filter(4); } }
+                            }
+                        }
+
+                        if !narrow-pane : SelectDropdown {
                             width: 124px;
                             popup-min-width: 146px;
                             control-height: 28px;

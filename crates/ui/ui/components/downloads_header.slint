@@ -1,6 +1,8 @@
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { DownloadsState, PlatformCapsState } from "../stage8_state.slint";
 import { SelectDropdown } from "ui_controls.slint";
+import { DlBtn } from "download_item_card.slint";
 
 export component DlSegBtn inherits Rectangle {
     in property <string> label;
@@ -160,6 +162,94 @@ export component DlBackendControls inherits HorizontalLayout {
                     DownloadsState.set-speed-limit(idx == 1 ? 5 : (idx == 2 ? 10 : (idx == 3 ? 20 : 0)));
                 }
             }
+        }
+    }
+}
+
+component DlFilterPill inherits Rectangle {
+    in property <string> label;
+    in property <int> count;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 26px;
+    border-radius: 6px;
+    background: active ? Theme.accent : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
+    border-width: 1px;
+    border-color: active ? Theme.accent : Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 5px;
+        Text {
+            text: root.label + " (" + root.count + ")";
+            color: active ? Theme.text-on-accent : Theme.text-primary;
+            font-size: Theme.font-badge;
+            font-weight: active ? 700 : 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component DlFilterBar inherits HorizontalLayout {
+    in property <bool> narrow-pane: false;
+    spacing: 8px;
+
+    ScrollView {
+        horizontal-stretch: 1;
+        height: 30px;
+        vertical-scrollbar-policy: always-off;
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            DlFilterPill {
+                label: "Все";
+                count: DownloadsState.dl-all-count;
+                active: DownloadsState.active-dl-filter == 0;
+                clicked => { DownloadsState.set-dl-filter(0); }
+            }
+            DlFilterPill {
+                label: "Активные";
+                count: DownloadsState.dl-active-count;
+                active: DownloadsState.active-dl-filter == 1;
+                clicked => { DownloadsState.set-dl-filter(1); }
+            }
+            DlFilterPill {
+                label: "Раздаются";
+                count: DownloadsState.dl-seeding-count;
+                active: DownloadsState.active-dl-filter == 2;
+                clicked => { DownloadsState.set-dl-filter(2); }
+            }
+            DlFilterPill {
+                label: "Готовые";
+                count: DownloadsState.dl-done-count;
+                active: DownloadsState.active-dl-filter == 3;
+                clicked => { DownloadsState.set-dl-filter(3); }
+            }
+            DlFilterPill {
+                label: "Просмотренные";
+                count: DownloadsState.watched-count;
+                active: DownloadsState.active-dl-filter == 4;
+                clicked => { DownloadsState.set-dl-filter(4); }
+            }
+        }
+    }
+
+    if DownloadsState.watched-count > 0 : VerticalLayout {
+        alignment: center;
+        DlBtn {
+            label: narrow-pane
+                ? ("Очистить (" + DownloadsState.size-watched-text + ")")
+                : ("Очистить просмотренные (" + DownloadsState.size-watched-text + ")");
+            danger: true;
+            tooltip-text: "Удалить с диска все файлы со статусом «Просмотрено»";
+            clicked => { DownloadsState.clear-watched-downloads(); }
         }
     }
 }

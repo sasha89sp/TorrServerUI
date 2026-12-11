@@ -39,6 +39,8 @@ export component StBtn inherits Rectangle {
 }
 
 export component DownloadsSettingsCard inherits Rectangle {
+    property <bool> compact: root.width < 520px;
+
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
     background: Theme.bg-surface;
@@ -46,7 +48,7 @@ export component DownloadsSettingsCard inherits Rectangle {
     border-color: Theme.border-default;
 
     VerticalLayout {
-        padding: 16px;
+        padding: compact ? 12px : 16px;
         spacing: 12px;
         alignment: start;
 
@@ -55,12 +57,11 @@ export component DownloadsSettingsCard inherits Rectangle {
             color: Theme.text-primary;
             font-size: Theme.font-panel-title;
             font-weight: 600;
+            wrap: word-wrap;
         }
 
-        // Engine dropdown + aria2c binary actions
-        HorizontalLayout {
+        if !compact : HorizontalLayout {
             spacing: 8px;
-
             SelectDropdown {
                 horizontal-stretch: 1;
                 popup-min-width: 280px;
@@ -70,23 +71,35 @@ export component DownloadsSettingsCard inherits Rectangle {
                 selected-index: DownloadsState.backend-index;
                 selected(idx, _) => { DownloadsState.set-backend(idx); }
             }
-
             if PlatformCapsState.supports-aria2 && PlatformCapsState.is-windows : StBtn {
                 label: DownloadsState.aria2-downloading ? "Скачивание…" : "Скачать aria2c";
                 primary: !DownloadsState.aria2-installed;
-                clicked => {
-                    if !DownloadsState.aria2-downloading {
-                        DownloadsState.download-aria2-binary();
-                    }
+                clicked => { if !DownloadsState.aria2-downloading { DownloadsState.download-aria2-binary(); } }
+            }
+            if PlatformCapsState.supports-aria2 : StBtn { label: "Указать aria2c…"; clicked => { DownloadsState.pick-aria2-binary(); } }
+            if PlatformCapsState.supports-aria2 : StBtn { label: "Найти aria2c"; clicked => { DownloadsState.rescan-aria2(); } }
+        }
+
+        if compact : VerticalLayout {
+            spacing: 8px;
+            SelectDropdown {
+                popup-min-width: 260px;
+                options: PlatformCapsState.supports-aria2
+                    ? ["TorrServer MatriX (.part)", "Внешний модуль aria2c (.aria2)", "Гибрид (MatriX + aria2c)"]
+                    : ["TorrServer MatriX (.part)"];
+                selected-index: DownloadsState.backend-index;
+                selected(idx, _) => { DownloadsState.set-backend(idx); }
+            }
+            if PlatformCapsState.supports-aria2 : HorizontalLayout {
+                spacing: 6px;
+                if PlatformCapsState.is-windows : StBtn {
+                    horizontal-stretch: 1;
+                    label: DownloadsState.aria2-downloading ? "Загрузка…" : "Скачать aria2c";
+                    primary: !DownloadsState.aria2-installed;
+                    clicked => { if !DownloadsState.aria2-downloading { DownloadsState.download-aria2-binary(); } }
                 }
-            }
-            if PlatformCapsState.supports-aria2 : StBtn {
-                label: "Указать aria2c…";
-                clicked => { DownloadsState.pick-aria2-binary(); }
-            }
-            if PlatformCapsState.supports-aria2 : StBtn {
-                label: "Найти aria2c";
-                clicked => { DownloadsState.rescan-aria2(); }
+                StBtn { horizontal-stretch: 1; label: "Указать…"; clicked => { DownloadsState.pick-aria2-binary(); } }
+                StBtn { horizontal-stretch: 1; label: "Найти"; clicked => { DownloadsState.rescan-aria2(); } }
             }
         }
 
@@ -119,37 +132,53 @@ export component DownloadsSettingsCard inherits Rectangle {
             spacing: 8px;
             alignment: start;
 
-            HorizontalLayout {
+            if !compact : HorizontalLayout {
                 spacing: 10px;
                 alignment: start;
 
-                Text {
-                    text: "Раздача после скачивания (aria2c):";
-                    color: Theme.text-secondary;
-                    font-size: Theme.font-meta;
-                    vertical-alignment: center;
-                }
+                Text { text: "Раздача после скачивания (aria2c):"; color: Theme.text-secondary; font-size: Theme.font-meta; vertical-alignment: center; }
                 SelectDropdown {
-                    width: 196px;
-                    popup-min-width: 210px;
+                    width: 196px; popup-min-width: 210px;
                     options: ["Выкл (не раздавать)", "До рейтинга 1.0 (1:1)", "До рейтинга 2.0 (2:1)", "Без ограничений"];
                     selected-index: DownloadsState.seeding-mode-index;
                     selected(idx, _) => { DownloadsState.set-seeding-mode(idx); }
                 }
-
-                Text {
-                    text: "Лимит отдачи:";
-                    color: Theme.text-secondary;
-                    font-size: Theme.font-meta;
-                    vertical-alignment: center;
-                }
+                Text { text: "Лимит отдачи:"; color: Theme.text-secondary; font-size: Theme.font-meta; vertical-alignment: center; }
                 SelectDropdown {
-                    width: 120px;
-                    popup-min-width: 130px;
+                    width: 120px; popup-min-width: 130px;
                     options: ["Без лимита", "1 МБ/с", "2 МБ/с", "5 МБ/с", "10 МБ/с"];
                     selected-index: DownloadsState.upload-limit-index;
                     selected(idx, _) => {
                         DownloadsState.set-upload-limit(idx == 1 ? 1 : (idx == 2 ? 2 : (idx == 3 ? 5 : (idx == 4 ? 10 : 0))));
+                    }
+                }
+            }
+
+            if compact : HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout {
+                    horizontal-stretch: 2;
+                    spacing: 4px;
+                    Text { text: "Раздача (aria2c)"; color: Theme.text-muted; font-size: Theme.font-badge; }
+                    SelectDropdown {
+                        popup-min-width: 200px;
+                        options: ["Выкл (не раздавать)", "До рейтинга 1.0", "До рейтинга 2.0", "Без ограничений"];
+                        selected-index: DownloadsState.seeding-mode-index;
+                        selected(idx, _) => { DownloadsState.set-seeding-mode(idx); }
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text { text: "Лимит отдачи"; color: Theme.text-muted; font-size: Theme.font-badge; }
+                    SelectDropdown {
+                        align-right: true;
+                        popup-min-width: 130px;
+                        options: ["Без лимита", "1 МБ/с", "2 МБ/с", "5 МБ/с", "10 МБ/с"];
+                        selected-index: DownloadsState.upload-limit-index;
+                        selected(idx, _) => {
+                            DownloadsState.set-upload-limit(idx == 1 ? 1 : (idx == 2 ? 2 : (idx == 3 ? 5 : (idx == 4 ? 10 : 0))));
+                        }
                     }
                 }
             }
@@ -182,12 +211,12 @@ export component DownloadsSettingsCard inherits Rectangle {
 
         Rectangle { height: 1px; background: Theme.border-default; }
 
-        // Smart LAN Bridge for Lampa / Smart TV + /offline.m3u
         Text {
             text: "Умный LAN-мост для Lampa и Smart TV";
             color: Theme.text-primary;
             font-size: Theme.font-body;
             font-weight: 600;
+            wrap: word-wrap;
         }
 
         CheckRow {
@@ -225,63 +254,50 @@ export component DownloadsSettingsCard inherits Rectangle {
             wrap: word-wrap;
         }
 
-        if DownloadsState.lan-bridge-enabled : HorizontalLayout {
+        if DownloadsState.lan-bridge-enabled && !compact : HorizontalLayout {
             spacing: 8px;
             alignment: start;
 
             Rectangle {
-                horizontal-stretch: 1;
-                height: 30px;
-                border-radius: Theme.radius-control;
-                background: Theme.bg-base;
+                horizontal-stretch: 1; height: 30px;
+                border-radius: Theme.radius-control; background: Theme.bg-base;
                 border-width: 1px;
-                border-color: DownloadsState.lan-bridge-running
-                    ? Theme.status-success.transparentize(0.55)
-                    : Theme.border-default;
+                border-color: DownloadsState.lan-bridge-running ? Theme.status-success.transparentize(0.55) : Theme.border-default;
                 HorizontalLayout {
-                    padding-left: 10px;
-                    padding-right: 10px;
-                    spacing: 6px;
-                    VerticalLayout {
-                        alignment: center;
-                        Rectangle {
-                            width: 7px;
-                            height: 7px;
-                            border-radius: 4px;
-                            background: DownloadsState.lan-bridge-running ? Theme.status-success : Theme.status-warning;
-                        }
-                    }
-                    Text {
-                        text: DownloadsState.lan-bridge-url + "   •   MSX: " + DownloadsState.lan-bridge-msx-url;
-                        color: Theme.text-primary;
-                        font-size: Theme.font-badge;
-                        vertical-alignment: center;
-                        overflow: elide;
-                        horizontal-stretch: 1;
-                    }
+                    padding-left: 10px; padding-right: 10px; spacing: 6px;
+                    VerticalLayout { alignment: center; Rectangle { width: 7px; height: 7px; border-radius: 4px; background: DownloadsState.lan-bridge-running ? Theme.status-success : Theme.status-warning; } }
+                    Text { text: DownloadsState.lan-bridge-url + "   •   MSX: " + DownloadsState.lan-bridge-msx-url; color: Theme.text-primary; font-size: Theme.font-badge; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
                 }
             }
+            StBtn { label: "Lampa URL"; primary: true; clicked => { DownloadsState.copy-lan-bridge-url(); } }
+            StBtn { label: "Плагин Lampa"; clicked => { DownloadsState.copy-lan-lampa-plugin-url(); } }
+            StBtn { label: "Все M3U"; clicked => { DownloadsState.copy-lan-all-m3u-url(); } }
+            StBtn { label: "Офлайн M3U"; clicked => { DownloadsState.copy-lan-m3u-url(); } }
+            StBtn { label: "MSX URL"; clicked => { DownloadsState.copy-lan-msx-url(); } }
+        }
 
-            StBtn {
-                label: "Lampa URL";
-                primary: true;
-                clicked => { DownloadsState.copy-lan-bridge-url(); }
+        if DownloadsState.lan-bridge-enabled && compact : VerticalLayout {
+            spacing: 6px;
+            Rectangle {
+                height: 30px; border-radius: Theme.radius-control; background: Theme.bg-base;
+                border-width: 1px;
+                border-color: DownloadsState.lan-bridge-running ? Theme.status-success.transparentize(0.55) : Theme.border-default;
+                HorizontalLayout {
+                    padding-left: 10px; padding-right: 10px; spacing: 6px;
+                    VerticalLayout { alignment: center; Rectangle { width: 7px; height: 7px; border-radius: 4px; background: DownloadsState.lan-bridge-running ? Theme.status-success : Theme.status-warning; } }
+                    Text { text: DownloadsState.lan-bridge-url; color: Theme.text-primary; font-size: Theme.font-badge; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                }
             }
-            StBtn {
-                label: "Плагин Lampa";
-                clicked => { DownloadsState.copy-lan-lampa-plugin-url(); }
+            HorizontalLayout {
+                spacing: 6px;
+                StBtn { horizontal-stretch: 1; label: "Lampa URL"; primary: true; clicked => { DownloadsState.copy-lan-bridge-url(); } }
+                StBtn { horizontal-stretch: 1; label: "Плагин Lampa"; clicked => { DownloadsState.copy-lan-lampa-plugin-url(); } }
             }
-            StBtn {
-                label: "Все M3U";
-                clicked => { DownloadsState.copy-lan-all-m3u-url(); }
-            }
-            StBtn {
-                label: "Офлайн M3U";
-                clicked => { DownloadsState.copy-lan-m3u-url(); }
-            }
-            StBtn {
-                label: "MSX URL";
-                clicked => { DownloadsState.copy-lan-msx-url(); }
+            HorizontalLayout {
+                spacing: 6px;
+                StBtn { horizontal-stretch: 1; label: "Все M3U"; clicked => { DownloadsState.copy-lan-all-m3u-url(); } }
+                StBtn { horizontal-stretch: 1; label: "Офлайн M3U"; clicked => { DownloadsState.copy-lan-m3u-url(); } }
+                StBtn { horizontal-stretch: 1; label: "MSX URL"; clicked => { DownloadsState.copy-lan-msx-url(); } }
             }
         }
 
@@ -300,162 +316,63 @@ export component DownloadsSettingsCard inherits Rectangle {
             wrap: word-wrap;
         }
 
-        HorizontalLayout {
+        if !compact : HorizontalLayout {
             spacing: 8px;
             alignment: start;
-            Text {
-                text: "Телевизор для «На ТВ»:";
-                color: Theme.text-secondary;
-                font-size: Theme.font-meta;
-                vertical-alignment: center;
-            }
+            Text { text: "Телевизор для «На ТВ»:"; color: Theme.text-secondary; font-size: Theme.font-meta; vertical-alignment: center; }
             SelectDropdown {
-                horizontal-stretch: 1;
-                popup-min-width: 260px;
-                options: DownloadsState.tv-device-labels;
-                selected-index: DownloadsState.selected-tv-index;
+                horizontal-stretch: 1; popup-min-width: 260px;
+                options: DownloadsState.tv-device-labels; selected-index: DownloadsState.selected-tv-index;
                 selected(idx, _) => { DownloadsState.select-tv-device(idx); }
             }
             StBtn {
                 label: DownloadsState.tv-scanning ? "Поиск ТВ…" : "Найти ТВ";
-                clicked => {
-                    if !DownloadsState.tv-scanning {
-                        DownloadsState.scan-tv-devices();
-                    }
+                clicked => { if !DownloadsState.tv-scanning { DownloadsState.scan-tv-devices(); } }
+            }
+        }
+
+        if compact : VerticalLayout {
+            spacing: 5px;
+            Text { text: "Телевизор для «На ТВ»:"; color: Theme.text-secondary; font-size: Theme.font-meta; }
+            HorizontalLayout {
+                spacing: 8px;
+                SelectDropdown {
+                    horizontal-stretch: 1; popup-min-width: 220px;
+                    options: DownloadsState.tv-device-labels; selected-index: DownloadsState.selected-tv-index;
+                    selected(idx, _) => { DownloadsState.select-tv-device(idx); }
+                }
+                StBtn {
+                    label: DownloadsState.tv-scanning ? "Поиск…" : "Найти ТВ";
+                    clicked => { if !DownloadsState.tv-scanning { DownloadsState.scan-tv-devices(); } }
                 }
             }
         }
 
         Rectangle { height: 1px; background: Theme.border-default; }
 
-        HorizontalLayout {
+        if !compact : HorizontalLayout {
             spacing: 8px;
             Text {
                 text: "Папка загрузок: " + DownloadsState.downloads-dir;
-                color: Theme.text-secondary;
-                font-size: Theme.font-badge;
-                horizontal-stretch: 1;
-                vertical-alignment: center;
-                overflow: elide;
+                color: Theme.text-secondary; font-size: Theme.font-badge;
+                horizontal-stretch: 1; vertical-alignment: center; overflow: elide;
             }
-            StBtn {
-                label: "Открыть папку";
-                clicked => { DownloadsState.open-downloads-dir(); }
-            }
-            StBtn {
-                label: "Выбрать папку…";
-                clicked => { DownloadsState.pick-downloads-dir(); }
-            }
-            StBtn {
-                label: "Пробуждение / LAN";
-                clicked => { MiniConsoleState.trigger-wake-refresh(); }
-            }
-        }
-    }
-}
-
-export component PlaylistsPrefsCard inherits Rectangle {
-    vertical-stretch: 0;
-    border-radius: Theme.radius-card;
-    background: Theme.bg-surface;
-    border-width: 1px;
-    border-color: Theme.border-default;
-
-    VerticalLayout {
-        padding: 16px;
-        spacing: 10px;
-        alignment: start;
-
-        Text {
-            text: "Умные плейлисты (настройки этого устройства)";
-            color: Theme.text-primary;
-            font-size: Theme.font-panel-title;
-            font-weight: 600;
+            StBtn { label: "Открыть папку"; clicked => { DownloadsState.open-downloads-dir(); } }
+            StBtn { label: "Выбрать папку…"; clicked => { DownloadsState.pick-downloads-dir(); } }
+            StBtn { label: "Пробуждение / LAN"; clicked => { MiniConsoleState.trigger-wake-refresh(); } }
         }
 
-        HorizontalLayout {
-            spacing: 10px;
-            alignment: start;
+        if compact : VerticalLayout {
+            spacing: 6px;
             Text {
-                text: "Плейлист по умолчанию:";
-                color: Theme.text-secondary;
-                font-size: Theme.font-meta;
-                vertical-alignment: center;
+                text: "Папка загрузок: " + DownloadsState.downloads-dir;
+                color: Theme.text-secondary; font-size: Theme.font-badge; wrap: word-wrap;
             }
-            SelectDropdown {
-                width: 220px;
-                popup-min-width: 220px;
-                options: PlaylistsState.playlist-option-labels;
-                selected-index: PlaylistsState.default-playlist-index;
-                selected(idx, _) => {
-                    if idx >= 0 && idx < PlaylistsState.playlist-option-ids.length {
-                        PlaylistsState.set-default-playlist(PlaylistsState.playlist-option-ids[idx]);
-                    }
-                }
-            }
-        }
-
-        CheckRow {
-            label: Strings.playlist-hide-others;
-            checked: PlaylistsState.hide-other-playlists;
-            font-size: Theme.font-meta;
-            toggled => { PlaylistsState.toggle-hide-other-playlists(); }
-        }
-
-        Rectangle { height: 1px; background: Theme.border-default; }
-
-        Text {
-            text: "Публикация в TorrServer (Lampa / Smart TV)";
-            color: Theme.text-primary;
-            font-size: Theme.font-body;
-            font-weight: 600;
-        }
-
-        CheckRow {
-            label: "Публиковать в TorrServer (Lampa / TV) только выбранные плейлисты";
-            checked: PlaylistsState.publish-selected-only;
-            font-size: Theme.font-meta;
-            toggled => { PlaylistsState.toggle-publish-selected-only(); }
-        }
-
-        Text {
-            text: "Невыбранные плейлисты хранятся локально в TorrServerUI и не попадают в Lampa / Smart TV. При нажатии «Смотреть» раздача подгружается автоматически.";
-            color: Theme.text-muted;
-            font-size: Theme.font-badge;
-            wrap: word-wrap;
-        }
-
-        if PlaylistsState.publish-selected-only : Rectangle {
-            vertical-stretch: 0;
-            border-radius: Theme.radius-control;
-            background: Theme.bg-base;
-            border-width: 1px;
-            border-color: Theme.border-default;
-
-            VerticalLayout {
-                padding: 10px;
-                spacing: 4px;
-                alignment: start;
-
-                for pl in PlaylistsState.playlists : VerticalLayout {
-                    vertical-stretch: 0;
-                    if pl.id != "all" : CheckRow {
-                        label: "\{pl.name} (\{pl.count})";
-                        checked: pl.published;
-                        font-size: Theme.font-meta;
-                        toggled => { PlaylistsState.toggle-playlist-published(pl.id); }
-                    }
-                }
-            }
-        }
-
-        HorizontalLayout {
-            spacing: 8px;
-            alignment: start;
-            StBtn {
-                label: "Синхронизировать с TorrServer сейчас";
-                primary: true;
-                clicked => { PlaylistsState.sync-published-to-matrix(); }
+            HorizontalLayout {
+                spacing: 6px;
+                StBtn { horizontal-stretch: 1; label: "Открыть"; clicked => { DownloadsState.open-downloads-dir(); } }
+                StBtn { horizontal-stretch: 1; label: "Выбрать…"; clicked => { DownloadsState.pick-downloads-dir(); } }
+                StBtn { horizontal-stretch: 1; label: "LAN / Wake"; clicked => { MiniConsoleState.trigger-wake-refresh(); } }
             }
         }
     }

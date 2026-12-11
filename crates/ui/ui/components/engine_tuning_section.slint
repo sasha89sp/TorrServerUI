@@ -37,6 +37,7 @@ component TuningBtn inherits Rectangle {
 }
 
 export component EngineTuningSection inherits VerticalLayout {
+    in property <bool> compact: false;
     in property <int> engine-cache-mb: 128;
     in property <int> engine-preload-pct: 50;
     in property <int> engine-readahead-pct: 95;
@@ -63,11 +64,11 @@ export component EngineTuningSection inherits VerticalLayout {
         text: Strings.engine-sync-section;
         color: Theme.text-secondary;
         font-size: Theme.font-meta;
+        wrap: word-wrap;
     }
 
-    HorizontalLayout {
+    if !compact : HorizontalLayout {
         spacing: 10px;
-
         VerticalLayout {
             horizontal-stretch: 1;
             spacing: 4px;
@@ -80,7 +81,6 @@ export component EngineTuningSection inherits VerticalLayout {
                 }
             }
         }
-
         VerticalLayout {
             horizontal-stretch: 1;
             spacing: 4px;
@@ -93,7 +93,6 @@ export component EngineTuningSection inherits VerticalLayout {
                 }
             }
         }
-
         VerticalLayout {
             horizontal-stretch: 1;
             spacing: 4px;
@@ -106,7 +105,6 @@ export component EngineTuningSection inherits VerticalLayout {
                 }
             }
         }
-
         VerticalLayout {
             horizontal-stretch: 1;
             spacing: 4px;
@@ -122,60 +120,93 @@ export component EngineTuningSection inherits VerticalLayout {
         }
     }
 
-    HorizontalLayout {
+    if compact : VerticalLayout {
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 4px;
+                Text { text: "Кеш RAM"; color: Theme.text-muted; font-size: Theme.font-badge; }
+                SelectDropdown {
+                    options: ["32 МБ", "64 МБ", "128 МБ", "256 МБ", "512 МБ"];
+                    selected-index: engine-cache-mb <= 32 ? 0 : (engine-cache-mb <= 64 ? 1 : (engine-cache-mb <= 128 ? 2 : (engine-cache-mb <= 256 ? 3 : 4)));
+                    selected(idx, _) => {
+                        root.set-engine-cache-mb(idx == 0 ? 32 : (idx == 1 ? 64 : (idx == 2 ? 128 : (idx == 3 ? 256 : 512))));
+                    }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 4px;
+                Text { text: "Preload"; color: Theme.text-muted; font-size: Theme.font-badge; }
+                SelectDropdown {
+                    options: ["25%", "50%", "75%", "100%"];
+                    selected-index: engine-preload-pct == 25 ? 0 : (engine-preload-pct == 75 ? 2 : (engine-preload-pct == 100 ? 3 : 1));
+                    selected(idx, _) => {
+                        root.set-engine-preload-pct(idx == 0 ? 25 : (idx == 2 ? 75 : (idx == 3 ? 100 : 50)));
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 4px;
+                Text { text: "Read-ahead"; color: Theme.text-muted; font-size: Theme.font-badge; }
+                SelectDropdown {
+                    options: ["50%", "80%", "95%"];
+                    selected-index: engine-readahead-pct == 50 ? 0 : (engine-readahead-pct == 80 ? 1 : 2);
+                    selected(idx, _) => {
+                        root.set-engine-readahead-pct(idx == 0 ? 50 : (idx == 1 ? 80 : 95));
+                    }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 4px;
+                Text { text: "Соединения"; color: Theme.text-muted; font-size: Theme.font-badge; }
+                SelectDropdown {
+                    align-right: true;
+                    options: ["15", "25", "50", "100"];
+                    selected-index: engine-connections == 15 ? 0 : (engine-connections == 50 ? 2 : (engine-connections == 100 ? 3 : 1));
+                    selected(idx, _) => {
+                        root.set-engine-connections(idx == 0 ? 15 : (idx == 2 ? 50 : (idx == 3 ? 100 : 25)));
+                    }
+                }
+            }
+        }
+    }
+
+    if !compact : HorizontalLayout {
         spacing: 16px;
-
         VerticalLayout {
             horizontal-stretch: 1;
             spacing: 6px;
-            CheckRow {
-                label: Strings.engine-disk-cache;
-                checked: engine-disk-cache;
-                font-size: Theme.font-meta;
-                toggled => { root.toggle-engine-flag(0); }
-            }
-            CheckRow {
-                label: Strings.engine-dlna;
-                checked: engine-dlna;
-                font-size: Theme.font-meta;
-                toggled => { root.toggle-engine-flag(2); }
-            }
-            CheckRow {
-                label: Strings.engine-keep-alive;
-                checked: engine-keep-alive;
-                font-size: Theme.font-meta;
-                toggled => { root.toggle-engine-flag(4); }
-            }
-            CheckRow {
-                label: "Экономия ОЗУ MatriX (GOGC=50, лимит " + MiniConsoleState.engine-mem-limit-hint + ")";
-                checked: MiniConsoleState.engine-low-memory;
-                font-size: Theme.font-meta;
-                toggled => { MiniConsoleState.toggle-engine-low-memory(); }
-            }
+            CheckRow { label: Strings.engine-disk-cache; checked: engine-disk-cache; font-size: Theme.font-meta; toggled => { root.toggle-engine-flag(0); } }
+            CheckRow { label: Strings.engine-dlna; checked: engine-dlna; font-size: Theme.font-meta; toggled => { root.toggle-engine-flag(2); } }
+            CheckRow { label: Strings.engine-keep-alive; checked: engine-keep-alive; font-size: Theme.font-meta; toggled => { root.toggle-engine-flag(4); } }
+            CheckRow { label: "Экономия ОЗУ MatriX (GOGC=50, лимит " + MiniConsoleState.engine-mem-limit-hint + ")"; checked: MiniConsoleState.engine-low-memory; font-size: Theme.font-meta; toggled => { MiniConsoleState.toggle-engine-low-memory(); } }
         }
-
         VerticalLayout {
             horizontal-stretch: 1;
             spacing: 6px;
-            CheckRow {
-                label: Strings.engine-ipv6;
-                checked: engine-ipv6;
-                font-size: Theme.font-meta;
-                toggled => { root.toggle-engine-flag(1); }
-            }
-            CheckRow {
-                label: Strings.engine-rutor;
-                checked: engine-rutor;
-                font-size: Theme.font-meta;
-                toggled => { root.toggle-engine-flag(3); }
-            }
-            CheckRow {
-                label: "Проверять новые релизы MatriX при запуске";
-                checked: DownloadsState.check-matrix-releases-on-start;
-                font-size: Theme.font-meta;
-                toggled => { DownloadsState.toggle-download-option(7); }
-            }
+            CheckRow { label: Strings.engine-ipv6; checked: engine-ipv6; font-size: Theme.font-meta; toggled => { root.toggle-engine-flag(1); } }
+            CheckRow { label: Strings.engine-rutor; checked: engine-rutor; font-size: Theme.font-meta; toggled => { root.toggle-engine-flag(3); } }
+            CheckRow { label: "Проверять новые релизы MatriX при запуске"; checked: DownloadsState.check-matrix-releases-on-start; font-size: Theme.font-meta; toggled => { DownloadsState.toggle-download-option(7); } }
         }
+    }
+
+    if compact : VerticalLayout {
+        spacing: 6px;
+        CheckRow { label: Strings.engine-disk-cache; checked: engine-disk-cache; font-size: Theme.font-meta; toggled => { root.toggle-engine-flag(0); } }
+        CheckRow { label: Strings.engine-dlna; checked: engine-dlna; font-size: Theme.font-meta; toggled => { root.toggle-engine-flag(2); } }
+        CheckRow { label: Strings.engine-keep-alive; checked: engine-keep-alive; font-size: Theme.font-meta; toggled => { root.toggle-engine-flag(4); } }
+        CheckRow { label: "Экономия ОЗУ MatriX (GOGC=50, лимит " + MiniConsoleState.engine-mem-limit-hint + ")"; checked: MiniConsoleState.engine-low-memory; font-size: Theme.font-meta; toggled => { MiniConsoleState.toggle-engine-low-memory(); } }
+        CheckRow { label: Strings.engine-ipv6; checked: engine-ipv6; font-size: Theme.font-meta; toggled => { root.toggle-engine-flag(1); } }
+        CheckRow { label: Strings.engine-rutor; checked: engine-rutor; font-size: Theme.font-meta; toggled => { root.toggle-engine-flag(3); } }
+        CheckRow { label: "Проверять новые релизы MatriX при запуске"; checked: DownloadsState.check-matrix-releases-on-start; font-size: Theme.font-meta; toggled => { DownloadsState.toggle-download-option(7); } }
     }
 
     Rectangle {
@@ -185,10 +216,7 @@ export component EngineTuningSection inherits VerticalLayout {
         border-color: engine-rutor ? Theme.status-warning.transparentize(0.45) : Theme.border-default;
 
         HorizontalLayout {
-            padding-left: 10px;
-            padding-right: 10px;
-            padding-top: 6px;
-            padding-bottom: 6px;
+            padding-left: 10px; padding-right: 10px; padding-top: 6px; padding-bottom: 6px;
             Text {
                 text: engine-rutor
                     ? "Внимание: встроенная база RuTor внутри MatriX постоянно занимает ~450–650 МБ ОЗУ. Для встроенного поиска TorrServerUI она не требуется — отключите и перезапустите движок."
@@ -203,13 +231,13 @@ export component EngineTuningSection inherits VerticalLayout {
     HorizontalLayout {
         spacing: 8px;
         Text {
-            text: "Автообновление сидов (сек, 0 = выкл):";
+            text: compact ? "Сиды (сек, 0=выкл):" : "Автообновление сидов (сек, 0 = выкл):";
             color: Theme.text-secondary;
             font-size: Theme.font-meta;
             vertical-alignment: center;
         }
         LineEdit {
-            width: 84px;
+            width: 76px;
             height: 30px;
             text <=> root.engine-seeds-interval-text;
             placeholder-text: "60";
@@ -220,21 +248,21 @@ export component EngineTuningSection inherits VerticalLayout {
         }
     }
 
-    HorizontalLayout {
+    if !compact : HorizontalLayout {
         spacing: 8px;
         alignment: start;
-        TuningBtn {
-            label: Strings.engine-btn-apply-remote;
-            primary: true;
-            clicked => { root.push-engine-settings(); }
-        }
-        TuningBtn {
-            label: Strings.engine-btn-pull-remote;
-            clicked => { root.pull-engine-settings(); }
-        }
-        TuningBtn {
-            label: "Сбросить кэш RAM";
-            clicked => { MiniConsoleState.drop-all-cache(); }
+        TuningBtn { label: Strings.engine-btn-apply-remote; primary: true; clicked => { root.push-engine-settings(); } }
+        TuningBtn { label: Strings.engine-btn-pull-remote; clicked => { root.pull-engine-settings(); } }
+        TuningBtn { label: "Сбросить кэш RAM"; clicked => { MiniConsoleState.drop-all-cache(); } }
+    }
+
+    if compact : VerticalLayout {
+        spacing: 8px;
+        TuningBtn { label: Strings.engine-btn-apply-remote; primary: true; clicked => { root.push-engine-settings(); } }
+        HorizontalLayout {
+            spacing: 8px;
+            TuningBtn { horizontal-stretch: 1; label: Strings.engine-btn-pull-remote; clicked => { root.pull-engine-settings(); } }
+            TuningBtn { horizontal-stretch: 1; label: "Сбросить кэш"; clicked => { MiniConsoleState.drop-all-cache(); } }
         }
     }
 }
