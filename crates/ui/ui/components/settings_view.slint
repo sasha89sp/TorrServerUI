@@ -13,7 +13,8 @@ import { VpnSettingsCard } from "vpn_settings_card.slint";
 import { DownloadsSettingsCard, PlaylistsPrefsCard } from "storage_downloads_card.slint";
 import { LampaSyncGuideCard } from "lampa_sync_guide_card.slint";
 import { StorageManagerCard } from "storage_manager_card.slint";
-import { DownloadsState, PlatformCapsState } from "../stage8_state.slint";
+import { MatrixUpdateCard } from "matrix_update_card.slint";
+import { DownloadsState, MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
 import { SelectDropdown, CheckRow } from "ui_controls.slint";
 
 component SettingsBtn inherits Rectangle {
@@ -51,7 +52,7 @@ component SettingsBtn inherits Rectangle {
 export component SettingsView inherits Rectangle {
     // 0 = Основные / ОС, 1 = Движок, 2 = Поиск, 3 = Метаданные,
     // 4 = Загрузки, 5 = AmneziaWG, 6 = Плейлисты / WebDAV, 7 = Хранилище
-    in-out property <int> settings-tab: 0;
+    property <int> settings-tab: MiniConsoleState.settings-subtab;
 
     // Engine properties
     in property <int> engine-mode: 0;
@@ -149,55 +150,62 @@ export component SettingsView inherits Rectangle {
         height: parent.height;
         spacing: 0px;
 
-        // Top Horizontal Underline Tab Bar
+        // Top Horizontal Underline Tab Bar (horizontally scrollable on narrow/Android viewports)
         Rectangle {
             height: 44px;
             vertical-stretch: 0;
             background: Theme.bg-base;
 
-            HorizontalLayout {
-                padding-left: 16px;
-                padding-right: 16px;
-                spacing: 4px;
-                alignment: start;
+            tabs-sv := ScrollView {
+                width: parent.width;
+                height: parent.height;
+                vertical-scrollbar-policy: always-off;
+                horizontal-scrollbar-policy: as-needed;
 
-                for tab-name[idx] in [
-                    "Основные / ОС",
-                    "Движок",
-                    "Поиск",
-                    "Метаданные",
-                    "Загрузки",
-                    "AmneziaWG",
-                    "Плейлисты / WebDAV",
-                    "Хранилище",
-                ] : Rectangle {
-                    height: 44px;
-                    background: t-ta.has-hover && settings-tab != idx ? Theme.bg-elevated.transparentize(0.45) : transparent;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 4px;
+                    alignment: start;
 
-                    t-ta := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.settings-tab = idx; }
-                    }
+                    for tab-name[idx] in [
+                        "Основные / ОС",
+                        "Движок",
+                        "Поиск",
+                        "Метаданные",
+                        "Загрузки",
+                        "AmneziaWG",
+                        "Плейлисты / WebDAV",
+                        "Хранилище",
+                    ] : Rectangle {
+                        height: 44px;
+                        background: t-ta.has-hover && settings-tab != idx ? Theme.bg-elevated.transparentize(0.45) : transparent;
 
-                    HorizontalLayout {
-                        padding-left: 8px;
-                        padding-right: 8px;
-                        Text {
-                            text: tab-name;
-                            color: settings-tab == idx ? Theme.accent : Theme.text-secondary;
-                            font-size: Theme.font-meta;
-                            font-weight: settings-tab == idx ? 600 : 500;
-                            vertical-alignment: center;
+                        t-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { MiniConsoleState.settings-subtab = idx; }
                         }
-                    }
 
-                    if settings-tab == idx : Rectangle {
-                        x: 6px;
-                        y: parent.height - 2px;
-                        width: parent.width - 12px;
-                        height: 2px;
-                        border-radius: 1px;
-                        background: Theme.accent;
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            Text {
+                                text: tab-name;
+                                color: settings-tab == idx ? Theme.accent : Theme.text-secondary;
+                                font-size: Theme.font-meta;
+                                font-weight: settings-tab == idx ? 600 : 500;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        if settings-tab == idx : Rectangle {
+                            x: 6px;
+                            y: parent.height - 2px;
+                            width: parent.width - 12px;
+                            height: 2px;
+                            border-radius: 1px;
+                            background: Theme.accent;
+                        }
                     }
                 }
             }
@@ -326,53 +334,60 @@ export component SettingsView inherits Rectangle {
                     }
                 }
 
-                // TAB 1: Движок TorrServer
-                if settings-tab == 1 : EngineSettingsCard {
-                    engine-mode: root.engine-mode;
-                    engine-port-text <=> root.engine-port-text;
-                    engine-remote-url <=> root.engine-remote-url;
-                    engine-auth-user <=> root.engine-auth-user;
-                    engine-auth-pass <=> root.engine-auth-pass;
-                    engine-selected-release: root.engine-selected-release;
-                    matrix-latest-tag: root.matrix-latest-tag;
-                    matrix-releases: root.matrix-releases;
-                    engine-downloading: root.engine-downloading;
-                    engine-download-progress: root.engine-download-progress;
-                    engine-download-speed: root.engine-download-speed;
-                    engine-download-status: root.engine-download-status;
-                    engine-silo-warning: root.engine-silo-warning;
-                    local-endpoint-url: root.local-endpoint-url;
-                    lan-endpoint-url: root.lan-endpoint-url;
-                    engine-cache-mb: root.engine-cache-mb;
-                    engine-preload-pct: root.engine-preload-pct;
-                    engine-readahead-pct: root.engine-readahead-pct;
-                    engine-connections: root.engine-connections;
-                    engine-disk-cache: root.engine-disk-cache;
-                    engine-ipv6: root.engine-ipv6;
-                    engine-dlna: root.engine-dlna;
-                    engine-rutor: root.engine-rutor;
-                    engine-keep-alive: root.engine-keep-alive;
-                    engine-seeds-interval-text <=> root.engine-seeds-interval-text;
+                // TAB 1: Движок TorrServer + проверка обновлений MatriX в самом низу
+                if settings-tab == 1 : VerticalLayout {
+                    spacing: 14px;
+                    alignment: start;
 
-                    set-engine-mode(m) => { root.set-engine-mode(m); }
-                    save-engine-connection(p, u, usr, pwd) => { root.save-engine-connection(p, u, usr, pwd); }
-                    discover-lan-engine => { root.discover-lan-engine(); }
-                    select-matrix-release(t) => { root.select-matrix-release(t); }
-                    refresh-matrix-releases => { root.refresh-matrix-releases(); }
-                    download-matrix-release => { root.download-matrix-release(); }
-                    pick-local-engine-exe => { root.pick-local-engine-exe(); }
-                    restart-engine => { root.restart-engine(); }
-                    copy-text(txt) => { root.copy-text(txt); }
-                    refresh-network-endpoints => { root.refresh-network-endpoints(); }
-                    open-web-ui => { root.open-web-ui(); }
-                    set-engine-cache-mb(v) => { root.set-engine-cache-mb(v); }
-                    set-engine-preload-pct(v) => { root.set-engine-preload-pct(v); }
-                    set-engine-readahead-pct(v) => { root.set-engine-readahead-pct(v); }
-                    set-engine-connections(v) => { root.set-engine-connections(v); }
-                    toggle-engine-flag(idx) => { root.toggle-engine-flag(idx); }
-                    push-engine-settings => { root.push-engine-settings(); }
-                    pull-engine-settings => { root.pull-engine-settings(); }
-                    save-engine-seeds-interval(v) => { root.save-engine-seeds-interval(v); }
+                    EngineSettingsCard {
+                        engine-mode: root.engine-mode;
+                        engine-port-text <=> root.engine-port-text;
+                        engine-remote-url <=> root.engine-remote-url;
+                        engine-auth-user <=> root.engine-auth-user;
+                        engine-auth-pass <=> root.engine-auth-pass;
+                        engine-selected-release: root.engine-selected-release;
+                        matrix-latest-tag: root.matrix-latest-tag;
+                        matrix-releases: root.matrix-releases;
+                        engine-downloading: root.engine-downloading;
+                        engine-download-progress: root.engine-download-progress;
+                        engine-download-speed: root.engine-download-speed;
+                        engine-download-status: root.engine-download-status;
+                        engine-silo-warning: root.engine-silo-warning;
+                        local-endpoint-url: root.local-endpoint-url;
+                        lan-endpoint-url: root.lan-endpoint-url;
+                        engine-cache-mb: root.engine-cache-mb;
+                        engine-preload-pct: root.engine-preload-pct;
+                        engine-readahead-pct: root.engine-readahead-pct;
+                        engine-connections: root.engine-connections;
+                        engine-disk-cache: root.engine-disk-cache;
+                        engine-ipv6: root.engine-ipv6;
+                        engine-dlna: root.engine-dlna;
+                        engine-rutor: root.engine-rutor;
+                        engine-keep-alive: root.engine-keep-alive;
+                        engine-seeds-interval-text <=> root.engine-seeds-interval-text;
+
+                        set-engine-mode(m) => { root.set-engine-mode(m); }
+                        save-engine-connection(p, u, usr, pwd) => { root.save-engine-connection(p, u, usr, pwd); }
+                        discover-lan-engine => { root.discover-lan-engine(); }
+                        select-matrix-release(t) => { root.select-matrix-release(t); }
+                        refresh-matrix-releases => { root.refresh-matrix-releases(); }
+                        download-matrix-release => { root.download-matrix-release(); }
+                        pick-local-engine-exe => { root.pick-local-engine-exe(); }
+                        restart-engine => { root.restart-engine(); }
+                        copy-text(txt) => { root.copy-text(txt); }
+                        refresh-network-endpoints => { root.refresh-network-endpoints(); }
+                        open-web-ui => { root.open-web-ui(); }
+                        set-engine-cache-mb(v) => { root.set-engine-cache-mb(v); }
+                        set-engine-preload-pct(v) => { root.set-engine-preload-pct(v); }
+                        set-engine-readahead-pct(v) => { root.set-engine-readahead-pct(v); }
+                        set-engine-connections(v) => { root.set-engine-connections(v); }
+                        toggle-engine-flag(idx) => { root.toggle-engine-flag(idx); }
+                        push-engine-settings => { root.push-engine-settings(); }
+                        pull-engine-settings => { root.pull-engine-settings(); }
+                        save-engine-seeds-interval(v) => { root.save-engine-seeds-interval(v); }
+                    }
+
+                    MatrixUpdateCard {}
                 }
 
                 // TAB 2: Поиск, JacRed и трекер новых серий

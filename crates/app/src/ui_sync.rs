@@ -41,7 +41,13 @@ pub fn push_logs_to_ui(ui: &MainWindow, logs: &[DiagnosticEvent]) {
             message: SharedString::from(ev.message.as_str()),
         })
         .collect();
+    let filtered_text: String = filtered
+        .iter()
+        .map(|ev| format!("{} [{}] {}", ev.timestamp, ev.level.as_str(), ev.message))
+        .collect::<Vec<_>>()
+        .join("\n");
     ds.set_filtered_logs(ModelRc::new(VecModel::from(filtered_rows)));
+    ds.set_filtered_logs_text(SharedString::from(filtered_text));
 }
 
 pub fn push_engine_settings_to_ui(

@@ -1,0 +1,113 @@
+import { Theme } from "../theme.slint";
+import { PlatformCapsState } from "../stage8_state.slint";
+
+component PreviewChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 22px;
+    border-radius: 5px;
+    background: active ? Theme.accent : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+    border-width: active ? 0px : 1px;
+    border-color: Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        Text {
+            text: root.label;
+            color: active ? Theme.text-on-accent : Theme.text-primary;
+            font-size: 10px;
+            font-weight: active ? 700 : 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+/// Top control strip shown on Desktop when Tablet or Android Phone preview is active.
+export component DevicePreviewBar inherits Rectangle {
+    height: 34px;
+    background: Theme.bg-surface;
+
+    VerticalLayout {
+        HorizontalLayout {
+            vertical-stretch: 1;
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 8px;
+
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                spacing: 7px;
+                alignment: start;
+
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 7px;
+                        height: 7px;
+                        border-radius: 4px;
+                        background: Theme.accent;
+                    }
+                }
+                Text {
+                    text: PlatformCapsState.preview-mode == 2
+                        ? "Предпросмотр Android: Смартфон (412×860)"
+                        : "Предпросмотр Android: Планшет (768px)";
+                    color: Theme.text-primary;
+                    font-size: Theme.font-badge;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Text {
+                    text: "• Ctrl+Shift+M";
+                    color: Theme.text-muted;
+                    font-size: 10px;
+                    vertical-alignment: center;
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 5px;
+                alignment: end;
+
+                VerticalLayout {
+                    alignment: center;
+                    PreviewChip {
+                        label: "ПК (Windows)";
+                        active: PlatformCapsState.preview-mode == 0;
+                        clicked => { PlatformCapsState.set-preview-mode(0); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    PreviewChip {
+                        label: "Планшет";
+                        active: PlatformCapsState.preview-mode == 1;
+                        clicked => { PlatformCapsState.set-preview-mode(1); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    PreviewChip {
+                        label: "Телефон Android";
+                        active: PlatformCapsState.preview-mode == 2;
+                        clicked => { PlatformCapsState.set-preview-mode(2); }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: Theme.border-default;
+        }
+    }
+}

@@ -391,7 +391,7 @@ impl Default for AppSettings {
             downloads: DownloadSettings::default(),
             metadata: MetadataSettings::default(),
             series_tracker: SeriesTrackerSettings::default(),
-            update_repo: "YouROK/TorrServer".to_string(),
+            update_repo: "sasha89sp/TorrServerUI".to_string(),
             extra: BTreeMap::new(),
         }
     }

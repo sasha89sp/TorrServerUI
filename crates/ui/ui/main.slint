@@ -28,6 +28,7 @@ import { DbConflictModal } from "components/db_conflict_modal.slint";
 import { SeriesDownloadModal } from "components/series_download_modal.slint";
 import { MainOverlays } from "components/overlays.slint";
 import { SplitPane } from "components/split_pane.slint";
+import { DevicePreviewBar } from "components/device_preview_bar.slint";
 import { DetachedWindow } from "detached_window.slint";
 
 export {
@@ -47,10 +48,18 @@ export component MainWindow inherits Window {
     preferred-height: 800px;
     min-width: 360px;
     min-height: 480px;
-    background: Theme.bg-base;
+    background: preview-active ? #0b0e14 : Theme.bg-base;
 
-    // 0 = Desktop (>= 1024px), 1 = Compact (640..1023px), 2 = Mobile (< 640px)
-    out property <int> layout-mode: root.width >= 1024px ? 0 : (root.width >= 640px ? 1 : 2);
+    property <bool> preview-active: PlatformCapsState.can-preview-device && PlatformCapsState.preview-mode != 0;
+    property <length> viewport-width: PlatformCapsState.preview-mode == 2 ? min(root.width - 20px, 412px)
+        : (PlatformCapsState.preview-mode == 1 ? min(root.width - 20px, 768px) : root.width);
+    property <length> viewport-height: PlatformCapsState.preview-mode == 2 ? min(root.height - 50px, 860px)
+        : (PlatformCapsState.preview-mode == 1 ? min(root.height - 50px, 980px) : root.height);
+
+    // 0 = Desktop (>= 1024px), 1 = Compact/Tablet (640..1023px), 2 = Mobile/Android (< 640px)
+    out property <int> layout-mode: PlatformCapsState.preview-mode == 2 ? 2
+        : (PlatformCapsState.preview-mode == 1 ? 1
+        : (root.width >= 1024px ? 0 : (root.width >= 640px ? 1 : 2)));
 
     in-out property <int> active-tab: 0;
     in-out property <int> sidebar-mode: 0;
@@ -183,9 +192,9 @@ export component MainWindow inherits Window {
 
     property <int> effective-sidebar-mode: layout-mode == 2 ? 2 : (layout-mode == 1 && sidebar-mode == 0 ? 1 : sidebar-mode);
     property <bool> show-slot2: layout-mode == 0 && WorkspaceState.layout-slots >= 2 && active-tab != 4 && active-tab != 6 && WorkspaceState.slot2-tab != active-tab;
-    property <bool> show-slot3: show-slot2 && WorkspaceState.layout-slots == 3 && root.width >= 1340px && WorkspaceState.slot3-tab != active-tab && WorkspaceState.slot3-tab != WorkspaceState.slot2-tab;
+    property <bool> show-slot3: show-slot2 && WorkspaceState.layout-slots == 3 && root.viewport-width >= 1340px && WorkspaceState.slot3-tab != active-tab && WorkspaceState.slot3-tab != WorkspaceState.slot2-tab;
     property <int> visible-pane-count: show-slot3 ? 3 : (show-slot2 ? 2 : 1);
-    property <length> pane-width: (root.width - (layout-mode == 2 ? 0px : (effective-sidebar-mode == 0 ? 240px : (effective-sidebar-mode == 1 ? 56px : 0px)))) / root.visible-pane-count;
+    property <length> pane-width: (root.viewport-width - (layout-mode == 2 ? 0px : (effective-sidebar-mode == 0 ? 244px : (effective-sidebar-mode == 1 ? 56px : 0px)))) / root.visible-pane-count;
 
     forward-focus: hotkey-scope;
 
@@ -195,47 +204,44 @@ export component MainWindow inherits Window {
 
         key-pressed(event) => {
             if (event.text == Key.Escape) {
-                if (DownloadsState.series-prompt-open) {
-                    DownloadsState.confirm-series-download(2);
-                    return EventResult.accept;
-                }
-                if (DetailsState.lightbox-open) {
-                    DetailsState.close-lightbox();
-                    return EventResult.accept;
-                }
+                if (DownloadsState.series-prompt-open) { DownloadsState.confirm-series-download(2); return EventResult.accept; }
+                if (DetailsState.lightbox-open) { DetailsState.close-lightbox(); return EventResult.accept; }
                 if (MobileUiState.drawer-open) { MobileUiState.drawer-open = false; return EventResult.accept; }
-                if (MiniConsoleState.toast-message != "") {
-                    MiniConsoleState.dismiss-toast();
-                    return EventResult.accept;
-                }
+                if (MiniConsoleState.toast-message != "") { MiniConsoleState.dismiss-toast(); return EventResult.accept; }
                 return EventResult.reject;
             }
             if (event.modifiers.control || event.modifiers.meta) {
-                if (event.text == "v" || event.text == "V") {
-                    root.paste-and-add();
+                if (event.modifiers.shift && (event.text == "m" || event.text == "M") && PlatformCapsState.can-preview-device) {
+                    PlatformCapsState.set-preview-mode(PlatformCapsState.preview-mode == 0 ? 2 : (PlatformCapsState.preview-mode == 2 ? 1 : 0));
                     return EventResult.accept;
                 }
-                if (event.text == "f" || event.text == "F") {
-                    root.active-tab = 1;
-                    return EventResult.accept;
-                }
-                if (event.text == ",") {
-                    root.active-tab = 6;
-                    return EventResult.accept;
-                }
+                if (event.text == "v" || event.text == "V") { root.paste-and-add(); return EventResult.accept; }
+                if (event.text == "f" || event.text == "F") { root.active-tab = 1; return EventResult.accept; }
+                if (event.text == ",") { root.active-tab = 6; return EventResult.accept; }
             }
             return EventResult.reject;
         }
     }
 
-    VerticalLayout {
-        x: 0px;
-        y: 0px;
-        width: root.width;
-        height: root.height;
-        spacing: 0px;
+    if root.preview-active : DevicePreviewBar {
+        x: 0px; y: 0px; width: root.width;
+    }
 
-        if layout-mode == 2 : MobileHeader { engine-online: root.engine-online; }
+    app-viewport := Rectangle {
+        x: root.preview-active ? (root.width - self.width) / 2 : 0px;
+        y: root.preview-active ? 34px + max(0px, (root.height - 34px - self.height) / 2) : 0px;
+        width: root.viewport-width;
+        height: root.viewport-height;
+        clip: true;
+        background: Theme.bg-base;
+        border-radius: root.preview-active ? 14px : 0px;
+        border-width: root.preview-active ? 1px : 0px;
+        border-color: Theme.accent.transparentize(0.45);
+
+        VerticalLayout {
+            x: 0px; y: 0px; width: parent.width; height: parent.height; spacing: 0px;
+
+            if layout-mode == 2 : MobileHeader { engine-online: root.engine-online; }
         if layout-mode == 2 && MobileUiState.status-bar-pos == 0 : StatusBar {
             compact: true; engine-online: root.engine-online; engine-endpoint: root.engine-endpoint;
             webdav-status: root.webdav-status; cpu-text: DiagnosticsState.cpu-text;
@@ -243,19 +249,12 @@ export component MainWindow inherits Window {
         }
 
         if read-only-mode : Rectangle {
-            height: 30px;
-            background: Theme.status-warning.transparentize(0.82);
-
+            height: 30px; background: Theme.status-warning.transparentize(0.82);
             HorizontalLayout {
-                padding-left: 12px;
-                padding-right: 12px;
+                padding-left: 12px; padding-right: 12px;
                 Text {
-                    text: Strings.read-only-banner;
-                    color: Theme.status-warning;
-                    font-size: Theme.font-meta;
-                    font-weight: 600;
-                    vertical-alignment: center;
-                    overflow: elide;
+                    text: Strings.read-only-banner; color: Theme.status-warning;
+                    font-size: Theme.font-meta; font-weight: 600; vertical-alignment: center; overflow: elide;
                 }
             }
         }
@@ -470,28 +469,25 @@ export component MainWindow inherits Window {
         }
     }
 
-    if layout-mode == 2 : MobileDrawer {
-        x: 0px; y: 0px; width: parent.width; height: parent.height;
-        active-tab: root.active-tab; torrents-count: root.filter-all-count;
-        engine-online: root.engine-online; engine-label: root.engine-version-label;
-        select-tab(idx) => { root.active-tab = idx; }
-    }
-    MainOverlays {
-        x: 0px; y: 0px; width: parent.width; height: parent.height;
-        layout-mode: root.layout-mode; sidebar-tooltip: sidebar.active-tooltip;
-    }
-    if DetailsState.lightbox-open : FrameLightbox {
-        x: 0px; y: 0px; width: parent.width; height: parent.height;
-        caption: DetailsState.lightbox-caption; has-image: DetailsState.lightbox-has-image;
-        frame-image: DetailsState.lightbox-image;
-        close-lightbox => { DetailsState.close-lightbox(); }
-        prev-frame => { DetailsState.lightbox-prev(); }
-        next-frame => { DetailsState.lightbox-next(); }
-    }
-    if SyncSecurityState.conflict-open : DbConflictModal {
-        x: 0px; y: 0px; width: parent.width; height: parent.height;
-    }
-    if DownloadsState.series-prompt-open : SeriesDownloadModal {
-        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        if layout-mode == 2 : MobileDrawer {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            active-tab: root.active-tab; torrents-count: root.filter-all-count;
+            engine-online: root.engine-online; engine-label: root.engine-version-label;
+            select-tab(idx) => { root.active-tab = idx; }
+        }
+        MainOverlays {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            layout-mode: root.layout-mode; sidebar-tooltip: sidebar.active-tooltip;
+        }
+        if DetailsState.lightbox-open : FrameLightbox {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            caption: DetailsState.lightbox-caption; has-image: DetailsState.lightbox-has-image;
+            frame-image: DetailsState.lightbox-image;
+            close-lightbox => { DetailsState.close-lightbox(); }
+            prev-frame => { DetailsState.lightbox-prev(); }
+            next-frame => { DetailsState.lightbox-next(); }
+        }
+        if SyncSecurityState.conflict-open : DbConflictModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
+        if DownloadsState.series-prompt-open : SeriesDownloadModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
     }
 }

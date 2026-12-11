@@ -248,7 +248,7 @@ export component DiagnosticsView inherits Rectangle {
                 }
             }
 
-            // System Self-Check Card
+            // System Self-Check Card (selectable & copyable unified report)
             Rectangle {
                 vertical-stretch: 0;
                 border-radius: Theme.radius-card;
@@ -269,6 +269,18 @@ export component DiagnosticsView inherits Rectangle {
                             font-weight: 600;
                             horizontal-stretch: 1;
                             vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        if DiagnosticsState.checks-summary != "" : Text {
+                            text: DiagnosticsState.checks-summary;
+                            color: Theme.text-secondary;
+                            font-size: Theme.font-badge;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                        DiagBtn {
+                            label: "Копировать";
+                            clicked => { DiagnosticsState.copy-self-check(); }
                         }
                         DiagBtn {
                             label: DiagnosticsState.checking ? "..." : Strings.diag-btn-run-check;
@@ -276,34 +288,38 @@ export component DiagnosticsView inherits Rectangle {
                         }
                     }
 
-                    for item in DiagnosticsState.checks : HorizontalLayout {
-                        spacing: 8px;
-                        Text {
-                            text: "[" + item.status + "]";
-                            color: item.status == "FAIL" ? Theme.status-danger : (item.status == "WARN" ? Theme.status-warning : Theme.status-success);
-                            font-size: Theme.font-badge;
-                            font-weight: 600;
-                            width: 48px;
-                        }
-                        Text {
-                            text: item.title + ": " + item.detail;
-                            color: Theme.text-primary;
-                            font-size: Theme.font-badge;
-                            wrap: word-wrap;
-                            horizontal-stretch: 1;
+                    Rectangle {
+                        border-radius: Theme.radius-control;
+                        background: Theme.bg-elevated;
+                        border-width: 1px;
+                        border-color: Theme.border-default;
+
+                        VerticalLayout {
+                            padding: 10px;
+                            TextInput {
+                                text: DiagnosticsState.checks-text != ""
+                                    ? DiagnosticsState.checks-text
+                                    : "Нажмите «Проверить» для запуска автопроверки системы.";
+                                color: Theme.text-primary;
+                                font-size: Theme.font-badge;
+                                read-only: true;
+                                single-line: false;
+                                wrap: word-wrap;
+                                selection-background-color: Theme.accent;
+                                selection-foreground-color: Theme.text-on-accent;
+                            }
                         }
                     }
                 }
             }
 
-            // Rolling Event Log Viewer (up to 300 events)
+            // Rolling Event Log Viewer (unified multi-line selectable text block)
             Rectangle {
                 vertical-stretch: 0;
                 border-radius: Theme.radius-card;
                 background: Theme.bg-surface;
                 border-width: 1px;
                 border-color: Theme.border-default;
-                min-height: 260px;
 
                 VerticalLayout {
                     padding: 12px;
@@ -338,67 +354,45 @@ export component DiagnosticsView inherits Rectangle {
                             active: DiagnosticsState.log-level-filter == 3;
                             clicked => { DiagnosticsState.set-log-level-filter(3); }
                         }
-                        LineEdit {
-                            horizontal-stretch: 1;
-                            height: 28px;
-                            placeholder-text: Strings.diag-log-search-placeholder;
-                            text <=> DiagnosticsState.log-search-query;
-                            edited(val) => { DiagnosticsState.set-log-search-query(val); }
-                        }
                         DiagBtn {
                             label: "Копировать";
                             clicked => { DiagnosticsState.copy-filtered-logs(); }
                         }
                     }
 
-                    for entry in DiagnosticsState.filtered-logs : HorizontalLayout {
-                        spacing: 8px;
-                        Text {
-                            text: entry.timestamp;
-                            color: Theme.text-muted;
-                            font-size: Theme.font-badge;
-                            width: 62px;
-                            vertical-alignment: top;
-                        }
-                        Text {
-                            text: "[" + entry.level + "]";
-                            color: entry.level == "ERROR" ? Theme.status-danger : (entry.level == "WARN" ? Theme.status-warning : Theme.status-success);
-                            font-size: Theme.font-badge;
-                            font-weight: 600;
-                            width: 52px;
-                            vertical-alignment: top;
-                        }
-                        TextInput {
-                            text: entry.message;
-                            color: Theme.text-primary;
-                            font-size: Theme.font-badge;
-                            read-only: true;
-                            single-line: false;
-                            wrap: word-wrap;
-                            horizontal-stretch: 1;
-                            selection-background-color: Theme.accent;
-                            selection-foreground-color: Theme.text-on-accent;
-                        }
-                        Rectangle {
-                            width: 22px;
-                            height: 22px;
-                            border-radius: 4px;
-                            background: copy-row-ta.has-hover ? Theme.bg-elevated : transparent;
+                    LineEdit {
+                        height: 28px;
+                        placeholder-text: Strings.diag-log-search-placeholder;
+                        text <=> DiagnosticsState.log-search-query;
+                        edited(val) => { DiagnosticsState.set-log-search-query(val); }
+                    }
 
-                            copy-row-ta := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => {
-                                    DiagnosticsState.copy-log-line(entry.timestamp + " [" + entry.level + "] " + entry.message);
+                    Rectangle {
+                        height: 300px;
+                        border-radius: Theme.radius-control;
+                        background: Theme.bg-elevated;
+                        border-width: 1px;
+                        border-color: Theme.border-default;
+
+                        log-sv := ScrollView {
+                            width: parent.width;
+                            height: parent.height;
+                            VerticalLayout {
+                                width: log-sv.visible-width;
+                                padding: 10px;
+                                alignment: start;
+                                TextInput {
+                                    text: DiagnosticsState.filtered-logs-text != ""
+                                        ? DiagnosticsState.filtered-logs-text
+                                        : "Событий по текущему фильтру нет.";
+                                    color: Theme.text-primary;
+                                    font-size: Theme.font-badge;
+                                    read-only: true;
+                                    single-line: false;
+                                    wrap: word-wrap;
+                                    selection-background-color: Theme.accent;
+                                    selection-foreground-color: Theme.text-on-accent;
                                 }
-                            }
-
-                            Image {
-                                width: 12px;
-                                height: 12px;
-                                x: (parent.width - self.width) / 2;
-                                y: (parent.height - self.height) / 2;
-                                source: @image-url("../icons/copy.svg");
-                                colorize: copy-row-ta.has-hover ? Theme.accent : Theme.text-muted;
                             }
                         }
                     }

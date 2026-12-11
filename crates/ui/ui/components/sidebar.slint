@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
-import { DownloadsState, PlatformCapsState, PlaylistsState } from "../stage8_state.slint";
+import { DownloadsState, MiniConsoleState, PlatformCapsState, PlaylistsState } from "../stage8_state.slint";
 import { WorkspaceState, DiagnosticsState } from "../stage67_state.slint";
 import { SidebarConsole } from "sidebar_console.slint";
 
@@ -180,14 +180,18 @@ export component Sidebar inherits Rectangle {
                 }
             }
 
-            // Active Playlist & OS Platform badges (matching simulator top bar)
+            // Active Playlist (click to cycle) & OS Platform badges
             if !icons-only : HorizontalLayout {
                 spacing: 5px;
                 alignment: start;
                 Rectangle {
                     height: 20px;
                     border-radius: 4px;
-                    background: Theme.accent-soft;
+                    background: pl-badge-ta.has-hover ? Theme.accent.transparentize(0.75) : Theme.accent-soft;
+                    pl-badge-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { MiniConsoleState.cycle-active-playlist(); }
+                    }
                     HorizontalLayout {
                         padding-left: 7px;
                         padding-right: 7px;
@@ -208,7 +212,9 @@ export component Sidebar inherits Rectangle {
                         padding-left: 6px;
                         padding-right: 6px;
                         Text {
-                            text: PlatformCapsState.is-windows ? "Win x64" : (PlatformCapsState.is-macos ? "macOS" : "Portable");
+                            text: PlatformCapsState.is-android ? "Android"
+                                : (PlatformCapsState.is-windows ? "Win x64"
+                                : (PlatformCapsState.is-macos ? "macOS" : "Portable"));
                             color: Theme.text-muted;
                             font-size: 10px;
                             font-weight: 500;

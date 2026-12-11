@@ -129,10 +129,35 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     mc.set_dl_engine_state(dl_state);
     mc.set_dl_engine_label(SharedString::from(dl_label));
     mc.set_lan_bridge_active(cfg.lan_bridge_enabled && lan_running);
+    // Keep MiniConsole LAN IP strictly in sync with live LAN bridge host (fixes .82 vs .84 drift).
+    if let Some(live_host) = lan_base_url
+        .trim_start_matches("http://")
+        .trim_start_matches("https://")
+        .split(':')
+        .next()
+        .filter(|h| !h.is_empty() && *h != "127.0.0.1")
+    {
+        let eng_port = settings.engine.port;
+        let bridge_port = if cfg.lan_bridge_port < 1024 {
+            8091
+        } else {
+            cfg.lan_bridge_port
+        };
+        let matrix_short = format!("{live_host}:{eng_port}");
+        mc.set_matrix_lan_ip_short(SharedString::from(matrix_short.as_str()));
+        if cfg.lan_bridge_enabled && lan_running {
+            mc.set_lan_ip_short(SharedString::from(format!("{live_host}:{bridge_port}")));
+        } else {
+            mc.set_lan_ip_short(SharedString::from(matrix_short.as_str()));
+        }
+        ui.set_lan_endpoint_url(SharedString::from(format!("http://{live_host}:{eng_port}")));
+    }
 
     let wake_active = ctrl.downloads.update_wake_lock(cfg.wake_lock_enabled);
-    ui.global::<PlatformCapsState>()
-        .set_android_fg_active(is_android_foreground_service_active());
+    let p_caps = ui.global::<PlatformCapsState>();
+    if p_caps.get_preview_mode() == 0 {
+        p_caps.set_android_fg_active(is_android_foreground_service_active());
+    }
 
     let rows: Vec<DownloadItemRow> = records
         .iter()

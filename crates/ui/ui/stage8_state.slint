@@ -20,6 +20,11 @@ export global PlatformCapsState {
     in-out property <string> native-secret-label: "Windows DPAPI";
     in-out property <string> shortcut-modifier: "Ctrl";
     in-out property <bool> android-fg-active: false;
+    // Desktop viewport preview: 0 = Desktop (Windows), 1 = Tablet (768px), 2 = Android Phone (412px)
+    in-out property <bool> can-preview-device: true;
+    in-out property <int> preview-mode: 0;
+
+    callback set-preview-mode(int);
 }
 
 export global MiniConsoleState {
@@ -39,8 +44,11 @@ export global MiniConsoleState {
     in-out property <string> toast-message: "";
     in-out property <bool> engine-low-memory: true;
     in-out property <string> engine-mem-limit-hint: "384 МБ";
+    in-out property <int> settings-subtab: 0;
 
     callback open-downloads-tab();
+    callback open-engine-settings();
+    callback cycle-active-playlist();
     callback toggle-download-backend();
     callback copy-lan-ip();
     callback copy-matrix-lan-ip();

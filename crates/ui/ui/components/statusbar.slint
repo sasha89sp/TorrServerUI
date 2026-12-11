@@ -1,6 +1,33 @@
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
-import { MiniConsoleState } from "../stage8_state.slint";
+import { MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
+
+component ModeSegBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 19px;
+    border-radius: 3px;
+    background: active ? Theme.accent : (ta.has-hover ? Theme.bg-subtle : transparent);
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        Text {
+            text: root.label;
+            color: active ? Theme.text-on-accent : Theme.text-secondary;
+            font-size: 10px;
+            font-weight: active ? 700 : 500;
+            vertical-alignment: center;
+        }
+    }
+}
 
 export component StatusBar inherits Rectangle {
     in property <bool> engine-online: false;
@@ -12,6 +39,11 @@ export component StatusBar inherits Rectangle {
     in property <string> ping-text: "-- ms";
     in property <string> app-version: "v1.1.0";
     in property <bool> compact: false;
+
+    property <bool> vpn-active: MiniConsoleState.vpn-dot-state > 0;
+    property <color> vpn-fg: MiniConsoleState.vpn-dot-state == 2 ? Theme.status-success
+        : (MiniConsoleState.vpn-dot-state == 1 ? Theme.accent
+        : (MiniConsoleState.vpn-dot-state == 3 ? Theme.status-danger : Theme.text-muted));
 
     height: compact ? 24px : 30px;
     background: Theme.bg-surface;
@@ -50,13 +82,23 @@ export component StatusBar inherits Rectangle {
                     vertical-alignment: center;
                 }
 
-                // AmneziaWG pill matching simulator status bar
+                // AmneziaWG pill: muted when Off, accent/success only when active
                 VerticalLayout {
                     alignment: center;
                     Rectangle {
                         height: 19px;
                         border-radius: 4px;
-                        background: Theme.accent-soft;
+                        background: root.vpn-active
+                            ? (MiniConsoleState.vpn-dot-state == 2 ? Theme.status-success.transparentize(0.84) : Theme.accent-soft)
+                            : (awg-ta.has-hover ? Theme.bg-subtle : Theme.bg-elevated);
+                        border-width: root.vpn-active ? 0px : 1px;
+                        border-color: Theme.border-default;
+
+                        awg-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { MiniConsoleState.cycle-vpn-mode(); }
+                        }
+
                         HorizontalLayout {
                             padding-left: 6px;
                             padding-right: 6px;
@@ -67,12 +109,12 @@ export component StatusBar inherits Rectangle {
                                     source: @image-url("../icons/shield.svg");
                                     width: 11px;
                                     height: 11px;
-                                    colorize: Theme.accent;
+                                    colorize: root.vpn-fg;
                                 }
                             }
                             Text {
                                 text: "AWG: " + MiniConsoleState.vpn-mode-label;
-                                color: Theme.accent;
+                                color: root.vpn-fg;
                                 font-size: 10px;
                                 font-weight: 600;
                                 vertical-alignment: center;
@@ -81,7 +123,7 @@ export component StatusBar inherits Rectangle {
                     }
                 }
 
-                // WebDAV revision status matching simulator
+                // WebDAV revision status
                 HorizontalLayout {
                     spacing: 4px;
                     VerticalLayout {
@@ -105,13 +147,46 @@ export component StatusBar inherits Rectangle {
             Rectangle { horizontal-stretch: 1; }
 
             HorizontalLayout {
-                spacing: compact ? 8px : 12px;
+                spacing: compact ? 8px : 10px;
                 alignment: end;
 
                 if !compact : Text { text: "CPU " + cpu-text; color: Theme.text-secondary; font-size: Theme.font-badge; font-weight: 500; vertical-alignment: center; }
                 Text { text: "RAM " + ram-text; color: Theme.text-secondary; font-size: Theme.font-badge; font-weight: 500; vertical-alignment: center; }
                 if !compact : Text { text: "DHT " + dht-text; color: Theme.text-secondary; font-size: Theme.font-badge; vertical-alignment: center; }
                 Text { text: "Ping " + ping-text; color: Theme.status-success; font-size: Theme.font-badge; vertical-alignment: center; }
+
+                // Desktop viewport switcher: Windows / Tablet / Android Phone
+                if !compact && PlatformCapsState.can-preview-device : VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 21px;
+                        border-radius: 4px;
+                        background: Theme.bg-base;
+                        border-width: 1px;
+                        border-color: Theme.border-default;
+
+                        HorizontalLayout {
+                            padding: 1px;
+                            spacing: 1px;
+                            ModeSegBtn {
+                                label: "ПК";
+                                active: PlatformCapsState.preview-mode == 0;
+                                clicked => { PlatformCapsState.set-preview-mode(0); }
+                            }
+                            ModeSegBtn {
+                                label: "Планш.";
+                                active: PlatformCapsState.preview-mode == 1;
+                                clicked => { PlatformCapsState.set-preview-mode(1); }
+                            }
+                            ModeSegBtn {
+                                label: "Android";
+                                active: PlatformCapsState.preview-mode == 2;
+                                clicked => { PlatformCapsState.set-preview-mode(2); }
+                            }
+                        }
+                    }
+                }
+
                 if !compact : VerticalLayout {
                     alignment: center;
                     Rectangle {

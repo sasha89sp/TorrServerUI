@@ -2,16 +2,17 @@ use std::sync::{Arc, Mutex};
 use torrserver_core::{
     filter_diagnostic_logs, format_bytes, CrashLogStatus, ProfilerSample, SelfCheckItem,
 };
-use torrserver_infra::{
-    check_github_app_update, clear_crash_log, export_text_artifact, inspect_crash_log,
-};
+use torrserver_infra::{clear_crash_log, export_text_artifact, inspect_crash_log};
 use torrserver_platform::{open_url_in_browser, set_clipboard_text};
 use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecModel};
 use torrserver_ui::{DiagnosticLogRow, DiagnosticsState, MainWindow};
 
-use crate::diagnostics_tasks::{compose_markdown_snapshot, run_self_check_action};
+use crate::diagnostics_tasks::{
+    check_app_updates_action, check_matrix_updates_action, compose_markdown_snapshot,
+    format_self_checks_text, run_self_check_action,
+};
 use crate::stage8_helpers::show_toast;
-use crate::viewmodel::{AppController, APP_VERSION};
+use crate::viewmodel::AppController;
 
 pub struct DiagnosticsContext {
     pub log_level_filter: Mutex<i32>,
@@ -20,6 +21,7 @@ pub struct DiagnosticsContext {
     pub last_profiler: Mutex<ProfilerSample>,
     pub last_crash: Mutex<CrashLogStatus>,
     pub last_update_url: Mutex<String>,
+    pub last_matrix_update_url: Mutex<String>,
 }
 
 impl Default for DiagnosticsContext {
@@ -31,6 +33,7 @@ impl Default for DiagnosticsContext {
             last_profiler: Mutex::new(ProfilerSample::default()),
             last_crash: Mutex::new(CrashLogStatus::default()),
             last_update_url: Mutex::new(String::new()),
+            last_matrix_update_url: Mutex::new(String::new()),
         }
     }
 }
@@ -61,10 +64,16 @@ pub fn push_filtered_logs_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
             message: SharedString::from(ev.message.as_str()),
         })
         .collect();
+    let filtered_text: String = filtered
+        .iter()
+        .map(|ev| format!("{} [{}] {}", ev.timestamp, ev.level.as_str(), ev.message))
+        .collect::<Vec<_>>()
+        .join("\n");
     let ds = ui.global::<DiagnosticsState>();
     ds.set_error_count(err_cnt);
     ds.set_warn_count(warn_cnt);
     ds.set_filtered_logs(ModelRc::new(VecModel::from(rows)));
+    ds.set_filtered_logs_text(SharedString::from(filtered_text));
 }
 
 pub fn refresh_crash_status_async(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
@@ -101,17 +110,93 @@ pub fn apply_crash_status_to_ui(ui: &MainWindow, status: &CrashLogStatus) {
 
 pub fn wire_diagnostics_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let ds = ui.global::<DiagnosticsState>();
-    let repo = ctrl
+    let (app_repo, matrix_repo) = ctrl
         .settings
         .lock()
-        .map(|s| s.update_repo.clone())
-        .unwrap_or_else(|_| "YouROK/TorrServer".to_string());
-    ds.set_update_repo(SharedString::from(repo));
+        .map(|s| {
+            let saved = s.update_repo.trim();
+            // Migrate legacy default "YouROK/TorrServer" in About -> TorrServerUI repo.
+            let app = if saved.is_empty() || saved.eq_ignore_ascii_case("YouROK/TorrServer") {
+                "sasha89sp/TorrServerUI".to_string()
+            } else {
+                saved.to_string()
+            };
+            let matrix = s
+                .extra
+                .get("matrix_update_repo")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|v| !v.is_empty())
+                .unwrap_or("YouROK/TorrServer")
+                .to_string();
+            (app, matrix)
+        })
+        .unwrap_or_else(|_| {
+            (
+                "sasha89sp/TorrServerUI".to_string(),
+                "YouROK/TorrServer".to_string(),
+            )
+        });
+    ds.set_update_repo(SharedString::from(app_repo));
+    ds.set_matrix_update_repo(SharedString::from(matrix_repo));
 
     {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         ds.on_run_self_check(move || run_self_check_action(&c, w.clone()));
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_copy_self_check(move || {
+            let checks = c
+                .diag
+                .last_checks
+                .lock()
+                .map(|g| g.clone())
+                .unwrap_or_default();
+            let payload = format_self_checks_text(&checks);
+            let c_bg = Arc::clone(&c);
+            let w_bg = w.clone();
+            c.runtime.spawn_blocking(move || {
+                let note = if payload.is_empty() {
+                    "Отчёт автопроверки пока пуст.".to_string()
+                } else {
+                    match set_clipboard_text(&payload) {
+                        Ok(()) => "Отчёт автопроверки скопирован в буфер обмена.".to_string(),
+                        Err(err) => format!("Не удалось скопировать: {err}"),
+                    }
+                };
+                show_toast(&c_bg.runtime, &w_bg, note);
+            });
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_copy_plain_text(move |text, label| {
+            let payload = text.to_string();
+            let lbl = label.to_string();
+            if payload.trim().is_empty() {
+                show_toast(&c.runtime, &w, "Нечего копировать.");
+                return;
+            }
+            let c_bg = Arc::clone(&c);
+            let w_bg = w.clone();
+            c.runtime.spawn_blocking(move || {
+                let note = match set_clipboard_text(&payload) {
+                    Ok(()) => {
+                        if lbl.trim().is_empty() {
+                            "Текст скопирован в буфер обмена.".to_string()
+                        } else {
+                            format!("{lbl} скопировано в буфер обмена.")
+                        }
+                    }
+                    Err(err) => format!("Не удалось скопировать: {err}"),
+                };
+                show_toast(&c_bg.runtime, &w_bg, note);
+            });
+        });
     }
     {
         let c = Arc::clone(ctrl);
@@ -326,52 +411,7 @@ pub fn wire_diagnostics_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         ds.on_check_app_updates(move |repo_slug| {
-            let slug = repo_slug.trim().to_string();
-            if !slug.is_empty() {
-                c.mutate_settings(|s| s.update_repo = slug.clone());
-            }
-            if let Some(win) = w.upgrade() {
-                let s = win.global::<DiagnosticsState>();
-                s.set_update_checking(true);
-                s.set_update_status(SharedString::from("Checking GitHub Releases..."));
-            }
-            let c_bg = Arc::clone(&c);
-            let w_bg = w.clone();
-            c.runtime.spawn(async move {
-                let res = check_github_app_update(&slug, APP_VERSION).await;
-                let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(win) = w_bg.upgrade() {
-                        let s = win.global::<DiagnosticsState>();
-                        s.set_update_checking(false);
-                        match res {
-                            Ok(info) => {
-                                if let Ok(mut g) = c_bg.diag.last_update_url.lock() {
-                                    *g = info.release_url.clone();
-                                }
-                                s.set_update_available(info.update_available);
-                                s.set_update_url(SharedString::from(info.release_url));
-                                s.set_update_notes(SharedString::from(info.notes));
-                                let status = if info.update_available {
-                                    format!(
-                                        "New release available: {} (current {})",
-                                        info.latest_version, info.current_version
-                                    )
-                                } else {
-                                    format!(
-                                        "Up to date: {} (latest GitHub tag: {})",
-                                        info.current_version, info.latest_version
-                                    )
-                                };
-                                s.set_update_status(SharedString::from(status));
-                            }
-                            Err(err) => {
-                                s.set_update_available(false);
-                                s.set_update_status(SharedString::from(err));
-                            }
-                        }
-                    }
-                });
-            });
+            check_app_updates_action(&c, w.clone(), repo_slug.to_string());
         });
     }
     {
@@ -380,6 +420,29 @@ pub fn wire_diagnostics_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             let url = c
                 .diag
                 .last_update_url
+                .lock()
+                .map(|g| g.clone())
+                .unwrap_or_default();
+            if url.starts_with("https://") || url.starts_with("http://") {
+                c.runtime.spawn_blocking(move || {
+                    let _ = open_url_in_browser(&url);
+                });
+            }
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_check_matrix_updates(move |repo_slug| {
+            check_matrix_updates_action(&c, w.clone(), repo_slug.to_string());
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        ds.on_open_matrix_update_release(move || {
+            let url = c
+                .diag
+                .last_matrix_update_url
                 .lock()
                 .map(|g| g.clone())
                 .unwrap_or_default();

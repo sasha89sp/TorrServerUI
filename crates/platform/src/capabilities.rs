@@ -119,6 +119,30 @@ impl PlatformCapabilities {
             }
         }
     }
+
+    /// Simulated Android capability profile used by desktop Tablet/Phone preview mode.
+    pub fn android_preview() -> Self {
+        Self {
+            os_id: "android",
+            os_label: "Android (Превью)",
+            short_label: "Android Preview • MatriX",
+            is_windows: false,
+            is_macos: false,
+            is_android: true,
+            supports_tray: false,
+            supports_win_autostart: false,
+            supports_simple_autostart: false,
+            supports_high_priority: false,
+            supports_workspace: false,
+            supports_win_metrics: false,
+            supports_custom_player_exe: false,
+            supports_aria2: false,
+            supports_finder_reveal: false,
+            supports_builtin_browser: false,
+            native_secret_label: "Android Keystore",
+            shortcut_modifier: "Ctrl",
+        }
+    }
 }
 
 static ANDROID_FG_ACTIVE: AtomicBool = AtomicBool::new(false);

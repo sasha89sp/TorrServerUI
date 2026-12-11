@@ -1,0 +1,123 @@
+import { LineEdit } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { DiagnosticsState } from "../stage67_state.slint";
+
+component MatrixUpdBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> accent: false;
+    callback clicked();
+
+    height: 30px;
+    min-width: 96px;
+    border-radius: Theme.radius-control;
+    background: accent ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+    border-width: accent ? 0px : 1px;
+    border-color: Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text {
+            text: root.label;
+            color: accent ? Theme.text-on-accent : Theme.text-primary;
+            font-size: Theme.font-badge;
+            font-weight: accent ? 600 : 500;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+/// GitHub Releases update checker for TorrServer MatriX (moved from About -> Settings -> Engine).
+export component MatrixUpdateCard inherits Rectangle {
+    vertical-stretch: 0;
+    border-radius: Theme.radius-card;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 10px;
+        alignment: start;
+
+        Text {
+            text: "Проверка обновлений TorrServer MatriX (GitHub Releases)";
+            color: Theme.text-primary;
+            font-size: Theme.font-panel-title;
+            font-weight: 600;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            LineEdit {
+                horizontal-stretch: 1;
+                height: 30px;
+                placeholder-text: "YouROK/TorrServer";
+                text <=> DiagnosticsState.matrix-update-repo;
+            }
+            MatrixUpdBtn {
+                label: DiagnosticsState.matrix-update-checking ? "..." : Strings.about-btn-check-updates;
+                accent: true;
+                clicked => { DiagnosticsState.check-matrix-updates(DiagnosticsState.matrix-update-repo); }
+            }
+        }
+
+        if DiagnosticsState.matrix-update-url != "" || DiagnosticsState.matrix-update-notes != "" : HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+
+            if DiagnosticsState.matrix-update-url != "" : MatrixUpdBtn {
+                label: Strings.about-btn-open-release;
+                clicked => { DiagnosticsState.open-matrix-update-release(); }
+            }
+            if DiagnosticsState.matrix-update-notes != "" : MatrixUpdBtn {
+                label: "Копировать описание";
+                clicked => {
+                    DiagnosticsState.copy-plain-text(DiagnosticsState.matrix-update-notes, "Описание обновления MatriX");
+                }
+            }
+        }
+
+        if DiagnosticsState.matrix-update-status != "" : TextInput {
+            text: DiagnosticsState.matrix-update-status;
+            color: DiagnosticsState.matrix-update-available ? Theme.status-success : Theme.text-secondary;
+            font-size: Theme.font-meta;
+            font-weight: 600;
+            read-only: true;
+            single-line: false;
+            wrap: word-wrap;
+            selection-background-color: Theme.accent;
+            selection-foreground-color: Theme.text-on-accent;
+        }
+
+        if DiagnosticsState.matrix-update-notes != "" : Rectangle {
+            border-radius: Theme.radius-control;
+            background: Theme.bg-elevated;
+            border-width: 1px;
+            border-color: Theme.border-default;
+
+            VerticalLayout {
+                padding: 10px;
+                TextInput {
+                    text: DiagnosticsState.matrix-update-notes;
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-badge;
+                    read-only: true;
+                    single-line: false;
+                    wrap: word-wrap;
+                    selection-background-color: Theme.accent;
+                    selection-foreground-color: Theme.text-on-accent;
+                }
+            }
+        }
+    }
+}

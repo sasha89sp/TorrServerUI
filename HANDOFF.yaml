@@ -3,13 +3,13 @@ version: "1.1.0"
 current_stage: 8
 last_updated: "2026-12-11"
 next_action: >
-  Завершены исправления ADR-035 (устранение мгновенного сбоя Android arm64 APK при запуске):
-  (1) `Cargo.toml`, `crates/app/build.rs`, `android/app/build.gradle.kts`, `.github/workflows/build-android.yml`: заменено `strip = true` на `strip = "debuginfo"`, добавлены `-Wl,-u,ANativeActivity_onCreate` / `-Wl,-u,android_main` / `-llog`, `keepDebugSymbols += "**/*.so"` и CI-проверка экспорта символов `llvm-nm` + автоупаковка `libc++_shared.so`;
-  (2) `crates/app/src/{lib,os_bridge,engine_bridge,viewmodel}.rs`: на Android включён нативный цикл Slint `ui.run()` (без десктопного трея, `window_handle()` до `InitWindow` и фонового опроса буфера обмена), убраны стартовые `.expect(...)`;
-  (3) `Cargo.toml`, `crates/infra/Cargo.toml`: `rustls-tls-native-roots` ограничен не-Android платформами (Android использует `rustls-tls-webpki-roots`);
-  (4) `crates/platform/src/{android_bridge,lib}.rs`, `crates/infra/src/crash.rs`, `android/app/src/main/java/com/torrserverui/app/{MainActivity,TorrServerForegroundService}.kt`, `ic_stat_torrserver.xml`: добавлено логирование этапов старта и паник в Android Logcat (`TorrServerUI`), пересоздаваемый `Mutex<Option<Arc<AndroidContext>>>`, отложенный запрос `POST_NOTIFICATIONS` (с пропуском на Android TV) и монохромная иконка + `try/catch` для `startForeground`.
+  Завершены улучшения ADR-036 (раздельные проверки обновлений, выделяемый текст, десктопный предпросмотр Android/Планшета и визуальные правки UI):
+  (1) Разделены проверки обновлений GitHub: в «О программе» (`AboutView`) проверяется сам клиент `sasha89sp/TorrServerUI` (с fallback на `/releases?per_page=1`), а проверка `YouROK/TorrServer` (MatriX) вынесена в `MatrixUpdateCard` в самый низ «Настройки → Движок» с кнопкой копирования описания;
+  (2) Текст в «О программе» (`CHANGELOG` и описание релиза), «Автопроверке системы» и «Журнале событий» переведён в единые многострочные выделяемые блоки `TextInput { read-only: true; single-line: false; }` с поддержкой `Ctrl+C` по любому диапазону строк и кнопками копирования;
+  (3) На десктопе добавлен режим предпросмотра **«ПК | Планш. | Android»** (сегментный переключатель в статус-баре, верхняя панель `DevicePreviewBar`, горячая клавиша `Ctrl+Shift+M` и профиль `PlatformCapabilities::android_preview()`);
+  (4) Исправлены рассинхрон LAN IP между «Загрузками» и мини-пультом, правое выравнивание панелей «ТВ (DLNA)» / «Папка» и ширина кнопки «Раздавать / Стоп раздачи» (`98px` на ПК + 2-строчный мобильный режим), приглушена и сделана кликабельной плашка `AWG: Выкл`, стали кликабельны `Wake Lock`, `Плейлист` и строка обновления `MatriX` в мини-пульте, исправлена иконка «Раздачи» (`torrents.svg`) в `MobileBottomNav` и добавлена горизонтальная прокрутка 8 вкладок `SettingsView` для узких экранов.
   Все файлы `.rs` и `.slint` строго ≤ 500 строк, заглушек/TODO нет.
-  Следующий шаг: запушить изменения в GitHub, дождаться сборки `Build Android arm64 APK` (включая шаг проверки `ANativeActivity_onCreate` / `android_main`) и проверить запуск нового `TorrServerUI-android-arm64.apk` на Android-устройстве.
+  Следующий шаг: запушить изменения в GitHub, дождаться сборок Windows x64 portable и Android arm64 APK и проверить предпросмотр Android прямо в Windows-версии.
 stages:
   - id: 0
     name: "Каркас, документация и CI"

@@ -306,36 +306,46 @@ export component SidebarConsole inherits Rectangle {
                 }
             }
 
-            // 3. TorrServer MatriX status + Restart + Web UI
+            // 3. TorrServer MatriX status (click -> Settings/Engine) + Restart + Web UI
             Rectangle {
                 height: 24px;
                 border-radius: Theme.radius-control;
-                background: transparent;
+                background: mx-row-ta.has-hover ? Theme.bg-subtle : transparent;
 
                 HorizontalLayout {
                     padding-left: 7px;
                     padding-right: 3px;
                     spacing: 5px;
 
-                    VerticalLayout {
-                        alignment: center;
-                        Rectangle {
-                            width: 7px;
-                            height: 7px;
-                            border-radius: 4px;
-                            background: MiniConsoleState.matrix-restarting ? Theme.status-warning
-                                : (root.engine-online ? Theme.status-success : Theme.status-danger);
-                        }
-                    }
-                    Text {
-                        text: MiniConsoleState.matrix-restarting ? "Перезапуск..."
-                            : (MiniConsoleState.matrix-update-badge != "" ? MiniConsoleState.matrix-update-badge : root.engine-label);
-                        color: Theme.text-primary;
-                        font-size: Theme.font-badge;
-                        font-weight: 600;
-                        vertical-alignment: center;
-                        overflow: elide;
+                    Rectangle {
                         horizontal-stretch: 1;
+                        mx-row-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { MiniConsoleState.open-engine-settings(); }
+                        }
+                        HorizontalLayout {
+                            spacing: 5px;
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 7px;
+                                    height: 7px;
+                                    border-radius: 4px;
+                                    background: MiniConsoleState.matrix-restarting ? Theme.status-warning
+                                        : (root.engine-online ? Theme.status-success : Theme.status-danger);
+                                }
+                            }
+                            Text {
+                                text: MiniConsoleState.matrix-restarting ? "Перезапуск..."
+                                    : (MiniConsoleState.matrix-update-badge != "" ? MiniConsoleState.matrix-update-badge : root.engine-label);
+                                color: MiniConsoleState.matrix-update-badge != "" ? Theme.accent : Theme.text-primary;
+                                font-size: Theme.font-badge;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                            }
+                        }
                     }
                     VerticalLayout {
                         alignment: center;

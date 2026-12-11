@@ -45,20 +45,39 @@ pub async fn check_github_app_update(
         .await
         .map_err(|e| format!("GitHub update check failed: {e}"))?;
 
-    if !resp.status().is_success() {
+    let rel: GithubLatestRelease = if resp.status().as_u16() == 404 {
+        let list_url = format!("https://api.github.com/repos/{slug}/releases?per_page=1");
+        let list_resp = client
+            .get(&list_url)
+            .header("Accept", "application/vnd.github+json")
+            .send()
+            .await
+            .map_err(|e| format!("GitHub update check failed: {e}"))?;
+        if !list_resp.status().is_success() {
+            return Err(format!("GitHub API HTTP {}", list_resp.status().as_u16()));
+        }
+        let mut items: Vec<GithubLatestRelease> = list_resp
+            .json()
+            .await
+            .map_err(|e| format!("GitHub release JSON error: {e}"))?;
+        items
+            .drain(..)
+            .next()
+            .ok_or_else(|| "В репозитории пока нет опубликованных релизов GitHub.".to_string())?
+    } else if !resp.status().is_success() {
         return Err(format!("GitHub API HTTP {}", resp.status().as_u16()));
-    }
+    } else {
+        resp.json()
+            .await
+            .map_err(|e| format!("GitHub release JSON error: {e}"))?
+    };
 
-    let rel: GithubLatestRelease = resp
-        .json()
-        .await
-        .map_err(|e| format!("GitHub release JSON error: {e}"))?;
     let latest = rel.tag_name.trim().to_string();
     let update_available = is_newer_version(current_version, &latest);
     let notes = rel
         .body
         .lines()
-        .take(12)
+        .take(40)
         .collect::<Vec<_>>()
         .join("\n")
         .trim()

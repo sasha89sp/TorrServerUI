@@ -40,7 +40,7 @@
 ## Слой `platform` (`crates/platform` — 100% ОС-абстракция)
 - `crates/platform/Cargo.toml` — манифест крейта `torrserver-platform`.
 - `crates/platform/src/lib.rs` — экспорт всех платформенных сервисов и `os_summary`.
-- `crates/platform/src/capabilities.rs` — матрица `PlatformCapabilities`, системный Wake Lock (`SetThreadExecutionState`/`caffeinate`), `free_disk_space_bytes`, `reveal_in_file_manager` (`explorer /select` / `open -R`), `chmod +x` и Android Foreground Service hook.
+- `crates/platform/src/capabilities.rs` — матрица `PlatformCapabilities` (включая `android_preview()` для десктопного предпросмотра Android), системный Wake Lock (`SetThreadExecutionState`/`caffeinate`), `free_disk_space_bytes`, `reveal_in_file_manager` (`explorer /select` / `open -R`), `chmod +x` и Android Foreground Service hook.
 - `crates/platform/src/paths.rs` — разрешение `UserData/` (Windows portable, macOS `~/Library/Application Support/TorrServerUI`, Android data dir), каталогов `Downloads/`, `vpn/`, `modules/aria2/` и проверка прав записи.
 - `crates/platform/src/theme.rs` — чтение темы и акцентного цвета ОС (Windows реестр / macOS `defaults`).
 - `crates/platform/src/single_instance.rs` — Single Instance (`CreateMutexW` по SHA-256 пути `UserData/` + IPC `interprocess` `SHOW`).
@@ -117,13 +117,13 @@
 - `crates/infra/src/history_store.rs` — загрузка и атомарная запись истории/избранного `UserData/torrserver/history.json` (`.tmp` + `rename`, RO-safe).
 - `crates/infra/src/secrets.rs` — хранилище секретов `UserData/secrets.enc`: Windows DPAPI / macOS Keychain и кроссплатформенный мастер-пароль (`Argon2id` + `ChaCha20-Poly1305` AEAD, атомарная запись).
 - `crates/infra/src/webdav.rs` — WebDAV-клиент (`PROPFIND`, `MKCOL`, `.sync.lock` 120 с, `GET`/`PUT`/`DELETE` по белому списку имён включая `vpn_secrets.enc`, `sha256_hex`).
-- `crates/infra/src/updates.rs` — проверка обновлений GitHub Releases, инспекция и очистка `crash.log`, атомарный экспорт диагностических артефактов в `UserData/Exports/`.
+- `crates/infra/src/updates.rs` — проверка обновлений GitHub Releases (`sasha89sp/TorrServerUI` и `YouROK/TorrServer`, fallback на `/releases?per_page=1` при prerelease), инспекция и очистка `crash.log`, атомарный экспорт диагностических артефактов в `UserData/Exports/`.
 
 ## Слой `ui` (`crates/ui` — 100% Slint UI)
 - `crates/ui/Cargo.toml` — манифест крейта `torrserver-ui`.
 - `crates/ui/build.rs` — компиляция `ui/main.slint` в стиле Fluent (`slint-build`).
 - `crates/ui/src/lib.rs` — экспорт сгенерированных Slint-компонентов.
-- `crates/ui/ui/main.slint` — корневое `MainWindow` с адаптивностью Desktop / Compact / Mobile, десктопными горячими клавишами (`Ctrl/Cmd+V/F/,`, `Esc`), `MobileHeader`, Read-Only баннером и пробросом всех глобальных синглтонов.
+- `crates/ui/ui/main.slint` — корневое `MainWindow` с адаптивностью Desktop / Compact / Mobile, десктопным предпросмотром `ПК` / `Планшет` / `Android` (`DevicePreviewBar` + рамка `app-viewport` + `Ctrl+Shift+M`), горячими клавишами (`Ctrl/Cmd+V/F/,`, `Esc`), `MobileHeader`, Read-Only баннером и пробросом всех глобальных синглтонов.
 - `crates/ui/ui/theme.slint` — глобальный синглтон `Theme` (Dark / Light + системный акцент + адаптивные радиусы macOS).
 - `crates/ui/ui/strings.slint` — глобальный синглтон `Strings` (`ru`/`en`).
 - `crates/ui/ui/types.slint` — структуры моделей Slint (включая `rating-kp`/`rating-imdb` в `TorrentSummaryRow`, `PlaylistRow`, `DownloadItemRow`, `AmneziaConfigRow`).
@@ -133,17 +133,18 @@
 - `crates/ui/ui/stage67_state.slint` — глобальные синглтоны `SyncSecurityState`, `WorkspaceState` и `DiagnosticsState`.
 - `crates/ui/ui/stage8_state.slint` — глобальные синглтоны `PlatformCapsState`, `MiniConsoleState`, `MobileUiState`, `PlaylistsState`, `DownloadsState`, `VpnState` и `SeriesTrackerState`.
 - `crates/ui/ui/detached_window.slint` — нативное открепляемое окно `DetachedWindow` для модулей Workspace.
-- `crates/ui/ui/components/sidebar.slint` — 3-режимный сайдбар (`240px` / `56px` / `0px`) с прокручиваемой верхней навигацией (`ScrollView`) и закреплённым мини-пультом.
-- `crates/ui/ui/components/sidebar_console.slint` — закреплённый 5-строчный мини-пульт сайдбара с векторными Fluent-иконками (движок загрузок, LAN IP 1-клик, MatriX перезапуск/Web UI, AmneziaWG, WebDAV `rev. N`) и ховер-тултипами в 56px режиме.
+- `crates/ui/ui/components/sidebar.slint` — 3-режимный сайдбар (`240px` / `56px` / `0px`) с кликабельным бейджем переключения плейлиста, прокручиваемой верхней навигацией (`ScrollView`) и закреплённым мини-пультом.
+- `crates/ui/ui/components/sidebar_console.slint` — закреплённый 5-строчный мини-пульт сайдбара с векторными Fluent-иконками (движок загрузок, синхронизированный LAN IP 1-клик, кликабельный статус MatriX с переходом в Настройки → Движок, перезапуск/Web UI, AmneziaWG, WebDAV `rev. N`) и ховер-тултипами в 56px режиме.
 - `crates/ui/ui/components/ui_controls.slint` — переиспользуемые Fluent-контролы по симулятору: выпадающий список `SelectDropdown` (`PopupWindow`) и строка-чекбокс `CheckRow`.
 - `crates/ui/ui/components/overlays.slint` — плавающие оверлеи поверх окна: компактные тултипы 56px мини-пульта и всплывающие тост-уведомления с вычисляемой высотой.
 - `crates/ui/ui/components/mobile_header.slint` — компактная верхняя шапка для Android/Mobile (AmneziaWG, MatriX `↻`, WebDAV `☁`).
-- `crates/ui/ui/components/statusbar.slint` — нижний статус-бар `28px`.
-- `crates/ui/ui/components/mobile_nav.slint` — нижняя мобильная навигация `56px` (`44×44px`).
+- `crates/ui/ui/components/device_preview_bar.slint` — верхняя панель десктопного предпросмотра (`ПК (Windows)` / `Планшет` / `Телефон Android`, подсказка `Ctrl+Shift+M`), отображаемая при активном режиме эмуляции устройства.
+- `crates/ui/ui/components/statusbar.slint` — нижний статус-бар `28px` с кликабельной плашкой AmneziaWG (приглушённой при выключенном VPN) и сегментным переключателем вида `ПК | Планш. | Android` на десктопе.
+- `crates/ui/ui/components/mobile_nav.slint` — нижняя мобильная навигация `56px` (`44×44px`) с раздельными иконками `torrents.svg` и `download.svg`.
 - `crates/ui/ui/components/playlists_bar.slint` — панель переключения умных плейлистов, создания, выбора целевого плейлиста и экспорта JSON/M3U.
-- `crates/ui/ui/components/download_item_card.slint` — карточка задачи офлайн-загрузок и раздачи (`Раздавать / Стоп раздачи`, рейтинг `R`, кнопка копирования прямой LAN-ссылки, локальный запуск и управление).
+- `crates/ui/ui/components/download_item_card.slint` — карточка задачи офлайн-загрузок и раздачи (`Раздавать / Стоп раздачи` фиксированной ширины `98px` на ПК, 2-строчная адаптация для узких/мобильных экранов, рейтинг `R`, прямая LAN-ссылка, локальный запуск и управление).
 - `crates/ui/ui/components/downloads_header.slint` — компактная шапка режима загрузок (`MatriX` | `aria2c` | `Гибрид`, режим раздачи и лимит отдачи) с отслеживанием наведения на кнопку «Гибрид».
-- `crates/ui/ui/components/downloads_view.slint` — экран «Загрузки (Офлайн)»: верхняя плашка пожизненной статистики трафика `aria2c`, статуса Умного LAN-моста, массовые кнопки «Пауза все» / «Старт все» и всплывающее описание режима «Гибрид» при наведении.
+- `crates/ui/ui/components/downloads_view.slint` — экран «Загрузки (Офлайн)»: верхняя плашка пожизненной статистики трафика `aria2c`, статуса Умного LAN-моста, кликабельный бейдж `Wake Lock`, выровненные по правому краю панели «ТВ (DLNA)» и массовых кнопок «Пауза все» / «Старт все» / «Открыть папку».
 - `crates/ui/ui/components/series_download_modal.slint` — модальный диалог выбора скачивания сериала (Вариант Б: «Весь сериал (N сер., X ГБ)» / «Только SxxExx» / «Отмена»).
 - `crates/ui/ui/components/vpn_settings_card.slint` — карточка встроенного AmneziaWG в Настройках (выпадающий режим работы, до 3 конфигов, импорт `.conf`/буфер/`vpn://`, failover-тест).
 - `crates/ui/ui/components/storage_downloads_card.slint` — модульные карточки Настроек: `DownloadsSettingsCard` (политика раздачи `aria2c`, описание «Гибрид», настройки «Умного LAN-моста» включая `/viewed` и копирование ссылки ES5-плагина `Плагин Lampa` для Android TV/Tizen) и `PlaylistsPrefsCard`.
@@ -163,7 +164,7 @@
 - `crates/ui/ui/components/search_view.slint` — экран «Поиск и Топ 24ч»: провайдеры RuTor/RuTracker/JacRed, встроенная `SearchSettingsCard`, кнопка включения/выключения боковой панели «Обзор», список `SearchResultCard`, встроенный `SearchInspector` (`356px`) и выдвижная шторка на узких панелях.
 - `crates/ui/ui/components/history_view.slint` — экран «История и Избранное»: фильтр Все / Избранное, поиск, очистка истории, воспроизведение с автодобавлением.
 - `crates/ui/ui/components/workspace_view.slint` — экран «Рабочее пространство»: сетки 1/3, 2/3, 3/3, SQLite-пресеты, порядок модулей, открепление в `DetachedWindow`, внешние `.exe`-модули.
-- `crates/ui/ui/components/diagnostics_view.slint` — экран «Диагностика и Профайлер»: автопроверка, Live-профайлер (2 с, скрытие Win-метрик по `PlatformCapsState`), статус/очистка `crash.log`, фильтр логов и экспорт Markdown-снимка для ИИ.
+- `crates/ui/ui/components/diagnostics_view.slint` — экран «Диагностика и Профайлер»: автопроверка системы в едином выделяемом текстовом отчёте с копированием, Live-профайлер (2 с, скрытие Win-метрик по `PlatformCapsState`), статус/очистка `crash.log`, журнал событий в едином многострочном выделяемом блоке (`Ctrl+C`) с фильтрацией/поиском и экспорт Markdown-снимка для ИИ.
 - `crates/ui/ui/components/appearance_card.slint` — карточка «Оформление» в Настройках (тема, язык, акцент ОС, 7 пресетов акцентного цвета, ручной HEX-ввод, скрытие нижней мобильной панели и выбор позиции мобильного статус-бара Сверху/Снизу/Скрыт).
 - `crates/ui/ui/components/mobile_drawer.slint` — выдвижная боковая панель мобильного режима (`< 640px` / Android) со свайпом от левого края, анимацией, полной навигацией, встроенным мини-пультом и закрытием свайпом влево или тапом по фону.
 - `crates/ui/ui/components/split_pane.slint` — боковые панели Split View (Слот 2 / Слот 3) для Конструктора рабочего пространства (`2/3 Split` и `3/3 Full Studio`).
@@ -171,10 +172,11 @@
 - `crates/ui/ui/components/db_conflict_modal.slint` — модальный диалог разрешения конфликта `app_data.db`.
 - `crates/ui/ui/components/engine_settings_card.slint` — карточка настроек движка TorrServer (Local/Remote, Basic Auth, MatriX, LAN IP).
 - `crates/ui/ui/components/engine_tuning_section.slint` — подсекция тонкой настройки MatriX (`/settings`, кэш/предзагрузка, экономия ОЗУ `GOGC=50`/динамический `GOMEMLIMIT`, предупреждение об индексе RuTor, интервал сидов и «Сбросить кэш RAM»).
+- `crates/ui/ui/components/matrix_update_card.slint` — карточка проверки обновлений движка TorrServer MatriX (`YouROK/TorrServer`) внизу вкладки «Настройки → Движок» с выделяемым описанием релиза и кнопкой «Копировать описание».
 - `crates/ui/ui/components/metadata_settings_card.slint` — выделенная карточка вкладки «Метаданные» в Настройках (описание каскада, ключи Kinopoisk/TMDB API в `SecretStore`, 8 переключателей провайдеров, настройки отображения оценок/трейлера/источника и управление кешем постеров).
 - `crates/ui/ui/components/players_settings_card.slint` — карточка видеоплееров (автопоиск, свой `.exe`, CLI-аргументы).
-- `crates/ui/ui/components/settings_view.slint` — экран настроек с 8 компактными вкладками с подчёркиванием (*Основные*, *Движок*, *Поиск*, *Метаданные*, *Загрузки*, *VPN*, *Плейлисты*, *Хранилище*).
-- `crates/ui/ui/components/secondary_views.slint` — экран «О программе» (проверка обновлений GitHub Releases + встроенный `CHANGELOG.md`).
+- `crates/ui/ui/components/settings_view.slint` — экран настроек с 8 компактными вкладками с горизонтальной прокруткой для мобильных экранов (*Основные*, *Движок* + `MatrixUpdateCard`, *Поиск*, *Метаданные*, *Загрузки*, *VPN*, *Плейлисты*, *Хранилище*).
+- `crates/ui/ui/components/secondary_views.slint` — экран «О программе» (проверка обновлений самого `TorrServerUI` на `sasha89sp/TorrServerUI`, свободно выделяемые блоки описания релиза и встроенного `CHANGELOG.md` с кнопками копирования).
 - `crates/ui/ui/icons/*.svg` — векторные Fluent-иконки (`app_icon`, `menu`, `torrents`, `download`, `search`, `history`, `layout`, `activity`, `settings`, `info`, `external`, `refresh`, `globe`, `copy`, `cloud`, `shield`, `swap`, `more`, `chevron_down`, `close`, `pause`, `play`, `folder`, `star`, `star_outline`, `arrow_up`, `arrow_down`, `film`, `link`).
 
 ## Слой `app` (`crates/app` — `TorrServerUI.exe` + Android `libtorrserver_app.so`)

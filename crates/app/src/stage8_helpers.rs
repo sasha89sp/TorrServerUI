@@ -2,16 +2,32 @@ use std::sync::Arc;
 use std::time::Duration;
 use torrserver_core::{MobileStatusBarPos, StringsBundle};
 use torrserver_platform::{is_android_foreground_service_active, PlatformCapabilities};
-use torrserver_ui::slint::{self, ComponentHandle, SharedString};
+use torrserver_ui::slint::{self, ComponentHandle, Model, SharedString};
 use torrserver_ui::{
-    MainWindow, MiniConsoleState, MobileUiState, PlatformCapsState, Strings, Theme,
+    MainWindow, MiniConsoleState, MobileUiState, PlatformCapsState, PlaylistsState, Strings, Theme,
 };
 
 use crate::viewmodel::AppController;
 
 pub fn apply_platform_capabilities(ui: &MainWindow) {
-    let caps = PlatformCapabilities::current();
+    apply_platform_capabilities_for_mode(ui, 0);
+}
+
+pub fn apply_platform_capabilities_for_mode(ui: &MainWindow, preview_mode: i32) {
+    let real_caps = PlatformCapabilities::current();
+    let mode = if real_caps.is_android {
+        0
+    } else {
+        preview_mode.clamp(0, 2)
+    };
+    let caps = if mode > 0 {
+        PlatformCapabilities::android_preview()
+    } else {
+        real_caps.clone()
+    };
     let p = ui.global::<PlatformCapsState>();
+    p.set_can_preview_device(!real_caps.is_android);
+    p.set_preview_mode(mode);
     p.set_os_id(SharedString::from(caps.os_id));
     p.set_os_label(SharedString::from(caps.os_label));
     p.set_short_label(SharedString::from(caps.short_label));
@@ -30,7 +46,14 @@ pub fn apply_platform_capabilities(ui: &MainWindow) {
     p.set_supports_builtin_browser(caps.supports_builtin_browser);
     p.set_native_secret_label(SharedString::from(caps.native_secret_label));
     p.set_shortcut_modifier(SharedString::from(caps.shortcut_modifier));
-    p.set_android_fg_active(is_android_foreground_service_active());
+    p.set_android_fg_active(if mode > 0 {
+        true
+    } else {
+        is_android_foreground_service_active()
+    });
+    if mode > 0 && ui.get_active_tab() == 4 {
+        ui.set_active_tab(0);
+    }
 
     ui.global::<Theme>().set_is_macos(caps.is_macos);
     ui.global::<Strings>()
@@ -156,6 +179,67 @@ pub fn wire_mobile_ui_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             if let Some(win) = w.upgrade() {
                 win.global::<MobileUiState>()
                     .set_status_bar_pos(next.mobile_status_bar_pos.as_index());
+            }
+        });
+    }
+
+    // Desktop Device Preview switcher (0 = Windows/Desktop, 1 = Tablet 768px, 2 = Android Phone 412px)
+    let pc = ui.global::<PlatformCapsState>();
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        pc.on_set_preview_mode(move |mode| {
+            if let Some(win) = w.upgrade() {
+                let clamped = mode.clamp(0, 2);
+                apply_platform_capabilities_for_mode(&win, clamped);
+                if clamped != 2 {
+                    win.global::<MobileUiState>().set_drawer_open(false);
+                }
+                let label = match clamped {
+                    1 => "Предпросмотр: Планшет Android (768px)",
+                    2 => "Предпросмотр: Смартфон Android (412×860)",
+                    _ => "Режим: Стандартный Windows",
+                };
+                show_toast(&c.runtime, &w, label);
+            }
+        });
+    }
+
+    // Quick sidebar shortcuts: MatriX badge -> Settings/Engine, Playlist badge -> next playlist
+    let mc = ui.global::<MiniConsoleState>();
+    {
+        let w = ui.as_weak();
+        mc.on_open_engine_settings(move || {
+            if let Some(win) = w.upgrade() {
+                win.global::<MiniConsoleState>().set_settings_subtab(1);
+                win.set_active_tab(6);
+            }
+        });
+    }
+    {
+        let w = ui.as_weak();
+        mc.on_cycle_active_playlist(move || {
+            if let Some(win) = w.upgrade() {
+                let ps = win.global::<PlaylistsState>();
+                let ids_model = ps.get_playlist_option_ids();
+                let count = ids_model.row_count();
+                if count == 0 {
+                    return;
+                }
+                let current = ps.get_active_playlist_id().to_string();
+                let mut cur_idx = 0usize;
+                for i in 0..count {
+                    if let Some(val) = ids_model.row_data(i) {
+                        if val.as_str() == current.as_str() {
+                            cur_idx = i;
+                            break;
+                        }
+                    }
+                }
+                let next_idx = (cur_idx + 1) % count;
+                if let Some(next_id) = ids_model.row_data(next_idx) {
+                    ps.invoke_select_playlist(next_id);
+                }
             }
         });
     }
