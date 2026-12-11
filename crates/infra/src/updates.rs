@@ -56,12 +56,12 @@ pub async fn check_github_app_update(
         if !list_resp.status().is_success() {
             return Err(format!("GitHub API HTTP {}", list_resp.status().as_u16()));
         }
-        let mut items: Vec<GithubLatestRelease> = list_resp
+        let items: Vec<GithubLatestRelease> = list_resp
             .json()
             .await
             .map_err(|e| format!("GitHub release JSON error: {e}"))?;
         items
-            .drain(..)
+            .into_iter()
             .next()
             .ok_or_else(|| "В репозитории пока нет опубликованных релизов GitHub.".to_string())?
     } else if !resp.status().is_success() {

@@ -1,12 +1,19 @@
+#[cfg(target_os = "windows")]
 use reqwest::Client;
+#[cfg(target_os = "windows")]
 use serde_json::Value;
+#[cfg(target_os = "windows")]
 use std::fs;
 use std::path::{Path, PathBuf};
+#[cfg(target_os = "windows")]
 use std::process::Command;
+#[cfg(target_os = "windows")]
 use std::time::Duration;
 
+#[cfg(target_os = "windows")]
 use crate::torrserver::validate_pe_binary;
 
+#[cfg(target_os = "windows")]
 const ARIA2_FALLBACK_WIN_ZIP: &str =
     "https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0-win-64bit-build1.zip";
 

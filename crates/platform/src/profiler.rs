@@ -5,8 +5,11 @@ use torrserver_core::ProfilerSample;
 
 /// Stateful Windows process telemetry sampler for the 2-second Live Profiler.
 pub struct ProcessProfiler {
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     last_instant: Option<Instant>,
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     last_cpu_100ns: u64,
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     cpu_cores: f64,
 }
 
