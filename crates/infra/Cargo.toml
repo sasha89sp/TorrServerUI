@@ -25,3 +25,6 @@ torrserver-core = { path = "../core" }
 torrserver-platform = { path = "../platform" }
 zeroize.workspace = true
 zip.workspace = true
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+reqwest = { workspace = true, features = ["rustls-tls-native-roots"] }

@@ -236,11 +236,11 @@
 - `crates/app/src/viewmodel.rs` — контроллер `AppController`, связывающий `core`/`infra`/`platform` со Slint UI (`include_str!("../../../CHANGELOG.md")`).
 
 ## Android-оболочка (`android/` — сборка `.apk` с `libtorrserver_app.so`)
-- `android/settings.gradle.kts`, `android/build.gradle.kts`, `android/gradle.properties`, `android/app/build.gradle.kts` — конфигурация Android Gradle проекта (`arm64-v8a`, `minSdk = 26`, `targetSdk = 35`).
-- `android/app/src/main/AndroidManifest.xml` — манифест Android/Android TV (`LEANBACK_LAUNCHER`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `WAKE_LOCK`, `usesCleartextTraffic`).
-- `android/app/src/main/java/com/torrserverui/app/MainActivity.kt` — `NativeActivity`-хост Slint + JNI-мост к внешним плеерам (Vimu/MX/VLC/Nova/Just Player), браузеру, буферу обмена, Foreground Service и Android Keystore AES-256-GCM.
-- `android/app/src/main/java/com/torrserverui/app/TorrServerForegroundService.kt` — фоновая служба с постоянным уведомлением и `PARTIAL_WAKE_LOCK` для удержания MatriX и Умного LAN-моста в памяти.
-- `android/app/src/main/res/drawable/ic_launcher.xml`, `ic_banner.xml` — векторная иконка приложения и TV-баннер Android TV.
+- `android/settings.gradle.kts`, `android/build.gradle.kts`, `android/gradle.properties`, `android/app/build.gradle.kts` — конфигурация Android Gradle проекта (`arm64-v8a`, `minSdk = 24`, `targetSdk = 35`, `keepDebugSymbols += "**/*.so"`).
+- `android/app/src/main/AndroidManifest.xml` — манифест Android/Android TV (`LEANBACK_LAUNCHER`, `FOREGROUND_SERVICE_DATA_SYNC`, `WAKE_LOCK`, `usesCleartextTraffic`).
+- `android/app/src/main/java/com/torrserverui/app/MainActivity.kt` — `NativeActivity`-хост Slint + JNI-мост к внешним плеерам (Vimu/MX/VLC/Nova/Just Player), браузеру, буферу обмена, Foreground Service и Android Keystore AES-256-GCM с отложенным запросом `POST_NOTIFICATIONS`.
+- `android/app/src/main/java/com/torrserverui/app/TorrServerForegroundService.kt` — фоновая служба с постоянным уведомлением, `PARTIAL_WAKE_LOCK` и защитой `startForeground` для удержания MatriX и Умного LAN-моста в памяти.
+- `android/app/src/main/res/drawable/ic_launcher.xml`, `ic_banner.xml`, `ic_stat_torrserver.xml` — векторная иконка приложения, TV-баннер Android TV и монохромная иконка статус-бара для уведомления фоновой службы.
 
 ## Превью в Google AI Studio Build (не входит в бинарники)
 - `src/App.tsx` — оболочка превью в AI Studio: отображает интерактивный кроссплатформенный симулятор (Windows / macOS / Android) и сводку по Cargo workspace.

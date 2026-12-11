@@ -1,10 +1,13 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
-use torrserver_core::{extract_magnet_from_clipboard, EngineHealth, TorrentFilter, TorrentSort};
+#[cfg(not(target_os = "android"))]
+use torrserver_core::extract_magnet_from_clipboard;
+use torrserver_core::{EngineHealth, TorrentFilter, TorrentSort};
 use torrserver_infra::{
     fallback_matrix_releases, fetch_matrix_releases_with_proxy, merge_live_with_backup,
     scrape_udp_targets_blocking,
 };
+#[cfg(not(target_os = "android"))]
 use torrserver_platform::get_clipboard_text;
 use torrserver_ui::slint;
 use torrserver_ui::MainWindow;
@@ -16,6 +19,7 @@ use crate::engine_actions::{
 use crate::engine_state::TelemetrySnapshot;
 use crate::playlists_bridge::sync_playlists_ui;
 use crate::stage8_helpers::show_toast;
+#[cfg(not(target_os = "android"))]
 use crate::torrent_actions::add_magnet_action;
 use crate::torrent_import::backup_records_as_torrents;
 use crate::ui_sync::push_torrents_view_to_ui;
@@ -403,48 +407,29 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
         });
     }
 
-    // Clipboard monitor loop (1.2s, paused when window hidden or toggle off)
+    // Clipboard monitor loop (1.2s on desktop; skipped on Android to avoid OS clipboard interruptions)
+    #[cfg(not(target_os = "android"))]
     {
         let ctrl_cb = Arc::clone(ctrl);
         let weak_cb = weak.clone();
         ctrl.runtime.spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_millis(1200)).await;
-                if !ctrl_cb.os_ctx.is_visible() {
-                    continue;
-                }
-                let enabled = ctrl_cb
-                    .settings
-                    .lock()
-                    .map(|s| s.clipboard_monitor)
-                    .unwrap_or(false);
+                let enabled = ctrl_cb.os_ctx.is_visible()
+                    && ctrl_cb.settings.lock().map(|s| s.clipboard_monitor).unwrap_or(false);
                 if !enabled {
                     continue;
                 }
-                let text = tokio::task::spawn_blocking(get_clipboard_text)
-                    .await
-                    .ok()
-                    .flatten();
+                let text = tokio::task::spawn_blocking(get_clipboard_text).await.ok().flatten();
                 let Some(magnet) = text.as_deref().and_then(extract_magnet_from_clipboard) else {
                     continue;
                 };
                 let is_new = {
-                    let mut last = ctrl_cb
-                        .engine
-                        .last_clipboard_magnet
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner());
-                    if *last == magnet {
-                        false
-                    } else {
-                        *last = magnet.clone();
-                        true
-                    }
+                    let mut last = ctrl_cb.engine.last_clipboard_magnet.lock().unwrap_or_else(|e| e.into_inner());
+                    if *last == magnet { false } else { *last = magnet.clone(); true }
                 };
                 if is_new {
-                    ctrl_cb.logger.info(
-                        "Clipboard monitor detected a new magnet link; adding to TorrServer",
-                    );
+                    ctrl_cb.logger.info("Clipboard monitor detected a new magnet link; adding to TorrServer");
                     add_magnet_action(&ctrl_cb, weak_cb.clone(), magnet);
                 }
             }

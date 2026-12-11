@@ -15,7 +15,10 @@ pub mod tray;
 pub mod webview_win;
 pub mod window_win;
 
-pub use android_bridge::{android_internal_data_dir, init_android_runtime};
+pub use android_bridge::{
+    android_internal_data_dir, android_log_error, android_log_info, android_log_warn,
+    init_android_runtime,
+};
 pub use autostart::{apply_autostart, inspect_autostart, AutostartStatus};
 pub use capabilities::{
     free_disk_space_bytes, is_android_foreground_service_active, open_directory_in_file_manager,

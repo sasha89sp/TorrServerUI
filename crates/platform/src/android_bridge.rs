@@ -8,14 +8,18 @@ mod jni_impl {
     use jni::objects::{GlobalRef, JByteArray, JObject, JString, JValue};
     use jni::JavaVM;
     use std::path::PathBuf;
-    use std::sync::OnceLock;
+    use std::sync::{Arc, Mutex};
 
     struct AndroidContext {
         vm: JavaVM,
         activity: GlobalRef,
     }
 
-    static ANDROID_CTX: OnceLock<AndroidContext> = OnceLock::new();
+    static ANDROID_CTX: Mutex<Option<Arc<AndroidContext>>> = Mutex::new(None);
+
+    fn current_ctx() -> Option<Arc<AndroidContext>> {
+        ANDROID_CTX.lock().ok().and_then(|g| g.clone())
+    }
 
     pub fn init(
         vm_ptr: *mut std::ffi::c_void,
@@ -26,26 +30,38 @@ mod jni_impl {
             let _ = super::ANDROID_DATA_DIR.set(dir);
         }
         if vm_ptr.is_null() || activity_ptr.is_null() {
+            super::android_log_error("init_android_runtime: null JavaVM or Activity pointer");
             return;
         }
         let Ok(vm) = (unsafe { JavaVM::from_raw(vm_ptr as *mut jni::sys::JavaVM) }) else {
+            super::android_log_error("init_android_runtime: JavaVM::from_raw failed");
             return;
         };
         let activity_res = {
             let Ok(env) = vm.attach_current_thread() else {
+                super::android_log_error("init_android_runtime: attach_current_thread failed");
                 return;
             };
             let raw_activity = unsafe { JObject::from_raw(activity_ptr as jni::sys::jobject) };
             env.new_global_ref(&raw_activity)
         };
-        if let Ok(activity) = activity_res {
-            let _ = ANDROID_CTX.set(AndroidContext { vm, activity });
+        match activity_res {
+            Ok(activity) => {
+                if let Ok(mut guard) = ANDROID_CTX.lock() {
+                    *guard = Some(Arc::new(AndroidContext { vm, activity }));
+                }
+                super::android_log_info("init_android_runtime: JNI Activity bridge ready");
+            }
+            Err(err) => {
+                super::android_log_error(&format!(
+                    "init_android_runtime: new_global_ref failed: {err}"
+                ));
+            }
         }
     }
 
     pub fn open_video_intent(url: &str, title: &str) -> Result<(), String> {
-        let ctx = ANDROID_CTX
-            .get()
+        let ctx = current_ctx()
             .ok_or_else(|| "Android JNI context is not initialized".to_string())?;
         let mut env = ctx
             .vm
@@ -76,8 +92,7 @@ mod jni_impl {
     }
 
     pub fn open_browser_url(url: &str) -> Result<(), String> {
-        let ctx = ANDROID_CTX
-            .get()
+        let ctx = current_ctx()
             .ok_or_else(|| "Android JNI context is not initialized".to_string())?;
         let mut env = ctx
             .vm
@@ -105,7 +120,7 @@ mod jni_impl {
     }
 
     pub fn set_foreground_service(active: bool, reason: &str) -> bool {
-        let Some(ctx) = ANDROID_CTX.get() else {
+        let Some(ctx) = current_ctx() else {
             return false;
         };
         let Ok(mut env) = ctx.vm.attach_current_thread() else {
@@ -129,7 +144,7 @@ mod jni_impl {
     }
 
     pub fn get_clipboard_text() -> Option<String> {
-        let ctx = ANDROID_CTX.get()?;
+        let ctx = current_ctx()?;
         let mut env = ctx.vm.attach_current_thread().ok()?;
         let obj = env
             .call_method(&ctx.activity, "getClipboardText", "()Ljava/lang/String;", &[])
@@ -149,8 +164,7 @@ mod jni_impl {
     }
 
     pub fn set_clipboard_text(text: &str) -> Result<(), String> {
-        let ctx = ANDROID_CTX
-            .get()
+        let ctx = current_ctx()
             .ok_or_else(|| "Android JNI context is not initialized".to_string())?;
         let mut env = ctx
             .vm
@@ -186,8 +200,7 @@ mod jni_impl {
     }
 
     fn call_byte_array_method(method: &str, data: &[u8]) -> Result<Vec<u8>, String> {
-        let ctx = ANDROID_CTX
-            .get()
+        let ctx = current_ctx()
             .ok_or_else(|| "Android JNI context is not initialized".to_string())?;
         let mut env = ctx
             .vm
@@ -266,4 +279,65 @@ pub fn android_keystore_protect(data: &[u8]) -> Result<Vec<u8>, String> {
 #[cfg(target_os = "android")]
 pub fn android_keystore_unprotect(data: &[u8]) -> Result<Vec<u8>, String> {
     jni_impl::keystore_unprotect(data)
+}
+
+#[cfg(target_os = "android")]
+mod logcat {
+    use std::ffi::CString;
+    use std::os::raw::{c_char, c_int};
+
+    const ANDROID_LOG_INFO: c_int = 4;
+    const ANDROID_LOG_WARN: c_int = 5;
+    const ANDROID_LOG_ERROR: c_int = 6;
+
+    #[link(name = "log")]
+    extern "C" {
+        fn __android_log_write(prio: c_int, tag: *const c_char, text: *const c_char) -> c_int;
+    }
+
+    fn write_log(prio: c_int, msg: &str) {
+        let tag = CString::new("TorrServerUI").unwrap_or_default();
+        let sanitized = msg.replace('\0', " ");
+        for chunk in sanitized.as_bytes().chunks(3500) {
+            let line = String::from_utf8_lossy(chunk);
+            if let Ok(c_msg) = CString::new(line.as_ref()) {
+                unsafe {
+                    __android_log_write(prio, tag.as_ptr(), c_msg.as_ptr());
+                }
+            }
+        }
+    }
+
+    pub fn info(msg: &str) {
+        write_log(ANDROID_LOG_INFO, msg);
+    }
+
+    pub fn warn(msg: &str) {
+        write_log(ANDROID_LOG_WARN, msg);
+    }
+
+    pub fn error(msg: &str) {
+        write_log(ANDROID_LOG_ERROR, msg);
+    }
+}
+
+pub fn android_log_info(message: &str) {
+    #[cfg(target_os = "android")]
+    logcat::info(message);
+    #[cfg(not(target_os = "android"))]
+    let _ = message;
+}
+
+pub fn android_log_warn(message: &str) {
+    #[cfg(target_os = "android")]
+    logcat::warn(message);
+    #[cfg(not(target_os = "android"))]
+    let _ = message;
+}
+
+pub fn android_log_error(message: &str) {
+    #[cfg(target_os = "android")]
+    logcat::error(message);
+    #[cfg(not(target_os = "android"))]
+    let _ = message;
 }

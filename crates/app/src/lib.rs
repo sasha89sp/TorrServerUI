@@ -58,10 +58,11 @@ use downloads_bridge::DownloadsContext;
 use downloads_worker::start_downloads_maintenance_loop;
 use engine_bridge::start_background_services;
 use engine_state::EngineContext;
+#[cfg(not(target_os = "android"))]
 use os_bridge::{
     attach_native_window_hooks, persist_current_geometry, show_and_focus, spawn_system_tray,
-    WindowOsContext,
 };
+use os_bridge::WindowOsContext;
 use playlists_bridge::PlaylistsContext;
 use search_state::{HistoryContext, SearchContext};
 use std::path::PathBuf;
@@ -76,10 +77,13 @@ use torrserver_infra::{
     DbError, SettingsStoreError,
 };
 use torrserver_platform::{
-    acquire_single_instance, detect_system_appearance, set_android_foreground_service,
-    set_current_process_high_priority, SingleInstanceOutcome,
+    acquire_single_instance, android_log_error, android_log_info, detect_system_appearance,
+    set_android_foreground_service, set_current_process_high_priority, SingleInstanceOutcome,
 };
+#[cfg(not(target_os = "android"))]
 use torrserver_ui::slint::{self, CloseRequestResponse, ComponentHandle};
+#[cfg(target_os = "android")]
+use torrserver_ui::slint::ComponentHandle;
 use torrserver_ui::MainWindow;
 use viewmodel::{AppController, APP_VERSION};
 use vpn_bridge::VpnContext;
@@ -96,6 +100,16 @@ pub fn run_desktop_main() {
 #[cfg(target_os = "android")]
 #[no_mangle]
 pub extern "Rust" fn android_main(app: ::slint::android::AndroidApp) {
+    std::panic::set_hook(Box::new(|info| {
+        let loc = info
+            .location()
+            .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
+            .unwrap_or_else(|| "unknown".to_string());
+        let bt = std::backtrace::Backtrace::force_capture();
+        android_log_error(&format!("EARLY ANDROID PANIC at {loc}: {info}\n{bt}"));
+    }));
+    android_log_info(&format!("android_main entered ({APP_VERSION})"));
+
     let data_dir = app.internal_data_path();
     torrserver_platform::init_android_runtime(
         app.vm_as_ptr(),
@@ -103,9 +117,10 @@ pub extern "Rust" fn android_main(app: ::slint::android::AndroidApp) {
         data_dir.clone(),
     );
     if let Err(err) = ::slint::android::init(app) {
-        eprintln!("Slint Android init failed: {err}");
+        android_log_error(&format!("Slint Android init failed: {err}"));
         return;
     }
+    android_log_info("Slint Android backend initialized");
     let user_data = data_dir.map(|d| d.join("UserData"));
     run_torrserver_ui(user_data, false);
 }
@@ -229,14 +244,24 @@ pub fn run_torrserver_ui(cli_data_dir: Option<PathBuf>, cli_start_minimized: boo
         ext_count
     ));
 
-    let runtime = RuntimeBuilder::new_multi_thread()
+    let runtime = match RuntimeBuilder::new_multi_thread()
         .enable_all()
         .worker_threads(3)
         .thread_name("tsui-worker")
         .build()
-        .expect("Failed to start background tokio runtime");
+    {
+        Ok(rt) => rt,
+        Err(err) => {
+            let msg = format!("Failed to start background tokio runtime: {err}");
+            logger.error(msg.clone());
+            android_log_error(&msg);
+            return;
+        }
+    };
 
+    #[cfg(not(target_os = "android"))]
     let start_minimized = cli_start_minimized || settings.minimize_to_tray_on_start;
+    #[cfg(not(target_os = "android"))]
     let initial_language = settings.language;
     let appearance = detect_system_appearance();
     let os_ctx = Arc::new(WindowOsContext::new());
@@ -323,13 +348,28 @@ pub fn run_torrserver_ui(cli_data_dir: Option<PathBuf>, cli_start_minimized: boo
         downloads,
     });
 
-    let ui = MainWindow::new().expect("Failed to create Slint MainWindow");
+    android_log_info("Creating Slint MainWindow...");
+    let ui = match MainWindow::new() {
+        Ok(win) => win,
+        Err(err) => {
+            let msg = format!("Failed to create Slint MainWindow: {err}");
+            logger.error(msg.clone());
+            android_log_error(&msg);
+            return;
+        }
+    };
+    android_log_info("Slint MainWindow created; binding controller...");
     let is_dark = controller.bind_to_window(&ui);
 
-    if let Err(err) = ui.show() {
-        logger.error(format!("Failed to show Slint MainWindow: {err}"));
+    #[cfg(not(target_os = "android"))]
+    {
+        if let Err(err) = ui.show() {
+            logger.error(format!("Failed to show Slint MainWindow: {err}"));
+        }
+        attach_native_window_hooks(&ui, &controller, is_dark);
     }
-    attach_native_window_hooks(&ui, &controller, is_dark);
+    #[cfg(target_os = "android")]
+    let _ = is_dark;
 
     // Start TorrServer Watchdog, MatriX release check, player discovery, Wake-from-Sleep, and Clipboard Monitor.
     start_background_services(&controller, ui.as_weak());
@@ -345,33 +385,31 @@ pub fn run_torrserver_ui(cli_data_dir: Option<PathBuf>, cli_start_minimized: boo
     lan_bridge_app::auto_resume_seeding_on_startup(&controller, ui.as_weak());
     tv_cast_app::scan_tv_devices_async(&controller, ui.as_weak(), false);
 
-    // Start Single Instance IPC listener to restore window on secondary launch.
-    let weak_ipc = ui.as_weak();
-    let os_ctx_ipc = Arc::clone(&os_ctx);
-    if let Err(err) = single_instance_guard.start_ipc_listener(move || {
-        let weak_ui = weak_ipc.clone();
-        let ctx = Arc::clone(&os_ctx_ipc);
-        let _ = slint::invoke_from_event_loop(move || {
-            if let Some(win) = weak_ui.upgrade() {
-                show_and_focus(&win, &ctx);
-            }
-        });
-    }) {
-        logger.warn(format!("Single Instance IPC listener warning: {err}"));
-    }
+    #[cfg(not(target_os = "android"))]
+    let _tray_guard = {
+        let weak_ipc = ui.as_weak();
+        let os_ctx_ipc = Arc::clone(&os_ctx);
+        if let Err(err) = single_instance_guard.start_ipc_listener(move || {
+            let weak_ui = weak_ipc.clone();
+            let ctx = Arc::clone(&os_ctx_ipc);
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(win) = weak_ui.upgrade() {
+                    show_and_focus(&win, &ctx);
+                }
+            });
+        }) {
+            logger.warn(format!("Single Instance IPC listener warning: {err}"));
+        }
 
-    // Spawn Windows System Tray in a dedicated Win32 message-loop thread.
-    let _tray_guard = spawn_system_tray(&ui, &controller, initial_language);
-    let tray_available = _tray_guard.is_some();
+        let tray = spawn_system_tray(&ui, &controller, initial_language);
+        let tray_available = tray.is_some();
 
-    if start_minimized && tray_available {
-        let _ = ui.hide();
-        os_ctx.set_visible(false);
-        logger.info("Started minimized to system tray (--minimized)");
-    }
+        if start_minimized && tray_available {
+            let _ = ui.hide();
+            os_ctx.set_visible(false);
+            logger.info("Started minimized to system tray (--minimized)");
+        }
 
-    // Intercept window close (X): hide to tray or quit cleanly.
-    {
         let ctrl_close = Arc::clone(&controller);
         ui.window().on_close_requested(move || {
             let min_to_tray = ctrl_close
@@ -389,10 +427,23 @@ pub fn run_torrserver_ui(cli_data_dir: Option<PathBuf>, cli_start_minimized: boo
                 CloseRequestResponse::HideWindow
             }
         });
-    }
+        tray
+    };
 
     controller.refresh_logs_in_ui(&ui);
 
+    #[cfg(target_os = "android")]
+    {
+        android_log_info("Entering Slint ui.run() on Android");
+        if let Err(err) = ui.run() {
+            let msg = format!("Slint Android ui.run() exited with error: {err}");
+            logger.error(msg.clone());
+            android_log_error(&msg);
+        }
+        android_log_info("Slint Android ui.run() exited");
+    }
+
+    #[cfg(not(target_os = "android"))]
     if let Err(err) = slint::run_event_loop_until_quit() {
         logger.error(format!("Slint event loop exited with error: {err}"));
     }
@@ -418,6 +469,7 @@ pub fn run_torrserver_ui(cli_data_dir: Option<PathBuf>, cli_start_minimized: boo
         logger.info("SQLite WAL checkpoint(TRUNCATE) completed cleanly");
     }
 
+    #[cfg(not(target_os = "android"))]
     drop(_tray_guard);
     drop(single_instance_guard);
     drop(runtime);

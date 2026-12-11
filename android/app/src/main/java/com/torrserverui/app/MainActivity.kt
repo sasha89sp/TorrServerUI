@@ -2,16 +2,19 @@ package com.torrserverui.app
 
 import android.Manifest
 import android.app.NativeActivity
+import android.app.UiModeManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.util.Log
 import java.security.KeyStore
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -24,6 +27,7 @@ import javax.crypto.spec.GCMParameterSpec
 class MainActivity : NativeActivity() {
 
     companion object {
+        private const val TAG = "TorrServerUI"
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
         private const val KEY_ALIAS = "TorrServerUI_SecretKey_v1"
         private const val GCM_IV_LEN = 12
@@ -31,11 +35,23 @@ class MainActivity : NativeActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Log.i(TAG, "MainActivity.onCreate starting (SDK=${Build.VERSION.SDK_INT})")
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
-            }
+            window?.decorView?.postDelayed({
+                try {
+                    if (isFinishing || isDestroyed) return@postDelayed
+                    val uiMode = getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+                    if (uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) {
+                        return@postDelayed
+                    }
+                    if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
+                    }
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Deferred POST_NOTIFICATIONS request skipped", t)
+                }
+            }, 900L)
         }
     }
 

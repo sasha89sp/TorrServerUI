@@ -11,11 +11,13 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.util.Log
 import androidx.core.app.NotificationCompat
 
 class TorrServerForegroundService : Service() {
 
     companion object {
+        private const val TAG = "TorrServerUI"
         const val CHANNEL_ID = "torrserverui_bg_channel"
         const val NOTIFICATION_ID = 8090
         const val EXTRA_REASON = "reason"
@@ -28,15 +30,21 @@ class TorrServerForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val reason = intent?.getStringExtra(EXTRA_REASON)?.takeIf { it.isNotBlank() }
             ?: "TorrServer работает в фоне"
-        ensureNotificationChannel()
-        val notification = buildNotification(reason)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        try {
+            ensureNotificationChannel()
+            val notification = buildNotification(reason)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+            acquireWakeLock()
+            return START_STICKY
+        } catch (t: Throwable) {
+            Log.e(TAG, "Foreground service start failed", t)
+            stopSelf()
+            return START_NOT_STICKY
         }
-        acquireWakeLock()
-        return START_STICKY
     }
 
     override fun onDestroy() {
@@ -70,7 +78,7 @@ class TorrServerForegroundService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("TorrServerUI")
             .setContentText(reason)
-            .setSmallIcon(R.drawable.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_torrserver)
             .setOngoing(true)
             .setContentIntent(pending)
             .setPriority(NotificationCompat.PRIORITY_LOW)

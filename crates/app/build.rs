@@ -22,6 +22,13 @@ fn main() {
             println!("cargo:rustc-link-arg-bins={}", res_path.display());
         }
     }
+
+    let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    if target_os == "android" {
+        println!("cargo:rustc-link-arg-cdylib=-Wl,-u,ANativeActivity_onCreate");
+        println!("cargo:rustc-link-arg-cdylib=-Wl,-u,android_main");
+        println!("cargo:rustc-link-lib=log");
+    }
 }
 
 fn compile_windows_icon_resource() -> Option<PathBuf> {

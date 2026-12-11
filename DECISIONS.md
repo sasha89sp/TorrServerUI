@@ -363,3 +363,23 @@
   - **Автопоиск серверов TorrServer в локальной сети (`crates/infra/src/torrserver/{network,mod}.rs`, `crates/app/src/{lan_discover,engine_callbacks,lib}.rs`, `crates/ui/ui/{main,components/settings_view,components/engine_settings_card}.slint`):**
     - В режиме `Удалённый` рядом с полем URL добавлена кнопка **«Найти в сети»**, параллельно сканирующая подсеть `/24` (`Semaphore(48)` + `TcpStream::connect` + `GET /echo`) на портах `8091` (LAN-мост) и `8090` (MatriX) с циклическим переключением при наличии нескольких серверов.
 - **Причина:** Устраняет ошибку компиляции Android JNI, предотвращает засыпание ПК/смартфона во время просмотра фильма на Smart TV через LAN-мост, ускоряет управление длинными сериалами и избавляет от ручного ввода IP при настройке удалённого клиента на Android/ноутбуке.
+
+## ADR-035: Устранение мгновенного вылета Android APK при запуске (экспорт `ANativeActivity_onCreate`, жизненный цикл Slint, `reqwest` TLS, `MainActivity` и Logcat-диагностика)
+- **Дата:** 2026-12-11
+- **Решение:**
+  - **Новые крейты не добавлялись.** Изменены только настройки релиза, платформенные флаги `reqwest` и Android-связка.
+  - **Сохранение нативных точек входа `libtorrserver_app.so` (`Cargo.toml`, `crates/app/build.rs`, `android/app/build.gradle.kts`, `.github/workflows/build-android.yml`):**
+    - В `[profile.release]` параметр `strip = true` заменён на `strip = "debuginfo"` (при `lto = "thin"` и `crate-type = ["cdylib", "rlib"]` агрессивный `strip = true` мог удалять динамический символ `ANativeActivity_onCreate` из апстрим-крейта `android-activity`, вызывая мгновенный краш `NativeActivity`).
+    - В `crates/app/build.rs` для `target_os == "android"` добавлены `cargo:rustc-link-arg-cdylib=-Wl,-u,ANativeActivity_onCreate`, `-Wl,-u,android_main` и `cargo:rustc-link-lib=log`.
+    - В `android/app/build.gradle.kts` добавлен `keepDebugSymbols += "**/*.so"`, чтобы AGP не затирал символы после `cargo ndk`.
+    - В `.github/workflows/build-android.yml` добавлена автоматическая проверка `llvm-nm -D` (наличие `ANativeActivity_onCreate` и `android_main`) и автоупаковка `libc++_shared.so`, если его требует `NEEDED`.
+  - **Корректный жизненный цикл Slint на Android (`crates/app/src/lib.rs`, `crates/app/src/os_bridge.rs`, `crates/app/src/engine_bridge.rs`, `crates/app/src/viewmodel.rs`):**
+    - На Android вместо десктопного цикла (`ui.show()` → `window_handle()` до появления `ANativeWindow` → системный трей → `run_event_loop_until_quit()`) используется официальный цикл `ui.run()`.
+    - Вызов `ui.window().window_handle()` в `os_bridge.rs` изолирован под `#[cfg(target_os = "windows")]`; отключён фоновый 1.2-секундный опрос буфера обмена на Android (устраняет навязчивые системные уведомления Android 12+ и нагрузку на JNI/UI-поток при старте; ручная вставка сохранена).
+    - Убраны жёсткие `.expect(...)` при запуске `tokio`, `MainWindow::new()` и блокировке `settings`.
+  - **Безопасный TLS на Android (`Cargo.toml`, `crates/infra/Cargo.toml`):** фича `reqwest` `rustls-tls-native-roots` перенесена под `[target.'cfg(not(target_os = "android"))'.dependencies]`, чтобы Android использовал исключительно встроенные `rustls-tls-webpki-roots` без попыток чтения неинициализированного системного хранилища.
+  - **Надёжный JNI-мост, Logcat и `MainActivity`/`ForegroundService` (`crates/platform/src/android_bridge.rs`, `crates/infra/src/crash.rs`, `android/app/src/main/java/com/torrserverui/app/{MainActivity,TorrServerForegroundService}.kt`, `ic_stat_torrserver.xml`):**
+    - `ANDROID_CTX` переведён с `OnceLock` на `Mutex<Option<Arc<AndroidContext>>>` для безопасного пересоздания `MainActivity` в том же процессе.
+    - Добавлен прямой вывод в Android Logcat (`__android_log_write`, тег `TorrServerUI`) для этапов запуска и всех паник (ранний panic hook на входе в `android_main` + дублирование в `install_panic_hook`).
+    - Запрос разрешения `POST_NOTIFICATIONS` перенесён из синхронного `NativeActivity.onCreate()` на отложенный `decorView.postDelayed(..., 900ms)` с пропуском на Android TV, а `TorrServerForegroundService` переведён на монохромную векторную иконку `ic_stat_torrserver.xml` с защитой `try/catch` вокруг `startForeground`.
+- **Причина:** Устраняет все выявленные причины мгновенного закрытия/сбоя `TorrServerUI-android-arm64.apk` при старте и гарантирует читаемый стек-трейс в `adb logcat -s TorrServerUI` при любой аппаратной/драйверной проблеме устройства.

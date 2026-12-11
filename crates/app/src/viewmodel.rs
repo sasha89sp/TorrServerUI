@@ -432,7 +432,7 @@ impl AppController {
 
     pub fn mutate_settings(&self, f: impl FnOnce(&mut AppSettings)) -> AppSettings {
         let updated = {
-            let mut guard = self.settings.lock().expect("settings mutex");
+            let mut guard = self.settings.lock().unwrap_or_else(|e| e.into_inner());
             f(&mut guard);
             guard.bump_revision();
             guard.clone()

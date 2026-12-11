@@ -1,3 +1,4 @@
+#[cfg(target_os = "windows")]
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
@@ -14,12 +15,17 @@ use torrserver_ui::MainWindow;
 use crate::viewmodel::AppController;
 
 pub fn extract_win32_hwnd(ui: &MainWindow) -> isize {
-    let handle = ui.window().window_handle();
-    if let Ok(raw) = handle.window_handle() {
-        if let RawWindowHandle::Win32(win32) = raw.as_raw() {
-            return win32.hwnd.get();
+    #[cfg(target_os = "windows")]
+    {
+        let handle = ui.window().window_handle();
+        if let Ok(raw) = handle.window_handle() {
+            if let RawWindowHandle::Win32(win32) = raw.as_raw() {
+                return win32.hwnd.get();
+            }
         }
     }
+    #[cfg(not(target_os = "windows"))]
+    let _ = ui;
     0
 }
 
@@ -78,24 +84,31 @@ pub fn persist_current_geometry(ctrl: &Arc<AppController>) {
 }
 
 pub fn attach_native_window_hooks(ui: &MainWindow, ctrl: &Arc<AppController>, is_dark: bool) {
-    let hwnd = extract_win32_hwnd(ui);
-    ctrl.os_ctx.set_hwnd(hwnd);
+    #[cfg(target_os = "windows")]
+    {
+        let hwnd = extract_win32_hwnd(ui);
+        ctrl.os_ctx.set_hwnd(hwnd);
 
-    let saved_geom = ctrl
-        .settings
-        .lock()
-        .map(|s| s.window.clone())
-        .unwrap_or_default();
+        let saved_geom = ctrl
+            .settings
+            .lock()
+            .map(|s| s.window.clone())
+            .unwrap_or_default();
 
-    apply_window_geometry(hwnd, &saved_geom);
-    apply_window_dark_titlebar(hwnd, is_dark);
-    apply_window_icon(hwnd);
+        apply_window_geometry(hwnd, &saved_geom);
+        apply_window_dark_titlebar(hwnd, is_dark);
+        apply_window_icon(hwnd);
 
-    let ctrl_drop = Arc::clone(ctrl);
-    let weak_drop = ui.as_weak();
-    install_torrent_drop_handler(hwnd, move |paths: Vec<PathBuf>| {
-        crate::torrent_actions::upload_torrent_paths_action(&ctrl_drop, weak_drop.clone(), paths);
-    });
+        let ctrl_drop = Arc::clone(ctrl);
+        let weak_drop = ui.as_weak();
+        install_torrent_drop_handler(hwnd, move |paths: Vec<PathBuf>| {
+            crate::torrent_actions::upload_torrent_paths_action(&ctrl_drop, weak_drop.clone(), paths);
+        });
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (ui, ctrl, is_dark);
+    }
 }
 
 pub fn spawn_system_tray(
