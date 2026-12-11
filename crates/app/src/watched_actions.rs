@@ -129,9 +129,9 @@ pub fn toggle_torrent_watched_action(
 
         for fid in &target_ids {
             let _ = if mark_watched {
-                client.mark_viewed(&h, *fid).await
+                client.mark_file_viewed(&h, *fid).await
             } else {
-                client.remove_viewed(&h, *fid).await
+                client.remove_file_viewed(&h, *fid).await
             };
         }
 
