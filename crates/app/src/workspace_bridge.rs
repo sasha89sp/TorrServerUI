@@ -449,7 +449,7 @@ fn is_pinned_module(id: &str) -> bool {
 fn module_meta(id: &str) -> (&'static str, i32) {
     match id {
         "torrents" => ("Раздачи", 0),
-        "search" => ("Поиск и Топ 24ч", 1),
+        "search" => ("Поиск и Топ", 1),
         "downloads" => ("Загрузки (Офлайн)", 2),
         "history" => ("История и Избранное", 3),
         "workspace" => ("Конструктор", 4),

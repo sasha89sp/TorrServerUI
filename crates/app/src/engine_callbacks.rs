@@ -478,4 +478,8 @@ pub fn wire_stage3_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         mc.on_drop_all_cache(move || drop_all_cache_action(&c, w.clone()));
     }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        mc.on_open_router_admin(move || crate::lan_discover::open_router_admin_action(&c, w.clone()));
+    }
 }

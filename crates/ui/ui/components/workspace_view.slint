@@ -142,7 +142,7 @@ export component WorkspaceView inherits Rectangle {
                             SelectDropdown {
                                 width: 190px;
                                 popup-min-width: 190px;
-                                options: ["Поиск и Топ 24ч", "Загрузки (Офлайн)", "История и Избранное", "Диагностика"];
+                                options: ["Поиск и Топ", "Загрузки (Офлайн)", "История и Избранное", "Диагностика"];
                                 selected-index: WorkspaceState.slot2-tab == 1 ? 0 : (WorkspaceState.slot2-tab == 2 ? 1 : (WorkspaceState.slot2-tab == 3 ? 2 : 3));
                                 selected(idx, _) => {
                                     WorkspaceState.set-slot-tab(2, idx == 0 ? 1 : (idx == 1 ? 2 : (idx == 2 ? 3 : 5)));
@@ -160,7 +160,7 @@ export component WorkspaceView inherits Rectangle {
                             SelectDropdown {
                                 width: 190px;
                                 popup-min-width: 190px;
-                                options: ["Поиск и Топ 24ч", "Загрузки (Офлайн)", "История и Избранное", "Диагностика"];
+                                options: ["Поиск и Топ", "Загрузки (Офлайн)", "История и Избранное", "Диагностика"];
                                 selected-index: WorkspaceState.slot3-tab == 1 ? 0 : (WorkspaceState.slot3-tab == 2 ? 1 : (WorkspaceState.slot3-tab == 3 ? 2 : 3));
                                 selected(idx, _) => {
                                     WorkspaceState.set-slot-tab(3, idx == 0 ? 1 : (idx == 1 ? 2 : (idx == 2 ? 3 : 5)));

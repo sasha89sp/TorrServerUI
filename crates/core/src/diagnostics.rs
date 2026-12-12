@@ -445,7 +445,7 @@ mod tests {
         assert!(!report.advice.is_empty());
 
         let snap = build_ai_markdown_snapshot(&DiagnosticSnapshotInput {
-            app_version: "v1.3.0",
+            app_version: "v1.3.1",
             os_summary: "windows-x86_64",
             data_dir: "UserData",
             read_only: false,

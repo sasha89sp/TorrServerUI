@@ -123,7 +123,7 @@ export component MainWindow inherits Window {
     in property <bool> read-only-mode: false;
     in property <string> data-dir-path: "UserData";
     in property <string> storage-status-note: "";
-    in property <string> app-version: "v1.3.0";
+    in property <string> app-version: "v1.3.1";
     in property <string> changelog-text: "";
     in property <bool> engine-online: false;
     in property <string> engine-version-label: "MatriX Idle";
@@ -218,6 +218,12 @@ export component MainWindow inherits Window {
                 if (event.text == "v" || event.text == "V") { root.paste-and-add(); return EventResult.accept; }
                 if (event.text == "f" || event.text == "F") { root.active-tab = 1; return EventResult.accept; }
                 if (event.text == ",") { root.active-tab = 6; return EventResult.accept; }
+                if (event.text == "d" || event.text == "D") { PlatformCapsState.toggle-simple-mode(); return EventResult.accept; }
+                if (event.text == "1") { root.active-tab = 1; return EventResult.accept; }
+                if (event.text == "2") { root.active-tab = 0; return EventResult.accept; }
+                if (event.text == "3") { root.active-tab = 2; return EventResult.accept; }
+                if (event.text == "4") { root.active-tab = 3; return EventResult.accept; }
+                if (event.text == "5") { root.active-tab = 5; return EventResult.accept; }
             }
             return EventResult.reject;
         }

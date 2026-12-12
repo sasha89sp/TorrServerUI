@@ -130,9 +130,9 @@ jobs:
             <key>CFBundleIdentifier</key>
             <string>com.torrserverui.app</string>
             <key>CFBundleVersion</key>
-            <string>1.3.0</string>
+            <string>1.3.1</string>
             <key>CFBundleShortVersionString</key>
-            <string>1.3.0</string>
+            <string>1.3.1</string>
             <key>CFBundlePackageType</key>
             <string>APPL</string>
             <key>CFBundleExecutable</key>
@@ -158,7 +158,7 @@ jobs:
           mkdir -p "$DMG_DIR"
           cp -R "$APP" "$DMG_DIR/TorrServerUI.app"
           ln -s /Applications "$DMG_DIR/Applications"
-          hdiutil create -volname "TorrServerUI 1.3.0" -srcfolder "$DMG_DIR" -ov -format UDZO "TorrServerUI-macos-universal.dmg"
+          hdiutil create -volname "TorrServerUI 1.3.1" -srcfolder "$DMG_DIR" -ov -format UDZO "TorrServerUI-macos-universal.dmg"
           ditto -c -k --sequesterRsrc --keepParent "$APP" "TorrServerUI-macos-universal.zip"
 
       - name: Upload macOS Universal artifacts

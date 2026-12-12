@@ -143,7 +143,16 @@ impl AmneziaProxyManager {
         Self::stop_child_locked(&mut guard);
         let _ = fs::create_dir_all(&guard.vpn_dir);
         let conf_path = guard.vpn_dir.join("active_awg.conf");
-        let proxy_conf = build_wireproxy_config(entry, guard.socks_port);
+        let (prepared_ini, unresolved_host) =
+            match crate::vpn_helpers::prepare_wireproxy_ini(&entry.raw_config) {
+                Ok(pair) => pair,
+                Err(err) => {
+                    guard.last_error = err.clone();
+                    return Err(err);
+                }
+            };
+        let is_warp = crate::vpn_helpers::is_cloudflare_warp_config(&prepared_ini, &entry.name);
+        let proxy_conf = build_wireproxy_config(&entry.name, &prepared_ini, guard.socks_port);
         fs::write(&conf_path, proxy_conf)
             .map_err(|e| format!("Не удалось записать конфиг прокси: {e}"))?;
 
@@ -169,14 +178,24 @@ impl AmneziaProxyManager {
                             break;
                         }
                         if let Ok(Some(status)) = child.try_wait() {
-                            let msg = format_proxy_exit_error(&log_path, status.code());
+                            let msg = format_proxy_exit_error(
+                                &log_path,
+                                status.code(),
+                                unresolved_host.as_deref(),
+                                is_warp,
+                            );
                             guard.last_error = msg.clone();
                             return Err(msg);
                         }
                         std::thread::sleep(Duration::from_millis(100));
                     }
                     if let Ok(Some(status)) = child.try_wait() {
-                        let msg = format_proxy_exit_error(&log_path, status.code());
+                        let msg = format_proxy_exit_error(
+                            &log_path,
+                            status.code(),
+                            unresolved_host.as_deref(),
+                            is_warp,
+                        );
                         guard.last_error = msg.clone();
                         return Err(msg);
                     }
@@ -384,7 +403,12 @@ fn open_proxy_log_stdio(log_path: &Path) -> (Stdio, Stdio) {
     }
 }
 
-fn format_proxy_exit_error(log_path: &Path, exit_code: Option<i32>) -> String {
+fn format_proxy_exit_error(
+    log_path: &Path,
+    exit_code: Option<i32>,
+    unresolved_host: Option<&str>,
+    is_warp: bool,
+) -> String {
     let code_str = exit_code
         .map(|c| c.to_string())
         .unwrap_or_else(|| "?".to_string());
@@ -398,6 +422,23 @@ fn format_proxy_exit_error(log_path: &Path, exit_code: Option<i32>) -> String {
                 .map(|s| s.chars().take(180).collect::<String>())
         })
         .unwrap_or_default();
+
+    let tail_lower = tail.to_ascii_lowercase();
+    if tail_lower.contains("no such host") || tail_lower.contains("lookup ") {
+        let domain_hint = unresolved_host
+            .map(|h| format!(" ({h})"))
+            .unwrap_or_default();
+        return if is_warp {
+            format!(
+                "Домен WARP-сервера{domain_hint} недоступен или заблокирован. Нажмите кнопку «WARP IP» рядом с конфигом, чтобы подобрать рабочий прямой IPv4-адрес."
+            )
+        } else {
+            format!(
+                "Не удалось разрешить адрес сервера VPN{domain_hint} даже через DoH (1.1.1.1 / dns.google). Замените Endpoint на прямой IP-адрес или обновите конфиг."
+            )
+        };
+    }
+
     if tail.is_empty() {
         format!(
             "awg-proxy завершился сразу (код {code_str}). Нажмите «Переустановить» для загрузки awg-wireproxy."
@@ -407,14 +448,14 @@ fn format_proxy_exit_error(log_path: &Path, exit_code: Option<i32>) -> String {
     }
 }
 
-fn build_wireproxy_config(entry: &AmneziaConfigEntry, socks_port: u16) -> String {
-    let raw = entry.raw_config.trim();
+fn build_wireproxy_config(profile_name: &str, prepared_ini: &str, socks_port: u16) -> String {
+    let raw = prepared_ini.trim();
     if raw.to_ascii_lowercase().contains("[socks5]") {
         return format!(
             "# TorrServerUI local unprivileged AmneziaWG SOCKS5h proxy (no TUN/UAC)\n\
              # Profile: {}\n\
              {}\n",
-            entry.name, raw
+            profile_name, raw
         );
     }
     format!(
@@ -423,6 +464,6 @@ fn build_wireproxy_config(entry: &AmneziaConfigEntry, socks_port: u16) -> String
          {}\n\n\
          [Socks5]\n\
          BindAddress = 127.0.0.1:{}\n",
-        entry.name, raw, socks_port
+        profile_name, raw, socks_port
     )
 }

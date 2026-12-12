@@ -4,6 +4,7 @@ import { MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
 
 component ModeSegBtn inherits Rectangle {
     in property <string> label;
+    in property <string> tooltip-text: "";
     in property <bool> active: false;
     callback clicked();
 
@@ -14,6 +15,11 @@ component ModeSegBtn inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+        changed has-hover => {
+            if root.tooltip-text != "" {
+                MiniConsoleState.hover-tooltip = self.has-hover ? root.tooltip-text : "";
+            }
+        }
     }
 
     HorizontalLayout {
@@ -37,7 +43,7 @@ export component StatusBar inherits Rectangle {
     in property <string> ram-text: "0 MB";
     in property <string> dht-text: "0";
     in property <string> ping-text: "-- ms";
-    in property <string> app-version: "v1.3.0";
+    in property <string> app-version: "v1.3.1";
     in property <bool> compact: false;
 
     property <bool> vpn-active: MiniConsoleState.vpn-dot-state > 0;
@@ -121,7 +127,10 @@ export component StatusBar inherits Rectangle {
                             clicked => { MiniConsoleState.cycle-vpn-mode(); }
                             changed has-hover => {
                                 MiniConsoleState.hover-tooltip = self.has-hover
-                                    ? "Переключить режим AmneziaWG (Выкл / Авто / Всегда)" : "";
+                                    ? (MiniConsoleState.vpn-status-tooltip != ""
+                                        ? ("AmneziaWG (" + MiniConsoleState.vpn-mode-label + "): " + MiniConsoleState.vpn-status-tooltip + " • Клик: сменить режим")
+                                        : "Переключить режим AmneziaWG (Выкл / Авто / Всегда)")
+                                    : "";
                             }
                         }
 
@@ -178,7 +187,7 @@ export component StatusBar inherits Rectangle {
 
                 if !compact && !PlatformCapsState.simple-mode : Text { text: "CPU " + cpu-text; color: Theme.text-secondary; font-size: Theme.font-badge; font-weight: 500; vertical-alignment: center; }
                 if !PlatformCapsState.simple-mode : Text { text: "RAM " + ram-text; color: Theme.text-secondary; font-size: Theme.font-badge; font-weight: 500; vertical-alignment: center; }
-                if !compact && !PlatformCapsState.simple-mode : Text { text: "DHT " + dht-text; color: Theme.text-secondary; font-size: Theme.font-badge; vertical-alignment: center; }
+                if !compact && !PlatformCapsState.simple-mode && dht-text != "" && dht-text != "0" : Text { text: "DHT " + dht-text; color: Theme.text-secondary; font-size: Theme.font-badge; vertical-alignment: center; }
                 if !PlatformCapsState.simple-mode : Text { text: "Ping " + ping-text; color: Theme.status-success; font-size: Theme.font-badge; vertical-alignment: center; }
 
                 // Desktop viewport & Simple Mode (Для дома) switcher
@@ -198,16 +207,19 @@ export component StatusBar inherits Rectangle {
                                 spacing: 1px;
                                 ModeSegBtn {
                                     label: "ПК";
+                                    tooltip-text: "Обычный интерфейс для Windows / macOS";
                                     active: PlatformCapsState.preview-mode == 0;
                                     clicked => { PlatformCapsState.set-preview-mode(0); }
                                 }
                                 ModeSegBtn {
                                     label: "Планш.";
+                                    tooltip-text: "Предпросмотр адаптивного режима для планшетов (Ctrl+Shift+M)";
                                     active: PlatformCapsState.preview-mode == 1;
                                     clicked => { PlatformCapsState.set-preview-mode(1); }
                                 }
                                 ModeSegBtn {
                                     label: "Android";
+                                    tooltip-text: "Предпросмотр мобильного интерфейса Android 412×860 (Ctrl+Shift+M)";
                                     active: PlatformCapsState.preview-mode == 2;
                                     clicked => { PlatformCapsState.set-preview-mode(2); }
                                 }

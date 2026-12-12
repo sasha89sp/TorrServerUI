@@ -55,6 +55,7 @@ export global MiniConsoleState {
     in-out property <string> engine-mem-limit-hint: "384 МБ";
     in-out property <int> settings-subtab: 0;
     in-out property <string> hover-tooltip: "";
+    in-out property <string> vpn-status-tooltip: "";
 
     callback open-downloads-tab();
     callback open-engine-settings();
@@ -71,6 +72,7 @@ export global MiniConsoleState {
     callback trigger-wake-refresh();
     callback toggle-engine-low-memory();
     callback drop-all-cache();
+    callback open-router-admin();
 }
 
 export global PlaylistsState {
@@ -236,6 +238,7 @@ export global VpnState {
     in-out property <bool> running: false;
     in-out property <bool> proxy-installed: false;
     in-out property <bool> proxy-downloading: false;
+    in-out property <bool> picking-warp: false;
     in-out property <string> proxy-path-hint: "";
     in-out property <bool> fallback-to-direct: false;
     in-out property <string> active-config-name: "";
@@ -254,6 +257,7 @@ export global VpnState {
     callback download-vpn-proxy();
     callback pick-vpn-proxy-binary();
     callback rescan-vpn-proxy();
+    callback pick-warp-endpoint(string);
 }
 
 export global MobileUiState {

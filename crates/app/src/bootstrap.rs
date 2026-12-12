@@ -47,10 +47,11 @@ pub fn bootstrap_app_on_large_stack(
     #[cfg(target_os = "android")]
     {
         android_log_info("Spawning 4MB bootstrap worker thread");
+        let dir_for_thread = cli_data_dir.clone();
         let handle = std::thread::Builder::new()
             .name("tsui-bootstrap".to_string())
             .stack_size(4 * 1024 * 1024)
-            .spawn(move || bootstrap_app_inner(cli_data_dir, cli_start_minimized));
+            .spawn(move || bootstrap_app_inner(dir_for_thread, cli_start_minimized));
         match handle {
             Ok(h) => match h.join() {
                 Ok(res) => res,

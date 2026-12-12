@@ -100,15 +100,10 @@ pub fn push_search_results_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         }
     }
     let mut visible = filter_and_sort_search_results(&raw, q_filter, p_filter, sort);
-    if simple_mode && visible.iter().any(|r| r.seeds > 0) {
-        visible.retain(|r| r.seeds > 0);
+    if simple_mode {
+        visible = torrserver_core::curate_for_simple_mode(visible, sort);
     }
-    let history = ctrl
-        .history
-        .store
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-
+    let history = ctrl.history.store.lock().unwrap_or_else(|e| e.into_inner());
     let live_hashes: HashSet<String> = ctrl
         .engine
         .live_torrents
@@ -118,7 +113,15 @@ pub fn push_search_results_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
 
     let rows: Vec<SearchResultRow> = visible
         .iter()
-        .map(|r| crate::search_preview_bridge::build_search_result_row(ctrl, r, &history, &live_hashes))
+        .enumerate()
+        .map(|(idx, r)| {
+            let mut row = crate::search_preview_bridge::build_search_result_row(ctrl, r, &history, &live_hashes);
+            if simple_mode && idx < 3 && r.seeds >= 3 && !row.is_dead {
+                row.advice_badge = SharedString::from("★ Лучший выбор");
+                row.advice_kind = 1;
+            }
+            row
+        })
         .collect();
 
     let ss = ui.global::<SearchState>();

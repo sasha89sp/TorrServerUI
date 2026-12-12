@@ -48,9 +48,10 @@ pub use playlists::{
     PLAYLIST_ALL_ID, PLAYLIST_MINE_ID, PLAYLIST_SHARED_ID,
 };
 pub use search::{
-    build_all_versions_query, deduplicate_search_results, extract_infohash_from_magnet,
-    filter_and_sort_search_results, parse_human_size, SearchProvider, SearchProviderFilter,
-    SearchQualityFilter, SearchResult, SearchSort, SearchTopPeriod,
+    build_all_versions_query, curate_for_simple_mode, deduplicate_search_results,
+    extract_infohash_from_magnet, filter_and_sort_search_results, is_camrip_release,
+    parse_human_size, SearchProvider, SearchProviderFilter, SearchQualityFilter, SearchResult,
+    SearchSort, SearchTopPeriod,
 };
 pub use search_advice::{analyze_search_result, SearchAdvice, SearchAdviceKind};
 pub use series_tracker::{

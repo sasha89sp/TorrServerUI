@@ -76,6 +76,7 @@ pub fn sync_vpn_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let mc = ui.global::<MiniConsoleState>();
     mc.set_vpn_dot_state(dot_state);
     mc.set_vpn_mode_label(SharedString::from(mode_label));
+    mc.set_vpn_status_tooltip(SharedString::from(status.status_note.as_str()));
 
     let rows: Vec<AmneziaConfigRow> = cfg
         .configs_meta
@@ -420,6 +421,14 @@ pub fn wire_vpn_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             }
         });
     }
+
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        vs.on_pick_warp_endpoint(move |id| {
+            crate::vpn_failover::pick_warp_endpoint_action(&c, w.clone(), id.to_string());
+        });
+    }
 }
 
 fn import_vpn_payload(
@@ -470,7 +479,7 @@ fn import_vpn_payload(
     }
 }
 
-fn persist_vpn_configs(ctrl: &Arc<AppController>, list: &[AmneziaConfigEntry]) {
+pub(crate) fn persist_vpn_configs(ctrl: &Arc<AppController>, list: &[AmneziaConfigEntry]) {
     let json = serde_json::to_string(list).unwrap_or_else(|_| "[]".to_string());
     let metas = list.iter().map(AmneziaConfigEntry::to_meta).collect();
     persist_secret_mutation(ctrl, |b| b.amnezia_configs_json = json);

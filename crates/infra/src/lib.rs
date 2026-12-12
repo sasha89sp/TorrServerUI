@@ -16,6 +16,7 @@ pub mod torrents_backup;
 pub mod torrents_import_parser;
 pub mod torrserver;
 pub mod updates;
+pub mod vpn_helpers;
 pub mod vpn_installer;
 pub mod vpn_proxy;
 pub mod webdav;
@@ -72,6 +73,11 @@ pub use torrserver::{
 pub use updates::{
     check_github_app_update, clear_crash_log, export_text_artifact, inspect_crash_log,
     poll_vlc_http_position,
+};
+pub use vpn_helpers::{
+    decode_amnezia_vpn_uri, extract_config_endpoint, is_cloudflare_warp_config,
+    prepare_wireproxy_ini, replace_endpoint_in_config, resolve_endpoint_host_via_doh_blocking,
+    CLOUDFLARE_WARP_ENDPOINTS, CLOUDFLARE_WARP_PUBKEY,
 };
 pub use vpn_installer::{
     download_vpn_proxy_binary, find_installed_vpn_proxy, install_local_vpn_proxy_binary,

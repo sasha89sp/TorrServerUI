@@ -1,7 +1,8 @@
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
-import { DownloadsState } from "../stage8_state.slint";
+import { DownloadsState, MiniConsoleState } from "../stage8_state.slint";
 import { MetadataSettingsState } from "../metadata_state.slint";
+import { SyncSecurityState } from "../stage67_state.slint";
 import { StBtn } from "storage_downloads_card.slint";
 
 component UsageStatBox inherits Rectangle {
@@ -162,6 +163,31 @@ export component StorageManagerCard inherits Rectangle {
                     danger: true;
                     clicked => { DownloadsState.clear-watched-downloads(); }
                 }
+            }
+        if !compact : HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            StBtn {
+                label: "Экспорт настроек (.json)";
+                clicked => { SyncSecurityState.export-settings-json(); }
+            }
+            StBtn {
+                label: "Импорт настроек (.json)";
+                clicked => { SyncSecurityState.import-settings-json(); }
+            }
+        }
+
+        if compact : HorizontalLayout {
+            spacing: 8px;
+            StBtn {
+                horizontal-stretch: 1;
+                label: "Экспорт (.json)";
+                clicked => { SyncSecurityState.export-settings-json(); }
+            }
+            StBtn {
+                horizontal-stretch: 1;
+                label: "Импорт (.json)";
+                clicked => { SyncSecurityState.import-settings-json(); }
             }
         }
     }

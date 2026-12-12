@@ -49,8 +49,8 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v1.3.0-rc-{0}', github.run_number) }}
-          name: TorrServerUI ${{ github.ref_type == 'tag' && github.ref_name || 'v1.3.0' }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v1.3.1-rc-{0}', github.run_number) }}
+          name: TorrServerUI ${{ github.ref_type == 'tag' && github.ref_name || 'v1.3.1' }}
           body_path: release_notes.md
           draft: false
           prerelease: ${{ github.ref_type != 'tag' }}

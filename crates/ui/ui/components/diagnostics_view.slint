@@ -6,6 +6,7 @@ import { MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
 
 component DiagBtn inherits Rectangle {
     in property <string> label;
+    in property <string> tooltip-text: "";
     in property <bool> active: false;
     in property <bool> accent: false;
     callback clicked();
@@ -20,6 +21,7 @@ component DiagBtn inherits Rectangle {
     TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+        changed has-hover => { if root.tooltip-text != "" { MiniConsoleState.hover-tooltip = self.has-hover ? root.tooltip-text : ""; } }
     }
 
     HorizontalLayout {
@@ -93,11 +95,13 @@ export component DiagnosticsView inherits Rectangle {
                 }
                 DiagBtn {
                     label: Strings.diag-btn-copy-ai;
+                    tooltip-text: "Скопировать диагностический отчёт в формате Markdown без паролей и ключей";
                     accent: true;
                     clicked => { DiagnosticsState.copy-ai-snapshot(); }
                 }
                 DiagBtn {
                     label: Strings.diag-btn-export-ai;
+                    tooltip-text: "Сохранить диагностический отчёт .md в папку UserData/Exports";
                     clicked => { DiagnosticsState.export-ai-snapshot(); }
                 }
             }
@@ -285,11 +289,13 @@ export component DiagnosticsView inherits Rectangle {
                         }
                         DiagBtn {
                             label: MiniConsoleState.engine-low-memory ? "Экономия RAM ✓" : "Экономия RAM (64 МБ)";
+                            tooltip-text: "Уменьшить кэш MatriX до 64 МБ и ограничить память процесса Go (экономит до ~500 МБ ОЗУ)";
                             active: MiniConsoleState.engine-low-memory;
                             clicked => { MiniConsoleState.toggle-engine-low-memory(); }
                         }
                         DiagBtn {
                             label: "Копировать";
+                            tooltip-text: "Скопировать результаты анализатора узких мест в буфер обмена";
                             clicked => {
                                 DiagnosticsState.copy-plain-text(DiagnosticsState.bottleneck-details, "Анализ узких мест");
                             }

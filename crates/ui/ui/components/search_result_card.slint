@@ -1,10 +1,11 @@
 import { Theme } from "../theme.slint";
 import { SearchResultRow } from "../types.slint";
 import { MetadataSettingsState } from "../metadata_state.slint";
-import { PlatformCapsState } from "../stage8_state.slint";
+import { MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
 
 component SrIconBtn inherits Rectangle {
     in property <string> label;
+    in property <string> tooltip-text: "";
     in property <bool> primary: false;
     callback clicked();
 
@@ -19,6 +20,7 @@ component SrIconBtn inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+        changed has-hover => { if root.tooltip-text != "" { MiniConsoleState.hover-tooltip = self.has-hover ? root.tooltip-text : ""; } }
     }
 
     HorizontalLayout {
@@ -37,6 +39,7 @@ component SrIconBtn inherits Rectangle {
 
 component SrSvgBtn inherits Rectangle {
     in property <image> icon;
+    in property <string> tooltip-text: "";
     in property <color> tint: Theme.text-primary;
     callback clicked();
 
@@ -50,6 +53,7 @@ component SrSvgBtn inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+        changed has-hover => { if root.tooltip-text != "" { MiniConsoleState.hover-tooltip = self.has-hover ? root.tooltip-text : ""; } }
     }
 
     Image {
@@ -224,33 +228,40 @@ export component SearchResultCard inherits Rectangle {
 
             SrIconBtn {
                 label: PlatformCapsState.simple-mode ? "▶ Смотреть" : "▶";
+                tooltip-text: "Добавить раздачу в TorrServer и сразу запустить в плеере";
                 primary: true;
                 clicked => { root.play-clicked(); }
             }
             if PlatformCapsState.simple-mode : SrIconBtn {
                 label: "⬇ Скачать";
+                tooltip-text: "Сохранить фильм или сериал на диск (офлайн)";
                 clicked => { root.download-clicked(); }
             }
             if !PlatformCapsState.simple-mode : SrSvgBtn {
                 icon: @image-url("../icons/download.svg");
+                tooltip-text: "Скачать раздачу офлайн на диск";
                 tint: Theme.accent;
                 clicked => { root.download-clicked(); }
             }
             if !PlatformCapsState.simple-mode : SrIconBtn {
                 label: "+";
+                tooltip-text: "Добавить в библиотеку TorrServer без запуска плеера";
                 clicked => { root.add-clicked(); }
             }
             SrIconBtn {
                 label: PlatformCapsState.simple-mode ? "Версии" : "Все";
+                tooltip-text: "Найти все версии этого фильма/сериала (4K, 1080p, разные озвучки)";
                 clicked => { root.find-versions-clicked(); }
             }
             SrSvgBtn {
                 icon: item.favorite ? @image-url("../icons/star.svg") : @image-url("../icons/star_outline.svg");
+                tooltip-text: item.favorite ? "Убрать из Избранного" : "Добавить в Избранное";
                 tint: item.favorite ? Theme.status-warning : Theme.text-secondary;
                 clicked => { root.favorite-clicked(); }
             }
             if !PlatformCapsState.simple-mode && item.topic-url != "" : SrSvgBtn {
                 icon: @image-url("../icons/external.svg");
+                tooltip-text: "Открыть страницу раздачи на трекере в браузере";
                 tint: Theme.text-secondary;
                 clicked => { root.open-topic-clicked(); }
             }

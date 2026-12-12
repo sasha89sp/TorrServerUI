@@ -338,11 +338,45 @@ export component EngineSettingsCard inherits Rectangle {
             Text { text: "LAN-мост: " + DownloadsState.lan-bridge-url; color: Theme.status-success; font-size: Theme.font-badge; overflow: elide; }
             EngineBtn { label: "Копировать Lampa URL"; clicked => { DownloadsState.copy-lan-bridge-url(); } }
         }
-        if lan-endpoint-url != "" : Text {
-            text: "Совет для Smart TV / Lampa: закрепите этот IP за компьютером в роутере (DHCP Reservation / Привязка IP по MAC), чтобы адрес не менялся после перезагрузки. При смене IP TorrServerUI предупредит автоматически.";
-            color: Theme.text-muted;
-            font-size: Theme.font-badge;
-            wrap: word-wrap;
+        if lan-endpoint-url != "" : Rectangle {
+            border-radius: Theme.radius-control;
+            background: Theme.bg-base;
+            border-width: 1px;
+            border-color: Theme.border-default;
+            property <bool> guide-open: false;
+
+            VerticalLayout {
+                padding: 10px;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "Чтобы адрес Lampa / Smart TV не менялся после перезагрузки роутера";
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-badge;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    EngineBtn {
+                        label: parent.parent.guide-open ? "Скрыть памятку" : "Как закрепить IP?";
+                        clicked => { parent.parent.guide-open = !parent.parent.guide-open; }
+                    }
+                    EngineBtn {
+                        label: "Открыть роутер";
+                        primary: true;
+                        clicked => { MiniConsoleState.open-router-admin(); }
+                    }
+                }
+
+                if guide-open : Text {
+                    text: "1. Нажмите «Открыть роутер» (обычно 192.168.1.1 или 192.168.0.1) и войдите.\n2. Откройте: Локальная сеть / DHCP / Привязка IP к MAC (Static Lease / DHCP Reservation).\n3. Выберите этот компьютер из списка подключённых устройств и нажмите «Добавить / Закрепить».\n4. Готово — теперь LAN IP больше не сменится (а при случайной смене TorrServerUI сам предупредит).";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-badge;
+                    wrap: word-wrap;
+                }
+            }
         }
 
         Rectangle { height: 1px; background: Theme.border-default; }

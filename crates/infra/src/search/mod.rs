@@ -268,12 +268,14 @@ pub async fn run_top24_fetch_with_proxy(
     if let Some(j_res) = jacred_res {
         match j_res {
             Ok(mut jr) => {
-                let status = if jr.total > 1 {
-                    format!("JacRed: {} ({}/{})", jr.items.len(), jr.responded, jr.total)
-                } else {
-                    format!("JacRed: {}", jr.items.len())
-                };
-                provider_statuses.push(status);
+                if !jr.items.is_empty() {
+                    let status = if jr.total > 1 {
+                        format!("JacRed: {} ({}/{})", jr.items.len(), jr.responded, jr.total)
+                    } else {
+                        format!("JacRed: {}", jr.items.len())
+                    };
+                    provider_statuses.push(status);
+                }
                 combined.append(&mut jr.items);
             }
             Err(err) => {

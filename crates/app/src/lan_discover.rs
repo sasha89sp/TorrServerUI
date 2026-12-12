@@ -150,3 +150,32 @@ pub fn refresh_endpoints_action(ctrl: &Arc<AppController>, weak: slint::Weak<Mai
         });
     });
 }
+
+/// Derives the local router admin gateway URL (`http://a.b.c.1`) from the machine's LAN IPv4
+/// and opens it in the system browser so the user can configure DHCP IP Reservation.
+pub fn open_router_admin_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
+    let c = Arc::clone(ctrl);
+    ctrl.runtime.spawn_blocking(move || {
+        let port = c.settings.lock().map(|s| s.engine.port).unwrap_or(8090);
+        let ep = detect_network_endpoints(port);
+        let gw_url = ep
+            .lan_url
+            .as_deref()
+            .and_then(extract_lan_host)
+            .and_then(|ip| {
+                let parts: Vec<&str> = ip.split('.').collect();
+                if parts.len() == 4 {
+                    Some(format!("http://{}.{}.{}.1", parts[0], parts[1], parts[2]))
+                } else {
+                    None
+                }
+            })
+            .unwrap_or_else(|| "http://192.168.1.1".to_string());
+        if let Err(err) = torrserver_platform::open_url_in_browser(&gw_url) {
+            c.logger.warn(format!("Failed to open router {gw_url}: {err}"));
+            show_toast(&c.runtime, &weak, format!("Не удалось открыть {gw_url}: {err}"));
+        } else {
+            show_toast(&c.runtime, &weak, format!("Открыт роутер: {gw_url}"));
+        }
+    });
+}

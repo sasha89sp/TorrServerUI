@@ -7,6 +7,14 @@ use std::time::Duration;
 use torrserver_core::{is_newer_version, AppUpdateInfo, CrashLogStatus};
 
 #[derive(Debug, Deserialize)]
+struct GithubReleaseAsset {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    browser_download_url: String,
+}
+
+#[derive(Debug, Deserialize)]
 struct GithubLatestRelease {
     #[serde(default)]
     tag_name: String,
@@ -14,6 +22,35 @@ struct GithubLatestRelease {
     html_url: String,
     #[serde(default)]
     body: String,
+    #[serde(default)]
+    assets: Vec<GithubReleaseAsset>,
+}
+
+fn select_os_release_asset(assets: &[GithubReleaseAsset]) -> Option<&GithubReleaseAsset> {
+    let pick = |predicate: fn(&str) -> bool| {
+        assets
+            .iter()
+            .find(|a| !a.browser_download_url.is_empty() && predicate(&a.name.to_ascii_lowercase()))
+    };
+    #[cfg(target_os = "windows")]
+    {
+        return pick(|n| n.ends_with(".zip") && (n.contains("win") || n.contains("x64")))
+            .or_else(|| pick(|n| n.ends_with(".exe")));
+    }
+    #[cfg(target_os = "macos")]
+    {
+        return pick(|n| n.ends_with(".dmg") && n.contains("universal"))
+            .or_else(|| pick(|n| n.ends_with(".dmg")))
+            .or_else(|| pick(|n| n.ends_with(".zip") && n.contains("macos")));
+    }
+    #[cfg(target_os = "android")]
+    {
+        return pick(|n| n.ends_with(".apk"));
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "android")))]
+    {
+        return pick(|n| n.contains("linux") || n.ends_with(".appimage") || n.ends_with(".tar.gz"));
+    }
 }
 
 /// Checks GitHub Releases API for the newest version of the application.
@@ -34,7 +71,7 @@ pub async fn check_github_app_update(
     let client = Client::builder()
         .connect_timeout(Duration::from_secs(6))
         .timeout(Duration::from_secs(12))
-        .user_agent("TorrServerUI-Updater/1.0")
+        .user_agent("TorrServerUI-Updater/1.3")
         .build()
         .map_err(|e| format!("Update HTTP client error: {e}"))?;
 
@@ -74,20 +111,31 @@ pub async fn check_github_app_update(
 
     let latest = rel.tag_name.trim().to_string();
     let update_available = is_newer_version(current_version, &latest);
-    let notes = rel
+    let matched_asset = select_os_release_asset(&rel.assets);
+    let release_url = matched_asset
+        .map(|a| a.browser_download_url.clone())
+        .unwrap_or(rel.html_url);
+    let body_notes = rel
         .body
         .lines()
-        .take(40)
+        .take(36)
         .collect::<Vec<_>>()
         .join("\n")
         .trim()
         .to_string();
+    let notes = match matched_asset {
+        Some(asset) if !body_notes.is_empty() => {
+            format!("Файл для вашей ОС: {}\n\n{}", asset.name, body_notes)
+        }
+        Some(asset) => format!("Файл для вашей ОС: {}", asset.name),
+        None => body_notes,
+    };
 
     Ok(AppUpdateInfo {
         current_version: current_version.to_string(),
         latest_version: latest,
         update_available,
-        release_url: rel.html_url,
+        release_url,
         notes,
     })
 }

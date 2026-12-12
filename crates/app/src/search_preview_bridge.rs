@@ -366,22 +366,28 @@ fn load_search_preview_internal(
 
         let details = build_search_details_data(cache_key.clone(), &item);
 
-        let meta = resolve_metadata_with_options(
-            &cache_key,
-            &item.title,
-            &details,
-            &c_bg.storage.paths.posters_dir,
-            MetadataResolveOptions {
-                kinopoisk_api_key: &kp_key,
-                tmdb_api_key: &tmdb_key,
-                settings: &meta_cfg,
-                read_only: c_bg.storage.read_only,
-                force_refresh,
-                force_load_frames,
-                vpn_socks5h_proxy: vpn_proxy.as_deref(),
-            },
+        let opts = MetadataResolveOptions {
+            kinopoisk_api_key: &kp_key,
+            tmdb_api_key: &tmdb_key,
+            settings: &meta_cfg,
+            read_only: c_bg.storage.read_only,
+            force_refresh,
+            force_load_frames,
+            vpn_socks5h_proxy: vpn_proxy.as_deref(),
+        };
+        let meta = tokio::time::timeout(
+            std::time::Duration::from_secs(9),
+            resolve_metadata_with_options(
+                &cache_key, &item.title, &details, &c_bg.storage.paths.posters_dir, opts,
+            ),
         )
-        .await;
+        .await
+        .unwrap_or_else(|_| torrserver_core::TorrentMetadata {
+            title: details.clean_title.clone(),
+            year: details.year,
+            synopsis: "Поиск метаданных не ответил за 9 с (нажмите ↻ для повтора).".to_string(),
+            ..Default::default()
+        });
 
         c_bg.details
             .set_card_rating(&cache_key, meta.rating_kp, meta.rating_imdb);

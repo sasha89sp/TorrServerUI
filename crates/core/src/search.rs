@@ -340,6 +340,51 @@ pub fn parse_human_size(raw: &str) -> u64 {
     (val * mult) as u64
 }
 
+/// Detects low-quality theater recordings (CAM / TS / TeleSync / экранка) to hide in Simple Mode.
+pub fn is_camrip_release(title: &str) -> bool {
+    let lower = title.to_lowercase();
+    const CAM_MARKERS: &[&str] = &[
+        "camrip", "hdcam", "telesync", "hdts", "telecine", "dvdscr", "экранка", "камрип",
+        "скринер", " ts ", "| ts", "(ts)", "[ts]", " cam ", "(cam)", "[cam]",
+    ];
+    CAM_MARKERS.iter().any(|m| lower.contains(m))
+}
+
+/// Curates search results for Simple Mode ("Дом"): hides dead & camrip releases (when clean alternatives exist)
+/// and surfaces top fast-starting, high-quality releases first when default sort is used.
+pub fn curate_for_simple_mode(mut items: Vec<SearchResult>, sort: SearchSort) -> Vec<SearchResult> {
+    if items.iter().any(|r| r.seeds > 0) {
+        items.retain(|r| r.seeds > 0);
+    }
+    if items.iter().any(|r| !is_camrip_release(&r.title)) {
+        items.retain(|r| !is_camrip_release(&r.title));
+    }
+    if sort == SearchSort::Seeds {
+        items.sort_by(|a, b| {
+            let score = |r: &SearchResult| -> i64 {
+                let mut s = (r.seeds.min(2000) as i64) * 3;
+                if r.quality_tags.contains(&QualityTag::FullHd1080p) {
+                    s += 350;
+                } else if r.quality_tags.contains(&QualityTag::Uhd4K) {
+                    s += 280;
+                }
+                let gb = r.size_bytes as f64 / (1024.0 * 1024.0 * 1024.0);
+                if (1.2..=22.0).contains(&gb) {
+                    s += 200;
+                } else if gb > 45.0 {
+                    s -= 250;
+                }
+                if r.rating_kp.unwrap_or(0.0) >= 7.0 {
+                    s += 120;
+                }
+                s
+            };
+            score(b).cmp(&score(a)).then_with(|| b.seeds.cmp(&a.seeds))
+        });
+    }
+    items
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

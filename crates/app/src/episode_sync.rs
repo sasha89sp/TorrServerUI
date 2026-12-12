@@ -100,9 +100,17 @@ pub fn compute_series_play_label(
                 format!("▶ Продолжить {ep}{time_suffix}")
             };
         }
-        if !watched.is_empty() || !time_suffix.is_empty() {
-            return format!("▶ Продолжить #{}{time_suffix}", target.file_id.max(1));
-        }
+        let ep_ordinal = files
+            .iter()
+            .filter(|f| f.is_video)
+            .position(|f| f.id == target.file_id)
+            .map(|i| i + 1)
+            .unwrap_or_else(|| target.file_id.max(1) as usize);
+        return if watched.is_empty() && time_suffix.is_empty() {
+            format!("▶ Серия {ep_ordinal}")
+        } else {
+            format!("▶ Серия {ep_ordinal}{time_suffix}")
+        };
     }
     format!("▶ Продолжить{time_suffix}")
 }
@@ -305,12 +313,13 @@ pub async fn sync_viewed_and_episodes_tick(
     }
 
     // 3. Lazy series file caching (up to 2 torrents per cycle) & card play label updates
-    let live_list = ctrl
+    let mut live_list = ctrl
         .engine
         .live_torrents
         .lock()
         .map(|g| g.clone())
         .unwrap_or_default();
+    live_list.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
 
     let mut fetched = 0usize;
     for t in &live_list {
@@ -319,7 +328,7 @@ pub async fn sync_viewed_and_episodes_tick(
             continue;
         }
         let has_watched = !ctrl.details.get_watched_for_hash(&h).is_empty();
-        if (t.is_series || has_watched) && !ctrl.details.has_files_cached(&h) && fetched < 2 {
+        if (t.is_series || has_watched) && !ctrl.details.has_files_cached(&h) && fetched < 6 {
             fetched += 1;
             if let Ok(details) = fetch_torrent_details(&client, &h).await {
                 if !details.files.is_empty() {

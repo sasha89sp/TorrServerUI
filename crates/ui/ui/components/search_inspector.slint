@@ -3,6 +3,7 @@ import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { SearchState } from "../search_history_state.slint";
 import { MetadataSettingsState } from "../metadata_state.slint";
+import { MiniConsoleState } from "../stage8_state.slint";
 
 component InspTabBtn inherits Rectangle {
     in property <string> label;
@@ -60,11 +61,16 @@ component InspIconBtn inherits Rectangle {
 
 component InspActionBtn inherits Rectangle {
     in property <string> label;
+    in property <string> tooltip-text: "";
     callback clicked();
     height: 30px; min-width: 34px; border-radius: Theme.radius-control;
     background: ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
     border-width: 1px; border-color: Theme.border-default;
-    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        changed has-hover => { if root.tooltip-text != "" { MiniConsoleState.hover-tooltip = self.has-hover ? root.tooltip-text : ""; } }
+        clicked => { root.clicked(); }
+    }
     HorizontalLayout {
         padding-left: 10px; padding-right: 10px; alignment: center;
         Text { text: root.label; color: Theme.text-primary; font-size: Theme.font-badge; font-weight: 600; vertical-alignment: center; horizontal-alignment: center; }
@@ -74,11 +80,16 @@ component InspActionBtn inherits Rectangle {
 component InspSqIconBtn inherits Rectangle {
     in property <image> icon;
     in property <color> tint: Theme.text-primary;
+    in property <string> tooltip-text: "";
     callback clicked();
     width: 34px; height: 32px; border-radius: Theme.radius-control;
     background: ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
     border-width: 1px; border-color: Theme.border-default;
-    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        changed has-hover => { if root.tooltip-text != "" { MiniConsoleState.hover-tooltip = self.has-hover ? root.tooltip-text : ""; } }
+        clicked => { root.clicked(); }
+    }
     Image { source: root.icon; width: 14px; height: 14px; colorize: root.tint; }
 }
 
@@ -320,10 +331,12 @@ export component SearchInspector inherits Rectangle {
                                 alignment: start;
                                 InspActionBtn {
                                     label: "Все версии";
+                                    tooltip-text: "Найти все раздачи этого фильма/сериала по всем трекерам";
                                     clicked => { SearchState.find-all-versions(SearchState.selected-id, false); }
                                 }
                                 InspActionBtn {
                                     label: "Найти 4K";
+                                    tooltip-text: "Найти все раздачи этого тайтла и отфильтровать 4K/2160p";
                                     clicked => { SearchState.find-all-versions(SearchState.selected-id, true); }
                                 }
                             }
@@ -461,15 +474,18 @@ export component SearchInspector inherits Rectangle {
                     }
                     InspActionBtn {
                         label: "+";
+                        tooltip-text: "Добавить торрент в TorrServer без запуска плеера";
                         clicked => { SearchState.add-result(SearchState.selected-id); }
                     }
                     InspSqIconBtn {
                         icon: @image-url("../icons/download.svg");
+                        tooltip-text: "Скачать офлайн на диск (через Гибрид/aria2c/MatriX)";
                         clicked => { SearchState.download-result-offline(SearchState.selected-id); }
                     }
                     InspSqIconBtn {
                         icon: SearchState.selected-favorite ? @image-url("../icons/star.svg") : @image-url("../icons/star_outline.svg");
                         tint: SearchState.selected-favorite ? Theme.status-warning : Theme.text-primary;
+                        tooltip-text: SearchState.selected-favorite ? "Убрать из избранного" : "Добавить в избранное";
                         clicked => { SearchState.toggle-result-favorite(SearchState.selected-id); }
                     }
                 }

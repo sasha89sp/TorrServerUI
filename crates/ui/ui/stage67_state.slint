@@ -44,6 +44,8 @@ export global SyncSecurityState {
     callback create-full-backup-now();
     callback restore-full-backup();
     callback open-backups-dir();
+    callback export-settings-json();
+    callback import-settings-json();
     callback save-webdav-config(string, string, string, string);
     callback test-webdav();
     callback sync-webdav-now();

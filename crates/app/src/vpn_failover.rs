@@ -215,6 +215,130 @@ pub fn resolve_active_vpn_socks5h(ctrl: &Arc<AppController>) -> Option<String> {
     ctrl.vpn.manager.browser_proxy_url(&cfg, &configs)
 }
 
+/// Probes curated direct IPv4 Cloudflare WARP endpoints for a given profile and saves the first working IP.
+pub fn pick_warp_endpoint_action(
+    ctrl: &Arc<AppController>,
+    weak: slint::Weak<MainWindow>,
+    config_id: String,
+) {
+    use torrserver_infra::{
+        decode_amnezia_vpn_uri, probe_vpn_tunnel, replace_endpoint_in_config,
+        CLOUDFLARE_WARP_ENDPOINTS,
+    };
+    use torrserver_ui::slint::ComponentHandle;
+    use torrserver_ui::VpnState;
+
+    if let Some(win) = weak.upgrade() {
+        win.global::<VpnState>().set_picking_warp(true);
+    }
+    let c = Arc::clone(ctrl);
+    ctrl.runtime.spawn(async move {
+        let target = c
+            .vpn
+            .snapshot_configs()
+            .into_iter()
+            .find(|e| e.id == config_id);
+        let Some(entry) = target else {
+            finish_warp_pick(&c, &weak, Err("Профиль AmneziaWG не найден.".to_string()));
+            return;
+        };
+
+        let trimmed_raw = entry.raw_config.trim();
+        let base_ini = if trimmed_raw.starts_with("vpn://") {
+            match decode_amnezia_vpn_uri(trimmed_raw) {
+                Ok(ini) => ini,
+                Err(err) => {
+                    finish_warp_pick(&c, &weak, Err(err));
+                    return;
+                }
+            }
+        } else {
+            trimmed_raw.to_string()
+        };
+
+        let mut found: Option<(String, String, String)> = None;
+        let mut last_err = String::new();
+        for &ep in CLOUDFLARE_WARP_ENDPOINTS {
+            let candidate_ini = replace_endpoint_in_config(&base_ini, ep);
+            let mut test_entry = entry.clone();
+            test_entry.endpoint = ep.to_string();
+            test_entry.raw_config = candidate_ini.clone();
+            test_entry.source_kind = "conf".to_string();
+
+            let mgr = c.vpn.manager.clone();
+            let started = tokio::task::spawn_blocking(move || {
+                mgr.shutdown();
+                mgr.ensure_started_for_config(&test_entry)
+            })
+            .await
+            .map_err(|e| format!("Ошибка потока: {e}"))
+            .and_then(|r| r);
+
+            match started {
+                Ok(socks) => match probe_vpn_tunnel(&socks).await {
+                    Ok(trace) => {
+                        found = Some((ep.to_string(), candidate_ini, trace));
+                        break;
+                    }
+                    Err(err) => last_err = format!("{ep}: {err}"),
+                },
+                Err(err) => last_err = err,
+            }
+        }
+
+        if let Some((best_ep, new_ini, trace)) = found {
+            let updated_list = {
+                let mut guard = c.vpn.configs.lock().unwrap_or_else(|e| e.into_inner());
+                for item in guard.iter_mut() {
+                    if item.id == config_id {
+                        item.endpoint = best_ep.clone();
+                        item.raw_config = new_ini.clone();
+                        item.source_kind = "conf".to_string();
+                    }
+                }
+                guard.clone()
+            };
+            crate::vpn_bridge::persist_vpn_configs(&c, &updated_list);
+            c.vpn.manager.clear_error();
+            let ok_msg = format!("WARP IP подобран: {best_ep} ({trace})");
+            c.logger.info(ok_msg.clone());
+            finish_warp_pick(&c, &weak, Ok(ok_msg));
+        } else {
+            let err_msg = if last_err.is_empty() {
+                "Ни один из 8 WARP IP не ответил — возможно, нужен другой конфиг или провайдер блокирует UDP."
+                    .to_string()
+            } else {
+                format!("Не удалось подобрать рабочий WARP IP: {last_err}")
+            };
+            c.vpn.manager.set_error(err_msg.clone());
+            c.logger.warn(err_msg.clone());
+            finish_warp_pick(&c, &weak, Err(err_msg));
+        }
+    });
+}
+
+fn finish_warp_pick(
+    ctrl: &Arc<AppController>,
+    weak: &slint::Weak<MainWindow>,
+    outcome: Result<String, String>,
+) {
+    use torrserver_ui::slint::ComponentHandle;
+    use torrserver_ui::VpnState;
+
+    let msg = match outcome {
+        Ok(m) | Err(m) => m,
+    };
+    crate::stage8_helpers::show_toast(&ctrl.runtime, weak, msg);
+    let c = Arc::clone(ctrl);
+    let w = weak.clone();
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(win) = w.upgrade() {
+            win.global::<VpnState>().set_picking_warp(false);
+            sync_vpn_ui(&c, &win);
+        }
+    });
+}
+
 fn refresh_vpn_ui_async(ctrl: &Arc<AppController>, weak: &slint::Weak<MainWindow>) {
     let c = Arc::clone(ctrl);
     let w = weak.clone();

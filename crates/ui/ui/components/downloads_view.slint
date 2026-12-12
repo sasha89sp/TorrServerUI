@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
-import { DownloadsState, PlatformCapsState } from "../stage8_state.slint";
+import { DownloadsState, MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
 import { SelectDropdown, CheckRow } from "ui_controls.slint";
 import { DlBtn, DownloadItemCard } from "download_item_card.slint";
 import { TrafficMetricPill, DlBackendControls, DlFilterBar } from "downloads_header.slint";
@@ -140,6 +140,7 @@ export component DownloadsView inherits Rectangle {
                     }
                     DlBtn {
                         label: DownloadsState.tv-scanning ? "Поиск…" : "Найти ТВ";
+                        tooltip-text: "Поиск Smart TV с поддержкой DLNA в вашей домашней Wi-Fi / LAN сети";
                         clicked => {
                             if !DownloadsState.tv-scanning {
                                 DownloadsState.scan-tv-devices();
@@ -213,6 +214,11 @@ export component DownloadsView inherits Rectangle {
                             wl-ta := TouchArea {
                                 mouse-cursor: pointer;
                                 clicked => { DownloadsState.toggle-download-option(5); }
+                                changed has-hover => {
+                                    MiniConsoleState.hover-tooltip = self.has-hover
+                                        ? "Wake Lock: не давать компьютеру засыпать во время скачивания или просмотра на Smart TV"
+                                        : "";
+                                }
                             }
 
                             HorizontalLayout {

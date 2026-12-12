@@ -9,6 +9,7 @@ import { SearchInspector } from "search_inspector.slint";
 
 component SearchChip inherits Rectangle {
     in property <string> label;
+    in property <string> tooltip-text: "";
     in property <bool> active: false;
     callback clicked();
 
@@ -22,6 +23,7 @@ component SearchChip inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+        changed has-hover => { if root.tooltip-text != "" { MiniConsoleState.hover-tooltip = self.has-hover ? root.tooltip-text : ""; } }
     }
 
     HorizontalLayout {
@@ -41,6 +43,7 @@ component SearchChip inherits Rectangle {
 component SearchIconChip inherits Rectangle {
     in property <image> icon;
     in property <string> label: "";
+    in property <string> tooltip-text: "";
     in property <bool> active: false;
     callback clicked();
 
@@ -55,6 +58,7 @@ component SearchIconChip inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+        changed has-hover => { if root.tooltip-text != "" { MiniConsoleState.hover-tooltip = self.has-hover ? root.tooltip-text : ""; } }
     }
 
     HorizontalLayout {
@@ -83,6 +87,7 @@ component SearchIconChip inherits Rectangle {
 
 component RowIconBtn inherits Rectangle {
     in property <string> label;
+    in property <string> tooltip-text: "";
     in property <bool> primary: false;
     callback clicked();
 
@@ -97,6 +102,7 @@ component RowIconBtn inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+        changed has-hover => { if root.tooltip-text != "" { MiniConsoleState.hover-tooltip = self.has-hover ? root.tooltip-text : ""; } }
     }
 
     HorizontalLayout {
@@ -145,6 +151,7 @@ export component SearchView inherits Rectangle {
 
                 SearchChip {
                     label: Strings.search-tab-search;
+                    tooltip-text: "Поиск фильмов и сериалов по трекерам RuTor, RuTracker и JacRed";
                     active: SearchState.mode == 0;
                     clicked => {
                         SearchState.mode = 0;
@@ -155,6 +162,7 @@ export component SearchView inherits Rectangle {
                 }
                 SearchChip {
                     label: Strings.search-tab-top24;
+                    tooltip-text: "Популярные новинки за выбранный период (24ч, месяц, 3/6 мес, год)";
                     active: SearchState.mode == 1;
                     clicked => { SearchState.load-top24(); }
                 }
@@ -166,6 +174,12 @@ export component SearchView inherits Rectangle {
                     accepted(val) => { SearchState.submit-search(val); }
                 }
 
+                if SearchState.query != "" : RowIconBtn {
+                    label: "×";
+                    tooltip-text: "Очистить строку поиска";
+                    clicked => { SearchState.query = ""; }
+                }
+
                 RowIconBtn {
                     label: SearchState.loading ? "..." : Strings.search-btn-find;
                     primary: true;
@@ -174,18 +188,23 @@ export component SearchView inherits Rectangle {
 
                 if !narrow-pane && !PlatformCapsState.simple-mode && PlatformCapsState.supports-builtin-browser : RowIconBtn {
                     label: SearchState.has-rutracker-cookie ? (Strings.search-btn-webview + " ✓") : Strings.search-btn-webview;
+                    tooltip-text: "Открыть изолированное окно RuTracker для входа и обхода Cloudflare (cookies сохранятся автоматически)";
                     clicked => { SearchState.open-rutracker-webview(); }
                 }
 
                 if !narrow-pane && !PlatformCapsState.simple-mode : SearchIconChip {
                     icon: @image-url("../icons/shield.svg");
                     label: MiniConsoleState.vpn-mode-label;
+                    tooltip-text: MiniConsoleState.vpn-status-tooltip != ""
+                        ? ("AmneziaWG: " + MiniConsoleState.vpn-status-tooltip + " • Клик: сменить режим")
+                        : "Переключить режим AmneziaWG для поиска (Выкл / Авто / Всегда)";
                     active: MiniConsoleState.vpn-dot-state == 1 || MiniConsoleState.vpn-dot-state == 2;
                     clicked => { MiniConsoleState.cycle-vpn-mode(); }
                 }
 
                 if !narrow-pane && !PlatformCapsState.simple-mode : SearchChip {
                     label: "→ " + PlaylistsState.target-add-playlist-name;
+                    tooltip-text: "В какой умный плейлист добавлять раздачи из поиска (клик: переключить)";
                     active: false;
                     clicked => { PlaylistsState.cycle-target-add-playlist(); }
                 }
@@ -193,6 +212,7 @@ export component SearchView inherits Rectangle {
                 if !narrow-pane : SearchIconChip {
                     icon: @image-url("../icons/layout.svg");
                     label: "Обзор";
+                    tooltip-text: "Показать или скрыть правую панель обзора с постером, рейтингом КП/IMDb и кнопкой «Найти 4K»";
                     active: SearchState.show-inspector;
                     clicked => { SearchState.toggle-inspector(); }
                 }
@@ -200,6 +220,7 @@ export component SearchView inherits Rectangle {
                 if !narrow-pane && !PlatformCapsState.simple-mode : SearchIconChip {
                     icon: @image-url("../icons/settings.svg");
                     label: "JacRed";
+                    tooltip-text: "Открыть настройки источников поиска (RuTor, RuTracker, зеркала JacRed)";
                     active: root.show-config;
                     clicked => { root.show-config = !root.show-config; }
                 }
@@ -297,12 +318,12 @@ export component SearchView inherits Rectangle {
                 }
                 HorizontalLayout {
                     spacing: 4px;
-                    SearchChip { label: Strings.search-sort-seeds; active: SearchState.sort-mode == 0; clicked => { SearchState.set-sort-mode(0); } }
-                    SearchChip { label: "КП"; active: SearchState.sort-mode == 4; clicked => { SearchState.set-sort-mode(4); } }
-                    SearchChip { label: "IMDb"; active: SearchState.sort-mode == 5; clicked => { SearchState.set-sort-mode(5); } }
-                    SearchChip { label: Strings.search-sort-size; active: SearchState.sort-mode == 1; clicked => { SearchState.set-sort-mode(1); } }
-                    SearchChip { label: Strings.search-sort-date; active: SearchState.sort-mode == 2; clicked => { SearchState.set-sort-mode(2); } }
-                    SearchChip { label: Strings.search-sort-title; active: SearchState.sort-mode == 3; clicked => { SearchState.set-sort-mode(3); } }
+                    SearchChip { label: Strings.search-sort-seeds; tooltip-text: "Сортировать по числу сидов (самые быстрые сверху)"; active: SearchState.sort-mode == 0; clicked => { SearchState.set-sort-mode(0); } }
+                    SearchChip { label: "КП"; tooltip-text: "Сортировать по рейтингу Кинопоиска (для фильмов с загруженными оценками)"; active: SearchState.sort-mode == 4; clicked => { SearchState.set-sort-mode(4); } }
+                    SearchChip { label: "IMDb"; tooltip-text: "Сортировать по рейтингу IMDb (для фильмов с загруженными оценками)"; active: SearchState.sort-mode == 5; clicked => { SearchState.set-sort-mode(5); } }
+                    SearchChip { label: Strings.search-sort-size; tooltip-text: "Сортировать по размеру раздачи"; active: SearchState.sort-mode == 1; clicked => { SearchState.set-sort-mode(1); } }
+                    SearchChip { label: Strings.search-sort-date; tooltip-text: "Сортировать по дате публикации"; active: SearchState.sort-mode == 2; clicked => { SearchState.set-sort-mode(2); } }
+                    SearchChip { label: Strings.search-sort-title; tooltip-text: "Сортировать по алфавиту"; active: SearchState.sort-mode == 3; clicked => { SearchState.set-sort-mode(3); } }
                 }
             }
 
@@ -390,7 +411,7 @@ export component SearchView inherits Rectangle {
                         alignment: center;
                         padding-top: 4px;
                         RowIconBtn {
-                            label: "Загрузить «Топ 24ч»";
+                            label: "Загрузить «Топ»";
                             primary: true;
                             clicked => { SearchState.load-top24(); }
                         }

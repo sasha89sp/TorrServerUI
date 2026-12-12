@@ -1,12 +1,14 @@
 use chrono::Utc;
+use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
+use torrserver_core::{AppSettings, HistoryStore};
 use torrserver_infra::{
-    collect_backup_files, create_full_local_backup, load_history, restore_full_local_backup,
-    WebDavClient,
+    collect_backup_files, create_full_local_backup, export_text_artifact, load_history,
+    restore_full_local_backup, save_history_atomic, save_settings_atomic, WebDavClient,
 };
 use torrserver_platform::{
-    detect_system_appearance, open_directory_in_file_manager, pick_directory,
+    detect_system_appearance, open_directory_in_file_manager, pick_directory, pick_json_file,
 };
 use torrserver_ui::slint::{self, ComponentHandle, SharedString};
 use torrserver_ui::{MainWindow, SyncSecurityState};
@@ -178,6 +180,138 @@ pub fn wire_local_backup_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             });
         });
     }
+
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ss.on_export_settings_json(move || {
+            export_portable_settings_action(&c, w.clone());
+        });
+    }
+
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ss.on_import_settings_json(move || {
+            import_portable_settings_action(&c, w.clone());
+        });
+    }
+}
+
+fn export_portable_settings_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
+    let c = Arc::clone(ctrl);
+    ctrl.runtime.spawn_blocking(move || {
+        let settings = c.settings.lock().map(|s| s.clone()).unwrap_or_default();
+        let history = c.history.store.lock().map(|h| h.clone()).unwrap_or_default();
+        let bundle = serde_json::json!({
+            "bundle_version": 1,
+            "exported_at": Utc::now().timestamp(),
+            "settings": settings,
+            "history": history,
+        });
+        let Ok(json) = serde_json::to_string_pretty(&bundle) else {
+            show_toast(&c.runtime, &weak, "Не удалось сериализовать настройки в JSON.");
+            return;
+        };
+        match export_text_artifact(
+            &c.storage.paths.exports_dir,
+            "torrserverui_settings",
+            "json",
+            &json,
+            c.storage.read_only,
+        ) {
+            Ok(path) => {
+                let msg = format!("Настройки и Избранное экспортированы: {}", path.display());
+                c.logger.info(msg.clone());
+                show_toast(&c.runtime, &weak, "Экспорт настроек (.json) сохранён в Exports");
+                let _ = open_directory_in_file_manager(&c.storage.paths.exports_dir);
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(win) = weak.upgrade() {
+                        win.set_storage_status_note(SharedString::from(msg));
+                    }
+                });
+            }
+            Err(err) => {
+                c.logger.warn(format!("Export settings JSON failed: {err}"));
+                show_toast(&c.runtime, &weak, format!("Ошибка экспорта: {err}"));
+            }
+        }
+    });
+}
+
+fn import_portable_settings_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
+    let c = Arc::clone(ctrl);
+    ctrl.runtime.spawn_blocking(move || {
+        let Some(path) = pick_json_file() else {
+            return;
+        };
+        let raw = match fs::read_to_string(&path) {
+            Ok(s) => s,
+            Err(err) => {
+                show_toast(&c.runtime, &weak, format!("Не удалось прочитать файл: {err}"));
+                return;
+            }
+        };
+        let parsed: Option<(AppSettings, Option<HistoryStore>)> =
+            serde_json::from_str::<serde_json::Value>(&raw).ok().and_then(|val| {
+                if let Some(s_val) = val.get("settings") {
+                    let cfg = serde_json::from_value::<AppSettings>(s_val.clone()).ok()?;
+                    let hist = val
+                        .get("history")
+                        .and_then(|h| serde_json::from_value::<HistoryStore>(h.clone()).ok());
+                    Some((cfg, hist))
+                } else {
+                    serde_json::from_value::<AppSettings>(val).ok().map(|cfg| (cfg, None))
+                }
+            });
+        let Some((imported_settings, imported_history)) = parsed else {
+            show_toast(
+                &c.runtime,
+                &weak,
+                "Файл не похож на экспорт настроек TorrServerUI (.json).",
+            );
+            return;
+        };
+
+        if let Ok(mut g) = c.settings.lock() {
+            *g = imported_settings.clone();
+        }
+        if !c.storage.read_only {
+            let _ = save_settings_atomic(&c.storage.paths.settings_json, &imported_settings);
+        }
+        if let Some(hist) = imported_history {
+            if let Ok(mut g) = c.history.store.lock() {
+                for entry in hist.entries {
+                    if !g.entries.iter().any(|e| e.hash == entry.hash) {
+                        g.entries.push(entry);
+                    }
+                }
+                if !c.storage.read_only {
+                    let _ = save_history_atomic(&c.storage.paths.history_json, &g);
+                }
+            }
+        }
+        let msg = format!("Настройки импортированы из: {}", path.display());
+        c.logger.info(msg.clone());
+        show_toast(&c.runtime, &weak, "Настройки и Избранное успешно импортированы!");
+        let c_ui = Arc::clone(&c);
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(win) = weak.upgrade() {
+                let app = detect_system_appearance();
+                win.set_theme_mode(theme_to_index(imported_settings.theme));
+                win.set_use_system_accent(imported_settings.use_system_accent);
+                win.set_accent_color(SharedString::from(imported_settings.accent_color.as_str()));
+                win.set_language_index(lang_to_index(imported_settings.language));
+                apply_theme(&win, &imported_settings, &app, c_ui.os_ctx.hwnd());
+                apply_strings(&win, imported_settings.language);
+                crate::simple_mode_bridge::sync_simple_mode_ui(&c_ui, &win);
+                crate::search_bridge::push_search_config_to_ui(&c_ui, &win);
+                push_history_to_ui(&c_ui, &win);
+                push_sync_security_to_ui(&c_ui, &win);
+                win.set_storage_status_note(SharedString::from(msg));
+            }
+        });
+    });
 }
 
 /// Uploads a completed `full_backup_*` directory to WebDAV cloud (`<folder>/backups/<name>/`)

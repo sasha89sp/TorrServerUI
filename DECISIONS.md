@@ -459,4 +459,20 @@
     - При изменении LAN IPv4 между запусками (через `settings.extra["last_known_lan_ip"]`) показывается уведомление и подсказка по DHCP Reservation в Настройках движка.
 - **Причина:** Восстанавливает сборку macOS (единым Universal-файлом), запускаемость Android APK и авторелизы GitHub, делает простой режим доступным в 1 клик, расширяет возможности поиска фильмов и даёт прозрачную диагностику узких мест CPU/RAM.
 
-
+## ADR-040: Исправление AmneziaWG (DoH / `vpn://` / WARP IP), сборки Android (`E0382`), глобальные подсказки, кураторство «Дом» и перенос настроек JSON (`v1.3.1`)
+- **Дата:** 2026-12-12
+- **Решение:**
+  - **Новые крейты не добавлялись.** Использованы уже присутствующие в workspace `flate2` (Qt `qCompress`/zlib), `base64`, `reqwest` и `serde_json` (`serde_json::Value`/`json!` в `crates/app` без добавления прямой зависимости `serde`). Все файлы `.rs` и `.slint` удержаны строго ≤ 500 строк.
+  - **Исправление сборки Android (`crates/app/src/bootstrap.rs`):** клонирован `cli_data_dir` перед передачей в замыкание 4 МБ потока `std::thread::Builder::spawn`, устранив ошибку компилятора `E0382`.
+  - **AmneziaWG DoH-резолв, `vpn://` и 1-клик подбор «WARP IP» (`crates/infra/src/{vpn_helpers,vpn_proxy,lib}.rs`, `crates/app/src/{vpn_failover,vpn_bridge}.rs`, `crates/ui/ui/{stage8_state,components/vpn_settings_card}.slint`):**
+    - Выделен отдельный модуль `vpn_helpers.rs` (для соблюдения лимита 500 строк): декодирует `vpn://...` (base64url → пропуск 4-байтового заголовка размера Qt `qCompress` → `ZlibDecoder` → JSON → INI `[Interface]/[Peer]`), разрешает доменные `Endpoint` через DNS-over-HTTPS (`1.1.1.1`, `1.0.0.1`, `dns.google`) перед запуском `awg-proxy` и хранит кураторский список прямых IPv4-точек Cloudflare WARP.
+    - В карточке профиля AmneziaWG добавлена кнопка **«WARP IP»** (`pick_warp_endpoint_action`), автоматически перебирающая рабочие IPv4-точки и сохраняющая первую успешную в `SecretStore`.
+    - Ошибки `no such host` / запуска `awg-proxy` преобразуются в понятные русские подсказки и пробрасываются в `MiniConsoleState.vpn-status-tooltip` при наведении на `AWG` в статус-баре.
+  - **Глобальные ховер-подсказки, гид по роутеру и полировка UI (`crates/ui/ui/components/{search_view,search_result_card,search_inspector,torrents_view,downloads_view,diagnostics_view,engine_settings_card,statusbar}.slint`, `strings.slint`, `crates/infra/src/search/mod.rs`, `crates/app/src/{search_preview_bridge,lan_discover,engine_callbacks}.rs`):**
+    - Через `MiniConsoleState.hover-tooltip` добавлены русские описания при наведении ко всем сложным и компактным кнопкам во всех разделах.
+    - Вкладка переименована в «Поиск и Топ», добавлена кнопка `×` очистки строки поиска, скрыто сбивающее `JacRed: 0` и `DHT 0`, а загрузка метаданных в панели «Обзор» Поиска ограничена таймаутом `9 с`.
+    - В `EngineSettingsCard` добавлена раскрывающаяся памятка «Как закрепить IP?» с кнопкой «Открыть роутер» (`open_router_admin_action` → `http://a.b.c.1`).
+  - **Кураторство «Простого режима», явные серии, ОС-релизы, JSON-перенос и хоткеи (`crates/core/src/search.rs`, `crates/app/src/{search_bridge,episode_sync,local_backup_bridge}.rs`, `crates/infra/src/updates.rs`, `crates/ui/ui/{main,stage67_state,components/storage_manager_card}.slint`):**
+    - В `curate_for_simple_mode` отсеиваются `CAM`/`TS`/`HDTS`/мёртвые релизы, чистые 1080p/4K с высоким числом сидов поднимаются вверх, а топ-3 получают бейдж `★ Лучший выбор`; `episode_sync.rs` всегда формирует понятный `▶ Серия N` даже без `SxxExx` и предзагружает до 6 последних сериалов за цикл.
+    - `check_github_app_update` (`select_os_release_asset`) выбирает прямой файл текущей ОС (`.zip` / universal `.dmg` / `.apk`); в Менеджере хранилища добавлен 1-кликовый экспорт/импорт `.json` (настройки + Избранное/История без секретов); в `main.slint` добавлены `Ctrl/Cmd+1..5` и `Ctrl/Cmd+D`.
+- **Причина:** Устраняет сбой сборки Android и главную проблему пользователей с AmneziaWG WARP (`no such host`), делает интерфейс понятным без документации благодаря ховер-подсказкам и гиду по роутеру, и ускоряет ежедневный просмотр и перенос настроек между устройствами.
