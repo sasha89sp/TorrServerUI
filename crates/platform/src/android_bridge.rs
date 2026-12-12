@@ -37,29 +37,35 @@ mod jni_impl {
             super::android_log_error("init_android_runtime: JavaVM::from_raw failed");
             return;
         };
-        let mut env_opt = vm.attach_current_thread().ok();
-        let activity_res = match env_opt.as_ref() {
-            Some(env) => {
-                let raw_activity = unsafe { JObject::from_raw(activity_ptr as jni::sys::jobject) };
-                env.new_global_ref(&raw_activity)
-            }
-            None => {
-                super::android_log_error("init_android_runtime: attach_current_thread failed");
-                return;
-            }
+        let (activity_res, files_dir_opt) = {
+            let mut env_opt = vm.attach_current_thread().ok();
+            let res = match env_opt.as_ref() {
+                Some(env) => {
+                    let raw_activity =
+                        unsafe { JObject::from_raw(activity_ptr as jni::sys::jobject) };
+                    env.new_global_ref(&raw_activity)
+                }
+                None => {
+                    super::android_log_error("init_android_runtime: attach_current_thread failed");
+                    return;
+                }
+            };
+            let files_dir = match (&res, env_opt.as_mut()) {
+                (Ok(activity), Some(env)) if super::ANDROID_DATA_DIR.get().is_none() => {
+                    query_files_dir(env, activity)
+                }
+                _ => None,
+            };
+            (res, files_dir)
         };
         match activity_res {
             Ok(activity) => {
-                if super::ANDROID_DATA_DIR.get().is_none() {
-                    if let Some(env) = env_opt.as_mut() {
-                        if let Some(files_dir) = query_files_dir(env, &activity) {
-                            super::android_log_info(&format!(
-                                "init_android_runtime: getFilesDir fallback -> {}",
-                                files_dir.display()
-                            ));
-                            let _ = super::ANDROID_DATA_DIR.set(files_dir);
-                        }
-                    }
+                if let Some(files_dir) = files_dir_opt {
+                    super::android_log_info(&format!(
+                        "init_android_runtime: getFilesDir fallback -> {}",
+                        files_dir.display()
+                    ));
+                    let _ = super::ANDROID_DATA_DIR.set(files_dir);
                 }
                 if let Ok(mut guard) = ANDROID_CTX.lock() {
                     *guard = Some(Arc::new(AndroidContext { vm, activity }));
