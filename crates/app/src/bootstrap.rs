@@ -38,37 +38,30 @@ pub struct BootstrappedApp {
     pub initial_language: torrserver_core::Language,
 }
 
-/// Runs all non-UI startup initialization off the UI thread stack (crucial on Android's 1 MB `android_main` stack).
+/// Runs non-UI startup initialization on an explicit 8 MB stack thread so Android/Windows stacks stay safe.
 #[inline(never)]
 pub fn bootstrap_app_on_large_stack(
     cli_data_dir: Option<PathBuf>,
     cli_start_minimized: bool,
-) -> Option<Box<BootstrappedApp>> {
-    #[cfg(target_os = "android")]
-    {
-        android_log_info("Spawning 4MB bootstrap worker thread");
-        let dir_for_thread = cli_data_dir.clone();
-        let handle = std::thread::Builder::new()
-            .name("tsui-bootstrap".to_string())
-            .stack_size(4 * 1024 * 1024)
-            .spawn(move || bootstrap_app_inner(dir_for_thread, cli_start_minimized));
-        match handle {
-            Ok(h) => match h.join() {
-                Ok(res) => res,
-                Err(_) => {
-                    android_log_error("Bootstrap worker thread panicked");
-                    None
-                }
-            },
-            Err(err) => {
-                android_log_error(&format!("Failed to spawn bootstrap thread: {err}"));
-                bootstrap_app_inner(cli_data_dir, cli_start_minimized)
-            }
+) -> Result<Option<Box<BootstrappedApp>>, String> {
+    let handle = std::thread::Builder::new()
+        .name("tsui-bootstrap".to_string())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(move || bootstrap_app_inner(cli_data_dir, cli_start_minimized))
+        .map_err(|err| format!("Failed to spawn 8 MB bootstrap thread: {err}"))?;
+
+    match handle.join() {
+        Ok(res) => res,
+        Err(panic_err) => {
+            let msg = if let Some(s) = panic_err.downcast_ref::<&str>() {
+                (*s).to_string()
+            } else if let Some(s) = panic_err.downcast_ref::<String>() {
+                s.clone()
+            } else {
+                "Bootstrap thread panicked".to_string()
+            };
+            Err(format!("Panic during app bootstrap: {msg}"))
         }
-    }
-    #[cfg(not(target_os = "android"))]
-    {
-        bootstrap_app_inner(cli_data_dir, cli_start_minimized)
     }
 }
 
@@ -76,12 +69,12 @@ pub fn bootstrap_app_on_large_stack(
 fn bootstrap_app_inner(
     cli_data_dir: Option<PathBuf>,
     cli_start_minimized: bool,
-) -> Option<Box<BootstrappedApp>> {
+) -> Result<Option<Box<BootstrappedApp>>, String> {
     let mut storage = bootstrap_storage(cli_data_dir.as_deref());
 
     let single_instance_guard = match acquire_single_instance(&storage.paths.root) {
         SingleInstanceOutcome::Primary(guard) => guard,
-        SingleInstanceOutcome::SecondaryNotified => return None,
+        SingleInstanceOutcome::SecondaryNotified => return Ok(None),
     };
 
     install_panic_hook(
@@ -210,7 +203,7 @@ fn bootstrap_app_inner(
             let msg = format!("Failed to start background tokio runtime: {err}");
             logger.error(msg.clone());
             android_log_error(&msg);
-            return None;
+            return Err(msg);
         }
     };
 
@@ -303,7 +296,7 @@ fn bootstrap_app_inner(
     });
 
     android_log_info("AppController bootstrap finished");
-    Some(Box::new(BootstrappedApp {
+    Ok(Some(Box::new(BootstrappedApp {
         controller,
         db,
         logger,
@@ -314,5 +307,5 @@ fn bootstrap_app_inner(
         start_minimized,
         #[cfg(not(target_os = "android"))]
         initial_language,
-    }))
+    })))
 }

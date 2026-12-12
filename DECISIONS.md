@@ -476,3 +476,18 @@
     - В `curate_for_simple_mode` отсеиваются `CAM`/`TS`/`HDTS`/мёртвые релизы, чистые 1080p/4K с высоким числом сидов поднимаются вверх, а топ-3 получают бейдж `★ Лучший выбор`; `episode_sync.rs` всегда формирует понятный `▶ Серия N` даже без `SxxExx` и предзагружает до 6 последних сериалов за цикл.
     - `check_github_app_update` (`select_os_release_asset`) выбирает прямой файл текущей ОС (`.zip` / universal `.dmg` / `.apk`); в Менеджере хранилища добавлен 1-кликовый экспорт/импорт `.json` (настройки + Избранное/История без секретов); в `main.slint` добавлены `Ctrl/Cmd+1..5` и `Ctrl/Cmd+D`.
 - **Причина:** Устраняет сбой сборки Android и главную проблему пользователей с AmneziaWG WARP (`no such host`), делает интерфейс понятным без документации благодаря ховер-подсказкам и гиду по роутеру, и ускоряет ежедневный просмотр и перенос настроек между устройствами.
+
+## ADR-041: Устранение беззвучного незапуска Android APK (8 МБ стек `bootstrap`, `ALooper`-совместимый `android_main`, 16 КБ ELF, `StartupErrorActivity` и `getFilesDir` fallback)
+- **Дата:** 2026-12-12
+- **Решение:**
+  - **Новые крейты не добавлялись.** Все изменения выполнены в `crates/app`, `crates/platform`, `android/` и `.github/workflows/build-android.yml`.
+  - **Безопасный запуск `android_main` с `ALooper` и 8 МБ стеком для `bootstrap` (`crates/app/src/{lib,bootstrap}.rs`):**
+    - Тяжёлая инициализация (`StorageState`, `AppDatabase`, `Tokio`, 18 подсистем `AppController`) выполняется в `bootstrap_app_on_large_stack` на выделенном потоке `"tsui-bootstrap"` со стеком `8 МБ` и чистой передачей `Result` наверх (без дублирующего перемещения `cli_data_dir`).
+    - Инициализация `slint::android::init`, `MainWindow::new()`, `bind_to_window` и `ui.run()` остаются на родном потоке `android_main`, которому принадлежит подготовленный `android-activity` `ALooper` / `AInputQueue`, и оборачиваются в `std::panic::catch_unwind` + перехватчик паник с backtrace и возвратом `Result` в JNI-диагностику.
+  - **Исключение беззвучных выходов и диагностика прямо на экране устройства (`android/.../{MainActivity,StartupErrorActivity}.kt`, `AndroidManifest.xml`, `crates/platform/src/android_bridge.rs`):**
+    - В `MainActivity.onCreate` добавлена явная предзагрузка `libc++_shared` (опционально) и `libtorrserver_app.so` внутри `try/catch`; при любой ошибке загрузки `.so`, сбое `slint::android::init`, `MainWindow::new()`, `ui.run()` или пойманной панике Rust через синхронизированный JNI-вызов `showFatalStartupError` запускается чистый не-нативный экран `StartupErrorActivity` с полным отчётом, версией SDK/ABI, списком `.so` и кнопкой «Копировать отчёт».
+    - В `init_android_runtime` добавлен JNI-fallback `activity.getFilesDir().getAbsolutePath()` на случай пустого `app.internal_data_path()`.
+  - **Совместимость с Android 15 (16 КБ страницы) и упаковкой `.so` (`AndroidManifest.xml`, `.github/workflows/build-android.yml`):**
+    - В манифест добавлены `android:extractNativeLibs="true"`, `android:hasCode="true"`, современная тема `@android:style/Theme.DeviceDefault.NoActionBar` и расширенные `configChanges`.
+    - В сборку `cargo ndk` добавлен флаг линковщика `RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"` (безопасное выравнивание сегментов ELF для устройств Android 15 с 16 КБ страницами памяти).
+- **Причина:** Предотвращает переполнение 1 МБ стека при инициализации подсистем и потенциальный отказ `dlopen` на устройствах Android 15 с 16 КБ страницами, сохраняет корректный `ALooper` поток для событий `android-activity` и гарантирует, что любой сбой старта сразу покажет понятную ошибку на экране смартфона вместо молчаливого закрытия.

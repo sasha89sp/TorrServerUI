@@ -88,29 +88,93 @@ pub fn run_desktop_main() {
 #[cfg(target_os = "android")]
 #[no_mangle]
 pub extern "Rust" fn android_main(app: ::slint::android::AndroidApp) {
-    std::panic::set_hook(Box::new(|info| {
+    let last_panic: Arc<std::sync::Mutex<Option<String>>> = Arc::new(std::sync::Mutex::new(None));
+    let panic_capture = Arc::clone(&last_panic);
+    std::panic::set_hook(Box::new(move |info| {
+        let payload = if let Some(msg) = info.payload().downcast_ref::<&str>() {
+            (*msg).to_string()
+        } else if let Some(msg) = info.payload().downcast_ref::<String>() {
+            msg.clone()
+        } else {
+            "Unknown panic".to_string()
+        };
         let loc = info
             .location()
             .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
             .unwrap_or_else(|| "unknown".to_string());
         let bt = std::backtrace::Backtrace::force_capture();
-        android_log_error(&format!("EARLY ANDROID PANIC at {loc}: {info}\n{bt}"));
+        let report = format!("Location: {loc}\nMessage: {payload}\nBacktrace:\n{bt}");
+        if let Ok(mut guard) = panic_capture.lock() {
+            *guard = Some(report.clone());
+        }
+        android_log_error(&format!("ANDROID PANIC: {report}"));
     }));
     android_log_info(&format!("android_main entered ({APP_VERSION})"));
 
+    // Keep `slint::android::init` + `ui.run()` on the `android_main` thread because `android-activity`
+    // prepares and binds its `ALooper` + `AInputQueue` to this thread; heavy bootstrap still runs on
+    // a dedicated 8 MB thread inside `bootstrap_app_on_large_stack`.
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        run_android_inner(app)
+    }));
+    match outcome {
+        Ok(Ok(())) => {
+            android_log_info("Android UI session completed cleanly");
+        }
+        Ok(Err((title, details))) => {
+            android_log_error(&format!("{title}: {details}"));
+            torrserver_platform::show_android_startup_error(&title, &details);
+        }
+        Err(panic_err) => {
+            let msg = if let Some(s) = panic_err.downcast_ref::<&str>() {
+                (*s).to_string()
+            } else if let Some(s) = panic_err.downcast_ref::<String>() {
+                s.clone()
+            } else {
+                "Panic without string message".to_string()
+            };
+            let details = last_panic
+                .lock()
+                .ok()
+                .and_then(|g| g.clone())
+                .unwrap_or(msg);
+            android_log_error(&format!("Caught Android startup panic: {details}"));
+            torrserver_platform::show_android_startup_error(
+                "Критическая ошибка запуска (Panic)",
+                &details,
+            );
+        }
+    }
+}
+
+#[cfg(target_os = "android")]
+fn run_android_inner(app: ::slint::android::AndroidApp) -> Result<(), (String, String)> {
+    android_log_info("Android startup thread running on android-activity ALooper thread");
     let data_dir = app.internal_data_path();
     torrserver_platform::init_android_runtime(
         app.vm_as_ptr(),
         app.activity_as_ptr(),
         data_dir.clone(),
     );
+    let resolved_dir = data_dir.or_else(torrserver_platform::android_internal_data_dir);
+    let user_data = resolved_dir.map(|d| d.join("UserData"));
+    android_log_info(&format!(
+        "Android UserData target: {}",
+        user_data
+            .as_ref()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| "<fallback>".to_string())
+    ));
+
     if let Err(err) = ::slint::android::init(app) {
-        android_log_error(&format!("Slint Android init failed: {err}"));
-        return;
+        return Err((
+            "Ошибка инициализации Slint Android".to_string(),
+            format!("slint::android::init failed: {err}"),
+        ));
     }
     android_log_info("Slint Android backend initialized (software renderer)");
-    let user_data = data_dir.map(|d| d.join("UserData"));
-    run_torrserver_ui(user_data, false);
+    run_torrserver_ui_inner(user_data, false)
+        .map_err(|err| ("Ошибка запуска TorrServerUI".to_string(), err))
 }
 
 fn spawn_all_background_services(
@@ -137,8 +201,18 @@ fn spawn_all_background_services(
 /// Shared cross-platform startup lifecycle for Desktop and Android builds.
 #[inline(never)]
 pub fn run_torrserver_ui(cli_data_dir: Option<PathBuf>, cli_start_minimized: bool) {
-    let Some(boot) = bootstrap_app_on_large_stack(cli_data_dir, cli_start_minimized) else {
-        return;
+    if let Err(err) = run_torrserver_ui_inner(cli_data_dir, cli_start_minimized) {
+        eprintln!("TorrServerUI startup error: {err}");
+    }
+}
+
+#[inline(never)]
+fn run_torrserver_ui_inner(
+    cli_data_dir: Option<PathBuf>,
+    cli_start_minimized: bool,
+) -> Result<(), String> {
+    let Some(boot) = bootstrap_app_on_large_stack(cli_data_dir, cli_start_minimized)? else {
+        return Ok(());
     };
 
     let controller = boot.controller;
@@ -159,11 +233,12 @@ pub fn run_torrserver_ui(cli_data_dir: Option<PathBuf>, cli_start_minimized: boo
             let msg = format!("Failed to create Slint MainWindow: {err}");
             logger.error(msg.clone());
             android_log_error(&msg);
-            return;
+            return Err(msg);
         }
     };
     android_log_info("Slint MainWindow created; binding controller...");
     let is_dark = controller.bind_to_window(&ui);
+    android_log_info("AppController bound to Slint MainWindow");
 
     #[cfg(not(target_os = "android"))]
     {
@@ -234,14 +309,19 @@ pub fn run_torrserver_ui(cli_data_dir: Option<PathBuf>, cli_start_minimized: boo
     controller.refresh_logs_in_ui(&ui);
 
     #[cfg(target_os = "android")]
+    let mut ui_run_error: Option<String> = None;
+
+    #[cfg(target_os = "android")]
     {
         android_log_info("Entering Slint ui.run() on Android");
         if let Err(err) = ui.run() {
             let msg = format!("Slint Android ui.run() exited with error: {err}");
             logger.error(msg.clone());
             android_log_error(&msg);
+            ui_run_error = Some(msg);
+        } else {
+            android_log_info("Slint Android ui.run() exited");
         }
-        android_log_info("Slint Android ui.run() exited");
     }
 
     #[cfg(not(target_os = "android"))]
@@ -271,4 +351,10 @@ pub fn run_torrserver_ui(cli_data_dir: Option<PathBuf>, cli_start_minimized: boo
     let _ = os_ctx;
     drop(single_instance_guard);
     drop(runtime);
+
+    #[cfg(target_os = "android")]
+    if let Some(err) = ui_run_error {
+        return Err(err);
+    }
+    Ok(())
 }

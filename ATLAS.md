@@ -13,7 +13,7 @@
 - `Cargo.toml` — корневой манифест Cargo workspace (5 крейтов, профиль `release`).
 - `.github/workflows/build-windows.yml` — автосборка Windows x64 portable (`TorrServerUI-win-x64-portable.zip`, вызываемый через `workflow_call`).
 - `.github/workflows/build-macos.yml` — автосборка Universal macOS на `macos-latest` (`arm64` + `x64` склейка через `lipo`, `.app` с `AppIcon.icns`, ad-hoc `codesign`, `TorrServerUI-macos-universal.dmg` + `.zip`).
-- `.github/workflows/build-android.yml` — автосборка Android arm64 APK (`setup-java@v5`, `cargo-ndk --platform 26`, `renderer-software` → Gradle `TorrServerUI-android-arm64.apk`).
+- `.github/workflows/build-android.yml` — автосборка Android arm64 APK (`setup-java@v5`, `cargo-ndk --platform 26`, `-Wl,-z,max-page-size=16384` для 16 КБ страниц Android 15, `renderer-software` → Gradle `TorrServerUI-android-arm64.apk`).
 - `.github/workflows/release.yml` — единый релизный workflow по тегу `v*`: запускает сборки Windows, macOS Universal и Android и автоматически публикует все артефакты в GitHub Releases.
 
 ## Слой `core` (`crates/core` — 0% привязки к ОС)
@@ -56,7 +56,7 @@
 - `crates/platform/src/dialogs.rs` — нативные системные файловые диалоги (`rfd`) для `.torrent`, `.exe`, `.json`, `.conf` и выбора директории.
 - `crates/platform/src/player.rs` — автопоиск видеоплееров (Windows 13+ плееров; macOS `IINA`/`MPV`/`VLC`; Android `Intent(ACTION_VIEW)`), чистый запуск с `current_dir` и проверкой мгновенного выхода процесса (`--force-media-title` только для MPV/IINA), передача фокуса, CLI-аргументы и `.m3u` fallback.
 - `crates/platform/src/player_ipc.rs` — запуск видеоплеера с позицией возобновления (`--start` / `--start-time` / `/start`) и IPC-мониторингом прогресса (MPV JSON IPC named pipe / Unix socket, VLC HTTP Web-интерфейс на `127.0.0.1`).
-- `crates/platform/src/android_bridge.rs` — нативный JNI-мост Android (`init_android_runtime`, запуск внешних видеоплееров Vimu/MX/VLC/Nova/Just Player через `Intent`, браузер, `ForegroundService` + WakeLock, системный буфер обмена и Android Keystore AES-256-GCM).
+- `crates/platform/src/android_bridge.rs` — нативный JNI-мост Android (`init_android_runtime` с fallback `getFilesDir()`, вывод ошибок старта `show_android_startup_error`, запуск внешних видеоплееров Vimu/MX/VLC/Nova/Just Player через `Intent`, браузер, `ForegroundService` + WakeLock, системный буфер обмена и Android Keystore AES-256-GCM).
 - `crates/platform/src/webview_win.rs` — изолированное опциональное окно Windows Edge WebView2 (`wry` на STA COM-потоке с поддержкой `--proxy-server` для AmneziaWG), перехват `magnet:` и сбор cookies (`cookies_for_url`).
 - `crates/platform/src/dpapi.rs` — системная защита секретов: Windows DPAPI (`CryptProtectData`/`CryptUnprotectData`), macOS Keychain (`security`) и Android Keystore (AES-256-GCM через JNI).
 - `crates/platform/src/profiler.rs` — кроссплатформенный Live-профайлер (Win32 CPU/WorkingSet/Handles/GDI/USER, macOS/Linux RSS, `sample_pid_memory_bytes` для раздельного замера RAM MatriX) и безопасный запуск внешних модулей внутри `UserData/modules/`.
@@ -192,8 +192,8 @@
 - `crates/app/Cargo.toml` — манифест гибридного крейта (`[[bin]] TorrServerUI` + `[lib] torrserver_app` `cdylib`/`rlib` с раздельными бэкендами Slint `backend-winit` и `backend-android-activity-06`).
 - `crates/app/build.rs` — встраивание Per-Monitor V2 манифеста, стека 8 МБ и PE-ресурса (`torrserverui.ico` 16/32/48px DIB + 256×256 PNG-in-ICO + `VERSIONINFO`) на MSVC.
 - `crates/app/app.manifest` — Windows 10/11 Per-Monitor V2 DPI-aware манифест.
-- `crates/app/src/bootstrap.rs` — тяжёлая инициализация (`UserData`, SQLite, `AppController`, Tokio runtime) на отдельном потоке со стеком `4 МБ` на Android (защита от stack overflow в `android_main`).
-- `crates/app/src/lib.rs` — общая точка запуска (`run_desktop_main`, `run_torrserver_ui` с отложенными фоновыми сервисами на Android) и нативная Android-точка входа `#[no_mangle] pub extern "Rust" fn android_main`.
+- `crates/app/src/bootstrap.rs` — инициализация (`UserData`, SQLite, `AppController`, Tokio runtime) с явным возвратом `Result` для отображения ошибок запуска на Android.
+- `crates/app/src/lib.rs` — общая точка запуска (`run_desktop_main`, `run_torrserver_ui` / `run_torrserver_ui_inner`) и нативная Android-точка входа `android_main` на потоке со стеком `8 МБ`, перехватом паник `catch_unwind` и выводом ошибок в `StartupErrorActivity`.
 - `crates/app/src/main.rs` — тонкая десктопная точка входа, делегирующая в `torrserver_app::run_desktop_main()`.
 - `crates/app/src/playback_ipc.rs` — фоновый монитор точной позиции просмотра MPV/VLC IPC с записью в SQLite `playback_positions`, обновлением бейджей карточек и синхронизацией в `lampa_timeline` LAN-моста.
 - `crates/app/src/series_tracker_bridge.rs` — контроллер опционального трекера новых серий (колбэки `SeriesTrackerState`, периодический цикл, исключение сериалов и 1-кликовая автозамена раздачи в MatriX с миграцией просмотренных серий по `SxxExx`, позиций, заметок, плейлистов и постера).
@@ -251,9 +251,10 @@
 - `crates/app/src/viewmodel.rs` — контроллер `AppController`, связывающий `core`/`infra`/`platform` со Slint UI (`include_str!("../../../CHANGELOG.md")`).
 
 ## Android-оболочка (`android/` — сборка `.apk` с `libtorrserver_app.so`)
-- `android/settings.gradle.kts`, `android/build.gradle.kts`, `android/gradle.properties`, `android/app/build.gradle.kts` — конфигурация Android Gradle проекта (`arm64-v8a`, `minSdk = 26`, `targetSdk = 35`, `versionCode = 130`, `versionName = "1.3.0"`, `keepDebugSymbols += "**/*.so"`).
-- `android/app/src/main/AndroidManifest.xml` — манифест Android/Android TV (`LEANBACK_LAUNCHER`, `FOREGROUND_SERVICE_DATA_SYNC`, `WAKE_LOCK`, `usesCleartextTraffic`).
-- `android/app/src/main/java/com/torrserverui/app/MainActivity.kt` — `NativeActivity`-хост Slint + JNI-мост к внешним плеерам (Vimu/MX/VLC/Nova/Just Player), браузеру, буферу обмена, Foreground Service и Android Keystore AES-256-GCM с отложенным запросом `POST_NOTIFICATIONS`.
+- `android/settings.gradle.kts`, `android/build.gradle.kts`, `android/gradle.properties`, `android/app/build.gradle.kts` — конфигурация Android Gradle проекта (`arm64-v8a`, `minSdk = 26`, `targetSdk = 35`, `versionCode = 131`, `versionName = "1.3.1"`, `keepDebugSymbols += "**/*.so"`).
+- `android/app/src/main/AndroidManifest.xml` — манифест Android/Android TV (`LEANBACK_LAUNCHER`, `extractNativeLibs="true"`, `hasCode="true"`, `Theme.DeviceDefault.NoActionBar`, `FOREGROUND_SERVICE_DATA_SYNC`, `WAKE_LOCK`, `usesCleartextTraffic`, экран `.StartupErrorActivity`).
+- `android/app/src/main/java/com/torrserverui/app/MainActivity.kt` — `NativeActivity`-хост Slint с явной предзагрузкой `libc++_shared`/`libtorrserver_app`, JNI-мостом `showFatalStartupError`, запуском внешних плееров, браузером, буфером обмена, Foreground Service и Android Keystore AES-256-GCM.
+- `android/app/src/main/java/com/torrserverui/app/StartupErrorActivity.kt` — изолированный Android `Activity`-экран диагностики (выводит ошибки загрузки `.so`, Slint или паники Rust с ABI/SDK/библиотеками и кнопкой «Копировать отчёт»).
 - `android/app/src/main/java/com/torrserverui/app/TorrServerForegroundService.kt` — фоновая служба с постоянным уведомлением, `PARTIAL_WAKE_LOCK` и защитой `startForeground` для удержания MatriX и Умного LAN-моста в памяти.
 - `android/app/src/main/res/drawable/ic_launcher.xml`, `ic_banner.xml`, `ic_stat_torrserver.xml` — векторная иконка приложения, TV-баннер Android TV и монохромная иконка статус-бара для уведомления фоновой службы.
 

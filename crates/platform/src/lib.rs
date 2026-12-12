@@ -17,7 +17,7 @@ pub mod window_win;
 
 pub use android_bridge::{
     android_internal_data_dir, android_log_error, android_log_info, android_log_warn,
-    init_android_runtime,
+    init_android_runtime, show_android_startup_error,
 };
 pub use autostart::{apply_autostart, inspect_autostart, AutostartStatus};
 pub use capabilities::{

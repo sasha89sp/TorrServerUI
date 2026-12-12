@@ -37,16 +37,30 @@ mod jni_impl {
             super::android_log_error("init_android_runtime: JavaVM::from_raw failed");
             return;
         };
-        let activity_res = {
-            let Ok(env) = vm.attach_current_thread() else {
+        let mut env_opt = vm.attach_current_thread().ok();
+        let activity_res = match env_opt.as_ref() {
+            Some(env) => {
+                let raw_activity = unsafe { JObject::from_raw(activity_ptr as jni::sys::jobject) };
+                env.new_global_ref(&raw_activity)
+            }
+            None => {
                 super::android_log_error("init_android_runtime: attach_current_thread failed");
                 return;
-            };
-            let raw_activity = unsafe { JObject::from_raw(activity_ptr as jni::sys::jobject) };
-            env.new_global_ref(&raw_activity)
+            }
         };
         match activity_res {
             Ok(activity) => {
+                if super::ANDROID_DATA_DIR.get().is_none() {
+                    if let Some(env) = env_opt.as_mut() {
+                        if let Some(files_dir) = query_files_dir(env, &activity) {
+                            super::android_log_info(&format!(
+                                "init_android_runtime: getFilesDir fallback -> {}",
+                                files_dir.display()
+                            ));
+                            let _ = super::ANDROID_DATA_DIR.set(files_dir);
+                        }
+                    }
+                }
                 if let Ok(mut guard) = ANDROID_CTX.lock() {
                     *guard = Some(Arc::new(AndroidContext { vm, activity }));
                 }
@@ -58,6 +72,67 @@ mod jni_impl {
                 ));
             }
         }
+    }
+
+    fn query_files_dir(env: &mut jni::JNIEnv<'_>, activity: &GlobalRef) -> Option<PathBuf> {
+        let file_obj = env
+            .call_method(activity, "getFilesDir", "()Ljava/io/File;", &[])
+            .ok()?
+            .l()
+            .ok()?;
+        if env.exception_check().unwrap_or(false) {
+            let _ = env.exception_clear();
+            return None;
+        }
+        if file_obj.is_null() {
+            return None;
+        }
+        let path_obj = env
+            .call_method(&file_obj, "getAbsolutePath", "()Ljava/lang/String;", &[])
+            .ok()?
+            .l()
+            .ok()?;
+        if env.exception_check().unwrap_or(false) {
+            let _ = env.exception_clear();
+            return None;
+        }
+        if path_obj.is_null() {
+            return None;
+        }
+        let jstr = JString::from(path_obj);
+        let path_str: String = env.get_string(&jstr).ok()?.into();
+        let trimmed = path_str.trim();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(PathBuf::from(trimmed))
+        }
+    }
+
+    pub fn show_fatal_startup_error(title: &str, details: &str) -> bool {
+        let Some(ctx) = current_ctx() else {
+            return false;
+        };
+        let Ok(mut env) = ctx.vm.attach_current_thread() else {
+            return false;
+        };
+        let Ok(j_title) = env.new_string(title) else {
+            return false;
+        };
+        let Ok(j_details) = env.new_string(details) else {
+            return false;
+        };
+        let res = env.call_method(
+            &ctx.activity,
+            "showFatalStartupError",
+            "(Ljava/lang/String;Ljava/lang/String;)V",
+            &[JValue::Object(&j_title), JValue::Object(&j_details)],
+        );
+        if env.exception_check().unwrap_or(false) {
+            let _ = env.exception_clear();
+            return false;
+        }
+        res.is_ok()
     }
 
     pub fn open_video_intent(url: &str, title: &str) -> Result<(), String> {
@@ -279,6 +354,19 @@ pub fn android_keystore_protect(data: &[u8]) -> Result<Vec<u8>, String> {
 #[cfg(target_os = "android")]
 pub fn android_keystore_unprotect(data: &[u8]) -> Result<Vec<u8>, String> {
     jni_impl::keystore_unprotect(data)
+}
+
+/// Displays a dedicated Android diagnostic screen when startup fails before the Slint window opens.
+pub fn show_android_startup_error(title: &str, details: &str) -> bool {
+    #[cfg(target_os = "android")]
+    {
+        jni_impl::show_fatal_startup_error(title, details)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (title, details);
+        false
+    }
 }
 
 #[cfg(target_os = "android")]

@@ -35,8 +35,34 @@ class MainActivity : NativeActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        Log.i(TAG, "MainActivity.onCreate starting (SDK=${Build.VERSION.SDK_INT})")
-        super.onCreate(savedInstanceState)
+        Log.i(TAG, "MainActivity.onCreate starting (SDK=${Build.VERSION.SDK_INT}, ABI=${Build.SUPPORTED_ABIS.joinToString(",")})")
+        val preloadError = preloadNativeLibraries()
+        try {
+            super.onCreate(savedInstanceState)
+        } catch (t: Throwable) {
+            Log.e(TAG, "NativeActivity super.onCreate failed", t)
+            val msg = buildString {
+                if (preloadError != null) {
+                    appendLine("Preload error:")
+                    appendLine(Log.getStackTraceString(preloadError))
+                    appendLine()
+                }
+                appendLine("NativeActivity.onCreate error:")
+                appendLine(Log.getStackTraceString(t))
+            }
+            launchStartupErrorScreen("Ошибка загрузки нативного модуля", msg)
+            return
+        }
+
+        if (preloadError != null) {
+            Log.e(TAG, "Native library preload failed", preloadError)
+            launchStartupErrorScreen(
+                "Не удалось загрузить библиотеку TorrServerUI",
+                Log.getStackTraceString(preloadError)
+            )
+            return
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             window?.decorView?.postDelayed({
                 try {
@@ -52,6 +78,70 @@ class MainActivity : NativeActivity() {
                     Log.w(TAG, "Deferred POST_NOTIFICATIONS request skipped", t)
                 }
             }, 900L)
+        }
+    }
+
+    override fun onStart() {
+        Log.i(TAG, "MainActivity.onStart")
+        super.onStart()
+    }
+
+    override fun onResume() {
+        Log.i(TAG, "MainActivity.onResume")
+        super.onResume()
+    }
+
+    override fun onDestroy() {
+        Log.i(TAG, "MainActivity.onDestroy (isFinishing=$isFinishing)")
+        super.onDestroy()
+    }
+
+    private fun preloadNativeLibraries(): Throwable? {
+        try {
+            System.loadLibrary("c++_shared")
+            Log.i(TAG, "Loaded libc++_shared.so")
+        } catch (_: UnsatisfiedLinkError) {
+            // Optional unless Rust library links libc++_shared dynamically.
+        } catch (t: Throwable) {
+            Log.w(TAG, "Unexpected error checking libc++_shared.so", t)
+        }
+        return try {
+            System.loadLibrary("torrserver_app")
+            Log.i(TAG, "Loaded libtorrserver_app.so")
+            null
+        } catch (t: Throwable) {
+            t
+        }
+    }
+
+    /** Called from Rust JNI when initialization, Slint UI creation, or panic aborts startup. */
+    fun showFatalStartupError(title: String, details: String) {
+        Log.e(TAG, "Fatal startup error [$title]: $details")
+        val latch = CountDownLatch(1)
+        runOnUiThread {
+            try {
+                launchStartupErrorScreen(title, details)
+            } finally {
+                latch.countDown()
+            }
+        }
+        try {
+            latch.await(1500, TimeUnit.MILLISECONDS)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun launchStartupErrorScreen(title: String, details: String) {
+        try {
+            val errIntent = Intent(this, StartupErrorActivity::class.java).apply {
+                putExtra(StartupErrorActivity.EXTRA_TITLE, title)
+                putExtra(StartupErrorActivity.EXTRA_DETAILS, details)
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            startActivity(errIntent)
+            finish()
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to open StartupErrorActivity", t)
         }
     }
 
