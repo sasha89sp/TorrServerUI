@@ -78,6 +78,8 @@ jobs:
           echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=${NDK_DIR}" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=${NDK_DIR}" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_LATEST_HOME=${NDK_DIR}" >> "$GITHUB_ENV"
+          echo "NDK_HOME=${NDK_DIR}" >> "$GITHUB_ENV"
           echo "ANDROID_NDK=${NDK_DIR}" >> "$GITHUB_ENV"
           echo "ANDROID_PLATFORM=android-35" >> "$GITHUB_ENV"
           echo "ANDROID_JAR=${ANDROID_JAR_PATH}" >> "$GITHUB_ENV"
@@ -92,7 +94,7 @@ jobs:
       - name: Cache Cargo registry and Android target
         uses: Swatinem/rust-cache@v2
         with:
-          key: android-arm64-apk
+          key: android-arm64-ndk27-v3
 
       - name: Install cargo-ndk
         uses: taiki-e/install-action@v2
@@ -125,16 +127,29 @@ jobs:
           NEEDED="$("${LLVM_BIN}/llvm-readelf" -d "${SO_PATH}" | grep "(NEEDED)" || true)"
           echo "Shared library dependencies:"
           echo "${NEEDED}"
-          if "${LLVM_BIN}/llvm-nm" -D --undefined-only "${SO_PATH}" | grep -q "_ZNSt6ndk1"; then
-            echo "Detected NDK libc++ (_ZNSt6ndk1) undefined references; verifying DT_NEEDED libc++_shared.so..."
-            echo "${NEEDED}" | grep -q "libc++_shared.so"
-          fi
-
           CPP_SO="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
           test -f "${CPP_SO}"
           cp "${CPP_SO}" "android/app/src/main/jniLibs/arm64-v8a/libc++_shared.so"
           "${LLVM_BIN}/llvm-readelf" -l "android/app/src/main/jniLibs/arm64-v8a/libc++_shared.so" | grep -A 1 "LOAD" | head -n 12 || true
           echo "Bundled libc++_shared.so into jniLibs/arm64-v8a"
+
+          UNDEF_CPP="$("${LLVM_BIN}/llvm-nm" -D --undefined-only "${SO_PATH}" | awk '$1=="U" && $2 ~ /^_Z/ {print $2}' | sed 's/@.*//' | sort -u || true)"
+          if [ -n "${UNDEF_CPP}" ]; then
+            echo "${NEEDED}" | grep -q "libc++_shared.so"
+            CPP_DEFS="$("${LLVM_BIN}/llvm-nm" -D --defined-only "${CPP_SO}" | awk '{print $NF}' | sed 's/@.*//' | sort -u)"
+            MISSING_SYMS=""
+            while IFS= read -r sym; do
+              [ -z "${sym}" ] && continue
+              if ! printf '%s\n' "${CPP_DEFS}" | grep -Fxq "${sym}"; then
+                MISSING_SYMS="${MISSING_SYMS} ${sym}"
+              fi
+            done <<< "${UNDEF_CPP}"
+            if [ -n "${MISSING_SYMS}" ]; then
+              echo "ERROR: Unresolved C++ symbols in libtorrserver_app.so missing from bundled libc++_shared.so:${MISSING_SYMS}"
+              exit 1
+            fi
+            echo "All undefined C++ symbols verified against bundled libc++_shared.so"
+          fi
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
