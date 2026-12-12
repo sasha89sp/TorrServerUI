@@ -28,6 +28,7 @@ fn main() {
         println!("cargo:rustc-link-arg-cdylib=-Wl,-u,ANativeActivity_onCreate");
         println!("cargo:rustc-link-arg-cdylib=-Wl,-u,android_main");
         println!("cargo:rustc-link-lib=log");
+        println!("cargo:rustc-link-lib=c++_shared");
     }
 }
 

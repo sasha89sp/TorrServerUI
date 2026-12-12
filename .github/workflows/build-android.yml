@@ -125,12 +125,16 @@ jobs:
           NEEDED="$("${LLVM_BIN}/llvm-readelf" -d "${SO_PATH}" | grep "(NEEDED)" || true)"
           echo "Shared library dependencies:"
           echo "${NEEDED}"
-          if echo "${NEEDED}" | grep -q "libc++_shared.so"; then
-            CPP_SO="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
-            test -f "${CPP_SO}"
-            cp "${CPP_SO}" "android/app/src/main/jniLibs/arm64-v8a/libc++_shared.so"
-            echo "Bundled libc++_shared.so into jniLibs/arm64-v8a"
+          if "${LLVM_BIN}/llvm-nm" -D --undefined-only "${SO_PATH}" | grep -q "_ZNSt6ndk1"; then
+            echo "Detected NDK libc++ (_ZNSt6ndk1) undefined references; verifying DT_NEEDED libc++_shared.so..."
+            echo "${NEEDED}" | grep -q "libc++_shared.so"
           fi
+
+          CPP_SO="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
+          test -f "${CPP_SO}"
+          cp "${CPP_SO}" "android/app/src/main/jniLibs/arm64-v8a/libc++_shared.so"
+          "${LLVM_BIN}/llvm-readelf" -l "android/app/src/main/jniLibs/arm64-v8a/libc++_shared.so" | grep -A 1 "LOAD" | head -n 12 || true
+          echo "Bundled libc++_shared.so into jniLibs/arm64-v8a"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4

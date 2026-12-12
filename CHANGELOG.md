@@ -6,8 +6,9 @@
 ### Исправлено и добавлено (запуск Android APK, AmneziaWG DoH/WARP IP/`vpn://`, ховер-подсказки, гид по роутеру, кураторство «Дом» и экспорт настроек JSON)
 - **Исправление запуска и сборки Android APK:**
   - Устранена причина тихого незапуска APK на смартфоне: тяжёлый `bootstrap` подсистем перенесён в поток со стеком `8 МБ`, а `android_main` (на родном `ALooper`-потоке `android-activity`) обёрнут в `catch_unwind` и передаёт любые ошибки `slint::android::init`, `MainWindow::new()`, `ui.run()` или паники на экран диагностики.
-  - Включено 16 КБ выравнивание ELF (`-Wl,-z,max-page-size=16384`) для совместимости с Android 15, в `AndroidManifest.xml` явно заданы `extractNativeLibs="true"` и `hasCode="true"`, добавлен JNI-fallback каталога `getFilesDir()`, а при любом сбое загрузки `.so` или старта Rust вместо молчаливого закрытия открывается диагностический экран `StartupErrorActivity` с кнопкой копирования отчёта.
-  - Устранена ошибка компиляции `E0382` перемещения `cli_data_dir` в `crates/app/src/bootstrap.rs`.
+  - Включена явная линковка `c++_shared` в `crates/app/build.rs` и обязательная упаковка `libc++_shared.so` в `jniLibs/arm64-v8a` (устраняет `dlopen failed: cannot locate symbol "_ZNSt6ndk113hash_memoryEPKvm"` на Android 15/16).
+  - Включено 16 КБ выравнивание ELF (`-Wl,-z,max-page-size=16384`) для совместимости с Android 15/16, в `AndroidManifest.xml` явно заданы `extractNativeLibs="true"` и `hasCode="true"`, добавлен JNI-fallback каталога `getFilesDir()`, а при любом сбое загрузки `.so` или старта Rust вместо молчаливого закрытия открывается диагностический экран `StartupErrorActivity` с кнопкой копирования отчёта.
+  - Устранены ошибки компиляции Android (`E0382` в `bootstrap.rs`, `E0505` в `android_bridge.rs`).
 - **AmneziaWG — исправление `no such host`, декодер `vpn://` и 1-клик подбор «WARP IP»:**
   - Перед запуском `awg-proxy` доменный `Endpoint` автоматически разрешается через DNS-over-HTTPS (`1.1.1.1`, `1.0.0.1`, `dns.google`) с подстановкой прямого IPv4 (обходит заблокированный DNS провайдера, например `tel.pl.tribukvy.ltd`).
   - Добавлен встроенный декодер нативных ссылок `vpn://...` AmneziaVPN (base64 + Qt `qCompress`/zlib + JSON → `[Interface]/[Peer]`).
