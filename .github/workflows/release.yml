@@ -1,0 +1,58 @@
+name: Publish GitHub Release (Windows + macOS + Android)
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    uses: ./.github/workflows/build-windows.yml
+
+  build-macos:
+    uses: ./.github/workflows/build-macos.yml
+
+  build-android:
+    uses: ./.github/workflows/build-android.yml
+
+  publish-release:
+    needs: [build-windows, build-macos, build-android]
+    if: always() && (needs.build-windows.result == 'success' || needs.build-macos.result == 'success' || needs.build-android.result == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+          merge-multiple: true
+
+      - name: List release files
+        run: ls -lh release-artifacts
+
+      - name: Extract latest release notes from CHANGELOG.md
+        run: |
+          python3 - <<'PY'
+          with open("CHANGELOG.md", "r", encoding="utf-8") as f:
+              text = f.read()
+          parts = text.split("\n## ")
+          body = ("## " + parts[1]).strip() if len(parts) > 1 else text.strip()
+          with open("release_notes.md", "w", encoding="utf-8") as out:
+              out.write(body + "\n")
+          PY
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v1.3.0-rc-{0}', github.run_number) }}
+          name: TorrServerUI ${{ github.ref_type == 'tag' && github.ref_name || 'v1.3.0' }}
+          body_path: release_notes.md
+          draft: false
+          prerelease: ${{ github.ref_type != 'tag' }}
+          files: |
+            release-artifacts/*

@@ -1,8 +1,9 @@
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::time::Instant;
 use torrserver_core::{
-    build_magnet_with_trackers, filter_and_sort_search_results, SearchProviderFilter,
-    SearchQualityFilter, SearchSort,
+    build_all_versions_query, build_magnet_with_trackers, filter_and_sort_search_results,
+    SearchProviderFilter, SearchQualityFilter, SearchSort, SearchTopPeriod,
 };
 use torrserver_platform::open_url_in_browser;
 use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecModel};
@@ -13,6 +14,7 @@ use crate::history_bridge::{persist_history_async, push_history_to_ui};
 use crate::search_add::{
     add_search_result_action, seed_search_results_metadata, spawn_search_batch_enrichment,
 };
+use crate::search_preview_bridge::resolve_search_cache_key;
 use crate::search_state::{
     index_to_provider_filter, index_to_quality_filter, index_to_search_sort,
 };
@@ -20,7 +22,7 @@ use crate::search_webview::launch_rutracker_webview_action;
 use crate::sync_security_bridge::persist_secret_mutation;
 use crate::ui_sync::push_logs_to_ui;
 use crate::viewmodel::AppController;
-use crate::vpn_bridge::{run_search_with_vpn_failover, run_top24_with_vpn_failover};
+use crate::vpn_bridge::{run_search_with_vpn_failover, run_top_period_with_vpn_failover};
 
 pub fn push_search_config_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let cfg = ctrl
@@ -44,7 +46,7 @@ pub fn push_search_config_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
 }
 
 pub fn push_search_results_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
-    let raw = ctrl
+    let mut raw = ctrl
         .search
         .raw_results
         .lock()
@@ -69,11 +71,34 @@ pub fn push_search_results_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         .map(|g| *g)
         .unwrap_or(SearchSort::Seeds);
 
-    let simple_mode = ctrl
+    let (simple_mode, scope) = ctrl
         .settings
         .lock()
-        .map(|s| s.simple_mode)
-        .unwrap_or(false);
+        .map(|s| (s.simple_mode, s.metadata.search_preview_scope))
+        .unwrap_or_default();
+    let posters_dir = &ctrl.storage.paths.posters_dir;
+    for r in &mut raw {
+        if r.rating_kp.is_none() || r.rating_imdb.is_none() {
+            let key = resolve_search_cache_key(posters_dir, r, scope);
+            let ih = r.infohash.trim().to_ascii_lowercase();
+            let (rk, ri) = if !ih.is_empty() {
+                let by_ih = ctrl.details.get_card_rating(&ih);
+                if by_ih.0.is_some() || by_ih.1.is_some() {
+                    by_ih
+                } else {
+                    ctrl.details.get_card_rating(&key)
+                }
+            } else {
+                ctrl.details.get_card_rating(&key)
+            };
+            if r.rating_kp.is_none() {
+                r.rating_kp = rk;
+            }
+            if r.rating_imdb.is_none() {
+                r.rating_imdb = ri;
+            }
+        }
+    }
     let mut visible = filter_and_sort_search_results(&raw, q_filter, p_filter, sort);
     if simple_mode && visible.iter().any(|r| r.seeds > 0) {
         visible.retain(|r| r.seeds > 0);
@@ -137,9 +162,11 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     .unwrap_or_default();
                 let cookie = c_bg.search.current_cookie();
                 let jacred_key = c_bg.search.current_jacred_api_key();
+                let t0 = Instant::now();
                 let outcome =
                     run_search_with_vpn_failover(&c_bg, &w_bg, &cfg, &cookie, &jacred_key, &q)
                         .await;
+                c_bg.diag.record_slow_op(format!("Поиск «{q}»"), t0.elapsed().as_millis() as u64);
                 finish_search_update(
                     &c_bg,
                     &w_bg,
@@ -157,34 +184,42 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         ss.on_load_top24(move || {
+            let period_idx = w
+                .upgrade()
+                .map(|win| win.global::<SearchState>().get_top_period())
+                .unwrap_or(0);
+            trigger_top_period_load(&c, &w, period_idx);
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ss.on_load_top_period(move |period_idx| {
+            trigger_top_period_load(&c, &w, period_idx);
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ss.on_find_all_versions(move |id, only_4k| {
+            let Some(res) = c.search.find_result(id.as_str()) else {
+                return;
+            };
+            let clean_q = build_all_versions_query(&res.title);
+            if clean_q.trim().is_empty() {
+                return;
+            }
+            let q_idx = if only_4k { 1 } else { 0 };
+            if let Ok(mut g) = c.search.quality_filter.lock() {
+                *g = index_to_quality_filter(q_idx);
+            }
             if let Some(win) = w.upgrade() {
                 let s = win.global::<SearchState>();
-                s.set_mode(1);
-                s.set_loading(true);
-                s.set_provider_summary(SharedString::from(""));
-                s.set_status_note(SharedString::from("Загрузка Топ 24ч (RuTor + JacRed)..."));
+                s.set_mode(0);
+                s.set_quality_filter(q_idx);
+                s.set_query(SharedString::from(clean_q.as_str()));
+                s.invoke_submit_search(SharedString::from(clean_q));
             }
-            let c_bg = Arc::clone(&c);
-            let w_bg = w.clone();
-            c.runtime.spawn(async move {
-                let cfg = c_bg
-                    .settings
-                    .lock()
-                    .map(|s| s.search.clone())
-                    .unwrap_or_default();
-                let jacred_key = c_bg.search.current_jacred_api_key();
-                let outcome = run_top24_with_vpn_failover(&c_bg, &w_bg, &cfg, &jacred_key).await;
-                finish_search_update(
-                    &c_bg,
-                    &w_bg,
-                    outcome.results,
-                    outcome.warnings,
-                    outcome.provider_statuses,
-                    None,
-                    false,
-                    "Топ 24ч",
-                );
-            });
         });
     }
     {
@@ -362,6 +397,49 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             }
         });
     }
+}
+
+fn trigger_top_period_load(
+    ctrl: &Arc<AppController>,
+    weak: &slint::Weak<MainWindow>,
+    period_idx: i32,
+) {
+    let period = SearchTopPeriod::from_index(period_idx);
+    let label = period.label();
+    if let Some(win) = weak.upgrade() {
+        let s = win.global::<SearchState>();
+        s.set_mode(1);
+        s.set_top_period(period_idx);
+        s.set_loading(true);
+        s.set_provider_summary(SharedString::from(""));
+        s.set_status_note(SharedString::from(format!(
+            "Загрузка «{label}» (RuTor + JacRed)..."
+        )));
+    }
+    let c_bg = Arc::clone(ctrl);
+    let w_bg = weak.clone();
+    ctrl.runtime.spawn(async move {
+        let cfg = c_bg
+            .settings
+            .lock()
+            .map(|s| s.search.clone())
+            .unwrap_or_default();
+        let jacred_key = c_bg.search.current_jacred_api_key();
+        let t0 = Instant::now();
+        let outcome =
+            run_top_period_with_vpn_failover(&c_bg, &w_bg, &cfg, &jacred_key, period).await;
+        c_bg.diag.record_slow_op(label, t0.elapsed().as_millis() as u64);
+        finish_search_update(
+            &c_bg,
+            &w_bg,
+            outcome.results,
+            outcome.warnings,
+            outcome.provider_statuses,
+            None,
+            false,
+            label,
+        );
+    });
 }
 
 #[allow(clippy::too_many_arguments)]

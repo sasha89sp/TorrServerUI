@@ -11,9 +11,10 @@
 - `BUGS.md` — известные ограничения ОС и среды.
 - `CHANGELOG.md` — история версий (встраивается в бинарник через `include_str!`).
 - `Cargo.toml` — корневой манифест Cargo workspace (5 крейтов, профиль `release`).
-- `.github/workflows/build-windows.yml` — автосборка Windows x64 portable (`TorrServerUI-win-x64-portable.zip`).
-- `.github/workflows/build-macos.yml` — автосборка macOS Apple Silicon (`arm64`) и Intel (`x64`) (`.app` с `AppIcon.icns`, ad-hoc `codesign`, `.dmg` + `.zip`).
-- `.github/workflows/build-android.yml` — автосборка Android arm64 APK (`setup-java@v5`, прямая загрузка официального Android `commandlinetools`, `cargo-ndk` → `libtorrserver_app.so` → Gradle `TorrServerUI-android-arm64.apk`).
+- `.github/workflows/build-windows.yml` — автосборка Windows x64 portable (`TorrServerUI-win-x64-portable.zip`, вызываемый через `workflow_call`).
+- `.github/workflows/build-macos.yml` — автосборка Universal macOS на `macos-latest` (`arm64` + `x64` склейка через `lipo`, `.app` с `AppIcon.icns`, ad-hoc `codesign`, `TorrServerUI-macos-universal.dmg` + `.zip`).
+- `.github/workflows/build-android.yml` — автосборка Android arm64 APK (`setup-java@v5`, `cargo-ndk --platform 26`, `renderer-software` → Gradle `TorrServerUI-android-arm64.apk`).
+- `.github/workflows/release.yml` — единый релизный workflow по тегу `v*`: запускает сборки Windows, macOS Universal и Android и автоматически публикует все артефакты в GitHub Releases.
 
 ## Слой `core` (`crates/core` — 0% привязки к ОС)
 - `crates/core/Cargo.toml` — манифест крейта `torrserver-core`.
@@ -26,14 +27,14 @@
 - `crates/core/src/torrents_logic.rs` — нормализация magnet/infohash, восстановление трекеров, извлечение magnet из буфера, фильтры, сортировка, форматы байтов/скорости.
 - `crates/core/src/title_clean.rs` — нормализация и разбор названий (`clean_media_title`, `normalize_yo`, `media_title_cache_key`, `split_media_title_variants`, `extract_release_year`, `is_valid_poster_url`, `detect_file_codec`) с фильтрацией стоп-токенов релизов.
 - `crates/core/src/metadata.rs` — модели каскада метаданных (`TorrentMetadata`, `MetadataSource::TmdbApi`, `trailer_url`, `kp_id`, `FrameItem`, `TorrentDetailsData`), генератор fallback-поиска трейлера на YouTube (`build_youtube_trailer_search_url`), 16-точечный буфер `SpeedHistory` и реэкспорт `title_clean`.
-- `crates/core/src/search.rs` — модели поиска (`SearchProvider`, `SearchResult`, фильтры качества/провайдера, сортировка), парсер размеров (`parse_human_size`) и дедупликация результатов (infohash + нормализованное название).
+- `crates/core/src/search.rs` — модели поиска (`SearchProvider`, `SearchTopPeriod`, `SearchResult`, фильтры качества/провайдера, сортировка включая `RatingKp`/`RatingImdb`, `build_all_versions_query`), парсер размеров (`parse_human_size`) и дедупликация результатов.
 - `crates/core/src/search_advice.rs` — классификатор результатов поиска (`analyze_search_result`, `SearchAdviceKind`: *«Оптимально»*, *«Большой файл»*, *«Нет источников»*).
 - `crates/core/src/history.rs` — доменная модель истории просмотров и избранного (`HistoryStore`, `HistoryEntry`, лимит 200 записей с сохранением избранных).
 - `crates/core/src/sync.rs` — модели WebDAV (`WebDavProvider`, `BackupSchedule`, `WebDavSettings`), Workspace (`WorkspaceSettings`, `WorkspaceLayoutPayload`, дефолтные пресеты), `SecretBundle` (включая `kinopoisk_api_key`, `tmdb_api_key`, `jacred_api_key` и `amnezia_configs_json`), `DbConflictResolution` и сравнение SemVer (`is_newer_version`).
 - `crates/core/src/vpn.rs` — доменная логика AmneziaWG (`AmneziaMode`, `AmneziaConfigEntry`, парсер `.conf`/`vpn://...`, `TrackerFailCache` на 20 мин).
 - `crates/core/src/downloads.rs` — доменные модели офлайн-загрузок (`DownloadBackendKind`, `SeedingMode`, `DownloadStatus::Seeding`, `OfflineDownloadRecord` с `uploaded_bytes`/`ratio()`, `DownloadSettings`, `OfflineTrafficStats`, `StorageUsageSummary`) и точных позиций просмотра (`PlaybackPosition`, `format_mmss`).
 - `crates/core/src/playlists.rs` — модели умных плейлистов (`Playlist`, экспорт JSON/M3U) и выбор следующей серии (`select_next_unwatched_file`, `extract_episode_code`) с реэкспортом моделей загрузок.
-- `crates/core/src/diagnostics.rs` — модели самопроверки (`SelfCheckItem`), профайлера (`ProfilerSample`), статуса `crash.log`, обновлений (`AppUpdateInfo`), генератор Markdown-снимка без секретов (`build_ai_markdown_snapshot`) и фильтрация логов.
+- `crates/core/src/diagnostics.rs` — модели самопроверки (`SelfCheckItem`), профайлера (`ProfilerSample` с `matrix_rss_bytes`), анализатора узких мест (`SlowOpRecord`, `BottleneckLevel`, `BottleneckReport`, `analyze_bottlenecks`), статуса `crash.log`, обновлений (`AppUpdateInfo`), генератор Markdown-снимка без секретов (`build_ai_markdown_snapshot`) и фильтрация логов.
 - `crates/core/src/events.rs` — потокобезопасная шина событий `EventBus`.
 - `crates/core/src/modules.rs` — трейт `AppModule` и реестр модулей `ModuleRegistry` (встроенные + внешние `.exe`).
 - `crates/core/src/i18n/mod.rs` — определение `StringsBundle` и маршрутизатор локализации `strings_for`.
@@ -58,7 +59,7 @@
 - `crates/platform/src/android_bridge.rs` — нативный JNI-мост Android (`init_android_runtime`, запуск внешних видеоплееров Vimu/MX/VLC/Nova/Just Player через `Intent`, браузер, `ForegroundService` + WakeLock, системный буфер обмена и Android Keystore AES-256-GCM).
 - `crates/platform/src/webview_win.rs` — изолированное опциональное окно Windows Edge WebView2 (`wry` на STA COM-потоке с поддержкой `--proxy-server` для AmneziaWG), перехват `magnet:` и сбор cookies (`cookies_for_url`).
 - `crates/platform/src/dpapi.rs` — системная защита секретов: Windows DPAPI (`CryptProtectData`/`CryptUnprotectData`), macOS Keychain (`security`) и Android Keystore (AES-256-GCM через JNI).
-- `crates/platform/src/profiler.rs` — Win32 Live-профайлер (`GetProcessTimes`, `K32GetProcessMemoryInfo`, `GetProcessHandleCount`, `GetGuiResources`) и безопасный запуск внешних модулей внутри `UserData/modules/`.
+- `crates/platform/src/profiler.rs` — кроссплатформенный Live-профайлер (Win32 CPU/WorkingSet/Handles/GDI/USER, macOS/Linux RSS, `sample_pid_memory_bytes` для раздельного замера RAM MatriX) и безопасный запуск внешних модулей внутри `UserData/modules/`.
 
 ## Слой `infra` (`crates/infra` — хранилище, БД, TorrServer API, логи)
 - `crates/infra/Cargo.toml` — манифест крейта `torrserver-infra`.
@@ -113,7 +114,8 @@
 - `crates/infra/src/metadata/hybrid.rs` — бесключевые провайдеры метаданных и постеров со строгим матчингом: TVMaze (сериалы), Apple/iTunes Search (фильмы и сериалы) и декодер `data:image;base64`.
 - `crates/infra/src/search/mod.rs` — параллельный агрегатор 3-уровневого умного поиска и «Топ 24ч» (с поддержкой `socks5h://` прокси AmneziaWG, счётчиком зеркал JacRed, умными подзапросами и автоисправлением канонических названий).
 - `crates/infra/src/search/smart.rs` — нормализация `ё→е`/пунктуации, удаление стоп-слов, генератор подзапросов (`build_smart_subqueries`), локальный нечёткий фильтр/ранжировщик по Левенштейну (`filter_and_rank_fuzzy`) и резолвер канонического названия без ключей (`RuWikipedia` + `Apple iTunes` + `Wikidata`).
-- `crates/infra/src/search/rutor.rs` — HTTP-парсер поиска (режим `100` «все слова» вместо точной фразы) и «Топ 24ч» RuTor + общие HTML-утилиты.
+- `crates/infra/src/search/rutor.rs` — HTTP-парсер поиска (режим `100` «все слова»), «Топ 24ч» RuTor, парсер дат `parse_rutor_date_ts` и общие HTML-утилиты.
+- `crates/infra/src/search/rutor_top.rs` — агрегатор и 20-минутный кеш Топов по периодам (`24ч`, `Месяц`, `3 мес`, `6 мес`, `Год`) по категориям RuTor + JacRed.
 - `crates/infra/src/search/rutracker.rs` — HTTP-клиент и парсер RuTracker (`WINDOWS_1251` через `encoding_rs`, HTTP/SOCKS5-прокси, Cookie, детект Cloudflare/логина, загрузка magnet со страницы темы).
 - `crates/infra/src/search/jacred.rs` — параллельный JSON API провайдер поиска, «Топ 24ч», детальной диагностики (`test_jacred_detailed`) и быстрого фонового обогащения метаданных (`lookup_jacred_fast_sample` по 4 быстрым зеркалам с ранним завершением) JacRed / Jackett (`JoinSet`, 12 публичных зеркал в режиме `auto`).
 - `crates/infra/src/search/jacred_parse.rs` — двойной парсер ответов JacRed v1 (`[...]`) и Jackett v2 (`{"Results": [...]}`) с fallback по `infoHash` и юнит-тестами.
@@ -190,7 +192,8 @@
 - `crates/app/Cargo.toml` — манифест гибридного крейта (`[[bin]] TorrServerUI` + `[lib] torrserver_app` `cdylib`/`rlib` с раздельными бэкендами Slint `backend-winit` и `backend-android-activity-06`).
 - `crates/app/build.rs` — встраивание Per-Monitor V2 манифеста, стека 8 МБ и PE-ресурса (`torrserverui.ico` 16/32/48px DIB + 256×256 PNG-in-ICO + `VERSIONINFO`) на MSVC.
 - `crates/app/app.manifest` — Windows 10/11 Per-Monitor V2 DPI-aware манифест.
-- `crates/app/src/lib.rs` — общая точка запуска (`run_desktop_main`, `run_torrserver_ui`) и нативная Android-точка входа `#[no_mangle] pub extern "Rust" fn android_main`.
+- `crates/app/src/bootstrap.rs` — тяжёлая инициализация (`UserData`, SQLite, `AppController`, Tokio runtime) на отдельном потоке со стеком `4 МБ` на Android (защита от stack overflow в `android_main`).
+- `crates/app/src/lib.rs` — общая точка запуска (`run_desktop_main`, `run_torrserver_ui` с отложенными фоновыми сервисами на Android) и нативная Android-точка входа `#[no_mangle] pub extern "Rust" fn android_main`.
 - `crates/app/src/main.rs` — тонкая десктопная точка входа, делегирующая в `torrserver_app::run_desktop_main()`.
 - `crates/app/src/playback_ipc.rs` — фоновый монитор точной позиции просмотра MPV/VLC IPC с записью в SQLite `playback_positions`, обновлением бейджей карточек и синхронизацией в `lampa_timeline` LAN-моста.
 - `crates/app/src/series_tracker_bridge.rs` — контроллер опционального трекера новых серий (колбэки `SeriesTrackerState`, периодический цикл, исключение сериалов и 1-кликовая автозамена раздачи в MatriX с миграцией просмотренных серий по `SxxExx`, позиций, заметок, плейлистов и постера).
@@ -248,7 +251,7 @@
 - `crates/app/src/viewmodel.rs` — контроллер `AppController`, связывающий `core`/`infra`/`platform` со Slint UI (`include_str!("../../../CHANGELOG.md")`).
 
 ## Android-оболочка (`android/` — сборка `.apk` с `libtorrserver_app.so`)
-- `android/settings.gradle.kts`, `android/build.gradle.kts`, `android/gradle.properties`, `android/app/build.gradle.kts` — конфигурация Android Gradle проекта (`arm64-v8a`, `minSdk = 24`, `targetSdk = 35`, `keepDebugSymbols += "**/*.so"`).
+- `android/settings.gradle.kts`, `android/build.gradle.kts`, `android/gradle.properties`, `android/app/build.gradle.kts` — конфигурация Android Gradle проекта (`arm64-v8a`, `minSdk = 26`, `targetSdk = 35`, `versionCode = 130`, `versionName = "1.3.0"`, `keepDebugSymbols += "**/*.so"`).
 - `android/app/src/main/AndroidManifest.xml` — манифест Android/Android TV (`LEANBACK_LAUNCHER`, `FOREGROUND_SERVICE_DATA_SYNC`, `WAKE_LOCK`, `usesCleartextTraffic`).
 - `android/app/src/main/java/com/torrserverui/app/MainActivity.kt` — `NativeActivity`-хост Slint + JNI-мост к внешним плеерам (Vimu/MX/VLC/Nova/Just Player), браузеру, буферу обмена, Foreground Service и Android Keystore AES-256-GCM с отложенным запросом `POST_NOTIFICATIONS`.
 - `android/app/src/main/java/com/torrserverui/app/TorrServerForegroundService.kt` — фоновая служба с постоянным уведомлением, `PARTIAL_WAKE_LOCK` и защитой `startForeground` для удержания MatriX и Умного LAN-моста в памяти.

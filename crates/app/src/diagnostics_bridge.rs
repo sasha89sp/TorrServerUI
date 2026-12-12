@@ -1,6 +1,9 @@
+use chrono::Local;
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use torrserver_core::{
-    filter_diagnostic_logs, format_bytes, CrashLogStatus, ProfilerSample, SelfCheckItem,
+    filter_diagnostic_logs, format_bytes, BottleneckReport, CrashLogStatus, ProfilerSample,
+    SelfCheckItem, SlowOpRecord,
 };
 use torrserver_infra::{clear_crash_log, export_text_artifact, inspect_crash_log};
 use torrserver_platform::{open_url_in_browser, set_clipboard_text};
@@ -19,6 +22,11 @@ pub struct DiagnosticsContext {
     pub log_search_query: Mutex<String>,
     pub last_checks: Mutex<Vec<SelfCheckItem>>,
     pub last_profiler: Mutex<ProfilerSample>,
+    pub last_bottleneck: Mutex<Option<BottleneckReport>>,
+    pub slow_ops: Mutex<VecDeque<SlowOpRecord>>,
+    pub peak_cpu: Mutex<f32>,
+    pub peak_ui_ram: Mutex<u64>,
+    pub peak_matrix_ram: Mutex<u64>,
     pub last_crash: Mutex<CrashLogStatus>,
     pub last_update_url: Mutex<String>,
     pub last_matrix_update_url: Mutex<String>,
@@ -31,10 +39,42 @@ impl Default for DiagnosticsContext {
             log_search_query: Mutex::new(String::new()),
             last_checks: Mutex::new(Vec::new()),
             last_profiler: Mutex::new(ProfilerSample::default()),
+            last_bottleneck: Mutex::new(None),
+            slow_ops: Mutex::new(VecDeque::with_capacity(32)),
+            peak_cpu: Mutex::new(0.0),
+            peak_ui_ram: Mutex::new(0),
+            peak_matrix_ram: Mutex::new(0),
             last_crash: Mutex::new(CrashLogStatus::default()),
             last_update_url: Mutex::new(String::new()),
             last_matrix_update_url: Mutex::new(String::new()),
         }
+    }
+}
+
+impl DiagnosticsContext {
+    /// Records any operation slower than 100ms into the diagnostics bottleneck ring buffer.
+    pub fn record_slow_op(&self, operation: impl Into<String>, duration_ms: u64) {
+        if duration_ms < 100 {
+            return;
+        }
+        let rec = SlowOpRecord {
+            timestamp: Local::now().format("%H:%M:%S").to_string(),
+            operation: operation.into(),
+            duration_ms,
+        };
+        if let Ok(mut guard) = self.slow_ops.lock() {
+            guard.push_front(rec);
+            while guard.len() > 30 {
+                guard.pop_back();
+            }
+        }
+    }
+
+    pub fn snapshot_slow_ops(&self) -> Vec<SlowOpRecord> {
+        self.slow_ops
+            .lock()
+            .map(|g| g.iter().cloned().collect())
+            .unwrap_or_default()
     }
 }
 

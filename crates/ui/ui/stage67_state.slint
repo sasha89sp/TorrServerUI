@@ -84,10 +84,17 @@ export global DiagnosticsState {
     in-out property <string> cpu-text: "0.0%";
     in-out property <string> ws-text: "0 MB";
     in-out property <string> private-text: "0 MB";
+    in-out property <string> matrix-ram-text: "—";
     in-out property <string> handles-text: "0";
     in-out property <string> gdi-text: "0";
     in-out property <string> user-text: "0";
     in-out property <string> profiler-updated-at: "--:--:--";
+
+    // Bottleneck Analyzer (0 = OK, 1 = WARN, 2 = CRITICAL)
+    in-out property <int> bottleneck-level: 0;
+    in-out property <string> bottleneck-summary: "Сбор телеметрии...";
+    in-out property <string> bottleneck-details: "";
+    in-out property <int> slow-ops-count: 0;
 
     // Active issue counters (Errors / Warnings)
     in-out property <int> error-count: 0;

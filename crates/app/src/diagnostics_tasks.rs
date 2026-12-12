@@ -2,11 +2,11 @@ use chrono::Local;
 use std::sync::Arc;
 use std::time::Duration;
 use torrserver_core::{
-    build_ai_markdown_snapshot, format_bytes, DiagnosticSnapshotInput, SelfCheckItem,
-    SelfCheckStatus,
+    analyze_bottlenecks, build_ai_markdown_snapshot, format_bytes, DiagnosticSnapshotInput,
+    SelfCheckItem, SelfCheckStatus,
 };
 use torrserver_infra::inspect_crash_log;
-use torrserver_platform::{os_summary, ProcessProfiler};
+use torrserver_platform::{os_summary, sample_pid_memory_bytes, ProcessProfiler};
 use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecModel};
 use torrserver_ui::{DiagnosticsState, MainWindow, SelfCheckRow};
 
@@ -294,7 +294,7 @@ pub fn check_matrix_updates_action(
     });
 }
 
-/// Starts the 2-second Live Profiler background ticker sampling Windows CPU/Memory/Handles/GDI/USER.
+/// Starts the 2-second Live Profiler background ticker sampling UI + MatriX RAM, CPU, handles, and bottlenecks.
 pub fn start_live_profiler_loop(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
     let c = Arc::clone(ctrl);
     ctrl.runtime.spawn(async move {
@@ -303,10 +303,63 @@ pub fn start_live_profiler_loop(ctrl: &Arc<AppController>, weak: slint::Weak<Mai
         loop {
             tick.tick().await;
             let ts = Local::now().format("%H:%M:%S").to_string();
-            let sample = profiler.sample(ts);
+            let mut sample = profiler.sample(ts);
+            if let Some(pid) = c.engine.manager.managed_pid() {
+                sample.matrix_rss_bytes = tokio::task::spawn_blocking(move || sample_pid_memory_bytes(pid))
+                    .await
+                    .unwrap_or(0);
+            }
             if let Ok(mut g) = c.diag.last_profiler.lock() {
                 *g = sample.clone();
             }
+            let peak_cpu = c
+                .diag
+                .peak_cpu
+                .lock()
+                .map(|mut p| {
+                    if sample.cpu_percent > *p {
+                        *p = sample.cpu_percent;
+                    }
+                    *p
+                })
+                .unwrap_or(sample.cpu_percent);
+            let peak_ui = c
+                .diag
+                .peak_ui_ram
+                .lock()
+                .map(|mut p| {
+                    if sample.working_set_bytes > *p {
+                        *p = sample.working_set_bytes;
+                    }
+                    *p
+                })
+                .unwrap_or(sample.working_set_bytes);
+            let peak_mx = c
+                .diag
+                .peak_matrix_ram
+                .lock()
+                .map(|mut p| {
+                    if sample.matrix_rss_bytes > *p {
+                        *p = sample.matrix_rss_bytes;
+                    }
+                    *p
+                })
+                .unwrap_or(sample.matrix_rss_bytes);
+            let slow_ops = c.diag.snapshot_slow_ops();
+            let t_cnt = c.engine.live_torrents.lock().map(|g| g.len()).unwrap_or(0);
+            let report = analyze_bottlenecks(&sample, peak_cpu, peak_ui, peak_mx, &slow_ops, t_cnt);
+            let details_text = report.format_multiline(&slow_ops);
+            let level_i32 = report.level.as_i32();
+            let summary_text = report.summary.clone();
+            let slow_cnt = report.slow_ops_count as i32;
+            if let Ok(mut g) = c.diag.last_bottleneck.lock() {
+                *g = Some(report);
+            }
+            let matrix_ram_text = if sample.matrix_rss_bytes > 0 {
+                format_bytes(sample.matrix_rss_bytes)
+            } else {
+                "Внешний / выкл".to_string()
+            };
             let w = weak.clone();
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(win) = w.upgrade() {
@@ -314,10 +367,15 @@ pub fn start_live_profiler_loop(ctrl: &Arc<AppController>, weak: slint::Weak<Mai
                     ds.set_cpu_text(SharedString::from(format!("{:.1}%", sample.cpu_percent)));
                     ds.set_ws_text(SharedString::from(format_bytes(sample.working_set_bytes)));
                     ds.set_private_text(SharedString::from(format_bytes(sample.private_bytes)));
+                    ds.set_matrix_ram_text(SharedString::from(matrix_ram_text));
                     ds.set_handles_text(SharedString::from(sample.handle_count.to_string()));
                     ds.set_gdi_text(SharedString::from(sample.gdi_objects.to_string()));
                     ds.set_user_text(SharedString::from(sample.user_objects.to_string()));
                     ds.set_profiler_updated_at(SharedString::from(sample.timestamp));
+                    ds.set_bottleneck_level(level_i32);
+                    ds.set_bottleneck_summary(SharedString::from(summary_text));
+                    ds.set_bottleneck_details(SharedString::from(details_text));
+                    ds.set_slow_ops_count(slow_cnt);
                 }
             });
         }
@@ -350,6 +408,13 @@ pub fn compose_markdown_snapshot(ctrl: &Arc<AppController>) -> String {
         .lock()
         .map(|g| g.clone())
         .unwrap_or_default();
+    let slow_ops = ctrl.diag.snapshot_slow_ops();
+    let bottleneck = ctrl
+        .diag
+        .last_bottleneck
+        .lock()
+        .ok()
+        .and_then(|g| g.clone());
     let crash = inspect_crash_log(&ctrl.storage.paths.crash_log);
     let logs = ctrl.logger.recent_events();
     let os = os_summary();
@@ -373,6 +438,8 @@ pub fn compose_markdown_snapshot(ctrl: &Arc<AppController>) -> String {
         secret_store_status: &sec_st,
         checks: &checks,
         profiler: &profiler,
+        slow_ops: &slow_ops,
+        bottleneck: bottleneck.as_ref(),
         crash: &crash,
         logs: &logs,
     })

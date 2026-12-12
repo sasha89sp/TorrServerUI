@@ -40,8 +40,11 @@ impl ProcessProfiler {
 
         #[cfg(not(target_os = "windows"))]
         {
+            let rss = sample_pid_memory_bytes(std::process::id());
             ProfilerSample {
                 timestamp,
+                working_set_bytes: rss,
+                private_bytes: rss,
                 ..ProfilerSample::default()
             }
         }
@@ -114,6 +117,7 @@ impl ProcessProfiler {
             cpu_percent,
             working_set_bytes,
             private_bytes,
+            matrix_rss_bytes: 0,
             handle_count,
             gdi_objects,
             user_objects,
@@ -124,6 +128,78 @@ impl ProcessProfiler {
 #[cfg(target_os = "windows")]
 fn filetime_to_u64(ft: windows_sys::Win32::Foundation::FILETIME) -> u64 {
     ((ft.dwHighDateTime as u64) << 32) | (ft.dwLowDateTime as u64)
+}
+
+/// Samples resident memory (Working Set / RSS) in bytes for an external process PID (e.g. local MatriX).
+pub fn sample_pid_memory_bytes(pid: u32) -> u64 {
+    if pid == 0 {
+        return 0;
+    }
+
+    #[cfg(target_os = "windows")]
+    unsafe {
+        use windows_sys::Win32::Foundation::{CloseHandle, FALSE};
+        use windows_sys::Win32::System::ProcessStatus::{
+            K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
+        };
+        use windows_sys::Win32::System::Threading::{
+            OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_VM_READ,
+        };
+
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, FALSE, pid);
+        if handle.is_null() {
+            return 0;
+        }
+        let mut mem: PROCESS_MEMORY_COUNTERS_EX = std::mem::zeroed();
+        mem.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32;
+        let bytes = if K32GetProcessMemoryInfo(
+            handle,
+            &mut mem as *mut PROCESS_MEMORY_COUNTERS_EX as *mut PROCESS_MEMORY_COUNTERS,
+            mem.cb,
+        ) != 0
+        {
+            mem.WorkingSetSize as u64
+        } else {
+            0
+        };
+        CloseHandle(handle);
+        bytes
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        if let Ok(statm) = std::fs::read_to_string(format!("/proc/{pid}/statm")) {
+            if let Some(res_pages) = statm.split_whitespace().nth(1).and_then(|v| v.parse::<u64>().ok()) {
+                return res_pages.saturating_mul(4096);
+            }
+        }
+        0
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(out) = Command::new("ps")
+            .args(["-o", "rss=", "-p", &pid.to_string()])
+            .output()
+        {
+            if out.status.success() {
+                if let Ok(kb) = String::from_utf8_lossy(&out.stdout).trim().parse::<u64>() {
+                    return kb.saturating_mul(1024);
+                }
+            }
+        }
+        0
+    }
+
+    #[cfg(not(any(
+        target_os = "windows",
+        target_os = "linux",
+        target_os = "android",
+        target_os = "macos"
+    )))]
+    {
+        0
+    }
 }
 
 /// Launches an external module binary strictly verified to reside inside `modules_dir`.

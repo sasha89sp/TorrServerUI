@@ -439,3 +439,24 @@
     - Добавлен workflow `build-macos.yml` (матрица `aarch64-apple-darwin` + `x86_64-apple-darwin` на `macos-14`, `MACOSX_DEPLOYMENT_TARGET=11.0`) с генерацией `AppIcon.icns`, сборкой `TorrServerUI.app`, ad-hoc `codesign`, упаковкой `.dmg` (с симлинком `/Applications`) и `.zip`, и обновлена версия workspace до `1.2.0`.
 - **Причина:** Позволяет нетехническому пользователю на MacBook сразу найти фильм, включить просмотр или скачать в 1–2 клика без установки консольных зависимостей и без ручной борьбы с пустым экраном или QuickTime.
 
+## ADR-039: Universal macOS `.dmg`, GitHub Releases, исправление запуска Android APK, Топы за периоды, «Анализатор узких мест» и LAN IP алерт (`v1.3.0`)
+- **Дата:** 2026-12-12
+- **Решение:**
+  - **Новые крейты не добавлялись.** Все файлы `.rs` и `.slint` удержаны строго ≤ 500 строк (`bootstrap.rs`, `rutor_top.rs`, перенос `refresh_endpoints_action` в `lan_discover.rs`).
+  - **Universal macOS CI + единый Release workflow (`.github/workflows/{build-macos,build-windows,build-android,release}.yml`):**
+    - Выведенный GitHub раннер `macos-14` заменён на `macos-latest`; обе архитектуры (`aarch64-apple-darwin` + `x86_64-apple-darwin`) объединяются через `lipo -create` в один универсальный `.app`/`.dmg`/`.zip` (`TorrServerUI-macos-universal.dmg`).
+    - Создан `.github/workflows/release.yml` по триггеру тега `v*`, вызывающий Windows/macOS/Android сборки через `workflow_call` и публикующий все артефакты в GitHub Releases через `softprops/action-gh-release@v2`.
+  - **Устранение мгновенного краша Android APK (`Cargo.toml`, `crates/app/Cargo.toml`, `crates/app/src/{bootstrap,lib}.rs`, `android/app/build.gradle.kts`, `.github/workflows/build-android.yml`):**
+    - `renderer-femtovg` убран из глобальных фич `slint` и оставлен строго под `cfg(not(target_os = "android"))`; Android собирается строго с `renderer-software`.
+    - Тяжёлый старт (SQLite, Settings, Tokio, `AppController`) вынесен в `bootstrap_app_on_large_stack` на поток со стеком `4 МБ` на Android (устраняет переполнение 1 МБ стека `android_main`), фоновые сервисы отложены на `1.2 с`, а `minSdk` и `cargo-ndk --platform` подняты до `26` (минимальный API Slint).
+  - **1-кликовый переключатель простого режима «Дом» и тюнинг «Гибрида» (`statusbar.slint`, `device_preview_bar.slint`, `downloads_aria2.rs`):**
+    - Добавлена кнопка «Дом» в статус-баре (рядом с `ПК | Планш. | Android`) и `DevicePreviewBar`; в простом режиме техническая телеметрия статус-бара скрывается; порог stall-переключения `aria2c` в «Гибриде» повышен с `25/40 с` до `45/65 с`.
+  - **Расширенный Поиск (`crates/core/src/search.rs`, `crates/infra/src/search/{rutor,rutor_top}.rs`, `crates/app/src/{search_bridge,search_state,vpn_failover}.rs`, `search_view.slint`, `search_result_card.slint`, `search_inspector.slint`):**
+    - Добавлены Топы за периоды (`24ч`, `Месяц`, `3 мес`, `6 мес`, `Год`) с 20-минутным кешем, кнопка «Все / Версии» и «Найти 4K» (`build_all_versions_query`), а также сортировка по оценкам `КП` и `IMDb` с гидратацией кешированных рейтингов.
+  - **Диагностика — «Анализатор узких мест», разделение RAM, адаптивный Watchdog и LAN IP алерт (`crates/core/src/diagnostics.rs`, `crates/platform/src/profiler.rs`, `crates/infra/src/torrserver/manager.rs`, `crates/app/src/{diagnostics_bridge,diagnostics_tasks,engine_bridge,engine_actions,lan_discover}.rs`, `diagnostics_view.slint`, `engine_settings_card.slint`):**
+    - Разделён замер `UI RAM` и `MatriX RAM` (`LocalEngineManager::managed_pid` + `sample_pid_memory_bytes` на Windows/macOS/Linux); добавлен `analyze_bottlenecks` (CPU, UI RAM, MatriX RAM, Handles, GDI/USER, медленные операции `>100 мс`) с вердиктами, 1-кликовой кнопкой «Экономия RAM (64 МБ)» и секцией в AI Markdown-снимке.
+    - Watchdog переведён на адаптивный интервал (`1.6 с` при активном I/O → `4.2 с` в простое → `5.5 с` в фоне).
+    - При изменении LAN IPv4 между запусками (через `settings.extra["last_known_lan_ip"]`) показывается уведомление и подсказка по DHCP Reservation в Настройках движка.
+- **Причина:** Восстанавливает сборку macOS (единым Universal-файлом), запускаемость Android APK и авторелизы GitHub, делает простой режим доступным в 1 клик, расширяет возможности поиска фильмов и даёт прозрачную диагностику узких мест CPU/RAM.
+
+

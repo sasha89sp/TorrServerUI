@@ -49,7 +49,8 @@ pub use metadata::{
 pub use search::{
     build_search_client, fetch_rutracker_topic_magnet, run_aggregated_search,
     run_aggregated_search_with_proxy, run_top24_fetch, run_top24_fetch_with_proxy,
-    test_jacred_connection, test_jacred_detailed, JacRedTestReport, SearchAggregateOutcome,
+    run_top_period_fetch_with_proxy, test_jacred_connection, test_jacred_detailed,
+    JacRedTestReport, SearchAggregateOutcome,
 };
 pub use secrets::{
     inspect_secrets_file_mode, load_secrets_dpapi, load_secrets_master, save_secrets_dpapi,

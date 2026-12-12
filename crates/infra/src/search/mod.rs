@@ -1,6 +1,7 @@
 pub mod jacred;
 pub mod jacred_parse;
 pub mod rutor;
+pub mod rutor_top;
 pub mod rutracker;
 pub mod smart;
 
@@ -9,6 +10,7 @@ use tokio::task::JoinSet;
 use torrserver_core::{deduplicate_search_results, SearchResult, SearchSettings};
 
 pub use jacred::{test_jacred_connection, test_jacred_detailed, JacRedTestReport};
+pub use rutor_top::run_top_period_fetch_with_proxy;
 pub use rutracker::fetch_rutracker_topic_magnet;
 
 #[derive(Debug, Clone, Default)]

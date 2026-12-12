@@ -39,12 +39,68 @@ pub enum SearchProviderFilter {
     JacRed,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SearchTopPeriod {
+    Day24h,
+    Month1,
+    Months3,
+    Months6,
+    Year1,
+}
+
+impl SearchTopPeriod {
+    pub fn from_index(idx: i32) -> Self {
+        match idx {
+            1 => Self::Month1,
+            2 => Self::Months3,
+            3 => Self::Months6,
+            4 => Self::Year1,
+            _ => Self::Day24h,
+        }
+    }
+
+    pub fn max_age_days(self) -> i64 {
+        match self {
+            Self::Day24h => 2,
+            Self::Month1 => 31,
+            Self::Months3 => 92,
+            Self::Months6 => 183,
+            Self::Year1 => 366,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Day24h => "Топ 24ч",
+            Self::Month1 => "Топ за месяц",
+            Self::Months3 => "Топ за 3 мес.",
+            Self::Months6 => "Топ за 6 мес.",
+            Self::Year1 => "Топ за год",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SearchSort {
     Seeds,
     Size,
     Date,
     Title,
+    RatingKp,
+    RatingImdb,
+}
+
+/// Builds a clean search query ("Title Year") from a raw torrent release name to find all qualities (4K/1080p/etc.).
+pub fn build_all_versions_query(raw_title: &str) -> String {
+    let (clean, year) = clean_media_title(raw_title);
+    let base = clean.trim();
+    if base.is_empty() {
+        return raw_title.trim().to_string();
+    }
+    match year {
+        Some(y) if (1900..=2100).contains(&y) => format!("{base} {y}"),
+        _ => base.to_string(),
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -233,6 +289,20 @@ pub fn filter_and_sort_search_results(
                 .to_lowercase()
                 .cmp(&b.title.to_lowercase())
         }),
+        SearchSort::RatingKp => filtered.sort_by(|a, b| {
+            let ka = a.rating_kp.unwrap_or(-1.0);
+            let kb = b.rating_kp.unwrap_or(-1.0);
+            kb.total_cmp(&ka)
+                .then_with(|| b.rating_imdb.unwrap_or(-1.0).total_cmp(&a.rating_imdb.unwrap_or(-1.0)))
+                .then_with(|| b.seeds.cmp(&a.seeds))
+        }),
+        SearchSort::RatingImdb => filtered.sort_by(|a, b| {
+            let ia = a.rating_imdb.unwrap_or(-1.0);
+            let ib = b.rating_imdb.unwrap_or(-1.0);
+            ib.total_cmp(&ia)
+                .then_with(|| b.rating_kp.unwrap_or(-1.0).total_cmp(&a.rating_kp.unwrap_or(-1.0)))
+                .then_with(|| b.seeds.cmp(&a.seeds))
+        }),
     }
     filtered
 }
@@ -318,5 +388,43 @@ mod tests {
         assert_eq!(parse_human_size("10 GB"), 10 * 1024 * 1024 * 1024);
         assert_eq!(parse_human_size("512,0 МБ"), 512 * 1024 * 1024);
         assert_eq!(parse_human_size("2.5\u{a0}ГБ"), (2.5 * 1024.0 * 1024.0 * 1024.0) as u64);
+    }
+
+    #[test]
+    fn sorts_by_kp_and_imdb_ratings_with_unrated_last() {
+        let mut a = sample("1", "", "Movie A 2024", SearchProvider::RuTor, 500);
+        let mut b = sample("2", "", "Movie B 2024", SearchProvider::JacRed, 50);
+        b.rating_kp = Some(8.4);
+        b.rating_imdb = Some(7.9);
+        let mut c = sample("3", "", "Movie C 2024", SearchProvider::JacRed, 120);
+        c.rating_kp = Some(7.2);
+        c.rating_imdb = Some(8.6);
+        a.rating_kp = None;
+
+        let by_kp = filter_and_sort_search_results(
+            &[a.clone(), b.clone(), c.clone()],
+            SearchQualityFilter::All,
+            SearchProviderFilter::All,
+            SearchSort::RatingKp,
+        );
+        assert_eq!(by_kp[0].id, "2");
+        assert_eq!(by_kp[1].id, "3");
+        assert_eq!(by_kp[2].id, "1");
+
+        let by_imdb = filter_and_sort_search_results(
+            &[a, b, c],
+            SearchQualityFilter::All,
+            SearchProviderFilter::All,
+            SearchSort::RatingImdb,
+        );
+        assert_eq!(by_imdb[0].id, "3");
+        assert_eq!(by_imdb[1].id, "2");
+    }
+
+    #[test]
+    fn builds_clean_all_versions_query() {
+        let q = build_all_versions_query("Дюна: Часть вторая (2024) WEB-DL 1080p от ExKinoRay");
+        assert!(q.contains("2024"));
+        assert!(!q.to_lowercase().contains("1080p"));
     }
 }

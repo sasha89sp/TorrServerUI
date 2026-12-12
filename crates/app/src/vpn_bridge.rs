@@ -16,7 +16,7 @@ use crate::stage8_helpers::show_toast;
 use crate::sync_security_bridge::persist_secret_mutation;
 use crate::viewmodel::AppController;
 pub use crate::vpn_failover::{
-    resolve_active_vpn_socks5h, run_search_with_vpn_failover, run_top24_with_vpn_failover,
+    resolve_active_vpn_socks5h, run_search_with_vpn_failover, run_top_period_with_vpn_failover,
 };
 
 pub struct VpnContext {

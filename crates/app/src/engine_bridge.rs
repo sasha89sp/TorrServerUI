@@ -250,17 +250,11 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
 
             let mut was_online = false;
             loop {
-                let engine_cfg = ctrl_wd
-                    .settings
-                    .lock()
-                    .map(|s| s.engine.clone())
-                    .unwrap_or_default();
+                let engine_cfg = ctrl_wd.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
                 let client = ctrl_wd.engine.build_client(&engine_cfg);
-                let snap = ctrl_wd
-                    .engine
-                    .manager
-                    .poll_watchdog(&engine_cfg, &client)
-                    .await;
+                let wd_start = Instant::now();
+                let snap = ctrl_wd.engine.manager.poll_watchdog(&engine_cfg, &client).await;
+                ctrl_wd.diag.record_slow_op("Watchdog /torrents", wd_start.elapsed().as_millis() as u64);
 
                 if snap.restarted_engine {
                     ctrl_wd.logger.warn(
@@ -417,7 +411,8 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
                     }
                 });
 
-                let delay_ms = if ctrl_wd.os_ctx.is_visible() { 1600 } else { 5000 };
+                let active_io = snap.total_down_bps > 0 || snap.total_up_bps > 0 || snap.total_cache_bytes > 0;
+                let delay_ms = if !ctrl_wd.os_ctx.is_visible() { 5500 } else if active_io { 1600 } else { 4200 };
                 tokio::time::sleep(Duration::from_millis(delay_ms)).await;
             }
         });

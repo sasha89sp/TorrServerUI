@@ -89,6 +89,7 @@ export component SearchResultCard inherits Rectangle {
     callback play-clicked();
     callback download-clicked();
     callback add-clicked();
+    callback find-versions-clicked();
     callback favorite-clicked();
     callback open-topic-clicked();
 
@@ -238,6 +239,10 @@ export component SearchResultCard inherits Rectangle {
             if !PlatformCapsState.simple-mode : SrIconBtn {
                 label: "+";
                 clicked => { root.add-clicked(); }
+            }
+            SrIconBtn {
+                label: PlatformCapsState.simple-mode ? "Версии" : "Все";
+                clicked => { root.find-versions-clicked(); }
             }
             SrSvgBtn {
                 icon: item.favorite ? @image-url("../icons/star.svg") : @image-url("../icons/star_outline.svg");

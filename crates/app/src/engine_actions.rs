@@ -426,21 +426,7 @@ pub fn rescan_players_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWi
     });
 }
 
-pub fn refresh_endpoints_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
-    let ctrl_cl = Arc::clone(ctrl);
-    ctrl.runtime.spawn_blocking(move || {
-        let settings = ctrl_cl.settings.lock().map(|s| s.clone()).unwrap_or_default();
-        let endpoints = detect_network_endpoints(settings.engine.port);
-        crate::lan_bridge_app::sync_lan_bridge_state(&ctrl_cl);
-        let c_ui = Arc::clone(&ctrl_cl);
-        let _ = slint::invoke_from_event_loop(move || {
-            if let Some(win) = weak.upgrade() {
-                push_engine_settings_to_ui(&win, &settings, &endpoints);
-                crate::downloads_bridge::sync_downloads_ui(&c_ui, &win);
-            }
-        });
-    });
-}
+pub use crate::lan_discover::refresh_endpoints_action;
 
 fn set_download_progress(
     weak: &slint::Weak<MainWindow>,
@@ -473,15 +459,22 @@ fn set_engine_status(weak: &slint::Weak<MainWindow>, msg: impl Into<String>) {
 }
 
 pub fn toggle_engine_low_memory_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
-    let next = ctrl.mutate_settings(|s| s.engine.low_memory_mode = !s.engine.low_memory_mode);
+    let next = ctrl.mutate_settings(|s| {
+        s.engine.low_memory_mode = !s.engine.low_memory_mode;
+        if s.engine.low_memory_mode && s.engine.cache_size_mb > 64 {
+            s.engine.cache_size_mb = 64;
+        }
+    });
     let limit_mb = next.engine.go_memory_limit_mb();
+    if next.engine.low_memory_mode { sync_engine_settings_bg(ctrl); }
     if let Some(win) = weak.upgrade() {
+        win.set_engine_cache_mb(next.engine.cache_size_mb as i32);
         let mc = win.global::<MiniConsoleState>();
         mc.set_engine_low_memory(next.engine.low_memory_mode);
         mc.set_engine_mem_limit_hint(SharedString::from(format!("{limit_mb} МБ")));
     }
     let msg = if next.engine.low_memory_mode {
-        format!("Экономия ОЗУ MatriX включена (GOGC=50, лимит {limit_mb} МБ). Перезапустите движок.")
+        format!("Экономия ОЗУ включена (кэш 64 МБ, GOGC=50, лимит {limit_mb} МБ). Перезапустите MatriX.")
     } else {
         "Экономия ОЗУ MatriX выключена. Перезапустите движок для применения.".to_string()
     };

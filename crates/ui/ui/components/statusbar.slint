@@ -37,7 +37,7 @@ export component StatusBar inherits Rectangle {
     in property <string> ram-text: "0 MB";
     in property <string> dht-text: "0";
     in property <string> ping-text: "-- ms";
-    in property <string> app-version: "v1.2.0";
+    in property <string> app-version: "v1.3.0";
     in property <bool> compact: false;
 
     property <bool> vpn-active: MiniConsoleState.vpn-dot-state > 0;
@@ -93,7 +93,9 @@ export component StatusBar inherits Rectangle {
                         }
 
                         Text {
-                            text: compact ? (engine-online ? "Online" : Strings.status-offline) : ((engine-online ? "Online" : Strings.status-offline) + " • " + engine-endpoint);
+                            text: (compact || PlatformCapsState.simple-mode)
+                                ? (engine-online ? "Online" : Strings.status-offline)
+                                : ((engine-online ? "Online" : Strings.status-offline) + " • " + engine-endpoint);
                             color: online-ta.has-hover ? Theme.accent : Theme.text-primary;
                             font-size: Theme.font-badge;
                             font-weight: 500;
@@ -102,8 +104,8 @@ export component StatusBar inherits Rectangle {
                     }
                 }
 
-                // AmneziaWG pill: muted when Off, accent/success only when active
-                VerticalLayout {
+                // AmneziaWG pill: hidden in Simple Mode
+                if !PlatformCapsState.simple-mode : VerticalLayout {
                     alignment: center;
                     Rectangle {
                         height: 19px;
@@ -147,8 +149,8 @@ export component StatusBar inherits Rectangle {
                     }
                 }
 
-                // WebDAV revision status
-                HorizontalLayout {
+                // WebDAV revision status: hidden in Simple Mode
+                if !PlatformCapsState.simple-mode : HorizontalLayout {
                     spacing: 4px;
                     VerticalLayout {
                         alignment: center;
@@ -174,38 +176,77 @@ export component StatusBar inherits Rectangle {
                 spacing: compact ? 8px : 10px;
                 alignment: end;
 
-                if !compact : Text { text: "CPU " + cpu-text; color: Theme.text-secondary; font-size: Theme.font-badge; font-weight: 500; vertical-alignment: center; }
-                Text { text: "RAM " + ram-text; color: Theme.text-secondary; font-size: Theme.font-badge; font-weight: 500; vertical-alignment: center; }
-                if !compact : Text { text: "DHT " + dht-text; color: Theme.text-secondary; font-size: Theme.font-badge; vertical-alignment: center; }
-                Text { text: "Ping " + ping-text; color: Theme.status-success; font-size: Theme.font-badge; vertical-alignment: center; }
+                if !compact && !PlatformCapsState.simple-mode : Text { text: "CPU " + cpu-text; color: Theme.text-secondary; font-size: Theme.font-badge; font-weight: 500; vertical-alignment: center; }
+                if !PlatformCapsState.simple-mode : Text { text: "RAM " + ram-text; color: Theme.text-secondary; font-size: Theme.font-badge; font-weight: 500; vertical-alignment: center; }
+                if !compact && !PlatformCapsState.simple-mode : Text { text: "DHT " + dht-text; color: Theme.text-secondary; font-size: Theme.font-badge; vertical-alignment: center; }
+                if !PlatformCapsState.simple-mode : Text { text: "Ping " + ping-text; color: Theme.status-success; font-size: Theme.font-badge; vertical-alignment: center; }
 
-                // Desktop viewport switcher: Windows / Tablet / Android Phone
+                // Desktop viewport & Simple Mode (Для дома) switcher
                 if !compact && PlatformCapsState.can-preview-device : VerticalLayout {
                     alignment: center;
-                    Rectangle {
-                        height: 21px;
-                        border-radius: 4px;
-                        background: Theme.bg-base;
-                        border-width: 1px;
-                        border-color: Theme.border-default;
+                    HorizontalLayout {
+                        spacing: 4px;
+                        Rectangle {
+                            height: 21px;
+                            border-radius: 4px;
+                            background: Theme.bg-base;
+                            border-width: 1px;
+                            border-color: Theme.border-default;
 
-                        HorizontalLayout {
-                            padding: 1px;
-                            spacing: 1px;
-                            ModeSegBtn {
-                                label: "ПК";
-                                active: PlatformCapsState.preview-mode == 0;
-                                clicked => { PlatformCapsState.set-preview-mode(0); }
+                            HorizontalLayout {
+                                padding: 1px;
+                                spacing: 1px;
+                                ModeSegBtn {
+                                    label: "ПК";
+                                    active: PlatformCapsState.preview-mode == 0;
+                                    clicked => { PlatformCapsState.set-preview-mode(0); }
+                                }
+                                ModeSegBtn {
+                                    label: "Планш.";
+                                    active: PlatformCapsState.preview-mode == 1;
+                                    clicked => { PlatformCapsState.set-preview-mode(1); }
+                                }
+                                ModeSegBtn {
+                                    label: "Android";
+                                    active: PlatformCapsState.preview-mode == 2;
+                                    clicked => { PlatformCapsState.set-preview-mode(2); }
+                                }
                             }
-                            ModeSegBtn {
-                                label: "Планш.";
-                                active: PlatformCapsState.preview-mode == 1;
-                                clicked => { PlatformCapsState.set-preview-mode(1); }
+                        }
+
+                        Rectangle {
+                            height: 21px;
+                            border-radius: 4px;
+                            background: PlatformCapsState.simple-mode
+                                ? Theme.status-success
+                                : (simple-ta.has-hover ? Theme.bg-subtle : Theme.bg-base);
+                            border-width: 1px;
+                            border-color: PlatformCapsState.simple-mode
+                                ? Theme.status-success
+                                : Theme.border-default;
+
+                            simple-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { PlatformCapsState.toggle-simple-mode(); }
+                                changed has-hover => {
+                                    MiniConsoleState.hover-tooltip = self.has-hover
+                                        ? (PlatformCapsState.simple-mode
+                                            ? "Выключить Простой режим (вернуть все настройки)"
+                                            : "Включить Простой режим «Для дома» (упрощённый вид)")
+                                        : "";
+                                }
                             }
-                            ModeSegBtn {
-                                label: "Android";
-                                active: PlatformCapsState.preview-mode == 2;
-                                clicked => { PlatformCapsState.set-preview-mode(2); }
+
+                            HorizontalLayout {
+                                padding-left: 7px;
+                                padding-right: 7px;
+                                Text {
+                                    text: PlatformCapsState.simple-mode ? "✓ Дом" : "Дом";
+                                    color: PlatformCapsState.simple-mode ? Theme.text-on-accent : Theme.text-secondary;
+                                    font-size: 10px;
+                                    font-weight: PlatformCapsState.simple-mode ? 700 : 500;
+                                    vertical-alignment: center;
+                                }
                             }
                         }
                     }

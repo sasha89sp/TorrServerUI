@@ -1,25 +1,17 @@
-name: Build macOS (.app & .dmg)
+name: Build macOS Universal (.app & .dmg)
 
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
-  build-macos:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch_label: macos-arm64
-            target: aarch64-apple-darwin
-          - arch_label: macos-x64
-            target: x86_64-apple-darwin
-    runs-on: macos-14
+  build-macos-universal:
+    runs-on: macos-latest
     env:
       CARGO_TERM_COLOR: always
       MACOSX_DEPLOYMENT_TARGET: "11.0"
@@ -28,30 +20,39 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Rust stable toolchain
+      - name: Install Rust stable toolchain (Apple Silicon + Intel)
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
 
       - name: Cache Cargo registry and target
         uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.arch_label }}
+          key: macos-universal
 
-      - name: Run workspace unit tests
-        if: matrix.arch_label == 'macos-arm64'
-        run: cargo test --workspace --target ${{ matrix.target }}
+      - name: Run workspace unit tests (arm64)
+        run: cargo test --workspace --target aarch64-apple-darwin
 
-      - name: Build TorrServerUI (macOS release)
-        run: cargo build --release --package torrserver-app --bin TorrServerUI --target ${{ matrix.target }}
+      - name: Build TorrServerUI (Apple Silicon arm64)
+        run: cargo build --release --package torrserver-app --bin TorrServerUI --target aarch64-apple-darwin
 
-      - name: Generate AppIcon.icns and package .app + .dmg
+      - name: Build TorrServerUI (Intel x86_64)
+        run: cargo build --release --package torrserver-app --bin TorrServerUI --target x86_64-apple-darwin
+
+      - name: Combine Universal binary, generate AppIcon.icns, and package .app + .dmg
         run: |
           set -euo pipefail
-          STAGE="dist-${{ matrix.arch_label }}"
+          STAGE="dist-macos-universal"
           APP="$STAGE/TorrServerUI.app"
-          rm -rf "$STAGE"
+          rm -rf "$STAGE" AppIcon.iconset icon_1024.png
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" AppIcon.iconset
+
+          lipo -create \
+            "target/aarch64-apple-darwin/release/TorrServerUI" \
+            "target/x86_64-apple-darwin/release/TorrServerUI" \
+            -output "$APP/Contents/MacOS/TorrServerUI"
+          chmod +x "$APP/Contents/MacOS/TorrServerUI"
+          lipo -info "$APP/Contents/MacOS/TorrServerUI"
 
           python3 - <<'PY'
           import math, struct, zlib
@@ -115,8 +116,6 @@ jobs:
           cp icon_1024.png AppIcon.iconset/icon_512x512@2x.png
           iconutil -c icns AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 
-          cp "target/${{ matrix.target }}/release/TorrServerUI" "$APP/Contents/MacOS/TorrServerUI"
-          chmod +x "$APP/Contents/MacOS/TorrServerUI"
           cp CHANGELOG.md "$APP/Contents/Resources/CHANGELOG.md"
 
           cat > "$APP/Contents/Info.plist" <<'PLIST'
@@ -131,9 +130,9 @@ jobs:
             <key>CFBundleIdentifier</key>
             <string>com.torrserverui.app</string>
             <key>CFBundleVersion</key>
-            <string>1.2.0</string>
+            <string>1.3.0</string>
             <key>CFBundleShortVersionString</key>
-            <string>1.2.0</string>
+            <string>1.3.0</string>
             <key>CFBundlePackageType</key>
             <string>APPL</string>
             <key>CFBundleExecutable</key>
@@ -159,14 +158,14 @@ jobs:
           mkdir -p "$DMG_DIR"
           cp -R "$APP" "$DMG_DIR/TorrServerUI.app"
           ln -s /Applications "$DMG_DIR/Applications"
-          hdiutil create -volname "TorrServerUI 1.2.0" -srcfolder "$DMG_DIR" -ov -format UDZO "TorrServerUI-${{ matrix.arch_label }}.dmg"
-          ditto -c -k --sequesterRsrc --keepParent "$APP" "TorrServerUI-${{ matrix.arch_label }}.zip"
+          hdiutil create -volname "TorrServerUI 1.3.0" -srcfolder "$DMG_DIR" -ov -format UDZO "TorrServerUI-macos-universal.dmg"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "TorrServerUI-macos-universal.zip"
 
-      - name: Upload macOS artifacts
+      - name: Upload macOS Universal artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: TorrServerUI-${{ matrix.arch_label }}
+          name: TorrServerUI-macos-universal
           path: |
-            TorrServerUI-${{ matrix.arch_label }}.dmg
-            TorrServerUI-${{ matrix.arch_label }}.zip
+            TorrServerUI-macos-universal.dmg
+            TorrServerUI-macos-universal.zip
           if-no-files-found: error

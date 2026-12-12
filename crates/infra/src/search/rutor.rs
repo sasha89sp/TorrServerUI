@@ -34,7 +34,7 @@ pub async fn fetch_rutor_top24(client: &Client, base_url: &str) -> Result<Vec<Se
     fetch_and_parse_rutor(client, base, &url).await
 }
 
-async fn fetch_and_parse_rutor(
+pub(crate) async fn fetch_and_parse_rutor(
     client: &Client,
     base: &str,
     url: &str,
@@ -110,7 +110,8 @@ pub fn parse_rutor_html(html: &str, base_url: &str) -> Vec<SearchResult> {
             size_bytes,
             seeds,
             leeches,
-            published_at: now.saturating_sub((results.len() as i64) * 60),
+            published_at: parse_rutor_date_ts(&date_label)
+                .unwrap_or_else(|| now.saturating_sub((results.len() as i64) * 60)),
             published_label: date_label,
             quality_tags: tags,
             poster_url: String::new(),
@@ -205,6 +206,47 @@ pub(crate) fn decode_basic_entities(raw: &str) -> String {
         .replace("&nbsp;", " ")
 }
 
+pub(crate) fn parse_rutor_date_ts(label: &str) -> Option<i64> {
+    let cleaned = label.replace('\u{a0}', " ");
+    let parts: Vec<&str> = cleaned.split_whitespace().collect();
+    if parts.len() < 3 {
+        return None;
+    }
+    let day: u32 = parts[0].parse().ok()?;
+    let m_low = parts[1].to_lowercase();
+    let month: u32 = if m_low.starts_with("янв") || m_low.starts_with("jan") {
+        1
+    } else if m_low.starts_with("фев") || m_low.starts_with("feb") {
+        2
+    } else if m_low.starts_with("мар") || m_low.starts_with("mar") {
+        3
+    } else if m_low.starts_with("апр") || m_low.starts_with("apr") {
+        4
+    } else if m_low.starts_with("май") || m_low.starts_with("мая") || m_low.starts_with("may") {
+        5
+    } else if m_low.starts_with("июн") || m_low.starts_with("jun") {
+        6
+    } else if m_low.starts_with("июл") || m_low.starts_with("jul") {
+        7
+    } else if m_low.starts_with("авг") || m_low.starts_with("aug") {
+        8
+    } else if m_low.starts_with("сен") || m_low.starts_with("sep") {
+        9
+    } else if m_low.starts_with("окт") || m_low.starts_with("oct") {
+        10
+    } else if m_low.starts_with("ноя") || m_low.starts_with("nov") {
+        11
+    } else if m_low.starts_with("дек") || m_low.starts_with("dec") {
+        12
+    } else {
+        return None;
+    };
+    let raw_year: i32 = parts[2].parse().ok()?;
+    let year = if raw_year < 100 { 2000 + raw_year } else { raw_year };
+    let dt = chrono::NaiveDate::from_ymd_opt(year, month, day)?.and_hms_opt(12, 0, 0)?;
+    Some(dt.and_utc().timestamp())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -231,5 +273,6 @@ mod tests {
         assert_eq!(items[0].leeches, 35);
         assert!(items[0].size_bytes > 14 * 1024 * 1024 * 1024);
         assert_eq!(items[0].topic_url, "https://rutor.info/torrent/987654/djuna-2024-2160p");
+        assert!(parse_rutor_date_ts("28 Ноя 26").is_some());
     }
 }

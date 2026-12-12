@@ -338,6 +338,12 @@ export component EngineSettingsCard inherits Rectangle {
             Text { text: "LAN-мост: " + DownloadsState.lan-bridge-url; color: Theme.status-success; font-size: Theme.font-badge; overflow: elide; }
             EngineBtn { label: "Копировать Lampa URL"; clicked => { DownloadsState.copy-lan-bridge-url(); } }
         }
+        if lan-endpoint-url != "" : Text {
+            text: "Совет для Smart TV / Lampa: закрепите этот IP за компьютером в роутере (DHCP Reservation / Привязка IP по MAC), чтобы адрес не менялся после перезагрузки. При смене IP TorrServerUI предупредит автоматически.";
+            color: Theme.text-muted;
+            font-size: Theme.font-badge;
+            wrap: word-wrap;
+        }
 
         Rectangle { height: 1px; background: Theme.border-default; }
 

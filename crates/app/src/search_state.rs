@@ -111,6 +111,8 @@ pub fn index_to_search_sort(idx: i32) -> SearchSort {
         1 => SearchSort::Size,
         2 => SearchSort::Date,
         3 => SearchSort::Title,
+        4 => SearchSort::RatingKp,
+        5 => SearchSort::RatingImdb,
         _ => SearchSort::Seeds,
     }
 }

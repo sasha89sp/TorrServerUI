@@ -2,10 +2,11 @@ import { SearchResultRow, HistoryItemRow, FrameThumbRow } from "types.slint";
 
 export global SearchState {
     in-out property <string> query: "";
-    in-out property <int> mode: 0; // 0 = Search, 1 = Top 24h
+    in-out property <int> mode: 0; // 0 = Search, 1 = Top
+    in-out property <int> top-period: 0; // 0=24h, 1=Month, 2=3m, 3=6m, 4=Year
     in-out property <int> quality-filter: 0; // 0=All, 1=4K, 2=1080p, 3=HDR, 4=HEVC
     in-out property <int> provider-filter: 0; // 0=All, 1=RuTor, 2=RuTracker, 3=JacRed
-    in-out property <int> sort-mode: 0; // 0=Seeds, 1=Size, 2=Date, 3=Title
+    in-out property <int> sort-mode: 0; // 0=Seeds, 1=Size, 2=Date, 3=Title, 4=KP, 5=IMDb
     in-out property <bool> loading: false;
     in-out property <bool> initial-top24-requested: false;
     in-out property <string> status-note: "";
@@ -53,6 +54,8 @@ export global SearchState {
 
     callback submit-search(string);
     callback load-top24();
+    callback load-top-period(int);
+    callback find-all-versions(string, bool);
     callback ensure-initial-top24();
     callback set-quality-filter(int);
     callback set-provider-filter(int);

@@ -18,8 +18,9 @@ pub mod torrents_logic;
 pub mod vpn;
 
 pub use diagnostics::{
-    build_ai_markdown_snapshot, filter_diagnostic_logs, AppUpdateInfo, CrashLogStatus,
-    DiagnosticSnapshotInput, ProfilerSample, SelfCheckItem, SelfCheckStatus,
+    analyze_bottlenecks, build_ai_markdown_snapshot, filter_diagnostic_logs, AppUpdateInfo,
+    BottleneckLevel, BottleneckReport, CrashLogStatus, DiagnosticSnapshotInput, ProfilerSample,
+    SelfCheckItem, SelfCheckStatus, SlowOpRecord,
 };
 pub use downloads::{
     format_mmss, DownloadBackendKind, DownloadSettings, DownloadStatus, LampaSyncRow,
@@ -47,9 +48,9 @@ pub use playlists::{
     PLAYLIST_ALL_ID, PLAYLIST_MINE_ID, PLAYLIST_SHARED_ID,
 };
 pub use search::{
-    deduplicate_search_results, extract_infohash_from_magnet, filter_and_sort_search_results,
-    parse_human_size, SearchProvider, SearchProviderFilter, SearchQualityFilter, SearchResult,
-    SearchSort,
+    build_all_versions_query, deduplicate_search_results, extract_infohash_from_magnet,
+    filter_and_sort_search_results, parse_human_size, SearchProvider, SearchProviderFilter,
+    SearchQualityFilter, SearchResult, SearchSort, SearchTopPeriod,
 };
 pub use search_advice::{analyze_search_result, SearchAdvice, SearchAdviceKind};
 pub use series_tracker::{

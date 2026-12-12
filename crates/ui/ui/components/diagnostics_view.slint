@@ -148,7 +148,8 @@ export component DiagnosticsView inherits Rectangle {
                     HorizontalLayout {
                         spacing: 8px;
                         MetricTile { label: "CPU"; value: DiagnosticsState.cpu-text; }
-                        MetricTile { label: "Working Set"; value: DiagnosticsState.ws-text; }
+                        MetricTile { label: "UI RAM"; value: DiagnosticsState.ws-text; }
+                        MetricTile { label: "MatriX RAM"; value: DiagnosticsState.matrix-ram-text; }
                         MetricTile { label: "Private Bytes"; value: DiagnosticsState.private-text; }
                         Rectangle {
                             horizontal-stretch: 1;
@@ -236,6 +237,77 @@ export component DiagnosticsView inherits Rectangle {
                             TextInput {
                                 text: DiagnosticsState.crash-preview;
                                 color: Theme.text-secondary;
+                                font-size: Theme.font-badge;
+                                read-only: true;
+                                single-line: false;
+                                wrap: word-wrap;
+                                selection-background-color: Theme.accent;
+                                selection-foreground-color: Theme.text-on-accent;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Bottleneck Analyzer Card (CPU / UI RAM / MatriX RAM / Handles / >100ms ops)
+            Rectangle {
+                vertical-stretch: 0;
+                border-radius: Theme.radius-card;
+                background: Theme.bg-surface;
+                border-width: 1px;
+                border-color: DiagnosticsState.bottleneck-level == 2 ? Theme.status-danger
+                            : (DiagnosticsState.bottleneck-level == 1 ? Theme.status-warning : Theme.border-default);
+
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            Text {
+                                text: "Анализатор узких мест (CPU / RAM / >100 мс)";
+                                color: Theme.text-primary;
+                                font-size: Theme.font-panel-title;
+                                font-weight: 600;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: DiagnosticsState.bottleneck-summary;
+                                color: DiagnosticsState.bottleneck-level == 2 ? Theme.status-danger
+                                     : (DiagnosticsState.bottleneck-level == 1 ? Theme.status-warning : Theme.status-success);
+                                font-size: Theme.font-badge;
+                                font-weight: 600;
+                                wrap: word-wrap;
+                            }
+                        }
+                        DiagBtn {
+                            label: MiniConsoleState.engine-low-memory ? "Экономия RAM ✓" : "Экономия RAM (64 МБ)";
+                            active: MiniConsoleState.engine-low-memory;
+                            clicked => { MiniConsoleState.toggle-engine-low-memory(); }
+                        }
+                        DiagBtn {
+                            label: "Копировать";
+                            clicked => {
+                                DiagnosticsState.copy-plain-text(DiagnosticsState.bottleneck-details, "Анализ узких мест");
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        border-radius: Theme.radius-control;
+                        background: Theme.bg-elevated;
+                        border-width: 1px;
+                        border-color: Theme.border-default;
+                        VerticalLayout {
+                            padding: 10px;
+                            TextInput {
+                                text: DiagnosticsState.bottleneck-details != ""
+                                    ? DiagnosticsState.bottleneck-details
+                                    : "Идёт первичный сбор метрик профилировщика (обновление каждые 2 сек)...";
+                                color: Theme.text-primary;
                                 font-size: Theme.font-badge;
                                 read-only: true;
                                 single-line: false;

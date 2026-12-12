@@ -79,3 +79,74 @@ pub fn discover_lan_engine_action(ctrl: &Arc<AppController>, weak: slint::Weak<M
         });
     });
 }
+
+fn extract_lan_host(url: &str) -> Option<String> {
+    let rest = url
+        .strip_prefix("http://")
+        .or_else(|| url.strip_prefix("https://"))?;
+    let host = rest.split(':').next()?.trim();
+    if host.is_empty() {
+        None
+    } else {
+        Some(host.to_string())
+    }
+}
+
+/// Checks if the machine's LAN IPv4 changed since last launch/check and alerts the user to update Lampa/TV or pin IP via DHCP.
+pub fn check_and_alert_lan_ip_change(
+    ctrl: &Arc<AppController>,
+    weak: &slint::Weak<MainWindow>,
+    endpoints: &torrserver_infra::NetworkEndpoints,
+) {
+    let Some(cur_ip) = endpoints.lan_url.as_deref().and_then(extract_lan_host) else {
+        return;
+    };
+    let prev_ip = ctrl
+        .settings
+        .lock()
+        .ok()
+        .and_then(|s| {
+            s.extra
+                .get("last_known_lan_ip")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|v| !v.is_empty())
+                .map(ToOwned::to_owned)
+        });
+
+    if prev_ip.as_deref() == Some(cur_ip.as_str()) {
+        return;
+    }
+
+    ctrl.mutate_settings(|s| {
+        s.extra.insert(
+            "last_known_lan_ip".to_string(),
+            serde_json::Value::String(cur_ip.clone()),
+        );
+    });
+
+    if let Some(old_ip) = prev_ip {
+        let msg = format!(
+            "LAN IP изменился ({old_ip} → {cur_ip}). Обновите адрес в Lampa/ТВ или закрепите IP в DHCP роутера."
+        );
+        ctrl.logger.warn(msg.clone());
+        show_toast(&ctrl.runtime, weak, msg);
+    }
+}
+
+pub fn refresh_endpoints_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
+    let ctrl_cl = Arc::clone(ctrl);
+    ctrl.runtime.spawn_blocking(move || {
+        let settings = ctrl_cl.settings.lock().map(|s| s.clone()).unwrap_or_default();
+        let endpoints = detect_network_endpoints(settings.engine.port);
+        check_and_alert_lan_ip_change(&ctrl_cl, &weak, &endpoints);
+        crate::lan_bridge_app::sync_lan_bridge_state(&ctrl_cl);
+        let c_ui = Arc::clone(&ctrl_cl);
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(win) = weak.upgrade() {
+                push_engine_settings_to_ui(&win, &settings, &endpoints);
+                crate::downloads_bridge::sync_downloads_ui(&c_ui, &win);
+            }
+        });
+    });
+}

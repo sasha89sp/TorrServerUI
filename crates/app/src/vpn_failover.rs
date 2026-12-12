@@ -1,7 +1,7 @@
 use std::sync::Arc;
-use torrserver_core::{AmneziaMode, SearchSettings};
+use torrserver_core::{AmneziaMode, SearchSettings, SearchTopPeriod};
 use torrserver_infra::{
-    run_aggregated_search_with_proxy, run_top24_fetch_with_proxy, select_ordered_configs,
+    run_aggregated_search_with_proxy, run_top_period_fetch_with_proxy, select_ordered_configs,
     SearchAggregateOutcome,
 };
 use torrserver_ui::slint;
@@ -148,23 +148,24 @@ pub async fn run_search_with_vpn_failover(
     }
 }
 
-pub async fn run_top24_with_vpn_failover(
+pub async fn run_top_period_with_vpn_failover(
     ctrl: &Arc<AppController>,
     weak: &slint::Weak<MainWindow>,
     search_cfg: &SearchSettings,
     jacred_api_key: &str,
+    period: SearchTopPeriod,
 ) -> SearchAggregateOutcome {
     let vpn_cfg = ctrl.settings.lock().map(|s| s.amnezia.clone()).unwrap_or_default();
     let configs = ctrl.vpn.snapshot_configs();
 
     if vpn_cfg.mode == AmneziaMode::Off {
-        return run_top24_fetch_with_proxy(search_cfg, jacred_api_key, None).await;
+        return run_top_period_fetch_with_proxy(search_cfg, jacred_api_key, period, None).await;
     }
 
     if vpn_cfg.mode == AmneziaMode::Auto
         && !ctrl.vpn.manager.should_skip_direct(&search_cfg.rutor_url)
     {
-        let direct = run_top24_fetch_with_proxy(search_cfg, jacred_api_key, None).await;
+        let direct = run_top_period_fetch_with_proxy(search_cfg, jacred_api_key, period, None).await;
         if !direct.results.is_empty() || direct.warnings.is_empty() {
             ctrl.vpn.manager.clear_error();
             refresh_vpn_ui_async(ctrl, weak);
@@ -179,7 +180,9 @@ pub async fn run_top24_with_vpn_failover(
         if let Ok(Ok(socks)) =
             tokio::task::spawn_blocking(move || mgr.ensure_started_for_config(&e_cl)).await
         {
-            let res = run_top24_fetch_with_proxy(search_cfg, jacred_api_key, Some(&socks)).await;
+            let res =
+                run_top_period_fetch_with_proxy(search_cfg, jacred_api_key, period, Some(&socks))
+                    .await;
             if !res.results.is_empty() || res.warnings.is_empty() {
                 ctrl.vpn.manager.clear_error();
                 refresh_vpn_ui_async(ctrl, weak);
@@ -189,15 +192,18 @@ pub async fn run_top24_with_vpn_failover(
     }
 
     if vpn_cfg.mode == AmneziaMode::Always && vpn_cfg.fallback_to_direct {
-        return run_top24_fetch_with_proxy(search_cfg, jacred_api_key, None).await;
+        return run_top_period_fetch_with_proxy(search_cfg, jacred_api_key, period, None).await;
     }
 
-    let msg = "AmneziaWG: не удалось загрузить Топ 24ч через конфиги VPN.";
-    ctrl.vpn.manager.set_error(msg);
+    let msg = format!(
+        "AmneziaWG: не удалось загрузить {} через конфиги VPN.",
+        period.label()
+    );
+    ctrl.vpn.manager.set_error(msg.clone());
     refresh_vpn_ui_async(ctrl, weak);
     SearchAggregateOutcome {
         results: Vec::new(),
-        warnings: vec![msg.to_string()],
+        warnings: vec![msg],
         provider_statuses: Vec::new(),
         ..Default::default()
     }

@@ -72,6 +72,16 @@ impl LocalEngineManager {
         }
     }
 
+    /// Returns PID of the currently running managed local TorrServer process, if alive.
+    pub fn managed_pid(&self) -> Option<u32> {
+        let mut guard = self.child.lock().ok()?;
+        let child = guard.as_mut()?;
+        match child.try_wait() {
+            Ok(None) => Some(child.id()),
+            _ => None,
+        }
+    }
+
     /// Reconnects to an already-running local TorrServer via `/echo` or spawns a hidden process.
     pub async fn ensure_local_running(
         &self,

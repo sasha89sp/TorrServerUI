@@ -306,9 +306,9 @@ pub async fn poll_aria2_task_loop(
                 {
                     let stalled_secs = last_progress_at.elapsed().as_secs();
                     let fb_limit = if st.connections == 0 && st.num_seeders == 0 {
-                        25
+                        45
                     } else {
-                        40
+                        65
                     };
                     if allow_matrix_fallback && stalled_secs >= fb_limit && mark_fallback_once(&rec.id)
                     {
@@ -325,10 +325,12 @@ pub async fn poll_aria2_task_loop(
                         show_toast(
                             &c.runtime,
                             &weak,
-                            "aria2c не получил пиры/метаданные — переход на MatriX",
+                            format!(
+                                "aria2c не получил пиры за {stalled_secs}с — автопереход на MatriX"
+                            ),
                         );
                         break;
-                    } else if !allow_matrix_fallback && stalled_secs >= 60 {
+                    } else if !allow_matrix_fallback && stalled_secs >= 75 {
                         c.downloads.aria2.stop_seeding_task(&gid).await;
                         rec.status = DownloadStatus::Error;
                         rec.speed_bps = 0;

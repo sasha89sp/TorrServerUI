@@ -39,7 +39,7 @@ pub use player::{
 };
 pub use player_ipc::{launch_video_player_with_ipc, PlayerIpcHandle, PlayerLaunchRequest};
 pub use priority::{set_current_process_high_priority, set_process_priority_by_pid};
-pub use profiler::{launch_external_module, ProcessProfiler};
+pub use profiler::{launch_external_module, sample_pid_memory_bytes, ProcessProfiler};
 pub use single_instance::{
     acquire_single_instance, data_dir_fingerprint, SingleInstanceGuard, SingleInstanceOutcome,
 };

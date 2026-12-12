@@ -246,6 +246,35 @@ export component SearchView inherits Rectangle {
                 show-title: false;
             }
 
+            // Top Period Selector (24h / Month / 3m / 6m / Year) when Top mode is active
+            if SearchState.mode == 1 : HorizontalLayout {
+                spacing: 4px;
+                alignment: start;
+                SearchChip { label: "24ч"; active: SearchState.top-period == 0; clicked => { SearchState.load-top-period(0); } }
+                SearchChip { label: "Месяц"; active: SearchState.top-period == 1; clicked => { SearchState.load-top-period(1); } }
+                SearchChip { label: "3 мес"; active: SearchState.top-period == 2; clicked => { SearchState.load-top-period(2); } }
+                SearchChip { label: "6 мес"; active: SearchState.top-period == 3; clicked => { SearchState.load-top-period(3); } }
+                SearchChip { label: "Год"; active: SearchState.top-period == 4; clicked => { SearchState.load-top-period(4); } }
+            }
+
+            // Simple Mode lightweight quality & rating bar
+            if PlatformCapsState.simple-mode : HorizontalLayout {
+                spacing: 6px;
+                alignment: space-between;
+                HorizontalLayout {
+                    spacing: 4px;
+                    SearchChip { label: Strings.filter-all; active: SearchState.quality-filter == 0; clicked => { SearchState.set-quality-filter(0); } }
+                    SearchChip { label: "4K"; active: SearchState.quality-filter == 1; clicked => { SearchState.set-quality-filter(1); } }
+                    SearchChip { label: "1080p"; active: SearchState.quality-filter == 2; clicked => { SearchState.set-quality-filter(2); } }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    SearchChip { label: "Популярные"; active: SearchState.sort-mode == 0; clicked => { SearchState.set-sort-mode(0); } }
+                    SearchChip { label: "КП"; active: SearchState.sort-mode == 4; clicked => { SearchState.set-sort-mode(4); } }
+                    SearchChip { label: "IMDb"; active: SearchState.sort-mode == 5; clicked => { SearchState.set-sort-mode(5); } }
+                }
+            }
+
             // Filter & Sort Bar
             if !narrow-pane && !PlatformCapsState.simple-mode : HorizontalLayout {
                 spacing: 6px;
@@ -269,6 +298,8 @@ export component SearchView inherits Rectangle {
                 HorizontalLayout {
                     spacing: 4px;
                     SearchChip { label: Strings.search-sort-seeds; active: SearchState.sort-mode == 0; clicked => { SearchState.set-sort-mode(0); } }
+                    SearchChip { label: "КП"; active: SearchState.sort-mode == 4; clicked => { SearchState.set-sort-mode(4); } }
+                    SearchChip { label: "IMDb"; active: SearchState.sort-mode == 5; clicked => { SearchState.set-sort-mode(5); } }
                     SearchChip { label: Strings.search-sort-size; active: SearchState.sort-mode == 1; clicked => { SearchState.set-sort-mode(1); } }
                     SearchChip { label: Strings.search-sort-date; active: SearchState.sort-mode == 2; clicked => { SearchState.set-sort-mode(2); } }
                     SearchChip { label: Strings.search-sort-title; active: SearchState.sort-mode == 3; clicked => { SearchState.set-sort-mode(3); } }
@@ -299,8 +330,9 @@ export component SearchView inherits Rectangle {
                     HorizontalLayout {
                         spacing: 4px;
                         SearchChip { label: Strings.search-sort-seeds; active: SearchState.sort-mode == 0; clicked => { SearchState.set-sort-mode(0); } }
+                        SearchChip { label: "КП"; active: SearchState.sort-mode == 4; clicked => { SearchState.set-sort-mode(4); } }
+                        SearchChip { label: "IMDb"; active: SearchState.sort-mode == 5; clicked => { SearchState.set-sort-mode(5); } }
                         SearchChip { label: Strings.search-sort-size; active: SearchState.sort-mode == 1; clicked => { SearchState.set-sort-mode(1); } }
-                        SearchChip { label: Strings.search-sort-date; active: SearchState.sort-mode == 2; clicked => { SearchState.set-sort-mode(2); } }
                     }
                 }
             }
@@ -385,6 +417,7 @@ export component SearchView inherits Rectangle {
                         play-clicked => { SearchState.add-and-play-result(item.id); }
                         download-clicked => { SearchState.download-result-offline(item.id); }
                         add-clicked => { SearchState.add-result(item.id); }
+                        find-versions-clicked => { SearchState.find-all-versions(item.id, false); }
                         favorite-clicked => { SearchState.toggle-result-favorite(item.id); }
                         open-topic-clicked => { SearchState.open-result-topic(item.topic-url); }
                     }

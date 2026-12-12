@@ -42,8 +42,8 @@ fn compile_windows_icon_resource() -> Option<PathBuf> {
 
     let rc_content = "1 ICON \"torrserverui.ico\"\n\
          1 VERSIONINFO\n\
-         FILEVERSION 1,2,0,0\n\
-         PRODUCTVERSION 1,2,0,0\n\
+         FILEVERSION 1,3,0,0\n\
+         PRODUCTVERSION 1,3,0,0\n\
          FILEOS 0x40004\n\
          FILETYPE 0x1\n\
          BEGIN\n\
@@ -53,11 +53,11 @@ fn compile_windows_icon_resource() -> Option<PathBuf> {
              BEGIN\n\
                VALUE \"CompanyName\", \"TorrServerUI\"\n\
                VALUE \"FileDescription\", \"TorrServerUI\"\n\
-               VALUE \"FileVersion\", \"1.2.0.0\"\n\
+               VALUE \"FileVersion\", \"1.3.0.0\"\n\
                VALUE \"InternalName\", \"TorrServerUI\"\n\
                VALUE \"OriginalFilename\", \"TorrServerUI.exe\"\n\
                VALUE \"ProductName\", \"TorrServerUI\"\n\
-               VALUE \"ProductVersion\", \"1.2.0\"\n\
+               VALUE \"ProductVersion\", \"1.3.0\"\n\
              END\n\
            END\n\
            BLOCK \"VarFileInfo\"\n\
