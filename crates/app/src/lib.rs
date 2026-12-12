@@ -73,7 +73,9 @@ use torrserver_ui::slint::{self, CloseRequestResponse, ComponentHandle};
 #[cfg(target_os = "android")]
 use torrserver_ui::slint::ComponentHandle;
 use torrserver_ui::MainWindow;
-use viewmodel::{AppController, APP_VERSION};
+use viewmodel::AppController;
+#[cfg(target_os = "android")]
+use viewmodel::APP_VERSION;
 use webdav_sync::start_backup_scheduler;
 
 /// Desktop entry point called from `main.rs` (`TorrServerUI.exe` / macOS / Linux).

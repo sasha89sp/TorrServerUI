@@ -319,7 +319,7 @@ pub async fn sync_viewed_and_episodes_tick(
         .lock()
         .map(|g| g.clone())
         .unwrap_or_default();
-    live_list.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+    live_list.sort_by(|a, b| b.added_at.cmp(&a.added_at));
 
     let mut fetched = 0usize;
     for t in &live_list {

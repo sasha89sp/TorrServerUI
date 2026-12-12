@@ -382,11 +382,10 @@ fn load_search_preview_internal(
             ),
         )
         .await
-        .unwrap_or_else(|_| torrserver_core::TorrentMetadata {
-            title: details.clean_title.clone(),
-            year: details.year,
-            synopsis: "Поиск метаданных не ответил за 9 с (нажмите ↻ для повтора).".to_string(),
-            ..Default::default()
+        .unwrap_or_else(|_| {
+            let mut fb = TorrentMetadata::fallback(&cache_key, &item.title, 0);
+            fb.synopsis = "Поиск метаданных не ответил за 9 с (нажмите ↻ для повтора).".into();
+            fb
         });
 
         c_bg.details
