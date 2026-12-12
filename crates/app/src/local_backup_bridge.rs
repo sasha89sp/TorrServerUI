@@ -277,7 +277,7 @@ fn import_portable_settings_action(ctrl: &Arc<AppController>, weak: slint::Weak<
             *g = imported_settings.clone();
         }
         if !c.storage.read_only {
-            let _ = save_settings_atomic(&c.storage.paths.settings_json, &imported_settings);
+            let _ = save_settings_atomic(&c.storage.paths.settings_json, &imported_settings, c.storage.read_only);
         }
         if let Some(hist) = imported_history {
             if let Ok(mut g) = c.history.store.lock() {
@@ -287,7 +287,7 @@ fn import_portable_settings_action(ctrl: &Arc<AppController>, weak: slint::Weak<
                     }
                 }
                 if !c.storage.read_only {
-                    let _ = save_history_atomic(&c.storage.paths.history_json, &g);
+                    let _ = save_history_atomic(&c.storage.paths.history_json, &g, c.storage.read_only);
                 }
             }
         }

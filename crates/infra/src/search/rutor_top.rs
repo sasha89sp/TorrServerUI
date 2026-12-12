@@ -140,7 +140,9 @@ async fn fetch_extended_top_period(
                     .into_iter()
                     .filter(|r| r.published_at == 0 || r.published_at >= cutoff_ts)
                     .collect();
-                provider_statuses.push(format!("JacRed: {}", within.len()));
+                if !within.is_empty() {
+                    provider_statuses.push(format!("JacRed: {}", within.len()));
+                }
                 combined.extend(within);
             }
             Err(err) => {

@@ -1,7 +1,7 @@
 import { LineEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
-import { DownloadsState } from "../stage8_state.slint";
+import { DownloadsState, MiniConsoleState } from "../stage8_state.slint";
 import { SelectDropdown } from "ui_controls.slint";
 import { EngineTuningSection } from "engine_tuning_section.slint";
 
@@ -338,7 +338,7 @@ export component EngineSettingsCard inherits Rectangle {
             Text { text: "LAN-мост: " + DownloadsState.lan-bridge-url; color: Theme.status-success; font-size: Theme.font-badge; overflow: elide; }
             EngineBtn { label: "Копировать Lampa URL"; clicked => { DownloadsState.copy-lan-bridge-url(); } }
         }
-        if lan-endpoint-url != "" : Rectangle {
+        if lan-endpoint-url != "" : ip-guide-card := Rectangle {
             border-radius: Theme.radius-control;
             background: Theme.bg-base;
             border-width: 1px;
@@ -360,8 +360,8 @@ export component EngineSettingsCard inherits Rectangle {
                         wrap: word-wrap;
                     }
                     EngineBtn {
-                        label: parent.parent.guide-open ? "Скрыть памятку" : "Как закрепить IP?";
-                        clicked => { parent.parent.guide-open = !parent.parent.guide-open; }
+                        label: ip-guide-card.guide-open ? "Скрыть памятку" : "Как закрепить IP?";
+                        clicked => { ip-guide-card.guide-open = !ip-guide-card.guide-open; }
                     }
                     EngineBtn {
                         label: "Открыть роутер";
@@ -370,7 +370,7 @@ export component EngineSettingsCard inherits Rectangle {
                     }
                 }
 
-                if guide-open : Text {
+                if ip-guide-card.guide-open : Text {
                     text: "1. Нажмите «Открыть роутер» (обычно 192.168.1.1 или 192.168.0.1) и войдите.\n2. Откройте: Локальная сеть / DHCP / Привязка IP к MAC (Static Lease / DHCP Reservation).\n3. Выберите этот компьютер из списка подключённых устройств и нажмите «Добавить / Закрепить».\n4. Готово — теперь LAN IP больше не сменится (а при случайной смене TorrServerUI сам предупредит).";
                     color: Theme.text-muted;
                     font-size: Theme.font-badge;
