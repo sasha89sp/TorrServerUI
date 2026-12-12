@@ -1,10 +1,18 @@
+use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
+use base64::Engine;
 use chrono::{DateTime, Local, Utc};
+use flate2::read::ZlibDecoder;
 use reqwest::Client;
 use serde::Deserialize;
 use std::fs;
+use std::io::Read;
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use torrserver_core::{is_newer_version, AppUpdateInfo, CrashLogStatus};
+use torrserver_core::{
+    extract_config_endpoint, is_newer_version, replace_endpoint_in_config, split_host_port,
+    AppUpdateInfo, CrashLogStatus,
+};
 
 #[derive(Debug, Deserialize)]
 struct GithubReleaseAsset {
@@ -235,5 +243,135 @@ pub async fn poll_vlc_http_position(port: u16, password: &str) -> Option<(u64, u
         .and_then(|v| v.as_u64().or_else(|| v.as_f64().map(|f| f.max(0.0) as u64)))
         .unwrap_or(0);
     Some((time, length))
+}
+
+/// Decodes an Amnezia `vpn://...` URI (URL-safe base64 + 4-byte Qt qCompress header + zlib JSON)
+/// into a standard `[Interface] / [Peer]` WireGuard/AmneziaWG INI configuration string.
+pub fn decode_amnezia_vpn_uri(uri: &str) -> Result<String, String> {
+    let payload = uri.trim().strip_prefix("vpn://")
+        .ok_or_else(|| "Строка не начинается с vpn://".to_string())?.trim();
+    let compressed = URL_SAFE_NO_PAD.decode(payload)
+        .or_else(|_| URL_SAFE.decode(payload))
+        .or_else(|_| STANDARD_NO_PAD.decode(payload))
+        .or_else(|_| STANDARD.decode(payload))
+        .map_err(|e| format!("Не удалось декодировать base64 в vpn://: {e}"))?;
+    if compressed.len() < 6 {
+        return Err("Слишком короткий пакет vpn://.".to_string());
+    }
+    let zlib_slice = if compressed[4] == 0x78 { &compressed[4..] } else { &compressed[..] };
+    let mut decoder = ZlibDecoder::new(zlib_slice);
+    let mut json_text = String::new();
+    decoder.read_to_string(&mut json_text)
+        .map_err(|e| format!("Не удалось распаковать zlib из vpn://: {e}"))?;
+    let root: serde_json::Value = serde_json::from_str(&json_text)
+        .map_err(|e| format!("Некорректный JSON внутри vpn://: {e}"))?;
+    if let Some(containers) = root.get("containers").and_then(|v| v.as_array()) {
+        for container in containers {
+            for proto in ["awg", "wireguard"] {
+                if let Some(last_cfg) = container.get(proto).and_then(|p| p.get("last_config")).and_then(|v| v.as_str()) {
+                    if let Ok(inner) = serde_json::from_str::<serde_json::Value>(last_cfg) {
+                        if let Some(cfg) = inner.get("config").and_then(|v| v.as_str()) {
+                            let t = cfg.trim();
+                            if t.contains("[Interface]") && t.contains("[Peer]") { return Ok(t.to_string()); }
+                        }
+                    } else if last_cfg.contains("[Interface]") && last_cfg.contains("[Peer]") {
+                        return Ok(last_cfg.trim().to_string());
+                    }
+                }
+            }
+        }
+    }
+    if let Some(cfg) = root.get("config").and_then(|v| v.as_str()) {
+        let t = cfg.trim();
+        if t.contains("[Interface]") && t.contains("[Peer]") { return Ok(t.to_string()); }
+    }
+    Err("Внутри vpn:// не найден INI-конфиг AmneziaWG/WireGuard (возможно, это Xray/OpenVPN).".to_string())
+}
+
+/// Resolves a domain `Endpoint` to an IPv4 address via DNS-over-HTTPS (`1.1.1.1`, `1.0.0.1`, `dns.google`)
+/// to bypass ISP DNS blocks before passing the config to `awg-proxy`.
+pub fn resolve_endpoint_host_via_doh_blocking(endpoint: &str) -> Result<Option<String>, String> {
+    let Some((host, port)) = split_host_port(endpoint) else { return Ok(None); };
+    if host.parse::<IpAddr>().is_ok() { return Ok(None); }
+    let host_owned = host.to_string();
+    let port_owned = port.to_string();
+    let resolved_ip = std::thread::spawn(move || {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .ok()
+            .and_then(|rt| rt.block_on(query_doh_ipv4(&host_owned)))
+    })
+    .join().ok().flatten();
+    if let Some(ip) = resolved_ip {
+        Ok(Some(format!("{ip}:{port_owned}")))
+    } else {
+        Err(host.to_string())
+    }
+}
+
+async fn query_doh_ipv4(host: &str) -> Option<String> {
+    let client = Client::builder()
+        .connect_timeout(Duration::from_secs(3))
+        .timeout(Duration::from_secs(4))
+        .build()
+        .ok()?;
+    let providers = [
+        format!("https://1.1.1.1/dns-query?name={host}&type=A"),
+        format!("https://1.0.0.1/dns-query?name={host}&type=A"),
+        format!("https://dns.google/resolve?name={host}&type=A"),
+    ];
+    for url in providers {
+        let Ok(resp) = client.get(&url).header("Accept", "application/dns-json").send().await else { continue; };
+        if !resp.status().is_success() { continue; }
+        let Ok(json) = resp.json::<serde_json::Value>().await else { continue; };
+        if let Some(answers) = json.get("Answer").and_then(|v| v.as_array()) {
+            for ans in answers {
+                if ans.get("type").and_then(|v| v.as_u64()).unwrap_or(0) == 1 {
+                    if let Some(data) = ans.get("data").and_then(|v| v.as_str()) {
+                        let ip = data.trim();
+                        if ip.parse::<std::net::Ipv4Addr>().is_ok() { return Some(ip.to_string()); }
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Prepares a WireGuard/AWG config for `awg-proxy` (`vpn://...` decoding + DoH Endpoint lookup).
+pub fn prepare_wireproxy_ini(raw: &str) -> Result<(String, Option<String>), String> {
+    let trimmed = raw.trim();
+    let ini = if trimmed.starts_with("vpn://") { decode_amnezia_vpn_uri(trimmed)? } else { trimmed.to_string() };
+    let Some(endpoint) = extract_config_endpoint(&ini) else { return Ok((ini, None)); };
+    match resolve_endpoint_host_via_doh_blocking(&endpoint) {
+        Ok(Some(resolved)) => Ok((replace_endpoint_in_config(&ini, &resolved), None)),
+        Ok(None) => Ok((ini, None)),
+        Err(unresolved_host) => Ok((ini, Some(unresolved_host))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use flate2::write::ZlibEncoder;
+    use flate2::Compression;
+    use std::io::Write;
+
+    #[test]
+    fn decodes_amnezia_vpn_uri_with_qt_header() {
+        let inner = serde_json::json!({
+            "config": "[Interface]\nPrivateKey = TEST=\n[Peer]\nPublicKey = PUB=\nEndpoint = 1.2.3.4:51820"
+        }).to_string();
+        let outer = serde_json::json!({ "containers": [{ "awg": { "last_config": inner } }] }).to_string();
+        let mut enc = ZlibEncoder::new(Vec::new(), Compression::default());
+        enc.write_all(outer.as_bytes()).unwrap();
+        let compressed = enc.finish().unwrap();
+        let mut payload = (outer.len() as u32).to_be_bytes().to_vec();
+        payload.extend_from_slice(&compressed);
+        let uri = format!("vpn://{}", URL_SAFE_NO_PAD.encode(&payload));
+        let ini = decode_amnezia_vpn_uri(&uri).expect("decode vpn://");
+        assert!(ini.contains("Endpoint = 1.2.3.4:51820"));
+    }
 }
 

@@ -75,6 +75,8 @@ pub use torrents_logic::{
     percent_encode_basic, FilterCounts,
 };
 pub use vpn::{
-    parse_amnezia_import, parse_secret_vpn_configs, AmneziaConfigEntry, AmneziaConfigMeta,
-    AmneziaMode, AmneziaSettings, TrackerFailCache, TRACKER_DIRECT_TTL_SECS,
+    extract_config_endpoint, is_cloudflare_warp_config, parse_amnezia_import,
+    parse_secret_vpn_configs, replace_endpoint_in_config, split_host_port, AmneziaConfigEntry,
+    AmneziaConfigMeta, AmneziaMode, AmneziaSettings, TrackerFailCache, CLOUDFLARE_WARP_ENDPOINTS,
+    CLOUDFLARE_WARP_PUBKEY, TRACKER_DIRECT_TTL_SECS,
 };

@@ -31,7 +31,7 @@
 - `crates/core/src/search_advice.rs` — классификатор результатов поиска (`analyze_search_result`, `SearchAdviceKind`: *«Оптимально»*, *«Большой файл»*, *«Нет источников»*).
 - `crates/core/src/history.rs` — доменная модель истории просмотров и избранного (`HistoryStore`, `HistoryEntry`, лимит 200 записей с сохранением избранных).
 - `crates/core/src/sync.rs` — модели WebDAV (`WebDavProvider`, `BackupSchedule`, `WebDavSettings`), Workspace (`WorkspaceSettings`, `WorkspaceLayoutPayload`, дефолтные пресеты), `SecretBundle` (включая `kinopoisk_api_key`, `tmdb_api_key`, `jacred_api_key` и `amnezia_configs_json`), `DbConflictResolution` и сравнение SemVer (`is_newer_version`).
-- `crates/core/src/vpn.rs` — доменная логика AmneziaWG (`AmneziaMode`, `AmneziaConfigEntry`, парсер `.conf`/`vpn://...`, `TrackerFailCache` на 20 мин).
+- `crates/core/src/vpn.rs` — доменная логика AmneziaWG (`AmneziaMode`, `AmneziaConfigEntry`, парсер `.conf`/`vpn://...`, `TrackerFailCache` на 20 мин, прямые IPv4-адреса и помощники Cloudflare WARP `Endpoint`).
 - `crates/core/src/downloads.rs` — доменные модели офлайн-загрузок (`DownloadBackendKind`, `SeedingMode`, `DownloadStatus::Seeding`, `OfflineDownloadRecord` с `uploaded_bytes`/`ratio()`, `DownloadSettings`, `OfflineTrafficStats`, `StorageUsageSummary`) и точных позиций просмотра (`PlaybackPosition`, `format_mmss`).
 - `crates/core/src/playlists.rs` — модели умных плейлистов (`Playlist`, экспорт JSON/M3U) и выбор следующей серии (`select_next_unwatched_file`, `extract_episode_code`) с реэкспортом моделей загрузок.
 - `crates/core/src/diagnostics.rs` — модели самопроверки (`SelfCheckItem`), профайлера (`ProfilerSample` с `matrix_rss_bytes`), анализатора узких мест (`SlowOpRecord`, `BottleneckLevel`, `BottleneckReport`, `analyze_bottlenecks`), статуса `crash.log`, обновлений (`AppUpdateInfo`), генератор Markdown-снимка без секретов (`build_ai_markdown_snapshot`) и фильтрация логов.
@@ -86,7 +86,6 @@
 - `crates/infra/src/downloads/lan_bridge_proxy.rs` — прозрачный HTTP-прокси Умного LAN-моста в MatriX с добавлением DLNA/PNA-заголовков на медиапотоки (включая Basic Auth, перехват `GET`/`POST /viewed`, фиксацию `added_at` при `POST /torrents` `action: "add"` и инъекцию авторитетных/монотонных `timestamp` в `POST /torrents` для точной сортировки Lampa).
 - `crates/infra/src/local_backup.rs` — полный портативный локальный бэкап (`app_data.db` через `VACUUM INTO`, `settings.json`, `torrents_saved.json`, `history.json`, опционально `secrets.enc`, ротация 5 копий) и восстановление с превентивной резервной копией.
 - `crates/infra/src/vpn_proxy.rs` — локальный непривилегированный SOCKS5-прокси AmneziaWG (`socks5h://`, DoH-пререзолв `Endpoint`, failover-сортировка профилей, `TrackerFailCache`, понятная диагностика DNS/WARP, чистая остановка).
-- `crates/infra/src/vpn_helpers.rs` — помощники AmneziaWG: декодер ссылок `vpn://...` (base64 + Qt `qCompress`/zlib + JSON → INI), резолвер `Endpoint` через DNS-over-HTTPS (`1.1.1.1` / `1.0.0.1` / `dns.google`) и список/перебор прямых IPv4-адресов Cloudflare WARP.
 - `crates/infra/src/vpn_installer.rs` — 1-кликовый автоустановщик `wireproxy-awg`/`wireproxy` с GitHub Releases (извлечение из `.zip`/`.tar.gz` в `UserData/vpn/awg-proxy(.exe)`) и ручная установка выбранного файла.
 - `crates/infra/src/series_check.rs` — проверка выхода новых серий сериалов (прямой HTML-парсинг темы RuTor/RuTracker + поиск обновлений в JacRed/RuTor с учётом AmneziaWG и Win-1251).
 - `crates/infra/src/logging.rs` — файловый логгер `torrserver-ui.log` с ротацией 1 МБ и буфером 300 событий.
@@ -123,7 +122,7 @@
 - `crates/infra/src/history_store.rs` — загрузка и атомарная запись истории/избранного `UserData/torrserver/history.json` (`.tmp` + `rename`, RO-safe).
 - `crates/infra/src/secrets.rs` — хранилище секретов `UserData/secrets.enc`: Windows DPAPI / macOS Keychain и кроссплатформенный мастер-пароль (`Argon2id` + `ChaCha20-Poly1305` AEAD, атомарная запись).
 - `crates/infra/src/webdav.rs` — WebDAV-клиент (`PROPFIND`, `MKCOL`, `.sync.lock` 120 с, `GET`/`PUT`/`DELETE` по белому списку имён включая `vpn_secrets.enc`, `sha256_hex`).
-- `crates/infra/src/updates.rs` — проверка обновлений GitHub Releases (`sasha89sp/TorrServerUI` и `YouROK/TorrServer`, fallback на `/releases?per_page=1` при prerelease), инспекция и очистка `crash.log`, атомарный экспорт диагностических артефактов в `UserData/Exports/`.
+- `crates/infra/src/updates.rs` — проверка обновлений GitHub Releases (`sasha89sp/TorrServerUI` и `YouROK/TorrServer`, fallback на `/releases?per_page=1` при prerelease, автовыбор ассета ОС), инспекция и очистка `crash.log`, атомарный экспорт в `UserData/Exports/`, декодер `vpn://...` и DoH-резолвер (`1.1.1.1`/`1.0.0.1`/`dns.google`) для `awg-proxy`.
 
 ## Слой `ui` (`crates/ui` — 100% Slint UI)
 - `crates/ui/Cargo.toml` — манифест крейта `torrserver-ui`.

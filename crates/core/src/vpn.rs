@@ -311,6 +311,82 @@ pub fn parse_secret_vpn_configs(json_raw: &str) -> Vec<AmneziaConfigEntry> {
     list
 }
 
+/// Well-known Cloudflare WARP WireGuard public key used by official & third-party WARP generators.
+pub const CLOUDFLARE_WARP_PUBKEY: &str = "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=";
+
+/// Curated set of direct IPv4 Cloudflare WARP endpoints (no DNS dependency).
+pub const CLOUDFLARE_WARP_ENDPOINTS: &[&str] = &[
+    "162.159.192.1:2408",
+    "162.159.193.1:2408",
+    "188.114.96.1:2408",
+    "188.114.97.1:2408",
+    "188.114.98.1:2408",
+    "188.114.99.1:2408",
+    "162.159.195.1:4500",
+    "188.114.96.3:4500",
+];
+
+pub fn is_cloudflare_warp_config(raw: &str, name_hint: &str) -> bool {
+    raw.contains(CLOUDFLARE_WARP_PUBKEY)
+        || raw.to_ascii_lowercase().contains("cloudflareclient.com")
+        || name_hint.to_ascii_lowercase().contains("warp")
+}
+
+pub fn extract_config_endpoint(raw: &str) -> Option<String> {
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with(';') {
+            continue;
+        }
+        if let Some((k, v)) = trimmed.split_once('=') {
+            if k.trim().eq_ignore_ascii_case("endpoint") {
+                let val = v.trim();
+                if !val.is_empty() {
+                    return Some(val.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+pub fn replace_endpoint_in_config(raw: &str, new_endpoint: &str) -> String {
+    let mut replaced = false;
+    let mut out = Vec::new();
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if !trimmed.starts_with('#') && !trimmed.starts_with(';') {
+            if let Some((k, _)) = trimmed.split_once('=') {
+                if k.trim().eq_ignore_ascii_case("endpoint") {
+                    out.push(format!("Endpoint = {new_endpoint}"));
+                    replaced = true;
+                    continue;
+                }
+            }
+        }
+        out.push(line.to_string());
+    }
+    if !replaced {
+        out.push(format!("Endpoint = {new_endpoint}"));
+    }
+    out.join("\n")
+}
+
+pub fn split_host_port(endpoint: &str) -> Option<(&str, &str)> {
+    let trimmed = endpoint.trim();
+    if let Some(rest) = trimmed.strip_prefix('[') {
+        let (host, after) = rest.split_once(']')?;
+        let port = after.strip_prefix(':')?;
+        return Some((host, port));
+    }
+    let (host, port) = trimmed.rsplit_once(':')?;
+    if host.is_empty() || port.is_empty() {
+        None
+    } else {
+        Some((host, port))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -335,5 +411,14 @@ mod tests {
         cache.mark_direct_failed("https://rutracker.org/forum/tracker.php", 1000);
         assert!(cache.should_skip_direct("rutracker.org", 1500));
         assert!(!cache.should_skip_direct("rutracker.org", 1000 + TRACKER_DIRECT_TTL_SECS + 1));
+    }
+
+    #[test]
+    fn replaces_endpoint_and_detects_warp() {
+        let sample = "[Interface]\nPrivateKey = AAAA=\n[Peer]\nPublicKey = bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=\nEndpoint = tel.pl.tribukvy.ltd:4500\n";
+        assert!(is_cloudflare_warp_config(sample, "WARP"));
+        let updated = replace_endpoint_in_config(sample, "162.159.192.1:2408");
+        assert!(updated.contains("Endpoint = 162.159.192.1:2408"));
+        assert!(!updated.contains("tribukvy"));
     }
 }

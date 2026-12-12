@@ -144,14 +144,14 @@ impl AmneziaProxyManager {
         let _ = fs::create_dir_all(&guard.vpn_dir);
         let conf_path = guard.vpn_dir.join("active_awg.conf");
         let (prepared_ini, unresolved_host) =
-            match crate::vpn_helpers::prepare_wireproxy_ini(&entry.raw_config) {
+            match crate::prepare_wireproxy_ini(&entry.raw_config) {
                 Ok(pair) => pair,
                 Err(err) => {
                     guard.last_error = err.clone();
                     return Err(err);
                 }
             };
-        let is_warp = crate::vpn_helpers::is_cloudflare_warp_config(&prepared_ini, &entry.name);
+        let is_warp = crate::is_cloudflare_warp_config(&prepared_ini, &entry.name);
         let proxy_conf = build_wireproxy_config(&entry.name, &prepared_ini, guard.socks_port);
         fs::write(&conf_path, proxy_conf)
             .map_err(|e| format!("Не удалось записать конфиг прокси: {e}"))?;
