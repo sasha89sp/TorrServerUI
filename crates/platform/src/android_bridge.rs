@@ -406,6 +406,19 @@ mod jni_impl {
             Some(path)
         }
     }
+
+    pub(crate) fn with_env_and_activity<R, F>(f: F) -> Option<R>
+    where
+        F: FnOnce(&mut jni::JNIEnv<'_>, &GlobalRef) -> Option<R>,
+    {
+        let ctx = current_ctx()?;
+        let mut env = ctx.vm.attach_current_thread().ok()?;
+        let res = f(&mut env, &ctx.activity);
+        if env.exception_check().unwrap_or(false) {
+            let _ = env.exception_clear();
+        }
+        res
+    }
 }
 
 /// Initializes the Android JNI runtime bridge from `slint::android::AndroidApp` pointers.
@@ -424,6 +437,14 @@ pub fn init_android_runtime(
 }
 
 pub fn android_internal_data_dir() -> Option<PathBuf> { ANDROID_DATA_DIR.get().cloned() }
+
+#[cfg(target_os = "android")]
+pub(crate) fn with_android_activity<R, F>(f: F) -> Option<R>
+where
+    F: FnOnce(&mut jni::JNIEnv<'_>, &jni::objects::GlobalRef) -> Option<R>,
+{
+    jni_impl::with_env_and_activity(f)
+}
 
 #[cfg(target_os = "android")]
 pub fn open_video_intent(url: &str, title: &str) -> Result<(), String> { jni_impl::open_video_intent(url, title) }

@@ -4,6 +4,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use thiserror::Error;
 use crate::metadata_settings::MetadataSettings;
+use crate::music::MusicSettings;
 use crate::playlists::{DownloadSettings, PlaylistSettings};
 use crate::series_tracker::SeriesTrackerSettings;
 use crate::sync::{WebDavSettings, WorkspaceSettings};
@@ -385,6 +386,7 @@ pub struct AppSettings {
     pub amnezia: AmneziaSettings,
     pub playlists: PlaylistSettings,
     pub downloads: DownloadSettings,
+    pub music: MusicSettings,
     pub metadata: MetadataSettings,
     pub series_tracker: SeriesTrackerSettings,
     pub update_repo: String,
@@ -425,6 +427,7 @@ impl Default for AppSettings {
             amnezia: AmneziaSettings::default(),
             playlists: PlaylistSettings::default(),
             downloads: DownloadSettings::default(),
+            music: MusicSettings::default(),
             metadata: MetadataSettings::default(),
             series_tracker: SeriesTrackerSettings::default(),
             update_repo: "sasha89sp/TorrServerUI".to_string(),

@@ -8,6 +8,8 @@ pub mod metadata;
 pub mod metadata_settings;
 pub mod models;
 pub mod modules;
+pub mod music;
+pub mod music_filter;
 pub mod playlists;
 pub mod search;
 pub mod search_advice;
@@ -48,6 +50,12 @@ pub use models::{
     TorrentStatus, WorkspacePreset,
 };
 pub use modules::{AppModule, BuiltinModule, ExternalPluginDescriptor, ModuleRegistry};
+pub use music::{
+    audio_extension, audio_mime_for_filename, format_music_duration, format_taste_summary_ru,
+    infer_genre_tags, is_acceptable_audio_file, is_audio_filename, is_lossless_audio_filename,
+    is_rejected_music_torrent, parse_track_metadata, pick_next_wave_query, track_dedup_key,
+    MusicDiscoveryLevel, MusicMood, MusicQualityPref, MusicSettings, MusicTasteEntry, MusicTrack,
+};
 pub use playlists::{
     export_playlist_json, export_playlist_m3u, extract_episode_code, select_next_unwatched_file,
     Playlist, PlaylistExportBundle, PlaylistExportItem, PlaylistSettings, SmartPlayTarget,

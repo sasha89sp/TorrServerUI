@@ -1,0 +1,139 @@
+import { Theme } from "../theme.slint";
+import { MusicState } from "../music_state.slint";
+
+export component WaveActionBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> active: false;
+    in property <bool> liked-accent: false;
+    in property <bool> saved-accent: false;
+    in property <bool> enabled-btn: true;
+    callback clicked();
+
+    height: 34px;
+    min-width: 40px;
+    border-radius: Theme.radius-control;
+    background: !enabled-btn ? Theme.bg-subtle.transparentize(0.45)
+        : (primary ? (ta.has-hover ? Theme.accent.darker(0.1) : Theme.accent)
+        : (liked-accent ? #EF4444.transparentize(0.80)
+        : (saved-accent ? Theme.status-success.transparentize(0.80)
+        : (active ? Theme.accent-soft
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle)))));
+    border-width: primary ? 0px : 1px;
+    border-color: liked-accent ? #EF4444
+        : (saved-accent ? Theme.status-success
+        : (active ? Theme.accent : Theme.border-default));
+
+    ta := TouchArea {
+        mouse-cursor: enabled-btn ? pointer : default;
+        clicked => { if (root.enabled-btn) { root.clicked(); } }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: !enabled-btn ? Theme.text-muted
+                : (primary ? Theme.text-on-accent
+                : (liked-accent ? #EF4444
+                : (saved-accent ? Theme.status-success
+                : (active ? Theme.accent : Theme.text-primary))));
+            font-size: Theme.font-meta;
+            font-weight: primary || active || liked-accent || saved-accent ? 600 : 500;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component MusicLibraryTab inherits VerticalLayout {
+    spacing: 10px;
+    alignment: start;
+
+    if MusicState.library-tracks.length == 0 : Rectangle {
+        vertical-stretch: 0;
+        border-radius: Theme.radius-card;
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: Theme.border-default;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 8px;
+            alignment: center;
+
+            Text {
+                text: "Пока нет избранных или сохранённых треков";
+                color: Theme.text-primary;
+                font-size: Theme.font-panel-title;
+                font-weight: 600;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: "Нажимайте ♥ (Понравилось) или ⬇ (Сохранить) во время прослушивания «Моей волны» — треки появятся здесь для быстрого повтора, в том числе офлайн.";
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+    }
+
+    for item in MusicState.library-tracks : Rectangle {
+        vertical-stretch: 0;
+        border-radius: Theme.radius-card;
+        background: item.playing ? Theme.accent-soft : Theme.bg-surface;
+        border-width: 1px;
+        border-color: item.playing ? Theme.accent : Theme.border-default;
+
+        HorizontalLayout {
+            padding: 10px;
+            spacing: 10px;
+            alignment: stretch;
+
+            WaveActionBtn {
+                primary: item.playing;
+                label: item.playing ? "🔊" : "▶";
+                clicked => { MusicState.play-library-track(item.id); }
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                alignment: center;
+
+                Text {
+                    text: item.title;
+                    color: Theme.text-primary;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                Text {
+                    text: item.artist + (item.genre != "" ? " • " + item.genre : "")
+                        + (item.size-text != "" ? " • " + item.size-text : "")
+                        + (item.saved ? " • Офлайн" : "");
+                    color: item.saved ? Theme.status-success : Theme.text-secondary;
+                    font-size: Theme.font-badge;
+                    overflow: elide;
+                }
+            }
+
+            WaveActionBtn {
+                label: item.liked ? "♥" : "♡";
+                liked-accent: item.liked;
+                clicked => { MusicState.toggle-library-like(item.id); }
+            }
+            if !item.saved : WaveActionBtn {
+                label: "⬇";
+                clicked => { MusicState.save-library-track(item.id); }
+            }
+            if item.saved : WaveActionBtn {
+                label: "×";
+                clicked => { MusicState.delete-saved-track(item.id); }
+            }
+        }
+    }
+}

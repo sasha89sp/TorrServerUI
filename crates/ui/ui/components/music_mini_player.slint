@@ -1,0 +1,120 @@
+import { Theme } from "../theme.slint";
+import { MusicState } from "../music_state.slint";
+
+component MiniBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> accent-text: false;
+    in property <bool> liked: false;
+    callback clicked();
+
+    width: 30px;
+    height: 28px;
+    border-radius: Theme.radius-control;
+    background: ta.has-hover ? Theme.bg-elevated : transparent;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    Text {
+        text: root.label;
+        color: liked ? #EF4444 : (accent-text ? Theme.accent : Theme.text-primary);
+        font-size: 13px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component MusicMiniPlayer inherits Rectangle {
+    in property <bool> compact: false;
+    callback open-music();
+
+    height: 40px;
+    vertical-stretch: 0;
+    background: Theme.bg-surface;
+
+    VerticalLayout {
+        spacing: 0px;
+
+        Rectangle {
+            height: 1px;
+            background: Theme.accent.transparentize(0.55);
+        }
+
+        HorizontalLayout {
+            vertical-stretch: 1;
+            padding-left: compact ? 8px : 12px;
+            padding-right: compact ? 6px : 10px;
+            spacing: 8px;
+
+            Rectangle {
+                horizontal-stretch: 1;
+                background: transparent;
+
+                open-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.open-music(); }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            source: @image-url("../icons/music.svg");
+                            width: 15px;
+                            height: 15px;
+                            colorize: Theme.accent;
+                        }
+                    }
+
+                    Text {
+                        text: MusicState.track-title + " — " + MusicState.track-artist;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-meta;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+
+                    if !compact && MusicState.tv-cast-enabled : Text {
+                        text: "📺 " + MusicState.tv-device-label;
+                        color: Theme.status-success;
+                        font-size: Theme.font-badge;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 2px;
+                alignment: end;
+
+                MiniBtn {
+                    label: MusicState.track-liked ? "♥" : "♡";
+                    liked: MusicState.track-liked;
+                    clicked => { MusicState.toggle-like(); }
+                }
+                MiniBtn {
+                    label: MusicState.is-playing ? "⏸" : "▶";
+                    accent-text: true;
+                    clicked => { MusicState.toggle-play-pause(); }
+                }
+                MiniBtn {
+                    label: "⏭";
+                    clicked => { MusicState.next-track(); }
+                }
+                MiniBtn {
+                    label: "⏹";
+                    clicked => { MusicState.stop-music(); }
+                }
+            }
+        }
+    }
+}

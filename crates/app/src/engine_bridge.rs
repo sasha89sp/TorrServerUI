@@ -289,16 +289,17 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
                 };
 
                 if online && snap.list_ok {
+                    let visible_snap_torrents: Vec<_> = snap.torrents.iter()
+                        .filter(|t| !ctrl_wd.music.is_radio_hash(&t.hash)).cloned().collect();
                     let pl_cfg = ctrl_wd.settings.lock().map(|s| s.playlists.clone()).unwrap_or_default();
                     let (to_restore, external_added) = {
                         let mut backup = ctrl_wd.engine.backup.lock().unwrap_or_else(|e| e.into_inner());
-                        let new_ext: Vec<String> = snap
-                            .torrents
+                        let new_ext: Vec<String> = visible_snap_torrents
                             .iter()
                             .map(|t| t.hash.trim().to_ascii_lowercase())
                             .filter(|h| !h.is_empty() && !backup.records.contains_key(h))
                             .collect();
-                        let restore_list = backup.reconcile_with_server(&snap.torrents);
+                        let restore_list = backup.reconcile_with_server(&visible_snap_torrents);
                         let _ = backup.persist(&ctrl_wd.storage.paths.torrserver_dir, ctrl_wd.storage.read_only);
                         (restore_list, new_ext)
                     };
@@ -306,7 +307,7 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
                     // Auto-assign externally added torrents (e.g. [LAMPA]) and any unlinked live torrents to target playlist
                     let linked_all = ctrl_wd.playlists.all_linked_hashes();
                     let mut to_link: Vec<String> = external_added.clone();
-                    for t in &snap.torrents {
+                    for t in &visible_snap_torrents {
                         let h = t.hash.trim().to_ascii_lowercase();
                         if !h.is_empty() && !linked_all.contains(&h) && !to_link.contains(&h) {
                             to_link.push(h);
@@ -326,16 +327,16 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
                         .filter(|rec| ctrl_wd.playlists.is_hash_published(&rec.hash, &pl_cfg))
                         .collect();
 
-                    let mut final_torrents = snap.torrents.clone();
+                    let mut final_torrents = visible_snap_torrents;
                     if !published_restore.is_empty() {
                         for rec in published_restore {
                             let http_poster = rec.poster.as_deref().filter(|p| p.starts_with("http://") || p.starts_with("https://"));
                             let _ = client.add_magnet(&rec.magnet, Some(&rec.title), http_poster).await;
                         }
                         if let Ok(refreshed) = client.list_torrents().await {
-                            if !refreshed.is_empty() {
-                                final_torrents = refreshed;
-                            }
+                            let filtered: Vec<_> = refreshed.into_iter()
+                                .filter(|t| !ctrl_wd.music.is_radio_hash(&t.hash)).collect();
+                            if !filtered.is_empty() { final_torrents = filtered; }
                         }
                     }
 

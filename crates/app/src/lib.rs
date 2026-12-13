@@ -26,6 +26,11 @@ mod lan_discover;
 mod link_opener;
 mod local_backup_bridge;
 mod metadata_bridge;
+mod music_actions;
+mod music_bridge;
+mod music_discovery;
+mod music_state;
+mod music_wave;
 mod os_bridge;
 mod playback_ipc;
 mod playlists_bridge;
@@ -207,6 +212,7 @@ fn spawn_all_background_services(
     start_downloads_maintenance_loop(controller, weak.clone());
     episode_sync::bootstrap_episode_sync(controller, weak.clone());
     series_tracker_bridge::start_series_tracker_loop(controller, weak.clone());
+    music_wave::start_music_monitor_loop(controller, weak.clone());
     app_updater_bridge::start_silent_startup_update_check(controller, weak.clone());
     #[cfg(not(target_os = "android"))]
     {
@@ -367,6 +373,8 @@ fn run_torrserver_ui_inner(
         logger.error(format!("Slint event loop exited with error: {err}"));
     }
 
+    music_wave::drop_active_radio_torrent_sync(&controller);
+    controller.music.shutdown();
     controller.vpn.shutdown();
     controller.downloads.shutdown_all();
     set_android_foreground_service(false, "App exit");

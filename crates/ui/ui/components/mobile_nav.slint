@@ -80,11 +80,11 @@ export component MobileBottomNav inherits Rectangle {
                 active: active-tab == 2;
                 clicked => { root.select-tab(2); }
             }
-            if !PlatformCapsState.simple-mode : MobileNavButton {
-                icon: @image-url("../icons/history.svg");
-                label: Strings.mobile-history;
-                active: active-tab == 3;
-                clicked => { root.select-tab(3); }
+            MobileNavButton {
+                icon: @image-url("../icons/music.svg");
+                label: "Волна";
+                active: active-tab == 8;
+                clicked => { root.select-tab(8); }
             }
             MobileNavButton {
                 icon: @image-url("../icons/settings.svg");

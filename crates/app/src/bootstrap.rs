@@ -18,6 +18,7 @@ use crate::details_state::DetailsContext;
 use crate::diagnostics_bridge::DiagnosticsContext;
 use crate::downloads_bridge::DownloadsContext;
 use crate::engine_state::EngineContext;
+use crate::music_state::MusicContext;
 use crate::os_bridge::WindowOsContext;
 use crate::playlists_bridge::PlaylistsContext;
 use crate::search_state::{HistoryContext, SearchContext};
@@ -287,6 +288,11 @@ fn bootstrap_app_inner(
         storage.paths.aria2_dir.clone(),
         &settings.downloads,
     ));
+    let music = Arc::new(MusicContext::bootstrap(
+        &db,
+        &storage.paths.torrserver_dir,
+        settings.music.volume,
+    ));
 
     let controller = Arc::new(AppController {
         settings: Arc::new(Mutex::new(settings)),
@@ -307,6 +313,7 @@ fn bootstrap_app_inner(
         vpn,
         playlists,
         downloads,
+        music,
     });
 
     android_log_info("AppController bootstrap finished");

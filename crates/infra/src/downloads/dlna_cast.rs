@@ -209,21 +209,44 @@ pub async fn cast_media_to_renderer(
     mime: &str,
     poster_url: Option<&str>,
 ) -> Result<(), String> {
+    cast_media_with_artist(device, media_url, title, None, mime, poster_url).await
+}
+
+/// Sends an audio track with optional artist metadata to a Smart TV / DLNA speaker via UPnP AVTransport.
+pub async fn cast_audio_to_renderer(
+    device: &DlnaRendererDevice,
+    media_url: &str,
+    title: &str,
+    artist: Option<&str>,
+    mime: &str,
+    cover_url: Option<&str>,
+) -> Result<(), String> {
+    cast_media_with_artist(device, media_url, title, artist, mime, cover_url).await
+}
+
+async fn cast_media_with_artist(
+    device: &DlnaRendererDevice,
+    media_url: &str,
+    title: &str,
+    artist: Option<&str>,
+    mime: &str,
+    poster_url: Option<&str>,
+) -> Result<(), String> {
     let http = tv_http_client();
     if device.av_transport_control_url.trim().is_empty() {
         return Err("У выбранного ТВ нет адреса управления AVTransport.".to_string());
     }
-    // Best-effort Stop so Samsung TV resets previous transport cleanly.
-    let stop_body = soap_avt(
-        "Stop",
-        "<u:Stop xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID></u:Stop>",
-    );
-    let _ = send_avt_soap(http, &device.av_transport_control_url, "Stop", stop_body, 1500).await;
+    let _ = stop_renderer(device).await;
 
     let art = poster_url
         .map(str::trim)
         .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
         .map(|u| format!("<upnp:albumArtURI>{}</upnp:albumArtURI>", xml_escape(u)))
+        .unwrap_or_default();
+    let artist_xml = artist
+        .map(str::trim)
+        .filter(|a| !a.is_empty())
+        .map(|a| format!("<upnp:artist>{}</upnp:artist>", xml_escape(a)))
         .unwrap_or_default();
     let upnp_class = if mime.starts_with("audio/") {
         "object.item.audioItem.musicTrack"
@@ -233,7 +256,7 @@ pub async fn cast_media_to_renderer(
     let didl = format!(
         "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" xmlns:dlna=\"urn:schemas-dlna-org:metadata-1-0/\">\
          <item id=\"0\" parentID=\"-1\" restricted=\"1\">\
-         <dc:title>{}</dc:title><upnp:class>{upnp_class}</upnp:class>{art}\
+         <dc:title>{}</dc:title>{artist_xml}<upnp:class>{upnp_class}</upnp:class>{art}\
          <res protocolInfo=\"http-get:*:{mime}:{DLNA_FLAGS}\">{}</res>\
          </item></DIDL-Lite>",
         xml_escape(title),
@@ -250,7 +273,8 @@ pub async fn cast_media_to_renderer(
             xml_escape(&didl),
         ),
     );
-    send_avt_soap(http, &device.av_transport_control_url, "SetAVTransportURI", set_uri_body, 5500).await?;
+    send_avt_soap(http, &device.av_transport_control_url, "SetAVTransportURI", set_uri_body, 5500)
+        .await?;
 
     let play_body = soap_avt(
         "Play",
@@ -258,6 +282,37 @@ pub async fn cast_media_to_renderer(
     );
     send_avt_soap(http, &device.av_transport_control_url, "Play", play_body, 5500).await?;
     Ok(())
+}
+
+/// Sends AVTransport:Stop to a Smart TV / DLNA renderer.
+pub async fn stop_renderer(device: &DlnaRendererDevice) -> Result<(), String> {
+    if device.av_transport_control_url.trim().is_empty() {
+        return Ok(());
+    }
+    let http = tv_http_client();
+    let stop_body = soap_avt(
+        "Stop",
+        "<u:Stop xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID></u:Stop>",
+    );
+    send_avt_soap(http, &device.av_transport_control_url, "Stop", stop_body, 1800)
+        .await
+        .map(|_| ())
+}
+
+/// Queries UPnP AVTransport:GetTransportInfo and returns `<CurrentTransportState>` (e.g. `PLAYING`, `STOPPED`).
+pub async fn get_renderer_transport_state(device: &DlnaRendererDevice) -> Result<String, String> {
+    if device.av_transport_control_url.trim().is_empty() {
+        return Err("Нет адреса AVTransport".to_string());
+    }
+    let http = tv_http_client();
+    let body = soap_avt(
+        "GetTransportInfo",
+        "<u:GetTransportInfo xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID></u:GetTransportInfo>",
+    );
+    let xml = send_avt_soap(http, &device.av_transport_control_url, "GetTransportInfo", body, 2200).await?;
+    extract_xml_tag_ci(&xml, "CurrentTransportState")
+        .map(|s| s.trim().to_ascii_uppercase())
+        .ok_or_else(|| "Не удалось прочитать статус ТВ".to_string())
 }
 
 fn soap_avt(_action: &str, inner: &str) -> String {
@@ -274,7 +329,7 @@ async fn send_avt_soap(
     action: &str,
     body: String,
     timeout_ms: u64,
-) -> Result<(), String> {
+) -> Result<String, String> {
     let soap_action = format!("\"urn:schemas-upnp-org:service:AVTransport:1#{action}\"");
     let resp = http
         .post(control_url)
@@ -286,13 +341,13 @@ async fn send_avt_soap(
         .await
         .map_err(|e| format!("ТВ не отвечает ({action}): {e}"))?;
 
-    if !resp.status().is_success() {
-        let code = resp.status();
-        let text = resp.text().await.unwrap_or_default();
+    let status = resp.status();
+    let text = resp.text().await.unwrap_or_default();
+    if !status.is_success() {
         let err_desc = extract_xml_tag_ci(&text, "errorDescription")
             .or_else(|| extract_xml_tag_ci(&text, "faultstring"))
-            .unwrap_or_else(|| format!("HTTP {code}"));
+            .unwrap_or_else(|| format!("HTTP {status}"));
         return Err(format!("ТВ отклонил {action}: {err_desc}"));
     }
-    Ok(())
+    Ok(text)
 }

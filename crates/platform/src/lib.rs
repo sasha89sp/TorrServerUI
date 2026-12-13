@@ -1,5 +1,8 @@
+#[cfg(target_os = "android")]
+pub mod android_audio;
 pub mod android_bridge;
 pub mod android_logcat;
+pub mod audio_player;
 pub mod autostart;
 pub mod capabilities;
 pub mod clipboard;
@@ -22,6 +25,7 @@ pub use android_bridge::{
     android_native_library_dir, android_safe_insets_dp, init_android_runtime,
     install_apk_from_path, open_in_app_url, show_android_startup_error, ApkInstallPrompt,
 };
+pub use audio_player::{AudioPlaybackState, AudioSnapshot, AudioSource, NativeAudioPlayer};
 pub use autostart::{apply_autostart, inspect_autostart, AutostartStatus};
 pub use capabilities::{
     free_disk_space_bytes, is_android_foreground_service_active, open_directory_in_file_manager,

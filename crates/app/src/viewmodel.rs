@@ -24,6 +24,7 @@ use crate::engine_callbacks::wire_stage3_callbacks;
 use crate::engine_state::EngineContext;
 use crate::history_bridge::{push_history_to_ui, wire_history_callbacks};
 use crate::metadata_bridge::{push_metadata_settings_to_ui, wire_metadata_settings_callbacks};
+use crate::music_state::MusicContext;
 use crate::os_bridge::WindowOsContext;
 use crate::playlists_bridge::{sync_playlists_ui, wire_playlists_callbacks, PlaylistsContext};
 use crate::search_bridge::{push_search_config_to_ui, wire_search_callbacks};
@@ -81,6 +82,7 @@ pub struct AppController {
     pub vpn: Arc<VpnContext>,
     pub playlists: Arc<PlaylistsContext>,
     pub downloads: Arc<DownloadsContext>,
+    pub music: Arc<MusicContext>,
 }
 
 impl AppController {
@@ -149,6 +151,7 @@ impl AppController {
         sync_vpn_ui(self, ui);
         sync_playlists_ui(self, ui);
         sync_downloads_ui(self, ui);
+        crate::music_bridge::sync_music_ui(self, ui);
         crate::series_tracker_bridge::sync_series_tracker_ui(self, ui);
 
         self.wire_callbacks(ui);
@@ -164,6 +167,7 @@ impl AppController {
         wire_vpn_callbacks(self, ui);
         wire_playlists_callbacks(self, ui);
         wire_downloads_callbacks(self, ui);
+        crate::music_bridge::wire_music_callbacks(self, ui);
         crate::tv_cast_app::wire_tv_cast_callbacks(self, ui);
         crate::series_tracker_bridge::wire_series_tracker_callbacks(self, ui);
         wire_mobile_ui_callbacks(self, ui);

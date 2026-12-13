@@ -81,6 +81,8 @@ impl ModuleRegistry {
         let defaults = [
             ("torrents", "Torrents"),
             ("search", "Search & Top 24h"),
+            ("downloads", "Downloads"),
+            ("music", "My Wave (Music)"),
             ("history", "History & Favorites"),
             ("workspace", "Workspace Builder"),
             ("diagnostics", "Diagnostics & Profiler"),

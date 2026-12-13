@@ -46,6 +46,7 @@ class MainActivity : NativeActivity() {
 
     private val safeTopInsetDp = AtomicInteger(0)
     private val safeBottomInsetDp = AtomicInteger(0)
+    private val musicPlayer = AndroidMusicPlayer()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Log.i(TAG, "MainActivity.onCreate starting (SDK=${Build.VERSION.SDK_INT}, ABI=${Build.SUPPORTED_ABIS.joinToString(",")})")
@@ -106,6 +107,11 @@ class MainActivity : NativeActivity() {
         super.onResume()
         applyDarkSystemBars()
         window?.decorView?.rootWindowInsets?.let { updateSafeInsets(it) }
+    }
+
+    override fun onDestroy() {
+        musicPlayer.release()
+        super.onDestroy()
     }
 
     private fun configureSystemBarsAndInsets() {
@@ -445,4 +451,12 @@ class MainActivity : NativeActivity() {
         gen.init(spec)
         return gen.generateKey()
     }
+
+    /** Native in-app audio playback controls invoked from Rust via JNI. */
+    fun musicPlayUrl(urlOrPath: String, volume: Float): Boolean = musicPlayer.playUrl(urlOrPath, volume)
+    fun musicPause() = musicPlayer.pause()
+    fun musicResume() = musicPlayer.resume()
+    fun musicStop() = musicPlayer.stop()
+    fun musicSetVolume(volume: Float) = musicPlayer.setVolume(volume)
+    fun musicGetStatus(): String = musicPlayer.getStatusLine()
 }

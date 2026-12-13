@@ -117,11 +117,19 @@ pub fn push_workspace_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         })
         .collect();
 
-    let order = if settings.workspace.module_order.is_empty() {
+    let mut order = if settings.workspace.module_order.is_empty() {
         default_module_order()
     } else {
         settings.workspace.module_order.clone()
     };
+    if !order.iter().any(|id| id == "music") {
+        let pos = order
+            .iter()
+            .position(|id| id == "downloads")
+            .map(|i| i + 1)
+            .unwrap_or_else(|| order.len().min(3));
+        order.insert(pos, "music".to_string());
+    }
     let module_rows: Vec<ModuleOrderRow> = order
         .iter()
         .map(|id| {
@@ -451,6 +459,7 @@ fn module_meta(id: &str) -> (&'static str, i32) {
         "torrents" => ("Раздачи", 0),
         "search" => ("Поиск и Топ", 1),
         "downloads" => ("Загрузки (Офлайн)", 2),
+        "music" => ("Моя волна (музыка)", 8),
         "history" => ("История и Избранное", 3),
         "workspace" => ("Конструктор", 4),
         "diagnostics" => ("Диагностика", 5),

@@ -240,24 +240,27 @@ export component Sidebar inherits Rectangle {
                             icon: m.tab-index == 0 ? @image-url("../icons/torrents.svg")
                                 : (m.tab-index == 1 ? @image-url("../icons/search.svg")
                                 : (m.tab-index == 2 ? @image-url("../icons/download.svg")
+                                : (m.tab-index == 8 ? @image-url("../icons/music.svg")
                                 : (m.tab-index == 3 ? @image-url("../icons/history.svg")
                                 : (m.tab-index == 4 ? @image-url("../icons/layout.svg")
                                 : (m.tab-index == 5 ? @image-url("../icons/activity.svg")
                                 : (m.tab-index == 6 ? @image-url("../icons/settings.svg")
-                                : @image-url("../icons/info.svg")))))));
+                                : @image-url("../icons/info.svg"))))))));
                             label: PlatformCapsState.simple-mode
                                 ? (m.tab-index == 0 ? "Мои фильмы"
                                     : (m.tab-index == 1 ? "Поиск фильмов"
                                     : (m.tab-index == 2 ? "Скачанные"
-                                    : (m.tab-index == 6 ? Strings.nav-settings : Strings.nav-about))))
+                                    : (m.tab-index == 8 ? "Моя волна (музыка)"
+                                    : (m.tab-index == 6 ? Strings.nav-settings : Strings.nav-about)))))
                                 : (m.tab-index == 0 ? Strings.nav-torrents
                                     : (m.tab-index == 1 ? Strings.nav-search
                                     : (m.tab-index == 2 ? Strings.nav-downloads
+                                    : (m.tab-index == 8 ? "Моя волна (музыка)"
                                     : (m.tab-index == 3 ? Strings.nav-history
                                     : (m.tab-index == 4 ? Strings.nav-workspace
                                     : (m.tab-index == 5 ? Strings.nav-diagnostics
                                     : (m.tab-index == 6 ? Strings.nav-settings
-                                    : Strings.nav-about)))))));
+                                    : Strings.nav-about))))))));
                             active: active-tab == m.tab-index;
                             icons-only: icons-only;
                             badge-count: m.tab-index == 0 ? torrents-count

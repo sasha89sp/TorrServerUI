@@ -1,0 +1,80 @@
+export struct MusicTrackRow {
+    id: string,
+    title: string,
+    artist: string,
+    genre: string,
+    size-text: string,
+    liked: bool,
+    saved: bool,
+    playing: bool,
+}
+
+export global MusicState {
+    in-out property <bool> has-track: false;
+    in-out property <bool> is-playing: false;
+    in-out property <bool> is-paused: false;
+    in-out property <bool> is-loading: false;
+    in-out property <string> status-text: "Нажмите «Включить волну», чтобы запустить персональное радио";
+
+    in-out property <string> track-id: "";
+    in-out property <string> track-title: "Моя волна";
+    in-out property <string> track-artist: "Персональное радио на основе ваших вкусов";
+    in-out property <string> track-genre: "";
+    in-out property <string> track-reason: "";
+    in-out property <bool> track-liked: false;
+    in-out property <bool> track-saved: false;
+    in-out property <bool> track-saving: false;
+    in-out property <bool> has-cover: false;
+    in-out property <image> cover-image;
+
+    in-out property <string> position-text: "0:00";
+    in-out property <string> duration-text: "0:00";
+    in-out property <float> progress: 0.0;
+    in-out property <float> volume: 0.85;
+    in-out property <bool> muted: false;
+    in-out property <bool> can-go-prev: false;
+
+    in-out property <int> active-mood: 0;
+    in-out property <int> subtab: 0;
+    in-out property <bool> tv-cast-enabled: false;
+    in-out property <string> tv-device-label: "";
+
+    in-out property <string> taste-summary: "Вкусы пока не сформированы — ставьте ♥ понравившимся трекам";
+    in-out property <int> library-count: 0;
+    in-out property <[MusicTrackRow]> library-tracks;
+
+    // Settings -> Music properties
+    in-out property <bool> auto-download-liked: false;
+    in-out property <string> music-dir: "UserData/Downloads/Music";
+    in-out property <int> quality-pref: 0;
+    in-out property <int> discovery-level: 1;
+    in-out property <bool> auto-pause-on-video: true;
+
+    callback toggle-play-pause();
+    callback stop-music();
+    callback next-track();
+    callback prev-track();
+    callback toggle-like();
+    callback dislike-track();
+    callback save-current-track();
+    callback set-mood(int);
+    callback set-volume(float);
+    callback toggle-mute();
+    callback toggle-tv-cast();
+    callback select-subtab(int);
+    callback play-library-track(string);
+    callback toggle-library-like(string);
+    callback save-library-track(string);
+    callback delete-saved-track(string);
+    callback open-music-settings();
+
+    // Settings -> Music callbacks
+    callback toggle-auto-download-liked();
+    callback set-quality-pref(int);
+    callback set-discovery-level(int);
+    callback toggle-auto-pause-video();
+    callback pick-music-dir();
+    callback open-music-dir();
+    callback reset-tastes();
+    callback clear-history();
+}

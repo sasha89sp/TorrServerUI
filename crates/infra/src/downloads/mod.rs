@@ -18,7 +18,10 @@ pub use aria2_installer::download_aria2_binary_with_proxy;
 pub use aria2_rpc::{
     match_aria2_file_index, merge_magnet_trackers, Aria2FileEntry, Aria2TaskStatus,
 };
-pub use dlna_cast::{cast_media_to_renderer, discover_tv_renderers, DlnaRendererDevice};
+pub use dlna_cast::{
+    cast_audio_to_renderer, cast_media_to_renderer, discover_tv_renderers,
+    get_renderer_transport_state, stop_renderer, DlnaRendererDevice,
+};
 pub use lan_bridge::{LanBridgeManager, LanBridgeState, LanOfflineEntry};
 pub use lan_bridge_http::LanViewedEvent;
 pub use lan_bridge_lampa::LampaSyncStore;

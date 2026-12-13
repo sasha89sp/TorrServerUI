@@ -1,0 +1,169 @@
+import { Theme } from "../theme.slint";
+import { MusicState } from "../music_state.slint";
+import { CheckRow, SelectDropdown } from "ui_controls.slint";
+
+component MusicSetBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> danger: false;
+    callback clicked();
+
+    height: 30px;
+    min-width: 72px;
+    border-radius: Theme.radius-control;
+    background: danger ? Theme.status-danger.transparentize(0.84)
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+    border-width: 1px;
+    border-color: danger ? Theme.status-danger : Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text {
+            text: root.label;
+            color: danger ? Theme.status-danger : Theme.text-primary;
+            font-size: Theme.font-meta;
+            font-weight: danger ? 600 : 500;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component MusicSettingsCard inherits Rectangle {
+    in property <bool> compact: false;
+
+    vertical-stretch: 0;
+    border-radius: Theme.radius-card;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    VerticalLayout {
+        padding: compact ? 12px : 16px;
+        spacing: 12px;
+        alignment: start;
+
+        Text {
+            text: "Моя волна (музыка)";
+            color: Theme.text-primary;
+            font-size: Theme.font-panel-title;
+            font-weight: 600;
+        }
+
+        CheckRow {
+            label: "Автоматически скачивать понравившиеся треки (♥ сразу сохраняет на диск)";
+            checked: MusicState.auto-download-liked;
+            toggled => { MusicState.toggle-auto-download-liked(); }
+        }
+
+        CheckRow {
+            label: "Автоматически ставить музыку на паузу при запуске фильма";
+            checked: MusicState.auto-pause-on-video;
+            toggled => { MusicState.toggle-auto-pause-video(); }
+        }
+
+        // Audio quality preference
+        if !compact : HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+            Text {
+                text: "Формат и качество:";
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                vertical-alignment: center;
+                min-width: 168px;
+            }
+            SelectDropdown {
+                width: 260px;
+                popup-min-width: 260px;
+                options: ["Авто (приоритет MP3)", "Только MP3 / AAC", "Приоритет FLAC (Lossless)"];
+                selected-index: MusicState.quality-pref;
+                selected(idx, _) => { MusicState.set-quality-pref(idx); }
+            }
+        }
+        if compact : VerticalLayout {
+            spacing: 6px;
+            Text { text: "Формат и качество:"; color: Theme.text-secondary; font-size: Theme.font-meta; }
+            SelectDropdown {
+                popup-min-width: 240px;
+                options: ["Авто (приоритет MP3)", "Только MP3 / AAC", "Приоритет FLAC (Lossless)"];
+                selected-index: MusicState.quality-pref;
+                selected(idx, _) => { MusicState.set-quality-pref(idx); }
+            }
+        }
+
+        // Discovery balance
+        if !compact : HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+            Text {
+                text: "Разнообразие волны:";
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                vertical-alignment: center;
+                min-width: 168px;
+            }
+            SelectDropdown {
+                width: 260px;
+                popup-min-width: 260px;
+                options: ["Больше знакомого (85 / 15)", "Баланс вкусов (75 / 25)", "Больше открытий (50 / 50)"];
+                selected-index: MusicState.discovery-level;
+                selected(idx, _) => { MusicState.set-discovery-level(idx); }
+            }
+        }
+        if compact : VerticalLayout {
+            spacing: 6px;
+            Text { text: "Разнообразие волны:"; color: Theme.text-secondary; font-size: Theme.font-meta; }
+            SelectDropdown {
+                popup-min-width: 240px;
+                options: ["Больше знакомого (85 / 15)", "Баланс вкусов (75 / 25)", "Больше открытий (50 / 50)"];
+                selected-index: MusicState.discovery-level;
+                selected(idx, _) => { MusicState.set-discovery-level(idx); }
+            }
+        }
+
+        Rectangle { height: 1px; background: Theme.border-default; }
+
+        // Saved music directory
+        VerticalLayout {
+            spacing: 6px;
+            Text {
+                text: "Папка сохранённых треков: " + MusicState.music-dir;
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                MusicSetBtn { label: "Выбрать папку"; clicked => { MusicState.pick-music-dir(); } }
+                MusicSetBtn { label: "Открыть папку"; clicked => { MusicState.open-music-dir(); } }
+            }
+        }
+
+        Rectangle { height: 1px; background: Theme.border-default; }
+
+        // Taste profile management
+        VerticalLayout {
+            spacing: 8px;
+            Text {
+                text: MusicState.taste-summary;
+                color: Theme.text-primary;
+                font-size: Theme.font-meta;
+                font-weight: 500;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                MusicSetBtn { label: "Сбросить вкусы"; danger: true; clicked => { MusicState.reset-tastes(); } }
+                MusicSetBtn { label: "Очистить историю"; clicked => { MusicState.clear-history(); } }
+            }
+        }
+    }
+}

@@ -3,6 +3,7 @@ import { Theme } from "theme.slint";
 import { Strings } from "strings.slint";
 import { DetailsState } from "details_state.slint";
 import { MetadataSettingsState } from "metadata_state.slint";
+import { MusicState, MusicTrackRow } from "music_state.slint";
 import { SearchState, HistoryState } from "search_history_state.slint";
 import { SyncSecurityState, WorkspaceState, DiagnosticsState } from "stage67_state.slint";
 import { PlatformCapsState, MiniConsoleState, MobileUiState, PlaylistsState, DownloadsState, VpnState, SeriesTrackerState } from "stage8_state.slint";
@@ -19,6 +20,8 @@ import { MobileDrawer } from "components/mobile_drawer.slint";
 import { TorrentsView } from "components/torrents_view.slint";
 import { SearchView } from "components/search_view.slint";
 import { DownloadsView } from "components/downloads_view.slint";
+import { MusicView } from "components/music_view.slint";
+import { MusicMiniPlayer } from "components/music_mini_player.slint";
 import { HistoryView } from "components/history_view.slint";
 import { WorkspaceView } from "components/workspace_view.slint";
 import { DiagnosticsView } from "components/diagnostics_view.slint";
@@ -30,7 +33,7 @@ import { DevicePreviewBar } from "components/device_preview_bar.slint";
 import { DetachedWindow } from "detached_window.slint";
 
 export {
-    Theme, Strings, DetailsState, MetadataSettingsState, SearchState, HistoryState,
+    Theme, Strings, DetailsState, MetadataSettingsState, MusicState, MusicTrackRow, SearchState, HistoryState,
     SyncSecurityState, WorkspaceState, DiagnosticsState,
     PlatformCapsState, MiniConsoleState, MobileUiState, PlaylistsState, DownloadsState, VpnState, SeriesTrackerState,
     DetachedWindow, DiagnosticLogRow, TorrentSummaryRow, PlayerRow, TorrentFileRow,
@@ -289,87 +292,45 @@ export component MainWindow inherits Window {
                     spacing: 0px;
 
                     if layout-mode != 2 && effective-sidebar-mode == 2 : Rectangle {
-                        height: 36px;
-                        background: Theme.bg-surface;
-
+                        height: 36px; background: Theme.bg-surface;
                         HorizontalLayout {
-                            padding-left: 8px;
-                            spacing: 8px;
-                            alignment: start;
-
+                            padding-left: 8px; spacing: 8px; alignment: start;
                             VerticalLayout {
                                 alignment: center;
                                 Rectangle {
-                                    width: 32px;
-                                    height: 28px;
-                                    border-radius: Theme.radius-control;
+                                    width: 32px; height: 28px; border-radius: Theme.radius-control;
                                     background: show-sb-ta.has-hover ? Theme.bg-elevated : transparent;
-                                    show-sb-ta := TouchArea {
-                                        mouse-cursor: pointer;
-                                        clicked => { root.cycle-sidebar-mode(); }
-                                    }
-                                    Image {
-                                        source: @image-url("icons/menu.svg");
-                                        width: 18px;
-                                        height: 18px;
-                                        colorize: Theme.text-primary;
-                                    }
+                                    show-sb-ta := TouchArea { mouse-cursor: pointer; clicked => { root.cycle-sidebar-mode(); } }
+                                    Image { source: @image-url("icons/menu.svg"); width: 18px; height: 18px; colorize: Theme.text-primary; }
                                 }
                             }
-
                             Text {
-                                text: DiagnosticsState.effective-app-title;
-                                color: Theme.text-primary;
-                                font-size: Theme.font-panel-title;
-                                font-weight: 600;
-                                vertical-alignment: center;
+                                text: DiagnosticsState.effective-app-title; color: Theme.text-primary;
+                                font-size: Theme.font-panel-title; font-weight: 600; vertical-alignment: center;
                             }
                             if DiagnosticsState.has-custom-heart : VerticalLayout {
                                 alignment: center;
-                                Image {
-                                    source: @image-url("icons/heart.svg");
-                                    width: 14px;
-                                    height: 14px;
-                                    colorize: #EF4444;
-                                }
+                                Image { source: @image-url("icons/heart.svg"); width: 14px; height: 14px; colorize: #EF4444; }
                             }
                         }
                     }
 
                     ws-area := Rectangle {
-                        vertical-stretch: 1;
-                        clip: true;
-
+                        vertical-stretch: 1; clip: true;
                         Rectangle {
-                            x: 0px;
-                            y: 0px;
-                            width: ws-area.width / root.visible-pane-count;
-                            height: ws-area.height;
-                            clip: true;
-
+                            x: 0px; y: 0px; width: ws-area.width / root.visible-pane-count; height: ws-area.height; clip: true;
                             VerticalLayout {
-                                width: parent.width;
-                                height: parent.height;
-                                spacing: 0px;
+                                width: parent.width; height: parent.height; spacing: 0px;
 
                     if active-tab == 0 : TorrentsView {
                         vertical-stretch: 1; layout-mode: root.layout-mode; pane-width: root.pane-width;
-                        torrents: root.torrents;
-                        active-filter: root.active-filter;
-                        active-sort: root.active-sort;
-                        filter-all-count: root.filter-all-count;
-                        filter-active-count: root.filter-active-count;
-                        filter-4k-count: root.filter-4k-count;
-                        filter-series-count: root.filter-series-count;
-                        filter-done-count: root.filter-done-count;
-                        clipboard-monitor: root.clipboard-monitor;
-                        telemetry-down: root.telemetry-down;
-                        telemetry-up: root.telemetry-up;
-                        telemetry-cache: root.telemetry-cache;
-                        telemetry-ping: root.telemetry-ping;
-                        engine-silo-warning: root.engine-silo-warning;
-                        torrents-status-note: root.torrents-status-note;
-
+                        torrents: root.torrents; active-filter: root.active-filter; active-sort: root.active-sort;
+                        filter-all-count: root.filter-all-count; filter-active-count: root.filter-active-count;
+                        filter-4k-count: root.filter-4k-count; filter-series-count: root.filter-series-count;
+                        filter-done-count: root.filter-done-count; clipboard-monitor: root.clipboard-monitor;
+                        telemetry-down: root.telemetry-down; telemetry-up: root.telemetry-up;
+                        telemetry-cache: root.telemetry-cache; telemetry-ping: root.telemetry-ping;
+                        engine-silo-warning: root.engine-silo-warning; torrents-status-note: root.torrents-status-note;
                         add-magnet(val) => { root.add-magnet(val); }
                         paste-and-add => { root.paste-and-add(); }
                         pick-torrent-file => { root.pick-torrent-file(); }
@@ -389,6 +350,7 @@ export component MainWindow inherits Window {
 
                     if active-tab == 1 : SearchView { vertical-stretch: 1; pane-width: root.pane-width; }
                     if active-tab == 2 : DownloadsView { vertical-stretch: 1; narrow-pane: root.pane-width < 880px; }
+                    if active-tab == 8 : MusicView { vertical-stretch: 1; }
                     if active-tab == 3 : HistoryView { vertical-stretch: 1; }
                     if active-tab == 4 && PlatformCapsState.supports-workspace : WorkspaceView { vertical-stretch: 1; }
                     if active-tab == 5 : DiagnosticsView { vertical-stretch: 1; data-dir-path: root.data-dir-path; }
@@ -475,6 +437,10 @@ export component MainWindow inherits Window {
             }
         }
 
+        if MusicState.has-track && active-tab != 8 : MusicMiniPlayer {
+            compact: layout-mode == 2;
+            open-music => { root.active-tab = 8; }
+        }
         if layout-mode != 2 || MobileUiState.status-bar-pos == 1 : StatusBar {
             compact: layout-mode == 2; engine-online: root.engine-online; engine-endpoint: root.engine-endpoint;
             webdav-status: root.webdav-status; cpu-text: DiagnosticsState.cpu-text;

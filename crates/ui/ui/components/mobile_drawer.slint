@@ -231,6 +231,12 @@ export component MobileDrawer inherits Rectangle {
                         active: root.active-tab == 2;
                         clicked => { root.select-tab(2); MobileUiState.drawer-open = false; }
                     }
+                    DrawerNavItem {
+                        icon: @image-url("../icons/music.svg");
+                        label: "Моя волна (музыка)";
+                        active: root.active-tab == 8;
+                        clicked => { root.select-tab(8); MobileUiState.drawer-open = false; }
+                    }
                     if !PlatformCapsState.simple-mode : DrawerNavItem {
                         icon: @image-url("../icons/history.svg");
                         label: Strings.nav-history;

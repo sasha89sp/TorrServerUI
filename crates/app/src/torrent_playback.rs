@@ -309,6 +309,7 @@ pub fn play_torrent_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
         ctrl_cl.logger.info(format!(
             "Launching player ({player_label}) -> {logged_target}"
         ));
+        crate::music_bridge::pause_music_for_video_if_enabled(&ctrl_cl, &weak);
 
         let title_for_player = play_title.clone();
         let launch_res = tokio::task::spawn_blocking(move || {

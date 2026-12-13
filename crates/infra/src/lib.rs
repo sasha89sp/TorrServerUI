@@ -2,12 +2,14 @@ pub mod app_updater;
 pub mod crash;
 pub mod db;
 pub mod db_lampa;
+pub mod db_music;
 pub mod db_stage8;
 pub mod downloads;
 pub mod history_store;
 pub mod local_backup;
 pub mod logging;
 pub mod metadata;
+pub mod music_radio;
 pub mod search;
 pub mod secrets;
 pub mod series_check;
@@ -29,13 +31,13 @@ pub use crash::install_panic_hook;
 pub use db::{AppDatabase, DbError};
 pub use db_stage8::peek_recorded_app_version;
 pub use downloads::{
-    cast_media_to_renderer, clear_poster_cache, compute_storage_usage, delete_watched_downloads,
-    discover_tv_renderers, download_aria2_binary_with_proxy, download_via_matrix_http,
-    match_aria2_file_index, merge_magnet_trackers, resolve_download_target_path,
-    sanitize_fs_segment, Aria2FileEntry, Aria2Manager, Aria2RuntimeState, Aria2TaskStatus,
-    DlnaRendererDevice, LanBridgeManager, LanBridgeState, LanBridgeTelemetry, LanOfflineEntry,
-    LanViewedEvent, MatrixDownloadOutcome, MatrixDownloadRequest, MatrixProgressUpdate,
-    StreamWakeGuard,
+    cast_audio_to_renderer, cast_media_to_renderer, clear_poster_cache, compute_storage_usage,
+    delete_watched_downloads, discover_tv_renderers, download_aria2_binary_with_proxy,
+    download_via_matrix_http, get_renderer_transport_state, match_aria2_file_index,
+    merge_magnet_trackers, resolve_download_target_path, sanitize_fs_segment, stop_renderer,
+    Aria2FileEntry, Aria2Manager, Aria2RuntimeState, Aria2TaskStatus, DlnaRendererDevice,
+    LanBridgeManager, LanBridgeState, LanBridgeTelemetry, LanOfflineEntry, LanViewedEvent,
+    MatrixDownloadOutcome, MatrixDownloadRequest, MatrixProgressUpdate, StreamWakeGuard,
 };
 pub use history_store::{load_history, save_history_atomic};
 pub use local_backup::{
@@ -50,6 +52,11 @@ pub use metadata::{
     resolve_metadata_cascade, resolve_metadata_cascade_with_proxy, resolve_metadata_with_options,
     try_reuse_cached_by_title, MetadataResolveOptions, METADATA_CACHE_TTL_SECS,
     METADATA_NEGATIVE_CACHE_TTL_SECS,
+};
+pub use music_radio::{
+    cleanup_music_temp_cache, download_audio_to_file, extract_playable_tracks_from_torrent,
+    fetch_itunes_track_cover, fetch_track_cover_rgba, find_cover_file_in_torrent,
+    resolve_music_save_path,
 };
 pub use search::{
     build_search_client, fetch_rutracker_topic_magnet, run_aggregated_search,
