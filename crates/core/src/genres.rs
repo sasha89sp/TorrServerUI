@@ -46,6 +46,21 @@ impl SearchGenreFilter {
         }
     }
 
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::All => "Все жанры",
+            Self::Action => "Боевик",
+            Self::Comedy => "Комедия",
+            Self::Thriller => "Триллер",
+            Self::Drama => "Драма",
+            Self::SciFi => "Фантастика",
+            Self::Horror => "Ужасы",
+            Self::Animation => "Мультфильм",
+            Self::Detective => "Детектив",
+            Self::Documentary => "Документальный",
+        }
+    }
+
     pub fn keywords(self) -> &'static [&'static str] {
         match self {
             Self::All => &[],

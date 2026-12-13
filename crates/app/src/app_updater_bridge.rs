@@ -8,7 +8,7 @@ use torrserver_infra::{
     download_and_verify_release_asset, fetch_github_release_details, AppReleaseDetails,
     UpdateApplyOutcome,
 };
-use torrserver_platform::set_android_foreground_service;
+use torrserver_platform::{set_android_foreground_service, ApkInstallPrompt};
 use torrserver_ui::slint::{self, ComponentHandle, SharedString};
 use torrserver_ui::{DiagnosticsState, MainWindow};
 
@@ -388,11 +388,16 @@ fn install_app_update_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWi
                 set_android_foreground_service(false, "App update");
                 let path_str = apk_path.display().to_string();
                 match torrserver_platform::install_apk_from_path(&path_str) {
-                    Ok(()) => finish_install_ui(
+                    Ok(ApkInstallPrompt::Launched) => finish_install_ui(
                         &weak,
                         true,
                         "Открыт системный установщик Android для обновления AsrX.",
                     ),
+                    Ok(ApkInstallPrompt::PermissionSettingsOpened) => {
+                        let msg = "Разрешите установку для AsrX в открывшихся настройках и нажмите «Установить обновление» ещё раз.";
+                        finish_install_ui(&weak, false, msg);
+                        show_toast(&c.runtime, &weak, msg);
+                    }
                     Err(err) => finish_install_ui(&weak, false, &err),
                 }
             }

@@ -3,6 +3,12 @@ use std::sync::OnceLock;
 
 static ANDROID_DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApkInstallPrompt {
+    Launched,
+    PermissionSettingsOpened,
+}
+
 #[cfg(target_os = "android")]
 mod jni_impl {
     use jni::objects::{GlobalRef, JByteArray, JObject, JString, JValue};
@@ -219,20 +225,21 @@ mod jni_impl {
         }
     }
 
-    pub fn install_apk_from_path(apk_path: &str) -> Result<(), String> {
+    pub fn install_apk_from_path(apk_path: &str) -> Result<super::ApkInstallPrompt, String> {
         let ctx = current_ctx()
             .ok_or_else(|| "Android JNI context is not initialized".to_string())?;
         let mut env = ctx.vm.attach_current_thread()
             .map_err(|e| format!("Android JNI attach failed: {e}"))?;
         let j_path = env.new_string(apk_path).map_err(|e| format!("JNI new_string failed: {e}"))?;
         let res = env.call_method(
-            &ctx.activity, "installApkFromPath", "(Ljava/lang/String;)Z",
+            &ctx.activity, "installApkFromPath", "(Ljava/lang/String;)I",
             &[JValue::Object(&j_path)],
-        ).and_then(|v| v.z());
+        ).and_then(|v| v.i());
         if env.exception_check().unwrap_or(false) { let _ = env.exception_clear(); }
         match res {
-            Ok(true) => Ok(()),
-            Ok(false) => Err("Не удалось запустить установщик APK (проверьте разрешение на установку из этого источника).".to_string()),
+            Ok(0) => Ok(super::ApkInstallPrompt::Launched),
+            Ok(1) => Ok(super::ApkInstallPrompt::PermissionSettingsOpened),
+            Ok(_) => Err("Не удалось запустить установщик APK.".to_string()),
             Err(e) => Err(format!("Android APK installer JNI error: {e}")),
         }
     }
@@ -411,7 +418,7 @@ pub fn open_in_app_url(url: &str, title: &str) -> Result<(), String> {
     }
 }
 
-pub fn install_apk_from_path(apk_path: &str) -> Result<(), String> {
+pub fn install_apk_from_path(apk_path: &str) -> Result<ApkInstallPrompt, String> {
     #[cfg(target_os = "android")]
     {
         jni_impl::install_apk_from_path(apk_path)
@@ -441,58 +448,40 @@ mod logcat {
     use std::ffi::CString;
     use std::os::raw::{c_char, c_int};
 
-    const ANDROID_LOG_INFO: c_int = 4;
-    const ANDROID_LOG_WARN: c_int = 5;
-    const ANDROID_LOG_ERROR: c_int = 6;
-
     #[link(name = "log")]
     extern "C" {
         fn __android_log_write(prio: c_int, tag: *const c_char, text: *const c_char) -> c_int;
     }
 
-    fn write_log(prio: c_int, msg: &str) {
+    pub fn write(prio: c_int, msg: &str) {
         let tag = CString::new("AsrX").unwrap_or_default();
         let sanitized = msg.replace('\0', " ");
         for chunk in sanitized.as_bytes().chunks(3500) {
             let line = String::from_utf8_lossy(chunk);
             if let Ok(c_msg) = CString::new(line.as_ref()) {
-                unsafe {
-                    __android_log_write(prio, tag.as_ptr(), c_msg.as_ptr());
-                }
+                unsafe { __android_log_write(prio, tag.as_ptr(), c_msg.as_ptr()); }
             }
         }
-    }
-
-    pub fn info(msg: &str) {
-        write_log(ANDROID_LOG_INFO, msg);
-    }
-
-    pub fn warn(msg: &str) {
-        write_log(ANDROID_LOG_WARN, msg);
-    }
-
-    pub fn error(msg: &str) {
-        write_log(ANDROID_LOG_ERROR, msg);
     }
 }
 
 pub fn android_log_info(message: &str) {
     #[cfg(target_os = "android")]
-    logcat::info(message);
+    logcat::write(4, message);
     #[cfg(not(target_os = "android"))]
     let _ = message;
 }
 
 pub fn android_log_warn(message: &str) {
     #[cfg(target_os = "android")]
-    logcat::warn(message);
+    logcat::write(5, message);
     #[cfg(not(target_os = "android"))]
     let _ = message;
 }
 
 pub fn android_log_error(message: &str) {
     #[cfg(target_os = "android")]
-    logcat::error(message);
+    logcat::write(6, message);
     #[cfg(not(target_os = "android"))]
     let _ = message;
 }

@@ -201,13 +201,14 @@ class MainActivity : NativeActivity() {
         }
     }
 
-    /** Launches the Android package installer for a downloaded APK via FileProvider. */
-    fun installApkFromPath(apkPath: String): Boolean {
+    /** Launches the Android package installer for a downloaded APK via FileProvider.
+     *  Returns 0 = installer opened, 1 = unknown-sources settings opened, -1 = error. */
+    fun installApkFromPath(apkPath: String): Int {
         return try {
             val file = File(apkPath)
             if (!file.isFile) {
                 Log.e(TAG, "APK file not found: $apkPath")
-                return false
+                return -1
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
                 runOnUiThread {
@@ -224,7 +225,7 @@ class MainActivity : NativeActivity() {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 startActivity(permIntent)
-                return false
+                return 1
             }
             val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
             val installIntent = Intent(Intent.ACTION_VIEW).apply {
@@ -234,10 +235,10 @@ class MainActivity : NativeActivity() {
                 putExtra(Intent.EXTRA_RETURN_RESULT, true)
             }
             startActivity(installIntent)
-            true
+            0
         } catch (t: Throwable) {
             Log.e(TAG, "APK install failed", t)
-            false
+            -1
         }
     }
 

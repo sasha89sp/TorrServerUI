@@ -1,8 +1,10 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use torrserver_core::{
     build_magnet_with_trackers, extract_infohash_from_magnet, media_title_cache_key,
-    SearchPreviewScope, SearchProvider, SearchResult, TorrentDetailsData, TorrentMetadata,
+    SearchGenreFilter, SearchPreviewScope, SearchProvider, SearchResult, TorrentDetailsData,
+    TorrentMetadata,
 };
 use torrserver_infra::{
     clone_cached_metadata_to_hash, fetch_rutracker_topic_magnet, find_cached_card_thumb_path,
@@ -101,6 +103,7 @@ pub fn spawn_search_batch_enrichment(
     let meta_cfg = ctrl.settings.lock().map(|s| s.metadata.clone()).unwrap_or_default();
     let results = ctrl.search.raw_results.lock().map(|g| g.clone()).unwrap_or_default();
     if meta_cfg.search_preview_scope != SearchPreviewScope::EntireQuery || results.is_empty() {
+        ctrl.search.genres_enriching.store(false, Ordering::Relaxed);
         return;
     }
 
@@ -125,6 +128,7 @@ pub fn spawn_search_batch_enrichment(
             }
         }
 
+        c.search.genres_enriching.store(!queue.is_empty(), Ordering::Relaxed);
         for chunk in queue.chunks(3) {
             if c.search.query_generation() != generation {
                 return;
@@ -183,6 +187,19 @@ pub fn spawn_search_batch_enrichment(
                     for k in &updated_keys {
                         evict_card_poster_cache(k);
                     }
+                    if let Some(win) = w_ui.upgrade() {
+                        push_search_results_to_ui(&c_ui, &win);
+                    }
+                });
+            }
+        }
+        if c.search.query_generation() == generation {
+            c.search.genres_enriching.store(false, Ordering::Relaxed);
+            let active_genre = c.search.genre_filter.lock().map(|g| *g).unwrap_or(SearchGenreFilter::All);
+            if active_genre != SearchGenreFilter::All {
+                let c_ui = Arc::clone(&c);
+                let w_ui = w.clone();
+                let _ = slint::invoke_from_event_loop(move || {
                     if let Some(win) = w_ui.upgrade() {
                         push_search_results_to_ui(&c_ui, &win);
                     }

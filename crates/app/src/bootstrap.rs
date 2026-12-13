@@ -9,8 +9,9 @@ use torrserver_infra::{
     DbError, SettingsStoreError,
 };
 use torrserver_platform::{
-    acquire_single_instance, android_log_error, android_log_info, detect_system_appearance,
-    set_current_process_high_priority, SingleInstanceGuard, SingleInstanceOutcome,
+    acquire_single_instance_with_wait, android_log_error, android_log_info,
+    detect_system_appearance, set_current_process_high_priority, wait_for_parent_exit,
+    SingleInstanceGuard, SingleInstanceOutcome,
 };
 
 use crate::details_state::DetailsContext;
@@ -43,11 +44,15 @@ pub struct BootstrappedApp {
 pub fn bootstrap_app_on_large_stack(
     cli_data_dir: Option<PathBuf>,
     cli_start_minimized: bool,
+    after_update: bool,
+    wait_pid: Option<u32>,
 ) -> Result<Option<Box<BootstrappedApp>>, String> {
     let handle = std::thread::Builder::new()
         .name("tsui-bootstrap".to_string())
         .stack_size(8 * 1024 * 1024)
-        .spawn(move || bootstrap_app_inner(cli_data_dir, cli_start_minimized))
+        .spawn(move || {
+            bootstrap_app_inner(cli_data_dir, cli_start_minimized, after_update, wait_pid)
+        })
         .map_err(|err| format!("Failed to spawn 8 MB bootstrap thread: {err}"))?;
 
     match handle.join() {
@@ -69,13 +74,19 @@ pub fn bootstrap_app_on_large_stack(
 fn bootstrap_app_inner(
     cli_data_dir: Option<PathBuf>,
     cli_start_minimized: bool,
+    after_update: bool,
+    wait_pid: Option<u32>,
 ) -> Result<Option<Box<BootstrappedApp>>, String> {
+    if after_update || wait_pid.is_some() {
+        wait_for_parent_exit(wait_pid, 4500);
+    }
     let mut storage = bootstrap_storage(cli_data_dir.as_deref());
 
-    let single_instance_guard = match acquire_single_instance(&storage.paths.root) {
-        SingleInstanceOutcome::Primary(guard) => guard,
-        SingleInstanceOutcome::SecondaryNotified => return Ok(None),
-    };
+    let single_instance_guard =
+        match acquire_single_instance_with_wait(&storage.paths.root, after_update) {
+            SingleInstanceOutcome::Primary(guard) => guard,
+            SingleInstanceOutcome::SecondaryNotified => return Ok(None),
+        };
 
     install_panic_hook(
         storage.paths.crash_log.clone(),

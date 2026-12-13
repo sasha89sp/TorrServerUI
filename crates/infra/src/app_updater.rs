@@ -211,7 +211,9 @@ fn apply_windows_exe_update(new_exe: &Path) -> Result<UpdateApplyOutcome, String
     }
     let _ = fs::remove_file(new_exe);
 
+    let pid = std::process::id().to_string();
     std::process::Command::new(&current_exe)
+        .args(["--after-update", "--wait-pid", &pid])
         .spawn()
         .map_err(|e| format!("Обновление установлено, но не удалось перезапустить: {e}"))?;
     Ok(UpdateApplyOutcome::RelaunchingExit)
@@ -219,7 +221,6 @@ fn apply_windows_exe_update(new_exe: &Path) -> Result<UpdateApplyOutcome, String
 
 #[cfg(target_os = "macos")]
 fn apply_macos_zip_update(zip_path: &Path) -> Result<UpdateApplyOutcome, String> {
-    use std::os::unix::fs::PermissionsExt;
     use std::process::Command;
 
     let staging_dir = zip_path
@@ -230,31 +231,16 @@ fn apply_macos_zip_update(zip_path: &Path) -> Result<UpdateApplyOutcome, String>
     fs::create_dir_all(&unpack_dir)
         .map_err(|e| format!("Не удалось создать папку распаковки: {e}"))?;
 
-    let file = File::open(zip_path).map_err(|e| format!("Ошибка чтения ZIP: {e}"))?;
-    let mut archive =
-        zip::ZipArchive::new(file).map_err(|e| format!("Некорректный ZIP-архив: {e}"))?;
-    for i in 0..archive.len() {
-        let mut entry = archive
-            .by_index(i)
-            .map_err(|e| format!("Ошибка чтения элемента ZIP: {e}"))?;
-        let Some(rel_path) = entry.enclosed_name().map(|p| p.to_path_buf()) else {
-            continue;
-        };
-        let out_path = unpack_dir.join(rel_path);
-        if entry.is_dir() {
-            let _ = fs::create_dir_all(&out_path);
-        } else {
-            if let Some(parent) = out_path.parent() {
-                let _ = fs::create_dir_all(parent);
-            }
-            let mut out = File::create(&out_path)
-                .map_err(|e| format!("Ошибка извлечения файла {}: {e}", out_path.display()))?;
-            std::io::copy(&mut entry, &mut out)
-                .map_err(|e| format!("Ошибка записи файла {}: {e}", out_path.display()))?;
-            if let Some(mode) = entry.unix_mode() {
-                let _ = fs::set_permissions(&out_path, fs::Permissions::from_mode(mode));
-            }
-        }
+    let status = Command::new("/usr/bin/ditto")
+        .args(["-x", "-k"])
+        .arg(zip_path)
+        .arg(&unpack_dir)
+        .status()
+        .map_err(|e| format!("Не удалось запустить ditto для распаковки обновления: {e}"))?;
+    if !status.success() {
+        return Err(format!(
+            "Ошибка распаковки ZIP-обновления через ditto (код {status})."
+        ));
     }
 
     let extracted_app = fs::read_dir(&unpack_dir)
@@ -270,6 +256,10 @@ fn apply_macos_zip_update(zip_path: &Path) -> Result<UpdateApplyOutcome, String>
         .args(["-dr", "com.apple.quarantine"])
         .arg(&extracted_app)
         .status();
+    let _ = Command::new("codesign")
+        .args(["--force", "--deep", "--sign", "-"])
+        .arg(&extracted_app)
+        .status();
 
     let current_bundle = std::env::current_exe()
         .ok()
@@ -277,28 +267,36 @@ fn apply_macos_zip_update(zip_path: &Path) -> Result<UpdateApplyOutcome, String>
         .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("app"));
 
     if let Some(target_app) = current_bundle {
-        let backup_app = target_app.with_extension("app.old");
-        let _ = fs::remove_dir_all(&backup_app);
-        if fs::rename(&target_app, &backup_app).is_ok() {
-            if let Err(err) = fs::rename(&extracted_app, &target_app) {
-                let _ = fs::rename(&backup_app, &target_app);
-                let _ = Command::new("open").arg("-R").arg(&extracted_app).spawn();
-                return Ok(UpdateApplyOutcome::NeedsManualInstall {
-                    path: extracted_app,
-                    reason: format!("Не удалось заменить AsrX.app ({err}). Перетащите новый AsrX.app в «Программы»."),
-                });
-            }
+        let running_from_dmg = target_app.to_string_lossy().starts_with("/Volumes/");
+        if !running_from_dmg {
+            let backup_app = target_app.with_extension("app.old");
             let _ = fs::remove_dir_all(&backup_app);
-            let _ = fs::remove_file(zip_path);
-            let _ = Command::new("open").arg("-n").arg(&target_app).spawn();
-            return Ok(UpdateApplyOutcome::RelaunchingExit);
+            if fs::rename(&target_app, &backup_app).is_ok() {
+                if let Err(err) = fs::rename(&extracted_app, &target_app) {
+                    let _ = fs::rename(&backup_app, &target_app);
+                    let _ = Command::new("open").arg("-R").arg(&extracted_app).spawn();
+                    return Ok(UpdateApplyOutcome::NeedsManualInstall {
+                        path: extracted_app,
+                        reason: format!("Не удалось заменить AsrX.app ({err}). Перетащите новый AsrX.app в «Программы»."),
+                    });
+                }
+                let _ = fs::remove_dir_all(&backup_app);
+                let _ = fs::remove_file(zip_path);
+                let pid = std::process::id().to_string();
+                let _ = Command::new("open")
+                    .arg("-n")
+                    .arg(&target_app)
+                    .args(["--args", "--after-update", "--wait-pid", &pid])
+                    .spawn();
+                return Ok(UpdateApplyOutcome::RelaunchingExit);
+            }
         }
     }
 
     let _ = Command::new("open").arg("-R").arg(&extracted_app).spawn();
     Ok(UpdateApplyOutcome::NeedsManualInstall {
         path: extracted_app,
-        reason: "Нет прав на замену в текущей папке (открыто в Finder — перетащите в «Программы»).".to_string(),
+        reason: "Нет прав на замену в текущей папке (открыто в Finder — перетащите новый AsrX.app в «Программы»).".to_string(),
     })
 }
 

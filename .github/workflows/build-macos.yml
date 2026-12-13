@@ -106,6 +106,24 @@ jobs:
           GUIDE_SRC="docs/Прочитай меня — Запуск на macOS.txt"
           test -f "$GUIDE_SRC"
 
+          verify_self_contained_aria2() {
+            local APP="$1"
+            echo "Verifying self-contained aria2c in $APP..."
+            otool -L "$APP/Contents/MacOS/aria2c"
+            if otool -L "$APP/Contents/MacOS/aria2c" | grep -qE '^\s*(/opt/homebrew|/usr/local)'; then
+              echo "ERROR: External Homebrew/usr-local reference found in $APP/Contents/MacOS/aria2c"
+              exit 1
+            fi
+            for dylib in "$APP/Contents/Frameworks/"*.dylib; do
+              [ -f "$dylib" ] || continue
+              if otool -L "$dylib" | tail -n +2 | grep -qE '^\s*(/opt/homebrew|/usr/local)'; then
+                echo "ERROR: External Homebrew/usr-local reference found in $dylib"
+                otool -L "$dylib"
+                exit 1
+              fi
+            done
+          }
+
           # 1. Apple Silicon arm64 bundle
           STAGE_ARM="$STAGE/arm64"
           APP_ARM="$STAGE_ARM/AsrX.app"
@@ -116,8 +134,7 @@ jobs:
             --src "$(brew --prefix aria2)/bin/aria2c" \
             --app "$APP_ARM" \
             --brew-prefix "$(brew --prefix)"
-          echo "Verifying self-contained arm64 aria2c..."
-          otool -L "$APP_ARM/Contents/MacOS/aria2c"
+          verify_self_contained_aria2 "$APP_ARM"
           "$APP_ARM/Contents/MacOS/aria2c" --version | head -n 2
           codesign --force --deep --sign - "$APP_ARM"
           cp "$GUIDE_SRC" "$STAGE_ARM/Прочитай меня — Запуск на macOS.txt"
@@ -132,7 +149,7 @@ jobs:
           HAS_X64_ARIA=0
           if python3 .github/scripts/bundle_macos_aria2.py bundle-x64 --app "$APP_X64"; then
             HAS_X64_ARIA=1
-            otool -L "$APP_X64/Contents/MacOS/aria2c"
+            verify_self_contained_aria2 "$APP_X64"
           else
             echo "::warning::x86_64 aria2c bottle bundling skipped; x64 bundle will use MatriX fallback or system brew aria2"
           fi
@@ -158,6 +175,7 @@ jobs:
             cp "$APP_ARM/Contents/MacOS/aria2c" "$APP_UNI/Contents/MacOS/aria2c"
             cp -R "$APP_ARM/Contents/Frameworks/." "$APP_UNI/Contents/Frameworks/"
           fi
+          verify_self_contained_aria2 "$APP_UNI"
           "$APP_UNI/Contents/MacOS/aria2c" --version | head -n 2
           codesign --force --deep --sign - "$APP_UNI"
 

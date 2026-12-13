@@ -96,7 +96,38 @@ pub fn data_dir_fingerprint(data_dir: &Path) -> String {
     hex
 }
 
+pub fn wait_for_parent_exit(pid: Option<u32>, max_wait_ms: u64) {
+    let Some(old_pid) = pid.filter(|&p| p > 0 && p != std::process::id()) else {
+        return;
+    };
+    #[cfg(unix)]
+    {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(max_wait_ms);
+        while std::time::Instant::now() < deadline {
+            let alive = std::process::Command::new("kill")
+                .args(["-0", &old_pid.to_string()])
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+            if !alive {
+                break;
+            }
+            thread::sleep(std::time::Duration::from_millis(100));
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (old_pid, max_wait_ms);
+    }
+}
+
 pub fn acquire_single_instance(data_dir: &Path) -> SingleInstanceOutcome {
+    acquire_single_instance_with_wait(data_dir, false)
+}
+
+pub fn acquire_single_instance_with_wait(data_dir: &Path, after_update: bool) -> SingleInstanceOutcome {
     let fp = data_dir_fingerprint(data_dir);
     let ipc_name = format!("torrserver-ui-{fp}");
 
@@ -111,23 +142,34 @@ pub fn acquire_single_instance(data_dir: &Path) -> SingleInstanceOutcome {
         let mut wide: Vec<u16> = mutex_name.encode_utf16().collect();
         wide.push(0);
 
-        let handle = unsafe { CreateMutexW(std::ptr::null(), FALSE, wide.as_ptr()) };
-        if !handle.is_null() {
-            let last_err = unsafe { GetLastError() };
-            if last_err == ERROR_ALREADY_EXISTS {
-                let _ = send_ipc_command(&ipc_name, "SHOW");
-                unsafe {
-                    CloseHandle(handle);
+        let attempts = if after_update { 45 } else { 1 };
+        for attempt in 0..attempts {
+            let handle = unsafe { CreateMutexW(std::ptr::null(), FALSE, wide.as_ptr()) };
+            if !handle.is_null() {
+                let last_err = unsafe { GetLastError() };
+                if last_err == ERROR_ALREADY_EXISTS {
+                    unsafe {
+                        CloseHandle(handle);
+                    }
+                    if attempt + 1 < attempts {
+                        thread::sleep(std::time::Duration::from_millis(100));
+                        continue;
+                    }
+                    let _ = send_ipc_command(&ipc_name, "SHOW");
+                    return SingleInstanceOutcome::SecondaryNotified;
                 }
-                return SingleInstanceOutcome::SecondaryNotified;
+                return SingleInstanceOutcome::Primary(SingleInstanceGuard {
+                    ipc_name,
+                    shutdown: Arc::new(AtomicBool::new(false)),
+                    mutex_handle: handle as isize,
+                });
             }
-            return SingleInstanceOutcome::Primary(SingleInstanceGuard {
-                ipc_name,
-                shutdown: Arc::new(AtomicBool::new(false)),
-                mutex_handle: handle as isize,
-            });
+            break;
         }
     }
+
+    #[cfg(not(target_os = "windows"))]
+    let _ = after_update;
 
     SingleInstanceOutcome::Primary(SingleInstanceGuard {
         ipc_name,

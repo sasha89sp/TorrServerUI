@@ -93,7 +93,11 @@ pub fn run_desktop_main() {
         return;
     }
     torrserver_infra::cleanup_old_windows_exe();
-    run_torrserver_ui(cli.data_dir, cli.start_minimized);
+    if let Err(err) =
+        run_torrserver_ui_inner(cli.data_dir, cli.start_minimized, cli.after_update, cli.wait_pid)
+    {
+        eprintln!("AsrX startup error: {err}");
+    }
 }
 
 /// Native Android entry point invoked by `android.app.NativeActivity` via Slint `backend-android-activity-06`.
@@ -185,7 +189,7 @@ fn run_android_inner(app: ::slint::android::AndroidApp) -> Result<(), (String, S
         ));
     }
     android_log_info("Slint Android backend initialized (software renderer)");
-    run_torrserver_ui_inner(user_data, false)
+    run_torrserver_ui_inner(user_data, false, false, None)
         .map_err(|err| ("Ошибка запуска AsrX".to_string(), err))
 }
 
@@ -214,7 +218,7 @@ fn spawn_all_background_services(
 /// Shared cross-platform startup lifecycle for Desktop and Android builds.
 #[inline(never)]
 pub fn run_torrserver_ui(cli_data_dir: Option<PathBuf>, cli_start_minimized: bool) {
-    if let Err(err) = run_torrserver_ui_inner(cli_data_dir, cli_start_minimized) {
+    if let Err(err) = run_torrserver_ui_inner(cli_data_dir, cli_start_minimized, false, None) {
         eprintln!("AsrX startup error: {err}");
     }
 }
@@ -223,8 +227,12 @@ pub fn run_torrserver_ui(cli_data_dir: Option<PathBuf>, cli_start_minimized: boo
 fn run_torrserver_ui_inner(
     cli_data_dir: Option<PathBuf>,
     cli_start_minimized: bool,
+    after_update: bool,
+    wait_pid: Option<u32>,
 ) -> Result<(), String> {
-    let Some(boot) = bootstrap_app_on_large_stack(cli_data_dir, cli_start_minimized)? else {
+    let Some(boot) =
+        bootstrap_app_on_large_stack(cli_data_dir, cli_start_minimized, after_update, wait_pid)?
+    else {
         return Ok(());
     };
 

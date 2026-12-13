@@ -7,6 +7,8 @@ pub struct CliArgs {
     pub internal_webview_url: Option<String>,
     pub webview_title: Option<String>,
     pub harvest_cookies: bool,
+    pub after_update: bool,
+    pub wait_pid: Option<u32>,
 }
 
 impl CliArgs {
@@ -27,6 +29,18 @@ impl CliArgs {
                 parsed.start_minimized = true;
             } else if token == "--harvest-cookies" {
                 parsed.harvest_cookies = true;
+            } else if token == "--after-update" {
+                parsed.after_update = true;
+            } else if token == "--wait-pid" {
+                if let Some(next_val) = args.next() {
+                    if let Ok(pid) = next_val.as_ref().trim().parse::<u32>() {
+                        parsed.wait_pid = Some(pid);
+                    }
+                }
+            } else if let Some(rest) = token.strip_prefix("--wait-pid=") {
+                if let Ok(pid) = rest.trim().parse::<u32>() {
+                    parsed.wait_pid = Some(pid);
+                }
             } else if token == "--internal-webview" {
                 if let Some(next_val) = args.next() {
                     let trimmed = next_val.as_ref().trim();
@@ -62,12 +76,15 @@ mod tests {
 
     #[test]
     fn parses_data_dir_and_minimized_flags() {
-        let cli = CliArgs::parse(["--data-dir", "D:\\PortableData", "-m"]);
+        let cli = CliArgs::parse(["--data-dir", "D:\\PortableData", "-m", "--after-update", "--wait-pid", "4242"]);
         assert_eq!(cli.data_dir, Some(PathBuf::from("D:\\PortableData")));
         assert!(cli.start_minimized);
+        assert!(cli.after_update);
+        assert_eq!(cli.wait_pid, Some(4242));
 
-        let cli_eq = CliArgs::parse(["--data-dir=C:\\TS\\UserData", "--minimized"]);
+        let cli_eq = CliArgs::parse(["--data-dir=C:\\TS\\UserData", "--minimized", "--wait-pid=9001"]);
         assert_eq!(cli_eq.data_dir, Some(PathBuf::from("C:\\TS\\UserData")));
         assert!(cli_eq.start_minimized);
+        assert_eq!(cli_eq.wait_pid, Some(9001));
     }
 }

@@ -3,7 +3,7 @@ import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DiagnosticsState } from "../stage67_state.slint";
 
-component UpdBtn inherits Rectangle {
+export component UpdateActionBtn inherits Rectangle {
     in property <string> label;
     in property <bool> accent: false;
     in property <bool> success: false;
@@ -68,11 +68,11 @@ export component AboutUpdateCard inherits Rectangle {
                 text <=> DiagnosticsState.update-repo;
                 accepted(val) => { DiagnosticsState.check-app-updates(val); }
             }
-            UpdBtn {
+            UpdateActionBtn {
                 label: "Сбросить";
                 clicked => { DiagnosticsState.reset-update-repo(); }
             }
-            UpdBtn {
+            UpdateActionBtn {
                 label: DiagnosticsState.update-checking ? "..." : Strings.about-btn-check-updates;
                 accent: true;
                 clicked => {
@@ -93,12 +93,12 @@ export component AboutUpdateCard inherits Rectangle {
             }
             HorizontalLayout {
                 spacing: 6px;
-                UpdBtn {
+                UpdateActionBtn {
                     horizontal-stretch: 1;
                     label: "Сбросить";
                     clicked => { DiagnosticsState.reset-update-repo(); }
                 }
-                UpdBtn {
+                UpdateActionBtn {
                     horizontal-stretch: 2;
                     label: DiagnosticsState.update-checking ? "..." : Strings.about-btn-check-updates;
                     accent: true;
@@ -114,16 +114,16 @@ export component AboutUpdateCard inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
             alignment: start;
-            if DiagnosticsState.update-available && DiagnosticsState.update-can-install && !DiagnosticsState.update-installing : UpdBtn {
+            if DiagnosticsState.update-available && DiagnosticsState.update-can-install && !DiagnosticsState.update-installing : UpdateActionBtn {
                 label: "Установить обновление";
                 success: true;
                 clicked => { DiagnosticsState.install-app-update(); }
             }
-            UpdBtn {
+            UpdateActionBtn {
                 label: Strings.about-btn-open-release;
                 clicked => { DiagnosticsState.open-update-release(); }
             }
-            if DiagnosticsState.update-notes != "" : UpdBtn {
+            if DiagnosticsState.update-notes != "" : UpdateActionBtn {
                 label: "Копировать";
                 clicked => {
                     DiagnosticsState.copy-plain-text(DiagnosticsState.update-notes, "Описание релиза AsrX");

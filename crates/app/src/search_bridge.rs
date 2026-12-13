@@ -17,8 +17,9 @@ use crate::search_add::{
 };
 use crate::search_preview_bridge::resolve_search_cache_key;
 use crate::search_state::{
-    build_results_genre_map, ensure_cached_genres_loaded_async, index_to_genre_filter,
-    index_to_provider_filter, index_to_quality_filter, index_to_search_sort,
+    build_results_genre_map, ensure_cached_genres_loaded_async, format_genre_filter_status_note,
+    index_to_genre_filter, index_to_provider_filter, index_to_quality_filter,
+    index_to_search_sort,
 };
 use crate::search_webview::launch_rutracker_webview_action;
 use crate::sync_security_bridge::persist_secret_mutation;
@@ -106,6 +107,11 @@ pub fn push_search_results_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         if let Some(sel_row) = rows.iter().find(|row| row.id.as_str() == sel_id) {
             ss.set_selected_favorite(sel_row.favorite);
             ss.set_selected_in_library(sel_row.in_library);
+        }
+    }
+    if g_filter != SearchGenreFilter::All {
+        if let Some(note) = format_genre_filter_status_note(ctrl, g_filter, rows.len(), genres_map.len(), raw.len()) {
+            ss.set_status_note(SharedString::from(note));
         }
     }
     ss.set_results(ModelRc::new(VecModel::from(rows)));
@@ -236,12 +242,18 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         ss.on_set_genre_filter(move |idx| {
+            let next_filter = index_to_genre_filter(idx);
             if let Ok(mut g) = c.search.genre_filter.lock() {
-                *g = index_to_genre_filter(idx);
+                *g = next_filter;
             }
             ensure_cached_genres_loaded_async(&c, &w);
             if let Some(win) = w.upgrade() {
                 win.global::<SearchState>().set_genre_filter(idx);
+                if next_filter == SearchGenreFilter::All {
+                    if let Some(base) = format_genre_filter_status_note(&c, next_filter, 0, 0, 0) {
+                        win.global::<SearchState>().set_status_note(SharedString::from(base));
+                    }
+                }
                 push_search_results_to_ui(&c, &win);
             }
         });
@@ -465,6 +477,9 @@ fn finish_search_update(
     } else {
         format!("{prefix} • {}", warnings.join(" | "))
     };
+    if let Ok(mut g) = ctrl.search.base_status_note.lock() {
+        *g = note.clone();
+    }
     let ctrl_ui = Arc::clone(ctrl);
     let weak_ui = weak.clone();
     let logs = ctrl.logger.recent_events();

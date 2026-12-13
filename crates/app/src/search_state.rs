@@ -21,6 +21,8 @@ pub struct SearchContext {
     pub sort_mode: Mutex<SearchSort>,
     pub cached_genres: Mutex<HashMap<String, Vec<String>>>,
     pub genres_loaded: AtomicBool,
+    pub genres_enriching: AtomicBool,
+    pub base_status_note: Mutex<String>,
     pub rutracker_cookie: Mutex<String>,
     pub jacred_api_key: Mutex<String>,
     pub selected_id: Mutex<String>,
@@ -38,6 +40,8 @@ impl Default for SearchContext {
             sort_mode: Mutex::new(SearchSort::Seeds),
             cached_genres: Mutex::new(HashMap::new()),
             genres_loaded: AtomicBool::new(false),
+            genres_enriching: AtomicBool::new(false),
+            base_status_note: Mutex::new(String::new()),
             rutracker_cookie: Mutex::new(String::new()),
             jacred_api_key: Mutex::new(String::new()),
             selected_id: Mutex::new(String::new()),
@@ -152,6 +156,38 @@ pub fn build_results_genre_map(
         }
     }
     out
+}
+
+pub fn format_genre_filter_status_note(
+    ctrl: &AppController,
+    g_filter: SearchGenreFilter,
+    matched: usize,
+    enriched: usize,
+    total: usize,
+) -> Option<String> {
+    if g_filter == SearchGenreFilter::All {
+        return ctrl
+            .search
+            .base_status_note
+            .lock()
+            .ok()
+            .map(|g| g.clone())
+            .filter(|s| !s.is_empty());
+    }
+    let enriching = ctrl.search.genres_enriching.load(Ordering::Relaxed);
+    if enriching {
+        Some(format!(
+            "Жанр «{}»: {} разд. • жанры загружены для {enriched}/{total} (обогащение...)",
+            g_filter.label(),
+            matched
+        ))
+    } else {
+        Some(format!(
+            "Жанр «{}»: {} разд. • жанры определены у {enriched}/{total}",
+            g_filter.label(),
+            matched
+        ))
+    }
 }
 
 pub struct HistoryContext {
