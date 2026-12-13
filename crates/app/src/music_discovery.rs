@@ -120,7 +120,7 @@ pub async fn discover_and_fill_wave_queue(
 
             // Register radio hash BEFORE adding to MatriX so TorrentsView never shows it.
             ctrl.music.register_radio_hash(&hash);
-            let enriched_magnet = build_magnet_with_trackers(&hash, Some(&cand.title));
+            let enriched_magnet = build_magnet_with_trackers(&hash, &cand.title);
             if client
                 .add_magnet(&enriched_magnet, Some(&cand.title), None)
                 .await

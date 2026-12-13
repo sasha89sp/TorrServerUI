@@ -73,12 +73,11 @@ pub fn wire_music_settings_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow)
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         m.on_pick_music_dir(move || {
-            let cur = resolve_effective_music_dir(&c);
             let root = c.storage.paths.root.clone();
             let c_bg = Arc::clone(&c);
             let w_bg = w.clone();
             c.runtime.spawn_blocking(move || {
-                if let Some(chosen) = pick_directory("Папка для сохранённой музыки", Some(&cur)) {
+                if let Some(chosen) = pick_directory() {
                     let portable = to_portable_path(&root, &chosen);
                     c_bg.mutate_settings(|s| s.music.music_dir = portable);
                     push_music_ui_async(&c_bg, &w_bg);
