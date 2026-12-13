@@ -124,19 +124,22 @@ fn run_win32_webview2_window(
     use std::os::windows::ffi::OsStrExt;
     use std::ptr;
     use std::sync::Arc;
-    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::UpdateWindow;
     use windows_sys::Win32::System::Com::{
         CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED,
     };
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
-        PostQuitMessage, RegisterClassExW, ShowWindow, TranslateMessage, CS_HREDRAW, CS_VREDRAW,
-        CW_USEDEFAULT, MSG, SW_SHOW, WM_CLOSE, WM_DESTROY, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
-        WS_VISIBLE,
+        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetClientRect,
+        GetMessageW, PostMessageW, PostQuitMessage, RegisterClassExW, ShowWindow, TranslateMessage,
+        CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, MSG, SW_SHOW, WM_CLOSE, WM_DESTROY, WM_SIZE,
+        WNDCLASSEXW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
     };
-    use wry::{WebContext, WebViewBuilder, WebViewBuilderExtWindows};
+    use wry::dpi::{PhysicalPosition, PhysicalSize};
+    use wry::{Rect, WebContext, WebViewBuilder, WebViewBuilderExtWindows};
+
+    const WM_APP_RESIZE: u32 = 0x8001; // WM_APP + 1
 
     struct Win32HostHandle(NonZeroIsize);
     impl HasWindowHandle for Win32HostHandle {
@@ -153,6 +156,10 @@ fn run_win32_webview2_window(
         lparam: LPARAM,
     ) -> LRESULT {
         match msg {
+            WM_SIZE => {
+                let _ = PostMessageW(hwnd, WM_APP_RESIZE, 0, 0);
+                DefWindowProcW(hwnd, msg, wparam, lparam)
+            }
             WM_CLOSE | WM_DESTROY => {
                 PostQuitMessage(0);
                 0
@@ -249,8 +256,27 @@ fn run_win32_webview2_window(
 
         match builder.build(&host) {
             Ok(webview) => {
+                let sync_bounds = |wv: &wry::WebView| {
+                    let mut rc: RECT = std::mem::zeroed();
+                    if GetClientRect(hwnd, &mut rc) != 0 {
+                        let w = (rc.right - rc.left).max(0) as u32;
+                        let h = (rc.bottom - rc.top).max(0) as u32;
+                        if w > 0 && h > 0 {
+                            let _ = wv.set_bounds(Rect {
+                                position: PhysicalPosition::new(0, 0).into(),
+                                size: PhysicalSize::new(w, h).into(),
+                            });
+                        }
+                    }
+                };
+                sync_bounds(&webview);
+
                 let mut msg: MSG = std::mem::zeroed();
                 while GetMessageW(&mut msg, ptr::null_mut(), 0, 0) > 0 {
+                    if msg.message == WM_APP_RESIZE {
+                        sync_bounds(&webview);
+                        continue;
+                    }
                     TranslateMessage(&msg);
                     DispatchMessageW(&msg);
                 }

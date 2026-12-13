@@ -7,6 +7,7 @@ fn main() {
     println!("cargo:rerun-if-changed=app.manifest");
     println!("cargo:rerun-if-changed=assets/AsrX.ico");
     println!("cargo:rerun-if-changed=../../CHANGELOG.md");
+    println!("cargo:rerun-if-changed=../../Cargo.toml");
     println!("cargo:rerun-if-env-changed=ASRX_RC_NUMBER");
     let rc_num = env::var("ASRX_RC_NUMBER").unwrap_or_default();
     println!("cargo:rustc-env=ASRX_RC_NUMBER={}", rc_num.trim());
@@ -45,10 +46,24 @@ fn compile_windows_icon_resource() -> Option<PathBuf> {
     let ico_bytes = include_bytes!("assets/AsrX.ico");
     fs::write(&ico_path, ico_bytes).ok()?;
 
-    let rc_content = "1 ICON \"asrx.ico\"\n\
+    let pkg_ver = env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "1.4.0".to_string());
+    let mut parts = pkg_ver.split('.');
+    let major: u16 = parts.next().and_then(|s| s.parse().ok()).unwrap_or(1);
+    let minor: u16 = parts.next().and_then(|s| s.parse().ok()).unwrap_or(4);
+    let patch: u16 = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+    let rc_raw = env::var("ASRX_RC_NUMBER").unwrap_or_default();
+    let rc_trimmed = rc_raw.trim();
+    let rc_u16: u16 = rc_trimmed.parse().unwrap_or(0);
+    let product_ver = if rc_trimmed.is_empty() {
+        pkg_ver.clone()
+    } else {
+        format!("{pkg_ver}-rc-{rc_trimmed}")
+    };
+    let rc_content = format!(
+        "1 ICON \"asrx.ico\"\n\
          1 VERSIONINFO\n\
-         FILEVERSION 1,4,0,0\n\
-         PRODUCTVERSION 1,4,0,0\n\
+         FILEVERSION {major},{minor},{patch},{rc_u16}\n\
+         PRODUCTVERSION {major},{minor},{patch},{rc_u16}\n\
          FILEOS 0x40004\n\
          FILETYPE 0x1\n\
          BEGIN\n\
@@ -58,18 +73,19 @@ fn compile_windows_icon_resource() -> Option<PathBuf> {
              BEGIN\n\
                VALUE \"CompanyName\", \"AsrX\"\n\
                VALUE \"FileDescription\", \"AsrX\"\n\
-               VALUE \"FileVersion\", \"1.4.0.0\"\n\
+               VALUE \"FileVersion\", \"{major}.{minor}.{patch}.{rc_u16}\"\n\
                VALUE \"InternalName\", \"AsrX\"\n\
                VALUE \"OriginalFilename\", \"AsrX.exe\"\n\
                VALUE \"ProductName\", \"AsrX\"\n\
-               VALUE \"ProductVersion\", \"1.4.0\"\n\
+               VALUE \"ProductVersion\", \"{product_ver}\"\n\
              END\n\
            END\n\
            BLOCK \"VarFileInfo\"\n\
            BEGIN\n\
              VALUE \"Translation\", 0x0409, 1200\n\
            END\n\
-         END\n";
+         END\n"
+    );
     fs::write(&rc_path, rc_content).ok()?;
 
     let rc_exe = find_rc_exe()?;

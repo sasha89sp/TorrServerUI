@@ -3,6 +3,20 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val cargoTomlText = rootProject.file("../Cargo.toml").takeIf { it.isFile }?.readText().orEmpty()
+val cargoVersion = Regex("(?m)^\\s*version\\s*=\\s*\"(\\d+)\\.(\\d+)\\.(\\d+)\"")
+    .find(cargoTomlText)
+    ?.let { "${it.groupValues[1]}.${it.groupValues[2]}.${it.groupValues[3]}" }
+    ?: "1.4.0"
+val verParts = cargoVersion.split(".").map { it.toIntOrNull() ?: 0 }
+val verMajor = verParts.getOrElse(0) { 1 }
+val verMinor = verParts.getOrElse(1) { 4 }
+val verPatch = verParts.getOrElse(2) { 0 }
+val rcNum = System.getenv("ASRX_RC_NUMBER")?.trim()?.toIntOrNull()?.takeIf { it > 0 }
+val computedVersionCode =
+    verMajor * 10_000_000 + verMinor * 100_000 + verPatch * 1_000 + (rcNum?.coerceIn(1, 998) ?: 999)
+val computedVersionName = if (rcNum != null) "$cargoVersion-rc-$rcNum" else cargoVersion
+
 android {
     namespace = "com.torrserverui.app"
     compileSdk = 35
@@ -11,8 +25,8 @@ android {
         applicationId = "com.torrserverui.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 140
-        versionName = "1.4.0"
+        versionCode = computedVersionCode
+        versionName = computedVersionName
 
         ndk {
             abiFilters += listOf("arm64-v8a")

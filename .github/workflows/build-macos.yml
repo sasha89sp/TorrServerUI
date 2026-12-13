@@ -67,12 +67,19 @@ jobs:
           cp "$ICON_SRC" AppIcon.iconset/icon_512x512@2x.png
           iconutil -c icns AppIcon.iconset -o "$STAGE/AppIcon.icns"
 
+          APP_VER="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"])')"
+          if [ -n "${ASRX_RC_NUMBER:-}" ]; then
+            BUNDLE_VER="${APP_VER}.${ASRX_RC_NUMBER}"
+          else
+            BUNDLE_VER="${APP_VER}"
+          fi
+
           init_bundle_skeleton() {
             local APP="$1"
             mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
             cp "$STAGE/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
             cp CHANGELOG.md "$APP/Contents/Resources/CHANGELOG.md"
-            cat > "$APP/Contents/Info.plist" <<'PLIST'
+            cat > "$APP/Contents/Info.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
@@ -84,9 +91,9 @@ jobs:
             <key>CFBundleIdentifier</key>
             <string>com.torrserverui.app</string>
             <key>CFBundleVersion</key>
-            <string>1.4.0</string>
+            <string>${BUNDLE_VER}</string>
             <key>CFBundleShortVersionString</key>
-            <string>1.4.0</string>
+            <string>${APP_VER}</string>
             <key>CFBundlePackageType</key>
             <string>APPL</string>
             <key>CFBundleExecutable</key>
@@ -188,7 +195,6 @@ jobs:
           cp -R "$APP_UNI" "$DMG_DIR/AsrX.app"
           cp "$GUIDE_SRC" "$DMG_DIR/Прочитай меня — Запуск на macOS.txt"
           ln -s /Applications "$DMG_DIR/Applications"
-          APP_VER="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"])')"
           hdiutil create -volname "AsrX ${APP_VER}" -srcfolder "$DMG_DIR" -ov -format UDZO "AsrX-macos-universal.dmg"
 
       - name: Upload macOS artifacts
