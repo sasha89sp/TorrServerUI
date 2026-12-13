@@ -325,7 +325,7 @@ fn discover_from_file_associations(found: &mut Vec<DetectedPlayer>, seen_ids: &m
     }
 }
 
-#[cfg(any(target_os = "windows", test))]
+#[cfg(target_os = "windows")]
 fn parse_exe_path_from_command(raw: &str) -> Option<PathBuf> {
     let trimmed = raw.trim();
     if let Some(rest) = trimmed.strip_prefix('"') {

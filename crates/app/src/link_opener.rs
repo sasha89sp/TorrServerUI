@@ -32,7 +32,7 @@ pub fn open_configured_url(
         ThemeMode::Light => false,
         ThemeMode::Auto => ctrl.appearance.is_dark,
     };
-    let data_dir = ctrl.storage.paths.webview_dir.clone();
+    let data_dir = ctrl.storage.paths.webview2_dir.clone();
     let proxy = resolve_active_vpn_socks5h(ctrl);
     let logger = ctrl.logger.clone();
     let runtime = ctrl.runtime.clone();

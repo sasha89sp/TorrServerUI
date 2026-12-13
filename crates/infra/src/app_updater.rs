@@ -93,15 +93,14 @@ where
         None
     });
 
-    let safe_name: String = details
+    #[cfg(target_os = "android")]
+    let final_name = "AsrX-update.apk".to_string();
+    #[cfg(not(target_os = "android"))]
+    let final_name: String = details
         .asset_name
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '_' })
         .collect();
-    #[cfg(target_os = "android")]
-    let final_name = "AsrX-update.apk".to_string();
-    #[cfg(not(target_os = "android"))]
-    let final_name = safe_name;
 
     let part_path = staging_dir.join(format!("{final_name}.part"));
     let final_path = staging_dir.join(&final_name);
