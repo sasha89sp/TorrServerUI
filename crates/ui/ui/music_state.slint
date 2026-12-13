@@ -9,6 +9,14 @@ export struct MusicTrackRow {
     playing: bool,
 }
 
+export struct MusicQueueRow {
+    id: string,
+    title: string,
+    artist: string,
+    format-tag: string,
+    size-text: string,
+}
+
 export global MusicState {
     in-out property <bool> has-track: false;
     in-out property <bool> is-playing: false;
@@ -42,6 +50,7 @@ export global MusicState {
     in-out property <string> taste-summary: "Вкусы пока не сформированы — ставьте ♥ понравившимся трекам";
     in-out property <int> library-count: 0;
     in-out property <[MusicTrackRow]> library-tracks;
+    in-out property <[MusicQueueRow]> queue-tracks;
 
     // Settings -> Music properties
     in-out property <bool> auto-download-liked: false;
@@ -59,9 +68,11 @@ export global MusicState {
     callback save-current-track();
     callback set-mood(int);
     callback set-volume(float);
+    callback seek-to(float);
     callback toggle-mute();
     callback toggle-tv-cast();
     callback select-subtab(int);
+    callback play-queue-track(string);
     callback play-library-track(string);
     callback toggle-library-like(string);
     callback save-library-track(string);

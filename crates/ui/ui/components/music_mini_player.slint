@@ -2,8 +2,8 @@ import { Theme } from "../theme.slint";
 import { MusicState } from "../music_state.slint";
 
 component MiniBtn inherits Rectangle {
-    in property <string> label;
-    in property <bool> accent-text: false;
+    in property <image> icon;
+    in property <bool> accent-icon: false;
     in property <bool> liked: false;
     callback clicked();
 
@@ -17,13 +17,11 @@ component MiniBtn inherits Rectangle {
         clicked => { root.clicked(); }
     }
 
-    Text {
-        text: root.label;
-        color: liked ? #EF4444 : (accent-text ? Theme.accent : Theme.text-primary);
-        font-size: 13px;
-        font-weight: 600;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    Image {
+        source: root.icon;
+        width: 14px;
+        height: 14px;
+        colorize: liked ? #EF4444 : (accent-icon ? Theme.accent : Theme.text-primary);
     }
 }
 
@@ -82,12 +80,25 @@ export component MusicMiniPlayer inherits Rectangle {
                         horizontal-stretch: 1;
                     }
 
-                    if !compact && MusicState.tv-cast-enabled : Text {
-                        text: "📺 " + MusicState.tv-device-label;
-                        color: Theme.status-success;
-                        font-size: Theme.font-badge;
-                        font-weight: 600;
-                        vertical-alignment: center;
+                    if !compact && MusicState.tv-cast-enabled : HorizontalLayout {
+                        spacing: 4px;
+                        alignment: center;
+                        VerticalLayout {
+                            alignment: center;
+                            Image {
+                                source: @image-url("../icons/tv.svg");
+                                width: 13px;
+                                height: 13px;
+                                colorize: Theme.status-success;
+                            }
+                        }
+                        Text {
+                            text: MusicState.tv-device-label;
+                            color: Theme.status-success;
+                            font-size: Theme.font-badge;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
                     }
                 }
             }
@@ -97,21 +108,25 @@ export component MusicMiniPlayer inherits Rectangle {
                 alignment: end;
 
                 MiniBtn {
-                    label: MusicState.track-liked ? "♥" : "♡";
+                    icon: MusicState.track-liked
+                        ? @image-url("../icons/heart.svg")
+                        : @image-url("../icons/heart_outline.svg");
                     liked: MusicState.track-liked;
                     clicked => { MusicState.toggle-like(); }
                 }
                 MiniBtn {
-                    label: MusicState.is-playing ? "⏸" : "▶";
-                    accent-text: true;
+                    icon: MusicState.is-playing
+                        ? @image-url("../icons/pause.svg")
+                        : @image-url("../icons/play.svg");
+                    accent-icon: true;
                     clicked => { MusicState.toggle-play-pause(); }
                 }
                 MiniBtn {
-                    label: "⏭";
+                    icon: @image-url("../icons/next.svg");
                     clicked => { MusicState.next-track(); }
                 }
                 MiniBtn {
-                    label: "⏹";
+                    icon: @image-url("../icons/stop.svg");
                     clicked => { MusicState.stop-music(); }
                 }
             }

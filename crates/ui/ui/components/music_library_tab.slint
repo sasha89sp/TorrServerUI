@@ -1,8 +1,12 @@
 import { Theme } from "../theme.slint";
 import { MusicState } from "../music_state.slint";
+import { MiniConsoleState } from "../stage8_state.slint";
 
 export component WaveActionBtn inherits Rectangle {
-    in property <string> label;
+    in property <string> label: "";
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <string> tooltip-text: "";
     in property <bool> primary: false;
     in property <bool> active: false;
     in property <bool> liked-accent: false;
@@ -10,8 +14,14 @@ export component WaveActionBtn inherits Rectangle {
     in property <bool> enabled-btn: true;
     callback clicked();
 
+    property <color> fg-color: !enabled-btn ? Theme.text-muted
+        : (primary ? Theme.text-on-accent
+        : (liked-accent ? #EF4444
+        : (saved-accent ? Theme.status-success
+        : (active ? Theme.accent : Theme.text-primary))));
+
     height: 34px;
-    min-width: 40px;
+    min-width: 36px;
     border-radius: Theme.radius-control;
     background: !enabled-btn ? Theme.bg-subtle.transparentize(0.45)
         : (primary ? (ta.has-hover ? Theme.accent.darker(0.1) : Theme.accent)
@@ -27,19 +37,32 @@ export component WaveActionBtn inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: enabled-btn ? pointer : default;
         clicked => { if (root.enabled-btn) { root.clicked(); } }
+        changed has-hover => {
+            if root.tooltip-text != "" {
+                MiniConsoleState.hover-tooltip = self.has-hover ? root.tooltip-text : "";
+            }
+        }
     }
 
     HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
+        padding-left: root.label != "" ? 12px : 10px;
+        padding-right: root.label != "" ? 12px : 10px;
+        spacing: root.has-icon && root.label != "" ? 6px : 0px;
         alignment: center;
-        Text {
+
+        if root.has-icon : VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 14px;
+                height: 14px;
+                colorize: root.fg-color;
+            }
+        }
+
+        if root.label != "" : Text {
             text: root.label;
-            color: !enabled-btn ? Theme.text-muted
-                : (primary ? Theme.text-on-accent
-                : (liked-accent ? #EF4444
-                : (saved-accent ? Theme.status-success
-                : (active ? Theme.accent : Theme.text-primary))));
+            color: root.fg-color;
             font-size: Theme.font-meta;
             font-weight: primary || active || liked-accent || saved-accent ? 600 : 500;
             vertical-alignment: center;
@@ -72,7 +95,7 @@ export component MusicLibraryTab inherits VerticalLayout {
                 horizontal-alignment: center;
             }
             Text {
-                text: "Нажимайте ♥ (Понравилось) или ⬇ (Сохранить) во время прослушивания «Моей волны» — треки появятся здесь для быстрого повтора, в том числе офлайн.";
+                text: "Нажимайте «Нравится» или «Сохранить» во время прослушивания «Моей волны» — треки появятся здесь для быстрого повтора, в том числе офлайн.";
                 color: Theme.text-secondary;
                 font-size: Theme.font-meta;
                 horizontal-alignment: center;
@@ -95,7 +118,9 @@ export component MusicLibraryTab inherits VerticalLayout {
 
             WaveActionBtn {
                 primary: item.playing;
-                label: item.playing ? "🔊" : "▶";
+                has-icon: true;
+                icon: item.playing ? @image-url("../icons/volume.svg") : @image-url("../icons/play.svg");
+                tooltip-text: item.playing ? "Сейчас играет" : "Воспроизвести трек";
                 clicked => { MusicState.play-library-track(item.id); }
             }
 
@@ -122,16 +147,22 @@ export component MusicLibraryTab inherits VerticalLayout {
             }
 
             WaveActionBtn {
-                label: item.liked ? "♥" : "♡";
+                has-icon: true;
+                icon: item.liked ? @image-url("../icons/heart.svg") : @image-url("../icons/heart_outline.svg");
                 liked-accent: item.liked;
+                tooltip-text: item.liked ? "Убрать из понравившихся" : "Нравится";
                 clicked => { MusicState.toggle-library-like(item.id); }
             }
             if !item.saved : WaveActionBtn {
-                label: "⬇";
+                has-icon: true;
+                icon: @image-url("../icons/download.svg");
+                tooltip-text: "Сохранить трек на диск";
                 clicked => { MusicState.save-library-track(item.id); }
             }
             if item.saved : WaveActionBtn {
-                label: "×";
+                has-icon: true;
+                icon: @image-url("../icons/close.svg");
+                tooltip-text: "Удалить сохранённый файл с диска";
                 clicked => { MusicState.delete-saved-track(item.id); }
             }
         }

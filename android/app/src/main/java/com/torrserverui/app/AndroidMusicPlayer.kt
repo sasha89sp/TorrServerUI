@@ -122,6 +122,24 @@ class AndroidMusicPlayer {
         }
     }
 
+    fun seekTo(positionMs: Long) {
+        synchronized(lock) {
+            val st = stateCode.get()
+            if (st != 2 && st != 3) return
+            val p = mp ?: return
+            try {
+                val dur = if (preparedDurationMs > 0) preparedDurationMs.toLong() else p.duration.toLong()
+                val target = if (dur > 0L) {
+                    positionMs.coerceIn(0L, (dur - 200L).coerceAtLeast(0L))
+                } else {
+                    positionMs.coerceAtLeast(0L)
+                }
+                p.seekTo(target.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt())
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     /** Returns compact pipe-separated status: "stateCode|posMs|durMs|error" for single-JNI polling. */
     fun getStatusLine(): String {
         synchronized(lock) {

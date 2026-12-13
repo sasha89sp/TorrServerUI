@@ -67,6 +67,7 @@ enum AudioCmd {
     Resume,
     Stop,
     SetVolume(f32),
+    Seek(Duration),
     Shutdown,
 }
 
@@ -207,6 +208,17 @@ impl NativeAudioPlayer {
         #[cfg(target_os = "android")]
         {
             crate::android_audio::android_music_set_volume(vol);
+        }
+    }
+
+    pub fn seek(&self, position_ms: u64) {
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = self.tx.send(AudioCmd::Seek(Duration::from_millis(position_ms)));
+        }
+        #[cfg(target_os = "android")]
+        {
+            crate::android_audio::android_music_seek(position_ms);
         }
     }
 
@@ -352,6 +364,20 @@ fn desktop_audio_loop(rx: Receiver<AudioCmd>, shared: Arc<SharedDesktopState>) {
                     let clamped = vol.clamp(0.0, 1.0);
                     if let Some(ref sink) = active_sink {
                         sink.set_volume(clamped);
+                    }
+                }
+                AudioCmd::Seek(target) => {
+                    if let Some(ref sink) = active_sink {
+                        let dur = shared.dur_ms.load(Ordering::SeqCst);
+                        let target_ms = target.as_millis() as u64;
+                        let clamped_ms = if dur > 0 {
+                            target_ms.min(dur.saturating_sub(200))
+                        } else {
+                            target_ms
+                        };
+                        if sink.try_seek(Duration::from_millis(clamped_ms)).is_ok() {
+                            shared.pos_ms.store(clamped_ms, Ordering::SeqCst);
+                        }
                     }
                 }
                 AudioCmd::Shutdown => {

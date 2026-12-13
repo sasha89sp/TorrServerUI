@@ -176,6 +176,57 @@ pub fn toggle_track_like_action(
     });
 }
 
+pub fn dislike_track_action(
+    ctrl: &Arc<AppController>,
+    weak: slint::Weak<MainWindow>,
+    track: MusicTrack,
+) {
+    let (_, _, tags) = parse_track_metadata(&track.file_name, &track.torrent_title);
+    let db = ctrl.db.clone();
+    let c_bg = Arc::clone(ctrl);
+    let w_bg = weak.clone();
+    let now = Utc::now().timestamp();
+    ctrl.runtime.spawn_blocking(move || {
+        let _ = db.set_music_track_disliked(&track.id, true);
+        for tag in tags {
+            let delta = if tag.starts_with("artist:") { -4.0 } else { -2.0 };
+            let _ = db.adjust_music_taste(&tag, delta, now);
+        }
+        c_bg.music.refresh_from_db(&db);
+        push_music_ui_async(&c_bg, &w_bg);
+    });
+    show_toast(&ctrl.runtime, &weak, "Трек скрыт, вкусы волны скорректированы");
+    play_next_wave_track(ctrl, weak, false);
+}
+
+pub fn delete_saved_track_action(
+    ctrl: &Arc<AppController>,
+    weak: slint::Weak<MainWindow>,
+    tid: String,
+) {
+    let db = ctrl.db.clone();
+    let c_bg = Arc::clone(ctrl);
+    let w_bg = weak.clone();
+    ctrl.runtime.spawn_blocking(move || {
+        if let Ok(Some(tr)) = db.get_music_track(&tid) {
+            if !tr.saved_path.is_empty() {
+                let _ = fs::remove_file(&tr.saved_path);
+            }
+            let _ = db.set_music_track_saved_path(&tid, "");
+            if let Ok(mut cur) = c_bg.music.current_track.lock() {
+                if let Some(ref mut ct) = *cur {
+                    if ct.id == tid {
+                        ct.saved_path.clear();
+                    }
+                }
+            }
+        }
+        c_bg.music.refresh_from_db(&db);
+        push_music_ui_async(&c_bg, &w_bg);
+    });
+    show_toast(&ctrl.runtime, &weak, "Сохранённый аудиофайл удалён с диска");
+}
+
 pub fn save_track_to_disk_async(
     ctrl: &Arc<AppController>,
     weak: slint::Weak<MainWindow>,

@@ -62,7 +62,7 @@
 - `crates/platform/src/dialogs.rs` — нативные системные файловые диалоги (`rfd`) для `.torrent`, `.exe`, `.json`, `.conf` и выбора директории.
 - `crates/platform/src/player.rs` — автопоиск видеоплееров (Windows 13+ плееров; macOS `IINA`/`MPV`/`VLC`; Android `Intent(ACTION_VIEW)`), чистый запуск с `current_dir` и проверкой мгновенного выхода процесса (`--force-media-title` только для MPV/IINA), передача фокуса, CLI-аргументы и `.m3u` fallback.
 - `crates/platform/src/player_ipc.rs` — запуск видеоплеера с позицией возобновления (`--start` / `--start-time` / `/start`) и IPC-мониторингом прогресса (MPV JSON IPC named pipe / Unix socket, VLC HTTP Web-интерфейс на `127.0.0.1`).
-- `crates/platform/src/android_audio.rs` — JNI-мост управления нативным `AndroidMusicPlayer` (`musicPlayUrl`, `musicPause`, `musicResume`, `musicStop`, `musicSetVolume`, `musicGetStatus`).
+- `crates/platform/src/android_audio.rs` — JNI-мост управления нативным `AndroidMusicPlayer` (`musicPlayUrl`, `musicPause`, `musicResume`, `musicStop`, `musicSetVolume`, `musicSeek`, `musicGetStatus`).
 - `crates/platform/src/android_bridge.rs` — нативный JNI-мост Android (`init_android_runtime` с fallback `getFilesDir()`, `with_android_activity`, `android_safe_insets_dp()`, `android_native_library_dir()`, вывод ошибок старта `show_android_startup_error`, запуск внешних видеоплееров Vimu/MX/VLC/Nova/Just Player через `Intent`, браузер, `open_in_app_url`, `install_apk_from_path`, `ForegroundService` + WakeLock, системный буфер обмена и Android Keystore AES-256-GCM).
 - `crates/platform/src/android_logcat.rs` — запись сообщений `INFO`/`WARN`/`ERROR` в Android `logcat` (`__android_log_write`).
 - `crates/platform/src/audio_player.rs` — кроссплатформенный встроенный аудиоплеер `NativeAudioPlayer`: выделенный поток `rodio` 0.20 (`symphonia-all`) на Windows/macOS/Linux и делегирование в `android_audio.rs` на Android.
@@ -150,7 +150,7 @@
 - `crates/ui/ui/search_history_state.slint` — глобальные синглтоны `SearchState` и `HistoryState` (поиск, Топ 24ч, конфиг RuTracker, история и избранное).
 - `crates/ui/ui/stage67_state.slint` — глобальные синглтоны `SyncSecurityState`, `WorkspaceState` и `DiagnosticsState`.
 - `crates/ui/ui/stage8_state.slint` — глобальные синглтоны `PlatformCapsState`, `MiniConsoleState`, `MobileUiState`, `PlaylistsState`, `DownloadsState`, `VpnState` и `SeriesTrackerState`.
-- `crates/ui/ui/music_state.slint` — структура `MusicTrackRow` и глобальный синглтон `MusicState` (состояние плеера, обложка, прогресс, громкость, ТВ-каст, чипы настроения, библиотека «Мои треки» и настройки музыки).
+- `crates/ui/ui/music_state.slint` — структуры `MusicTrackRow`/`MusicQueueRow` и глобальный синглтон `MusicState` (состояние плеера, обложка, прогресс/перемотка, громкость, ТВ-каст, чипы настроения, очередь «Далее в очереди», библиотека «Мои треки» и настройки музыки).
 - `crates/ui/ui/detached_window.slint` — нативное открепляемое окно `DetachedWindow` для модулей Workspace.
 - `crates/ui/ui/components/sidebar.slint` — 3-режимный сайдбар (`240px` / `56px` / `0px`) с кликабельным бейджем переключения плейлиста, прокручиваемой верхней навигацией (`ScrollView`) и закреплённым мини-пультом.
 - `crates/ui/ui/components/sidebar_console.slint` — закреплённый 5-строчный мини-пульт сайдбара с векторными Fluent-иконками (движок загрузок, синхронизированный LAN IP 1-клик, кликабельный статус MatriX с переходом в Настройки → Движок, перезапуск/Web UI, AmneziaWG, WebDAV `rev. N`) и ховер-тултипами в 56px режиме.
@@ -199,14 +199,15 @@
 - `crates/ui/ui/components/simple_mode_card.slint` — карточка переключения «Простого режима (Для дома)» в **Настройки → Основные** с подсказкой для macOS о плеере `IINA`.
 - `crates/ui/ui/components/mac_player_modal.slint` — дружелюбное модальное окно предложения установки `IINA` (`iina.io` + «Проверить снова») при отсутствии MKV-плеера на macOS.
 - `crates/ui/ui/components/settings_view.slint` — экран настроек с 9 компактными вкладками с горизонтальной прокруткой для мобильных экранов (*Основные*, *Движок* + `MatrixUpdateCard`, *Поиск*, *Метаданные*, *Загрузки*, *VPN*, *Плейлисты*, *Хранилище*, *Музыка*).
-- `crates/ui/ui/components/music_view.slint` — основной экран «Моя волна (музыка)»: чипы настроения/жанров, hero-карточка с обложкой и прогрессом, транспорт, лайк/дизлайк/сохранить/На ТВ, регулятор громкости и сводка вкусов.
-- `crates/ui/ui/components/music_library_tab.slint` — подвкладка «Мои треки» (переиспользуемая `WaveActionBtn` + список понравившихся и сохранённых офлайн треков).
-- `crates/ui/ui/components/music_mini_player.slint` — закреплённый компактный мини-плеер поверх статус-бара при прослушивании музыки на других вкладках.
+- `crates/ui/ui/components/music_view.slint` — основной экран «Моя волна (музыка)»: чипы настроения/жанров, hero-карточка с обложкой и кликабельной полосой перемотки/буферизации, векторный SVG-транспорт, лайк/дизлайк/сохранить/На ТВ, ползунок громкости с бегунком и `−`/`+`, сводка вкусов и очередь `MusicQueueCard`.
+- `crates/ui/ui/components/music_queue_card.slint` — компактная карточка «Далее в очереди» (ближайшие 8 треков с тегом формата `MP3`/`FLAC` и 1-кликовым переключением).
+- `crates/ui/ui/components/music_library_tab.slint` — подвкладка «Мои треки» (переиспользуемая `WaveActionBtn` с векторными SVG-иконками и тултипами + список понравившихся и сохранённых офлайн треков).
+- `crates/ui/ui/components/music_mini_player.slint` — закреплённый компактный мини-плеер поверх статус-бара с векторными SVG-кнопками при прослушивании музыки на других вкладках.
 - `crates/ui/ui/components/music_settings_card.slint` — карточка **Настройки → Музыка** (автоскачивание лайков, автопауза при видео, формат/качество, баланс открытий, выбор/открытие папки, сброс вкусов и истории).
 - `crates/ui/ui/components/search_filter_bar.slint` — горизонтально прокручиваемая панель фильтров Топов, качества, провайдеров, сортировки и жанров (без обрезания на узких мобильных экранах `412×860`).
 - `crates/ui/ui/components/about_update_card.slint` — карточка проверки и прямой установки обновлений `AsrX` с настройкой/отключением репозитория, кнопкой сброса, прогресс-баром загрузки и 5-кликовым триггером скрытого селектора заголовка.
 - `crates/ui/ui/components/secondary_views.slint` — экран «О программе» (включая `AboutUpdateCard`, свободно выделяемые блоки описания релиза и встроенного `CHANGELOG.md` с кнопками копирования).
-- `crates/ui/ui/icons/*.svg` — векторные Fluent-иконки (`asrx_logo`, `heart`, `music`, `menu`, `torrents`, `download`, `search`, `history`, `layout`, `activity`, `settings`, `info`, `external`, `refresh`, `globe`, `copy`, `cloud`, `shield`, `swap`, `more`, `chevron_down`, `close`, `pause`, `play`, `folder`, `star`, `star_outline`, `arrow_up`, `arrow_down`, `film`, `link`).
+- `crates/ui/ui/icons/*.svg` — векторные Fluent-иконки (`asrx_logo`, `heart`, `heart_outline`, `check`, `music`, `prev`, `next`, `stop`, `volume`, `volume_mute`, `tv`, `thumb_down`, `menu`, `torrents`, `download`, `search`, `history`, `layout`, `activity`, `settings`, `info`, `external`, `refresh`, `globe`, `copy`, `cloud`, `shield`, `swap`, `more`, `chevron_down`, `close`, `pause`, `play`, `folder`, `star`, `star_outline`, `arrow_up`, `arrow_down`, `film`, `link`).
 
 ## Слой `app` (`crates/app` — `AsrX.exe` + `AsrX.app` + Android `libtorrserver_app.so`)
 - `crates/app/Cargo.toml` — манифест гибридного крейта (`[[bin]] AsrX` + `[lib] torrserver_app` `cdylib`/`rlib` с раздельными бэкендами Slint `backend-winit` и `backend-android-activity-06`).

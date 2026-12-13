@@ -4,10 +4,12 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 #[cfg(not(target_os = "android"))]
-use torrserver_core::audio_extension;
+use torrserver_core::{audio_extension, format_bytes, is_lossless_audio_filename};
 use torrserver_core::{format_music_duration, MusicTrack};
 #[cfg(not(target_os = "android"))]
-use torrserver_infra::{cleanup_music_temp_cache, download_audio_to_file, sanitize_fs_segment};
+use torrserver_infra::{
+    cleanup_music_temp_cache, download_audio_to_file_with_progress, sanitize_fs_segment,
+};
 use torrserver_infra::get_renderer_transport_state;
 use torrserver_platform::{set_android_foreground_service, AudioPlaybackState, AudioSource};
 use torrserver_ui::slint::{self, ComponentHandle, SharedString};
@@ -17,8 +19,8 @@ use crate::music_bridge::push_music_ui_async;
 #[cfg(not(target_os = "android"))]
 use crate::music_discovery::spawn_prefetch_next_track;
 use crate::music_discovery::{
-    apply_fast_skip_penalty_if_needed, discover_and_fill_wave_queue, play_track_on_tv,
-    spawn_cover_art_loader,
+    abandon_dead_torrent_and_clear_queue, apply_fast_skip_penalty_if_needed,
+    discover_and_fill_wave_queue, play_track_on_tv, spawn_cover_art_loader,
 };
 pub use crate::music_discovery::{drop_active_radio_torrent_sync, stop_tv_playback_async};
 use crate::stage8_helpers::show_toast;
@@ -83,7 +85,7 @@ pub fn start_music_monitor_loop(ctrl: &Arc<AppController>, weak: slint::Weak<Mai
             }
 
             let pos_sec = snap.position_ms / 1000;
-            if has_track && (snap.state != last_state || pos_sec != last_pos_sec) {
+            if has_track && !loading && (snap.state != last_state || pos_sec != last_pos_sec) {
                 last_state = snap.state;
                 last_pos_sec = pos_sec;
                 let progress = if snap.duration_ms > 0 {
@@ -117,9 +119,19 @@ pub fn start_music_monitor_loop(ctrl: &Arc<AppController>, weak: slint::Weak<Mai
                     .error
                     .unwrap_or_else(|| "Ошибка воспроизведения трека".to_string());
                 c.logger.warn(format!("Music playback error, skipping: {err_msg}"));
+                let bad_hash = c
+                    .music
+                    .current_track
+                    .lock()
+                    .ok()
+                    .and_then(|g| g.as_ref().map(|t| t.torrent_hash.clone()))
+                    .unwrap_or_default();
+                if !bad_hash.is_empty() {
+                    abandon_dead_torrent_and_clear_queue(&c, &bad_hash).await;
+                }
                 c.music.set_status(format!("{err_msg} — переключаю…"));
                 push_music_ui_async(&c, &weak);
-                tokio::time::sleep(Duration::from_millis(900)).await;
+                tokio::time::sleep(Duration::from_millis(600)).await;
                 play_next_wave_track(&c, weak.clone(), false);
             }
         }
@@ -295,15 +307,22 @@ async fn start_playing_track_inner(
         return;
     }
 
-    // Stream from MatriX (ensure torrent is loaded)
-    ctrl.music.set_status("Буферизация трека…");
+    // Stream from MatriX (avoid redundant add_magnet if already active so MatriX preload isn't reset)
+    ctrl.music.set_status("Подключение к пирам…");
     push_music_ui_async(ctrl, weak);
 
     let eng_cfg = ctrl.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
     let client = ctrl.engine.build_client(&eng_cfg);
     if !track.torrent_hash.is_empty() {
         ctrl.music.register_radio_hash(&track.torrent_hash);
-        if !track.magnet.is_empty() {
+        let already_active = ctrl
+            .music
+            .active_torrent_hash
+            .lock()
+            .ok()
+            .and_then(|g| g.as_ref().map(|h| h == &track.torrent_hash))
+            .unwrap_or(false);
+        if !already_active && !track.magnet.is_empty() {
             let _ = client
                 .add_magnet(&track.magnet, Some(&track.torrent_title), None)
                 .await;
@@ -357,10 +376,61 @@ async fn start_playing_track_inner(
                 .music
                 .music_cache_dir
                 .join(format!("{}.{safe_ext}", sanitize_fs_segment(&track.id)));
+            let total_timeout = if is_lossless_audio_filename(&track.file_name) {
+                45
+            } else {
+                28
+            };
             let c_chk = Arc::clone(ctrl);
-            match download_audio_to_file(&stream_url, &dest, move || {
-                c_chk.music.current_generation() != gen
-            })
+            let c_prog = Arc::clone(ctrl);
+            let w_prog = weak.clone();
+            match download_audio_to_file_with_progress(
+                &stream_url,
+                &dest,
+                track.file_size,
+                total_timeout,
+                move || c_chk.music.current_generation() != gen,
+                move |written, total, speed_bps| {
+                    if c_prog.music.current_generation() != gen {
+                        return;
+                    }
+                    let frac = if total > 0 {
+                        (written as f32 / total as f32).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    };
+                    let status = if written == 0 {
+                        "Буферизация трека…".to_string()
+                    } else if total > 0 {
+                        let pct = (frac * 100.0).round() as u32;
+                        let spd = if speed_bps > 0 {
+                            format!(" • {}/с", format_bytes(speed_bps))
+                        } else {
+                            String::new()
+                        };
+                        format!(
+                            "Буферизация: {pct}% • {} / {}{spd}",
+                            format_bytes(written),
+                            format_bytes(total)
+                        )
+                    } else {
+                        format!(
+                            "Буферизация: {} • {}/с",
+                            format_bytes(written),
+                            format_bytes(speed_bps)
+                        )
+                    };
+                    c_prog.music.set_status(status.clone());
+                    let w_ui = w_prog.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(win) = w_ui.upgrade() {
+                            let m = win.global::<MusicState>();
+                            m.set_status_text(SharedString::from(status));
+                            m.set_progress(frac);
+                        }
+                    });
+                },
+            )
             .await
             {
                 Ok(_) => dest,
@@ -369,8 +439,9 @@ async fn start_playing_track_inner(
                         return;
                     }
                     ctrl.logger.warn(format!("Music buffer failed ({}): {err}", track.title));
+                    abandon_dead_torrent_and_clear_queue(ctrl, &track.torrent_hash).await;
                     ctrl.music.is_loading.store(false, Ordering::SeqCst);
-                    ctrl.music.set_status("Трек недоступен — переключаю…");
+                    ctrl.music.set_status("Медленная раздача — ищу другую…");
                     push_music_ui_async(ctrl, weak);
                     play_next_wave_track(ctrl, weak.clone(), false);
                     return;

@@ -1,20 +1,19 @@
-use chrono::Utc;
-use std::fs;
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use torrserver_core::{format_bytes, format_taste_summary_ru, parse_track_metadata, MusicMood};
+use torrserver_core::{
+    audio_extension, format_bytes, format_music_duration, format_taste_summary_ru, MusicMood,
+};
 use torrserver_platform::AudioPlaybackState;
 use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecModel};
-use torrserver_ui::{MainWindow, MiniConsoleState, MusicState, MusicTrackRow};
+use torrserver_ui::{MainWindow, MiniConsoleState, MusicQueueRow, MusicState, MusicTrackRow};
 
 pub use crate::music_actions::resolve_effective_music_dir;
 use crate::music_actions::{
-    save_track_to_disk_async, toggle_track_like_action, toggle_tv_cast_action,
-    wire_music_settings_callbacks,
+    delete_saved_track_action, dislike_track_action, save_track_to_disk_async,
+    toggle_track_like_action, toggle_tv_cast_action, wire_music_settings_callbacks,
 };
 use crate::music_wave::{play_next_wave_track, play_specific_track, stop_tv_playback_async};
-use crate::stage8_helpers::show_toast;
 use crate::viewmodel::AppController;
 
 pub fn sync_music_ui(ctrl: &AppController, ui: &MainWindow) {
@@ -124,6 +123,32 @@ pub fn sync_music_ui(ctrl: &AppController, ui: &MainWindow) {
         })
         .collect();
     m.set_library_tracks(ModelRc::new(VecModel::from(rows)));
+
+    let queue_rows: Vec<MusicQueueRow> = ctrl
+        .music
+        .queue
+        .lock()
+        .map(|q| {
+            q.iter()
+                .take(8)
+                .map(|t| {
+                    let ext = audio_extension(&t.file_name).to_ascii_uppercase();
+                    MusicQueueRow {
+                        id: SharedString::from(t.id.as_str()),
+                        title: SharedString::from(t.title.as_str()),
+                        artist: SharedString::from(t.artist.as_str()),
+                        format_tag: SharedString::from(ext),
+                        size_text: SharedString::from(if t.file_size > 0 {
+                            format_bytes(t.file_size)
+                        } else {
+                            String::new()
+                        }),
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    m.set_queue_tracks(ModelRc::new(VecModel::from(queue_rows)));
 
     // Settings -> Music sync
     let dir_display = resolve_effective_music_dir(ctrl).display().to_string();
@@ -255,23 +280,9 @@ pub fn wire_music_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let w = ui.as_weak();
         m.on_dislike_track(move || {
             let cur_opt = c.music.current_track.lock().ok().and_then(|g| g.clone());
-            let Some(track) = cur_opt else { return; };
-            let (_, _, tags) = parse_track_metadata(&track.file_name, &track.torrent_title);
-            let db = c.db.clone();
-            let c_bg = Arc::clone(&c);
-            let w_bg = w.clone();
-            let now = Utc::now().timestamp();
-            c.runtime.spawn_blocking(move || {
-                let _ = db.set_music_track_disliked(&track.id, true);
-                for tag in tags {
-                    let delta = if tag.starts_with("artist:") { -4.0 } else { -2.0 };
-                    let _ = db.adjust_music_taste(&tag, delta, now);
-                }
-                c_bg.music.refresh_from_db(&db);
-                push_music_ui_async(&c_bg, &w_bg);
-            });
-            show_toast(&c.runtime, &w, "Трек скрыт, вкусы волны скорректированы");
-            play_next_wave_track(&c, w.clone(), false);
+            if let Some(track) = cur_opt {
+                dislike_track_action(&c, w.clone(), track);
+            }
         });
     }
 
@@ -318,6 +329,47 @@ pub fn wire_music_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             c.music.player.set_volume(v);
             c.mutate_settings(|s| s.music.volume = v);
             push_music_ui_async(&c, &w);
+        });
+    }
+
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        m.on_seek_to(move |frac| {
+            if c.music.tv_cast_enabled.load(Ordering::SeqCst)
+                || c.music.is_loading.load(Ordering::SeqCst)
+            {
+                return;
+            }
+            let f = frac.clamp(0.0, 1.0);
+            let snap = c.music.player.snapshot();
+            if snap.duration_ms == 0 {
+                return;
+            }
+            let target_ms = ((snap.duration_ms as f64) * (f as f64)).round() as u64;
+            c.music.player.seek(target_ms);
+            let pos_txt = format_music_duration(target_ms);
+            if let Some(win) = w.upgrade() {
+                let ms = win.global::<MusicState>();
+                ms.set_progress(f);
+                ms.set_position_text(SharedString::from(pos_txt));
+            }
+        });
+    }
+
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        m.on_play_queue_track(move |id| {
+            let tid = id.to_string();
+            let chosen = c.music.queue.lock().ok().and_then(|mut q| {
+                q.iter()
+                    .position(|t| t.id == tid)
+                    .and_then(|idx| q.remove(idx))
+            });
+            if let Some(track) = chosen {
+                play_specific_track(&c, w.clone(), track, true);
+            }
         });
     }
 
@@ -403,28 +455,7 @@ pub fn wire_music_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         m.on_delete_saved_track(move |id| {
-            let tid = id.to_string();
-            let db = c.db.clone();
-            let c_bg = Arc::clone(&c);
-            let w_bg = w.clone();
-            c.runtime.spawn_blocking(move || {
-                if let Ok(Some(tr)) = db.get_music_track(&tid) {
-                    if !tr.saved_path.is_empty() {
-                        let _ = fs::remove_file(&tr.saved_path);
-                    }
-                    let _ = db.set_music_track_saved_path(&tid, "");
-                    if let Ok(mut cur) = c_bg.music.current_track.lock() {
-                        if let Some(ref mut ct) = *cur {
-                            if ct.id == tid {
-                                ct.saved_path.clear();
-                            }
-                        }
-                    }
-                }
-                c_bg.music.refresh_from_db(&db);
-                push_music_ui_async(&c_bg, &w_bg);
-            });
-            show_toast(&c.runtime, &w, "Сохранённый аудиофайл удалён с диска");
+            delete_saved_track_action(&c, w.clone(), id.to_string());
         });
     }
 

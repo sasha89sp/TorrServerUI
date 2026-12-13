@@ -2,9 +2,13 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { MusicState } from "../music_state.slint";
 import { WaveActionBtn, MusicLibraryTab } from "music_library_tab.slint";
+import { MusicQueueCard } from "music_queue_card.slint";
 
 export component MusicView inherits Rectangle {
     property <bool> compact: root.width < 600px;
+    property <float> eff-vol: MusicState.muted ? 0.0 : max(0.0, min(1.0, MusicState.volume));
+    property <float> eff-prog: max(0.0, min(1.0, MusicState.progress));
+    property <bool> can-seek: MusicState.has-track && !MusicState.is-loading && !MusicState.tv-cast-enabled;
     background: Theme.bg-base;
 
     VerticalLayout {
@@ -42,7 +46,10 @@ export component MusicView inherits Rectangle {
                 }
 
                 WaveActionBtn {
-                    label: compact ? "⚙" : "⚙ Настройки";
+                    has-icon: true;
+                    icon: @image-url("../icons/settings.svg");
+                    label: compact ? "" : "Настройки";
+                    tooltip-text: "Настройки «Моей волны»";
                     clicked => { MusicState.open-music-settings(); }
                 }
             }
@@ -122,7 +129,7 @@ export component MusicView inherits Rectangle {
 
                         VerticalLayout {
                             padding: compact ? 14px : 22px;
-                            spacing: 16px;
+                            spacing: 14px;
                             alignment: start;
 
                             // Artwork + Track Info
@@ -191,24 +198,53 @@ export component MusicView inherits Rectangle {
                                 }
                             }
 
-                            // Progress bar + Timestamps
+                            // Interactive Progress / Buffering Bar + Timestamps
                             VerticalLayout {
-                                spacing: 5px;
-                                Rectangle {
-                                    height: 6px;
-                                    border-radius: 3px;
-                                    background: Theme.bg-subtle;
-                                    clip: true;
+                                spacing: 3px;
+
+                                prog-track := Rectangle {
+                                    height: 18px;
+                                    background: transparent;
 
                                     Rectangle {
-                                        x: 0px;
-                                        y: 0px;
-                                        width: parent.width * max(0.0, min(1.0, MusicState.progress));
-                                        height: parent.height;
+                                        y: 6px;
+                                        width: parent.width;
+                                        height: 6px;
                                         border-radius: 3px;
+                                        background: Theme.bg-subtle;
+                                        clip: true;
+
+                                        Rectangle {
+                                            x: 0px;
+                                            y: 0px;
+                                            width: parent.width * root.eff-prog;
+                                            height: parent.height;
+                                            border-radius: 3px;
+                                            background: MusicState.is-loading ? Theme.status-warning : Theme.accent;
+                                        }
+                                    }
+
+                                    if root.can-seek && (prog-ta.has-hover || MusicState.is-playing || MusicState.is-paused) : Rectangle {
+                                        x: max(0px, min(parent.width - 12px, parent.width * root.eff-prog - 6px));
+                                        y: 3px;
+                                        width: 12px;
+                                        height: 12px;
+                                        border-radius: 6px;
                                         background: Theme.accent;
+                                        border-width: 2px;
+                                        border-color: Theme.bg-surface;
+                                    }
+
+                                    prog-ta := TouchArea {
+                                        mouse-cursor: root.can-seek ? pointer : default;
+                                        clicked => {
+                                            if (root.can-seek) {
+                                                MusicState.seek-to(max(0.0, min(1.0, self.mouse-x / max(1px, prog-track.width))));
+                                            }
+                                        }
                                     }
                                 }
+
                                 HorizontalLayout {
                                     alignment: space-between;
                                     Text {
@@ -230,23 +266,34 @@ export component MusicView inherits Rectangle {
                                 alignment: start;
 
                                 WaveActionBtn {
-                                    label: "⏮";
+                                    has-icon: true;
+                                    icon: @image-url("../icons/prev.svg");
+                                    tooltip-text: "Предыдущий трек";
                                     enabled-btn: MusicState.can-go-prev;
                                     clicked => { MusicState.prev-track(); }
                                 }
                                 WaveActionBtn {
                                     primary: true;
-                                    label: MusicState.is-loading ? "⏳ Загрузка…"
-                                        : (MusicState.is-playing ? "⏸ Пауза"
-                                        : (MusicState.has-track ? "▶ Продолжить" : "▶ Включить волну"));
+                                    has-icon: true;
+                                    icon: MusicState.is-loading ? @image-url("../icons/refresh.svg")
+                                        : (MusicState.is-playing ? @image-url("../icons/pause.svg")
+                                        : @image-url("../icons/play.svg"));
+                                    label: MusicState.is-loading ? "Буферизация…"
+                                        : (MusicState.is-playing ? "Пауза"
+                                        : (MusicState.has-track ? "Продолжить" : "Включить волну"));
                                     clicked => { MusicState.toggle-play-pause(); }
                                 }
                                 if MusicState.has-track || MusicState.is-loading : WaveActionBtn {
-                                    label: "⏹";
+                                    has-icon: true;
+                                    icon: @image-url("../icons/stop.svg");
+                                    tooltip-text: "Остановить волну";
                                     clicked => { MusicState.stop-music(); }
                                 }
                                 WaveActionBtn {
-                                    label: compact ? "⏭" : "⏭ Следующий";
+                                    has-icon: true;
+                                    icon: @image-url("../icons/next.svg");
+                                    label: compact ? "" : "Следующий";
+                                    tooltip-text: "Следующий трек";
                                     clicked => { MusicState.next-track(); }
                                 }
                             }
@@ -260,27 +307,36 @@ export component MusicView inherits Rectangle {
                                     alignment: start;
 
                                     WaveActionBtn {
-                                        label: MusicState.track-liked ? "♥ Понравилось" : "♡ Нравится";
+                                        has-icon: true;
+                                        icon: MusicState.track-liked ? @image-url("../icons/heart.svg") : @image-url("../icons/heart_outline.svg");
+                                        label: MusicState.track-liked ? "Понравилось" : "Нравится";
                                         liked-accent: MusicState.track-liked;
                                         enabled-btn: MusicState.has-track;
                                         clicked => { MusicState.toggle-like(); }
                                     }
                                     WaveActionBtn {
-                                        label: "👎 Не моё";
+                                        has-icon: true;
+                                        icon: @image-url("../icons/thumb_down.svg");
+                                        label: "Не моё";
                                         enabled-btn: MusicState.has-track;
                                         clicked => { MusicState.dislike-track(); }
                                     }
                                     if !compact : WaveActionBtn {
-                                        label: MusicState.track-saved ? "✓ Сохранено"
-                                            : (MusicState.track-saving ? "⏳ Скачивание…" : "⬇ Сохранить");
+                                        has-icon: true;
+                                        icon: MusicState.track-saved ? @image-url("../icons/check.svg")
+                                            : (MusicState.track-saving ? @image-url("../icons/refresh.svg") : @image-url("../icons/download.svg"));
+                                        label: MusicState.track-saved ? "Сохранено"
+                                            : (MusicState.track-saving ? "Скачивание…" : "Сохранить");
                                         saved-accent: MusicState.track-saved;
                                         enabled-btn: MusicState.has-track && !MusicState.track-saving;
                                         clicked => { MusicState.save-current-track(); }
                                     }
                                     if !compact : WaveActionBtn {
+                                        has-icon: true;
+                                        icon: @image-url("../icons/tv.svg");
                                         label: MusicState.tv-cast-enabled
-                                            ? ("📺 ТВ: " + MusicState.tv-device-label)
-                                            : "📺 На ТВ";
+                                            ? ("ТВ: " + MusicState.tv-device-label)
+                                            : "На ТВ";
                                         active: MusicState.tv-cast-enabled;
                                         clicked => { MusicState.toggle-tv-cast(); }
                                     }
@@ -291,40 +347,54 @@ export component MusicView inherits Rectangle {
                                     alignment: start;
 
                                     WaveActionBtn {
-                                        label: MusicState.track-saved ? "✓ Сохранено"
-                                            : (MusicState.track-saving ? "⏳ Скачивание…" : "⬇ Сохранить");
+                                        has-icon: true;
+                                        icon: MusicState.track-saved ? @image-url("../icons/check.svg")
+                                            : (MusicState.track-saving ? @image-url("../icons/refresh.svg") : @image-url("../icons/download.svg"));
+                                        label: MusicState.track-saved ? "Сохранено"
+                                            : (MusicState.track-saving ? "Скачивание…" : "Сохранить");
                                         saved-accent: MusicState.track-saved;
                                         enabled-btn: MusicState.has-track && !MusicState.track-saving;
                                         clicked => { MusicState.save-current-track(); }
                                     }
                                     WaveActionBtn {
-                                        label: MusicState.tv-cast-enabled ? "📺 ТВ вкл." : "📺 На ТВ";
+                                        has-icon: true;
+                                        icon: @image-url("../icons/tv.svg");
+                                        label: MusicState.tv-cast-enabled ? "ТВ вкл." : "На ТВ";
                                         active: MusicState.tv-cast-enabled;
                                         clicked => { MusicState.toggle-tv-cast(); }
                                     }
                                 }
                             }
 
-                            // Volume Bar (hidden when casting to TV)
+                            // Volume Bar with fixed visible slider + thumb + step buttons (hidden when casting to TV)
                             if !MusicState.tv-cast-enabled : HorizontalLayout {
-                                spacing: 10px;
+                                spacing: 8px;
                                 alignment: start;
 
                                 WaveActionBtn {
-                                    label: MusicState.muted || MusicState.volume <= 0.01 ? "🔇" : "🔊";
+                                    has-icon: true;
+                                    icon: MusicState.muted || MusicState.volume <= 0.01
+                                        ? @image-url("../icons/volume_mute.svg")
+                                        : @image-url("../icons/volume.svg");
+                                    tooltip-text: MusicState.muted ? "Включить звук" : "Выключить звук";
                                     clicked => { MusicState.toggle-mute(); }
+                                }
+
+                                WaveActionBtn {
+                                    label: "−";
+                                    tooltip-text: "Тише (-10%)";
+                                    clicked => { MusicState.set-volume(max(0.0, MusicState.volume - 0.1)); }
                                 }
 
                                 VerticalLayout {
                                     alignment: center;
-                                    horizontal-stretch: 1;
                                     vol-track := Rectangle {
-                                        height: 18px;
-                                        max-width: 240px;
+                                        width: compact ? 130px : 210px;
+                                        height: 24px;
                                         background: transparent;
 
                                         Rectangle {
-                                            y: 6px;
+                                            y: 9px;
                                             width: parent.width;
                                             height: 6px;
                                             border-radius: 3px;
@@ -334,11 +404,22 @@ export component MusicView inherits Rectangle {
                                             Rectangle {
                                                 x: 0px;
                                                 y: 0px;
-                                                width: parent.width * (MusicState.muted ? 0.0 : max(0.0, min(1.0, MusicState.volume)));
+                                                width: parent.width * root.eff-vol;
                                                 height: parent.height;
                                                 border-radius: 3px;
                                                 background: Theme.accent;
                                             }
+                                        }
+
+                                        Rectangle {
+                                            x: max(0px, min(parent.width - 14px, parent.width * root.eff-vol - 7px));
+                                            y: 5px;
+                                            width: 14px;
+                                            height: 14px;
+                                            border-radius: 7px;
+                                            background: Theme.accent;
+                                            border-width: 2px;
+                                            border-color: Theme.bg-surface;
                                         }
 
                                         vol-ta := TouchArea {
@@ -355,12 +436,19 @@ export component MusicView inherits Rectangle {
                                     }
                                 }
 
+                                WaveActionBtn {
+                                    label: "+";
+                                    tooltip-text: "Громче (+10%)";
+                                    clicked => { MusicState.set-volume(min(1.0, MusicState.volume + 0.1)); }
+                                }
+
                                 Text {
                                     text: MusicState.muted ? "0%" : "\{round(MusicState.volume * 100)}%";
-                                    color: Theme.text-muted;
-                                    font-size: Theme.font-badge;
+                                    color: Theme.text-secondary;
+                                    font-size: Theme.font-meta;
+                                    font-weight: 600;
                                     vertical-alignment: center;
-                                    min-width: 34px;
+                                    min-width: 38px;
                                 }
                             }
                         }
@@ -392,6 +480,9 @@ export component MusicView inherits Rectangle {
                             }
                         }
                     }
+
+                    // Up Next Queue Card
+                    if MusicState.queue-tracks.length > 0 : MusicQueueCard {}
                 }
 
                 // SUBTAB 1: Мои треки (Liked + Saved offline)

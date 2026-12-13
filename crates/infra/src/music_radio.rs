@@ -4,7 +4,7 @@ use serde::Deserialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::io::AsyncWriteExt;
 use torrserver_core::{
     audio_extension, is_acceptable_audio_file, is_lossless_audio_filename, parse_track_metadata,
@@ -48,15 +48,46 @@ struct ItunesSong {
     artwork_url_100: String,
 }
 
-/// Keyless Apple iTunes artwork lookup for a track (returns 600x600 artwork URL if found).
+/// Strips release tags (`(Remastered)`, `[1979]`, `320kbps`, `feat.`) so iTunes finds artwork reliably.
+fn clean_itunes_query_fragment(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut paren_depth = 0u32;
+    let mut bracket_depth = 0u32;
+    for ch in raw.chars() {
+        match ch {
+            '(' => paren_depth = paren_depth.saturating_add(1),
+            ')' => paren_depth = paren_depth.saturating_sub(1),
+            '[' | '{' => bracket_depth = bracket_depth.saturating_add(1),
+            ']' | '}' => bracket_depth = bracket_depth.saturating_sub(1),
+            _ if paren_depth == 0 && bracket_depth == 0 => out.push(ch),
+            _ => {}
+        }
+    }
+    let cleaned_words: Vec<&str> = out
+        .split(|c: char| c.is_whitespace() || c == '_')
+        .filter(|w| {
+            let low = w.to_ascii_lowercase();
+            !low.is_empty()
+                && !matches!(
+                    low.as_str(),
+                    "320kbps" | "256kbps" | "192kbps" | "128kbps" | "mp3" | "flac"
+                        | "remastered" | "remaster" | "official" | "audio" | "feat."
+                        | "feat" | "ft." | "ft" | "original" | "mix" | "version"
+                )
+        })
+        .collect();
+    cleaned_words.join(" ").trim().to_string()
+}
+
+/// Keyless Apple iTunes artwork lookup for a track (returns 400x400 artwork URL if found).
 pub async fn fetch_itunes_track_cover(artist: &str, title: &str) -> Option<String> {
-    let a = artist.trim();
-    let t = title.trim();
+    let a = clean_itunes_query_fragment(artist);
+    let t = clean_itunes_query_fragment(title);
     if t.is_empty() {
         return None;
     }
     let term = if a.is_empty() || a == "Неизвестный исполнитель" {
-        t.to_string()
+        t
     } else {
         format!("{a} {t}")
     };
@@ -192,46 +223,84 @@ pub fn extract_playable_tracks_from_torrent(
     tracks
 }
 
-/// Streams a single audio file from local MatriX HTTP to disk with instant cancellation support.
-pub async fn download_audio_to_file<F>(
+/// Streams a single audio file from local MatriX HTTP to disk with fail-fast timeouts and live progress.
+pub async fn download_audio_to_file_with_progress<F, P>(
     url: &str,
     dest: &Path,
+    expected_size: u64,
+    total_timeout_secs: u64,
     is_cancelled: F,
+    mut on_progress: P,
 ) -> Result<u64, String>
 where
     F: Fn() -> bool,
+    P: FnMut(u64, u64, u64),
 {
     if let Some(parent) = dest.parent() {
         let _ = fs::create_dir_all(parent);
     }
     let tmp = dest.with_extension("part");
-    let mut resp = music_local_http()
-        .get(url)
-        .timeout(Duration::from_secs(75))
-        .send()
-        .await
-        .map_err(|e| format!("Ошибка загрузки трека из MatriX: {e}"))?;
+    let started = Instant::now();
+    let deadline = started + Duration::from_secs(total_timeout_secs.max(15));
 
+    let resp_res = tokio::time::timeout(
+        Duration::from_secs(12),
+        music_local_http().get(url).send(),
+    )
+    .await
+    .map_err(|_| "Таймаут ответа MatriX (раздача не отвечает)".to_string())?;
+
+    let mut resp = resp_res.map_err(|e| format!("Ошибка загрузки трека из MatriX: {e}"))?;
     if !resp.status().is_success() {
         return Err(format!("MatriX вернул HTTP {}", resp.status()));
     }
+    if is_cancelled() {
+        return Err("cancelled".to_string());
+    }
+
+    let total_bytes = resp
+        .content_length()
+        .filter(|&n| n > 0)
+        .unwrap_or(expected_size);
+    on_progress(0, total_bytes, 0);
 
     let mut file = tokio::fs::File::create(&tmp)
         .await
         .map_err(|e| format!("Не удалось создать временный аудиофайл: {e}"))?;
     let mut written = 0u64;
+    let mut last_report = Instant::now();
     const MAX_TRACK_BYTES: u64 = 110 * 1024 * 1024;
 
-    while let Some(chunk) = resp
-        .chunk()
-        .await
-        .map_err(|e| format!("Обрыв потока трека: {e}"))?
-    {
+    loop {
         if is_cancelled() {
             drop(file);
             let _ = fs::remove_file(&tmp);
             return Err("cancelled".to_string());
         }
+        let now = Instant::now();
+        if now >= deadline {
+            drop(file);
+            let _ = fs::remove_file(&tmp);
+            return Err("Превышено время буферизации трека".to_string());
+        }
+        let remaining = deadline.saturating_duration_since(now);
+        let chunk_wait = Duration::from_secs(8).min(remaining);
+        let chunk_opt = match tokio::time::timeout(chunk_wait, resp.chunk()).await {
+            Ok(Ok(c)) => c,
+            Ok(Err(e)) => {
+                drop(file);
+                let _ = fs::remove_file(&tmp);
+                return Err(format!("Обрыв потока трека: {e}"));
+            }
+            Err(_) => {
+                drop(file);
+                let _ = fs::remove_file(&tmp);
+                return Err("Поток завис (нет данных от пиров)".to_string());
+            }
+        };
+        let Some(chunk) = chunk_opt else {
+            break;
+        };
         written = written.saturating_add(chunk.len() as u64);
         if written > MAX_TRACK_BYTES {
             drop(file);
@@ -241,7 +310,15 @@ where
         file.write_all(&chunk)
             .await
             .map_err(|e| format!("Ошибка записи трека на диск: {e}"))?;
+
+        if last_report.elapsed() >= Duration::from_millis(350) {
+            let elapsed_ms = started.elapsed().as_millis().max(1) as u64;
+            let speed_bps = written.saturating_mul(1000) / elapsed_ms;
+            on_progress(written, total_bytes, speed_bps);
+            last_report = Instant::now();
+        }
     }
+
     file.flush()
         .await
         .map_err(|e| format!("Ошибка сброса буфера файла: {e}"))?;
@@ -254,6 +331,18 @@ where
     let _ = fs::remove_file(dest);
     fs::rename(&tmp, dest).map_err(|e| format!("Не удалось сохранить аудиофайл: {e}"))?;
     Ok(written)
+}
+
+/// Streams a single audio file from local MatriX HTTP to disk with default timeouts.
+pub async fn download_audio_to_file<F>(
+    url: &str,
+    dest: &Path,
+    is_cancelled: F,
+) -> Result<u64, String>
+where
+    F: Fn() -> bool,
+{
+    download_audio_to_file_with_progress(url, dest, 0, 55, is_cancelled, |_, _, _| {}).await
 }
 
 /// Removes stale temp audio files from `music_cache_dir`, keeping currently active/prefetched files.

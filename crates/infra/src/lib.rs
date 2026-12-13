@@ -54,9 +54,9 @@ pub use metadata::{
     METADATA_NEGATIVE_CACHE_TTL_SECS,
 };
 pub use music_radio::{
-    cleanup_music_temp_cache, download_audio_to_file, extract_playable_tracks_from_torrent,
-    fetch_itunes_track_cover, fetch_track_cover_rgba, find_cover_file_in_torrent,
-    resolve_music_save_path,
+    cleanup_music_temp_cache, download_audio_to_file, download_audio_to_file_with_progress,
+    extract_playable_tracks_from_torrent, fetch_itunes_track_cover, fetch_track_cover_rgba,
+    find_cover_file_in_torrent, resolve_music_save_path,
 };
 pub use search::{
     build_search_client, fetch_rutracker_topic_magnet, run_aggregated_search,

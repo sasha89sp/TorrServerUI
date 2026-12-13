@@ -12,7 +12,7 @@ use torrserver_core::{
     track_dedup_key, EngineMode, MusicMood, MusicTrack,
 };
 #[cfg(not(target_os = "android"))]
-use torrserver_infra::{download_audio_to_file, sanitize_fs_segment};
+use torrserver_infra::{download_audio_to_file_with_progress, sanitize_fs_segment};
 use torrserver_infra::{
     cast_audio_to_renderer, detect_network_endpoints, extract_playable_tracks_from_torrent,
     fetch_itunes_track_cover, fetch_torrent_details, fetch_track_cover_rgba,
@@ -93,9 +93,20 @@ pub async fn discover_and_fill_wave_queue(
             .into_iter()
             .filter(|r| !r.magnet.trim().is_empty())
             .filter(|r| !is_rejected_music_torrent(&r.title))
-            .filter(|r| r.size_bytes == 0 || r.size_bytes <= 2_500_000_000)
+            .filter(|r| r.size_bytes == 0 || r.size_bytes <= 1_800_000_000)
             .collect();
-        candidates.sort_by(|a, b| b.seeds.cmp(&a.seeds));
+        let healthy_count = candidates.iter().filter(|r| r.seeds >= 3).count();
+        if healthy_count > 0 {
+            candidates.retain(|r| r.seeds >= 3);
+        } else {
+            candidates.retain(|r| r.seeds >= 1);
+        }
+        // Prefer compact packs (<= 900 MB) with the highest seed count so MatriX starts streaming immediately.
+        candidates.sort_by(|a, b| {
+            let a_compact = a.size_bytes > 0 && a.size_bytes <= 900_000_000;
+            let b_compact = b.size_bytes > 0 && b.size_bytes <= 900_000_000;
+            b_compact.cmp(&a_compact).then_with(|| b.seeds.cmp(&a.seeds))
+        });
 
         let tried = ctrl
             .music
@@ -130,7 +141,7 @@ pub async fn discover_and_fill_wave_queue(
             }
 
             let mut files = Vec::new();
-            for _ in 0..10 {
+            for _ in 0..7 {
                 if ctrl.music.current_generation() != gen {
                     return Err("cancelled".to_string());
                 }
@@ -140,7 +151,7 @@ pub async fn discover_and_fill_wave_queue(
                         break;
                     }
                 }
-                tokio::time::sleep(Duration::from_millis(850)).await;
+                tokio::time::sleep(Duration::from_millis(650)).await;
             }
             if files.is_empty() {
                 let _ = client.remove_torrent(&hash).await;
@@ -318,15 +329,45 @@ pub fn spawn_prefetch_next_track(ctrl: &Arc<AppController>, gen: u64) {
     let c = Arc::clone(ctrl);
     ctrl.runtime.spawn(async move {
         let c_chk = Arc::clone(&c);
-        if download_audio_to_file(&url, &dest, move || c_chk.music.current_generation() != gen)
-            .await
-            .is_ok()
+        if download_audio_to_file_with_progress(
+            &url,
+            &dest,
+            next.file_size,
+            32,
+            move || c_chk.music.current_generation() != gen,
+            |_, _, _| {},
+        )
+        .await
+        .is_ok()
         {
             if let Ok(mut pf) = c.music.prefetched_file.lock() {
                 *pf = Some((next.id, dest));
             }
         }
     });
+}
+
+/// Drops a dead/stalled radio torrent from MatriX and removes its remaining queued tracks so
+/// the next skip jumps straight to a fresh, healthy torrent instead of retrying the same swarm.
+pub async fn abandon_dead_torrent_and_clear_queue(ctrl: &Arc<AppController>, bad_hash: &str) {
+    let hash_low = bad_hash.trim().to_ascii_lowercase();
+    if hash_low.is_empty() {
+        return;
+    }
+    if let Ok(mut q) = ctrl.music.queue.lock() {
+        q.retain(|t| t.torrent_hash != hash_low);
+    }
+    if let Ok(mut active) = ctrl.music.active_torrent_hash.lock() {
+        if active.as_deref() == Some(hash_low.as_str()) {
+            *active = None;
+        }
+    }
+    if let Ok(mut tr) = ctrl.music.tried_torrent_hashes.lock() {
+        tr.insert(hash_low.clone());
+    }
+    let eng_cfg = ctrl.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
+    let client = ctrl.engine.build_client(&eng_cfg);
+    let _ = tokio::time::timeout(Duration::from_millis(1500), client.remove_torrent(&hash_low)).await;
 }
 
 pub fn apply_fast_skip_penalty_if_needed(ctrl: &Arc<AppController>) {

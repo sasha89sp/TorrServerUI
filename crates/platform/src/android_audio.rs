@@ -63,6 +63,15 @@ pub fn android_music_set_volume(volume: f32) {
 }
 
 #[cfg(target_os = "android")]
+pub fn android_music_seek(position_ms: u64) {
+    let pos = position_ms.min(i64::MAX as u64) as i64;
+    let _ = crate::android_bridge::with_android_activity(move |env, activity| {
+        let _ = env.call_method(activity, "musicSeek", "(J)V", &[JValue::Long(pos)]);
+        Some(())
+    });
+}
+
+#[cfg(target_os = "android")]
 pub fn android_music_snapshot() -> AudioSnapshot {
     let raw = crate::android_bridge::with_android_activity(|env, activity| {
         let obj = env

@@ -1,0 +1,111 @@
+import { Theme } from "../theme.slint";
+import { MusicState } from "../music_state.slint";
+
+export component MusicQueueCard inherits Rectangle {
+    vertical-stretch: 0;
+    border-radius: Theme.radius-card;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 8px;
+        alignment: start;
+
+        HorizontalLayout {
+            alignment: space-between;
+            Text {
+                text: "Далее в очереди (\{MusicState.queue-tracks.length})";
+                color: Theme.text-primary;
+                font-size: Theme.font-meta;
+                font-weight: 600;
+            }
+            Text {
+                text: "Нажмите на трек, чтобы переключить сразу";
+                color: Theme.text-muted;
+                font-size: Theme.font-badge;
+            }
+        }
+
+        for q[idx] in MusicState.queue-tracks : Rectangle {
+            height: 44px;
+            border-radius: Theme.radius-control;
+            background: row-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle.transparentize(0.55);
+            border-width: 1px;
+            border-color: row-ta.has-hover ? Theme.accent.transparentize(0.5) : transparent;
+
+            row-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { MusicState.play-queue-track(q.id); }
+            }
+
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 10px;
+                alignment: stretch;
+
+                VerticalLayout {
+                    alignment: center;
+                    width: 18px;
+                    Image {
+                        source: @image-url("../icons/play.svg");
+                        width: 12px;
+                        height: 12px;
+                        colorize: row-ta.has-hover ? Theme.accent : Theme.text-muted;
+                    }
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 1px;
+
+                    Text {
+                        text: q.title;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-meta;
+                        font-weight: 600;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: q.artist;
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-badge;
+                        overflow: elide;
+                    }
+                }
+
+                if q.format-tag != "" : VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 20px;
+                        border-radius: 4px;
+                        background: q.format-tag == "FLAC" ? Theme.accent-soft : Theme.bg-elevated;
+                        border-width: 1px;
+                        border-color: q.format-tag == "FLAC" ? Theme.accent.transparentize(0.45) : Theme.border-default;
+                        HorizontalLayout {
+                            padding-left: 6px;
+                            padding-right: 6px;
+                            Text {
+                                text: q.format-tag;
+                                color: q.format-tag == "FLAC" ? Theme.accent : Theme.text-secondary;
+                                font-size: 10px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+
+                if q.size-text != "" : Text {
+                    text: q.size-text;
+                    color: Theme.text-muted;
+                    font-size: Theme.font-badge;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

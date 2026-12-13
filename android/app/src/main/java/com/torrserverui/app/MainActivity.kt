@@ -109,10 +109,6 @@ class MainActivity : NativeActivity() {
         window?.decorView?.rootWindowInsets?.let { updateSafeInsets(it) }
     }
 
-    override fun onDestroy() {
-        musicPlayer.release()
-        super.onDestroy()
-    }
 
     private fun configureSystemBarsAndInsets() {
         applyDarkSystemBars()
@@ -203,6 +199,7 @@ class MainActivity : NativeActivity() {
 
     override fun onDestroy() {
         Log.i(TAG, "MainActivity.onDestroy (isFinishing=$isFinishing)")
+        musicPlayer.release()
         super.onDestroy()
     }
 
@@ -458,5 +455,6 @@ class MainActivity : NativeActivity() {
     fun musicResume() = musicPlayer.resume()
     fun musicStop() = musicPlayer.stop()
     fun musicSetVolume(volume: Float) = musicPlayer.setVolume(volume)
+    fun musicSeek(positionMs: Long) = musicPlayer.seekTo(positionMs)
     fun musicGetStatus(): String = musicPlayer.getStatusLine()
 }
