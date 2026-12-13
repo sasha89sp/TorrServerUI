@@ -36,9 +36,10 @@ pub fn ensure_music_tables(conn: &Connection) -> Result<(), DbError> {
 
 impl AppDatabase {
     pub fn list_music_tastes(&self) -> Result<Vec<MusicTasteEntry>, DbError> {
-        let Some(conn) = self.conn() else {
+        let Some(arc) = self.conn_arc() else {
             return Ok(Vec::new());
         };
+        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
         let mut stmt = conn.prepare(
             "SELECT tag, weight FROM music_tastes ORDER BY weight DESC, updated_at DESC LIMIT 64",
         )?;
@@ -61,9 +62,10 @@ impl AppDatabase {
         if clean.is_empty() {
             return Ok(());
         }
-        let Some(conn) = self.conn() else {
+        let Some(arc) = self.conn_arc() else {
             return Ok(());
         };
+        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
         conn.execute(
             "INSERT INTO music_tastes (tag, weight, updated_at)
              VALUES (?1, ?2, ?3)
@@ -79,9 +81,10 @@ impl AppDatabase {
         if self.is_read_only() {
             return Ok(());
         }
-        let Some(conn) = self.conn() else {
+        let Some(arc) = self.conn_arc() else {
             return Ok(());
         };
+        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
         conn.execute("DELETE FROM music_tastes", [])?;
         Ok(())
     }
@@ -90,9 +93,10 @@ impl AppDatabase {
         if self.is_read_only() || track.id.trim().is_empty() {
             return Ok(());
         }
-        let Some(conn) = self.conn() else {
+        let Some(arc) = self.conn_arc() else {
             return Ok(());
         };
+        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
         conn.execute(
             "INSERT INTO music_tracks (
                 id, title, artist, genre, torrent_hash, torrent_title, file_id, file_name,
@@ -134,9 +138,10 @@ impl AppDatabase {
         if self.is_read_only() {
             return Ok(());
         }
-        let Some(conn) = self.conn() else {
+        let Some(arc) = self.conn_arc() else {
             return Ok(());
         };
+        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
         conn.execute(
             "UPDATE music_tracks SET liked = ?2, disliked = CASE WHEN ?2 = 1 THEN 0 ELSE disliked END WHERE id = ?1",
             params![id, if liked { 1i32 } else { 0i32 }],
@@ -148,9 +153,10 @@ impl AppDatabase {
         if self.is_read_only() {
             return Ok(());
         }
-        let Some(conn) = self.conn() else {
+        let Some(arc) = self.conn_arc() else {
             return Ok(());
         };
+        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
         conn.execute(
             "UPDATE music_tracks SET disliked = ?2, liked = CASE WHEN ?2 = 1 THEN 0 ELSE liked END WHERE id = ?1",
             params![id, if disliked { 1i32 } else { 0i32 }],
@@ -162,9 +168,10 @@ impl AppDatabase {
         if self.is_read_only() {
             return Ok(());
         }
-        let Some(conn) = self.conn() else {
+        let Some(arc) = self.conn_arc() else {
             return Ok(());
         };
+        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
         conn.execute(
             "UPDATE music_tracks SET saved_path = ?2 WHERE id = ?1",
             params![id, saved_path],
@@ -173,9 +180,10 @@ impl AppDatabase {
     }
 
     pub fn get_music_track(&self, id: &str) -> Result<Option<MusicTrack>, DbError> {
-        let Some(conn) = self.conn() else {
+        let Some(arc) = self.conn_arc() else {
             return Ok(None);
         };
+        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
         let mut stmt = conn.prepare(
             "SELECT id, title, artist, genre, torrent_hash, torrent_title, file_id, file_name,
                     file_size, magnet, cover_url, liked, disliked, saved_path, played_at, reason_label
@@ -190,9 +198,10 @@ impl AppDatabase {
     }
 
     pub fn list_music_library(&self) -> Result<Vec<MusicTrack>, DbError> {
-        let Some(conn) = self.conn() else {
+        let Some(arc) = self.conn_arc() else {
             return Ok(Vec::new());
         };
+        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
         let mut stmt = conn.prepare(
             "SELECT id, title, artist, genre, torrent_hash, torrent_title, file_id, file_name,
                     file_size, magnet, cover_url, liked, disliked, saved_path, played_at, reason_label
@@ -208,9 +217,10 @@ impl AppDatabase {
     }
 
     pub fn list_disliked_music_keys(&self) -> Result<Vec<(String, String, String)>, DbError> {
-        let Some(conn) = self.conn() else {
+        let Some(arc) = self.conn_arc() else {
             return Ok(Vec::new());
         };
+        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
         let mut stmt =
             conn.prepare("SELECT id, artist, title FROM music_tracks WHERE disliked = 1")?;
         let rows = stmt
@@ -220,9 +230,10 @@ impl AppDatabase {
     }
 
     pub fn list_recent_music_keys(&self, limit: i64) -> Result<Vec<(String, String, String)>, DbError> {
-        let Some(conn) = self.conn() else {
+        let Some(arc) = self.conn_arc() else {
             return Ok(Vec::new());
         };
+        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
         let mut stmt = conn.prepare(
             "SELECT id, artist, title FROM music_tracks
              WHERE played_at > 0
@@ -238,9 +249,10 @@ impl AppDatabase {
         if self.is_read_only() {
             return Ok(());
         }
-        let Some(conn) = self.conn() else {
+        let Some(arc) = self.conn_arc() else {
             return Ok(());
         };
+        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
         conn.execute(
             "DELETE FROM music_tracks WHERE liked = 0 AND saved_path = ''",
             [],

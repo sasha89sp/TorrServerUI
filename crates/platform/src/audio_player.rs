@@ -254,7 +254,6 @@ fn desktop_audio_loop(rx: Receiver<AudioCmd>, shared: Arc<SharedDesktopState>) {
 
     let mut output_pair: Option<(OutputStream, rodio::OutputStreamHandle)> = None;
     let mut active_sink: Option<Sink> = None;
-    let mut current_volume: f32 = 0.85;
 
     loop {
         let cmd = match rx.recv_timeout(Duration::from_millis(160)) {
@@ -266,7 +265,7 @@ fn desktop_audio_loop(rx: Receiver<AudioCmd>, shared: Arc<SharedDesktopState>) {
         if let Some(command) = cmd {
             match command {
                 AudioCmd::PlayFile { path, volume } => {
-                    current_volume = volume.clamp(0.0, 1.0);
+                    let play_volume = volume.clamp(0.0, 1.0);
                     if let Some(old) = active_sink.take() {
                         old.stop();
                     }
@@ -308,7 +307,7 @@ fn desktop_audio_loop(rx: Receiver<AudioCmd>, shared: Arc<SharedDesktopState>) {
                     };
                     match Sink::try_new(handle) {
                         Ok(sink) => {
-                            sink.set_volume(current_volume);
+                            sink.set_volume(play_volume);
                             sink.append(decoder);
                             sink.play();
                             shared.dur_ms.store(dur_ms, Ordering::SeqCst);
@@ -350,9 +349,9 @@ fn desktop_audio_loop(rx: Receiver<AudioCmd>, shared: Arc<SharedDesktopState>) {
                         .store(AudioPlaybackState::Idle as u8, Ordering::SeqCst);
                 }
                 AudioCmd::SetVolume(vol) => {
-                    current_volume = vol.clamp(0.0, 1.0);
+                    let clamped = vol.clamp(0.0, 1.0);
                     if let Some(ref sink) = active_sink {
-                        sink.set_volume(current_volume);
+                        sink.set_volume(clamped);
                     }
                 }
                 AudioCmd::Shutdown => {
