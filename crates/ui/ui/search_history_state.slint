@@ -5,6 +5,7 @@ export global SearchState {
     in-out property <int> mode: 0; // 0 = Search, 1 = Top
     in-out property <int> top-period: 0; // 0=24h, 1=Month, 2=3m, 3=6m, 4=Year
     in-out property <int> quality-filter: 0; // 0=All, 1=4K, 2=1080p, 3=HDR, 4=HEVC
+    in-out property <int> genre-filter: 0; // 0=All, 1..9 genres
     in-out property <int> provider-filter: 0; // 0=All, 1=RuTor, 2=RuTracker, 3=JacRed
     in-out property <int> sort-mode: 0; // 0=Seeds, 1=Size, 2=Date, 3=Title, 4=KP, 5=IMDb
     in-out property <bool> loading: false;
@@ -58,6 +59,7 @@ export global SearchState {
     callback find-all-versions(string, bool);
     callback ensure-initial-top24();
     callback set-quality-filter(int);
+    callback set-genre-filter(int);
     callback set-provider-filter(int);
     callback set-sort-mode(int);
     callback toggle-provider(int);
@@ -77,6 +79,8 @@ export global SearchState {
     callback refresh-selected-preview();
     callback load-preview-frames-now();
     callback open-preview-trailer(string);
+    callback open-preview-kinopoisk();
+    callback open-preview-imdb();
     callback open-preview-lightbox(int);
 }
 

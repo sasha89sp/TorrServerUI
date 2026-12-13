@@ -21,9 +21,9 @@ use torrserver_core::{
 
 pub use cache::{
     cached_metadata_missing_ratings, clone_cached_metadata_to_hash, compact_posters_cache,
-    detect_image_extension, find_cached_poster_path, load_cached_ratings_map,
-    save_title_cache_mirror, try_reuse_cached_by_title, METADATA_CACHE_TTL_SECS,
-    METADATA_NEGATIVE_CACHE_TTL_SECS,
+    detect_image_extension, find_cached_poster_path, load_cached_genres_map,
+    load_cached_ratings_map, save_title_cache_mirror, try_reuse_cached_by_title,
+    METADATA_CACHE_TTL_SECS, METADATA_NEGATIVE_CACHE_TTL_SECS,
 };
 use cache::{load_cached_metadata, sanitize_hash_key};
 use cinemeta::{apply_level_cinemeta_by_id, apply_level_cinemeta_search};
@@ -155,7 +155,7 @@ pub async fn resolve_metadata_with_options(
             Client::builder()
                 .connect_timeout(Duration::from_secs(4))
                 .timeout(Duration::from_secs(6))
-                .user_agent("TorrServerUI/1.1 (+https://github.com/YouROK/TorrServer)")
+                .user_agent("AsrX/1.4 (+https://github.com/YouROK/TorrServer)")
                 .build()
                 .unwrap_or_else(|_| Client::new())
         });

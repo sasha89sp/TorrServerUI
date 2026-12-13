@@ -324,6 +324,35 @@ impl Default for SearchSettings {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LinkOpenMode {
+    DefaultBrowser,
+    InApp,
+}
+
+impl Default for LinkOpenMode {
+    fn default() -> Self {
+        Self::DefaultBrowser
+    }
+}
+
+impl LinkOpenMode {
+    pub fn as_index(self) -> i32 {
+        match self {
+            Self::DefaultBrowser => 0,
+            Self::InApp => 1,
+        }
+    }
+
+    pub fn from_index(idx: i32) -> Self {
+        match idx {
+            1 => Self::InApp,
+            _ => Self::DefaultBrowser,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
@@ -335,6 +364,8 @@ pub struct AppSettings {
     pub use_system_accent: bool,
     pub accent_color: String,
     pub language: Language,
+    pub custom_title_mode: u8,
+    pub link_open_mode: LinkOpenMode,
     pub simple_mode: bool,
     pub sidebar_mode: SidebarMode,
     pub mobile_hide_bottom_nav: bool,
@@ -372,6 +403,8 @@ impl Default for AppSettings {
             use_system_accent: false,
             accent_color: "#60CDFF".to_string(),
             language: Language::Ru,
+            custom_title_mode: 0,
+            link_open_mode: LinkOpenMode::DefaultBrowser,
             simple_mode: cfg!(target_os = "macos"),
             sidebar_mode: SidebarMode::Full,
             mobile_hide_bottom_nav: false,
@@ -405,6 +438,18 @@ impl AppSettings {
         self.revision = self.revision.saturating_add(1);
         self.updated_at = Utc::now().timestamp();
         self.engine = self.engine.clone().normalized();
+    }
+
+    pub fn effective_app_title(&self) -> &'static str {
+        match self.custom_title_mode {
+            1 => "Special for Elena Vasilievna Е.",
+            2 => "Special for Masha",
+            _ => "AsrX",
+        }
+    }
+
+    pub fn has_custom_heart(&self) -> bool {
+        matches!(self.custom_title_mode, 1 | 2)
     }
 }
 

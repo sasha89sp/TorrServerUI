@@ -141,20 +141,30 @@ export component Sidebar inherits Rectangle {
                 if !icons-only : VerticalLayout {
                     alignment: center;
                     Image {
-                        source: @image-url("../icons/app_icon.svg");
+                        source: @image-url("../icons/app_icon.png");
                         width: 20px;
                         height: 20px;
                     }
                 }
 
                 if !icons-only : Text {
-                    text: Strings.app-title;
+                    text: DiagnosticsState.effective-app-title;
                     color: Theme.text-primary;
                     font-size: Theme.font-panel-title;
                     font-weight: 700;
                     vertical-alignment: center;
                     horizontal-stretch: 1;
                     overflow: elide;
+                }
+
+                if !icons-only && DiagnosticsState.has-custom-heart : VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: @image-url("../icons/heart.svg");
+                        width: 14px;
+                        height: 14px;
+                        colorize: #EF4444;
+                    }
                 }
 
                 if !icons-only && PlatformCapsState.supports-workspace : VerticalLayout {

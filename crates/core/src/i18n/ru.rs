@@ -2,7 +2,7 @@ use super::StringsBundle;
 
 pub fn strings_ru() -> StringsBundle {
     StringsBundle {
-        app_title: "TorrServerUI",
+        app_title: "AsrX",
         nav_torrents: "Раздачи",
         nav_search: "Поиск и Топ",
         nav_downloads: "Загрузки (Офлайн)",
@@ -108,7 +108,7 @@ pub fn strings_ru() -> StringsBundle {
         tray_exit: "Выход",
         diagnostics_title: "Диагностика и Live-профайлер",
         diagnostics_log_header: "Журнал torrserver-ui.log (ротация 1 МБ)",
-        about_title: "О программе TorrServerUI",
+        about_title: "О программе AsrX",
         about_changelog: "История версий (CHANGELOG.md)",
         empty_torrents_title: "Список раздач пуст",
         empty_torrents_hint: "Вставьте magnet/infohash, перетащите .torrent в окно или скачайте MatriX в Настройках.",

@@ -1,25 +1,40 @@
-project: TorrServerUI
-version: "1.3.1"
+project: AsrX
+version: "1.4.0"
 current_stage: 8
-last_updated: "2026-12-12"
+last_updated: "2026-12-13"
 next_action: >
-  Завершён релизный пакет v1.3.1 (включая исправление тихого незапуска Android APK):
-  (1) Полностью переработаны запуск, линковка и диагностика Android APK: в `crates/app/build.rs` добавлен `cargo:rustc-link-lib=c++_shared`, а в `build-android.yml` — обязательная упаковка NDK `libc++_shared.so` и CI-проверка `_ZNSt6ndk1` / `DT_NEEDED` (устраняет `dlopen failed: cannot locate symbol "_ZNSt6ndk113hash_memoryEPKvm"`); тяжёлый `bootstrap` выполняется на выделенном `8 МБ` потоке `tsui-bootstrap`, `android_main` (`slint::android::init` + `MainWindow::new()` + `ui.run()`) сохраняет родной `ALooper`-поток с `catch_unwind`, включено 16 КБ выравнивание ELF (`-Wl,-z,max-page-size=16384`) для Android 15/16, в `AndroidManifest.xml` добавлены `extractNativeLibs="true"` / `hasCode="true"`, в `android_bridge.rs` добавлен `getFilesDir()` fallback, а в `MainActivity.kt` + `StartupErrorActivity.kt` — явная предзагрузка `.so` и экран диагностики ошибок с копированием отчёта вместо беззвучного выхода;
-  (2) Исправлены ошибки компиляции Android (`E0382` в `bootstrap.rs`, `E0505` в `android_bridge.rs`);
-  (3) Исправлена работа AmneziaWG при блокировке DNS (`no such host`): встроенный DoH-резолв `Endpoint` (`1.1.1.1`/`1.0.0.1`/`dns.google`), декодер `vpn://...` (Qt qCompress+JSON → INI), 1-клик подбор рабочего прямого `WARP IP` и понятные русские ошибки в UI/тултипе;
-  (4) Глобальные русские ховер-подсказки на всех сложных кнопках (Поиск, Раздачи, Загрузки, Диагностика, Настройки, Статус-бар), переименование «Поиск и Топ», кнопка очистки `×`, 9-сек таймаут превью метаданных, скрытие `JacRed: 0` и `DHT 0`;
-  (5) Интерактивная памятка «Как закрепить IP?» с кнопкой «Открыть роутер» в Настройках → Движок;
-  (6) Умная фильтрация «Простого режима» (скрытие CAM/TS/мёртвых, «★ Лучший выбор») и явные подписи `▶ Серия N` / `▶ Продолжить S01E04` с предзагрузкой до 6 сериалов;
-  (7) Прямые ссылки скачивания по ОС из GitHub Releases, перенос настроек+Избранного в 1 клик (`.json` без секретов) и горячие клавиши `Ctrl/Cmd+1..5` + `Ctrl/Cmd+D`.
-  Все `.rs` и `.slint` файлы строго ≤ 500 строк, заглушек/TODO нет; зафиксировано в `CHANGELOG.md`, `ATLAS.md`, `DECISIONS.md`, `BUGS.md`.
-  Следующий шаг: запушить изменения в GitHub (и при необходимости пересоздать/создать тег `v1.3.1`), пересобрать APK в GitHub Actions и проверить запуск нового APK на Android (при любой редкой ошибке теперь откроется экран `StartupErrorActivity`, а детальный лог доступен через `adb logcat -s TorrServerUI`).
+  Завершён релизный пакет AsrX v1.4.0:
+  (1) Полный ребрендинг в AsrX v1.4.0 (новые иконки assets/icons/AsrX_*.png + AsrX.ico,
+      бинарник AsrX.exe, бандл AsrX.app, Android label="AsrX" versionCode=140,
+      Smart TV MSX/DLNA названия, артефакты CI) при 100% сохранении совместимости
+      идентификаторов (com.torrserverui.app, UserData/, Keystore alias TorrServerUI_SecretKey_v1,
+      update_repo sasha89sp/TorrServerUI, WebDAV-папка TorrServerUI). Добавлен скрытый
+      селектор заголовка (5 кликов по версии в «О программе»);
+  (2) «Режим Дом» переименован в «Режим Лайт» (Ctrl/Cmd+D) с отображением живых сидов/пиров
+      в карточках Поиска и сортировкой по умолчанию от максимального числа сидов;
+      кнопка «На ТВ» разблокирована в обоих режимах; исправлено обрезание мобильного SearchView (412x860);
+  (3) Реализованы фильтр по жанрам в Поиске (core/genres.rs + кеш постеров), кликабельные
+      ссылки КП/IMDb/Трейлер/Источник в Обзоре и выбор режима открытия ссылок
+      (Системный браузер или Встроенное окно: Windows WebView2, macOS WKWebView --internal-webview,
+      Android WebViewActivity);
+  (4) Реализовано кроссплатформенное самообновление из GitHub Releases с тихой проверкой при старте,
+      настраиваемым/отключаемым репозиторием, проверкой SHA-256 (checksums.txt), полным
+      локальным бэкапом, заменой AsrX.exe (Windows), распаковкой AsrX.app без карантина (macOS)
+      и запуском системного установщика APK через FileProvider (Android);
+  (5) В build-macos.yml добавлена автоматическая упаковка самодостаточного aria2c (+ dylib в
+      Contents/Frameworks/ через install_name_tool) для arm64/x64/universal DMG и русская памятка
+      `docs/Прочитай меня — Запуск на macOS.txt`.
+  Следующий шаг: запушить изменения в GitHub (и создать тег `v1.4.0` для публикации GitHub Release);
+  для бесшовного OTA-обновления APK без удаления старой версии на Android рекомендуется один раз
+  добавить в Secrets репозитория ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD,
+  ANDROID_KEY_ALIAS и ANDROID_KEY_PASSWORD.
 stages:
   - id: 0
     name: "Каркас, документация и CI"
     status: completed
     tasks:
       - Создать корневые файлы (AGENTS.md, SPEC.md, ARCHITECTURE.md, DESIGN_SYSTEM.md, ATLAS.md, DECISIONS.md, HANDOFF.yaml, BUGS.md, CHANGELOG.md).
-      - Настроить Cargo workspace (core, infra, platform, app, ui) и GitHub Actions (Windows x64 portable, static CRT, 8MB stack).
+      - Настроить Cargo workspace (core, infra, platform, app, ui) и GitHub Actions (Windows x64 portable, macOS, Android).
   - id: 1
     name: "Хранилище, портативность и базовый Fluent UI"
     status: completed
@@ -35,40 +50,40 @@ stages:
     name: "Движок TorrServer и управление раздачами"
     status: completed
     tasks:
-      - Локальный/удалённый режим, Basic Auth, Silo-детект, менеджер версий GitHub MatriX (MZ-check Windows-only), Watchdog (1.6s), /settings sync, UDP LAN IP.
+      - Локальный/удалённый режим, Basic Auth, Silo-детект, менеджер версий GitHub MatriX (MZ-check Windows-only), Watchdog, /settings sync, UDP LAN IP.
       - Добавление раздач, монитор буфера (1.2s), локальный бэкап/автовосстановление, фильтры, сортировка, действия над строками, player.rs (автопоиск 13+ плееров).
   - id: 4
     name: "Правая панель деталей и каскад метаданных"
     status: completed
     tasks:
       - Вкладки Обзор, Файлы, Кадры (лайтбокс), Пиры (16-точечный live-график).
-      - 5-уровневый каскад метаданных с кешем 7 дней в posters/.
+      - 5-уровневый бесключевой каскад метаданных с раздельным TTL кеша и кликабельными ссылками КП/IMDb/Трейлер/Источник.
   - id: 5
-    name: "Поиск, RuTracker (HTTP + WebView2) и История"
+    name: "Поиск, RuTracker (HTTP + WebView) и История"
     status: completed
     tasks:
-      - RuTor, RuTracker (cp1251 + прокси + отдельное окно wry WebView2), JacRed, Топ 24ч с дедупликацией.
+      - RuTor, RuTracker (cp1251 + прокси + отдельное окно wry WebView2/WKWebView), 12 зеркал JacRed, Топы 24ч–Год, фильтр жанров, Режим Лайт с сидами.
       - История просмотров и Избранное (history.json до 200 записей).
   - id: 6
     name: "SecretStore, WebDAV-синхронизация и Workspace"
     status: completed
     tasks:
-      - DPAPI/Keychain + Мастер-пароль (Argon2 + ChaCha20-Poly1305) в UserData/secrets.enc.
+      - DPAPI/Keychain/Android Keystore + Мастер-пароль (Argon2 + ChaCha20-Poly1305) в UserData/secrets.enc.
       - WebDAV (Яндекс, Mail.ru, Custom), .sync.lock (120s), слияние по revision, снапшот БД + модалка конфликта, бэкапы по расписанию (Daily/Weekly).
       - Пресеты Workspace в SQLite, открепление вкладок (DetachedWindow), запуск внешних модулей UserData/modules/.
   - id: 7
-    name: "Диагностика, Live-профайлер и О программе"
+    name: "Диагностика, Live-профайлер, О программе и Самообновление"
     status: completed
     tasks:
-      - Автопроверка 7 подсистем, журнал 300 событий с фильтрацией и поиском, Markdown-снимок для ИИ без секретов.
-      - Live-профайлер (2 сек: CPU, WS, Private, Handles, GDI/USER, crash.log, экспорт в UserData/Exports/).
-      - Встроенный CHANGELOG.md и проверка обновлений на GitHub Releases API.
+      - Автопроверка подсистем, анализатор узких мест, журнал 300 событий с фильтрацией и поиском, Markdown-снимок для ИИ без секретов.
+      - Live-профайлер (2 сек: CPU, UI RAM, MatriX RAM, Handles, GDI/USER, crash.log, экспорт в UserData/Exports/).
+      - Встроенный CHANGELOG.md и кроссплатформенное самообновление AsrX через GitHub Releases (SHA-256 + бэкап).
   - id: 8
-    name: "Мини-пульт, AmneziaWG, Умные плейлисты, Офлайн-загрузки (aria2c/MatriX) и macOS/Android"
+    name: "Мини-пульт, AmneziaWG, Умные плейлисты, Офлайн-загрузки (aria2c/MatriX), Smart TV LAN-мост и macOS/Android"
     status: completed
     tasks:
-      - Прокручиваемая навигация сайдбара + закреплённый 5-строчный мини-пульт (движок загрузок + ⇄, LAN IP 1-клик, MatriX ↻/🌐, AmneziaWG, WebDAV rev. N), MobileHeader для Android и быстрые кнопки сохранения (⬇ / ✓ На диске).
-      - Встроенный локальный SOCKS5-прокси AmneziaWG (socks5h:// только для поиска/метаданных/WebView2 --proxy-server, режимы Выкл/Авто/Всегда, кеш недоступности 20 мин, до 3 конфигов в SecretStore).
-      - SQLite v2 умные плейлисты (Все/Мой/Общее/кастомные, удаление только осиротевших раздач, экспорт JSON/M3U), умная кнопка «Продолжить S01E05» и расширенный WebDAV (автодобавление раздач + vpn_secrets.enc только при Мастер-пароле).
-      - Офлайн-загрузки MatriX (HTTP Range/.part + pre-flight) и On-Demand aria2c (127.0.0.1 JSON-RPC + токен, 45с автосон, автопауза при стриминге, fallback), Wake Lock, Менеджер хранилища, Wake-from-Sleep и опция автопроверки релизов MatriX.
-      - PlatformCapabilities, нативная поддержка macOS (пути, LaunchAgent, Keychain, IINA/MPV/VLC, Finder, chmod +x, скругления), Android Foreground Service hook, Windows-only PE MZ check и горячие клавиши Ctrl/Cmd+V/F/, + Esc.
+      - Прокручиваемая навигация сайдбара + закреплённый 5-строчный мини-пульт, MobileHeader + MobileDrawer для Android и быстрые кнопки сохранения (⬇ / ✓ На диске).
+      - Встроенный локальный SOCKS5h-прокси AmneziaWG (DoH-резолв Endpoint, vpn:// декодер, WARP IP подбор).
+      - SQLite v2 умные плейлисты, двусторонняя синхронизация серий + IPC позиция просмотра, плагин lampa-sync.js, MSX и DLNA («На ТВ» в обоих режимах).
+      - Офлайн-загрузки MatriX/aria2c/Гибрид (с встроенным aria2c для macOS arm64/x64/universal), Wake Lock, Менеджер хранилища и горячие клавиши.
+      - Встроенный просмотр ссылок (Edge WebView2 / macOS WKWebView --internal-webview / Android WebViewActivity) и скрытый селектор заголовка.

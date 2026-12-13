@@ -17,7 +17,7 @@ import androidx.core.app.NotificationCompat
 class TorrServerForegroundService : Service() {
 
     companion object {
-        private const val TAG = "TorrServerUI"
+        private const val TAG = "AsrX"
         const val CHANNEL_ID = "torrserverui_bg_channel"
         const val NOTIFICATION_ID = 8090
         const val EXTRA_REASON = "reason"
@@ -58,7 +58,7 @@ class TorrServerForegroundService : Service() {
             if (nm.getNotificationChannel(CHANNEL_ID) == null) {
                 val ch = NotificationChannel(
                     CHANNEL_ID,
-                    "TorrServerUI Background Engine",
+                    "AsrX Background Engine",
                     NotificationManager.IMPORTANCE_LOW
                 ).apply {
                     description = "Поддерживает работу TorrServer и офлайн-загрузок в фоне"
@@ -76,7 +76,7 @@ class TorrServerForegroundService : Service() {
         val pending = PendingIntent.getActivity(this, 0, openIntent, piFlags)
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("TorrServerUI")
+            .setContentTitle("AsrX")
             .setContentText(reason)
             .setSmallIcon(R.drawable.ic_stat_torrserver)
             .setOngoing(true)
@@ -89,7 +89,7 @@ class TorrServerForegroundService : Service() {
         if (wakeLock?.isHeld == true) return
         try {
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "TorrServerUI::BgWakeLock").apply {
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AsrX::BgWakeLock").apply {
                 setReferenceCounted(false)
                 acquire(6 * 60 * 60 * 1000L)
             }

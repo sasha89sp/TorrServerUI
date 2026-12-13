@@ -3,11 +3,31 @@ use torrserver_infra::{build_search_client, test_jacred_detailed};
 use torrserver_ui::slint::{self, ComponentHandle, SharedString};
 use torrserver_ui::{MainWindow, SearchState};
 
-use crate::search_bridge::push_search_config_to_ui;
 use crate::sync_security_bridge::persist_secret_mutation;
 use crate::ui_sync::push_logs_to_ui;
 use crate::viewmodel::AppController;
 use crate::vpn_bridge::resolve_active_vpn_socks5h;
+
+pub fn push_search_config_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
+    let cfg = ctrl
+        .settings
+        .lock()
+        .map(|s| s.search.clone())
+        .unwrap_or_default();
+    let has_cookie = !ctrl.search.current_cookie().trim().is_empty();
+    let jacred_key = ctrl.search.current_jacred_api_key();
+    let ss = ui.global::<SearchState>();
+    ss.set_enable_rutor(cfg.enable_rutor);
+    ss.set_enable_rutracker(cfg.enable_rutracker);
+    ss.set_enable_jacred(cfg.enable_jacred);
+    ss.set_rutor_url(SharedString::from(cfg.rutor_url.as_str()));
+    ss.set_rutracker_url(SharedString::from(cfg.rutracker_url.as_str()));
+    ss.set_jacred_url(SharedString::from(cfg.jacred_url.as_str()));
+    ss.set_jacred_api_key(SharedString::from(jacred_key));
+    ss.set_rutracker_proxy(SharedString::from(cfg.rutracker_proxy.as_str()));
+    ss.set_has_rutracker_cookie(has_cookie);
+    ss.set_show_inspector(cfg.show_search_inspector);
+}
 
 fn normalize_url_or_default(raw: &str, fallback: &str) -> String {
     let trimmed = raw.trim().trim_end_matches('/');

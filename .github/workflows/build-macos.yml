@@ -1,4 +1,4 @@
-name: Build macOS Universal (.app & .dmg)
+name: Build macOS (.app, .zip & .dmg)
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  build-macos-universal:
+  build-macos:
     runs-on: macos-latest
     env:
       CARGO_TERM_COLOR: always
@@ -28,115 +28,65 @@ jobs:
       - name: Cache Cargo registry and target
         uses: Swatinem/rust-cache@v2
         with:
-          key: macos-universal
+          key: macos-asrx-v2
+
+      - name: Install Homebrew aria2 for arm64 bundling
+        run: brew install aria2
 
       - name: Run workspace unit tests (arm64)
         run: cargo test --workspace --target aarch64-apple-darwin
 
-      - name: Build TorrServerUI (Apple Silicon arm64)
-        run: cargo build --release --package torrserver-app --bin TorrServerUI --target aarch64-apple-darwin
+      - name: Build AsrX (Apple Silicon arm64)
+        run: cargo build --release --package torrserver-app --bin AsrX --target aarch64-apple-darwin
 
-      - name: Build TorrServerUI (Intel x86_64)
-        run: cargo build --release --package torrserver-app --bin TorrServerUI --target x86_64-apple-darwin
+      - name: Build AsrX (Intel x86_64)
+        run: cargo build --release --package torrserver-app --bin AsrX --target x86_64-apple-darwin
 
-      - name: Combine Universal binary, generate AppIcon.icns, and package .app + .dmg
+      - name: Package AsrX.app bundles (arm64, x64, universal DMG) with bundled aria2c and guide
         run: |
           set -euo pipefail
-          STAGE="dist-macos-universal"
-          APP="$STAGE/TorrServerUI.app"
-          rm -rf "$STAGE" AppIcon.iconset icon_1024.png
-          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" AppIcon.iconset
+          STAGE="dist-macos"
+          rm -rf "$STAGE" AppIcon.iconset AsrX-macos-*.zip AsrX-macos-universal.dmg
+          mkdir -p "$STAGE" AppIcon.iconset
 
-          lipo -create \
-            "target/aarch64-apple-darwin/release/TorrServerUI" \
-            "target/x86_64-apple-darwin/release/TorrServerUI" \
-            -output "$APP/Contents/MacOS/TorrServerUI"
-          chmod +x "$APP/Contents/MacOS/TorrServerUI"
-          lipo -info "$APP/Contents/MacOS/TorrServerUI"
+          ICON_SRC="assets/icons/AsrX_1024.png"
+          test -f "$ICON_SRC"
+          sips -z 16 16     "$ICON_SRC" --out AppIcon.iconset/icon_16x16.png >/dev/null
+          sips -z 32 32     "$ICON_SRC" --out AppIcon.iconset/icon_16x16@2x.png >/dev/null
+          sips -z 32 32     "$ICON_SRC" --out AppIcon.iconset/icon_32x32.png >/dev/null
+          sips -z 64 64     "$ICON_SRC" --out AppIcon.iconset/icon_32x32@2x.png >/dev/null
+          sips -z 128 128   "$ICON_SRC" --out AppIcon.iconset/icon_128x128.png >/dev/null
+          sips -z 256 256   "$ICON_SRC" --out AppIcon.iconset/icon_128x128@2x.png >/dev/null
+          sips -z 256 256   "$ICON_SRC" --out AppIcon.iconset/icon_256x256.png >/dev/null
+          sips -z 512 512   "$ICON_SRC" --out AppIcon.iconset/icon_256x256@2x.png >/dev/null
+          sips -z 512 512   "$ICON_SRC" --out AppIcon.iconset/icon_512x512.png >/dev/null
+          cp "$ICON_SRC" AppIcon.iconset/icon_512x512@2x.png
+          iconutil -c icns AppIcon.iconset -o "$STAGE/AppIcon.icns"
 
-          python3 - <<'PY'
-          import math, struct, zlib
-
-          W = H = 1024
-          rows = []
-          cx, cy = W / 2.0, H / 2.0
-          ax, ay = 395.0, 315.0
-          bx, by = 395.0, 709.0
-          px, py = 720.0, 512.0
-
-          def sign(x1, y1, x2, y2, x3, y3):
-              return (x1 - x3) * (y2 - y3) - (x2 - x3) * (y1 - y3)
-
-          def in_tri(x, y):
-              d1 = sign(x, y, ax, ay, bx, by)
-              d2 = sign(x, y, bx, by, px, py)
-              d3 = sign(x, y, px, py, ax, ay)
-              has_neg = (d1 < 0) or (d2 < 0) or (d3 < 0)
-              has_pos = (d1 > 0) or (d2 > 0) or (d3 > 0)
-              return not (has_neg and has_pos)
-
-          for y in range(H):
-              row = bytearray(1 + W * 4)
-              for x in range(W):
-                  dx = max(abs(x - cx) - 340.0, 0.0)
-                  dy = max(abs(y - cy) - 340.0, 0.0)
-                  corner_d = math.hypot(dx, dy)
-                  if corner_d > 170.0:
-                      r, g, b, a = 0, 0, 0, 0
-                  else:
-                      dist = math.hypot(x - cx, y - cy)
-                      if in_tri(x, y) or (295.0 <= dist <= 345.0):
-                          r, g, b, a = 96, 205, 255, 255
-                      elif corner_d > 162.0:
-                          r, g, b, a = 48, 60, 76, 255
-                      else:
-                          r, g, b, a = 24, 26, 32, 255
-                  off = 1 + x * 4
-                  row[off:off+4] = bytes((r, g, b, a))
-              rows.append(bytes(row))
-
-          def chunk(tag, data):
-              return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
-
-          ihdr = struct.pack(">IIBBBBB", W, H, 8, 6, 0, 0, 0)
-          idat = zlib.compress(b"".join(rows), 6)
-          with open("icon_1024.png", "wb") as f:
-              f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b""))
-          PY
-
-          sips -z 16 16     icon_1024.png --out AppIcon.iconset/icon_16x16.png >/dev/null
-          sips -z 32 32     icon_1024.png --out AppIcon.iconset/icon_16x16@2x.png >/dev/null
-          sips -z 32 32     icon_1024.png --out AppIcon.iconset/icon_32x32.png >/dev/null
-          sips -z 64 64     icon_1024.png --out AppIcon.iconset/icon_32x32@2x.png >/dev/null
-          sips -z 128 128   icon_1024.png --out AppIcon.iconset/icon_128x128.png >/dev/null
-          sips -z 256 256   icon_1024.png --out AppIcon.iconset/icon_128x128@2x.png >/dev/null
-          sips -z 256 256   icon_1024.png --out AppIcon.iconset/icon_256x256.png >/dev/null
-          sips -z 512 512   icon_1024.png --out AppIcon.iconset/icon_256x256@2x.png >/dev/null
-          sips -z 512 512   icon_1024.png --out AppIcon.iconset/icon_512x512.png >/dev/null
-          cp icon_1024.png AppIcon.iconset/icon_512x512@2x.png
-          iconutil -c icns AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
-
-          cp CHANGELOG.md "$APP/Contents/Resources/CHANGELOG.md"
-
-          cat > "$APP/Contents/Info.plist" <<'PLIST'
+          init_bundle_skeleton() {
+            local APP="$1"
+            mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
+            cp "$STAGE/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+            cp CHANGELOG.md "$APP/Contents/Resources/CHANGELOG.md"
+            cat > "$APP/Contents/Info.plist" <<'PLIST'
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
           <dict>
             <key>CFBundleName</key>
-            <string>TorrServerUI</string>
+            <string>AsrX</string>
             <key>CFBundleDisplayName</key>
-            <string>TorrServerUI</string>
+            <string>AsrX</string>
             <key>CFBundleIdentifier</key>
             <string>com.torrserverui.app</string>
             <key>CFBundleVersion</key>
-            <string>1.3.1</string>
+            <string>1.4.0</string>
             <key>CFBundleShortVersionString</key>
-            <string>1.3.1</string>
+            <string>1.4.0</string>
             <key>CFBundlePackageType</key>
             <string>APPL</string>
             <key>CFBundleExecutable</key>
-            <string>TorrServerUI</string>
+            <string>AsrX</string>
             <key>CFBundleIconFile</key>
             <string>AppIcon</string>
             <key>LSMinimumSystemVersion</key>
@@ -151,21 +101,79 @@ jobs:
           </dict>
           </plist>
           PLIST
+          }
 
-          codesign --force --deep --sign - "$APP"
+          GUIDE_SRC="docs/Прочитай меня — Запуск на macOS.txt"
+          test -f "$GUIDE_SRC"
+
+          # 1. Apple Silicon arm64 bundle
+          STAGE_ARM="$STAGE/arm64"
+          APP_ARM="$STAGE_ARM/AsrX.app"
+          init_bundle_skeleton "$APP_ARM"
+          cp "target/aarch64-apple-darwin/release/AsrX" "$APP_ARM/Contents/MacOS/AsrX"
+          chmod +x "$APP_ARM/Contents/MacOS/AsrX"
+          python3 .github/scripts/bundle_macos_aria2.py bundle-arm64 \
+            --src "$(brew --prefix aria2)/bin/aria2c" \
+            --app "$APP_ARM" \
+            --brew-prefix "$(brew --prefix)"
+          echo "Verifying self-contained arm64 aria2c..."
+          otool -L "$APP_ARM/Contents/MacOS/aria2c"
+          "$APP_ARM/Contents/MacOS/aria2c" --version | head -n 2
+          codesign --force --deep --sign - "$APP_ARM"
+          cp "$GUIDE_SRC" "$STAGE_ARM/Прочитай меня — Запуск на macOS.txt"
+          (cd "$STAGE_ARM" && ditto -c -k --sequesterRsrc . "../../AsrX-macos-arm64.zip")
+
+          # 2. Intel x86_64 bundle
+          STAGE_X64="$STAGE/x64"
+          APP_X64="$STAGE_X64/AsrX.app"
+          init_bundle_skeleton "$APP_X64"
+          cp "target/x86_64-apple-darwin/release/AsrX" "$APP_X64/Contents/MacOS/AsrX"
+          chmod +x "$APP_X64/Contents/MacOS/AsrX"
+          HAS_X64_ARIA=0
+          if python3 .github/scripts/bundle_macos_aria2.py bundle-x64 --app "$APP_X64"; then
+            HAS_X64_ARIA=1
+            otool -L "$APP_X64/Contents/MacOS/aria2c"
+          else
+            echo "::warning::x86_64 aria2c bottle bundling skipped; x64 bundle will use MatriX fallback or system brew aria2"
+          fi
+          codesign --force --deep --sign - "$APP_X64"
+          cp "$GUIDE_SRC" "$STAGE_X64/Прочитай меня — Запуск на macOS.txt"
+          (cd "$STAGE_X64" && ditto -c -k --sequesterRsrc . "../../AsrX-macos-x64.zip")
+
+          # 3. Universal .app + .dmg
+          STAGE_UNI="$STAGE/universal"
+          APP_UNI="$STAGE_UNI/AsrX.app"
+          init_bundle_skeleton "$APP_UNI"
+          lipo -create \
+            "target/aarch64-apple-darwin/release/AsrX" \
+            "target/x86_64-apple-darwin/release/AsrX" \
+            -output "$APP_UNI/Contents/MacOS/AsrX"
+          chmod +x "$APP_UNI/Contents/MacOS/AsrX"
+          if [ "$HAS_X64_ARIA" = "1" ]; then
+            python3 .github/scripts/bundle_macos_aria2.py merge-universal \
+              --arm-app "$APP_ARM" \
+              --x64-app "$APP_X64" \
+              --uni-app "$APP_UNI"
+          else
+            cp "$APP_ARM/Contents/MacOS/aria2c" "$APP_UNI/Contents/MacOS/aria2c"
+            cp -R "$APP_ARM/Contents/Frameworks/." "$APP_UNI/Contents/Frameworks/"
+          fi
+          "$APP_UNI/Contents/MacOS/aria2c" --version | head -n 2
+          codesign --force --deep --sign - "$APP_UNI"
 
           DMG_DIR="$STAGE/dmg_root"
           mkdir -p "$DMG_DIR"
-          cp -R "$APP" "$DMG_DIR/TorrServerUI.app"
+          cp -R "$APP_UNI" "$DMG_DIR/AsrX.app"
+          cp "$GUIDE_SRC" "$DMG_DIR/Прочитай меня — Запуск на macOS.txt"
           ln -s /Applications "$DMG_DIR/Applications"
-          hdiutil create -volname "TorrServerUI 1.3.1" -srcfolder "$DMG_DIR" -ov -format UDZO "TorrServerUI-macos-universal.dmg"
-          ditto -c -k --sequesterRsrc --keepParent "$APP" "TorrServerUI-macos-universal.zip"
+          hdiutil create -volname "AsrX 1.4.0" -srcfolder "$DMG_DIR" -ov -format UDZO "AsrX-macos-universal.dmg"
 
-      - name: Upload macOS Universal artifacts
+      - name: Upload macOS artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: TorrServerUI-macos-universal
+          name: AsrX-macos
           path: |
-            TorrServerUI-macos-universal.dmg
-            TorrServerUI-macos-universal.zip
+            AsrX-macos-universal.dmg
+            AsrX-macos-arm64.zip
+            AsrX-macos-x64.zip
           if-no-files-found: error

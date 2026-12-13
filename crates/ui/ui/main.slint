@@ -39,8 +39,8 @@ export {
 }
 
 export component MainWindow inherits Window {
-    title: Strings.app-title;
-    icon: @image-url("icons/app_icon.svg");
+    title: DiagnosticsState.effective-app-title;
+    icon: @image-url("icons/app_icon.png");
     preferred-width: 1280px;
     preferred-height: 800px;
     min-width: 360px;
@@ -123,7 +123,7 @@ export component MainWindow inherits Window {
     in property <bool> read-only-mode: false;
     in property <string> data-dir-path: "UserData";
     in property <string> storage-status-note: "";
-    in property <string> app-version: "v1.3.1";
+    in property <string> app-version: "v1.4.0";
     in property <string> changelog-text: "";
     in property <bool> engine-online: false;
     in property <string> engine-version-label: "MatriX Idle";
@@ -318,11 +318,20 @@ export component MainWindow inherits Window {
                             }
 
                             Text {
-                                text: Strings.app-title;
+                                text: DiagnosticsState.effective-app-title;
                                 color: Theme.text-primary;
                                 font-size: Theme.font-panel-title;
                                 font-weight: 600;
                                 vertical-alignment: center;
+                            }
+                            if DiagnosticsState.has-custom-heart : VerticalLayout {
+                                alignment: center;
+                                Image {
+                                    source: @image-url("icons/heart.svg");
+                                    width: 14px;
+                                    height: 14px;
+                                    colorize: #EF4444;
+                                }
                             }
                         }
                     }

@@ -304,15 +304,31 @@ pub fn locate_aria2_binary(aria2_dir: &Path, custom_path: &str) -> Option<std::p
             return Some(p);
         }
     }
-    #[cfg(target_os = "windows")]
-    let local_candidates = [aria2_dir.join("aria2c.exe")];
-    #[cfg(not(target_os = "windows"))]
-    let local_candidates = [aria2_dir.join("aria2c")];
 
-    for cand in local_candidates {
-        if cand.is_file() {
-            return Some(cand);
+    #[cfg(target_os = "windows")]
+    let bin_name = "aria2c.exe";
+    #[cfg(not(target_os = "windows"))]
+    let bin_name = "aria2c";
+
+    if let Ok(exe_path) = std::env::current_exe() {
+        if let Some(exe_dir) = exe_path.parent() {
+            let sibling = exe_dir.join(bin_name);
+            if sibling.is_file() {
+                return Some(sibling);
+            }
+            #[cfg(target_os = "macos")]
+            if let Some(contents_dir) = exe_dir.parent() {
+                let bundled = contents_dir.join("Resources").join("aria2c");
+                if bundled.is_file() {
+                    return Some(bundled);
+                }
+            }
         }
+    }
+
+    let local_bin = aria2_dir.join(bin_name);
+    if local_bin.is_file() {
+        return Some(local_bin);
     }
 
     #[cfg(target_os = "macos")]

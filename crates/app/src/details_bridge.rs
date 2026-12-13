@@ -4,7 +4,6 @@ use torrserver_core::TorrentDetailsData;
 use torrserver_infra::{
     fetch_torrent_details, resolve_metadata_with_options, MetadataResolveOptions,
 };
-use torrserver_platform::open_url_in_browser;
 use torrserver_ui::slint::{self, ComponentHandle, SharedString};
 use torrserver_ui::{DetailsState, MainWindow};
 
@@ -13,6 +12,9 @@ use crate::details_ui::{
     init_details_speed_graph, persist_note_async, play_single_file_action, push_files_to_ui,
     push_lightbox_to_ui, push_metadata_and_frames_to_ui, push_peers_to_ui, resolve_origin_label,
     step_lightbox,
+};
+use crate::link_opener::{
+    open_configured_url, open_details_imdb, open_details_kinopoisk, open_details_trailer,
 };
 use crate::viewmodel::AppController;
 use crate::vpn_bridge::resolve_active_vpn_socks5h;
@@ -48,32 +50,22 @@ pub fn wire_details_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         });
     }
     {
-        let c = Arc::clone(ctrl);
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ds.on_open_tracker_url(move |url| {
-            let u = url.trim().to_string();
-            if u.starts_with("http://") || u.starts_with("https://") {
-                let logger = c.logger.clone();
-                c.runtime.spawn_blocking(move || {
-                    if let Err(err) = open_url_in_browser(&u) {
-                        logger.warn(format!("Failed to open tracker URL: {err}"));
-                    }
-                });
-            }
+            open_configured_url(&c, Some(w.clone()), url.to_string(), "Страница раздачи");
         });
     }
     {
-        let c = Arc::clone(ctrl);
-        ds.on_open_trailer(move |url| {
-            let u = url.trim().to_string();
-            if u.starts_with("http://") || u.starts_with("https://") {
-                let logger = c.logger.clone();
-                c.runtime.spawn_blocking(move || {
-                    if let Err(err) = open_url_in_browser(&u) {
-                        logger.warn(format!("Failed to open trailer URL: {err}"));
-                    }
-                });
-            }
-        });
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ds.on_open_trailer(move |url| open_details_trailer(&c, w.clone(), url.as_str()));
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ds.on_open_kinopoisk(move |hash| open_details_kinopoisk(&c, w.clone(), hash.as_str()));
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ds.on_open_imdb(move |hash| open_details_imdb(&c, w.clone(), hash.as_str()));
     }
     {
         let c = Arc::clone(ctrl);

@@ -105,7 +105,7 @@ export component DevicePreviewBar inherits Rectangle {
                 VerticalLayout {
                     alignment: center;
                     PreviewChip {
-                        label: PlatformCapsState.simple-mode ? "✓ Простой (Дом)" : "Простой (Дом)";
+                        label: PlatformCapsState.simple-mode ? "✓ Режим Лайт" : "Режим Лайт";
                         active: PlatformCapsState.simple-mode;
                         clicked => { PlatformCapsState.toggle-simple-mode(); }
                     }

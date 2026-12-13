@@ -103,8 +103,8 @@ export component DownloadsSettingsCard inherits Rectangle {
             }
         }
 
-        if PlatformCapsState.supports-aria2 && DownloadsState.aria2-path-hint != "" : Text {
-            text: "aria2c: " + DownloadsState.aria2-path-hint;
+        if PlatformCapsState.supports-aria2 && (DownloadsState.aria2-path-hint != "" || PlatformCapsState.is-macos) : Text {
+            text: "aria2c: " + (DownloadsState.aria2-path-hint != "" ? DownloadsState.aria2-path-hint : (PlatformCapsState.is-macos ? "встроен в пакет AsrX.app" : ""));
             color: DownloadsState.aria2-installed ? Theme.status-success : Theme.text-muted;
             font-size: Theme.font-badge;
             overflow: elide;

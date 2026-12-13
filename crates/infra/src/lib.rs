@@ -1,3 +1,4 @@
+pub mod app_updater;
 pub mod crash;
 pub mod db;
 pub mod db_lampa;
@@ -20,6 +21,10 @@ pub mod vpn_installer;
 pub mod vpn_proxy;
 pub mod webdav;
 
+pub use app_updater::{
+    apply_downloaded_update_and_relaunch, cleanup_old_windows_exe,
+    download_and_verify_release_asset, UpdateApplyOutcome,
+};
 pub use crash::install_panic_hook;
 pub use db::{AppDatabase, DbError};
 pub use db_stage8::peek_recorded_app_version;
@@ -41,7 +46,7 @@ pub use logging::AppLogger;
 pub use metadata::{
     cached_metadata_missing_ratings, clone_cached_metadata_to_hash, compact_posters_cache,
     detect_image_extension, ensure_card_thumbnail, find_cached_card_thumb_path,
-    find_cached_poster_path, load_cached_ratings_map, load_downscaled_rgba,
+    find_cached_poster_path, load_cached_genres_map, load_cached_ratings_map, load_downscaled_rgba,
     resolve_metadata_cascade, resolve_metadata_cascade_with_proxy, resolve_metadata_with_options,
     try_reuse_cached_by_title, MetadataResolveOptions, METADATA_CACHE_TTL_SECS,
     METADATA_NEGATIVE_CACHE_TTL_SECS,
@@ -75,8 +80,8 @@ pub use torrserver_core::{
 };
 pub use updates::{
     check_github_app_update, clear_crash_log, decode_amnezia_vpn_uri, export_text_artifact,
-    inspect_crash_log, poll_vlc_http_position, prepare_wireproxy_ini,
-    resolve_endpoint_host_via_doh_blocking,
+    fetch_github_release_details, inspect_crash_log, poll_vlc_http_position, prepare_wireproxy_ini,
+    resolve_endpoint_host_via_doh_blocking, AppReleaseDetails,
 };
 pub use vpn_installer::{
     download_vpn_proxy_binary, find_installed_vpn_proxy, install_local_vpn_proxy_binary,

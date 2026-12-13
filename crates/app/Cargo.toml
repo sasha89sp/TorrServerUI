@@ -10,7 +10,7 @@ crate-type = ["cdylib", "rlib"]
 path = "src/lib.rs"
 
 [[bin]]
-name = "TorrServerUI"
+name = "AsrX"
 path = "src/main.rs"
 
 [dependencies]

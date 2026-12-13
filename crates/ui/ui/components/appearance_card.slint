@@ -3,6 +3,7 @@ import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { SelectDropdown, CheckRow } from "ui_controls.slint";
 import { MobileUiState } from "../stage8_state.slint";
+import { DiagnosticsState } from "../stage67_state.slint";
 
 component AccentSwatch inherits Rectangle {
     in property <color> swatch-color;
@@ -219,6 +220,44 @@ export component AppearanceCard inherits Rectangle {
                     selected-index: MobileUiState.status-bar-pos;
                     selected(idx, _) => { MobileUiState.set-status-bar-pos(idx); }
                 }
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: Theme.border-default;
+        }
+
+        VerticalLayout {
+            spacing: 5px;
+            Text {
+                text: "Открытие ссылок (КП, IMDb, Трейлер, Трекер)";
+                color: Theme.text-secondary;
+                font-size: Theme.font-badge;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+            SelectDropdown {
+                popup-min-width: 240px;
+                options: ["Системный браузер", "Встроенный просмотрщик"];
+                selected-index: DiagnosticsState.link-open-mode;
+                selected(idx, _) => { DiagnosticsState.set-link-open-mode(idx); }
+            }
+        }
+
+        if DiagnosticsState.title-switcher-unlocked : VerticalLayout {
+            spacing: 6px;
+            Text {
+                text: "Заголовок приложения (персональный режим)";
+                color: Theme.accent;
+                font-size: Theme.font-badge;
+                font-weight: 600;
+            }
+            SelectDropdown {
+                popup-min-width: 260px;
+                options: ["AsrX (по умолчанию)", "Special for Elena Vasilievna Е.", "Special for Masha"];
+                selected-index: DiagnosticsState.custom-title-mode;
+                selected(idx, _) => { DiagnosticsState.set-custom-title-mode(idx); }
             }
         }
     }

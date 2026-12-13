@@ -62,10 +62,12 @@ pub fn apply_autostart(
 #[cfg(target_os = "windows")]
 const REG_RUN_PATH: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 #[cfg(target_os = "windows")]
-const REG_VALUE_NAME: &str = "TorrServerUI";
+const REG_VALUE_NAME: &str = "AsrX";
+#[cfg(target_os = "windows")]
+const LEGACY_REG_VALUE_NAME: &str = "TorrServerUI";
 
 #[cfg(target_os = "windows")]
-fn startup_shortcut_path() -> Option<PathBuf> {
+fn startup_dir_path() -> Option<PathBuf> {
     let appdata = std::env::var_os("APPDATA")?;
     Some(
         PathBuf::from(appdata)
@@ -73,9 +75,13 @@ fn startup_shortcut_path() -> Option<PathBuf> {
             .join("Windows")
             .join("Start Menu")
             .join("Programs")
-            .join("Startup")
-            .join("TorrServerUI.lnk"),
+            .join("Startup"),
     )
+}
+
+#[cfg(target_os = "windows")]
+fn startup_shortcut_path() -> Option<PathBuf> {
+    Some(startup_dir_path()?.join("AsrX.lnk"))
 }
 
 #[cfg(target_os = "windows")]
@@ -108,7 +114,10 @@ fn read_registry_target() -> Option<String> {
 
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let key = hkcu.open_subkey(REG_RUN_PATH).ok()?;
-    let cmd: String = key.get_value(REG_VALUE_NAME).ok()?;
+    let cmd: String = key
+        .get_value(REG_VALUE_NAME)
+        .or_else(|_| key.get_value(LEGACY_REG_VALUE_NAME))
+        .ok()?;
     Some(extract_exe_from_command(&cmd))
 }
 
@@ -166,7 +175,13 @@ fn inspect_windows_autostart(configured_mode: AutostartMode, current_exe: String
             }
         }
         AutostartMode::Shortcut => {
-            let recorded = startup_shortcut_path().and_then(|p| read_shortcut_target(&p));
+            let recorded = startup_shortcut_path()
+                .and_then(|p| read_shortcut_target(&p))
+                .or_else(|| {
+                    startup_dir_path()
+                        .map(|d| d.join("TorrServerUI.lnk"))
+                        .and_then(|p| read_shortcut_target(&p))
+                });
             let needs_repair = match &recorded {
                 Some(t) => normalize_win_path(t) != current_norm,
                 None => true,
@@ -189,6 +204,7 @@ fn remove_registry_entry() {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     if let Ok(key) = hkcu.open_subkey_with_flags(REG_RUN_PATH, KEY_WRITE) {
         let _ = key.delete_value(REG_VALUE_NAME);
+        let _ = key.delete_value(LEGACY_REG_VALUE_NAME);
     }
 }
 
@@ -197,6 +213,11 @@ fn remove_shortcut_entry() {
     if let Some(lnk) = startup_shortcut_path() {
         if lnk.exists() {
             let _ = std::fs::remove_file(lnk);
+        }
+    }
+    if let Some(legacy) = startup_dir_path().map(|d| d.join("TorrServerUI.lnk")) {
+        if legacy.exists() {
+            let _ = std::fs::remove_file(legacy);
         }
     }
 }
@@ -213,7 +234,7 @@ fn apply_windows_autostart(mode: AutostartMode, start_minimized: bool) -> Result
     let exe_str = exe.to_string_lossy().to_string();
     let args = if start_minimized { "--minimized" } else { "" };
 
-    // Always remove the opposite mechanism so only one entry exists cleanly.
+    // Always remove the opposite/legacy mechanism so only one entry exists cleanly.
     remove_registry_entry();
     remove_shortcut_entry();
 

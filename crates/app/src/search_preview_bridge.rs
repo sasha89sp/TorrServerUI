@@ -8,11 +8,11 @@ use torrserver_core::{
 use torrserver_infra::{
     find_cached_card_thumb_path, resolve_metadata_with_options, MetadataResolveOptions,
 };
-use torrserver_platform::open_url_in_browser;
 use torrserver_ui::slint::{self, ComponentHandle, Image, ModelRc, SharedString, VecModel};
 use torrserver_ui::{DetailsState, FrameThumbRow, MainWindow, SearchResultRow, SearchState};
 
 use crate::details_ui::load_slint_image_capped;
+use crate::link_opener::{open_configured_url, open_preview_imdb, open_preview_kinopoisk};
 use crate::poster_sync::{evict_card_poster_cache, load_card_poster_cached};
 use crate::search_add::build_search_details_data;
 use crate::search_bridge::push_search_results_to_ui;
@@ -195,18 +195,18 @@ pub fn wire_search_preview_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow)
     }
 
     {
-        let c = Arc::clone(ctrl);
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ss.on_open_preview_trailer(move |url| {
-            let u = url.trim().to_string();
-            if u.starts_with("http://") || u.starts_with("https://") {
-                let logger = c.logger.clone();
-                c.runtime.spawn_blocking(move || {
-                    if let Err(err) = open_url_in_browser(&u) {
-                        logger.warn(format!("Failed to open search trailer URL: {err}"));
-                    }
-                });
-            }
+            open_configured_url(&c, Some(w.clone()), url.to_string(), "Трейлер");
         });
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ss.on_open_preview_kinopoisk(move || open_preview_kinopoisk(&c, w.clone()));
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ss.on_open_preview_imdb(move || open_preview_imdb(&c, w.clone()));
     }
 
     {
@@ -390,9 +390,11 @@ fn load_search_preview_internal(
 
         c_bg.details
             .set_card_rating(&cache_key, meta.rating_kp, meta.rating_imdb);
+        c_bg.search.cache_genres(&cache_key, &meta.genres);
         if !ih.is_empty() {
             c_bg.details
                 .set_card_rating(&ih, meta.rating_kp, meta.rating_imdb);
+            c_bg.search.cache_genres(&ih, &meta.genres);
         }
 
         if c_bg.search.current_selected_id() != result_id {

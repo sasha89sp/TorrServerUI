@@ -8,10 +8,8 @@ pub enum WebViewEvent {
     Error(String),
 }
 
-/// Opens an isolated optional Windows Edge WebView2 (`wry`) window dedicated strictly to
-/// manual RuTracker authorization and Cloudflare verification.
-/// Persists its WebView2 profile in `data_dir` (`UserData/torrserver/webview2/`),
-/// intercepts clicked `magnet:` URIs directly, and harvests cookies on window close.
+/// Opens an isolated optional built-in browser window dedicated to
+/// manual RuTracker authorization and Cloudflare verification (Windows Edge WebView2 or macOS WKWebView).
 pub fn open_rutracker_webview<F>(
     url: String,
     data_dir: PathBuf,
@@ -29,32 +27,95 @@ where
 
     #[cfg(target_os = "windows")]
     {
-        std::thread::Builder::new()
-            .name("tsui-webview2".to_string())
-            .spawn(move || {
-                run_win32_webview2_window(trimmed, data_dir, proxy_url, is_dark, on_event);
-            })
-            .map_err(|e| format!("Failed to spawn WebView2 thread: {e}"))?;
-        Ok(())
+        spawn_win32_webview(
+            trimmed,
+            "Встроенный браузер — AsrX".to_string(),
+            data_dir,
+            proxy_url,
+            is_dark,
+            true,
+            Some(Box::new(on_event)),
+        )
     }
 
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    {
+        let _ = (proxy_url, is_dark);
+        crate::webview_macos::open_macos_rutracker_webview(trimmed, data_dir, on_event)
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
         let _ = (data_dir, proxy_url, is_dark, on_event);
-        Err("Isolated Edge WebView2 window is supported on Windows x64.".to_string())
+        Err("Встроенный браузер авторизации RuTracker поддерживается на Windows и macOS.".to_string())
+    }
+}
+
+/// Opens any HTTP/HTTPS URL inside a standalone Windows Edge WebView2 window.
+pub fn open_url_webview(
+    url: String,
+    title: String,
+    data_dir: PathBuf,
+    proxy_url: Option<String>,
+    is_dark: bool,
+) -> Result<(), String> {
+    let trimmed = url.trim().to_string();
+    if !trimmed.starts_with("http://") && !trimmed.starts_with("https://") {
+        return Err("URL must start with http:// or https://".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let win_title = if title.trim().is_empty() {
+            "AsrX".to_string()
+        } else {
+            format!("{} — AsrX", title.trim())
+        };
+        spawn_win32_webview(trimmed, win_title, data_dir, proxy_url, is_dark, false, None)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (title, data_dir, proxy_url, is_dark);
+        crate::window_win::open_url_in_browser(&trimmed)
     }
 }
 
 #[cfg(target_os = "windows")]
-fn run_win32_webview2_window<F>(
+fn spawn_win32_webview(
     url: String,
+    title: String,
     data_dir: PathBuf,
     proxy_url: Option<String>,
     is_dark: bool,
-    on_event: F,
-) where
-    F: Fn(WebViewEvent) + Send + Sync + 'static,
-{
+    harvest_cookies: bool,
+    on_event: Option<Box<dyn Fn(WebViewEvent) + Send + Sync>>,
+) -> Result<(), String> {
+    std::thread::Builder::new()
+        .name("asrx-webview2".to_string())
+        .spawn(move || {
+            run_win32_webview2_window(
+                url,
+                title,
+                data_dir,
+                proxy_url,
+                is_dark,
+                harvest_cookies,
+                on_event,
+            );
+        })
+        .map_err(|e| format!("Failed to spawn WebView2 thread: {e}"))?;
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn run_win32_webview2_window(
+    url: String,
+    title: String,
+    data_dir: PathBuf,
+    proxy_url: Option<String>,
+    is_dark: bool,
+    harvest_cookies: bool,
+    on_event: Option<Box<dyn Fn(WebViewEvent) + Send + Sync>>,
+) {
     use raw_window_handle::{
         HandleError, HasWindowHandle, RawWindowHandle, Win32WindowHandle, WindowHandle,
     };
@@ -92,12 +153,7 @@ fn run_win32_webview2_window<F>(
         lparam: LPARAM,
     ) -> LRESULT {
         match msg {
-            WM_CLOSE => {
-                // Exit GetMessageW loop first so WebView2 can harvest cookies before DestroyWindow.
-                PostQuitMessage(0);
-                0
-            }
-            WM_DESTROY => {
+            WM_CLOSE | WM_DESTROY => {
                 PostQuitMessage(0);
                 0
             }
@@ -109,14 +165,14 @@ fn run_win32_webview2_window<F>(
         OsStr::new(s).encode_wide().chain(Some(0)).collect()
     };
 
-    let cb = Arc::new(on_event);
+    let cb: Option<Arc<dyn Fn(WebViewEvent) + Send + Sync>> = on_event.map(Arc::from);
     let _ = std::fs::create_dir_all(&data_dir);
 
     unsafe {
         let _ = CoInitializeEx(ptr::null(), COINIT_APARTMENTTHREADED as u32);
         let hinstance = GetModuleHandleW(ptr::null());
-        let class_name = to_wide("TorrServerUI_BuiltInBrowser");
-        let title_wide = to_wide("Встроенный браузер — TorrServerUI");
+        let class_name = to_wide("AsrX_BuiltInBrowser");
+        let title_wide = to_wide(&title);
 
         let wc = WNDCLASSEXW {
             cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
@@ -149,14 +205,17 @@ fn run_win32_webview2_window<F>(
             ptr::null(),
         );
         if hwnd.is_null() {
-            cb(WebViewEvent::Error(
-                "Win32 CreateWindowExW failed for WebView2 host".to_string(),
-            ));
+            if let Some(ref f) = cb {
+                f(WebViewEvent::Error(
+                    "Win32 CreateWindowExW failed for WebView2 host".to_string(),
+                ));
+            }
             CoUninitialize();
             return;
         }
 
         crate::window_win::apply_window_dark_titlebar(hwnd as isize, is_dark);
+        crate::window_win::apply_window_icon(hwnd as isize);
         ShowWindow(hwnd, SW_SHOW);
         UpdateWindow(hwnd);
 
@@ -167,16 +226,20 @@ fn run_win32_webview2_window<F>(
         };
         let host = Win32HostHandle(nz_hwnd);
         let mut web_context = WebContext::new(Some(data_dir));
-        let cb_nav = Arc::clone(&cb);
+        let cb_nav = cb.clone();
         let mut builder = WebViewBuilder::with_web_context(&mut web_context)
             .with_url(&url)
             .with_navigation_handler(move |target| {
                 let lower = target.to_ascii_lowercase();
                 if lower.starts_with("magnet:") {
-                    cb_nav(WebViewEvent::MagnetClicked(target));
+                    if let Some(ref f) = cb_nav {
+                        f(WebViewEvent::MagnetClicked(target));
+                    }
                     return false;
                 }
-                lower.starts_with("http://") || lower.starts_with("https://") || lower == "about:blank"
+                lower.starts_with("http://")
+                    || lower.starts_with("https://")
+                    || lower == "about:blank"
             });
 
         if let Some(proxy) = proxy_url.as_deref().and_then(sanitize_proxy_arg) {
@@ -191,27 +254,35 @@ fn run_win32_webview2_window<F>(
                     TranslateMessage(&msg);
                     DispatchMessageW(&msg);
                 }
-                if let Ok(cookies) = webview.cookies_for_url(&url) {
-                    let header = cookies
-                        .iter()
-                        .map(|c| format!("{}={}", c.name(), c.value()))
-                        .collect::<Vec<_>>()
-                        .join("; ");
-                    if !header.is_empty() {
-                        cb(WebViewEvent::CookiesHarvested(header));
+                if harvest_cookies {
+                    if let Ok(cookies) = webview.cookies_for_url(&url) {
+                        let header = cookies
+                            .iter()
+                            .map(|c| format!("{}={}", c.name(), c.value()))
+                            .collect::<Vec<_>>()
+                            .join("; ");
+                        if !header.is_empty() {
+                            if let Some(ref f) = cb {
+                                f(WebViewEvent::CookiesHarvested(header));
+                            }
+                        }
                     }
                 }
                 drop(webview);
             }
             Err(err) => {
-                cb(WebViewEvent::Error(format!(
-                    "Edge WebView2 Runtime init failed: {err}"
-                )));
+                if let Some(ref f) = cb {
+                    f(WebViewEvent::Error(format!(
+                        "Edge WebView2 Runtime init failed: {err}"
+                    )));
+                }
             }
         }
 
         DestroyWindow(hwnd);
-        cb(WebViewEvent::Closed);
+        if let Some(ref f) = cb {
+            f(WebViewEvent::Closed);
+        }
         CoUninitialize();
     }
 }
@@ -229,7 +300,6 @@ fn sanitize_proxy_arg(raw: &str) -> Option<String> {
     if !valid_scheme || trimmed.chars().any(|c| c.is_whitespace() || c == '"' || c == '\'') {
         return None;
     }
-    // Chromium/Edge WebView2 resolves DNS remotely over SOCKS5 using `socks5://`.
     if let Some(rest) = trimmed.strip_prefix("socks5h://") {
         return Some(format!("socks5://{rest}"));
     }

@@ -12,9 +12,13 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Log
+import android.widget.Toast
+import androidx.core.content.FileProvider
+import java.io.File
 import java.security.KeyStore
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -27,7 +31,7 @@ import javax.crypto.spec.GCMParameterSpec
 class MainActivity : NativeActivity() {
 
     companion object {
-        private const val TAG = "TorrServerUI"
+        private const val TAG = "AsrX"
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
         private const val KEY_ALIAS = "TorrServerUI_SecretKey_v1"
         private const val GCM_IV_LEN = 12
@@ -57,7 +61,7 @@ class MainActivity : NativeActivity() {
         if (preloadError != null) {
             Log.e(TAG, "Native library preload failed", preloadError)
             launchStartupErrorScreen(
-                "Не удалось загрузить библиотеку TorrServerUI",
+                "Не удалось загрузить библиотеку AsrX",
                 Log.getStackTraceString(preloadError)
             )
             return
@@ -181,6 +185,62 @@ class MainActivity : NativeActivity() {
         }
     }
 
+    /** Opens HTTP/HTTPS links inside the built-in WebViewActivity. */
+    fun openInAppUrl(url: String, title: String): Boolean {
+        return try {
+            val intent = Intent(this, WebViewActivity::class.java).apply {
+                putExtra(WebViewActivity.EXTRA_URL, url)
+                putExtra(WebViewActivity.EXTRA_TITLE, title)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            true
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to open WebViewActivity", t)
+            false
+        }
+    }
+
+    /** Launches the Android package installer for a downloaded APK via FileProvider. */
+    fun installApkFromPath(apkPath: String): Boolean {
+        return try {
+            val file = File(apkPath)
+            if (!file.isFile) {
+                Log.e(TAG, "APK file not found: $apkPath")
+                return false
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                runOnUiThread {
+                    Toast.makeText(
+                        this,
+                        "Разрешите установку обновлений для AsrX и повторите запуск",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+                val permIntent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:$packageName")
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(permIntent)
+                return false
+            }
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+                putExtra(Intent.EXTRA_RETURN_RESULT, true)
+            }
+            startActivity(installIntent)
+            true
+        } catch (t: Throwable) {
+            Log.e(TAG, "APK install failed", t)
+            false
+        }
+    }
+
     /** Starts or stops the Android Foreground Service keeping TorrServer / downloads alive in background. */
     fun setForegroundService(active: Boolean, reason: String): Boolean {
         return try {
@@ -229,7 +289,7 @@ class MainActivity : NativeActivity() {
         runOnUiThread {
             try {
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                cm?.setPrimaryClip(ClipData.newPlainText("TorrServerUI", text))
+                cm?.setPrimaryClip(ClipData.newPlainText("AsrX", text))
                 ok.set(true)
             } catch (_: Throwable) {
             } finally {

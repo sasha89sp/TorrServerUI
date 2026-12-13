@@ -66,6 +66,32 @@ pub fn load_cached_ratings_map(
     map
 }
 
+/// Scans cached `<hash>.json` metadata files in background and returns stored genres per lowercase hash/key.
+pub fn load_cached_genres_map(posters_dir: &Path) -> HashMap<String, Vec<String>> {
+    let mut map = HashMap::new();
+    let Ok(entries) = fs::read_dir(posters_dir) else {
+        return map;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|s| s.to_str()) != Some("json") {
+            continue;
+        }
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let Ok(raw) = fs::read_to_string(&path) else {
+            continue;
+        };
+        if let Ok(meta) = serde_json::from_str::<TorrentMetadata>(&raw) {
+            if !meta.genres.is_empty() {
+                map.insert(stem.to_ascii_lowercase(), meta.genres);
+            }
+        }
+    }
+    map
+}
+
 pub(crate) fn make_meta_portable(meta: &TorrentMetadata) -> TorrentMetadata {
     let mut out = meta.clone();
     out.poster_local_path = out.poster_local_path.as_deref().map(path_to_portable_name);

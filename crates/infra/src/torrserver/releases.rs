@@ -97,7 +97,7 @@ fn build_http_client(
     let mut b = Client::builder()
         .connect_timeout(Duration::from_secs(connect_secs))
         .timeout(Duration::from_secs(total_secs))
-        .user_agent("TorrServerUI/1.2");
+        .user_agent("AsrX/1.4");
     if http1_only {
         b = b.http1_only();
     }

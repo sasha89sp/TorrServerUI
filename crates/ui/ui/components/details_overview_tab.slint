@@ -103,12 +103,18 @@ component RatingBadge inherits Rectangle {
     in property <color> fg;
     in property <color> bg;
     in property <color> border-col;
+    callback clicked();
 
     height: 21px;
     border-radius: 5px;
-    background: root.bg;
+    background: ta.has-hover ? root.bg.brighter(0.15) : root.bg;
     border-width: 1px;
-    border-color: root.border-col;
+    border-color: ta.has-hover ? root.fg : root.border-col;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
 
     HorizontalLayout {
         padding-left: 7px;
@@ -221,31 +227,33 @@ export component DetailsOverviewTab inherits VerticalLayout {
                 wrap: word-wrap;
             }
 
-            if MetadataSettingsState.show-ratings-overview && (meta-rating-kp != "" || meta-rating-imdb != "") : HorizontalLayout {
+            if MetadataSettingsState.show-ratings-overview : HorizontalLayout {
                 spacing: 6px;
                 alignment: start;
 
-                if meta-rating-kp != "" : RatingBadge {
-                    label: root.meta-rating-kp;
+                RatingBadge {
+                    label: root.meta-rating-kp != "" ? root.meta-rating-kp : "КП ↗";
                     fg: Theme.status-warning;
                     bg: Theme.status-warning.transparentize(0.84);
                     border-col: Theme.status-warning.transparentize(0.62);
+                    clicked => { DetailsState.open-kinopoisk(root.selected-hash); }
                 }
 
-                if meta-rating-imdb != "" : RatingBadge {
-                    label: root.meta-rating-imdb;
+                RatingBadge {
+                    label: root.meta-rating-imdb != "" ? root.meta-rating-imdb : "IMDb ↗";
                     fg: Theme.status-info;
                     bg: Theme.status-info.transparentize(0.84);
                     border-col: Theme.status-info.transparentize(0.62);
+                    clicked => { DetailsState.open-imdb(root.selected-hash); }
                 }
             }
 
-            // Hero action buttons: Trailer + Origin/Source (clickable if URL exists, passive badge otherwise)
-            if (MetadataSettingsState.show-trailer-button && meta-trailer-url != "") || meta-origin-label != "" : HorizontalLayout {
+            // Hero action buttons: Trailer + Origin/Source
+            if MetadataSettingsState.show-trailer-button || meta-origin-label != "" : HorizontalLayout {
                 spacing: 6px;
                 alignment: start;
 
-                if MetadataSettingsState.show-trailer-button && meta-trailer-url != "" : HeroIconButton {
+                if MetadataSettingsState.show-trailer-button : HeroIconButton {
                     label: "Трейлер";
                     icon: @image-url("../icons/film.svg");
                     clickable: true;

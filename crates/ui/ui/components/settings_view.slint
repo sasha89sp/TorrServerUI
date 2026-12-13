@@ -16,6 +16,7 @@ import { LampaSyncGuideCard } from "lampa_sync_guide_card.slint";
 import { StorageManagerCard } from "storage_manager_card.slint";
 import { MatrixUpdateCard } from "matrix_update_card.slint";
 import { SimpleModeCard } from "simple_mode_card.slint";
+import { AboutUpdateCard } from "about_update_card.slint";
 import { DownloadsState, MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
 import { SelectDropdown, CheckRow } from "ui_controls.slint";
 
@@ -338,6 +339,8 @@ export component SettingsView inherits Rectangle {
                         set-accent-color(hex) => { root.set-accent-color(hex); }
                         set-language(l) => { root.set-language(l); }
                     }
+
+                    AboutUpdateCard {}
                 }
 
                 // TAB 1: Движок TorrServer + проверка обновлений MatriX в самом низу

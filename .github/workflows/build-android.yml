@@ -66,13 +66,30 @@ jobs:
           "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" \
             "platform-tools" \
             "platforms;android-35" \
-            "build-tools;35.0.0" \
-            "ndk;27.1.12297006"
+            "build-tools;35.0.0"
 
-          NDK_DIR="${SDK_ROOT}/ndk/27.1.12297006"
+          NDK_DIR=""
+          for cand in "${ANDROID_NDK_LATEST_HOME:-}" "${ANDROID_NDK_HOME:-}" $(find /usr/local/lib/android/sdk/ndk "${SDK_ROOT}/ndk" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort -Vr); do
+            [ -n "${cand}" ] && [ -d "${cand}" ] || continue
+            if [ -f "${cand}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" ] && [ -x "${cand}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" ]; then
+              NDK_DIR="${cand}"
+              break
+            fi
+          done
+
+          if [ -z "${NDK_DIR}" ]; then
+            LATEST_NDK_PKG="$("${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --list 2>/dev/null | grep -v -- '-rc' | grep -oE 'ndk;[0-9]+\.[0-9]+\.[0-9]+' | sort -Vu | tail -n 1 || true)"
+            [ -n "${LATEST_NDK_PKG}" ] || LATEST_NDK_PKG="ndk;27.1.12297006"
+            echo "Installing ${LATEST_NDK_PKG}..."
+            "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" "${LATEST_NDK_PKG}"
+            NDK_VER="${LATEST_NDK_PKG#ndk;}"
+            NDK_DIR="${SDK_ROOT}/ndk/${NDK_VER}"
+          fi
+
           ANDROID_JAR_PATH="${SDK_ROOT}/platforms/android-35/android.jar"
           test -f "${ANDROID_JAR_PATH}"
           test -d "${NDK_DIR}"
+          echo "Selected Android NDK: ${NDK_DIR}"
 
           echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
@@ -94,7 +111,7 @@ jobs:
       - name: Cache Cargo registry and Android target
         uses: Swatinem/rust-cache@v2
         with:
-          key: android-arm64-ndk27-v3
+          key: android-arm64-ndk-latest-v4
 
       - name: Install cargo-ndk
         uses: taiki-e/install-action@v2
@@ -133,42 +150,57 @@ jobs:
           "${LLVM_BIN}/llvm-readelf" -l "android/app/src/main/jniLibs/arm64-v8a/libc++_shared.so" | grep -A 1 "LOAD" | head -n 12 || true
           echo "Bundled libc++_shared.so into jniLibs/arm64-v8a"
 
-          UNDEF_CPP="$("${LLVM_BIN}/llvm-nm" -D --undefined-only "${SO_PATH}" | awk '$1=="U" && $2 ~ /^_Z/ {print $2}' | sed 's/@.*//' | sort -u || true)"
-          if [ -n "${UNDEF_CPP}" ]; then
+          UNDEF_FILE="$(mktemp)"
+          DEFS_FILE="$(mktemp)"
+          "${LLVM_BIN}/llvm-nm" -D --undefined-only "${SO_PATH}" | awk '$1=="U" && $2 ~ /^_Z/ {print $2}' | sed 's/@.*//' | LC_ALL=C sort -u > "${UNDEF_FILE}"
+          "${LLVM_BIN}/llvm-nm" -D --defined-only "${CPP_SO}" | awk '{print $NF}' | sed 's/@.*//' | LC_ALL=C sort -u > "${DEFS_FILE}"
+          if [ -s "${UNDEF_FILE}" ]; then
             echo "${NEEDED}" | grep -q "libc++_shared.so"
-            CPP_DEFS="$("${LLVM_BIN}/llvm-nm" -D --defined-only "${CPP_SO}" | awk '{print $NF}' | sed 's/@.*//' | sort -u)"
-            MISSING_SYMS=""
-            while IFS= read -r sym; do
-              [ -z "${sym}" ] && continue
-              if ! printf '%s\n' "${CPP_DEFS}" | grep -Fxq "${sym}"; then
-                MISSING_SYMS="${MISSING_SYMS} ${sym}"
-              fi
-            done <<< "${UNDEF_CPP}"
-            if [ -n "${MISSING_SYMS}" ]; then
-              echo "ERROR: Unresolved C++ symbols in libtorrserver_app.so missing from bundled libc++_shared.so:${MISSING_SYMS}"
+            MISSING_FILE="$(mktemp)"
+            LC_ALL=C comm -23 "${UNDEF_FILE}" "${DEFS_FILE}" > "${MISSING_FILE}"
+            if [ -s "${MISSING_FILE}" ]; then
+              echo "ERROR: Unresolved C++ symbols in libtorrserver_app.so missing from bundled libc++_shared.so:"
+              cat "${MISSING_FILE}"
+              FIRST_SYM="$(head -n 1 "${MISSING_FILE}")"
+              echo "Searching build archives for ${FIRST_SYM}:"
+              "${LLVM_BIN}/llvm-nm" -A --undefined-only target/aarch64-linux-android/release/deps/*.rlib target/aarch64-linux-android/release/build/*/out/*.a 2>/dev/null | grep -m 10 -F "${FIRST_SYM}" || true
+              rm -f "${UNDEF_FILE}" "${DEFS_FILE}" "${MISSING_FILE}"
               exit 1
             fi
-            echo "All undefined C++ symbols verified against bundled libc++_shared.so"
+            rm -f "${MISSING_FILE}"
+            echo "All $(wc -l < "${UNDEF_FILE}") undefined C++ symbols verified against bundled libc++_shared.so"
           fi
+          rm -f "${UNDEF_FILE}" "${DEFS_FILE}"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.10.2
 
-      - name: Assemble Android APK
-        run: gradle -p android assembleRelease --no-daemon
+      - name: Prepare optional release keystore & assemble Android APK
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${ANDROID_KEYSTORE_B64:-}" ]; then
+            echo "$ANDROID_KEYSTORE_B64" | base64 -d > /tmp/asrx-release.jks
+            export ANDROID_KEYSTORE_PATH="/tmp/asrx-release.jks"
+          fi
+          gradle -p android assembleRelease --no-daemon
 
       - name: Prepare APK artifact
         run: |
           APK_SRC=$(find android/app/build/outputs/apk/release -name '*.apk' | head -n 1)
           test -n "$APK_SRC"
-          cp "$APK_SRC" TorrServerUI-android-arm64.apk
-          ls -lh TorrServerUI-android-arm64.apk
+          cp "$APK_SRC" AsrX-android.apk
+          ls -lh AsrX-android.apk
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TorrServerUI-android-arm64
-          path: TorrServerUI-android-arm64.apk
+          name: AsrX-android
+          path: AsrX-android.apk
           if-no-files-found: error

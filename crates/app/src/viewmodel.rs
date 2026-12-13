@@ -146,6 +146,7 @@ impl AppController {
         wire_sync_security_callbacks(self, ui);
         wire_workspace_callbacks(self, ui);
         wire_diagnostics_callbacks(self, ui);
+        crate::app_updater_bridge::wire_app_updater_and_appearance(self, ui);
         wire_vpn_callbacks(self, ui);
         wire_playlists_callbacks(self, ui);
         wire_downloads_callbacks(self, ui);

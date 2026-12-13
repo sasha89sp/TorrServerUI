@@ -12,12 +12,13 @@ pub mod profiler;
 pub mod single_instance;
 pub mod theme;
 pub mod tray;
+pub mod webview_macos;
 pub mod webview_win;
 pub mod window_win;
 
 pub use android_bridge::{
     android_internal_data_dir, android_log_error, android_log_info, android_log_warn,
-    init_android_runtime, show_android_startup_error,
+    init_android_runtime, install_apk_from_path, open_in_app_url, show_android_startup_error,
 };
 pub use autostart::{apply_autostart, inspect_autostart, AutostartStatus};
 pub use capabilities::{
@@ -45,7 +46,8 @@ pub use single_instance::{
 };
 pub use theme::{detect_system_appearance, parse_hex_rgb, SystemAppearance};
 pub use tray::{TrayAction, TrayHandle, TrayLabels};
-pub use webview_win::{open_rutracker_webview, WebViewEvent};
+pub use webview_macos::{open_in_app_webview, run_macos_webview_subprocess};
+pub use webview_win::{open_rutracker_webview, open_url_webview, WebViewEvent};
 pub use window_win::{
     apply_window_dark_titlebar, apply_window_geometry, apply_window_icon, capture_window_geometry,
     clamp_geometry_dimensions, install_torrent_drop_handler, open_url_in_browser,

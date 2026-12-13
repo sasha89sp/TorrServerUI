@@ -27,7 +27,7 @@ pub async fn download_aria2_binary_with_proxy(
     {
         let _ = (aria2_dir, vpn_socks5h_proxy);
         return Err(
-            "Автоскачивание aria2c сейчас поддерживается на Windows x64. На Linux/macOS установите пакет aria2 через пакетный менеджер."
+            "На macOS aria2c уже встроен в комплект AsrX.app. Для локальной сборки/Linux установите пакет aria2."
                 .to_string(),
         );
     }
@@ -71,7 +71,7 @@ fn build_installer_client(vpn_socks5h_proxy: Option<&str>) -> Result<Client, Str
     let mut b = Client::builder()
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(180))
-        .user_agent("TorrServerUI/1.1");
+        .user_agent("AsrX/1.4");
     if let Some(p) = vpn_socks5h_proxy.filter(|s| !s.trim().is_empty()) {
         if let Ok(proxy) = reqwest::Proxy::all(p) {
             b = b.proxy(proxy);

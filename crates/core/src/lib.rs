@@ -1,6 +1,7 @@
 pub mod diagnostics;
 pub mod downloads;
 pub mod events;
+pub mod genres;
 pub mod history;
 pub mod i18n;
 pub mod metadata;
@@ -15,6 +16,7 @@ pub mod settings;
 pub mod sync;
 pub mod title_clean;
 pub mod torrents_logic;
+pub mod updates;
 pub mod vpn;
 
 pub use diagnostics::{
@@ -28,6 +30,7 @@ pub use downloads::{
     StorageUsageSummary,
 };
 pub use events::{AppEvent, EventBus};
+pub use genres::{matches_search_genre, SearchGenreFilter};
 pub use history::{HistoryEntry, HistoryStore, HISTORY_MAX_ITEMS};
 pub use i18n::{strings_for, StringsBundle};
 pub use metadata::{
@@ -49,9 +52,9 @@ pub use playlists::{
 };
 pub use search::{
     build_all_versions_query, curate_for_simple_mode, deduplicate_search_results,
-    extract_infohash_from_magnet, filter_and_sort_search_results, is_camrip_release,
-    parse_human_size, SearchProvider, SearchProviderFilter, SearchQualityFilter, SearchResult,
-    SearchSort, SearchTopPeriod,
+    extract_infohash_from_magnet, filter_and_sort_search_results,
+    filter_and_sort_search_results_with_genres, is_camrip_release, parse_human_size, SearchProvider,
+    SearchProviderFilter, SearchQualityFilter, SearchResult, SearchSort, SearchTopPeriod,
 };
 pub use search_advice::{analyze_search_result, SearchAdvice, SearchAdviceKind};
 pub use series_tracker::{
@@ -60,9 +63,9 @@ pub use series_tracker::{
 };
 pub use settings::{
     merge_settings, validate_schema_version, AppSettings, AutostartMode, EngineMode,
-    EngineSettings, Language, MobileStatusBarPos, PlayerSettings, SearchSettings, SecretStoreMode,
-    SettingsMergeResult, SettingsVersionError, SidebarMode, ThemeMode, WindowGeometry,
-    SETTINGS_SCHEMA_VERSION,
+    EngineSettings, Language, LinkOpenMode, MobileStatusBarPos, PlayerSettings, SearchSettings,
+    SecretStoreMode, SettingsMergeResult, SettingsVersionError, SidebarMode, ThemeMode,
+    WindowGeometry, SETTINGS_SCHEMA_VERSION,
 };
 pub use sync::{
     default_module_order, default_workspace_presets, is_newer_version, BackupSchedule,
@@ -73,6 +76,10 @@ pub use torrents_logic::{
     build_magnet_with_trackers, count_filters, detect_is_series, extract_magnet_from_clipboard,
     filter_and_sort_torrents, format_bytes, format_speed, normalize_magnet_or_hash,
     percent_encode_basic, FilterCounts,
+};
+pub use updates::{
+    expected_os_asset_keywords, normalize_update_repo, parse_sha256_checksums, releases_page_url,
+    DEFAULT_UPDATE_REPO,
 };
 pub use vpn::{
     extract_config_endpoint, is_cloudflare_warp_config, parse_amnezia_import,

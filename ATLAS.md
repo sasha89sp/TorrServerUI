@@ -1,8 +1,8 @@
-# ATLAS.md — Карта файлов репозитория TorrServerUI
+# ATLAS.md — Карта файлов репозитория AsrX (TorrServerUI)
 
 ## Документация и CI/CD
 - `AGENTS.md` — регламент разработки, лимиты размера файлов и правила коммитов.
-- `SPEC.md` — полная функциональная спецификация модулей TorrServerUI.
+- `SPEC.md` — полная функциональная спецификация модулей AsrX.
 - `ARCHITECTURE.md` — слоистая архитектура, потоки, схема SQLite и структура `UserData/`.
 - `DESIGN_SYSTEM.md` — токены Windows 11 Fluent Design и адаптивность Slint UI.
 - `ATLAS.md` — актуальная карта файлов репозитория.
@@ -11,10 +11,12 @@
 - `BUGS.md` — известные ограничения ОС и среды.
 - `CHANGELOG.md` — история версий (встраивается в бинарник через `include_str!`).
 - `Cargo.toml` — корневой манифест Cargo workspace (5 крейтов, профиль `release`).
-- `.github/workflows/build-windows.yml` — автосборка Windows x64 portable (`TorrServerUI-win-x64-portable.zip`, вызываемый через `workflow_call`).
-- `.github/workflows/build-macos.yml` — автосборка Universal macOS на `macos-latest` (`arm64` + `x64` склейка через `lipo`, `.app` с `AppIcon.icns`, ad-hoc `codesign`, `TorrServerUI-macos-universal.dmg` + `.zip`).
-- `.github/workflows/build-android.yml` — автосборка Android arm64 APK (`setup-java@v5`, `cargo-ndk --platform 26`, `-Wl,-z,max-page-size=16384` для 16 КБ страниц Android 15, `renderer-software` → Gradle `TorrServerUI-android-arm64.apk`).
-- `.github/workflows/release.yml` — единый релизный workflow по тегу `v*`: запускает сборки Windows, macOS Universal и Android и автоматически публикует все артефакты в GitHub Releases.
+- `docs/Прочитай меня — Запуск на macOS.txt` — русская инструкция для пользователей macOS (снятие карантина Gatekeeper `xattr -cr` и встроенный `aria2c`).
+- `.github/scripts/bundle_macos_aria2.py` — скрипт упаковки `aria2c` и всех не-системных Homebrew `.dylib` в `AsrX.app/Contents/MacOS/` + `Contents/Frameworks/` (arm64 / x64 / universal).
+- `.github/workflows/build-windows.yml` — автосборка Windows x64 portable (`AsrX-windows-x64.exe` и `AsrX-windows-x64-portable.zip`, вызываемый через `workflow_call`).
+- `.github/workflows/build-macos.yml` — автосборка macOS на `macos-latest` (`AsrX-macos-arm64.zip`, `AsrX-macos-x64.zip`, `AsrX-macos-universal.dmg` с `AsrX.app`, встроенным `aria2c`, `AppIcon.icns`, ad-hoc `codesign` и памяткой macOS).
+- `.github/workflows/build-android.yml` — автосборка Android arm64 APK (`setup-java@v5`, `cargo-ndk --platform 26`, `-Wl,-z,max-page-size=16384`, `renderer-software`, опциональная подпись релизным keystore → `AsrX-android.apk`).
+- `.github/workflows/release.yml` — единый релизный workflow по тегу `v*`: запускает сборки Windows, macOS и Android, генерирует `checksums.txt` (SHA-256) и публикует релиз `AsrX` в GitHub Releases.
 
 ## Слой `core` (`crates/core` — 0% привязки к ОС)
 - `crates/core/Cargo.toml` — манифест крейта `torrserver-core`.
@@ -27,10 +29,12 @@
 - `crates/core/src/torrents_logic.rs` — нормализация magnet/infohash, восстановление трекеров, извлечение magnet из буфера, фильтры, сортировка, форматы байтов/скорости.
 - `crates/core/src/title_clean.rs` — нормализация и разбор названий (`clean_media_title`, `normalize_yo`, `media_title_cache_key`, `split_media_title_variants`, `extract_release_year`, `is_valid_poster_url`, `detect_file_codec`) с фильтрацией стоп-токенов релизов.
 - `crates/core/src/metadata.rs` — модели каскада метаданных (`TorrentMetadata`, `MetadataSource::TmdbApi`, `trailer_url`, `kp_id`, `FrameItem`, `TorrentDetailsData`), генератор fallback-поиска трейлера на YouTube (`build_youtube_trailer_search_url`), 16-точечный буфер `SpeedHistory` и реэкспорт `title_clean`.
-- `crates/core/src/search.rs` — модели поиска (`SearchProvider`, `SearchTopPeriod`, `SearchResult`, фильтры качества/провайдера, сортировка включая `RatingKp`/`RatingImdb`, `build_all_versions_query`), парсер размеров (`parse_human_size`) и дедупликация результатов.
+- `crates/core/src/search.rs` — модели поиска (`SearchProvider`, `SearchTopPeriod`, `SearchResult`, фильтры качества/провайдера/жанра, сортировка включая `Seeds`/`RatingKp`/`RatingImdb` и режим «Лайт», `build_all_versions_query`), парсер размеров (`parse_human_size`) и дедупликация результатов.
+- `crates/core/src/genres.rs` — нормализация и фильтрация по жанрам (`SearchGenreFilter`, `ALL_SEARCH_GENRES`, `matches_genre_filter`) для поиска.
 - `crates/core/src/search_advice.rs` — классификатор результатов поиска (`analyze_search_result`, `SearchAdviceKind`: *«Оптимально»*, *«Большой файл»*, *«Нет источников»*).
 - `crates/core/src/history.rs` — доменная модель истории просмотров и избранного (`HistoryStore`, `HistoryEntry`, лимит 200 записей с сохранением избранных).
 - `crates/core/src/sync.rs` — модели WebDAV (`WebDavProvider`, `BackupSchedule`, `WebDavSettings`), Workspace (`WorkspaceSettings`, `WorkspaceLayoutPayload`, дефолтные пресеты), `SecretBundle` (включая `kinopoisk_api_key`, `tmdb_api_key`, `jacred_api_key` и `amnezia_configs_json`), `DbConflictResolution` и сравнение SemVer (`is_newer_version`).
+- `crates/core/src/updates.rs` — нормализация `update_repo`, парсер `checksums.txt` (`parse_sha256_checksums`) и подбор релизного ассета ОС (`expected_os_asset_keywords`).
 - `crates/core/src/vpn.rs` — доменная логика AmneziaWG (`AmneziaMode`, `AmneziaConfigEntry`, парсер `.conf`/`vpn://...`, `TrackerFailCache` на 20 мин, прямые IPv4-адреса и помощники Cloudflare WARP `Endpoint`).
 - `crates/core/src/downloads.rs` — доменные модели офлайн-загрузок (`DownloadBackendKind`, `SeedingMode`, `DownloadStatus::Seeding`, `OfflineDownloadRecord` с `uploaded_bytes`/`ratio()`, `DownloadSettings`, `OfflineTrafficStats`, `StorageUsageSummary`) и точных позиций просмотра (`PlaybackPosition`, `format_mmss`).
 - `crates/core/src/playlists.rs` — модели умных плейлистов (`Playlist`, экспорт JSON/M3U) и выбор следующей серии (`select_next_unwatched_file`, `extract_episode_code`) с реэкспортом моделей загрузок.
@@ -56,8 +60,9 @@
 - `crates/platform/src/dialogs.rs` — нативные системные файловые диалоги (`rfd`) для `.torrent`, `.exe`, `.json`, `.conf` и выбора директории.
 - `crates/platform/src/player.rs` — автопоиск видеоплееров (Windows 13+ плееров; macOS `IINA`/`MPV`/`VLC`; Android `Intent(ACTION_VIEW)`), чистый запуск с `current_dir` и проверкой мгновенного выхода процесса (`--force-media-title` только для MPV/IINA), передача фокуса, CLI-аргументы и `.m3u` fallback.
 - `crates/platform/src/player_ipc.rs` — запуск видеоплеера с позицией возобновления (`--start` / `--start-time` / `/start`) и IPC-мониторингом прогресса (MPV JSON IPC named pipe / Unix socket, VLC HTTP Web-интерфейс на `127.0.0.1`).
-- `crates/platform/src/android_bridge.rs` — нативный JNI-мост Android (`init_android_runtime` с fallback `getFilesDir()`, вывод ошибок старта `show_android_startup_error`, запуск внешних видеоплееров Vimu/MX/VLC/Nova/Just Player через `Intent`, браузер, `ForegroundService` + WakeLock, системный буфер обмена и Android Keystore AES-256-GCM).
-- `crates/platform/src/webview_win.rs` — изолированное опциональное окно Windows Edge WebView2 (`wry` на STA COM-потоке с поддержкой `--proxy-server` для AmneziaWG), перехват `magnet:` и сбор cookies (`cookies_for_url`).
+- `crates/platform/src/android_bridge.rs` — нативный JNI-мост Android (`init_android_runtime` с fallback `getFilesDir()`, вывод ошибок старта `show_android_startup_error`, запуск внешних видеоплееров Vimu/MX/VLC/Nova/Just Player через `Intent`, браузер, `open_in_app_url`, `install_apk_from_path`, `ForegroundService` + WakeLock, системный буфер обмена и Android Keystore AES-256-GCM).
+- `crates/platform/src/webview_win.rs` — изолированное опциональное окно Windows Edge WebView2 (`wry` на STA COM-потоке с поддержкой `--proxy-server` для AmneziaWG и `open_url_webview`), перехват `magnet:` и сбор cookies (`cookies_for_url`).
+- `crates/platform/src/webview_macos.rs` — нативное окно macOS `WKWebView` (`tao` + `wry`) для открытия ссылок внутри приложения в изолированном подпроцессе (`--internal-webview`).
 - `crates/platform/src/dpapi.rs` — системная защита секретов: Windows DPAPI (`CryptProtectData`/`CryptUnprotectData`), macOS Keychain (`security`) и Android Keystore (AES-256-GCM через JNI).
 - `crates/platform/src/profiler.rs` — кроссплатформенный Live-профайлер (Win32 CPU/WorkingSet/Handles/GDI/USER, macOS/Linux RSS, `sample_pid_memory_bytes` для раздельного замера RAM MatriX) и безопасный запуск внешних модулей внутри `UserData/modules/`.
 
@@ -122,7 +127,8 @@
 - `crates/infra/src/history_store.rs` — загрузка и атомарная запись истории/избранного `UserData/torrserver/history.json` (`.tmp` + `rename`, RO-safe).
 - `crates/infra/src/secrets.rs` — хранилище секретов `UserData/secrets.enc`: Windows DPAPI / macOS Keychain и кроссплатформенный мастер-пароль (`Argon2id` + `ChaCha20-Poly1305` AEAD, атомарная запись).
 - `crates/infra/src/webdav.rs` — WebDAV-клиент (`PROPFIND`, `MKCOL`, `.sync.lock` 120 с, `GET`/`PUT`/`DELETE` по белому списку имён включая `vpn_secrets.enc`, `sha256_hex`).
-- `crates/infra/src/updates.rs` — проверка обновлений GitHub Releases (`sasha89sp/TorrServerUI` и `YouROK/TorrServer`, fallback на `/releases?per_page=1` при prerelease, автовыбор ассета ОС), инспекция и очистка `crash.log`, атомарный экспорт в `UserData/Exports/`, декодер `vpn://...` и DoH-резолвер (`1.1.1.1`/`1.0.0.1`/`dns.google`) для `awg-proxy`.
+- `crates/infra/src/updates.rs` — проверка обновлений GitHub Releases (`fetch_github_release_details`, `sasha89sp/TorrServerUI` и `YouROK/TorrServer`, fallback на `/releases?per_page=1`, подбор ассета ОС и `checksums.txt`), инспекция и очистка `crash.log`, экспорт в `UserData/Exports/`, декодер `vpn://...` и DoH-резолвер для `awg-proxy`.
+- `crates/infra/src/app_updater.rs` — потоковое скачивание ассета обновления, сверка SHA-256, замена `AsrX.exe` + `.exe.old` (Windows), распаковка `AsrX.app` со снятием `com.apple.quarantine` (macOS) и передача APK в Android-установщик.
 
 ## Слой `ui` (`crates/ui` — 100% Slint UI)
 - `crates/ui/Cargo.toml` — манифест крейта `torrserver-ui`.
@@ -185,21 +191,26 @@
 - `crates/ui/ui/components/simple_mode_card.slint` — карточка переключения «Простого режима (Для дома)» в **Настройки → Основные** с подсказкой для macOS о плеере `IINA`.
 - `crates/ui/ui/components/mac_player_modal.slint` — дружелюбное модальное окно предложения установки `IINA` (`iina.io` + «Проверить снова») при отсутствии MKV-плеера на macOS.
 - `crates/ui/ui/components/settings_view.slint` — экран настроек с 8 компактными вкладками с горизонтальной прокруткой для мобильных экранов (*Основные*, *Движок* + `MatrixUpdateCard`, *Поиск*, *Метаданные*, *Загрузки*, *VPN*, *Плейлисты*, *Хранилище*).
-- `crates/ui/ui/components/secondary_views.slint` — экран «О программе» (проверка обновлений самого `TorrServerUI` на `sasha89sp/TorrServerUI`, свободно выделяемые блоки описания релиза и встроенного `CHANGELOG.md` с кнопками копирования).
-- `crates/ui/ui/icons/*.svg` — векторные Fluent-иконки (`app_icon`, `menu`, `torrents`, `download`, `search`, `history`, `layout`, `activity`, `settings`, `info`, `external`, `refresh`, `globe`, `copy`, `cloud`, `shield`, `swap`, `more`, `chevron_down`, `close`, `pause`, `play`, `folder`, `star`, `star_outline`, `arrow_up`, `arrow_down`, `film`, `link`).
+- `crates/ui/ui/components/search_filter_bar.slint` — горизонтально прокручиваемая панель фильтров Топов, качества, провайдеров, сортировки и жанров (без обрезания на узких мобильных экранах `412×860`).
+- `crates/ui/ui/components/about_update_card.slint` — карточка проверки и прямой установки обновлений `AsrX` с настройкой/отключением репозитория, кнопкой сброса, прогресс-баром загрузки и 5-кликовым триггером скрытого селектора заголовка.
+- `crates/ui/ui/components/secondary_views.slint` — экран «О программе» (включая `AboutUpdateCard`, свободно выделяемые блоки описания релиза и встроенного `CHANGELOG.md` с кнопками копирования).
+- `crates/ui/ui/icons/*.svg` — векторные Fluent-иконки (`asrx_logo`, `heart`, `menu`, `torrents`, `download`, `search`, `history`, `layout`, `activity`, `settings`, `info`, `external`, `refresh`, `globe`, `copy`, `cloud`, `shield`, `swap`, `more`, `chevron_down`, `close`, `pause`, `play`, `folder`, `star`, `star_outline`, `arrow_up`, `arrow_down`, `film`, `link`).
 
-## Слой `app` (`crates/app` — `TorrServerUI.exe` + Android `libtorrserver_app.so`)
-- `crates/app/Cargo.toml` — манифест гибридного крейта (`[[bin]] TorrServerUI` + `[lib] torrserver_app` `cdylib`/`rlib` с раздельными бэкендами Slint `backend-winit` и `backend-android-activity-06`).
-- `crates/app/build.rs` — встраивание Per-Monitor V2 манифеста, стека 8 МБ и PE-ресурса (`torrserverui.ico` 16/32/48px DIB + 256×256 PNG-in-ICO + `VERSIONINFO`) на MSVC.
+## Слой `app` (`crates/app` — `AsrX.exe` + `AsrX.app` + Android `libtorrserver_app.so`)
+- `crates/app/Cargo.toml` — манифест гибридного крейта (`[[bin]] AsrX` + `[lib] torrserver_app` `cdylib`/`rlib` с раздельными бэкендами Slint `backend-winit` и `backend-android-activity-06`).
+- `crates/app/build.rs` — встраивание Per-Monitor V2 манифеста, стека 8 МБ и PE-ресурса (`AsrX.ico` 16/32/48px DIB + 256×256 PNG-in-ICO + `VERSIONINFO`) на MSVC.
+- `crates/app/assets/AsrX.ico`, `assets/icons/AsrX_*.png` — фирменная иконка приложения `AsrX` для Windows, macOS (`AppIcon.icns`) и Android.
 - `crates/app/app.manifest` — Windows 10/11 Per-Monitor V2 DPI-aware манифест.
 - `crates/app/src/bootstrap.rs` — инициализация (`UserData`, SQLite, `AppController`, Tokio runtime) с явным возвратом `Result` для отображения ошибок запуска на Android.
-- `crates/app/src/lib.rs` — общая точка запуска (`run_desktop_main`, `run_torrserver_ui` / `run_torrserver_ui_inner`) и нативная Android-точка входа `android_main` на потоке со стеком `8 МБ`, перехватом паник `catch_unwind` и выводом ошибок в `StartupErrorActivity`.
+- `crates/app/src/lib.rs` — общая точка запуска (`run_desktop_main`, `run_torrserver_ui` / `run_torrserver_ui_inner`, обработка подпроцесса `--internal-webview` на macOS, автоочистка `.exe.old` и тихая проверка обновлений при старте) и нативная Android-точка входа `android_main` на потоке со стеком `8 МБ` с `catch_unwind`.
 - `crates/app/src/main.rs` — тонкая десктопная точка входа, делегирующая в `torrserver_app::run_desktop_main()`.
+- `crates/app/src/app_updater_bridge.rs` — контроллер самообновления `AsrX`, настройка `update_repo`, превентивный полный бэкап перед установкой и скрытый селектор заголовка (`custom_title_mode`).
+- `crates/app/src/link_opener.rs` — единый маршрутизатор открытия ссылок (КП, IMDb, Трейлер, тема трекера) в системный браузер или встроенное окно (`Edge WebView2` / `macOS WKWebView` / `Android WebViewActivity`).
 - `crates/app/src/playback_ipc.rs` — фоновый монитор точной позиции просмотра MPV/VLC IPC с записью в SQLite `playback_positions`, обновлением бейджей карточек и синхронизацией в `lampa_timeline` LAN-моста.
 - `crates/app/src/series_tracker_bridge.rs` — контроллер опционального трекера новых серий (колбэки `SeriesTrackerState`, периодический цикл, исключение сериалов и 1-кликовая автозамена раздачи в MatriX с миграцией просмотренных серий по `SxxExx`, позиций, заметок, плейлистов и постера).
-- `crates/app/src/cli.rs` — парсер `--data-dir` и `--minimized` / `-m`.
+- `crates/app/src/cli.rs` — парсер `--data-dir`, `--minimized`/`-m` и `--internal-webview`/`--title`.
 - `crates/app/src/os_bridge.rs` — мост Win32 `HWND`: геометрия окна, DWM dark titlebar, `WM_DROPFILES`, системный трей и фокус окна.
-- `crates/app/src/simple_mode_bridge.rs` — контроллер «Простого режима (Для дома)», автовыбор `IINA`/`VLC`/`mpv` и модальный мастер установки плеера на macOS, автозагрузка движка MatriX при первом запуске.
+- `crates/app/src/simple_mode_bridge.rs` — контроллер «Режима Лайт», автовыбор `IINA`/`VLC`/`mpv` и модальный мастер установки плеера на macOS, автозагрузка движка MatriX при первом запуске.
 - `crates/app/src/stage8_helpers.rs` — инициализация `PlatformCapsState`, синхронизация/колбэки `MobileUiState`, строки Этапа 8 и общие тост-уведомления.
 - `crates/app/src/vpn_bridge.rs` — состояние `VpnContext`, синхронизация `VpnState`/`MiniConsoleState` и колбэки импорта/управления профилями AmneziaWG.
 - `crates/app/src/vpn_failover.rs` — политика failover AmneziaWG (Выкл/Авто/Всегда, кеш 20 мин) для поиска, Топ 24ч и `--proxy-server` встроенного браузера.
@@ -229,12 +240,12 @@
 - `crates/app/src/engine_callbacks.rs` — привязка колбэков раздач, движка (авто-push `/settings`, интервал сидов), мини-пульта и плееров к `MainWindow`.
 - `crates/app/src/details_state.rs` — потокобезопасное состояние правой панели деталей (`DetailsContext`), ключи Kinopoisk/TMDB API, кеш рейтингов/файлов/просмотренных серий и меток `card_play_labels`, льготное окно `recently_unwatched`, `poster_notify` и сериализация просмотренных `file_id`.
 - `crates/app/src/details_ui.rs` — проекция метаданных (включая рейтинги КП/IMDb, год, трейлер и источник трекера), файлов (с бейджами `↓`/`✓`), умной подписи `▶ Продолжить`, пиров, лайтбокса и графика скорости в `DetailsState`.
-- `crates/app/src/details_bridge.rs` — привязка колбэков `DetailsState` (включая `open-trailer` с YouTube-fallback), каскад метаданных с `MetadataResolveOptions` (через AmneziaWG `socks5h://` при активном VPN), воспроизведение, синхронизация просмотренных серий и заметок SQLite.
+- `crates/app/src/details_bridge.rs` — привязка колбэков `DetailsState` (включая кликабельные ссылки `open-kinopoisk`, `open-imdb`, `open-trailer`, `open-tracker-url`), каскад метаданных с `MetadataResolveOptions` (через AmneziaWG `socks5h://` при активном VPN), воспроизведение, синхронизация просмотренных серий и заметок SQLite.
 - `crates/app/src/metadata_bridge.rs` — привязка колбэков вкладки «Метаданные» (`MetadataSettingsState`: ключи Kinopoisk/TMDB, 8 провайдеров, выбор области превью поиска `SearchPreviewScope`, догрузка и очистка кеша постеров).
-- `crates/app/src/search_state.rs` — потокобезопасное состояние поиска (`SearchContext`, включая `query_generation`, `jacred_api_key`, `selected_id` и `preview_meta`) и истории (`HistoryContext`).
+- `crates/app/src/search_state.rs` — потокобезопасное состояние поиска (`SearchContext`, включая `genre_filter`, кеш жанров `cached_genres`, `query_generation`, `jacred_api_key`, `selected_id` и `preview_meta`) и истории (`HistoryContext`).
 - `crates/app/src/search_add.rs` — добавление результатов поиска в библиотеку с переносом кешированного постера/кадров, автоподтяжкой метаданных/сидов на лету и фоновой пакетной догрузкой по всему запросу (`EntireQuery`).
-- `crates/app/src/search_bridge.rs` — привязка `SearchState`, поиск и Топ 24ч через AmneziaWG failover, публикация статусов провайдеров, засев прямых оценок JacRed и делегирование добавления в `search_add.rs`.
-- `crates/app/src/search_preview_bridge.rs` — колбэки и загрузка метаданных для правой панели «Обзор» в Поиске, сборка карточек `SearchResultRow` с кешированными мини-постерами/оценками (Вариант Б) и интеграция с общим `FrameLightbox`.
+- `crates/app/src/search_bridge.rs` — привязка `SearchState` (включая фильтр жанров и открытие темы через `link_opener`), поиск и Топ 24ч через AmneziaWG failover, публикация статусов провайдеров, засев прямых оценок JacRed и делегирование добавления в `search_add.rs`.
+- `crates/app/src/search_preview_bridge.rs` — колбэки и загрузка метаданных для правой панели «Обзор» в Поиске (включая кликабельные ссылки КП/IMDb/Трейлер), сборка карточек `SearchResultRow` с кешированными мини-постерами/оценками и интеграция с общим `FrameLightbox`.
 - `crates/app/src/search_config_bridge.rs` — колбэки настройки источников поиска (`save_search_sources`, пресеты 12 зеркал `set_jacred_preset`, детальный живой тест `test_jacred_detailed` с учётом AmneziaWG).
 - `crates/app/src/search_webview.rs` — запуск изолированного Edge WebView2 (`wry`) с `--proxy-server` при активном AmneziaWG, перехват `magnet:` и сохранение cookies.
 - `crates/app/src/history_bridge.rs` — привязка `HistoryState`, запись просмотров, атомарное сохранение `history.json` и автодобавление раздачи при повторном запуске.
@@ -243,7 +254,7 @@
 - `crates/app/src/webdav_sync.rs` — расширенная WebDAV-синхронизация (`.sync.lock`, `revision` merge, `app_data.db`, автодобавление облачных раздач, `vpn_secrets.enc` только при Мастер-пароле) и планировщик бэкапов.
 - `crates/app/src/workspace_bridge.rs` — управление сетками 1/3–3/3, SQLite-пресетами, порядком модулей и запуском внешних `.exe` из `UserData/modules/`.
 - `crates/app/src/detached_window.rs` — создание и обновление нативных открепляемых окон `DetachedWindow`.
-- `crates/app/src/diagnostics_bridge.rs` — привязка `DiagnosticsState` (фильтры логов, AI Markdown, профайлер, `crash.log`, обновления GitHub).
+- `crates/app/src/diagnostics_bridge.rs` — привязка `DiagnosticsState` (фильтры логов, AI Markdown, профайлер, `crash.log`, обновления движка `MatriX`).
 - `crates/app/src/diagnostics_tasks.rs` — фоновые задачи диагностики: автопроверка (7 подсистем), 2-секундный Live-профайлер и Markdown-снимок без секретов.
 - `crates/app/src/torrents_ui.rs` — рендер списка раздач со структурным fingerprint-диффингом (`LAST_TORRENTS_FP`), исключающим лишние пересборки `VecModel` при простое.
 - `crates/app/src/ui_strings_stage67.rs` — синхронизация строк локализации `ru`/`en` для экранов Этапов 6–7.
@@ -251,13 +262,15 @@
 - `crates/app/src/viewmodel.rs` — контроллер `AppController`, связывающий `core`/`infra`/`platform` со Slint UI (`include_str!("../../../CHANGELOG.md")`).
 
 ## Android-оболочка (`android/` — сборка `.apk` с `libtorrserver_app.so`)
-- `android/settings.gradle.kts`, `android/build.gradle.kts`, `android/gradle.properties`, `android/app/build.gradle.kts` — конфигурация Android Gradle проекта (`arm64-v8a`, `minSdk = 26`, `targetSdk = 35`, `versionCode = 131`, `versionName = "1.3.1"`, `keepDebugSymbols += "**/*.so"`).
-- `android/app/src/main/AndroidManifest.xml` — манифест Android/Android TV (`LEANBACK_LAUNCHER`, `extractNativeLibs="true"`, `hasCode="true"`, `Theme.DeviceDefault.NoActionBar`, `FOREGROUND_SERVICE_DATA_SYNC`, `WAKE_LOCK`, `usesCleartextTraffic`, экран `.StartupErrorActivity`).
-- `android/app/src/main/java/com/torrserverui/app/MainActivity.kt` — `NativeActivity`-хост Slint с явной предзагрузкой `libc++_shared`/`libtorrserver_app`, JNI-мостом `showFatalStartupError`, запуском внешних плееров, браузером, буфером обмена, Foreground Service и Android Keystore AES-256-GCM.
+- `android/settings.gradle.kts`, `android/build.gradle.kts`, `android/gradle.properties`, `android/app/build.gradle.kts` — конфигурация Android Gradle проекта (`arm64-v8a`, `minSdk = 26`, `targetSdk = 35`, `versionCode = 140`, `versionName = "1.4.0"`, опциональный `signingConfigs.release` с fallback на `debug`, `keepDebugSymbols += "**/*.so"`).
+- `android/app/src/main/AndroidManifest.xml` — манифест Android/Android TV (`label="AsrX"`, `@mipmap/ic_launcher`, `@drawable/ic_banner`, `REQUEST_INSTALL_PACKAGES`, `FileProvider`, `.WebViewActivity`, `.StartupErrorActivity`, `FOREGROUND_SERVICE_DATA_SYNC`, `WAKE_LOCK`).
+- `android/app/src/main/res/xml/file_paths.xml` — пути `FileProvider` для прямой установки скачанных OTA APK из `UserData/Updates/`.
+- `android/app/src/main/java/com/torrserverui/app/MainActivity.kt` — `NativeActivity`-хост Slint с предзагрузкой `.so`, JNI-мостом `showFatalStartupError`, запуском внешних плееров, `openInAppUrl`, `installApkFromPath` (`FileProvider`), буфером обмена, Foreground Service и Android Keystore AES-256-GCM.
+- `android/app/src/main/java/com/torrserverui/app/WebViewActivity.kt` — встроенное окно `WebView` для открытия ссылок КП, IMDb, трейлеров и трекеров внутри Android-приложения (с поддержкой полноэкранного видео и перехвата `magnet:`).
 - `android/app/src/main/java/com/torrserverui/app/StartupErrorActivity.kt` — изолированный Android `Activity`-экран диагностики (выводит ошибки загрузки `.so`, Slint или паники Rust с ABI/SDK/библиотеками и кнопкой «Копировать отчёт»).
-- `android/app/src/main/java/com/torrserverui/app/TorrServerForegroundService.kt` — фоновая служба с постоянным уведомлением, `PARTIAL_WAKE_LOCK` и защитой `startForeground` для удержания MatriX и Умного LAN-моста в памяти.
-- `android/app/src/main/res/drawable/ic_launcher.xml`, `ic_banner.xml`, `ic_stat_torrserver.xml` — векторная иконка приложения, TV-баннер Android TV и монохромная иконка статус-бара для уведомления фоновой службы.
+- `android/app/src/main/java/com/torrserverui/app/TorrServerForegroundService.kt` — фоновая служба с постоянным уведомлением `AsrX`, `PARTIAL_WAKE_LOCK` и защитой `startForeground`.
+- `android/app/src/main/res/mipmap-*`, `drawable-nodpi/ic_launcher_foreground.png`, `ic_banner.png`, `drawable/ic_stat_torrserver.xml` — адаптивные иконки `AsrX`, TV-баннер Android TV и монохромная иконка статус-бара.
 
 ## Превью в Google AI Studio Build (не входит в бинарники)
-- `src/App.tsx` — оболочка превью в AI Studio: отображает интерактивный кроссплатформенный симулятор (Windows / macOS / Android) и сводку по Cargo workspace.
+- `src/App.tsx`, `index.html`, `public/asrx-icon.png` — оболочка превью `AsrX` в AI Studio: интерактивный кроссплатформенный симулятор, обзор релиза `v1.4.0` и сводка по Cargo workspace.
 - `public/assets/aistudio/torrserverui_full_interactive_simulator_windows_macos_android_18b641dc.html` — интерактивный кроссплатформенный симулятор UI (Windows 11 / macOS / Android).

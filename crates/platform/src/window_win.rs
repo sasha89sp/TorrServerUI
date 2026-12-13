@@ -52,7 +52,7 @@ pub fn apply_window_dark_titlebar(hwnd: isize, is_dark: bool) {
     }
 }
 
-/// Applies the Fluent Blue TorrServerUI icon (`ICON_BIG` 32x32 + `ICON_SMALL` 16x16) to a Win32 HWND.
+/// Applies the AsrX icon (`ICON_BIG` 32x32 + `ICON_SMALL` 16x16) to a Win32 HWND.
 pub fn apply_window_icon(hwnd: isize) {
     #[cfg(target_os = "windows")]
     unsafe {
@@ -65,7 +65,7 @@ pub fn apply_window_icon(hwnd: isize) {
         if hwnd == 0 {
             return;
         }
-        let big_dib = build_app_icon_dib(32);
+        let big_dib = build_app_icon_dib(32, include_bytes!("../../app/assets/icon_32.rgba"));
         let h_big = CreateIconFromResourceEx(
             big_dib.as_ptr(),
             big_dib.len() as u32,
@@ -79,7 +79,7 @@ pub fn apply_window_icon(hwnd: isize) {
             SendMessageW(hwnd as HWND, WM_SETICON, ICON_BIG as usize, h_big as isize);
         }
 
-        let small_dib = build_app_icon_dib(16);
+        let small_dib = build_app_icon_dib(16, include_bytes!("../../app/assets/icon_16.rgba"));
         let h_small = CreateIconFromResourceEx(
             small_dib.as_ptr(),
             small_dib.len() as u32,
@@ -105,9 +105,7 @@ pub fn apply_window_icon(hwnd: isize) {
 }
 
 #[cfg(target_os = "windows")]
-fn build_app_icon_dib(size: u32) -> Vec<u8> {
-    let s = size as f32;
-    let r = (s * 0.22).max(2.0);
+fn build_app_icon_dib(size: u32, rgba: &[u8]) -> Vec<u8> {
     let xor_bytes = (size * size * 4) as usize;
     let and_row = ((size + 31) / 32) * 4;
     let and_bytes = (and_row * size) as usize;
@@ -128,29 +126,17 @@ fn build_app_icon_dib(size: u32) -> Vec<u8> {
     let mut and_mask = vec![0u8; and_bytes];
     for row in 0..size {
         let y = size - 1 - row;
-        let fy = y as f32 + 0.5;
         for x in 0..size {
-            let fx = x as f32 + 0.5;
-            let dx = (fx - s * 0.5).abs() - (s * 0.5 - r);
-            let dy = (fy - s * 0.5).abs() - (s * 0.5 - r);
-            let inside = if dx > 0.0 && dy > 0.0 {
-                (dx * dx + dy * dy).sqrt() <= r
+            let p_idx = ((y * size + x) * 4) as usize;
+            let [r, g, b, a] = if p_idx + 3 < rgba.len() {
+                [rgba[p_idx], rgba[p_idx + 1], rgba[p_idx + 2], rgba[p_idx + 3]]
             } else {
-                true
+                [0, 0, 0, 0]
             };
-            if !inside {
-                buf.extend_from_slice(&[0, 0, 0, 0]);
+            buf.extend_from_slice(&[b, g, r, a]);
+            if a < 16 {
                 let bit_idx = (row * and_row * 8 + x) as usize;
                 and_mask[bit_idx / 8] |= 1 << (7 - (bit_idx % 8));
-                continue;
-            }
-            let in_play = fx >= s * 0.34
-                && fx <= s * 0.74
-                && (fy - s * 0.5).abs() <= (s * 0.74 - fx) * 0.65;
-            if in_play {
-                buf.extend_from_slice(&[255, 255, 255, 255]);
-            } else {
-                buf.extend_from_slice(&[0xEB, 0x63, 0x25, 0xFF]);
             }
         }
     }
@@ -319,9 +305,21 @@ pub fn open_url_in_browser(url: &str) -> Result<(), String> {
         crate::android_bridge::open_browser_url(trimmed)
     }
 
-    #[cfg(not(any(target_os = "windows", target_os = "android")))]
+    #[cfg(target_os = "macos")]
     {
-        let _ = trimmed;
+        std::process::Command::new("open")
+            .arg(trimmed)
+            .spawn()
+            .map_err(|e| format!("Failed to open macOS browser: {e}"))?;
+        Ok(())
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "android", target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(trimmed)
+            .spawn()
+            .map_err(|e| format!("Failed to open Linux browser: {e}"))?;
         Ok(())
     }
 }

@@ -2,20 +2,22 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Instant;
 use torrserver_core::{
-    build_all_versions_query, build_magnet_with_trackers, filter_and_sort_search_results,
-    SearchProviderFilter, SearchQualityFilter, SearchSort, SearchTopPeriod,
+    build_all_versions_query, build_magnet_with_trackers,
+    filter_and_sort_search_results_with_genres, SearchGenreFilter, SearchProviderFilter,
+    SearchQualityFilter, SearchSort, SearchTopPeriod,
 };
-use torrserver_platform::open_url_in_browser;
 use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecModel};
 use torrserver_ui::{MainWindow, SearchResultRow, SearchState};
 
 use crate::details_state::now_unix_secs;
 use crate::history_bridge::{persist_history_async, push_history_to_ui};
+use crate::link_opener::open_configured_url;
 use crate::search_add::{
     add_search_result_action, seed_search_results_metadata, spawn_search_batch_enrichment,
 };
 use crate::search_preview_bridge::resolve_search_cache_key;
 use crate::search_state::{
+    build_results_genre_map, ensure_cached_genres_loaded_async, index_to_genre_filter,
     index_to_provider_filter, index_to_quality_filter, index_to_search_sort,
 };
 use crate::search_webview::launch_rutracker_webview_action;
@@ -24,26 +26,7 @@ use crate::ui_sync::push_logs_to_ui;
 use crate::viewmodel::AppController;
 use crate::vpn_bridge::{run_search_with_vpn_failover, run_top_period_with_vpn_failover};
 
-pub fn push_search_config_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
-    let cfg = ctrl
-        .settings
-        .lock()
-        .map(|s| s.search.clone())
-        .unwrap_or_default();
-    let has_cookie = !ctrl.search.current_cookie().trim().is_empty();
-    let jacred_key = ctrl.search.current_jacred_api_key();
-    let ss = ui.global::<SearchState>();
-    ss.set_enable_rutor(cfg.enable_rutor);
-    ss.set_enable_rutracker(cfg.enable_rutracker);
-    ss.set_enable_jacred(cfg.enable_jacred);
-    ss.set_rutor_url(SharedString::from(cfg.rutor_url.as_str()));
-    ss.set_rutracker_url(SharedString::from(cfg.rutracker_url.as_str()));
-    ss.set_jacred_url(SharedString::from(cfg.jacred_url.as_str()));
-    ss.set_jacred_api_key(SharedString::from(jacred_key));
-    ss.set_rutracker_proxy(SharedString::from(cfg.rutracker_proxy.as_str()));
-    ss.set_has_rutracker_cookie(has_cookie);
-    ss.set_show_inspector(cfg.show_search_inspector);
-}
+pub use crate::search_config_bridge::push_search_config_to_ui;
 
 pub fn push_search_results_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let mut raw = ctrl
@@ -52,24 +35,10 @@ pub fn push_search_results_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         .lock()
         .map(|g| g.clone())
         .unwrap_or_default();
-    let q_filter = ctrl
-        .search
-        .quality_filter
-        .lock()
-        .map(|g| *g)
-        .unwrap_or(SearchQualityFilter::All);
-    let p_filter = ctrl
-        .search
-        .provider_filter
-        .lock()
-        .map(|g| *g)
-        .unwrap_or(SearchProviderFilter::All);
-    let sort = ctrl
-        .search
-        .sort_mode
-        .lock()
-        .map(|g| *g)
-        .unwrap_or(SearchSort::Seeds);
+    let q_filter = ctrl.search.quality_filter.lock().map(|g| *g).unwrap_or(SearchQualityFilter::All);
+    let g_filter = ctrl.search.genre_filter.lock().map(|g| *g).unwrap_or(SearchGenreFilter::All);
+    let p_filter = ctrl.search.provider_filter.lock().map(|g| *g).unwrap_or(SearchProviderFilter::All);
+    let sort = ctrl.search.sort_mode.lock().map(|g| *g).unwrap_or(SearchSort::Seeds);
 
     let (simple_mode, scope) = ctrl
         .settings
@@ -99,7 +68,14 @@ pub fn push_search_results_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
             }
         }
     }
-    let mut visible = filter_and_sort_search_results(&raw, q_filter, p_filter, sort);
+    let genres_map = if g_filter == SearchGenreFilter::All {
+        std::collections::HashMap::new()
+    } else {
+        build_results_genre_map(ctrl, &raw, scope)
+    };
+    let mut visible = filter_and_sort_search_results_with_genres(
+        &raw, q_filter, g_filter, p_filter, sort, &genres_map,
+    );
     if simple_mode {
         visible = torrserver_core::curate_for_simple_mode(visible, sort);
     }
@@ -259,6 +235,20 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
+        ss.on_set_genre_filter(move |idx| {
+            if let Ok(mut g) = c.search.genre_filter.lock() {
+                *g = index_to_genre_filter(idx);
+            }
+            ensure_cached_genres_loaded_async(&c, &w);
+            if let Some(win) = w.upgrade() {
+                win.global::<SearchState>().set_genre_filter(idx);
+                push_search_results_to_ui(&c, &win);
+            }
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
         ss.on_set_provider_filter(move |idx| {
             if let Ok(mut g) = c.search.provider_filter.lock() {
                 *g = index_to_provider_filter(idx);
@@ -388,16 +378,9 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     }
     {
         let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
         ss.on_open_result_topic(move |url| {
-            let u = url.trim().to_string();
-            if u.starts_with("http://") || u.starts_with("https://") {
-                let logger = c.logger.clone();
-                c.runtime.spawn_blocking(move || {
-                    if let Err(err) = open_url_in_browser(&u) {
-                        logger.warn(format!("Failed to open topic URL: {err}"));
-                    }
-                });
-            }
+            open_configured_url(&c, Some(w.clone()), url.to_string(), "Страница раздачи");
         });
     }
 }
@@ -495,5 +478,6 @@ fn finish_search_update(
             push_logs_to_ui(&win, &logs);
         }
     });
+    ensure_cached_genres_loaded_async(ctrl, &weak);
     spawn_search_batch_enrichment(ctrl, weak, generation);
 }

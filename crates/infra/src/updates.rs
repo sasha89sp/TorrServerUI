@@ -14,12 +14,25 @@ use torrserver_core::{
     AppUpdateInfo, CrashLogStatus,
 };
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppReleaseDetails {
+    pub info: AppUpdateInfo,
+    pub asset_name: String,
+    pub download_url: String,
+    pub asset_size_bytes: u64,
+    pub checksums_url: Option<String>,
+    pub html_url: String,
+    pub install_supported: bool,
+}
+
 #[derive(Debug, Deserialize)]
 struct GithubReleaseAsset {
     #[serde(default)]
     name: String,
     #[serde(default)]
     browser_download_url: String,
+    #[serde(default)]
+    size: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -35,51 +48,64 @@ struct GithubLatestRelease {
 }
 
 fn select_os_release_asset(assets: &[GithubReleaseAsset]) -> Option<&GithubReleaseAsset> {
-    let pick = |predicate: fn(&str) -> bool| {
+    let pick = |predicate: &dyn Fn(&str) -> bool| {
         assets
             .iter()
             .find(|a| !a.browser_download_url.is_empty() && predicate(&a.name.to_ascii_lowercase()))
     };
+    for kw in torrserver_core::expected_os_asset_keywords(std::env::consts::OS, std::env::consts::ARCH) {
+        if let Some(found) = pick(&|n| n.contains(kw)) {
+            return Some(found);
+        }
+    }
     #[cfg(target_os = "windows")]
     {
-        return pick(|n| n.ends_with(".zip") && (n.contains("win") || n.contains("x64")))
-            .or_else(|| pick(|n| n.ends_with(".exe")));
+        return pick(&|n| n.ends_with(".exe"))
+            .or_else(|| pick(&|n| n.ends_with(".zip") && (n.contains("win") || n.contains("x64"))));
     }
     #[cfg(target_os = "macos")]
     {
-        return pick(|n| n.ends_with(".dmg") && n.contains("universal"))
-            .or_else(|| pick(|n| n.ends_with(".dmg")))
-            .or_else(|| pick(|n| n.ends_with(".zip") && n.contains("macos")));
+        return pick(&|n| n.ends_with(".zip") && n.contains("macos"))
+            .or_else(|| pick(&|n| n.ends_with(".dmg") && n.contains("universal")))
+            .or_else(|| pick(&|n| n.ends_with(".dmg")));
     }
     #[cfg(target_os = "android")]
     {
-        return pick(|n| n.ends_with(".apk"));
+        return pick(&|n| n.ends_with(".apk"));
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "android")))]
     {
-        return pick(|n| n.contains("linux") || n.ends_with(".appimage") || n.ends_with(".tar.gz"));
+        return pick(&|n| n.contains("linux") || n.ends_with(".appimage") || n.ends_with(".tar.gz"));
     }
 }
 
-/// Checks GitHub Releases API for the newest version of the application.
-pub async fn check_github_app_update(
+fn is_asset_directly_installable(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    #[cfg(target_os = "windows")]
+    return lower.ends_with(".exe");
+    #[cfg(target_os = "macos")]
+    return lower.ends_with(".zip");
+    #[cfg(target_os = "android")]
+    return lower.ends_with(".apk");
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "android")))]
+    return false;
+}
+
+/// Fetches full GitHub release metadata including OS asset URL and optional `checksums.txt`.
+pub async fn fetch_github_release_details(
     repo_slug: &str,
     current_version: &str,
-) -> Result<AppUpdateInfo, String> {
-    let slug = repo_slug.trim().trim_matches('/');
-    let valid_slug = slug.split('/').count() == 2
-        && slug
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '_' | '.'));
-    if !valid_slug {
-        return Err("Invalid GitHub repository slug (expected owner/repo)".to_string());
+) -> Result<AppReleaseDetails, String> {
+    let slug = torrserver_core::normalize_update_repo(repo_slug)?;
+    if slug.is_empty() {
+        return Err("Репозиторий обновлений не указан".to_string());
     }
 
     let url = format!("https://api.github.com/repos/{slug}/releases/latest");
     let client = Client::builder()
         .connect_timeout(Duration::from_secs(6))
         .timeout(Duration::from_secs(12))
-        .user_agent("TorrServerUI-Updater/1.3")
+        .user_agent("AsrX-Updater/1.4")
         .build()
         .map_err(|e| format!("Update HTTP client error: {e}"))?;
 
@@ -120,9 +146,25 @@ pub async fn check_github_app_update(
     let latest = rel.tag_name.trim().to_string();
     let update_available = is_newer_version(current_version, &latest);
     let matched_asset = select_os_release_asset(&rel.assets);
-    let release_url = matched_asset
-        .map(|a| a.browser_download_url.clone())
-        .unwrap_or(rel.html_url);
+    let checksums_url = rel
+        .assets
+        .iter()
+        .find(|a| a.name.eq_ignore_ascii_case("checksums.txt") && !a.browser_download_url.is_empty())
+        .map(|a| a.browser_download_url.clone());
+    let (asset_name, download_url, asset_size_bytes) = match matched_asset {
+        Some(a) => (a.name.clone(), a.browser_download_url.clone(), a.size),
+        None => (String::new(), String::new(), 0),
+    };
+    let html_url = if rel.html_url.trim().is_empty() {
+        torrserver_core::releases_page_url(&slug)
+    } else {
+        rel.html_url.clone()
+    };
+    let release_url = if !download_url.is_empty() {
+        download_url.clone()
+    } else {
+        html_url.clone()
+    };
     let body_notes = rel
         .body
         .lines()
@@ -131,21 +173,40 @@ pub async fn check_github_app_update(
         .join("\n")
         .trim()
         .to_string();
-    let notes = match matched_asset {
-        Some(asset) if !body_notes.is_empty() => {
-            format!("Файл для вашей ОС: {}\n\n{}", asset.name, body_notes)
-        }
-        Some(asset) => format!("Файл для вашей ОС: {}", asset.name),
-        None => body_notes,
+    let notes = if !asset_name.is_empty() && !body_notes.is_empty() {
+        format!("Файл для вашей ОС: {asset_name}\n\n{body_notes}")
+    } else if !asset_name.is_empty() {
+        format!("Файл для вашей ОС: {asset_name}")
+    } else {
+        body_notes
     };
+    let install_supported = !download_url.is_empty() && is_asset_directly_installable(&asset_name);
 
-    Ok(AppUpdateInfo {
-        current_version: current_version.to_string(),
-        latest_version: latest,
-        update_available,
-        release_url,
-        notes,
+    Ok(AppReleaseDetails {
+        info: AppUpdateInfo {
+            current_version: current_version.to_string(),
+            latest_version: latest,
+            update_available,
+            release_url,
+            notes,
+        },
+        asset_name,
+        download_url,
+        asset_size_bytes,
+        checksums_url,
+        html_url,
+        install_supported,
     })
+}
+
+/// Checks GitHub Releases API for the newest version of the application.
+pub async fn check_github_app_update(
+    repo_slug: &str,
+    current_version: &str,
+) -> Result<AppUpdateInfo, String> {
+    fetch_github_release_details(repo_slug, current_version)
+        .await
+        .map(|d| d.info)
 }
 
 /// Reads `UserData/crash.log` status and tail preview without failing on missing files.

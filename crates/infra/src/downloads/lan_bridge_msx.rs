@@ -302,8 +302,8 @@ pub(super) async fn handle_msx_or_root_request(
 
     if req.path.eq_ignore_ascii_case("/msx/start.json") {
         let body = json!({
-            "name": "TorrServerUI",
-            "version": "1.1.0",
+            "name": "AsrX",
+            "version": "1.4.0",
             "parameter": format!("menu:{base}/msx/menu.json"),
             "welcome": "none"
         });
@@ -314,7 +314,7 @@ pub(super) async fn handle_msx_or_root_request(
 
     if req.path.eq_ignore_ascii_case("/msx/menu.json") {
         let body = json!({
-            "headline": "TorrServerUI Smart TV",
+            "headline": "AsrX Smart TV",
             "menu": [
                 { "icon": "folder", "label": "На диске (Офлайн)", "data": format!("{base}/msx/offline.json") },
                 { "icon": "movie", "label": "Библиотека MatriX", "data": format!("{base}/msx/library.json") }
@@ -422,9 +422,9 @@ pub(super) async fn handle_msx_or_root_request(
 
     if req.path == "/" {
         let html = format!(
-            "<!doctype html><html><head><meta charset='utf-8'><title>TorrServerUI LAN</title>\
+            "<!doctype html><html><head><meta charset='utf-8'><title>AsrX LAN</title>\
              <style>body{{font-family:sans-serif;background:#111;color:#eee;padding:24px}}code{{background:#222;padding:3px 7px;border-radius:4px}}a{{color:#60cdff}}</style>\
-             </head><body><h2>TorrServerUI Smart LAN Bridge</h2>\
+             </head><body><h2>AsrX Smart LAN Bridge</h2>\
              <p><b>Lampa URL:</b> <code>{base}</code></p>\
              <p><b>Lampa Sync Plugin (Android TV / Tizen):</b> <a href='{base}/lampa-sync.js'><code>{base}/lampa-sync.js</code></a></p>\
              <p><b>All M3U (OTTPlayer / SS IPTV / ForkPlayer):</b> <a href='{base}/all.m3u'><code>{base}/all.m3u</code></a></p>\

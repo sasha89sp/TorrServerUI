@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "TorrServerUI"
+rootProject.name = "AsrX"
 include(":app")

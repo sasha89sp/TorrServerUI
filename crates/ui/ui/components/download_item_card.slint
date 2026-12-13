@@ -106,7 +106,7 @@ component DownloadCardActions inherits HorizontalLayout {
             clicked => { DownloadsState.open-local-file(item.save-path); }
         }
     }
-    if is-on-disk && !PlatformCapsState.simple-mode : VerticalLayout {
+    if is-on-disk : VerticalLayout {
         alignment: center;
         DlBtn {
             label: "На ТВ";

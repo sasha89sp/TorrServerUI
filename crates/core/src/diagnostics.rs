@@ -187,7 +187,7 @@ pub fn analyze_bottlenecks(
     if sample.handle_count >= 4000 {
         escalate(BottleneckLevel::Critical);
         findings.push(format!("Много системных дескрипторов (Handles): {}", sample.handle_count));
-        advice.push("Перезапустите TorrServerUI и движок MatriX для освобождения сокетов.".into());
+        advice.push("Перезапустите AsrX и движок MatriX для освобождения сокетов.".into());
     } else if sample.handle_count >= 2000 {
         escalate(BottleneckLevel::Warn);
         findings.push(format!("Повышенное число Handles: {}", sample.handle_count));
@@ -299,7 +299,7 @@ pub struct DiagnosticSnapshotInput<'a> {
 pub fn build_ai_markdown_snapshot(input: &DiagnosticSnapshotInput<'_>) -> String {
     let now = Utc::now().format("%Y-%m-%d %H:%M:%S UTC");
     let mut md = String::with_capacity(2048);
-    md.push_str("# TorrServerUI Diagnostic Snapshot\n\n");
+    md.push_str("# AsrX Diagnostic Snapshot\n\n");
     md.push_str(&format!("- **Generated:** {now}\n"));
     md.push_str(&format!("- **App Version:** {}\n", input.app_version));
     md.push_str(&format!("- **OS / Arch:** {}\n", input.os_summary));
@@ -463,7 +463,7 @@ mod tests {
             crash: &CrashLogStatus::default(),
             logs: &logs,
         });
-        assert!(snap.contains("# TorrServerUI Diagnostic Snapshot"));
+        assert!(snap.contains("# AsrX Diagnostic Snapshot"));
         assert!(snap.contains("## Bottleneck Analysis"));
         assert_eq!(filter_diagnostic_logs(&logs, 3, "webdav").len(), 1);
     }

@@ -67,7 +67,7 @@ impl PlatformCapabilities {
                 supports_custom_player_exe: true,
                 supports_aria2: true,
                 supports_finder_reveal: true,
-                supports_builtin_browser: false,
+                supports_builtin_browser: true,
                 native_secret_label: "macOS Keychain",
                 shortcut_modifier: "Cmd",
             }

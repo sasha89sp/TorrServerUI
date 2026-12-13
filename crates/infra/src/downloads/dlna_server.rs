@@ -197,10 +197,10 @@ pub(super) async fn handle_dlna_request(
                  <device>\
                  <deviceType>urn:schemas-upnp-org:device:MediaServer:1</deviceType>\
                  <dlna:X_DLNADOC>DMS-1.50</dlna:X_DLNADOC>\
-                 <friendlyName>TorrServerUI LAN</friendlyName>\
-                 <manufacturer>TorrServerUI</manufacturer>\
-                 <modelName>TorrServerUI MediaServer</modelName>\
-                 <modelNumber>1.1</modelNumber>\
+                 <friendlyName>AsrX LAN</friendlyName>\
+                 <manufacturer>AsrX</manufacturer>\
+                 <modelName>AsrX MediaServer</modelName>\
+                 <modelNumber>1.4</modelNumber>\
                  <UDN>uuid:{udn}</UDN>\
                  <serviceList>\
                  <service><serviceType>urn:schemas-upnp-org:service:ContentDirectory:1</serviceType><serviceId>urn:upnp-org:serviceId:ContentDirectory</serviceId><SCPDURL>/dlna/cds.xml</SCPDURL><controlURL>/dlna/control/cds</controlURL><eventSubURL>/dlna/event/cds</eventSubURL></service>\
@@ -294,7 +294,7 @@ async fn handle_cds_soap(http: &Client, snap: &LanBridgeState, base: &str, req: 
         let title = match obj_id.as_str() {
             "offline" => "На диске (Офлайн)",
             "matrix" => "Библиотека MatriX",
-            _ => "TorrServerUI LAN",
+            _ => "AsrX LAN",
         };
         nodes.push(didl_container(&obj_id, "0", title, 2, ""));
     } else if obj_id == "0" {

@@ -85,9 +85,64 @@ component SrBadge inherits Rectangle {
     }
 }
 
+component SrActionStrip inherits HorizontalLayout {
+    in property <SearchResultRow> item;
+    in property <bool> compact: false;
+    callback play-clicked();
+    callback download-clicked();
+    callback add-clicked();
+    callback find-versions-clicked();
+    callback favorite-clicked();
+    callback open-topic-clicked();
+
+    spacing: 4px;
+    alignment: compact ? start : end;
+
+    SrIconBtn {
+        label: PlatformCapsState.simple-mode ? "▶ Смотреть" : (compact ? "▶ Смотр." : "▶");
+        tooltip-text: "Добавить раздачу в TorrServer и сразу запустить в плеере";
+        primary: true;
+        clicked => { root.play-clicked(); }
+    }
+    if PlatformCapsState.simple-mode : SrIconBtn {
+        label: "⬇ Скачать";
+        tooltip-text: "Сохранить фильм или сериал на диск (офлайн)";
+        clicked => { root.download-clicked(); }
+    }
+    if !PlatformCapsState.simple-mode : SrSvgBtn {
+        icon: @image-url("../icons/download.svg");
+        tooltip-text: "Скачать раздачу офлайн на диск";
+        tint: Theme.accent;
+        clicked => { root.download-clicked(); }
+    }
+    if !PlatformCapsState.simple-mode : SrIconBtn {
+        label: "+";
+        tooltip-text: "Добавить в библиотеку TorrServer без запуска плеера";
+        clicked => { root.add-clicked(); }
+    }
+    SrIconBtn {
+        label: PlatformCapsState.simple-mode ? "Версии" : "Все";
+        tooltip-text: "Найти все версии этого фильма/сериала (4K, 1080p, разные озвучки)";
+        clicked => { root.find-versions-clicked(); }
+    }
+    SrSvgBtn {
+        icon: item.favorite ? @image-url("../icons/star.svg") : @image-url("../icons/star_outline.svg");
+        tooltip-text: item.favorite ? "Убрать из Избранного" : "Добавить в Избранное";
+        tint: item.favorite ? Theme.status-warning : Theme.text-secondary;
+        clicked => { root.favorite-clicked(); }
+    }
+    if !PlatformCapsState.simple-mode && item.topic-url != "" : SrSvgBtn {
+        icon: @image-url("../icons/external.svg");
+        tooltip-text: "Открыть страницу раздачи на трекере в браузере";
+        tint: Theme.text-secondary;
+        clicked => { root.open-topic-clicked(); }
+    }
+}
+
 export component SearchResultCard inherits Rectangle {
     in property <SearchResultRow> item;
     in property <bool> selected: false;
+    in property <bool> compact: false;
 
     callback select-clicked();
     callback play-clicked();
@@ -110,8 +165,9 @@ export component SearchResultCard inherits Rectangle {
         : (item.poster-palette == 4 ? #1A1430 : #26160D))));
 
     vertical-stretch: 0;
-    min-height: 68px;
+    min-height: compact ? 88px : 68px;
     opacity: item.is-dead ? 0.52 : 1.0;
+    clip: true;
     border-radius: Theme.radius-card;
     background: selected ? Theme.accent.transparentize(0.9)
               : (row-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
@@ -124,147 +180,131 @@ export component SearchResultCard inherits Rectangle {
         clicked => { root.select-clicked(); }
     }
 
-    HorizontalLayout {
-        padding: 10px;
-        spacing: 10px;
-
-        // Uniform 36x50 poster slot (cached image or subtle gradient placeholder matching TorrentCard)
-        Rectangle {
-            width: 36px;
-            height: 50px;
-            border-radius: 5px;
-            background: @linear-gradient(155deg, root.poster-top 0%, root.poster-bottom 100%);
-            border-width: 1px;
-            border-color: Theme.border-default;
-            clip: true;
-
-            if item.has-poster : Image {
-                source: item.poster-image;
-                width: 100%;
-                height: 100%;
-                image-fit: cover;
-            }
-
-            if !item.has-poster : VerticalLayout {
-                alignment: center;
-                spacing: 2px;
-                HorizontalLayout {
-                    alignment: center;
-                    Image {
-                        source: @image-url("../icons/film.svg");
-                        width: 14px;
-                        height: 14px;
-                        colorize: #FFFFFFaa;
-                    }
-                }
-                if item.poster-tag != "" : Text {
-                    text: item.poster-tag;
-                    color: #FFFFFFcc;
-                    font-size: 9px;
-                    font-weight: 700;
-                    horizontal-alignment: center;
-                }
-            }
-        }
-
-        VerticalLayout {
-            horizontal-stretch: 1;
-            spacing: 5px;
-            alignment: center;
-
-            Text {
-                text: item.title;
-                color: Theme.text-primary;
-                font-size: Theme.font-body;
-                font-weight: 600;
-                overflow: elide;
-            }
-
-            HorizontalLayout {
-                spacing: 6px;
-                alignment: start;
-
-                if !PlatformCapsState.simple-mode : SrBadge {
-                    label: item.provider;
-                    fg: Theme.status-info;
-                    bg: Theme.status-info.transparentize(0.84);
-                }
-                if item.advice-badge != "" : SrBadge {
-                    label: item.advice-badge;
-                    fg: item.advice-kind == 1 ? Theme.status-success
-                        : (item.advice-kind == 2 ? Theme.status-warning : Theme.status-danger);
-                    bg: item.advice-kind == 1 ? Theme.status-success.transparentize(0.84)
-                        : (item.advice-kind == 2 ? Theme.status-warning.transparentize(0.84) : Theme.status-danger.transparentize(0.84));
-                }
-                if MetadataSettingsState.show-ratings-cards && item.rating-kp != "" : SrBadge {
-                    label: item.rating-kp;
-                    fg: Theme.status-warning;
-                    bg: Theme.status-warning.transparentize(0.84);
-                }
-                if MetadataSettingsState.show-ratings-cards && item.rating-imdb != "" : SrBadge {
-                    label: item.rating-imdb;
-                    fg: Theme.status-info;
-                    bg: Theme.status-info.transparentize(0.84);
-                }
-                if item.quality-badge != "" : SrBadge {
-                    label: item.quality-badge;
-                    fg: Theme.accent;
-                    bg: Theme.accent-soft;
-                }
-                if item.in-library : SrBadge {
-                    label: "В библиотеке";
-                    fg: Theme.status-success;
-                    bg: Theme.status-success.transparentize(0.84);
-                }
-                Text { text: item.size-text; color: Theme.text-secondary; font-size: Theme.font-badge; vertical-alignment: center; }
-                if !PlatformCapsState.simple-mode : Text { text: item.seeds-text; color: item.is-dead ? Theme.status-danger : Theme.status-success; font-size: Theme.font-badge; font-weight: 600; vertical-alignment: center; }
-                if item.date-text != "" && !PlatformCapsState.simple-mode : Text { text: item.date-text; color: Theme.text-muted; font-size: Theme.font-badge; vertical-alignment: center; }
-            }
-        }
+    VerticalLayout {
+        padding: compact ? 8px : 10px;
+        spacing: compact ? 7px : 0px;
 
         HorizontalLayout {
-            spacing: 4px;
-            alignment: end;
+            spacing: compact ? 8px : 10px;
 
-            SrIconBtn {
-                label: PlatformCapsState.simple-mode ? "▶ Смотреть" : "▶";
-                tooltip-text: "Добавить раздачу в TorrServer и сразу запустить в плеере";
-                primary: true;
-                clicked => { root.play-clicked(); }
+            // Uniform 36x50 poster slot
+            Rectangle {
+                width: 36px;
+                height: 50px;
+                border-radius: 5px;
+                background: @linear-gradient(155deg, root.poster-top 0%, root.poster-bottom 100%);
+                border-width: 1px;
+                border-color: Theme.border-default;
+                clip: true;
+
+                if item.has-poster : Image {
+                    source: item.poster-image;
+                    width: 100%;
+                    height: 100%;
+                    image-fit: cover;
+                }
+
+                if !item.has-poster : VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    HorizontalLayout {
+                        alignment: center;
+                        Image {
+                            source: @image-url("../icons/film.svg");
+                            width: 14px;
+                            height: 14px;
+                            colorize: #FFFFFFaa;
+                        }
+                    }
+                    if item.poster-tag != "" : Text {
+                        text: item.poster-tag;
+                        color: #FFFFFFcc;
+                        font-size: 9px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                    }
+                }
             }
-            if PlatformCapsState.simple-mode : SrIconBtn {
-                label: "⬇ Скачать";
-                tooltip-text: "Сохранить фильм или сериал на диск (офлайн)";
-                clicked => { root.download-clicked(); }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 5px;
+                alignment: center;
+
+                Text {
+                    text: item.title;
+                    color: Theme.text-primary;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+
+                HorizontalLayout {
+                    spacing: compact ? 4px : 6px;
+                    alignment: start;
+
+                    if !PlatformCapsState.simple-mode : SrBadge {
+                        label: item.provider;
+                        fg: Theme.status-info;
+                        bg: Theme.status-info.transparentize(0.84);
+                    }
+                    if !compact && item.advice-badge != "" : SrBadge {
+                        label: item.advice-badge;
+                        fg: item.advice-kind == 1 ? Theme.status-success
+                            : (item.advice-kind == 2 ? Theme.status-warning : Theme.status-danger);
+                        bg: item.advice-kind == 1 ? Theme.status-success.transparentize(0.84)
+                            : (item.advice-kind == 2 ? Theme.status-warning.transparentize(0.84) : Theme.status-danger.transparentize(0.84));
+                    }
+                    if MetadataSettingsState.show-ratings-cards && item.rating-kp != "" : SrBadge {
+                        label: item.rating-kp;
+                        fg: Theme.status-warning;
+                        bg: Theme.status-warning.transparentize(0.84);
+                    }
+                    if !compact && MetadataSettingsState.show-ratings-cards && item.rating-imdb != "" : SrBadge {
+                        label: item.rating-imdb;
+                        fg: Theme.status-info;
+                        bg: Theme.status-info.transparentize(0.84);
+                    }
+                    if item.quality-badge != "" : SrBadge {
+                        label: item.quality-badge;
+                        fg: Theme.accent;
+                        bg: Theme.accent-soft;
+                    }
+                    if !compact && item.in-library : SrBadge {
+                        label: "В библиотеке";
+                        fg: Theme.status-success;
+                        bg: Theme.status-success.transparentize(0.84);
+                    }
+                    Text { text: item.size-text; color: Theme.text-secondary; font-size: Theme.font-badge; vertical-alignment: center; }
+                    Text { text: item.seeds-text; color: item.is-dead ? Theme.status-danger : Theme.status-success; font-size: Theme.font-badge; font-weight: 600; vertical-alignment: center; }
+                    if item.date-text != "" && !compact && !PlatformCapsState.simple-mode : Text { text: item.date-text; color: Theme.text-muted; font-size: Theme.font-badge; vertical-alignment: center; }
+                }
             }
-            if !PlatformCapsState.simple-mode : SrSvgBtn {
-                icon: @image-url("../icons/download.svg");
-                tooltip-text: "Скачать раздачу офлайн на диск";
-                tint: Theme.accent;
-                clicked => { root.download-clicked(); }
+
+            if !compact : VerticalLayout {
+                alignment: center;
+                SrActionStrip {
+                    item: root.item;
+                    compact: false;
+                    play-clicked => { root.play-clicked(); }
+                    download-clicked => { root.download-clicked(); }
+                    add-clicked => { root.add-clicked(); }
+                    find-versions-clicked => { root.find-versions-clicked(); }
+                    favorite-clicked => { root.favorite-clicked(); }
+                    open-topic-clicked => { root.open-topic-clicked(); }
+                }
             }
-            if !PlatformCapsState.simple-mode : SrIconBtn {
-                label: "+";
-                tooltip-text: "Добавить в библиотеку TorrServer без запуска плеера";
-                clicked => { root.add-clicked(); }
-            }
-            SrIconBtn {
-                label: PlatformCapsState.simple-mode ? "Версии" : "Все";
-                tooltip-text: "Найти все версии этого фильма/сериала (4K, 1080p, разные озвучки)";
-                clicked => { root.find-versions-clicked(); }
-            }
-            SrSvgBtn {
-                icon: item.favorite ? @image-url("../icons/star.svg") : @image-url("../icons/star_outline.svg");
-                tooltip-text: item.favorite ? "Убрать из Избранного" : "Добавить в Избранное";
-                tint: item.favorite ? Theme.status-warning : Theme.text-secondary;
-                clicked => { root.favorite-clicked(); }
-            }
-            if !PlatformCapsState.simple-mode && item.topic-url != "" : SrSvgBtn {
-                icon: @image-url("../icons/external.svg");
-                tooltip-text: "Открыть страницу раздачи на трекере в браузере";
-                tint: Theme.text-secondary;
-                clicked => { root.open-topic-clicked(); }
-            }
+        }
+
+        if compact : SrActionStrip {
+            item: root.item;
+            compact: true;
+            play-clicked => { root.play-clicked(); }
+            download-clicked => { root.download-clicked(); }
+            add-clicked => { root.add-clicked(); }
+            find-versions-clicked => { root.find-versions-clicked(); }
+            favorite-clicked => { root.favorite-clicked(); }
+            open-topic-clicked => { root.open-topic-clicked(); }
         }
     }
 }

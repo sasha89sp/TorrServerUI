@@ -1,0 +1,189 @@
+import { LineEdit } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { DiagnosticsState } from "../stage67_state.slint";
+
+component UpdBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> accent: false;
+    in property <bool> success: false;
+    callback clicked();
+
+    height: 30px;
+    min-width: 84px;
+    border-radius: Theme.radius-control;
+    background: success ? (ta.has-hover ? Theme.status-success.brighter(0.08) : Theme.status-success)
+        : (accent ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
+    border-width: (accent || success) ? 0px : 1px;
+    border-color: Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 11px;
+        Text {
+            text: root.label;
+            color: (accent || success) ? Theme.text-on-accent : Theme.text-primary;
+            font-size: Theme.font-badge;
+            font-weight: (accent || success) ? 600 : 500;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component AboutUpdateCard inherits Rectangle {
+    property <bool> compact: root.width < 520px;
+
+    vertical-stretch: 0;
+    border-radius: Theme.radius-card;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    VerticalLayout {
+        padding: compact ? 12px : 14px;
+        spacing: 8px;
+        alignment: start;
+
+        Text {
+            text: "Обновления AsrX (GitHub Releases)";
+            color: Theme.text-primary;
+            font-size: Theme.font-panel-title;
+            font-weight: 600;
+            wrap: word-wrap;
+        }
+
+        if !compact : HorizontalLayout {
+            spacing: 8px;
+            LineEdit {
+                horizontal-stretch: 1;
+                height: 30px;
+                placeholder-text: "owner/repo или https://github.com/owner/repo (пусто = выкл)";
+                text <=> DiagnosticsState.update-repo;
+                accepted(val) => { DiagnosticsState.check-app-updates(val); }
+            }
+            UpdBtn {
+                label: "Сбросить";
+                clicked => { DiagnosticsState.reset-update-repo(); }
+            }
+            UpdBtn {
+                label: DiagnosticsState.update-checking ? "..." : Strings.about-btn-check-updates;
+                accent: true;
+                clicked => {
+                    if !DiagnosticsState.update-checking && !DiagnosticsState.update-installing {
+                        DiagnosticsState.check-app-updates(DiagnosticsState.update-repo);
+                    }
+                }
+            }
+        }
+
+        if compact : VerticalLayout {
+            spacing: 6px;
+            LineEdit {
+                height: 30px;
+                placeholder-text: "sasha89sp/TorrServerUI (пусто = выкл)";
+                text <=> DiagnosticsState.update-repo;
+                accepted(val) => { DiagnosticsState.check-app-updates(val); }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                UpdBtn {
+                    horizontal-stretch: 1;
+                    label: "Сбросить";
+                    clicked => { DiagnosticsState.reset-update-repo(); }
+                }
+                UpdBtn {
+                    horizontal-stretch: 2;
+                    label: DiagnosticsState.update-checking ? "..." : Strings.about-btn-check-updates;
+                    accent: true;
+                    clicked => {
+                        if !DiagnosticsState.update-checking && !DiagnosticsState.update-installing {
+                            DiagnosticsState.check-app-updates(DiagnosticsState.update-repo);
+                        }
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            if DiagnosticsState.update-available && DiagnosticsState.update-can-install && !DiagnosticsState.update-installing : UpdBtn {
+                label: "Установить обновление";
+                success: true;
+                clicked => { DiagnosticsState.install-app-update(); }
+            }
+            UpdBtn {
+                label: Strings.about-btn-open-release;
+                clicked => { DiagnosticsState.open-update-release(); }
+            }
+            if DiagnosticsState.update-notes != "" : UpdBtn {
+                label: "Копировать";
+                clicked => {
+                    DiagnosticsState.copy-plain-text(DiagnosticsState.update-notes, "Описание релиза AsrX");
+                }
+            }
+        }
+
+        if DiagnosticsState.update-installing : VerticalLayout {
+            spacing: 4px;
+            Text {
+                text: DiagnosticsState.update-progress-text != "" ? DiagnosticsState.update-progress-text : "Подготовка обновления...";
+                color: Theme.accent;
+                font-size: Theme.font-badge;
+                font-weight: 600;
+            }
+            Rectangle {
+                height: 6px;
+                border-radius: 3px;
+                background: Theme.bg-subtle;
+                Rectangle {
+                    x: 0px;
+                    y: 0px;
+                    height: 6px;
+                    width: parent.width * max(0.0, min(1.0, DiagnosticsState.update-progress));
+                    border-radius: 3px;
+                    background: Theme.accent;
+                }
+            }
+        }
+
+        if DiagnosticsState.update-status != "" : TextInput {
+            text: DiagnosticsState.update-status;
+            color: DiagnosticsState.update-available ? Theme.status-success : Theme.text-secondary;
+            font-size: Theme.font-meta;
+            font-weight: 600;
+            read-only: true;
+            single-line: false;
+            wrap: word-wrap;
+            selection-background-color: Theme.accent;
+            selection-foreground-color: Theme.text-on-accent;
+        }
+
+        if DiagnosticsState.update-notes != "" : Rectangle {
+            border-radius: Theme.radius-control;
+            background: Theme.bg-elevated;
+            border-width: 1px;
+            border-color: Theme.border-default;
+            VerticalLayout {
+                padding: 10px;
+                TextInput {
+                    text: DiagnosticsState.update-notes;
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-badge;
+                    read-only: true;
+                    single-line: false;
+                    wrap: word-wrap;
+                    selection-background-color: Theme.accent;
+                    selection-foreground-color: Theme.text-on-accent;
+                }
+            }
+        }
+    }
+}

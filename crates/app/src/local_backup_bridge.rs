@@ -268,7 +268,7 @@ fn import_portable_settings_action(ctrl: &Arc<AppController>, weak: slint::Weak<
             show_toast(
                 &c.runtime,
                 &weak,
-                "Файл не похож на экспорт настроек TorrServerUI (.json).",
+                "Файл не похож на экспорт настроек AsrX (.json).",
             );
             return;
         };

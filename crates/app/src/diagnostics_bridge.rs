@@ -11,8 +11,8 @@ use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecMode
 use torrserver_ui::{DiagnosticLogRow, DiagnosticsState, MainWindow};
 
 use crate::diagnostics_tasks::{
-    check_app_updates_action, check_matrix_updates_action, compose_markdown_snapshot,
-    format_self_checks_text, run_self_check_action,
+    check_matrix_updates_action, compose_markdown_snapshot, format_self_checks_text,
+    run_self_check_action,
 };
 use crate::stage8_helpers::show_toast;
 use crate::viewmodel::AppController;
@@ -150,34 +150,19 @@ pub fn apply_crash_status_to_ui(ui: &MainWindow, status: &CrashLogStatus) {
 
 pub fn wire_diagnostics_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let ds = ui.global::<DiagnosticsState>();
-    let (app_repo, matrix_repo) = ctrl
+    let matrix_repo = ctrl
         .settings
         .lock()
-        .map(|s| {
-            let saved = s.update_repo.trim();
-            // Migrate legacy default "YouROK/TorrServer" in About -> TorrServerUI repo.
-            let app = if saved.is_empty() || saved.eq_ignore_ascii_case("YouROK/TorrServer") {
-                "sasha89sp/TorrServerUI".to_string()
-            } else {
-                saved.to_string()
-            };
-            let matrix = s
-                .extra
+        .ok()
+        .and_then(|s| {
+            s.extra
                 .get("matrix_update_repo")
                 .and_then(|v| v.as_str())
                 .map(str::trim)
                 .filter(|v| !v.is_empty())
-                .unwrap_or("YouROK/TorrServer")
-                .to_string();
-            (app, matrix)
+                .map(str::to_string)
         })
-        .unwrap_or_else(|_| {
-            (
-                "sasha89sp/TorrServerUI".to_string(),
-                "YouROK/TorrServer".to_string(),
-            )
-        });
-    ds.set_update_repo(SharedString::from(app_repo));
+        .unwrap_or_else(|| "YouROK/TorrServer".to_string());
     ds.set_matrix_update_repo(SharedString::from(matrix_repo));
 
     {
@@ -445,29 +430,6 @@ pub fn wire_diagnostics_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     }
                 });
             });
-        });
-    }
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        ds.on_check_app_updates(move |repo_slug| {
-            check_app_updates_action(&c, w.clone(), repo_slug.to_string());
-        });
-    }
-    {
-        let c = Arc::clone(ctrl);
-        ds.on_open_update_release(move || {
-            let url = c
-                .diag
-                .last_update_url
-                .lock()
-                .map(|g| g.clone())
-                .unwrap_or_default();
-            if url.starts_with("https://") || url.starts_with("http://") {
-                c.runtime.spawn_blocking(move || {
-                    let _ = open_url_in_browser(&url);
-                });
-            }
         });
     }
     {

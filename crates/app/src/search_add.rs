@@ -166,9 +166,11 @@ pub fn spawn_search_batch_enrichment(
                 if let Ok((key_c, ih, meta)) = h.await {
                     c.details
                         .set_card_rating(&key_c, meta.rating_kp, meta.rating_imdb);
+                    c.search.cache_genres(&key_c, &meta.genres);
                     if !ih.is_empty() {
                         c.details
                             .set_card_rating(&ih, meta.rating_kp, meta.rating_imdb);
+                        c.search.cache_genres(&ih, &meta.genres);
                     }
                     updated_keys.push(key_c);
                 }

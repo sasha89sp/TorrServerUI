@@ -11,11 +11,23 @@ android {
         applicationId = "com.torrserverui.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 131
-        versionName = "1.3.1"
+        versionCode = 140
+        versionName = "1.4.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
+        }
+    }
+
+    signingConfigs {
+        create("release") {
+            val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
+            if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: ""
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: ""
+            }
         }
     }
 
@@ -28,8 +40,8 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Sign with debug key by default so CI APKs install directly on Android / Android TV.
-            signingConfig = signingConfigs.getByName("debug")
+            val relSign = signingConfigs.getByName("release")
+            signingConfig = if (relSign.storeFile != null) relSign else signingConfigs.getByName("debug")
         }
         debug {
             isMinifyEnabled = false

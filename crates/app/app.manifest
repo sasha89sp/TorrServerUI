@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <assemblyIdentity
-    version="0.1.0.0"
+    version="1.4.0.0"
     processorArchitecture="amd64"
-    name="TorrServerUI"
+    name="AsrX"
     type="win32"
   />
-  <description>TorrServerUI Portable Client</description>
+  <description>AsrX Portable Client</description>
   <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
     <application>
       <!-- Windows 10 and Windows 11 -->

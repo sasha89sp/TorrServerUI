@@ -85,7 +85,7 @@ fn bootstrap_app_inner(
 
     let logger = AppLogger::new(storage.paths.log_file.clone(), storage.read_only);
     logger.info(format!(
-        "TorrServerUI {APP_VERSION} starting (data_dir={}, read_only={}, minimized={})",
+        "AsrX {APP_VERSION} starting (data_dir={}, read_only={}, minimized={})",
         storage.paths.root.display(),
         storage.read_only,
         cli_start_minimized

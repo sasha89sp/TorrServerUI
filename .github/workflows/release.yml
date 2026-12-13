@@ -17,6 +17,7 @@ jobs:
 
   build-android:
     uses: ./.github/workflows/build-android.yml
+    secrets: inherit
 
   publish-release:
     needs: [build-windows, build-macos, build-android]
@@ -32,8 +33,14 @@ jobs:
           path: release-artifacts
           merge-multiple: true
 
-      - name: List release files
-        run: ls -lh release-artifacts
+      - name: Generate SHA-256 checksums.txt
+        run: |
+          set -euo pipefail
+          cd release-artifacts
+          rm -f checksums.txt
+          sha256sum AsrX-* > checksums.txt
+          cat checksums.txt
+          ls -lh
 
       - name: Extract latest release notes from CHANGELOG.md
         run: |
@@ -42,15 +49,21 @@ jobs:
               text = f.read()
           parts = text.split("\n## ")
           body = ("## " + parts[1]).strip() if len(parts) > 1 else text.strip()
+          mac_note = (
+              "\n\n### Установка на macOS (Gatekeeper и встроенный aria2c)\n"
+              "- Модуль `aria2c` уже встроен в пакет `AsrX.app` — отдельно ставить через терминал не нужно.\n"
+              "- После переноса `AsrX.app` в «Программы», если macOS блокирует неподписанный билд, выполните в Терминале:\n"
+              "  `xattr -cr /Applications/AsrX.app`\n"
+          )
           with open("release_notes.md", "w", encoding="utf-8") as out:
-              out.write(body + "\n")
+              out.write(body + mac_note)
           PY
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v1.3.1-rc-{0}', github.run_number) }}
-          name: TorrServerUI ${{ github.ref_type == 'tag' && github.ref_name || 'v1.3.1' }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v1.4.0-rc-{0}', github.run_number) }}
+          name: AsrX ${{ github.ref_type == 'tag' && github.ref_name || 'v1.4.0' }}
           body_path: release_notes.md
           draft: false
           prerelease: ${{ github.ref_type != 'tag' }}

@@ -30,7 +30,12 @@ component InspRatingPill inherits Rectangle {
     in property <color> fg;
     in property <color> bg;
     in property <color> border-col;
-    height: 21px; border-radius: 5px; background: root.bg; border-width: 1px; border-color: root.border-col;
+    callback clicked();
+    height: 21px; border-radius: 5px;
+    background: ta.has-hover ? root.bg.brighter(0.15) : root.bg;
+    border-width: 1px;
+    border-color: ta.has-hover ? root.fg : root.border-col;
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
     HorizontalLayout {
         padding-left: 7px; padding-right: 7px;
         Text { text: root.label; color: root.fg; font-size: Theme.font-badge; font-weight: 700; vertical-alignment: center; }
@@ -92,14 +97,11 @@ component InspSqIconBtn inherits Rectangle {
     }
     Image { source: root.icon; width: 14px; height: 14px; colorize: root.tint; }
 }
-
 export component SearchInspector inherits Rectangle {
     in property <bool> show-close-button: false;
     callback close-requested();
-
     property <int> active-subtab: 0; // 0 = Обзор, 1 = Кадры
     background: Theme.bg-surface;
-
     VerticalLayout {
         spacing: 0px;
 
@@ -167,7 +169,6 @@ export component SearchInspector inherits Rectangle {
 
         if SearchState.selected-id != "" : sv := ScrollView {
             vertical-stretch: 1;
-
             VerticalLayout {
                 width: sv.visible-width;
                 padding: 14px;
@@ -256,27 +257,29 @@ export component SearchInspector inherits Rectangle {
                                 wrap: word-wrap;
                             }
 
-                            if MetadataSettingsState.show-ratings-overview && (SearchState.preview-rating-kp != "" || SearchState.preview-rating-imdb != "") : HorizontalLayout {
+                            if MetadataSettingsState.show-ratings-overview : HorizontalLayout {
                                 spacing: 6px;
                                 alignment: start;
-                                if SearchState.preview-rating-kp != "" : InspRatingPill {
-                                    label: SearchState.preview-rating-kp;
+                                InspRatingPill {
+                                    label: SearchState.preview-rating-kp != "" ? SearchState.preview-rating-kp : "КП ↗";
                                     fg: Theme.status-warning;
                                     bg: Theme.status-warning.transparentize(0.82);
                                     border-col: Theme.status-warning.transparentize(0.62);
+                                    clicked => { SearchState.open-preview-kinopoisk(); }
                                 }
-                                if SearchState.preview-rating-imdb != "" : InspRatingPill {
-                                    label: SearchState.preview-rating-imdb;
+                                InspRatingPill {
+                                    label: SearchState.preview-rating-imdb != "" ? SearchState.preview-rating-imdb : "IMDb ↗";
                                     fg: Theme.status-info;
                                     bg: Theme.status-info.transparentize(0.82);
                                     border-col: Theme.status-info.transparentize(0.62);
+                                    clicked => { SearchState.open-preview-imdb(); }
                                 }
                             }
 
-                            if (MetadataSettingsState.show-trailer-button && SearchState.preview-trailer-url != "") || SearchState.selected-provider != "" : HorizontalLayout {
+                            if MetadataSettingsState.show-trailer-button || SearchState.selected-provider != "" : HorizontalLayout {
                                 spacing: 6px;
                                 alignment: start;
-                                if MetadataSettingsState.show-trailer-button && SearchState.preview-trailer-url != "" : InspIconBtn {
+                                if MetadataSettingsState.show-trailer-button : InspIconBtn {
                                     label: "Трейлер";
                                     icon: @image-url("../icons/film.svg");
                                     clickable: true;

@@ -1,15 +1,26 @@
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use torrserver_core::{
-    HistoryStore, SearchProviderFilter, SearchQualityFilter, SearchResult, SearchSort,
-    TorrentMetadata,
+    media_title_cache_key, HistoryStore, SearchGenreFilter, SearchProviderFilter,
+    SearchQualityFilter, SearchResult, SearchSort, TorrentMetadata,
 };
+use torrserver_infra::load_cached_genres_map;
+use torrserver_ui::slint;
+use torrserver_ui::MainWindow;
+
+use crate::search_bridge::push_search_results_to_ui;
+use crate::search_preview_bridge::resolve_search_cache_key;
+use crate::viewmodel::AppController;
 
 pub struct SearchContext {
     pub raw_results: Mutex<Vec<SearchResult>>,
     pub quality_filter: Mutex<SearchQualityFilter>,
+    pub genre_filter: Mutex<SearchGenreFilter>,
     pub provider_filter: Mutex<SearchProviderFilter>,
     pub sort_mode: Mutex<SearchSort>,
+    pub cached_genres: Mutex<HashMap<String, Vec<String>>>,
+    pub genres_loaded: AtomicBool,
     pub rutracker_cookie: Mutex<String>,
     pub jacred_api_key: Mutex<String>,
     pub selected_id: Mutex<String>,
@@ -22,8 +33,11 @@ impl Default for SearchContext {
         Self {
             raw_results: Mutex::new(Vec::new()),
             quality_filter: Mutex::new(SearchQualityFilter::All),
+            genre_filter: Mutex::new(SearchGenreFilter::All),
             provider_filter: Mutex::new(SearchProviderFilter::All),
             sort_mode: Mutex::new(SearchSort::Seeds),
+            cached_genres: Mutex::new(HashMap::new()),
+            genres_loaded: AtomicBool::new(false),
             rutracker_cookie: Mutex::new(String::new()),
             jacred_api_key: Mutex::new(String::new()),
             selected_id: Mutex::new(String::new()),
@@ -69,6 +83,75 @@ impl SearchContext {
             .map(|g| g.clone())
             .unwrap_or_default()
     }
+
+    pub fn cache_genres(&self, key: &str, genres: &[String]) {
+        if key.trim().is_empty() || genres.is_empty() {
+            return;
+        }
+        if let Ok(mut guard) = self.cached_genres.lock() {
+            guard.insert(key.trim().to_ascii_lowercase(), genres.to_vec());
+        }
+    }
+}
+
+pub fn ensure_cached_genres_loaded_async(ctrl: &Arc<AppController>, weak: &slint::Weak<MainWindow>) {
+    if ctrl.search.genres_loaded.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let dir = ctrl.storage.paths.posters_dir.clone();
+    let c = Arc::clone(ctrl);
+    let w = weak.clone();
+    ctrl.runtime.spawn_blocking(move || {
+        let map = load_cached_genres_map(&dir);
+        if map.is_empty() {
+            return;
+        }
+        if let Ok(mut guard) = c.search.cached_genres.lock() {
+            for (k, v) in map {
+                guard.entry(k).or_insert(v);
+            }
+        }
+        let active_genre = c
+            .search
+            .genre_filter
+            .lock()
+            .map(|g| *g)
+            .unwrap_or(SearchGenreFilter::All);
+        if active_genre != SearchGenreFilter::All {
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(win) = w.upgrade() {
+                    push_search_results_to_ui(&c, &win);
+                }
+            });
+        }
+    });
+}
+
+pub fn build_results_genre_map(
+    ctrl: &AppController,
+    raw: &[SearchResult],
+    scope: torrserver_core::SearchPreviewScope,
+) -> HashMap<String, Vec<String>> {
+    let mut out = HashMap::new();
+    let Ok(cached) = ctrl.search.cached_genres.lock() else {
+        return out;
+    };
+    if cached.is_empty() {
+        return out;
+    }
+    let posters_dir = &ctrl.storage.paths.posters_dir;
+    for r in raw {
+        let ih = r.infohash.trim().to_ascii_lowercase();
+        let found = (!ih.is_empty())
+            .then(|| cached.get(&ih))
+            .flatten()
+            .or_else(|| cached.get(&resolve_search_cache_key(posters_dir, r, scope)))
+            .or_else(|| cached.get(&media_title_cache_key(&r.title)));
+        if let Some(genres) = found {
+            out.insert(r.id.to_ascii_lowercase(), genres.clone());
+        }
+    }
+    out
 }
 
 pub struct HistoryContext {
@@ -95,6 +178,10 @@ pub fn index_to_quality_filter(idx: i32) -> SearchQualityFilter {
         4 => SearchQualityFilter::Hevc,
         _ => SearchQualityFilter::All,
     }
+}
+
+pub fn index_to_genre_filter(idx: i32) -> SearchGenreFilter {
+    SearchGenreFilter::from_index(idx)
 }
 
 pub fn index_to_provider_filter(idx: i32) -> SearchProviderFilter {

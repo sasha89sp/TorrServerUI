@@ -79,7 +79,7 @@ pub fn wire_simple_mode_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 crate::search_bridge::push_search_results_to_ui(&c, &win);
             }
             let msg = if next.simple_mode {
-                "Включён простой режим (Для дома)"
+                "Включён Режим Лайт"
             } else {
                 "Включён полный режим (все настройки)"
             };

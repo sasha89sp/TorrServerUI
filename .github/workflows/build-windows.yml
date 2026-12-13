@@ -28,26 +28,29 @@ jobs:
       - name: Cache Cargo registry and target
         uses: Swatinem/rust-cache@v2
         with:
-          key: windows-x64-portable
+          key: windows-x64-portable-v2
 
       - name: Run workspace unit tests
         run: cargo test --workspace --target x86_64-pc-windows-msvc
 
-      - name: Build TorrServerUI.exe (portable release)
-        run: cargo build --release --package torrserver-app --bin TorrServerUI --target x86_64-pc-windows-msvc
+      - name: Build AsrX.exe (portable release)
+        run: cargo build --release --package torrserver-app --bin AsrX --target x86_64-pc-windows-msvc
 
-      - name: Package portable ZIP archive
+      - name: Package portable executable and ZIP archive
         shell: pwsh
         run: |
           $stage = "dist-win-x64"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
-          Copy-Item "target/x86_64-pc-windows-msvc/release/TorrServerUI.exe" "$stage/TorrServerUI.exe"
+          Copy-Item "target/x86_64-pc-windows-msvc/release/AsrX.exe" "$stage/AsrX.exe"
+          Copy-Item "target/x86_64-pc-windows-msvc/release/AsrX.exe" "AsrX-windows-x64.exe"
           Copy-Item "CHANGELOG.md" "$stage/CHANGELOG.md"
-          Compress-Archive -Path "$stage/*" -DestinationPath "TorrServerUI-win-x64-portable.zip" -Force
+          Compress-Archive -Path "$stage/*" -DestinationPath "AsrX-windows-x64-portable.zip" -Force
 
-      - name: Upload portable artifact
+      - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: TorrServerUI-win-x64-portable
-          path: TorrServerUI-win-x64-portable.zip
+          name: AsrX-windows-x64
+          path: |
+            AsrX-windows-x64.exe
+            AsrX-windows-x64-portable.zip
           if-no-files-found: error

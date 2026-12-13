@@ -259,6 +259,24 @@ pub fn filter_and_sort_search_results(
     provider: SearchProviderFilter,
     sort: SearchSort,
 ) -> Vec<SearchResult> {
+    filter_and_sort_search_results_with_genres(
+        items,
+        quality,
+        crate::genres::SearchGenreFilter::All,
+        provider,
+        sort,
+        &HashMap::new(),
+    )
+}
+
+pub fn filter_and_sort_search_results_with_genres(
+    items: &[SearchResult],
+    quality: SearchQualityFilter,
+    genre: crate::genres::SearchGenreFilter,
+    provider: SearchProviderFilter,
+    sort: SearchSort,
+    genres_by_key: &HashMap<String, Vec<String>>,
+) -> Vec<SearchResult> {
     let mut filtered: Vec<SearchResult> = items
         .iter()
         .filter(|r| match provider {
@@ -277,11 +295,22 @@ pub fn filter_and_sort_search_results(
             }
             SearchQualityFilter::Hevc => r.quality_tags.contains(&QualityTag::Hevc),
         })
+        .filter(|r| {
+            let extra = genres_by_key
+                .get(&r.id.to_ascii_lowercase())
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            crate::genres::matches_search_genre(r, extra, genre)
+        })
         .cloned()
         .collect();
 
     match sort {
-        SearchSort::Seeds => filtered.sort_by(|a, b| b.seeds.cmp(&a.seeds)),
+        SearchSort::Seeds => filtered.sort_by(|a, b| {
+            b.seeds
+                .cmp(&a.seeds)
+                .then_with(|| b.leeches.cmp(&a.leeches))
+        }),
         SearchSort::Size => filtered.sort_by(|a, b| b.size_bytes.cmp(&a.size_bytes)),
         SearchSort::Date => filtered.sort_by(|a, b| b.published_at.cmp(&a.published_at)),
         SearchSort::Title => filtered.sort_by(|a, b| {
@@ -350,8 +379,8 @@ pub fn is_camrip_release(title: &str) -> bool {
     CAM_MARKERS.iter().any(|m| lower.contains(m))
 }
 
-/// Curates search results for Simple Mode ("Дом"): hides dead & camrip releases (when clean alternatives exist)
-/// and surfaces top fast-starting, high-quality releases first when default sort is used.
+/// Curates search results for Lite Mode ("Лайт"): hides dead & camrip releases (when clean alternatives exist)
+/// and ranks releases strictly by highest seeds descending when default sort is selected.
 pub fn curate_for_simple_mode(mut items: Vec<SearchResult>, sort: SearchSort) -> Vec<SearchResult> {
     if items.iter().any(|r| r.seeds > 0) {
         items.retain(|r| r.seeds > 0);
@@ -361,25 +390,10 @@ pub fn curate_for_simple_mode(mut items: Vec<SearchResult>, sort: SearchSort) ->
     }
     if sort == SearchSort::Seeds {
         items.sort_by(|a, b| {
-            let score = |r: &SearchResult| -> i64 {
-                let mut s = (r.seeds.min(2000) as i64) * 3;
-                if r.quality_tags.contains(&QualityTag::FullHd1080p) {
-                    s += 350;
-                } else if r.quality_tags.contains(&QualityTag::Uhd4K) {
-                    s += 280;
-                }
-                let gb = r.size_bytes as f64 / (1024.0 * 1024.0 * 1024.0);
-                if (1.2..=22.0).contains(&gb) {
-                    s += 200;
-                } else if gb > 45.0 {
-                    s -= 250;
-                }
-                if r.rating_kp.unwrap_or(0.0) >= 7.0 {
-                    s += 120;
-                }
-                s
-            };
-            score(b).cmp(&score(a)).then_with(|| b.seeds.cmp(&a.seeds))
+            b.seeds
+                .cmp(&a.seeds)
+                .then_with(|| b.leeches.cmp(&a.leeches))
+                .then_with(|| b.size_bytes.cmp(&a.size_bytes))
         });
     }
     items

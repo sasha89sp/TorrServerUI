@@ -1,6 +1,7 @@
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { MiniConsoleState, MobileUiState, PlatformCapsState } from "../stage8_state.slint";
+import { DiagnosticsState } from "../stage67_state.slint";
 
 component HeaderPill inherits Rectangle {
     in property <string> label: "";
@@ -96,13 +97,23 @@ export component MobileHeader inherits Rectangle {
             }
 
             Text {
-                text: Strings.app-title;
+                text: DiagnosticsState.effective-app-title;
                 color: Theme.text-primary;
                 font-size: Theme.font-panel-title;
                 font-weight: 700;
                 vertical-alignment: center;
                 horizontal-stretch: 1;
                 overflow: elide;
+            }
+
+            if DiagnosticsState.has-custom-heart : VerticalLayout {
+                alignment: center;
+                Image {
+                    source: @image-url("../icons/heart.svg");
+                    width: 14px;
+                    height: 14px;
+                    colorize: #EF4444;
+                }
             }
 
             if PlatformCapsState.android-fg-active : VerticalLayout {

@@ -200,6 +200,43 @@ mod jni_impl {
         }
     }
 
+    pub fn open_in_app_url(url: &str, title: &str) -> Result<(), String> {
+        let ctx = current_ctx()
+            .ok_or_else(|| "Android JNI context is not initialized".to_string())?;
+        let mut env = ctx.vm.attach_current_thread()
+            .map_err(|e| format!("Android JNI attach failed: {e}"))?;
+        let j_url = env.new_string(url).map_err(|e| format!("JNI new_string failed: {e}"))?;
+        let j_title = env.new_string(title).map_err(|e| format!("JNI new_string failed: {e}"))?;
+        let res = env.call_method(
+            &ctx.activity, "openInAppUrl", "(Ljava/lang/String;Ljava/lang/String;)Z",
+            &[JValue::Object(&j_url), JValue::Object(&j_title)],
+        ).and_then(|v| v.z());
+        if env.exception_check().unwrap_or(false) { let _ = env.exception_clear(); }
+        match res {
+            Ok(true) => Ok(()),
+            Ok(false) => Err("Не удалось открыть встроенный просмотрщик Android".to_string()),
+            Err(e) => Err(format!("Android WebViewActivity JNI error: {e}")),
+        }
+    }
+
+    pub fn install_apk_from_path(apk_path: &str) -> Result<(), String> {
+        let ctx = current_ctx()
+            .ok_or_else(|| "Android JNI context is not initialized".to_string())?;
+        let mut env = ctx.vm.attach_current_thread()
+            .map_err(|e| format!("Android JNI attach failed: {e}"))?;
+        let j_path = env.new_string(apk_path).map_err(|e| format!("JNI new_string failed: {e}"))?;
+        let res = env.call_method(
+            &ctx.activity, "installApkFromPath", "(Ljava/lang/String;)Z",
+            &[JValue::Object(&j_path)],
+        ).and_then(|v| v.z());
+        if env.exception_check().unwrap_or(false) { let _ = env.exception_clear(); }
+        match res {
+            Ok(true) => Ok(()),
+            Ok(false) => Err("Не удалось запустить установщик APK (проверьте разрешение на установку из этого источника).".to_string()),
+            Err(e) => Err(format!("Android APK installer JNI error: {e}")),
+        }
+    }
+
     pub fn set_foreground_service(active: bool, reason: &str) -> bool {
         let Some(ctx) = current_ctx() else {
             return false;
@@ -362,6 +399,30 @@ pub fn android_keystore_unprotect(data: &[u8]) -> Result<Vec<u8>, String> {
     jni_impl::keystore_unprotect(data)
 }
 
+pub fn open_in_app_url(url: &str, title: &str) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        jni_impl::open_in_app_url(url, title)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (url, title);
+        Err("Android WebViewActivity is only supported on Android".to_string())
+    }
+}
+
+pub fn install_apk_from_path(apk_path: &str) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        jni_impl::install_apk_from_path(apk_path)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = apk_path;
+        Err("APK installation is only supported on Android".to_string())
+    }
+}
+
 /// Displays a dedicated Android diagnostic screen when startup fails before the Slint window opens.
 pub fn show_android_startup_error(title: &str, details: &str) -> bool {
     #[cfg(target_os = "android")]
@@ -390,7 +451,7 @@ mod logcat {
     }
 
     fn write_log(prio: c_int, msg: &str) {
-        let tag = CString::new("TorrServerUI").unwrap_or_default();
+        let tag = CString::new("AsrX").unwrap_or_default();
         let sanitized = msg.replace('\0', " ");
         for chunk in sanitized.as_bytes().chunks(3500) {
             let line = String::from_utf8_lossy(chunk);

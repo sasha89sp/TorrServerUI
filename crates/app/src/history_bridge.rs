@@ -1,11 +1,11 @@
 use std::sync::Arc;
 use torrserver_core::{build_magnet_with_trackers, format_bytes};
 use torrserver_infra::save_history_atomic;
-use torrserver_platform::open_url_in_browser;
 use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecModel};
 use torrserver_ui::{HistoryItemRow, HistoryState, MainWindow};
 
 use crate::details_state::now_unix_secs;
+use crate::link_opener::open_configured_url;
 use crate::search_bridge::push_search_results_to_ui;
 use crate::torrent_actions::play_torrent_action;
 use crate::ui_sync::push_logs_to_ui;
@@ -159,16 +159,9 @@ pub fn wire_history_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     }
     {
         let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
         hs.on_open_entry_topic(move |url| {
-            let u = url.trim().to_string();
-            if u.starts_with("http://") || u.starts_with("https://") {
-                let logger = c.logger.clone();
-                c.runtime.spawn_blocking(move || {
-                    if let Err(err) = open_url_in_browser(&u) {
-                        logger.warn(format!("Failed to open topic URL: {err}"));
-                    }
-                });
-            }
+            open_configured_url(&c, Some(w.clone()), url.to_string(), "Страница раздачи");
         });
     }
 }

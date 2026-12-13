@@ -169,63 +169,6 @@ pub fn format_self_checks_text(checks: &[SelfCheckItem]) -> String {
         .join("\n")
 }
 
-pub fn check_app_updates_action(
-    ctrl: &Arc<AppController>,
-    weak: slint::Weak<MainWindow>,
-    repo_slug: String,
-) {
-    let slug = repo_slug.trim().to_string();
-    let slug = if slug.is_empty() {
-        "sasha89sp/TorrServerUI".to_string()
-    } else {
-        slug
-    };
-    ctrl.mutate_settings(|s| s.update_repo = slug.clone());
-    if let Some(win) = weak.upgrade() {
-        let s = win.global::<DiagnosticsState>();
-        s.set_update_repo(SharedString::from(slug.as_str()));
-        s.set_update_checking(true);
-        s.set_update_status(SharedString::from("Проверка релизов GitHub..."));
-    }
-    let c_bg = Arc::clone(ctrl);
-    let w_bg = weak;
-    ctrl.runtime.spawn(async move {
-        let res = torrserver_infra::check_github_app_update(&slug, APP_VERSION).await;
-        let _ = slint::invoke_from_event_loop(move || {
-            if let Some(win) = w_bg.upgrade() {
-                let s = win.global::<DiagnosticsState>();
-                s.set_update_checking(false);
-                match res {
-                    Ok(info) => {
-                        if let Ok(mut g) = c_bg.diag.last_update_url.lock() {
-                            *g = info.release_url.clone();
-                        }
-                        s.set_update_available(info.update_available);
-                        s.set_update_url(SharedString::from(info.release_url));
-                        s.set_update_notes(SharedString::from(info.notes));
-                        let status = if info.update_available {
-                            format!(
-                                "Доступно обновление TorrServerUI: {} (текущая {})",
-                                info.latest_version, info.current_version
-                            )
-                        } else {
-                            format!(
-                                "Актуальная версия: {} (последний релиз: {})",
-                                info.current_version, info.latest_version
-                            )
-                        };
-                        s.set_update_status(SharedString::from(status));
-                    }
-                    Err(err) => {
-                        s.set_update_available(false);
-                        s.set_update_status(SharedString::from(err));
-                    }
-                }
-            }
-        });
-    });
-}
-
 pub fn check_matrix_updates_action(
     ctrl: &Arc<AppController>,
     weak: slint::Weak<MainWindow>,

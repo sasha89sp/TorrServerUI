@@ -1,3 +1,4 @@
+mod app_updater_bridge;
 mod bootstrap;
 mod cli;
 mod detached_window;
@@ -22,6 +23,7 @@ mod episode_sync;
 mod history_bridge;
 mod lan_bridge_app;
 mod lan_discover;
+mod link_opener;
 mod local_backup_bridge;
 mod metadata_bridge;
 mod os_bridge;
@@ -78,9 +80,19 @@ use viewmodel::AppController;
 use viewmodel::APP_VERSION;
 use webdav_sync::start_backup_scheduler;
 
-/// Desktop entry point called from `main.rs` (`TorrServerUI.exe` / macOS / Linux).
+/// Desktop entry point called from `main.rs` (`AsrX.exe` / macOS / Linux).
 pub fn run_desktop_main() {
     let cli = CliArgs::parse_from_env();
+    if let Some(url) = cli.internal_webview_url.as_deref() {
+        let title = cli.webview_title.as_deref().unwrap_or("AsrX");
+        if let Err(err) =
+            torrserver_platform::run_macos_webview_subprocess(url, title, cli.harvest_cookies)
+        {
+            eprintln!("AsrX WebView subprocess error: {err}");
+        }
+        return;
+    }
+    torrserver_infra::cleanup_old_windows_exe();
     run_torrserver_ui(cli.data_dir, cli.start_minimized);
 }
 
@@ -174,7 +186,7 @@ fn run_android_inner(app: ::slint::android::AndroidApp) -> Result<(), (String, S
     }
     android_log_info("Slint Android backend initialized (software renderer)");
     run_torrserver_ui_inner(user_data, false)
-        .map_err(|err| ("Ошибка запуска TorrServerUI".to_string(), err))
+        .map_err(|err| ("Ошибка запуска AsrX".to_string(), err))
 }
 
 fn spawn_all_background_services(
@@ -190,6 +202,7 @@ fn spawn_all_background_services(
     start_downloads_maintenance_loop(controller, weak.clone());
     episode_sync::bootstrap_episode_sync(controller, weak.clone());
     series_tracker_bridge::start_series_tracker_loop(controller, weak.clone());
+    app_updater_bridge::start_silent_startup_update_check(controller, weak.clone());
     #[cfg(not(target_os = "android"))]
     {
         lan_bridge_app::ensure_lan_bridge_listener(controller, weak.clone());
@@ -202,7 +215,7 @@ fn spawn_all_background_services(
 #[inline(never)]
 pub fn run_torrserver_ui(cli_data_dir: Option<PathBuf>, cli_start_minimized: bool) {
     if let Err(err) = run_torrserver_ui_inner(cli_data_dir, cli_start_minimized) {
-        eprintln!("TorrServerUI startup error: {err}");
+        eprintln!("AsrX startup error: {err}");
     }
 }
 

@@ -32,7 +32,7 @@ class StartupErrorActivity : Activity() {
         super.onCreate(savedInstanceState)
 
         val titleText = intent?.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() }
-            ?: "Ошибка запуска TorrServerUI"
+            ?: "Ошибка запуска AsrX"
         val rawDetails = intent?.getStringExtra(EXTRA_DETAILS)?.takeIf { it.isNotBlank() }
             ?: "Неизвестная ошибка инициализации."
 
@@ -55,7 +55,7 @@ class StartupErrorActivity : Activity() {
         root.addView(titleView)
 
         val hintView = TextView(this).apply {
-            text = "Скопируйте отчёт ниже и отправьте для диагностики (также пишется в adb logcat -s TorrServerUI):"
+            text = "Скопируйте отчёт ниже и отправьте для диагностики (также пишется в adb logcat -s AsrX):"
             setTextColor(Color.parseColor("#9CA3AF"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setPadding(0, (6 * dp).toInt(), 0, (12 * dp).toInt())
@@ -95,7 +95,7 @@ class StartupErrorActivity : Activity() {
             setOnClickListener {
                 try {
                     val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    cm?.setPrimaryClip(ClipData.newPlainText("TorrServerUI Error", diagReport))
+                    cm?.setPrimaryClip(ClipData.newPlainText("AsrX Error", diagReport))
                     Toast.makeText(this@StartupErrorActivity, "Отчёт скопирован", Toast.LENGTH_SHORT).show()
                 } catch (_: Throwable) {
                 }
@@ -127,7 +127,7 @@ class StartupErrorActivity : Activity() {
             listOf("<error listing $libDir: ${t.message}>")
         }
         return buildString {
-            appendLine("TorrServerUI Startup Diagnostic")
+            appendLine("AsrX Startup Diagnostic")
             appendLine("Title: $title")
             appendLine("Android SDK: ${Build.VERSION.SDK_INT} (${Build.VERSION.RELEASE})")
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")

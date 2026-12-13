@@ -3,14 +3,14 @@ import { Theme } from "theme.slint";
 import { DetachedItemRow } from "types.slint";
 
 export component DetachedWindow inherits Window {
-    in property <string> module-title: "TorrServerUI — Detached";
+    in property <string> module-title: "AsrX — Detached";
     in property <string> summary-header: "";
     in property <[DetachedItemRow]> items;
     callback refresh-requested();
     callback focus-main-requested();
 
-    title: root.module-title + " — TorrServerUI";
-    icon: @image-url("icons/app_icon.svg");
+    title: root.module-title + " — AsrX";
+    icon: @image-url("icons/app_icon.png");
     preferred-width: 560px;
     preferred-height: 460px;
     min-width: 360px;

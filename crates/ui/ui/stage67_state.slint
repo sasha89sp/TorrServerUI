@@ -114,13 +114,24 @@ export global DiagnosticsState {
     in-out property <string> filtered-logs-text: "";
     in-out property <string> status-note: "";
 
-    // GitHub App Updates (About tab — TorrServerUI)
+    // GitHub App Updates (About & Settings — AsrX)
     in-out property <string> update-repo: "sasha89sp/TorrServerUI";
     in-out property <bool> update-checking: false;
     in-out property <bool> update-available: false;
+    in-out property <bool> update-installing: false;
+    in-out property <bool> update-can-install: false;
+    in-out property <float> update-progress: 0.0;
+    in-out property <string> update-progress-text: "";
     in-out property <string> update-status: "";
     in-out property <string> update-notes: "";
     in-out property <string> update-url: "";
+
+    // Link open mode & hidden custom title option
+    in-out property <int> link-open-mode: 0;
+    in-out property <bool> title-switcher-unlocked: false;
+    in-out property <int> custom-title-mode: 0;
+    in-out property <bool> has-custom-heart: false;
+    in-out property <string> effective-app-title: "AsrX";
 
     // GitHub MatriX Engine Updates (Settings -> Engine tab — YouROK/TorrServer)
     in-out property <string> matrix-update-repo: "YouROK/TorrServer";
@@ -142,7 +153,12 @@ export global DiagnosticsState {
     callback export-profiler();
     callback clear-crash-log();
     callback check-app-updates(string);
+    callback reset-update-repo();
+    callback install-app-update();
     callback open-update-release();
     callback check-matrix-updates(string);
     callback open-matrix-update-release();
+    callback version-clicked();
+    callback set-custom-title-mode(int);
+    callback set-link-open-mode(int);
 }

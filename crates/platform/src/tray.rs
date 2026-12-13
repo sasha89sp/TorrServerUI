@@ -13,7 +13,7 @@ pub struct TrayLabels {
 impl Default for TrayLabels {
     fn default() -> Self {
         Self {
-            tooltip: "TorrServerUI".to_string(),
+            tooltip: "AsrX".to_string(),
             open_window: "Открыть окно".to_string(),
             restart_engine: "Перезапустить TorrServer".to_string(),
             open_web_ui: "Открыть веб-панель в браузере".to_string(),
@@ -109,7 +109,7 @@ fn spawn_windows_tray(
     }));
 
     thread::Builder::new()
-        .name("tsui-tray-win32".to_string())
+        .name("asrx-tray-win32".to_string())
         .spawn(move || {
             let tid = unsafe { GetCurrentThreadId() };
             let menu = Menu::new();
@@ -129,7 +129,7 @@ fn spawn_windows_tray(
                 return;
             }
 
-            let rgba = generate_tray_icon_rgba(32);
+            let rgba = load_tray_icon_rgba();
             let icon = match Icon::from_rgba(rgba, 32, 32) {
                 Ok(ic) => ic,
                 Err(err) => {
@@ -171,51 +171,9 @@ fn spawn_windows_tray(
     }
 }
 
-/// Generates a crisp 32x32 Fluent Blue rounded-square RGBA icon with a white play glyph.
 #[cfg(any(target_os = "windows", test))]
-fn generate_tray_icon_rgba(size: u32) -> Vec<u8> {
-    let mut pixels = vec![0u8; (size * size * 4) as usize];
-    let s = size as f32;
-    let r = 6.0f32;
-
-    for y in 0..size {
-        for x in 0..size {
-            let fx = x as f32 + 0.5;
-            let fy = y as f32 + 0.5;
-
-            let dx = (fx - s * 0.5).abs() - (s * 0.5 - r);
-            let dy = (fy - s * 0.5).abs() - (s * 0.5 - r);
-            let inside_round = if dx > 0.0 && dy > 0.0 {
-                (dx * dx + dy * dy).sqrt() <= r
-            } else {
-                true
-            };
-
-            let idx = ((y * size + x) * 4) as usize;
-            if !inside_round {
-                pixels[idx + 3] = 0;
-                continue;
-            }
-
-            // Centered right-pointing play triangle inside the icon
-            let in_play = fx >= s * 0.34
-                && fx <= s * 0.74
-                && (fy - s * 0.5).abs() <= (s * 0.74 - fx) * 0.65;
-
-            if in_play {
-                pixels[idx] = 255;
-                pixels[idx + 1] = 255;
-                pixels[idx + 2] = 255;
-                pixels[idx + 3] = 255;
-            } else {
-                pixels[idx] = 0x25;
-                pixels[idx + 1] = 0x63;
-                pixels[idx + 2] = 0xEB;
-                pixels[idx + 3] = 255;
-            }
-        }
-    }
-    pixels
+fn load_tray_icon_rgba() -> Vec<u8> {
+    include_bytes!("../../app/assets/tray_32.rgba").to_vec()
 }
 
 #[cfg(test)]
@@ -224,7 +182,7 @@ mod tests {
 
     #[test]
     fn tray_icon_rgba_has_expected_buffer_size() {
-        let buf = generate_tray_icon_rgba(32);
+        let buf = load_tray_icon_rgba();
         assert_eq!(buf.len(), 32 * 32 * 4);
     }
 }

@@ -4,6 +4,9 @@ use std::path::PathBuf;
 pub struct CliArgs {
     pub data_dir: Option<PathBuf>,
     pub start_minimized: bool,
+    pub internal_webview_url: Option<String>,
+    pub webview_title: Option<String>,
+    pub harvest_cookies: bool,
 }
 
 impl CliArgs {
@@ -22,6 +25,19 @@ impl CliArgs {
             let token = arg.as_ref();
             if token == "--minimized" || token == "-m" {
                 parsed.start_minimized = true;
+            } else if token == "--harvest-cookies" {
+                parsed.harvest_cookies = true;
+            } else if token == "--internal-webview" {
+                if let Some(next_val) = args.next() {
+                    let trimmed = next_val.as_ref().trim();
+                    if !trimmed.is_empty() {
+                        parsed.internal_webview_url = Some(trimmed.to_string());
+                    }
+                }
+            } else if token == "--title" {
+                if let Some(next_val) = args.next() {
+                    parsed.webview_title = Some(next_val.as_ref().trim().to_string());
+                }
             } else if token == "--data-dir" {
                 if let Some(next_val) = args.next() {
                     let trimmed = next_val.as_ref().trim();
