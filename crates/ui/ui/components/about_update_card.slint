@@ -38,7 +38,7 @@ export component UpdateActionBtn inherits Rectangle {
 }
 
 export component AboutUpdateCard inherits Rectangle {
-    property <bool> compact: root.width < 520px;
+    in property <bool> compact: false;
 
     vertical-stretch: 0;
     border-radius: Theme.radius-card;

@@ -5,6 +5,7 @@ import { DiagnosticsState } from "../stage67_state.slint";
 import { AboutUpdateCard, UpdateActionBtn } from "about_update_card.slint";
 
 export component AboutView inherits Rectangle {
+    in property <length> pane-width: 800px;
     in property <string> app-version;
     in property <string> changelog-text;
 
@@ -64,7 +65,9 @@ export component AboutView inherits Rectangle {
             }
         }
 
-        AboutUpdateCard {}
+        AboutUpdateCard {
+            compact: root.pane-width < 560px;
+        }
 
         HorizontalLayout {
             spacing: 8px;

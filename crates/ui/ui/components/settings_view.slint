@@ -340,7 +340,9 @@ export component SettingsView inherits Rectangle {
                         set-language(l) => { root.set-language(l); }
                     }
 
-                    AboutUpdateCard {}
+                    AboutUpdateCard {
+                        compact: set-sv.visible-width < 520px;
+                    }
                 }
 
                 // TAB 1: Движок TorrServer + проверка обновлений MatriX в самом низу

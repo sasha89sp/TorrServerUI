@@ -114,7 +114,7 @@ pub fn wait_for_parent_exit(pid: Option<u32>, max_wait_ms: u64) {
             if !alive {
                 break;
             }
-            thread::sleep(std::time::Duration::from_millis(100));
+            std::thread::sleep(std::time::Duration::from_millis(100));
         }
     }
     #[cfg(not(unix))]
@@ -152,7 +152,7 @@ pub fn acquire_single_instance_with_wait(data_dir: &Path, after_update: bool) ->
                         CloseHandle(handle);
                     }
                     if attempt + 1 < attempts {
-                        thread::sleep(std::time::Duration::from_millis(100));
+                        std::thread::sleep(std::time::Duration::from_millis(100));
                         continue;
                     }
                     let _ = send_ipc_command(&ipc_name, "SHOW");
