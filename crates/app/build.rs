@@ -7,6 +7,9 @@ fn main() {
     println!("cargo:rerun-if-changed=app.manifest");
     println!("cargo:rerun-if-changed=assets/AsrX.ico");
     println!("cargo:rerun-if-changed=../../CHANGELOG.md");
+    println!("cargo:rerun-if-env-changed=ASRX_RC_NUMBER");
+    let rc_num = env::var("ASRX_RC_NUMBER").unwrap_or_default();
+    println!("cargo:rustc-env=ASRX_RC_NUMBER={}", rc_num.trim());
 
     let target_env = env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
     if target_env == "msvc" {

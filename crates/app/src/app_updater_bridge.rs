@@ -5,8 +5,8 @@ use torrserver_core::{
 };
 use torrserver_infra::{
     apply_downloaded_update_and_relaunch, create_full_local_backup,
-    download_and_verify_release_asset, fetch_github_release_details, AppReleaseDetails,
-    UpdateApplyOutcome,
+    download_and_verify_release_asset, fetch_github_release_details_with_channel,
+    AppReleaseDetails, UpdateApplyOutcome,
 };
 use torrserver_platform::{set_android_foreground_service, ApkInstallPrompt};
 use torrserver_ui::slint::{self, ComponentHandle, SharedString};
@@ -14,7 +14,7 @@ use torrserver_ui::{DiagnosticsState, MainWindow};
 
 use crate::link_opener::open_configured_url;
 use crate::stage8_helpers::show_toast;
-use crate::viewmodel::{AppController, APP_VERSION};
+use crate::viewmodel::{app_running_prerelease, effective_app_version, AppController};
 
 static LAST_RELEASE_DETAILS: OnceLock<Mutex<Option<AppReleaseDetails>>> = OnceLock::new();
 static TITLE_UNLOCK_CLICKS: OnceLock<Mutex<Vec<Instant>>> = OnceLock::new();
@@ -36,6 +36,12 @@ pub fn sync_appearance_prefs_to_ui(ui: &MainWindow, settings: &AppSettings, unlo
     ds.set_title_switcher_unlocked(unlocked || settings.custom_title_mode > 0);
 }
 
+fn effective_include_prereleases(settings: &AppSettings) -> bool {
+    settings
+        .update_include_prereleases
+        .unwrap_or_else(app_running_prerelease)
+}
+
 pub fn wire_app_updater_and_appearance(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let settings = ctrl.settings.lock().map(|s| s.clone()).unwrap_or_default();
     sync_appearance_prefs_to_ui(ui, &settings, settings.custom_title_mode > 0);
@@ -47,6 +53,7 @@ pub fn wire_app_updater_and_appearance(ctrl: &Arc<AppController>, ui: &MainWindo
         settings.update_repo.trim().to_string()
     };
     ds.set_update_repo(SharedString::from(saved_repo));
+    ds.set_update_include_prereleases(effective_include_prereleases(&settings));
 
     {
         let c = Arc::clone(ctrl);
@@ -71,6 +78,26 @@ pub fn wire_app_updater_and_appearance(ctrl: &Arc<AppController>, ui: &MainWindo
                 d.set_update_available(false);
                 d.set_update_notes(SharedString::from(""));
             }
+            check_app_updates_interactive(&c, w.clone(), repo, false);
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_toggle_update_prereleases(move || {
+            let next_settings = c.mutate_settings(|s| {
+                let cur = effective_include_prereleases(s);
+                s.update_include_prereleases = Some(!cur);
+            });
+            let enabled = effective_include_prereleases(&next_settings);
+            if let Ok(mut guard) = release_cache().lock() {
+                *guard = None;
+            }
+            if let Some(win) = w.upgrade() {
+                win.global::<DiagnosticsState>()
+                    .set_update_include_prereleases(enabled);
+            }
+            let repo = next_settings.update_repo;
             check_app_updates_interactive(&c, w.clone(), repo, false);
         });
     }
@@ -234,7 +261,13 @@ fn check_app_updates_interactive(
 
     let c_bg = Arc::clone(ctrl);
     ctrl.runtime.spawn(async move {
-        let res = fetch_github_release_details(&normalized, APP_VERSION).await;
+        let include_pre = c_bg
+            .settings
+            .lock()
+            .map(|s| effective_include_prereleases(&s))
+            .unwrap_or_else(|_| app_running_prerelease());
+        let cur_ver = effective_app_version();
+        let res = fetch_github_release_details_with_channel(&normalized, &cur_ver, include_pre).await;
         let _ = slint::invoke_from_event_loop(move || {
             match res {
                 Ok(details) => {
@@ -311,10 +344,16 @@ fn install_app_update_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWi
             .lock()
             .map(|s| s.update_repo.trim().to_string())
             .unwrap_or_else(|_| DEFAULT_UPDATE_REPO.to_string());
+        let include_pre = c
+            .settings
+            .lock()
+            .map(|s| effective_include_prereleases(&s))
+            .unwrap_or_else(|_| app_running_prerelease());
+        let cur_ver = effective_app_version();
         let cached = release_cache().lock().ok().and_then(|g| g.clone());
         let details = match cached {
             Some(d) => d,
-            None => match fetch_github_release_details(&repo, APP_VERSION).await {
+            None => match fetch_github_release_details_with_channel(&repo, &cur_ver, include_pre).await {
                 Ok(d) => d,
                 Err(err) => {
                     finish_install_ui(&weak, false, &err);

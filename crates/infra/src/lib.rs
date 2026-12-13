@@ -80,8 +80,9 @@ pub use torrserver_core::{
 };
 pub use updates::{
     check_github_app_update, clear_crash_log, decode_amnezia_vpn_uri, export_text_artifact,
-    fetch_github_release_details, inspect_crash_log, poll_vlc_http_position, prepare_wireproxy_ini,
-    resolve_endpoint_host_via_doh_blocking, AppReleaseDetails,
+    fetch_github_release_details, fetch_github_release_details_with_channel, inspect_crash_log,
+    poll_vlc_http_position, prepare_wireproxy_ini, resolve_endpoint_host_via_doh_blocking,
+    AppReleaseDetails,
 };
 pub use vpn_installer::{
     download_vpn_proxy_binary, find_installed_vpn_proxy, install_local_vpn_proxy_binary,

@@ -1,10 +1,13 @@
 name: Build Windows x64 Portable
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
   workflow_call:
+    inputs:
+      rc_number:
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -15,6 +18,7 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       RUSTFLAGS: "-C target-feature=+crt-static -C link-arg=/STACK:8388608"
+      ASRX_RC_NUMBER: ${{ inputs.rc_number }}
 
     steps:
       - name: Checkout repository

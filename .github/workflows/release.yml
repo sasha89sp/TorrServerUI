@@ -2,8 +2,29 @@ name: Publish GitHub Release (Windows + macOS + Android)
 
 on:
   push:
+    branches: [main]
     tags: ["v*"]
+    paths-ignore:
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.json'
+      - 'vite.config.ts'
+      - 'README.md'
+      - 'BUGS.md'
+      - 'DECISIONS.md'
+      - 'ATLAS.md'
+      - 'SPEC.md'
+      - 'ARCHITECTURE.md'
+      - 'DESIGN_SYSTEM.md'
+      - 'AGENTS.md'
   workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 permissions:
   contents: write
@@ -11,17 +32,23 @@ permissions:
 jobs:
   build-windows:
     uses: ./.github/workflows/build-windows.yml
+    with:
+      rc_number: ${{ github.ref_type != 'tag' && format('{0}', github.run_number) || '' }}
 
   build-macos:
     uses: ./.github/workflows/build-macos.yml
+    with:
+      rc_number: ${{ github.ref_type != 'tag' && format('{0}', github.run_number) || '' }}
 
   build-android:
     uses: ./.github/workflows/build-android.yml
+    with:
+      rc_number: ${{ github.ref_type != 'tag' && format('{0}', github.run_number) || '' }}
     secrets: inherit
 
   publish-release:
     needs: [build-windows, build-macos, build-android]
-    if: always() && (needs.build-windows.result == 'success' || needs.build-macos.result == 'success' || needs.build-android.result == 'success')
+    if: needs.build-windows.result == 'success' && needs.build-macos.result == 'success' && needs.build-android.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -42,9 +69,38 @@ jobs:
           cat checksums.txt
           ls -lh
 
-      - name: Extract latest release notes from CHANGELOG.md
+      - name: Resolve version and release notes from Cargo.toml and CHANGELOG.md
+        id: meta
         run: |
           python3 - <<'PY'
+          import os, tomllib
+
+          with open("Cargo.toml", "rb") as f:
+              data = tomllib.load(f)
+          version = str(data.get("workspace", {}).get("package", {}).get("version", "")).strip()
+          if not version:
+              raise SystemExit("Failed to read [workspace.package].version from Cargo.toml")
+
+          ref_type = os.environ.get("GITHUB_REF_TYPE", "")
+          ref_name = os.environ.get("GITHUB_REF_NAME", "")
+          run_number = os.environ.get("GITHUB_RUN_NUMBER", "1")
+
+          if ref_type == "tag" and ref_name:
+              tag_name = ref_name
+              release_name = f"AsrX {ref_name}"
+              prerelease = "false"
+          else:
+              tag_name = f"v{version}-rc-{run_number}"
+              release_name = f"AsrX {tag_name}"
+              prerelease = "true"
+
+          out_path = os.environ["GITHUB_OUTPUT"]
+          with open(out_path, "a", encoding="utf-8") as out:
+              out.write(f"version={version}\n")
+              out.write(f"tag_name={tag_name}\n")
+              out.write(f"release_name={release_name}\n")
+              out.write(f"prerelease={prerelease}\n")
+
           with open("CHANGELOG.md", "r", encoding="utf-8") as f:
               text = f.read()
           parts = text.split("\n## ")
@@ -62,10 +118,10 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v1.4.0-rc-{0}', github.run_number) }}
-          name: AsrX ${{ github.ref_type == 'tag' && github.ref_name || 'v1.4.0' }}
+          tag_name: ${{ steps.meta.outputs.tag_name }}
+          name: ${{ steps.meta.outputs.release_name }}
           body_path: release_notes.md
           draft: false
-          prerelease: ${{ github.ref_type != 'tag' }}
+          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
           files: |
             release-artifacts/*

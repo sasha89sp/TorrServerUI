@@ -102,7 +102,10 @@ pub fn spawn_search_batch_enrichment(
 ) {
     let meta_cfg = ctrl.settings.lock().map(|s| s.metadata.clone()).unwrap_or_default();
     let results = ctrl.search.raw_results.lock().map(|g| g.clone()).unwrap_or_default();
-    if meta_cfg.search_preview_scope != SearchPreviewScope::EntireQuery || results.is_empty() {
+    if !meta_cfg.auto_fetch
+        || meta_cfg.search_preview_scope == SearchPreviewScope::SelectedOnly
+        || results.is_empty()
+    {
         ctrl.search.genres_enriching.store(false, Ordering::Relaxed);
         return;
     }
@@ -113,13 +116,15 @@ pub fn spawn_search_batch_enrichment(
         let mut seen_keys = HashSet::new();
         let mut queue: Vec<(String, SearchResult)> = Vec::new();
         for item in results {
-            let key = resolve_search_cache_key(&c.storage.paths.posters_dir, &item, SearchPreviewScope::EntireQuery);
+            let key = resolve_search_cache_key(&c.storage.paths.posters_dir, &item, meta_cfg.search_preview_scope);
             if !seen_keys.insert(key.clone()) {
                 continue;
             }
             let has_thumb = find_cached_card_thumb_path(&c.storage.paths.posters_dir, &key).is_some();
             let (rk, ri) = c.details.get_card_rating(&key);
-            if has_thumb && (rk.is_some() || ri.is_some()) {
+            let has_genres = c.search.has_cached_genres(&key)
+                || (!item.infohash.trim().is_empty() && c.search.has_cached_genres(&item.infohash));
+            if has_thumb && (rk.is_some() || ri.is_some()) && has_genres {
                 continue;
             }
             queue.push((key, item));

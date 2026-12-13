@@ -123,6 +123,11 @@ export component AboutUpdateCard inherits Rectangle {
                 label: Strings.about-btn-open-release;
                 clicked => { DiagnosticsState.open-update-release(); }
             }
+            UpdateActionBtn {
+                label: (DiagnosticsState.update-include-prereleases ? "✓ " : "") + "Тестовые (RC)";
+                accent: DiagnosticsState.update-include-prereleases;
+                clicked => { DiagnosticsState.toggle-update-prereleases(); }
+            }
             if DiagnosticsState.update-notes != "" : UpdateActionBtn {
                 label: "Копировать";
                 clicked => {

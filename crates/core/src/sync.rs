@@ -251,16 +251,28 @@ pub enum DbConflictResolution {
     BackupAndUseCloud,
 }
 
-/// Compares semantic versions (`v1.0.0` vs `v1.2.3`) returning true if `latest` is strictly newer.
+/// Compares semantic versions (`v1.0.0`, `v1.4.0-rc-9`, `v1.4.0-rc-10`) returning true if `latest` is strictly newer.
 pub fn is_newer_version(current: &str, latest: &str) -> bool {
-    let parse = |raw: &str| -> (u64, u64, u64) {
+    let parse = |raw: &str| -> (u64, u64, u64, bool, u64) {
         let cleaned = raw.trim().trim_start_matches(['v', 'V']);
-        let core = cleaned.split('-').next().unwrap_or(cleaned);
+        let mut split = cleaned.splitn(2, '-');
+        let core = split.next().unwrap_or(cleaned);
+        let suffix = split.next().unwrap_or("").trim();
         let mut parts = core.split('.');
         let major = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
         let minor = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
         let patch = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
-        (major, minor, patch)
+        if suffix.is_empty() {
+            return (major, minor, patch, true, 0);
+        }
+        let lower = suffix.to_ascii_lowercase();
+        let rc_num = lower
+            .strip_prefix("rc")
+            .map(|rest| rest.trim_start_matches(['-', '.']))
+            .and_then(|digits| digits.split(|c: char| !c.is_ascii_digit()).next())
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(0);
+        (major, minor, patch, false, rc_num)
     };
     parse(latest) > parse(current)
 }
@@ -275,6 +287,11 @@ mod tests {
         assert!(is_newer_version("1.0.0", "v1.0.1"));
         assert!(!is_newer_version("v1.0.0", "v1.0.0"));
         assert!(!is_newer_version("v1.2.0", "v1.1.9"));
+        assert!(is_newer_version("v1.4.0-rc-9", "v1.4.0-rc-10"));
+        assert!(!is_newer_version("v1.4.0-rc-10", "v1.4.0-rc-9"));
+        assert!(is_newer_version("v1.4.0-rc-10", "v1.4.0"));
+        assert!(!is_newer_version("v1.4.0", "v1.4.0-rc-11"));
+        assert!(is_newer_version("v1.4.0", "v1.4.1-rc-1"));
     }
 
     #[test]

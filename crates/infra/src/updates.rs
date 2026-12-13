@@ -44,6 +44,8 @@ struct GithubLatestRelease {
     #[serde(default)]
     body: String,
     #[serde(default)]
+    draft: bool,
+    #[serde(default)]
     assets: Vec<GithubReleaseAsset>,
 }
 
@@ -96,12 +98,20 @@ pub async fn fetch_github_release_details(
     repo_slug: &str,
     current_version: &str,
 ) -> Result<AppReleaseDetails, String> {
+    fetch_github_release_details_with_channel(repo_slug, current_version, false).await
+}
+
+/// Fetches GitHub release metadata optionally including pre-release (`-rc-`) tags.
+pub async fn fetch_github_release_details_with_channel(
+    repo_slug: &str,
+    current_version: &str,
+    include_prereleases: bool,
+) -> Result<AppReleaseDetails, String> {
     let slug = torrserver_core::normalize_update_repo(repo_slug)?;
     if slug.is_empty() {
         return Err("Репозиторий обновлений не указан".to_string());
     }
 
-    let url = format!("https://api.github.com/repos/{slug}/releases/latest");
     let client = Client::builder()
         .connect_timeout(Duration::from_secs(6))
         .timeout(Duration::from_secs(12))
@@ -109,15 +119,8 @@ pub async fn fetch_github_release_details(
         .build()
         .map_err(|e| format!("Update HTTP client error: {e}"))?;
 
-    let resp = client
-        .get(&url)
-        .header("Accept", "application/vnd.github+json")
-        .send()
-        .await
-        .map_err(|e| format!("GitHub update check failed: {e}"))?;
-
-    let rel: GithubLatestRelease = if resp.status().as_u16() == 404 {
-        let list_url = format!("https://api.github.com/repos/{slug}/releases?per_page=1");
+    let fetch_release_list = || async {
+        let list_url = format!("https://api.github.com/repos/{slug}/releases?per_page=10");
         let list_resp = client
             .get(&list_url)
             .header("Accept", "application/vnd.github+json")
@@ -131,16 +134,38 @@ pub async fn fetch_github_release_details(
             .json()
             .await
             .map_err(|e| format!("GitHub release JSON error: {e}"))?;
-        items
-            .into_iter()
-            .next()
-            .ok_or_else(|| "В репозитории пока нет опубликованных релизов GitHub.".to_string())?
-    } else if !resp.status().is_success() {
-        return Err(format!("GitHub API HTTP {}", resp.status().as_u16()));
+        let mut best: Option<GithubLatestRelease> = None;
+        for cand in items.into_iter().filter(|r| !r.draft && !r.tag_name.trim().is_empty()) {
+            match best {
+                None => best = Some(cand),
+                Some(ref cur) if is_newer_version(&cur.tag_name, &cand.tag_name) => {
+                    best = Some(cand);
+                }
+                _ => {}
+            }
+        }
+        best.ok_or_else(|| "В репозитории пока нет опубликованных релизов GitHub.".to_string())
+    };
+
+    let rel: GithubLatestRelease = if include_prereleases {
+        fetch_release_list().await?
     } else {
-        resp.json()
+        let url = format!("https://api.github.com/repos/{slug}/releases/latest");
+        let resp = client
+            .get(&url)
+            .header("Accept", "application/vnd.github+json")
+            .send()
             .await
-            .map_err(|e| format!("GitHub release JSON error: {e}"))?
+            .map_err(|e| format!("GitHub update check failed: {e}"))?;
+        if resp.status().as_u16() == 404 {
+            fetch_release_list().await?
+        } else if !resp.status().is_success() {
+            return Err(format!("GitHub API HTTP {}", resp.status().as_u16()));
+        } else {
+            resp.json()
+                .await
+                .map_err(|e| format!("GitHub release JSON error: {e}"))?
+        }
     };
 
     let latest = rel.tag_name.trim().to_string();

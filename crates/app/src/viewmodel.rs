@@ -47,6 +47,20 @@ use crate::workspace_bridge::{
 
 pub const EMBEDDED_CHANGELOG: &str = include_str!("../../../CHANGELOG.md");
 pub const APP_VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));
+pub const APP_RC_NUMBER: &str = env!("ASRX_RC_NUMBER");
+
+pub fn app_running_prerelease() -> bool {
+    !APP_RC_NUMBER.trim().is_empty()
+}
+
+pub fn effective_app_version() -> String {
+    let rc = APP_RC_NUMBER.trim();
+    if rc.is_empty() {
+        APP_VERSION.to_string()
+    } else {
+        format!("{APP_VERSION}-rc-{rc}")
+    }
+}
 
 pub struct AppController {
     pub settings: Arc<Mutex<AppSettings>>,
@@ -75,7 +89,7 @@ impl AppController {
         let autostart = inspect_autostart(settings.autostart_mode);
         let endpoints = detect_network_endpoints(settings.engine.port);
 
-        ui.set_app_version(SharedString::from(APP_VERSION));
+        ui.set_app_version(SharedString::from(effective_app_version()));
         ui.set_changelog_text(SharedString::from(EMBEDDED_CHANGELOG));
         ui.set_read_only_mode(self.storage.read_only);
         ui.set_data_dir_path(SharedString::from(

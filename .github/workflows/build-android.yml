@@ -1,10 +1,13 @@
 name: Build Android arm64 APK
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
   workflow_call:
+    inputs:
+      rc_number:
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -14,6 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       CARGO_TERM_COLOR: always
+      ASRX_RC_NUMBER: ${{ inputs.rc_number }}
 
     steps:
       - name: Checkout repository

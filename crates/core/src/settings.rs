@@ -388,6 +388,7 @@ pub struct AppSettings {
     pub metadata: MetadataSettings,
     pub series_tracker: SeriesTrackerSettings,
     pub update_repo: String,
+    pub update_include_prereleases: Option<bool>,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }
@@ -427,6 +428,7 @@ impl Default for AppSettings {
             metadata: MetadataSettings::default(),
             series_tracker: SeriesTrackerSettings::default(),
             update_repo: "sasha89sp/TorrServerUI".to_string(),
+            update_include_prereleases: None,
             extra: BTreeMap::new(),
         }
     }
@@ -481,16 +483,10 @@ pub fn merge_settings(local: &AppSettings, remote: &AppSettings) -> SettingsMerg
     if local == remote {
         return SettingsMergeResult::KeepLocal(local.clone());
     }
-    if remote.updated_at > local.updated_at {
-        SettingsMergeResult::Conflict {
-            local: local.clone(),
-            remote: remote.clone(),
-        }
-    } else {
-        SettingsMergeResult::Conflict {
-            local: local.clone(),
-            remote: remote.clone(),
-        }
+    let _ = (local.updated_at, remote.updated_at);
+    SettingsMergeResult::Conflict {
+        local: local.clone(),
+        remote: remote.clone(),
     }
 }
 

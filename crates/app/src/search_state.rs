@@ -96,6 +96,16 @@ impl SearchContext {
             guard.insert(key.trim().to_ascii_lowercase(), genres.to_vec());
         }
     }
+
+    pub fn has_cached_genres(&self, key: &str) -> bool {
+        let norm = key.trim().to_ascii_lowercase();
+        !norm.is_empty()
+            && self
+                .cached_genres
+                .lock()
+                .map(|g| g.contains_key(&norm))
+                .unwrap_or(false)
+    }
 }
 
 pub fn ensure_cached_genres_loaded_async(ctrl: &Arc<AppController>, weak: &slint::Weak<MainWindow>) {

@@ -87,6 +87,9 @@ fn bootstrap_app_inner(
             SingleInstanceOutcome::Primary(guard) => guard,
             SingleInstanceOutcome::SecondaryNotified => return Ok(None),
         };
+    if after_update {
+        torrserver_infra::cleanup_old_windows_exe();
+    }
 
     install_panic_hook(
         storage.paths.crash_log.clone(),
