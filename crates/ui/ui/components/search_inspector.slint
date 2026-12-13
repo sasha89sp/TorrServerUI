@@ -4,6 +4,7 @@ import { Strings } from "../strings.slint";
 import { SearchState } from "../search_history_state.slint";
 import { MetadataSettingsState } from "../metadata_state.slint";
 import { MiniConsoleState } from "../stage8_state.slint";
+import { GenreBadgeStrip } from "ui_controls.slint";
 
 component InspTabBtn inherits Rectangle {
     in property <string> label;
@@ -346,11 +347,9 @@ export component SearchInspector inherits Rectangle {
                         }
                     }
 
-                    if SearchState.preview-genres != "" : Text {
-                        text: SearchState.preview-genres;
-                        color: Theme.text-secondary;
-                        font-size: Theme.font-badge;
-                        wrap: word-wrap;
+                    if SearchState.preview-genre-tags.length > 0 : GenreBadgeStrip {
+                        genres: SearchState.preview-genre-tags;
+                        genre-clicked(g) => { SearchState.select-genre-by-name(g); }
                     }
 
                     if SearchState.preview-synopsis != "" : Text {

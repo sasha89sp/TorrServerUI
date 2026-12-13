@@ -44,6 +44,10 @@ impl LocalEngineManager {
     }
 
     pub fn resolve_binary_path(&self, custom_binary: &str) -> PathBuf {
+        #[cfg(target_os = "android")]
+        if let Some(bundled) = bundled_android_binary_path() {
+            return bundled;
+        }
         let trimmed = custom_binary.trim();
         if !trimmed.is_empty() {
             let app_root = self
@@ -166,7 +170,7 @@ impl LocalEngineManager {
             #[cfg(target_os = "android")]
             if e.kind() == std::io::ErrorKind::PermissionDenied {
                 return format!(
-                    "Android W^X блокирует запуск скачанного бинарника ({}): {e}. Используйте «Удалённый сервер» (кнопка «Найти в сети» в Настройки -> Движок) для подключения к ПК или внешний TorrServer на Android.",
+                    "Android W^X блокирует запуск бинарника ({}): {e}. Установите свежий APK со встроенным MatriX или выберите «Удалённый сервер».",
                     binary.display()
                 );
             }
@@ -259,6 +263,14 @@ impl LocalEngineManager {
             total_cache_bytes: 0,
         }
     }
+}
+
+/// Returns the bundled Android `libtorrserver_matrix.so` inside `nativeLibraryDir`,
+/// which is executable on Android 10-16 without hitting W^X `Permission denied (os error 13)`.
+pub fn bundled_android_binary_path() -> Option<PathBuf> {
+    torrserver_platform::android_native_library_dir()
+        .map(|dir| dir.join("libtorrserver_matrix.so"))
+        .filter(|path| path.is_file())
 }
 
 fn platform_binary_filename() -> &'static str {

@@ -23,11 +23,16 @@ next_action: >
       и запуском системного установщика APK через FileProvider (Android);
   (5) В build-macos.yml добавлена автоматическая упаковка самодостаточного aria2c (+ dylib в
       Contents/Frameworks/ через install_name_tool) для arm64/x64/universal DMG и русская памятка
-      `docs/Прочитай меня — Запуск на macOS.txt`.
-  Следующий шаг: запушить изменения в GitHub (и создать тег `v1.4.0` для публикации GitHub Release);
-  для бесшовного OTA-обновления APK без удаления старой версии на Android рекомендуется один раз
-  добавить в Secrets репозитория ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD,
-  ANDROID_KEY_ALIAS и ANDROID_KEY_PASSWORD.
+      `docs/Прочитай меня — Запуск на macOS.txt`;
+  (6) Полировка Desktop + Android 15/16: «Весь поисковый запрос (автофон)» по умолчанию, поиск всех
+      типов файлов + чип «Только видео», кликабельные бейджи жанров в Обзоре (`GenreBadgeStrip`),
+      увеличенная иконка AsrX без бейджа `Win x64`, Android Edge-to-Edge `WindowInsets` и тёмные
+      системные бары, синхронизация Slint `Palette.color-scheme` (тёмные `LineEdit`), упаковка
+      локального `TorrServer MatriX` (`libtorrserver_matrix.so`) в APK `jniLibs/arm64-v8a` для
+      обхода W^X Android 15/16 и адаптивная мобильная вёрстка «Метаданных», «Движка» и StatusBar.
+  Следующий шаг: запушить изменения в GitHub (автоматический пре-релиз `v1.4.0-rc-N` соберёт Windows,
+  macOS и Android APK без архивации), проверить внутрипрограммное самообновление на Windows и macOS
+  и протестировать локальный MatriX + safe-area отступы на смартфоне Android 15/16.
 stages:
   - id: 0
     name: "Каркас, документация и CI"

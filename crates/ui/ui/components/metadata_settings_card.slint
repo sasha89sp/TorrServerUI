@@ -39,7 +39,15 @@ component MetaBtn inherits Rectangle {
     }
 }
 
+component ProviderCheck inherits CheckRow {
+    in property <int> opt-idx;
+    font-size: Theme.font-meta;
+    toggled => { MetadataSettingsState.toggle-option(root.opt-idx); }
+}
+
 export component MetadataSettingsCard inherits Rectangle {
+    in property <bool> compact: false;
+
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
     background: Theme.bg-surface;
@@ -47,7 +55,7 @@ export component MetadataSettingsCard inherits Rectangle {
     border-color: Theme.border-default;
 
     VerticalLayout {
-        padding: 16px;
+        padding: root.compact ? 12px : 16px;
         spacing: 12px;
         alignment: start;
 
@@ -56,6 +64,7 @@ export component MetadataSettingsCard inherits Rectangle {
             color: Theme.text-primary;
             font-size: Theme.font-panel-title;
             font-weight: 600;
+            wrap: word-wrap;
         }
 
         // Clear visual explanation of the hybrid resolution cascade
@@ -73,6 +82,7 @@ export component MetadataSettingsCard inherits Rectangle {
                     color: Theme.text-primary;
                     font-size: Theme.font-badge;
                     font-weight: 600;
+                    wrap: word-wrap;
                 }
                 Text {
                     text: "1) Lampa / TorrServer  →  2) Страница трекера (RuTracker/RuTor)  →  3) Кинопоиск API / TMDB API (если заданы)  →  4) Бесключевые: Кинопоиск Direct, Wikidata RU, Stremio Cinemeta, RuWiki, Apple iTunes RU, IMDb, TVMaze, JacRed  →  5) Рейтинги КП XML";
@@ -89,6 +99,7 @@ export component MetadataSettingsCard inherits Rectangle {
             color: Theme.text-secondary;
             font-size: Theme.font-meta;
             font-weight: 600;
+            wrap: word-wrap;
         }
 
         VerticalLayout {
@@ -124,7 +135,7 @@ export component MetadataSettingsCard inherits Rectangle {
                 toggled => { MetadataSettingsState.toggle-option(15); }
             }
 
-            HorizontalLayout {
+            if !root.compact : HorizontalLayout {
                 spacing: 10px;
                 alignment: start;
                 Text {
@@ -145,78 +156,69 @@ export component MetadataSettingsCard inherits Rectangle {
                     selected(idx, _) => { MetadataSettingsState.set-search-preview-scope(idx); }
                 }
             }
+
+            if root.compact : VerticalLayout {
+                spacing: 6px;
+                Text {
+                    text: "Подгрузка постеров и инфо в Поиске:";
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-meta;
+                    wrap: word-wrap;
+                }
+                SelectDropdown {
+                    popup-min-width: 240px;
+                    options: [
+                        "Все совпадения (по названию)",
+                        "Только выделенная раздача",
+                        "Весь поисковый запрос (автофон)"
+                    ];
+                    selected-index: MetadataSettingsState.search-preview-scope;
+                    selected(idx, _) => { MetadataSettingsState.set-search-preview-scope(idx); }
+                }
+            }
         }
 
         Rectangle { height: 1px; background: Theme.border-default; }
 
-        // Per-provider toggles in two tidy columns
+        // Per-provider toggles: 2 columns on desktop, 1 column on compact/mobile
         Text {
             text: "Активные источники постеров, описаний, оценок и трейлеров";
             color: Theme.text-secondary;
             font-size: Theme.font-meta;
             font-weight: 600;
+            wrap: word-wrap;
         }
 
-        HorizontalLayout {
+        if !root.compact : HorizontalLayout {
             spacing: 16px;
-
             VerticalLayout {
                 horizontal-stretch: 1;
                 spacing: 6px;
-                CheckRow {
-                    label: "HTML раздачи (RuTracker / RuTor + ссылка на КП)";
-                    checked: MetadataSettingsState.enable-tracker-html;
-                    font-size: Theme.font-meta;
-                    toggled => { MetadataSettingsState.toggle-option(3); }
-                }
-                CheckRow {
-                    label: "Кинопоиск Unofficial API (постер, описание, КП, трейлер)";
-                    checked: MetadataSettingsState.enable-kp-api;
-                    font-size: Theme.font-meta;
-                    toggled => { MetadataSettingsState.toggle-option(4); }
-                }
-                CheckRow {
-                    label: "TMDB API v3/v4 (RU описание, HD-постеры, страны, трейлер)";
-                    checked: MetadataSettingsState.enable-tmdb-api;
-                    font-size: Theme.font-meta;
-                    toggled => { MetadataSettingsState.toggle-option(5); }
-                }
-                CheckRow {
-                    label: "Кинопоиск XML без ключа (оценки КП и IMDb по ID)";
-                    checked: MetadataSettingsState.enable-kp-xml-rating;
-                    font-size: Theme.font-meta;
-                    toggled => { MetadataSettingsState.toggle-option(6); }
-                }
+                ProviderCheck { label: "HTML раздачи (RuTracker / RuTor + ссылка на КП)"; checked: MetadataSettingsState.enable-tracker-html; opt-idx: 3; }
+                ProviderCheck { label: "Кинопоиск Unofficial API (постер, описание, КП, трейлер)"; checked: MetadataSettingsState.enable-kp-api; opt-idx: 4; }
+                ProviderCheck { label: "TMDB API v3/v4 (RU описание, HD-постеры, страны, трейлер)"; checked: MetadataSettingsState.enable-tmdb-api; opt-idx: 5; }
+                ProviderCheck { label: "Кинопоиск XML без ключа (оценки КП и IMDb по ID)"; checked: MetadataSettingsState.enable-kp-xml-rating; opt-idx: 6; }
             }
-
             VerticalLayout {
                 horizontal-stretch: 1;
                 spacing: 6px;
-                CheckRow {
-                    label: "RuWikipedia / Wikidata (RU фильмы/сериалы + поиск ID КП)";
-                    checked: MetadataSettingsState.enable-ruwiki;
-                    font-size: Theme.font-meta;
-                    toggled => { MetadataSettingsState.toggle-option(7); }
-                }
-                CheckRow {
-                    label: "Apple / iTunes RU (официальные русские постеры и синопсис)";
-                    checked: MetadataSettingsState.enable-itunes;
-                    font-size: Theme.font-meta;
-                    toggled => { MetadataSettingsState.toggle-option(8); }
-                }
-                CheckRow {
-                    label: "IMDb (оценка IMDb, кадры, трейлер, страны, метаданные)";
-                    checked: MetadataSettingsState.enable-imdb;
-                    font-size: Theme.font-meta;
-                    toggled => { MetadataSettingsState.toggle-option(9); }
-                }
-                CheckRow {
-                    label: "TVMaze (сериалы: постеры, синопсис, рейтинги)";
-                    checked: MetadataSettingsState.enable-tvmaze;
-                    font-size: Theme.font-meta;
-                    toggled => { MetadataSettingsState.toggle-option(10); }
-                }
+                ProviderCheck { label: "RuWikipedia / Wikidata (RU фильмы/сериалы + поиск ID КП)"; checked: MetadataSettingsState.enable-ruwiki; opt-idx: 7; }
+                ProviderCheck { label: "Apple / iTunes RU (официальные русские постеры и синопсис)"; checked: MetadataSettingsState.enable-itunes; opt-idx: 8; }
+                ProviderCheck { label: "IMDb (оценка IMDb, кадры, трейлер, страны, метаданные)"; checked: MetadataSettingsState.enable-imdb; opt-idx: 9; }
+                ProviderCheck { label: "TVMaze (сериалы: постеры, синопсис, рейтинги)"; checked: MetadataSettingsState.enable-tvmaze; opt-idx: 10; }
             }
+        }
+
+        if root.compact : VerticalLayout {
+            spacing: 6px;
+            ProviderCheck { label: "HTML раздачи (RuTracker / RuTor + ссылка на КП)"; checked: MetadataSettingsState.enable-tracker-html; opt-idx: 3; }
+            ProviderCheck { label: "Кинопоиск Unofficial API (постер, описание, КП, трейлер)"; checked: MetadataSettingsState.enable-kp-api; opt-idx: 4; }
+            ProviderCheck { label: "TMDB API v3/v4 (RU описание, HD-постеры, страны, трейлер)"; checked: MetadataSettingsState.enable-tmdb-api; opt-idx: 5; }
+            ProviderCheck { label: "Кинопоиск XML без ключа (оценки КП и IMDb по ID)"; checked: MetadataSettingsState.enable-kp-xml-rating; opt-idx: 6; }
+            ProviderCheck { label: "RuWikipedia / Wikidata (RU фильмы/сериалы + поиск ID КП)"; checked: MetadataSettingsState.enable-ruwiki; opt-idx: 7; }
+            ProviderCheck { label: "Apple / iTunes RU (официальные русские постеры и синопсис)"; checked: MetadataSettingsState.enable-itunes; opt-idx: 8; }
+            ProviderCheck { label: "IMDb (оценка IMDb, кадры, трейлер, страны, метаданные)"; checked: MetadataSettingsState.enable-imdb; opt-idx: 9; }
+            ProviderCheck { label: "TVMaze (сериалы: постеры, синопсис, рейтинги)"; checked: MetadataSettingsState.enable-tvmaze; opt-idx: 10; }
         }
 
         Rectangle { height: 1px; background: Theme.border-default; }
@@ -227,23 +229,82 @@ export component MetadataSettingsCard inherits Rectangle {
             color: Theme.text-secondary;
             font-size: Theme.font-meta;
             font-weight: 600;
+            wrap: word-wrap;
         }
 
-        HorizontalLayout {
+        if !root.compact : VerticalLayout {
             spacing: 8px;
-            height: 32px;
+            HorizontalLayout {
+                spacing: 8px;
+                height: 32px;
+                Text {
+                    width: 120px;
+                    text: "Кинопоиск API:";
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-meta;
+                    vertical-alignment: center;
+                }
+                LineEdit {
+                    horizontal-stretch: 1;
+                    text <=> MetadataSettingsState.kinopoisk-api-key;
+                    input-type: password;
+                    placeholder-text: "kinopoiskapiunofficial.tech X-API-KEY (бесплатно 500/сутки)";
+                    accepted(_) => {
+                        MetadataSettingsState.save-api-keys(
+                            MetadataSettingsState.kinopoisk-api-key,
+                            MetadataSettingsState.tmdb-api-key
+                        );
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                height: 32px;
+                Text {
+                    width: 120px;
+                    text: "TMDB API:";
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-meta;
+                    vertical-alignment: center;
+                }
+                LineEdit {
+                    horizontal-stretch: 1;
+                    text <=> MetadataSettingsState.tmdb-api-key;
+                    input-type: password;
+                    placeholder-text: "TMDB API Key (v3) или Read Access Token (v4 Bearer) — через AmneziaWG при активном VPN";
+                    accepted(_) => {
+                        MetadataSettingsState.save-api-keys(
+                            MetadataSettingsState.kinopoisk-api-key,
+                            MetadataSettingsState.tmdb-api-key
+                        );
+                    }
+                }
+                MetaBtn {
+                    label: "Сохранить ключи";
+                    primary: true;
+                    clicked => {
+                        MetadataSettingsState.save-api-keys(
+                            MetadataSettingsState.kinopoisk-api-key,
+                            MetadataSettingsState.tmdb-api-key
+                        );
+                    }
+                }
+            }
+        }
+
+        if root.compact : VerticalLayout {
+            spacing: 6px;
             Text {
-                width: 120px;
                 text: "Кинопоиск API:";
                 color: Theme.text-secondary;
                 font-size: Theme.font-meta;
-                vertical-alignment: center;
             }
             LineEdit {
-                horizontal-stretch: 1;
+                height: 32px;
                 text <=> MetadataSettingsState.kinopoisk-api-key;
                 input-type: password;
-                placeholder-text: "kinopoiskapiunofficial.tech X-API-KEY (бесплатно 500/сутки)";
+                placeholder-text: "kinopoiskapiunofficial.tech X-API-KEY";
                 accepted(_) => {
                     MetadataSettingsState.save-api-keys(
                         MetadataSettingsState.kinopoisk-api-key,
@@ -251,23 +312,16 @@ export component MetadataSettingsCard inherits Rectangle {
                     );
                 }
             }
-        }
-
-        HorizontalLayout {
-            spacing: 8px;
-            height: 32px;
             Text {
-                width: 120px;
                 text: "TMDB API:";
                 color: Theme.text-secondary;
                 font-size: Theme.font-meta;
-                vertical-alignment: center;
             }
             LineEdit {
-                horizontal-stretch: 1;
+                height: 32px;
                 text <=> MetadataSettingsState.tmdb-api-key;
                 input-type: password;
-                placeholder-text: "TMDB API Key (v3) или Read Access Token (v4 Bearer) — через AmneziaWG при активном VPN";
+                placeholder-text: "TMDB API Key (v3) или v4 Bearer";
                 accepted(_) => {
                     MetadataSettingsState.save-api-keys(
                         MetadataSettingsState.kinopoisk-api-key,
@@ -322,7 +376,7 @@ export component MetadataSettingsCard inherits Rectangle {
         Rectangle { height: 1px; background: Theme.border-default; }
 
         // Cache status & maintenance actions
-        HorizontalLayout {
+        if !root.compact : HorizontalLayout {
             spacing: 8px;
             alignment: start;
 
@@ -348,6 +402,37 @@ export component MetadataSettingsCard inherits Rectangle {
                 label: "Очистить кеш постеров";
                 danger: true;
                 clicked => { DownloadsState.clear-poster-cache(); }
+            }
+        }
+
+        if root.compact : VerticalLayout {
+            spacing: 8px;
+
+            Text {
+                text: "Локальный кеш постеров: " + DownloadsState.size-posters-text;
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                wrap: word-wrap;
+            }
+
+            MetaBtn {
+                label: "Догрузить отсутствующие";
+                clicked => { MetadataSettingsState.rescan-missing-posters(); }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                MetaBtn {
+                    horizontal-stretch: 1;
+                    label: "Сжать кеш";
+                    clicked => { MetadataSettingsState.compact-poster-cache(); }
+                }
+                MetaBtn {
+                    horizontal-stretch: 1;
+                    label: "Очистить кеш";
+                    danger: true;
+                    clicked => { DownloadsState.clear-poster-cache(); }
+                }
             }
         }
 

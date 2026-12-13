@@ -30,7 +30,10 @@ pub use downloads::{
     StorageUsageSummary,
 };
 pub use events::{AppEvent, EventBus};
-pub use genres::{matches_search_genre, SearchGenreFilter};
+pub use genres::{
+    is_likely_non_video_release, match_genre_filter_by_name, matches_custom_genre,
+    matches_search_genre, SearchGenreFilter,
+};
 pub use history::{HistoryEntry, HistoryStore, HISTORY_MAX_ITEMS};
 pub use i18n::{strings_for, StringsBundle};
 pub use metadata::{

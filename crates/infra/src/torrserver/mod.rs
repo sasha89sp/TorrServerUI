@@ -8,7 +8,7 @@ pub mod sync_api;
 
 pub use client::{EngineProbe, TorrServerClient, TorrServerError, TorrServerRemoteSettings};
 pub use details::fetch_torrent_details;
-pub use manager::{LocalEngineManager, WatchdogSnapshot};
+pub use manager::{bundled_android_binary_path, LocalEngineManager, WatchdogSnapshot};
 pub use network::{
     detect_network_endpoints, discover_lan_torrservers, DiscoveredLanServer, NetworkEndpoints,
 };

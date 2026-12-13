@@ -112,8 +112,8 @@ export component Sidebar inherits Rectangle {
 
             // Header with Hamburger toggle + Brand icon + App Title + Detach button
             HorizontalLayout {
-                height: 36px;
-                spacing: 6px;
+                height: 42px;
+                spacing: 8px;
                 alignment: icons-only ? center : stretch;
 
                 VerticalLayout {
@@ -142,8 +142,8 @@ export component Sidebar inherits Rectangle {
                     alignment: center;
                     Image {
                         source: @image-url("../icons/app_icon.png");
-                        width: 20px;
-                        height: 20px;
+                        width: 30px;
+                        height: 30px;
                     }
                 }
 
@@ -214,24 +214,6 @@ export component Sidebar inherits Rectangle {
                             color: Theme.accent;
                             font-size: 10px;
                             font-weight: 600;
-                            vertical-alignment: center;
-                        }
-                    }
-                }
-                Rectangle {
-                    height: 20px;
-                    border-radius: 4px;
-                    background: Theme.bg-elevated;
-                    HorizontalLayout {
-                        padding-left: 6px;
-                        padding-right: 6px;
-                        Text {
-                            text: PlatformCapsState.is-android ? "Android"
-                                : (PlatformCapsState.is-windows ? "Win x64"
-                                : (PlatformCapsState.is-macos ? "macOS" : "Portable"));
-                            color: Theme.text-muted;
-                            font-size: 10px;
-                            font-weight: 500;
                             vertical-alignment: center;
                         }
                     }

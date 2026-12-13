@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -16,17 +17,22 @@ import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Log
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import java.io.File
 import java.security.KeyStore
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlin.math.ceil
 
 class MainActivity : NativeActivity() {
 
@@ -37,6 +43,9 @@ class MainActivity : NativeActivity() {
         private const val GCM_IV_LEN = 12
         private const val GCM_TAG_BITS = 128
     }
+
+    private val safeTopInsetDp = AtomicInteger(0)
+    private val safeBottomInsetDp = AtomicInteger(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Log.i(TAG, "MainActivity.onCreate starting (SDK=${Build.VERSION.SDK_INT}, ABI=${Build.SUPPORTED_ABIS.joinToString(",")})")
@@ -67,6 +76,8 @@ class MainActivity : NativeActivity() {
             return
         }
 
+        configureSystemBarsAndInsets()
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             window?.decorView?.postDelayed({
                 try {
@@ -93,7 +104,96 @@ class MainActivity : NativeActivity() {
     override fun onResume() {
         Log.i(TAG, "MainActivity.onResume")
         super.onResume()
+        applyDarkSystemBars()
+        window?.decorView?.rootWindowInsets?.let { updateSafeInsets(it) }
     }
+
+    private fun configureSystemBarsAndInsets() {
+        applyDarkSystemBars()
+        seedFallbackInsetsFromResources()
+        val decor = window?.decorView ?: return
+        decor.setOnApplyWindowInsetsListener { v, insets ->
+            updateSafeInsets(insets)
+            v.onApplyWindowInsets(insets)
+        }
+        decor.rootWindowInsets?.let { updateSafeInsets(it) }
+        decor.post {
+            decor.rootWindowInsets?.let { updateSafeInsets(it) }
+            decor.requestApplyInsets()
+        }
+    }
+
+    private fun applyDarkSystemBars() {
+        val win = window ?: return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                win.insetsController?.setSystemBarsAppearance(
+                    0,
+                    WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                        WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                )
+            }
+            if (Build.VERSION.SDK_INT < 35) {
+                win.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+                @Suppress("DEPRECATION")
+                run {
+                    win.statusBarColor = Color.parseColor("#1F2229")
+                    win.navigationBarColor = Color.parseColor("#1F2229")
+                }
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "applyDarkSystemBars skipped", t)
+        }
+    }
+
+    private fun seedFallbackInsetsFromResources() {
+        try {
+            val density = resources.displayMetrics.density.coerceAtLeast(1f)
+            val statusId = resources.getIdentifier("status_bar_height", "dimen", "android")
+            if (statusId > 0) {
+                val px = resources.getDimensionPixelSize(statusId)
+                val dp = ceil(px / density).toInt().coerceIn(0, 96)
+                if (dp > 0 && safeTopInsetDp.get() == 0) safeTopInsetDp.set(dp)
+            }
+            val navId = resources.getIdentifier("navigation_bar_height", "dimen", "android")
+            if (navId > 0) {
+                val px = resources.getDimensionPixelSize(navId)
+                val dp = ceil(px / density).toInt().coerceIn(0, 96)
+                if (dp > 0 && safeBottomInsetDp.get() == 0) safeBottomInsetDp.set(dp)
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun updateSafeInsets(insets: WindowInsets) {
+        try {
+            val density = resources.displayMetrics.density.coerceAtLeast(1f)
+            val (topPx, bottomPx) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val bars = insets.getInsets(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+                )
+                bars.top to bars.bottom
+            } else {
+                @Suppress("DEPRECATION")
+                (insets.systemWindowInsetTop to insets.systemWindowInsetBottom)
+            }
+            val topDp = ceil(topPx / density).toInt().coerceIn(0, 96)
+            val bottomDp = ceil(bottomPx / density).toInt().coerceIn(0, 96)
+            safeTopInsetDp.set(topDp)
+            safeBottomInsetDp.set(bottomDp)
+        } catch (t: Throwable) {
+            Log.w(TAG, "updateSafeInsets failed", t)
+        }
+    }
+
+    /** Returns top system bar / cutout inset in dp for Edge-to-Edge safe spacing. */
+    fun getSafeTopInsetDp(): Int = safeTopInsetDp.get()
+
+    /** Returns bottom navigation bar inset in dp for Edge-to-Edge safe spacing. */
+    fun getSafeBottomInsetDp(): Int = safeBottomInsetDp.get()
+
+    /** Returns the APK extracted nativeLibraryDir where bundled executables can run under Android W^X. */
+    fun getNativeLibraryDir(): String = applicationInfo?.nativeLibraryDir ?: ""
 
     override fun onDestroy() {
         Log.i(TAG, "MainActivity.onDestroy (isFinishing=$isFinishing)")

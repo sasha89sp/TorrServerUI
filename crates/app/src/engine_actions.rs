@@ -87,6 +87,11 @@ pub fn refresh_matrix_releases_action(ctrl: &Arc<AppController>, weak: slint::We
 }
 
 pub fn download_matrix_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
+    if torrserver_infra::bundled_android_binary_path().is_some() {
+        set_engine_status(&weak, "На Android используется встроенный в APK MatriX (обход W^X). Перезапуск движка...");
+        restart_engine_action(ctrl, weak);
+        return;
+    }
     if ctrl.storage.read_only {
         set_engine_status(&weak, "Режим только чтения: невозможно скачать MatriX.");
         return;

@@ -124,7 +124,7 @@ pub fn strings_ru() -> StringsBundle {
         details_peers_empty: "Нет активных пиров.",
         details_lightbox_close: "× Закрыть",
         engine_kp_key_placeholder: "Kinopoisk Unofficial API Key (SecretStore)",
-        search_placeholder: "Поиск фильмов и сериалов (RuTor, RuTracker, JacRed)...",
+        search_placeholder: "Поиск фильмов, сериалов, игр, музыки и файлов (RuTor, RuTracker, JacRed)...",
         search_btn_find: "Найти",
         search_tab_search: "Поиск",
         search_tab_top24: "Топ",

@@ -35,6 +35,7 @@ mod search_add;
 mod search_bridge;
 mod search_config_bridge;
 mod search_preview_bridge;
+mod search_row_builder;
 mod search_state;
 mod search_webview;
 mod series_tracker_bridge;
@@ -73,7 +74,7 @@ use torrserver_platform::{android_log_error, android_log_info, set_android_foreg
 #[cfg(not(target_os = "android"))]
 use torrserver_ui::slint::{self, CloseRequestResponse, ComponentHandle};
 #[cfg(target_os = "android")]
-use torrserver_ui::slint::ComponentHandle;
+use torrserver_ui::slint::{self, ComponentHandle};
 use torrserver_ui::MainWindow;
 use viewmodel::AppController;
 #[cfg(target_os = "android")]
@@ -272,6 +273,22 @@ fn run_torrserver_ui_inner(
     #[cfg(target_os = "android")]
     {
         let _ = is_dark;
+        sync_android_safe_insets_to_ui(&ui);
+        let weak_insets = ui.as_weak();
+        controller.runtime.spawn(async move {
+            for delay_ms in [250u64, 700, 1500] {
+                tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+                let (top_dp, bottom_dp) = torrserver_platform::android_safe_insets_dp();
+                let w_ui = weak_insets.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(win) = w_ui.upgrade() {
+                        let m = win.global::<torrserver_ui::MobileUiState>();
+                        m.set_safe_top_inset(top_dp as f32);
+                        m.set_safe_bottom_inset(bottom_dp as f32);
+                    }
+                });
+            }
+        });
         let ctrl_bg = Arc::clone(&controller);
         let weak_bg = ui.as_weak();
         controller.runtime.spawn(async move {
@@ -378,4 +395,15 @@ fn run_torrserver_ui_inner(
         return Err(err);
     }
     Ok(())
+}
+
+#[cfg(target_os = "android")]
+fn sync_android_safe_insets_to_ui(ui: &MainWindow) {
+    let (top_dp, bottom_dp) = torrserver_platform::android_safe_insets_dp();
+    android_log_info(&format!(
+        "Android Edge-to-Edge safe insets: top={top_dp}dp, bottom={bottom_dp}dp"
+    ));
+    let m = ui.global::<torrserver_ui::MobileUiState>();
+    m.set_safe_top_inset(top_dp as f32);
+    m.set_safe_bottom_inset(bottom_dp as f32);
 }

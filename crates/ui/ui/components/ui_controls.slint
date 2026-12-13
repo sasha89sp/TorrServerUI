@@ -152,10 +152,10 @@ export component CheckRow inherits Rectangle {
 
     HorizontalLayout {
         spacing: 9px;
-        alignment: start;
 
         VerticalLayout {
             alignment: center;
+            vertical-stretch: 0;
             Rectangle {
                 width: 16px;
                 height: 16px;
@@ -181,6 +181,48 @@ export component CheckRow inherits Rectangle {
             vertical-alignment: center;
             wrap: word-wrap;
             horizontal-stretch: 1;
+        }
+    }
+}
+
+/// Clickable compact genre badges used in Search Inspector and Torrent Overview panels.
+export component GenreBadgeStrip inherits ScrollView {
+    in property <[string]> genres;
+    callback genre-clicked(string);
+
+    height: 26px;
+    vertical-stretch: 0;
+    vertical-scrollbar-policy: always-off;
+    horizontal-scrollbar-policy: as-needed;
+
+    HorizontalLayout {
+        spacing: 5px;
+        alignment: start;
+
+        for genre in root.genres : Rectangle {
+            height: 22px;
+            border-radius: 5px;
+            background: g-ta.has-hover ? Theme.accent-soft : Theme.bg-subtle;
+            border-width: 1px;
+            border-color: g-ta.has-hover ? Theme.accent : Theme.border-default;
+
+            g-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.genre-clicked(genre); }
+            }
+
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                alignment: center;
+                Text {
+                    text: genre;
+                    color: g-ta.has-hover ? Theme.accent : Theme.text-secondary;
+                    font-size: Theme.font-badge;
+                    font-weight: g-ta.has-hover ? 600 : 500;
+                    vertical-alignment: center;
+                }
+            }
         }
     }
 }

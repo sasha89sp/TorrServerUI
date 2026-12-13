@@ -14,7 +14,7 @@ pub enum SearchPreviewScope {
 
 impl Default for SearchPreviewScope {
     fn default() -> Self {
-        Self::AllMatching
+        Self::EntireQuery
     }
 }
 
@@ -77,7 +77,7 @@ impl Default for MetadataSettings {
             auto_fetch: true,
             sync_posters_to_matrix: true,
             prefer_ru_for_cyrillic: true,
-            search_preview_scope: SearchPreviewScope::AllMatching,
+            search_preview_scope: SearchPreviewScope::EntireQuery,
             enable_tracker_html: true,
             enable_kp_api: true,
             enable_tmdb_api: true,

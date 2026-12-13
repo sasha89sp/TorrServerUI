@@ -511,3 +511,20 @@
   - **Самодостаточный `aria2c` и памятка Gatekeeper на macOS (`.github/scripts/bundle_macos_aria2.py`, `.github/workflows/build-macos.yml`, `docs/Прочитай меня — Запуск на macOS.txt`):**
     - В CI macOS реализована рекурсивная упаковка `aria2c` и всех не-системных Homebrew `.dylib` в `AsrX.app/Contents/MacOS/aria2c` + `Contents/Frameworks/` с переписыванием путей через `install_name_tool` (`@loader_path`), ad-hoc `codesign` и проверкой `aria2c --version`, а также вложение текстовой инструкции по снятию карантина Gatekeeper.
 - **Причина:** Превращает клиент в целостный кроссплатформенный продукт `AsrX` без необходимости ручной настройки `aria2c` на macOS или ручной переустановки релизов с GitHub, при сохранении всех правил модульности (≤ 500 строк на файл) и обратной совместимости данных.
+
+## ADR-043: Встроенный локальный MatriX на Android 15/16 (обход W^X), Edge-to-Edge `WindowInsets`, Slint `Palette` и улучшения Поиска
+- **Дата:** 2026-12-13
+- **Решение:**
+  - **Новые крейты не добавлялись.** Все файлы `.rs` и `.slint` удержаны строго ≤ 500 строк (логгер `logcat` выделен в `crates/platform/src/android_logcat.rs`, сборка карточек и жанров Поиска — в `crates/app/src/search_row_builder.rs`).
+  - **Встроенный локальный MatriX на Android (`.github/workflows/build-android.yml`, `crates/infra/src/torrserver/manager.rs`, `crates/app/src/engine_actions.rs`, `engine_settings_card.slint`):**
+    - На Android 10–16 (targetSdk ≥ 29) политика SELinux W^X запрещает `execve()` файлов из записываемого каталога `files/` (`Permission denied, os error 13`), но разрешает запуск ELF-бинарников, упакованных в `jniLibs/arm64-v8a/lib*.so` и извлечённых системой в read-only `applicationInfo.nativeLibraryDir` (`extractNativeLibs="true"`, `useLegacyPackaging = true`, `keepDebugSymbols += "**/*.so"`).
+    - CI-сборка Android скачивает свежий `TorrServer-android-arm64`, проверяет его размер и заголовок ELF `AArch64` через `llvm-readelf`, и упаковывает в `android/app/src/main/jniLibs/arm64-v8a/libtorrserver_matrix.so`.
+    - `LocalEngineManager::resolve_binary_path` на Android приоритетно использует `bundled_android_binary_path()`, а `EngineSettingsCard` скрывает десктопный выбор `.exe` и показывает блок перезапуска встроенного MatriX.
+  - **Edge-to-Edge `WindowInsets`, тёмные бары и тёмная палитра `LineEdit` (`MainActivity.kt`, `android_bridge.rs`, `stage8_state.slint`, `mobile_{header,drawer,nav}.slint`, `main.slint`, `ui_sync.rs`, `crates/app/src/lib.rs`):**
+    - `MainActivity.kt` принудительно выставляет тёмные системные бары (`WindowInsetsControllerCompat`) и слушает `ViewCompat.setOnApplyWindowInsetsListener` с fallback по системным ресурсам `status_bar_height`/`navigation_bar_height`, отдавая `dp`-отступы через JNI в `MobileUiState.safe-top-inset`/`safe-bottom-inset`.
+    - `MainWindow::sync-palette(dark)` синхронизирует `Palette.color-scheme` из `std-widgets.slint` с `Theme.dark-mode` при старте и смене темы, устраняя светлые поля ввода `LineEdit` в тёмной теме.
+  - **Поиск всех файлов, чип «Только видео», кликабельные жанры и крупный бренд (`metadata_settings.rs`, `genres.rs`, `ui_controls.slint`, `search_filter_bar.slint`, `search_inspector.slint`, `details_overview_tab.slint`, `sidebar.slint`, `metadata_settings_card.slint`, `statusbar.slint`):**
+    - Дефолтная область автоподгрузки метаданных переведена на `SearchPreviewScope::EntireQuery`.
+    - Обновлены подсказки поиска для всех категорий (фильмы, сериалы, игры, музыка, файлы), добавлен чип «Только видео» (`is_likely_non_video_release`), кликабельные бейджи `GenreBadgeStrip` в Обзоре и увеличен логотип `AsrX` (убран лишний бейдж `Win x64` в сайдбаре).
+    - В `CheckRow` снят `alignment: start` (исправляет перенос текста на мобильных экранах), а `MetadataSettingsCard` и `StatusBar` полностью адаптированы под узкие смартфоны (`< 560px`).
+- **Причина:** Устраняет главную проблему запуска локального TorrServer на Android 15/16, исправляет наложение системных панелей и обрезание мобильных настроек, и делает Поиск универсальным для любых раздач с быстрым отбором видео и фильтрацией по жанрам в 1 клик.

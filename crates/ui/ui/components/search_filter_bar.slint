@@ -40,13 +40,24 @@ export component SearchChip inherits Rectangle {
 component GenreChipStrip inherits HorizontalLayout {
     spacing: 4px;
     alignment: start;
+    SearchChip {
+        label: "Все жанры";
+        active: SearchState.genre-filter == 0 && SearchState.custom-genre-label == "";
+        clicked => { SearchState.set-genre-filter(0); }
+    }
+    if SearchState.custom-genre-label != "" : SearchChip {
+        label: SearchState.custom-genre-label + " ×";
+        tooltip-text: "Сбросить фильтр по жанру";
+        active: true;
+        clicked => { SearchState.set-genre-filter(0); }
+    }
     for gname[idx] in [
-        "Все жанры", "Боевик", "Комедия", "Триллер", "Драма",
+        "Боевик", "Комедия", "Триллер", "Драма",
         "Фантастика", "Ужасы", "Мультфильм", "Детектив", "Документальный",
     ] : SearchChip {
         label: gname;
-        active: SearchState.genre-filter == idx;
-        clicked => { SearchState.set-genre-filter(idx); }
+        active: SearchState.genre-filter == (idx + 1) && SearchState.custom-genre-label == "";
+        clicked => { SearchState.set-genre-filter(idx + 1); }
     }
 }
 
@@ -71,7 +82,7 @@ export component SearchFilterBar inherits VerticalLayout {
         }
     }
 
-    // Lite Mode ("Режим Лайт"): quality, genres & sort (Seeds default!)
+    // Lite Mode ("Режим Лайт"): quality, video-only, genres & sort (Seeds default!)
     if PlatformCapsState.simple-mode : VerticalLayout {
         spacing: 5px;
         ScrollView {
@@ -86,6 +97,12 @@ export component SearchFilterBar inherits VerticalLayout {
                     SearchChip { label: Strings.filter-all; active: SearchState.quality-filter == 0; clicked => { SearchState.set-quality-filter(0); } }
                     SearchChip { label: "4K"; active: SearchState.quality-filter == 1; clicked => { SearchState.set-quality-filter(1); } }
                     SearchChip { label: "1080p"; active: SearchState.quality-filter == 2; clicked => { SearchState.set-quality-filter(2); } }
+                    SearchChip {
+                        label: "Только видео";
+                        tooltip-text: "Скрыть игры, софт, музыку и книги — оставить только фильмы и сериалы";
+                        active: SearchState.video-only;
+                        clicked => { SearchState.toggle-video-only(); }
+                    }
                 }
                 HorizontalLayout {
                     spacing: 4px;
@@ -116,6 +133,12 @@ export component SearchFilterBar inherits VerticalLayout {
                 SearchChip { label: "1080p"; active: SearchState.quality-filter == 2; clicked => { SearchState.set-quality-filter(2); } }
                 SearchChip { label: "HDR"; active: SearchState.quality-filter == 3; clicked => { SearchState.set-quality-filter(3); } }
                 SearchChip { label: "HEVC"; active: SearchState.quality-filter == 4; clicked => { SearchState.set-quality-filter(4); } }
+                SearchChip {
+                    label: "Только видео";
+                    tooltip-text: "Скрыть игры, софт, музыку и книги — оставить только фильмы и сериалы";
+                    active: SearchState.video-only;
+                    clicked => { SearchState.toggle-video-only(); }
+                }
             }
             HorizontalLayout {
                 spacing: 4px;
@@ -157,6 +180,12 @@ export component SearchFilterBar inherits VerticalLayout {
                 SearchChip { label: "1080p"; active: SearchState.quality-filter == 2; clicked => { SearchState.set-quality-filter(2); } }
                 SearchChip { label: "HDR"; active: SearchState.quality-filter == 3; clicked => { SearchState.set-quality-filter(3); } }
                 SearchChip { label: "HEVC"; active: SearchState.quality-filter == 4; clicked => { SearchState.set-quality-filter(4); } }
+                SearchChip {
+                    label: "Только видео";
+                    tooltip-text: "Скрыть игры, софт, музыку и книги — оставить только фильмы и сериалы";
+                    active: SearchState.video-only;
+                    clicked => { SearchState.toggle-video-only(); }
+                }
             }
         }
         ScrollView {

@@ -1,7 +1,11 @@
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
+pub use crate::android_logcat::{android_log_error, android_log_info, android_log_warn};
+
 static ANDROID_DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
+#[cfg(target_os = "android")]
+static ANDROID_NATIVE_LIB_DIR: OnceLock<PathBuf> = OnceLock::new();
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ApkInstallPrompt {
@@ -348,6 +352,60 @@ mod jni_impl {
         env.convert_byte_array(&j_arr)
             .map_err(|e| format!("JNI convert_byte_array failed: {e}"))
     }
+
+    pub fn get_safe_insets_dp() -> (i32, i32) {
+        let Some(ctx) = current_ctx() else {
+            return (0, 0);
+        };
+        let Ok(mut env) = ctx.vm.attach_current_thread() else {
+            return (0, 0);
+        };
+        let top = env
+            .call_method(&ctx.activity, "getSafeTopInsetDp", "()I", &[])
+            .and_then(|v| v.i())
+            .unwrap_or(0);
+        if env.exception_check().unwrap_or(false) {
+            let _ = env.exception_clear();
+        }
+        let bottom = env
+            .call_method(&ctx.activity, "getSafeBottomInsetDp", "()I", &[])
+            .and_then(|v| v.i())
+            .unwrap_or(0);
+        if env.exception_check().unwrap_or(false) {
+            let _ = env.exception_clear();
+        }
+        (top.clamp(0, 96), bottom.clamp(0, 96))
+    }
+
+    pub fn get_native_library_dir() -> Option<PathBuf> {
+        if let Some(cached) = super::ANDROID_NATIVE_LIB_DIR.get() {
+            return Some(cached.clone());
+        }
+        let ctx = current_ctx()?;
+        let mut env = ctx.vm.attach_current_thread().ok()?;
+        let obj = env
+            .call_method(&ctx.activity, "getNativeLibraryDir", "()Ljava/lang/String;", &[])
+            .ok()?
+            .l()
+            .ok()?;
+        if env.exception_check().unwrap_or(false) {
+            let _ = env.exception_clear();
+            return None;
+        }
+        if obj.is_null() {
+            return None;
+        }
+        let jstr = JString::from(obj);
+        let dir_str: String = env.get_string(&jstr).ok()?.into();
+        let trimmed = dir_str.trim();
+        if trimmed.is_empty() {
+            None
+        } else {
+            let path = PathBuf::from(trimmed);
+            let _ = super::ANDROID_NATIVE_LIB_DIR.set(path.clone());
+            Some(path)
+        }
+    }
 }
 
 /// Initializes the Android JNI runtime bridge from `slint::android::AndroidApp` pointers.
@@ -361,127 +419,61 @@ pub fn init_android_runtime(
     #[cfg(not(target_os = "android"))]
     {
         let _ = (vm_ptr, activity_ptr);
-        if let Some(dir) = internal_data_dir {
-            let _ = ANDROID_DATA_DIR.set(dir);
-        }
+        if let Some(dir) = internal_data_dir { let _ = ANDROID_DATA_DIR.set(dir); }
     }
 }
 
-pub fn android_internal_data_dir() -> Option<PathBuf> {
-    ANDROID_DATA_DIR.get().cloned()
-}
+pub fn android_internal_data_dir() -> Option<PathBuf> { ANDROID_DATA_DIR.get().cloned() }
 
 #[cfg(target_os = "android")]
-pub fn open_video_intent(url: &str, title: &str) -> Result<(), String> {
-    jni_impl::open_video_intent(url, title)
-}
-
+pub fn open_video_intent(url: &str, title: &str) -> Result<(), String> { jni_impl::open_video_intent(url, title) }
 #[cfg(target_os = "android")]
-pub fn open_browser_url(url: &str) -> Result<(), String> {
-    jni_impl::open_browser_url(url)
-}
-
+pub fn open_browser_url(url: &str) -> Result<(), String> { jni_impl::open_browser_url(url) }
 #[cfg(target_os = "android")]
-pub fn set_foreground_service_jni(active: bool, reason: &str) -> bool {
-    jni_impl::set_foreground_service(active, reason)
-}
-
+pub fn set_foreground_service_jni(active: bool, reason: &str) -> bool { jni_impl::set_foreground_service(active, reason) }
 #[cfg(target_os = "android")]
-pub fn get_clipboard_text_jni() -> Option<String> {
-    jni_impl::get_clipboard_text()
-}
-
+pub fn get_clipboard_text_jni() -> Option<String> { jni_impl::get_clipboard_text() }
 #[cfg(target_os = "android")]
-pub fn set_clipboard_text_jni(text: &str) -> Result<(), String> {
-    jni_impl::set_clipboard_text(text)
-}
-
+pub fn set_clipboard_text_jni(text: &str) -> Result<(), String> { jni_impl::set_clipboard_text(text) }
 #[cfg(target_os = "android")]
-pub fn android_keystore_protect(data: &[u8]) -> Result<Vec<u8>, String> {
-    jni_impl::keystore_protect(data)
-}
-
+pub fn android_keystore_protect(data: &[u8]) -> Result<Vec<u8>, String> { jni_impl::keystore_protect(data) }
 #[cfg(target_os = "android")]
-pub fn android_keystore_unprotect(data: &[u8]) -> Result<Vec<u8>, String> {
-    jni_impl::keystore_unprotect(data)
-}
+pub fn android_keystore_unprotect(data: &[u8]) -> Result<Vec<u8>, String> { jni_impl::keystore_unprotect(data) }
 
 pub fn open_in_app_url(url: &str, title: &str) -> Result<(), String> {
     #[cfg(target_os = "android")]
-    {
-        jni_impl::open_in_app_url(url, title)
-    }
+    { jni_impl::open_in_app_url(url, title) }
     #[cfg(not(target_os = "android"))]
-    {
-        let _ = (url, title);
-        Err("Android WebViewActivity is only supported on Android".to_string())
-    }
+    { let _ = (url, title); Err("Android WebViewActivity is only supported on Android".to_string()) }
 }
 
 pub fn install_apk_from_path(apk_path: &str) -> Result<ApkInstallPrompt, String> {
     #[cfg(target_os = "android")]
-    {
-        jni_impl::install_apk_from_path(apk_path)
-    }
+    { jni_impl::install_apk_from_path(apk_path) }
     #[cfg(not(target_os = "android"))]
-    {
-        let _ = apk_path;
-        Err("APK installation is only supported on Android".to_string())
-    }
+    { let _ = apk_path; Err("APK installation is only supported on Android".to_string()) }
 }
 
 /// Displays a dedicated Android diagnostic screen when startup fails before the Slint window opens.
 pub fn show_android_startup_error(title: &str, details: &str) -> bool {
     #[cfg(target_os = "android")]
-    {
-        jni_impl::show_fatal_startup_error(title, details)
-    }
+    { jni_impl::show_fatal_startup_error(title, details) }
     #[cfg(not(target_os = "android"))]
-    {
-        let _ = (title, details);
-        false
-    }
+    { let _ = (title, details); false }
 }
 
-#[cfg(target_os = "android")]
-mod logcat {
-    use std::ffi::CString;
-    use std::os::raw::{c_char, c_int};
-
-    #[link(name = "log")]
-    extern "C" {
-        fn __android_log_write(prio: c_int, tag: *const c_char, text: *const c_char) -> c_int;
-    }
-
-    pub fn write(prio: c_int, msg: &str) {
-        let tag = CString::new("AsrX").unwrap_or_default();
-        let sanitized = msg.replace('\0', " ");
-        for chunk in sanitized.as_bytes().chunks(3500) {
-            let line = String::from_utf8_lossy(chunk);
-            if let Ok(c_msg) = CString::new(line.as_ref()) {
-                unsafe { __android_log_write(prio, tag.as_ptr(), c_msg.as_ptr()); }
-            }
-        }
-    }
-}
-
-pub fn android_log_info(message: &str) {
+/// Returns `(top_dp, bottom_dp)` safe-area insets on Android (0, 0 on desktop).
+pub fn android_safe_insets_dp() -> (i32, i32) {
     #[cfg(target_os = "android")]
-    logcat::write(4, message);
+    { jni_impl::get_safe_insets_dp() }
     #[cfg(not(target_os = "android"))]
-    let _ = message;
+    { (0, 0) }
 }
 
-pub fn android_log_warn(message: &str) {
+/// Returns the Android APK `nativeLibraryDir` where bundled native binaries are executable.
+pub fn android_native_library_dir() -> Option<PathBuf> {
     #[cfg(target_os = "android")]
-    logcat::write(5, message);
+    { jni_impl::get_native_library_dir() }
     #[cfg(not(target_os = "android"))]
-    let _ = message;
-}
-
-pub fn android_log_error(message: &str) {
-    #[cfg(target_os = "android")]
-    logcat::write(6, message);
-    #[cfg(not(target_os = "android"))]
-    let _ = message;
+    { None }
 }

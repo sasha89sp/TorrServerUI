@@ -166,6 +166,7 @@ pub fn apply_theme(
         ThemeMode::Auto => appearance.is_dark,
     };
     theme.set_dark_mode(is_dark);
+    ui.invoke_sync_palette(is_dark);
     apply_window_dark_titlebar(hwnd, is_dark);
 
     if settings.use_system_accent {

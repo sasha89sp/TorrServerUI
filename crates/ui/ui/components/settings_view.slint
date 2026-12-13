@@ -410,7 +410,9 @@ export component SettingsView inherits Rectangle {
                 }
 
                 // TAB 3: Метаданные, постеры и оценки
-                if settings-tab == 3 : MetadataSettingsCard {}
+                if settings-tab == 3 : MetadataSettingsCard {
+                    compact: set-sv.visible-width < 560px;
+                }
 
                 // TAB 4: Загрузки, aria2c и инструкция LAN-моста / плагина Lampa
                 if settings-tab == 4 : VerticalLayout {

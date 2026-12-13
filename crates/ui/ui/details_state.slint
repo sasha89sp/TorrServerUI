@@ -16,6 +16,7 @@ export global DetailsState {
     in-out property <string> meta-rating-kp: "";
     in-out property <string> meta-rating-imdb: "";
     in-out property <string> meta-genres: "";
+    in-out property <[string]> meta-genre-tags;
     in-out property <string> meta-synopsis: "";
     in-out property <string> meta-source: "";
     in-out property <string> meta-tracker-url: "";
@@ -67,4 +68,5 @@ export global DetailsState {
     callback cast-file-to-tv(string, int, string);
     callback toggle-torrent-watched(string);
     callback copy-infohash(string);
+    callback filter-search-by-genre(string);
 }

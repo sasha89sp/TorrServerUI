@@ -184,6 +184,17 @@ pub fn wire_details_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             crate::watched_actions::copy_infohash_action(&c, w.clone(), hash.to_string());
         });
     }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_filter_search_by_genre(move |genre_name| {
+            if let Some(win) = w.upgrade() {
+                win.set_active_tab(1);
+                win.global::<torrserver_ui::SearchState>().invoke_ensure_initial_top24();
+                crate::search_row_builder::apply_genre_filter_by_name(&c, &win, genre_name.as_str());
+            }
+        });
+    }
 }
 
 pub fn load_torrent_details_action(

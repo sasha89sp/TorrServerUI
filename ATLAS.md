@@ -15,7 +15,7 @@
 - `.github/scripts/bundle_macos_aria2.py` — скрипт упаковки `aria2c` и всех не-системных Homebrew `.dylib` в `AsrX.app/Contents/MacOS/` + `Contents/Frameworks/` (arm64 / x64 / universal).
 - `.github/workflows/build-windows.yml` — автосборка Windows x64 portable (`AsrX-windows-x64.exe` и `AsrX-windows-x64-portable.zip`, вызываемый через `workflow_call`).
 - `.github/workflows/build-macos.yml` — автосборка macOS на `macos-latest` (`AsrX-macos-arm64.zip`, `AsrX-macos-x64.zip`, `AsrX-macos-universal.dmg` с `AsrX.app`, встроенным `aria2c`, `AppIcon.icns`, ad-hoc `codesign` и памяткой macOS).
-- `.github/workflows/build-android.yml` — автосборка Android arm64 APK (`setup-java@v5`, `cargo-ndk --platform 26`, `-Wl,-z,max-page-size=16384`, `renderer-software`, опциональная подпись релизным keystore → `AsrX-android.apk`).
+- `.github/workflows/build-android.yml` — автосборка Android arm64 APK (`setup-java@v5`, `cargo-ndk --platform 26`, `-Wl,-z,max-page-size=16384`, `renderer-software`, упаковка `TorrServer-android-arm64` в `jniLibs/arm64-v8a/libtorrserver_matrix.so` для обхода W^X, опциональная подпись релизным keystore → `AsrX-android.apk`).
 - `.github/workflows/release.yml` — единый релизный workflow по тегу `v*`: запускает сборки Windows, macOS и Android, генерирует `checksums.txt` (SHA-256) и публикует релиз `AsrX` в GitHub Releases.
 
 ## Слой `core` (`crates/core` — 0% привязки к ОС)
@@ -60,7 +60,8 @@
 - `crates/platform/src/dialogs.rs` — нативные системные файловые диалоги (`rfd`) для `.torrent`, `.exe`, `.json`, `.conf` и выбора директории.
 - `crates/platform/src/player.rs` — автопоиск видеоплееров (Windows 13+ плееров; macOS `IINA`/`MPV`/`VLC`; Android `Intent(ACTION_VIEW)`), чистый запуск с `current_dir` и проверкой мгновенного выхода процесса (`--force-media-title` только для MPV/IINA), передача фокуса, CLI-аргументы и `.m3u` fallback.
 - `crates/platform/src/player_ipc.rs` — запуск видеоплеера с позицией возобновления (`--start` / `--start-time` / `/start`) и IPC-мониторингом прогресса (MPV JSON IPC named pipe / Unix socket, VLC HTTP Web-интерфейс на `127.0.0.1`).
-- `crates/platform/src/android_bridge.rs` — нативный JNI-мост Android (`init_android_runtime` с fallback `getFilesDir()`, вывод ошибок старта `show_android_startup_error`, запуск внешних видеоплееров Vimu/MX/VLC/Nova/Just Player через `Intent`, браузер, `open_in_app_url`, `install_apk_from_path`, `ForegroundService` + WakeLock, системный буфер обмена и Android Keystore AES-256-GCM).
+- `crates/platform/src/android_bridge.rs` — нативный JNI-мост Android (`init_android_runtime` с fallback `getFilesDir()`, `android_safe_insets_dp()`, `android_native_library_dir()`, вывод ошибок старта `show_android_startup_error`, запуск внешних видеоплееров Vimu/MX/VLC/Nova/Just Player через `Intent`, браузер, `open_in_app_url`, `install_apk_from_path`, `ForegroundService` + WakeLock, системный буфер обмена и Android Keystore AES-256-GCM).
+- `crates/platform/src/android_logcat.rs` — запись сообщений `INFO`/`WARN`/`ERROR` в Android `logcat` (`__android_log_write`).
 - `crates/platform/src/webview_win.rs` — изолированное опциональное окно Windows Edge WebView2 (`wry` на STA COM-потоке с поддержкой `--proxy-server` для AmneziaWG и `open_url_webview`), перехват `magnet:` и сбор cookies (`cookies_for_url`).
 - `crates/platform/src/webview_macos.rs` — нативное окно macOS `WKWebView` (`tao` + `wry`) для открытия ссылок внутри приложения в изолированном подпроцессе (`--internal-webview`).
 - `crates/platform/src/dpapi.rs` — системная защита секретов: Windows DPAPI (`CryptProtectData`/`CryptUnprotectData`), macOS Keychain (`security`) и Android Keystore (AES-256-GCM через JNI).
@@ -146,7 +147,7 @@
 - `crates/ui/ui/detached_window.slint` — нативное открепляемое окно `DetachedWindow` для модулей Workspace.
 - `crates/ui/ui/components/sidebar.slint` — 3-режимный сайдбар (`240px` / `56px` / `0px`) с кликабельным бейджем переключения плейлиста, прокручиваемой верхней навигацией (`ScrollView`) и закреплённым мини-пультом.
 - `crates/ui/ui/components/sidebar_console.slint` — закреплённый 5-строчный мини-пульт сайдбара с векторными Fluent-иконками (движок загрузок, синхронизированный LAN IP 1-клик, кликабельный статус MatriX с переходом в Настройки → Движок, перезапуск/Web UI, AmneziaWG, WebDAV `rev. N`) и ховер-тултипами в 56px режиме.
-- `crates/ui/ui/components/ui_controls.slint` — переиспользуемые Fluent-контролы по симулятору: выпадающий список `SelectDropdown` (`PopupWindow`) и строка-чекбокс `CheckRow`.
+- `crates/ui/ui/components/ui_controls.slint` — переиспользуемые Fluent-контролы по симулятору: выпадающий список `SelectDropdown` (`PopupWindow`), адаптивная строка-чекбокс `CheckRow` и полоса кликабельных бейджей жанров `GenreBadgeStrip`.
 - `crates/ui/ui/components/overlays.slint` — плавающие оверлеи и модальные окна поверх приложения (`MainOverlays`: ховер-тултипы, тост-уведомления, `FrameLightbox`, `DbConflictModal`, `SeriesDownloadModal`, `DeleteDownloadModal`).
 - `crates/ui/ui/components/mobile_header.slint` — компактная верхняя шапка для Android/Mobile (AmneziaWG, MatriX `↻`, WebDAV `☁`).
 - `crates/ui/ui/components/device_preview_bar.slint` — верхняя панель десктопного предпросмотра (`ПК (Windows)` / `Планшет` / `Телефон Android`, подсказка `Ctrl+Shift+M`), отображаемая при активном режиме эмуляции устройства.
@@ -244,8 +245,9 @@
 - `crates/app/src/metadata_bridge.rs` — привязка колбэков вкладки «Метаданные» (`MetadataSettingsState`: ключи Kinopoisk/TMDB, 8 провайдеров, выбор области превью поиска `SearchPreviewScope`, догрузка и очистка кеша постеров).
 - `crates/app/src/search_state.rs` — потокобезопасное состояние поиска (`SearchContext`, включая `genre_filter`, кеш жанров `cached_genres`, `query_generation`, `jacred_api_key`, `selected_id` и `preview_meta`) и истории (`HistoryContext`).
 - `crates/app/src/search_add.rs` — добавление результатов поиска в библиотеку с переносом кешированного постера/кадров, автоподтяжкой метаданных/сидов на лету и фоновой пакетной догрузкой по всему запросу (`EntireQuery`).
-- `crates/app/src/search_bridge.rs` — привязка `SearchState` (включая фильтр жанров и открытие темы через `link_opener`), поиск и Топ 24ч через AmneziaWG failover, публикация статусов провайдеров, засев прямых оценок JacRed и делегирование добавления в `search_add.rs`.
-- `crates/app/src/search_preview_bridge.rs` — колбэки и загрузка метаданных для правой панели «Обзор» в Поиске (включая кликабельные ссылки КП/IMDb/Трейлер), сборка карточек `SearchResultRow` с кешированными мини-постерами/оценками и интеграция с общим `FrameLightbox`.
+- `crates/app/src/search_bridge.rs` — привязка `SearchState` (включая фильтр жанров, кастомный жанр, чип «Только видео» и открытие темы через `link_opener`), поиск и Топ 24ч через AmneziaWG failover, публикация статусов провайдеров, засев прямых оценок JacRed и делегирование добавления в `search_add.rs`.
+- `crates/app/src/search_row_builder.rs` — сборка карточек `SearchResultRow` с кешированными мини-постерами/оценками, построение списка бейджей жанров и применение фильтра жанров по клику из Обзора.
+- `crates/app/src/search_preview_bridge.rs` — колбэки и загрузка метаданных для правой панели «Обзор» в Поиске (включая кликабельные ссылки КП/IMDb/Трейлер и бейджи жанров) и интеграция с общим `FrameLightbox`.
 - `crates/app/src/search_config_bridge.rs` — колбэки настройки источников поиска (`save_search_sources`, пресеты 12 зеркал `set_jacred_preset`, детальный живой тест `test_jacred_detailed` с учётом AmneziaWG).
 - `crates/app/src/search_webview.rs` — запуск изолированного Edge WebView2 (`wry`) с `--proxy-server` при активном AmneziaWG, перехват `magnet:` и сохранение cookies.
 - `crates/app/src/history_bridge.rs` — привязка `HistoryState`, запись просмотров, атомарное сохранение `history.json` и автодобавление раздачи при повторном запуске.

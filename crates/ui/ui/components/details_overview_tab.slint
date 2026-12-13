@@ -4,6 +4,7 @@ import { Strings } from "../strings.slint";
 import { DetailsState } from "../details_state.slint";
 import { MetadataSettingsState } from "../metadata_state.slint";
 import { PlaylistsState, MiniConsoleState } from "../stage8_state.slint";
+import { GenreBadgeStrip } from "ui_controls.slint";
 
 component MetaActionPill inherits Rectangle {
     in property <string> label;
@@ -272,11 +273,9 @@ export component DetailsOverviewTab inherits VerticalLayout {
                 }
             }
 
-            if meta-genres != "" : Text {
-                text: meta-genres;
-                color: Theme.text-secondary;
-                font-size: Theme.font-badge;
-                wrap: word-wrap;
+            if DetailsState.meta-genre-tags.length > 0 : GenreBadgeStrip {
+                genres: DetailsState.meta-genre-tags;
+                genre-clicked(g) => { DetailsState.filter-search-by-genre(g); }
             }
 
             if meta-source != "" : Text {

@@ -16,8 +16,17 @@ export component AboutView inherits Rectangle {
         spacing: 12px;
 
         HorizontalLayout {
-            spacing: 8px;
+            spacing: 10px;
             alignment: start;
+
+            VerticalLayout {
+                alignment: center;
+                Image {
+                    source: @image-url("../icons/app_icon.png");
+                    width: 36px;
+                    height: 36px;
+                }
+            }
 
             Text {
                 text: "О программе " + DiagnosticsState.effective-app-title;

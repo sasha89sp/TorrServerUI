@@ -1,10 +1,11 @@
 use std::collections::HashSet;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Instant;
 use torrserver_core::{
     build_all_versions_query, build_magnet_with_trackers,
-    filter_and_sort_search_results_with_genres, SearchGenreFilter, SearchProviderFilter,
-    SearchQualityFilter, SearchSort, SearchTopPeriod,
+    filter_and_sort_search_results_with_genres, is_likely_non_video_release, matches_custom_genre,
+    SearchGenreFilter, SearchProviderFilter, SearchQualityFilter, SearchSort, SearchTopPeriod,
 };
 use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecModel};
 use torrserver_ui::{MainWindow, SearchResultRow, SearchState};
@@ -16,6 +17,7 @@ use crate::search_add::{
     add_search_result_action, seed_search_results_metadata, spawn_search_batch_enrichment,
 };
 use crate::search_preview_bridge::resolve_search_cache_key;
+use crate::search_row_builder::{apply_genre_filter_by_name, clear_genre_filters_in_ui};
 use crate::search_state::{
     build_results_genre_map, ensure_cached_genres_loaded_async, format_genre_filter_status_note,
     index_to_genre_filter, index_to_provider_filter, index_to_quality_filter,
@@ -38,6 +40,8 @@ pub fn push_search_results_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         .unwrap_or_default();
     let q_filter = ctrl.search.quality_filter.lock().map(|g| *g).unwrap_or(SearchQualityFilter::All);
     let g_filter = ctrl.search.genre_filter.lock().map(|g| *g).unwrap_or(SearchGenreFilter::All);
+    let custom_genre = ctrl.search.custom_genre_filter.lock().map(|g| g.clone()).unwrap_or_default();
+    let video_only = ctrl.search.video_only.load(Ordering::Relaxed);
     let p_filter = ctrl.search.provider_filter.lock().map(|g| *g).unwrap_or(SearchProviderFilter::All);
     let sort = ctrl.search.sort_mode.lock().map(|g| *g).unwrap_or(SearchSort::Seeds);
 
@@ -53,23 +57,16 @@ pub fn push_search_results_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
             let ih = r.infohash.trim().to_ascii_lowercase();
             let (rk, ri) = if !ih.is_empty() {
                 let by_ih = ctrl.details.get_card_rating(&ih);
-                if by_ih.0.is_some() || by_ih.1.is_some() {
-                    by_ih
-                } else {
-                    ctrl.details.get_card_rating(&key)
-                }
+                if by_ih.0.is_some() || by_ih.1.is_some() { by_ih } else { ctrl.details.get_card_rating(&key) }
             } else {
                 ctrl.details.get_card_rating(&key)
             };
-            if r.rating_kp.is_none() {
-                r.rating_kp = rk;
-            }
-            if r.rating_imdb.is_none() {
-                r.rating_imdb = ri;
-            }
+            if r.rating_kp.is_none() { r.rating_kp = rk; }
+            if r.rating_imdb.is_none() { r.rating_imdb = ri; }
         }
     }
-    let genres_map = if g_filter == SearchGenreFilter::All {
+    let has_genre_filter = g_filter != SearchGenreFilter::All || !custom_genre.trim().is_empty();
+    let genres_map = if !has_genre_filter {
         std::collections::HashMap::new()
     } else {
         build_results_genre_map(ctrl, &raw, scope)
@@ -77,6 +74,15 @@ pub fn push_search_results_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let mut visible = filter_and_sort_search_results_with_genres(
         &raw, q_filter, g_filter, p_filter, sort, &genres_map,
     );
+    if !custom_genre.trim().is_empty() {
+        visible.retain(|r| {
+            let meta_g = genres_map.get(&r.id.to_ascii_lowercase()).map(|v| v.as_slice()).unwrap_or(&[]);
+            matches_custom_genre(r, meta_g, &custom_genre)
+        });
+    }
+    if video_only {
+        visible.retain(|r| !is_likely_non_video_release(&r.title));
+    }
     if simple_mode {
         visible = torrserver_core::curate_for_simple_mode(visible, sort);
     }
@@ -109,8 +115,8 @@ pub fn push_search_results_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
             ss.set_selected_in_library(sel_row.in_library);
         }
     }
-    if g_filter != SearchGenreFilter::All {
-        if let Some(note) = format_genre_filter_status_note(ctrl, g_filter, rows.len(), genres_map.len(), raw.len()) {
+    if has_genre_filter {
+        if let Some(note) = format_genre_filter_status_note(ctrl, g_filter, &custom_genre, rows.len(), genres_map.len(), raw.len()) {
             ss.set_status_note(SharedString::from(note));
         }
     }
@@ -166,22 +172,15 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         });
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ss.on_load_top24(move || {
-            let period_idx = w
-                .upgrade()
-                .map(|win| win.global::<SearchState>().get_top_period())
-                .unwrap_or(0);
+            let period_idx = w.upgrade().map(|win| win.global::<SearchState>().get_top_period()).unwrap_or(0);
             trigger_top_period_load(&c, &w, period_idx);
         });
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        ss.on_load_top_period(move |period_idx| {
-            trigger_top_period_load(&c, &w, period_idx);
-        });
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ss.on_load_top_period(move |period_idx| trigger_top_period_load(&c, &w, period_idx));
     }
     {
         let c = Arc::clone(ctrl);
@@ -226,62 +225,57 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         });
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ss.on_set_quality_filter(move |idx| {
-            if let Ok(mut g) = c.search.quality_filter.lock() {
-                *g = index_to_quality_filter(idx);
-            }
-            if let Some(win) = w.upgrade() {
-                win.global::<SearchState>().set_quality_filter(idx);
-                push_search_results_to_ui(&c, &win);
-            }
+            if let Ok(mut g) = c.search.quality_filter.lock() { *g = index_to_quality_filter(idx); }
+            if let Some(win) = w.upgrade() { win.global::<SearchState>().set_quality_filter(idx); push_search_results_to_ui(&c, &win); }
         });
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ss.on_set_genre_filter(move |idx| {
             let next_filter = index_to_genre_filter(idx);
-            if let Ok(mut g) = c.search.genre_filter.lock() {
-                *g = next_filter;
+            if next_filter == SearchGenreFilter::All {
+                if let Some(win) = w.upgrade() { clear_genre_filters_in_ui(&c, &win); push_search_results_to_ui(&c, &win); }
+                return;
             }
+            if let Ok(mut g) = c.search.genre_filter.lock() { *g = next_filter; }
+            if let Ok(mut cg) = c.search.custom_genre_filter.lock() { cg.clear(); }
             ensure_cached_genres_loaded_async(&c, &w);
             if let Some(win) = w.upgrade() {
-                win.global::<SearchState>().set_genre_filter(idx);
-                if next_filter == SearchGenreFilter::All {
-                    if let Some(base) = format_genre_filter_status_note(&c, next_filter, 0, 0, 0) {
-                        win.global::<SearchState>().set_status_note(SharedString::from(base));
-                    }
-                }
+                let s = win.global::<SearchState>();
+                s.set_genre_filter(idx);
+                s.set_custom_genre_label(SharedString::from(""));
                 push_search_results_to_ui(&c, &win);
             }
         });
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ss.on_select_genre_by_name(move |name| {
+            if let Some(win) = w.upgrade() { apply_genre_filter_by_name(&c, &win, name.as_str()); }
+        });
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ss.on_toggle_video_only(move || {
+            let next = !c.search.video_only.load(Ordering::Relaxed);
+            c.search.video_only.store(next, Ordering::Relaxed);
+            if let Some(win) = w.upgrade() { win.global::<SearchState>().set_video_only(next); push_search_results_to_ui(&c, &win); }
+        });
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ss.on_set_provider_filter(move |idx| {
-            if let Ok(mut g) = c.search.provider_filter.lock() {
-                *g = index_to_provider_filter(idx);
-            }
-            if let Some(win) = w.upgrade() {
-                win.global::<SearchState>().set_provider_filter(idx);
-                push_search_results_to_ui(&c, &win);
-            }
+            if let Ok(mut g) = c.search.provider_filter.lock() { *g = index_to_provider_filter(idx); }
+            if let Some(win) = w.upgrade() { win.global::<SearchState>().set_provider_filter(idx); push_search_results_to_ui(&c, &win); }
         });
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ss.on_set_sort_mode(move |idx| {
-            if let Ok(mut g) = c.search.sort_mode.lock() {
-                *g = index_to_search_sort(idx);
-            }
-            if let Some(win) = w.upgrade() {
-                win.global::<SearchState>().set_sort_mode(idx);
-                push_search_results_to_ui(&c, &win);
-            }
+            if let Ok(mut g) = c.search.sort_mode.lock() { *g = index_to_search_sort(idx); }
+            if let Some(win) = w.upgrade() { win.global::<SearchState>().set_sort_mode(idx); push_search_results_to_ui(&c, &win); }
         });
     }
     {
@@ -323,32 +317,20 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         });
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        ss.on_open_rutracker_webview(move || {
-            launch_rutracker_webview_action(&c, w.clone());
-        });
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ss.on_open_rutracker_webview(move || launch_rutracker_webview_action(&c, w.clone()));
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        ss.on_add_result(move |id| {
-            add_search_result_action(&c, w.clone(), id.to_string(), false, false);
-        });
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ss.on_add_result(move |id| add_search_result_action(&c, w.clone(), id.to_string(), false, false));
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        ss.on_add_and_play_result(move |id| {
-            add_search_result_action(&c, w.clone(), id.to_string(), true, false);
-        });
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ss.on_add_and_play_result(move |id| add_search_result_action(&c, w.clone(), id.to_string(), true, false));
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        ss.on_download_result_offline(move |id| {
-            add_search_result_action(&c, w.clone(), id.to_string(), false, true);
-        });
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ss.on_download_result_offline(move |id| add_search_result_action(&c, w.clone(), id.to_string(), false, true));
     }
     {
         let c = Arc::clone(ctrl);

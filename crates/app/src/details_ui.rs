@@ -197,11 +197,10 @@ pub fn push_metadata_and_frames_to_ui(
             .unwrap_or_default(),
     ));
     ds.set_meta_genres(SharedString::from(meta.genres.join(", ")));
+    ds.set_meta_genre_tags(crate::search_row_builder::genre_tags_model(&meta.genres));
     ds.set_meta_synopsis(SharedString::from(meta.synopsis.as_str()));
     ds.set_meta_source(SharedString::from(meta.source.label()));
-    ds.set_meta_tracker_url(SharedString::from(
-        meta.tracker_url.as_deref().unwrap_or(""),
-    ));
+    ds.set_meta_tracker_url(SharedString::from(meta.tracker_url.as_deref().unwrap_or("")));
     ds.set_meta_origin_label(SharedString::from(origin_label));
     let trailer_url = meta
         .trailer_url

@@ -66,10 +66,15 @@ export component MobileHeader inherits Rectangle {
         : (MiniConsoleState.vpn-dot-state == 1 ? Theme.accent
         : (MiniConsoleState.vpn-dot-state == 3 ? Theme.status-danger : Theme.text-muted));
 
-    height: 44px;
+    height: 44px + MobileUiState.safe-top-inset;
     background: Theme.bg-surface;
 
     VerticalLayout {
+        if MobileUiState.safe-top-inset > 0px : Rectangle {
+            height: MobileUiState.safe-top-inset;
+            background: Theme.bg-surface;
+        }
+
         HorizontalLayout {
             vertical-stretch: 1;
             padding-left: 10px;
@@ -93,6 +98,15 @@ export component MobileHeader inherits Rectangle {
                         height: 18px;
                         colorize: Theme.text-primary;
                     }
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                Image {
+                    source: @image-url("../icons/app_icon.png");
+                    width: 24px;
+                    height: 24px;
                 }
             }
 

@@ -1,7 +1,7 @@
 import { LineEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
-import { DownloadsState, MiniConsoleState } from "../stage8_state.slint";
+import { DownloadsState, MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
 import { SelectDropdown } from "ui_controls.slint";
 import { EngineTuningSection } from "engine_tuning_section.slint";
 
@@ -196,7 +196,29 @@ export component EngineSettingsCard inherits Rectangle {
             wrap: word-wrap;
         }
 
-        if !compact : HorizontalLayout {
+        if PlatformCapsState.is-android : Rectangle {
+            border-radius: Theme.radius-control;
+            background: Theme.bg-base;
+            border-width: 1px;
+            border-color: Theme.border-default;
+            VerticalLayout {
+                padding: 10px;
+                spacing: 8px;
+                Text {
+                    text: "В APK уже встроен локальный TorrServer MatriX (arm64) для обхода W^X Android 15/16. Обновляется вместе с приложением AsrX.";
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-badge;
+                    wrap: word-wrap;
+                }
+                EngineBtn {
+                    label: "Перезапустить встроенный MatriX";
+                    primary: true;
+                    clicked => { root.restart-engine(); }
+                }
+            }
+        }
+
+        if !PlatformCapsState.is-android && !compact : HorizontalLayout {
             spacing: 8px;
             SelectDropdown {
                 horizontal-stretch: 1; popup-min-width: 220px; options: root.matrix-releases; selected-index: -1;
@@ -215,7 +237,7 @@ export component EngineSettingsCard inherits Rectangle {
             EngineBtn { label: Strings.engine-btn-pick-exe; clicked => { root.pick-local-engine-exe(); } }
         }
 
-        if compact : VerticalLayout {
+        if !PlatformCapsState.is-android && compact : VerticalLayout {
             spacing: 8px;
             HorizontalLayout {
                 spacing: 6px;

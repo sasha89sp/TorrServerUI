@@ -84,9 +84,9 @@ export component MobileDrawer inherits Rectangle {
     // Left-edge swipe-to-open strip when drawer is closed
     if !MobileUiState.drawer-open : Rectangle {
         x: 0px;
-        y: 44px;
+        y: 44px + MobileUiState.safe-top-inset;
         width: 18px;
-        height: parent.height - 44px;
+        height: parent.height - 44px - MobileUiState.safe-top-inset;
         background: transparent;
 
         edge-ta := TouchArea {
@@ -142,20 +142,23 @@ export component MobileDrawer inherits Rectangle {
         }
 
         VerticalLayout {
-            padding: 10px;
+            padding-left: 10px;
+            padding-right: 10px;
+            padding-top: 10px + MobileUiState.safe-top-inset;
+            padding-bottom: 10px + MobileUiState.safe-bottom-inset;
             spacing: 8px;
 
             // Drawer header
             HorizontalLayout {
-                height: 36px;
+                height: 42px;
                 spacing: 8px;
 
                 VerticalLayout {
                     alignment: center;
                     Image {
                         source: @image-url("../icons/app_icon.png");
-                        width: 22px;
-                        height: 22px;
+                        width: 30px;
+                        height: 30px;
                     }
                 }
 

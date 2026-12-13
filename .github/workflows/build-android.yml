@@ -176,6 +176,29 @@ jobs:
           fi
           rm -f "${UNDEF_FILE}" "${DEFS_FILE}"
 
+      - name: Bundle TorrServer MatriX (arm64) into jniLibs for Android W^X
+        run: |
+          set -euo pipefail
+          MATRIX_SO="android/app/src/main/jniLibs/arm64-v8a/libtorrserver_matrix.so"
+          mkdir -p "$(dirname "${MATRIX_SO}")"
+          echo "Downloading latest TorrServer-android-arm64..."
+          curl -fSL --retry 3 --retry-delay 3 \
+            -H "User-Agent: AsrX-CI/1.0" \
+            "https://github.com/YouROK/TorrServer/releases/latest/download/TorrServer-android-arm64" \
+            -o "${MATRIX_SO}"
+          chmod +x "${MATRIX_SO}"
+          ls -lh "${MATRIX_SO}"
+
+          SIZE_BYTES=$(stat -c%s "${MATRIX_SO}")
+          if [ "${SIZE_BYTES}" -lt 5000000 ]; then
+            echo "ERROR: Downloaded TorrServer-android-arm64 is unexpectedly small (${SIZE_BYTES} bytes)"
+            exit 1
+          fi
+
+          LLVM_BIN="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "${LLVM_BIN}/llvm-readelf" -h "${MATRIX_SO}" | grep -q "AArch64"
+          echo "Verified AArch64 ELF binary bundled at ${MATRIX_SO} (${SIZE_BYTES} bytes)"
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:

@@ -66,13 +66,13 @@ pub use settings_store::{load_settings, save_settings_atomic, SettingsStoreError
 pub use storage::{bootstrap_storage, scan_external_modules, StorageState};
 pub use torrents_backup::{merge_live_with_backup, SavedTorrentRecord, TorrentsBackupStore};
 pub use torrserver::{
-    detect_network_endpoints, discover_lan_torrservers, download_matrix_binary,
-    download_matrix_binary_with_proxy, fallback_matrix_releases, fetch_matrix_releases,
-    fetch_matrix_releases_with_proxy, fetch_torrent_details, install_local_binary,
-    latest_direct_release, scrape_udp_targets_blocking, scrape_udp_trackers_blocking,
-    validate_pe_binary, DiscoveredLanServer, EngineProbe, LocalEngineManager, MatriXRelease,
-    NetworkEndpoints, SwarmCounts, TorrServerClient, TorrServerError, TorrServerRemoteSettings,
-    WatchdogSnapshot,
+    bundled_android_binary_path, detect_network_endpoints, discover_lan_torrservers,
+    download_matrix_binary, download_matrix_binary_with_proxy, fallback_matrix_releases,
+    fetch_matrix_releases, fetch_matrix_releases_with_proxy, fetch_torrent_details,
+    install_local_binary, latest_direct_release, scrape_udp_targets_blocking,
+    scrape_udp_trackers_blocking, validate_pe_binary, DiscoveredLanServer, EngineProbe,
+    LocalEngineManager, MatriXRelease, NetworkEndpoints, SwarmCounts, TorrServerClient,
+    TorrServerError, TorrServerRemoteSettings, WatchdogSnapshot,
 };
 pub use torrserver_core::{
     extract_config_endpoint, is_cloudflare_warp_config, replace_endpoint_in_config,

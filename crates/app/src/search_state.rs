@@ -17,6 +17,8 @@ pub struct SearchContext {
     pub raw_results: Mutex<Vec<SearchResult>>,
     pub quality_filter: Mutex<SearchQualityFilter>,
     pub genre_filter: Mutex<SearchGenreFilter>,
+    pub custom_genre_filter: Mutex<String>,
+    pub video_only: AtomicBool,
     pub provider_filter: Mutex<SearchProviderFilter>,
     pub sort_mode: Mutex<SearchSort>,
     pub cached_genres: Mutex<HashMap<String, Vec<String>>>,
@@ -36,6 +38,8 @@ impl Default for SearchContext {
             raw_results: Mutex::new(Vec::new()),
             quality_filter: Mutex::new(SearchQualityFilter::All),
             genre_filter: Mutex::new(SearchGenreFilter::All),
+            custom_genre_filter: Mutex::new(String::new()),
+            video_only: AtomicBool::new(false),
             provider_filter: Mutex::new(SearchProviderFilter::All),
             sort_mode: Mutex::new(SearchSort::Seeds),
             cached_genres: Mutex::new(HashMap::new()),
@@ -131,7 +135,13 @@ pub fn ensure_cached_genres_loaded_async(ctrl: &Arc<AppController>, weak: &slint
             .lock()
             .map(|g| *g)
             .unwrap_or(SearchGenreFilter::All);
-        if active_genre != SearchGenreFilter::All {
+        let has_custom = c
+            .search
+            .custom_genre_filter
+            .lock()
+            .map(|g| !g.trim().is_empty())
+            .unwrap_or(false);
+        if active_genre != SearchGenreFilter::All || has_custom {
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(win) = w.upgrade() {
                     push_search_results_to_ui(&c, &win);
@@ -171,11 +181,13 @@ pub fn build_results_genre_map(
 pub fn format_genre_filter_status_note(
     ctrl: &AppController,
     g_filter: SearchGenreFilter,
+    custom_genre: &str,
     matched: usize,
     enriched: usize,
     total: usize,
 ) -> Option<String> {
-    if g_filter == SearchGenreFilter::All {
+    let custom = custom_genre.trim();
+    if g_filter == SearchGenreFilter::All && custom.is_empty() {
         return ctrl
             .search
             .base_status_note
@@ -184,18 +196,19 @@ pub fn format_genre_filter_status_note(
             .map(|g| g.clone())
             .filter(|s| !s.is_empty());
     }
+    let label = if !custom.is_empty() {
+        custom
+    } else {
+        g_filter.label()
+    };
     let enriching = ctrl.search.genres_enriching.load(Ordering::Relaxed);
     if enriching {
         Some(format!(
-            "Жанр «{}»: {} разд. • жанры загружены для {enriched}/{total} (обогащение...)",
-            g_filter.label(),
-            matched
+            "Жанр «{label}»: {matched} разд. • жанры загружены для {enriched}/{total} (обогащение...)"
         ))
     } else {
         Some(format!(
-            "Жанр «{}»: {} разд. • жанры определены у {enriched}/{total}",
-            g_filter.label(),
-            matched
+            "Жанр «{label}»: {matched} разд. • жанры определены у {enriched}/{total}"
         ))
     }
 }

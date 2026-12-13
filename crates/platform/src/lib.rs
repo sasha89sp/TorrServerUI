@@ -1,4 +1,5 @@
 pub mod android_bridge;
+pub mod android_logcat;
 pub mod autostart;
 pub mod capabilities;
 pub mod clipboard;
@@ -18,8 +19,8 @@ pub mod window_win;
 
 pub use android_bridge::{
     android_internal_data_dir, android_log_error, android_log_info, android_log_warn,
-    init_android_runtime, install_apk_from_path, open_in_app_url, show_android_startup_error,
-    ApkInstallPrompt,
+    android_native_library_dir, android_safe_insets_dp, init_android_runtime,
+    install_apk_from_path, open_in_app_url, show_android_startup_error, ApkInstallPrompt,
 };
 pub use autostart::{apply_autostart, inspect_autostart, AutostartStatus};
 pub use capabilities::{
