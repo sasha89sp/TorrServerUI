@@ -1,0 +1,95 @@
+import { Theme } from "../theme.slint";
+import { MiniConsoleState } from "../stage8_state.slint";
+
+export component InspTabBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+    height: 36px;
+    horizontal-stretch: 1;
+    background: ta.has-hover && !active ? Theme.bg-subtle.transparentize(0.45) : transparent;
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    Text {
+        text: root.label;
+        color: active ? Theme.accent : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+        font-size: Theme.font-meta; font-weight: active ? 600 : 500;
+        horizontal-alignment: center; vertical-alignment: center;
+    }
+    if active : Rectangle {
+        x: 10px; y: parent.height - 2px; width: parent.width - 20px; height: 2px;
+        border-radius: 1px; background: Theme.accent;
+    }
+}
+
+export component InspRatingPill inherits Rectangle {
+    in property <string> label;
+    in property <color> fg;
+    in property <color> bg;
+    in property <color> border-col;
+    callback clicked();
+    height: 21px; border-radius: 5px;
+    background: ta.has-hover ? root.bg.brighter(0.15) : root.bg;
+    border-width: 1px;
+    border-color: ta.has-hover ? root.fg : root.border-col;
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 7px; padding-right: 7px;
+        Text { text: root.label; color: root.fg; font-size: Theme.font-badge; font-weight: 700; vertical-alignment: center; }
+    }
+}
+
+export component InspIconBtn inherits Rectangle {
+    in property <string> label;
+    in property <image> icon;
+    in property <bool> clickable: true;
+    callback clicked();
+    height: 28px; min-width: 72px; border-radius: 7px;
+    background: clickable ? (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle) : Theme.bg-subtle.transparentize(0.35);
+    border-width: 1px; border-color: clickable && ta.has-hover ? Theme.accent.transparentize(0.45) : Theme.border-default;
+    ta := TouchArea { enabled: root.clickable; mouse-cursor: root.clickable ? pointer : default; clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 9px; padding-right: 10px; spacing: 5px; alignment: center;
+        VerticalLayout {
+            alignment: center;
+            Image { source: root.icon; width: 13px; height: 13px; colorize: root.clickable ? Theme.text-primary : Theme.text-muted; }
+        }
+        Text {
+            text: root.label; color: root.clickable ? Theme.text-primary : Theme.text-muted;
+            font-size: Theme.font-badge; font-weight: root.clickable ? 600 : 500; vertical-alignment: center;
+        }
+    }
+}
+
+export component InspActionBtn inherits Rectangle {
+    in property <string> label;
+    in property <string> tooltip-text: "";
+    callback clicked();
+    height: 30px; min-width: 34px; border-radius: Theme.radius-control;
+    background: ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+    border-width: 1px; border-color: Theme.border-default;
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        changed has-hover => { if root.tooltip-text != "" { MiniConsoleState.hover-tooltip = self.has-hover ? root.tooltip-text : ""; } }
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding-left: 10px; padding-right: 10px; alignment: center;
+        Text { text: root.label; color: Theme.text-primary; font-size: Theme.font-badge; font-weight: 600; vertical-alignment: center; horizontal-alignment: center; }
+    }
+}
+
+export component InspSqIconBtn inherits Rectangle {
+    in property <image> icon;
+    in property <color> tint: Theme.text-primary;
+    in property <string> tooltip-text: "";
+    callback clicked();
+    width: 34px; height: 32px; border-radius: Theme.radius-control;
+    background: ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+    border-width: 1px; border-color: Theme.border-default;
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        changed has-hover => { if root.tooltip-text != "" { MiniConsoleState.hover-tooltip = self.has-hover ? root.tooltip-text : ""; } }
+        clicked => { root.clicked(); }
+    }
+    Image { source: root.icon; width: 14px; height: 14px; colorize: root.tint; }
+}

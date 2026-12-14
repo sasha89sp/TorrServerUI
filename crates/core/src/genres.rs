@@ -179,6 +179,40 @@ pub fn is_likely_non_video_release(title: &str) -> bool {
     NON_VIDEO_MARKERS.iter().any(|m| low.contains(m))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SearchKindFilter {
+    #[default]
+    All,
+    Movies,
+    Series,
+}
+
+impl SearchKindFilter {
+    pub fn from_index(idx: i32) -> Self {
+        match idx {
+            1 => Self::Movies,
+            2 => Self::Series,
+            _ => Self::All,
+        }
+    }
+
+    pub fn as_index(self) -> i32 {
+        match self {
+            Self::All => 0,
+            Self::Movies => 1,
+            Self::Series => 2,
+        }
+    }
+}
+
+pub fn matches_search_kind(item: &SearchResult, kind: SearchKindFilter) -> bool {
+    match kind {
+        SearchKindFilter::All => true,
+        SearchKindFilter::Movies => !crate::torrents_logic::detect_is_series(&item.title, 0),
+        SearchKindFilter::Series => crate::torrents_logic::detect_is_series(&item.title, 0),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

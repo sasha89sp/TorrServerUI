@@ -2,7 +2,8 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use torrserver_core::{
-    parse_secret_vpn_configs, AmneziaConfigEntry, AmneziaMode, Language, VpnBackendKind,
+    format_bytes, parse_secret_vpn_configs, AmneziaConfigEntry, AmneziaMode, Language,
+    VpnBackendKind,
 };
 use torrserver_infra::AmneziaProxyManager;
 use torrserver_platform::{get_clipboard_text, pick_vpn_conf_file};
@@ -84,10 +85,27 @@ pub fn sync_vpn_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         1
     };
 
+    let traffic = ctrl.vpn.manager.traffic_snapshot();
+    let sess_str = format_bytes(traffic.session_total());
+    let month_str = format!("{} ({})", format_bytes(traffic.month_total()), traffic.month_key);
+    let total_str = format_bytes(traffic.all_time_total());
+    let detail_str = format!(
+        "↓ {}  ↑ {} (сессия)",
+        format_bytes(traffic.session_rx),
+        format_bytes(traffic.session_tx)
+    );
+    let full_tooltip = format!(
+        "{}\nТрафик поиска (VPN/Tor): сессия {} • месяц {} • всего {}",
+        status.status_note,
+        sess_str,
+        format_bytes(traffic.month_total()),
+        total_str
+    );
+
     let mc = ui.global::<MiniConsoleState>();
     mc.set_vpn_dot_state(dot_state);
     mc.set_vpn_mode_label(SharedString::from(mode_label));
-    mc.set_vpn_status_tooltip(SharedString::from(status.status_note.as_str()));
+    mc.set_vpn_status_tooltip(SharedString::from(full_tooltip.as_str()));
 
     let rows: Vec<AmneziaConfigRow> = cfg
         .configs_meta
@@ -119,7 +137,39 @@ pub fn sync_vpn_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     vs.set_tor_bootstrapping(status.tor.bootstrapping);
     vs.set_tor_bridges_text(SharedString::from(cfg.tor.bridges_text.as_str()));
     vs.set_tor_status_note(SharedString::from(status.tor.status_note));
+    vs.set_traffic_session_text(SharedString::from(sess_str));
+    vs.set_traffic_month_text(SharedString::from(month_str));
+    vs.set_traffic_total_text(SharedString::from(total_str));
+    vs.set_traffic_detail_text(SharedString::from(detail_str));
     vs.set_configs(ModelRc::new(VecModel::from(rows)));
+}
+
+pub fn sync_vpn_traffic_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
+    let traffic = ctrl.vpn.manager.traffic_snapshot();
+    let sess_str = format_bytes(traffic.session_total());
+    let month_str = format!("{} ({})", format_bytes(traffic.month_total()), traffic.month_key);
+    let total_str = format_bytes(traffic.all_time_total());
+    let detail_str = format!(
+        "↓ {}  ↑ {} (сессия)",
+        format_bytes(traffic.session_rx),
+        format_bytes(traffic.session_tx)
+    );
+    let vs = ui.global::<VpnState>();
+    vs.set_traffic_session_text(SharedString::from(sess_str.as_str()));
+    vs.set_traffic_month_text(SharedString::from(month_str.as_str()));
+    vs.set_traffic_total_text(SharedString::from(total_str.as_str()));
+    vs.set_traffic_detail_text(SharedString::from(detail_str.as_str()));
+
+    let status_note = vs.get_status_note().to_string();
+    let full_tooltip = format!(
+        "{}\nТрафик поиска (VPN/Tor): сессия {} • месяц {} • всего {}",
+        status_note,
+        sess_str,
+        format_bytes(traffic.month_total()),
+        total_str
+    );
+    ui.global::<MiniConsoleState>()
+        .set_vpn_status_tooltip(SharedString::from(full_tooltip.as_str()));
 }
 
 pub fn wire_vpn_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
@@ -405,6 +455,20 @@ pub fn wire_vpn_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let w = ui.as_weak();
         vs.on_pick_warp_endpoint(move |id| {
             crate::vpn_warp::pick_warp_endpoint_action(&c, w.clone(), id.to_string());
+        });
+    }
+
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        vs.on_reset_traffic_stats(move || {
+            let fresh = c.vpn.manager.reset_traffic_stats();
+            c.mutate_settings(|s| s.amnezia.traffic = fresh);
+            c.logger.info("VPN/Tor search traffic counters reset");
+            show_toast(&c.runtime, &w, "Счётчик трафика поиска (VPN/Tor) сброшен");
+            if let Some(win) = w.upgrade() {
+                sync_vpn_ui(&c, &win);
+            }
         });
     }
 }

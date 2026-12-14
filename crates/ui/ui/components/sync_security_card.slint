@@ -307,6 +307,13 @@ export component LocalBackupCard inherits Rectangle {
             toggled => { SyncSecurityState.toggle-backup-include-secrets(); }
         }
 
+        if SyncSecurityState.source-backup-unlocked || SyncSecurityState.backup-include-source : CheckRow {
+            label: "Скачивать исходный код с GitHub (asrx_source.zip) в локальный и облачный бэкап";
+            checked: SyncSecurityState.backup-include-source;
+            font-size: Theme.font-meta;
+            toggled => { SyncSecurityState.toggle-backup-include-source(); }
+        }
+
         Text {
             text: "Последний бэкап: " + SyncSecurityState.backup-last-text;
             color: Theme.text-secondary;

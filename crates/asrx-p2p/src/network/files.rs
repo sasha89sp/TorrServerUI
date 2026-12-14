@@ -191,6 +191,12 @@ pub struct FileTransferHandler {
     registry: FileSeedRegistry,
 }
 
+impl std::fmt::Debug for FileTransferHandler {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FileTransferHandler").finish_non_exhaustive()
+    }
+}
+
 impl FileTransferHandler {
     pub fn new(registry: FileSeedRegistry) -> Self {
         Self { registry }

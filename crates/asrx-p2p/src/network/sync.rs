@@ -143,7 +143,7 @@ impl SyncStore {
 }
 
 /// `iroh` [`ProtocolHandler`] for [`ALPN_SYNC`] serving Anti-Entropy delta requests.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct SyncProtocolHandler {
     store: SyncStore,
     session_nonce: u64,

@@ -139,6 +139,8 @@ pub struct AmneziaSettings {
     pub configs_meta: Vec<AmneziaConfigMeta>,
     /// Embedded On-Demand Tor (`arti-client`) settings & optional bridges.
     pub tor: crate::vpn_types::TorSettings,
+    /// Persistent byte counters exclusively for search/browse/metadata traffic via VPN/Tor.
+    pub traffic: crate::vpn_traffic::VpnTrafficStats,
 }
 
 impl Default for AmneziaSettings {
@@ -151,6 +153,7 @@ impl Default for AmneziaSettings {
             active_config_id: String::new(),
             configs_meta: Vec::new(),
             tor: crate::vpn_types::TorSettings::default(),
+            traffic: crate::vpn_traffic::VpnTrafficStats::default(),
         }
     }
 }

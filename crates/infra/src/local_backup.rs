@@ -190,6 +190,23 @@ pub fn create_pre_upgrade_backup_if_needed(
     }))
 }
 
+/// Appends an extra file (such as `asrx_source.zip`) into an existing `manifest.json`.
+pub fn append_file_to_backup_manifest(backup_dir: &Path, filename: &str) {
+    let manifest_path = backup_dir.join("manifest.json");
+    let Ok(raw) = fs::read(&manifest_path) else {
+        return;
+    };
+    let Ok(mut manifest) = serde_json::from_slice::<FullBackupManifest>(&raw) else {
+        return;
+    };
+    if !manifest.files.iter().any(|f| f == filename) {
+        manifest.files.push(filename.to_string());
+        if let Ok(json) = serde_json::to_vec_pretty(&manifest) {
+            let _ = fs::write(&manifest_path, json);
+        }
+    }
+}
+
 /// Reads all standard files inside a `full_backup_*` directory for cloud WebDAV upload.
 pub fn collect_backup_files(backup_dir: &Path) -> Vec<(String, Vec<u8>)> {
     let mut out = Vec::new();
@@ -200,6 +217,7 @@ pub fn collect_backup_files(backup_dir: &Path) -> Vec<(String, Vec<u8>)> {
         "torrents_saved.json",
         "history.json",
         "secrets.enc",
+        "asrx_source.zip",
     ] {
         let path = backup_dir.join(name);
         if path.is_file() {

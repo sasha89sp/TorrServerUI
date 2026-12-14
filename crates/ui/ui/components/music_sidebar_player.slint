@@ -160,12 +160,21 @@ export component MusicSidebarPlayer inherits Rectangle {
                                 overflow: elide;
                                 horizontal-stretch: 1;
                             }
-                            if MusicState.track-format-short != "" : Text {
-                                text: MusicState.track-format-short;
-                                color: MusicState.track-is-hires ? Theme.accent : Theme.text-muted;
-                                font-size: 9px;
-                                font-weight: 700;
-                                vertical-alignment: center;
+                            if MusicState.track-format-short != "" : Rectangle {
+                                height: 15px;
+                                border-radius: 4px;
+                                background: MusicState.track-is-hires ? Theme.accent-soft : Theme.bg-subtle;
+                                HorizontalLayout {
+                                    padding-left: 4px;
+                                    padding-right: 4px;
+                                    Text {
+                                        text: MusicState.track-format-short;
+                                        color: MusicState.track-is-hires ? Theme.accent : Theme.text-muted;
+                                        font-size: 9px;
+                                        font-weight: 700;
+                                        vertical-alignment: center;
+                                    }
+                                }
                             }
                         }
                     }

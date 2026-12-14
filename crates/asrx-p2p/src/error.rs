@@ -30,6 +30,15 @@ pub enum P2pError {
     #[error("invalid argument: {0}")]
     InvalidInput(String),
 
+    #[error("network error: {0}")]
+    Network(String),
+
+    #[error("validation error: {0}")]
+    Validation(String),
+
+    #[error("hash mismatch (expected {expected}, actual {actual})")]
+    HashMismatch { expected: String, actual: String },
+
     #[error("not found: {0}")]
     NotFound(String),
 }

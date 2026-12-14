@@ -1,16 +1,19 @@
 //! External Go `awg-proxy` / `wireproxy` backend (default on Windows & macOS for full AWG 2.0/3.0+ support).
 
 use std::fs;
-use std::net::TcpStream;
+use std::net::{TcpListener as StdTcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use torrserver_core::{AmneziaConfigEntry, VpnBackendKind};
 
+use super::traffic::{copy_bidirectional_counted, pick_free_loopback_port, VpnTrafficCounter};
 use super::{VpnBackend, VpnStartError};
 
 pub struct ExternalAwgBackend {
+    rt_handle: tokio::runtime::Handle,
+    traffic: Arc<VpnTrafficCounter>,
     inner: Mutex<ExternalInner>,
 }
 
@@ -20,18 +23,27 @@ struct ExternalInner {
     active_config_id: Option<String>,
     active_config_name: String,
     child: Option<Child>,
+    forwarder_abort: Option<tokio::task::AbortHandle>,
 }
 
 impl ExternalAwgBackend {
-    pub fn new(vpn_dir: PathBuf, socks_port: u16) -> Self {
+    pub fn new(
+        vpn_dir: PathBuf,
+        socks_port: u16,
+        rt_handle: tokio::runtime::Handle,
+        traffic: Arc<VpnTrafficCounter>,
+    ) -> Self {
         let port = if socks_port < 1024 { 10808 } else { socks_port };
         Self {
+            rt_handle,
+            traffic,
             inner: Mutex::new(ExternalInner {
                 vpn_dir,
                 socks_port: port,
                 active_config_id: None,
                 active_config_name: String::new(),
                 child: None,
+                forwarder_abort: None,
             }),
         }
     }
@@ -62,6 +74,9 @@ impl ExternalAwgBackend {
     }
 
     fn stop_child_locked(inner: &mut ExternalInner) {
+        if let Some(h) = inner.forwarder_abort.take() {
+            h.abort();
+        }
         if let Some(mut child) = inner.child.take() {
             let _ = child.kill();
             let _ = child.wait();
@@ -131,11 +146,22 @@ impl VpnBackend for ExternalAwgBackend {
         let _ = fs::create_dir_all(&guard.vpn_dir);
         let conf_path = guard.vpn_dir.join("active_awg.conf");
         let is_warp = crate::is_cloudflare_warp_config(prepared_ini, &entry.name);
-        let proxy_conf = build_wireproxy_config(&entry.name, prepared_ini, guard.socks_port);
-        fs::write(&conf_path, proxy_conf)
-            .map_err(|e| VpnStartError::Message(format!("Не удалось записать конфиг прокси: {e}")))?;
 
         if let Some(bin) = find_local_proxy_binary(&guard.vpn_dir) {
+            let public_port = guard.socks_port;
+            let public_listener = bind_loopback_with_retry(public_port);
+            let relay_internal_port = public_listener
+                .as_ref()
+                .ok()
+                .and_then(|_| pick_free_loopback_port(public_port));
+            let bind_target_port = relay_internal_port.unwrap_or(public_port);
+
+            let proxy_conf =
+                build_wireproxy_config(&entry.name, prepared_ini, bind_target_port);
+            fs::write(&conf_path, proxy_conf).map_err(|e| {
+                VpnStartError::Message(format!("Не удалось записать конфиг прокси: {e}"))
+            })?;
+
             let log_path = guard.vpn_dir.join("awg-proxy.log");
             let (out_stdio, err_stdio) = open_proxy_log_stdio(&log_path);
             let mut cmd = Command::new(&bin);
@@ -151,9 +177,8 @@ impl VpnBackend for ExternalAwgBackend {
             }
             match cmd.spawn() {
                 Ok(mut child) => {
-                    let socks_port = guard.socks_port;
                     for _ in 0..15 {
-                        if is_loopback_port_open(socks_port) {
+                        if is_loopback_port_open(bind_target_port) {
                             break;
                         }
                         if let Ok(Some(status)) = child.try_wait() {
@@ -174,6 +199,31 @@ impl VpnBackend for ExternalAwgBackend {
                             is_warp,
                         )));
                     }
+
+                    if let (Ok(std_listener), Some(backend_port)) =
+                        (public_listener, relay_internal_port)
+                    {
+                        let _ = std_listener.set_nonblocking(true);
+                        let cnt = Arc::clone(&self.traffic);
+                        let fwd_task = self.rt_handle.spawn(async move {
+                            let Ok(listener) = tokio::net::TcpListener::from_std(std_listener) else {
+                                return;
+                            };
+                            while let Ok((client, _)) = listener.accept().await {
+                                let c_conn = Arc::clone(&cnt);
+                                tokio::spawn(async move {
+                                    if let Ok(backend) =
+                                        tokio::net::TcpStream::connect(("127.0.0.1", backend_port))
+                                            .await
+                                    {
+                                        copy_bidirectional_counted(client, backend, c_conn).await;
+                                    }
+                                });
+                            }
+                        });
+                        guard.forwarder_abort = Some(fwd_task.abort_handle());
+                    }
+
                     guard.child = Some(child);
                     guard.active_config_id = Some(entry.id.clone());
                     guard.active_config_name = entry.name.clone();
@@ -187,6 +237,10 @@ impl VpnBackend for ExternalAwgBackend {
                 }
             }
         }
+
+        let proxy_conf = build_wireproxy_config(&entry.name, prepared_ini, guard.socks_port);
+        fs::write(&conf_path, proxy_conf)
+            .map_err(|e| VpnStartError::Message(format!("Не удалось записать конфиг прокси: {e}")))?;
 
         if is_loopback_port_open(guard.socks_port) {
             guard.active_config_id = Some(entry.id.clone());
@@ -294,14 +348,41 @@ fn format_proxy_exit_error(
     }
 }
 
+fn bind_loopback_with_retry(port: u16) -> std::io::Result<StdTcpListener> {
+    let mut last_err = std::io::Error::new(std::io::ErrorKind::AddrInUse, "port busy");
+    for _ in 0..10 {
+        match StdTcpListener::bind(("127.0.0.1", port)) {
+            Ok(l) => return Ok(l),
+            Err(err) => {
+                last_err = err;
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+    }
+    Err(last_err)
+}
+
 fn build_wireproxy_config(profile_name: &str, prepared_ini: &str, socks_port: u16) -> String {
     let raw = prepared_ini.trim();
     if raw.to_ascii_lowercase().contains("[socks5]") {
+        let rewritten: Vec<String> = raw
+            .lines()
+            .map(|line| {
+                let trimmed = line.trim();
+                if let Some((k, _)) = trimmed.split_once('=') {
+                    if k.trim().eq_ignore_ascii_case("bindaddress") {
+                        return format!("BindAddress = 127.0.0.1:{socks_port}");
+                    }
+                }
+                line.to_string()
+            })
+            .collect();
         return format!(
             "# TorrServerUI local unprivileged AmneziaWG SOCKS5h proxy (no TUN/UAC)\n\
              # Profile: {}\n\
              {}\n",
-            profile_name, raw
+            profile_name,
+            rewritten.join("\n")
         );
     }
     format!(

@@ -10,6 +10,17 @@ use crate::details_ui::push_files_to_ui;
 use crate::viewmodel::AppController;
 
 pub fn resolve_aria2_magnet(ctrl: &AppController, hash: &str, title: &str) -> String {
+    let key = hash.trim().to_ascii_lowercase();
+    let direct_magnet = ctrl
+        .downloads
+        .direct_magnets
+        .lock()
+        .ok()
+        .and_then(|m| m.get(&key).cloned())
+        .unwrap_or_default();
+    if !direct_magnet.trim().is_empty() {
+        return merge_magnet_trackers(&direct_magnet, hash, title);
+    }
     let saved_magnet = ctrl
         .engine
         .backup
@@ -17,7 +28,7 @@ pub fn resolve_aria2_magnet(ctrl: &AppController, hash: &str, title: &str) -> St
         .ok()
         .and_then(|b| {
             b.records
-                .get(&hash.to_ascii_lowercase())
+                .get(&key)
                 .or_else(|| b.records.values().find(|r| r.hash.eq_ignore_ascii_case(hash)))
                 .map(|r| r.magnet.clone())
         })

@@ -12,14 +12,15 @@ use torrserver_ui::MainWindow;
 
 use crate::downloads_aria2::{clear_fallback_mark, mark_fallback_once, update_record_and_ui};
 use crate::downloads_aria2_helpers::resolve_aria2_magnet;
+use crate::downloads_state::record_path_exists;
 use crate::downloads_worker::pump_download_queue;
 use crate::lan_bridge_app::sync_lan_bridge_state;
 use crate::stage8_helpers::show_toast;
 use crate::viewmodel::AppController;
 
 pub use crate::downloads_rqbit_seeding::{
-    spawn_music_track_seeding, stop_all_seeding_now, stop_music_track_seeding_sync_spawn,
-    sweep_deleted_seeding_files, toggle_music_track_seeding,
+    seed_all_saved_music_tracks, spawn_music_track_seeding, stop_all_seeding_now,
+    stop_music_track_seeding_sync_spawn, sweep_deleted_seeding_files, toggle_music_track_seeding,
 };
 
 pub fn build_rqbit_config(ctrl: &AppController, dl_cfg: &DownloadSettings) -> RqbitConfig {
@@ -121,17 +122,25 @@ pub fn spawn_rqbit_download(
     ctrl.runtime.spawn(async move {
         let dl_cfg = c.settings.lock().map(|s| s.downloads.clone()).unwrap_or_default();
         let rq_cfg = build_rqbit_config(&c, &dl_cfg);
-        let output_dir = PathBuf::from(&rec.save_path)
-            .parent()
-            .map(PathBuf::from)
-            .unwrap_or_else(|| rq_cfg.default_output_dir.clone());
+        let output_dir = if rec.file_id == 0 {
+            PathBuf::from(&rec.save_path)
+        } else {
+            PathBuf::from(&rec.save_path)
+                .parent()
+                .map(PathBuf::from)
+                .unwrap_or_else(|| rq_cfg.default_output_dir.clone())
+        };
         let magnet = resolve_aria2_magnet(&c, &rec.torrent_hash, &rec.torrent_title);
 
         let req = RqbitStartRequest {
             hash: rec.torrent_hash.clone(),
             magnet,
             output_dir: output_dir.clone(),
-            target_file_name: rec.file_name.clone(),
+            target_file_name: if rec.file_id == 0 {
+                String::new()
+            } else {
+                rec.file_name.clone()
+            },
             target_file_id: rec.file_id,
             target_file_size: rec.size_bytes,
             seeding_only: false,
@@ -204,7 +213,7 @@ pub fn spawn_rqbit_seeding_item(
 ) {
     let c = Arc::clone(ctrl);
     ctrl.runtime.spawn(async move {
-        if !Path::new(&rec.save_path).is_file() {
+        if !record_path_exists(&rec) {
             rec.status = DownloadStatus::Completed;
             rec.upload_speed_bps = 0;
             update_record_and_ui(&c, &weak, &rec, true);
@@ -228,14 +237,22 @@ pub fn spawn_rqbit_seeding_item(
             return;
         }
         let rq_cfg = build_rqbit_config(&c, &dl_cfg);
-        let output_dir = resolve_torrent_root_dir(&rec.save_path, &rec.file_name, &rq_cfg.default_output_dir);
+        let output_dir = if rec.file_id == 0 && Path::new(&rec.save_path).is_dir() {
+            PathBuf::from(&rec.save_path)
+        } else {
+            resolve_torrent_root_dir(&rec.save_path, &rec.file_name, &rq_cfg.default_output_dir)
+        };
         let magnet = resolve_aria2_magnet(&c, &rec.torrent_hash, &rec.torrent_title);
 
         let req = RqbitStartRequest {
             hash: rec.torrent_hash.clone(),
             magnet,
             output_dir,
-            target_file_name: rec.file_name.clone(),
+            target_file_name: if rec.file_id == 0 {
+                String::new()
+            } else {
+                rec.file_name.clone()
+            },
             target_file_id: rec.file_id,
             target_file_size: rec.size_bytes,
             seeding_only: true,
@@ -306,7 +323,7 @@ async fn poll_rqbit_record_loop(
         }
 
         // Deleted-file guard while seeding: silently remove without re-downloading.
-        if in_seeding && !Path::new(&rec.save_path).is_file() {
+        if in_seeding && !record_path_exists(&rec) {
             let _ = c.downloads.rqbit.remove_task_keep_files(torrent_id).await;
             if let Ok(mut map) = c.downloads.rqbit_tasks.lock() {
                 map.remove(&rec.id);

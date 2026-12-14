@@ -120,6 +120,7 @@ export global MusicState {
     in-out property <bool> show-sidebar-player: true;
     in-out property <bool> pause-on-headphone-unplug: true;
     in-out property <bool> replay-gain-enabled: true;
+    in-out property <bool> auto-seed-saved: false;
 
     callback toggle-play-pause();
     callback stop-music();
@@ -172,6 +173,8 @@ export global MusicState {
     callback toggle-show-sidebar-player();
     callback toggle-pause-on-unplug();
     callback toggle-replay-gain();
+    callback toggle-auto-seed-saved();
+    callback seed-all-saved-tracks();
     callback pick-music-dir();
     callback open-music-dir();
     callback reset-tastes();

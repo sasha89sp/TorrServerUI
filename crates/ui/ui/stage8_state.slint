@@ -266,6 +266,12 @@ export global VpnState {
     in-out property <string> tor-bridges-text: "";
     in-out property <string> tor-status-note: "";
 
+    // VPN/Tor search-only traffic counter (excludes TorrServer/librqbit/aria2c)
+    in-out property <string> traffic-session-text: "0 Б";
+    in-out property <string> traffic-month-text: "0 Б";
+    in-out property <string> traffic-total-text: "0 Б";
+    in-out property <string> traffic-detail-text: "↓ 0 Б  ↑ 0 Б (сессия)";
+
     callback set-mode(int);
     callback set-backend(int);
     callback toggle-fallback-direct();
@@ -282,6 +288,7 @@ export global VpnState {
     callback toggle-tor-enabled();
     callback save-tor-bridges(string);
     callback test-tor-connection();
+    callback reset-traffic-stats();
 }
 
 export global MobileUiState {

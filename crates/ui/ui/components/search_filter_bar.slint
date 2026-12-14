@@ -97,12 +97,9 @@ export component SearchFilterBar inherits VerticalLayout {
                     SearchChip { label: Strings.filter-all; active: SearchState.quality-filter == 0; clicked => { SearchState.set-quality-filter(0); } }
                     SearchChip { label: "4K"; active: SearchState.quality-filter == 1; clicked => { SearchState.set-quality-filter(1); } }
                     SearchChip { label: "1080p"; active: SearchState.quality-filter == 2; clicked => { SearchState.set-quality-filter(2); } }
-                    SearchChip {
-                        label: "Только видео";
-                        tooltip-text: "Скрыть игры, софт, музыку и книги — оставить только фильмы и сериалы";
-                        active: SearchState.video-only;
-                        clicked => { SearchState.toggle-video-only(); }
-                    }
+                    SearchChip { label: "Фильмы и сериалы"; active: SearchState.kind-filter == 0; clicked => { SearchState.set-kind-filter(0); } }
+                    SearchChip { label: "Фильмы"; active: SearchState.kind-filter == 1; clicked => { SearchState.set-kind-filter(1); } }
+                    SearchChip { label: "Сериалы"; active: SearchState.kind-filter == 2; clicked => { SearchState.set-kind-filter(2); } }
                 }
                 HorizontalLayout {
                     spacing: 4px;
@@ -133,12 +130,8 @@ export component SearchFilterBar inherits VerticalLayout {
                 SearchChip { label: "1080p"; active: SearchState.quality-filter == 2; clicked => { SearchState.set-quality-filter(2); } }
                 SearchChip { label: "HDR"; active: SearchState.quality-filter == 3; clicked => { SearchState.set-quality-filter(3); } }
                 SearchChip { label: "HEVC"; active: SearchState.quality-filter == 4; clicked => { SearchState.set-quality-filter(4); } }
-                SearchChip {
-                    label: "Только видео";
-                    tooltip-text: "Скрыть игры, софт, музыку и книги — оставить только фильмы и сериалы";
-                    active: SearchState.video-only;
-                    clicked => { SearchState.toggle-video-only(); }
-                }
+                SearchChip { label: "Фильмы"; tooltip-text: "Показать только фильмы"; active: SearchState.kind-filter == 1; clicked => { SearchState.set-kind-filter(SearchState.kind-filter == 1 ? 0 : 1); } }
+                SearchChip { label: "Сериалы"; tooltip-text: "Показать только сериалы"; active: SearchState.kind-filter == 2; clicked => { SearchState.set-kind-filter(SearchState.kind-filter == 2 ? 0 : 2); } }
             }
             HorizontalLayout {
                 spacing: 4px;
@@ -180,12 +173,8 @@ export component SearchFilterBar inherits VerticalLayout {
                 SearchChip { label: "1080p"; active: SearchState.quality-filter == 2; clicked => { SearchState.set-quality-filter(2); } }
                 SearchChip { label: "HDR"; active: SearchState.quality-filter == 3; clicked => { SearchState.set-quality-filter(3); } }
                 SearchChip { label: "HEVC"; active: SearchState.quality-filter == 4; clicked => { SearchState.set-quality-filter(4); } }
-                SearchChip {
-                    label: "Только видео";
-                    tooltip-text: "Скрыть игры, софт, музыку и книги — оставить только фильмы и сериалы";
-                    active: SearchState.video-only;
-                    clicked => { SearchState.toggle-video-only(); }
-                }
+                SearchChip { label: "Фильмы"; active: SearchState.kind-filter == 1; clicked => { SearchState.set-kind-filter(SearchState.kind-filter == 1 ? 0 : 1); } }
+                SearchChip { label: "Сериалы"; active: SearchState.kind-filter == 2; clicked => { SearchState.set-kind-filter(SearchState.kind-filter == 2 ? 0 : 2); } }
             }
         }
         ScrollView {

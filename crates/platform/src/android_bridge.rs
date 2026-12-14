@@ -354,26 +354,12 @@ mod jni_impl {
     }
 
     pub fn get_safe_insets_dp() -> (i32, i32) {
-        let Some(ctx) = current_ctx() else {
-            return (0, 0);
-        };
-        let Ok(mut env) = ctx.vm.attach_current_thread() else {
-            return (0, 0);
-        };
-        let top = env
-            .call_method(&ctx.activity, "getSafeTopInsetDp", "()I", &[])
-            .and_then(|v| v.i())
-            .unwrap_or(0);
-        if env.exception_check().unwrap_or(false) {
-            let _ = env.exception_clear();
-        }
-        let bottom = env
-            .call_method(&ctx.activity, "getSafeBottomInsetDp", "()I", &[])
-            .and_then(|v| v.i())
-            .unwrap_or(0);
-        if env.exception_check().unwrap_or(false) {
-            let _ = env.exception_clear();
-        }
+        let Some(ctx) = current_ctx() else { return (0, 0); };
+        let Ok(mut env) = ctx.vm.attach_current_thread() else { return (0, 0); };
+        let top = env.call_method(&ctx.activity, "getSafeTopInsetDp", "()I", &[]).and_then(|v| v.i()).unwrap_or(0);
+        if env.exception_check().unwrap_or(false) { let _ = env.exception_clear(); }
+        let bottom = env.call_method(&ctx.activity, "getSafeBottomInsetDp", "()I", &[]).and_then(|v| v.i()).unwrap_or(0);
+        if env.exception_check().unwrap_or(false) { let _ = env.exception_clear(); }
         (top.clamp(0, 96), bottom.clamp(0, 96))
     }
 
@@ -383,28 +369,19 @@ mod jni_impl {
         }
         let ctx = current_ctx()?;
         let mut env = ctx.vm.attach_current_thread().ok()?;
-        let obj = env
-            .call_method(&ctx.activity, "getNativeLibraryDir", "()Ljava/lang/String;", &[])
-            .ok()?
-            .l()
-            .ok()?;
+        let obj = env.call_method(&ctx.activity, "getNativeLibraryDir", "()Ljava/lang/String;", &[]).ok()?.l().ok()?;
         if env.exception_check().unwrap_or(false) {
             let _ = env.exception_clear();
             return None;
         }
-        if obj.is_null() {
-            return None;
-        }
+        if obj.is_null() { return None; }
         let jstr = JString::from(obj);
         let dir_str: String = env.get_string(&jstr).ok()?.into();
         let trimmed = dir_str.trim();
-        if trimmed.is_empty() {
-            None
-        } else {
-            let path = PathBuf::from(trimmed);
-            let _ = super::ANDROID_NATIVE_LIB_DIR.set(path.clone());
-            Some(path)
-        }
+        if trimmed.is_empty() { return None; }
+        let path = PathBuf::from(trimmed);
+        let _ = super::ANDROID_NATIVE_LIB_DIR.set(path.clone());
+        Some(path)
     }
 
     pub(crate) fn with_env_and_activity<R, F>(f: F) -> Option<R>
@@ -414,9 +391,7 @@ mod jni_impl {
         let ctx = current_ctx()?;
         let mut env = ctx.vm.attach_current_thread().ok()?;
         let res = f(&mut env, &ctx.activity);
-        if env.exception_check().unwrap_or(false) {
-            let _ = env.exception_clear();
-        }
+        if env.exception_check().unwrap_or(false) { let _ = env.exception_clear(); }
         res
     }
 }

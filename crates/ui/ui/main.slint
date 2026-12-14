@@ -9,6 +9,8 @@ import {
 import { SearchState, HistoryState } from "search_history_state.slint";
 import { SyncSecurityState, WorkspaceState, DiagnosticsState } from "stage67_state.slint";
 import { PlatformCapsState, MiniConsoleState, MobileUiState, PlaylistsState, DownloadsState, VpnState, SeriesTrackerState } from "stage8_state.slint";
+import { ShareState } from "share_state.slint";
+import { DownloadsSearchState, DlSearchRow } from "downloads_search_state.slint";
 import { P2pState } from "p2p_state.slint";
 import {
     DiagnosticLogRow, TorrentSummaryRow, PlayerRow, TorrentFileRow, FrameThumbRow, PeerRow, SpeedPoint,
@@ -42,6 +44,7 @@ export {
     MusicChartRow, MusicReleaseRow, MusicReleaseTrackRow, SearchState, HistoryState,
     SyncSecurityState, WorkspaceState, DiagnosticsState,
     PlatformCapsState, MiniConsoleState, MobileUiState, PlaylistsState, DownloadsState, VpnState, SeriesTrackerState,
+    ShareState, DownloadsSearchState, DlSearchRow,
     P2pState, P2pRoomRow, P2pMessageRow, P2pCatalogRow, P2pBookmarkRow,
     DetachedWindow, DiagnosticLogRow, TorrentSummaryRow, PlayerRow, TorrentFileRow,
     FrameThumbRow, PeerRow, SpeedPoint, SearchResultRow, HistoryItemRow,
@@ -212,6 +215,7 @@ export component MainWindow inherits Window {
 
         key-pressed(event) => {
             if (event.text == Key.Escape) {
+                if (ShareState.modal-open) { ShareState.close-modal(); return EventResult.accept; }
                 if (PlatformCapsState.player-prompt-open) { PlatformCapsState.dismiss-player-prompt(); return EventResult.accept; }
                 if (DownloadsState.delete-prompt-open) { DownloadsState.confirm-remove-download(2); return EventResult.accept; }
                 if (DownloadsState.series-prompt-open) { DownloadsState.confirm-series-download(2); return EventResult.accept; }

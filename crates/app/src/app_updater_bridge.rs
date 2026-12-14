@@ -181,14 +181,17 @@ pub fn wire_app_updater_and_appearance(ctrl: &Arc<AppController>, ui: &MainWindo
                 clicks.len() >= 5
             };
             if unlocked_now {
+                let updated = c.mutate_settings(|s| {
+                    s.webdav.source_backup_unlocked = true;
+                });
                 if let Some(win) = w.upgrade() {
-                    let s = c.settings.lock().map(|g| g.clone()).unwrap_or_default();
-                    sync_appearance_prefs_to_ui(&win, &s, true);
+                    sync_appearance_prefs_to_ui(&win, &updated, true);
+                    crate::sync_security_bridge::push_sync_security_to_ui(&c, &win);
                 }
                 show_toast(
                     &c.runtime,
                     &w,
-                    "Персональный выбор заголовка разблокирован в Настройках → Оформление",
+                    "Скрытые опции открыты: выбор заголовка и бэкап исходного кода GitHub",
                 );
             }
         });

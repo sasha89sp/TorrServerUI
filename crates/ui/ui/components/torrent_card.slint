@@ -2,6 +2,7 @@ import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DetailsState } from "../details_state.slint";
 import { PlaylistsState, SeriesTrackerState, PlatformCapsState } from "../stage8_state.slint";
+import { ShareState } from "../share_state.slint";
 import { TorrentSummaryRow } from "../types.slint";
 
 component CardActionBtn inherits Rectangle {
@@ -298,6 +299,28 @@ export component TorrentCard inherits Rectangle {
             }
         }
 
+        if PlatformCapsState.simple-mode : HorizontalLayout {
+            spacing: 10px;
+            Text {
+                text: item.peers-text;
+                color: Theme.status-success;
+                font-size: Theme.font-badge;
+                font-weight: 600;
+            }
+            Text {
+                text: item.size-text;
+                color: Theme.text-secondary;
+                font-size: Theme.font-badge;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            if item.is-active : Text {
+                text: "↓ " + item.speed-text + "  •  " + item.pct-text;
+                color: Theme.accent;
+                font-size: Theme.font-badge;
+                font-weight: 600;
+            }
+        }
+
         // 4px preload progress bar
         if !PlatformCapsState.simple-mode || item.is-active : Rectangle {
             height: 4px;
@@ -324,6 +347,10 @@ export component TorrentCard inherits Rectangle {
                 label: item.is-watched ? "✓ Просмотрено" : "Просмотрено";
                 success: item.is-watched;
                 clicked => { DetailsState.toggle-torrent-watched(item.hash); root.toggle-menu(); }
+            }
+            CardActionBtn {
+                label: "Поделиться";
+                clicked => { ShareState.share-torrent(item.hash); root.toggle-menu(); }
             }
             CardActionBtn { label: Strings.action-drop; clicked => { root.drop-clicked(); } }
             CardActionBtn { label: Strings.action-magnet; clicked => { root.copy-magnet-clicked(); } }

@@ -1,9 +1,10 @@
 //! Embedded pure-Rust AmneziaWG 1.0/1.5 SOCKS5h backend (`feature = "embedded-awg"`).
 //! Runs completely in-process with zero external binaries and zero TUN/UAC requirements.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use torrserver_core::{AmneziaConfigEntry, VpnBackendKind};
 
+use super::traffic::VpnTrafficCounter;
 use super::{VpnBackend, VpnStartError};
 
 #[cfg(feature = "embedded-awg")]
@@ -18,6 +19,8 @@ use tokio::sync::{mpsc, oneshot};
 pub struct EmbeddedRustAwgBackend {
     #[cfg(feature = "embedded-awg")]
     rt_handle: tokio::runtime::Handle,
+    #[cfg(feature = "embedded-awg")]
+    traffic: Arc<VpnTrafficCounter>,
     inner: Mutex<EmbeddedInner>,
 }
 
@@ -34,13 +37,19 @@ struct EmbeddedInner {
 }
 
 impl EmbeddedRustAwgBackend {
-    pub fn new(socks_port: u16, rt_handle: tokio::runtime::Handle) -> Self {
+    pub fn new(
+        socks_port: u16,
+        rt_handle: tokio::runtime::Handle,
+        traffic: Arc<VpnTrafficCounter>,
+    ) -> Self {
         let port = if socks_port < 1024 { 10808 } else { socks_port };
         #[cfg(not(feature = "embedded-awg"))]
-        let _ = rt_handle;
+        let _ = (rt_handle, traffic);
         Self {
             #[cfg(feature = "embedded-awg")]
             rt_handle,
+            #[cfg(feature = "embedded-awg")]
+            traffic,
             inner: Mutex::new(EmbeddedInner {
                 socks_port: port,
                 active_config_id: None,
@@ -166,14 +175,16 @@ impl VpnBackend for EmbeddedRustAwgBackend {
             });
 
             let cmd_for_srv = cmd_tx.clone();
+            let traffic_srv = Arc::clone(&self.traffic);
             let server_task = handle.spawn(async move {
                 let Ok(listener) = TcpListener::from_std(std_listener) else {
                     return;
                 };
                 while let Ok((stream, _)) = listener.accept().await {
                     let tx = cmd_for_srv.clone();
+                    let cnt = Arc::clone(&traffic_srv);
                     tokio::spawn(async move {
-                        let _ = handle_socks5_client(stream, tx).await;
+                        let _ = handle_socks5_client(stream, tx, cnt).await;
                     });
                 }
             });
@@ -213,6 +224,7 @@ fn stop_locked(inner: &mut EmbeddedInner) {
 async fn handle_socks5_client(
     mut stream: TcpStream,
     cmd_tx: mpsc::Sender<super::embedded_awg_stack::StackCommand>,
+    traffic: Arc<VpnTrafficCounter>,
 ) -> Result<(), String> {
     use super::embedded_awg_stack::StackCommand;
     use super::socks5::{accept_socks5_connect, send_socks5_reply, SocksTarget};
@@ -272,12 +284,14 @@ async fn handle_socks5_client(
     }
 
     let (mut reader, mut writer) = stream.into_split();
+    let t_up = Arc::clone(&traffic);
     let up = tokio::spawn(async move {
         let mut buf = vec![0u8; 8192];
         loop {
             match reader.read(&mut buf).await {
                 Ok(0) | Err(_) => break,
                 Ok(n) => {
+                    t_up.add_tx(n as u64);
                     if from_client_tx.send(buf[..n].to_vec()).await.is_err() {
                         break;
                     }
@@ -285,8 +299,10 @@ async fn handle_socks5_client(
             }
         }
     });
+    let t_down = traffic;
     let down = tokio::spawn(async move {
         while let Some(chunk) = to_client_rx.recv().await {
+            t_down.add_rx(chunk.len() as u64);
             if writer.write_all(&chunk).await.is_err() {
                 break;
             }

@@ -1,6 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { MusicState } from "../music_state.slint";
+import { ShareState } from "../share_state.slint";
 import { WaveActionBtn, MusicLibraryTab } from "music_library_tab.slint";
 import { MusicQueueCard } from "music_queue_card.slint";
 import { MusicWaveFilters } from "music_wave_filters.slint";
@@ -340,6 +341,13 @@ export component MusicView inherits Rectangle {
                                     active: MusicState.tv-cast-enabled;
                                     tooltip-text: "Передать музыку на Smart TV / DLNA";
                                     clicked => { MusicState.toggle-tv-cast(); }
+                                }
+                                WaveActionBtn {
+                                    has-icon: true;
+                                    icon: @image-url("../icons/share.svg");
+                                    enabled-btn: MusicState.has-track;
+                                    tooltip-text: "Поделиться текущим треком (Telegram / Копировать)";
+                                    clicked => { ShareState.share-current-music-track(); }
                                 }
                             }
 

@@ -173,7 +173,7 @@ export component SearchView inherits Rectangle {
                     horizontal-stretch: 1;
                     min-width: 80px;
                     text <=> SearchState.query;
-                    placeholder-text: compact-card ? "Поиск..." : Strings.search-placeholder;
+                    placeholder-text: compact-card ? "Фильмы и сериалы..." : "Поиск фильмов и сериалов (игры и программы — в «Загрузки»)...";
                     accepted(val) => { SearchState.submit-search(val); }
                 }
 

@@ -414,17 +414,11 @@ pub fn start_backup_scheduler(ctrl: &Arc<AppController>) {
             if c.storage.read_only {
                 continue;
             }
-            let (sched, last, include_secrets) = c
+            let (sched, last) = c
                 .settings
                 .lock()
-                .map(|s| {
-                    (
-                        s.webdav.backup_schedule,
-                        s.webdav.last_backup_at,
-                        s.webdav.backup_include_secrets,
-                    )
-                })
-                .unwrap_or((BackupSchedule::Off, 0, false));
+                .map(|s| (s.webdav.backup_schedule, s.webdav.last_backup_at))
+                .unwrap_or((BackupSchedule::Off, 0));
             let Some(interval) = sched.interval_secs() else {
                 continue;
             };
@@ -432,22 +426,7 @@ pub fn start_backup_scheduler(ctrl: &Arc<AppController>) {
             if now.saturating_sub(last) < interval {
                 continue;
             }
-            let db = c.db.clone();
-            let paths = c.storage.paths.clone();
-            if let Ok(Ok(info)) = tokio::task::spawn_blocking(move || {
-                torrserver_infra::create_full_local_backup(&paths, &db, include_secrets)
-            })
-            .await
-            {
-                c.mutate_settings(|s| s.webdav.last_backup_at = now);
-                c.logger.info(format!(
-                    "Scheduled full local backup created ({} files): {}",
-                    info.files_count,
-                    info.dir_path.display()
-                ));
-                crate::local_backup_bridge::upload_backup_to_webdav_if_enabled(&c, info.dir_path)
-                    .await;
-            }
+            crate::local_backup_bridge::execute_full_backup_pipeline(&c, None, true).await;
         }
     });
 }

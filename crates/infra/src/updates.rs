@@ -46,6 +46,8 @@ struct GithubLatestRelease {
     #[serde(default)]
     draft: bool,
     #[serde(default)]
+    prerelease: bool,
+    #[serde(default)]
     assets: Vec<GithubReleaseAsset>,
 }
 
@@ -115,58 +117,80 @@ pub async fn fetch_github_release_details_with_channel(
     let client = Client::builder()
         .connect_timeout(Duration::from_secs(6))
         .timeout(Duration::from_secs(12))
-        .user_agent("AsrX-Updater/1.4")
+        .user_agent("AsrX-Updater/1.5")
         .build()
         .map_err(|e| format!("Update HTTP client error: {e}"))?;
 
-    let fetch_release_list = || async {
-        let list_url = format!("https://api.github.com/repos/{slug}/releases?per_page=10");
-        let list_resp = client
-            .get(&list_url)
-            .header("Accept", "application/vnd.github+json")
-            .send()
-            .await
-            .map_err(|e| format!("GitHub update check failed: {e}"))?;
-        if !list_resp.status().is_success() {
-            return Err(format!("GitHub API HTTP {}", list_resp.status().as_u16()));
-        }
-        let items: Vec<GithubLatestRelease> = list_resp
-            .json()
-            .await
-            .map_err(|e| format!("GitHub release JSON error: {e}"))?;
-        let mut best: Option<GithubLatestRelease> = None;
-        for cand in items.into_iter().filter(|r| !r.draft && !r.tag_name.trim().is_empty()) {
-            match best {
-                None => best = Some(cand),
-                Some(ref cur) if is_newer_version(&cur.tag_name, &cand.tag_name) => {
-                    best = Some(cand);
+    let pick_best_release = |items: Vec<GithubLatestRelease>| -> Result<GithubLatestRelease, String> {
+        let valid: Vec<GithubLatestRelease> = items
+            .into_iter()
+            .filter(|r| !r.draft && !r.tag_name.trim().is_empty())
+            .collect();
+
+        let pick_matching = |allow_pre: bool, require_os_asset: bool| -> Option<GithubLatestRelease> {
+            let mut best: Option<GithubLatestRelease> = None;
+            for cand in &valid {
+                if !allow_pre && cand.prerelease {
+                    continue;
                 }
-                _ => {}
+                if require_os_asset && select_os_release_asset(&cand.assets).is_none() {
+                    continue;
+                }
+                match &best {
+                    None => best = Some(GithubLatestRelease {
+                        tag_name: cand.tag_name.clone(),
+                        html_url: cand.html_url.clone(),
+                        body: cand.body.clone(),
+                        draft: cand.draft,
+                        prerelease: cand.prerelease,
+                        assets: cand.assets.iter().map(|a| GithubReleaseAsset {
+                            name: a.name.clone(),
+                            browser_download_url: a.browser_download_url.clone(),
+                            size: a.size,
+                        }).collect(),
+                    }),
+                    Some(cur) if is_newer_version(&cur.tag_name, &cand.tag_name) => {
+                        best = Some(GithubLatestRelease {
+                            tag_name: cand.tag_name.clone(),
+                            html_url: cand.html_url.clone(),
+                            body: cand.body.clone(),
+                            draft: cand.draft,
+                            prerelease: cand.prerelease,
+                            assets: cand.assets.iter().map(|a| GithubReleaseAsset {
+                                name: a.name.clone(),
+                                browser_download_url: a.browser_download_url.clone(),
+                                size: a.size,
+                            }).collect(),
+                        });
+                    }
+                    _ => {}
+                }
             }
-        }
-        best.ok_or_else(|| "В репозитории пока нет опубликованных релизов GitHub.".to_string())
+            best
+        };
+
+        pick_matching(include_prereleases, true)
+            .or_else(|| pick_matching(true, true))
+            .or_else(|| pick_matching(include_prereleases, false))
+            .or_else(|| pick_matching(true, false))
+            .ok_or_else(|| "В репозитории пока нет опубликованных релизов GitHub.".to_string())
     };
 
-    let rel: GithubLatestRelease = if include_prereleases {
-        fetch_release_list().await?
-    } else {
-        let url = format!("https://api.github.com/repos/{slug}/releases/latest");
-        let resp = client
-            .get(&url)
-            .header("Accept", "application/vnd.github+json")
-            .send()
-            .await
-            .map_err(|e| format!("GitHub update check failed: {e}"))?;
-        if resp.status().as_u16() == 404 {
-            fetch_release_list().await?
-        } else if !resp.status().is_success() {
-            return Err(format!("GitHub API HTTP {}", resp.status().as_u16()));
-        } else {
-            resp.json()
-                .await
-                .map_err(|e| format!("GitHub release JSON error: {e}"))?
-        }
-    };
+    let list_url = format!("https://api.github.com/repos/{slug}/releases?per_page=20");
+    let list_resp = client
+        .get(&list_url)
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .map_err(|e| format!("GitHub update check failed: {e}"))?;
+    if !list_resp.status().is_success() {
+        return Err(format!("GitHub API HTTP {}", list_resp.status().as_u16()));
+    }
+    let items: Vec<GithubLatestRelease> = list_resp
+        .json()
+        .await
+        .map_err(|e| format!("GitHub release JSON error: {e}"))?;
+    let rel: GithubLatestRelease = pick_best_release(items)?;
 
     let latest = rel.tag_name.trim().to_string();
     let update_available = is_newer_version(current_version, &latest);

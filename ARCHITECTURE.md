@@ -160,4 +160,12 @@ UserData/
   - Карточка настроек `p2p_settings_card.slint` (Эко-режим, `relay-only`, ручной `IP:port`, BIP39/бэкап, TTL 90 дн. и LRU-лимит кэша вложений), расширенный `OPEN_SOURCE_CREDITS` (13 проектов, включая `iroh`, `argon2`, `chacha20poly1305`, `blake3`, `bip39`, `postcard`, `zstd`) в `credits.rs` и 10 МБ × 5 ротация логов в `logging.rs`.
 - **Тестовое покрытие Части 6:** `part6_dod_tests.rs`, `part6_retention_dod_tests.rs` и `part6_network_dod_tests.rs` (холодный старт, кворум и anti-rollback, TTL/Untouchables/LRU >= 1 GiB/VACUUM, Эко-режим 0 сокетов → включение → shutdown, офлайн-очередь DM, PoW-голосование и конфликт портативной идентичности).
 
+## 12. Разделение поиска, универсальный Share, счётчик VPN-трафика и полировка «Моей волны»
+- **Счётчик VPN-трафика поиска (`crates/core/src/vpn_traffic.rs`, `vpn_bridge.rs`):** атомарный учёт байт по запросам, реально проходящим через `AmneziaWG` или встроенный `Tor`, с помесячной статистикой (`YYYY-MM`) в `settings.json`.
+- **Бэкап исходного кода (`crates/infra/src/github_source_backup.rs`, `local_backup.rs`, `webdav.rs`):** загрузка ZIP-архива репозитория GitHub в `asrx_source.zip` с включением в `manifest.json` и синхронизацией WebDAV; UI-переключатель разблокируется 5 нажатиями на версию.
+- **Шеринг (`crates/app/src/share_bridge.rs`, `crates/platform/src/android_share.rs`, `ShareHelper.kt`, `share_state.slint`, `share_modal.slint`):** на Android вызывает `Intent(ACTION_SEND)` через JNI, на ПК — `ShareModal` (Telegram, карточка, Magnet, LAN HTTP URL).
+- **Разделение поиска по вкладкам (`crates/core/src/downloads_search.rs`, `crates/app/src/{search_bridge,downloads_search_bridge,downloads_worker,downloads_rqbit,downloads_aria2}.rs`, `downloads_search_state.slint`, `downloads_search_panel.slint`):** `SearchState` жёстко фильтрует выдачу только до фильмов и сериалов (`All / Movies / Series`), а `DownloadsSearchState` внутри «Загрузки (Офлайн)» выполняет универсальный поиск по всем категориям с поддержкой прямой загрузки целой папки/раздачи (`file_id == 0`).
+- **Музыкальные улучшения (`music.rs`, `downloads_rqbit_seeding.rs`, `lan_bridge_app.rs`, `music_mini_player.slint`, `music_sidebar_player.slint`, `music_settings_card.slint`, `music_library_tab.slint`):** бейджи качества аудио с Hi-Res подсветкой в мини-плеерах, настройка `auto_seed_saved_tracks` (выкл по умолчанию) и кнопка массовой раздачи «Раздавать все сохранённые».
+
+
 

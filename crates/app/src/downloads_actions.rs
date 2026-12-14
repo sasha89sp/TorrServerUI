@@ -4,7 +4,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use torrserver_core::{build_magnet_with_trackers, format_bytes};
 use torrserver_infra::{
-    clear_music_temp_cache_all, clear_poster_cache, delete_watched_downloads,
+    clear_music_temp_cache_all, clear_poster_cache, delete_watched_downloads, directory_size_bytes,
 };
 use torrserver_platform::{open_directory_in_file_manager, set_clipboard_text};
 use torrserver_ui::slint::{self, ComponentHandle, SharedString};
@@ -87,9 +87,14 @@ pub fn wire_downloads_extra_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow
                 );
                 return;
             }
-            let disk_bytes = fs::metadata(Path::new(&rec.save_path))
-                .map(|m| m.len())
-                .unwrap_or(rec.size_bytes.max(rec.downloaded_bytes));
+            let disk_path = Path::new(&rec.save_path);
+            let disk_bytes = if disk_path.is_dir() {
+                directory_size_bytes(disk_path)
+            } else {
+                fs::metadata(disk_path)
+                    .map(|m| m.len())
+                    .unwrap_or(rec.size_bytes.max(rec.downloaded_bytes))
+            };
             let title = if !rec.file_name.trim().is_empty() {
                 rec.file_name.clone()
             } else {
@@ -339,7 +344,11 @@ pub fn remove_download_now(
             let _ = fs::remove_file(&part);
             let _ = fs::remove_file(&aria2_meta);
             if !rec.is_on_disk() || delete_completed_file {
-                let _ = fs::remove_file(&target);
+                if target.is_dir() {
+                    let _ = fs::remove_dir_all(&target);
+                } else {
+                    let _ = fs::remove_file(&target);
+                }
             }
             let _ = c_bg.db.delete_offline_download(&rec.id);
             let c_lan = Arc::clone(&c_bg);

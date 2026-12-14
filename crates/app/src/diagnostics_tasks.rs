@@ -243,8 +243,11 @@ pub fn start_live_profiler_loop(ctrl: &Arc<AppController>, weak: slint::Weak<Mai
     ctrl.runtime.spawn(async move {
         let mut profiler = ProcessProfiler::new();
         let mut tick = tokio::time::interval(Duration::from_secs(2));
+        let mut ticks: u32 = 0;
+        let mut last_flushed_total: u64 = c.vpn.manager.traffic_snapshot().all_time_total();
         loop {
             tick.tick().await;
+            ticks = ticks.wrapping_add(1);
             let ts = Local::now().format("%H:%M:%S").to_string();
             let mut sample = profiler.sample(ts);
             if let Some(pid) = c.engine.manager.managed_pid() {
@@ -298,12 +301,22 @@ pub fn start_live_profiler_loop(ctrl: &Arc<AppController>, weak: slint::Weak<Mai
             if let Ok(mut g) = c.diag.last_bottleneck.lock() {
                 *g = Some(report);
             }
+            if ticks % 30 == 0 {
+                let snap = c.vpn.manager.traffic_snapshot();
+                let cur_total = snap.all_time_total();
+                if cur_total != last_flushed_total {
+                    last_flushed_total = cur_total;
+                    let persisted = snap.to_persisted_stats(chrono::Utc::now().timestamp());
+                    c.mutate_settings(|s| s.amnezia.traffic = persisted);
+                }
+            }
             let matrix_ram_text = if sample.matrix_rss_bytes > 0 {
                 format_bytes(sample.matrix_rss_bytes)
             } else {
                 "Внешний / выкл".to_string()
             };
             let w = weak.clone();
+            let c_ui = Arc::clone(&c);
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(win) = w.upgrade() {
                     let ds = win.global::<DiagnosticsState>();
@@ -319,6 +332,7 @@ pub fn start_live_profiler_loop(ctrl: &Arc<AppController>, weak: slint::Weak<Mai
                     ds.set_bottleneck_summary(SharedString::from(summary_text));
                     ds.set_bottleneck_details(SharedString::from(details_text));
                     ds.set_slow_ops_count(slow_cnt);
+                    crate::vpn_bridge::sync_vpn_traffic_ui(&c_ui, &win);
                 }
             });
         }

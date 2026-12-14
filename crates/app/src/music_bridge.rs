@@ -179,6 +179,7 @@ pub fn sync_music_ui(ctrl: &AppController, ui: &MainWindow) {
     m.set_show_sidebar_player(cfg.show_sidebar_player);
     m.set_pause_on_headphone_unplug(cfg.pause_on_headphone_unplug);
     m.set_replay_gain_enabled(cfg.replay_gain_enabled);
+    m.set_auto_seed_saved(cfg.auto_seed_saved_tracks);
 }
 
 fn sync_top_and_search_models(ctrl: &AppController, ui: &MainWindow) {
@@ -401,6 +402,26 @@ pub fn wire_music_settings_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow)
             let mult = replay_gain_multiplier(rg_db, next.music.replay_gain_enabled);
             c.music.player.set_gain_multiplier(mult);
             push_music_ui_async(&c, &w);
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        m.on_toggle_auto_seed_saved(move || {
+            let next = c.mutate_settings(|s| {
+                s.music.auto_seed_saved_tracks = !s.music.auto_seed_saved_tracks;
+            });
+            if next.music.auto_seed_saved_tracks {
+                crate::downloads_rqbit::seed_all_saved_music_tracks(&c, w.clone(), true);
+            }
+            push_music_ui_async(&c, &w);
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        m.on_seed_all_saved_tracks(move || {
+            crate::downloads_rqbit::seed_all_saved_music_tracks(&c, w.clone(), true);
         });
     }
     {

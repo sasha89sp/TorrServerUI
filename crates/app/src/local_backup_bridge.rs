@@ -2,10 +2,11 @@ use chrono::Utc;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
-use torrserver_core::{AppSettings, HistoryStore};
+use torrserver_core::{format_bytes, AppSettings, HistoryStore};
 use torrserver_infra::{
-    collect_backup_files, create_full_local_backup, export_text_artifact, load_history,
-    restore_full_local_backup, save_history_atomic, save_settings_atomic, WebDavClient,
+    collect_backup_files, create_full_local_backup, download_github_source_into_backup,
+    export_text_artifact, load_history, restore_full_local_backup, save_history_atomic,
+    save_settings_atomic, WebDavClient,
 };
 use torrserver_platform::{
     detect_system_appearance, open_directory_in_file_manager, pick_directory, pick_json_file,
@@ -41,56 +42,31 @@ pub fn wire_local_backup_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
-        ss.on_create_full_backup_now(move || {
-            let db = c.db.clone();
-            let paths = c.storage.paths.clone();
-            let include_secrets = c
-                .settings
-                .lock()
-                .map(|s| s.webdav.backup_include_secrets)
-                .unwrap_or(false);
-            let c_bg = Arc::clone(&c);
-            let w_bg = w.clone();
-            c.runtime.spawn_blocking(move || {
-                let (ok, note, created_dir) =
-                    match create_full_local_backup(&paths, &db, include_secrets) {
-                        Ok(info) => {
-                            let now = Utc::now().timestamp();
-                            c_bg.mutate_settings(|s| s.webdav.last_backup_at = now);
-                            let msg = format!(
-                                "Полный бэкап сохранён ({} ф.): {}",
-                                info.files_count,
-                                info.dir_path.display()
-                            );
-                            c_bg.logger.info(msg.clone());
-                            (true, msg, Some(info.dir_path))
-                        }
-                        Err(err) => {
-                            c_bg.logger.warn(format!("Ошибка полного бэкапа: {err}"));
-                            (false, err, None)
-                        }
-                    };
-                if let Some(dir_path) = created_dir {
-                    let c_up = Arc::clone(&c_bg);
-                    c_bg.runtime.spawn(async move {
-                        upload_backup_to_webdav_if_enabled(&c_up, dir_path).await;
-                    });
-                }
-                if ok {
-                    show_toast(&c_bg.runtime, &w_bg, "Полный локальный бэкап создан");
-                    refresh_storage_usage_async(&c_bg, w_bg.clone());
-                } else {
-                    show_toast(&c_bg.runtime, &w_bg, format!("Ошибка бэкапа: {note}"));
-                }
-                let logs = c_bg.logger.recent_events();
-                let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(win) = w_bg.upgrade() {
-                        win.set_storage_status_note(SharedString::from(note));
-                        push_sync_security_to_ui(&c_bg, &win);
-                        push_logs_to_ui(&win, &logs);
-                    }
-                });
+        ss.on_toggle_backup_include_source(move || {
+            let next = c.mutate_settings(|s| {
+                s.webdav.backup_include_github_source = !s.webdav.backup_include_github_source;
             });
+            let state = if next.webdav.backup_include_github_source {
+                "включён"
+            } else {
+                "выключен"
+            };
+            show_toast(
+                &c.runtime,
+                &w,
+                format!("Бэкап исходного кода GitHub в локальную копию и облако {state}"),
+            );
+            if let Some(win) = w.upgrade() {
+                push_sync_security_to_ui(&c, &win);
+            }
+        });
+    }
+
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ss.on_create_full_backup_now(move || {
+            spawn_full_backup_task(&c, Some(w.clone()));
         });
     }
 
@@ -314,44 +290,175 @@ fn import_portable_settings_action(ctrl: &Arc<AppController>, weak: slint::Weak<
     });
 }
 
+pub fn spawn_full_backup_task(ctrl: &Arc<AppController>, weak: Option<slint::Weak<MainWindow>>) {
+    let c = Arc::clone(ctrl);
+    ctrl.runtime.spawn(async move {
+        execute_full_backup_pipeline(&c, weak, false).await;
+    });
+}
+
+pub async fn execute_full_backup_pipeline(
+    ctrl: &Arc<AppController>,
+    weak: Option<slint::Weak<MainWindow>>,
+    scheduled: bool,
+) {
+    let (include_secrets, include_source, update_repo, webdav_enabled) = ctrl
+        .settings
+        .lock()
+        .map(|s| {
+            (
+                s.webdav.backup_include_secrets,
+                s.webdav.backup_include_github_source,
+                s.update_repo.clone(),
+                s.webdav.enabled && !s.webdav.username.trim().is_empty(),
+            )
+        })
+        .unwrap_or((false, false, String::new(), false));
+
+    let db = ctrl.db.clone();
+    let paths = ctrl.storage.paths.clone();
+    let backup_res =
+        tokio::task::spawn_blocking(move || create_full_local_backup(&paths, &db, include_secrets))
+            .await
+            .map_err(|e| format!("Ошибка потока бэкапа: {e}"))
+            .and_then(|r| r);
+
+    match backup_res {
+        Ok(mut info) => {
+            let now = Utc::now().timestamp();
+            ctrl.mutate_settings(|s| s.webdav.last_backup_at = now);
+
+            let mut extra_notes = Vec::new();
+            if include_source {
+                if let Some(ref w) = weak {
+                    show_toast(
+                        &ctrl.runtime,
+                        w,
+                        "Загрузка исходного кода GitHub в бэкап...",
+                    );
+                }
+                let vpn_proxy = crate::vpn_failover::resolve_active_vpn_socks5h(ctrl);
+                match download_github_source_into_backup(
+                    &info.dir_path,
+                    &update_repo,
+                    vpn_proxy.as_deref(),
+                )
+                .await
+                {
+                    Ok((_, sz)) => {
+                        info.files_count += 1;
+                        let sz_str = format_bytes(sz);
+                        ctrl.logger.info(format!(
+                            "GitHub source archive saved into backup ({sz_str})"
+                        ));
+                        extra_notes.push(format!("исходный код GitHub ({sz_str})"));
+                    }
+                    Err(err) => {
+                        ctrl.logger
+                            .warn(format!("GitHub source backup skipped/failed: {err}"));
+                        extra_notes.push("исходники GitHub: не скачаны".to_string());
+                    }
+                }
+            }
+
+            if webdav_enabled {
+                if let Some(uploaded) =
+                    upload_backup_to_webdav_if_enabled(ctrl, info.dir_path.clone()).await
+                {
+                    extra_notes.push(format!("облако WebDAV: {uploaded} ф."));
+                }
+            }
+
+            let suffix = if extra_notes.is_empty() {
+                String::new()
+            } else {
+                format!(" [{}]", extra_notes.join(", "))
+            };
+            let prefix = if scheduled {
+                "Автобэкап"
+            } else {
+                "Полный бэкап"
+            };
+            let msg = format!(
+                "{prefix} сохранён ({} ф.){suffix}: {}",
+                info.files_count,
+                info.dir_path.display()
+            );
+            ctrl.logger.info(msg.clone());
+            if let Some(ref w) = weak {
+                show_toast(&ctrl.runtime, w, format!("{prefix} создан{suffix}"));
+                refresh_storage_usage_async(ctrl, w.clone());
+                let logs = ctrl.logger.recent_events();
+                let c_ui = Arc::clone(ctrl);
+                let w_ui = w.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(win) = w_ui.upgrade() {
+                        win.set_storage_status_note(SharedString::from(msg));
+                        push_sync_security_to_ui(&c_ui, &win);
+                        push_logs_to_ui(&win, &logs);
+                    }
+                });
+            }
+        }
+        Err(err) => {
+            ctrl.logger.warn(format!("Ошибка полного бэкапа: {err}"));
+            if let Some(ref w) = weak {
+                show_toast(&ctrl.runtime, w, format!("Ошибка бэкапа: {err}"));
+                let logs = ctrl.logger.recent_events();
+                let c_ui = Arc::clone(ctrl);
+                let w_ui = w.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(win) = w_ui.upgrade() {
+                        win.set_storage_status_note(SharedString::from(err));
+                        push_sync_security_to_ui(&c_ui, &win);
+                        push_logs_to_ui(&win, &logs);
+                    }
+                });
+            }
+        }
+    }
+}
+
 /// Uploads a completed `full_backup_*` directory to WebDAV cloud (`<folder>/backups/<name>/`)
 /// whenever WebDAV is enabled and credentials are unlocked. Rotates remote copies (max 5).
-pub async fn upload_backup_to_webdav_if_enabled(ctrl: &Arc<AppController>, backup_dir: PathBuf) {
+pub async fn upload_backup_to_webdav_if_enabled(
+    ctrl: &Arc<AppController>,
+    backup_dir: PathBuf,
+) -> Option<usize> {
     let webdav_cfg = ctrl
         .settings
         .lock()
         .map(|s| s.webdav.clone())
         .unwrap_or_default();
     if !webdav_cfg.enabled || webdav_cfg.username.trim().is_empty() {
-        return;
+        return None;
     }
     let pw = ctrl.sync_sec.snapshot_secrets().webdav_password;
     let Ok(client) = WebDavClient::from_settings(&webdav_cfg, &pw) else {
-        return;
+        return None;
     };
-    let Some(folder_name) = backup_dir
+    let folder_name = backup_dir
         .file_name()
         .and_then(|n| n.to_str())
-        .map(str::to_string)
-    else {
-        return;
-    };
+        .map(str::to_string)?;
     let dir_clone = backup_dir.clone();
     let files = tokio::task::spawn_blocking(move || collect_backup_files(&dir_clone))
         .await
         .unwrap_or_default();
     if files.is_empty() {
-        return;
+        return None;
     }
     match client.upload_backup_folder(&folder_name, &files, 5).await {
         Ok(cnt) => {
             ctrl.logger.info(format!(
                 "Full backup uploaded to WebDAV ({cnt} files): backups/{folder_name}"
             ));
+            Some(cnt)
         }
         Err(err) => {
             ctrl.logger
                 .warn(format!("WebDAV cloud backup upload skipped/failed: {err}"));
+            None
         }
     }
 }

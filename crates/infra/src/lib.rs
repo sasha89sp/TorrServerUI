@@ -6,6 +6,7 @@ pub mod db_music;
 pub mod db_music_sync;
 pub mod db_stage8;
 pub mod downloads;
+pub mod github_source_backup;
 pub mod history_store;
 pub mod local_backup;
 pub mod logging;
@@ -47,10 +48,12 @@ pub use downloads::{
     StreamWakeGuard,
 };
 pub use storage_providers::{clear_music_temp_cache_all, compute_unified_storage_usage};
+pub use github_source_backup::download_github_source_into_backup;
 pub use history_store::{load_history, save_history_atomic};
 pub use local_backup::{
-    collect_backup_files, create_full_local_backup, create_pre_upgrade_backup_if_needed,
-    is_version_downgrade, restore_full_local_backup, FullBackupInfo,
+    append_file_to_backup_manifest, collect_backup_files, create_full_local_backup,
+    create_pre_upgrade_backup_if_needed, is_version_downgrade, restore_full_local_backup,
+    FullBackupInfo,
 };
 pub use logging::AppLogger;
 pub use metadata::{
@@ -112,7 +115,7 @@ pub use vpn_installer::{
 };
 pub use vpn::{
     fetch_text_via_vpn_fallback, EmbeddedRustAwgBackend, EmbeddedTorBackend, ExternalAwgBackend,
-    HybridVpnManager, TorRuntimeStatus, VpnBackend, VpnStartError,
+    HybridVpnManager, TorRuntimeStatus, VpnBackend, VpnStartError, VpnTrafficSnapshot,
 };
 pub use vpn_proxy::{
     build_search_http_client, probe_vpn_tunnel, select_ordered_configs, AmneziaProxyManager,

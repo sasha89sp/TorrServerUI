@@ -5,7 +5,8 @@ use torrserver_core::{
 };
 use torrserver_infra::Aria2RuntimeState;
 use torrserver_platform::{
-    is_android_foreground_service_active, launch_video_player_with_title, PlatformCapabilities,
+    is_android_foreground_service_active, launch_video_player_with_title,
+    open_directory_in_file_manager, PlatformCapabilities,
 };
 use torrserver_rqbit::{is_engine_compiled, RqbitRuntimeState};
 use torrserver_ui::slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -14,6 +15,7 @@ use torrserver_ui::{
     StorageCategoryRow,
 };
 
+use crate::downloads_state::record_path_exists;
 use crate::stage8_helpers::show_toast;
 use crate::viewmodel::AppController;
 
@@ -266,25 +268,12 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 DownloadStatus::Completed => "На диске",
                 DownloadStatus::Error => "Ошибка",
             };
-            let uploaded_text = if r.uploaded_bytes > 0 || r.status == DownloadStatus::Seeding {
-                format_bytes(r.uploaded_bytes)
-            } else {
-                String::new()
-            };
-            let upload_speed_text = if r.upload_speed_bps > 0 {
-                format_speed(r.upload_speed_bps)
-            } else {
-                String::new()
-            };
-            let ratio_text = if r.uploaded_bytes > 0 || r.status == DownloadStatus::Seeding {
-                format!("{:.2}", r.ratio())
-            } else {
-                String::new()
-            };
+            let has_up = r.uploaded_bytes > 0 || r.status == DownloadStatus::Seeding;
+            let uploaded_text = if has_up { format_bytes(r.uploaded_bytes) } else { String::new() };
+            let upload_speed_text = if r.upload_speed_bps > 0 { format_speed(r.upload_speed_bps) } else { String::new() };
+            let ratio_text = if has_up { format!("{:.2}", r.ratio()) } else { String::new() };
             let can_seed = (rqbit_ok || (caps.supports_aria2 && aria2_bin.is_some()))
-                && r.is_on_disk()
-                && !r.torrent_hash.trim().is_empty()
-                && Path::new(&r.save_path).is_file();
+                && r.is_on_disk() && !r.torrent_hash.trim().is_empty() && record_path_exists(r);
 
             DownloadItemRow {
                 id: SharedString::from(r.id.as_str()),
@@ -338,23 +327,10 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     } else {
         format!("{downloading_count} активн., {queued_count} в очереди")
     };
-    let speed_limit_index = match cfg.speed_limit_mbps {
-        5 => 1,
-        10 => 2,
-        20 => 3,
-        _ => 0,
-    };
-    let upload_limit_index = match cfg.aria2_upload_limit_mbps {
-        1 => 1,
-        2 => 2,
-        5 => 3,
-        10 => 4,
-        _ => 0,
-    };
+    let speed_limit_index = match cfg.speed_limit_mbps { 5 => 1, 10 => 2, 20 => 3, _ => 0 };
+    let upload_limit_index = match cfg.aria2_upload_limit_mbps { 1 => 1, 2 => 2, 5 => 3, 10 => 4, _ => 0 };
     let parallel_index = (cfg.aria2_parallel.clamp(1, 3) - 1) as i32;
-    let dl_dir = ctrl
-        .downloads
-        .effective_downloads_dir(&cfg, &ctrl.storage.paths.downloads_dir);
+    let dl_dir = ctrl.downloads.effective_downloads_dir(&cfg, &ctrl.storage.paths.downloads_dir);
 
     let storage_total_bytes: u64 = usage.categories.iter().map(|c| c.bytes).sum();
     let cat_rows: Vec<StorageCategoryRow> = usage
@@ -458,6 +434,13 @@ pub fn open_local_downloaded_file(
     save_path: String,
 ) {
     let p = PathBuf::from(&save_path);
+    if p.is_dir() {
+        match open_directory_in_file_manager(&p) {
+            Ok(()) => show_toast(&ctrl.runtime, weak, "Открыта папка загрузки"),
+            Err(err) => show_toast(&ctrl.runtime, weak, err),
+        }
+        return;
+    }
     if !p.is_file() {
         show_toast(&ctrl.runtime, weak, "Локальный файл не найден на диске.");
         return;
@@ -469,17 +452,13 @@ pub fn open_local_downloaded_file(
         .to_string();
     let settings = ctrl.settings.lock().map(|s| s.clone()).unwrap_or_default();
     let player_exe = ctrl.engine.resolve_selected_player_exe(&settings.player);
-    if player_exe.is_none()
-        && crate::simple_mode_bridge::maybe_prompt_macos_player(ctrl, weak, &title)
-    {
+    if player_exe.is_none() && crate::simple_mode_bridge::maybe_prompt_macos_player(ctrl, weak, &title) {
         return;
     }
     let args = settings.player.custom_args.clone();
-    let c_bg = Arc::clone(ctrl);
-    let w_bg = weak.clone();
+    let (c_bg, w_bg) = (Arc::clone(ctrl), weak.clone());
     ctrl.runtime.spawn_blocking(move || {
-        match launch_video_player_with_title(player_exe.as_deref(), &args, &save_path, Some(&title))
-        {
+        match launch_video_player_with_title(player_exe.as_deref(), &args, &save_path, Some(&title)) {
             Ok(()) => {
                 if let Ok(mut list) = c_bg.downloads.records.lock() {
                     if let Some(rec) = list.iter_mut().find(|r| r.save_path == save_path) {

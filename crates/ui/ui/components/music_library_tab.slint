@@ -1,6 +1,7 @@
 import { Theme } from "../theme.slint";
 import { MusicState } from "../music_state.slint";
 import { MiniConsoleState } from "../stage8_state.slint";
+import { ShareState } from "../share_state.slint";
 
 export component WaveActionBtn inherits Rectangle {
     in property <string> label: "";
@@ -89,12 +90,22 @@ export component MusicLibraryTab inherits VerticalLayout {
             horizontal-stretch: 1;
         }
 
-        WaveActionBtn {
-            has-icon: true;
-            icon: @image-url("../icons/folder.svg");
-            label: "Открыть папку с музыкой";
-            tooltip-text: "Открыть папку сохранённых треков";
-            clicked => { MusicState.open-music-dir(); }
+        HorizontalLayout {
+            spacing: 6px;
+            WaveActionBtn {
+                has-icon: true;
+                icon: @image-url("../icons/arrow_up.svg");
+                label: "Раздавать все сохранённые";
+                tooltip-text: "Запустить раздачу всех сохранённых офлайн-треков (librqbit)";
+                clicked => { MusicState.seed-all-saved-tracks(); }
+            }
+            WaveActionBtn {
+                has-icon: true;
+                icon: @image-url("../icons/folder.svg");
+                label: "Открыть папку с музыкой";
+                tooltip-text: "Открыть папку сохранённых треков";
+                clicked => { MusicState.open-music-dir(); }
+            }
         }
     }
 
@@ -195,6 +206,12 @@ export component MusicLibraryTab inherits VerticalLayout {
                 icon: @image-url("../icons/globe.svg");
                 tooltip-text: item.saved ? "Копировать LAN HTTP-ссылку на сохранённый файл (Range 206)" : "Копировать LAN-ссылку (локальная сеть)";
                 clicked => { MusicState.copy-track-lan(item.id); }
+            }
+            if item.saved || item.has-magnet : WaveActionBtn {
+                has-icon: true;
+                icon: @image-url("../icons/share.svg");
+                tooltip-text: "Поделиться треком (Telegram / Копировать)";
+                clicked => { ShareState.share-music-track(item.id); }
             }
             WaveActionBtn {
                 has-icon: true;

@@ -6,8 +6,9 @@ use std::sync::{Arc, RwLock};
 
 use bytes::Bytes;
 use iroh::{Endpoint, EndpointId};
-use iroh_gossip::api::{Event as GossipEvent, GossipReceiver, GossipSender};
-use iroh_gossip::{Gossip, TopicId, ALPN as GOSSIP_ALPN};
+use iroh_gossip::{
+    Event as GossipEvent, Gossip, GossipReceiver, GossipSender, TopicId, ALPN as GOSSIP_ALPN,
+};
 use n0_future::StreamExt;
 
 use crate::error::{P2pError, P2pResult};

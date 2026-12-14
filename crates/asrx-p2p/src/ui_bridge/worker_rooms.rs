@@ -11,7 +11,7 @@ use crate::network::{
     next_gossip_packet, send_direct_packet, ChunkBitmap, FileTicket, GossipService, InviteTicket,
     NetRoomType, PacketBody, RoomSecurityState, VersionedPacket,
 };
-use crate::storage::OutgoingQueueStore;
+use crate::storage::{HistoryStore, OutgoingQueueStore};
 use crate::types::{AttachmentRecord, MessageStatus, RoomRecord, RoomType};
 use crate::ui_bridge::commands::P2pUiEvent;
 use crate::ui_bridge::worker_ops::handle_message_and_catalog_ops;

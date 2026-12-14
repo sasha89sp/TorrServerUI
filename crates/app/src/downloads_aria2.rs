@@ -104,10 +104,14 @@ pub fn spawn_aria2_download(
         rec.status = DownloadStatus::Downloading;
         update_record_and_ui(&c, &weak, &rec, true);
 
-        let target_dir = PathBuf::from(&rec.save_path)
-            .parent()
-            .map(PathBuf::from)
-            .unwrap_or_else(|| c.storage.paths.downloads_dir.clone());
+        let target_dir = if rec.file_id == 0 {
+            PathBuf::from(&rec.save_path)
+        } else {
+            PathBuf::from(&rec.save_path)
+                .parent()
+                .map(PathBuf::from)
+                .unwrap_or_else(|| c.storage.paths.downloads_dir.clone())
+        };
         let cached_opt = locate_cached_torrent_file(&c, &rec);
         let magnet = resolve_aria2_magnet(&c, &rec.torrent_hash, &rec.torrent_title);
 

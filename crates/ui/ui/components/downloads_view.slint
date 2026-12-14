@@ -5,6 +5,7 @@ import { DownloadsState, MiniConsoleState, PlatformCapsState } from "../stage8_s
 import { SelectDropdown, CheckRow } from "ui_controls.slint";
 import { DlBtn, DownloadItemCard } from "download_item_card.slint";
 import { TrafficMetricPill, DlBackendControls, DlFilterBar } from "downloads_header.slint";
+import { DownloadsSearchPanel } from "downloads_search_panel.slint";
 
 export component DownloadsView inherits Rectangle {
     background: Theme.bg-base;
@@ -14,6 +15,10 @@ export component DownloadsView inherits Rectangle {
     VerticalLayout {
         padding: narrow-pane ? 10px : 16px;
         spacing: 10px;
+
+        DownloadsSearchPanel {
+            narrow-pane: root.narrow-pane;
+        }
 
         // Top Traffic Stats (aria2c) + Smart LAN Bridge Quick Bar
         if !PlatformCapsState.simple-mode : Rectangle {

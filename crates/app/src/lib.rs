@@ -14,6 +14,7 @@ mod downloads_aria2_helpers;
 mod downloads_bridge;
 mod downloads_rqbit;
 mod downloads_rqbit_seeding;
+mod downloads_search_bridge;
 mod downloads_series;
 mod downloads_state;
 mod downloads_ui;
@@ -59,6 +60,7 @@ mod search_row_builder;
 mod search_state;
 mod search_webview;
 mod series_tracker_bridge;
+mod share_bridge;
 mod simple_mode_bridge;
 mod stage8_helpers;
 mod sync_security_bridge;
@@ -414,7 +416,15 @@ fn run_torrserver_ui_inner(
     set_android_foreground_service(false, "App exit");
     controller.engine.manager.shutdown_on_exit();
 
-    let final_settings = controller.settings.lock().map(|s| s.clone()).ok();
+    let traffic_persisted = controller
+        .vpn
+        .manager
+        .traffic_snapshot()
+        .to_persisted_stats(chrono::Utc::now().timestamp());
+    let final_settings = controller.settings.lock().map(|mut s| {
+        s.amnezia.traffic = traffic_persisted;
+        s.clone()
+    }).ok();
     if let Some(snapshot) = final_settings {
         let ro = controller.storage.read_only || controller.settings_write_locked;
         let _ = save_settings_atomic(&controller.storage.paths.settings_json, &snapshot, ro);

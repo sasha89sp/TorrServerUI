@@ -6,6 +6,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use torrserver_core::TorSettings;
 
+use super::traffic::VpnTrafficCounter;
+
 #[cfg(feature = "embedded-tor")]
 use arti_client::config::{BridgeConfigBuilder, TorClientConfigBuilder};
 #[cfg(feature = "embedded-tor")]
@@ -27,6 +29,8 @@ pub struct TorRuntimeStatus {
 pub struct EmbeddedTorBackend {
     #[allow(dead_code)]
     tor_dir: PathBuf,
+    #[allow(dead_code)]
+    traffic: Arc<VpnTrafficCounter>,
     state: Arc<Mutex<TorInner>>,
     #[cfg(feature = "embedded-tor")]
     boot_lock: Arc<tokio::sync::Mutex<()>>,
@@ -44,7 +48,7 @@ struct TorInner {
 }
 
 impl EmbeddedTorBackend {
-    pub fn new(tor_dir: PathBuf, default_port: u16) -> Self {
+    pub fn new(tor_dir: PathBuf, default_port: u16, traffic: Arc<VpnTrafficCounter>) -> Self {
         let port = if default_port < 1024 {
             10809
         } else {
@@ -52,6 +56,7 @@ impl EmbeddedTorBackend {
         };
         Self {
             tor_dir,
+            traffic,
             state: Arc::new(Mutex::new(TorInner {
                 running: false,
                 bootstrapping: false,
@@ -218,16 +223,18 @@ impl EmbeddedTorBackend {
                 }
             };
 
+            let traffic_srv = Arc::clone(&self.traffic);
             let server_task = tokio::spawn(async move {
                 while let Ok((mut stream, _)) = listener.accept().await {
                     let client = Arc::clone(&tor_client);
+                    let cnt = Arc::clone(&traffic_srv);
                     tokio::spawn(async move {
                         use super::socks5::{accept_socks5_connect, send_socks5_reply};
                         let Ok(target) = accept_socks5_connect(&mut stream).await else {
                             return;
                         };
                         let (host, port) = target.host_and_port();
-                        let mut tor_stream = match tokio::time::timeout(
+                        let tor_stream = match tokio::time::timeout(
                             std::time::Duration::from_secs(25),
                             client.connect((host.as_str(), port)),
                         )
@@ -240,7 +247,8 @@ impl EmbeddedTorBackend {
                             }
                         };
                         if send_socks5_reply(&mut stream, 0x00).await.is_ok() {
-                            let _ = tokio::io::copy_bidirectional(&mut stream, &mut tor_stream).await;
+                            super::traffic::copy_bidirectional_counted(stream, tor_stream, cnt)
+                                .await;
                         }
                     });
                 }

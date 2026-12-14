@@ -5,17 +5,17 @@ use std::sync::Arc;
 
 use iroh::protocol::Router;
 use iroh::EndpointId;
-use iroh_gossip::api::GossipSender;
+use iroh_gossip::GossipSender;
 use tokio::sync::{mpsc, watch, Mutex};
 use tokio::task::JoinHandle;
 
 use crate::crypto::{MasterStorageKey, QuorumKeySet};
-use crate::error::{P2pError, P2pResult};
+use crate::error::P2pResult;
 use crate::hlc::HlcClock;
 use crate::network::{
-    AsrxEndpoint, DevicePowerSnapshot, DiscoveryManager, FileSeedRegistry, GossipService,
-    IdentityVault, P2pRuntimePolicy, RoomAntiSpamGuard, RoomSecurityState, SyncStore,
-    TitForTatScheduler, TrustGraph, VoteEventPacket, VotingConfig,
+    AntiSpamPolicy, AsrxEndpoint, DevicePowerSnapshot, DiscoveryManager, FileSeedRegistry,
+    GossipService, IdentityVault, P2pRuntimePolicy, RoomAntiSpamGuard, RoomSecurityState,
+    SyncStore, TitForTatScheduler, TrustGraph, VoteEventPacket, VotingConfig,
 };
 use crate::storage::{
     checkpoint_truncate_both, ChatDb, HistoryStore, IndexDb, RetentionPolicy, StoragePaths,
@@ -121,7 +121,7 @@ impl WorkerState {
             voting_cfg,
             votes_by_item: HashMap::new(),
             room_security: HashMap::new(),
-            antispam: RoomAntiSpamGuard::default(),
+            antispam: RoomAntiSpamGuard::new(AntiSpamPolicy::public_group_default()),
             tft: TitForTatScheduler::new(),
             connected_peers: HashSet::new(),
             untouchable,

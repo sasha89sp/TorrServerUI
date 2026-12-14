@@ -163,29 +163,26 @@ pub fn ensure_lan_bridge_listener(ctrl: &Arc<AppController>, weak: slint::Weak<M
 
 /// Resumes previously seeding tasks (`librqbit` or `aria2c`) on startup when global seeding is ON.
 pub fn auto_resume_seeding_on_startup(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
-    let dl_cfg = ctrl
+    let (dl_cfg, auto_seed_music) = ctrl
         .settings
         .lock()
-        .map(|s| s.downloads.clone())
+        .map(|s| (s.downloads.clone(), s.music.auto_seed_saved_tracks))
         .unwrap_or_default();
     if !crate::downloads_rqbit::can_seed_automatically(&dl_cfg) {
+        if auto_seed_music {
+            crate::downloads_rqbit::seed_all_saved_music_tracks(ctrl, weak, false);
+        }
         return;
     }
     let aria2_ok = PlatformCapabilities::current().supports_aria2
-        && ctrl
-            .downloads
-            .aria2
-            .locate_binary(&dl_cfg.aria2_custom_path)
-            .is_some();
+        && ctrl.downloads.aria2.locate_binary(&dl_cfg.aria2_custom_path).is_some();
     let to_seed: Vec<OfflineDownloadRecord> = ctrl
         .downloads
         .records
         .lock()
         .map(|list| {
             list.iter()
-                .filter(|r| {
-                    r.status == DownloadStatus::Seeding && Path::new(&r.save_path).is_file()
-                })
+                .filter(|r| r.status == DownloadStatus::Seeding && crate::downloads_state::record_path_exists(r))
                 .cloned()
                 .collect()
         })
@@ -197,6 +194,9 @@ pub fn auto_resume_seeding_on_startup(ctrl: &Arc<AppController>, weak: slint::We
         } else if ctrl.downloads.rqbit.is_available() {
             crate::downloads_rqbit::spawn_rqbit_seeding_item(ctrl, weak.clone(), rec, false);
         }
+    }
+    if auto_seed_music {
+        crate::downloads_rqbit::seed_all_saved_music_tracks(ctrl, weak, false);
     }
 }
 
@@ -403,63 +403,40 @@ pub fn wire_lan_and_seeding_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow
         });
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ds.on_toggle_lan_bridge(move || {
-            let next = c.mutate_settings(|s| {
-                s.downloads.lan_bridge_enabled = !s.downloads.lan_bridge_enabled;
-            });
-            let msg = if next.downloads.lan_bridge_enabled {
-                "Умный LAN-мост включён."
-            } else {
-                "Умный LAN-мост выключен."
-            };
+            let next = c.mutate_settings(|s| s.downloads.lan_bridge_enabled = !s.downloads.lan_bridge_enabled);
+            let msg = if next.downloads.lan_bridge_enabled { "Умный LAN-мост включён." } else { "Умный LAN-мост выключен." };
             show_toast(&c.runtime, &w, msg);
             ensure_lan_bridge_listener(&c, w.clone());
         });
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ds.on_toggle_lan_bridge_expose_offline(move || {
-            c.mutate_settings(|s| {
-                s.downloads.lan_bridge_expose_offline_only =
-                    !s.downloads.lan_bridge_expose_offline_only;
-            });
+            c.mutate_settings(|s| s.downloads.lan_bridge_expose_offline_only = !s.downloads.lan_bridge_expose_offline_only);
             let c_bg = Arc::clone(&c);
-            c.runtime.spawn_blocking(move || {
-                sync_lan_bridge_state(&c_bg);
-            });
-            if let Some(win) = w.upgrade() {
-                sync_downloads_ui(&c, &win);
-            }
+            c.runtime.spawn_blocking(move || sync_lan_bridge_state(&c_bg));
+            if let Some(win) = w.upgrade() { sync_downloads_ui(&c, &win); }
         });
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ds.on_toggle_lan_bridge_auto_mark_viewed(move || {
-            let next = c.mutate_settings(|s| {
-                s.downloads.lan_bridge_auto_mark_viewed = !s.downloads.lan_bridge_auto_mark_viewed;
-            });
+            let next = c.mutate_settings(|s| s.downloads.lan_bridge_auto_mark_viewed = !s.downloads.lan_bridge_auto_mark_viewed);
             let c_bg = Arc::clone(&c);
-            c.runtime.spawn_blocking(move || {
-                sync_lan_bridge_state(&c_bg);
-            });
+            c.runtime.spawn_blocking(move || sync_lan_bridge_state(&c_bg));
             let msg = if next.downloads.lan_bridge_auto_mark_viewed {
                 "Автоотметка просмотренных серий между ТВ (Lampa Sync) включена."
             } else {
                 "Автоотметка просмотренных серий между ТВ отключена."
             };
             show_toast(&c.runtime, &w, msg);
-            if let Some(win) = w.upgrade() {
-                sync_downloads_ui(&c, &win);
-            }
+            if let Some(win) = w.upgrade() { sync_downloads_ui(&c, &win); }
         });
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ds.on_copy_lan_bridge_url(move || {
             let url = c.downloads.lan_bridge.build_base_url();
             let _ = set_clipboard_text(&url);

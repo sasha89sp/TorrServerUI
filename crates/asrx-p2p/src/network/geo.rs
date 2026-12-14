@@ -151,7 +151,7 @@ pub fn country_general_topic(country_code: &str, shard_index: u32) -> P2pResult<
     let canonical_key = append_shard_suffix(&base_key, shard_index);
     let topic_bytes = *blake3::hash(canonical_key.as_bytes()).as_bytes();
     let country_label = find_country(&cc)
-        .map(|(_, ru, _, _)| ru)
+        .map(|(_, ru, _, _)| *ru)
         .unwrap_or(cc.as_str());
     let display_name = if shard_index == 0 {
         format!("#{country_label} (общий)")
@@ -182,7 +182,7 @@ pub fn city_topic(
     let canonical_key = append_shard_suffix(&base_key, shard_index);
     let topic_bytes = *blake3::hash(canonical_key.as_bytes()).as_bytes();
     let city_label = find_city(&cc, &slug)
-        .map(|(_, ru, _)| ru)
+        .map(|(_, ru, _)| *ru)
         .unwrap_or(slug.as_str());
     let display_name = format!("#{city_label}-{}", shard_index + 1);
     Ok(GeoRoomDescriptor {

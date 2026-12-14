@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use torrserver_core::{
-    DownloadBackendKind, DownloadSettings, DownloadStatus, OfflineDownloadRecord, SeedingMode,
-    StorageUsageSummary,
+    DownloadBackendKind, DownloadSettings, DownloadStatus, OfflineDownloadRecord, SearchResult,
+    SeedingMode, StorageUsageSummary,
 };
 use torrserver_infra::{AppDatabase, Aria2Manager, DlnaRendererDevice, LanBridgeManager};
 use torrserver_platform::{
@@ -25,6 +25,23 @@ pub struct PendingSeriesDownload {
     pub torrent_title: String,
     pub all_targets: Vec<SeriesEpisodeTarget>,
     pub next_target: SeriesEpisodeTarget,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct SharePayload {
+    pub title: String,
+    pub kind_label: String,
+    pub meta: String,
+    pub formatted_text: String,
+    pub telegram_text: String,
+    pub magnet: String,
+    pub lan_url: String,
+    pub web_url: String,
+}
+
+pub fn record_path_exists(rec: &OfflineDownloadRecord) -> bool {
+    let p = Path::new(&rec.save_path);
+    p.is_file() || (rec.file_id == 0 && p.is_dir())
 }
 
 pub struct DownloadsContext {
@@ -50,6 +67,10 @@ pub struct DownloadsContext {
     pub pending_series_prompt: Mutex<Option<PendingSeriesDownload>>,
     pub active_filter: AtomicI32,
     pub pending_delete_id: Mutex<Option<String>>,
+    pub direct_magnets: Mutex<HashMap<String, String>>,
+    pub universal_search_results: Mutex<Vec<SearchResult>>,
+    pub universal_search_cat: AtomicI32,
+    pub share_payload: Mutex<SharePayload>,
 }
 
 impl DownloadsContext {
@@ -80,7 +101,7 @@ impl DownloadsContext {
                 rec.upload_speed_bps = 0;
                 if !cfg.seeding_enabled
                     || cfg.aria2_seeding_mode == SeedingMode::Off
-                    || !Path::new(&rec.save_path).is_file()
+                    || !record_path_exists(rec)
                 {
                     rec.status = DownloadStatus::Completed;
                     changed = true;
@@ -125,6 +146,10 @@ impl DownloadsContext {
             pending_series_prompt: Mutex::new(None),
             active_filter: AtomicI32::new(0),
             pending_delete_id: Mutex::new(None),
+            direct_magnets: Mutex::new(HashMap::new()),
+            universal_search_results: Mutex::new(Vec::new()),
+            universal_search_cat: AtomicI32::new(0),
+            share_payload: Mutex::new(SharePayload::default()),
         }
     }
 
@@ -165,11 +190,9 @@ impl DownloadsContext {
     pub fn is_torrent_downloaded(&self, hash: &str) -> bool {
         let h = hash.trim().to_ascii_lowercase();
         let guard = self.records.lock().unwrap_or_else(|e| e.into_inner());
-        guard.iter().any(|r| {
-            r.torrent_hash.eq_ignore_ascii_case(&h)
-                && r.is_on_disk()
-                && Path::new(&r.save_path).is_file()
-        })
+        guard
+            .iter()
+            .any(|r| r.torrent_hash.eq_ignore_ascii_case(&h) && r.is_on_disk() && record_path_exists(r))
     }
 
     pub fn is_torrent_queued(&self, hash: &str) -> bool {
@@ -194,7 +217,7 @@ impl DownloadsContext {
             r.torrent_hash.eq_ignore_ascii_case(&h)
                 && r.file_id == file_id
                 && r.is_on_disk()
-                && Path::new(&r.save_path).is_file()
+                && record_path_exists(r)
         })
     }
 
@@ -223,7 +246,7 @@ impl DownloadsContext {
                 r.torrent_hash.eq_ignore_ascii_case(&h)
                     && file_id.map(|fid| r.file_id == fid).unwrap_or(true)
                     && r.is_on_disk()
-                    && Path::new(&r.save_path).is_file()
+                    && record_path_exists(r)
             })
             .map(|r| r.save_path.clone())
     }

@@ -242,8 +242,14 @@ impl WebDavClient {
     async fn put_subpath_bytes(&self, subpath: &str, data: Vec<u8>) -> Result<(), String> {
         let clean = Self::validate_subpath(subpath)?;
         let url = format!("{}/{}/{}", self.base_url, self.folder, clean);
+        let timeout_secs = if data.len() > 256 * 1024 { 180 } else { 30 };
         let resp = self
-            .apply_auth(self.http.put(&url).body(data))
+            .apply_auth(
+                self.http
+                    .put(&url)
+                    .timeout(Duration::from_secs(timeout_secs))
+                    .body(data),
+            )
             .send()
             .await
             .map_err(|e| format!("WebDAV PUT {clean} failed: {e}"))?;
@@ -325,6 +331,7 @@ impl WebDavClient {
                     | "torrents_saved.json"
                     | "history.json"
                     | "secrets.enc"
+                    | "asrx_source.zip"
             );
             if !allowed {
                 continue;

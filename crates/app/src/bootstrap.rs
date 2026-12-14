@@ -300,6 +300,7 @@ fn bootstrap_app_inner(
         runtime.handle().clone(),
         &initial_vpn_json,
     ));
+    vpn.manager.load_persisted_traffic(&settings.amnezia.traffic);
     let playlists = Arc::new(PlaylistsContext::bootstrap(
         &db,
         &settings.playlists.default_playlist_id,

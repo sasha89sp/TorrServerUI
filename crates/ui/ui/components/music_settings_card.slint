@@ -77,6 +77,12 @@ export component MusicSettingsCard inherits Rectangle {
         }
 
         CheckRow {
+            label: "Автоматически раздавать сохранённые треки при запуске (librqbit)";
+            checked: MusicState.auto-seed-saved;
+            toggled => { MusicState.toggle-auto-seed-saved(); }
+        }
+
+        CheckRow {
             label: "Автоматически ставить музыку на паузу при запуске фильма";
             checked: MusicState.auto-pause-on-video;
             toggled => { MusicState.toggle-auto-pause-video(); }

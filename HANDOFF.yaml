@@ -3,31 +3,26 @@ version: "1.5.0"
 current_stage: 8
 last_updated: "2026-12-14"
 next_action: >
-  Завершена Часть 6 из 6 (финал Фазы 2) плана развития AsrX v1.5.0: все 6 частей Фаз 1 и 2
-  полностью реализованы (ни один существующий функционал не сломан; все `.rs`/`.slint`/`.kt`
-  строго `<= 500` строк; 0 `TODO`/заглушек; 0 `panic!`/`.unwrap()`/`.expect()` в `updater/`
-  и `network/`; 0 зависимостей `asrx-p2p` от `Slint`, Windows DPAPI и реестра):
-  (1) Единый `updater/` (`manifests.rs`, `quorum.rs`, `cold_start.rs` + `p2p_updater_host.rs`):
-      холодный старт `bootstrap.json` из редактируемого GitHub-репозитория / зеркал → DoH DNS TXT →
-      проверенного `bootstrap_cache.json` через `VpnBackend` fallback (`AmneziaWG`/`Tor`); топик
-      `system_updates_topic()`, anti-rollback `config_version`/`index_version`/`rotation_epoch`,
-      `RotationEpochConsensus`, приоритет P2P-волны `ALPN_FILES` и проверка `BLAKE3` при 2-шаговом
-      безопасном обновлении (применение строго по клику пользователя после бэкапа и остановки движков).
-  (2) Политика хранения и очистки `retention.rs` + `retention_helpers.rs`: 90-дневный TTL групп
-      (`0` = вечно для личек/гео/каталогов), сохранение `is_pinned` и ссылок `magnet:`/`iroh:`,
-      неприкосновенный минимум `UntouchableSet`, пол кэша вложений `1 GiB` (по умолчанию `5 GiB`),
-      безопасная 1-кликовая очистка `clear_evictable_blobs_safe` и ежесуточный `VACUUM`.
-  (3) Неблокирующий мост `ui_bridge/` (выделенный поток `p2p-worker` + `SlintP2pSink` через
-      `invoke_from_event_loop` + `spawn_blocking` для диалогов) и единственный пункт сайдбара
-      «Сообщество» (`tab-index = 9`: 4 вкладки, виртуализированный `ListView`, передача `magnet:`
-      в `librqbit`/`aria2c` и `TorrServer MatriX`, Эко-режим по умолчанию OFF, `relay-only`,
-      экспорт/импорт `24 слов BIP39` и зашифрованного `.axid`).
-  (4) Обновлённый реестр `OPEN_SOURCE_CREDITS` (13 проектов), ротация логов 10 МБ × 5 файлов,
-      гарантированное чистое завершение `P2pContext::shutdown()` и набор DoD-тестов
-      (`part6_dod_tests.rs`, `part6_retention_dod_tests.rs`, `part6_network_dod_tests.rs`).
-  Примечание по верификации: в контейнере сборки превью AI Studio установлен Node/Vite
-  (`compile_applet`/`lint_applet`), но отсутствует Rust toolchain (`cargo`); полная компиляция
-  Rust/Slint и прогон `cargo test` выполняются в GitHub Actions CI при пуше/релизе.
+  Завершены все доработки ветки v1.5.0 сверх плана 6 из 6 (все `.rs`/`.slint`/`.kt` файлы строго
+  `<= 498` строк; 0 `TODO`/заглушек; 0 зависимостей `asrx-p2p` от `Slint`, Windows DPAPI и реестра):
+  (1) Стабилизация CI и апдейтера: обновление `iroh = "1.0.3"` / `iroh-gossip = "0.103"`,
+      независимая публикация сборок Windows/macOS/Android в `release.yml`, исправление запуска
+      браузера на Windows и пустых трейлеров, сохранение числа сидов.
+  (2) Контроль VPN и бэкап исходников: счётчик трафика поиска только через AmneziaWG/Tor
+      (`vpn_traffic.rs`, за сессию и за месяц), а также скрытая опция включения загрузки
+      `asrx_source.zip` с GitHub в локальный и облачный WebDAV-бэкапы (5 нажатий на версию).
+  (3) Универсальное «Поделиться» (`ShareState` / `ShareModal` + Android `ACTION_SEND` через
+      `ShareHelper.kt` и `android_share.rs`): фильмы/сериалы, результаты поиска в Загрузках,
+      офлайн-файлы, сохранённые и текущий музыкальный трек (Telegram, карточка, Magnet, LAN HTTP).
+  (4) Чёткое разделение Поиска: «Поиск и Топ» показывает строго фильмы и сериалы (`Все / Фильмы /
+      Сериалы`), музыка осталась в «Моей волне», а универсальный поиск по всем категориям
+      (Программы/Игры/Фильмы/Сериалы/Музыка/Книги) с прямой загрузкой папки/раздачи (`file_id == 0`)
+      перенесён в раздел «Загрузки (Офлайн)» (`DownloadsSearchPanel` + `downloads_search_bridge.rs`).
+  (5) Полировка «Моей волны»: компактный бейдж качества (с акцентом Hi-Res) в обоих мини-плеерах,
+      настройка `auto_seed_saved_tracks` (выкл по умолчанию) и кнопка «Раздавать все сохранённые».
+  Примечание по верификации: в контейнере превью AI Studio установлен Node/Vite
+  (`compile_applet`/`lint_applet`), но отсутствует Rust toolchain (`cargo`) и Android Gradle SDK;
+  полная компиляция Rust/Slint/APK и прогон `cargo test` выполняются в GitHub Actions CI.
 stages:
   - id: 0
     name: "Каркас, документация и CI"

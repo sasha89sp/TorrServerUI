@@ -2,6 +2,7 @@ import { Theme } from "../theme.slint";
 import { SearchResultRow } from "../types.slint";
 import { MetadataSettingsState } from "../metadata_state.slint";
 import { MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
+import { ShareState } from "../share_state.slint";
 
 component SrIconBtn inherits Rectangle {
     in property <string> label;
@@ -124,6 +125,12 @@ component SrActionStrip inherits HorizontalLayout {
         label: PlatformCapsState.simple-mode ? "Версии" : "Все";
         tooltip-text: "Найти все версии этого фильма/сериала (4K, 1080p, разные озвучки)";
         clicked => { root.find-versions-clicked(); }
+    }
+    SrSvgBtn {
+        icon: @image-url("../icons/share.svg");
+        tooltip-text: "Поделиться раздачей (Telegram / Копировать)";
+        tint: Theme.text-secondary;
+        clicked => { ShareState.share-search-result(item.id); }
     }
     SrSvgBtn {
         icon: item.favorite ? @image-url("../icons/star.svg") : @image-url("../icons/star_outline.svg");

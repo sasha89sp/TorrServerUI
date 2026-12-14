@@ -1,0 +1,23 @@
+export global ShareState {
+    in-out property <bool> modal-open: false;
+    in-out property <string> item-kind-label: "Раздача";
+    in-out property <string> share-title: "";
+    in-out property <string> share-meta: "";
+    in-out property <string> formatted-preview: "";
+    in-out property <string> magnet-link: "";
+    in-out property <string> lan-url: "";
+    in-out property <string> web-url: "";
+
+    callback close-modal();
+    callback open-telegram();
+    callback copy-formatted-card();
+    callback copy-magnet();
+    callback copy-lan-url();
+
+    callback share-torrent(string);
+    callback share-search-result(string);
+    callback share-dl-search-result(string);
+    callback share-download(string);
+    callback share-music-track(string);
+    callback share-current-music-track();
+}

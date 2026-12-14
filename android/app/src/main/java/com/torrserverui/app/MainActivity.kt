@@ -110,7 +110,6 @@ class MainActivity : NativeActivity() {
         window?.decorView?.rootWindowInsets?.let { updateSafeInsets(it) }
     }
 
-
     private fun configureSystemBarsAndInsets() {
         applyDarkSystemBars()
         seedFallbackInsetsFromResources()
@@ -455,34 +454,16 @@ class MainActivity : NativeActivity() {
     /** Native in-app audio playback controls invoked from Rust via JNI. */
     fun musicPlayUrl(urlOrPath: String, volume: Float): Boolean =
         if (::musicPlayer.isInitialized) musicPlayer.playUrl(urlOrPath, volume) else false
-
-    fun musicPause() {
-        if (::musicPlayer.isInitialized) musicPlayer.pause()
-    }
-
-    fun musicResume() {
-        if (::musicPlayer.isInitialized) musicPlayer.resume()
-    }
-
-    fun musicStop() {
-        if (::musicPlayer.isInitialized) musicPlayer.stop()
-    }
-
-    fun musicSetVolume(volume: Float) {
-        if (::musicPlayer.isInitialized) musicPlayer.setVolume(volume)
-    }
-
-    fun musicSeek(positionMs: Long) {
-        if (::musicPlayer.isInitialized) musicPlayer.seekTo(positionMs)
-    }
-
+    fun musicPause() { if (::musicPlayer.isInitialized) musicPlayer.pause() }
+    fun musicResume() { if (::musicPlayer.isInitialized) musicPlayer.resume() }
+    fun musicStop() { if (::musicPlayer.isInitialized) musicPlayer.stop() }
+    fun musicSetVolume(volume: Float) { if (::musicPlayer.isInitialized) musicPlayer.setVolume(volume) }
+    fun musicSeek(positionMs: Long) { if (::musicPlayer.isInitialized) musicPlayer.seekTo(positionMs) }
     fun musicGetStatus(): String =
         if (::musicPlayer.isInitialized) musicPlayer.getStatusLine() else "0|0|0|"
-
     fun musicSetMetadata(title: String, artist: String, durationMs: Long) {
         if (::musicPlayer.isInitialized) musicPlayer.setMetadata(title, artist, durationMs)
     }
-
     fun musicPollAction(): String =
         if (::musicPlayer.isInitialized) musicPlayer.pollMediaAction() else ""
 
@@ -496,4 +477,6 @@ class MainActivity : NativeActivity() {
                 caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)
             ) && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
     } catch (_: Throwable) { false }
+
+    fun shareText(title: String, text: String): Boolean = ShareHelper.shareText(this, title, text)
 }

@@ -4,8 +4,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use torrserver_core::{DownloadBackendKind, DownloadStatus, OfflineDownloadRecord};
 use torrserver_infra::{
-    download_via_matrix_http, resolve_download_target_path, MatrixDownloadOutcome,
-    MatrixDownloadRequest,
+    download_via_matrix_http, resolve_download_target_path, sanitize_fs_segment,
+    MatrixDownloadOutcome, MatrixDownloadRequest,
 };
 use torrserver_platform::PlatformCapabilities;
 use torrserver_ui::slint;
@@ -108,7 +108,7 @@ pub(crate) fn resolve_effective_backend(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn enqueue_download_record(
+pub(crate) fn enqueue_download_record(
     ctrl: &Arc<AppController>,
     weak: slint::Weak<MainWindow>,
     hash: String,
@@ -126,7 +126,11 @@ fn enqueue_download_record(
     let base_dir = ctrl
         .downloads
         .effective_downloads_dir(&dl_cfg, &ctrl.storage.paths.downloads_dir);
-    let target_path = resolve_download_target_path(&base_dir, &torrent_title, &file_name, is_multi);
+    let target_path = if file_id == 0 {
+        base_dir.join(sanitize_fs_segment(&torrent_title))
+    } else {
+        resolve_download_target_path(&base_dir, &torrent_title, &file_name, is_multi)
+    };
 
     let Some(backend) = resolve_effective_backend(ctrl, &weak, &dl_cfg) else {
         return;

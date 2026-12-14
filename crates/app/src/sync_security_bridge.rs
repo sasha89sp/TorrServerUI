@@ -70,6 +70,10 @@ pub fn push_sync_security_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     ss.set_webdav_user(SharedString::from(settings.webdav.username.as_str()));
     ss.set_backup_schedule(settings.webdav.backup_schedule.as_index());
     ss.set_backup_include_secrets(settings.webdav.backup_include_secrets);
+    ss.set_source_backup_unlocked(
+        settings.webdav.source_backup_unlocked || settings.webdav.backup_include_github_source,
+    );
+    ss.set_backup_include_source(settings.webdav.backup_include_github_source);
     let last_backup_text = if settings.webdav.last_backup_at > 0 {
         DateTime::from_timestamp(settings.webdav.last_backup_at, 0)
             .map(|dt| dt.with_timezone(&Local).format("%d.%m.%Y %H:%M").to_string())

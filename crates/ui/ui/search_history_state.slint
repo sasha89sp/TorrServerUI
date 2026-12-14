@@ -7,6 +7,7 @@ export global SearchState {
     in-out property <int> quality-filter: 0; // 0=All, 1=4K, 2=1080p, 3=HDR, 4=HEVC
     in-out property <int> genre-filter: 0; // 0=All, 1..9 genres
     in-out property <string> custom-genre-label: "";
+    in-out property <int> kind-filter: 0; // 0=All, 1=Movies, 2=Series
     in-out property <bool> video-only: false;
     in-out property <int> provider-filter: 0; // 0=All, 1=RuTor, 2=RuTracker, 3=JacRed
     in-out property <int> sort-mode: 0; // 0=Seeds, 1=Size, 2=Date, 3=Title, 4=KP, 5=IMDb
@@ -64,6 +65,7 @@ export global SearchState {
     callback set-quality-filter(int);
     callback set-genre-filter(int);
     callback select-genre-by-name(string);
+    callback set-kind-filter(int);
     callback toggle-video-only();
     callback set-provider-filter(int);
     callback set-sort-mode(int);

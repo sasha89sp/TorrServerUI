@@ -13,18 +13,20 @@ mod embedded_awg_stack;
 pub mod embedded_tor;
 pub mod external_awg;
 pub mod socks5;
+pub mod traffic;
 
 use chrono::Utc;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use torrserver_core::{
     AmneziaConfigEntry, AmneziaMode, AmneziaSettings, TorSettings, TrackerFailCache,
-    VpnBackendKind,
+    VpnBackendKind, VpnTrafficStats,
 };
 
 pub use embedded_awg::EmbeddedRustAwgBackend;
 pub use embedded_tor::{EmbeddedTorBackend, TorRuntimeStatus};
 pub use external_awg::ExternalAwgBackend;
+pub use traffic::{VpnTrafficCounter, VpnTrafficSnapshot};
 
 #[derive(Debug, Clone)]
 pub enum VpnStartError {
@@ -82,6 +84,7 @@ pub struct HybridVpnManager {
     external: Arc<ExternalAwgBackend>,
     embedded: Arc<EmbeddedRustAwgBackend>,
     tor: Arc<EmbeddedTorBackend>,
+    traffic: Arc<VpnTrafficCounter>,
     state: Arc<Mutex<ManagerState>>,
 }
 
@@ -100,10 +103,25 @@ impl HybridVpnManager {
         tor_port: u16,
         rt_handle: tokio::runtime::Handle,
     ) -> Self {
+        let traffic = Arc::new(VpnTrafficCounter::new());
         Self {
-            external: Arc::new(ExternalAwgBackend::new(vpn_dir, socks_port)),
-            embedded: Arc::new(EmbeddedRustAwgBackend::new(socks_port, rt_handle)),
-            tor: Arc::new(EmbeddedTorBackend::new(tor_dir, tor_port)),
+            external: Arc::new(ExternalAwgBackend::new(
+                vpn_dir,
+                socks_port,
+                rt_handle.clone(),
+                Arc::clone(&traffic),
+            )),
+            embedded: Arc::new(EmbeddedRustAwgBackend::new(
+                socks_port,
+                rt_handle,
+                Arc::clone(&traffic),
+            )),
+            tor: Arc::new(EmbeddedTorBackend::new(
+                tor_dir,
+                tor_port,
+                Arc::clone(&traffic),
+            )),
+            traffic,
             state: Arc::new(Mutex::new(ManagerState {
                 active_kind: None,
                 last_error: String::new(),
@@ -111,6 +129,18 @@ impl HybridVpnManager {
                 fail_cache: TrackerFailCache::default(),
             })),
         }
+    }
+
+    pub fn load_persisted_traffic(&self, stats: &VpnTrafficStats) {
+        self.traffic.load_persisted(stats);
+    }
+
+    pub fn traffic_snapshot(&self) -> VpnTrafficSnapshot {
+        self.traffic.snapshot()
+    }
+
+    pub fn reset_traffic_stats(&self) -> VpnTrafficStats {
+        self.traffic.reset(Utc::now().timestamp())
     }
 
     pub fn vpn_dir(&self) -> PathBuf {

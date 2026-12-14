@@ -2,8 +2,7 @@ use std::sync::{Arc, Mutex};
 use tokio::runtime::Handle;
 use torrserver_core::{AppSettings, AutostartMode};
 use torrserver_infra::{
-    create_full_local_backup, detect_network_endpoints, save_settings_atomic, AppDatabase,
-    AppLogger, StorageState,
+    detect_network_endpoints, save_settings_atomic, AppDatabase, AppLogger, StorageState,
 };
 use torrserver_platform::{
     apply_autostart, detect_system_appearance, inspect_autostart, parse_hex_rgb,
@@ -169,6 +168,8 @@ impl AppController {
         wire_vpn_callbacks(self, ui);
         wire_playlists_callbacks(self, ui);
         wire_downloads_callbacks(self, ui);
+        crate::downloads_search_bridge::wire_downloads_search_callbacks(self, ui);
+        crate::share_bridge::wire_share_callbacks(self, ui);
         crate::music_bridge::wire_music_callbacks(self, ui);
         crate::tv_cast_app::wire_tv_cast_callbacks(self, ui);
         crate::series_tracker_bridge::wire_series_tracker_callbacks(self, ui);
@@ -367,48 +368,7 @@ impl AppController {
             let ctrl = Arc::clone(self);
             let weak = ui.as_weak();
             ui.on_trigger_db_backup(move || {
-                let db = ctrl.db.clone();
-                let paths = ctrl.storage.paths.clone();
-                let include_secrets = ctrl
-                    .settings
-                    .lock()
-                    .map(|s| s.webdav.backup_include_secrets)
-                    .unwrap_or(false);
-                let ctrl_bg = Arc::clone(&ctrl);
-                let weak_inner = weak.clone();
-
-                ctrl.runtime.spawn_blocking(move || {
-                    let (note, created_dir) = match create_full_local_backup(&paths, &db, include_secrets) {
-                        Ok(info) => {
-                            let msg = format!(
-                                "Полный бэкап ({} ф.): {}",
-                                info.files_count,
-                                info.dir_path.display()
-                            );
-                            ctrl_bg.logger.info(msg.clone());
-                            (msg, Some(info.dir_path))
-                        }
-                        Err(err) => {
-                            let msg = format!("Ошибка бэкапа: {err}");
-                            ctrl_bg.logger.warn(msg.clone());
-                            (msg, None)
-                        }
-                    };
-                    if let Some(dir_path) = created_dir {
-                        let c_up = Arc::clone(&ctrl_bg);
-                        ctrl_bg.runtime.spawn(async move {
-                            crate::local_backup_bridge::upload_backup_to_webdav_if_enabled(&c_up, dir_path)
-                                .await;
-                        });
-                    }
-                    let logs = ctrl_bg.logger.recent_events();
-                    let _ = slint::invoke_from_event_loop(move || {
-                        if let Some(win) = weak_inner.upgrade() {
-                            win.set_storage_status_note(SharedString::from(note));
-                            push_logs_to_ui(&win, &logs);
-                        }
-                    });
-                });
+                crate::local_backup_bridge::spawn_full_backup_task(&ctrl, Some(weak.clone()));
             });
         }
 

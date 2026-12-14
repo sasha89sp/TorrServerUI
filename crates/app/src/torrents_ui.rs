@@ -162,7 +162,7 @@ pub fn push_torrents_view_to_ui(
                 speed_text: SharedString::from(format_speed(t.down_speed_bps)),
                 up_speed_text: SharedString::from(format_speed(t.up_speed_bps)),
                 size_text: SharedString::from(format_bytes(t.size_bytes)),
-                peers_text: SharedString::from(format!("▲ {}/{}", t.seeds, t.peers)),
+                peers_text: SharedString::from(format!("Сиды: {} / {}", t.seeds, t.peers)),
                 cache_text: SharedString::from(format!("RAM {}", format_bytes(t.cache_bytes))),
                 pct_text: SharedString::from(format!("{}%", t.preload_pct.min(100))),
                 progress: (t.preload_pct as f32 / 100.0).clamp(0.0, 1.0),

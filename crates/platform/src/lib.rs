@@ -2,6 +2,7 @@
 pub mod android_audio;
 pub mod android_bridge;
 pub mod android_logcat;
+pub mod android_share;
 pub mod audio_player;
 #[cfg(not(target_os = "android"))]
 mod audio_player_desktop;
@@ -28,6 +29,7 @@ pub use android_bridge::{
     android_native_library_dir, android_safe_insets_dp, init_android_runtime,
     install_apk_from_path, open_in_app_url, show_android_startup_error, ApkInstallPrompt,
 };
+pub use android_share::try_native_share;
 pub use audio_player::{AudioPlaybackState, AudioSnapshot, AudioSource, NativeAudioPlayer};
 pub use autostart::{apply_autostart, inspect_autostart, AutostartStatus};
 pub use capabilities::{

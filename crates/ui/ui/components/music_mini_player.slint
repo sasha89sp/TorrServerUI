@@ -80,6 +80,27 @@ export component MusicMiniPlayer inherits Rectangle {
                         horizontal-stretch: 1;
                     }
 
+                    if !compact && MusicState.track-format-short != "" : Rectangle {
+                        height: 20px;
+                        border-radius: 5px;
+                        background: MusicState.track-is-hires ? Theme.accent-soft : Theme.bg-subtle;
+                        border-width: 1px;
+                        border-color: MusicState.track-is-hires
+                            ? Theme.accent.transparentize(0.45)
+                            : Theme.border-default;
+                        HorizontalLayout {
+                            padding-left: 7px;
+                            padding-right: 7px;
+                            Text {
+                                text: MusicState.track-format-short;
+                                color: MusicState.track-is-hires ? Theme.accent : Theme.text-secondary;
+                                font-size: Theme.font-badge;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
                     if !compact && MusicState.tv-cast-enabled : HorizontalLayout {
                         spacing: 4px;
                         alignment: center;

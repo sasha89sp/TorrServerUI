@@ -2,8 +2,8 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use torrserver_core::{
-    media_title_cache_key, HistoryStore, SearchGenreFilter, SearchProviderFilter,
-    SearchQualityFilter, SearchResult, SearchSort, TorrentMetadata,
+    media_title_cache_key, HistoryStore, SearchGenreFilter, SearchKindFilter,
+    SearchProviderFilter, SearchQualityFilter, SearchResult, SearchSort, TorrentMetadata,
 };
 use torrserver_infra::load_cached_genres_map;
 use torrserver_ui::slint;
@@ -18,6 +18,7 @@ pub struct SearchContext {
     pub quality_filter: Mutex<SearchQualityFilter>,
     pub genre_filter: Mutex<SearchGenreFilter>,
     pub custom_genre_filter: Mutex<String>,
+    pub kind_filter: Mutex<SearchKindFilter>,
     pub video_only: AtomicBool,
     pub provider_filter: Mutex<SearchProviderFilter>,
     pub sort_mode: Mutex<SearchSort>,
@@ -39,6 +40,7 @@ impl Default for SearchContext {
             quality_filter: Mutex::new(SearchQualityFilter::All),
             genre_filter: Mutex::new(SearchGenreFilter::All),
             custom_genre_filter: Mutex::new(String::new()),
+            kind_filter: Mutex::new(SearchKindFilter::All),
             video_only: AtomicBool::new(false),
             provider_filter: Mutex::new(SearchProviderFilter::All),
             sort_mode: Mutex::new(SearchSort::Seeds),
@@ -250,6 +252,10 @@ pub fn index_to_provider_filter(idx: i32) -> SearchProviderFilter {
         3 => SearchProviderFilter::JacRed,
         _ => SearchProviderFilter::All,
     }
+}
+
+pub fn index_to_kind_filter(idx: i32) -> SearchKindFilter {
+    SearchKindFilter::from_index(idx)
 }
 
 pub fn index_to_search_sort(idx: i32) -> SearchSort {

@@ -7,7 +7,7 @@ use torrserver_ui::slint::{self, ComponentHandle, Image, ModelRc, SharedString, 
 use torrserver_ui::{DetailsState, FrameThumbRow, MainWindow, SearchState};
 
 use crate::details_ui::load_slint_image_capped;
-use crate::link_opener::{open_configured_url, open_preview_imdb, open_preview_kinopoisk};
+use crate::link_opener::{open_preview_imdb, open_preview_kinopoisk, open_preview_trailer};
 use crate::poster_sync::evict_card_poster_cache;
 use crate::search_add::build_search_details_data;
 use crate::search_bridge::push_search_results_to_ui;
@@ -68,7 +68,7 @@ pub fn wire_search_preview_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow)
     {
         let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ss.on_open_preview_trailer(move |url| {
-            open_configured_url(&c, Some(w.clone()), url.to_string(), "Трейлер");
+            open_preview_trailer(&c, w.clone(), url.as_str());
         });
     }
     {
@@ -164,7 +164,7 @@ fn load_search_preview_internal(
     } else {
         "—".to_string()
     };
-    let seeds_text = format!("▲ {} / {}", item.seeds, item.leeches);
+    let seeds_text = format!("Сиды: {} / {}", item.seeds, item.leeches);
 
     {
         let w_init = weak.clone();

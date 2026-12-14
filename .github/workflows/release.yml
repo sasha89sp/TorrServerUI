@@ -48,13 +48,13 @@ jobs:
 
   publish-release:
     needs: [build-windows, build-macos, build-android]
-    if: needs.build-windows.result == 'success' && needs.build-macos.result == 'success' && needs.build-android.result == 'success'
+    if: always() && !cancelled() && (needs.build-windows.result == 'success' || needs.build-macos.result == 'success' || needs.build-android.result == 'success')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download all build artifacts
+      - name: Download available build artifacts
         uses: actions/download-artifact@v4
         with:
           path: release-artifacts
@@ -65,12 +65,22 @@ jobs:
           set -euo pipefail
           cd release-artifacts
           rm -f checksums.txt
-          sha256sum AsrX-* > checksums.txt
+          shopt -s nullglob
+          files=(AsrX-*)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No AsrX-* artifacts found to publish" >&2
+            exit 1
+          fi
+          sha256sum "${files[@]}" > checksums.txt
           cat checksums.txt
           ls -lh
 
       - name: Resolve version and release notes from Cargo.toml and CHANGELOG.md
         id: meta
+        env:
+          WIN_RESULT: ${{ needs.build-windows.result }}
+          MAC_RESULT: ${{ needs.build-macos.result }}
+          AND_RESULT: ${{ needs.build-android.result }}
         run: |
           python3 - <<'PY'
           import os, tomllib
@@ -105,14 +115,29 @@ jobs:
               text = f.read()
           parts = text.split("\n## ")
           body = ("## " + parts[1]).strip() if len(parts) > 1 else text.strip()
-          mac_note = (
-              "\n\n### Установка на macOS (Gatekeeper и встроенный aria2c)\n"
-              "- Модуль `aria2c` уже встроен в пакет `AsrX.app` — отдельно ставить через терминал не нужно.\n"
-              "- После переноса `AsrX.app` в «Программы», если macOS блокирует неподписанный билд, выполните в Терминале:\n"
-              "  `xattr -cr /Applications/AsrX.app`\n"
-          )
+
+          built = []
+          for label, res in [
+              ("Windows x64", os.environ.get("WIN_RESULT", "")),
+              ("macOS Universal", os.environ.get("MAC_RESULT", "")),
+              ("Android ARM64", os.environ.get("AND_RESULT", "")),
+          ]:
+              if res == "success":
+                  built.append(f"{label} ✅")
+              elif res:
+                  built.append(f"{label} ⚠️ ({res})")
+          platforms_note = "\n\n### Собранные платформы\n- " + "\n- ".join(built) if built else ""
+
+          mac_note = ""
+          if os.environ.get("MAC_RESULT", "") == "success":
+              mac_note = (
+                  "\n\n### Установка на macOS (Gatekeeper и встроенный aria2c)\n"
+                  "- Модуль `aria2c` уже встроен в пакет `AsrX.app` — отдельно ставить через терминал не нужно.\n"
+                  "- После переноса `AsrX.app` в «Программы», если macOS блокирует неподписанный билд, выполните в Терминале:\n"
+                  "  `xattr -cr /Applications/AsrX.app`\n"
+              )
           with open("release_notes.md", "w", encoding="utf-8") as out:
-              out.write(body + mac_note)
+              out.write(body + platforms_note + mac_note)
           PY
 
       - name: Publish GitHub Release

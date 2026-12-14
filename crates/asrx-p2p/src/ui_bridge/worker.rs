@@ -12,9 +12,8 @@ use crate::network::{
     DiscoveryManager, EndpointConfig, EndpointPresetMode, FileSeedRegistry, FileTransferHandler,
     GossipService, IncomingDirectPacket, PolicyDecision, SyncProtocolHandler, SyncStore,
     VersionedPacket, ALPN_DIRECT_MSG, ALPN_FILES, ALPN_GOSSIP, ALPN_SYNC,
-    DEFAULT_FILE_CHUNK_SIZE,
 };
-use crate::storage::{clear_evictable_blobs_safe, ExportService};
+use crate::storage::{clear_evictable_blobs_safe, ExportService, HistoryStore};
 use crate::ui_bridge::commands::{P2pBridgeHandle, P2pUiCommand, P2pUiEvent, P2pUiSink};
 use crate::ui_bridge::worker_ops::{
     handle_edit_or_delete, handle_message_and_catalog_ops, handle_pin_message,

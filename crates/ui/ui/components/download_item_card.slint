@@ -2,6 +2,7 @@ import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DownloadItemRow } from "../types.slint";
 import { DownloadsState, MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
+import { ShareState } from "../share_state.slint";
 
 export component DlBtn inherits Rectangle {
     in property <string> label;
@@ -172,6 +173,14 @@ component DownloadCardActions inherits HorizontalLayout {
             primary: true;
             tooltip-text: "Возобновить загрузку";
             clicked => { DownloadsState.resume-download(item.id); }
+        }
+    }
+    if is-on-disk || item.torrent-hash != "" : VerticalLayout {
+        alignment: center;
+        DlIconBtn {
+            icon: @image-url("../icons/share.svg");
+            tooltip-text: "Поделиться файлом / ссылкой (Telegram / Копировать)";
+            clicked => { ShareState.share-download(item.id); }
         }
     }
     VerticalLayout {

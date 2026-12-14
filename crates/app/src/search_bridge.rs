@@ -5,7 +5,8 @@ use std::time::Instant;
 use torrserver_core::{
     build_all_versions_query, build_magnet_with_trackers,
     filter_and_sort_search_results_with_genres, is_likely_non_video_release, matches_custom_genre,
-    SearchGenreFilter, SearchProviderFilter, SearchQualityFilter, SearchSort, SearchTopPeriod,
+    matches_search_kind, SearchGenreFilter, SearchKindFilter, SearchProviderFilter,
+    SearchQualityFilter, SearchSort, SearchTopPeriod,
 };
 use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecModel};
 use torrserver_ui::{MainWindow, SearchResultRow, SearchState};
@@ -20,8 +21,8 @@ use crate::search_preview_bridge::resolve_search_cache_key;
 use crate::search_row_builder::{apply_genre_filter_by_name, clear_genre_filters_in_ui};
 use crate::search_state::{
     build_results_genre_map, ensure_cached_genres_loaded_async, format_genre_filter_status_note,
-    index_to_genre_filter, index_to_provider_filter, index_to_quality_filter,
-    index_to_search_sort,
+    index_to_genre_filter, index_to_kind_filter, index_to_provider_filter,
+    index_to_quality_filter, index_to_search_sort,
 };
 use crate::search_webview::launch_rutracker_webview_action;
 use crate::sync_security_bridge::persist_secret_mutation;
@@ -41,7 +42,7 @@ pub fn push_search_results_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let q_filter = ctrl.search.quality_filter.lock().map(|g| *g).unwrap_or(SearchQualityFilter::All);
     let g_filter = ctrl.search.genre_filter.lock().map(|g| *g).unwrap_or(SearchGenreFilter::All);
     let custom_genre = ctrl.search.custom_genre_filter.lock().map(|g| g.clone()).unwrap_or_default();
-    let video_only = ctrl.search.video_only.load(Ordering::Relaxed);
+    let kind_filter = ctrl.search.kind_filter.lock().map(|g| *g).unwrap_or(SearchKindFilter::All);
     let p_filter = ctrl.search.provider_filter.lock().map(|g| *g).unwrap_or(SearchProviderFilter::All);
     let sort = ctrl.search.sort_mode.lock().map(|g| *g).unwrap_or(SearchSort::Seeds);
 
@@ -80,9 +81,9 @@ pub fn push_search_results_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
             matches_custom_genre(r, meta_g, &custom_genre)
         });
     }
-    if video_only {
-        visible.retain(|r| !is_likely_non_video_release(&r.title));
-    }
+    visible.retain(|r| {
+        !is_likely_non_video_release(&r.title) && matches_search_kind(r, kind_filter)
+    });
     if simple_mode {
         visible = torrserver_core::curate_for_simple_mode(visible, sort);
     }
@@ -187,8 +188,8 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     {
         let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ss.on_load_top24(move || {
-            let period_idx = w.upgrade().map(|win| win.global::<SearchState>().get_top_period()).unwrap_or(0);
-            trigger_top_period_load(&c, &w, period_idx);
+            let p = w.upgrade().map(|win| win.global::<SearchState>().get_top_period()).unwrap_or(0);
+            trigger_top_period_load(&c, &w, p);
         });
     }
     {
@@ -196,20 +197,13 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         ss.on_load_top_period(move |period_idx| trigger_top_period_load(&c, &w, period_idx));
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ss.on_find_all_versions(move |id, only_4k| {
-            let Some(res) = c.search.find_result(id.as_str()) else {
-                return;
-            };
+            let Some(res) = c.search.find_result(id.as_str()) else { return; };
             let clean_q = build_all_versions_query(&res.title);
-            if clean_q.trim().is_empty() {
-                return;
-            }
+            if clean_q.trim().is_empty() { return; }
             let q_idx = if only_4k { 1 } else { 0 };
-            if let Ok(mut g) = c.search.quality_filter.lock() {
-                *g = index_to_quality_filter(q_idx);
-            }
+            if let Ok(mut g) = c.search.quality_filter.lock() { *g = index_to_quality_filter(q_idx); }
             if let Some(win) = w.upgrade() {
                 let s = win.global::<SearchState>();
                 s.set_mode(0);
@@ -271,10 +265,24 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     }
     {
         let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ss.on_set_kind_filter(move |idx| {
+            let kf = index_to_kind_filter(idx);
+            if let Ok(mut g) = c.search.kind_filter.lock() { *g = kf; }
+            if let Some(win) = w.upgrade() {
+                win.global::<SearchState>().set_kind_filter(kf.as_index());
+                push_search_results_to_ui(&c, &win);
+            }
+        });
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ss.on_toggle_video_only(move || {
             let next = !c.search.video_only.load(Ordering::Relaxed);
             c.search.video_only.store(next, Ordering::Relaxed);
-            if let Some(win) = w.upgrade() { win.global::<SearchState>().set_video_only(next); push_search_results_to_ui(&c, &win); }
+            if let Some(win) = w.upgrade() {
+                win.global::<SearchState>().set_video_only(next);
+                push_search_results_to_ui(&c, &win);
+            }
         });
     }
     {
@@ -292,8 +300,7 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         });
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ss.on_toggle_provider(move |idx| {
             c.mutate_settings(|s| match idx {
                 0 => s.search.enable_rutor = !s.search.enable_rutor,
@@ -301,30 +308,21 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 2 => s.search.enable_jacred = !s.search.enable_jacred,
                 _ => {}
             });
-            if let Some(win) = w.upgrade() {
-                push_search_config_to_ui(&c, &win);
-            }
+            if let Some(win) = w.upgrade() { push_search_config_to_ui(&c, &win); }
         });
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ss.on_save_rutracker_config(move |proxy, cookie| {
             let proxy_str = proxy.trim().to_string();
             let cookie_str = cookie.trim().to_string();
-            c.mutate_settings(|s| {
-                s.search.rutracker_proxy = proxy_str.clone();
-            });
-            if let Ok(mut g) = c.search.rutracker_cookie.lock() {
-                *g = cookie_str.clone();
-            }
+            c.mutate_settings(|s| s.search.rutracker_proxy = proxy_str.clone());
+            if let Ok(mut g) = c.search.rutracker_cookie.lock() { *g = cookie_str.clone(); }
             persist_secret_mutation(&c, |b| b.rutracker_cookie = cookie_str);
-            c.logger
-                .info("Updated RuTracker proxy settings and encrypted Cookie in SecretStore");
+            c.logger.info("Updated RuTracker proxy settings and encrypted Cookie in SecretStore");
             if let Some(win) = w.upgrade() {
                 push_search_config_to_ui(&c, &win);
-                win.global::<SearchState>()
-                    .set_status_note(SharedString::from("RuTracker proxy & encrypted cookie updated."));
+                win.global::<SearchState>().set_status_note(SharedString::from("RuTracker proxy & encrypted cookie updated."));
                 c.refresh_logs_in_ui(&win);
             }
         });
@@ -346,35 +344,16 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         ss.on_download_result_offline(move |id| add_search_result_action(&c, w.clone(), id.to_string(), false, true));
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ss.on_toggle_result_favorite(move |id| {
-            let Some(res) = c.search.find_result(id.as_str()) else {
-                return;
-            };
-            let fav_hash = if !res.infohash.is_empty() {
-                res.infohash.clone()
-            } else {
-                res.id.clone()
-            };
-            let magnet = if !res.magnet.is_empty() {
-                res.magnet.clone()
-            } else if !res.infohash.is_empty() {
-                build_magnet_with_trackers(&res.infohash, &res.title)
-            } else {
-                String::new()
-            };
+            let Some(res) = c.search.find_result(id.as_str()) else { return; };
+            let fav_hash = if !res.infohash.is_empty() { res.infohash.clone() } else { res.id.clone() };
+            let magnet = if !res.magnet.is_empty() { res.magnet.clone() }
+                else if !res.infohash.is_empty() { build_magnet_with_trackers(&res.infohash, &res.title) }
+                else { String::new() };
             {
                 let mut store = c.history.store.lock().unwrap_or_else(|e| e.into_inner());
-                store.toggle_favorite(
-                    &fav_hash,
-                    &res.title,
-                    &magnet,
-                    res.provider.label(),
-                    &res.topic_url,
-                    res.size_bytes,
-                    now_unix_secs(),
-                );
+                store.toggle_favorite(&fav_hash, &res.title, &magnet, res.provider.label(), &res.topic_url, res.size_bytes, now_unix_secs());
             }
             persist_history_async(&c);
             if let Some(win) = w.upgrade() {
@@ -384,11 +363,8 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         });
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        ss.on_open_result_topic(move |url| {
-            open_configured_url(&c, Some(w.clone()), url.to_string(), "Страница раздачи");
-        });
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ss.on_open_result_topic(move |url| open_configured_url(&c, Some(w.clone()), url.to_string(), "Страница раздачи"));
     }
 }
 

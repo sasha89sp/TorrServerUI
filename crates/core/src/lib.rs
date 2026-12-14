@@ -1,6 +1,7 @@
 pub mod credits;
 pub mod diagnostics;
 pub mod downloads;
+pub mod downloads_search;
 pub mod events;
 pub mod genres;
 pub mod history;
@@ -26,6 +27,7 @@ pub mod title_clean;
 pub mod torrents_logic;
 pub mod updates;
 pub mod vpn;
+pub mod vpn_traffic;
 pub mod vpn_types;
 
 pub use diagnostics::{
@@ -38,11 +40,14 @@ pub use downloads::{
     OfflineDownloadRecord, OfflineTrafficStats, PlaybackPosition, SeedingMode,
     StorageUsageSummary,
 };
+pub use downloads_search::{
+    classify_downloads_category, matches_downloads_search_category, DownloadsSearchCategory,
+};
 pub use storage_stats::{StorageCategoryStats, StorageStatsProvider, StorageStatsRegistry};
 pub use events::{AppEvent, EventBus};
 pub use genres::{
     is_likely_non_video_release, match_genre_filter_by_name, matches_custom_genre,
-    matches_search_genre, SearchGenreFilter,
+    matches_search_genre, matches_search_kind, SearchGenreFilter, SearchKindFilter,
 };
 pub use history::{HistoryEntry, HistoryStore, HISTORY_MAX_ITEMS};
 pub use i18n::{strings_for, StringsBundle};
@@ -117,6 +122,7 @@ pub use vpn::{
     AmneziaConfigMeta, AmneziaMode, AmneziaSettings, TrackerFailCache, CLOUDFLARE_WARP_ENDPOINTS,
     CLOUDFLARE_WARP_PUBKEY, TRACKER_DIRECT_TTL_SECS,
 };
+pub use vpn_traffic::{current_month_key, VpnTrafficStats};
 pub use vpn_types::{
     detect_awg2_unsupported_params, parse_awg_obfs_params, AwgObfsParams, TorSettings,
     VpnBackendKind,

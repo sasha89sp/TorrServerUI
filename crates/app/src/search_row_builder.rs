@@ -196,7 +196,7 @@ pub fn build_search_result_row(
         provider: SharedString::from(r.provider.label()),
         quality_badge: SharedString::from(quality),
         size_text: SharedString::from(size_text),
-        seeds_text: SharedString::from(format!("▲ {} / {}", r.seeds, r.leeches)),
+        seeds_text: SharedString::from(format!("Сиды: {} / {}", r.seeds, r.leeches)),
         date_text: SharedString::from(r.published_label.as_str()),
         topic_url: SharedString::from(r.topic_url.as_str()),
         favorite: history.is_favorite(fav_key),

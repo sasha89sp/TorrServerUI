@@ -24,6 +24,8 @@ export global SyncSecurityState {
     // 0 = Off, 1 = Daily, 2 = Every3Days, 3 = Weekly
     in-out property <int> backup-schedule: 0;
     in-out property <bool> backup-include-secrets: false;
+    in-out property <bool> source-backup-unlocked: false;
+    in-out property <bool> backup-include-source: false;
     in-out property <string> backup-last-text: "Ещё не создавался";
     in-out property <bool> sync-busy: false;
     in-out property <string> webdav-note: "";
@@ -42,6 +44,7 @@ export global SyncSecurityState {
     callback toggle-webdav-enabled();
     callback set-backup-schedule(int);
     callback toggle-backup-include-secrets();
+    callback toggle-backup-include-source();
     callback create-full-backup-now();
     callback restore-full-backup();
     callback open-backups-dir();

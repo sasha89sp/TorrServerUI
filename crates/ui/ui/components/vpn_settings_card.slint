@@ -342,6 +342,65 @@ export component VpnSettingsCard inherits Rectangle {
             wrap: word-wrap;
         }
 
+        // VPN/Tor search-only traffic counter
+        Rectangle {
+            border-radius: Theme.radius-control;
+            background: Theme.bg-base;
+            border-width: 1px;
+            border-color: Theme.border-default;
+
+            VerticalLayout {
+                padding: 10px;
+                spacing: 6px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "Счётчик трафика поиска через VPN / Tor";
+                        color: Theme.text-primary;
+                        font-size: Theme.font-badge;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    VpnBtn {
+                        label: "Сбросить";
+                        tooltip-text: "Обнулить счётчики трафика поиска за сессию, месяц и всё время";
+                        clicked => { VpnState.reset-traffic-stats(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text { text: "За сессию"; color: Theme.text-muted; font-size: Theme.font-badge; }
+                        Text { text: VpnState.traffic-session-text; color: Theme.accent; font-size: Theme.font-meta; font-weight: 700; overflow: elide; }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text { text: "За месяц"; color: Theme.text-muted; font-size: Theme.font-badge; }
+                        Text { text: VpnState.traffic-month-text; color: Theme.text-primary; font-size: Theme.font-meta; font-weight: 600; overflow: elide; }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text { text: "За всё время"; color: Theme.text-muted; font-size: Theme.font-badge; }
+                        Text { text: VpnState.traffic-total-text; color: Theme.text-primary; font-size: Theme.font-meta; font-weight: 600; overflow: elide; }
+                    }
+                }
+
+                Text {
+                    text: VpnState.traffic-detail-text + " • Стриминг TorrServer и загрузки librqbit/aria2c не учитываются";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-badge;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
         TorSettingsSection {}
     }
 }

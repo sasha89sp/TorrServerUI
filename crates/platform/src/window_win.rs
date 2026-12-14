@@ -277,27 +277,57 @@ pub fn open_url_in_browser(url: &str) -> Result<(), String> {
     }
 
     #[cfg(target_os = "windows")]
-    unsafe {
+    {
+        use std::os::windows::process::CommandExt;
+        use windows_sys::Win32::Foundation::{S_FALSE, S_OK};
+        use windows_sys::Win32::System::Com::{
+            CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
+        };
         use windows_sys::Win32::UI::Shell::ShellExecuteW;
         use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOW;
 
-        let mut verb: Vec<u16> = "open".encode_utf16().collect();
-        verb.push(0);
-        let mut target: Vec<u16> = trimmed.encode_utf16().collect();
-        target.push(0);
+        let shell_code: isize = unsafe {
+            let hr = CoInitializeEx(
+                std::ptr::null(),
+                (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32,
+            );
+            let need_uninit = hr == S_OK || hr == S_FALSE;
 
-        let res = ShellExecuteW(
-            std::ptr::null_mut(),
-            verb.as_ptr(),
-            target.as_ptr(),
-            std::ptr::null(),
-            std::ptr::null(),
-            SW_SHOW,
-        );
-        if (res as isize) <= 32 {
-            return Err("ShellExecuteW failed to launch browser".to_string());
+            let mut verb: Vec<u16> = "open".encode_utf16().collect();
+            verb.push(0);
+            let mut target: Vec<u16> = trimmed.encode_utf16().collect();
+            target.push(0);
+
+            let res = ShellExecuteW(
+                std::ptr::null_mut(),
+                verb.as_ptr(),
+                target.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                SW_SHOW,
+            );
+            if need_uninit {
+                CoUninitialize();
+            }
+            res as isize
+        };
+
+        if shell_code > 32 {
+            return Ok(());
         }
-        Ok(())
+
+        // Fallback via cmd start with CREATE_NO_WINDOW if ShellExecuteW fails on locked-down handlers
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let fallback = std::process::Command::new("cmd")
+            .args(["/C", "start", "", trimmed])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn();
+        match fallback {
+            Ok(_) => Ok(()),
+            Err(e) => Err(format!(
+                "ShellExecuteW failed (code {shell_code}) and fallback failed: {e}"
+            )),
+        }
     }
 
     #[cfg(target_os = "android")]

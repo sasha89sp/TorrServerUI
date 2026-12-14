@@ -220,3 +220,22 @@ pub fn open_preview_imdb(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow
     let url = build_imdb_url(imdb_id, orig, title, year);
     open_configured_url(ctrl, Some(weak), url, "IMDb");
 }
+
+pub fn open_preview_trailer(
+    ctrl: &Arc<AppController>,
+    weak: slint::Weak<MainWindow>,
+    raw_url: &str,
+) {
+    let sel_id = ctrl.search.current_selected_id();
+    let item = ctrl.search.find_result(&sel_id);
+    let meta = ctrl.search.preview_meta.lock().ok().and_then(|g| g.clone());
+    let title = meta
+        .as_ref()
+        .map(|m| m.title.clone())
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| item.map(|i| i.title))
+        .unwrap_or_default();
+    let year = meta.and_then(|m| m.year);
+    let url = resolve_trailer_url(raw_url, &title, year);
+    open_configured_url(ctrl, Some(weak), url, "Трейлер");
+}

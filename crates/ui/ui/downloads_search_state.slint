@@ -1,0 +1,30 @@
+export struct DlSearchRow {
+    id: string,
+    infohash: string,
+    title: string,
+    provider: string,
+    category-badge: string,
+    size-text: string,
+    seeds-text: string,
+    date-text: string,
+    topic-url: string,
+    is-dead: bool,
+}
+
+export global DownloadsSearchState {
+    in-out property <string> query: "";
+    // 0=All, 1=Программы, 2=Игры, 3=Фильмы, 4=Сериалы, 5=Музыка, 6=Книги
+    in-out property <int> category-filter: 0;
+    in-out property <bool> loading: false;
+    in-out property <bool> expanded: false;
+    in-out property <string> status-note: "";
+    in-out property <[DlSearchRow]> results;
+
+    callback submit-search(string);
+    callback set-category-filter(int);
+    callback toggle-expanded();
+    callback clear-results();
+    callback download-direct(string);
+    callback add-to-matrix(string);
+    callback open-topic(string);
+}

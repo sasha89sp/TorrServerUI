@@ -2,6 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DetailsState } from "../details_state.slint";
+import { ShareState } from "../share_state.slint";
 import { DetailsOverviewTab } from "details_overview_tab.slint";
 import { DetailsFilesTab } from "details_files_tab.slint";
 import { DetailsFramesTab, DetailsPeersTab } from "details_frames_peers.slint";
@@ -223,6 +224,29 @@ export component DetailsInspector inherits Rectangle {
                         horizontal-alignment: center;
                         vertical-alignment: center;
                     }
+                }
+            }
+
+            Rectangle {
+                width: 34px;
+                border-radius: Theme.radius-control;
+                opacity: selected-hash != "" ? 1.0 : 0.42;
+                background: selected-hash != "" && sh-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                border-width: 1px;
+                border-color: Theme.border-default;
+                sh-ta := TouchArea {
+                    mouse-cursor: selected-hash != "" ? pointer : default;
+                    clicked => {
+                        if root.selected-hash != "" {
+                            ShareState.share-torrent(root.selected-hash);
+                        }
+                    }
+                }
+                Image {
+                    source: @image-url("../icons/share.svg");
+                    width: 14px;
+                    height: 14px;
+                    colorize: selected-hash != "" ? Theme.text-primary : Theme.text-muted;
                 }
             }
 

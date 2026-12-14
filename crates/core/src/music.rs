@@ -105,6 +105,8 @@ pub struct MusicSettings {
     pub pause_on_headphone_unplug: bool,
     #[serde(default = "default_true")]
     pub replay_gain_enabled: bool,
+    #[serde(default)]
+    pub auto_seed_saved_tracks: bool,
 }
 
 impl Default for MusicSettings {
@@ -120,6 +122,7 @@ impl Default for MusicSettings {
             show_sidebar_player: true,
             pause_on_headphone_unplug: true,
             replay_gain_enabled: true,
+            auto_seed_saved_tracks: false,
         }
     }
 }
