@@ -220,10 +220,7 @@ pub async fn run_embedded_awg_stack(
                             tcp::SocketBuffer::new(vec![0u8; 65536]),
                         );
                         sock.set_keep_alive(Some(smoltcp::time::Duration::from_secs(20)));
-                        let o_rem = match remote.ip() {
-                            std::net::IpAddr::V4(v4) => v4.octets(),
-                            std::net::IpAddr::V6(_) => [0, 0, 0, 0],
-                        };
+                        let o_rem = remote.ip().octets();
                         let remote_ep = IpEndpoint::new(
                             IpAddress::Ipv4(Ipv4Address::new(o_rem[0], o_rem[1], o_rem[2], o_rem[3])),
                             remote.port(),
