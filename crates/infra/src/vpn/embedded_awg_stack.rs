@@ -143,7 +143,8 @@ pub async fn run_embedded_awg_stack(
 
     let mut device = VirtualIpDevice::new(cfg.mtu);
     let mut iface = Interface::new(Config::new(HardwareAddress::Ip), &mut device, now_smol(start));
-    let client_ip = Ipv4Address::from_bytes(&cfg.client_ipv4.octets());
+    let o_cli = cfg.client_ipv4.octets();
+    let client_ip = Ipv4Address::new(o_cli[0], o_cli[1], o_cli[2], o_cli[3]);
     iface.update_ip_addrs(|addrs| {
         let _ = addrs.push(IpCidr::new(IpAddress::Ipv4(client_ip), 32));
     });
@@ -186,8 +187,9 @@ pub async fn run_embedded_awg_stack(
                                     udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 4], vec![0u8; 2048]),
                                 );
                                 if sock.bind(port).is_ok() {
+                                    let o_dns = cfg.dns_ipv4.octets();
                                     let dns_ep = IpEndpoint::new(
-                                        IpAddress::Ipv4(Ipv4Address::from_bytes(&cfg.dns_ipv4.octets())),
+                                        IpAddress::Ipv4(Ipv4Address::new(o_dns[0], o_dns[1], o_dns[2], o_dns[3])),
                                         53,
                                     );
                                     if sock.send_slice(&query, dns_ep).is_ok() {
@@ -218,8 +220,12 @@ pub async fn run_embedded_awg_stack(
                             tcp::SocketBuffer::new(vec![0u8; 65536]),
                         );
                         sock.set_keep_alive(Some(smoltcp::time::Duration::from_secs(20)));
+                        let o_rem = match remote.ip() {
+                            std::net::IpAddr::V4(v4) => v4.octets(),
+                            std::net::IpAddr::V6(_) => [0, 0, 0, 0],
+                        };
                         let remote_ep = IpEndpoint::new(
-                            IpAddress::Ipv4(Ipv4Address::from_bytes(&remote.ip().octets())),
+                            IpAddress::Ipv4(Ipv4Address::new(o_rem[0], o_rem[1], o_rem[2], o_rem[3])),
                             remote.port(),
                         );
                         match sock.connect(iface.context(), remote_ep, local_port) {

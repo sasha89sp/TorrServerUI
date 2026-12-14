@@ -102,7 +102,7 @@ pub fn probe_audio_file_metadata(path: &Path) -> AudioFileProbeInfo {
 
     let file_size = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
 
-    if let Ok(probed) = Probe::open(path).and_then(|p| p.guess_file_type()) {
+    if let Ok(probed) = Probe::open(path).and_then(|p| Ok(p.guess_file_type()?)) {
         if let Ok(tagged) = probed.read() {
             let props = tagged.properties();
             info.duration_ms = props.duration().as_millis() as u64;
@@ -148,14 +148,14 @@ pub fn probe_audio_file_metadata(path: &Path) -> AudioFileProbeInfo {
                     if key_name.contains("replaygain_track_gain")
                         || key_name.contains("replaygaintrackgain")
                     {
-                        if let Some(db) = parse_replay_gain_db(val) {
+                        if let Some(db) = parse_replay_gain_db(&val) {
                             info.replay_gain_db = Some(db);
                         }
                     } else if album_gain.is_none()
                         && (key_name.contains("replaygain_album_gain")
                             || key_name.contains("replaygainalbumgain"))
                     {
-                        album_gain = parse_replay_gain_db(val);
+                        album_gain = parse_replay_gain_db(&val);
                     }
                 }
                 if info.replay_gain_db.is_none() {
