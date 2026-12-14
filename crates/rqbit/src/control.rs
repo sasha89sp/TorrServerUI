@@ -238,27 +238,32 @@ impl RqbitManager {
             let session_cloned = session.clone();
             drop(g);
 
-            let mut active_downloads = 0u32;
-            let mut active_seeding = 0u32;
-            let mut live_down_bps = 0u64;
-            let mut live_up_bps = 0u64;
+            let active_downloads = std::sync::atomic::AtomicU32::new(0);
+            let active_seeding = std::sync::atomic::AtomicU32::new(0);
+            let live_down_bps = std::sync::atomic::AtomicU64::new(0);
+            let live_up_bps = std::sync::atomic::AtomicU64::new(0);
 
             session_cloned.with_torrents(|iter| {
                 for (id, handle) in iter {
                     let st = handle.stats();
                     if matches!(st.state, TorrentStatsState::Live) {
                         if let Some(live) = st.live.as_ref() {
-                            live_down_bps = live_down_bps.saturating_add(live.download_speed.as_bytes());
-                            live_up_bps = live_up_bps.saturating_add(live.upload_speed.as_bytes());
+                            live_down_bps.fetch_add(live.download_speed.as_bytes(), std::sync::atomic::Ordering::Relaxed);
+                            live_up_bps.fetch_add(live.upload_speed.as_bytes(), std::sync::atomic::Ordering::Relaxed);
                         }
                         if st.finished || seeding_set.contains(&id) {
-                            active_seeding = active_seeding.saturating_add(1);
+                            active_seeding.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         } else {
-                            active_downloads = active_downloads.saturating_add(1);
+                            active_downloads.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         }
                     }
                 }
             });
+
+            let active_downloads = active_downloads.load(std::sync::atomic::Ordering::Relaxed);
+            let active_seeding = active_seeding.load(std::sync::atomic::Ordering::Relaxed);
+            let live_down_bps = live_down_bps.load(std::sync::atomic::Ordering::Relaxed);
+            let live_up_bps = live_up_bps.load(std::sync::atomic::Ordering::Relaxed);
 
             let state = if paused_for_stream {
                 RqbitRuntimeState::PausedForStream
