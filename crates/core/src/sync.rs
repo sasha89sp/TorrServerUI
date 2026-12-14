@@ -181,6 +181,7 @@ pub fn default_module_order() -> Vec<String> {
         "search".to_string(),
         "downloads".to_string(),
         "music".to_string(),
+        "community".to_string(),
         "history".to_string(),
         "workspace".to_string(),
         "diagnostics".to_string(),

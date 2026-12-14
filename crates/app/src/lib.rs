@@ -39,6 +39,14 @@ mod music_state;
 mod music_wave;
 mod os_bridge;
 mod p2p_bridge;
+#[cfg(feature = "p2p-community")]
+mod p2p_ui_bridge;
+#[cfg(feature = "p2p-community")]
+mod p2p_ui_community;
+#[cfg(feature = "p2p-community")]
+mod p2p_ui_sink;
+#[cfg(feature = "p2p-community")]
+mod p2p_updater_host;
 mod playback_ipc;
 mod playlists_bridge;
 mod playlists_export;
@@ -224,6 +232,22 @@ fn spawn_all_background_services(
     app_updater_bridge::start_silent_startup_update_check(controller, weak.clone());
     lan_bridge_app::ensure_lan_bridge_listener(controller, weak.clone());
     lan_bridge_app::auto_resume_seeding_on_startup(controller, weak.clone());
+    #[cfg(feature = "p2p-community")]
+    {
+        let p2p_cfg = controller
+            .settings
+            .lock()
+            .map(|s| s.clone())
+            .unwrap_or_default();
+        let sink = p2p_ui_bridge::build_p2p_sink(controller, weak.clone());
+        if let Err(err) = controller.p2p.start_worker(&p2p_cfg, sink) {
+            controller
+                .logger
+                .warn(format!("P2P worker startup warning: {err}"));
+        } else if p2p_cfg.p2p.enabled {
+            p2p_updater_host::check_cold_start_bootstrap_async(controller, weak.clone());
+        }
+    }
     #[cfg(not(target_os = "android"))]
     {
         tv_cast_app::scan_tv_devices_async(controller, weak, false);
@@ -383,6 +407,7 @@ fn run_torrserver_ui_inner(
 
     music_wave::drop_active_radio_torrent_sync(&controller);
     controller.music.shutdown();
+    controller.p2p.shutdown();
     controller.vpn.shutdown();
     runtime.block_on(controller.downloads.rqbit.shutdown_now());
     controller.downloads.shutdown_all();

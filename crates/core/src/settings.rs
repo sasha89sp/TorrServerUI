@@ -5,8 +5,11 @@ use std::collections::BTreeMap;
 use thiserror::Error;
 use crate::metadata_settings::MetadataSettings;
 use crate::music::MusicSettings;
+use crate::p2p_settings::P2pSettings;
 use crate::playlists::{DownloadSettings, PlaylistSettings};
 use crate::series_tracker::SeriesTrackerSettings;
+pub use crate::settings_merge::{merge_settings, SettingsMergeResult};
+use crate::settings_merge::generate_device_id;
 use crate::sync::{WebDavSettings, WorkspaceSettings};
 use crate::vpn::AmneziaSettings;
 
@@ -389,6 +392,7 @@ pub struct AppSettings {
     pub music: MusicSettings,
     pub metadata: MetadataSettings,
     pub series_tracker: SeriesTrackerSettings,
+    pub p2p: P2pSettings,
     pub update_repo: String,
     pub update_include_prereleases: Option<bool>,
     #[serde(flatten)]
@@ -430,6 +434,7 @@ impl Default for AppSettings {
             music: MusicSettings::default(),
             metadata: MetadataSettings::default(),
             series_tracker: SeriesTrackerSettings::default(),
+            p2p: P2pSettings::default(),
             update_repo: "sasha89sp/TorrServerUI".to_string(),
             update_include_prereleases: None,
             extra: BTreeMap::new(),
@@ -455,41 +460,6 @@ impl AppSettings {
 
     pub fn has_custom_heart(&self) -> bool {
         matches!(self.custom_title_mode, 1 | 2)
-    }
-}
-
-fn generate_device_id() -> String {
-    let ts = Utc::now().timestamp_nanos_opt().unwrap_or(0) as u64;
-    let mixed = ts.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-    format!("dev-{mixed:016x}")
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum SettingsMergeResult {
-    KeepLocal(AppSettings),
-    UseRemote(AppSettings),
-    Conflict { local: AppSettings, remote: AppSettings },
-}
-
-/// Clock-independent settings merge driven by monotonic `revision` + `device_id`.
-/// `updated_at` is strictly a display field and final deterministic tie-breaker.
-pub fn merge_settings(local: &AppSettings, remote: &AppSettings) -> SettingsMergeResult {
-    if local.revision > remote.revision {
-        return SettingsMergeResult::KeepLocal(local.clone());
-    }
-    if remote.revision > local.revision {
-        return SettingsMergeResult::UseRemote(remote.clone());
-    }
-    if local.device_id == remote.device_id {
-        return SettingsMergeResult::KeepLocal(local.clone());
-    }
-    if local == remote {
-        return SettingsMergeResult::KeepLocal(local.clone());
-    }
-    let _ = (local.updated_at, remote.updated_at);
-    SettingsMergeResult::Conflict {
-        local: local.clone(),
-        remote: remote.clone(),
     }
 }
 

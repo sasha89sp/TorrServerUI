@@ -193,3 +193,52 @@ export struct OpenSourceCreditRow {
     license: string,
     url: string,
 }
+
+export struct P2pRoomRow {
+    room-id: string,
+    display-name: string,
+    room-type-label: string,
+    member-hint: string,
+    active: bool,
+}
+
+export struct P2pMessageRow {
+    msg-id: string,
+    chat-id: string,
+    sender-short: string,
+    content: string,
+    time-text: string,
+    status-label: string,
+    pinned: bool,
+    edited: bool,
+    can-edit: bool,
+    has-magnet: bool,
+    magnet-uri: string,
+    has-ticket: bool,
+    file-ticket: string,
+}
+
+export struct P2pCatalogRow {
+    item-id: string,
+    room-id: string,
+    title: string,
+    category-label: string,
+    version-or-year: string,
+    tags-text: string,
+    description: string,
+    trust-label: string,
+    trust-score: int,
+    quarantined: bool,
+    has-magnet: bool,
+    magnet-uri: string,
+    has-ticket: bool,
+    file-ticket: string,
+}
+
+export struct P2pBookmarkRow {
+    id: string,
+    title: string,
+    uri-or-ticket: string,
+    notes: string,
+}
+

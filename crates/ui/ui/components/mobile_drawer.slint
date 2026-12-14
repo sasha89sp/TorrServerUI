@@ -237,6 +237,12 @@ export component MobileDrawer inherits Rectangle {
                         active: root.active-tab == 8;
                         clicked => { root.select-tab(8); MobileUiState.drawer-open = false; }
                     }
+                    DrawerNavItem {
+                        icon: @image-url("../icons/globe.svg");
+                        label: "Сообщество";
+                        active: root.active-tab == 9;
+                        clicked => { root.select-tab(9); MobileUiState.drawer-open = false; }
+                    }
                     if !PlatformCapsState.simple-mode : DrawerNavItem {
                         icon: @image-url("../icons/history.svg");
                         label: Strings.nav-history;

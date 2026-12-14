@@ -1,0 +1,94 @@
+import { P2pRoomRow, P2pMessageRow, P2pCatalogRow, P2pBookmarkRow } from "types.slint";
+
+export global P2pState {
+    // Master Eco-mode toggle (false by default = 0 network sockets, 0 RAM/CPU for iroh)
+    in-out property <bool> enabled: false;
+    in-out property <bool> running: false;
+    in-out property <string> paused-reason: "Eco-режим (P2P выключен)";
+    in-out property <string> endpoint-id-short: "—";
+    in-out property <string> endpoint-id-full: "";
+    in-out property <int> connected-peers: 0;
+    in-out property <bool> relay-only: false;
+    in-out property <string> custom-relays-text: "";
+    in-out property <string> bootstrap-repo-text: "sasha89sp/TorrServerUI";
+
+    // Distributed index & local P2P DB footprints
+    in-out property <int> index-records: 0;
+    in-out property <int> index-epoch: 0;
+    in-out property <string> chat-bytes-text: "0 Б";
+    in-out property <string> index-bytes-text: "0 Б";
+    in-out property <string> blobs-bytes-text: "0 Б";
+
+    // Retention settings
+    in-out property <int> group-ttl-days: 90;
+    in-out property <int> blobs-limit-gb: 5;
+    in-out property <bool> preserve-links: true;
+
+    // Community view subtab: 0=Чаты, 1=Гео-комнаты, 2=Вечные каталоги, 3=Файлы по билету
+    in-out property <int> active-subtab: 0;
+    in-out property <string> active-room-id: "community-ru";
+    in-out property <string> active-room-title: "Русскоязычное сообщество";
+    in-out property <string> geo-country-code: "RU";
+    in-out property <string> geo-city-slug: "";
+    in-out property <string> geo-hint: "";
+    in-out property <string> geo-privacy-warning: "";
+
+    // Catalog filters & compose helpers
+    in-out property <int> catalog-category-index: 0; // 0=Все, 1=Кино/Видео, 2=Музыка, 3=Софт, 4=Игры, 5=Книги
+    in-out property <string> catalog-query: "";
+    in-out property <string> search-query: "";
+    in-out property <string> invite-ticket-input: "";
+    in-out property <string> download-ticket-input: "";
+    in-out property <string> file-transfer-status: "";
+    in-out property <string> last-created-ticket: "";
+    in-out property <string> exported-seed-text: "";
+    in-out property <string> conflict-warning: "";
+    in-out property <string> status-note: "";
+    in-out property <string> p2p-update-badge: "";
+
+    in-out property <[P2pRoomRow]> rooms;
+    in-out property <[P2pMessageRow]> messages;
+    in-out property <[P2pCatalogRow]> catalog-items;
+    in-out property <[P2pBookmarkRow]> bookmarks;
+
+    // Lifecycle & Settings callbacks
+    callback toggle-enabled();
+    callback toggle-relay-only();
+    callback save-network-settings(string, string); // custom-relays, bootstrap-repo
+    callback save-retention-settings(int, int, bool); // group-ttl-days, blobs-limit-gb, preserve-links
+    callback run-maintenance-now();
+    callback run-important-backup();
+    callback check-bootstrap-now();
+    callback export-identity-words(string); // optional passphrase
+    callback export-identity-file(string); // optional passphrase
+    callback import-identity-words(string, string); // words, optional passphrase
+    callback import-identity-file(string); // optional passphrase
+    callback resolve-device-conflict();
+
+    // Community rooms, chats, geo, catalog & tickets
+    callback select-subtab(int);
+    callback select-room(string);
+    callback load-more-messages(string);
+    callback send-message(string, string); // chat-id, text
+    callback edit-message(string, string, string); // chat-id, msg-id, new-text
+    callback delete-message(string, string); // chat-id, msg-id
+    callback pin-message(string, string, bool); // room-id, msg-id, is-pinned
+    callback search-messages(string);
+    callback join-geo-room(string, string); // country, city
+    callback join-room-ticket(string);
+    callback create-room(string, int); // name, room-type (0=Group, 1=Channel, 2=Catalog)
+    callback leave-room(string);
+
+    // Catalog & Trust Graph
+    callback load-catalog(int, string); // cat-idx, query
+    callback publish-catalog-item(string, int, string, string, string, string, string); // room-id, cat-idx, title, year, tags, magnet, blake3
+    callback vote-catalog-item(string, string, int); // room-id, item-id, vote-kind (0=Approve, 1=Spam, 2=Malware)
+
+    // File tickets & direct AsrX DownloadBackend / TorrServer MatriX hooks
+    callback create-file-ticket();
+    callback download-by-ticket(string);
+    callback search-bookmarks(string);
+    callback open-magnet-in-downloader(string);
+    callback watch-magnet-in-matrix(string);
+    callback copy-p2p-text(string, string);
+}

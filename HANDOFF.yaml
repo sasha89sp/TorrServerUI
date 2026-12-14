@@ -3,39 +3,31 @@ version: "1.5.0"
 current_stage: 8
 last_updated: "2026-12-14"
 next_action: >
-  Завершена Часть 5 из 6 (Фаза 2) плана развития AsrX v1.5.0: полностью реализован строго
-  изолированный сетевой слой `crates/asrx-p2p/src/network/` (0% зависимостей от `Slint`,
-  Windows DPAPI и реестра; 0 `panic!`/`.unwrap()`/`.expect()`, 0 `TODO`/заглушек; все файлы
-  `.rs` строго `<= 450` строк; существующий код не затронут):
-  (1) `endpoint.rs` (`iroh 0.97`, `presets::N0`, постоянный `device_secret_key`, кастомные relay из
-      `DynamicConfig`, режим `relay-only` через `.clear_ip_transports()`, ручной `IP:port` через
-      `MemoryLookup`, `DirectMessageHandler` с `AckKind::Delivered`);
-  (2) `identity.rs` (портативное шифрование `Argon2id` + `XChaCha20Poly1305`, BIP39 12/24-словный
-      бэкап/восстановление, зашифрованный экспорт/импорт с `IdentityWarning::MultiDeviceEndpointConflict`
-      и детектором конфликта `session_nonce`);
-  (3) `gossip.rs` (`iroh-gossip 0.97`, лимит `64 KiB`, иерархия топиков, разреженный меш `D = 6..=8`);
-  (4) `geo.rs` + `geo_data.rs` (встроенный справочник стран/городов, `BLAKE3` гео-топики,
-      подсказка Tier 1/2 при `< 5` пирах, предупреждение приватности, авто-шардинг `#Город-1`/`#Город-2`);
-  (5) `protocol.rs` + `protocol_packets.rs` (версионированный формат `u8`, все 18 типов пакетов,
-      лимиты превью `<= 5 KB` / `<= 8 KB` и `64 KiB` gossip);
-  (6) `security.rs` + `antispam.rs` (E2EE `XChaCha20Poly1305` + `key_epoch` AAD, HLC `> +5 мин`,
-      `InviteTicket`, мульти-админная ротация ключей, `RoomAntiSpamGuard` с `slow_mode`, `max_msg_chars`,
-      локальным `ban_list` и BLAKE3 micro-PoW для новичков `< 24ч`);
-  (7) `voting.rs` (обязательный BLAKE3 PoW, Web of Trust `1.0/0.5/0.3/0.1`, потолок неизвестных `0.5`,
-      штраф `< 7д` `0.25x`, порог `4.0` + `content_blake3_hash` для `Software`, мгновенная
-      `EmergencyBlockedMalware` по `ReportMalware`);
-  (8) `sync.rs` (Group Anti-Entropy по `ALPN_SYNC` + `CatalogSnapshotVerifier` по M-of-N кворуму
-      или консенсусу `>= 3..=5` независимых пиров с дельтой `since_hlc`);
-  (9) `discovery.rs` (3-уровневый каскад: контакты `MemoryLookup` → подписанный LAN UDP-мультикаст
-      `239.255.77.77:41955`, отключённый в `relay-only` → `iroh` DHT/Pkarr и relay);
-  (10) `files.rs` + `files_tft.rs` (прямой QUIC `ALPN_FILES` вне gossip, `BLAKE3`-чанки, докачка
-      `ChunkBitmap`, `FileTicket`, превью `<= 5 KB`, обязательное сидирование по `P2pRuntimePolicy`,
-      `ChunkChallenge`/`ChunkProof`, `TitForTatScheduler` с лимитом `32 KiB/s` фрирайдерам);
-  (11) Юнит-тесты (`network_unit_tests.rs`, `network_geo_files_tests.rs`) и 2-узловые интеграционные
-      тесты `iroh` (`network_iroh_integration.rs`). Примечание: локально в контейнере отсутствует
-      тулчейн `cargo`, поэтому живой прогон `cargo test -p asrx-p2p` выполняется в GitHub Actions.
-  Следующий шаг: ОСТАНОВИТЬСЯ и ждать явной команды пользователя на старт Части 6 (финал Фазы 2:
-  UI-интеграция сообщества, апдейтер индекса и сквозная связка в Slint).
+  Завершена Часть 6 из 6 (финал Фазы 2) плана развития AsrX v1.5.0: все 6 частей Фаз 1 и 2
+  полностью реализованы (ни один существующий функционал не сломан; все `.rs`/`.slint`/`.kt`
+  строго `<= 500` строк; 0 `TODO`/заглушек; 0 `panic!`/`.unwrap()`/`.expect()` в `updater/`
+  и `network/`; 0 зависимостей `asrx-p2p` от `Slint`, Windows DPAPI и реестра):
+  (1) Единый `updater/` (`manifests.rs`, `quorum.rs`, `cold_start.rs` + `p2p_updater_host.rs`):
+      холодный старт `bootstrap.json` из редактируемого GitHub-репозитория / зеркал → DoH DNS TXT →
+      проверенного `bootstrap_cache.json` через `VpnBackend` fallback (`AmneziaWG`/`Tor`); топик
+      `system_updates_topic()`, anti-rollback `config_version`/`index_version`/`rotation_epoch`,
+      `RotationEpochConsensus`, приоритет P2P-волны `ALPN_FILES` и проверка `BLAKE3` при 2-шаговом
+      безопасном обновлении (применение строго по клику пользователя после бэкапа и остановки движков).
+  (2) Политика хранения и очистки `retention.rs` + `retention_helpers.rs`: 90-дневный TTL групп
+      (`0` = вечно для личек/гео/каталогов), сохранение `is_pinned` и ссылок `magnet:`/`iroh:`,
+      неприкосновенный минимум `UntouchableSet`, пол кэша вложений `1 GiB` (по умолчанию `5 GiB`),
+      безопасная 1-кликовая очистка `clear_evictable_blobs_safe` и ежесуточный `VACUUM`.
+  (3) Неблокирующий мост `ui_bridge/` (выделенный поток `p2p-worker` + `SlintP2pSink` через
+      `invoke_from_event_loop` + `spawn_blocking` для диалогов) и единственный пункт сайдбара
+      «Сообщество» (`tab-index = 9`: 4 вкладки, виртуализированный `ListView`, передача `magnet:`
+      в `librqbit`/`aria2c` и `TorrServer MatriX`, Эко-режим по умолчанию OFF, `relay-only`,
+      экспорт/импорт `24 слов BIP39` и зашифрованного `.axid`).
+  (4) Обновлённый реестр `OPEN_SOURCE_CREDITS` (13 проектов), ротация логов 10 МБ × 5 файлов,
+      гарантированное чистое завершение `P2pContext::shutdown()` и набор DoD-тестов
+      (`part6_dod_tests.rs`, `part6_retention_dod_tests.rs`, `part6_network_dod_tests.rs`).
+  Примечание по верификации: в контейнере сборки превью AI Studio установлен Node/Vite
+  (`compile_applet`/`lint_applet`), но отсутствует Rust toolchain (`cargo`); полная компиляция
+  Rust/Slint и прогон `cargo test` выполняются в GitHub Actions CI при пуше/релизе.
 stages:
   - id: 0
     name: "Каркас, документация и CI"

@@ -174,6 +174,8 @@ impl AppController {
         crate::series_tracker_bridge::wire_series_tracker_callbacks(self, ui);
         wire_mobile_ui_callbacks(self, ui);
         crate::simple_mode_bridge::wire_simple_mode_callbacks(self, ui);
+        #[cfg(feature = "p2p-community")]
+        crate::p2p_ui_bridge::sync_and_wire_p2p(self, ui);
         is_dark
     }
 
@@ -263,6 +265,7 @@ impl AppController {
                     win.set_language_index(lang_to_index(next.language));
                     apply_strings(&win, next.language);
                     sync_vpn_ui(&ctrl, &win);
+                    crate::app_updater_apply::push_open_source_credits_to_ui(&win);
                 }
             });
         }

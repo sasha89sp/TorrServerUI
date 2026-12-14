@@ -83,6 +83,7 @@ impl ModuleRegistry {
             ("search", "Search & Top 24h"),
             ("downloads", "Downloads"),
             ("music", "My Wave (Music)"),
+            ("community", "Community P2P"),
             ("history", "History & Favorites"),
             ("workspace", "Workspace Builder"),
             ("diagnostics", "Diagnostics & Profiler"),

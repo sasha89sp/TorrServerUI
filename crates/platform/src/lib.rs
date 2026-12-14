@@ -37,7 +37,8 @@ pub use capabilities::{
 };
 pub use clipboard::{get_clipboard_text, set_clipboard_text};
 pub use dialogs::{
-    pick_directory, pick_executable_file, pick_json_file, pick_torrent_file, pick_vpn_conf_file,
+    pick_any_file, pick_directory, pick_executable_file, pick_identity_backup_file,
+    pick_json_file, pick_torrent_file, pick_vpn_conf_file,
 };
 pub use dpapi::{dpapi_protect, dpapi_unprotect};
 pub use media_controls::{poll_android_media_action, OsMediaControls, OsMediaEvent};

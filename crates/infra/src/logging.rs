@@ -6,7 +6,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use torrserver_core::{DiagnosticEvent, LogLevel};
 
-const MAX_LOG_FILE_BYTES: u64 = 1_048_576; // 1 MB rotation threshold
+const MAX_LOG_FILE_BYTES: u64 = 10 * 1_048_576; // 10 MB rotation threshold
+const MAX_LOG_ARCHIVES: usize = 5;
 const MAX_MEMORY_EVENTS: usize = 300;
 
 struct LoggerInner {
@@ -70,9 +71,7 @@ impl AppLogger {
 
         if let Ok(meta) = fs::metadata(&inner.log_path) {
             if meta.len() >= MAX_LOG_FILE_BYTES {
-                let rotated = inner.log_path.with_extension("log.1");
-                let _ = fs::remove_file(&rotated);
-                let _ = fs::rename(&inner.log_path, &rotated);
+                rotate_log_files(&inner.log_path);
             }
         }
 
@@ -98,4 +97,22 @@ impl AppLogger {
             inner.recent.clear();
         }
     }
+}
+
+fn rotate_log_files(base_path: &std::path::Path) {
+    let ext = base_path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("log");
+    let archive_path = |idx: usize| base_path.with_extension(format!("{ext}.{idx}"));
+    let oldest = archive_path(MAX_LOG_ARCHIVES);
+    let _ = fs::remove_file(oldest);
+    for idx in (1..MAX_LOG_ARCHIVES).rev() {
+        let src = archive_path(idx);
+        let dst = archive_path(idx + 1);
+        if src.exists() {
+            let _ = fs::rename(src, dst);
+        }
+    }
+    let _ = fs::rename(base_path, archive_path(1));
 }

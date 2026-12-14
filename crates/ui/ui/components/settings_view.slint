@@ -18,6 +18,7 @@ import { MatrixUpdateCard } from "matrix_update_card.slint";
 import { SimpleModeCard } from "simple_mode_card.slint";
 import { AboutUpdateCard } from "about_update_card.slint";
 import { MusicSettingsCard } from "music_settings_card.slint";
+import { P2pSettingsCard } from "p2p_settings_card.slint";
 import { DownloadsState, MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
 import { SelectDropdown, CheckRow } from "ui_controls.slint";
 
@@ -182,6 +183,7 @@ export component SettingsView inherits Rectangle {
                         "Плейлисты / WebDAV",
                         "Хранилище",
                         "Музыка",
+                        "Сообщество P2P",
                     ] : Rectangle {
                         height: 44px;
                         background: t-ta.has-hover && settings-tab != idx ? Theme.bg-elevated.transparentize(0.45) : transparent;
@@ -483,6 +485,8 @@ export component SettingsView inherits Rectangle {
                 if settings-tab == 8 : MusicSettingsCard {
                     compact: set-sv.visible-width < 560px;
                 }
+                // TAB 9: Сообщество P2P (asrx-p2p)
+                if settings-tab == 9 : P2pSettingsCard {}
             }
         }
     }

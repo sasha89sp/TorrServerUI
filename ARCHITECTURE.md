@@ -6,7 +6,7 @@
 | Крейт | Путь | Ответственность | Привязка к ОС |
 | --- | --- | --- | --- |
 | `torrserver-core` | `crates/core` | Чистая бизнес-логика, модели, state-машины, шина событий, парсинг тегов качества/кодеков, слияние настроек (`revision`), локализация `ru`/`en`, реестр модулей (`AppModule`, `ModuleRegistry`), трейт и реестр статистики хранилища (`StorageStatsProvider`, `StorageStatsRegistry`). | 0% |
-| `torrserver-infra` | `crates/infra` | SQLite (`app_data.db`, WAL, `VACUUM INTO`), атомарный `settings.json`, автомиграция `UserData/`, логирование с ротацией 1 МБ, паник-хук `crash.log`, WebDAV, шифрование, HTTP-клиенты TorrServer и трекеров, провайдеры статистики хранилища, LAN-мост `/offline/<id>` + `/music/<id>`. | 0% (пути через `platform`) |
+| `torrserver-infra` | `crates/infra` | SQLite (`app_data.db`, WAL, `VACUUM INTO`), атомарный `settings.json`, автомиграция `UserData/`, логирование с ротацией 10 МБ × 5 архивов, паник-хук `crash.log`, WebDAV, шифрование, HTTP-клиенты TorrServer и трекеров, провайдеры статистики хранилища, LAN-мост `/offline/<id>` + `/music/<id>`. | 0% (пути через `platform`) |
 | `torrserver-platform` | `crates/platform` | Единственный ОС-зависимый слой: пути `UserData/`, проверка прав записи, системная тема и акцент, Single Instance, трей, автозапуск, DPAPI/Keychain/Keystore, `WM_DROPFILES`, приоритет, поиск плееров, `wry`, метрики процесса, проверка Wi-Fi сети Android (`ConnectivityManager`). | 100% |
 | `torrserver-rqbit` | `crates/rqbit` | Изолированный встроенный BitTorrent-движок на `librqbit = "=9.1.0"` (`default-features = false, features = ["rust-tls"]`): On-Demand `Session` (автовыключение через 45 с простоя), выборочная загрузка (`only_files`), сидирование, fastresume, DHT/PEX/UPnP и живые лимиты скорости. | 0% |
 | `asrx-p2p` | `crates/asrx-p2p` | Изолированный 7-й крейт P2P-сообщества и офлайн-индекса (фича `p2p-community` в `app`): `storage` (`chat.db` + изолированная `torrents_index.db` + карантин + `index_builder`), контракты `network`, `updater` (M-of-N Ed25519 кворум) и `ui_bridge`. 0% DPAPI/реестра/Slint. | 0% |
@@ -28,7 +28,7 @@ UserData/
 ├── secrets.enc             # Зашифрованные секреты (DPAPI/Keychain или Мастер-пароль)
 ├── crash.log               # Отчёты паник с backtrace
 ├── Logs/
-│   └── torrserver-ui.log   # Ротация при достижении 1 МБ
+│   └── torrserver-ui.log   # Ротация при достижении 10 МБ (до 5 архивов .log.1..5)
 ├── Exports/                # Экспорт .json, .m3u, профайлер, Markdown-снимки
 ├── Backups/                # До 3 ротируемых копий БД через VACUUM INTO
 ├── Downloads/              # Офлайн-загрузки (librqbit / aria2c / MatriX)
@@ -141,5 +141,23 @@ UserData/
   - `sync.rs`: `GroupSyncHandler` / `GroupSyncClient` по `ALPN_SYNC` (Anti-Entropy с 2–3 соседями и дельта-выборка) + `CatalogSnapshotVerifier` (приём только по M-of-N кворуму или консенсусу `>= 3..=5` независимых пиров с дозапросом дельты `since_hlc`).
   - `files.rs` + `files_tft.rs`: прямой QUIC `ALPN_FILES` (вне gossip), `BLAKE3`-чанки, докачка `ChunkBitmap`, `FileTicket`, превью `<= 5 KB`, обязательное сидирование с проверкой `P2pRuntimePolicy`, `ChunkChallenge`/`ChunkProof` и `TitForTatScheduler` (`32 KiB/s` для фрирайдеров).
 - **Тестовое покрытие:** `network_unit_tests.rs`, `network_geo_files_tests.rs` и 2-узловые живые интеграционные тесты `iroh` в `network_iroh_integration.rs`.
+
+## 11. Единый апдейтер, политика хранения, мост `ui_bridge` и UI «Сообщество» (Часть 6 из 6 — финал Фазы 2)
+- **Единый `updater/` (`crates/asrx-p2p/src/updater/` + `crates/app/src/p2p_updater_host.rs`):**
+  - `manifests.rs` + `quorum.rs` + `cold_start.rs`: M-of-N Ed25519 кворум для `bootstrap.json`, `DynamicConfig`, `IndexSnapshotManifest`, `IndexDeltaManifest`, `AppUpdateManifest`, топика `system_updates_topic()` и `RotationEpochConsensus`.
+  - Цепочка холодного старта: редактируемый GitHub/зеркала (`bootstrap.json`) → DoH DNS TXT → локальный `UserData/p2p/bootstrap_cache.json`, с опциональным фолбэком через `VpnBackend` (`AmneziaWG` / встроенный `Tor`) и без жёстко зашитых единственных URL.
+  - Волновое P2P-обновление бинарника и индекса: строгий anti-rollback по `version`/`epoch`, приоритет загрузки P2P (`ALPN_FILES`) с проверкой `BLAKE3` → фолбэк на GitHub Releases (`SHA-256`), и только 2-шаговое ручное применение пользователем после бэкапа и чистой остановки всех движков.
+- **Политика очистки `retention.rs` + `retention_helpers.rs` (`crates/asrx-p2p/src/storage/`):**
+  - TTL **90 дней** для обычных групповых комнат и `0` (бессрочно) для `Direct1to1`, `PublicChannel` (гео-чаты) и `CatalogRoom`.
+  - Автоматическая защита `UntouchableSet` (`is_pinned`, `magnet:`, `FileTicket`, активные закладки и записи таблицы `rooms`) с сохранением `magnet:`-ссылок при очистке текста (`preserve_magnet_and_tickets`).
+  - LRU-кэш вложений в `UserData/p2p/blobs/` с порогом по умолчанию `5 ГиБ` и жёстким минимумом `1 ГиБ` (`MIN_BLOB_CACHE_BYTES`), безопасная очистка `clear_evictable_blobs_safe` для единого экрана «Хранилище и очистка» и суточный `VACUUM`.
+- **Неблокирующий мост `ui_bridge/` и оркестрация в `crates/app`:**
+  - `commands.rs`, `worker.rs`, `worker_state.rs`, `worker_rooms.rs`, `worker_ops.rs`, `worker_ops_extra.rs`: выделенный OS-поток `"p2p-worker"` с внутренним однопоточным runtime и `mpsc`-каналами (`P2pBridgeHandle`).
+  - **Эко-режим по умолчанию OFF:** при старте `P2pContext` не открывает ни одного сокета `iroh`, потребляя 0 МБ сетевого стека и 0% CPU до явного включения пользователем.
+  - `p2p_ui_sink.rs` (`SlintP2pSink`), `p2p_ui_bridge.rs`, `p2p_ui_community.rs`, `p2p_bridge.rs`: проецирование событий через `slint::invoke_from_event_loop` в `P2pState` (`p2p_state.slint`), экспорт/импорт BIP39 seed-фраз и `.axid`-бэкапов, защита от конфликта устройств и чистая остановка `P2pContext::shutdown()` при выходе/обновлении.
+- **UI «Сообщество» (`crates/ui`) и финализация:**
+  - Единственный новый пункт в боковой/нижней навигации `Сообщество` (`tab-index = 9`), `community_view.slint` + `community_tabs.slint` (4 вкладки: *Мои чаты*, *Рядом и Гео*, *Поиск в каталоге*, *Узел P2P* с виртуализованными `ListView`) и прямая передача `magnet:` в `DownloadBackend` / `TorrServer MatriX`.
+  - Карточка настроек `p2p_settings_card.slint` (Эко-режим, `relay-only`, ручной `IP:port`, BIP39/бэкап, TTL 90 дн. и LRU-лимит кэша вложений), расширенный `OPEN_SOURCE_CREDITS` (13 проектов, включая `iroh`, `argon2`, `chacha20poly1305`, `blake3`, `bip39`, `postcard`, `zstd`) в `credits.rs` и 10 МБ × 5 ротация логов в `logging.rs`.
+- **Тестовое покрытие Части 6:** `part6_dod_tests.rs`, `part6_retention_dod_tests.rs` и `part6_network_dod_tests.rs` (холодный старт, кворум и anti-rollback, TTL/Untouchables/LRU >= 1 GiB/VACUUM, Эко-режим 0 сокетов → включение → shutdown, офлайн-очередь DM, PoW-голосование и конфликт портативной идентичности).
 
 

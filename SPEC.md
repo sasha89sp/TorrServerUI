@@ -183,7 +183,19 @@
 - **Тесты (`network_unit_tests.rs`, `network_geo_files_tests.rs`, `network_iroh_integration.rs`):**
   - Юнит-тесты голосования, безопасности, идентичности, гео-шардинга, файлов и Tit-for-Tat, а также интеграционные тесты 2 реальных узлов `iroh` (прямые сообщения + `Ack`, чанковая передача с докачкой `ChunkBitmap` + `ChunkChallenge`/`ChunkProof`, Anti-Entropy дельта-синхронизация, 2-узловой `iroh-gossip` и проверка кворума/консенсуса `CatalogSnapshot`).
 
-
-
-
-
+## 18. Единый P2P-апдейтер, мост к Slint (`ui_bridge`), политика очистки `retention.rs` и финал Фазы 2 (Часть 6 из 6)
+- **Единый `updater/` (GitHub Releases + P2P-волна M-из-N + `bootstrap.json`):**
+  - **Холодный старт (`cold_start.rs`, `p2p_updater_host.rs`):** при отсутствии живых пиров загружается подписанный `M-из-N` файл `bootstrap.json` по цепочке `редактируемый GitHub-репозиторий / резервные зеркала → DNS TXT (cloudflare-dns / quad9 / dns.google) → проверенный локальный bootstrap_cache.json`, с fallback-доставкой через `VpnBackend` (`Direct → AmneziaWG → Embedded Tor`).
+  - **Системный топик и защита от отката (`manifests.rs`, `quorum.rs`):** `system_updates_topic()`, строго монотонные `config_version`, `index_version` (с проверкой `base_version` для дельт) и `rotation_epoch`, а также `RotationEpochConsensus` против форкнутых пулов хранителей для `AppRelease`, `IndexSnapshot`, `DynamicConfigManifest` и `MaintainerRotation`.
+  - **Безопасный 2-шаговый апдейт:** скачивание/P2P-волна (`ALPN_FILES`) проверяются по `BLAKE3` + точному размеру в `stage_verified_*` без подмены бинарника на лету; применение выполняется только по явному клику пользователя в 2 шага после полного локального бэкапа и чистой остановки всех движков (включая `P2pContext::shutdown()`).
+- **Политика очистки и хранения (`storage/retention.rs`, `retention_helpers.rs`):**
+  - `PrivateGroup` имеют TTL по умолчанию `90 дней` (`0` = вечно для `Direct1to1`, `PublicChannel` и `CatalogRoom`).
+  - **Неприкосновенный минимум (`UntouchableSet`):** базовый `torrents_index.db` / `.zst`, официальные каталоги (`CatalogRoom` / `catalog_items`), последний `AppRelease` (`app_release.latest.bin`), закреплённые сообщения (`is_pinned = 1`), закреплённые вложения и `bookmarks`, а также защита сообщений с `magnet:?`/`iroh://`/`blob:` при `preserve_magnet_and_tickets = true`.
+  - Лимит LRU-кэша вложений (по умолчанию `5 ГБ`, строгий минимум `1 ГБ`), ручная 1-кликовая очистка только вытесняемых блобов (`clear_evictable_blobs_safe`) в «Хранилище и очистка» и ежесуточный `PRAGMA wal_checkpoint(TRUNCATE); VACUUM;` (`run_daily_vacuum_if_due`).
+- **Мост `ui_bridge/` и единственный пункт «Сообщество» в Slint UI (`p2p_state.slint`, `community_view.slint`, `community_tabs.slint`, `p2p_settings_card.slint`):**
+  - Выделенный OS-поток `p2p-worker` с `tokio`-рантаймом, неблокирующие команды `P2pBridgeHandle` и события через `slint::invoke_from_event_loop` (`SlintP2pSink`).
+  - В боковом меню ровно 1 пункт **«Сообщество»** (`tab-index = 9`) с 4 вкладками (*Чаты*, *Гео-комнаты*, *Вечные каталоги*, *Файлы по билету*), виртуализированным `ListView` и прямой передачей `magnet:?` в `DownloadBackend` (`librqbit`/`aria2c`) или `TorrServer MatriX`.
+  - В **Настройки → P2P / Сообщество** вынесены Эко-режим (по умолчанию **ВЫКЛ** = 0 сокетов/RAM/CPU), `relay-only`, редактор relay/bootstrap-адресов, настройки TTL/`blobs` и экспорт/импорт идентичности (`24 слова BIP39` и `.axid` с `Argon2id + XChaCha20Poly1305`).
+- **Благодарности, ротация логов и чистое завершение:**
+  - `OPEN_SOURCE_CREDITS` расширен до 13 проектов (`iroh`, `iroh-gossip`, `rusqlite`, `zstd`, `argon2`, `chacha20poly1305`, `blake3`, `ed25519-dalek` + 9 базовых).
+  - Подтверждена ротация логов **10 МБ × 5 файлов** (`torrserver-ui.log` в `crates/infra/src/logging.rs`) и гарантированная остановка `asrx-p2p` (`P2pContext::shutdown()`) + `wal_checkpoint(TRUNCATE)` при выходе и перед установкой обновления.

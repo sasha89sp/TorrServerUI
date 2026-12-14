@@ -2,26 +2,36 @@ use std::path::PathBuf;
 #[cfg(feature = "p2p-community")]
 use std::sync::{Arc, Mutex};
 
-use torrserver_core::{SearchResult, StorageCategoryStats};
+use torrserver_core::{AppSettings, SearchResult, StorageCategoryStats};
 
 #[cfg(feature = "p2p-community")]
 use asrx_p2p::{
-    ChatDbStorageProvider, FallbackSearchBridge, IndexDb, IndexedTorrent,
-    P2pBlobsStorageProvider, StoragePaths, TorrentIndexStorageProvider,
+    clear_evictable_blobs_safe, default_maintainer_keyset, spawn_p2p_worker_thread, BootstrapConfig,
+    ChatDb, ChatDbStorageProvider, DevicePowerSnapshot, FallbackSearchBridge, IndexDb,
+    IndexedTorrent, P2pBlobsStorageProvider, P2pBridgeHandle, P2pRuntimePolicy, P2pUiCommand,
+    P2pUiSink, P2pWorkerConfig, QuorumKeySet, RetentionPolicy, StoragePaths,
+    TorrentIndexStorageProvider, UntouchableSet,
 };
 #[cfg(feature = "p2p-community")]
 use torrserver_core::{
     build_magnet_with_trackers, parse_quality_tags, SearchProvider, StorageStatsProvider,
 };
 
-/// Lightweight host context bridging `asrx-p2p` into `AppController`.
-/// Respects Eco-mode: opens `torrents_index.db` lazily only when present or queried,
-/// and starts zero network tasks until the user enables P2P community networking.
+/// Host context bridging `asrx-p2p` into `AppController`.
+/// Respects Eco-mode (`enabled = false` by default): starts zero `iroh` sockets until enabled.
 pub struct P2pContext {
     #[cfg(feature = "p2p-community")]
     paths: StoragePaths,
     #[cfg(feature = "p2p-community")]
     index_db: Mutex<Option<Arc<IndexDb>>>,
+    #[cfg(feature = "p2p-community")]
+    worker_handle: Mutex<Option<P2pBridgeHandle>>,
+    #[cfg(feature = "p2p-community")]
+    worker_join: Mutex<Option<std::thread::JoinHandle<()>>>,
+    #[cfg(feature = "p2p-community")]
+    bootstrapped: Mutex<Option<BootstrapConfig>>,
+    #[cfg(feature = "p2p-community")]
+    current_room: Mutex<String>,
     #[cfg(not(feature = "p2p-community"))]
     _p2p_root: PathBuf,
 }
@@ -33,12 +43,122 @@ impl P2pContext {
             Self {
                 paths: StoragePaths::from_root(p2p_root),
                 index_db: Mutex::new(None),
+                worker_handle: Mutex::new(None),
+                worker_join: Mutex::new(None),
+                bootstrapped: Mutex::new(None),
+                current_room: Mutex::new("community-ru".to_string()),
             }
         }
         #[cfg(not(feature = "p2p-community"))]
         {
             Self {
                 _p2p_root: p2p_root,
+            }
+        }
+    }
+
+    #[cfg(feature = "p2p-community")]
+    pub fn paths(&self) -> &StoragePaths {
+        &self.paths
+    }
+
+    #[cfg(feature = "p2p-community")]
+    pub fn current_room(&self) -> String {
+        self.current_room
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_else(|_| "community-ru".to_string())
+    }
+
+    #[cfg(feature = "p2p-community")]
+    pub fn set_current_room(&self, room_id: &str) {
+        if let Ok(mut g) = self.current_room.lock() {
+            *g = room_id.trim().to_string();
+        }
+    }
+
+    #[cfg(feature = "p2p-community")]
+    pub fn set_bootstrapped(&self, cfg: BootstrapConfig) {
+        if let Ok(mut g) = self.bootstrapped.lock() {
+            *g = Some(cfg);
+        }
+    }
+
+    #[cfg(feature = "p2p-community")]
+    pub fn start_worker(&self, settings: &AppSettings, sink: Arc<dyn P2pUiSink>) -> Result<(), String> {
+        if let Ok(g) = self.worker_handle.lock() {
+            if g.is_some() {
+                return Ok(());
+            }
+        }
+        let mut cfg = P2pWorkerConfig::portable_default(self.paths.clone());
+        if let Ok(keys) = default_maintainer_keyset() {
+            cfg.quorum_keys = keys;
+        } else {
+            cfg.quorum_keys = QuorumKeySet {
+                epoch: 1,
+                threshold_m: 1,
+                guardians: Vec::new(),
+            };
+        }
+        cfg.runtime_policy = P2pRuntimePolicy {
+            enabled: settings.p2p.enabled,
+            relay_only: settings.p2p.relay_only,
+            ..P2pRuntimePolicy::default()
+        };
+        cfg.retention_policy = RetentionPolicy::from_settings(
+            settings.p2p.group_ttl_days.max(7),
+            settings.p2p.blobs_limit_gb.max(1),
+            settings.p2p.preserve_magnet_and_tickets,
+            settings.p2p.last_vacuum_at,
+        );
+        if let Ok(g) = self.bootstrapped.lock() {
+            if let Some(cached) = g.as_ref() {
+                cfg.bootstrap = cached.clone();
+            }
+        }
+        if !settings.p2p.custom_relays.is_empty() {
+            for r in &settings.p2p.custom_relays {
+                if !cfg.bootstrap.relays.iter().any(|x| x == r) {
+                    cfg.bootstrap.relays.push(r.clone());
+                }
+            }
+        }
+
+        let (handle, join) = spawn_p2p_worker_thread(cfg, sink, DevicePowerSnapshot::default())
+            .map_err(|e| e.to_string())?;
+        if let Ok(mut g) = self.worker_handle.lock() {
+            *g = Some(handle);
+        }
+        if let Ok(mut j) = self.worker_join.lock() {
+            *j = Some(join);
+        }
+        Ok(())
+    }
+
+    #[cfg(not(feature = "p2p-community"))]
+    pub fn start_worker_disabled(&self, _settings: &AppSettings) {}
+
+    #[cfg(feature = "p2p-community")]
+    pub fn send_cmd(&self, cmd: P2pUiCommand) -> bool {
+        let handle = self.worker_handle.lock().ok().and_then(|g| g.clone());
+        match handle {
+            Some(h) => h.try_send(cmd),
+            None => false,
+        }
+    }
+
+    /// Gracefully stops `iroh`, joins `p2p-worker`, and flushes SQLite WALs.
+    pub fn shutdown(&self) {
+        #[cfg(feature = "p2p-community")]
+        {
+            let handle = self.worker_handle.lock().ok().and_then(|mut g| g.take());
+            if let Some(h) = handle {
+                let _ = h.try_send(P2pUiCommand::Shutdown);
+            }
+            let join = self.worker_join.lock().ok().and_then(|mut g| g.take());
+            if let Some(j) = join {
+                let _ = j.join();
             }
         }
     }
@@ -73,8 +193,7 @@ impl P2pContext {
             let Some(db) = self.open_index_if_present() else {
                 return Vec::new();
             };
-            let bridge = FallbackSearchBridge::new(db);
-            bridge
+            FallbackSearchBridge::new(db)
                 .search_general_fallback(query, include_unverified, limit)
                 .unwrap_or_default()
                 .into_iter()
@@ -100,8 +219,7 @@ impl P2pContext {
             let Some(db) = self.open_index_if_present() else {
                 return Vec::new();
             };
-            let bridge = FallbackSearchBridge::new(db);
-            bridge
+            FallbackSearchBridge::new(db)
                 .search_music_fallback(query, include_unverified, limit)
                 .unwrap_or_default()
                 .into_iter()
@@ -159,10 +277,18 @@ impl P2pContext {
     }
 
     /// Clears non-pinned cached P2P attachment blobs and returns freed bytes.
+    /// Untouchable assets (pinned attachments, catalog items, latest app update) are never deleted.
     pub fn clear_p2p_blobs(&self) -> u64 {
         #[cfg(feature = "p2p-community")]
         {
-            clear_dir_files(&self.paths.blobs_dir)
+            let untouchable = UntouchableSet::with_defaults(&self.paths);
+            let chat_db = if self.paths.chat_db.is_file() {
+                ChatDb::open(&self.paths.chat_db).ok()
+            } else {
+                None
+            };
+            clear_evictable_blobs_safe(chat_db.as_ref(), &self.paths.blobs_dir, &untouchable)
+                .unwrap_or(0)
         }
         #[cfg(not(feature = "p2p-community"))]
         {
@@ -202,7 +328,6 @@ fn indexed_to_search_result(item: IndexedTorrent) -> SearchResult {
         topic_url: String::new(),
         provider,
         size_bytes: item.size,
-        // Verified offline index items get a nominal seed count of 1 so Simple/Wave filters accept them.
         seeds: u32::from(item.is_verified),
         leeches: 0,
         published_at: item.added_at,
@@ -214,22 +339,4 @@ fn indexed_to_search_result(item: IndexedTorrent) -> SearchResult {
         rating_kp: None,
         rating_imdb: None,
     }
-}
-
-#[cfg(feature = "p2p-community")]
-fn clear_dir_files(dir: &std::path::Path) -> u64 {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return 0;
-    };
-    let mut freed = 0u64;
-    for entry in entries.flatten() {
-        let p = entry.path();
-        if p.is_file() {
-            let sz = entry.metadata().map(|m| m.len()).unwrap_or(0);
-            if std::fs::remove_file(&p).is_ok() {
-                freed = freed.saturating_add(sz);
-            }
-        }
-    }
-    freed
 }

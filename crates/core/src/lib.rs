@@ -13,11 +13,13 @@ pub mod modules;
 pub mod music;
 pub mod music_filter;
 pub mod music_query;
+pub mod p2p_settings;
 pub mod playlists;
 pub mod search;
 pub mod search_advice;
 pub mod series_tracker;
 pub mod settings;
+pub mod settings_merge;
 pub mod storage_stats;
 pub mod sync;
 pub mod title_clean;
@@ -83,6 +85,7 @@ pub use series_tracker::{
     extract_max_episode_number, extract_season_number, format_series_update_badge,
     SeriesTrackerSettings, SeriesUpdateNotice,
 };
+pub use p2p_settings::P2pSettings;
 pub use settings::{
     merge_settings, validate_schema_version, AppSettings, AutostartMode, EngineMode,
     EngineSettings, Language, LinkOpenMode, MobileStatusBarPos, PlayerSettings, SearchSettings,

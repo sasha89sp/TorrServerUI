@@ -130,6 +130,14 @@ pub fn push_workspace_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
             .unwrap_or_else(|| order.len().min(3));
         order.insert(pos, "music".to_string());
     }
+    if !order.iter().any(|id| id == "community") {
+        let pos = order
+            .iter()
+            .position(|id| id == "music")
+            .map(|i| i + 1)
+            .unwrap_or_else(|| order.len().min(4));
+        order.insert(pos, "community".to_string());
+    }
     let module_rows: Vec<ModuleOrderRow> = order
         .iter()
         .map(|id| {
@@ -460,6 +468,7 @@ fn module_meta(id: &str) -> (&'static str, i32) {
         "search" => ("Поиск и Топ", 1),
         "downloads" => ("Загрузки (Офлайн)", 2),
         "music" => ("Моя волна (музыка)", 8),
+        "community" => ("Сообщество", 9),
         "history" => ("История и Избранное", 3),
         "workspace" => ("Конструктор", 4),
         "diagnostics" => ("Диагностика", 5),

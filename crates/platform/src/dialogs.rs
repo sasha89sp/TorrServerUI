@@ -66,3 +66,27 @@ pub fn pick_directory() -> Option<PathBuf> {
         None
     }
 }
+
+pub fn pick_any_file() -> Option<PathBuf> {
+    #[cfg(not(target_os = "android"))]
+    {
+        rfd::FileDialog::new().pick_file()
+    }
+    #[cfg(target_os = "android")]
+    {
+        None
+    }
+}
+
+pub fn pick_identity_backup_file() -> Option<PathBuf> {
+    #[cfg(not(target_os = "android"))]
+    {
+        rfd::FileDialog::new()
+            .add_filter("AsrX P2P Identity Backup", &["enc", "asrxid", "json"])
+            .pick_file()
+    }
+    #[cfg(target_os = "android")]
+    {
+        None
+    }
+}

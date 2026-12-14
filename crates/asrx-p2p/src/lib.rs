@@ -30,23 +30,37 @@ pub use network::{
     IdentityWarning, InviteTicket, LocalDeviceIdentity, MandatorySeedAssetKind, MnemonicStrength,
     NetRoomType, NetworkCommand, NetworkEvent, P2pNetwork, P2pRuntimePolicy, PacketBody,
     PolicyDecision, RoomAntiSpamGuard, RoomSecurityState, ShardPolicy, SyncProtocolHandler,
-    SyncStore, TitForTatScheduler, TrustGraph, VersionedPacket, VotingConfig, WireEnvelope,
-    WirePayload,
+    SyncStore, TitForTatScheduler, TrustGraph, VersionedPacket, VoteKind, VotingConfig,
+    WireEnvelope, WirePayload,
 };
 pub use storage::{
-    ChatDb, ChatDbStorageProvider, ExportService, HistoryStore, ImportantAutoBackup,
-    IndexBuildReport, IndexDb, IndexDeltaBatch, IndexSearchQuery, OutgoingQueueEntry,
-    OutgoingQueueStore, P2pBlobsStorageProvider, QuarantinePolicy, StoragePaths,
-    TorrentIndexStorage, TorrentIndexStorageProvider,
+    checkpoint_truncate_both, clear_evictable_blobs_safe, contains_magnet_or_ticket,
+    default_ttl_days_for_room, enforce_attachment_lru_cache, prune_blobs_to_limit,
+    run_chat_retention, run_daily_vacuum_if_due, run_full_maintenance, CachePruneReport,
+    ChatDb, ChatDbStorageProvider, ChatRetentionReport, ExportService, FullMaintenanceReport,
+    HistoryStore, ImportantAutoBackup, IndexBuildReport, IndexDb, IndexDeltaBatch,
+    IndexSearchQuery, OutgoingQueueEntry, OutgoingQueueStore, P2pBlobsStorageProvider,
+    QuarantinePolicy, RetentionPolicy, StoragePaths, TorrentIndexStorage,
+    TorrentIndexStorageProvider, UntouchableSet, DEFAULT_ATTACHMENT_CACHE_BYTES,
+    DEFAULT_GROUP_TTL_DAYS, DEFAULT_VACUUM_INTERVAL_SECS, MIN_ATTACHMENT_CACHE_BYTES,
 };
 pub use types::{
-    AttachmentRecord, BookmarkRecord, CatalogItem, ChatMessage, FreshTorrentMeta, IndexDbStats,
-    IndexedTorrent, MessageStatus, PeerRecord, RoomRecord, RoomType, TorrentCategory, TrustLevel,
+    extract_infohash_lossy, AttachmentRecord, BookmarkRecord, CatalogItem, ChatMessage,
+    FreshTorrentMeta, IndexDbStats, IndexedTorrent, MessageStatus, PeerRecord, RoomRecord,
+    RoomType, TorrentCategory, TrustLevel,
 };
 pub use ui_bridge::{
-    FallbackSearchBridge, P2pBridgeHandle, P2pStatusView, P2pUiCommand, P2pUiEvent, P2pUiSink,
+    spawn_p2p_worker_thread, FallbackSearchBridge, IdentityExportMode, IdentityImportSource,
+    NetEvent, P2pBridgeHandle, P2pStatusView, P2pUiCommand, P2pUiEvent, P2pUiSink,
+    P2pWorkerConfig, RoomViewItem, UiCommand,
 };
 pub use updater::{
-    BootstrapConfig, BootstrapFetcher, BootstrapPeer, DynamicConfig, IndexDeltaManifest,
-    IndexSnapshotManifest, IndexSyncService, QuorumVerifier,
+    announcement_digest_id, build_bootstrap_urls, default_maintainer_keyset, normalize_blake3_hex,
+    resolve_cold_start_bootstrap, sign_canonical_bytes, stage_verified_app_release,
+    stage_verified_index_snapshot, system_updates_topic, verify_file_blake3_and_size, AppRelease,
+    BootstrapConfig, BootstrapFetcher, BootstrapPeer, DynamicConfig, DynamicConfigManifest,
+    IndexDeltaManifest, IndexSnapshot, IndexSnapshotManifest, IndexSyncService,
+    MaintainerRotation, P2pUpdateWaveSource, QuorumVerifier, RotationEpochConsensus,
+    SignedUpdateAnnouncement, StagedArtifact, UpdaterRollbackState, VerifiedSourceKind,
+    DEFAULT_MAINTAINER_HEX_PUBKEYS, DEFAULT_MAINTAINER_KEY_IDS, DEFAULT_MAINTAINER_THRESHOLD,
 };

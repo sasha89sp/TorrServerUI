@@ -1,0 +1,263 @@
+use std::path::PathBuf;
+
+use chrono::Utc;
+use iroh::EndpointId;
+use tokio::sync::mpsc;
+
+use crate::crypto::RoomKeyCipher;
+use crate::error::{P2pError, P2pResult};
+use crate::network::{
+    city_topic, country_general_topic, download_file_with_resume, evaluate_geo_guidance,
+    next_gossip_packet, send_direct_packet, ChunkBitmap, FileTicket, GossipService, InviteTicket,
+    NetRoomType, PacketBody, RoomSecurityState, VersionedPacket,
+};
+use crate::storage::OutgoingQueueStore;
+use crate::types::{AttachmentRecord, MessageStatus, RoomRecord, RoomType};
+use crate::ui_bridge::commands::P2pUiEvent;
+use crate::ui_bridge::worker_ops::handle_message_and_catalog_ops;
+use crate::ui_bridge::worker_ops_extra::{
+    decode_queued_packet, update_message_status, upsert_room_record,
+};
+use crate::ui_bridge::worker_state::{parse_endpoint_id, WorkerState};
+
+pub(crate) async fn subscribe_topic_and_spawn(
+    st: &mut WorkerState,
+    room_id: &str,
+    net_type: NetRoomType,
+    bootstrap_peers: Vec<EndpointId>,
+    pkt_tx: &mpsc::Sender<(String, VersionedPacket)>,
+) -> P2pResult<()> {
+    let Some(net) = st.net.as_mut() else {
+        return Ok(());
+    };
+    if net.topic_senders.contains_key(room_id) {
+        return Ok(());
+    }
+    let topic_id = GossipService::derive_room_topic(net_type, room_id)?;
+    let (sender, mut receiver) = net
+        .gossip
+        .subscribe(topic_id, room_id, net_type, bootstrap_peers)
+        .await?;
+    let tx_clone = pkt_tx.clone();
+    let task = tokio::spawn(async move {
+        while let Ok(Some(pkt)) = next_gossip_packet(&mut receiver).await {
+            let _ = tx_clone
+                .send((pkt.delivered_from.to_string(), pkt.packet))
+                .await;
+        }
+    });
+    net.topic_senders.insert(room_id.to_string(), sender);
+    net.topic_tasks.insert(room_id.to_string(), task);
+    Ok(())
+}
+
+pub(crate) async fn join_geo_room(
+    st: &mut WorkerState,
+    country_code: &str,
+    city_slug: Option<&str>,
+    pkt_tx: &mpsc::Sender<(String, VersionedPacket)>,
+) -> P2pResult<()> {
+    let desc = match city_slug.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(city) => city_topic(country_code, city, 0)?,
+        None => country_general_topic(country_code, 0)?,
+    };
+    let guidance = evaluate_geo_guidance(&desc, st.connected_peers.len())?;
+    let db = st.ensure_chat_db()?;
+    upsert_room_record(&db, &desc.canonical_key, RoomType::PrivateGroup, st);
+    subscribe_topic_and_spawn(
+        st,
+        &desc.canonical_key,
+        NetRoomType::Group,
+        Vec::new(),
+        pkt_tx,
+    )
+    .await?;
+    st.sink.emit(P2pUiEvent::GeoGuidance {
+        room_key: desc.canonical_key.clone(),
+        display_name: desc.display_name,
+        hint: guidance.low_peer_country_hint,
+        privacy_warning: guidance.location_privacy_warning,
+    });
+    st.emit_rooms();
+    handle_message_and_catalog_ops(st, &desc.canonical_key, 80, None).await?;
+    Ok(())
+}
+
+pub(crate) async fn join_invite_room(
+    st: &mut WorkerState,
+    raw_ticket: &str,
+    pkt_tx: &mpsc::Sender<(String, VersionedPacket)>,
+) -> P2pResult<()> {
+    let ticket = InviteTicket::decode_string(raw_ticket)?;
+    let db = st.ensure_chat_db()?;
+    let rtype = RoomType::from(ticket.room_type);
+    upsert_room_record(&db, &ticket.room_id, rtype, st);
+    let peers: Vec<EndpointId> = ticket
+        .bootstrap_peers
+        .iter()
+        .filter_map(|p| parse_endpoint_id(p))
+        .collect();
+    subscribe_topic_and_spawn(st, &ticket.room_id, ticket.room_type, peers, pkt_tx).await?;
+    st.emit_rooms();
+    handle_message_and_catalog_ops(st, &ticket.room_id, 80, None).await?;
+    Ok(())
+}
+
+pub(crate) async fn create_room(
+    st: &mut WorkerState,
+    room_id: &str,
+    room_type: RoomType,
+    pkt_tx: &mpsc::Sender<(String, VersionedPacket)>,
+) -> P2pResult<()> {
+    let id = st.ensure_identity()?;
+    let mk = st.ensure_master_key()?;
+    let db = st.ensure_chat_db()?;
+    let sec = RoomSecurityState::new(room_id, NetRoomType::from(room_type), vec![id.endpoint_id_hex()])?;
+    let enc_key =
+        RoomKeyCipher::encrypt_room_key(&mk, room_id, sec.current_epoch, &sec.current_room_key)?;
+    st.room_security.insert(room_id.to_string(), sec);
+    let rec = RoomRecord {
+        room_id: room_id.to_string(),
+        room_type,
+        ttl_days: crate::storage::default_ttl_days_for_room(room_type, &st.cfg.retention_policy),
+        slow_mode_sec: 0,
+        max_msg_chars: 4000,
+        current_epoch: 1,
+        encrypted_room_key: enc_key,
+        admin_ids: vec![id.endpoint_id_hex()],
+        ban_list: Vec::new(),
+    };
+    db.upsert_room(&rec)?;
+    subscribe_topic_and_spawn(st, room_id, NetRoomType::from(room_type), Vec::new(), pkt_tx).await?;
+    st.emit_rooms();
+    Ok(())
+}
+
+pub(crate) fn leave_room(st: &mut WorkerState, room_id: &str) {
+    if let Some(net) = st.net.as_mut() {
+        net.topic_senders.remove(room_id);
+        if let Some(task) = net.topic_tasks.remove(room_id) {
+            task.abort();
+        }
+    }
+}
+
+pub(crate) async fn kick_peer(
+    st: &mut WorkerState,
+    room_id: &str,
+    target_peer_id: &str,
+    reason: &str,
+) -> P2pResult<()> {
+    let id = st.ensure_identity()?;
+    let Some(sec) = st.room_security.get_mut(room_id) else {
+        return Err(P2pError::NotFound(format!("Комната {room_id} не найдена")));
+    };
+    let (ban, rot) = sec.ban_and_rotate_key(&id, target_peer_id, reason)?;
+    if let Some(net) = &st.net {
+        if let Some(sender) = net.topic_senders.get(room_id) {
+            let p1 = VersionedPacket::new(net.session_nonce, PacketBody::BanEvent(ban));
+            let p2 = VersionedPacket::new(net.session_nonce, PacketBody::KeyRotation(rot));
+            let _ = net.gossip.broadcast_packet(sender, &p1).await;
+            let _ = net.gossip.broadcast_packet(sender, &p2).await;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) async fn download_by_ticket(
+    st: &mut WorkerState,
+    raw_ticket: &str,
+    dest_dir: Option<PathBuf>,
+) -> P2pResult<()> {
+    let ticket = FileTicket::decode_string(raw_ticket)?;
+    let seeder_str = ticket
+        .seeder_peers
+        .first()
+        .cloned()
+        .ok_or_else(|| P2pError::InvalidInput("В билете нет адреса сидера".into()))?;
+    let seeder_eid = parse_endpoint_id(&seeder_str)
+        .ok_or_else(|| P2pError::InvalidInput("Некорректный EndpointId сидера".into()))?;
+    let endpoint = st
+        .net
+        .as_ref()
+        .map(|n| n.endpoint.clone())
+        .ok_or_else(|| P2pError::PolicyBlocked("Включите P2P для скачивания файла".into()))?;
+
+    let dir = dest_dir.unwrap_or_else(|| st.cfg.paths.blobs_dir.clone());
+    let clean_name: String = ticket
+        .file_name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let dest_path = dir.join(format!("{}_{}", &ticket.file_blake3[..8], clean_name));
+    let mut bitmap = ChunkBitmap::new(ticket.total_chunks());
+    download_file_with_resume(&endpoint, seeder_eid, &ticket, &dest_path, &mut bitmap).await?;
+
+    let db = st.ensure_chat_db()?;
+    let now = Utc::now().timestamp();
+    db.upsert_attachment(&AttachmentRecord {
+        hash: ticket.file_blake3.clone(),
+        size: ticket.total_size,
+        local_path: dest_path.display().to_string(),
+        chunk_bitmap: bitmap.bytes,
+        is_pinned: false,
+        downloaded_at: now,
+        last_accessed: now,
+    })?;
+    st.sink.emit(P2pUiEvent::FileDownloadProgress {
+        file_blake3: ticket.file_blake3,
+        file_name: ticket.file_name,
+        received_chunks: ticket.total_chunks(),
+        total_chunks: ticket.total_chunks(),
+        local_path: dest_path.display().to_string(),
+        completed: true,
+    });
+    Ok(())
+}
+
+pub(crate) async fn flush_outgoing_queue(st: &mut WorkerState) -> P2pResult<()> {
+    let Some(db) = st.chat_db.clone() else {
+        return Ok(());
+    };
+    let Some(endpoint) = st.net.as_ref().map(|n| n.endpoint.clone()) else {
+        return Ok(());
+    };
+    let now = Utc::now().timestamp();
+    let due = db.fetch_due(now, 32)?;
+    for item in due {
+        let Some(eid) = parse_endpoint_id(&item.peer_id) else {
+            let _ = db.schedule_retry(&item.id, now);
+            continue;
+        };
+        let Ok(pkt) = decode_queued_packet(&item.payload) else {
+            let _ = db.mark_sent(&item.id);
+            continue;
+        };
+        match send_direct_packet(&endpoint, eid, &pkt).await {
+            Ok(_) => {
+                let _ = db.mark_delivered(&item.id);
+                update_message_status(&db, &item.id, MessageStatus::Delivered);
+                let chat_id = if let PacketBody::Message(ref m) = pkt.body {
+                    m.chat_id.clone()
+                } else {
+                    format!("dm:{}", item.peer_id)
+                };
+                st.sink.emit(P2pUiEvent::MessageStatusUpdated {
+                    chat_id,
+                    msg_id: item.id,
+                    status: MessageStatus::Delivered,
+                });
+            }
+            Err(_) => {
+                let _ = db.schedule_retry(&item.id, now);
+            }
+        }
+    }
+    Ok(())
+}

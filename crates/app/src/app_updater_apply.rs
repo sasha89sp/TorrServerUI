@@ -17,12 +17,13 @@ use crate::stage8_helpers::show_toast;
 use crate::viewmodel::{app_running_prerelease, effective_app_version, AppController};
 
 pub fn push_open_source_credits_to_ui(ui: &MainWindow) {
+    let is_en = ui.get_language_index() == 1;
     let rows: Vec<OpenSourceCreditRow> = OPEN_SOURCE_CREDITS
         .iter()
         .map(|c| OpenSourceCreditRow {
             name: SharedString::from(c.name),
             author: SharedString::from(c.author),
-            role: SharedString::from(c.role),
+            role: SharedString::from(if is_en { c.role_en } else { c.role_ru }),
             license: SharedString::from(c.license),
             url: SharedString::from(c.url),
         })
@@ -226,7 +227,7 @@ pub fn apply_app_update_step2(ctrl: &Arc<AppController>, weak: slint::Weak<MainW
                 }
                 let _ = c_apply.db.checkpoint_truncate();
             }
-            let _ = &c_apply;
+            c_apply.p2p.shutdown();
             apply_downloaded_update_and_relaunch(&path_for_apply)
         })
         .await

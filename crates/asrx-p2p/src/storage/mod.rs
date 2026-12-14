@@ -7,6 +7,8 @@ pub mod index;
 pub mod index_quarantine;
 pub(crate) mod index_sync;
 pub mod queue;
+pub mod retention;
+pub mod retention_helpers;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -24,6 +26,14 @@ use crate::types::{
 pub use builder::{build_index_zst_from_csv, build_index_zst_from_jacred_filedb, build_index_zst_from_xml, IndexBuildReport};
 pub use db::ChatDb;
 pub use index::IndexDb;
+pub use retention::{
+    checkpoint_truncate_both, clear_evictable_blobs_safe, contains_magnet_or_ticket,
+    default_ttl_days_for_room, enforce_attachment_lru_cache, prune_blobs_to_limit,
+    run_chat_retention, run_daily_vacuum_if_due, run_full_maintenance, CachePruneReport,
+    ChatRetentionReport, FullMaintenanceReport, RetentionPolicy, UntouchableSet,
+    DEFAULT_ATTACHMENT_CACHE_BYTES, DEFAULT_GROUP_TTL_DAYS, DEFAULT_VACUUM_INTERVAL_SECS,
+    MIN_ATTACHMENT_CACHE_BYTES,
+};
 
 /// Portable directory layout rooted at `UserData/p2p/` (zero OS registry / DPAPI usage).
 #[derive(Debug, Clone)]
@@ -307,7 +317,7 @@ impl StorageStatsProvider for P2pBlobsStorageProvider {
         StorageCategoryStats {
             id: self.id().to_string(),
             title: "Кэш вложений P2P (blobs)".to_string(),
-            description: format!("Файлов в кэше: {count}"),
+            description: format!("Файлов в кэше: {count} (закреплённое и каталог защищены)"),
             bytes,
             item_count: count,
             can_clear: bytes > 0,
