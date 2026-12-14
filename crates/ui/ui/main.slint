@@ -12,7 +12,7 @@ import { PlatformCapsState, MiniConsoleState, MobileUiState, PlaylistsState, Dow
 import {
     DiagnosticLogRow, TorrentSummaryRow, PlayerRow, TorrentFileRow, FrameThumbRow, PeerRow, SpeedPoint,
     SearchResultRow, HistoryItemRow, WorkspacePresetRow, ModuleOrderRow, ExternalModuleRow, SelfCheckRow,
-    DetachedItemRow, PlaylistRow, DownloadItemRow, AmneziaConfigRow,
+    DetachedItemRow, PlaylistRow, DownloadItemRow, AmneziaConfigRow, StorageCategoryRow,
 } from "types.slint";
 import { Sidebar } from "components/sidebar.slint";
 import { StatusBar } from "components/statusbar.slint";
@@ -42,7 +42,7 @@ export {
     DetachedWindow, DiagnosticLogRow, TorrentSummaryRow, PlayerRow, TorrentFileRow,
     FrameThumbRow, PeerRow, SpeedPoint, SearchResultRow, HistoryItemRow,
     WorkspacePresetRow, ModuleOrderRow, ExternalModuleRow, SelfCheckRow, DetachedItemRow,
-    PlaylistRow, DownloadItemRow, AmneziaConfigRow,
+    PlaylistRow, DownloadItemRow, AmneziaConfigRow, StorageCategoryRow,
 }
 
 export component MainWindow inherits Window {
@@ -129,7 +129,7 @@ export component MainWindow inherits Window {
     in property <bool> read-only-mode: false;
     in property <string> data-dir-path: "UserData";
     in property <string> storage-status-note: "";
-    in property <string> app-version: "v1.4.0";
+    in property <string> app-version: "v1.5.0";
     in property <string> changelog-text: "";
     in property <bool> engine-online: false;
     in property <string> engine-version-label: "MatriX Idle";

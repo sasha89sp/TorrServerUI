@@ -11,6 +11,8 @@ mod downloads_actions;
 mod downloads_aria2;
 mod downloads_aria2_helpers;
 mod downloads_bridge;
+mod downloads_rqbit;
+mod downloads_rqbit_seeding;
 mod downloads_series;
 mod downloads_state;
 mod downloads_ui;
@@ -217,10 +219,10 @@ fn spawn_all_background_services(
     series_tracker_bridge::start_series_tracker_loop(controller, weak.clone());
     music_wave::start_music_monitor_loop(controller, weak.clone());
     app_updater_bridge::start_silent_startup_update_check(controller, weak.clone());
+    lan_bridge_app::ensure_lan_bridge_listener(controller, weak.clone());
+    lan_bridge_app::auto_resume_seeding_on_startup(controller, weak.clone());
     #[cfg(not(target_os = "android"))]
     {
-        lan_bridge_app::ensure_lan_bridge_listener(controller, weak.clone());
-        lan_bridge_app::auto_resume_seeding_on_startup(controller, weak.clone());
         tv_cast_app::scan_tv_devices_async(controller, weak, false);
     }
 }
@@ -379,6 +381,7 @@ fn run_torrserver_ui_inner(
     music_wave::drop_active_radio_torrent_sync(&controller);
     controller.music.shutdown();
     controller.vpn.shutdown();
+    runtime.block_on(controller.downloads.rqbit.shutdown_now());
     controller.downloads.shutdown_all();
     set_android_foreground_service(false, "App exit");
     controller.engine.manager.shutdown_on_exit();

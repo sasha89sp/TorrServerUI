@@ -53,7 +53,7 @@ export component DownloadsSettingsCard inherits Rectangle {
         alignment: start;
 
         Text {
-            text: "Офлайн-загрузки (MatriX / aria2c / Гибрид)";
+            text: "Движок загрузок и единое сидирование (librqbit / aria2c / MatriX)";
             color: Theme.text-primary;
             font-size: Theme.font-panel-title;
             font-weight: 600;
@@ -64,16 +64,16 @@ export component DownloadsSettingsCard inherits Rectangle {
             spacing: 8px;
             SelectDropdown {
                 horizontal-stretch: 1;
-                popup-min-width: 280px;
+                popup-min-width: 290px;
                 options: PlatformCapsState.supports-aria2
-                    ? ["TorrServer MatriX (.part)", "Внешний модуль aria2c (.aria2)", "Гибрид (MatriX + aria2c одновременно)"]
-                    : ["TorrServer MatriX (.part)"];
+                    ? ["librqbit (встроенный, по умолч.)", "Внешний модуль aria2c (.aria2)", "Гибрид (aria2c + MatriX)", "TorrServer MatriX (резервный)"]
+                    : ["librqbit (встроенный, по умолч.)", "TorrServer MatriX (резервный)"];
                 selected-index: DownloadsState.backend-index;
                 selected(idx, _) => { DownloadsState.set-backend(idx); }
             }
             if PlatformCapsState.supports-aria2 && PlatformCapsState.is-windows : StBtn {
                 label: DownloadsState.aria2-downloading ? "Скачивание…" : "Скачать aria2c";
-                primary: !DownloadsState.aria2-installed;
+                primary: !DownloadsState.aria2-installed && DownloadsState.backend-index == 1;
                 clicked => { if !DownloadsState.aria2-downloading { DownloadsState.download-aria2-binary(); } }
             }
             if PlatformCapsState.supports-aria2 : StBtn { label: "Указать aria2c…"; clicked => { DownloadsState.pick-aria2-binary(); } }
@@ -85,8 +85,8 @@ export component DownloadsSettingsCard inherits Rectangle {
             SelectDropdown {
                 popup-min-width: 260px;
                 options: PlatformCapsState.supports-aria2
-                    ? ["TorrServer MatriX (.part)", "Внешний модуль aria2c (.aria2)", "Гибрид (MatriX + aria2c)"]
-                    : ["TorrServer MatriX (.part)"];
+                    ? ["librqbit (по умолч.)", "Внешний aria2c", "Гибрид (aria2c + MatriX)", "TorrServer MatriX"]
+                    : ["librqbit (встроенный)", "TorrServer MatriX"];
                 selected-index: DownloadsState.backend-index;
                 selected(idx, _) => { DownloadsState.set-backend(idx); }
             }
@@ -95,7 +95,6 @@ export component DownloadsSettingsCard inherits Rectangle {
                 if PlatformCapsState.is-windows : StBtn {
                     horizontal-stretch: 1;
                     label: DownloadsState.aria2-downloading ? "Загрузка…" : "Скачать aria2c";
-                    primary: !DownloadsState.aria2-installed;
                     clicked => { if !DownloadsState.aria2-downloading { DownloadsState.download-aria2-binary(); } }
                 }
                 StBtn { horizontal-stretch: 1; label: "Указать…"; clicked => { DownloadsState.pick-aria2-binary(); } }
@@ -103,11 +102,12 @@ export component DownloadsSettingsCard inherits Rectangle {
             }
         }
 
-        if PlatformCapsState.supports-aria2 && (DownloadsState.aria2-path-hint != "" || PlatformCapsState.is-macos) : Text {
-            text: "aria2c: " + (DownloadsState.aria2-path-hint != "" ? DownloadsState.aria2-path-hint : (PlatformCapsState.is-macos ? "встроен в пакет AsrX.app" : ""));
-            color: DownloadsState.aria2-installed ? Theme.status-success : Theme.text-muted;
+        Text {
+            text: "librqbit (On-Demand): " + DownloadsState.rqbit-status-hint
+                + (PlatformCapsState.supports-aria2 && DownloadsState.aria2-path-hint != "" ? ("   •   aria2c: " + DownloadsState.aria2-path-hint) : "");
+            color: DownloadsState.rqbit-available ? Theme.status-success : Theme.text-muted;
             font-size: Theme.font-badge;
-            overflow: elide;
+            wrap: word-wrap;
         }
 
         if PlatformCapsState.supports-aria2 && DownloadsState.backend-index == 2 : Rectangle {
@@ -120,7 +120,7 @@ export component DownloadsSettingsCard inherits Rectangle {
             HorizontalLayout {
                 padding: 8px;
                 Text {
-                    text: "Режим «Гибрид»: новые загрузки стартуют через быстрый многопоточный aria2c (до 3 параллельных файлов). Если aria2c не находит пиры или возвращает сбой, задача автоматически переключается на движок TorrServer MatriX.";
+                    text: "Режим «Гибрид»: новые загрузки стартуют через внешний aria2c, а при ошибке или отсутствии пиров автоматически переходят на TorrServer MatriX.";
                     color: Theme.text-secondary;
                     font-size: Theme.font-badge;
                     wrap: word-wrap;
@@ -128,18 +128,38 @@ export component DownloadsSettingsCard inherits Rectangle {
             }
         }
 
-        if PlatformCapsState.supports-aria2 : VerticalLayout {
+        // Unified Seeding Settings (films, series, and music) — Desktop & Android
+        VerticalLayout {
             spacing: 8px;
             alignment: start;
+
+            CheckRow {
+                label: "Помогать раздаче (сидировать фильмы, сериалы и сохранённую музыку)";
+                checked: DownloadsState.seeding-enabled;
+                font-size: Theme.font-meta;
+                toggled => { DownloadsState.toggle-download-option(8); }
+            }
+            Text {
+                text: "По умолчанию выключено. Пока активна раздача, движок librqbit остаётся запущенным и не уходит в спящий режим On-Demand.";
+                color: Theme.text-muted;
+                font-size: Theme.font-badge;
+                wrap: word-wrap;
+            }
+
+            if PlatformCapsState.is-android : CheckRow {
+                label: "Только по Wi-Fi (автоматически не раздавать в мобильной сети)";
+                checked: DownloadsState.seeding-wifi-only;
+                font-size: Theme.font-meta;
+                toggled => { DownloadsState.toggle-download-option(9); }
+            }
 
             if !compact : HorizontalLayout {
                 spacing: 10px;
                 alignment: start;
-
-                Text { text: "Раздача после скачивания (aria2c):"; color: Theme.text-secondary; font-size: Theme.font-meta; vertical-alignment: center; }
+                Text { text: "Автостоп раздачи:"; color: Theme.text-secondary; font-size: Theme.font-meta; vertical-alignment: center; }
                 SelectDropdown {
                     width: 196px; popup-min-width: 210px;
-                    options: ["Выкл (не раздавать)", "До рейтинга 1.0 (1:1)", "До рейтинга 2.0 (2:1)", "Без ограничений"];
+                    options: ["Выкл (только вручную)", "До Ratio 1.0 (1:1)", "До Ratio 2.0 (2:1)", "По времени (2 часа)", "Пока открыта программа"];
                     selected-index: DownloadsState.seeding-mode-index;
                     selected(idx, _) => { DownloadsState.set-seeding-mode(idx); }
                 }
@@ -157,23 +177,20 @@ export component DownloadsSettingsCard inherits Rectangle {
             if compact : HorizontalLayout {
                 spacing: 8px;
                 VerticalLayout {
-                    horizontal-stretch: 2;
-                    spacing: 4px;
-                    Text { text: "Раздача (aria2c)"; color: Theme.text-muted; font-size: Theme.font-badge; }
+                    horizontal-stretch: 2; spacing: 4px;
+                    Text { text: "Автостоп раздачи"; color: Theme.text-muted; font-size: Theme.font-badge; }
                     SelectDropdown {
                         popup-min-width: 200px;
-                        options: ["Выкл (не раздавать)", "До рейтинга 1.0", "До рейтинга 2.0", "Без ограничений"];
+                        options: ["Выкл (вручную)", "Ratio 1.0", "Ratio 2.0", "2 часа", "Пока открыта"];
                         selected-index: DownloadsState.seeding-mode-index;
                         selected(idx, _) => { DownloadsState.set-seeding-mode(idx); }
                     }
                 }
                 VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 4px;
+                    horizontal-stretch: 1; spacing: 4px;
                     Text { text: "Лимит отдачи"; color: Theme.text-muted; font-size: Theme.font-badge; }
                     SelectDropdown {
-                        align-right: true;
-                        popup-min-width: 130px;
+                        align-right: true; popup-min-width: 130px;
                         options: ["Без лимита", "1 МБ/с", "2 МБ/с", "5 МБ/с", "10 МБ/с"];
                         selected-index: DownloadsState.upload-limit-index;
                         selected(idx, _) => {
@@ -184,28 +201,28 @@ export component DownloadsSettingsCard inherits Rectangle {
             }
 
             CheckRow {
-                label: "Мгновенное выделение места (--file-allocation=trunc)";
-                checked: DownloadsState.aria2-file-alloc-trunc;
-                font-size: Theme.font-meta;
-                toggled => { DownloadsState.toggle-download-option(1); }
-            }
-            CheckRow {
-                label: "DHT + PEX (--enable-dht=true --enable-peer-exchange=true)";
-                checked: DownloadsState.aria2-dht-pex;
-                font-size: Theme.font-meta;
-                toggled => { DownloadsState.toggle-download-option(2); }
-            }
-            CheckRow {
-                label: "Автопауза / снижение скорости aria2c при старте просмотра в TorrServer";
+                label: "Автопауза загрузок и сидирования при старте видео в TorrServer";
                 checked: DownloadsState.aria2-auto-pause;
                 font-size: Theme.font-meta;
                 toggled => { DownloadsState.toggle-download-option(3); }
             }
             CheckRow {
-                label: "Fallback на MatriX, если модуль aria2c не найден";
-                checked: DownloadsState.aria2-fallback-matrix;
+                label: "librqbit: проброс порта UPnP для прямых входящих пиров";
+                checked: DownloadsState.rqbit-upnp-enabled;
                 font-size: Theme.font-meta;
-                toggled => { DownloadsState.toggle-download-option(4); }
+                toggled => { DownloadsState.toggle-download-option(10); }
+            }
+            CheckRow {
+                label: "librqbit: DHT + PEX (прямой обмен пирами без прокси AmneziaWG)";
+                checked: DownloadsState.rqbit-dht-pex-enabled;
+                font-size: Theme.font-meta;
+                toggled => { DownloadsState.toggle-download-option(11); }
+            }
+            if PlatformCapsState.supports-aria2 : CheckRow {
+                label: "aria2c: мгновенное выделение места (--file-allocation=trunc) и fallback на MatriX";
+                checked: DownloadsState.aria2-file-alloc-trunc;
+                font-size: Theme.font-meta;
+                toggled => { DownloadsState.toggle-download-option(1); }
             }
         }
 

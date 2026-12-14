@@ -485,4 +485,15 @@ class MainActivity : NativeActivity() {
 
     fun musicPollAction(): String =
         if (::musicPlayer.isInitialized) musicPlayer.pollMediaAction() else ""
+
+    /** Returns true if active network is Wi-Fi or Ethernet (and unmetered when available). */
+    fun isOnUnmeteredWifi(): Boolean = try {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+        val net = cm?.activeNetwork
+        val caps = if (net != null) cm.getNetworkCapabilities(net) else null
+        caps != null && (
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ||
+                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)
+            ) && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    } catch (_: Throwable) { false }
 }

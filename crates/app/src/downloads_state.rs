@@ -10,6 +10,7 @@ use torrserver_infra::{AppDatabase, Aria2Manager, DlnaRendererDevice, LanBridgeM
 use torrserver_platform::{
     resolve_portable_path, set_android_foreground_service, WakeLockGuard,
 };
+use torrserver_rqbit::RqbitManager;
 
 #[derive(Debug, Clone)]
 pub struct SeriesEpisodeTarget {
@@ -27,12 +28,17 @@ pub struct PendingSeriesDownload {
 }
 
 pub struct DownloadsContext {
+    pub rqbit: RqbitManager,
     pub aria2: Aria2Manager,
     pub lan_bridge: LanBridgeManager,
     pub app_root: PathBuf,
     pub records: Mutex<Vec<OfflineDownloadRecord>>,
     pub cancel_pause: Mutex<HashMap<String, (Arc<AtomicBool>, Arc<AtomicBool>)>>,
     pub aria2_gids: Mutex<HashMap<String, String>>,
+    /// Active `librqbit` tasks mapped by record ID -> `(torrent_id, selected_file_index)`.
+    pub rqbit_tasks: Mutex<HashMap<String, (usize, Option<usize>)>>,
+    /// Active music track seeding mapped by track ID -> `(torrent_id, saved_path)`.
+    pub music_seeding_tasks: Mutex<HashMap<String, (usize, String)>>,
     pub speed_limit_mbps: Arc<AtomicU32>,
     pub aria2_total_downloaded: AtomicU64,
     pub aria2_total_uploaded: AtomicU64,
@@ -72,7 +78,8 @@ impl DownloadsContext {
             } else if rec.status == DownloadStatus::Seeding {
                 rec.speed_bps = 0;
                 rec.upload_speed_bps = 0;
-                if cfg.aria2_seeding_mode == SeedingMode::Off
+                if !cfg.seeding_enabled
+                    || cfg.aria2_seeding_mode == SeedingMode::Off
                     || !Path::new(&rec.save_path).is_file()
                 {
                     rec.status = DownloadStatus::Completed;
@@ -87,7 +94,7 @@ impl DownloadsContext {
         let (mut tot_dl, mut tot_ul) = db.load_aria2_traffic_totals();
         if tot_dl == 0 && tot_ul == 0 {
             for r in &records {
-                if r.backend == DownloadBackendKind::Aria2 {
+                if matches!(r.backend, DownloadBackendKind::Aria2 | DownloadBackendKind::Rqbit) {
                     tot_dl = tot_dl.saturating_add(r.downloaded_bytes);
                     tot_ul = tot_ul.saturating_add(r.uploaded_bytes);
                 }
@@ -98,12 +105,15 @@ impl DownloadsContext {
         }
 
         Self {
+            rqbit: RqbitManager::new(),
             aria2: Aria2Manager::new(aria2_dir, cfg.aria2_rpc_port, cfg.aria2_bt_port),
             lan_bridge: LanBridgeManager::new(),
             app_root,
             records: Mutex::new(records),
             cancel_pause: Mutex::new(HashMap::new()),
             aria2_gids: Mutex::new(HashMap::new()),
+            rqbit_tasks: Mutex::new(HashMap::new()),
+            music_seeding_tasks: Mutex::new(HashMap::new()),
             speed_limit_mbps: Arc::new(AtomicU32::new(cfg.speed_limit_mbps)),
             aria2_total_downloaded: AtomicU64::new(tot_dl),
             aria2_total_uploaded: AtomicU64::new(tot_ul),
@@ -234,6 +244,30 @@ impl DownloadsContext {
                     r.status,
                     DownloadStatus::Downloading | DownloadStatus::Queued | DownloadStatus::Seeding
                 )
+        })
+    }
+
+    /// Returns `true` while any `librqbit` download or movie/music seeding task is active.
+    pub fn has_active_rqbit_tasks(&self) -> bool {
+        let has_music_seed = self
+            .music_seeding_tasks
+            .lock()
+            .map(|m| !m.is_empty())
+            .unwrap_or(false);
+        if has_music_seed {
+            return true;
+        }
+        let guard = self.records.lock().unwrap_or_else(|e| e.into_inner());
+        guard.iter().any(|r| {
+            matches!(
+                r.status,
+                DownloadStatus::Downloading | DownloadStatus::Queued | DownloadStatus::Seeding
+            ) && (r.backend == DownloadBackendKind::Rqbit
+                || self
+                    .rqbit_tasks
+                    .lock()
+                    .map(|m| m.contains_key(&r.id))
+                    .unwrap_or(false))
         })
     }
 

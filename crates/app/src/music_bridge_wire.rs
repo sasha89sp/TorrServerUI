@@ -354,6 +354,16 @@ pub fn wire_music_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             }
         });
     }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        m.on_toggle_library_seeding(move |id| {
+            let tid = id.to_string();
+            if let Some(tr) = c.music.library.lock().ok().and_then(|l| l.iter().find(|t| t.id == tid).cloned()) {
+                crate::downloads_rqbit::toggle_music_track_seeding(&c, w.clone(), tr);
+            }
+        });
+    }
     // Top & Search callbacks
     {
         let c = Arc::clone(ctrl);

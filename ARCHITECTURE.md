@@ -1,15 +1,16 @@
 # ARCHITECTURE.md — Архитектура TorrServerUI
 
 ## 1. Слоистая архитектура (Cargo Workspace)
-Однонаправленный граф зависимостей: `ui` ← `app` → `core`, `infra`, `platform`.
+Однонаправленный граф зависимостей: `ui` ← `app` → `core`, `infra`, `platform`, `rqbit`.
 
 | Крейт | Путь | Ответственность | Привязка к ОС |
 | --- | --- | --- | --- |
-| `torrserver-core` | `crates/core` | Чистая бизнес-логика, модели, state-машины, шина событий, парсинг тегов качества/кодеков, слияние настроек (`revision`), локализация `ru`/`en`, реестр модулей (`AppModule`, `ModuleRegistry`). | 0% |
-| `torrserver-infra` | `crates/infra` | SQLite (`app_data.db`, WAL, `VACUUM INTO`), атомарный `settings.json`, автомиграция `UserData/`, логирование с ротацией 1 МБ, паник-хук `crash.log`, далее WebDAV, шифрование, HTTP-клиенты TorrServer и трекеров. | 0% (пути через `platform`) |
-| `torrserver-platform` | `crates/platform` | Единственный ОС-зависимый слой: пути `UserData/`, проверка прав записи, системная тема и акцент Windows, далее Single Instance, трей, автозапуск, DPAPI, `WM_DROPFILES`, приоритет, поиск плееров, `wry`, метрики процесса. | 100% |
+| `torrserver-core` | `crates/core` | Чистая бизнес-логика, модели, state-машины, шина событий, парсинг тегов качества/кодеков, слияние настроек (`revision`), локализация `ru`/`en`, реестр модулей (`AppModule`, `ModuleRegistry`), трейт и реестр статистики хранилища (`StorageStatsProvider`, `StorageStatsRegistry`). | 0% |
+| `torrserver-infra` | `crates/infra` | SQLite (`app_data.db`, WAL, `VACUUM INTO`), атомарный `settings.json`, автомиграция `UserData/`, логирование с ротацией 1 МБ, паник-хук `crash.log`, WebDAV, шифрование, HTTP-клиенты TorrServer и трекеров, провайдеры статистики хранилища, LAN-мост `/offline/<id>` + `/music/<id>`. | 0% (пути через `platform`) |
+| `torrserver-platform` | `crates/platform` | Единственный ОС-зависимый слой: пути `UserData/`, проверка прав записи, системная тема и акцент, Single Instance, трей, автозапуск, DPAPI/Keychain/Keystore, `WM_DROPFILES`, приоритет, поиск плееров, `wry`, метрики процесса, проверка Wi-Fi сети Android (`ConnectivityManager`). | 100% |
+| `torrserver-rqbit` | `crates/rqbit` | Изолированный встроенный BitTorrent-движок на `librqbit = "=9.1.0"` (`default-features = false, features = ["rust-tls"]`): On-Demand `Session` (автовыключение через 45 с простоя), выборочная загрузка (`only_files`), сидирование, fastresume, DHT/PEX/UPnP и живые лимиты скорости. | 0% |
 | `torrserver-ui` | `crates/ui` | Исключительно `.slint`-файлы, дизайн-токены (`Theme`), локализованные строки (`Strings`), векторные SVG-иконки. Бизнес-логика отсутствует. | 0% |
-| `torrserver-app` | `crates/app` | Бинарник `TorrServerUI.exe`: `main.rs`, CLI-парсер, стек 8 МБ + Per-Monitor V2 DPI-манифест, фоновый рантайм `tokio`, ViewModel/Adapter-мост к Slint UI. | Bootstrap |
+| `torrserver-app` | `crates/app` | Бинарник `AsrX`: `main.rs`, CLI-парсер, стек 8 МБ + Per-Monitor V2 DPI-манифест, фоновый рантайм `tokio`, ViewModel/Adapter-мост к Slint UI. | Bootstrap |
 
 ## 2. Модель потоков
 - **Главный поток (UI Thread, стек 8 МБ):** инициализация CLI/паник-хука и цикл событий Slint. Любой дисковый I/O, SQLite и сеть запрещены.
@@ -29,14 +30,18 @@ UserData/
 │   └── torrserver-ui.log   # Ротация при достижении 1 МБ
 ├── Exports/                # Экспорт .json, .m3u, профайлер, Markdown-снимки
 ├── Backups/                # До 3 ротируемых копий БД через VACUUM INTO
-├── Downloads/              # Офлайн-загрузки (MatriX .part / aria2c)
+├── Downloads/              # Офлайн-загрузки (librqbit / aria2c / MatriX)
+│   └── Music/              # Сохранённые треки (<torrent_subdir>/<original_name> для валидного хэша)
+├── rqbit_state/            # Fastresume и состояние On-Demand сессии librqbit
 ├── vpn/                    # Рабочий каталог локального SOCKS5-прокси AmneziaWG
 ├── modules/                # Внешние плагины и aria2/ (aria2c)
 └── torrserver/
     ├── ts_cache/
     ├── playlists/
     ├── torrents/
-    ├── posters/            # Кеш метаданных и постеров (TTL 7 дней)
+    ├── torrents_meta/      # Кеш оригинальных .torrent (<hash>.torrent) для быстрого сидирования
+    ├── music_cache/        # Временный аудиокэш буферизации «Моей волны»
+    ├── posters/            # Кеш метаданных и постеров (TTL 7–14 дней)
     └── webview2/           # Профиль Edge WebView2
 ```
 
@@ -48,7 +53,7 @@ UserData/
 - `playlist_torrents(playlist_id TEXT NOT NULL, torrent_hash TEXT NOT NULL, added_at INTEGER NOT NULL, PRIMARY KEY (playlist_id, torrent_hash))` — связь M:N между плейлистами и раздачами.
 - `offline_downloads(id TEXT PRIMARY KEY, torrent_hash TEXT NOT NULL, torrent_title TEXT NOT NULL, file_id INTEGER NOT NULL, file_name TEXT NOT NULL, save_path TEXT NOT NULL, size_bytes INTEGER NOT NULL, downloaded_bytes INTEGER NOT NULL, status TEXT NOT NULL, backend TEXT NOT NULL, watched INTEGER NOT NULL, error_message TEXT NOT NULL, updated_at INTEGER NOT NULL)`
 
-При штатном завершении вызывается `PRAGMA wal_checkpoint(TRUNCATE)`, а также гарантированно останавливаются AmneziaWG-прокси, On-Demand `aria2c`, Wake Lock и Android Foreground Service. В режиме Read-Only Fallback база открывается с `?immutable=1`.
+При штатном завершении вызывается `PRAGMA wal_checkpoint(TRUNCATE)`, а также гарантированно останавливаются AmneziaWG-прокси, On-Demand `librqbit` и `aria2c`, Wake Lock и Android Foreground Service. В режиме Read-Only Fallback база открывается с `?immutable=1`.
 
 ## 5. Сборка и платформенные возможности (`PlatformCapabilities`)
 - **Windows x64 Portable (`x86_64-pc-windows-msvc`):** `-C target-feature=+crt-static -C link-arg=/STACK:8388608`, `PerMonitorV2` DPI manifest, PE `MZ`-проверка при установке MatriX, DPAPI, Win32 Wake Lock, Edge WebView2 (`--proxy-server`).
@@ -68,4 +73,16 @@ UserData/
   - `media_controls.rs`: мультимедийные клавиши и метаданные ОС через `souvlaki` (Windows SMTC по `HWND`, macOS Now Playing, Linux MPRIS).
   - `android_audio.rs` + `AndroidMusicPlayer.kt`: системный `MediaPlayer`, `AudioManager` AudioFocus/ducking, `ACTION_AUDIO_BECOMING_NOISY`, `MediaSession` и синхронизация уведомления в `TorrServerForegroundService`.
 - **Приложение (`torrserver-app`):** `music_state.rs`, `music_wave.rs` (500 мс мониторинг, pre-buffer за 15–20 с, автопропуск при застое >10 с, лимит 1–2 активных торрентов в MatriX RAM), `music_discovery.rs`, `music_explore.rs` (Топ и Поиск с раскрытием треков), `music_media.rs` (теги/обложки/ТВ/OS Media/WebDAV), `music_actions.rs`, `music_bridge.rs`, `music_bridge_wire.rs`.
+
+## 7. Единый движок загрузок (`librqbit`), единое сидирование и Хранилище (Часть 2 из 6)
+- **Изолированный 6-й крейт `torrserver-rqbit` (`crates/rqbit`):**
+  - Инкапсулирует `librqbit = "=9.1.0"` (`default-features = false, features = ["rust-tls"]`, без `http-api`/`webui`) под дефолтной фичей `engine`, не загрязняя `core` и `infra`.
+  - `lib.rs` (типы конфигурации, статуса, метрик и снимков сессии), `manager.rs` (ленивый запуск `Session`, выборочное добавление `only_files`, опрос прогресса и сидирования) и `control.rs` (пауза/возобновление, `remove_task_keep_files`, живые лимиты скорости, автопауза на стриминге и автоматическое завершение `Session` через 45 с простоя).
+- **Единое сидирование и защита файлов (`crates/app/src/{downloads_rqbit,downloads_rqbit_seeding,downloads_worker}.rs`):**
+  - Общий цикл управляет загрузкой и раздачей фильмов, сериалов и сохранённых треков «Моей волны» (`MusicTrack`), проверяет наличие файлов на диске перед раздачей и на фоновом тике (`sweep_deleted_seeding_files`), соблюдает лимиты скорости, 5 режимов автостопа (`Off` / `Ratio1` / `Ratio2` / `TimedHours` / `UntilExit`), автопаузу при видеостриминге и Android Wi-Fi-only (`ConnectivityManager::isOnUnmeteredWifi()`).
+  - При сохранении треков `music_radio.rs` использует хэш-совместимую структуру `UserData/Downloads/Music/<torrent_subdir>/<original_torrent_file_name>`, а `.torrent` кешируются в `UserData/torrserver/torrents_meta/`.
+- **Безопасный `LAN HTTP` (`/offline/<id>` + `/music/<id>`) и расширяемое «Хранилище и очистка»:**
+  - `lan_bridge.rs` / `lan_bridge_conn.rs` обслуживают `/music/<id>/...` строго по белому списку ID сохранённых треков из SQLite с полной поддержкой `HTTP Range` (`206 Partial Content`).
+  - `crates/core/src/storage_stats.rs` определяет расширяемый контракт `StorageStatsProvider` + `StorageStatsRegistry`, а `crates/infra/src/storage_providers.rs` регистрирует провайдеры *Фильмы и сериалы*, *Сохранённая музыка* и *Временный кэш и бэкапы* с отображением через `storage_manager_card.slint`.
+
 

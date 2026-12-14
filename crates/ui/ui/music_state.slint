@@ -9,6 +9,8 @@ export struct MusicTrackRow {
     saved: bool,
     has-magnet: bool,
     playing: bool,
+    seeding: bool,
+    can-seed: bool,
 }
 
 export struct MusicQueueRow {
@@ -146,6 +148,7 @@ export global MusicState {
     callback reveal-library-track(string);
     callback copy-track-magnet(string);
     callback copy-track-lan(string);
+    callback toggle-library-seeding(string);
     callback open-music-settings();
 
     // «Топ» & «Поиск» callbacks

@@ -15,12 +15,14 @@ pub struct DataPaths {
     pub backups_dir: PathBuf,
     pub modules_dir: PathBuf,
     pub aria2_dir: PathBuf,
+    pub rqbit_state_dir: PathBuf,
     pub vpn_dir: PathBuf,
     pub downloads_dir: PathBuf,
     pub torrserver_dir: PathBuf,
     pub ts_cache_dir: PathBuf,
     pub playlists_dir: PathBuf,
     pub torrents_dir: PathBuf,
+    pub torrents_meta_dir: PathBuf,
     pub posters_dir: PathBuf,
     pub webview2_dir: PathBuf,
     pub history_json: PathBuf,
@@ -38,6 +40,7 @@ impl DataPaths {
         let torrserver_dir = root.join("torrserver");
         let modules_dir = root.join("modules");
         let aria2_dir = modules_dir.join("aria2");
+        let rqbit_state_dir = root.join("rqbit_state");
         let vpn_dir = root.join("vpn");
         let downloads_dir = default_downloads_dir(&root);
         Self {
@@ -50,12 +53,14 @@ impl DataPaths {
             exports_dir: root.join("Exports"),
             backups_dir: root.join("Backups"),
             aria2_dir,
+            rqbit_state_dir,
             modules_dir,
             vpn_dir,
             downloads_dir,
             ts_cache_dir: torrserver_dir.join("ts_cache"),
             playlists_dir: torrserver_dir.join("playlists"),
             torrents_dir: torrserver_dir.join("torrents"),
+            torrents_meta_dir: torrserver_dir.join("torrents_meta"),
             posters_dir: torrserver_dir.join("posters"),
             webview2_dir: torrserver_dir.join("webview2"),
             history_json: torrserver_dir.join("history.json"),
@@ -71,7 +76,7 @@ impl DataPaths {
             .unwrap_or_else(|| self.root.clone())
     }
 
-    pub fn required_directories(&self) -> [&Path; 13] {
+    pub fn required_directories(&self) -> [&Path; 15] {
         [
             self.root.as_path(),
             self.logs_dir.as_path(),
@@ -79,12 +84,14 @@ impl DataPaths {
             self.backups_dir.as_path(),
             self.modules_dir.as_path(),
             self.aria2_dir.as_path(),
+            self.rqbit_state_dir.as_path(),
             self.vpn_dir.as_path(),
             self.downloads_dir.as_path(),
             self.torrserver_dir.as_path(),
             self.ts_cache_dir.as_path(),
             self.playlists_dir.as_path(),
             self.torrents_dir.as_path(),
+            self.torrents_meta_dir.as_path(),
             self.posters_dir.as_path(),
         ]
     }

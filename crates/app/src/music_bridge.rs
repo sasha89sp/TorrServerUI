@@ -109,23 +109,36 @@ pub fn sync_music_ui(ctrl: &AppController, ui: &MainWindow) {
 
     m.set_taste_summary(SharedString::from(format_taste_summary_ru(&tastes)));
     m.set_library_count(lib.len() as i32);
+    let seeding_ids: std::collections::HashSet<String> = ctrl
+        .downloads
+        .music_seeding_tasks
+        .lock()
+        .map(|m| m.keys().cloned().collect())
+        .unwrap_or_default();
+    let rqbit_ok = ctrl.downloads.rqbit.is_available();
     let lib_rows: Vec<MusicTrackRow> = lib
         .iter()
-        .map(|t| MusicTrackRow {
-            id: SharedString::from(t.id.as_str()),
-            title: SharedString::from(t.title.as_str()),
-            artist: SharedString::from(t.artist.as_str()),
-            genre: SharedString::from(t.genre.as_str()),
-            format_badge: SharedString::from(t.format_short_badge()),
-            size_text: SharedString::from(if t.file_size > 0 {
-                format_bytes(t.file_size)
-            } else {
-                String::new()
-            }),
-            liked: t.liked,
-            saved: !t.saved_path.is_empty() && Path::new(&t.saved_path).is_file(),
-            has_magnet: !t.magnet.trim().is_empty() && !t.torrent_hash.trim().is_empty(),
-            playing: !cur_id.is_empty() && t.id == cur_id,
+        .map(|t| {
+            let is_saved = !t.saved_path.is_empty() && Path::new(&t.saved_path).is_file();
+            let has_hash = !t.torrent_hash.trim().is_empty();
+            MusicTrackRow {
+                id: SharedString::from(t.id.as_str()),
+                title: SharedString::from(t.title.as_str()),
+                artist: SharedString::from(t.artist.as_str()),
+                genre: SharedString::from(t.genre.as_str()),
+                format_badge: SharedString::from(t.format_short_badge()),
+                size_text: SharedString::from(if t.file_size > 0 {
+                    format_bytes(t.file_size)
+                } else {
+                    String::new()
+                }),
+                liked: t.liked,
+                saved: is_saved,
+                has_magnet: !t.magnet.trim().is_empty() && has_hash,
+                seeding: seeding_ids.contains(&t.id),
+                can_seed: rqbit_ok && is_saved && has_hash,
+                playing: !cur_id.is_empty() && t.id == cur_id,
+            }
         })
         .collect();
     m.set_library_tracks(ModelRc::new(VecModel::from(lib_rows)));

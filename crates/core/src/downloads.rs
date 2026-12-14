@@ -3,31 +3,44 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DownloadBackendKind {
-    Matrix,
+    Rqbit,
     Aria2,
     Hybrid,
+    Matrix,
 }
 
 impl Default for DownloadBackendKind {
     fn default() -> Self {
-        Self::Matrix
+        Self::Rqbit
     }
 }
 
 impl DownloadBackendKind {
     pub fn toggle(self) -> Self {
+        self.toggle_for_platform(true)
+    }
+
+    pub fn toggle_for_platform(self, supports_aria2: bool) -> Self {
+        if !supports_aria2 {
+            return match self {
+                Self::Rqbit => Self::Matrix,
+                _ => Self::Rqbit,
+            };
+        }
         match self {
-            Self::Matrix => Self::Aria2,
+            Self::Rqbit => Self::Aria2,
             Self::Aria2 => Self::Hybrid,
             Self::Hybrid => Self::Matrix,
+            Self::Matrix => Self::Rqbit,
         }
     }
 
     pub fn as_index(self) -> i32 {
         match self {
-            Self::Matrix => 0,
+            Self::Rqbit => 0,
             Self::Aria2 => 1,
             Self::Hybrid => 2,
+            Self::Matrix => 3,
         }
     }
 
@@ -35,15 +48,38 @@ impl DownloadBackendKind {
         match idx {
             1 => Self::Aria2,
             2 => Self::Hybrid,
-            _ => Self::Matrix,
+            3 => Self::Matrix,
+            _ => Self::Rqbit,
+        }
+    }
+
+    pub fn as_platform_index(self, supports_aria2: bool) -> i32 {
+        if supports_aria2 {
+            self.as_index()
+        } else {
+            match self {
+                Self::Matrix => 1,
+                _ => 0,
+            }
+        }
+    }
+
+    pub fn from_platform_index(idx: i32, supports_aria2: bool) -> Self {
+        if supports_aria2 {
+            Self::from_index(idx)
+        } else if idx == 1 {
+            Self::Matrix
+        } else {
+            Self::Rqbit
         }
     }
 
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::Matrix => "matrix",
+            Self::Rqbit => "rqbit",
             Self::Aria2 => "aria2",
             Self::Hybrid => "hybrid",
+            Self::Matrix => "matrix",
         }
     }
 
@@ -51,7 +87,8 @@ impl DownloadBackendKind {
         match raw.trim().to_ascii_lowercase().as_str() {
             "aria2" => Self::Aria2,
             "hybrid" => Self::Hybrid,
-            _ => Self::Matrix,
+            "matrix" => Self::Matrix,
+            _ => Self::Rqbit,
         }
     }
 }
@@ -62,7 +99,9 @@ pub enum SeedingMode {
     Off,
     Ratio1,
     Ratio2,
-    Unlimited,
+    TimedHours,
+    #[serde(alias = "unlimited")]
+    UntilExit,
 }
 
 impl Default for SeedingMode {
@@ -77,7 +116,8 @@ impl SeedingMode {
             Self::Off => 0,
             Self::Ratio1 => 1,
             Self::Ratio2 => 2,
-            Self::Unlimited => 3,
+            Self::TimedHours => 3,
+            Self::UntilExit => 4,
         }
     }
 
@@ -85,8 +125,17 @@ impl SeedingMode {
         match idx {
             0 => Self::Off,
             2 => Self::Ratio2,
-            3 => Self::Unlimited,
+            3 => Self::TimedHours,
+            4 => Self::UntilExit,
             _ => Self::Ratio1,
+        }
+    }
+
+    pub fn target_ratio(self) -> Option<f64> {
+        match self {
+            Self::Ratio1 => Some(1.0),
+            Self::Ratio2 => Some(2.0),
+            _ => None,
         }
     }
 
@@ -96,7 +145,7 @@ impl SeedingMode {
             Self::Off => None,
             Self::Ratio1 => Some("1.0"),
             Self::Ratio2 => Some("2.0"),
-            Self::Unlimited => Some("0.0"),
+            Self::TimedHours | Self::UntilExit => Some("0.0"),
         }
     }
 }
@@ -221,23 +270,35 @@ pub struct DownloadSettings {
     pub backend: DownloadBackendKind,
     /// 0 = unlimited; otherwise 5, 10, 20 MB/s.
     pub speed_limit_mbps: u32,
-    /// 0 = unlimited; otherwise 1, 2, 5, 10 MB/s for aria2c seeding upload.
+    /// Unified upload rate limit (MB/s) for seeding (`librqbit` & `aria2c`): 0 = unlimited, or 1, 2, 5, 10.
     pub aria2_upload_limit_mbps: u32,
-    /// 1..=3 parallel downloads for aria2c (MatriX backend is always sequential 1).
+    /// 1..=3 parallel downloads for `librqbit` / `aria2c` (MatriX backend is always sequential 1).
     pub aria2_parallel: u8,
-    /// Seeding policy for aria2c after reaching 100% (default 1:1 ratio).
+    /// Global master switch: help seed downloaded files (movies, series, music). Default OFF.
+    pub seeding_enabled: bool,
+    /// Android-only guard: allow seeding strictly on unmetered Wi-Fi.
+    pub seeding_wifi_only: bool,
+    /// Auto-stop time window (minutes) when `SeedingMode::TimedHours` is active (default 120 = 2 h).
+    pub seeding_time_limit_mins: u32,
+    /// Unified seeding stop policy (`Off`, `Ratio1`, `Ratio2`, `TimedHours`, `UntilExit`).
     pub aria2_seeding_mode: SeedingMode,
     pub aria2_seed_time_zero: bool,
     /// true = `file-allocation=trunc`, false = `file-allocation=none`.
     pub aria2_file_alloc_trunc: bool,
     pub aria2_dht_pex: bool,
-    /// Automatically pause/throttle aria2c while streaming in TorrServer.
+    /// Automatically pause downloads/seeding while video streaming is active in TorrServer.
     pub aria2_auto_pause_on_play: bool,
-    /// Automatically fall back to MatriX if aria2c binary is missing or fails.
+    /// Automatically fall back to MatriX if primary download engine fails or binary is missing.
     pub aria2_fallback_matrix: bool,
     pub aria2_custom_path: String,
     pub aria2_rpc_port: u16,
     pub aria2_bt_port: u16,
+    /// Dedicated BitTorrent listen port for built-in `librqbit` (distinct from TorrServer 8090 & aria2 51413).
+    pub rqbit_bt_port: u16,
+    /// Enable UPnP/NAT-PMP port mapping in `librqbit` for higher seeding reachability.
+    pub rqbit_upnp_enabled: bool,
+    /// Enable DHT + PEX + Local Service Discovery in `librqbit`.
+    pub rqbit_dht_pex_enabled: bool,
     pub custom_downloads_dir: String,
     pub wake_lock_enabled: bool,
     pub wake_lock_on_lan_stream: bool,
@@ -259,10 +320,13 @@ pub struct DownloadSettings {
 impl Default for DownloadSettings {
     fn default() -> Self {
         Self {
-            backend: DownloadBackendKind::Matrix,
+            backend: DownloadBackendKind::Rqbit,
             speed_limit_mbps: 0,
-            aria2_upload_limit_mbps: 0,
+            aria2_upload_limit_mbps: 2,
             aria2_parallel: 2,
+            seeding_enabled: false,
+            seeding_wifi_only: true,
+            seeding_time_limit_mins: 120,
             aria2_seeding_mode: SeedingMode::Ratio1,
             aria2_seed_time_zero: false,
             aria2_file_alloc_trunc: true,
@@ -272,6 +336,9 @@ impl Default for DownloadSettings {
             aria2_custom_path: String::new(),
             aria2_rpc_port: 16800,
             aria2_bt_port: 51413,
+            rqbit_bt_port: 51513,
+            rqbit_upnp_enabled: true,
+            rqbit_dht_pex_enabled: true,
             custom_downloads_dir: String::new(),
             wake_lock_enabled: true,
             wake_lock_on_lan_stream: true,
@@ -310,10 +377,14 @@ impl OfflineTrafficStats {
 pub struct StorageUsageSummary {
     pub downloads_bytes: u64,
     pub watched_downloads_bytes: u64,
+    pub music_bytes: u64,
+    pub music_cache_bytes: u64,
     pub posters_bytes: u64,
     pub ts_cache_bytes: u64,
     pub backups_bytes: u64,
     pub free_disk_bytes: u64,
+    #[serde(default)]
+    pub categories: Vec<crate::StorageCategoryStats>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

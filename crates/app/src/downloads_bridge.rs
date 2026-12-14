@@ -38,9 +38,10 @@ pub fn notify_playback_started(ctrl: &Arc<AppController>, weak: &slint::Weak<Mai
     let w = weak.clone();
     ctrl.runtime.spawn(async move {
         c.downloads.aria2.pause_for_playback(true).await;
+        c.downloads.rqbit.pause_all_for_playback().await;
         if let Ok(mut list) = c.downloads.records.lock() {
             for rec in list.iter_mut() {
-                if rec.backend == DownloadBackendKind::Aria2 {
+                if matches!(rec.backend, DownloadBackendKind::Aria2 | DownloadBackendKind::Rqbit) {
                     if rec.status == DownloadStatus::Downloading {
                         rec.status = DownloadStatus::PausedStream;
                         rec.speed_bps = 0;
@@ -75,11 +76,12 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         mc.on_toggle_download_backend(move || {
-            if !PlatformCapabilities::current().supports_aria2 {
-                return;
-            }
-            let next = c.mutate_settings(|s| s.downloads.backend = s.downloads.backend.toggle());
+            let supports_aria2 = PlatformCapabilities::current().supports_aria2;
+            let next = c.mutate_settings(|s| {
+                s.downloads.backend = s.downloads.backend.toggle_for_platform(supports_aria2);
+            });
             let label = match next.downloads.backend {
+                DownloadBackendKind::Rqbit => "Движок загрузок: librqbit (встроенный)",
                 DownloadBackendKind::Aria2 => "Движок загрузок: aria2c",
                 DownloadBackendKind::Hybrid => "Движок загрузок: Гибрид (MatriX + aria2c)",
                 DownloadBackendKind::Matrix => "Движок загрузок: MatriX",
@@ -133,7 +135,8 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         ds.on_set_backend(move |idx| {
-            let kind = DownloadBackendKind::from_index(idx);
+            let supports_aria2 = PlatformCapabilities::current().supports_aria2;
+            let kind = DownloadBackendKind::from_platform_index(idx, supports_aria2);
             c.mutate_settings(|s| s.downloads.backend = kind);
             if let Some(win) = w.upgrade() {
                 sync_downloads_ui(&c, &win);
@@ -151,6 +154,7 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             let aria2 = c.downloads.aria2.clone();
             let up_lim = next.downloads.aria2_upload_limit_mbps;
             let par = next.downloads.aria2_parallel;
+            c.downloads.rqbit.apply_live_limits(lim, up_lim);
             c.runtime.spawn(async move {
                 let _ = aria2.apply_live_options(lim, up_lim, par).await;
             });
@@ -180,7 +184,7 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         ds.on_toggle_download_option(move |opt| {
-            c.mutate_settings(|s| match opt {
+            let next = c.mutate_settings(|s| match opt {
                 0 => s.downloads.aria2_seed_time_zero = !s.downloads.aria2_seed_time_zero,
                 1 => s.downloads.aria2_file_alloc_trunc = !s.downloads.aria2_file_alloc_trunc,
                 2 => s.downloads.aria2_dht_pex = !s.downloads.aria2_dht_pex,
@@ -192,8 +196,25 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     s.downloads.check_matrix_releases_on_start =
                         !s.downloads.check_matrix_releases_on_start
                 }
+                8 => {
+                    s.downloads.seeding_enabled = !s.downloads.seeding_enabled;
+                    if s.downloads.seeding_enabled
+                        && s.downloads.aria2_seeding_mode == torrserver_core::SeedingMode::Off
+                    {
+                        s.downloads.aria2_seeding_mode = torrserver_core::SeedingMode::Ratio1;
+                    }
+                }
+                9 => s.downloads.seeding_wifi_only = !s.downloads.seeding_wifi_only,
+                10 => s.downloads.rqbit_upnp_enabled = !s.downloads.rqbit_upnp_enabled,
+                11 => s.downloads.rqbit_dht_pex_enabled = !s.downloads.rqbit_dht_pex_enabled,
                 _ => {}
             });
+            if opt == 8 && !next.downloads.seeding_enabled {
+                crate::downloads_rqbit::stop_all_seeding_now(&c, w.clone());
+                show_toast(&c.runtime, &w, "Сидирование выключено (движок уснёт при простое).");
+            } else if opt == 8 && next.downloads.seeding_enabled {
+                show_toast(&c.runtime, &w, "Помощь раздаче включена для скачанных файлов.");
+            }
             if let Some(win) = w.upgrade() {
                 sync_downloads_ui(&c, &win);
             }
@@ -302,6 +323,10 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 let aria2 = c.downloads.aria2.clone();
                 c.runtime.spawn(async move { let _ = aria2.pause_task(&gid).await; });
             }
+            if let Some((tid, _)) = c.downloads.rqbit_tasks.lock().ok().and_then(|g| g.get(&id_str).copied()) {
+                let c_rq = Arc::clone(&c);
+                c.runtime.spawn(async move { let _ = c_rq.downloads.rqbit.pause_task(tid).await; });
+            }
             if let Some(win) = w.upgrade() { sync_downloads_ui(&c, &win); }
         });
     }
@@ -312,28 +337,35 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             let id_str = id.to_string();
             crate::downloads_aria2::clear_fallback_mark(&id_str);
             let existing_gid = c.downloads.aria2_gids.lock().ok().and_then(|g| g.get(&id_str).cloned());
-            let mut resumed_live_aria2 = false;
+            let existing_rq = c.downloads.rqbit_tasks.lock().ok().and_then(|g| g.get(&id_str).copied());
+            let mut resumed_live = false;
             if let Ok(mut list) = c.downloads.records.lock() {
                 if let Some(rec) = list.iter_mut().find(|r| r.id == id_str) {
                     rec.error_message.clear();
-                    if rec.backend == DownloadBackendKind::Aria2 && existing_gid.is_some() {
+                    if (rec.backend == DownloadBackendKind::Aria2 && existing_gid.is_some())
+                        || (rec.backend == DownloadBackendKind::Rqbit && existing_rq.is_some())
+                    {
                         rec.status = DownloadStatus::Downloading;
-                        resumed_live_aria2 = true;
+                        resumed_live = true;
                     } else {
                         rec.status = DownloadStatus::Queued;
                     }
                     let _ = c.db.upsert_offline_download(rec);
                 }
             }
-            let aria2 = c.downloads.aria2.clone();
+            let c_bg = Arc::clone(&c);
             c.runtime.spawn(async move {
-                aria2.pause_for_playback(false).await;
-                if let Some(gid) = existing_gid.filter(|_| resumed_live_aria2) {
-                    let _ = aria2.unpause_task(&gid).await;
+                c_bg.downloads.aria2.pause_for_playback(false).await;
+                c_bg.downloads.rqbit.resume_after_playback().await;
+                if let Some(gid) = existing_gid.filter(|_| resumed_live) {
+                    let _ = c_bg.downloads.aria2.unpause_task(&gid).await;
+                }
+                if let Some((tid, _)) = existing_rq.filter(|_| resumed_live) {
+                    let _ = c_bg.downloads.rqbit.resume_task(tid).await;
                 }
             });
             if let Some(win) = w.upgrade() { sync_downloads_ui(&c, &win); }
-            if !resumed_live_aria2 { pump_download_queue(&c, w.clone()); }
+            if !resumed_live { pump_download_queue(&c, w.clone()); }
         });
     }
     {
@@ -432,6 +464,18 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                         let aria2 = c_bg.downloads.aria2.clone();
                         c_bg.runtime.spawn(async move {
                             aria2.stop_seeding_task(&gid).await;
+                        });
+                    }
+                    if let Some((tid, _)) = c_bg
+                        .downloads
+                        .rqbit_tasks
+                        .lock()
+                        .ok()
+                        .and_then(|mut m| m.remove(id))
+                    {
+                        let c_rq = Arc::clone(&c_bg);
+                        c_bg.runtime.spawn(async move {
+                            let _ = c_rq.downloads.rqbit.remove_task_keep_files(tid).await;
                         });
                     }
                 }

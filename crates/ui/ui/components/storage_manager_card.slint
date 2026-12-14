@@ -54,7 +54,7 @@ export component StorageManagerCard inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
             Text {
-                text: Strings.storage-manager-title;
+                text: "Хранилище и очистка";
                 color: Theme.text-primary;
                 font-size: Theme.font-panel-title;
                 font-weight: 600;
@@ -68,20 +68,12 @@ export component StorageManagerCard inherits Rectangle {
             }
         }
 
-        if !compact : HorizontalLayout {
+        HorizontalLayout {
             spacing: 8px;
             UsageStatBox {
-                label: "Офлайн-загрузки";
-                value-text: DownloadsState.size-downloads-text;
+                label: "Всего занято AsrX";
+                value-text: DownloadsState.storage-total-text;
                 value-color: Theme.accent;
-            }
-            UsageStatBox {
-                label: "Кеш постеров";
-                value-text: DownloadsState.size-posters-text;
-            }
-            UsageStatBox {
-                label: "Кеш TorrServer";
-                value-text: DownloadsState.size-ts-cache-text;
             }
             UsageStatBox {
                 label: "Свободно на диске";
@@ -90,40 +82,59 @@ export component StorageManagerCard inherits Rectangle {
             }
         }
 
-        if compact : VerticalLayout {
+        // Dynamic extensible categories from StorageStatsRegistry (Phase 1 + Phase 2 ready)
+        VerticalLayout {
             spacing: 8px;
-            HorizontalLayout {
-                spacing: 8px;
-                UsageStatBox {
-                    label: "Офлайн-загрузки";
-                    value-text: DownloadsState.size-downloads-text;
-                    value-color: Theme.accent;
-                }
-                UsageStatBox {
-                    label: "Кеш постеров";
-                    value-text: DownloadsState.size-posters-text;
-                }
-            }
-            HorizontalLayout {
-                spacing: 8px;
-                UsageStatBox {
-                    label: "Кеш TorrServer";
-                    value-text: DownloadsState.size-ts-cache-text;
-                }
-                UsageStatBox {
-                    label: "Свободно на диске";
-                    value-text: DownloadsState.free-space-text;
-                    value-color: Theme.status-success;
-                }
-            }
-        }
+            for cat in DownloadsState.storage-categories : Rectangle {
+                vertical-stretch: 0;
+                border-radius: 8px;
+                background: Theme.bg-base;
+                border-width: 1px;
+                border-color: Theme.border-default;
 
-        Text {
-            text: "Просмотренные загрузки: " + DownloadsState.size-watched-text
-                + "   •   Бэкапы SQLite: " + DownloadsState.size-backups-text;
-            color: Theme.text-muted;
-            font-size: Theme.font-badge;
-            wrap: word-wrap;
+                HorizontalLayout {
+                    padding: 10px;
+                    spacing: 10px;
+                    alignment: space-between;
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 3px;
+                        alignment: center;
+                        Text {
+                            text: cat.title;
+                            color: Theme.text-primary;
+                            font-size: Theme.font-body;
+                            font-weight: 600;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: cat.detail;
+                            color: Theme.text-muted;
+                            font-size: Theme.font-badge;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    Text {
+                        text: cat.size-text;
+                        color: cat.tone == 1 ? Theme.accent
+                            : (cat.tone == 3 ? Theme.status-success : Theme.text-primary);
+                        font-size: 14px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+
+                    if cat.can-clear && cat.clear-label != "" : VerticalLayout {
+                        alignment: center;
+                        StBtn {
+                            label: cat.clear-label;
+                            danger: cat.id == "videos";
+                            clicked => { DownloadsState.clear-storage-category(cat.id); }
+                        }
+                    }
+                }
+            }
         }
 
         if !compact : HorizontalLayout {
@@ -165,6 +176,7 @@ export component StorageManagerCard inherits Rectangle {
                 }
             }
         }
+
         if !compact : HorizontalLayout {
             spacing: 8px;
             alignment: start;

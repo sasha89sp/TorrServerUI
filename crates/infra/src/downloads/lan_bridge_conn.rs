@@ -103,6 +103,29 @@ pub(super) async fn handle_connection(
         return;
     }
 
+    // 2b. Direct saved-music streaming (`/music/<id>[/<filename>]`) strictly whitelisted by DB ID.
+    if let Some(rest) = req.path.strip_prefix("/music/") {
+        let raw_id = rest.split('/').next().unwrap_or("");
+        let decoded_id = percent_decode_basic(raw_id);
+        if let Some(entry) = snap.music_files.iter().find(|e| e.id == decoded_id) {
+            let p = PathBuf::from(&entry.save_path);
+            if p.is_file() {
+                let _stream_guard = (!head_only).then(|| telemetry.begin_stream());
+                stream_local_file(&mut stream, &p, range, head_only).await;
+                return;
+            }
+        }
+        write_simple_response(
+            &mut stream,
+            "404 Not Found",
+            "text/plain",
+            b"Music track not found",
+            head_only,
+        )
+        .await;
+        return;
+    }
+
     // 3. Intercept Lampa/MatriX `/stream` and `/play/<hash>/<index>` when file is already on disk.
     // Never stream the MKV file for TorrServer probe/control flags (?stat, ?preload, ?m3u, ?m3u8, ?save).
     let mut offline_stat_fallback: Option<LanOfflineEntry> = None;

@@ -2,7 +2,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use torrserver_core::format_bytes;
+use torrserver_core::{build_magnet_with_trackers, format_bytes};
+use torrserver_infra::{
+    clear_music_temp_cache_all, clear_poster_cache, delete_watched_downloads,
+};
+use torrserver_platform::{open_directory_in_file_manager, set_clipboard_text};
 use torrserver_ui::slint::{self, ComponentHandle, SharedString};
 use torrserver_ui::{DownloadsState, MainWindow};
 
@@ -139,6 +143,133 @@ pub fn wire_downloads_extra_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow
             }
         });
     }
+
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_clear_storage_category(move |cat_id| {
+            handle_clear_storage_category(&c, w.clone(), cat_id.to_string());
+        });
+    }
+
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_copy_item_magnet(move |id| {
+            let id_str = id.to_string();
+            let rec_opt = c
+                .downloads
+                .records
+                .lock()
+                .ok()
+                .and_then(|l| l.iter().find(|r| r.id == id_str).cloned());
+            if let Some(rec) = rec_opt {
+                let magnet = build_magnet_with_trackers(&rec.torrent_hash, &rec.torrent_title);
+                let _ = set_clipboard_text(&magnet);
+                show_toast(&c.runtime, &w, format!("Magnet скопирован: {}", rec.torrent_title));
+            }
+        });
+    }
+}
+
+fn handle_clear_storage_category(
+    ctrl: &Arc<AppController>,
+    weak: slint::Weak<MainWindow>,
+    cat_id: String,
+) {
+    match cat_id.as_str() {
+        "videos" => {
+            let (c_bg, w_bg) = (Arc::clone(ctrl), weak);
+            ctrl.runtime.spawn(async move {
+                let snapshot = c_bg
+                    .downloads
+                    .records
+                    .lock()
+                    .map(|g| g.clone())
+                    .unwrap_or_default();
+                let watched_ids: Vec<String> = snapshot
+                    .iter()
+                    .filter(|r| r.is_on_disk() && r.watched)
+                    .map(|r| r.id.clone())
+                    .collect();
+                for id in &watched_ids {
+                    let rq_tid = c_bg
+                        .downloads
+                        .rqbit_tasks
+                        .lock()
+                        .ok()
+                        .and_then(|mut g| g.remove(id))
+                        .map(|(tid, _)| tid);
+                    if let Some(tid) = rq_tid {
+                        let _ = c_bg.downloads.rqbit.remove_task_keep_files(tid).await;
+                    }
+                    let gid = c_bg
+                        .downloads
+                        .aria2_gids
+                        .lock()
+                        .ok()
+                        .and_then(|mut g| g.remove(id));
+                    if let Some(g) = gid {
+                        c_bg.downloads.aria2.stop_seeding_task(&g).await;
+                    }
+                }
+                let (removed_ids, freed) = delete_watched_downloads(&snapshot);
+                if let Ok(mut guard) = c_bg.downloads.records.lock() {
+                    guard.retain(|r| !removed_ids.contains(&r.id));
+                }
+                for id in &removed_ids {
+                    let _ = c_bg.db.delete_offline_download(id);
+                }
+                let c_lan = Arc::clone(&c_bg);
+                let _ = tokio::task::spawn_blocking(move || {
+                    crate::lan_bridge_app::sync_lan_bridge_state(&c_lan);
+                })
+                .await;
+                show_toast(
+                    &c_bg.runtime,
+                    &w_bg,
+                    format!(
+                        "Удалено просмотренных: {} (освобождено {}).",
+                        removed_ids.len(),
+                        format_bytes(freed)
+                    ),
+                );
+                refresh_storage_usage_async(&c_bg, w_bg.clone());
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(win) = w_bg.upgrade() {
+                        sync_downloads_ui(&c_bg, &win);
+                        re_render_torrents_from_cache(&c_bg, &win);
+                    }
+                });
+            });
+        }
+        "music" => {
+            let dir = ctrl.music.saved_dir.clone();
+            let (c_bg, w_bg) = (Arc::clone(ctrl), weak);
+            ctrl.runtime.spawn_blocking(move || {
+                let _ = fs::create_dir_all(&dir);
+                if let Err(err) = open_directory_in_file_manager(&dir) {
+                    show_toast(&c_bg.runtime, &w_bg, err);
+                }
+            });
+        }
+        "cache_and_backups" => {
+            let paths = ctrl.storage.paths.clone();
+            let music_cache = ctrl.music.cache_dir.clone();
+            let (c_bg, w_bg) = (Arc::clone(ctrl), weak);
+            ctrl.runtime.spawn_blocking(move || {
+                let f1 = clear_poster_cache(&paths).unwrap_or(0);
+                let f2 = clear_music_temp_cache_all(&music_cache);
+                show_toast(
+                    &c_bg.runtime,
+                    &w_bg,
+                    format!("Временный кэш очищен: освобождено {}.", format_bytes(f1 + f2)),
+                );
+                refresh_storage_usage_async(&c_bg, w_bg);
+            });
+        }
+        _ => {}
+    }
 }
 
 pub fn remove_download_now(
@@ -170,12 +301,22 @@ pub fn remove_download_now(
         .lock()
         .ok()
         .and_then(|mut g| g.remove(&id_str));
+    let rq_tid = ctrl
+        .downloads
+        .rqbit_tasks
+        .lock()
+        .ok()
+        .and_then(|mut g| g.remove(&id_str))
+        .map(|(tid, _)| tid);
     let (c_bg, w_bg) = (Arc::clone(ctrl), weak.clone());
     ctrl.runtime.spawn(async move {
         if let Some(rec) = removed {
             let target = PathBuf::from(&rec.save_path);
             let part = PathBuf::from(format!("{}.part", rec.save_path));
             let aria2_meta = PathBuf::from(format!("{}.aria2", rec.save_path));
+            if let Some(tid) = rq_tid {
+                let _ = c_bg.downloads.rqbit.remove_task_keep_files(tid).await;
+            }
             if let Some(g) = gid {
                 if rec.is_on_disk() {
                     c_bg.downloads.aria2.stop_seeding_task(&g).await;

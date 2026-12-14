@@ -77,7 +77,7 @@ impl PlatformCapabilities {
             Self {
                 os_id: "android",
                 os_label: "Android",
-                short_label: "Android • Foreground Service • MatriX",
+                short_label: "Android • librqbit • Foreground Service",
                 is_windows: false,
                 is_macos: false,
                 is_android: true,
@@ -100,7 +100,7 @@ impl PlatformCapabilities {
             Self {
                 os_id: "linux",
                 os_label: "Linux",
-                short_label: "Linux • Master Password • aria2c",
+                short_label: "Linux • librqbit • aria2c",
                 is_windows: false,
                 is_macos: false,
                 is_android: false,
@@ -125,7 +125,7 @@ impl PlatformCapabilities {
         Self {
             os_id: "android",
             os_label: "Android (Превью)",
-            short_label: "Android Preview • MatriX",
+            short_label: "Android Preview • librqbit",
             is_windows: false,
             is_macos: false,
             is_android: true,
@@ -167,6 +167,23 @@ pub fn set_android_foreground_service(active: bool, reason: &str) -> bool {
 
 pub fn is_android_foreground_service_active() -> bool {
     ANDROID_FG_ACTIVE.load(Ordering::SeqCst)
+}
+
+/// Returns true on Desktop or on Android when connected to an unmetered Wi-Fi / Ethernet network.
+pub fn is_unmetered_wifi_network() -> bool {
+    #[cfg(target_os = "android")]
+    {
+        crate::android_bridge::with_android_activity(|env, activity| {
+            env.call_method(activity, "isOnUnmeteredWifi", "()Z", &[])
+                .and_then(|v| v.z())
+                .ok()
+        })
+        .unwrap_or(false)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        true
+    }
 }
 
 /// Temporary OS Wake Lock active only while offline downloads are running.

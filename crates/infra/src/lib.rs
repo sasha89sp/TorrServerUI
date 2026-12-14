@@ -18,6 +18,7 @@ pub mod secrets;
 pub mod series_check;
 pub mod settings_store;
 pub mod storage;
+pub mod storage_providers;
 pub mod torrents_backup;
 pub mod torrents_import_parser;
 pub mod torrserver;
@@ -40,9 +41,11 @@ pub use downloads::{
     download_via_matrix_http, get_renderer_transport_state, match_aria2_file_index,
     merge_magnet_trackers, resolve_download_target_path, sanitize_fs_segment, stop_renderer,
     Aria2FileEntry, Aria2Manager, Aria2RuntimeState, Aria2TaskStatus, DlnaRendererDevice,
-    LanBridgeManager, LanBridgeState, LanBridgeTelemetry, LanOfflineEntry, LanViewedEvent,
-    MatrixDownloadOutcome, MatrixDownloadRequest, MatrixProgressUpdate, StreamWakeGuard,
+    LanBridgeManager, LanBridgeState, LanBridgeTelemetry, LanMusicEntry, LanOfflineEntry,
+    LanViewedEvent, MatrixDownloadOutcome, MatrixDownloadRequest, MatrixProgressUpdate,
+    StreamWakeGuard,
 };
+pub use storage_providers::{clear_music_temp_cache_all, compute_unified_storage_usage};
 pub use history_store::{load_history, save_history_atomic};
 pub use local_backup::{
     collect_backup_files, create_full_local_backup, create_pre_upgrade_backup_if_needed,

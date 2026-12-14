@@ -137,8 +137,18 @@ pub fn refresh_storage_usage_async(ctrl: &Arc<AppController>, weak: slint::Weak<
         let dl_dir = c
             .downloads
             .effective_downloads_dir(&dl_cfg, &c.storage.paths.downloads_dir);
+        let music_dir = crate::music_actions::resolve_effective_music_dir(&c);
+        let music_cache_dir = c.music.cache_dir.clone();
         let records = c.downloads.records.lock().map(|g| g.clone()).unwrap_or_default();
-        let usage = torrserver_infra::compute_storage_usage(&c.storage.paths, &dl_dir, &records);
+        let music_lib = c.music.library.lock().map(|g| g.clone()).unwrap_or_default();
+        let usage = torrserver_infra::compute_unified_storage_usage(
+            &c.storage.paths,
+            &dl_dir,
+            &music_dir,
+            &music_cache_dir,
+            &records,
+            &music_lib,
+        );
         if let Ok(mut g) = c.downloads.storage_usage.lock() {
             *g = usage;
         }
@@ -153,8 +163,9 @@ pub fn refresh_storage_usage_async(ctrl: &Arc<AppController>, weak: slint::Weak<
 
 /// Periodic 5-second maintenance loop:
 /// - Flushes LAN TV `/viewed` events into SQLite.
-/// - Shuts down On-Demand `aria2c` after 45s idle (kept alive while downloading or seeding).
-/// - Refreshes free disk space, LAN bridge offline snapshot, and mini-console status pill.
+/// - Sweeps manually deleted seeding files so librqbit/aria2c never re-download them.
+/// - Shuts down On-Demand `librqbit` & `aria2c` after 45s idle (kept alive while downloading or seeding).
+/// - Refreshes unified storage usage, LAN bridge snapshot, and mini-console status.
 pub fn start_downloads_maintenance_loop(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
     refresh_storage_usage_async(ctrl, weak.clone());
     let c = Arc::clone(ctrl);
@@ -165,9 +176,12 @@ pub fn start_downloads_maintenance_loop(ctrl: &Arc<AppController>, weak: slint::
             tick_count = tick_count.wrapping_add(1);
             flush_lan_viewed_events_to_db(&c, weak.clone());
             crate::episode_sync::sync_viewed_and_episodes_tick(&c, &weak, tick_count % 3 == 0).await;
+            crate::downloads_rqbit::sweep_deleted_seeding_files(&c, &weak).await;
             let has_aria2_work = c.downloads.has_active_aria2_tasks();
+            let has_rqbit_work = c.downloads.has_active_rqbit_tasks();
             let has_dl = c.downloads.has_active_downloads();
             c.downloads.aria2.maybe_shutdown_if_idle(has_aria2_work).await;
+            c.downloads.rqbit.maybe_shutdown_if_idle(has_rqbit_work).await;
             if tick_count % 6 == 0 || has_dl {
                 refresh_storage_usage_async(&c, weak.clone());
             } else {

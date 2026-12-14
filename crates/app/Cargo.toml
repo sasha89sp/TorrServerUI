@@ -21,6 +21,7 @@ tokio.workspace = true
 torrserver-core = { path = "../core" }
 torrserver-infra = { path = "../infra" }
 torrserver-platform = { path = "../platform" }
+torrserver-rqbit = { path = "../rqbit" }
 torrserver-ui = { path = "../ui" }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]

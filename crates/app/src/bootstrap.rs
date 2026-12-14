@@ -119,7 +119,7 @@ fn bootstrap_app_inner(
     }
 
     let mut settings_write_locked = false;
-    let settings = match load_settings(&storage.paths.settings_json) {
+    let mut settings = match load_settings(&storage.paths.settings_json) {
         Ok(loaded) => loaded,
         Err(SettingsStoreError::Version(err)) => {
             settings_write_locked = true;
@@ -136,7 +136,24 @@ fn bootstrap_app_inner(
         }
     };
 
-    if !storage.read_only && !settings_write_locked && !storage.paths.settings_json.exists() {
+    // One-time v1.5.0 migration: switch existing users to built-in `librqbit` by default
+    // and ensure global seeding master switch defaults to OFF; manual changes afterward are preserved.
+    let mut migrated_v150 = false;
+    if !settings.extra.contains_key("rqbit_default_migrated_v150") {
+        settings.downloads.backend = torrserver_core::DownloadBackendKind::Rqbit;
+        settings.downloads.seeding_enabled = false;
+        settings.extra.insert(
+            "rqbit_default_migrated_v150".to_string(),
+            serde_json::Value::Bool(true),
+        );
+        migrated_v150 = true;
+        logger.info("Applied one-time v1.5.0 migration: default download backend -> librqbit");
+    }
+
+    if !storage.read_only
+        && !settings_write_locked
+        && (!storage.paths.settings_json.exists() || migrated_v150)
+    {
         if let Err(err) = save_settings_atomic(&storage.paths.settings_json, &settings, false) {
             logger.warn(format!("Initial settings.json write failed: {err}"));
         }

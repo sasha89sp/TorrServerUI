@@ -409,8 +409,45 @@ pub fn cleanup_music_temp_cache(cache_dir: &Path, keep_files: &[&Path]) {
     }
 }
 
-/// Builds a clean, Windows-safe filename (`Artist - Title.ext`) for permanently saving a track.
+/// Builds a hash-safe save path under `music_dir/<torrent_subdir>/<original_torrent_file_name>`
+/// so saved tracks can participate in unified BitTorrent seeding while UI displays clean `Artist — Title`.
 pub fn resolve_music_save_path(music_dir: &Path, track: &MusicTrack) -> PathBuf {
+    let clean_rel = track.file_name.trim().replace('\\', "/");
+    let segments: Vec<String> = clean_rel
+        .split('/')
+        .filter(|s| !s.is_empty() && *s != "." && *s != "..")
+        .map(sanitize_windows_filename)
+        .filter(|s| !s.is_empty())
+        .collect();
+
+    if !segments.is_empty() {
+        let hash_prefix: String = track
+            .torrent_hash
+            .trim()
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric())
+            .take(10)
+            .collect::<String>()
+            .to_ascii_lowercase();
+        let torrent_dir = if !track.torrent_title.trim().is_empty() {
+            let safe_title = sanitize_windows_filename(track.torrent_title.trim());
+            if hash_prefix.is_empty() {
+                safe_title
+            } else {
+                format!("{safe_title}_{hash_prefix}")
+            }
+        } else if !hash_prefix.is_empty() {
+            format!("torrent_{hash_prefix}")
+        } else {
+            "library".to_string()
+        };
+        let mut path = music_dir.join(torrent_dir);
+        for seg in segments {
+            path.push(seg);
+        }
+        return path;
+    }
+
     let ext = audio_extension(&track.file_name);
     let safe_ext = if ext.is_empty() { "mp3" } else { ext.as_str() };
     let raw_name = if track.artist.trim().is_empty()

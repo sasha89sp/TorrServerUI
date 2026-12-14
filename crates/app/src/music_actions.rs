@@ -158,32 +158,34 @@ pub fn copy_track_lan_action(
     weak: &slint::Weak<MainWindow>,
     track: &MusicTrack,
 ) {
-    let eng_cfg = ctrl.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
-    let base = if ctrl.downloads.lan_bridge.is_running() {
-        ctrl.downloads.lan_bridge.build_base_url()
-    } else if eng_cfg.mode == EngineMode::Remote && !eng_cfg.remote_url.trim().is_empty() {
-        eng_cfg.remote_url.trim().trim_end_matches('/').to_string()
+    let url = if !track.saved_path.trim().is_empty() && Path::new(&track.saved_path).is_file() {
+        ctrl.downloads
+            .lan_bridge
+            .build_music_url(&track.id, &track.saved_path)
     } else {
-        let ep = detect_network_endpoints(eng_cfg.port);
-        ep.lan_url.unwrap_or(ep.local_url)
+        let eng_cfg = ctrl.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
+        let base = if ctrl.downloads.lan_bridge.is_running() {
+            ctrl.downloads.lan_bridge.build_base_url()
+        } else if eng_cfg.mode == EngineMode::Remote && !eng_cfg.remote_url.trim().is_empty() {
+            eng_cfg.remote_url.trim().trim_end_matches('/').to_string()
+        } else {
+            let ep = detect_network_endpoints(eng_cfg.port);
+            ep.lan_url.unwrap_or(ep.local_url)
+        };
+        let short_name = Path::new(&track.file_name)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or("track.mp3");
+        let enc = percent_encode_basic(short_name);
+        format!(
+            "{base}/stream/{enc}?link={}&index={}&play",
+            track.torrent_hash,
+            track.file_id.max(1)
+        )
     };
-    let short_name = Path::new(&track.file_name)
-        .file_name()
-        .and_then(|s| s.to_str())
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or("track.mp3");
-    let enc = percent_encode_basic(short_name);
-    let url = format!(
-        "{base}/stream/{enc}?link={}&index={}&play",
-        track.torrent_hash,
-        track.file_id.max(1)
-    );
     match set_clipboard_text(&url) {
-        Ok(()) => show_toast(
-            &ctrl.runtime,
-            weak,
-            "LAN-ссылка трека скопирована (готов задел под раздачу в сети)",
-        ),
+        Ok(()) => show_toast(&ctrl.runtime, weak, format!("LAN HTTP ссылка скопирована: {url}")),
         Err(err) => show_toast(&ctrl.runtime, weak, err),
     }
 }
@@ -193,6 +195,7 @@ pub fn delete_saved_track_action(
     weak: slint::Weak<MainWindow>,
     tid: String,
 ) {
+    crate::downloads_rqbit::stop_music_track_seeding_sync_spawn(ctrl, &tid);
     let db = ctrl.db.clone();
     let c_bg = Arc::clone(ctrl);
     let w_bg = weak.clone();
@@ -211,6 +214,8 @@ pub fn delete_saved_track_action(
             }
         }
         c_bg.music.refresh_from_db(&db);
+        crate::lan_bridge_app::sync_lan_bridge_state(&c_bg);
+        crate::downloads_worker::refresh_storage_usage_async(&c_bg, w_bg.clone());
         push_music_ui_async(&c_bg, &w_bg);
     });
     show_toast(&ctrl.runtime, &weak, "Сохранённый аудиофайл удалён с диска");
@@ -290,10 +295,13 @@ pub fn save_track_to_disk_async(
                 let ps = path_str.clone();
                 let tr_save = track.clone();
                 let c_db = Arc::clone(&c);
+                let mut tr_seeded = track.clone();
+                tr_seeded.saved_path = path_str.clone();
                 let _ = tokio::task::spawn_blocking(move || {
                     let _ = db.upsert_music_track(&tr_save);
                     let _ = db.set_music_track_saved_path(&tid, &ps);
                     c_db.music.refresh_from_db(&db);
+                    crate::lan_bridge_app::sync_lan_bridge_state(&c_db);
                 })
                 .await;
                 if let Ok(mut cur) = c.music.current_track.lock() {
@@ -302,6 +310,11 @@ pub fn save_track_to_disk_async(
                             ct.saved_path = path_str;
                         }
                     }
+                }
+                crate::downloads_worker::refresh_storage_usage_async(&c, weak.clone());
+                let dl_cfg = c.settings.lock().map(|s| s.downloads.clone()).unwrap_or_default();
+                if crate::downloads_rqbit::can_seed_automatically(&dl_cfg) {
+                    crate::downloads_rqbit::spawn_music_track_seeding(&c, weak.clone(), tr_seeded, false);
                 }
                 show_toast(&c.runtime, &weak, format!("Трек сохранён: {}", track.title));
             }

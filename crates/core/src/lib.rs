@@ -16,6 +16,7 @@ pub mod search;
 pub mod search_advice;
 pub mod series_tracker;
 pub mod settings;
+pub mod storage_stats;
 pub mod sync;
 pub mod title_clean;
 pub mod torrents_logic;
@@ -32,6 +33,7 @@ pub use downloads::{
     OfflineDownloadRecord, OfflineTrafficStats, PlaybackPosition, SeedingMode,
     StorageUsageSummary,
 };
+pub use storage_stats::{StorageCategoryStats, StorageStatsProvider, StorageStatsRegistry};
 pub use events::{AppEvent, EventBus};
 pub use genres::{
     is_likely_non_video_release, match_genre_filter_by_name, matches_custom_genre,

@@ -58,6 +58,7 @@ pub(crate) fn resolve_effective_backend(
     weak: &slint::Weak<MainWindow>,
     dl_cfg: &torrserver_core::DownloadSettings,
 ) -> Option<DownloadBackendKind> {
+    let rqbit_ok = ctrl.downloads.rqbit.is_available();
     let aria2_ok = PlatformCapabilities::current().supports_aria2
         && ctrl
             .downloads
@@ -65,6 +66,15 @@ pub(crate) fn resolve_effective_backend(
             .locate_binary(&dl_cfg.aria2_custom_path)
             .is_some();
     match dl_cfg.backend {
+        DownloadBackendKind::Rqbit if rqbit_ok => Some(DownloadBackendKind::Rqbit),
+        DownloadBackendKind::Rqbit => {
+            show_toast(
+                &ctrl.runtime,
+                weak,
+                "librqbit недоступен — используем MatriX.",
+            );
+            Some(DownloadBackendKind::Matrix)
+        }
         DownloadBackendKind::Hybrid if aria2_ok => Some(DownloadBackendKind::Hybrid),
         DownloadBackendKind::Hybrid => {
             show_toast(
@@ -89,7 +99,7 @@ pub(crate) fn resolve_effective_backend(
             show_toast(
                 &ctrl.runtime,
                 weak,
-                "aria2c не установлен. Установите aria2c или переключитесь на MatriX.",
+                "aria2c не установлен. Установите aria2c или переключитесь на librqbit / MatriX.",
             );
             None
         }
@@ -188,6 +198,12 @@ pub fn pump_download_queue(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
             .aria2
             .locate_binary(&dl_cfg.aria2_custom_path)
             .is_some();
+
+    // Dispatch built-in librqbit queued items into free slots (works on Desktop + Android).
+    let rqbit_targets = crate::downloads_rqbit::claim_rqbit_targets(ctrl, dl_cfg.aria2_parallel);
+    for rec in rqbit_targets {
+        crate::downloads_rqbit::spawn_rqbit_download(ctrl, weak.clone(), rec);
+    }
 
     // Dispatch Aria2 + Hybrid queued items into free aria2c slots.
     let aria2_targets = claim_aria2_targets(ctrl, aria2_available, dl_cfg.aria2_parallel);

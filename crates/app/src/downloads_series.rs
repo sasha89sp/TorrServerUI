@@ -397,6 +397,7 @@ pub fn enqueue_download_batch(
 
 pub fn handle_pause_all_downloads(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
     let mut gids = Vec::new();
+    let mut rq_tids = Vec::new();
     if let Ok(flags) = ctrl.downloads.cancel_pause.lock() {
         for (_, pause) in flags.values() {
             pause.store(true, Ordering::Relaxed);
@@ -417,14 +418,26 @@ pub fn handle_pause_all_downloads(ctrl: &Arc<AppController>, weak: slint::Weak<M
                 {
                     gids.push(gid);
                 }
+                if let Some((tid, _)) = ctrl
+                    .downloads
+                    .rqbit_tasks
+                    .lock()
+                    .ok()
+                    .and_then(|m| m.get(&rec.id).copied())
+                {
+                    rq_tids.push(tid);
+                }
             }
         }
     }
-    if !gids.is_empty() {
-        let aria2 = ctrl.downloads.aria2.clone();
+    if !gids.is_empty() || !rq_tids.is_empty() {
+        let c_bg = Arc::clone(ctrl);
         ctrl.runtime.spawn(async move {
             for gid in gids {
-                let _ = aria2.pause_task(&gid).await;
+                let _ = c_bg.downloads.aria2.pause_task(&gid).await;
+            }
+            for tid in rq_tids {
+                let _ = c_bg.downloads.rqbit.pause_task(tid).await;
             }
         });
     }
@@ -435,8 +448,7 @@ pub fn handle_pause_all_downloads(ctrl: &Arc<AppController>, weak: slint::Weak<M
 }
 
 pub fn handle_resume_all_downloads(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
-    let mut resume_gids = Vec::new();
-    let mut queued_any = false;
+    let (mut resume_gids, mut resume_rq_tids, mut queued_any) = (Vec::new(), Vec::new(), false);
     if let Ok(mut list) = ctrl.downloads.records.lock() {
         for rec in list.iter_mut() {
             if matches!(
@@ -445,17 +457,14 @@ pub fn handle_resume_all_downloads(ctrl: &Arc<AppController>, weak: slint::Weak<
             ) {
                 crate::downloads_aria2::clear_fallback_mark(&rec.id);
                 rec.error_message.clear();
-                let gid = ctrl
-                    .downloads
-                    .aria2_gids
-                    .lock()
-                    .ok()
-                    .and_then(|m| m.get(&rec.id).cloned());
+                let gid = ctrl.downloads.aria2_gids.lock().ok().and_then(|m| m.get(&rec.id).cloned());
+                let rq_tid = ctrl.downloads.rqbit_tasks.lock().ok().and_then(|m| m.get(&rec.id).copied()).map(|(t, _)| t);
                 if rec.backend == DownloadBackendKind::Aria2 && gid.is_some() {
                     rec.status = DownloadStatus::Downloading;
-                    if let Some(g) = gid {
-                        resume_gids.push(g);
-                    }
+                    if let Some(g) = gid { resume_gids.push(g); }
+                } else if rec.backend == DownloadBackendKind::Rqbit && rq_tid.is_some() {
+                    rec.status = DownloadStatus::Downloading;
+                    if let Some(tid) = rq_tid { resume_rq_tids.push(tid); }
                 } else {
                     rec.status = DownloadStatus::Queued;
                     queued_any = true;
@@ -464,17 +473,13 @@ pub fn handle_resume_all_downloads(ctrl: &Arc<AppController>, weak: slint::Weak<
             }
         }
     }
-    let aria2 = ctrl.downloads.aria2.clone();
+    let c_bg = Arc::clone(ctrl);
     ctrl.runtime.spawn(async move {
-        aria2.pause_for_playback(false).await;
-        for gid in resume_gids {
-            let _ = aria2.unpause_task(&gid).await;
-        }
+        c_bg.downloads.aria2.pause_for_playback(false).await;
+        c_bg.downloads.rqbit.resume_after_playback().await;
+        for gid in resume_gids { let _ = c_bg.downloads.aria2.unpause_task(&gid).await; }
+        for tid in resume_rq_tids { let _ = c_bg.downloads.rqbit.resume_task(tid).await; }
     });
-    if let Some(win) = weak.upgrade() {
-        sync_downloads_ui(ctrl, &win);
-    }
-    if queued_any {
-        pump_download_queue(ctrl, weak);
-    }
+    if let Some(win) = weak.upgrade() { sync_downloads_ui(ctrl, &win); }
+    if queued_any { pump_download_queue(ctrl, weak); }
 }

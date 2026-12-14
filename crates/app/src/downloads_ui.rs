@@ -7,9 +7,11 @@ use torrserver_infra::Aria2RuntimeState;
 use torrserver_platform::{
     is_android_foreground_service_active, launch_video_player_with_title, PlatformCapabilities,
 };
+use torrserver_rqbit::{is_engine_compiled, RqbitRuntimeState};
 use torrserver_ui::slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use torrserver_ui::{
     DownloadItemRow, DownloadsState, MainWindow, MiniConsoleState, PlatformCapsState,
+    StorageCategoryRow,
 };
 
 use crate::stage8_helpers::show_toast;
@@ -24,8 +26,10 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let caps = PlatformCapabilities::current();
     let effective_backend = if caps.supports_aria2 {
         cfg.backend
-    } else {
+    } else if cfg.backend == DownloadBackendKind::Matrix {
         DownloadBackendKind::Matrix
+    } else {
+        DownloadBackendKind::Rqbit
     };
 
     let records = ctrl
@@ -45,42 +49,84 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         .iter()
         .filter(|r| matches!(r.status, DownloadStatus::Downloading | DownloadStatus::Queued))
         .count() as i32;
-    let seeding_count = records
+    let video_seeding_count = records
         .iter()
         .filter(|r| r.status == DownloadStatus::Seeding)
         .count() as i32;
+    let music_seeding_count = ctrl
+        .downloads
+        .music_seeding_tasks
+        .lock()
+        .map(|m| m.len() as i32)
+        .unwrap_or(0);
+    let seeding_count = video_seeding_count + music_seeding_count;
+
+    let rq_snap = ctrl.downloads.rqbit.runtime_snapshot();
     let total_speed_bps: u64 = records
         .iter()
         .filter(|r| r.status == DownloadStatus::Downloading)
         .map(|r| r.speed_bps)
-        .sum();
-    let aria2_live_down_bps: u64 = records
-        .iter()
-        .filter(|r| r.backend == DownloadBackendKind::Aria2 && r.status == DownloadStatus::Downloading)
-        .map(|r| r.speed_bps)
-        .sum();
-    let aria2_live_up_bps: u64 = records
+        .sum::<u64>()
+        .max(rq_snap.live_down_bps);
+    let p2p_live_down_bps: u64 = records
         .iter()
         .filter(|r| {
-            r.backend == DownloadBackendKind::Aria2
+            matches!(r.backend, DownloadBackendKind::Aria2 | DownloadBackendKind::Rqbit)
+                && r.status == DownloadStatus::Downloading
+        })
+        .map(|r| r.speed_bps)
+        .sum::<u64>()
+        .max(rq_snap.live_down_bps);
+    let p2p_live_up_bps: u64 = records
+        .iter()
+        .filter(|r| {
+            matches!(r.backend, DownloadBackendKind::Aria2 | DownloadBackendKind::Rqbit)
                 && matches!(r.status, DownloadStatus::Downloading | DownloadStatus::Seeding)
         })
         .map(|r| r.upload_speed_bps)
-        .sum();
+        .sum::<u64>()
+        .max(rq_snap.live_up_bps);
 
     let (tot_dl, tot_ul) = ctrl.downloads.aria2_traffic_totals();
     let traffic = OfflineTrafficStats {
         total_downloaded_bytes: tot_dl,
         total_uploaded_bytes: tot_ul,
         active_seeding_count: seeding_count.max(0) as u32,
-        live_down_bps: aria2_live_down_bps,
-        live_up_bps: aria2_live_up_bps,
+        live_down_bps: p2p_live_down_bps,
+        live_up_bps: p2p_live_up_bps,
     };
 
     let aria2_bin = ctrl.downloads.aria2.locate_binary(&cfg.aria2_custom_path);
     let aria2_state = ctrl.downloads.aria2.runtime_state(&cfg.aria2_custom_path);
+    let rqbit_ok = is_engine_compiled();
 
     let (dl_state, dl_label) = match effective_backend {
+        DownloadBackendKind::Rqbit => match rq_snap.state {
+            RqbitRuntimeState::Disabled => (3, "rqbit • Выкл".to_string()),
+            RqbitRuntimeState::PausedForStream => (2, "rqbit • Пауза (стрим)".to_string()),
+            RqbitRuntimeState::Starting => (1, "rqbit • Запуск…".to_string()),
+            RqbitRuntimeState::Active => {
+                if rq_snap.live_down_bps > 0 && rq_snap.live_up_bps > 0 {
+                    (
+                        1,
+                        format!(
+                            "rqbit • ↓ {} / ↑ {}",
+                            format_speed(rq_snap.live_down_bps),
+                            format_speed(rq_snap.live_up_bps)
+                        ),
+                    )
+                } else if rq_snap.live_down_bps > 0 {
+                    (1, format!("rqbit • ↓ {}", format_speed(rq_snap.live_down_bps)))
+                } else if rq_snap.live_up_bps > 0 {
+                    (1, format!("rqbit • ↑ {}", format_speed(rq_snap.live_up_bps)))
+                } else if seeding_count > 0 {
+                    (1, format!("rqbit • Раздач: {seeding_count}"))
+                } else {
+                    (1, "rqbit • Активен".to_string())
+                }
+            }
+            RqbitRuntimeState::Sleeping => (0, "rqbit • Спит".to_string()),
+        },
         DownloadBackendKind::Matrix => {
             if active_count > 0 && total_speed_bps > 0 {
                 (1, format!("MatriX • {}", format_speed(total_speed_bps)))
@@ -94,8 +140,8 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
             Aria2RuntimeState::Active => {
                 if total_speed_bps > 0 {
                     (1, format!("aria2c • {}", format_speed(total_speed_bps)))
-                } else if aria2_live_up_bps > 0 {
-                    (1, format!("aria2c • ↑ {}", format_speed(aria2_live_up_bps)))
+                } else if p2p_live_up_bps > 0 {
+                    (1, format!("aria2c • ↑ {}", format_speed(p2p_live_up_bps)))
                 } else if seeding_count > 0 {
                     (1, format!("aria2c • Раздач: {seeding_count}"))
                 } else {
@@ -111,14 +157,25 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 (2, "Гибрид (только MatriX)".to_string())
             } else if aria2_state == Aria2RuntimeState::PausedStream {
                 (2, "Гибрид • Пауза (стрим)".to_string())
-            } else if aria2_live_up_bps > 0 {
-                (1, format!("Гибрид • ↑ {}", format_speed(aria2_live_up_bps)))
+            } else if p2p_live_up_bps > 0 {
+                (1, format!("Гибрид • ↑ {}", format_speed(p2p_live_up_bps)))
             } else if active_count > 0 || seeding_count > 0 {
                 (1, "Гибрид • Активен".to_string())
             } else {
                 (0, "Загрузки: Гибрид".to_string())
             }
         }
+    };
+
+    let rqbit_status_hint = match rq_snap.state {
+        RqbitRuntimeState::Sleeping => "Спит (0 МБ ОЗУ)".to_string(),
+        RqbitRuntimeState::Starting => "Запуск сессии…".to_string(),
+        RqbitRuntimeState::PausedForStream => "Пауза (идёт просмотр видео)".to_string(),
+        RqbitRuntimeState::Disabled => "Отключён при сборке".to_string(),
+        RqbitRuntimeState::Active => format!(
+            "Активен • загрузок: {}, раздач: {} (порт {})",
+            rq_snap.active_downloads, rq_snap.active_seeding, cfg.rqbit_bt_port
+        ),
     };
 
     let lan_running = ctrl.downloads.lan_bridge.is_running();
@@ -129,7 +186,6 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     mc.set_dl_engine_state(dl_state);
     mc.set_dl_engine_label(SharedString::from(dl_label));
     mc.set_lan_bridge_active(cfg.lan_bridge_enabled && lan_running);
-    // Keep MiniConsole LAN IP strictly in sync with live LAN bridge host (fixes .82 vs .84 drift).
     if let Some(live_host) = lan_base_url
         .trim_start_matches("http://")
         .trim_start_matches("https://")
@@ -225,10 +281,9 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
             } else {
                 String::new()
             };
-            let can_seed = caps.supports_aria2
-                && aria2_bin.is_some()
-                && r.backend == DownloadBackendKind::Aria2
+            let can_seed = (rqbit_ok || (caps.supports_aria2 && aria2_bin.is_some()))
                 && r.is_on_disk()
+                && !r.torrent_hash.trim().is_empty()
                 && Path::new(&r.save_path).is_file();
 
             DownloadItemRow {
@@ -257,6 +312,7 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 status: SharedString::from(r.status.as_str()),
                 status_label: SharedString::from(status_label),
                 backend_label: SharedString::from(match r.backend {
+                    DownloadBackendKind::Rqbit => "librqbit",
                     DownloadBackendKind::Aria2 => "aria2c",
                     DownloadBackendKind::Hybrid => "Гибрид",
                     DownloadBackendKind::Matrix => "MatriX",
@@ -296,18 +352,38 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         _ => 0,
     };
     let parallel_index = (cfg.aria2_parallel.clamp(1, 3) - 1) as i32;
-
     let dl_dir = ctrl
         .downloads
         .effective_downloads_dir(&cfg, &ctrl.storage.paths.downloads_dir);
 
+    let storage_total_bytes: u64 = usage.categories.iter().map(|c| c.bytes).sum();
+    let cat_rows: Vec<StorageCategoryRow> = usage
+        .categories
+        .iter()
+        .map(|c| StorageCategoryRow {
+            id: SharedString::from(c.id.as_str()),
+            title: SharedString::from(c.title.as_str()),
+            detail: SharedString::from(c.description.as_str()),
+            size_text: SharedString::from(format_bytes(c.bytes)),
+            can_clear: c.can_clear,
+            clear_label: SharedString::from(c.clear_label.as_str()),
+            tone: c.tone as i32,
+        })
+        .collect();
+
     let ds = ui.global::<DownloadsState>();
-    ds.set_backend_index(effective_backend.as_index());
+    ds.set_backend_index(effective_backend.as_platform_index(caps.supports_aria2));
+    ds.set_rqbit_available(rqbit_ok);
+    ds.set_rqbit_status_hint(SharedString::from(rqbit_status_hint));
+    ds.set_seeding_enabled(cfg.seeding_enabled);
+    ds.set_seeding_wifi_only(cfg.seeding_wifi_only);
+    ds.set_rqbit_upnp_enabled(cfg.rqbit_upnp_enabled);
+    ds.set_rqbit_dht_pex_enabled(cfg.rqbit_dht_pex_enabled);
     ds.set_aria2_installed(aria2_bin.is_some());
     ds.set_aria2_path_hint(SharedString::from(
         aria2_bin
             .map(|p| p.display().to_string())
-            .unwrap_or_else(|| "Не найден (поместите в UserData/modules/aria2/ или выберите)".into()),
+            .unwrap_or_else(|| "Не найден (опционально)".into()),
     ));
     ds.set_aria2_parallel(cfg.aria2_parallel as i32);
     ds.set_parallel_index(parallel_index);
@@ -333,11 +409,10 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     ds.set_active_dl_filter(active_filter);
     ds.set_dl_all_count(dl_all_count);
     ds.set_dl_active_count(dl_active_count);
-    ds.set_dl_seeding_count(seeding_count);
+    ds.set_dl_seeding_count(video_seeding_count);
     ds.set_dl_done_count(dl_done_count);
     ds.set_watched_count(watched_count);
 
-    // aria2c lifetime + live traffic stats
     ds.set_stats_downloaded_text(SharedString::from(format_bytes(
         traffic.total_downloaded_bytes,
     )));
@@ -356,7 +431,6 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         String::new()
     }));
 
-    // Smart LAN Bridge & TV Cast state
     ds.set_lan_bridge_enabled(cfg.lan_bridge_enabled);
     ds.set_lan_bridge_running(lan_running);
     ds.set_lan_bridge_url(SharedString::from(lan_base_url.as_str()));
@@ -373,6 +447,8 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     ds.set_size_posters_text(SharedString::from(format_bytes(usage.posters_bytes)));
     ds.set_size_ts_cache_text(SharedString::from(format_bytes(usage.ts_cache_bytes)));
     ds.set_size_backups_text(SharedString::from(format_bytes(usage.backups_bytes)));
+    ds.set_storage_total_text(SharedString::from(format_bytes(storage_total_bytes)));
+    ds.set_storage_categories(ModelRc::new(VecModel::from(cat_rows)));
     ds.set_items(ModelRc::new(VecModel::from(rows)));
 }
 

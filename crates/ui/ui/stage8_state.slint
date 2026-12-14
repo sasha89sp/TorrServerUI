@@ -1,4 +1,4 @@
-import { PlaylistRow, DownloadItemRow, AmneziaConfigRow } from "types.slint";
+import { PlaylistRow, DownloadItemRow, AmneziaConfigRow, StorageCategoryRow } from "types.slint";
 
 export global PlatformCapsState {
     in-out property <string> os-id: "windows";
@@ -39,7 +39,7 @@ export global PlatformCapsState {
 export global MiniConsoleState {
     // 0 = idle/sleeping, 1 = active/green, 2 = paused-stream/yellow, 3 = missing/error/red
     in-out property <int> dl-engine-state: 0;
-    in-out property <string> dl-engine-label: "Загрузки: MatriX";
+    in-out property <string> dl-engine-label: "rqbit • Спит";
     in-out property <string> lan-ip-short: "127.0.0.1:8090";
     in-out property <string> matrix-lan-ip-short: "127.0.0.1:8090";
     in-out property <bool> lan-bridge-active: false;
@@ -107,8 +107,14 @@ export global PlaylistsState {
 }
 
 export global DownloadsState {
-    // 0 = MatriX (.part), 1 = aria2c, 2 = Hybrid
+    // Platform-indexed backend: Desktop (0=librqbit, 1=aria2c, 2=Hybrid, 3=MatriX); Android (0=librqbit, 1=MatriX)
     in-out property <int> backend-index: 0;
+    in-out property <bool> rqbit-available: true;
+    in-out property <string> rqbit-status-hint: "Спит (0 МБ ОЗУ)";
+    in-out property <bool> seeding-enabled: false;
+    in-out property <bool> seeding-wifi-only: true;
+    in-out property <bool> rqbit-upnp-enabled: true;
+    in-out property <bool> rqbit-dht-pex-enabled: true;
     in-out property <bool> aria2-installed: false;
     in-out property <bool> aria2-downloading: false;
     in-out property <string> aria2-path-hint: "";
@@ -116,8 +122,8 @@ export global DownloadsState {
     in-out property <int> parallel-index: 1;
     in-out property <int> speed-limit-mbps: 0;
     in-out property <int> speed-limit-index: 0;
-    // Seeding mode: 0 = Off, 1 = Ratio 1:1, 2 = Ratio 2:1, 3 = Unlimited
-    in-out property <int> seeding-mode-index: 1;
+    // Seeding mode: 0 = Off, 1 = Ratio 1.0, 2 = Ratio 2.0, 3 = Timed (2h), 4 = Until exit
+    in-out property <int> seeding-mode-index: 0;
     // Upload limit index: 0 = Unlimited, 1 = 1 MB/s, 2 = 2 MB/s, 3 = 5 MB/s, 4 = 10 MB/s
     in-out property <int> upload-limit-index: 0;
     in-out property <string> queue-summary-text: "0 активн., 0 в очереди";
@@ -182,12 +188,14 @@ export global DownloadsState {
     in-out property <bool> has-tv-devices: false;
     in-out property <bool> tv-scanning: false;
 
-    // Storage Manager breakdown
+    // Storage Manager breakdown (extensible via StorageStatsRegistry)
     in-out property <string> size-downloads-text: "0 Б";
     in-out property <string> size-watched-text: "0 Б";
     in-out property <string> size-posters-text: "0 Б";
     in-out property <string> size-ts-cache-text: "0 Б";
     in-out property <string> size-backups-text: "0 Б";
+    in-out property <string> storage-total-text: "0 Б";
+    in-out property <[StorageCategoryRow]> storage-categories;
 
     callback set-backend(int);
     callback set-speed-limit(int);
@@ -213,6 +221,7 @@ export global DownloadsState {
     callback select-tv-device(int);
     callback cast-offline-to-tv(string);
     callback copy-item-lan-url(string);
+    callback copy-item-magnet(string);
     callback pick-downloads-dir();
     callback open-downloads-dir();
     callback pick-aria2-binary();
@@ -226,6 +235,7 @@ export global DownloadsState {
     callback refresh-storage-usage();
     callback clear-poster-cache();
     callback clear-watched-downloads();
+    callback clear-storage-category(string);
     callback confirm-series-download(int);
     callback pause-all-downloads();
     callback resume-all-downloads();

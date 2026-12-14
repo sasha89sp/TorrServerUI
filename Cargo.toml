@@ -3,13 +3,14 @@ resolver = "2"
 members = [
     "crates/core",
     "crates/platform",
+    "crates/rqbit",
     "crates/infra",
     "crates/ui",
     "crates/app",
 ]
 
 [workspace.package]
-version = "1.4.0"
+version = "1.5.0"
 edition = "2021"
 license = "MIT"
 
@@ -45,6 +46,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 rodio = { version = "0.20", default-features = false, features = ["symphonia-all"] }
 lofty = "0.22"
 souvlaki = "0.8"
+librqbit = { version = "=9.1.0", default-features = false, features = ["rust-tls"] }
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",

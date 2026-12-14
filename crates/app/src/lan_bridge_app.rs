@@ -2,10 +2,9 @@ use chrono::Utc;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use torrserver_core::{
-    build_magnet_with_trackers, DownloadBackendKind, DownloadStatus, OfflineDownloadRecord,
-    SeedingMode, TorrentSort,
+    DownloadBackendKind, DownloadStatus, OfflineDownloadRecord, SeedingMode, TorrentSort,
 };
-use torrserver_infra::{detect_network_endpoints, LanBridgeState, LanOfflineEntry};
+use torrserver_infra::{detect_network_endpoints, LanBridgeState, LanMusicEntry, LanOfflineEntry};
 use torrserver_platform::{set_clipboard_text, PlatformCapabilities};
 use torrserver_ui::slint::{self, ComponentHandle};
 use torrserver_ui::{DownloadsState, MainWindow};
@@ -69,6 +68,24 @@ pub fn build_lan_bridge_state(ctrl: &AppController) -> LanBridgeState {
         })
         .collect();
 
+    let music_files: Vec<LanMusicEntry> = ctrl
+        .music
+        .library
+        .lock()
+        .map(|list| {
+            list.iter()
+                .filter(|t| !t.saved_path.trim().is_empty() && Path::new(&t.saved_path).is_file())
+                .map(|t| LanMusicEntry {
+                    id: t.id.clone(),
+                    title: t.title.clone(),
+                    artist: t.artist.clone(),
+                    save_path: t.saved_path.clone(),
+                    size_bytes: t.file_size,
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
     let active_sort = ctrl.engine.active_sort.lock().map(|g| *g).unwrap_or(TorrentSort::Newest);
     LanBridgeState {
         upstream_url: eng.effective_base_url(),
@@ -80,6 +97,7 @@ pub fn build_lan_bridge_state(ctrl: &AppController) -> LanBridgeState {
         dlna_enabled: dl.dlna_server_enabled,
         active_sort,
         offline_files,
+        music_files,
         viewed_by_hash,
         added_at_by_hash,
     }
@@ -143,27 +161,22 @@ pub fn ensure_lan_bridge_listener(ctrl: &Arc<AppController>, weak: slint::Weak<M
     });
 }
 
-/// Resumes previously seeding `aria2c` tasks on startup when seeding mode is enabled.
+/// Resumes previously seeding tasks (`librqbit` or `aria2c`) on startup when global seeding is ON.
 pub fn auto_resume_seeding_on_startup(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
-    if !PlatformCapabilities::current().supports_aria2 {
-        return;
-    }
     let dl_cfg = ctrl
         .settings
         .lock()
         .map(|s| s.downloads.clone())
         .unwrap_or_default();
-    if dl_cfg.aria2_seeding_mode == SeedingMode::Off {
+    if !crate::downloads_rqbit::can_seed_automatically(&dl_cfg) {
         return;
     }
-    if ctrl
-        .downloads
-        .aria2
-        .locate_binary(&dl_cfg.aria2_custom_path)
-        .is_none()
-    {
-        return;
-    }
+    let aria2_ok = PlatformCapabilities::current().supports_aria2
+        && ctrl
+            .downloads
+            .aria2
+            .locate_binary(&dl_cfg.aria2_custom_path)
+            .is_some();
     let to_seed: Vec<OfflineDownloadRecord> = ctrl
         .downloads
         .records
@@ -171,9 +184,7 @@ pub fn auto_resume_seeding_on_startup(ctrl: &Arc<AppController>, weak: slint::We
         .map(|list| {
             list.iter()
                 .filter(|r| {
-                    r.backend == DownloadBackendKind::Aria2
-                        && r.status == DownloadStatus::Seeding
-                        && Path::new(&r.save_path).is_file()
+                    r.status == DownloadStatus::Seeding && Path::new(&r.save_path).is_file()
                 })
                 .cloned()
                 .collect()
@@ -181,7 +192,11 @@ pub fn auto_resume_seeding_on_startup(ctrl: &Arc<AppController>, weak: slint::We
         .unwrap_or_default();
 
     for rec in to_seed {
-        spawn_aria2_seeding(ctrl, weak.clone(), rec, false);
+        if rec.backend == DownloadBackendKind::Aria2 && aria2_ok {
+            spawn_aria2_seeding(ctrl, weak.clone(), rec, false);
+        } else if ctrl.downloads.rqbit.is_available() {
+            crate::downloads_rqbit::spawn_rqbit_seeding_item(ctrl, weak.clone(), rec, false);
+        }
     }
 }
 
@@ -276,6 +291,13 @@ pub fn stop_manual_seeding(
         .lock()
         .ok()
         .and_then(|mut g| g.remove(&rec_id));
+    let rq_tid = ctrl
+        .downloads
+        .rqbit_tasks
+        .lock()
+        .ok()
+        .and_then(|mut g| g.remove(&rec_id))
+        .map(|(tid, _)| tid);
     let mut updated_rec = None;
     if let Ok(mut list) = ctrl.downloads.records.lock() {
         if let Some(rec) = list.iter_mut().find(|r| r.id == rec_id) {
@@ -287,6 +309,9 @@ pub fn stop_manual_seeding(
     }
     let c = Arc::clone(ctrl);
     ctrl.runtime.spawn(async move {
+        if let Some(tid) = rq_tid {
+            let _ = c.downloads.rqbit.remove_task_keep_files(tid).await;
+        }
         if let Some(g) = gid {
             c.downloads.aria2.stop_seeding_task(&g).await;
         }
@@ -320,22 +345,12 @@ pub fn wire_lan_and_seeding_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow
             c.mutate_settings(|s| {
                 s.downloads.aria2_seeding_mode = mode;
                 s.downloads.aria2_seed_time_zero = mode == SeedingMode::Off;
+                if mode == SeedingMode::Off {
+                    s.downloads.seeding_enabled = false;
+                }
             });
             if mode == SeedingMode::Off {
-                let seeding_ids: Vec<String> = c
-                    .downloads
-                    .records
-                    .lock()
-                    .map(|l| {
-                        l.iter()
-                            .filter(|r| r.status == DownloadStatus::Seeding)
-                            .map(|r| r.id.clone())
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                for id in seeding_ids {
-                    stop_manual_seeding(&c, w.clone(), id, false);
-                }
+                crate::downloads_rqbit::stop_all_seeding_now(&c, w.clone());
             }
             if let Some(win) = w.upgrade() {
                 sync_downloads_ui(&c, &win);
@@ -351,6 +366,7 @@ pub fn wire_lan_and_seeding_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow
             let aria2 = c.downloads.aria2.clone();
             let dl_lim = next.downloads.speed_limit_mbps;
             let par = next.downloads.aria2_parallel;
+            c.downloads.rqbit.apply_live_limits(dl_lim, up_lim);
             c.runtime.spawn(async move {
                 let _ = aria2.apply_live_options(dl_lim, up_lim, par).await;
             });
@@ -374,7 +390,15 @@ pub fn wire_lan_and_seeding_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow
             if rec.status == DownloadStatus::Seeding {
                 stop_manual_seeding(&c, w.clone(), id_str, true);
             } else if rec.status == DownloadStatus::Completed {
-                spawn_aria2_seeding(&c, w.clone(), rec, true);
+                let dl_cfg = c.settings.lock().map(|s| s.downloads.clone()).unwrap_or_default();
+                let use_aria2 = rec.backend == DownloadBackendKind::Aria2
+                    && PlatformCapabilities::current().supports_aria2
+                    && c.downloads.aria2.locate_binary(&dl_cfg.aria2_custom_path).is_some();
+                if use_aria2 {
+                    spawn_aria2_seeding(&c, w.clone(), rec, true);
+                } else {
+                    crate::downloads_rqbit::spawn_rqbit_seeding_item(&c, w.clone(), rec, true);
+                }
             }
         });
     }
@@ -443,8 +467,7 @@ pub fn wire_lan_and_seeding_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow
         });
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ds.on_copy_lan_m3u_url(move || {
             let url = format!("{}/offline.m3u", c.downloads.lan_bridge.build_base_url());
             let _ = set_clipboard_text(&url);
@@ -452,8 +475,7 @@ pub fn wire_lan_and_seeding_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow
         });
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ds.on_copy_lan_lampa_plugin_url(move || {
             let url = format!("{}/lampa-sync.js", c.downloads.lan_bridge.build_base_url());
             let _ = set_clipboard_text(&url);
@@ -461,21 +483,12 @@ pub fn wire_lan_and_seeding_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow
         });
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ds.on_copy_item_lan_url(move |id| {
             let id_str = id.to_string();
-            let rec_opt = c
-                .downloads
-                .records
-                .lock()
-                .ok()
-                .and_then(|l| l.iter().find(|r| r.id == id_str).cloned());
+            let rec_opt = c.downloads.records.lock().ok().and_then(|l| l.iter().find(|r| r.id == id_str).cloned());
             if let Some(rec) = rec_opt {
-                let url = c
-                    .downloads
-                    .lan_bridge
-                    .build_item_url(&rec.id, &rec.save_path);
+                let url = c.downloads.lan_bridge.build_item_url(&rec.id, &rec.save_path);
                 let _ = set_clipboard_text(&url);
                 show_toast(&c.runtime, &w, format!("LAN-ссылка скопирована: {}", rec.file_name));
             }

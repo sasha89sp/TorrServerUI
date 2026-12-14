@@ -163,13 +163,21 @@ export component MusicLibraryTab inherits VerticalLayout {
                     text: item.artist
                         + (item.format-badge != "" ? " • " + item.format-badge : "")
                         + (item.size-text != "" ? " • " + item.size-text : "")
-                        + (item.saved ? " • Офлайн" : "");
-                    color: item.saved ? Theme.status-success : Theme.text-secondary;
+                        + (item.seeding ? " • Раздаётся ↑" : (item.saved ? " • Офлайн" : ""));
+                    color: item.seeding ? Theme.accent : (item.saved ? Theme.status-success : Theme.text-secondary);
                     font-size: Theme.font-badge;
                     overflow: elide;
                 }
             }
 
+            if item.saved && (item.can-seed || item.seeding) : WaveActionBtn {
+                has-icon: true;
+                icon: item.seeding ? @image-url("../icons/pause.svg") : @image-url("../icons/arrow_up.svg");
+                label: item.seeding ? "Стоп" : "Раздавать";
+                active: item.seeding;
+                tooltip-text: item.seeding ? "Остановить раздачу трека" : "Помочь раздаче этого трека (librqbit)";
+                clicked => { MusicState.toggle-library-seeding(item.id); }
+            }
             if item.saved : WaveActionBtn {
                 has-icon: true;
                 icon: @image-url("../icons/folder.svg");
@@ -182,10 +190,10 @@ export component MusicLibraryTab inherits VerticalLayout {
                 tooltip-text: "Копировать Magnet-ссылку раздачи";
                 clicked => { MusicState.copy-track-magnet(item.id); }
             }
-            if item.has-magnet : WaveActionBtn {
+            if item.saved || item.has-magnet : WaveActionBtn {
                 has-icon: true;
                 icon: @image-url("../icons/globe.svg");
-                tooltip-text: "Копировать LAN-ссылку (локальная сеть)";
+                tooltip-text: item.saved ? "Копировать LAN HTTP-ссылку на сохранённый файл (Range 206)" : "Копировать LAN-ссылку (локальная сеть)";
                 clicked => { MusicState.copy-track-lan(item.id); }
             }
             WaveActionBtn {

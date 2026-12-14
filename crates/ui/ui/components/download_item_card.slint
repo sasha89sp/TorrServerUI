@@ -115,11 +115,19 @@ component DownloadCardActions inherits HorizontalLayout {
             clicked => { DownloadsState.cast-offline-to-tv(item.id); }
         }
     }
+    if is-on-disk && !PlatformCapsState.simple-mode && item.torrent-hash != "" : VerticalLayout {
+        alignment: center;
+        DlBtn {
+            label: "Magnet";
+            tooltip-text: "Скопировать Magnet-ссылку раздачи";
+            clicked => { DownloadsState.copy-item-magnet(item.id); }
+        }
+    }
     if is-on-disk && !PlatformCapsState.simple-mode && DownloadsState.lan-bridge-running : VerticalLayout {
         alignment: center;
         DlBtn {
-            label: "LAN";
-            tooltip-text: "Скопировать прямую LAN-ссылку на этот файл";
+            label: "LAN HTTP";
+            tooltip-text: "Скопировать прямую LAN HTTP-ссылку на этот файл (Range 206)";
             clicked => { DownloadsState.copy-item-lan-url(item.id); }
         }
     }
@@ -132,12 +140,13 @@ component DownloadCardActions inherits HorizontalLayout {
             clicked => { DownloadsState.toggle-item-watched(item.id); }
         }
     }
-    if is-on-disk && !PlatformCapsState.simple-mode && item.can-seed && PlatformCapsState.supports-aria2 : VerticalLayout {
+    if is-on-disk && !PlatformCapsState.simple-mode && (item.can-seed || is-seeding) : VerticalLayout {
         alignment: center;
         DlBtn {
-            label: is-seeding ? "Стоп раздачи" : "Раздавать";
-            custom-min-width: compact ? 0px : 98px;
+            label: is-seeding ? "⏹ Стоп" : "↑ Раздавать";
+            custom-min-width: compact ? 0px : 92px;
             active: is-seeding;
+            tooltip-text: is-seeding ? "Остановить сидирование файла" : "Начать раздачу файла (librqbit / aria2c)";
             clicked => { DownloadsState.toggle-item-seeding(item.id); }
         }
     }
@@ -207,7 +216,7 @@ export component DownloadItemCard inherits Rectangle {
                 Text {
                     text: (item.file-name != "" ? item.file-name : item.title)
                         + ((item.status == "downloading" || item.status == "paused" || item.status == "paused_stream")
-                            ? (item.backend-label == "aria2c" ? " (.aria2)" : " (.part)")
+                            ? (item.backend-label == "aria2c" ? " (.aria2)" : (item.backend-label == "MatriX" ? " (.part)" : ""))
                             : "");
                     color: Theme.text-primary;
                     font-size: Theme.font-body;

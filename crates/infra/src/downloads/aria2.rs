@@ -239,14 +239,28 @@ impl Aria2Manager {
         opts.insert("pause".to_string(), Value::String("false".to_string()));
         if seed_existing {
             opts.insert("bt-seed-unverified".to_string(), Value::String("true".to_string()));
+            if cfg.aria2_seeding_mode == torrserver_core::SeedingMode::TimedHours {
+                opts.insert(
+                    "seed-time".to_string(),
+                    Value::String(cfg.seeding_time_limit_mins.max(5).to_string()),
+                );
+            } else {
+                opts.insert(
+                    "seed-ratio".to_string(),
+                    Value::String(
+                        cfg.aria2_seeding_mode
+                            .aria2_seed_ratio()
+                            .unwrap_or("1.0")
+                            .to_string(),
+                    ),
+                );
+            }
+        } else if !cfg.seeding_enabled {
+            opts.insert("seed-time".to_string(), Value::String("0".to_string()));
+        } else if cfg.aria2_seeding_mode == torrserver_core::SeedingMode::TimedHours {
             opts.insert(
-                "seed-ratio".to_string(),
-                Value::String(
-                    cfg.aria2_seeding_mode
-                        .aria2_seed_ratio()
-                        .unwrap_or("1.0")
-                        .to_string(),
-                ),
+                "seed-time".to_string(),
+                Value::String(cfg.seeding_time_limit_mins.max(5).to_string()),
             );
         } else {
             match cfg.aria2_seeding_mode.aria2_seed_ratio() {

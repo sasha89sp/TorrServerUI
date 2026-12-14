@@ -26,6 +26,15 @@ pub struct LanOfflineEntry {
     pub updated_at: i64,
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct LanMusicEntry {
+    pub id: String,
+    pub title: String,
+    pub artist: String,
+    pub save_path: String,
+    pub size_bytes: u64,
+}
+
 #[derive(Debug, Clone)]
 pub struct LanBridgeState {
     pub upstream_url: String,
@@ -37,6 +46,7 @@ pub struct LanBridgeState {
     pub dlna_enabled: bool,
     pub active_sort: TorrentSort,
     pub offline_files: Vec<LanOfflineEntry>,
+    pub music_files: Vec<LanMusicEntry>,
     pub viewed_by_hash: HashMap<String, Vec<i32>>,
     pub added_at_by_hash: HashMap<String, i64>,
 }
@@ -53,6 +63,7 @@ impl Default for LanBridgeState {
             dlna_enabled: true,
             active_sort: TorrentSort::Newest,
             offline_files: Vec::new(),
+            music_files: Vec::new(),
             viewed_by_hash: HashMap::new(),
             added_at_by_hash: HashMap::new(),
         }
@@ -184,6 +195,17 @@ impl LanBridgeManager {
             .unwrap_or("video.mkv");
         let enc_file = percent_encode_basic(fname);
         format!("{base}/offline/{enc_id}/{enc_file}")
+    }
+
+    pub fn build_music_url(&self, track_id: &str, save_path: &str) -> String {
+        let base = self.build_base_url();
+        let enc_id = percent_encode_basic(track_id);
+        let fname = std::path::Path::new(save_path)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("track.mp3");
+        let enc_file = percent_encode_basic(fname);
+        format!("{base}/music/{enc_id}/{enc_file}")
     }
 
     /// Ensures the Smart LAN Bridge listener and optional DLNA SSDP responder are active.

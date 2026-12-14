@@ -114,7 +114,7 @@ export component SidebarConsole inherits Rectangle {
         Rectangle {
             visible: root.icons-only;
             clip: true;
-            height: root.icons-only ? (PlatformCapsState.supports-aria2 ? 156px : 126px) : 0px;
+            height: root.icons-only ? 156px : 0px;
 
             VerticalLayout {
                 padding: 4px;
@@ -122,8 +122,7 @@ export component SidebarConsole inherits Rectangle {
 
                 HorizontalLayout {
                     alignment: center;
-                    visible: PlatformCapsState.supports-aria2;
-                    height: PlatformCapsState.supports-aria2 ? 26px : 0px;
+                    height: 26px;
                     dl-pill := CompactIconPill {
                         icon: @image-url("../icons/download.svg");
                         show-dot: true;
@@ -170,8 +169,8 @@ export component SidebarConsole inherits Rectangle {
             padding: 6px;
             spacing: 4px;
 
-            // 1. Download Engine badge (ABOVE LAN IP, hidden on Android)
-            if PlatformCapsState.supports-aria2 : Rectangle {
+            // 1. Download Engine badge (visible on Desktop & Android: librqbit / aria2c / MatriX)
+            Rectangle {
                 height: 26px;
                 border-radius: Theme.radius-control;
                 background: dl-ta.has-hover ? Theme.bg-subtle : Theme.bg-surface;
@@ -216,7 +215,9 @@ export component SidebarConsole inherits Rectangle {
                         alignment: center;
                         MiniIconBtn {
                             icon: @image-url("../icons/swap.svg");
-                            tooltip-text: "Переключить движок загрузок (MatriX / aria2c / Гибрид)";
+                            tooltip-text: PlatformCapsState.supports-aria2
+                                ? "Переключить движок загрузок (librqbit / aria2c / Гибрид / MatriX)"
+                                : "Переключить движок загрузок (librqbit / MatriX)";
                             clicked => { MiniConsoleState.toggle-download-backend(); }
                         }
                     }

@@ -31,9 +31,9 @@ pub use android_bridge::{
 pub use audio_player::{AudioPlaybackState, AudioSnapshot, AudioSource, NativeAudioPlayer};
 pub use autostart::{apply_autostart, inspect_autostart, AutostartStatus};
 pub use capabilities::{
-    free_disk_space_bytes, is_android_foreground_service_active, open_directory_in_file_manager,
-    reveal_in_file_manager, set_android_foreground_service, set_executable_permission,
-    PlatformCapabilities, WakeLockGuard,
+    free_disk_space_bytes, is_android_foreground_service_active, is_unmetered_wifi_network,
+    open_directory_in_file_manager, reveal_in_file_manager, set_android_foreground_service,
+    set_executable_permission, PlatformCapabilities, WakeLockGuard,
 };
 pub use clipboard::{get_clipboard_text, set_clipboard_text};
 pub use dialogs::{

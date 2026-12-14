@@ -22,7 +22,7 @@ pub use dlna_cast::{
     cast_audio_to_renderer, cast_media_to_renderer, discover_tv_renderers,
     get_renderer_transport_state, stop_renderer, DlnaRendererDevice,
 };
-pub use lan_bridge::{LanBridgeManager, LanBridgeState, LanOfflineEntry};
+pub use lan_bridge::{LanBridgeManager, LanBridgeState, LanMusicEntry, LanOfflineEntry};
 pub use lan_bridge_http::LanViewedEvent;
 pub use lan_bridge_lampa::LampaSyncStore;
 pub use lan_bridge_telemetry::{LanBridgeTelemetry, StreamWakeGuard};
@@ -102,10 +102,13 @@ pub fn compute_storage_usage(
     StorageUsageSummary {
         downloads_bytes,
         watched_downloads_bytes,
+        music_bytes: 0,
+        music_cache_bytes: 0,
         posters_bytes,
         ts_cache_bytes,
         backups_bytes,
         free_disk_bytes,
+        categories: Vec::new(),
     }
 }
 

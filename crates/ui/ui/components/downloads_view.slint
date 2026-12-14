@@ -325,21 +325,21 @@ export component DownloadsView inherits Rectangle {
                         }
                     }
 
-                    if PlatformCapsState.supports-aria2 : Rectangle {
+                    Rectangle {
                         height: 1px;
                         background: Theme.border-default;
                     }
 
-                    if PlatformCapsState.supports-aria2 : HorizontalLayout {
+                    HorizontalLayout {
                         spacing: 10px;
                         alignment: space-between;
 
                         CheckRow {
                             horizontal-stretch: 1;
-                            label: "Автопауза aria2c при старте просмотра в TorrServer";
-                            checked: DownloadsState.aria2-auto-pause;
+                            label: "Помогать раздаче (сидировать)";
+                            checked: DownloadsState.seeding-enabled;
                             font-size: Theme.font-meta;
-                            toggled => { DownloadsState.toggle-download-option(3); }
+                            toggled => { DownloadsState.toggle-download-option(8); }
                         }
 
                         HorizontalLayout {
@@ -347,7 +347,7 @@ export component DownloadsView inherits Rectangle {
                             alignment: end;
 
                             Text {
-                                text: "Раздача:";
+                                text: "Автостоп:";
                                 color: Theme.text-muted;
                                 font-size: Theme.font-badge;
                                 vertical-alignment: center;
@@ -355,10 +355,10 @@ export component DownloadsView inherits Rectangle {
                             VerticalLayout {
                                 alignment: center;
                                 SelectDropdown {
-                                    width: 108px;
-                                    popup-min-width: 148px;
+                                    width: 118px;
+                                    popup-min-width: 170px;
                                     control-height: 28px;
-                                    options: ["Выкл", "До 1:1 (1.0)", "До 2:1 (2.0)", "Безлимит"];
+                                    options: ["Выкл", "Ratio 1.0", "Ratio 2.0", "2 часа", "Пока открыта"];
                                     selected-index: DownloadsState.seeding-mode-index;
                                     selected(idx, _) => { DownloadsState.set-seeding-mode(idx); }
                                 }
@@ -384,6 +384,23 @@ export component DownloadsView inherits Rectangle {
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 12px;
+                        CheckRow {
+                            horizontal-stretch: 1;
+                            label: "Автопауза загрузок и раздач при старте видео";
+                            checked: DownloadsState.aria2-auto-pause;
+                            font-size: Theme.font-badge;
+                            toggled => { DownloadsState.toggle-download-option(3); }
+                        }
+                        if PlatformCapsState.is-android : CheckRow {
+                            label: "Только по Wi-Fi";
+                            checked: DownloadsState.seeding-wifi-only;
+                            font-size: Theme.font-badge;
+                            toggled => { DownloadsState.toggle-download-option(9); }
                         }
                     }
                 }

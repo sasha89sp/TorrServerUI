@@ -101,7 +101,7 @@ export component DlBackendControls inherits HorizontalLayout {
                 padding: 2px;
                 spacing: 2px;
                 DlSegBtn {
-                    label: "MatriX";
+                    label: "librqbit";
                     active: DownloadsState.backend-index == 0;
                     clicked => { DownloadsState.set-backend(0); }
                 }
@@ -115,6 +115,13 @@ export component DlBackendControls inherits HorizontalLayout {
                     active: DownloadsState.backend-index == 2;
                     clicked => { DownloadsState.set-backend(2); }
                     hover-changed(h) => { root.hyb-hover-state = h; }
+                }
+                DlSegBtn {
+                    label: "MatriX";
+                    active: PlatformCapsState.supports-aria2
+                        ? DownloadsState.backend-index == 3
+                        : DownloadsState.backend-index == 1;
+                    clicked => { DownloadsState.set-backend(PlatformCapsState.supports-aria2 ? 3 : 1); }
                 }
             }
         }
