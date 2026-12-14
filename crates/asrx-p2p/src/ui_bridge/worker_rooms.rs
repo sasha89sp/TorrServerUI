@@ -210,11 +210,12 @@ pub(crate) async fn download_by_ticket(
         downloaded_at: now,
         last_accessed: now,
     })?;
+    let total_chunks = ticket.total_chunks();
     st.sink.emit(P2pUiEvent::FileDownloadProgress {
         file_blake3: ticket.file_blake3,
         file_name: ticket.file_name,
-        received_chunks: ticket.total_chunks(),
-        total_chunks: ticket.total_chunks(),
+        received_chunks: total_chunks,
+        total_chunks,
         local_path: dest_path.display().to_string(),
         completed: true,
     });
