@@ -287,9 +287,6 @@ pub async fn sweep_deleted_seeding_files(ctrl: &Arc<AppController>, weak: &slint
                 .collect()
         })
         .unwrap_or_default();
-    for id in missing_ids {
-        crate::lan_bridge_app::stop_manual_seeding(ctrl, weak.clone(), id, false);
-    }
 
     let missing_music: Vec<(String, usize)> = ctrl
         .downloads
@@ -307,10 +304,16 @@ pub async fn sweep_deleted_seeding_files(ctrl: &Arc<AppController>, weak: &slint
             stale
         })
         .unwrap_or_default();
-    if !missing_music.is_empty() {
-        for (_, tid) in missing_music {
-            let _ = ctrl.downloads.rqbit.remove_task_keep_files(tid).await;
-        }
+
+    let needs_push = !missing_music.is_empty();
+    for (_, tid) in missing_music {
+        let _ = ctrl.downloads.rqbit.remove_task_keep_files(tid).await;
+    }
+
+    for id in missing_ids {
+        crate::lan_bridge_app::stop_manual_seeding(ctrl, weak.clone(), id, false);
+    }
+    if needs_push {
         push_music_ui_async(ctrl, weak);
     }
 }

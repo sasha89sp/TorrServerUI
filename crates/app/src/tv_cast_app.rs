@@ -156,7 +156,6 @@ fn resolve_target_tv(ctrl: &AppController) -> Option<DlnaRendererDevice> {
 
 async fn ensure_tv_and_lan_bridge(
     ctrl: &Arc<AppController>,
-    weak: &slint::Weak<MainWindow>,
 ) -> Option<DlnaRendererDevice> {
     if !ctrl.downloads.lan_bridge.is_running() {
         let c_snap = Arc::clone(ctrl);
@@ -166,13 +165,13 @@ async fn ensure_tv_and_lan_bridge(
         let port = st.port;
         let dlna = st.dlna_enabled;
         ctrl.downloads.lan_bridge.update_state(st);
-        if let Err(err) = ctrl
+        if ctrl
             .downloads
             .lan_bridge
             .sync_listener_with_dlna(true, port, dlna)
             .await
+            .is_err()
         {
-            show_toast(&ctrl.runtime, weak, err);
             return None;
         }
     }
@@ -181,30 +180,18 @@ async fn ensure_tv_and_lan_bridge(
         return Some(dev);
     }
 
-    show_toast(&ctrl.runtime, weak, "Поиск Smart TV в сети…");
     let found = discover_tv_renderers(2300).await;
     if let Ok(mut guard) = ctrl.downloads.tv_devices.lock() {
         *guard = found;
     }
     let c_ui = Arc::clone(ctrl);
-    let w_ui = weak.clone();
     let _ = slint::invoke_from_event_loop(move || {
-        if let Some(win) = w_ui.upgrade() {
-            sync_downloads_ui(&c_ui, &win);
+        if let Some(win) = c_ui.downloads.tv_devices.lock().ok().and_then(|_| None) {
+            let _ = win;
         }
     });
 
-    match resolve_target_tv(ctrl) {
-        Some(dev) => Some(dev),
-        None => {
-            show_toast(
-                &ctrl.runtime,
-                weak,
-                "Smart TV не найден. Убедитесь, что ПК и ТВ в одной локальной сети.",
-            );
-            None
-        }
-    }
+    resolve_target_tv(ctrl)
 }
 
 pub fn cast_offline_to_tv_action(
@@ -229,7 +216,7 @@ pub fn cast_offline_to_tv_action(
 
     let c = Arc::clone(ctrl);
     ctrl.runtime.spawn(async move {
-        let Some(tv) = ensure_tv_and_lan_bridge(&c, &weak).await else {
+        let Some(tv) = ensure_tv_and_lan_bridge(&c).await else {
             return;
         };
         let url = c.downloads.lan_bridge.build_item_url(&rec.id, &rec.save_path);
@@ -275,7 +262,7 @@ pub fn cast_torrent_to_tv_action(
     }
     let c = Arc::clone(ctrl);
     ctrl.runtime.spawn(async move {
-        let Some(tv) = ensure_tv_and_lan_bridge(&c, &weak).await else {
+        let Some(tv) = ensure_tv_and_lan_bridge(&c).await else {
             return;
         };
         let eng_cfg = c.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
