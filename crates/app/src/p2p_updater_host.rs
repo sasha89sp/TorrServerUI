@@ -100,14 +100,13 @@ pub fn check_cold_start_bootstrap_async(
     {
         let c = Arc::clone(ctrl);
         c.runtime.spawn(async move {
-            let (p2p_cfg, vpn_cfg, vpn_entries) = c
+            let (p2p_cfg, vpn_cfg) = c
                 .settings
                 .lock()
                 .map(|s| {
                     (
                         s.p2p.clone(),
                         s.amnezia.clone(),
-                        s.amnezia.configs.clone(),
                     )
                 })
                 .unwrap_or_default();
@@ -115,7 +114,7 @@ pub fn check_cold_start_bootstrap_async(
             let fetcher = HostBootstrapFetcher {
                 vpn: Arc::clone(&c.vpn.manager),
                 cfg: vpn_cfg,
-                configs: vpn_entries,
+                configs: Vec::new(),
             };
             let keys = default_maintainer_keyset().unwrap_or_else(|_| QuorumKeySet {
                 epoch: 1,

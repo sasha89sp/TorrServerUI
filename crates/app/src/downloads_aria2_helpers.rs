@@ -149,7 +149,7 @@ pub fn refresh_storage_usage_async(ctrl: &Arc<AppController>, weak: slint::Weak<
             .downloads
             .effective_downloads_dir(&dl_cfg, &c.storage.paths.downloads_dir);
         let music_dir = crate::music_actions::resolve_effective_music_dir(&c);
-        let music_cache_dir = c.music.cache_dir.clone();
+        let music_cache_dir = c.music.music_cache_dir.clone();
         let records = c.downloads.records.lock().map(|g| g.clone()).unwrap_or_default();
         let music_lib = c.music.library.lock().map(|g| g.clone()).unwrap_or_default();
         let mut usage = torrserver_infra::compute_unified_storage_usage(

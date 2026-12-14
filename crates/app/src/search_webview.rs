@@ -5,6 +5,7 @@ use torrserver_ui::{MainWindow, SearchState, Theme};
 
 use crate::sync_security_bridge::persist_secret_mutation;
 use crate::torrent_actions::add_magnet_action;
+use crate::stage8_helpers::SendWeakMainWindow;
 use crate::viewmodel::AppController;
 use crate::vpn_bridge::resolve_active_vpn_socks5h;
 
@@ -48,7 +49,7 @@ pub fn launch_rutracker_webview_action(ctrl: &Arc<AppController>, weak: slint::W
         .unwrap_or(true);
     let data_dir = ctrl.storage.paths.webview2_dir.clone();
     let ctrl_cb = Arc::clone(ctrl);
-    let weak_cb = weak.clone();
+    let weak_cb = SendWeakMainWindow(weak.clone());
 
     ctrl.logger.info(format!(
         "Launching Built-in Browser (proxy={})",
@@ -59,9 +60,9 @@ pub fn launch_rutracker_webview_action(ctrl: &Arc<AppController>, weak: slint::W
             ctrl_cb
                 .logger
                 .info("Intercepted magnet link from RuTracker WebView2");
-            add_magnet_action(&ctrl_cb, weak_cb.clone(), magnet);
+            add_magnet_action(&ctrl_cb, weak_cb.0.clone(), magnet);
             set_webview_note(
-                &weak_cb,
+                &weak_cb.0,
                 "Magnet link sent from RuTracker WebView2 to TorrServer.",
             );
         }

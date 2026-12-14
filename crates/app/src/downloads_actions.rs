@@ -249,7 +249,7 @@ fn handle_clear_storage_category(
             });
         }
         "music" => {
-            let dir = ctrl.music.saved_dir.clone();
+            let dir = crate::music_actions::resolve_effective_music_dir(ctrl);
             let (c_bg, w_bg) = (Arc::clone(ctrl), weak);
             ctrl.runtime.spawn_blocking(move || {
                 let _ = fs::create_dir_all(&dir);
@@ -260,7 +260,7 @@ fn handle_clear_storage_category(
         }
         "cache_and_backups" => {
             let paths = ctrl.storage.paths.clone();
-            let music_cache = ctrl.music.cache_dir.clone();
+            let music_cache = ctrl.music.music_cache_dir.clone();
             let (c_bg, w_bg) = (Arc::clone(ctrl), weak);
             ctrl.runtime.spawn_blocking(move || {
                 let f1 = clear_poster_cache(&paths).unwrap_or(0);

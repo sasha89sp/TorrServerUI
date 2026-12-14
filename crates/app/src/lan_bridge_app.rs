@@ -2,7 +2,8 @@ use chrono::Utc;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use torrserver_core::{
-    DownloadBackendKind, DownloadStatus, OfflineDownloadRecord, SeedingMode, TorrentSort,
+    build_magnet_with_trackers, DownloadBackendKind, DownloadStatus, OfflineDownloadRecord, SeedingMode,
+    TorrentSort,
 };
 use torrserver_infra::{detect_network_endpoints, LanBridgeState, LanMusicEntry, LanOfflineEntry};
 use torrserver_platform::{set_clipboard_text, PlatformCapabilities};

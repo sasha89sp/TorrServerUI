@@ -186,9 +186,7 @@ async fn ensure_tv_and_lan_bridge(
     }
     let c_ui = Arc::clone(ctrl);
     let _ = slint::invoke_from_event_loop(move || {
-        if let Some(win) = c_ui.downloads.tv_devices.lock().ok().and_then(|_| None) {
-            let _ = win;
-        }
+        let _ = c_ui.downloads.tv_devices.lock().ok();
     });
 
     resolve_target_tv(ctrl)

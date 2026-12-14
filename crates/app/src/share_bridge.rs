@@ -236,7 +236,7 @@ fn share_library_torrent(ctrl: &Arc<AppController>, weak: &slint::Weak<MainWindo
     } else {
         "Библиотека MatriX".to_string()
     };
-    let formatted_text = format_share_card("🎬", &title, &meta, &magnet, &lan_url, &web_url);
+    let formatted_text = format_share_card("🎬", &title, &meta, &magnet, &lan_url, web_url.as_deref().unwrap_or(""));
     let tg_text = format_share_card("🎬", &title, &meta, &magnet, &lan_url, "");
     present_share_payload(
         ctrl,

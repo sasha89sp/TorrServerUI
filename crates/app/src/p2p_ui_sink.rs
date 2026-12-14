@@ -15,13 +15,13 @@ use crate::stage8_helpers::show_toast;
 use crate::viewmodel::AppController;
 
 pub struct SlintP2pSink {
-    pub weak: slint::Weak<MainWindow>,
+    pub weak: crate::stage8_helpers::SendWeakMainWindow,
     pub ctrl: Arc<AppController>,
 }
 
 impl P2pUiSink for SlintP2pSink {
     fn emit(&self, event: P2pUiEvent) {
-        let weak = self.weak.clone();
+        let weak = self.weak.0.clone();
         let ctrl = Arc::clone(&self.ctrl);
         let _ = slint::invoke_from_event_loop(move || {
             let Some(win) = weak.upgrade() else {

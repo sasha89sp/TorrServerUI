@@ -15,7 +15,7 @@ use crate::viewmodel::AppController;
 
 pub fn build_p2p_sink(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) -> Arc<dyn P2pUiSink> {
     Arc::new(SlintP2pSink {
-        weak,
+        weak: crate::stage8_helpers::SendWeakMainWindow(weak),
         ctrl: Arc::clone(ctrl),
     })
 }
