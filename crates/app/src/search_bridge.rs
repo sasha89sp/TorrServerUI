@@ -154,9 +154,22 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 let cookie = c_bg.search.current_cookie();
                 let jacred_key = c_bg.search.current_jacred_api_key();
                 let t0 = Instant::now();
-                let outcome =
+                let mut outcome =
                     run_search_with_vpn_failover(&c_bg, &w_bg, &cfg, &cookie, &jacred_key, &q)
                         .await;
+                if outcome.results.is_empty() {
+                    let c_idx = Arc::clone(&c_bg);
+                    let q_idx = q.clone();
+                    let offline = tokio::task::spawn_blocking(move || {
+                        c_idx.p2p.search_general_fallback(&q_idx, true, 60)
+                    })
+                    .await
+                    .unwrap_or_default();
+                    if !offline.is_empty() {
+                        outcome.provider_statuses.push(format!("Офлайн-индекс: {}", offline.len()));
+                        outcome.results = offline;
+                    }
+                }
                 c_bg.diag.record_slow_op(format!("Поиск «{q}»"), t0.elapsed().as_millis() as u64);
                 finish_search_update(
                     &c_bg,

@@ -600,3 +600,30 @@
     - В раздел «О программе» добавлена структурированная карточка с 9 ключевыми Open Source проектами, лицензиями, ролями и кликабельными ссылками через `link_opener`.
   - Все модули разделены (`vpn_warp.rs`, `app_updater_apply.rs`, `vpn/{mod,socks5,awg_obfs,external_awg,embedded_awg,embedded_awg_stack,embedded_tor}.rs`, `tor_settings_section.slint`, `about_credits_card.slint`) — ни один файл `.rs`, `.slint` или `.kt` не превышает 500 строк.
 - **Причина:** Делает обход блокировок трекеров полностью кроссплатформенным и автономным (включая Android без сторонних утилит и `.onion` через Tor), устраняет привязку к одному зеркалу трекеров, исключает ложные срабатывания антивирусов и риск подмены релизов при обновлении и корректно отдаёт должное Open Source экосистеме.
+
+## ADR-048: Часть 4 из 6 (старт Фазы 2, `v1.5.0`) — 7-й крейт `asrx-p2p` (`p2p-community`), локальное хранилище `chat.db`, изолированный FTS5 офлайн-индекс `torrents_index.db`, карантин, `index_builder` и кворумная криптография `M-of-N Ed25519`
+- **Дата:** 2026-12-14
+- **Решение:**
+  - **Новый 7-й рабочий крейт `asrx-p2p` (`crates/asrx-p2p`, опционально подключаемый в `crates/app` за дефолтной фичей `p2p-community`) и новые workspace-крейты (`Cargo.toml`, `crates/asrx-p2p/Cargo.toml`, `crates/app/Cargo.toml`):**
+    - `anyhow = "1.0"` — эргономичная обработка ошибок в CLI-утилите `index_builder`.
+    - `blake3 = "1.5"` — потоковое хеширование снапшотов `torrents_index.db.zst`, дельт и контентных идентификаторов.
+    - `ed25519-dalek = { version = "2.1", default-features = false, features = ["std", "rand_core"] }` — строгая криптографическая проверка кворума `M-of-N Ed25519` (`verify_strict`) и генерация ключей устройств `LocalDeviceIdentity`.
+    - `postcard = { version = "1.1", features = ["alloc"] }` — компактная бинарная сериализация инкрементальных дельт (`IndexDeltaBatch`), авто-бэкапов и локальной идентичности устройства.
+    - `zstd = "0.13"` — потоковое сжатие/распаковка снапшотов `torrents_index.db.zst`, опциональных паков трекеров и инкрементальных дельт.
+    - `tracing = "0.1"` + `tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }` — структурированное логирование внутри `asrx-p2p` и `index_builder`.
+    - `async-compat = "0.2"` — мост совместимости async-рантаймов для будущих P2P-транспортов.
+    - Зависимости `iroh` / `iroh-gossip` (на crates.io актуальная ветка `0.103.x`) осознанно отложены до Части 5, чтобы в Части 4 не раздувать граф сборки и не оставлять сетевых заглушек — все публичные контракты слоя `network` зафиксированы и готовы к реализации в Части 5.
+  - **Строгая изоляция слоёв и портативность (0% DPAPI / системного реестра / Slint):**
+    - `storage` не знает о `network` и `Slint`; `network` не знает о `Slint`; `ui_bridge` обменивается только типизированными DTO и каналами `tokio::sync::mpsc`.
+    - Ключи комнат (`rooms.encrypted_room_key`), `device_identity.enc` и компактный авто-бэкап шифруются строго pure-Rust `Argon2id` + `XChaCha20Poly1305` (24-байтовый nonce + AAD) в `UserData/p2p/` — полная переносимость между Windows, macOS и Android.
+    - `device_identity.enc` никогда не синхронизируется по WebDAV; при копировании `UserData/` на второе устройство конфликт обнаруживается по совпадению `EndpointId` при разных эфемерных `session_nonce`.
+  - **Хранилище `chat.db` и изолированный `torrents_index.db` (`crates/asrx-p2p/src/storage/*`, `crates/asrx-p2p/src/bin/index_builder.rs`):**
+    - `chat.db` (WAL + FTS5) содержит 7 точных таблиц (`messages` + `messages_fts`, `catalog_items` + `catalog_fts`, `bookmarks`, `outgoing_queue`, `peers`, `rooms`, `attachments`), HLC-сортировку, дедупликацию по `id`, store-and-forward backoff (`5с/30с/5м/1ч/24ч`, TTL 30 дней), JSONL-экспорт (сохраняющий `is_pinned = 1` при prune) и зашифрованный компактный авто-бэкап.
+    - `torrents_index.db` полностью отделён от `chat.db` и `app_data.db`, хранит только текстовые метаданные + `magnet_uri` (без картинок), поддерживает базовый обязательный срез (RuTor + музыка) + опциональные паки трекеров, карантин `pending_torrents`/`pending_votes` (3+ независимых пира + Web of Trust, пометка «Непроверено») и CLI `index_builder` для дампов JacRed `FileDB`, CSV/TSV и XML.
+  - **Автоматический офлайн-резерв поиска и единый экран Хранилища (`crates/app/src/{p2p_bridge,search_bridge,music_discovery,music_explore,downloads_aria2_helpers,downloads_actions}.rs`):**
+    - При пустой онлайн-выдаче общий Поиск и «Моя волна (музыка)» автоматически ищут по локальному `torrents_index.db` (работает даже при выключенном P2P в Эко-режиме).
+    - `ChatDbStorageProvider`, `TorrentIndexStorageProvider` и `P2pBlobsStorageProvider` (с 1-кликовой очисткой `p2p_blobs`) подключены к единому экрану «Хранилище и очистка».
+  - **Тесты и бенчмарки (`crates/asrx-p2p/tests/{storage_tests,index_and_quorum_tests,storage_benchmarks}.rs`):**
+    - Покрыты CRUD, HLC, FTS5, дедупликация, закладки, `XChaCha20Poly1305`, `outgoing_queue`, экспорт/бэкап, карантин, `zstd`-снапшоты/дельты, `index_builder`, кворум `M-of-N Ed25519`, `P2pRuntimePolicy`, `LocalDeviceIdentity`, а также бенчмарки `10k` сообщений (`< 10 мс`) и `300k` торрентов (`< 50 мс`). Все файлы `.rs` строго `≤ 500` строк.
+- **Причина:** Закладывает отказоустойчивый, полностью портативный фундамент хранения, офлайн-поиска и кворумной безопасности без SPOF, который приносит практическую пользу (офлайн-резерв поиска фильмов и музыки) ещё до включения P2P-транспорта в Части 5.
+

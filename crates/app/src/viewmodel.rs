@@ -26,6 +26,7 @@ use crate::history_bridge::{push_history_to_ui, wire_history_callbacks};
 use crate::metadata_bridge::{push_metadata_settings_to_ui, wire_metadata_settings_callbacks};
 use crate::music_state::MusicContext;
 use crate::os_bridge::WindowOsContext;
+use crate::p2p_bridge::P2pContext;
 use crate::playlists_bridge::{sync_playlists_ui, wire_playlists_callbacks, PlaylistsContext};
 use crate::search_bridge::{push_search_config_to_ui, wire_search_callbacks};
 use crate::search_state::{HistoryContext, SearchContext};
@@ -83,6 +84,7 @@ pub struct AppController {
     pub playlists: Arc<PlaylistsContext>,
     pub downloads: Arc<DownloadsContext>,
     pub music: Arc<MusicContext>,
+    pub p2p: Arc<P2pContext>,
 }
 
 impl AppController {

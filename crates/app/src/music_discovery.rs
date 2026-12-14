@@ -117,7 +117,7 @@ pub async fn discover_and_fill_wave_queue(
         ctrl.music.set_status(format!("Подбираем волну ({})…", attempt + 1));
         push_music_ui_async(ctrl, weak);
 
-        let outcome = run_music_search_with_vpn_failover(
+        let mut outcome = run_music_search_with_vpn_failover(
             ctrl,
             weak,
             &search_cfg,
@@ -128,6 +128,15 @@ pub async fn discover_and_fill_wave_queue(
             rutor_cat,
         )
         .await;
+        if outcome.results.is_empty() {
+            let c_idx = Arc::clone(ctrl);
+            let q_idx = query.clone();
+            outcome.results = tokio::task::spawn_blocking(move || {
+                c_idx.p2p.search_music_fallback(&q_idx, true, 24)
+            })
+            .await
+            .unwrap_or_default();
+        }
 
         let mut candidates: Vec<_> = outcome
             .results

@@ -1,7 +1,7 @@
 # ARCHITECTURE.md — Архитектура TorrServerUI
 
 ## 1. Слоистая архитектура (Cargo Workspace)
-Однонаправленный граф зависимостей: `ui` ← `app` → `core`, `infra`, `platform`, `rqbit`.
+Однонаправленный граф зависимостей: `ui` ← `app` → `core`, `infra`, `platform`, `rqbit`, `asrx-p2p`.
 
 | Крейт | Путь | Ответственность | Привязка к ОС |
 | --- | --- | --- | --- |
@@ -9,6 +9,7 @@
 | `torrserver-infra` | `crates/infra` | SQLite (`app_data.db`, WAL, `VACUUM INTO`), атомарный `settings.json`, автомиграция `UserData/`, логирование с ротацией 1 МБ, паник-хук `crash.log`, WebDAV, шифрование, HTTP-клиенты TorrServer и трекеров, провайдеры статистики хранилища, LAN-мост `/offline/<id>` + `/music/<id>`. | 0% (пути через `platform`) |
 | `torrserver-platform` | `crates/platform` | Единственный ОС-зависимый слой: пути `UserData/`, проверка прав записи, системная тема и акцент, Single Instance, трей, автозапуск, DPAPI/Keychain/Keystore, `WM_DROPFILES`, приоритет, поиск плееров, `wry`, метрики процесса, проверка Wi-Fi сети Android (`ConnectivityManager`). | 100% |
 | `torrserver-rqbit` | `crates/rqbit` | Изолированный встроенный BitTorrent-движок на `librqbit = "=9.1.0"` (`default-features = false, features = ["rust-tls"]`): On-Demand `Session` (автовыключение через 45 с простоя), выборочная загрузка (`only_files`), сидирование, fastresume, DHT/PEX/UPnP и живые лимиты скорости. | 0% |
+| `asrx-p2p` | `crates/asrx-p2p` | Изолированный 7-й крейт P2P-сообщества и офлайн-индекса (фича `p2p-community` в `app`): `storage` (`chat.db` + изолированная `torrents_index.db` + карантин + `index_builder`), контракты `network`, `updater` (M-of-N Ed25519 кворум) и `ui_bridge`. 0% DPAPI/реестра/Slint. | 0% |
 | `torrserver-ui` | `crates/ui` | Исключительно `.slint`-файлы, дизайн-токены (`Theme`), локализованные строки (`Strings`), векторные SVG-иконки. Бизнес-логика отсутствует. | 0% |
 | `torrserver-app` | `crates/app` | Бинарник `AsrX`: `main.rs`, CLI-парсер, стек 8 МБ + Per-Monitor V2 DPI-манифест, фоновый рантайм `tokio`, ViewModel/Adapter-мост к Slint UI. | Bootstrap |
 
@@ -35,6 +36,13 @@ UserData/
 ├── rqbit_state/            # Fastresume и состояние On-Demand сессии librqbit
 ├── vpn/                    # Рабочий каталог локального SOCKS5-прокси AmneziaWG
 ├── tor/                    # Изолированное хранилище встроенного Tor arti-client (state/, cache/)
+├── p2p/                    # Портативное хранилище asrx-p2p (без DPAPI и системного реестра)
+│   ├── chat.db             # SQLite WAL + FTS5 (7 таблиц, XChaCha20Poly1305 room keys)
+│   ├── torrents_index.db   # Строго изолированный FTS5 офлайн-индекс (текст + magnet, без картинок)
+│   ├── blobs/              # Кэш P2P-вложений (управляется через «Хранилище и очистка»)
+│   ├── exports/            # JSONL-экспорты истории и компактный зашифрованный авто-бэкап
+│   ├── device_identity.enc # Локальный ключ устройства (НЕ синхронизируется по WebDAV)
+│   └── bootstrap_cache.json# Проверенный M-of-N кворумный кэш bootstrap.json
 ├── Updates/                # Скачанные и проверенные по SHA-256 обновления AsrX (2-шаговый апдейтер)
 ├── modules/                # Внешние плагины и aria2/ (aria2c)
 └── torrserver/
@@ -100,3 +108,20 @@ UserData/
   - `vpn_failover.rs`: гибридная цепочка отказоустойчивости (`Direct → AmneziaWG → Embedded Tor` + прямой маршрут `.onion → Tor`) для поиска, `.torrent`, метаданных и встроенного браузера (никогда не затрагивает MatriX и `librqbit`/`aria2c`).
   - `vpn_bridge.rs` + `vpn_warp.rs`: выбор движка AmneziaWG, управление встроенным Tor и мостами, импорт конфигов и подбор WARP IP.
   - `app_updater_bridge.rs` + `app_updater_apply.rs`: Шаг 1 скачивания в `UserData/Updates/`, Шаг 2 явного применения (бэкап + чистая остановка всех движков + WAL truncate + замена) и привязка `AboutCreditsCard` (`about_credits_card.slint`) и `TorSettingsSection` (`tor_settings_section.slint`).
+
+## 9. Крейт `asrx-p2p`: локальное хранилище, офлайн-индекс и M-of-N кворум (Часть 4 из 6 — Фаза 2)
+- **Строгая 4-слойная архитектура внутри `crates/asrx-p2p` (фича `p2p-community` в `crates/app`):**
+  1. **`storage/` (0% зависимости от сети и Slint):**
+     - `db.rs` + `history.rs` + `history_rows.rs`: `ChatDb` (`chat.db`, WAL, `busy_timeout = 5000`, `user_version = 1`), 7 таблиц (`messages` + `messages_fts`, `catalog_items` + `catalog_fts`, `bookmarks`, `outgoing_queue`, `peers`, `rooms`, `attachments`), HLC-сортировка, дедупликация по `id`, авто-извлечение закладок, pure-Rust шифрование `rooms.encrypted_room_key` (`Argon2id` + `XChaCha20Poly1305` с AAD `room_id:epoch`).
+     - `queue.rs`: `OutgoingQueueStore` (`pending → sent → delivered`), backoff `5с → 30с → 5м → 1ч → 24ч`, автоочистка через 30 дней.
+     - `export.rs`: `ExportService` (атомарный экспорт JSONL + опциональный prune с сохранением `is_pinned = 1`, компактный зашифрованный авто-бэкап `postcard + zstd + XChaCha20Poly1305`).
+     - `index.rs` + `index_sync.rs` + `index_quarantine.rs` + `builder.rs` + `bin/index_builder.rs`: строго изолированная `torrents_index.db` (WAL + FTS5, без постеров), снапшоты `torrents_index.db.zst` с проверкой `BLAKE3`, инкрементальные дельты, опциональные паки трекеров, карантин `pending_torrents` / `pending_votes` (3 независимых пира + Web of Trust) и CLI-сборщик `index_builder` (JacRed FileDB, CSV/TSV, XML).
+     - Провайдеры `ChatDbStorageProvider`, `TorrentIndexStorageProvider` и `P2pBlobsStorageProvider`, реализующие `torrserver_core::StorageStatsProvider`.
+  2. **`network/` (0% зависимости от Slint):** публичные контракты `P2pNetwork`, `WireEnvelope`, `WirePayload`, `NetworkCommand`, `NetworkEvent`, `P2pRuntimePolicy` (Эко-режим по умолчанию OFF + Android Wi-Fi/батарея) и портативный `LocalDeviceIdentity` с детектором конфликта `session_nonce`.
+  3. **`updater/`:** `BootstrapConfig`, `DynamicConfig`, `IndexSnapshotManifest`, `IndexDeltaManifest`, `QuorumVerifier` (строгая проверка M-of-N Ed25519 + защита от rollback `epoch` + кэш `bootstrap_cache.json`), контракты `BootstrapFetcher` и `IndexSyncService`.
+  4. **`ui_bridge/`:** `P2pStatusView`, `P2pUiCommand`, `P2pUiEvent`, `P2pUiSink`, `P2pBridgeHandle` (`tokio::sync::mpsc`) и `FallbackSearchBridge`.
+- **Интеграция в хост `crates/app` (`p2p_bridge.rs`):**
+  - `AppController.p2p: Arc<P2pContext>` лениво открывает `UserData/p2p/torrents_index.db` только при наличии файла и запросе (0 RAM/CPU в простое).
+  - При пустой онлайн-выдаче `search_bridge.rs` (видео/общий поиск) и `music_discovery.rs` / `music_explore.rs` («Моя волна») автоматически обращаются к локальному FTS5-индексу.
+  - `downloads_aria2_helpers.rs` и `downloads_actions.rs` добавляют категории `chat.db`, `torrents_index.db` и очищаемый `p2p_blobs` в единый экран «Хранилище и очистка».
+

@@ -20,6 +20,7 @@ use crate::downloads_bridge::DownloadsContext;
 use crate::engine_state::EngineContext;
 use crate::music_state::MusicContext;
 use crate::os_bridge::WindowOsContext;
+use crate::p2p_bridge::P2pContext;
 use crate::playlists_bridge::PlaylistsContext;
 use crate::search_state::{HistoryContext, SearchContext};
 use crate::sync_security_state::SyncSecurityContext;
@@ -313,6 +314,7 @@ fn bootstrap_app_inner(
         &storage.paths.torrserver_dir,
         settings.music.volume,
     ));
+    let p2p = Arc::new(P2pContext::new(storage.paths.p2p_dir.clone()));
 
     let controller = Arc::new(AppController {
         settings: Arc::new(Mutex::new(settings)),
@@ -334,6 +336,7 @@ fn bootstrap_app_inner(
         playlists,
         downloads,
         music,
+        p2p,
     });
 
     android_log_info("AppController bootstrap finished");

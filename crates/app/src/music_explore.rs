@@ -310,17 +310,16 @@ pub fn run_music_search_tab_action(
             format!("{q} {suffix}")
         };
         let rt_forums = rutracker_forum_ids_for_genre(MusicGenre::All, MusicLanguageFilter::Any);
-        let outcome = run_music_search_with_vpn_failover(
-            &c,
-            &weak,
-            &search_cfg,
-            &cookie,
-            &jacred_key,
-            &full_query,
-            rt_forums,
-            rutor_music_category_id(),
+        let mut outcome = run_music_search_with_vpn_failover(
+            &c, &weak, &search_cfg, &cookie, &jacred_key, &full_query, rt_forums, rutor_music_category_id(),
         )
         .await;
+        if outcome.results.is_empty() {
+            let (c_idx, q_idx) = (Arc::clone(&c), q.clone());
+            outcome.results = tokio::task::spawn_blocking(move || c_idx.p2p.search_music_fallback(&q_idx, true, 30))
+                .await
+                .unwrap_or_default();
+        }
 
         let mut releases: Vec<MusicReleaseItem> = outcome
             .results

@@ -38,6 +38,7 @@ mod music_media;
 mod music_state;
 mod music_wave;
 mod os_bridge;
+mod p2p_bridge;
 mod playback_ipc;
 mod playlists_bridge;
 mod playlists_export;

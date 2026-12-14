@@ -1,0 +1,38 @@
+[package]
+name = "asrx-p2p"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "asrx_p2p"
+path = "src/lib.rs"
+
+[[bin]]
+name = "index_builder"
+path = "src/bin/index_builder.rs"
+
+[features]
+default = []
+
+[dependencies]
+anyhow.workspace = true
+argon2.workspace = true
+async-compat.workspace = true
+base64.workspace = true
+blake3.workspace = true
+chacha20poly1305.workspace = true
+chrono.workspace = true
+ed25519-dalek.workspace = true
+getrandom.workspace = true
+postcard.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+torrserver-core = { path = "../core" }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+zeroize.workspace = true
+zstd.workspace = true

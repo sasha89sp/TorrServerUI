@@ -141,5 +141,27 @@
 - **«О программе» — «Благодарности и Open Source»:**
   - В разделе «О программе» добавлена отдельная карточка **«Благодарности и Open Source»**, перечисляющая 9 ключевых проектов с открытым исходным кодом (`TorrServer`, `librqbit`, `Slint`, `AmneziaWG`, `boringtun`, `Arti / Tor`, `Rodio + Symphonia`, `Lofty`, `Rust`), их авторов, лицензии, роли в AsrX и кликабельные ссылки (открываются через `link_opener`).
 
+## 16. База данных `asrx-p2p`, изолированный офлайн-индекс торрентов и кворумная криптография (Часть 4 из 6 — старт Фазы 2)
+- **Изолированный 7-й крейт `asrx-p2p` (`crates/asrx-p2p`, фича `p2p-community` в `crates/app`, по умолчанию включена в сборку):**
+  - Строгая изоляция 4 слоёв: `storage` не зависит от `network` и `Slint`, `network` не зависит от `Slint`, `updater` проверяет криптографический кворум `M-of-N Ed25519`, `ui_bridge` обменивается только типизированными DTO и каналами `tokio::sync::mpsc`.
+  - В рантайме P2P-сообщество по умолчанию **выключено** (Эко-режим: `P2pRuntimePolicy::default().enabled = false`, 0 RAM/CPU/трафика); на Android дополнительно ограничивается нетарифицируемым Wi-Fi и работой на переднем плане / зарядке.
+  - Полная портативность в `UserData/p2p/`: **никакого Windows DPAPI и системного реестра** внутри `asrx-p2p` — только pure-Rust `Argon2id` + `XChaCha20Poly1305` (24-байтовый nonce + AAD) и локальный `device_identity.enc` (не синхронизируется по WebDAV, с детектором конфликта `session_nonce` при копировании папки).
+- **Хранилище `chat.db` (SQLite 3 WAL + FTS5):**
+  - Точная схема 7 таблиц: `messages` (+ `messages_fts`), `catalog_items` (+ `catalog_fts`), `bookmarks` (автоизвлечение `magnet:?`, `iroh://`, `https://`), `outgoing_queue`, `peers`, `rooms` (с шифрованием `encrypted_room_key` через `XChaCha20Poly1305` с AAD `room_id:epoch`) и `attachments`.
+  - Детерминированный порядок сообщений по Hybrid Logical Clock (`HlcClock` / `HlcTimestamp`), дедупликация по `id`, правки и tombstone-удаление с консистентной очисткой FTS5.
+  - Store-and-forward очередь `outgoing_queue` (`pending → sent → delivered`) с точным экспоненциальным backoff (`5с → 30с → 5м → 1ч → 24ч`) и автоочисткой просроченных записей старше 30 дней.
+  - Атомарный экспорт истории в JSONL (с опциональной очисткой, сохраняющей `is_pinned = 1`) и компактный зашифрованный авто-бэкап критичного состояния (`rooms`, `peers`, закреплённые сообщения, `bookmarks` в формате `postcard + zstd + XChaCha20Poly1305`).
+- **Строго изолированный офлайн-индекс `torrents_index.db` (SQLite 3 WAL + FTS5) и утилита `index_builder`:**
+  - Никаких постеров и картинок — только текстовые метаданные (`torrents` + `torrents_fts`) и `magnet_uri`. Базовый обязательный срез покрывает **RuTor + музыка**, дополнительные трекеры подключаются опциональными паками (`merge_optional_pack_zst`).
+  - Снапшоты `torrents_index.db.zst` (`zstd` + строгая проверка `BLAKE3`) и инкрементальные дельты (`apply_zst_delta` с `upserts`, `tombstones` и монотонной `epoch`).
+  - Карантин свежих P2P-релизов (`pending_torrents` + `pending_votes`): один недоверенный пир не может загрязнить основной индекс; продвижение в `torrents` требует подтверждения от нескольких независимых пиров (по умолчанию 3 пира + Web of Trust, заблокированные пиры отклоняются); записи в карантине помечаются как `«Непроверено»` (`is_verified = false`).
+  - CLI-утилита `index_builder` (`crates/asrx-p2p/src/bin/index_builder.rs`) собирает `torrents_index.db.zst` и `IndexSnapshotManifest` из дампов JacRed `FileDB` (JSON/JSONL/map), CSV/TSV и XML.
+- **Автоматический офлайн-резерв поиска и единый экран «Хранилище и очистка»:**
+  - При пустой онлайн-выдаче (офлайн или недоступность RuTor/RuTracker/JacRed) общий Поиск (`search_bridge.rs`) и «Моя волна (музыка)» (`music_discovery.rs`, `music_explore.rs`) автоматически выполняют FTS5-поиск по локальному `torrents_index.db` (работает даже в Эко-режиме без запуска P2P-сети).
+  - Реализованы провайдеры `ChatDbStorageProvider`, `TorrentIndexStorageProvider` и `P2pBlobsStorageProvider` (с 1-кликовой очисткой `p2p_blobs`), подключённые к единому экрану «Хранилище и очистка».
+- **Верификация качества:**
+  - Полный набор юнит-тестов (`storage_tests.rs`, `index_and_quorum_tests.rs`) и бенчмарков (`storage_benchmarks.rs`: выборка последних 100 из `10 000` сообщений в `chat.db` `< 10 мс`, FTS5-поиск по `300 000` записям в `torrents_index.db` `< 50 мс`).
+
+
 
 

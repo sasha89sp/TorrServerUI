@@ -141,7 +141,7 @@ pub fn refresh_storage_usage_async(ctrl: &Arc<AppController>, weak: slint::Weak<
         let music_cache_dir = c.music.cache_dir.clone();
         let records = c.downloads.records.lock().map(|g| g.clone()).unwrap_or_default();
         let music_lib = c.music.library.lock().map(|g| g.clone()).unwrap_or_default();
-        let usage = torrserver_infra::compute_unified_storage_usage(
+        let mut usage = torrserver_infra::compute_unified_storage_usage(
             &c.storage.paths,
             &dl_dir,
             &music_dir,
@@ -149,6 +149,7 @@ pub fn refresh_storage_usage_async(ctrl: &Arc<AppController>, weak: slint::Weak<
             &records,
             &music_lib,
         );
+        usage.categories.extend(c.p2p.collect_storage_categories());
         if let Ok(mut g) = c.downloads.storage_usage.lock() {
             *g = usage;
         }

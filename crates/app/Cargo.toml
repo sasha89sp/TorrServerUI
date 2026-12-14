@@ -14,11 +14,13 @@ name = "AsrX"
 path = "src/main.rs"
 
 [features]
-default = ["embedded-awg", "embedded-tor"]
+default = ["embedded-awg", "embedded-tor", "p2p-community"]
 embedded-awg = ["torrserver-infra/embedded-awg"]
 embedded-tor = ["torrserver-infra/embedded-tor"]
+p2p-community = ["dep:asrx-p2p"]
 
 [dependencies]
+asrx-p2p = { path = "../asrx-p2p", optional = true }
 chrono.workspace = true
 raw-window-handle.workspace = true
 serde_json.workspace = true

@@ -18,6 +18,7 @@ pub struct DataPaths {
     pub rqbit_state_dir: PathBuf,
     pub vpn_dir: PathBuf,
     pub tor_dir: PathBuf,
+    pub p2p_dir: PathBuf,
     pub downloads_dir: PathBuf,
     pub torrserver_dir: PathBuf,
     pub ts_cache_dir: PathBuf,
@@ -44,6 +45,7 @@ impl DataPaths {
         let rqbit_state_dir = root.join("rqbit_state");
         let vpn_dir = root.join("vpn");
         let tor_dir = root.join("tor");
+        let p2p_dir = root.join("p2p");
         let downloads_dir = default_downloads_dir(&root);
         Self {
             settings_json: root.join("settings.json"),
@@ -59,6 +61,7 @@ impl DataPaths {
             modules_dir,
             vpn_dir,
             tor_dir,
+            p2p_dir,
             downloads_dir,
             ts_cache_dir: torrserver_dir.join("ts_cache"),
             playlists_dir: torrserver_dir.join("playlists"),

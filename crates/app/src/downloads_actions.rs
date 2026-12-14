@@ -268,6 +268,18 @@ fn handle_clear_storage_category(
                 refresh_storage_usage_async(&c_bg, w_bg);
             });
         }
+        "p2p_blobs" => {
+            let (c_bg, w_bg) = (Arc::clone(ctrl), weak);
+            ctrl.runtime.spawn_blocking(move || {
+                let freed = c_bg.p2p.clear_p2p_blobs();
+                show_toast(
+                    &c_bg.runtime,
+                    &w_bg,
+                    format!("Кэш вложений P2P очищен: освобождено {}.", format_bytes(freed)),
+                );
+                refresh_storage_usage_async(&c_bg, w_bg);
+            });
+        }
         _ => {}
     }
 }

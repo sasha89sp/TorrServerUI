@@ -10,7 +10,7 @@
 - `HANDOFF.yaml` — статус этапов сборки и точный следующий шаг.
 - `BUGS.md` — известные ограничения ОС и среды.
 - `CHANGELOG.md` — история версий (встраивается в бинарник через `include_str!`).
-- `Cargo.toml` — корневой манифест Cargo workspace (6 крейтов: `core`, `infra`, `platform`, `rqbit`, `ui`, `app`; версия `1.5.0`, профиль `release`).
+- `Cargo.toml` — корневой манифест Cargo workspace (7 крейтов: `core`, `infra`, `platform`, `rqbit`, `asrx-p2p`, `ui`, `app`; версия `1.5.0`, профиль `release`).
 - `docs/Прочитай меня — Запуск на macOS.txt` — русская инструкция для пользователей macOS (снятие карантина Gatekeeper `xattr -cr` и встроенный `aria2c`).
 - `.github/scripts/bundle_macos_aria2.py` — скрипт упаковки `aria2c` и всех не-системных Homebrew `.dylib` в `AsrX.app/Contents/MacOS/` + `Contents/Frameworks/` (arm64 / x64 / universal).
 - `.github/workflows/build-windows.yml` — автосборка Windows x64 portable (`AsrX-windows-x64.exe` и `AsrX-windows-x64-portable.zip`, вызываемый через `workflow_call`).
@@ -56,7 +56,7 @@
 - `crates/platform/Cargo.toml` — манифест крейта `torrserver-platform`.
 - `crates/platform/src/lib.rs` — экспорт всех платформенных сервисов и `os_summary`.
 - `crates/platform/src/capabilities.rs` — матрица `PlatformCapabilities` (включая `android_preview()` для десктопного предпросмотра Android), системный Wake Lock (`SetThreadExecutionState`/`caffeinate`), `is_unmetered_wifi_network()` (проверка Wi-Fi на Android), `free_disk_space_bytes`, `reveal_in_file_manager` (`explorer /select` / `open -R`), `chmod +x` и Android Foreground Service hook.
-- `crates/platform/src/paths.rs` — разрешение `UserData/` (Windows portable, macOS `~/Library/Application Support/TorrServerUI`, Android data dir), каталогов `Downloads/`, `rqbit_state/`, `torrserver/torrents_meta/`, `vpn/`, `tor/`, `Updates/`, `modules/aria2/` и проверка прав записи.
+- `crates/platform/src/paths.rs` — разрешение `UserData/` (Windows portable, macOS `~/Library/Application Support/TorrServerUI`, Android data dir), каталогов `Downloads/`, `rqbit_state/`, `torrserver/torrents_meta/`, `vpn/`, `tor/`, `p2p/`, `Updates/`, `modules/aria2/` и проверка прав записи.
 - `crates/platform/src/theme.rs` — чтение темы и акцентного цвета ОС (Windows реестр / macOS `defaults`).
 - `crates/platform/src/single_instance.rs` — Single Instance (`CreateMutexW` по SHA-256 пути `UserData/` + IPC `interprocess` `SHOW`).
 - `crates/platform/src/tray.rs` — системный трей Windows (`tray-icon` в выделенном Win32 message-loop потоке + RGBA-иконка).
@@ -239,12 +239,39 @@
 - `crates/ui/ui/components/secondary_views.slint` — прокручиваемый экран «О программе» (`AboutUpdateCard`, `AboutCreditsCard`, выделяемые блоки описания релиза и встроенного `CHANGELOG.md` с кнопками копирования).
 - `crates/ui/ui/icons/*.svg` — векторные Fluent-иконки (`asrx_logo`, `heart`, `heart_outline`, `check`, `music`, `prev`, `next`, `stop`, `volume`, `volume_mute`, `tv`, `thumb_down`, `plus`, `menu`, `torrents`, `download`, `search`, `history`, `layout`, `activity`, `settings`, `info`, `external`, `refresh`, `globe`, `copy`, `cloud`, `shield`, `swap`, `more`, `chevron_down`, `close`, `pause`, `play`, `folder`, `star`, `star_outline`, `arrow_up`, `arrow_down`, `film`, `link`).
 
+## Слой `asrx-p2p` (`crates/asrx-p2p` — P2P-сообщество и изолированный офлайн-индекс, фича `p2p-community`)
+- `crates/asrx-p2p/Cargo.toml` — манифест 7-го рабочего крейта (`[lib] asrx_p2p` + `[[bin]] index_builder`).
+- `crates/asrx-p2p/src/lib.rs` — публичные реэкспорты всех четырёх изолированных слоёв (`storage`, `network`, `updater`, `ui_bridge`), `hlc`, `crypto`, `types` и `error`.
+- `crates/asrx-p2p/src/error.rs` — типизированные ошибки `P2pError` и `P2pResult<T>` (без паник).
+- `crates/asrx-p2p/src/hlc.rs` — детерминированные Hybrid Logical Clocks (`HlcTimestamp`, потокобезопасный `HlcClock`).
+- `crates/asrx-p2p/src/crypto.rs` — `MasterStorageKey` (`ZeroizeOnDrop`), pure-Rust `RoomKeyCipher` (`Argon2id` + `XChaCha20Poly1305` с 24-байтовым nonce и AAD), потоковый `BLAKE3` (`blake3_hex`, `blake3_file_hex`) и строгая проверка кворума `M-of-N Ed25519` (`QuorumKeySet`, `QuorumSigned`, `verify_quorum_bytes`).
+- `crates/asrx-p2p/src/types.rs` — доменные модели (`ChatMessage`, `CatalogItem`, `BookmarkRecord`, `PeerRecord`, `RoomRecord`, `AttachmentRecord`, `IndexedTorrent`, `FreshTorrentMeta`, `IndexDbStats`, `TorrentCategory`, `TrustLevel`), автоизвлечение закладок (`extract_bookmarks_from_message`) и `extract_infohash_lossy`.
+- `crates/asrx-p2p/src/storage/mod.rs` — `StoragePaths` (`UserData/p2p/`), `QuarantinePolicy`, `IndexSearchQuery`, `IndexDeltaBatch`, контракты `HistoryStore` / `OutgoingQueueStore` / `TorrentIndexStorage` / `ExportService`, безопасный `build_fts5_match_query` и провайдеры `ChatDbStorageProvider` / `TorrentIndexStorageProvider` / `P2pBlobsStorageProvider` для `StorageStatsProvider`.
+- `crates/asrx-p2p/src/storage/db.rs` — `ChatDb` (`chat.db`, SQLite 3 WAL, `busy_timeout = 5000`, `user_version = 1`, 7 таблиц + `messages_fts` + `catalog_fts` и триггеры).
+- `crates/asrx-p2p/src/storage/history.rs` — реализация `HistoryStore` (CRUD, дедупликация по `id`, HLC-пагинация, правки/tombstone, FTS5, автозакладки, шифрование `rooms.encrypted_room_key`).
+- `crates/asrx-p2p/src/storage/history_rows.rs` — пакетная вставка `insert_messages_batch`, выборки для бэкапа и мапперы строк SQLite.
+- `crates/asrx-p2p/src/storage/queue.rs` — реализация `OutgoingQueueStore` (`pending → sent → delivered`, backoff `5с/30с/5м/1ч/24ч`, автоочистка старше 30 дней).
+- `crates/asrx-p2p/src/storage/export.rs` — реализация `ExportService` (атомарный экспорт JSONL + prune с сохранением `is_pinned = 1`, компактный зашифрованный авто-бэкап `postcard + zstd + XChaCha20Poly1305`).
+- `crates/asrx-p2p/src/storage/index.rs` — строго изолированная `IndexDb` (`torrents_index.db`, FTS5-поиск по видео и музыке, `insert_verified_batch`, `optimize_fts`, реализация `TorrentIndexStorage`).
+- `crates/asrx-p2p/src/storage/index_sync.rs` — схема `torrents_index.db`, экспорт/импорт `zstd`-снапшотов с проверкой `BLAKE3`, слияние опциональных трекер-паков и применение инкрементальных `zstd`-дельт.
+- `crates/asrx-p2p/src/storage/index_quarantine.rs` — карантин `pending_torrents` / `pending_votes` (продвижение по 3+ независимым пирам и Web of Trust, метка «Непроверено», очистка устаревших записей).
+- `crates/asrx-p2p/src/storage/builder.rs` — парсеры дампов JacRed `FileDB` (JSON/JSONL/map), CSV/TSV и XML для сборки `torrents_index.db.zst`.
+- `crates/asrx-p2p/src/bin/index_builder.rs` — CLI-утилита `index_builder` для сборки `torrents_index.db.zst` и генерации `IndexSnapshotManifest`.
+- `crates/asrx-p2p/src/network/mod.rs` — публичные контракты сетевого слоя (`P2pNetwork`, `GossipTopicKind`, `WireEnvelope`, `WirePayload`, `NetworkCommand`, `NetworkEvent`).
+- `crates/asrx-p2p/src/network/policy.rs` — `P2pRuntimePolicy` (Эко-режим по умолчанию выключен, `relay_only`, Android Wi-Fi/батарея) и портативный локальный `LocalDeviceIdentity` с детектором конфликта `session_nonce`.
+- `crates/asrx-p2p/src/updater/mod.rs` — `BootstrapConfig`, `DynamicConfig`, `IndexSnapshotManifest`, `IndexDeltaManifest`, `QuorumVerifier` (M-of-N Ed25519 + anti-rollback `epoch` + `bootstrap_cache.json`), контракты `BootstrapFetcher` и `IndexSyncService`.
+- `crates/asrx-p2p/src/ui_bridge/mod.rs` — `P2pStatusView`, `P2pUiCommand`, `P2pUiEvent`, `P2pUiSink`, `P2pBridgeHandle` (`tokio::sync::mpsc`) и `FallbackSearchBridge`.
+- `crates/asrx-p2p/tests/storage_tests.rs` — юнит-тесты `ChatDb`, HLC, FTS5, дедупликации, автозакладок, `XChaCha20Poly1305` ключей комнат, `outgoing_queue` и экспорта/бэкапа.
+- `crates/asrx-p2p/tests/index_and_quorum_tests.rs` — юнит-тесты `IndexDb`, карантина `pending_torrents`, `zstd`-снапшотов/дельт, `index_builder`, кворума M-of-N Ed25519, `P2pRuntimePolicy` и `LocalDeviceIdentity`.
+- `crates/asrx-p2p/tests/storage_benchmarks.rs` — бенчмарки производительности (`10 000` сообщений в `chat.db` → последние 100 `< 10 мс`; `300 000` записей в `torrents_index.db` → FTS5 `< 50 мс`).
+
 ## Слой `app` (`crates/app` — `AsrX.exe` + `AsrX.app` + Android `libtorrserver_app.so`)
-- `crates/app/Cargo.toml` — манифест гибридного крейта (`[[bin]] AsrX` + `[lib] torrserver_app` `cdylib`/`rlib` с раздельными бэкендами Slint `backend-winit` и `backend-android-activity-06`).
+- `crates/app/Cargo.toml` — манифест гибридного крейта (`[[bin]] AsrX` + `[lib] torrserver_app` `cdylib`/`rlib`, дефолтные фичи `embedded-awg`, `embedded-tor`, `p2p-community`, раздельные бэкенды Slint `backend-winit` и `backend-android-activity-06`).
+- `crates/app/src/p2p_bridge.rs` — адаптер `P2pContext` в `AppController` (ленивое открытие `torrents_index.db`, автофолбэк Поиска и «Моей волны», подключение категорий `chat.db`/`torrents_index.db`/`p2p_blobs` к экрану «Хранилище и очистка» и заглушка без фичи `p2p-community`).
 - `crates/app/build.rs` — встраивание Per-Monitor V2 манифеста, стека 8 МБ и PE-ресурса (`AsrX.ico` 16/32/48px DIB + 256×256 PNG-in-ICO + `VERSIONINFO`) на MSVC.
 - `crates/app/assets/AsrX.ico`, `assets/icons/AsrX_*.png` — фирменная иконка приложения `AsrX` для Windows, macOS (`AppIcon.icns`) и Android.
 - `crates/app/app.manifest` — Windows 10/11 Per-Monitor V2 DPI-aware манифест.
-- `crates/app/src/bootstrap.rs` — инициализация (`UserData`, SQLite, `AppController`, Tokio runtime) с явным возвратом `Result` для отображения ошибок запуска на Android.
+- `crates/app/src/bootstrap.rs` — инициализация (`UserData`, SQLite, `P2pContext`, `AppController`, Tokio runtime) с явным возвратом `Result` для отображения ошибок запуска на Android.
 - `crates/app/src/lib.rs` — общая точка запуска (`run_desktop_main`, `run_torrserver_ui` / `run_torrserver_ui_inner`, обработка подпроцесса `--internal-webview` на macOS, автоочистка `.exe.old` и тихая проверка обновлений при старте) и нативная Android-точка входа `android_main` на потоке со стеком `8 МБ` с `catch_unwind`.
 - `crates/app/src/main.rs` — тонкая десктопная точка входа, делегирующая в `torrserver_app::run_desktop_main()`.
 - `crates/app/src/app_updater_bridge.rs` — контроллер проверки обновлений `AsrX`, настройки `update_repo`, привязки 2-шагового апдейтера, «Благодарностей Open Source» и скрытого селектора заголовка (`custom_title_mode`).
