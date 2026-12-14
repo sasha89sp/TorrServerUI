@@ -128,8 +128,8 @@ UserData/
 ## 10. Сетевой слой `asrx-p2p/src/network/` (Часть 5 из 6 — Фаза 2)
 - **Изоляция и инварианты:** весь каталог `crates/asrx-p2p/src/network/` полностью изолирован от `Slint`, Windows DPAPI и системного реестра; использует только `Result` (`P2pResult<T>`) без паник и держит каждый модуль в пределах `<= 450` строк.
 - **Протоколы ALPN и транспорт:**
-  - `endpoint.rs`: `P2pEndpoint` поверх `iroh = "0.97"` (`presets::N0`), постоянный `SecretKey`, кастомные relay URL из `DynamicConfig`, `relay-only` (`.clear_ip_transports()`), `MemoryLookup` для ручных `IP:port` и прямые соединения с `DirectMessageHandler` (`ALPN_DIRECT`, возврат `AckKind::Delivered`).
-  - `gossip.rs`: `GossipService` поверх `iroh-gossip = "0.97"` (`max_message_size = 64 KiB`, разреженный меш `D = 6..=8`, детерминированные топики комнат).
+  - `endpoint.rs`: `P2pEndpoint` поверх `iroh >= 1.0.3` (`presets::N0`), постоянный `SecretKey`, кастомные relay URL из `DynamicConfig`, `relay-only` (`.clear_ip_transports()`), `MemoryLookup` для ручных `IP:port` и прямые соединения с `DirectMessageHandler` (`ALPN_DIRECT`, возврат `AckKind::Delivered`).
+  - `gossip.rs`: `GossipService` поверх `iroh-gossip = "0.103"` (`max_message_size = 64 KiB`, разреженный меш `D = 6..=8`, детерминированные топики комнат).
   - `discovery.rs`: 3-уровневое обнаружение (`MemoryLookup` контактов → подписанные LAN UDP-мультикаст маяки `239.255.77.77:41955`, отключаемые в `relay-only` → `iroh` DHT/Pkarr и relay).
 - **Идентичность, география, безопасность и Web of Trust:**
   - `identity.rs`: портативное хранилище ключей (`Argon2id` + `XChaCha20Poly1305`), BIP39 12/24-словные seed-фразы (`bip39 = "2.1"`), экспорт/импорт зашифрованных бэкапов с `IdentityWarning::MultiDeviceEndpointConflict` и детектором `session_nonce`.
