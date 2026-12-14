@@ -46,7 +46,7 @@ class MainActivity : NativeActivity() {
 
     private val safeTopInsetDp = AtomicInteger(0)
     private val safeBottomInsetDp = AtomicInteger(0)
-    private val musicPlayer = AndroidMusicPlayer()
+    private lateinit var musicPlayer: AndroidMusicPlayer
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Log.i(TAG, "MainActivity.onCreate starting (SDK=${Build.VERSION.SDK_INT}, ABI=${Build.SUPPORTED_ABIS.joinToString(",")})")
@@ -77,6 +77,7 @@ class MainActivity : NativeActivity() {
             return
         }
 
+        musicPlayer = AndroidMusicPlayer(applicationContext)
         configureSystemBarsAndInsets()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -199,7 +200,9 @@ class MainActivity : NativeActivity() {
 
     override fun onDestroy() {
         Log.i(TAG, "MainActivity.onDestroy (isFinishing=$isFinishing)")
-        musicPlayer.release()
+        if (::musicPlayer.isInitialized) {
+            musicPlayer.release()
+        }
         super.onDestroy()
     }
 
@@ -450,11 +453,36 @@ class MainActivity : NativeActivity() {
     }
 
     /** Native in-app audio playback controls invoked from Rust via JNI. */
-    fun musicPlayUrl(urlOrPath: String, volume: Float): Boolean = musicPlayer.playUrl(urlOrPath, volume)
-    fun musicPause() = musicPlayer.pause()
-    fun musicResume() = musicPlayer.resume()
-    fun musicStop() = musicPlayer.stop()
-    fun musicSetVolume(volume: Float) = musicPlayer.setVolume(volume)
-    fun musicSeek(positionMs: Long) = musicPlayer.seekTo(positionMs)
-    fun musicGetStatus(): String = musicPlayer.getStatusLine()
+    fun musicPlayUrl(urlOrPath: String, volume: Float): Boolean =
+        if (::musicPlayer.isInitialized) musicPlayer.playUrl(urlOrPath, volume) else false
+
+    fun musicPause() {
+        if (::musicPlayer.isInitialized) musicPlayer.pause()
+    }
+
+    fun musicResume() {
+        if (::musicPlayer.isInitialized) musicPlayer.resume()
+    }
+
+    fun musicStop() {
+        if (::musicPlayer.isInitialized) musicPlayer.stop()
+    }
+
+    fun musicSetVolume(volume: Float) {
+        if (::musicPlayer.isInitialized) musicPlayer.setVolume(volume)
+    }
+
+    fun musicSeek(positionMs: Long) {
+        if (::musicPlayer.isInitialized) musicPlayer.seekTo(positionMs)
+    }
+
+    fun musicGetStatus(): String =
+        if (::musicPlayer.isInitialized) musicPlayer.getStatusLine() else "0|0|0|"
+
+    fun musicSetMetadata(title: String, artist: String, durationMs: Long) {
+        if (::musicPlayer.isInitialized) musicPlayer.setMetadata(title, artist, durationMs)
+    }
+
+    fun musicPollAction(): String =
+        if (::musicPlayer.isInitialized) musicPlayer.pollMediaAction() else ""
 }

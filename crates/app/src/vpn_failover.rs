@@ -209,6 +209,105 @@ pub async fn run_top_period_with_vpn_failover(
     }
 }
 
+/// Runs music-scoped tracker search (RuTor c=2 + RuTracker music forums + JacRed) with AmneziaWG failover.
+#[allow(clippy::too_many_arguments)]
+pub async fn run_music_search_with_vpn_failover(
+    ctrl: &Arc<AppController>,
+    weak: &slint::Weak<MainWindow>,
+    search_cfg: &SearchSettings,
+    cookie: &str,
+    jacred_api_key: &str,
+    query: &str,
+    rutracker_forums: &[u32],
+    rutor_category: u32,
+) -> SearchAggregateOutcome {
+    use torrserver_infra::run_music_search_with_proxy;
+
+    let vpn_cfg = ctrl.settings.lock().map(|s| s.amnezia.clone()).unwrap_or_default();
+    let configs = ctrl.vpn.snapshot_configs();
+
+    if vpn_cfg.mode == AmneziaMode::Off {
+        return run_music_search_with_proxy(
+            search_cfg,
+            cookie,
+            jacred_api_key,
+            query,
+            rutracker_forums,
+            rutor_category,
+            None,
+        )
+        .await;
+    }
+
+    if vpn_cfg.mode == AmneziaMode::Auto {
+        let skip_direct = ctrl.vpn.manager.should_skip_direct(&search_cfg.rutor_url)
+            && ctrl.vpn.manager.should_skip_direct(&search_cfg.rutracker_url);
+        if !skip_direct {
+            let direct = run_music_search_with_proxy(
+                search_cfg,
+                cookie,
+                jacred_api_key,
+                query,
+                rutracker_forums,
+                rutor_category,
+                None,
+            )
+            .await;
+            if !direct.results.is_empty() || direct.warnings.is_empty() {
+                ctrl.vpn.manager.clear_error();
+                refresh_vpn_ui_async(ctrl, weak);
+                return direct;
+            }
+            ctrl.vpn.manager.mark_direct_failed(&search_cfg.rutor_url);
+            ctrl.vpn.manager.mark_direct_failed(&search_cfg.rutracker_url);
+        }
+    }
+
+    for entry in select_ordered_configs(&vpn_cfg, &configs) {
+        let mgr = ctrl.vpn.manager.clone();
+        let e_cl = entry.clone();
+        if let Ok(Ok(socks)) =
+            tokio::task::spawn_blocking(move || mgr.ensure_started_for_config(&e_cl)).await
+        {
+            let res = run_music_search_with_proxy(
+                search_cfg,
+                cookie,
+                jacred_api_key,
+                query,
+                rutracker_forums,
+                rutor_category,
+                Some(&socks),
+            )
+            .await;
+            if !res.results.is_empty() || res.warnings.is_empty() {
+                ctrl.vpn.manager.clear_error();
+                refresh_vpn_ui_async(ctrl, weak);
+                return res;
+            }
+        }
+    }
+
+    if vpn_cfg.mode == AmneziaMode::Always && vpn_cfg.fallback_to_direct {
+        return run_music_search_with_proxy(
+            search_cfg,
+            cookie,
+            jacred_api_key,
+            query,
+            rutracker_forums,
+            rutor_category,
+            None,
+        )
+        .await;
+    }
+
+    SearchAggregateOutcome {
+        results: Vec::new(),
+        warnings: vec!["AmneziaWG: трекеры музыки недоступны через конфиги VPN.".to_string()],
+        provider_statuses: Vec::new(),
+        ..Default::default()
+    }
+}
+
 pub fn resolve_active_vpn_socks5h(ctrl: &Arc<AppController>) -> Option<String> {
     let cfg = ctrl.settings.lock().map(|s| s.amnezia.clone()).unwrap_or_default();
     let configs = ctrl.vpn.snapshot_configs();

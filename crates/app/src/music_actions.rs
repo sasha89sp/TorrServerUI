@@ -3,17 +3,17 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use torrserver_core::{
-    parse_track_metadata, MusicDiscoveryLevel, MusicQualityPref, MusicTrack,
+use torrserver_core::{parse_track_metadata, percent_encode_basic, EngineMode, MusicTrack};
+use torrserver_infra::{
+    detect_network_endpoints, discover_tv_renderers, download_audio_to_file,
+    resolve_music_save_path,
 };
-use torrserver_infra::{discover_tv_renderers, download_audio_to_file, resolve_music_save_path};
-use torrserver_platform::{
-    open_directory_in_file_manager, pick_directory, resolve_portable_path, to_portable_path,
-};
-use torrserver_ui::slint::{self, ComponentHandle};
-use torrserver_ui::{MainWindow, MusicState};
+use torrserver_platform::{resolve_portable_path, reveal_in_file_manager, set_clipboard_text};
+use torrserver_ui::slint;
+use torrserver_ui::MainWindow;
 
 use crate::music_bridge::push_music_ui_async;
+use crate::music_discovery::abandon_dead_torrent_and_clear_queue;
 use crate::music_wave::{play_next_wave_track, play_specific_track, stop_tv_playback_async};
 use crate::stage8_helpers::show_toast;
 use crate::viewmodel::AppController;
@@ -31,106 +31,6 @@ pub fn resolve_effective_music_dir(ctrl: &AppController) -> PathBuf {
     }
 }
 
-pub fn wire_music_settings_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
-    let m = ui.global::<MusicState>();
-
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        m.on_toggle_auto_download_liked(move || {
-            c.mutate_settings(|s| s.music.auto_download_liked = !s.music.auto_download_liked);
-            push_music_ui_async(&c, &w);
-        });
-    }
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        m.on_set_quality_pref(move |idx| {
-            c.mutate_settings(|s| s.music.quality_pref = MusicQualityPref::from_index(idx));
-            if let Ok(mut q) = c.music.queue.lock() {
-                q.clear();
-            }
-            push_music_ui_async(&c, &w);
-        });
-    }
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        m.on_set_discovery_level(move |idx| {
-            c.mutate_settings(|s| s.music.discovery_level = MusicDiscoveryLevel::from_index(idx));
-            push_music_ui_async(&c, &w);
-        });
-    }
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        m.on_toggle_auto_pause_video(move || {
-            c.mutate_settings(|s| s.music.auto_pause_on_video = !s.music.auto_pause_on_video);
-            push_music_ui_async(&c, &w);
-        });
-    }
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        m.on_pick_music_dir(move || {
-            let root = c.storage.paths.root.clone();
-            let c_bg = Arc::clone(&c);
-            let w_bg = w.clone();
-            c.runtime.spawn_blocking(move || {
-                if let Some(chosen) = pick_directory() {
-                    let portable = to_portable_path(&root, &chosen);
-                    c_bg.mutate_settings(|s| s.music.music_dir = portable);
-                    push_music_ui_async(&c_bg, &w_bg);
-                }
-            });
-        });
-    }
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        m.on_open_music_dir(move || {
-            let dir = resolve_effective_music_dir(&c);
-            let _ = fs::create_dir_all(&dir);
-            if let Err(err) = open_directory_in_file_manager(&dir) {
-                show_toast(&c.runtime, &w, err);
-            }
-        });
-    }
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        m.on_reset_tastes(move || {
-            let db = c.db.clone();
-            let c_bg = Arc::clone(&c);
-            let w_bg = w.clone();
-            c.runtime.spawn_blocking(move || {
-                let _ = db.clear_music_tastes();
-                c_bg.music.refresh_from_db(&db);
-                push_music_ui_async(&c_bg, &w_bg);
-            });
-            show_toast(&c.runtime, &w, "Профиль музыкальных вкусов сброшен");
-        });
-    }
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        m.on_clear_history(move || {
-            let db = c.db.clone();
-            let c_bg = Arc::clone(&c);
-            let w_bg = w.clone();
-            c.runtime.spawn_blocking(move || {
-                let _ = db.clear_music_play_history();
-                if let Ok(mut tr) = c_bg.music.tried_torrent_hashes.lock() {
-                    tr.clear();
-                }
-                c_bg.music.refresh_from_db(&db);
-                push_music_ui_async(&c_bg, &w_bg);
-            });
-            show_toast(&c.runtime, &w, "История прослушиваний очищена");
-        });
-    }
-}
-
 pub fn toggle_track_like_action(
     ctrl: &Arc<AppController>,
     weak: slint::Weak<MainWindow>,
@@ -145,7 +45,10 @@ pub fn toggle_track_like_action(
             }
         }
     }
-    let (_, _, tags) = parse_track_metadata(&track.file_name, &track.torrent_title);
+    let (_, _, mut tags) = parse_track_metadata(&track.file_name, &track.torrent_title);
+    if !track.artist.trim().is_empty() && track.artist != "Неизвестный исполнитель" {
+        tags.push(format!("artist:{}", track.artist.trim()));
+    }
     let db = ctrl.db.clone();
     let c_bg = Arc::clone(ctrl);
     let w_bg = weak.clone();
@@ -168,6 +71,11 @@ pub fn toggle_track_like_action(
             };
             let _ = db.adjust_music_taste(&tag, delta, now);
         }
+        if next_liked {
+            if let Ok(mut ts) = c_bg.music.similar_artists_loaded_at.lock() {
+                *ts = None;
+            }
+        }
         c_bg.music.refresh_from_db(&db);
         push_music_ui_async(&c_bg, &w_bg);
         if next_liked && auto_dl {
@@ -181,7 +89,22 @@ pub fn dislike_track_action(
     weak: slint::Weak<MainWindow>,
     track: MusicTrack,
 ) {
-    let (_, _, tags) = parse_track_metadata(&track.file_name, &track.torrent_title);
+    let (_, _, mut tags) = parse_track_metadata(&track.file_name, &track.torrent_title);
+    if !track.artist.trim().is_empty() && track.artist != "Неизвестный исполнитель" {
+        tags.push(format!("artist:{}", track.artist.trim()));
+    }
+    let bad_hash = track.torrent_hash.clone();
+    if !bad_hash.is_empty() {
+        if let Ok(mut q) = ctrl.music.queue.lock() {
+            q.retain(|t| t.torrent_hash != bad_hash);
+        }
+        let c_drop = Arc::clone(ctrl);
+        let h_drop = bad_hash.clone();
+        ctrl.runtime.spawn(async move {
+            abandon_dead_torrent_and_clear_queue(&c_drop, &h_drop).await;
+        });
+    }
+
     let db = ctrl.db.clone();
     let c_bg = Arc::clone(ctrl);
     let w_bg = weak.clone();
@@ -195,8 +118,74 @@ pub fn dislike_track_action(
         c_bg.music.refresh_from_db(&db);
         push_music_ui_async(&c_bg, &w_bg);
     });
-    show_toast(&ctrl.runtime, &weak, "Трек скрыт, вкусы волны скорректированы");
+    show_toast(&ctrl.runtime, &weak, "Трек и раздача скрыты, вкусы скорректированы");
     play_next_wave_track(ctrl, weak, false);
+}
+
+pub fn reveal_track_in_file_manager_action(
+    ctrl: &Arc<AppController>,
+    weak: &slint::Weak<MainWindow>,
+    saved_path: &str,
+) {
+    let p = Path::new(saved_path.trim());
+    if saved_path.trim().is_empty() || !p.exists() {
+        show_toast(&ctrl.runtime, weak, "Аудиофайл не найден на диске");
+        return;
+    }
+    if let Err(err) = reveal_in_file_manager(p) {
+        show_toast(&ctrl.runtime, weak, err);
+    }
+}
+
+pub fn copy_track_magnet_action(
+    ctrl: &Arc<AppController>,
+    weak: &slint::Weak<MainWindow>,
+    magnet: &str,
+) {
+    let clean = magnet.trim();
+    if clean.is_empty() {
+        show_toast(&ctrl.runtime, weak, "Magnet-ссылка недоступна для этого трека");
+        return;
+    }
+    match set_clipboard_text(clean) {
+        Ok(()) => show_toast(&ctrl.runtime, weak, "Magnet-ссылка скопирована в буфер"),
+        Err(err) => show_toast(&ctrl.runtime, weak, err),
+    }
+}
+
+pub fn copy_track_lan_action(
+    ctrl: &Arc<AppController>,
+    weak: &slint::Weak<MainWindow>,
+    track: &MusicTrack,
+) {
+    let eng_cfg = ctrl.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
+    let base = if ctrl.downloads.lan_bridge.is_running() {
+        ctrl.downloads.lan_bridge.build_base_url()
+    } else if eng_cfg.mode == EngineMode::Remote && !eng_cfg.remote_url.trim().is_empty() {
+        eng_cfg.remote_url.trim().trim_end_matches('/').to_string()
+    } else {
+        let ep = detect_network_endpoints(eng_cfg.port);
+        ep.lan_url.unwrap_or(ep.local_url)
+    };
+    let short_name = Path::new(&track.file_name)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or("track.mp3");
+    let enc = percent_encode_basic(short_name);
+    let url = format!(
+        "{base}/stream/{enc}?link={}&index={}&play",
+        track.torrent_hash,
+        track.file_id.max(1)
+    );
+    match set_clipboard_text(&url) {
+        Ok(()) => show_toast(
+            &ctrl.runtime,
+            weak,
+            "LAN-ссылка трека скопирована (готов задел под раздачу в сети)",
+        ),
+        Err(err) => show_toast(&ctrl.runtime, weak, err),
+    }
 }
 
 pub fn delete_saved_track_action(
@@ -299,8 +288,10 @@ pub fn save_track_to_disk_async(
                 let db = c.db.clone();
                 let tid = track.id.clone();
                 let ps = path_str.clone();
+                let tr_save = track.clone();
                 let c_db = Arc::clone(&c);
                 let _ = tokio::task::spawn_blocking(move || {
+                    let _ = db.upsert_music_track(&tr_save);
                     let _ = db.set_music_track_saved_path(&tid, &ps);
                     c_db.music.refresh_from_db(&db);
                 })

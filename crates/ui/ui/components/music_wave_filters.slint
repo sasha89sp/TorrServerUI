@@ -1,0 +1,177 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { MusicState } from "../music_state.slint";
+
+component FilterChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> compact-chip: false;
+    callback clicked();
+
+    height: compact-chip ? 25px : 30px;
+    border-radius: compact-chip ? 6px : 15px;
+    background: active
+        ? Theme.accent
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
+    border-width: active ? 0px : 1px;
+    border-color: Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: compact-chip ? 9px : 12px;
+        padding-right: compact-chip ? 9px : 12px;
+        Text {
+            text: root.label;
+            color: active ? Theme.text-on-accent : Theme.text-primary;
+            font-size: compact-chip ? Theme.font-badge : Theme.font-meta;
+            font-weight: active ? 600 : 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component MusicWaveFilters inherits VerticalLayout {
+    in property <bool> compact: false;
+    spacing: 8px;
+    alignment: start;
+
+    // Row 1: Primary Genre Chips + Expandable Subgenres Toggle
+    Rectangle {
+        height: 34px;
+        vertical-stretch: 0;
+        background: transparent;
+
+        genre-sv := ScrollView {
+            width: parent.width;
+            height: parent.height;
+            vertical-scrollbar-policy: always-off;
+            horizontal-scrollbar-policy: as-needed;
+
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+
+                for g-label[idx] in [
+                    "Все", "Рок", "Поп", "Электроника",
+                    "Рэп/Хип-хоп", "Джаз/Соул", "Инди", "Саундтреки",
+                ] : FilterChip {
+                    label: g-label;
+                    active: MusicState.active-mood == idx;
+                    clicked => { MusicState.set-mood(idx); }
+                }
+
+                FilterChip {
+                    label: MusicState.subgenres-expanded ? "Поджанры ▴" : "Поджанры ▾";
+                    active: MusicState.subgenres-expanded || MusicState.active-subgenre != 0;
+                    clicked => { MusicState.toggle-subgenres(); }
+                }
+            }
+        }
+    }
+
+    // Row 2 (expandable): Subgenre Chips
+    if MusicState.subgenres-expanded : Rectangle {
+        height: 30px;
+        vertical-stretch: 0;
+        background: transparent;
+
+        sub-sv := ScrollView {
+            width: parent.width;
+            height: parent.height;
+            vertical-scrollbar-policy: always-off;
+            horizontal-scrollbar-policy: as-needed;
+
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+
+                for sub-label[idx] in [
+                    "Любой поджанр", "Синтвейв", "Lo-Fi", "Альтернатива",
+                    "Классический рок", "Deep House", "Русский рок", "80–90-е", "Акустика/Chill",
+                ] : FilterChip {
+                    label: sub-label;
+                    compact-chip: true;
+                    active: MusicState.active-subgenre == idx;
+                    clicked => { MusicState.set-subgenre(idx); }
+                }
+            }
+        }
+    }
+
+    // Row 3: 3 Mini-Switches — Язык / Настроение / Знакомость
+    Rectangle {
+        height: 30px;
+        vertical-stretch: 0;
+        background: transparent;
+
+        mini-sv := ScrollView {
+            width: parent.width;
+            height: parent.height;
+            vertical-scrollbar-policy: always-off;
+            horizontal-scrollbar-policy: as-needed;
+
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: start;
+
+                // Язык
+                HorizontalLayout {
+                    spacing: 4px;
+                    alignment: start;
+                    Text {
+                        text: "Язык:";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-badge;
+                        vertical-alignment: center;
+                    }
+                    for lbl[idx] in ["Любой", "Русский", "Иностранный"] : FilterChip {
+                        label: lbl;
+                        compact-chip: true;
+                        active: MusicState.active-language == idx;
+                        clicked => { MusicState.set-language(idx); }
+                    }
+                }
+
+                // Настроение
+                HorizontalLayout {
+                    spacing: 4px;
+                    alignment: start;
+                    Text {
+                        text: "Настроение:";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-badge;
+                        vertical-alignment: center;
+                    }
+                    for lbl[idx] in ["Любое", "Бодрое", "Спокойное", "В дорогу"] : FilterChip {
+                        label: lbl;
+                        compact-chip: true;
+                        active: MusicState.active-vibe == idx;
+                        clicked => { MusicState.set-vibe(idx); }
+                    }
+                }
+
+                // Знакомость
+                HorizontalLayout {
+                    spacing: 4px;
+                    alignment: start;
+                    Text {
+                        text: "Знакомость:";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-badge;
+                        vertical-alignment: center;
+                    }
+                    for lbl[idx] in ["Моё любимое", "Баланс", "Новые открытия"] : FilterChip {
+                        label: lbl;
+                        compact-chip: true;
+                        active: MusicState.active-familiarity == idx;
+                        clicked => { MusicState.set-familiarity(idx); }
+                    }
+                }
+            }
+        }
+    }
+}

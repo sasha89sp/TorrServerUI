@@ -1,0 +1,297 @@
+import { Theme } from "../theme.slint";
+import { MusicState } from "../music_state.slint";
+import { WaveActionBtn } from "music_library_tab.slint";
+
+export component MusicReleaseCardList inherits VerticalLayout {
+    in property <bool> is-top: false;
+    spacing: 8px;
+    alignment: start;
+
+    for rel in (is-top ? MusicState.top-release-rows : MusicState.search-release-rows) : Rectangle {
+        vertical-stretch: 0;
+        border-radius: Theme.radius-card;
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: rel.expanded ? Theme.accent : Theme.border-default;
+
+        VerticalLayout {
+            padding: 10px;
+            spacing: 8px;
+
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: stretch;
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                    background: transparent;
+
+                    hdr-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { MusicState.toggle-expand-release(rel.id); }
+                    }
+
+                    VerticalLayout {
+                        spacing: 3px;
+                        Text {
+                            text: rel.title;
+                            color: Theme.text-primary;
+                            font-size: Theme.font-body;
+                            font-weight: 600;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            Rectangle {
+                                height: 18px;
+                                border-radius: 4px;
+                                background: rel.format-badge == "FLAC" ? Theme.accent-soft : Theme.bg-subtle;
+                                HorizontalLayout {
+                                    padding-left: 6px;
+                                    padding-right: 6px;
+                                    Text {
+                                        text: rel.format-badge;
+                                        color: rel.format-badge == "FLAC" ? Theme.accent : Theme.text-secondary;
+                                        font-size: 10px;
+                                        font-weight: 700;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                            Text {
+                                text: rel.size-text + " • Сиды: " + rel.seeds-text + " • " + rel.provider;
+                                color: Theme.text-secondary;
+                                font-size: Theme.font-badge;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+
+                WaveActionBtn {
+                    has-icon: true;
+                    icon: @image-url("../icons/chevron_down.svg");
+                    label: rel.expanded ? "Скрыть" : "Треки";
+                    active: rel.expanded;
+                    clicked => { MusicState.toggle-expand-release(rel.id); }
+                }
+            }
+
+            if rel.expanded && MusicState.expanded-release-loading : Text {
+                text: "Получаем список треков из раздачи…";
+                color: Theme.status-warning;
+                font-size: Theme.font-meta;
+            }
+
+            if rel.expanded && !MusicState.expanded-release-loading && MusicState.expanded-release-tracks.length == 0 : Text {
+                text: "Аудиофайлы в этой раздаче не найдены или пиры не ответили.";
+                color: Theme.text-muted;
+                font-size: Theme.font-meta;
+            }
+
+            if rel.expanded && !MusicState.expanded-release-loading && MusicState.expanded-release-tracks.length > 0 : VerticalLayout {
+                spacing: 4px;
+
+                Rectangle { height: 1px; background: Theme.border-default; }
+
+                for tr in MusicState.expanded-release-tracks : Rectangle {
+                    height: 38px;
+                    border-radius: Theme.radius-control;
+                    background: tr-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle.transparentize(0.45);
+
+                    tr-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { MusicState.play-release-track(rel.id, tr.id); }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 6px;
+                        spacing: 8px;
+                        alignment: stretch;
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 1px;
+                            Text {
+                                text: tr.title;
+                                color: Theme.text-primary;
+                                font-size: Theme.font-meta;
+                                font-weight: 600;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: tr.artist + " • " + tr.format-badge
+                                    + (tr.duration-text != "" ? " • " + tr.duration-text : "")
+                                    + (tr.size-text != "" ? " • " + tr.size-text : "");
+                                color: Theme.text-secondary;
+                                font-size: 10px;
+                                overflow: elide;
+                            }
+                        }
+
+                        WaveActionBtn {
+                            has-icon: true;
+                            icon: @image-url("../icons/play.svg");
+                            tooltip-text: "Слушать сейчас";
+                            clicked => { MusicState.play-release-track(rel.id, tr.id); }
+                        }
+                        WaveActionBtn {
+                            has-icon: true;
+                            icon: @image-url("../icons/plus.svg");
+                            tooltip-text: "Добавить в очередь";
+                            clicked => { MusicState.enqueue-release-track(rel.id, tr.id); }
+                        }
+                        WaveActionBtn {
+                            has-icon: true;
+                            icon: @image-url("../icons/download.svg");
+                            tooltip-text: "Сохранить офлайн";
+                            clicked => { MusicState.save-release-track(rel.id, tr.id); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component MusicTopTab inherits VerticalLayout {
+    in property <bool> compact: false;
+    spacing: 12px;
+    alignment: start;
+
+    // Mode toggle + Period selector + Refresh
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: space-between;
+
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            WaveActionBtn {
+                label: compact ? "Чарт" : "Популярные треки (Чарт)";
+                active: MusicState.top-mode == 0;
+                clicked => { MusicState.set-top-mode(0); }
+            }
+            WaveActionBtn {
+                label: compact ? "Раздачи" : "Топ раздач (Трекеры)";
+                active: MusicState.top-mode == 1;
+                clicked => { MusicState.set-top-mode(1); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: end;
+            for p-lbl[idx] in ["День", "Неделя", "Месяц"] : WaveActionBtn {
+                label: p-lbl;
+                active: MusicState.top-period == idx;
+                clicked => { MusicState.set-top-period(idx); }
+            }
+            WaveActionBtn {
+                has-icon: true;
+                icon: @image-url("../icons/refresh.svg");
+                tooltip-text: "Обновить топ";
+                clicked => { MusicState.refresh-top(); }
+            }
+        }
+    }
+
+    if MusicState.top-loading : Rectangle {
+        height: 52px;
+        border-radius: Theme.radius-card;
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: Theme.border-default;
+        Text {
+            text: MusicState.top-mode == 0 ? "Загружаем популярные треки чарта…" : "Загружаем свежие музыкальные раздачи…";
+            color: Theme.status-warning;
+            font-size: Theme.font-meta;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    // Mode 0: Chart tracks
+    if MusicState.top-mode == 0 && !MusicState.top-loading : VerticalLayout {
+        spacing: 6px;
+
+        if MusicState.top-chart-rows.length == 0 : Rectangle {
+            height: 76px;
+            border-radius: Theme.radius-card;
+            background: Theme.bg-surface;
+            border-width: 1px;
+            border-color: Theme.border-default;
+            Text {
+                text: "Чарт пуст — нажмите кнопку обновления справа.";
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        for row[idx] in MusicState.top-chart-rows : Rectangle {
+            height: 48px;
+            border-radius: Theme.radius-card;
+            background: ch-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface;
+            border-width: 1px;
+            border-color: Theme.border-default;
+
+            ch-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { MusicState.play-chart-track(idx); }
+            }
+
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 10px;
+                alignment: stretch;
+
+                Text {
+                    text: "#\{row.rank}";
+                    color: row.rank <= 3 ? Theme.accent : Theme.text-muted;
+                    font-size: Theme.font-meta;
+                    font-weight: 700;
+                    min-width: 28px;
+                    vertical-alignment: center;
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 2px;
+                    Text {
+                        text: row.title;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-body;
+                        font-weight: 600;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: row.artist + (row.duration-text != "" ? " • " + row.duration-text : "") + " • " + row.source;
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-badge;
+                        overflow: elide;
+                    }
+                }
+
+                WaveActionBtn {
+                    has-icon: true;
+                    icon: @image-url("../icons/play.svg");
+                    label: compact ? "" : "Слушать";
+                    tooltip-text: "Найти на трекерах и воспроизвести";
+                    clicked => { MusicState.play-chart-track(idx); }
+                }
+            }
+        }
+    }
+
+    // Mode 1: Tracker Releases
+    if MusicState.top-mode == 1 && !MusicState.top-loading : MusicReleaseCardList {
+        is-top: true;
+    }
+}

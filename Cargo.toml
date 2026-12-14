@@ -43,6 +43,8 @@ tar = "0.4"
 zip = { version = "2.2", default-features = false, features = ["deflate"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 rodio = { version = "0.20", default-features = false, features = ["symphonia-all"] }
+lofty = "0.22"
+souvlaki = "0.8"
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",

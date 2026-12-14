@@ -4,26 +4,37 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Mutex, RwLock};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
-use torrserver_core::{MusicMood, MusicTasteEntry, MusicTrack};
+use torrserver_core::{
+    MusicChartItem, MusicGenre, MusicReleaseItem, MusicSearchFormat, MusicTasteEntry,
+    MusicTopMode, MusicTopPeriod, MusicTrack, MusicWaveFilter,
+};
 use torrserver_infra::{AppDatabase, DlnaRendererDevice};
-use torrserver_platform::NativeAudioPlayer;
+use torrserver_platform::{NativeAudioPlayer, OsMediaControls};
 
 pub struct MusicContext {
     pub player: NativeAudioPlayer,
-    pub active_mood: Mutex<MusicMood>,
+    pub media_controls: Mutex<Option<OsMediaControls>>,
+    pub wave_filter: Mutex<MusicWaveFilter>,
+    pub subgenres_expanded: AtomicBool,
     pub subtab: AtomicU8,
     pub current_track: Mutex<Option<MusicTrack>>,
     pub current_temp_file: Mutex<Option<PathBuf>>,
     pub prefetched_file: Mutex<Option<(String, PathBuf)>>,
+    pub prebuffer_triggered_for: Mutex<String>,
+    pub listened_80_awarded_for: Mutex<String>,
     pub queue: Mutex<VecDeque<MusicTrack>>,
     pub session_history: Mutex<Vec<MusicTrack>>,
     pub tried_torrent_hashes: Mutex<HashSet<String>>,
+    pub session_blacklist_hashes: Mutex<HashSet<String>>,
     pub active_radio_hashes: RwLock<HashSet<String>>,
-    pub active_torrent_hash: Mutex<Option<String>>,
+    pub active_torrent_hashes: Mutex<Vec<String>>,
+    pub similar_artists_cache: Mutex<Vec<String>>,
+    pub similar_artists_loaded_at: Mutex<Option<Instant>>,
     pub tv_cast_enabled: AtomicBool,
     pub tv_device: Mutex<Option<DlnaRendererDevice>>,
     pub tv_track_started_at: Mutex<Option<Instant>>,
     pub track_started_at: Mutex<Option<Instant>>,
+    pub loading_started_at: Mutex<Option<Instant>>,
     pub generation: AtomicU64,
     pub wave_seed: AtomicU64,
     pub is_loading: AtomicBool,
@@ -34,6 +45,20 @@ pub struct MusicContext {
     pub tastes: Mutex<Vec<MusicTasteEntry>>,
     pub library: Mutex<Vec<MusicTrack>>,
     pub music_cache_dir: PathBuf,
+    // «Топ» tab state
+    pub top_mode: Mutex<MusicTopMode>,
+    pub top_period: Mutex<MusicTopPeriod>,
+    pub top_chart: Mutex<Vec<MusicChartItem>>,
+    pub top_releases: Mutex<Vec<MusicReleaseItem>>,
+    pub top_loading: AtomicBool,
+    pub top_loaded_once: AtomicBool,
+    // «Поиск» tab state
+    pub search_query: Mutex<String>,
+    pub search_format: Mutex<MusicSearchFormat>,
+    pub search_releases: Mutex<Vec<MusicReleaseItem>>,
+    pub search_loading: AtomicBool,
+    pub expanded_release_id: Mutex<String>,
+    pub expanded_release_loading: AtomicBool,
 }
 
 impl MusicContext {
@@ -51,20 +76,28 @@ impl MusicContext {
 
         Self {
             player,
-            active_mood: Mutex::new(MusicMood::All),
+            media_controls: Mutex::new(None),
+            wave_filter: Mutex::new(MusicWaveFilter::default()),
+            subgenres_expanded: AtomicBool::new(false),
             subtab: AtomicU8::new(0),
             current_track: Mutex::new(None),
             current_temp_file: Mutex::new(None),
             prefetched_file: Mutex::new(None),
+            prebuffer_triggered_for: Mutex::new(String::new()),
+            listened_80_awarded_for: Mutex::new(String::new()),
             queue: Mutex::new(VecDeque::new()),
             session_history: Mutex::new(Vec::new()),
             tried_torrent_hashes: Mutex::new(HashSet::new()),
+            session_blacklist_hashes: Mutex::new(HashSet::new()),
             active_radio_hashes: RwLock::new(HashSet::new()),
-            active_torrent_hash: Mutex::new(None),
+            active_torrent_hashes: Mutex::new(Vec::new()),
+            similar_artists_cache: Mutex::new(Vec::new()),
+            similar_artists_loaded_at: Mutex::new(None),
             tv_cast_enabled: AtomicBool::new(false),
             tv_device: Mutex::new(None),
             tv_track_started_at: Mutex::new(None),
             track_started_at: Mutex::new(None),
+            loading_started_at: Mutex::new(None),
             generation: AtomicU64::new(1),
             wave_seed: AtomicU64::new(seed),
             is_loading: AtomicBool::new(false),
@@ -77,7 +110,26 @@ impl MusicContext {
             tastes: Mutex::new(tastes),
             library: Mutex::new(library),
             music_cache_dir,
+            top_mode: Mutex::new(MusicTopMode::Chart),
+            top_period: Mutex::new(MusicTopPeriod::Week),
+            top_chart: Mutex::new(Vec::new()),
+            top_releases: Mutex::new(Vec::new()),
+            top_loading: AtomicBool::new(false),
+            top_loaded_once: AtomicBool::new(false),
+            search_query: Mutex::new(String::new()),
+            search_format: Mutex::new(MusicSearchFormat::Any),
+            search_releases: Mutex::new(Vec::new()),
+            search_loading: AtomicBool::new(false),
+            expanded_release_id: Mutex::new(String::new()),
+            expanded_release_loading: AtomicBool::new(false),
         }
+    }
+
+    pub fn active_genre(&self) -> MusicGenre {
+        self.wave_filter
+            .lock()
+            .map(|f| f.genre)
+            .unwrap_or(MusicGenre::All)
     }
 
     pub fn is_radio_hash(&self, hash: &str) -> bool {
@@ -98,6 +150,13 @@ impl MusicContext {
         }
         if let Ok(mut g) = self.active_radio_hashes.write() {
             g.insert(h);
+        }
+    }
+
+    pub fn mark_loading(&self, loading: bool) {
+        self.is_loading.store(loading, Ordering::SeqCst);
+        if let Ok(mut ts) = self.loading_started_at.lock() {
+            *ts = if loading { Some(Instant::now()) } else { None };
         }
     }
 
@@ -142,6 +201,11 @@ impl MusicContext {
 
     pub fn shutdown(&self) {
         self.bump_generation();
+        if let Ok(mut mc) = self.media_controls.lock() {
+            if let Some(ctrl) = mc.take() {
+                ctrl.shutdown();
+            }
+        }
         self.player.shutdown();
         if self.music_cache_dir.exists() {
             if let Ok(entries) = fs::read_dir(&self.music_cache_dir) {

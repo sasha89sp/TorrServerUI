@@ -1,0 +1,213 @@
+import { Theme } from "../theme.slint";
+import { MusicState } from "../music_state.slint";
+import { MiniConsoleState } from "../stage8_state.slint";
+
+component SbMiniBtn inherits Rectangle {
+    in property <image> icon;
+    in property <bool> accent-icon: false;
+    in property <bool> liked: false;
+    in property <string> tip: "";
+    callback clicked();
+
+    width: 24px;
+    height: 22px;
+    border-radius: 5px;
+    background: ta.has-hover ? Theme.bg-elevated : transparent;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        changed has-hover => {
+            if root.tip != "" {
+                MiniConsoleState.hover-tooltip = self.has-hover ? root.tip : "";
+            }
+        }
+    }
+
+    Image {
+        source: root.icon;
+        width: 12px;
+        height: 12px;
+        colorize: liked ? #EF4444 : (accent-icon ? Theme.accent : Theme.text-primary);
+    }
+}
+
+export component MusicSidebarPlayer inherits Rectangle {
+    in property <bool> icons-only: false;
+    callback open-music();
+
+    property <float> eff-prog: max(0.0, min(1.0, MusicState.progress));
+
+    height: icons-only ? 40px : 74px;
+    vertical-stretch: 0;
+    border-radius: Theme.radius-control;
+    background: Theme.bg-elevated.transparentize(0.2);
+    border-width: 1px;
+    border-color: MusicState.is-playing ? Theme.accent.transparentize(0.45) : Theme.border-default;
+    clip: true;
+
+    // Collapsed 56px sidebar mode: single Play/Pause button with hover track tooltip
+    if icons-only : Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: icon-ta.has-hover ? Theme.accent-soft : transparent;
+
+        icon-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { MusicState.toggle-play-pause(); }
+            changed has-hover => {
+                MiniConsoleState.hover-tooltip = self.has-hover
+                    ? (MusicState.track-title + " — " + MusicState.track-artist)
+                    : "";
+            }
+        }
+
+        Image {
+            source: MusicState.is-playing
+                ? @image-url("../icons/pause.svg")
+                : @image-url("../icons/play.svg");
+            width: 16px;
+            height: 16px;
+            colorize: Theme.accent;
+        }
+    }
+
+    // Expanded 244px sidebar mode: cover, title/artist, format badge, 2px progress, ⏮ ⏯ ⏭ ♡
+    if !icons-only : VerticalLayout {
+        width: parent.width;
+        height: parent.height;
+        spacing: 0px;
+
+        // Top 2px progress bar
+        Rectangle {
+            height: 2px;
+            background: Theme.bg-subtle;
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                width: parent.width * root.eff-prog;
+                height: parent.height;
+                background: MusicState.is-loading ? Theme.status-warning : Theme.accent;
+            }
+        }
+
+        VerticalLayout {
+            vertical-stretch: 1;
+            padding-left: 7px;
+            padding-right: 7px;
+            padding-top: 5px;
+            padding-bottom: 4px;
+            spacing: 4px;
+
+            HorizontalLayout {
+                spacing: 7px;
+                alignment: stretch;
+
+                // Cover thumbnail (click opens Music tab)
+                Rectangle {
+                    width: 32px;
+                    height: 32px;
+                    border-radius: 5px;
+                    clip: true;
+                    background: Theme.bg-surface;
+                    border-width: 1px;
+                    border-color: Theme.border-default;
+
+                    cov-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.open-music(); }
+                    }
+
+                    if MusicState.has-cover : Image {
+                        width: parent.width;
+                        height: parent.height;
+                        source: MusicState.cover-image;
+                        image-fit: cover;
+                    }
+                    if !MusicState.has-cover : Image {
+                        width: 15px;
+                        height: 15px;
+                        source: @image-url("../icons/music.svg");
+                        colorize: Theme.accent;
+                    }
+                }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                    background: transparent;
+
+                    info-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.open-music(); }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 1px;
+                        Text {
+                            text: MusicState.track-title;
+                            color: Theme.text-primary;
+                            font-size: 11px;
+                            font-weight: 600;
+                            overflow: elide;
+                        }
+                        HorizontalLayout {
+                            spacing: 4px;
+                            Text {
+                                text: MusicState.track-artist;
+                                color: Theme.text-secondary;
+                                font-size: 10px;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                            }
+                            if MusicState.track-format-short != "" : Text {
+                                text: MusicState.track-format-short;
+                                color: MusicState.track-is-hires ? Theme.accent : Theme.text-muted;
+                                font-size: 9px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Compact transport row: ⏮ ⏯ ⏭ ♡
+            HorizontalLayout {
+                spacing: 2px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 2px;
+                    SbMiniBtn {
+                        icon: @image-url("../icons/prev.svg");
+                        tip: "Предыдущий трек";
+                        clicked => { MusicState.prev-track(); }
+                    }
+                    SbMiniBtn {
+                        icon: MusicState.is-playing
+                            ? @image-url("../icons/pause.svg")
+                            : @image-url("../icons/play.svg");
+                        accent-icon: true;
+                        tip: MusicState.is-playing ? "Пауза" : "Воспроизвести";
+                        clicked => { MusicState.toggle-play-pause(); }
+                    }
+                    SbMiniBtn {
+                        icon: @image-url("../icons/next.svg");
+                        tip: "Следующий трек";
+                        clicked => { MusicState.next-track(); }
+                    }
+                }
+
+                SbMiniBtn {
+                    icon: MusicState.track-liked
+                        ? @image-url("../icons/heart.svg")
+                        : @image-url("../icons/heart_outline.svg");
+                    liked: MusicState.track-liked;
+                    tip: MusicState.track-liked ? "Понравилось" : "Нравится";
+                    clicked => { MusicState.toggle-like(); }
+                }
+            }
+        }
+    }
+}

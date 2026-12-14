@@ -3,13 +3,16 @@ pub mod crash;
 pub mod db;
 pub mod db_lampa;
 pub mod db_music;
+pub mod db_music_sync;
 pub mod db_stage8;
 pub mod downloads;
 pub mod history_store;
 pub mod local_backup;
 pub mod logging;
 pub mod metadata;
+pub mod music_charts;
 pub mod music_radio;
+pub mod music_tags;
 pub mod search;
 pub mod secrets;
 pub mod series_check;
@@ -29,6 +32,7 @@ pub use app_updater::{
 };
 pub use crash::install_panic_hook;
 pub use db::{AppDatabase, DbError};
+pub use db_music::{MusicSyncBundle, MusicSyncTrack};
 pub use db_stage8::peek_recorded_app_version;
 pub use downloads::{
     cast_audio_to_renderer, cast_media_to_renderer, clear_poster_cache, compute_storage_usage,
@@ -53,16 +57,22 @@ pub use metadata::{
     try_reuse_cached_by_title, MetadataResolveOptions, METADATA_CACHE_TTL_SECS,
     METADATA_NEGATIVE_CACHE_TTL_SECS,
 };
+pub use music_charts::{fetch_music_chart, fetch_similar_artists};
 pub use music_radio::{
     cleanup_music_temp_cache, download_audio_to_file, download_audio_to_file_with_progress,
-    extract_playable_tracks_from_torrent, fetch_itunes_track_cover, fetch_track_cover_rgba,
-    find_cover_file_in_torrent, resolve_music_save_path,
+    extract_playable_tracks_from_torrent, extract_playable_tracks_with_options,
+    fetch_itunes_track_cover, fetch_track_cover_rgba, find_cover_file_in_torrent,
+    resolve_music_save_path,
+};
+pub use music_tags::{
+    apply_probe_to_track, decode_cover_bytes_to_rgba, fix_mojibake_cp1251,
+    probe_audio_file_metadata, replay_gain_multiplier, AudioFileProbeInfo,
 };
 pub use search::{
     build_search_client, fetch_rutracker_topic_magnet, run_aggregated_search,
-    run_aggregated_search_with_proxy, run_top24_fetch, run_top24_fetch_with_proxy,
-    run_top_period_fetch_with_proxy, test_jacred_connection, test_jacred_detailed,
-    JacRedTestReport, SearchAggregateOutcome,
+    run_aggregated_search_with_proxy, run_music_search_with_proxy, run_top24_fetch,
+    run_top24_fetch_with_proxy, run_top_period_fetch_with_proxy, test_jacred_connection,
+    test_jacred_detailed, JacRedTestReport, SearchAggregateOutcome,
 };
 pub use secrets::{
     inspect_secrets_file_mode, load_secrets_dpapi, load_secrets_master, save_secrets_dpapi,

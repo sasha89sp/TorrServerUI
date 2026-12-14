@@ -75,6 +75,20 @@ class TorrServerForegroundService : Service() {
         val piFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         val pending = PendingIntent.getActivity(this, 0, openIntent, piFlags)
 
+        val token = AndroidMusicPlayer.activeSessionToken
+        val summary = AndroidMusicPlayer.activeTrackSummary
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && token != null && reason.contains("волна", ignoreCase = true)) {
+            val text = if (summary.isNotBlank()) summary else reason
+            return Notification.Builder(this, CHANNEL_ID)
+                .setContentTitle("AsrX • Моя волна")
+                .setContentText(text)
+                .setSmallIcon(R.drawable.ic_stat_torrserver)
+                .setOngoing(true)
+                .setContentIntent(pending)
+                .setStyle(Notification.MediaStyle().setMediaSession(token))
+                .build()
+        }
+
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("AsrX")
             .setContentText(reason)

@@ -7,11 +7,11 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 use tokio::io::AsyncWriteExt;
 use torrserver_core::{
-    audio_extension, is_acceptable_audio_file, is_lossless_audio_filename, parse_track_metadata,
-    percent_encode_basic, MusicQualityPref, MusicTrack, TorrentFile,
+    audio_extension, estimate_duration_ms, is_acceptable_wave_audio_file,
+    is_lossless_audio_filename, parse_track_metadata, percent_encode_basic,
+    sanitize_windows_filename, torrent_has_cue_album_image, MusicQualityPref, MusicTrack,
+    TorrentFile,
 };
-
-use crate::downloads::sanitize_fs_segment;
 
 fn music_local_http() -> &'static Client {
     static CLIENT: OnceLock<Client> = OnceLock::new();
@@ -180,10 +180,39 @@ pub fn extract_playable_tracks_from_torrent(
     tv_mode: bool,
     reason_label: &str,
 ) -> Vec<MusicTrack> {
+    extract_playable_tracks_with_options(
+        torrent_hash,
+        torrent_title,
+        magnet,
+        files,
+        cover_url,
+        pref,
+        tv_mode,
+        reason_label,
+        false,
+    )
+}
+
+/// Extracts playable audio tracks with optional `allow_long` (true in Search/Release view, false in Wave).
+#[allow(clippy::too_many_arguments)]
+pub fn extract_playable_tracks_with_options(
+    torrent_hash: &str,
+    torrent_title: &str,
+    magnet: &str,
+    files: &[TorrentFile],
+    cover_url: &str,
+    pref: MusicQualityPref,
+    tv_mode: bool,
+    reason_label: &str,
+    allow_long: bool,
+) -> Vec<MusicTrack> {
+    if !allow_long && torrent_has_cue_album_image(files) {
+        return Vec::new();
+    }
     let hash_low = torrent_hash.trim().to_ascii_lowercase();
     let mut tracks: Vec<MusicTrack> = files
         .iter()
-        .filter(|f| is_acceptable_audio_file(&f.path, f.size_bytes, pref, tv_mode))
+        .filter(|f| is_acceptable_wave_audio_file(&f.path, f.size_bytes, pref, tv_mode, allow_long))
         .map(|f| {
             let (artist, title, tags) = parse_track_metadata(&f.path, torrent_title);
             let genre = tags
@@ -191,6 +220,8 @@ pub fn extract_playable_tracks_from_torrent(
                 .find(|t| !t.starts_with("artist:"))
                 .cloned()
                 .unwrap_or_else(|| "Микс".to_string());
+            let ext = audio_extension(&f.path).to_ascii_uppercase();
+            let est_ms = estimate_duration_ms(&f.path, f.size_bytes);
             MusicTrack {
                 id: format!("{hash_low}:{}", f.id),
                 title,
@@ -208,6 +239,12 @@ pub fn extract_playable_tracks_from_torrent(
                 saved_path: String::new(),
                 played_at: 0,
                 reason_label: reason_label.to_string(),
+                duration_ms: est_ms,
+                audio_format: if ext.is_empty() { "MP3".to_string() } else { ext },
+                bitrate_kbps: 0,
+                sample_rate_hz: 0,
+                bit_depth: 0,
+                replay_gain_db: None,
             }
         })
         .collect();
@@ -216,8 +253,9 @@ pub fn extract_playable_tracks_from_torrent(
         let a_lossless = is_lossless_audio_filename(&a.file_name);
         let b_lossless = is_lossless_audio_filename(&b.file_name);
         match pref {
-            MusicQualityPref::FlacPreferred if !tv_mode => b_lossless.cmp(&a_lossless),
-            _ => a_lossless.cmp(&b_lossless),
+            MusicQualityPref::PreferFlac if !tv_mode => b_lossless.cmp(&a_lossless),
+            MusicQualityPref::PreferMp3 => a_lossless.cmp(&b_lossless),
+            _ => std::cmp::Ordering::Equal,
         }
     });
     tracks
@@ -244,7 +282,7 @@ where
     let deadline = started + Duration::from_secs(total_timeout_secs.max(15));
 
     let resp_res = tokio::time::timeout(
-        Duration::from_secs(12),
+        Duration::from_secs(9),
         music_local_http().get(url).send(),
     )
     .await
@@ -371,7 +409,7 @@ pub fn cleanup_music_temp_cache(cache_dir: &Path, keep_files: &[&Path]) {
     }
 }
 
-/// Builds a clean, portable filename (`Artist - Title.ext`) for permanently saving a track.
+/// Builds a clean, Windows-safe filename (`Artist - Title.ext`) for permanently saving a track.
 pub fn resolve_music_save_path(music_dir: &Path, track: &MusicTrack) -> PathBuf {
     let ext = audio_extension(&track.file_name);
     let safe_ext = if ext.is_empty() { "mp3" } else { ext.as_str() };
@@ -382,6 +420,6 @@ pub fn resolve_music_save_path(music_dir: &Path, track: &MusicTrack) -> PathBuf 
     } else {
         format!("{} - {}", track.artist.trim(), track.title.trim())
     };
-    let safe_stem = sanitize_fs_segment(&raw_name);
+    let safe_stem = sanitize_windows_filename(&raw_name);
     music_dir.join(format!("{safe_stem}.{safe_ext}"))
 }

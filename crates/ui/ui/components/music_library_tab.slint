@@ -21,7 +21,7 @@ export component WaveActionBtn inherits Rectangle {
         : (active ? Theme.accent : Theme.text-primary))));
 
     height: 34px;
-    min-width: 36px;
+    min-width: 34px;
     border-radius: Theme.radius-control;
     background: !enabled-btn ? Theme.bg-subtle.transparentize(0.45)
         : (primary ? (ta.has-hover ? Theme.accent.darker(0.1) : Theme.accent)
@@ -45,8 +45,8 @@ export component WaveActionBtn inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: root.label != "" ? 12px : 10px;
-        padding-right: root.label != "" ? 12px : 10px;
+        padding-left: root.label != "" ? 12px : 9px;
+        padding-right: root.label != "" ? 12px : 9px;
         spacing: root.has-icon && root.label != "" ? 6px : 0px;
         alignment: center;
 
@@ -75,6 +75,29 @@ export component MusicLibraryTab inherits VerticalLayout {
     spacing: 10px;
     alignment: start;
 
+    // Header row with "Открыть папку с музыкой"
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: space-between;
+
+        Text {
+            text: "Сохранённые и понравившиеся треки (" + MusicState.library-count + ") — сохранённые играют офлайн без интернета и MatriX";
+            color: Theme.text-secondary;
+            font-size: Theme.font-meta;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
+        }
+
+        WaveActionBtn {
+            has-icon: true;
+            icon: @image-url("../icons/folder.svg");
+            label: "Открыть папку с музыкой";
+            tooltip-text: "Открыть папку сохранённых треков";
+            clicked => { MusicState.open-music-dir(); }
+        }
+    }
+
     if MusicState.library-tracks.length == 0 : Rectangle {
         vertical-stretch: 0;
         border-radius: Theme.radius-card;
@@ -95,7 +118,7 @@ export component MusicLibraryTab inherits VerticalLayout {
                 horizontal-alignment: center;
             }
             Text {
-                text: "Нажимайте «Нравится» или «Сохранить» во время прослушивания «Моей волны» — треки появятся здесь для быстрого повтора, в том числе офлайн.";
+                text: "Нажимайте «Нравится» или «Сохранить» во время прослушивания «Моей волны», «Топа» или «Поиска» — треки появятся здесь для мгновенного повтора, в том числе полностью офлайн.";
                 color: Theme.text-secondary;
                 font-size: Theme.font-meta;
                 horizontal-alignment: center;
@@ -113,7 +136,7 @@ export component MusicLibraryTab inherits VerticalLayout {
 
         HorizontalLayout {
             padding: 10px;
-            spacing: 10px;
+            spacing: 8px;
             alignment: stretch;
 
             WaveActionBtn {
@@ -137,7 +160,8 @@ export component MusicLibraryTab inherits VerticalLayout {
                     overflow: elide;
                 }
                 Text {
-                    text: item.artist + (item.genre != "" ? " • " + item.genre : "")
+                    text: item.artist
+                        + (item.format-badge != "" ? " • " + item.format-badge : "")
                         + (item.size-text != "" ? " • " + item.size-text : "")
                         + (item.saved ? " • Офлайн" : "");
                     color: item.saved ? Theme.status-success : Theme.text-secondary;
@@ -146,6 +170,24 @@ export component MusicLibraryTab inherits VerticalLayout {
                 }
             }
 
+            if item.saved : WaveActionBtn {
+                has-icon: true;
+                icon: @image-url("../icons/folder.svg");
+                tooltip-text: "Показать файл в Проводнике / Finder";
+                clicked => { MusicState.reveal-library-track(item.id); }
+            }
+            if item.has-magnet : WaveActionBtn {
+                has-icon: true;
+                icon: @image-url("../icons/link.svg");
+                tooltip-text: "Копировать Magnet-ссылку раздачи";
+                clicked => { MusicState.copy-track-magnet(item.id); }
+            }
+            if item.has-magnet : WaveActionBtn {
+                has-icon: true;
+                icon: @image-url("../icons/globe.svg");
+                tooltip-text: "Копировать LAN-ссылку (локальная сеть)";
+                clicked => { MusicState.copy-track-lan(item.id); }
+            }
             WaveActionBtn {
                 has-icon: true;
                 icon: item.liked ? @image-url("../icons/heart.svg") : @image-url("../icons/heart_outline.svg");

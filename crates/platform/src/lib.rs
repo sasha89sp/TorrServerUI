@@ -3,11 +3,14 @@ pub mod android_audio;
 pub mod android_bridge;
 pub mod android_logcat;
 pub mod audio_player;
+#[cfg(not(target_os = "android"))]
+mod audio_player_desktop;
 pub mod autostart;
 pub mod capabilities;
 pub mod clipboard;
 pub mod dialogs;
 pub mod dpapi;
+pub mod media_controls;
 pub mod paths;
 pub mod player;
 pub mod player_ipc;
@@ -37,6 +40,7 @@ pub use dialogs::{
     pick_directory, pick_executable_file, pick_json_file, pick_torrent_file, pick_vpn_conf_file,
 };
 pub use dpapi::{dpapi_protect, dpapi_unprotect};
+pub use media_controls::{poll_android_media_action, OsMediaControls, OsMediaEvent};
 pub use paths::{
     probe_directory_writable, resolve_data_paths, resolve_portable_path, to_portable_path,
     DataPaths, LegacyPaths,

@@ -10,6 +10,15 @@ pub async fn search_rutor(
     base_url: &str,
     query: &str,
 ) -> Result<Vec<SearchResult>, String> {
+    search_rutor_in_category(client, base_url, query, 0).await
+}
+
+pub async fn search_rutor_in_category(
+    client: &Client,
+    base_url: &str,
+    query: &str,
+    category_id: u32,
+) -> Result<Vec<SearchResult>, String> {
     let base = base_url.trim().trim_end_matches('/');
     if base.is_empty() {
         return Err("RuTor URL is empty".to_string());
@@ -20,8 +29,11 @@ pub async fn search_rutor(
     } else {
         cleaned.as_str()
     };
-    // Mode `100` searches all words in any order (unlike `000` exact phrase which breaks when prepositions like "и" are omitted).
-    let url = format!("{base}/search/0/0/100/2/{}", percent_encode_basic(q));
+    // Mode `100` searches all words in any order; category `2` targets Music on RuTor.
+    let url = format!(
+        "{base}/search/0/{category_id}/100/2/{}",
+        percent_encode_basic(q)
+    );
     fetch_and_parse_rutor(client, base, &url).await
 }
 

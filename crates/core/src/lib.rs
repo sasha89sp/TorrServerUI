@@ -10,6 +10,7 @@ pub mod models;
 pub mod modules;
 pub mod music;
 pub mod music_filter;
+pub mod music_query;
 pub mod playlists;
 pub mod search;
 pub mod search_advice;
@@ -51,10 +52,15 @@ pub use models::{
 };
 pub use modules::{AppModule, BuiltinModule, ExternalPluginDescriptor, ModuleRegistry};
 pub use music::{
-    audio_extension, audio_mime_for_filename, format_music_duration, format_taste_summary_ru,
-    infer_genre_tags, is_acceptable_audio_file, is_audio_filename, is_lossless_audio_filename,
-    is_rejected_music_torrent, parse_track_metadata, pick_next_wave_query, track_dedup_key,
-    MusicDiscoveryLevel, MusicMood, MusicQualityPref, MusicSettings, MusicTasteEntry, MusicTrack,
+    audio_extension, audio_mime_for_filename, estimate_duration_ms, format_music_duration,
+    format_taste_summary_ru, infer_genre_tags, is_acceptable_audio_file,
+    is_acceptable_wave_audio_file, is_audio_filename, is_lossless_audio_filename,
+    is_rejected_music_torrent, is_rejected_music_torrent_with_genre, parse_track_metadata,
+    pick_next_wave_query, pick_smart_wave_query, rutor_music_category_id,
+    rutracker_forum_ids_for_genre, sanitize_windows_filename, torrent_has_cue_album_image,
+    track_dedup_key, MusicChartItem, MusicDiscoveryLevel, MusicGenre, MusicLanguageFilter,
+    MusicMood, MusicQualityPref, MusicReleaseItem, MusicSearchFormat, MusicSettings, MusicSubgenre,
+    MusicTasteEntry, MusicTopMode, MusicTopPeriod, MusicTrack, MusicVibeFilter, MusicWaveFilter,
 };
 pub use playlists::{
     export_playlist_json, export_playlist_m3u, extract_episode_code, select_next_unwatched_file,

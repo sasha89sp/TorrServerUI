@@ -3,6 +3,8 @@ import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DownloadsState, MiniConsoleState, PlatformCapsState, PlaylistsState } from "../stage8_state.slint";
 import { WorkspaceState, DiagnosticsState } from "../stage67_state.slint";
+import { MusicState } from "../music_state.slint";
+import { MusicSidebarPlayer } from "music_sidebar_player.slint";
 import { SidebarConsole } from "sidebar_console.slint";
 
 component NavItem inherits Rectangle {
@@ -273,6 +275,12 @@ export component Sidebar inherits Rectangle {
                         }
                     }
                 }
+            }
+
+            // Optional compact music mini-player right above the bottom mini-console
+            if MusicState.show-sidebar-player && (MusicState.has-track || MusicState.is-loading) : MusicSidebarPlayer {
+                icons-only: root.icons-only;
+                open-music => { root.select-tab(8); }
             }
 
             // Sticky 5-row bottom mini-console (collapsed cleanly in simple-mode and icons-only mode)

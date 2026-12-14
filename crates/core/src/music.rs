@@ -1,33 +1,49 @@
 use serde::{Deserialize, Serialize};
 
+pub use crate::music_filter::{
+    audio_extension, audio_mime_for_filename, estimate_duration_ms, infer_genre_tags,
+    is_acceptable_audio_file, is_acceptable_wave_audio_file, is_audio_filename,
+    is_lossless_audio_filename, is_rejected_music_torrent, is_rejected_music_torrent_with_genre,
+    parse_track_metadata, rutor_music_category_id, rutracker_forum_ids_for_genre,
+    sanitize_windows_filename, torrent_has_cue_album_image, track_dedup_key,
+};
+pub use crate::music_query::{pick_next_wave_query, pick_smart_wave_query};
+
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MusicQualityPref {
-    AutoMp3First,
-    Mp3Only,
-    FlacPreferred,
+    #[serde(alias = "auto_mp3_first")]
+    Any,
+    #[serde(alias = "mp3_only")]
+    PreferMp3,
+    #[serde(alias = "flac_preferred")]
+    PreferFlac,
 }
 
 impl Default for MusicQualityPref {
     fn default() -> Self {
-        Self::AutoMp3First
+        Self::PreferMp3
     }
 }
 
 impl MusicQualityPref {
     pub fn as_index(self) -> i32 {
         match self {
-            Self::AutoMp3First => 0,
-            Self::Mp3Only => 1,
-            Self::FlacPreferred => 2,
+            Self::Any => 0,
+            Self::PreferMp3 => 1,
+            Self::PreferFlac => 2,
         }
     }
 
     pub fn from_index(idx: i32) -> Self {
         match idx {
-            1 => Self::Mp3Only,
-            2 => Self::FlacPreferred,
-            _ => Self::AutoMp3First,
+            0 => Self::Any,
+            2 => Self::PreferFlac,
+            _ => Self::PreferMp3,
         }
     }
 }
@@ -67,7 +83,7 @@ impl MusicDiscoveryLevel {
         match self {
             Self::Familiar85 => 85,
             Self::Balanced75 => 75,
-            Self::Explore50 => 50,
+            Self::Explore50 => 45,
         }
     }
 }
@@ -81,6 +97,14 @@ pub struct MusicSettings {
     pub discovery_level: MusicDiscoveryLevel,
     pub auto_pause_on_video: bool,
     pub volume: f32,
+    #[serde(default = "default_true")]
+    pub show_bottom_player: bool,
+    #[serde(default = "default_true")]
+    pub show_sidebar_player: bool,
+    #[serde(default = "default_true")]
+    pub pause_on_headphone_unplug: bool,
+    #[serde(default = "default_true")]
+    pub replay_gain_enabled: bool,
 }
 
 impl Default for MusicSettings {
@@ -88,51 +112,49 @@ impl Default for MusicSettings {
         Self {
             auto_download_liked: false,
             music_dir: String::new(),
-            quality_pref: MusicQualityPref::AutoMp3First,
+            quality_pref: MusicQualityPref::PreferMp3,
             discovery_level: MusicDiscoveryLevel::Balanced75,
             auto_pause_on_video: true,
             volume: 0.85,
+            show_bottom_player: true,
+            show_sidebar_player: true,
+            pause_on_headphone_unplug: true,
+            replay_gain_enabled: true,
         }
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MusicMood {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MusicGenre {
+    #[default]
     All,
     Rock,
     Pop,
     Electronic,
-    Russian,
-    Retro8090,
-    Chill,
+    RapHipHop,
+    JazzSoul,
+    Indie,
     Soundtracks,
 }
 
-impl MusicMood {
+pub type MusicMood = MusicGenre;
+
+impl MusicGenre {
     pub fn from_index(idx: i32) -> Self {
         match idx {
             1 => Self::Rock,
             2 => Self::Pop,
             3 => Self::Electronic,
-            4 => Self::Russian,
-            5 => Self::Retro8090,
-            6 => Self::Chill,
+            4 => Self::RapHipHop,
+            5 => Self::JazzSoul,
+            6 => Self::Indie,
             7 => Self::Soundtracks,
             _ => Self::All,
         }
     }
 
     pub fn as_index(self) -> i32 {
-        match self {
-            Self::All => 0,
-            Self::Rock => 1,
-            Self::Pop => 2,
-            Self::Electronic => 3,
-            Self::Russian => 4,
-            Self::Retro8090 => 5,
-            Self::Chill => 6,
-            Self::Soundtracks => 7,
-        }
+        self as i32
     }
 
     pub fn label_ru(self) -> &'static str {
@@ -141,79 +163,184 @@ impl MusicMood {
             Self::Rock => "Рок",
             Self::Pop => "Поп",
             Self::Electronic => "Электроника",
-            Self::Russian => "Русская",
-            Self::Retro8090 => "80–90-е",
-            Self::Chill => "Chill",
+            Self::RapHipHop => "Рэп/Хип-хоп",
+            Self::JazzSoul => "Джаз/Соул",
+            Self::Indie => "Инди",
             Self::Soundtracks => "Саундтреки",
-        }
-    }
-
-    pub fn seed_queries(self) -> &'static [&'static str] {
-        match self {
-            Self::All => &[
-                "сборник mp3",
-                "top hits mp3",
-                "хиты mp3",
-                "лучшие песни mp3",
-                "rock hits mp3",
-                "electronic chill mp3",
-                "дискотека 80 90 mp3",
-                "soundtrack ost mp3",
-            ],
-            Self::Rock => &[
-                "rock hits mp3",
-                "русский рок сборник mp3",
-                "classic rock mp3",
-                "alternative rock mp3",
-                "hard rock hits mp3",
-            ],
-            Self::Pop => &[
-                "pop hits mp3",
-                "поп хиты сборник mp3",
-                "европа плюс сборник mp3",
-                "dance pop hits mp3",
-                "новинки музыки mp3",
-            ],
-            Self::Electronic => &[
-                "electronic music mp3",
-                "deep house сборник mp3",
-                "synthwave mp3",
-                "trance hits mp3",
-                "drum and bass mp3",
-            ],
-            Self::Russian => &[
-                "русские хиты mp3",
-                "русский рок mp3",
-                "русская музыка сборник mp3",
-                "лучшие русские песни mp3",
-                "авторадио сборник mp3",
-            ],
-            Self::Retro8090 => &[
-                "дискотека 80 90 mp3",
-                "retro hits 80s 90s mp3",
-                "хиты 80-х mp3",
-                "хиты 90-х mp3",
-                "eurodance 90s mp3",
-            ],
-            Self::Chill => &[
-                "chillout lounge mp3",
-                "lofi chill mp3",
-                "ambient relax mp3",
-                "cafe del mar mp3",
-                "acoustic chill mp3",
-            ],
-            Self::Soundtracks => &[
-                "soundtrack ost mp3",
-                "музыка из фильмов mp3",
-                "game soundtrack ost mp3",
-                "hans zimmer mp3",
-                "киномузыка сборник mp3",
-            ],
         }
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MusicSubgenre {
+    #[default]
+    None,
+    Synthwave,
+    LoFi,
+    Alternative,
+    ClassicRock,
+    DeepHouse,
+    RussianRock,
+    Retro8090,
+    Acoustic,
+}
+
+impl MusicSubgenre {
+    pub fn from_index(idx: i32) -> Self {
+        match idx {
+            1 => Self::Synthwave,
+            2 => Self::LoFi,
+            3 => Self::Alternative,
+            4 => Self::ClassicRock,
+            5 => Self::DeepHouse,
+            6 => Self::RussianRock,
+            7 => Self::Retro8090,
+            8 => Self::Acoustic,
+            _ => Self::None,
+        }
+    }
+
+    pub fn as_index(self) -> i32 {
+        self as i32
+    }
+
+    pub fn label_ru(self) -> &'static str {
+        match self {
+            Self::None => "Все поджанры",
+            Self::Synthwave => "Синтвейв",
+            Self::LoFi => "Lo-Fi",
+            Self::Alternative => "Альтернатива",
+            Self::ClassicRock => "Классический рок",
+            Self::DeepHouse => "Deep House",
+            Self::RussianRock => "Русский рок",
+            Self::Retro8090 => "80–90-е",
+            Self::Acoustic => "Акустика / Chill",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MusicLanguageFilter {
+    #[default]
+    Any,
+    Russian,
+    Foreign,
+}
+
+impl MusicLanguageFilter {
+    pub fn from_index(idx: i32) -> Self {
+        match idx {
+            1 => Self::Russian,
+            2 => Self::Foreign,
+            _ => Self::Any,
+        }
+    }
+
+    pub fn as_index(self) -> i32 {
+        self as i32
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MusicVibeFilter {
+    #[default]
+    Any,
+    Energetic,
+    Calm,
+    Road,
+}
+
+impl MusicVibeFilter {
+    pub fn from_index(idx: i32) -> Self {
+        match idx {
+            1 => Self::Energetic,
+            2 => Self::Calm,
+            3 => Self::Road,
+            _ => Self::Any,
+        }
+    }
+
+    pub fn as_index(self) -> i32 {
+        self as i32
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct MusicWaveFilter {
+    pub genre: MusicGenre,
+    pub subgenre: MusicSubgenre,
+    pub language: MusicLanguageFilter,
+    pub vibe: MusicVibeFilter,
+    pub familiarity: MusicDiscoveryLevel,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MusicTopMode {
+    #[default]
+    Chart,
+    TrackerReleases,
+}
+
+impl MusicTopMode {
+    pub fn from_index(idx: i32) -> Self {
+        if idx == 1 { Self::TrackerReleases } else { Self::Chart }
+    }
+    pub fn as_index(self) -> i32 {
+        self as i32
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MusicTopPeriod {
+    #[default]
+    Day,
+    Week,
+    Month,
+}
+
+impl MusicTopPeriod {
+    pub fn from_index(idx: i32) -> Self {
+        match idx {
+            1 => Self::Week,
+            2 => Self::Month,
+            _ => Self::Day,
+        }
+    }
+    pub fn as_index(self) -> i32 {
+        self as i32
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MusicSearchFormat {
+    #[default]
+    Any,
+    Mp3,
+    Flac,
+}
+
+impl MusicSearchFormat {
+    pub fn from_index(idx: i32) -> Self {
+        match idx {
+            1 => Self::Mp3,
+            2 => Self::Flac,
+            _ => Self::Any,
+        }
+    }
+    pub fn as_index(self) -> i32 {
+        self as i32
+    }
+    pub fn query_suffix(self) -> &'static str {
+        match self {
+            Self::Any => "",
+            Self::Mp3 => "mp3",
+            Self::Flac => "flac",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct MusicTrack {
     pub id: String,
     pub title: String,
@@ -231,68 +358,103 @@ pub struct MusicTrack {
     pub saved_path: String,
     pub played_at: i64,
     pub reason_label: String,
+    pub duration_ms: u64,
+    pub audio_format: String,
+    pub bitrate_kbps: u32,
+    pub sample_rate_hz: u32,
+    pub bit_depth: u8,
+    pub replay_gain_db: Option<f32>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+impl MusicTrack {
+    pub fn effective_format(&self) -> String {
+        if !self.audio_format.trim().is_empty() {
+            return self.audio_format.trim().to_ascii_uppercase();
+        }
+        let ext = audio_extension(&self.file_name);
+        if ext.is_empty() { "MP3".to_string() } else { ext.to_ascii_uppercase() }
+    }
+
+    pub fn is_hires_or_flac(&self) -> bool {
+        let fmt = self.effective_format();
+        fmt == "FLAC" || fmt == "WAV" || fmt == "ALAC" || self.bit_depth >= 24 || self.sample_rate_hz >= 88_200
+    }
+
+    pub fn format_quality_badge(&self) -> String {
+        let fmt = self.effective_format();
+        let khz = if self.sample_rate_hz > 0 {
+            let val = self.sample_rate_hz as f32 / 1000.0;
+            if (val.fract()).abs() < 0.05 {
+                format!("{:.0} kHz", val)
+            } else {
+                format!("{:.1} kHz", val)
+            }
+        } else {
+            String::new()
+        };
+        if fmt == "FLAC" || fmt == "WAV" || self.bit_depth >= 16 {
+            let bits = if self.bit_depth > 0 { format!("{}-bit", self.bit_depth) } else { "Lossless".to_string() };
+            if !khz.is_empty() {
+                return format!("{fmt} • {bits} / {khz}");
+            }
+            return format!("{fmt} • {bits}");
+        }
+        if self.bitrate_kbps > 0 && !khz.is_empty() {
+            format!("{fmt} • {} kbps • {khz}", self.bitrate_kbps)
+        } else if self.bitrate_kbps > 0 {
+            format!("{fmt} • {} kbps", self.bitrate_kbps)
+        } else if !khz.is_empty() {
+            format!("{fmt} • {khz}")
+        } else {
+            fmt
+        }
+    }
+
+    pub fn format_short_badge(&self) -> String {
+        let fmt = self.effective_format();
+        if fmt == "FLAC" && self.bit_depth >= 24 {
+            format!("FLAC {}-bit", self.bit_depth)
+        } else if self.bitrate_kbps > 0 && fmt != "FLAC" {
+            format!("{fmt} {}", self.bitrate_kbps)
+        } else {
+            fmt
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MusicTasteEntry {
     pub tag: String,
     pub weight: f32,
+    #[serde(default)]
+    pub updated_at: i64,
 }
 
-pub use crate::music_filter::{
-    audio_extension, audio_mime_for_filename, infer_genre_tags, is_acceptable_audio_file,
-    is_audio_filename, is_lossless_audio_filename, is_rejected_music_torrent, parse_track_metadata,
-    track_dedup_key,
-};
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MusicChartItem {
+    pub rank: u32,
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub duration_ms: u64,
+    pub cover_url: String,
+    pub source: String,
+}
 
-pub fn pick_next_wave_query(
-    mood: MusicMood,
-    tastes: &[MusicTasteEntry],
-    discovery: MusicDiscoveryLevel,
-    seed: u64,
-) -> (String, String) {
-    if mood != MusicMood::All {
-        let queries = mood.seed_queries();
-        let q = queries[(seed as usize) % queries.len()];
-        return (q.to_string(), format!("Волна: {}", mood.label_ru()));
-    }
-
-    let positive: Vec<&MusicTasteEntry> = tastes.iter().filter(|t| t.weight > 0.4).collect();
-    let roll = seed.wrapping_mul(6364136223846793005).wrapping_add(1) % 100;
-
-    if !positive.is_empty() && roll < discovery.familiar_percent() {
-        let top_n = positive.len().min(6);
-        let picked = positive[(seed as usize) % top_n];
-        if let Some(artist) = picked.tag.strip_prefix("artist:") {
-            let query = format!("{artist} mp3");
-            return (query, format!("По вашему вкусу: {artist}"));
-        }
-        let query = match picked.tag.as_str() {
-            "Рок" => MusicMood::Rock.seed_queries()[(seed as usize) % MusicMood::Rock.seed_queries().len()],
-            "Поп" => MusicMood::Pop.seed_queries()[(seed as usize) % MusicMood::Pop.seed_queries().len()],
-            "Электроника" => MusicMood::Electronic.seed_queries()[(seed as usize) % MusicMood::Electronic.seed_queries().len()],
-            "Русская" => MusicMood::Russian.seed_queries()[(seed as usize) % MusicMood::Russian.seed_queries().len()],
-            "80–90-е" => MusicMood::Retro8090.seed_queries()[(seed as usize) % MusicMood::Retro8090.seed_queries().len()],
-            "Chill" => MusicMood::Chill.seed_queries()[(seed as usize) % MusicMood::Chill.seed_queries().len()],
-            "Саундтреки" => MusicMood::Soundtracks.seed_queries()[(seed as usize) % MusicMood::Soundtracks.seed_queries().len()],
-            other => {
-                return (
-                    format!("{other} mp3"),
-                    format!("По вашему вкусу: {other}"),
-                );
-            }
-        };
-        return (query.to_string(), format!("По вашему вкусу: {}", picked.tag));
-    }
-
-    let queries = MusicMood::All.seed_queries();
-    let q = queries[(seed as usize) % queries.len()];
-    let reason = if positive.is_empty() {
-        "Случайный микс".to_string()
-    } else {
-        "Новое открытие волны".to_string()
-    };
-    (q.to_string(), reason)
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MusicReleaseItem {
+    pub id: String,
+    pub title: String,
+    pub magnet: String,
+    pub hash: String,
+    pub provider: String,
+    pub size_bytes: u64,
+    pub seeds: u32,
+    pub peers: u32,
+    pub format_tag: String,
+    pub expanded: bool,
+    pub loading_files: bool,
+    pub tracks: Vec<MusicTrack>,
 }
 
 pub fn format_music_duration(ms: u64) -> String {
@@ -315,7 +477,7 @@ pub fn format_taste_summary_ru(tastes: &[MusicTasteEntry]) -> String {
         })
         .collect();
     if top.is_empty() {
-        return "Вкусы пока не сформированы — ставьте ♥ понравившимся трекам".to_string();
+        return "Вкусы пока не сформированы — ставьте «Нравится» понравившимся трекам".to_string();
     }
     top.dedup();
     format!("Ваши вкусы: {}", top.join(" · "))

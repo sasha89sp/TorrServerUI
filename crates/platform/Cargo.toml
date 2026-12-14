@@ -14,6 +14,7 @@ torrserver-core = { path = "../core" }
 interprocess.workspace = true
 rfd.workspace = true
 rodio.workspace = true
+souvlaki.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni.workspace = true

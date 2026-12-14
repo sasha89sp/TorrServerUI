@@ -295,3 +295,102 @@ pub async fn run_top24_fetch_with_proxy(
         smart_fallback_used: false,
     }
 }
+
+/// Runs music-focused tracker search targeting RuTor category (`c=2` Music) and specific
+/// RuTracker music forum IDs, with JacRed in parallel and optional AmneziaWG proxy.
+pub async fn run_music_search_with_proxy(
+    cfg: &SearchSettings,
+    rutracker_cookie: &str,
+    jacred_api_key: &str,
+    query: &str,
+    rutracker_forums: &[u32],
+    rutor_category: u32,
+    vpn_socks5h_proxy: Option<&str>,
+) -> SearchAggregateOutcome {
+    let q = query.trim();
+    if q.is_empty() {
+        return SearchAggregateOutcome::default();
+    }
+    let timeout_secs = if vpn_socks5h_proxy.is_some() { 10 } else { 8 };
+    let client = build_search_client(vpn_socks5h_proxy, timeout_secs);
+    let effective_rt_proxy = vpn_socks5h_proxy
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&cfg.rutracker_proxy);
+
+    let rutor_fut = async {
+        if cfg.enable_rutor {
+            Some((
+                "RuTor",
+                rutor::search_rutor_in_category(&client, &cfg.rutor_url, q, rutor_category).await,
+            ))
+        } else {
+            None
+        }
+    };
+    let rutracker_fut = async {
+        if cfg.enable_rutracker {
+            Some((
+                "RuTracker",
+                rutracker::search_rutracker_in_forums(
+                    &cfg.rutracker_url,
+                    effective_rt_proxy,
+                    rutracker_cookie,
+                    q,
+                    rutracker_forums,
+                )
+                .await,
+            ))
+        } else {
+            None
+        }
+    };
+    let jacred_fut = async {
+        if cfg.enable_jacred {
+            Some(jacred::search_jacred_parallel(&client, &cfg.jacred_url, jacred_api_key, q).await)
+        } else {
+            None
+        }
+    };
+
+    let (rutor_res, rutracker_res, jacred_res) = tokio::join!(rutor_fut, rutracker_fut, jacred_fut);
+    let mut combined = Vec::new();
+    let mut warnings = Vec::new();
+    let mut provider_statuses = Vec::new();
+
+    for (name, res) in [rutor_res, rutracker_res].into_iter().flatten() {
+        match res {
+            Ok(mut items) => {
+                provider_statuses.push(format!("{name}: {}", items.len()));
+                combined.append(&mut items);
+            }
+            Err(err) => {
+                provider_statuses.push(format!("{name}: ошибка"));
+                warnings.push(err);
+            }
+        }
+    }
+    if let Some(j_res) = jacred_res {
+        match j_res {
+            Ok(mut jr) => {
+                provider_statuses.push(format!("JacRed: {}", jr.items.len()));
+                combined.append(&mut jr.items);
+            }
+            Err(err) => {
+                provider_statuses.push("JacRed: ошибка".to_string());
+                warnings.push(err);
+            }
+        }
+    }
+
+    let mut results = deduplicate_search_results(combined);
+    results.sort_by(|a, b| b.seeds.cmp(&a.seeds));
+    SearchAggregateOutcome {
+        results,
+        warnings,
+        provider_statuses,
+        corrected_query: None,
+        smart_fallback_used: false,
+    }
+}
+

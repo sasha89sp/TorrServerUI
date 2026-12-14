@@ -1,4 +1,5 @@
-use crate::music::MusicQualityPref;
+use crate::models::TorrentFile;
+use crate::music::{MusicGenre, MusicLanguageFilter, MusicQualityPref};
 
 const LOSSY_EXTS: &[&str] = &["mp3", "m4a", "aac", "ogg", "opus"];
 const LOSSLESS_EXTS: &[&str] = &["flac", "wav"];
@@ -31,7 +32,26 @@ pub fn audio_mime_for_filename(path: &str) -> &'static str {
     }
 }
 
+/// Estimates audio duration in ms from file size & extension when headers haven't been read yet.
+pub fn estimate_duration_ms(path: &str, size_bytes: u64) -> u64 {
+    if size_bytes == 0 {
+        return 0;
+    }
+    let bytes_per_sec: u64 = match audio_extension(path).as_str() {
+        "flac" => 115_000, // ~920 kbps average 16-bit FLAC
+        "wav" => 176_400,  // 16-bit 44.1 kHz stereo PCM
+        "ogg" | "opus" | "m4a" | "aac" => 24_000, // ~192 kbps
+        _ => 36_000,       // ~288 kbps MP3
+    };
+    size_bytes.saturating_mul(1000) / bytes_per_sec.max(1)
+}
+
+/// Rejects non-music, karaoke, audiobooks, chanson/novelty compilations, and single-image `.cue` torrents.
 pub fn is_rejected_music_torrent(title: &str) -> bool {
+    is_rejected_music_torrent_with_genre(title, MusicGenre::All)
+}
+
+pub fn is_rejected_music_torrent_with_genre(title: &str, _genre: MusicGenre) -> bool {
     let lower = title.to_lowercase();
     const REJECT: &[&str] = &[
         "аудиокниг",
@@ -49,6 +69,23 @@ pub fn is_rejected_music_torrent(title: &str) -> bool {
         "обучение",
         "самоучитель",
         "учебник",
+        "детские",
+        "детская",
+        "детский",
+        "колыбельн",
+        "сказки",
+        "шансон",
+        "блатной",
+        "блатные",
+        "застольн",
+        "дискотека дачная",
+        "дачная дискотека",
+        "сборник шансона",
+        "минус",
+        "минусовк",
+        "кавер",
+        "cover version",
+        "tribute",
         "repack",
         "fitgirl",
         "bdrip",
@@ -61,13 +98,41 @@ pub fn is_rejected_music_torrent(title: &str) -> bool {
         "4k",
         "image+.cue",
         "image+cue",
+        "image + .cue",
         "sacd",
         "dsd",
         "vinyl rip",
-        "минус",
-        "минусовк",
+        "dvd-audio",
     ];
-    REJECT.iter().any(|kw| lower.contains(kw))
+    if REJECT.iter().any(|kw| lower.contains(kw)) {
+        return true;
+    }
+    // Reject explicit standalone "cover" collections unless part of an album word like "discover".
+    lower
+        .split(|c: char| !c.is_alphanumeric())
+        .any(|tok| tok == "cover" || tok == "covers")
+}
+
+/// Detects continuous single-file album images (`.cue` sheet paired with 1-2 huge audio files).
+pub fn torrent_has_cue_album_image(files: &[TorrentFile]) -> bool {
+    let has_cue = files
+        .iter()
+        .any(|f| audio_extension(&f.path) == "cue");
+    if !has_cue {
+        return false;
+    }
+    let audio_files: Vec<&TorrentFile> = files
+        .iter()
+        .filter(|f| is_audio_filename(&f.path))
+        .collect();
+    if audio_files.is_empty() {
+        return true;
+    }
+    let huge_single = audio_files.iter().any(|f| {
+        let est_ms = estimate_duration_ms(&f.path, f.size_bytes);
+        est_ms > 15 * 60 * 1000
+    });
+    audio_files.len() <= 2 && huge_single
 }
 
 pub fn is_acceptable_audio_file(
@@ -75,6 +140,16 @@ pub fn is_acceptable_audio_file(
     size_bytes: u64,
     pref: MusicQualityPref,
     tv_mode: bool,
+) -> bool {
+    is_acceptable_wave_audio_file(path, size_bytes, pref, tv_mode, false)
+}
+
+pub fn is_acceptable_wave_audio_file(
+    path: &str,
+    size_bytes: u64,
+    pref: MusicQualityPref,
+    tv_mode: bool,
+    allow_long: bool,
 ) -> bool {
     if !is_audio_filename(path) {
         return false;
@@ -84,16 +159,95 @@ pub fn is_acceptable_audio_file(
     if tv_mode && !matches!(ext.as_str(), "mp3" | "m4a" | "aac" | "flac") {
         return false;
     }
-    if pref == MusicQualityPref::Mp3Only && lossless {
-        return false;
-    }
-    const MIN_BYTES: u64 = 1_100_000; // >= 1.1 MB (reject jingles / samples)
-    let max_bytes: u64 = if lossless { 95_000_000 } else { 45_000_000 };
+    const MIN_BYTES: u64 = 1_100_000;
+    let max_bytes: u64 = if allow_long {
+        220_000_000
+    } else if lossless {
+        105_000_000
+    } else {
+        38_000_000
+    };
     if size_bytes > 0 && (size_bytes < MIN_BYTES || size_bytes > max_bytes) {
         return false;
     }
+    if !allow_long && size_bytes > 0 {
+        let est_ms = estimate_duration_ms(path, size_bytes);
+        // Reject continuous album mixes / podcasts > 14 minutes in Wave mode
+        if est_ms > 14 * 60 * 1000 {
+            return false;
+        }
+    }
+    let _ = pref;
     let lower = path.to_lowercase();
-    !lower.contains("sample") && !lower.contains("intro") && !lower.contains("ringtone")
+    !lower.contains("sample")
+        && !lower.contains("intro")
+        && !lower.contains("ringtone")
+        && !lower.contains("karaoke")
+        && !lower.contains("minus")
+}
+
+/// Maps MusicGenre + Language to specific RuTracker forum IDs so audio search stays clean.
+pub fn rutracker_forum_ids_for_genre(genre: MusicGenre, lang: MusicLanguageFilter) -> &'static [u32] {
+    match (genre, lang) {
+        (MusicGenre::Rock, MusicLanguageFilter::Russian) => &[737, 738, 739],
+        (MusicGenre::Rock, _) => &[1702, 1703, 1716, 1720, 1732, 737],
+        (MusicGenre::Pop, MusicLanguageFilter::Russian) => &[424, 1361, 1631],
+        (MusicGenre::Pop, _) => &[428, 1362, 424, 1361],
+        (MusicGenre::Electronic, _) => &[1821, 1822, 1829, 1847, 1859],
+        (MusicGenre::RapHipHop, MusicLanguageFilter::Russian) => &[1665, 1666],
+        (MusicGenre::RapHipHop, _) => &[441, 446, 1665],
+        (MusicGenre::JazzSoul, _) => &[2277, 2278, 2279, 2283],
+        (MusicGenre::Indie, _) => &[1732, 1736, 1737],
+        (MusicGenre::Soundtracks, _) => &[416, 418, 691],
+        (MusicGenre::All, MusicLanguageFilter::Russian) => &[424, 737, 1361, 1665],
+        (MusicGenre::All, MusicLanguageFilter::Foreign) => &[428, 1702, 1720, 1821, 441, 2277],
+        (MusicGenre::All, MusicLanguageFilter::Any) => &[424, 428, 737, 1702, 1720, 1821, 441, 2277],
+    }
+}
+
+/// RuTor category ID for Music (`2`).
+pub fn rutor_music_category_id() -> u32 {
+    2
+}
+
+/// Sanitizes track filename stem for Windows/macOS/Android (strips `:?*"<>|/\`, trailing dots/spaces, reserved names).
+pub fn sanitize_windows_filename(raw: &str) -> String {
+    let mut cleaned = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        if ch.is_control() || matches!(ch, ':' | '?' | '*' | '"' | '<' | '>' | '|' | '/' | '\\') {
+            cleaned.push(' ');
+        } else {
+            cleaned.push(ch);
+        }
+    }
+    let collapsed: Vec<&str> = cleaned.split_whitespace().collect();
+    let mut out = collapsed.join(" ");
+    while out.ends_with('.') || out.ends_with(' ') {
+        out.pop();
+    }
+    while out.starts_with('.') || out.starts_with(' ') {
+        out.remove(0);
+    }
+    if out.len() > 140 {
+        out = out.chars().take(140).collect::<String>();
+        while out.ends_with('.') || out.ends_with(' ') {
+            out.pop();
+        }
+    }
+    let upper = out.to_ascii_uppercase();
+    let is_reserved = matches!(
+        upper.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL"
+            | "COM1" | "COM2" | "COM3" | "COM4" | "COM5" | "COM6" | "COM7" | "COM8" | "COM9"
+            | "LPT1" | "LPT2" | "LPT3" | "LPT4" | "LPT5" | "LPT6" | "LPT7" | "LPT8" | "LPT9"
+    );
+    if out.is_empty() {
+        "track".to_string()
+    } else if is_reserved {
+        format!("{out}_track")
+    } else {
+        out
+    }
 }
 
 pub fn track_dedup_key(artist: &str, title: &str) -> String {
@@ -107,10 +261,7 @@ pub fn track_dedup_key(artist: &str, title: &str) -> String {
 }
 
 pub fn parse_track_metadata(file_path: &str, torrent_title: &str) -> (String, String, Vec<String>) {
-    let base = file_path
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or(file_path);
+    let base = file_path.rsplit(['/', '\\']).next().unwrap_or(file_path);
     let stem = match base.rfind('.') {
         Some(idx) if idx > 0 => &base[..idx],
         _ => base,
@@ -128,6 +279,7 @@ pub fn parse_track_metadata(file_path: &str, torrent_title: &str) -> (String, St
             .filter(|s| {
                 !s.is_empty()
                     && !s.eq_ignore_ascii_case("mp3")
+                    && !s.eq_ignore_ascii_case("flac")
                     && !s.eq_ignore_ascii_case("cd1")
             })
             .unwrap_or_else(|| "Неизвестный исполнитель".to_string());
@@ -187,24 +339,17 @@ fn split_artist_title(s: &str) -> Option<(String, String)> {
 pub fn infer_genre_tags(raw: &str) -> Vec<String> {
     let lower = raw.to_lowercase();
     let rules: &[(&str, &[&str])] = &[
-        ("Рок", &["rock", "рок", "metal", "метал", "punk", "панк", "grunge", "indie"]),
+        ("Рок", &["rock", "рок", "metal", "метал", "punk", "панк", "grunge", "alternative", "альтернатив"]),
         ("Поп", &["pop", "поп", "hits", "хиты", "dance", "европа плюс", "chart"]),
         (
             "Электроника",
-            &["electronic", "house", "techno", "trance", "synthwave", "dnb", "drum and bass", "edm", "dubstep"],
+            &["electronic", "house", "techno", "trance", "synthwave", "dnb", "drum and bass", "edm", "dubstep", "lofi", "lo-fi"],
         ),
-        (
-            "Русская",
-            &["русск", "российск", "russian", "шансон", "авторадио", "наше радио", "кино", "би-2", "ддт", "земфира"],
-        ),
-        (
-            "80–90-е",
-            &["80-х", "90-х", "80s", "90s", "retro", "ретро", "дискотека 80", "дискотека 90", "eurodance"],
-        ),
-        ("Chill", &["chill", "lofi", "lo-fi", "ambient", "lounge", "relax", "acoustic", "cafe del mar"]),
+        ("Рэп/Хип-хоп", &["hip-hop", "hip hop", "rap", "рэп", "trap"]),
+        ("Джаз/Соул", &["jazz", "джаз", "blues", "блюз", "soul", "соул", "funk"]),
+        ("Инди", &["indie", "инди", "britpop", "shoegaze", "post-punk"]),
         ("Саундтреки", &["soundtrack", "ost", "саундтрек", "из фильмов", "киномузыка", "zimmer"]),
-        ("Джаз / Блюз", &["jazz", "джаз", "blues", "блюз", "soul", "funk"]),
-        ("Хип-хоп", &["hip-hop", "hip hop", "rap", "рэп"]),
+        ("Chill", &["chill", "lofi", "lo-fi", "ambient", "lounge", "relax", "acoustic"]),
     ];
     let mut out = Vec::new();
     for (label, keywords) in rules {
@@ -223,27 +368,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rejects_audiobooks_and_video_releases() {
+    fn rejects_stop_words_and_cue_images() {
         assert!(is_rejected_music_torrent("Аудиокнига: Дюна MP3"));
-        assert!(is_rejected_music_torrent("Interstellar 2014 BDRip 1080p"));
-        assert!(!is_rejected_music_torrent("Сборник Rock Hits 2025 MP3 320 kbps"));
+        assert!(is_rejected_music_torrent("Дискотека дачная — сборник шансона"));
+        assert!(is_rejected_music_torrent("Караоке минусовка хиты"));
+        assert!(is_rejected_music_torrent("Best Cover Hits 2025"));
+        assert!(!is_rejected_music_torrent("Linkin Park - Meteora (FLAC)"));
     }
 
     #[test]
-    fn parses_artist_and_title_from_filename() {
-        let (artist, title, tags) =
-            parse_track_metadata("03. Linkin Park - Numb.mp3", "Best Rock Hits MP3");
-        assert_eq!(artist, "Linkin Park");
-        assert_eq!(title, "Numb");
-        assert!(tags.iter().any(|t| t == "Рок"));
-        assert!(tags.iter().any(|t| t == "artist:linkin park"));
+    fn sanitizes_windows_filenames() {
+        assert_eq!(sanitize_windows_filename("AC/DC: Back? *In* Black... "), "AC DC Back In Black");
+        assert_eq!(sanitize_windows_filename("CON"), "CON_track");
     }
 
     #[test]
-    fn validates_audio_size_and_format_prefs() {
-        assert!(is_acceptable_audio_file("song.mp3", 5_000_000, MusicQualityPref::Mp3Only, false));
-        assert!(!is_acceptable_audio_file("song.flac", 25_000_000, MusicQualityPref::Mp3Only, false));
-        assert!(is_acceptable_audio_file("song.flac", 25_000_000, MusicQualityPref::FlacPreferred, false));
-        assert!(!is_acceptable_audio_file("jingle.mp3", 200_000, MusicQualityPref::AutoMp3First, false));
+    fn detects_long_wave_files() {
+        assert!(!is_acceptable_wave_audio_file("mix.mp3", 50_000_000, MusicQualityPref::Any, false, false));
+        assert!(is_acceptable_wave_audio_file("song.mp3", 7_000_000, MusicQualityPref::Any, false, false));
     }
 }

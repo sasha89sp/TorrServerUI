@@ -55,6 +55,21 @@ export component MusicSettingsCard inherits Rectangle {
             font-weight: 600;
         }
 
+        // Toggleable player panels (2 independent switches)
+        CheckRow {
+            label: "Нижняя панель плеера (глобальная полоса управления на всех вкладках)";
+            checked: MusicState.show-bottom-player;
+            toggled => { MusicState.toggle-show-bottom-player(); }
+        }
+
+        CheckRow {
+            label: "Мини-плеер в левом меню (компактная карточка над мини-консолью)";
+            checked: MusicState.show-sidebar-player;
+            toggled => { MusicState.toggle-show-sidebar-player(); }
+        }
+
+        Rectangle { height: 1px; background: Theme.border-default; }
+
         CheckRow {
             label: "Автоматически скачивать понравившиеся треки (♥ сразу сохраняет на диск)";
             checked: MusicState.auto-download-liked;
@@ -67,31 +82,51 @@ export component MusicSettingsCard inherits Rectangle {
             toggled => { MusicState.toggle-auto-pause-video(); }
         }
 
+        CheckRow {
+            label: "Ставить на паузу при отключении наушников или смене аудиоустройства";
+            checked: MusicState.pause-on-headphone-unplug;
+            toggled => { MusicState.toggle-pause-on-unplug(); }
+        }
+
+        CheckRow {
+            label: "Выравнивание громкости между треками (ReplayGain)";
+            checked: MusicState.replay-gain-enabled;
+            toggled => { MusicState.toggle-replay-gain(); }
+        }
+
         // Audio quality preference
         if !compact : HorizontalLayout {
             spacing: 10px;
             alignment: start;
             Text {
-                text: "Формат и качество:";
+                text: "Приоритет качества:";
                 color: Theme.text-secondary;
                 font-size: Theme.font-meta;
                 vertical-alignment: center;
                 min-width: 168px;
             }
             SelectDropdown {
-                width: 260px;
-                popup-min-width: 260px;
-                options: ["Авто (приоритет MP3)", "Только MP3 / AAC", "Приоритет FLAC (Lossless)"];
+                width: 310px;
+                popup-min-width: 310px;
+                options: [
+                    "Любое",
+                    "Предпочитать MP3 — быстрее старт",
+                    "Предпочитать FLAC — максимум качества",
+                ];
                 selected-index: MusicState.quality-pref;
                 selected(idx, _) => { MusicState.set-quality-pref(idx); }
             }
         }
         if compact : VerticalLayout {
             spacing: 6px;
-            Text { text: "Формат и качество:"; color: Theme.text-secondary; font-size: Theme.font-meta; }
+            Text { text: "Приоритет качества:"; color: Theme.text-secondary; font-size: Theme.font-meta; }
             SelectDropdown {
-                popup-min-width: 240px;
-                options: ["Авто (приоритет MP3)", "Только MP3 / AAC", "Приоритет FLAC (Lossless)"];
+                popup-min-width: 260px;
+                options: [
+                    "Любое",
+                    "Предпочитать MP3 — быстрее старт",
+                    "Предпочитать FLAC — максимум качества",
+                ];
                 selected-index: MusicState.quality-pref;
                 selected(idx, _) => { MusicState.set-quality-pref(idx); }
             }
@@ -102,26 +137,26 @@ export component MusicSettingsCard inherits Rectangle {
             spacing: 10px;
             alignment: start;
             Text {
-                text: "Разнообразие волны:";
+                text: "Знакомость волны:";
                 color: Theme.text-secondary;
                 font-size: Theme.font-meta;
                 vertical-alignment: center;
                 min-width: 168px;
             }
             SelectDropdown {
-                width: 260px;
-                popup-min-width: 260px;
-                options: ["Больше знакомого (85 / 15)", "Баланс вкусов (75 / 25)", "Больше открытий (50 / 50)"];
+                width: 310px;
+                popup-min-width: 310px;
+                options: ["Моё любимое (85 / 15)", "Баланс вкусов (75 / 25)", "Новые открытия (50 / 50)"];
                 selected-index: MusicState.discovery-level;
                 selected(idx, _) => { MusicState.set-discovery-level(idx); }
             }
         }
         if compact : VerticalLayout {
             spacing: 6px;
-            Text { text: "Разнообразие волны:"; color: Theme.text-secondary; font-size: Theme.font-meta; }
+            Text { text: "Знакомость волны:"; color: Theme.text-secondary; font-size: Theme.font-meta; }
             SelectDropdown {
-                popup-min-width: 240px;
-                options: ["Больше знакомого (85 / 15)", "Баланс вкусов (75 / 25)", "Больше открытий (50 / 50)"];
+                popup-min-width: 260px;
+                options: ["Моё любимое (85 / 15)", "Баланс вкусов (75 / 25)", "Новые открытия (50 / 50)"];
                 selected-index: MusicState.discovery-level;
                 selected(idx, _) => { MusicState.set-discovery-level(idx); }
             }

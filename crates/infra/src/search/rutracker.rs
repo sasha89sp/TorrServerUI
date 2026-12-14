@@ -77,13 +77,29 @@ pub async fn search_rutracker(
     cookie_header: &str,
     query: &str,
 ) -> Result<Vec<SearchResult>, String> {
+    search_rutracker_in_forums(base_url, proxy_url, cookie_header, query, &[]).await
+}
+
+pub async fn search_rutracker_in_forums(
+    base_url: &str,
+    proxy_url: &str,
+    cookie_header: &str,
+    query: &str,
+    forum_ids: &[u32],
+) -> Result<Vec<SearchResult>, String> {
     let base = base_url.trim().trim_end_matches('/');
     if base.is_empty() {
         return Err("RuTracker URL is empty".to_string());
     }
     let client = build_rutracker_client(proxy_url, cookie_header)?;
+    let forum_param = if forum_ids.is_empty() {
+        String::new()
+    } else {
+        let joined: Vec<String> = forum_ids.iter().map(|id| id.to_string()).collect();
+        format!("&f={}", joined.join(","))
+    };
     let url = format!(
-        "{base}/forum/tracker.php?nm={}&o=10&s=2",
+        "{base}/forum/tracker.php?nm={}{forum_param}&o=10&s=2",
         encode_cp1251_query(query)
     );
     let resp = client

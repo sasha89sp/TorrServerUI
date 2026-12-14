@@ -1,0 +1,362 @@
+use serde_json::Value;
+use std::collections::HashSet;
+use torrserver_core::{percent_encode_basic, MusicChartItem, MusicTopPeriod};
+
+use crate::vpn_proxy::build_search_http_client;
+
+/// Fetches similar artists for a list of liked artists via keyless public APIs:
+/// Deezer Related Artists -> Apple iTunes Search -> MusicBrainz fallback.
+pub async fn fetch_similar_artists(
+    liked_artists: &[String],
+    vpn_socks5h_proxy: Option<&str>,
+) -> Vec<String> {
+    if liked_artists.is_empty() {
+        return Vec::new();
+    }
+    let Ok(client) = build_search_http_client(vpn_socks5h_proxy, 4, 8) else {
+        return Vec::new();
+    };
+    let mut seen: HashSet<String> = liked_artists
+        .iter()
+        .map(|a| a.trim().to_lowercase())
+        .collect();
+    let mut out = Vec::new();
+
+    for artist in liked_artists.iter().take(3) {
+        let clean = artist.trim();
+        if clean.len() < 2 {
+            continue;
+        }
+        let mut found = fetch_deezer_related(&client, clean).await;
+        if found.is_empty() {
+            found = fetch_itunes_related(&client, clean).await;
+        }
+        if found.is_empty() {
+            found = fetch_musicbrainz_related(&client, clean).await;
+        }
+        for rel in found {
+            let trimmed = rel.trim();
+            if trimmed.len() < 2 {
+                continue;
+            }
+            if seen.insert(trimmed.to_lowercase()) {
+                out.push(trimmed.to_string());
+                if out.len() >= 24 {
+                    return out;
+                }
+            }
+        }
+    }
+    out
+}
+
+async fn fetch_deezer_related(client: &reqwest::Client, artist: &str) -> Vec<String> {
+    let search_url = format!(
+        "https://api.deezer.com/search/artist?q={}&limit=1",
+        percent_encode_basic(artist)
+    );
+    let Ok(resp) = client.get(&search_url).send().await else {
+        return Vec::new();
+    };
+    let Ok(json) = resp.json::<Value>().await else {
+        return Vec::new();
+    };
+    let Some(id) = json
+        .get("data")
+        .and_then(|v| v.as_array())
+        .and_then(|arr| arr.first())
+        .and_then(|item| item.get("id"))
+        .and_then(|v| v.as_u64())
+    else {
+        return Vec::new();
+    };
+    let rel_url = format!("https://api.deezer.com/artist/{id}/related?limit=15");
+    let Ok(rel_resp) = client.get(&rel_url).send().await else {
+        return Vec::new();
+    };
+    let Ok(rel_json) = rel_resp.json::<Value>().await else {
+        return Vec::new();
+    };
+    rel_json
+        .get("data")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|item| item.get("name").and_then(|n| n.as_str()).map(String::from))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+async fn fetch_itunes_related(client: &reqwest::Client, artist: &str) -> Vec<String> {
+    let url = format!(
+        "https://itunes.apple.com/search?media=music&entity=song&limit=15&term={}",
+        percent_encode_basic(artist)
+    );
+    let Ok(resp) = client.get(&url).send().await else {
+        return Vec::new();
+    };
+    let Ok(json) = resp.json::<Value>().await else {
+        return Vec::new();
+    };
+    let mut genre_name = String::new();
+    let mut related = Vec::new();
+    if let Some(arr) = json.get("results").and_then(|v| v.as_array()) {
+        for item in arr {
+            if genre_name.is_empty() {
+                if let Some(g) = item.get("primaryGenreName").and_then(|v| v.as_str()) {
+                    genre_name = g.to_string();
+                }
+            }
+            if let Some(name) = item.get("artistName").and_then(|v| v.as_str()) {
+                if !name.eq_ignore_ascii_case(artist) {
+                    related.push(name.to_string());
+                }
+            }
+        }
+    }
+    if related.is_empty() && !genre_name.is_empty() {
+        let g_url = format!(
+            "https://itunes.apple.com/search?media=music&entity=musicArtist&limit=10&term={}",
+            percent_encode_basic(&genre_name)
+        );
+        if let Ok(r2) = client.get(&g_url).send().await {
+            if let Ok(j2) = r2.json::<Value>().await {
+                if let Some(arr) = j2.get("results").and_then(|v| v.as_array()) {
+                    for item in arr {
+                        if let Some(name) = item.get("artistName").and_then(|v| v.as_str()) {
+                            related.push(name.to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    related
+}
+
+async fn fetch_musicbrainz_related(client: &reqwest::Client, artist: &str) -> Vec<String> {
+    let url = format!(
+        "https://musicbrainz.org/ws/2/artist?query={}&fmt=json&limit=8",
+        percent_encode_basic(artist)
+    );
+    let Ok(resp) = client
+        .get(&url)
+        .header("User-Agent", "AsrX/1.4 (https://github.com/torrserverui)")
+        .send()
+        .await
+    else {
+        return Vec::new();
+    };
+    let Ok(json) = resp.json::<Value>().await else {
+        return Vec::new();
+    };
+    let first_tag = json
+        .get("artists")
+        .and_then(|v| v.as_array())
+        .and_then(|arr| arr.first())
+        .and_then(|a| a.get("tags"))
+        .and_then(|t| t.as_array())
+        .and_then(|tags| tags.first())
+        .and_then(|t| t.get("name"))
+        .and_then(|s| s.as_str())
+        .unwrap_or("");
+    if first_tag.is_empty() {
+        return Vec::new();
+    }
+    let tag_url = format!(
+        "https://musicbrainz.org/ws/2/artist?query=tag:{}&fmt=json&limit=10",
+        percent_encode_basic(first_tag)
+    );
+    let Ok(r2) = client
+        .get(&tag_url)
+        .header("User-Agent", "AsrX/1.4 (https://github.com/torrserverui)")
+        .send()
+        .await
+    else {
+        return Vec::new();
+    };
+    let Ok(j2) = r2.json::<Value>().await else {
+        return Vec::new();
+    };
+    j2.get("artists")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|a| a.get("name").and_then(|n| n.as_str()).map(String::from))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Fetches popular music charts for Day / Week / Month via keyless APIs:
+/// Deezer Public Chart API -> Apple Music RSS fallback.
+pub async fn fetch_music_chart(
+    period: MusicTopPeriod,
+    vpn_socks5h_proxy: Option<&str>,
+) -> Result<Vec<MusicChartItem>, String> {
+    let client = build_search_http_client(vpn_socks5h_proxy, 4, 9)
+        .map_err(|e| format!("HTTP ошибка чарта: {e}"))?;
+
+    let deezer_urls: &[&str] = match period {
+        MusicTopPeriod::Day => &[
+            "https://api.deezer.com/playlist/3155776842/tracks?limit=35",
+            "https://api.deezer.com/chart/0/tracks?limit=35",
+        ],
+        MusicTopPeriod::Week => &[
+            "https://api.deezer.com/chart/0/tracks?limit=40",
+        ],
+        MusicTopPeriod::Month => &[
+            "https://api.deezer.com/playlist/1111142221/tracks?limit=40",
+            "https://api.deezer.com/chart/0/tracks?limit=40",
+        ],
+    };
+
+    for &url in deezer_urls {
+        if let Ok(items) = fetch_deezer_chart_url(&client, url).await {
+            if !items.is_empty() {
+                return Ok(items);
+            }
+        }
+    }
+
+    // Fallback: Apple Music keyless RSS feed (RU then US).
+    let apple_urls: &[&str] = match period {
+        MusicTopPeriod::Day => &[
+            "https://rss.applemarketingtools.com/api/v2/ru/music/most-played/35/songs.json",
+            "https://rss.applemarketingtools.com/api/v2/us/music/most-played/35/songs.json",
+        ],
+        MusicTopPeriod::Week => &[
+            "https://rss.applemarketingtools.com/api/v2/us/music/most-played/40/songs.json",
+            "https://rss.applemarketingtools.com/api/v2/ru/music/most-played/40/songs.json",
+        ],
+        MusicTopPeriod::Month => &[
+            "https://rss.applemarketingtools.com/api/v2/ru/music/most-played/50/songs.json",
+            "https://rss.applemarketingtools.com/api/v2/us/music/most-played/50/songs.json",
+        ],
+    };
+
+    for &url in apple_urls {
+        if let Ok(items) = fetch_apple_rss_chart(&client, url).await {
+            if !items.is_empty() {
+                return Ok(items);
+            }
+        }
+    }
+
+    Err("Не удалось загрузить музыкальный чарт (Deezer / Apple Music недоступны)".to_string())
+}
+
+async fn fetch_deezer_chart_url(
+    client: &reqwest::Client,
+    url: &str,
+) -> Result<Vec<MusicChartItem>, String> {
+    let resp = client.get(url).send().await.map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("Deezer HTTP {}", resp.status()));
+    }
+    let json = resp.json::<Value>().await.map_err(|e| e.to_string())?;
+    let Some(arr) = json.get("data").and_then(|v| v.as_array()) else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::with_capacity(arr.len());
+    for (idx, item) in arr.iter().enumerate() {
+        let title = item
+            .get("title")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let artist = item
+            .get("artist")
+            .and_then(|a| a.get("name"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        if title.is_empty() || artist.is_empty() {
+            continue;
+        }
+        let dur_sec = item.get("duration").and_then(|v| v.as_u64()).unwrap_or(0);
+        let album = item
+            .get("album")
+            .and_then(|a| a.get("title"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let cover = item
+            .get("album")
+            .and_then(|a| a.get("cover_medium").or_else(|| a.get("cover")))
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        out.push(MusicChartItem {
+            rank: (idx + 1) as u32,
+            title,
+            artist,
+            album,
+            duration_ms: dur_sec.saturating_mul(1000),
+            cover_url: cover,
+            source: "Deezer".to_string(),
+        });
+    }
+    Ok(out)
+}
+
+async fn fetch_apple_rss_chart(
+    client: &reqwest::Client,
+    url: &str,
+) -> Result<Vec<MusicChartItem>, String> {
+    let resp = client.get(url).send().await.map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("Apple RSS HTTP {}", resp.status()));
+    }
+    let json = resp.json::<Value>().await.map_err(|e| e.to_string())?;
+    let Some(arr) = json
+        .get("feed")
+        .and_then(|f| f.get("results"))
+        .and_then(|v| v.as_array())
+    else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::with_capacity(arr.len());
+    for (idx, item) in arr.iter().enumerate() {
+        let title = item
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let artist = item
+            .get("artistName")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        if title.is_empty() || artist.is_empty() {
+            continue;
+        }
+        let album = item
+            .get("collectionName")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let cover = item
+            .get("artworkUrl100")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        out.push(MusicChartItem {
+            rank: (idx + 1) as u32,
+            title,
+            artist,
+            album,
+            duration_ms: 0,
+            cover_url: cover,
+            source: "Apple Music".to_string(),
+        });
+    }
+    Ok(out)
+}

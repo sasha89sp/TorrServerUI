@@ -1,0 +1,103 @@
+import { LineEdit } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { MusicState } from "../music_state.slint";
+import { WaveActionBtn } from "music_library_tab.slint";
+import { MusicReleaseCardList } from "music_top_tab.slint";
+
+export component MusicSearchTab inherits VerticalLayout {
+    in property <bool> compact: false;
+    spacing: 12px;
+    alignment: start;
+
+    // Search Bar + Format filter (Любой / MP3 / FLAC)
+    VerticalLayout {
+        spacing: 8px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: stretch;
+
+            search-input := LineEdit {
+                horizontal-stretch: 1;
+                placeholder-text: "Исполнитель, трек или альбом (RuTracker, RuTor, JacRed)…";
+                text <=> MusicState.search-query;
+                accepted(val) => { MusicState.submit-music-search(val); }
+            }
+
+            WaveActionBtn {
+                primary: true;
+                has-icon: true;
+                icon: @image-url("../icons/search.svg");
+                label: compact ? "" : "Найти";
+                clicked => { MusicState.submit-music-search(search-input.text); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+
+            Text {
+                text: "Формат:";
+                color: Theme.text-muted;
+                font-size: Theme.font-meta;
+                vertical-alignment: center;
+            }
+            for fmt-lbl[idx] in ["Любой", "MP3", "FLAC"] : WaveActionBtn {
+                label: fmt-lbl;
+                active: MusicState.search-format == idx;
+                clicked => { MusicState.set-music-search-format(idx); }
+            }
+        }
+    }
+
+    if MusicState.search-loading : Rectangle {
+        height: 52px;
+        border-radius: Theme.radius-card;
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: Theme.border-default;
+        Text {
+            text: "Ищем музыкальные раздачи на трекерах (с учётом AmneziaWG)…";
+            color: Theme.status-warning;
+            font-size: Theme.font-meta;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    if !MusicState.search-loading && MusicState.search-release-rows.length == 0 : Rectangle {
+        vertical-stretch: 0;
+        border-radius: Theme.radius-card;
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: Theme.border-default;
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 6px;
+            alignment: center;
+            Text {
+                text: MusicState.search-query == ""
+                    ? "Введите название группы, трека или альбома"
+                    : "По запросу «" + MusicState.search-query + "» музыкальных раздач не найдено";
+                color: Theme.text-primary;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            Text {
+                text: "Видео и аудиокниги отфильтровываются автоматически. Раскройте любую раздачу, чтобы выбрать отдельные треки (▶ / + / ⬇).";
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+    }
+
+    if !MusicState.search-loading && MusicState.search-release-rows.length > 0 : MusicReleaseCardList {
+        is-top: false;
+    }
+}

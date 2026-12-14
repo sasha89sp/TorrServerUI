@@ -3,9 +3,11 @@ export struct MusicTrackRow {
     title: string,
     artist: string,
     genre: string,
+    format-badge: string,
     size-text: string,
     liked: bool,
     saved: bool,
+    has-magnet: bool,
     playing: bool,
 }
 
@@ -15,6 +17,33 @@ export struct MusicQueueRow {
     artist: string,
     format-tag: string,
     size-text: string,
+}
+
+export struct MusicChartRow {
+    rank: int,
+    title: string,
+    artist: string,
+    duration-text: string,
+    source: string,
+}
+
+export struct MusicReleaseTrackRow {
+    id: string,
+    title: string,
+    artist: string,
+    format-badge: string,
+    duration-text: string,
+    size-text: string,
+}
+
+export struct MusicReleaseRow {
+    id: string,
+    title: string,
+    format-badge: string,
+    size-text: string,
+    seeds-text: string,
+    provider: string,
+    expanded: bool,
 }
 
 export global MusicState {
@@ -29,6 +58,9 @@ export global MusicState {
     in-out property <string> track-artist: "Персональное радио на основе ваших вкусов";
     in-out property <string> track-genre: "";
     in-out property <string> track-reason: "";
+    in-out property <string> track-quality-badge: "";
+    in-out property <string> track-format-short: "";
+    in-out property <bool> track-is-hires: false;
     in-out property <bool> track-liked: false;
     in-out property <bool> track-saved: false;
     in-out property <bool> track-saving: false;
@@ -42,8 +74,16 @@ export global MusicState {
     in-out property <bool> muted: false;
     in-out property <bool> can-go-prev: false;
 
-    in-out property <int> active-mood: 0;
+    // 0 = Моя волна, 1 = Топ, 2 = Поиск, 3 = Мои треки
     in-out property <int> subtab: 0;
+    // Smart Wave filters
+    in-out property <int> active-mood: 0;
+    in-out property <int> active-subgenre: 0;
+    in-out property <bool> subgenres-expanded: false;
+    in-out property <int> active-language: 0;
+    in-out property <int> active-vibe: 0;
+    in-out property <int> active-familiarity: 1;
+
     in-out property <bool> tv-cast-enabled: false;
     in-out property <string> tv-device-label: "";
 
@@ -52,12 +92,32 @@ export global MusicState {
     in-out property <[MusicTrackRow]> library-tracks;
     in-out property <[MusicQueueRow]> queue-tracks;
 
+    // «Топ» tab state
+    in-out property <int> top-mode: 0;
+    in-out property <int> top-period: 1;
+    in-out property <bool> top-loading: false;
+    in-out property <[MusicChartRow]> top-chart-rows;
+    in-out property <[MusicReleaseRow]> top-release-rows;
+
+    // «Поиск» tab state
+    in-out property <string> search-query: "";
+    in-out property <int> search-format: 0;
+    in-out property <bool> search-loading: false;
+    in-out property <[MusicReleaseRow]> search-release-rows;
+    in-out property <string> expanded-release-id: "";
+    in-out property <bool> expanded-release-loading: false;
+    in-out property <[MusicReleaseTrackRow]> expanded-release-tracks;
+
     // Settings -> Music properties
     in-out property <bool> auto-download-liked: false;
     in-out property <string> music-dir: "UserData/Downloads/Music";
     in-out property <int> quality-pref: 0;
     in-out property <int> discovery-level: 1;
     in-out property <bool> auto-pause-on-video: true;
+    in-out property <bool> show-bottom-player: true;
+    in-out property <bool> show-sidebar-player: true;
+    in-out property <bool> pause-on-headphone-unplug: true;
+    in-out property <bool> replay-gain-enabled: true;
 
     callback toggle-play-pause();
     callback stop-music();
@@ -66,7 +126,13 @@ export global MusicState {
     callback toggle-like();
     callback dislike-track();
     callback save-current-track();
+    callback reveal-current-track();
     callback set-mood(int);
+    callback set-subgenre(int);
+    callback toggle-subgenres();
+    callback set-language(int);
+    callback set-vibe(int);
+    callback set-familiarity(int);
     callback set-volume(float);
     callback seek-to(float);
     callback toggle-mute();
@@ -77,13 +143,32 @@ export global MusicState {
     callback toggle-library-like(string);
     callback save-library-track(string);
     callback delete-saved-track(string);
+    callback reveal-library-track(string);
+    callback copy-track-magnet(string);
+    callback copy-track-lan(string);
     callback open-music-settings();
+
+    // «Топ» & «Поиск» callbacks
+    callback set-top-mode(int);
+    callback set-top-period(int);
+    callback refresh-top();
+    callback play-chart-track(int);
+    callback submit-music-search(string);
+    callback set-music-search-format(int);
+    callback toggle-expand-release(string);
+    callback play-release-track(string, string);
+    callback enqueue-release-track(string, string);
+    callback save-release-track(string, string);
 
     // Settings -> Music callbacks
     callback toggle-auto-download-liked();
     callback set-quality-pref(int);
     callback set-discovery-level(int);
     callback toggle-auto-pause-video();
+    callback toggle-show-bottom-player();
+    callback toggle-show-sidebar-player();
+    callback toggle-pause-on-unplug();
+    callback toggle-replay-gain();
     callback pick-music-dir();
     callback open-music-dir();
     callback reset-tastes();

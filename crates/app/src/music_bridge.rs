@@ -1,19 +1,25 @@
+use std::fs;
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use torrserver_core::{
-    audio_extension, format_bytes, format_music_duration, format_taste_summary_ru, MusicMood,
+    format_bytes, format_music_duration, format_taste_summary_ru, MusicDiscoveryLevel,
+    MusicQualityPref,
 };
-use torrserver_platform::AudioPlaybackState;
+use torrserver_infra::replay_gain_multiplier;
+use torrserver_platform::{
+    open_directory_in_file_manager, pick_directory, to_portable_path, AudioPlaybackState,
+};
 use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecModel};
-use torrserver_ui::{MainWindow, MiniConsoleState, MusicQueueRow, MusicState, MusicTrackRow};
+use torrserver_ui::{
+    MainWindow, MusicChartRow, MusicQueueRow, MusicReleaseRow, MusicReleaseTrackRow, MusicState,
+    MusicTrackRow,
+};
 
 pub use crate::music_actions::resolve_effective_music_dir;
-use crate::music_actions::{
-    delete_saved_track_action, dislike_track_action, save_track_to_disk_async,
-    toggle_track_like_action, toggle_tv_cast_action, wire_music_settings_callbacks,
-};
-use crate::music_wave::{play_next_wave_track, play_specific_track, stop_tv_playback_async};
+pub use crate::music_bridge_wire::wire_music_callbacks;
+use crate::music_wave::stop_tv_playback_async;
+use crate::stage8_helpers::show_toast;
 use crate::viewmodel::AppController;
 
 pub fn sync_music_ui(ctrl: &AppController, ui: &MainWindow) {
@@ -23,31 +29,20 @@ pub fn sync_music_ui(ctrl: &AppController, ui: &MainWindow) {
         .lock()
         .map(|s| s.music.clone())
         .unwrap_or_default();
+    ctrl.music
+        .player
+        .set_pause_on_device_change(cfg.pause_on_headphone_unplug);
+
     let cur = ctrl.music.current_track.lock().ok().and_then(|g| g.clone());
     let snap = ctrl.music.player.snapshot();
     let tv_on = ctrl.music.tv_cast_enabled.load(Ordering::SeqCst);
     let loading = ctrl.music.is_loading.load(Ordering::SeqCst);
     let saving = ctrl.music.is_saving.load(Ordering::SeqCst);
-    let status = ctrl
-        .music
-        .status_text
-        .lock()
-        .map(|g| g.clone())
-        .unwrap_or_default();
-    let mood = ctrl
-        .music
-        .active_mood
-        .lock()
-        .map(|g| g.as_index())
-        .unwrap_or(0);
+    let status = ctrl.music.status_text.lock().map(|g| g.clone()).unwrap_or_default();
+    let wf = ctrl.music.wave_filter.lock().map(|g| g.clone()).unwrap_or_default();
     let tastes = ctrl.music.tastes.lock().map(|g| g.clone()).unwrap_or_default();
     let lib = ctrl.music.library.lock().map(|g| g.clone()).unwrap_or_default();
-    let can_prev = ctrl
-        .music
-        .session_history
-        .lock()
-        .map(|g| !g.is_empty())
-        .unwrap_or(false);
+    let can_prev = ctrl.music.session_history.lock().map(|g| !g.is_empty()).unwrap_or(false);
     let tv_lbl = ctrl
         .music
         .tv_device
@@ -66,8 +61,13 @@ pub fn sync_music_ui(ctrl: &AppController, ui: &MainWindow) {
     });
     m.set_is_paused(!tv_on && snap.state == AudioPlaybackState::Paused);
     m.set_status_text(SharedString::from(status));
-    m.set_active_mood(mood);
     m.set_subtab(ctrl.music.subtab.load(Ordering::SeqCst) as i32);
+    m.set_active_mood(wf.genre.as_index());
+    m.set_active_subgenre(wf.subgenre.as_index());
+    m.set_subgenres_expanded(ctrl.music.subgenres_expanded.load(Ordering::SeqCst));
+    m.set_active_language(wf.language.as_index());
+    m.set_active_vibe(wf.vibe.as_index());
+    m.set_active_familiarity(wf.familiarity.as_index());
     m.set_can_go_prev(can_prev);
     m.set_muted(ctrl.music.muted.load(Ordering::SeqCst));
     m.set_volume(ctrl.music.volume.lock().map(|g| *g).unwrap_or(cfg.volume));
@@ -82,16 +82,23 @@ pub fn sync_music_ui(ctrl: &AppController, ui: &MainWindow) {
         m.set_track_artist(SharedString::from(tr.artist.as_str()));
         m.set_track_genre(SharedString::from(tr.genre.as_str()));
         m.set_track_reason(SharedString::from(tr.reason_label.as_str()));
+        m.set_track_quality_badge(SharedString::from(tr.format_quality_badge()));
+        m.set_track_format_short(SharedString::from(tr.format_short_badge()));
+        m.set_track_is_hires(tr.is_hires_or_flac());
         m.set_track_liked(tr.liked);
         m.set_track_saved(is_saved);
+        if tr.duration_ms > 0 && snap.duration_ms == 0 {
+            m.set_duration_text(SharedString::from(format_music_duration(tr.duration_ms)));
+        }
     } else {
         m.set_track_id(SharedString::default());
         m.set_track_title(SharedString::from("Моя волна"));
-        m.set_track_artist(SharedString::from(
-            "Персональное радио на основе ваших вкусов",
-        ));
+        m.set_track_artist(SharedString::from("Персональное радио на основе ваших вкусов"));
         m.set_track_genre(SharedString::default());
         m.set_track_reason(SharedString::default());
+        m.set_track_quality_badge(SharedString::default());
+        m.set_track_format_short(SharedString::default());
+        m.set_track_is_hires(false);
         m.set_track_liked(false);
         m.set_track_saved(false);
         m.set_has_cover(false);
@@ -102,27 +109,26 @@ pub fn sync_music_ui(ctrl: &AppController, ui: &MainWindow) {
 
     m.set_taste_summary(SharedString::from(format_taste_summary_ru(&tastes)));
     m.set_library_count(lib.len() as i32);
-    let rows: Vec<MusicTrackRow> = lib
+    let lib_rows: Vec<MusicTrackRow> = lib
         .iter()
-        .map(|t| {
-            let saved = !t.saved_path.is_empty() && Path::new(&t.saved_path).is_file();
-            MusicTrackRow {
-                id: SharedString::from(t.id.as_str()),
-                title: SharedString::from(t.title.as_str()),
-                artist: SharedString::from(t.artist.as_str()),
-                genre: SharedString::from(t.genre.as_str()),
-                size_text: SharedString::from(if t.file_size > 0 {
-                    format_bytes(t.file_size)
-                } else {
-                    String::new()
-                }),
-                liked: t.liked,
-                saved,
-                playing: !cur_id.is_empty() && t.id == cur_id,
-            }
+        .map(|t| MusicTrackRow {
+            id: SharedString::from(t.id.as_str()),
+            title: SharedString::from(t.title.as_str()),
+            artist: SharedString::from(t.artist.as_str()),
+            genre: SharedString::from(t.genre.as_str()),
+            format_badge: SharedString::from(t.format_short_badge()),
+            size_text: SharedString::from(if t.file_size > 0 {
+                format_bytes(t.file_size)
+            } else {
+                String::new()
+            }),
+            liked: t.liked,
+            saved: !t.saved_path.is_empty() && Path::new(&t.saved_path).is_file(),
+            has_magnet: !t.magnet.trim().is_empty() && !t.torrent_hash.trim().is_empty(),
+            playing: !cur_id.is_empty() && t.id == cur_id,
         })
         .collect();
-    m.set_library_tracks(ModelRc::new(VecModel::from(rows)));
+    m.set_library_tracks(ModelRc::new(VecModel::from(lib_rows)));
 
     let queue_rows: Vec<MusicQueueRow> = ctrl
         .music
@@ -131,32 +137,136 @@ pub fn sync_music_ui(ctrl: &AppController, ui: &MainWindow) {
         .map(|q| {
             q.iter()
                 .take(8)
-                .map(|t| {
-                    let ext = audio_extension(&t.file_name).to_ascii_uppercase();
-                    MusicQueueRow {
-                        id: SharedString::from(t.id.as_str()),
-                        title: SharedString::from(t.title.as_str()),
-                        artist: SharedString::from(t.artist.as_str()),
-                        format_tag: SharedString::from(ext),
-                        size_text: SharedString::from(if t.file_size > 0 {
-                            format_bytes(t.file_size)
-                        } else {
-                            String::new()
-                        }),
-                    }
+                .map(|t| MusicQueueRow {
+                    id: SharedString::from(t.id.as_str()),
+                    title: SharedString::from(t.title.as_str()),
+                    artist: SharedString::from(t.artist.as_str()),
+                    format_tag: SharedString::from(t.format_short_badge()),
+                    size_text: SharedString::from(if t.file_size > 0 {
+                        format_bytes(t.file_size)
+                    } else {
+                        String::new()
+                    }),
                 })
                 .collect()
         })
         .unwrap_or_default();
     m.set_queue_tracks(ModelRc::new(VecModel::from(queue_rows)));
 
-    // Settings -> Music sync
-    let dir_display = resolve_effective_music_dir(ctrl).display().to_string();
+    sync_top_and_search_models(ctrl, ui);
+
     m.set_auto_download_liked(cfg.auto_download_liked);
-    m.set_music_dir(SharedString::from(dir_display));
+    m.set_music_dir(SharedString::from(
+        resolve_effective_music_dir(ctrl).display().to_string(),
+    ));
     m.set_quality_pref(cfg.quality_pref.as_index());
     m.set_discovery_level(cfg.discovery_level.as_index());
     m.set_auto_pause_on_video(cfg.auto_pause_on_video);
+    m.set_show_bottom_player(cfg.show_bottom_player);
+    m.set_show_sidebar_player(cfg.show_sidebar_player);
+    m.set_pause_on_headphone_unplug(cfg.pause_on_headphone_unplug);
+    m.set_replay_gain_enabled(cfg.replay_gain_enabled);
+}
+
+fn sync_top_and_search_models(ctrl: &AppController, ui: &MainWindow) {
+    let m = ui.global::<MusicState>();
+    let exp_id = ctrl
+        .music
+        .expanded_release_id
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    m.set_top_mode(ctrl.music.top_mode.lock().map(|g| g.as_index()).unwrap_or(0));
+    m.set_top_period(ctrl.music.top_period.lock().map(|g| g.as_index()).unwrap_or(1));
+    m.set_top_loading(ctrl.music.top_loading.load(Ordering::SeqCst));
+    m.set_search_format(
+        ctrl.music
+            .search_format
+            .lock()
+            .map(|g| g.as_index())
+            .unwrap_or(0),
+    );
+    m.set_search_loading(ctrl.music.search_loading.load(Ordering::SeqCst));
+    m.set_expanded_release_id(SharedString::from(exp_id.as_str()));
+    m.set_expanded_release_loading(ctrl.music.expanded_release_loading.load(Ordering::SeqCst));
+
+    let chart_rows: Vec<MusicChartRow> = ctrl
+        .music
+        .top_chart
+        .lock()
+        .map(|g| {
+            g.iter()
+                .map(|c| MusicChartRow {
+                    rank: c.rank as i32,
+                    title: SharedString::from(c.title.as_str()),
+                    artist: SharedString::from(c.artist.as_str()),
+                    duration_text: SharedString::from(if c.duration_ms > 0 {
+                        format_music_duration(c.duration_ms)
+                    } else {
+                        String::new()
+                    }),
+                    source: SharedString::from(c.source.as_str()),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    m.set_top_chart_rows(ModelRc::new(VecModel::from(chart_rows)));
+
+    let mut expanded_tracks: Vec<MusicReleaseTrackRow> = Vec::new();
+    let map_rel = |r: &torrserver_core::MusicReleaseItem, exp_tracks: &mut Vec<MusicReleaseTrackRow>| {
+        let is_exp = !exp_id.is_empty() && r.id == exp_id;
+        if is_exp {
+            *exp_tracks = r
+                .tracks
+                .iter()
+                .map(|t| MusicReleaseTrackRow {
+                    id: SharedString::from(t.id.as_str()),
+                    title: SharedString::from(t.title.as_str()),
+                    artist: SharedString::from(t.artist.as_str()),
+                    format_badge: SharedString::from(t.format_short_badge()),
+                    duration_text: SharedString::from(if t.duration_ms > 0 {
+                        format_music_duration(t.duration_ms)
+                    } else {
+                        String::new()
+                    }),
+                    size_text: SharedString::from(if t.file_size > 0 {
+                        format_bytes(t.file_size)
+                    } else {
+                        String::new()
+                    }),
+                })
+                .collect();
+        }
+        MusicReleaseRow {
+            id: SharedString::from(r.id.as_str()),
+            title: SharedString::from(r.title.as_str()),
+            format_badge: SharedString::from(r.format_tag.as_str()),
+            size_text: SharedString::from(if r.size_bytes > 0 {
+                format_bytes(r.size_bytes)
+            } else {
+                "—".to_string()
+            }),
+            seeds_text: SharedString::from(r.seeds.to_string()),
+            provider: SharedString::from(r.provider.as_str()),
+            expanded: is_exp,
+        }
+    };
+
+    let top_rels: Vec<MusicReleaseRow> = ctrl
+        .music
+        .top_releases
+        .lock()
+        .map(|g| g.iter().map(|r| map_rel(r, &mut expanded_tracks)).collect())
+        .unwrap_or_default();
+    let search_rels: Vec<MusicReleaseRow> = ctrl
+        .music
+        .search_releases
+        .lock()
+        .map(|g| g.iter().map(|r| map_rel(r, &mut expanded_tracks)).collect())
+        .unwrap_or_default();
+    m.set_top_release_rows(ModelRc::new(VecModel::from(top_rels)));
+    m.set_search_release_rows(ModelRc::new(VecModel::from(search_rels)));
+    m.set_expanded_release_tracks(ModelRc::new(VecModel::from(expanded_tracks)));
 }
 
 pub fn push_music_ui_async(ctrl: &Arc<AppController>, weak: &slint::Weak<MainWindow>) {
@@ -169,7 +279,6 @@ pub fn push_music_ui_async(ctrl: &Arc<AppController>, weak: &slint::Weak<MainWin
     });
 }
 
-/// Automatically pauses «Моя волна» when a movie/series playback starts if enabled in Music settings.
 pub fn pause_music_for_video_if_enabled(ctrl: &Arc<AppController>, weak: &slint::Weak<MainWindow>) {
     let enabled = ctrl
         .settings
@@ -185,289 +294,163 @@ pub fn pause_music_for_video_if_enabled(ctrl: &Arc<AppController>, weak: &slint:
         push_music_ui_async(ctrl, weak);
         return;
     }
-    let snap = ctrl.music.player.snapshot();
-    if snap.state == AudioPlaybackState::Playing {
+    if ctrl.music.player.snapshot().state == AudioPlaybackState::Playing {
         ctrl.music.player.pause();
         ctrl.music.set_status("Пауза (запущен фильм)");
         push_music_ui_async(ctrl, weak);
     }
 }
 
-pub fn wire_music_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
+pub fn wire_music_settings_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let m = ui.global::<MusicState>();
 
     {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
-        m.on_toggle_play_pause(move || {
-            let has_track = c.music.current_track.lock().map(|g| g.is_some()).unwrap_or(false);
-            if !has_track {
-                play_next_wave_track(&c, w.clone(), false);
-                return;
-            }
-            if c.music.tv_cast_enabled.load(Ordering::SeqCst) {
-                stop_tv_playback_async(&c);
-                c.music.bump_generation();
-                c.music.set_status("Остановлено на ТВ");
-                push_music_ui_async(&c, &w);
-                return;
-            }
-            let snap = c.music.player.snapshot();
-            match snap.state {
-                AudioPlaybackState::Playing => {
-                    c.music.player.pause();
-                    c.music.set_status("Пауза");
-                    push_music_ui_async(&c, &w);
-                }
-                AudioPlaybackState::Paused => {
-                    c.music.player.resume();
-                    c.music.set_status("Играет");
-                    push_music_ui_async(&c, &w);
-                }
-                _ => play_next_wave_track(&c, w.clone(), false),
-            }
-        });
-    }
-
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        m.on_stop_music(move || {
-            c.music.bump_generation();
-            c.music.is_loading.store(false, Ordering::SeqCst);
-            c.music.player.stop();
-            if c.music.tv_cast_enabled.load(Ordering::SeqCst) {
-                stop_tv_playback_async(&c);
-            }
-            if let Ok(mut cur) = c.music.current_track.lock() {
-                *cur = None;
-            }
-            c.music.set_status("Воспроизведение остановлено");
+        m.on_toggle_auto_download_liked(move || {
+            c.mutate_settings(|s| s.music.auto_download_liked = !s.music.auto_download_liked);
             push_music_ui_async(&c, &w);
         });
     }
-
     {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
-        m.on_next_track(move || play_next_wave_track(&c, w.clone(), true));
-    }
-
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        m.on_prev_track(move || {
-            let prev = c.music.session_history.lock().ok().and_then(|mut h| h.pop());
-            if let Some(track) = prev {
-                play_specific_track(&c, w.clone(), track, false);
-            }
-        });
-    }
-
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        m.on_toggle_like(move || {
-            let cur_opt = c.music.current_track.lock().ok().and_then(|g| g.clone());
-            if let Some(track) = cur_opt {
-                toggle_track_like_action(&c, w.clone(), track);
-            }
-        });
-    }
-
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        m.on_dislike_track(move || {
-            let cur_opt = c.music.current_track.lock().ok().and_then(|g| g.clone());
-            if let Some(track) = cur_opt {
-                dislike_track_action(&c, w.clone(), track);
-            }
-        });
-    }
-
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        m.on_save_current_track(move || {
-            let cur_opt = c.music.current_track.lock().ok().and_then(|g| g.clone());
-            if let Some(track) = cur_opt {
-                save_track_to_disk_async(&c, w.clone(), track);
-            }
-        });
-    }
-
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        m.on_set_mood(move |idx| {
-            let mood = MusicMood::from_index(idx);
-            if let Ok(mut g) = c.music.active_mood.lock() {
-                *g = mood;
-            }
+        m.on_set_quality_pref(move |idx| {
+            c.mutate_settings(|s| s.music.quality_pref = MusicQualityPref::from_index(idx));
             if let Ok(mut q) = c.music.queue.lock() {
                 q.clear();
             }
-            let active = c.music.current_track.lock().map(|g| g.is_some()).unwrap_or(false)
-                || c.music.is_loading.load(Ordering::SeqCst);
-            push_music_ui_async(&c, &w);
-            if active {
-                play_next_wave_track(&c, w.clone(), false);
-            }
-        });
-    }
-
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        m.on_set_volume(move |vol| {
-            let v = vol.clamp(0.0, 1.0);
-            c.music.muted.store(false, Ordering::SeqCst);
-            if let Ok(mut g) = c.music.volume.lock() {
-                *g = v;
-            }
-            c.music.player.set_volume(v);
-            c.mutate_settings(|s| s.music.volume = v);
             push_music_ui_async(&c, &w);
         });
     }
-
     {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
-        m.on_seek_to(move |frac| {
-            if c.music.tv_cast_enabled.load(Ordering::SeqCst)
-                || c.music.is_loading.load(Ordering::SeqCst)
-            {
-                return;
+        m.on_set_discovery_level(move |idx| {
+            let level = MusicDiscoveryLevel::from_index(idx);
+            c.mutate_settings(|s| s.music.discovery_level = level);
+            if let Ok(mut f) = c.music.wave_filter.lock() {
+                f.familiarity = level;
             }
-            let f = frac.clamp(0.0, 1.0);
-            let snap = c.music.player.snapshot();
-            if snap.duration_ms == 0 {
-                return;
-            }
-            let target_ms = ((snap.duration_ms as f64) * (f as f64)).round() as u64;
-            c.music.player.seek(target_ms);
-            let pos_txt = format_music_duration(target_ms);
-            if let Some(win) = w.upgrade() {
-                let ms = win.global::<MusicState>();
-                ms.set_progress(f);
-                ms.set_position_text(SharedString::from(pos_txt));
-            }
+            push_music_ui_async(&c, &w);
         });
     }
-
     {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
-        m.on_play_queue_track(move |id| {
-            let tid = id.to_string();
-            let chosen = c.music.queue.lock().ok().and_then(|mut q| {
-                q.iter()
-                    .position(|t| t.id == tid)
-                    .and_then(|idx| q.remove(idx))
+        m.on_toggle_auto_pause_video(move || {
+            c.mutate_settings(|s| s.music.auto_pause_on_video = !s.music.auto_pause_on_video);
+            push_music_ui_async(&c, &w);
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        m.on_toggle_show_bottom_player(move || {
+            c.mutate_settings(|s| s.music.show_bottom_player = !s.music.show_bottom_player);
+            push_music_ui_async(&c, &w);
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        m.on_toggle_show_sidebar_player(move || {
+            c.mutate_settings(|s| s.music.show_sidebar_player = !s.music.show_sidebar_player);
+            push_music_ui_async(&c, &w);
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        m.on_toggle_pause_on_unplug(move || {
+            let next = c.mutate_settings(|s| {
+                s.music.pause_on_headphone_unplug = !s.music.pause_on_headphone_unplug;
             });
-            if let Some(track) = chosen {
-                play_specific_track(&c, w.clone(), track, true);
-            }
-        });
-    }
-
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        m.on_toggle_mute(move || {
-            let next = !c.music.muted.load(Ordering::SeqCst);
-            c.music.muted.store(next, Ordering::SeqCst);
-            c.music.player.set_volume(c.music.effective_volume());
+            c.music
+                .player
+                .set_pause_on_device_change(next.music.pause_on_headphone_unplug);
             push_music_ui_async(&c, &w);
         });
     }
-
     {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
-        m.on_toggle_tv_cast(move || toggle_tv_cast_action(&c, w.clone()));
-    }
-
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        m.on_select_subtab(move |tab| {
-            c.music.subtab.store(if tab == 1 { 1 } else { 0 }, Ordering::SeqCst);
+        m.on_toggle_replay_gain(move || {
+            let next = c.mutate_settings(|s| {
+                s.music.replay_gain_enabled = !s.music.replay_gain_enabled;
+            });
+            let rg_db = c
+                .music
+                .current_track
+                .lock()
+                .ok()
+                .and_then(|g| g.as_ref().and_then(|t| t.replay_gain_db));
+            let mult = replay_gain_multiplier(rg_db, next.music.replay_gain_enabled);
+            c.music.player.set_gain_multiplier(mult);
             push_music_ui_async(&c, &w);
         });
     }
-
     {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
-        m.on_play_library_track(move |id| {
-            let tid = id.to_string();
-            let found = c
-                .music
-                .library
-                .lock()
-                .ok()
-                .and_then(|l| l.iter().find(|t| t.id == tid).cloned());
-            if let Some(track) = found {
-                c.music.subtab.store(0, Ordering::SeqCst);
-                play_specific_track(&c, w.clone(), track, true);
-            }
+        m.on_pick_music_dir(move || {
+            let root = c.storage.paths.root.clone();
+            let c_bg = Arc::clone(&c);
+            let w_bg = w.clone();
+            c.runtime.spawn_blocking(move || {
+                if let Some(chosen) = pick_directory() {
+                    let portable = to_portable_path(&root, &chosen);
+                    c_bg.mutate_settings(|s| s.music.music_dir = portable);
+                    push_music_ui_async(&c_bg, &w_bg);
+                }
+            });
         });
     }
-
     {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
-        m.on_toggle_library_like(move |id| {
-            let tid = id.to_string();
-            let found = c
-                .music
-                .library
-                .lock()
-                .ok()
-                .and_then(|l| l.iter().find(|t| t.id == tid).cloned());
-            if let Some(track) = found {
-                toggle_track_like_action(&c, w.clone(), track);
+        m.on_open_music_dir(move || {
+            let dir = resolve_effective_music_dir(&c);
+            let _ = fs::create_dir_all(&dir);
+            if let Err(err) = open_directory_in_file_manager(&dir) {
+                show_toast(&c.runtime, &w, err);
             }
         });
     }
-
     {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
-        m.on_save_library_track(move |id| {
-            let tid = id.to_string();
-            let found = c
-                .music
-                .library
-                .lock()
-                .ok()
-                .and_then(|l| l.iter().find(|t| t.id == tid).cloned());
-            if let Some(track) = found {
-                save_track_to_disk_async(&c, w.clone(), track);
-            }
+        m.on_reset_tastes(move || {
+            let db = c.db.clone();
+            let c_bg = Arc::clone(&c);
+            let w_bg = w.clone();
+            c.runtime.spawn_blocking(move || {
+                let _ = db.clear_music_tastes();
+                if let Ok(mut sim) = c_bg.music.similar_artists_cache.lock() {
+                    sim.clear();
+                }
+                c_bg.music.refresh_from_db(&db);
+                push_music_ui_async(&c_bg, &w_bg);
+            });
+            show_toast(&c.runtime, &w, "Профиль музыкальных вкусов сброшен");
         });
     }
-
     {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
-        m.on_delete_saved_track(move |id| {
-            delete_saved_track_action(&c, w.clone(), id.to_string());
+        m.on_clear_history(move || {
+            let db = c.db.clone();
+            let c_bg = Arc::clone(&c);
+            let w_bg = w.clone();
+            c.runtime.spawn_blocking(move || {
+                let _ = db.clear_music_play_history();
+                if let Ok(mut tr) = c_bg.music.tried_torrent_hashes.lock() {
+                    tr.clear();
+                }
+                c_bg.music.refresh_from_db(&db);
+                push_music_ui_async(&c_bg, &w_bg);
+            });
+            show_toast(&c.runtime, &w, "История прослушиваний очищена");
         });
     }
-
-    {
-        let w = ui.as_weak();
-        m.on_open_music_settings(move || {
-            if let Some(win) = w.upgrade() {
-                win.global::<MiniConsoleState>().set_settings_subtab(8);
-                win.set_active_tab(6);
-            }
-        });
-    }
-
-    wire_music_settings_callbacks(ctrl, ui);
 }

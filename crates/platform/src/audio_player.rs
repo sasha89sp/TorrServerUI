@@ -1,12 +1,8 @@
 use std::path::PathBuf;
 #[cfg(not(target_os = "android"))]
-use std::fs::File;
-#[cfg(not(target_os = "android"))]
-use std::io::BufReader;
-#[cfg(not(target_os = "android"))]
 use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 #[cfg(not(target_os = "android"))]
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, Sender};
 #[cfg(not(target_os = "android"))]
 use std::sync::{Arc, Mutex};
 #[cfg(not(target_os = "android"))]
@@ -35,7 +31,7 @@ impl AudioPlaybackState {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct AudioSnapshot {
     pub state: AudioPlaybackState,
     pub position_ms: u64,
@@ -43,14 +39,9 @@ pub struct AudioSnapshot {
     pub error: Option<String>,
 }
 
-impl Default for AudioSnapshot {
+impl Default for AudioPlaybackState {
     fn default() -> Self {
-        Self {
-            state: AudioPlaybackState::Idle,
-            position_ms: 0,
-            duration_ms: 0,
-            error: None,
-        }
+        Self::Idle
     }
 }
 
@@ -61,22 +52,29 @@ pub enum AudioSource {
 }
 
 #[cfg(not(target_os = "android"))]
-enum AudioCmd {
-    PlayFile { path: PathBuf, volume: f32 },
+pub(crate) enum AudioCmd {
+    PlayFile {
+        path: PathBuf,
+        volume: f32,
+        gain_mult: f32,
+        known_duration_ms: u64,
+    },
     Pause,
     Resume,
     Stop,
     SetVolume(f32),
+    SetGainMultiplier(f32),
+    SetPauseOnDeviceChange(bool),
     Seek(Duration),
     Shutdown,
 }
 
 #[cfg(not(target_os = "android"))]
-struct SharedDesktopState {
-    state: AtomicU8,
-    pos_ms: AtomicU64,
-    dur_ms: AtomicU64,
-    error: Mutex<Option<String>>,
+pub(crate) struct SharedDesktopState {
+    pub(crate) state: AtomicU8,
+    pub(crate) pos_ms: AtomicU64,
+    pub(crate) dur_ms: AtomicU64,
+    pub(crate) error: Mutex<Option<String>>,
 }
 
 #[cfg(not(target_os = "android"))]
@@ -90,14 +88,14 @@ impl SharedDesktopState {
         }
     }
 
-    fn set_error(&self, msg: String) {
+    pub(crate) fn set_error(&self, msg: String) {
         if let Ok(mut g) = self.error.lock() {
             *g = Some(msg);
         }
         self.state.store(AudioPlaybackState::Error as u8, Ordering::SeqCst);
     }
 
-    fn clear_error(&self) {
+    pub(crate) fn clear_error(&self) {
         if let Ok(mut g) = self.error.lock() {
             *g = None;
         }
@@ -105,8 +103,9 @@ impl SharedDesktopState {
 }
 
 /// Cross-platform native in-app audio player:
-/// - Windows / macOS / Linux: dedicated background thread using pure-Rust `rodio` 0.20 (`symphonia-all`).
-/// - Android: native `android.media.MediaPlayer` via JNI (supports both MatriX HTTP URLs and local files).
+/// - Windows / macOS / Linux: dedicated background thread using pure-Rust `rodio` 0.20 (`symphonia-all`),
+///   with ReplayGain volume normalization and hot audio output device switching via `rodio::cpal`.
+/// - Android: native `android.media.MediaPlayer` via JNI (supports AudioFocus, noisy-unplug pause & MediaSession).
 #[derive(Clone)]
 pub struct NativeAudioPlayer {
     #[cfg(not(target_os = "android"))]
@@ -126,7 +125,7 @@ impl NativeAudioPlayer {
             let shared_bg = Arc::clone(&shared);
             let _ = std::thread::Builder::new()
                 .name("asrx-audio".to_string())
-                .spawn(move || desktop_audio_loop(rx, shared_bg));
+                .spawn(move || crate::audio_player_desktop::desktop_audio_loop(rx, shared_bg));
             Self { tx, shared }
         }
         #[cfg(target_os = "android")]
@@ -136,7 +135,18 @@ impl NativeAudioPlayer {
     }
 
     pub fn play(&self, source: AudioSource, volume: f32) -> Result<(), String> {
+        self.play_with_options(source, volume, 1.0, 0)
+    }
+
+    pub fn play_with_options(
+        &self,
+        source: AudioSource,
+        volume: f32,
+        gain_mult: f32,
+        known_duration_ms: u64,
+    ) -> Result<(), String> {
         let vol = volume.clamp(0.0, 1.0);
+        let gain = gain_mult.clamp(0.18, 2.0);
         #[cfg(not(target_os = "android"))]
         {
             match source {
@@ -146,9 +156,14 @@ impl NativeAudioPlayer {
                         .state
                         .store(AudioPlaybackState::Loading as u8, Ordering::SeqCst);
                     self.shared.pos_ms.store(0, Ordering::SeqCst);
-                    self.shared.dur_ms.store(0, Ordering::SeqCst);
+                    self.shared.dur_ms.store(known_duration_ms, Ordering::SeqCst);
                     self.tx
-                        .send(AudioCmd::PlayFile { path, volume: vol })
+                        .send(AudioCmd::PlayFile {
+                            path,
+                            volume: vol,
+                            gain_mult: gain,
+                            known_duration_ms,
+                        })
                         .map_err(|_| "Аудиопоток не запущен".to_string())
                 }
                 AudioSource::Url(_) => {
@@ -158,11 +173,13 @@ impl NativeAudioPlayer {
         }
         #[cfg(target_os = "android")]
         {
+            let _ = known_duration_ms;
+            let eff_vol = (vol * gain).clamp(0.0, 1.0);
             let target = match source {
                 AudioSource::File(p) => p.display().to_string(),
                 AudioSource::Url(u) => u,
             };
-            crate::android_audio::android_music_play(&target, vol)
+            crate::android_audio::android_music_play(&target, eff_vol)
         }
     }
 
@@ -208,6 +225,30 @@ impl NativeAudioPlayer {
         #[cfg(target_os = "android")]
         {
             crate::android_audio::android_music_set_volume(vol);
+        }
+    }
+
+    pub fn set_gain_multiplier(&self, gain_mult: f32) {
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = self
+                .tx
+                .send(AudioCmd::SetGainMultiplier(gain_mult.clamp(0.18, 2.0)));
+        }
+        #[cfg(target_os = "android")]
+        {
+            let _ = gain_mult;
+        }
+    }
+
+    pub fn set_pause_on_device_change(&self, enabled: bool) {
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = self.tx.send(AudioCmd::SetPauseOnDeviceChange(enabled));
+        }
+        #[cfg(target_os = "android")]
+        {
+            let _ = enabled;
         }
     }
 
@@ -257,150 +298,5 @@ impl NativeAudioPlayer {
 impl Default for NativeAudioPlayer {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-#[cfg(not(target_os = "android"))]
-fn desktop_audio_loop(rx: Receiver<AudioCmd>, shared: Arc<SharedDesktopState>) {
-    use rodio::{Decoder, OutputStream, Sink, Source};
-
-    let mut output_pair: Option<(OutputStream, rodio::OutputStreamHandle)> = None;
-    let mut active_sink: Option<Sink> = None;
-
-    loop {
-        let cmd = match rx.recv_timeout(Duration::from_millis(160)) {
-            Ok(c) => Some(c),
-            Err(RecvTimeoutError::Timeout) => None,
-            Err(RecvTimeoutError::Disconnected) => break,
-        };
-
-        if let Some(command) = cmd {
-            match command {
-                AudioCmd::PlayFile { path, volume } => {
-                    let play_volume = volume.clamp(0.0, 1.0);
-                    if let Some(old) = active_sink.take() {
-                        old.stop();
-                    }
-                    shared.clear_error();
-                    shared.pos_ms.store(0, Ordering::SeqCst);
-                    shared.dur_ms.store(0, Ordering::SeqCst);
-
-                    if output_pair.is_none() {
-                        match OutputStream::try_default() {
-                            Ok(pair) => output_pair = Some(pair),
-                            Err(err) => {
-                                shared.set_error(format!("Аудиоустройство недоступно: {err}"));
-                                continue;
-                            }
-                        }
-                    }
-
-                    let file = match File::open(&path) {
-                        Ok(f) => f,
-                        Err(err) => {
-                            shared.set_error(format!("Не удалось открыть аудиофайл: {err}"));
-                            continue;
-                        }
-                    };
-                    let decoder = match Decoder::new(BufReader::new(file)) {
-                        Ok(d) => d,
-                        Err(err) => {
-                            shared.set_error(format!("Формат трека не поддерживается: {err}"));
-                            continue;
-                        }
-                    };
-                    let dur_ms = decoder
-                        .total_duration()
-                        .map(|d| d.as_millis() as u64)
-                        .unwrap_or(0);
-                    let Some((_, ref handle)) = output_pair else {
-                        shared.set_error("Аудиоустройство не инициализировано".to_string());
-                        continue;
-                    };
-                    match Sink::try_new(handle) {
-                        Ok(sink) => {
-                            sink.set_volume(play_volume);
-                            sink.append(decoder);
-                            sink.play();
-                            shared.dur_ms.store(dur_ms, Ordering::SeqCst);
-                            shared.pos_ms.store(0, Ordering::SeqCst);
-                            shared
-                                .state
-                                .store(AudioPlaybackState::Playing as u8, Ordering::SeqCst);
-                            active_sink = Some(sink);
-                        }
-                        Err(err) => {
-                            shared.set_error(format!("Ошибка аудиовыхода: {err}"));
-                        }
-                    }
-                }
-                AudioCmd::Pause => {
-                    if let Some(ref sink) = active_sink {
-                        sink.pause();
-                        shared
-                            .state
-                            .store(AudioPlaybackState::Paused as u8, Ordering::SeqCst);
-                    }
-                }
-                AudioCmd::Resume => {
-                    if let Some(ref sink) = active_sink {
-                        sink.play();
-                        shared
-                            .state
-                            .store(AudioPlaybackState::Playing as u8, Ordering::SeqCst);
-                    }
-                }
-                AudioCmd::Stop => {
-                    if let Some(old) = active_sink.take() {
-                        old.stop();
-                    }
-                    shared.pos_ms.store(0, Ordering::SeqCst);
-                    shared.dur_ms.store(0, Ordering::SeqCst);
-                    shared
-                        .state
-                        .store(AudioPlaybackState::Idle as u8, Ordering::SeqCst);
-                }
-                AudioCmd::SetVolume(vol) => {
-                    let clamped = vol.clamp(0.0, 1.0);
-                    if let Some(ref sink) = active_sink {
-                        sink.set_volume(clamped);
-                    }
-                }
-                AudioCmd::Seek(target) => {
-                    if let Some(ref sink) = active_sink {
-                        let dur = shared.dur_ms.load(Ordering::SeqCst);
-                        let target_ms = target.as_millis() as u64;
-                        let clamped_ms = if dur > 0 {
-                            target_ms.min(dur.saturating_sub(200))
-                        } else {
-                            target_ms
-                        };
-                        if sink.try_seek(Duration::from_millis(clamped_ms)).is_ok() {
-                            shared.pos_ms.store(clamped_ms, Ordering::SeqCst);
-                        }
-                    }
-                }
-                AudioCmd::Shutdown => {
-                    if let Some(old) = active_sink.take() {
-                        old.stop();
-                    }
-                    break;
-                }
-            }
-        }
-
-        if let Some(ref sink) = active_sink {
-            let pos = sink.get_pos().as_millis() as u64;
-            shared.pos_ms.store(pos, Ordering::SeqCst);
-            if sink.empty() {
-                let st = AudioPlaybackState::from_code(shared.state.load(Ordering::SeqCst));
-                if st == AudioPlaybackState::Playing {
-                    shared
-                        .state
-                        .store(AudioPlaybackState::Ended as u8, Ordering::SeqCst);
-                }
-                active_sink = None;
-            }
-        }
     }
 }

@@ -233,6 +233,15 @@ pub fn run_webdav_sync_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainW
             merged_note.push_str("VPN пропущен (нужен Мастер-пароль)");
         }
 
+        // 4. Path-safe music tastes/likes/«Мои треки» merge (`music_sync.json` never touches local `saved_path`).
+        if let Some(tag) = crate::music_media::sync_music_bundle_over_webdav(&c, &client).await {
+            if !merged_note.is_empty() && !merged_note.ends_with("; ") {
+                merged_note.push_str("; ");
+            }
+            merged_note.push_str(tag);
+            crate::music_bridge::push_music_ui_async(&c, &weak);
+        }
+
         client.release_lock().await;
         c.logger.info(format!("WebDAV sync completed: {merged_note}"));
         show_toast(&c.runtime, &weak, format!("WebDAV синхронизирован ({merged_note})"));

@@ -101,3 +101,43 @@ pub fn android_music_snapshot() -> AudioSnapshot {
         error: if err.is_empty() { None } else { Some(err) },
     }
 }
+
+#[cfg(target_os = "android")]
+pub fn android_music_set_metadata(title: &str, artist: &str, duration_ms: u64) {
+    let t = title.to_string();
+    let a = artist.to_string();
+    let dur = duration_ms.min(i64::MAX as u64) as i64;
+    let _ = crate::android_bridge::with_android_activity(move |env, activity| {
+        let j_t = env.new_string(&t).ok()?;
+        let j_a = env.new_string(&a).ok()?;
+        let _ = env.call_method(
+            activity,
+            "musicSetMetadata",
+            "(Ljava/lang/String;Ljava/lang/String;J)V",
+            &[JValue::Object(&j_t), JValue::Object(&j_a), JValue::Long(dur)],
+        );
+        Some(())
+    });
+}
+
+#[cfg(target_os = "android")]
+pub fn android_music_poll_action() -> Option<String> {
+    crate::android_bridge::with_android_activity(|env, activity| {
+        let obj = env
+            .call_method(activity, "musicPollAction", "()Ljava/lang/String;", &[])
+            .ok()?
+            .l()
+            .ok()?;
+        if obj.is_null() {
+            return None;
+        }
+        let jstr = JString::from(obj);
+        let text: String = env.get_string(&jstr).ok()?.into();
+        if text.trim().is_empty() {
+            None
+        } else {
+            Some(text)
+        }
+    })
+}
+

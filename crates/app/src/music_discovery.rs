@@ -1,42 +1,77 @@
 use chrono::Utc;
 use std::collections::HashSet;
-use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::Duration;
-#[cfg(not(target_os = "android"))]
-use torrserver_core::audio_extension;
+use std::time::{Duration, Instant};
 use torrserver_core::{
-    audio_mime_for_filename, build_magnet_with_trackers, extract_infohash_from_magnet,
-    is_rejected_music_torrent, parse_track_metadata, percent_encode_basic, pick_next_wave_query,
-    track_dedup_key, EngineMode, MusicMood, MusicTrack,
+    build_magnet_with_trackers, extract_infohash_from_magnet, is_rejected_music_torrent,
+    parse_track_metadata, pick_smart_wave_query, rutor_music_category_id,
+    rutracker_forum_ids_for_genre, track_dedup_key, MusicTrack, MusicWaveFilter,
 };
-#[cfg(not(target_os = "android"))]
-use torrserver_infra::{download_audio_to_file_with_progress, sanitize_fs_segment};
 use torrserver_infra::{
-    cast_audio_to_renderer, detect_network_endpoints, extract_playable_tracks_from_torrent,
-    fetch_itunes_track_cover, fetch_torrent_details, fetch_track_cover_rgba,
-    find_cover_file_in_torrent, stop_renderer,
+    extract_playable_tracks_from_torrent, fetch_similar_artists, fetch_torrent_details,
+    find_cover_file_in_torrent,
 };
-use torrserver_ui::slint::{self, ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer};
-use torrserver_ui::{MainWindow, MusicState};
+use torrserver_ui::slint;
+use torrserver_ui::MainWindow;
 
 use crate::music_bridge::push_music_ui_async;
 use crate::viewmodel::AppController;
-use crate::vpn_failover::run_search_with_vpn_failover;
+use crate::vpn_failover::{resolve_active_vpn_socks5h, run_music_search_with_vpn_failover};
 
+/// Refreshes the similar-artists cache from liked artists at most once every 10 minutes.
+async fn refresh_similar_artists_if_stale(ctrl: &Arc<AppController>) -> Vec<String> {
+    let stale = ctrl
+        .music
+        .similar_artists_loaded_at
+        .lock()
+        .ok()
+        .and_then(|g| *g)
+        .map(|t| t.elapsed() >= Duration::from_secs(600))
+        .unwrap_or(true);
+    if !stale {
+        return ctrl
+            .music
+            .similar_artists_cache
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_default();
+    }
+    let db = ctrl.db.clone();
+    let liked = tokio::task::spawn_blocking(move || db.list_liked_artist_names(6).unwrap_or_default())
+        .await
+        .unwrap_or_default();
+    if liked.is_empty() {
+        return Vec::new();
+    }
+    let proxy = resolve_active_vpn_socks5h(ctrl);
+    let sim = fetch_similar_artists(&liked, proxy.as_deref()).await;
+    if let Ok(mut ts) = ctrl.music.similar_artists_loaded_at.lock() {
+        *ts = Some(Instant::now());
+    }
+    if !sim.is_empty() {
+        if let Ok(mut cache) = ctrl.music.similar_artists_cache.lock() {
+            *cache = sim.clone();
+        }
+    }
+    sim
+}
+
+/// Discovers 4-5 distinct healthy music torrents, extracts max 2 tracks from each, interleaves
+/// them into the Wave queue, and immediately drops extra temporary torrents from MatriX.
 pub async fn discover_and_fill_wave_queue(
     ctrl: &Arc<AppController>,
     weak: &slint::Weak<MainWindow>,
     gen: u64,
 ) -> Result<(), String> {
-    let mood = ctrl
+    let filter = ctrl
         .music
-        .active_mood
+        .wave_filter
         .lock()
-        .map(|g| *g)
-        .unwrap_or(MusicMood::All);
+        .map(|g| g.clone())
+        .unwrap_or_else(|_| MusicWaveFilter::default());
     let tastes = ctrl.music.tastes.lock().map(|g| g.clone()).unwrap_or_default();
+    let similar = refresh_similar_artists_if_stale(ctrl).await;
     let (search_cfg, music_cfg, eng_cfg) = ctrl
         .settings
         .lock()
@@ -54,7 +89,7 @@ pub async fn discover_and_fill_wave_queue(
     let (disliked_rows, recent_rows) = tokio::task::spawn_blocking(move || {
         (
             db.list_disliked_music_keys().unwrap_or_default(),
-            db.list_recent_music_keys(120).unwrap_or_default(),
+            db.list_recent_music_keys(100).unwrap_or_default(),
         )
     })
     .await
@@ -68,23 +103,29 @@ pub async fn discover_and_fill_wave_queue(
     }
 
     let client = ctrl.engine.build_client(&eng_cfg);
+    let rt_forums = rutracker_forum_ids_for_genre(filter.genre, filter.language);
+    let rutor_cat = rutor_music_category_id();
+    let mut source_buckets: Vec<Vec<MusicTrack>> = Vec::new();
+    let mut kept_hashes: Vec<String> = Vec::new();
 
     for attempt in 0..3 {
         if ctrl.music.current_generation() != gen {
             return Err("cancelled".to_string());
         }
         let seed = ctrl.music.next_seed();
-        let (query, reason) = pick_next_wave_query(mood, &tastes, music_cfg.discovery_level, seed);
-        ctrl.music.set_status(format!("Ищем музыкальный сборник ({})…", attempt + 1));
+        let (query, reason) = pick_smart_wave_query(&filter, &tastes, &similar, seed);
+        ctrl.music.set_status(format!("Подбираем волну ({})…", attempt + 1));
         push_music_ui_async(ctrl, weak);
 
-        let outcome = run_search_with_vpn_failover(
+        let outcome = run_music_search_with_vpn_failover(
             ctrl,
             weak,
             &search_cfg,
             &cookie,
             &jacred_key,
             &query,
+            rt_forums,
+            rutor_cat,
         )
         .await;
 
@@ -93,21 +134,25 @@ pub async fn discover_and_fill_wave_queue(
             .into_iter()
             .filter(|r| !r.magnet.trim().is_empty())
             .filter(|r| !is_rejected_music_torrent(&r.title))
-            .filter(|r| r.size_bytes == 0 || r.size_bytes <= 1_800_000_000)
+            .filter(|r| r.size_bytes == 0 || r.size_bytes <= 2_200_000_000)
             .collect();
-        let healthy_count = candidates.iter().filter(|r| r.seeds >= 3).count();
-        if healthy_count > 0 {
+        if candidates.iter().any(|r| r.seeds >= 3) {
             candidates.retain(|r| r.seeds >= 3);
         } else {
             candidates.retain(|r| r.seeds >= 1);
         }
-        // Prefer compact packs (<= 900 MB) with the highest seed count so MatriX starts streaming immediately.
         candidates.sort_by(|a, b| {
-            let a_compact = a.size_bytes > 0 && a.size_bytes <= 900_000_000;
-            let b_compact = b.size_bytes > 0 && b.size_bytes <= 900_000_000;
+            let a_compact = a.size_bytes > 0 && a.size_bytes <= 950_000_000;
+            let b_compact = b.size_bytes > 0 && b.size_bytes <= 950_000_000;
             b_compact.cmp(&a_compact).then_with(|| b.seeds.cmp(&a.seeds))
         });
 
+        let blacklist = ctrl
+            .music
+            .session_blacklist_hashes
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_default();
         let tried = ctrl
             .music
             .tried_torrent_hashes
@@ -115,21 +160,23 @@ pub async fn discover_and_fill_wave_queue(
             .map(|g| g.clone())
             .unwrap_or_default();
 
-        for cand in candidates.into_iter().take(6) {
+        for cand in candidates.into_iter().take(8) {
             if ctrl.music.current_generation() != gen {
                 return Err("cancelled".to_string());
+            }
+            if source_buckets.len() >= 5 {
+                break;
             }
             let Some(hash) = extract_infohash_from_magnet(&cand.magnet) else {
                 continue;
             };
-            if tried.contains(&hash) {
+            if blacklist.contains(&hash) || tried.contains(&hash) {
                 continue;
             }
             if let Ok(mut tr) = ctrl.music.tried_torrent_hashes.lock() {
                 tr.insert(hash.clone());
             }
 
-            // Register radio hash BEFORE adding to MatriX so TorrentsView never shows it.
             ctrl.music.register_radio_hash(&hash);
             let enriched_magnet = build_magnet_with_trackers(&hash, &cand.title);
             if client
@@ -141,8 +188,9 @@ pub async fn discover_and_fill_wave_queue(
             }
 
             let mut files = Vec::new();
-            for _ in 0..7 {
+            for _ in 0..6 {
                 if ctrl.music.current_generation() != gen {
+                    let _ = client.remove_torrent(&hash).await;
                     return Err("cancelled".to_string());
                 }
                 if let Ok(det) = fetch_torrent_details(&client, &hash).await {
@@ -151,7 +199,7 @@ pub async fn discover_and_fill_wave_queue(
                         break;
                     }
                 }
-                tokio::time::sleep(Duration::from_millis(650)).await;
+                tokio::time::sleep(Duration::from_millis(550)).await;
             }
             if files.is_empty() {
                 let _ = client.remove_torrent(&hash).await;
@@ -184,171 +232,89 @@ pub async fn discover_and_fill_wave_queue(
                 continue;
             }
 
-            // Deterministic rotation so repeated compilations start on varied tracks.
             let rot = (ctrl.music.next_seed() as usize) % playable.len();
             playable.rotate_left(rot);
-            playable.truncate(14);
-
-            let prev_hash = ctrl
-                .music
-                .active_torrent_hash
-                .lock()
-                .ok()
-                .and_then(|mut g| g.replace(hash.clone()));
-            if let Some(old_h) = prev_hash {
-                if old_h != hash {
-                    let _ = client.remove_torrent(&old_h).await;
-                }
+            // Multi-source rotation: max 2 tracks per torrent so Wave never gets stuck on 1 album.
+            playable.truncate(2);
+            for t in &playable {
+                blocked_ids.insert(t.id.clone());
+                blocked_keys.insert(track_dedup_key(&t.artist, &t.title));
             }
 
-            if let Ok(mut q) = ctrl.music.queue.lock() {
-                q.clear();
-                for t in playable {
-                    q.push_back(t);
-                }
+            // Keep only the first 2 torrents active in MatriX; remaining magnets will be re-added on demand.
+            if kept_hashes.len() < 2 {
+                kept_hashes.push(hash.clone());
+            } else {
+                let _ = client.remove_torrent(&hash).await;
             }
-            return Ok(());
+            source_buckets.push(playable);
+        }
+
+        if source_buckets.len() >= 3 || (!source_buckets.is_empty() && attempt >= 1) {
+            break;
         }
     }
 
-    Err("Не удалось найти живые музыкальные раздачи. Проверьте MatriX и трекеры.".to_string())
-}
-
-pub async fn play_track_on_tv(ctrl: &Arc<AppController>, track: &MusicTrack) -> Result<(), String> {
-    let dev = ctrl
-        .music
-        .tv_device
-        .lock()
-        .ok()
-        .and_then(|g| g.clone())
-        .ok_or_else(|| "Smart TV не выбран.".to_string())?;
-    let eng_cfg = ctrl.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
-    let client = ctrl.engine.build_client(&eng_cfg);
-    if !track.torrent_hash.is_empty() && !track.magnet.is_empty() {
-        ctrl.music.register_radio_hash(&track.torrent_hash);
-        let _ = client
-            .add_magnet(&track.magnet, Some(&track.torrent_title), None)
-            .await;
+    if source_buckets.is_empty() {
+        return Err(
+            "Не удалось найти живые музыкальные раздачи. Проверьте MatriX и трекеры.".to_string(),
+        );
     }
 
-    // Prefer Smart LAN Bridge when running (adds DLNA headers), otherwise fall back to Remote or local MatriX LAN IP.
-    let base = if ctrl.downloads.lan_bridge.is_running() {
-        ctrl.downloads.lan_bridge.build_base_url()
-    } else if eng_cfg.mode == EngineMode::Remote && !eng_cfg.remote_url.trim().is_empty() {
-        eng_cfg.remote_url.trim().trim_end_matches('/').to_string()
-    } else {
-        let ep = detect_network_endpoints(eng_cfg.port);
-        ep.lan_url.unwrap_or(ep.local_url)
+    // Interleave tracks round-robin across the 4-5 distinct source torrents.
+    let mut interleaved = Vec::new();
+    for round in 0..2 {
+        for bucket in &source_buckets {
+            if let Some(t) = bucket.get(round) {
+                interleaved.push(t.clone());
+            }
+        }
+    }
+
+    let keep_refs: Vec<&str> = kept_hashes.iter().map(String::as_str).collect();
+    sync_active_matrix_torrents(ctrl, &keep_refs).await;
+
+    if let Ok(mut q) = ctrl.music.queue.lock() {
+        q.clear();
+        for t in interleaved {
+            q.push_back(t);
+        }
+    }
+    Ok(())
+}
+
+/// Ensures MatriX keeps ONLY the specified 1-2 temporary radio torrents in memory, dropping finished ones.
+pub async fn sync_active_matrix_torrents(ctrl: &Arc<AppController>, keep_hashes: &[&str]) {
+    let keep_set: HashSet<String> = keep_hashes
+        .iter()
+        .map(|h| h.trim().to_ascii_lowercase())
+        .filter(|h| !h.is_empty())
+        .collect();
+    let to_remove: Vec<String> = {
+        let mut active = ctrl
+            .music
+            .active_torrent_hashes
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let stale: Vec<String> = active
+            .iter()
+            .filter(|h| !keep_set.contains(*h))
+            .cloned()
+            .collect();
+        *active = keep_set.into_iter().collect();
+        stale
     };
-    let short_name = Path::new(&track.file_name)
-        .file_name()
-        .and_then(|s| s.to_str())
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or("track.mp3");
-    let enc = percent_encode_basic(short_name);
-    let url = format!(
-        "{base}/stream/{enc}?link={}&index={}&play",
-        track.torrent_hash,
-        track.file_id.max(1)
-    );
-    let mime = audio_mime_for_filename(short_name);
-    let cover = (!track.cover_url.trim().is_empty() && track.cover_url.starts_with("http"))
-        .then_some(track.cover_url.as_str());
-
-    cast_audio_to_renderer(&dev, &url, &track.title, Some(&track.artist), mime, cover).await
-}
-
-pub fn stop_tv_playback_async(ctrl: &Arc<AppController>) {
-    let dev_opt = ctrl.music.tv_device.lock().ok().and_then(|g| g.clone());
-    if let Some(dev) = dev_opt {
-        ctrl.runtime.spawn(async move {
-            let _ = stop_renderer(&dev).await;
-        });
-    }
-}
-
-pub fn spawn_cover_art_loader(
-    ctrl: &Arc<AppController>,
-    weak: slint::Weak<MainWindow>,
-    track: MusicTrack,
-    gen: u64,
-) {
-    let w_clear = weak.clone();
-    let _ = slint::invoke_from_event_loop(move || {
-        if let Some(win) = w_clear.upgrade() {
-            win.global::<MusicState>().set_has_cover(false);
-        }
-    });
-
-    let c = Arc::clone(ctrl);
-    ctrl.runtime.spawn(async move {
-        let url = if !track.cover_url.trim().is_empty() {
-            Some(track.cover_url.clone())
-        } else {
-            fetch_itunes_track_cover(&track.artist, &track.title).await
-        };
-        let Some(img_url) = url else {
-            return;
-        };
-        let Some((w, h, rgba)) = fetch_track_cover_rgba(&img_url, 240).await else {
-            return;
-        };
-        if c.music.current_generation() != gen {
-            return;
-        }
-        let _ = slint::invoke_from_event_loop(move || {
-            if let Some(win) = weak.upgrade() {
-                let buf = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&rgba, w, h);
-                let m = win.global::<MusicState>();
-                m.set_cover_image(Image::from_rgba8(buf));
-                m.set_has_cover(true);
-            }
-        });
-    });
-}
-
-#[cfg(not(target_os = "android"))]
-pub fn spawn_prefetch_next_track(ctrl: &Arc<AppController>, gen: u64) {
-    let next_opt = ctrl.music.queue.lock().ok().and_then(|q| q.front().cloned());
-    let Some(next) = next_opt else {
-        return;
-    };
-    if !next.saved_path.is_empty() && Path::new(&next.saved_path).is_file() {
+    if to_remove.is_empty() {
         return;
     }
     let eng_cfg = ctrl.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
     let client = ctrl.engine.build_client(&eng_cfg);
-    let url = client.build_stream_url(&next.torrent_hash, next.file_id, &next.file_name);
-    let ext = audio_extension(&next.file_name);
-    let safe_ext = if ext.is_empty() { "mp3" } else { ext.as_str() };
-    let dest = ctrl
-        .music
-        .music_cache_dir
-        .join(format!("next_{}.{safe_ext}", sanitize_fs_segment(&next.id)));
-
-    let c = Arc::clone(ctrl);
-    ctrl.runtime.spawn(async move {
-        let c_chk = Arc::clone(&c);
-        if download_audio_to_file_with_progress(
-            &url,
-            &dest,
-            next.file_size,
-            32,
-            move || c_chk.music.current_generation() != gen,
-            |_, _, _| {},
-        )
-        .await
-        .is_ok()
-        {
-            if let Ok(mut pf) = c.music.prefetched_file.lock() {
-                *pf = Some((next.id, dest));
-            }
-        }
-    });
+    for old_h in to_remove {
+        let _ = tokio::time::timeout(Duration::from_millis(1200), client.remove_torrent(&old_h)).await;
+    }
 }
 
-/// Drops a dead/stalled radio torrent from MatriX and removes its remaining queued tracks so
-/// the next skip jumps straight to a fresh, healthy torrent instead of retrying the same swarm.
+/// Drops a dead/stalled radio torrent from MatriX, blacklists it for the session, and purges its tracks.
 pub async fn abandon_dead_torrent_and_clear_queue(ctrl: &Arc<AppController>, bad_hash: &str) {
     let hash_low = bad_hash.trim().to_ascii_lowercase();
     if hash_low.is_empty() {
@@ -357,19 +323,21 @@ pub async fn abandon_dead_torrent_and_clear_queue(ctrl: &Arc<AppController>, bad
     if let Ok(mut q) = ctrl.music.queue.lock() {
         q.retain(|t| t.torrent_hash != hash_low);
     }
-    if let Ok(mut active) = ctrl.music.active_torrent_hash.lock() {
-        if active.as_deref() == Some(hash_low.as_str()) {
-            *active = None;
-        }
+    if let Ok(mut bl) = ctrl.music.session_blacklist_hashes.lock() {
+        bl.insert(hash_low.clone());
     }
     if let Ok(mut tr) = ctrl.music.tried_torrent_hashes.lock() {
         tr.insert(hash_low.clone());
     }
+    if let Ok(mut active) = ctrl.music.active_torrent_hashes.lock() {
+        active.retain(|h| h != &hash_low);
+    }
     let eng_cfg = ctrl.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
     let client = ctrl.engine.build_client(&eng_cfg);
-    let _ = tokio::time::timeout(Duration::from_millis(1500), client.remove_torrent(&hash_low)).await;
+    let _ = tokio::time::timeout(Duration::from_millis(1200), client.remove_torrent(&hash_low)).await;
 }
 
+/// Implicit negative signal: skipping before 25 seconds subtracts -1 from artist and genre/subgenre.
 pub fn apply_fast_skip_penalty_if_needed(ctrl: &Arc<AppController>) {
     let elapsed_short = ctrl
         .music
@@ -377,7 +345,7 @@ pub fn apply_fast_skip_penalty_if_needed(ctrl: &Arc<AppController>) {
         .lock()
         .ok()
         .and_then(|g| *g)
-        .map(|t| t.elapsed() < Duration::from_secs(10))
+        .map(|t| t.elapsed() < Duration::from_secs(25))
         .unwrap_or(false);
     if !elapsed_short {
         return;
@@ -389,30 +357,53 @@ pub fn apply_fast_skip_penalty_if_needed(ctrl: &Arc<AppController>) {
     if track.liked {
         return;
     }
-    let (_, _, tags) = parse_track_metadata(&track.file_name, &track.torrent_title);
+    let (_, _, mut tags) = parse_track_metadata(&track.file_name, &track.torrent_title);
+    if !track.artist.trim().is_empty() && track.artist != "Неизвестный исполнитель" {
+        tags.push(format!("artist:{}", track.artist.trim()));
+    }
     let db = ctrl.db.clone();
     let now = Utc::now().timestamp();
     ctrl.runtime.spawn_blocking(move || {
         for tag in tags {
-            let _ = db.adjust_music_taste(&tag, -0.5, now);
+            let _ = db.adjust_music_taste(&tag, -1.0, now);
         }
     });
 }
 
-/// Drops any active temporary radio compilation from MatriX when shutting down.
-pub fn drop_active_radio_torrent_sync(ctrl: &AppController) {
-    let hash_opt = ctrl
-        .music
-        .active_torrent_hash
-        .lock()
-        .ok()
-        .and_then(|mut g| g.take());
-    let Some(hash) = hash_opt else {
+/// Implicit positive signal: listening >= 80% of a track awards +1 to artist and genre even without Like.
+pub fn apply_listen_completion_bonus(ctrl: &Arc<AppController>, track: &MusicTrack) {
+    if track.disliked {
         return;
-    };
+    }
+    let (_, _, mut tags) = parse_track_metadata(&track.file_name, &track.torrent_title);
+    if !track.artist.trim().is_empty() && track.artist != "Неизвестный исполнитель" {
+        tags.push(format!("artist:{}", track.artist.trim()));
+    }
+    let db = ctrl.db.clone();
+    let now = Utc::now().timestamp();
+    ctrl.runtime.spawn_blocking(move || {
+        for tag in tags {
+            let _ = db.adjust_music_taste(&tag, 1.0, now);
+        }
+    });
+}
+
+/// Drops all active temporary radio compilations from MatriX when shutting down.
+pub fn drop_active_radio_torrent_sync(ctrl: &AppController) {
+    let hashes: Vec<String> = ctrl
+        .music
+        .active_torrent_hashes
+        .lock()
+        .map(|mut g| std::mem::take(&mut *g))
+        .unwrap_or_default();
+    if hashes.is_empty() {
+        return;
+    }
     let eng_cfg = ctrl.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
     let client = ctrl.engine.build_client(&eng_cfg);
     let _ = ctrl.runtime.block_on(async move {
-        let _ = tokio::time::timeout(Duration::from_millis(800), client.remove_torrent(&hash)).await;
+        for hash in hashes {
+            let _ = tokio::time::timeout(Duration::from_millis(700), client.remove_torrent(&hash)).await;
+        }
     });
 }

@@ -1,7 +1,9 @@
+use chrono::Utc;
 use rusqlite::{params, Connection};
 use torrserver_core::{MusicTasteEntry, MusicTrack};
 
 use crate::db::{AppDatabase, DbError};
+pub use crate::db_music_sync::{MusicSyncBundle, MusicSyncTrack};
 
 pub fn ensure_music_tables(conn: &Connection) -> Result<(), DbError> {
     conn.execute_batch(
@@ -26,12 +28,44 @@ pub fn ensure_music_tables(conn: &Connection) -> Result<(), DbError> {
             disliked INTEGER NOT NULL DEFAULT 0,
             saved_path TEXT NOT NULL DEFAULT '',
             played_at INTEGER NOT NULL DEFAULT 0,
-            reason_label TEXT NOT NULL DEFAULT ''
+            reason_label TEXT NOT NULL DEFAULT '',
+            duration_ms INTEGER NOT NULL DEFAULT 0,
+            audio_format TEXT NOT NULL DEFAULT '',
+            bitrate_kbps INTEGER NOT NULL DEFAULT 0,
+            sample_rate_hz INTEGER NOT NULL DEFAULT 0,
+            bit_depth INTEGER NOT NULL DEFAULT 0,
+            replay_gain_db REAL
         );
         CREATE INDEX IF NOT EXISTS idx_music_tracks_played ON music_tracks(played_at DESC);
         CREATE INDEX IF NOT EXISTS idx_music_tracks_liked ON music_tracks(liked);",
     )?;
+    // Idempotent schema migrations for existing app_data.db databases.
+    let alter_stmts = [
+        "ALTER TABLE music_tracks ADD COLUMN duration_ms INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE music_tracks ADD COLUMN audio_format TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE music_tracks ADD COLUMN bitrate_kbps INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE music_tracks ADD COLUMN sample_rate_hz INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE music_tracks ADD COLUMN bit_depth INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE music_tracks ADD COLUMN replay_gain_db REAL",
+    ];
+    for stmt in alter_stmts {
+        let _ = conn.execute(stmt, []);
+    }
     Ok(())
+}
+
+pub(crate) const TRACK_SELECT_COLS: &str = "id, title, artist, genre, torrent_hash, torrent_title, file_id, file_name,
+    file_size, magnet, cover_url, liked, disliked, saved_path, played_at, reason_label,
+    duration_ms, audio_format, bitrate_kbps, sample_rate_hz, bit_depth, replay_gain_db";
+
+/// Applies a gentle 30-day half-life decay so old likes gradually fade when user's taste shifts.
+fn effective_taste_score(entry: &MusicTasteEntry, now_ts: i64) -> f32 {
+    if entry.updated_at <= 0 || now_ts <= entry.updated_at {
+        return entry.weight;
+    }
+    let age_days = ((now_ts - entry.updated_at) as f32) / 86_400.0;
+    let decay = 0.5_f32.powf((age_days / 30.0).min(4.0));
+    entry.weight * decay
 }
 
 impl AppDatabase {
@@ -41,17 +75,83 @@ impl AppDatabase {
         };
         let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
         let mut stmt = conn.prepare(
-            "SELECT tag, weight FROM music_tastes ORDER BY weight DESC, updated_at DESC LIMIT 64",
+            "SELECT tag, weight, updated_at FROM music_tastes ORDER BY updated_at DESC, weight DESC LIMIT 96",
         )?;
-        let rows = stmt
+        let mut rows = stmt
             .query_map([], |r| {
                 Ok(MusicTasteEntry {
                     tag: r.get(0)?,
                     weight: r.get::<_, f64>(1)? as f32,
+                    updated_at: r.get(2)?,
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?;
+        let now = Utc::now().timestamp();
+        rows.sort_by(|a, b| {
+            let sa = effective_taste_score(a, now);
+            let sb = effective_taste_score(b, now);
+            sb.partial_cmp(&sa)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| b.updated_at.cmp(&a.updated_at))
+        });
+        rows.truncate(64);
         Ok(rows)
+    }
+
+    pub fn list_liked_artist_names(&self, limit: usize) -> Result<Vec<String>, DbError> {
+        let Some(arc) = self.conn_arc() else {
+            return Ok(Vec::new());
+        };
+        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
+        let mut out = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+
+        // 1. Artists from recently liked tracks.
+        let mut stmt = conn.prepare(
+            "SELECT artist FROM music_tracks
+             WHERE liked = 1 AND disliked = 0 AND artist != ''
+             ORDER BY played_at DESC LIMIT 40",
+        )?;
+        let liked_rows = stmt
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        for artist in liked_rows {
+            let clean = artist.trim();
+            if clean.len() < 2 || clean == "Неизвестный исполнитель" {
+                continue;
+            }
+            let key = clean.to_lowercase();
+            if seen.insert(key) {
+                out.push(clean.to_string());
+                if out.len() >= limit {
+                    return Ok(out);
+                }
+            }
+        }
+
+        // 2. High-weight artist:* taste entries.
+        let mut tstmt = conn.prepare(
+            "SELECT tag FROM music_tastes
+             WHERE tag LIKE 'artist:%' AND weight > 0.5
+             ORDER BY weight DESC, updated_at DESC LIMIT 30",
+        )?;
+        let taste_rows = tstmt
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        for tag in taste_rows {
+            let clean = tag.trim_start_matches("artist:").trim();
+            if clean.len() < 2 {
+                continue;
+            }
+            let key = clean.to_lowercase();
+            if seen.insert(key) {
+                out.push(clean.to_string());
+                if out.len() >= limit {
+                    break;
+                }
+            }
+        }
+        Ok(out)
     }
 
     pub fn adjust_music_taste(&self, tag: &str, delta: f32, now: i64) -> Result<(), DbError> {
@@ -100,18 +200,25 @@ impl AppDatabase {
         conn.execute(
             "INSERT INTO music_tracks (
                 id, title, artist, genre, torrent_hash, torrent_title, file_id, file_name,
-                file_size, magnet, cover_url, liked, disliked, saved_path, played_at, reason_label
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+                file_size, magnet, cover_url, liked, disliked, saved_path, played_at, reason_label,
+                duration_ms, audio_format, bitrate_kbps, sample_rate_hz, bit_depth, replay_gain_db
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)
              ON CONFLICT(id) DO UPDATE SET
                 title = excluded.title,
                 artist = excluded.artist,
-                genre = excluded.genre,
+                genre = CASE WHEN excluded.genre != '' THEN excluded.genre ELSE music_tracks.genre END,
                 cover_url = CASE WHEN excluded.cover_url != '' THEN excluded.cover_url ELSE music_tracks.cover_url END,
                 liked = CASE WHEN excluded.liked != 0 THEN 1 ELSE music_tracks.liked END,
                 disliked = CASE WHEN excluded.disliked != 0 THEN 1 ELSE music_tracks.disliked END,
                 saved_path = CASE WHEN excluded.saved_path != '' THEN excluded.saved_path ELSE music_tracks.saved_path END,
                 played_at = MAX(music_tracks.played_at, excluded.played_at),
-                reason_label = excluded.reason_label",
+                reason_label = excluded.reason_label,
+                duration_ms = CASE WHEN excluded.duration_ms > 0 THEN excluded.duration_ms ELSE music_tracks.duration_ms END,
+                audio_format = CASE WHEN excluded.audio_format != '' THEN excluded.audio_format ELSE music_tracks.audio_format END,
+                bitrate_kbps = CASE WHEN excluded.bitrate_kbps > 0 THEN excluded.bitrate_kbps ELSE music_tracks.bitrate_kbps END,
+                sample_rate_hz = CASE WHEN excluded.sample_rate_hz > 0 THEN excluded.sample_rate_hz ELSE music_tracks.sample_rate_hz END,
+                bit_depth = CASE WHEN excluded.bit_depth > 0 THEN excluded.bit_depth ELSE music_tracks.bit_depth END,
+                replay_gain_db = COALESCE(excluded.replay_gain_db, music_tracks.replay_gain_db)",
             params![
                 track.id,
                 track.title,
@@ -129,6 +236,12 @@ impl AppDatabase {
                 track.saved_path,
                 track.played_at,
                 track.reason_label,
+                track.duration_ms as i64,
+                track.audio_format,
+                track.bitrate_kbps as i64,
+                track.sample_rate_hz as i64,
+                track.bit_depth as i64,
+                track.replay_gain_db.map(|v| v as f64),
             ],
         )?;
         Ok(())
@@ -184,11 +297,8 @@ impl AppDatabase {
             return Ok(None);
         };
         let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
-        let mut stmt = conn.prepare(
-            "SELECT id, title, artist, genre, torrent_hash, torrent_title, file_id, file_name,
-                    file_size, magnet, cover_url, liked, disliked, saved_path, played_at, reason_label
-             FROM music_tracks WHERE id = ?1",
-        )?;
+        let sql = format!("SELECT {TRACK_SELECT_COLS} FROM music_tracks WHERE id = ?1");
+        let mut stmt = conn.prepare(&sql)?;
         let mut rows = stmt.query_map(params![id], map_music_track_row)?;
         match rows.next() {
             Some(Ok(t)) => Ok(Some(t)),
@@ -202,14 +312,12 @@ impl AppDatabase {
             return Ok(Vec::new());
         };
         let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
-        let mut stmt = conn.prepare(
-            "SELECT id, title, artist, genre, torrent_hash, torrent_title, file_id, file_name,
-                    file_size, magnet, cover_url, liked, disliked, saved_path, played_at, reason_label
-             FROM music_tracks
+        let sql = format!(
+            "SELECT {TRACK_SELECT_COLS} FROM music_tracks
              WHERE disliked = 0 AND (liked = 1 OR saved_path != '')
-             ORDER BY played_at DESC
-             LIMIT 300",
-        )?;
+             ORDER BY played_at DESC LIMIT 300"
+        );
+        let mut stmt = conn.prepare(&sql)?;
         let rows = stmt
             .query_map([], map_music_track_row)?
             .collect::<Result<Vec<_>, _>>()?;
@@ -260,9 +368,10 @@ impl AppDatabase {
         conn.execute("UPDATE music_tracks SET played_at = 0", [])?;
         Ok(())
     }
+
 }
 
-fn map_music_track_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<MusicTrack> {
+pub(crate) fn map_music_track_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<MusicTrack> {
     Ok(MusicTrack {
         id: r.get(0)?,
         title: r.get(1)?,
@@ -280,5 +389,11 @@ fn map_music_track_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<MusicTrack> {
         saved_path: r.get(13)?,
         played_at: r.get(14)?,
         reason_label: r.get(15)?,
+        duration_ms: r.get::<_, i64>(16).unwrap_or(0).max(0) as u64,
+        audio_format: r.get::<_, String>(17).unwrap_or_default(),
+        bitrate_kbps: r.get::<_, i64>(18).unwrap_or(0).max(0) as u32,
+        sample_rate_hz: r.get::<_, i64>(19).unwrap_or(0).max(0) as u32,
+        bit_depth: r.get::<_, i64>(20).unwrap_or(0).clamp(0, 64) as u8,
+        replay_gain_db: r.get::<_, Option<f64>>(21).unwrap_or(None).map(|v| v as f32),
     })
 }

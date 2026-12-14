@@ -53,5 +53,19 @@ UserData/
 ## 5. Сборка и платформенные возможности (`PlatformCapabilities`)
 - **Windows x64 Portable (`x86_64-pc-windows-msvc`):** `-C target-feature=+crt-static -C link-arg=/STACK:8388608`, `PerMonitorV2` DPI manifest, PE `MZ`-проверка при установке MatriX, DPAPI, Win32 Wake Lock, Edge WebView2 (`--proxy-server`).
 - **macOS:** `~/Library/Application Support/TorrServerUI`, `LaunchAgent` plist, Keychain (`security`), `caffeinate` Wake Lock, `IINA`/`MPV`/`VLC`, `open -R`, `chmod +x`, плавные скругления в `Theme`.
-- **Android / Mobile:** компактная верхняя шапка (`MobileHeader`), нижняя навигация, Android Foreground Service hook, скрытие неподдерживаемых десктопных настроек и `aria2c`.
+- **Android / Mobile:** компактная верхняя шапка (`MobileHeader`), нижняя навигация, Android Foreground Service hook, `AudioFocus`/`BECOMING_NOISY`/`MediaSession` для музыки, скрытие неподдерживаемых десктопных настроек и `aria2c`.
 - Профиль `release`: `lto = "thin"`, `codegen-units = 1`, `strip = true`, `opt-level = "s"`.
+
+## 6. Подсистема «Моя волна (музыка)» (Часть 1 из 6)
+- **Домен (`torrserver-core`):** `music.rs` (настройки `MusicSettings`, флаги мини-плееров, фильтры жанров/поджанров/языка/эпохи, модели треков, чартов и релизов), `music_filter.rs` (отсев аудиокниг/подкастов/видео, парсинг `Artist - Title`), `music_query.rs` (умный планировщик запросов по вкусам, полураспад давности, похожие артисты, антиповтор 30 треков и лимит 2 трека артиста подряд).
+- **Инфраструктура (`torrserver-infra`):**
+  - `db_music.rs` + `db_music_sync.rs`: таблицы `music_tastes` и `music_tracks` в `app_data.db` (идемпотентные колонки формата/битрейта/частоты/разрядности/ReplayGain) и путь-независимый WebDAV-обмен `music_sync.json` (сохраняет локальные `saved_path` при слиянии).
+  - `music_tags.rs`: декодирование тегов, длительности, качества, ReplayGain и встроенных обложек через `lofty` + автоисправление `Windows-1251 → UTF-8` (`encoding_rs`).
+  - `music_charts.rs`: бесключевой каскад обложек (`Deezer → iTunes → MusicBrainz`), чарты («Топ»: Deezer / Apple Music RSS) и похожие исполнители (`Deezer Related` / `MusicBrainz`).
+  - `music_radio.rs`: извлечение треков, отменяемая HTTP-буферизация в `UserData/torrserver/music_cache/` и сохранение в `UserData/Downloads/Music/`.
+- **Платформа (`torrserver-platform`):**
+  - `audio_player.rs` + `audio_player_desktop.rs`: выделенный аудиопоток `"asrx-audio"` на `rodio` 0.20 (`symphonia-all`), поддержка `ReplayGain`, `try_seek`, автопереключение на новый аудиовыход ОС (`cpal::default_output_device`).
+  - `media_controls.rs`: мультимедийные клавиши и метаданные ОС через `souvlaki` (Windows SMTC по `HWND`, macOS Now Playing, Linux MPRIS).
+  - `android_audio.rs` + `AndroidMusicPlayer.kt`: системный `MediaPlayer`, `AudioManager` AudioFocus/ducking, `ACTION_AUDIO_BECOMING_NOISY`, `MediaSession` и синхронизация уведомления в `TorrServerForegroundService`.
+- **Приложение (`torrserver-app`):** `music_state.rs`, `music_wave.rs` (500 мс мониторинг, pre-buffer за 15–20 с, автопропуск при застое >10 с, лимит 1–2 активных торрентов в MatriX RAM), `music_discovery.rs`, `music_explore.rs` (Топ и Поиск с раскрытием треков), `music_media.rs` (теги/обложки/ТВ/OS Media/WebDAV), `music_actions.rs`, `music_bridge.rs`, `music_bridge_wire.rs`.
+
