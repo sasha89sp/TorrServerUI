@@ -260,7 +260,7 @@ fn export_jsonl_prune_preserves_pinned_and_encrypted_important_backup() {
     .expect("upsert peer");
     let room = RoomRecord {
         room_id: "room-main".into(),
-        room_type: RoomType::Public,
+        room_type: RoomType::PublicChannel,
         ttl_days: 30,
         slow_mode_sec: 0,
         max_msg_chars: 4000,
