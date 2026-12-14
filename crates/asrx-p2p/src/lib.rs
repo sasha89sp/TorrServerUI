@@ -24,8 +24,14 @@ pub use crypto::{
 pub use error::{P2pError, P2pResult};
 pub use hlc::{HlcClock, HlcTimestamp};
 pub use network::{
-    DevicePowerSnapshot, GossipTopicKind, LocalDeviceIdentity, NetworkCommand, NetworkEvent,
-    P2pNetwork, P2pRuntimePolicy, PolicyDecision, WireEnvelope, WirePayload,
+    AsrxEndpoint, CatalogModerationStatus, CatalogSnapshotVerifier, ChunkBitmap,
+    DevicePowerSnapshot, DiscoveryManager, DiscoveryTier, EndpointConfig, FileSeedRegistry,
+    FileTicket, GeoRoomDescriptor, GeoTier, GossipService, GossipTopicKind, IdentityVault,
+    IdentityWarning, InviteTicket, LocalDeviceIdentity, MandatorySeedAssetKind, MnemonicStrength,
+    NetRoomType, NetworkCommand, NetworkEvent, P2pNetwork, P2pRuntimePolicy, PacketBody,
+    PolicyDecision, RoomAntiSpamGuard, RoomSecurityState, ShardPolicy, SyncProtocolHandler,
+    SyncStore, TitForTatScheduler, TrustGraph, VersionedPacket, VotingConfig, WireEnvelope,
+    WirePayload,
 };
 pub use storage::{
     ChatDb, ChatDbStorageProvider, ExportService, HistoryStore, ImportantAutoBackup,

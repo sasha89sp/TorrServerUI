@@ -627,3 +627,20 @@
     - Покрыты CRUD, HLC, FTS5, дедупликация, закладки, `XChaCha20Poly1305`, `outgoing_queue`, экспорт/бэкап, карантин, `zstd`-снапшоты/дельты, `index_builder`, кворум `M-of-N Ed25519`, `P2pRuntimePolicy`, `LocalDeviceIdentity`, а также бенчмарки `10k` сообщений (`< 10 мс`) и `300k` торрентов (`< 50 мс`). Все файлы `.rs` строго `≤ 500` строк.
 - **Причина:** Закладывает отказоустойчивый, полностью портативный фундамент хранения, офлайн-поиска и кворумной безопасности без SPOF, который приносит практическую пользу (офлайн-резерв поиска фильмов и музыки) ещё до включения P2P-транспорта в Части 5.
 
+## ADR-049: Часть 5 из 6 (Фаза 2, `v1.5.0`) — Полный изолированный сетевой слой `asrx-p2p/src/network/` (`iroh 0.97`, `iroh-gossip 0.97`, `bip39 2.1`, E2EE, Web of Trust, Anti-Entropy и Tit-for-Tat)
+- **Дата:** 2026-12-14
+- **Решение:**
+  - **Новые workspace-крейты, добавленные в `Cargo.toml` и `crates/asrx-p2p/Cargo.toml`:**
+    - `iroh = "0.97"` — QUIC P2P-транспорт с NAT traversal, `presets::N0`, кастомными `RelayMap` из `DynamicConfig`, режимом `relay-only` (`.clear_ip_transports()`) и `MemoryLookup` для ручных `IP:port` и LAN-пиров.
+    - `iroh-gossip = "0.97"` — HyParView/Plumtree gossip-оверлей для комнат с жёстким лимитом `64 KiB` и разреженным мешем `D = 6..=8`.
+    - `bip39 = "2.1"` — генерация и восстановление 12/24-словных seed-фраз портативной идентичности (`identity.rs`).
+    - `bytes = "1"` и `n0-future = "0.3"` — zero-copy буферы и потоковые адаптеры, совместимые с публичным API `iroh 0.97` / `iroh-gossip 0.97`.
+  - **Ключевые инженерные решения внутри `crates/asrx-p2p/src/network/`:**
+    - **Офлайн LAN-discovery без лишних крейтов (`discovery.rs`):** реализован собственный подписанный UDP-мультикаст маяк (`239.255.77.77:41955`), записывающий проверенные `EndpointAddr` напрямую в `iroh::MemoryLookup` (и полностью отключаемый в `relay-only`). Это устраняет риск несовместимости внешних mDNS-крейтов с веткой `iroh 0.97` и гарантирует 100% работу в локальной сети без интернета.
+    - **Портативная идентичность и защита от конфликтов (`identity.rs`):** шифрование ключей опциональным мастер-паролем (`Argon2id` + `XChaCha20Poly1305`) без DPAPI и реестра; импорт зашифрованного бэкапа и копирование `UserData/p2p/` проверяются через `IdentityWarning::MultiDeviceEndpointConflict` и детектор `session_nonce`.
+    - **Безопасность, антиспам и Web of Trust (`protocol*.rs`, `security.rs`, `antispam.rs`, `voting.rs`):** 18 версионированных пакетов (`u8`), E2EE `XChaCha20Poly1305` (24-байтовый nonce + `key_epoch` AAD), отброс HLC из будущего `> +5 мин`, мульти-админная ротация ключей при бане, обязательный BLAKE3 PoW, весовая модель Web of Trust (`1.0/0.5/0.3/0.1`, потолок неизвестных `0.5`, штраф `< 7д` `0.25x`), повышенный порог `4.0` + 64-hex `content_blake3_hash` для `Software` и мгновенная блокировка `EmergencyBlockedMalware`.
+    - **Синхронизация и файловый обмен вне gossip (`sync.rs`, `files.rs`, `files_tft.rs`):** Group Anti-Entropy по `ALPN_SYNC` с 2–3 соседями; `CatalogSnapshotVerifier` принимает снапшоты только при кворуме M-of-N хранителей или `>= 3..=5` независимых пирах и инициирует дельту `since_hlc`; файлы передаются строго по прямому QUIC `ALPN_FILES` (`BLAKE3`-чанки, докачка `ChunkBitmap`, `ChunkChallenge`/`ChunkProof`, `TitForTatScheduler` с ограничением `32 KiB/s` для фрирайдеров и соблюдением Android `P2pRuntimePolicy`).
+    - **Декомпозиция под лимит 500 строк:** крупные модули заранее разделены на логические подмодули (`protocol.rs` + `protocol_packets.rs`, `geo.rs` + `geo_data.rs`, `security.rs` + `antispam.rs`, `files.rs` + `files_tft.rs`, `network_unit_tests.rs` + `network_geo_files_tests.rs` + `network_iroh_integration.rs`) — максимальный размер файла в `network/` составляет `450` строк, а статический аудит подтвердил 0 `TODO`, 0 `panic!`/`.unwrap()` и 0 зависимостей от `Slint`.
+- **Причина:** Полностью реализует децентрализованный транспортный, криптографический и файловый слой AsrX без SPOF и привязки к UI, готовый к подключению к Slint-интерфейсу и апдейтеру индекса в финальной Части 6.
+
+

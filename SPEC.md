@@ -162,6 +162,28 @@
 - **Верификация качества:**
   - Полный набор юнит-тестов (`storage_tests.rs`, `index_and_quorum_tests.rs`) и бенчмарков (`storage_benchmarks.rs`: выборка последних 100 из `10 000` сообщений в `chat.db` `< 10 мс`, FTS5-поиск по `300 000` записям в `torrents_index.db` `< 50 мс`).
 
+## 17. Изолированный сетевой слой `asrx-p2p/src/network/` (Часть 5 из 6 — Фаза 2)
+- **Строгая изоляция:** весь модуль `network/` не содержит зависимостей от `Slint`, не использует `panic!`/`.unwrap()`/`.expect()`, Windows DPAPI и системный реестр; все операции возвращают `P2pResult<T>`.
+- **Транспорт и узлы (`endpoint.rs`, `gossip.rs`, `discovery.rs`):**
+  - `P2pEndpoint` на `iroh 0.97` (`presets::N0` по умолчанию) с постоянным `device_secret_key`, кастомными relay URL сообщества из `DynamicConfig`, режимом `relay-only` (отключение прямых IP-транспортов через `.clear_ip_transports()` для скрытия IP в публичных комнатах `Group`/`Catalog`), ручным подключением по `IP:port` через `MemoryLookup` и прямым обработчиком сообщений с подтверждением `AckKind::Delivered`.
+  - `GossipService` поверх `iroh-gossip 0.97` с жёстким лимитом пакета `64 KiB`, иерархией топиков по комнатам и разреженным мешем `D = 6..=8`.
+  - 3-уровневый каскад обнаружения пиров (`DiscoveryService`): (1) известные контакты (`MemoryLookup`), (2) полностью офлайн LAN UDP-мультикаст (`239.255.77.77:41955`) с подписанными маяками (автоматически отключается в `relay-only`), (3) `iroh` DHT/Pkarr и relay fallback.
+- **Портативная крипто-идентичность и бэкапы (`identity.rs`):**
+  - Шифрование `SecretKey` и ключей комнат на диске опциональным мастер-паролем (`Argon2id` + `XChaCha20Poly1305`), резервное копирование и восстановление через BIP39 seed-фразу (12/24 слова) или зашифрованный файл бэкапа с возвратом `IdentityWarning::MultiDeviceEndpointConflict` и контролем конфликта `session_nonce` при копировании папки `UserData/p2p/`.
+- **Гео-комната и авто-шардинг (`geo.rs`, `geo_data.rs`):**
+  - Встроенный справочник стран и городов с детерминированными топиками `BLAKE3("geo:<cc>:<city>")`, `BLAKE3("geo:<cc>:general")` и `#shard_index`.
+  - Подсказка расширения зоны при `< 5` пирах (Tier 1/Tier 2) + предупреждение приватности, автоматический шардинг `#Москва-1`/`#Москва-2` (пороги 500–1000 в обычном режиме, 2000–3000 в `slow_mode`).
+- **Версионированный протокол, E2EE, антиспам и Web of Trust (`protocol.rs`, `protocol_packets.rs`, `security.rs`, `antispam.rs`, `voting.rs`):**
+  - 18 версионированных пакетов (`Message`, `CatalogItem`, `CatalogSnapshot`, `FreshTorrentMeta`, `VoteEvent`, `ChunkChallenge`/`ChunkProof`, `EditEvent`, `DeleteTombstone`, `RoomPin`, `Ack`, `SyncRequest`/`SyncResponse`, `KeyRotation`, `KeyRequest`/`KeyGrant`, `BanEvent`, `AdminUpdate`), жёсткие лимиты миниатюр (`<= 5 KB` / `<= 8 KB`) и gossip (`<= 64 KiB`).
+  - E2EE `XChaCha20Poly1305` (24-байтовый nonce + AAD `key_epoch`), отброс HLC из будущего `> +5 мин`, `InviteTicket`, мульти-админка (`ban_and_rotate_key`, `KeyRequest`/`KeyGrant`, `AdminUpdate`), `RoomAntiSpamGuard` (`slow_mode`, `max_msg_chars`, локальный `ban_list`, BLAKE3 micro-PoW для новичков `< 24ч`).
+  - `VoteGuard` + `WebOfTrust`: обязательный BLAKE3 PoW, веса `1.0 / 0.5 / 0.3 / 0.1`, суммарный потолок неизвестных `0.5`, штраф аккаунтам `< 7 дней` (`0.25x`), повышенный порог `4.0` и обязательный 64-hex `content_blake3_hash` для `Software`, мгновенная блокировка `EmergencyBlockedMalware` при `ReportMalware` от доверенных пиров.
+- **Синхронизация и P2P-передача файлов (`sync.rs`, `files.rs`, `files_tft.rs`):**
+  - Group Anti-Entropy по `ALPN_SYNC` с 2–3 онлайн-соседями и дельта-выборкой; `CatalogSnapshotVerifier` принимает снапшоты только при кворуме M-of-N хранителей или подтверждении `>= 3..=5` независимых пиров с последующим `SyncRequestPacket { since_hlc }`.
+  - Передача файлов строго по прямому QUIC `ALPN_FILES` (никогда через gossip): ленивая загрузка по клику, превью `<= 5 KB`, `BLAKE3`-чанки и докачка через `ChunkBitmap`, `FileTicket`, обязательное сидирование с учётом `P2pRuntimePolicy` (Android Wi-Fi/foreground/charging), `ChunkChallenge`/`ChunkProof` и `TitForTatScheduler` (фрирайдеры в хвост очереди с лимитом `32 KiB/s`).
+- **Тесты (`network_unit_tests.rs`, `network_geo_files_tests.rs`, `network_iroh_integration.rs`):**
+  - Юнит-тесты голосования, безопасности, идентичности, гео-шардинга, файлов и Tit-for-Tat, а также интеграционные тесты 2 реальных узлов `iroh` (прямые сообщения + `Ack`, чанковая передача с докачкой `ChunkBitmap` + `ChunkChallenge`/`ChunkProof`, Anti-Entropy дельта-синхронизация, 2-узловой `iroh-gossip` и проверка кворума/консенсуса `CatalogSnapshot`).
+
+
 
 
 

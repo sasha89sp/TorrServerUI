@@ -125,3 +125,21 @@ UserData/
   - При пустой онлайн-выдаче `search_bridge.rs` (видео/общий поиск) и `music_discovery.rs` / `music_explore.rs` («Моя волна») автоматически обращаются к локальному FTS5-индексу.
   - `downloads_aria2_helpers.rs` и `downloads_actions.rs` добавляют категории `chat.db`, `torrents_index.db` и очищаемый `p2p_blobs` в единый экран «Хранилище и очистка».
 
+## 10. Сетевой слой `asrx-p2p/src/network/` (Часть 5 из 6 — Фаза 2)
+- **Изоляция и инварианты:** весь каталог `crates/asrx-p2p/src/network/` полностью изолирован от `Slint`, Windows DPAPI и системного реестра; использует только `Result` (`P2pResult<T>`) без паник и держит каждый модуль в пределах `<= 450` строк.
+- **Протоколы ALPN и транспорт:**
+  - `endpoint.rs`: `P2pEndpoint` поверх `iroh = "0.97"` (`presets::N0`), постоянный `SecretKey`, кастомные relay URL из `DynamicConfig`, `relay-only` (`.clear_ip_transports()`), `MemoryLookup` для ручных `IP:port` и прямые соединения с `DirectMessageHandler` (`ALPN_DIRECT`, возврат `AckKind::Delivered`).
+  - `gossip.rs`: `GossipService` поверх `iroh-gossip = "0.97"` (`max_message_size = 64 KiB`, разреженный меш `D = 6..=8`, детерминированные топики комнат).
+  - `discovery.rs`: 3-уровневое обнаружение (`MemoryLookup` контактов → подписанные LAN UDP-мультикаст маяки `239.255.77.77:41955`, отключаемые в `relay-only` → `iroh` DHT/Pkarr и relay).
+- **Идентичность, география, безопасность и Web of Trust:**
+  - `identity.rs`: портативное хранилище ключей (`Argon2id` + `XChaCha20Poly1305`), BIP39 12/24-словные seed-фразы (`bip39 = "2.1"`), экспорт/импорт зашифрованных бэкапов с `IdentityWarning::MultiDeviceEndpointConflict` и детектором `session_nonce`.
+  - `geo.rs` + `geo_data.rs`: встроенный каталог стран/городов, `BLAKE3("geo:<cc>:<city>")` / `BLAKE3("geo:<cc>:general")` + `#shard_index`, подсказка при `< 5` пирах, авто-шардинг `500..=1000` (обычный) и `2000..=3000` (`slow_mode`).
+  - `protocol.rs` + `protocol_packets.rs`: версионированный (`u8`) проводной формат и 18 типов пакетов (`postcard`), лимиты `64 KiB` gossip и `5 KB` / `8 KB` превью.
+  - `security.rs` + `antispam.rs`: E2EE `XChaCha20Poly1305` (24-байтовый nonce + `key_epoch` AAD), защита HLC `> +5 мин`, `InviteTicket`, мульти-админная ротация ключей (`ban_and_rotate_key`, `KeyRequest`/`KeyGrant`, `AdminUpdate`) и `RoomAntiSpamGuard` (`slow_mode`, `max_msg_chars`, `ban_list`, BLAKE3 micro-PoW для новичков `< 24ч`).
+  - `voting.rs`: `VoteGuard` + `WebOfTrust` (обязательный BLAKE3 PoW, веса `1.0/0.5/0.3/0.1`, потолок неизвестных `0.5`, штраф `< 7д` `0.25x`, порог `4.0` + 64-hex `content_blake3_hash` для `Software`, мгновенная `EmergencyBlockedMalware` при `ReportMalware`).
+- **Синхронизация и файловый обмен:**
+  - `sync.rs`: `GroupSyncHandler` / `GroupSyncClient` по `ALPN_SYNC` (Anti-Entropy с 2–3 соседями и дельта-выборка) + `CatalogSnapshotVerifier` (приём только по M-of-N кворуму или консенсусу `>= 3..=5` независимых пиров с дозапросом дельты `since_hlc`).
+  - `files.rs` + `files_tft.rs`: прямой QUIC `ALPN_FILES` (вне gossip), `BLAKE3`-чанки, докачка `ChunkBitmap`, `FileTicket`, превью `<= 5 KB`, обязательное сидирование с проверкой `P2pRuntimePolicy`, `ChunkChallenge`/`ChunkProof` и `TitForTatScheduler` (`32 KiB/s` для фрирайдеров).
+- **Тестовое покрытие:** `network_unit_tests.rs`, `network_geo_files_tests.rs` и 2-узловые живые интеграционные тесты `iroh` в `network_iroh_integration.rs`.
+
+

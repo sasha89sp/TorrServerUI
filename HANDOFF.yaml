@@ -3,34 +3,39 @@ version: "1.5.0"
 current_stage: 8
 last_updated: "2026-12-14"
 next_action: >
-  Завершена Часть 4 из 6 (старт Фазы 2) плана развития AsrX v1.5.0: спроектирован (и подтверждён
-  пользователем) и реализован изолированный 7-й Cargo workspace крейт `crates/asrx-p2p` (под дефолтной
-  фичей `p2p-community` в `crates/app`, при этом в рантайме P2P по умолчанию выключен — Эко-режим 0 RAM/CPU).
-  Весь прежний функционал сохранён, ни один файл `.rs`/`.slint`/`.kt` (включая тесты) не превышает 500 строк,
-  `TODO`, заглушек и `panic!` в рабочем коде нет:
-  (1) Полная реализация слоя `storage/` (0% зависимости от `network`, `Slint`, Windows DPAPI и реестра):
-      - `chat.db` (SQLite 3 WAL + FTS5, `user_version = 1`, все 7 таблиц: `messages` + `messages_fts`,
-        `catalog_items` + `catalog_fts`, `bookmarks` с автоизвлечением `magnet:?`/`iroh://`/`https://`,
-        `outgoing_queue`, `peers`, `rooms` с pure-Rust `Argon2id` + `XChaCha20Poly1305` + AAD `room_id:epoch`,
-        `attachments`), детерминированный `HlcClock`, дедупликация, `OutgoingQueueStore` (backoff
-        `5с/30с/5м/1ч/24ч`, автоочистка 30 дней), `ExportService` (JSONL + prune с сохранением `is_pinned = 1`,
-        компактный зашифрованный авто-бэкап);
-      - строго изолированный `torrents_index.db` (WAL + FTS5, только текст + `magnet_uri`, без картинок),
-        снапшоты `torrents_index.db.zst` с проверкой `BLAKE3`, опциональные паки трекеров, инкрементальные
-        дельты, карантин `pending_torrents`/`pending_votes` (3+ независимых пира + Web of Trust, пометка
-        «Непроверено») и CLI-утилита `index_builder` (JacRed `FileDB`, CSV/TSV, XML);
-      - провайдеры `ChatDbStorageProvider`, `TorrentIndexStorageProvider` и `P2pBlobsStorageProvider`,
-        интегрированные в единый экран «Хранилище и очистка» (с 1-кликовой очисткой `p2p_blobs`);
-  (2) Публичные API и контракты слоёв `network/` (`P2pNetwork`, `WireEnvelope`, `P2pRuntimePolicy`,
-      портативный `LocalDeviceIdentity` + детектор конфликта `session_nonce`), `updater/` (`BootstrapConfig`,
-      `DynamicConfig`, `QuorumVerifier` с проверкой `M-of-N Ed25519` и защитой от rollback `epoch`,
-      `bootstrap_cache.json`) и `ui_bridge/` (`P2pBridgeHandle`, `FallbackSearchBridge`);
-  (3) Интеграция автоматического офлайн-фолбэка в Поиске (`search_bridge.rs`) и «Моей волне (музыка)»
-      (`music_discovery.rs`, `music_explore.rs`) через `AppController.p2p` (`p2p_bridge.rs`);
-  (4) Юнит-тесты (`storage_tests.rs`, `index_and_quorum_tests.rs`) и бенчмарки (`storage_benchmarks.rs`:
-      `10 000` сообщений → последние 100 `< 10 мс`; `300 000` торрентов → FTS5 `< 50 мс`).
-  Следующий шаг: ОСТАНОВИТЬСЯ и ждать явной команды пользователя на старт Части 5 (реализация
-  P2P-транспорта `iroh` + `iroh-gossip` и обновлений поверх контрактов `asrx-p2p`).
+  Завершена Часть 5 из 6 (Фаза 2) плана развития AsrX v1.5.0: полностью реализован строго
+  изолированный сетевой слой `crates/asrx-p2p/src/network/` (0% зависимостей от `Slint`,
+  Windows DPAPI и реестра; 0 `panic!`/`.unwrap()`/`.expect()`, 0 `TODO`/заглушек; все файлы
+  `.rs` строго `<= 450` строк; существующий код не затронут):
+  (1) `endpoint.rs` (`iroh 0.97`, `presets::N0`, постоянный `device_secret_key`, кастомные relay из
+      `DynamicConfig`, режим `relay-only` через `.clear_ip_transports()`, ручной `IP:port` через
+      `MemoryLookup`, `DirectMessageHandler` с `AckKind::Delivered`);
+  (2) `identity.rs` (портативное шифрование `Argon2id` + `XChaCha20Poly1305`, BIP39 12/24-словный
+      бэкап/восстановление, зашифрованный экспорт/импорт с `IdentityWarning::MultiDeviceEndpointConflict`
+      и детектором конфликта `session_nonce`);
+  (3) `gossip.rs` (`iroh-gossip 0.97`, лимит `64 KiB`, иерархия топиков, разреженный меш `D = 6..=8`);
+  (4) `geo.rs` + `geo_data.rs` (встроенный справочник стран/городов, `BLAKE3` гео-топики,
+      подсказка Tier 1/2 при `< 5` пирах, предупреждение приватности, авто-шардинг `#Город-1`/`#Город-2`);
+  (5) `protocol.rs` + `protocol_packets.rs` (версионированный формат `u8`, все 18 типов пакетов,
+      лимиты превью `<= 5 KB` / `<= 8 KB` и `64 KiB` gossip);
+  (6) `security.rs` + `antispam.rs` (E2EE `XChaCha20Poly1305` + `key_epoch` AAD, HLC `> +5 мин`,
+      `InviteTicket`, мульти-админная ротация ключей, `RoomAntiSpamGuard` с `slow_mode`, `max_msg_chars`,
+      локальным `ban_list` и BLAKE3 micro-PoW для новичков `< 24ч`);
+  (7) `voting.rs` (обязательный BLAKE3 PoW, Web of Trust `1.0/0.5/0.3/0.1`, потолок неизвестных `0.5`,
+      штраф `< 7д` `0.25x`, порог `4.0` + `content_blake3_hash` для `Software`, мгновенная
+      `EmergencyBlockedMalware` по `ReportMalware`);
+  (8) `sync.rs` (Group Anti-Entropy по `ALPN_SYNC` + `CatalogSnapshotVerifier` по M-of-N кворуму
+      или консенсусу `>= 3..=5` независимых пиров с дельтой `since_hlc`);
+  (9) `discovery.rs` (3-уровневый каскад: контакты `MemoryLookup` → подписанный LAN UDP-мультикаст
+      `239.255.77.77:41955`, отключённый в `relay-only` → `iroh` DHT/Pkarr и relay);
+  (10) `files.rs` + `files_tft.rs` (прямой QUIC `ALPN_FILES` вне gossip, `BLAKE3`-чанки, докачка
+      `ChunkBitmap`, `FileTicket`, превью `<= 5 KB`, обязательное сидирование по `P2pRuntimePolicy`,
+      `ChunkChallenge`/`ChunkProof`, `TitForTatScheduler` с лимитом `32 KiB/s` фрирайдерам);
+  (11) Юнит-тесты (`network_unit_tests.rs`, `network_geo_files_tests.rs`) и 2-узловые интеграционные
+      тесты `iroh` (`network_iroh_integration.rs`). Примечание: локально в контейнере отсутствует
+      тулчейн `cargo`, поэтому живой прогон `cargo test -p asrx-p2p` выполняется в GitHub Actions.
+  Следующий шаг: ОСТАНОВИТЬСЯ и ждать явной команды пользователя на старт Части 6 (финал Фазы 2:
+  UI-интеграция сообщества, апдейтер индекса и сквозная связка в Slint).
 stages:
   - id: 0
     name: "Каркас, документация и CI"

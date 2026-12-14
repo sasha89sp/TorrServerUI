@@ -3,6 +3,17 @@
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
 ## [1.5.0] - 2026-12-14
+### Добавлено и обновлено (Часть 5 из 6 — Полный изолированный P2P сетевой слой `asrx-p2p/src/network/`)
+- **Транспорт `iroh` + `iroh-gossip` и 3-уровневое обнаружение пиров (`endpoint.rs`, `gossip.rs`, `discovery.rs`):**
+  - Подключены `iroh 0.97` (`presets::N0`, постоянный `device_secret_key`, кастомные relay URL сообщества из `DynamicConfig`, режим `relay-only` с отключением прямых IP-транспортов для скрытия IP в публичных комнатах, ручной `IP:port` через `MemoryLookup` и прямые сообщения с `AckKind::Delivered`) и `iroh-gossip 0.97` (лимит `64 KiB`, иерархия топиков, разреженный меш `D = 6..=8`).
+  - Реализован 3-уровневый каскад обнаружения пиров: известные контакты → офлайн LAN UDP-мультикаст (`239.255.77.77:41955`, автоматически отключается в `relay-only`) → `iroh` DHT/Pkarr и relay.
+- **Портативная идентичность, гео-комнаты, E2EE, антиспам и Web of Trust (`identity.rs`, `geo*.rs`, `protocol*.rs`, `security.rs`, `antispam.rs`, `voting.rs`):**
+  - Добавлено портативное шифрование ключей мастер-паролем (`Argon2id` + `XChaCha20Poly1305` без DPAPI/реестра), резервное копирование через BIP39 seed-фразу (12/24 слова) или зашифрованный бэкап с контролем конфликтов `session_nonce` и `MultiDeviceEndpointConflict`.
+  - Внедрены детерминированные гео-комнаты (`BLAKE3`, Tier 1/2 при `< 5` пирах, предупреждение приватности, авто-шардинг `#Город-1`/`#Город-2`), версионированный протокол из 18 пакетов, E2EE `XChaCha20Poly1305` с `key_epoch` AAD, отброс HLC из будущего `> +5 мин`, мульти-админная ротация ключей, `RoomAntiSpamGuard` (включая BLAKE3 micro-PoW для новичков `< 24ч`) и `VoteGuard`/`WebOfTrust` (обязательный PoW, веса `1.0/0.5/0.3/0.1`, повышенный порог `4.0` + `content_blake3_hash` для `Software` и мгновенная блокировка `EmergencyBlockedMalware`).
+- **Синхронизация, прямой файлообмен и тесты (`sync.rs`, `files*.rs`, `tests/network_*.rs`):**
+  - Реализованы Group Anti-Entropy (`ALPN_SYNC`), `CatalogSnapshotVerifier` (M-of-N кворум или консенсус `>= 3..=5` независимых пиров + дельта `since_hlc`) и прямой QUIC-обмен файлами (`ALPN_FILES`, вне gossip: `BLAKE3`-чанки, докачка `ChunkBitmap`, превью `<= 5 KB`, `ChunkChallenge`/`ChunkProof`, `TitForTatScheduler` с ограничением `32 KiB/s` для фрирайдеров и соблюдением Android `P2pRuntimePolicy`).
+  - Добавлены юнит-тесты сетевых модулей и живые 2-узловые интеграционные тесты `iroh`.
+
 ### Добавлено и обновлено (Часть 4 из 6 — Крейт `asrx-p2p`, локальное хранилище `chat.db`, изолированный офлайн-индекс `torrents_index.db`, карантин, `index_builder` и кворумная криптография)
 - **Изолированный 7-й крейт `asrx-p2p` (фича `p2p-community`, 0% DPAPI/реестра/Slint):**
   - Введена строгая 4-слойная архитектура (`storage`, `network`, `updater`, `ui_bridge`) в портативном каталоге `UserData/p2p/` с выключенным по умолчанию Эко-режимом (0 RAM/CPU в простое), Android Wi-Fi/battery политикой и портативным `LocalDeviceIdentity` (с детектором конфликта `session_nonce`).

@@ -1,4 +1,20 @@
+//! Isolated P2P network layer for `asrx-p2p` (zero dependency on Slint UI).
+
+pub mod antispam;
+pub mod discovery;
+pub mod endpoint;
+pub mod files;
+pub mod files_tft;
+pub mod geo;
+pub mod geo_data;
+pub mod gossip;
+pub mod identity;
 pub mod policy;
+pub mod protocol;
+pub mod protocol_packets;
+pub mod security;
+pub mod sync;
+pub mod voting;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -10,7 +26,60 @@ use crate::hlc::HlcTimestamp;
 use crate::types::{CatalogItem, FreshTorrentMeta};
 use crate::updater::BootstrapConfig;
 
+pub use discovery::{DiscoveredPeer, DiscoveryManager, DiscoveryTier, LanBeaconPacket};
+pub use endpoint::{
+    send_direct_packet, AsrxEndpoint, DirectMessageHandler, EndpointConfig, EndpointPresetMode,
+    IncomingDirectPacket, ALPN_DIRECT_MSG, ALPN_FILES, ALPN_SYNC,
+};
+pub use files::{
+    build_chunk_challenge, download_file_with_resume, evaluate_seeding_permission,
+    read_file_chunk, send_chunk_challenge_rpc, verify_chunk_proof, ChunkBitmap, FileSeedRegistry,
+    FileStreamRequest, FileStreamResponse, FileTicket, FileTransferHandler, MandatorySeedAssetKind,
+    PeerSeedingStats, SeededFileEntry, TitForTatScheduler, UploadPriority, UploadQueueTicket,
+    DEFAULT_FILE_CHUNK_SIZE, FREERIDER_UPLOAD_CAP_KIB_S,
+};
+pub use geo::{
+    city_topic, country_general_topic, directory_stats, evaluate_geo_guidance, find_city,
+    find_country, resolve_sharded_geo_room, search_geo_directory, GeoRoomDescriptor,
+    GeoRoomGuidance, GeoTier, ShardDescriptor, ShardPolicy, MIN_CITY_PEERS_BEFORE_COUNTRY_HINT,
+};
+pub use gossip::{
+    next_gossip_packet, select_sparse_peers, GossipService, IncomingGossipPacket, RoomTopicInfo,
+    ALPN_GOSSIP, SPARSE_MESH_MAX_DEGREE, SPARSE_MESH_MIN_DEGREE,
+};
+pub use identity::{
+    decode_peer_public_key, generate_session_nonce, verify_peer_signature, IdentityVault,
+    IdentityWarning, MnemonicStrength, RestoredIdentity, StoredRoomKey,
+};
 pub use policy::{DevicePowerSnapshot, LocalDeviceIdentity, P2pRuntimePolicy, PolicyDecision};
+pub use protocol::{
+    compute_catalog_snapshot_hash, decode_packet, encode_gossip_packet, encode_packet, AckKind,
+    AckPacket, AdminUpdatePacket, AttachmentMeta, BanEventPacket, CatalogCategory,
+    CatalogItemPacket, CatalogSnapshotPacket, CatalogSummaryItem, ChunkChallengePacket,
+    ChunkProofPacket, DeleteTombstonePacket, EditEventPacket, FreshTorrentMetaPacket,
+    KeyGrantPacket, KeyRequestPacket, KeyRotationPacket, MessagePacket, NetRoomType, PacketBody,
+    RoomPinPacket, SyncInventoryItem, SyncRequestPacket, SyncResponsePacket, VersionedPacket,
+    VoteEventPacket, VoteKind, GROUP_ROOM_TTL_DAYS, MAX_ATTACHMENT_THUMB_BYTES,
+    MAX_CATALOG_THUMB_BYTES, MAX_GOSSIP_PACKET_BYTES, WIRE_PROTOCOL_VERSION,
+};
+pub use security::{
+    decrypt_room_payload, encrypt_room_payload, message_micro_pow_input, solve_blake3_pow,
+    validate_hlc_not_future, verify_blake3_pow, AntiSpamPolicy, EncryptedRoomPayload, InviteTicket,
+    RoomAntiSpamGuard, RoomSecurityState, DEFAULT_NEWCOMER_MICRO_POW_BITS, MAX_FUTURE_HLC_DRIFT_MS,
+    NEWCOMER_WINDOW_SECS,
+};
+pub use sync::{
+    request_room_delta, run_group_anti_entropy_round, AcceptedCatalogSnapshot,
+    CatalogSnapshotVerifier, SnapshotAcceptanceReason, StoredSyncEntry, SyncProtocolHandler,
+    SyncStore, ANTI_ENTROPY_MAX_NEIGHBORS, ANTI_ENTROPY_MIN_NEIGHBORS, DEFAULT_SNAPSHOT_MIN_PEERS,
+};
+pub use voting::{
+    attach_catalog_item_pow, attach_fresh_torrent_pow, attach_vote_pow, catalog_item_pow_input,
+    evaluate_catalog_votes, fresh_torrent_pow_input, verify_catalog_item_admission,
+    verify_fresh_torrent_pow, verify_vote_packet_pow, vote_pow_input, CatalogModerationStatus,
+    CatalogVoteSummary, PeerTrustCircle, TrustGraph, VotingConfig, DEFAULT_CATALOG_POW_BITS,
+    YOUNG_ACCOUNT_AGE_SECS,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum GossipTopicKind {
