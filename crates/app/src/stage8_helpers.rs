@@ -254,7 +254,20 @@ pub fn wire_mobile_ui_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
 }
 
 #[derive(Clone)]
-pub struct SendWeakMainWindow(pub slint::Weak<MainWindow>);
+pub struct SendWeakMainWindow(slint::Weak<MainWindow>);
 unsafe impl Send for SendWeakMainWindow {}
 unsafe impl Sync for SendWeakMainWindow {}
+
+impl SendWeakMainWindow {
+    pub fn upgrade(&self) -> Option<MainWindow> {
+        self.0.upgrade()
+    }
+}
+
+impl std::ops::Deref for SendWeakMainWindow {
+    type Target = slint::Weak<MainWindow>;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
 

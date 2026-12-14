@@ -10,7 +10,7 @@ use torrserver_ui::MainWindow;
 
 use crate::details_state::{format_watched_files_json, now_unix_secs, parse_watched_files_json};
 use crate::details_ui::{persist_note_async, push_files_to_ui};
-use crate::stage8_helpers::show_toast;
+use crate::stage8_helpers::{show_toast, SendWeakMainWindow};
 use crate::viewmodel::AppController;
 
 /// Collects posters, authoritative `added_at` timestamps, and SQLite viewed marks for the LAN Bridge.
@@ -179,7 +179,7 @@ pub fn bootstrap_episode_sync(ctrl: &Arc<AppController>, weak: slint::Weak<MainW
         .await;
 
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-        sync_viewed_and_episodes_tick(&c, &weak, true).await;
+        sync_viewed_and_episodes_tick(&c, weak.clone(), true).await;
     });
 }
 
@@ -187,7 +187,7 @@ pub fn bootstrap_episode_sync(ctrl: &Arc<AppController>, weak: slint::Weak<MainW
 /// and lazily resolves up to 2 uncached series file lists for `"▶ Продолжить S01E04"` labels.
 pub async fn sync_viewed_and_episodes_tick(
     ctrl: &Arc<AppController>,
-    weak: &slint::Weak<MainWindow>,
+    weak: SendWeakMainWindow,
     sync_matrix_and_series: bool,
 ) {
     // 1. Flush dirty Lampa timeline entries to SQLite

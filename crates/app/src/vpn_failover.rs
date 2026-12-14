@@ -11,7 +11,7 @@ use torrserver_infra::{
 use torrserver_ui::slint;
 use torrserver_ui::MainWindow;
 
-use crate::stage8_helpers::show_toast;
+use crate::stage8_helpers::{show_toast, SendWeakMainWindow};
 use crate::viewmodel::AppController;
 use crate::vpn_bridge::sync_vpn_ui;
 
@@ -45,10 +45,10 @@ async fn resolve_onion_tor_if_needed(
     }
 }
 
-fn surface_fallback_notice(ctrl: &Arc<AppController>, weak: &slint::Weak<MainWindow>) {
+fn surface_fallback_notice(ctrl: &Arc<AppController>, weak: SendWeakMainWindow) {
     if let Some(notice) = ctrl.vpn.manager.take_fallback_notice() {
         ctrl.logger.warn(notice.clone());
-        show_toast(&ctrl.runtime, weak, notice);
+        show_toast(&ctrl.runtime, &weak, notice);
     }
 }
 
@@ -58,7 +58,7 @@ fn surface_fallback_notice(ctrl: &Arc<AppController>, weak: &slint::Weak<MainWin
 /// - `Always`: AmneziaWG (`#1 → #2 → #3`) → optional direct fallback if enabled
 async fn run_with_hybrid_failover<F, Fut>(
     ctrl: &Arc<AppController>,
-    weak: &slint::Weak<MainWindow>,
+    weak: SendWeakMainWindow,
     search_cfg: &SearchSettings,
     check_hosts: &[&str],
     record_error_state: bool,

@@ -86,6 +86,7 @@ use diagnostics_bridge::refresh_crash_status_async;
 use diagnostics_tasks::{run_self_check_action, start_live_profiler_loop};
 use downloads_worker::start_downloads_maintenance_loop;
 use engine_bridge::start_background_services;
+use crate::stage8_helpers::SendWeakMainWindow;
 #[cfg(not(target_os = "android"))]
 use os_bridge::{
     attach_native_window_hooks, persist_current_geometry, show_and_focus, spawn_system_tray,
@@ -340,16 +341,14 @@ fn run_torrserver_ui_inner(
 
     #[cfg(not(target_os = "android"))]
     let _tray_guard = {
-        let weak_ipc = ui.as_weak();
         let os_ctx_ipc = Arc::clone(&os_ctx);
         if let Err(err) = single_instance_guard.start_ipc_listener(move || {
-            let weak_ui = weak_ipc.clone();
             let ctx = Arc::clone(&os_ctx_ipc);
-            let _ = slint::invoke_from_event_loop(move || {
-                if let Some(win) = weak_ui.upgrade() {
-                    show_and_focus(&win, &ctx);
-                }
-            });
+            let hwnd = ctx.hwnd();
+            if hwnd != 0 {
+                ctx.set_visible(true);
+                torrserver_platform::restore_and_focus_window(hwnd);
+            }
         }) {
             logger.warn(format!("Single Instance IPC listener warning: {err}"));
         }

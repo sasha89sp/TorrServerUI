@@ -21,7 +21,7 @@ pub struct SlintP2pSink {
 
 impl P2pUiSink for SlintP2pSink {
     fn emit(&self, event: P2pUiEvent) {
-        let weak = self.weak.0.clone();
+        let weak = self.weak.clone();
         let ctrl = Arc::clone(&self.ctrl);
         let _ = slint::invoke_from_event_loop(move || {
             let Some(win) = weak.upgrade() else {

@@ -249,7 +249,7 @@ fn share_library_torrent(ctrl: &Arc<AppController>, weak: &slint::Weak<MainWindo
             telegram_text: tg_text,
             magnet,
             lan_url,
-            web_url,
+            web_url: web_url.unwrap_or_default(),
         },
     );
 }

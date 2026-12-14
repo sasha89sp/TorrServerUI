@@ -108,7 +108,7 @@ pub fn attach_native_window_hooks(ui: &MainWindow, ctrl: &Arc<AppController>, is
         let ctrl_drop = Arc::clone(ctrl);
         let weak_drop = SendWeakMainWindow(ui.as_weak());
         install_torrent_drop_handler(hwnd, move |paths: Vec<PathBuf>| {
-            crate::torrent_actions::upload_torrent_paths_action(&ctrl_drop, weak_drop.0.clone(), paths);
+            crate::torrent_actions::upload_torrent_paths_action(&ctrl_drop, weak_drop.clone(), paths);
         });
     }
     #[cfg(not(target_os = "windows"))]
@@ -139,7 +139,7 @@ pub fn spawn_system_tray(
 
     match TrayHandle::spawn(labels, move |action| match action {
         TrayAction::ToggleVisibility => {
-            let weak_ui = weak.0.clone();
+            let weak_ui = weak.clone();
             let ctrl_inner = Arc::clone(&ctrl_cb);
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(win) = weak_ui.upgrade() {

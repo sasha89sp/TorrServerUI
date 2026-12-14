@@ -10,7 +10,7 @@ use torrserver_platform::{discover_video_players, pick_executable_file};
 use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecModel};
 use torrserver_ui::{MainWindow, MiniConsoleState};
 
-use crate::stage8_helpers::show_toast;
+use crate::stage8_helpers::{show_toast, SendWeakMainWindow};
 use crate::ui_sync::{push_engine_settings_to_ui, push_logs_to_ui};
 use crate::viewmodel::AppController;
 
@@ -87,6 +87,7 @@ pub fn refresh_matrix_releases_action(ctrl: &Arc<AppController>, weak: slint::We
 }
 
 pub fn download_matrix_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
+    let weak = SendWeakMainWindow(weak);
     if torrserver_infra::bundled_android_binary_path().is_some() {
         set_engine_status(&weak, "На Android используется встроенный в APK MatriX (обход W^X). Перезапуск движка...");
         restart_engine_action(ctrl, weak);
@@ -434,7 +435,7 @@ pub fn rescan_players_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWi
 pub use crate::lan_discover::refresh_endpoints_action;
 
 fn set_download_progress(
-    weak: &slint::Weak<MainWindow>,
+    weak: SendWeakMainWindow,
     downloading: bool,
     progress: f32,
     speed: impl Into<String>,
@@ -442,7 +443,7 @@ fn set_download_progress(
 ) {
     let speed_s = speed.into();
     let status_s = status.into();
-    let weak_ui = weak.clone();
+    let weak_ui = weak;
     let _ = slint::invoke_from_event_loop(move || {
         if let Some(win) = weak_ui.upgrade() {
             win.set_engine_downloading(downloading);
@@ -453,9 +454,9 @@ fn set_download_progress(
     });
 }
 
-fn set_engine_status(weak: &slint::Weak<MainWindow>, msg: impl Into<String>) {
+fn set_engine_status(weak: SendWeakMainWindow, msg: impl Into<String>) {
     let text = msg.into();
-    let weak_ui = weak.clone();
+    let weak_ui = weak;
     let _ = slint::invoke_from_event_loop(move || {
         if let Some(win) = weak_ui.upgrade() {
             win.set_engine_download_status(SharedString::from(text));
