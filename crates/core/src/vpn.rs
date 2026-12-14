@@ -127,6 +127,8 @@ impl AmneziaConfigEntry {
 #[serde(default)]
 pub struct AmneziaSettings {
     pub mode: AmneziaMode,
+    /// Selected AmneziaWG engine (External Go proxy, Embedded Rust, or Auto).
+    pub backend: crate::vpn_types::VpnBackendKind,
     /// In `Always` mode, optionally allow falling back to direct network if all configs fail (OFF by default).
     pub fallback_to_direct: bool,
     /// Loopback SOCKS5h port used by the local AmneziaWG proxy (no UAC / no system TUN).
@@ -135,16 +137,20 @@ pub struct AmneziaSettings {
     pub active_config_id: String,
     /// Non-secret metadata list mirrored from SecretStore for fast UI rendering before unlock.
     pub configs_meta: Vec<AmneziaConfigMeta>,
+    /// Embedded On-Demand Tor (`arti-client`) settings & optional bridges.
+    pub tor: crate::vpn_types::TorSettings,
 }
 
 impl Default for AmneziaSettings {
     fn default() -> Self {
         Self {
             mode: AmneziaMode::Auto,
+            backend: crate::vpn_types::VpnBackendKind::default(),
             fallback_to_direct: false,
             local_socks_port: 10808,
             active_config_id: String::new(),
             configs_meta: Vec::new(),
+            tor: crate::vpn_types::TorSettings::default(),
         }
     }
 }

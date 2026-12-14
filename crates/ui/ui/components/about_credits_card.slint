@@ -1,0 +1,137 @@
+import { Theme } from "../theme.slint";
+import { DiagnosticsState } from "../stage67_state.slint";
+
+component CreditLinkBtn inherits Rectangle {
+    in property <string> label: "Открыть ↗";
+    callback clicked();
+
+    height: 26px;
+    min-width: 78px;
+    border-radius: Theme.radius-control;
+    background: ta.has-hover ? Theme.accent-soft : Theme.bg-subtle;
+    border-width: 1px;
+    border-color: ta.has-hover ? Theme.accent : Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        Text {
+            text: root.label;
+            color: ta.has-hover ? Theme.accent : Theme.text-primary;
+            font-size: 11px;
+            font-weight: 500;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component AboutCreditsCard inherits Rectangle {
+    in property <bool> compact: false;
+
+    vertical-stretch: 0;
+    border-radius: Theme.radius-card;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    VerticalLayout {
+        padding: compact ? 12px : 14px;
+        spacing: 8px;
+        alignment: start;
+
+        Text {
+            text: "Благодарности и Open Source";
+            color: Theme.text-primary;
+            font-size: Theme.font-panel-title;
+            font-weight: 600;
+        }
+
+        Text {
+            text: "AsrX построен на базе открытых проектов с уважением к их авторам и лицензиям:";
+            color: Theme.text-secondary;
+            font-size: Theme.font-badge;
+            wrap: word-wrap;
+        }
+
+        for item in DiagnosticsState.credits : Rectangle {
+            border-radius: Theme.radius-control;
+            background: Theme.bg-base;
+            border-width: 1px;
+            border-color: Theme.border-default;
+
+            HorizontalLayout {
+                padding: 10px;
+                spacing: 10px;
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 3px;
+                    alignment: center;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+
+                        Text {
+                            text: item.name;
+                            color: Theme.text-primary;
+                            font-size: Theme.font-meta;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+
+                        Text {
+                            text: "• " + item.author;
+                            color: Theme.text-secondary;
+                            font-size: Theme.font-badge;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+
+                        Rectangle {
+                            height: 18px;
+                            border-radius: 4px;
+                            background: Theme.bg-subtle;
+                            border-width: 1px;
+                            border-color: Theme.border-default;
+                            HorizontalLayout {
+                                padding-left: 6px;
+                                padding-right: 6px;
+                                Text {
+                                    text: item.license;
+                                    color: Theme.text-muted;
+                                    font-size: 10px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: item.role;
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-badge;
+                        wrap: word-wrap;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    CreditLinkBtn {
+                        clicked => {
+                            DiagnosticsState.open-credit-url(item.url, item.name);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

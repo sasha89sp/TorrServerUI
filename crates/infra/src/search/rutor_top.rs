@@ -2,9 +2,14 @@ use chrono::Utc;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
-use torrserver_core::{deduplicate_search_results, SearchResult, SearchSettings, SearchTopPeriod};
+use torrserver_core::{
+    deduplicate_search_results, is_onion_url, parse_mirror_list, SearchResult, SearchSettings,
+    SearchTopPeriod, DEFAULT_RUTOR_MIRRORS,
+};
 
-use super::{build_search_client, jacred, run_top24_fetch_with_proxy, rutor, SearchAggregateOutcome};
+use super::{
+    build_search_client, jacred, run_top24_fetch_with_proxies, rutor, SearchAggregateOutcome,
+};
 
 const TOP_CACHE_TTL_SECS: u64 = 20 * 60;
 
@@ -23,6 +28,16 @@ pub async fn run_top_period_fetch_with_proxy(
     period: SearchTopPeriod,
     vpn_socks5h_proxy: Option<&str>,
 ) -> SearchAggregateOutcome {
+    run_top_period_fetch_with_proxies(cfg, jacred_api_key, period, vpn_socks5h_proxy, None).await
+}
+
+pub async fn run_top_period_fetch_with_proxies(
+    cfg: &SearchSettings,
+    jacred_api_key: &str,
+    period: SearchTopPeriod,
+    vpn_socks5h_proxy: Option<&str>,
+    tor_socks5h_proxy: Option<&str>,
+) -> SearchAggregateOutcome {
     if let Ok(guard) = top_cache().lock() {
         if let Some((cached_at, outcome)) = guard.get(&period) {
             if cached_at.elapsed() < Duration::from_secs(TOP_CACHE_TTL_SECS)
@@ -34,9 +49,17 @@ pub async fn run_top_period_fetch_with_proxy(
     }
 
     let outcome = if period == SearchTopPeriod::Day24h {
-        run_top24_fetch_with_proxy(cfg, jacred_api_key, vpn_socks5h_proxy).await
+        run_top24_fetch_with_proxies(cfg, jacred_api_key, vpn_socks5h_proxy, tor_socks5h_proxy)
+            .await
     } else {
-        fetch_extended_top_period(cfg, jacred_api_key, period, vpn_socks5h_proxy).await
+        fetch_extended_top_period(
+            cfg,
+            jacred_api_key,
+            period,
+            vpn_socks5h_proxy,
+            tor_socks5h_proxy,
+        )
+        .await
     };
 
     if !outcome.results.is_empty() {
@@ -52,49 +75,67 @@ async fn fetch_extended_top_period(
     jacred_api_key: &str,
     period: SearchTopPeriod,
     vpn_socks5h_proxy: Option<&str>,
+    tor_socks5h_proxy: Option<&str>,
 ) -> SearchAggregateOutcome {
     let timeout_secs = if vpn_socks5h_proxy.is_some() { 11 } else { 9 };
     let client = build_search_client(vpn_socks5h_proxy, timeout_secs);
-    let base = cfg.rutor_url.trim().trim_end_matches('/');
+    let mirrors = parse_mirror_list(&cfg.rutor_url, DEFAULT_RUTOR_MIRRORS);
 
     let rutor_fut = async {
-        if !cfg.enable_rutor || base.is_empty() {
+        if !cfg.enable_rutor || mirrors.is_empty() {
             return None;
         }
-        // RuTor browse endpoints sorted by seeds desc (sort=2):
-        // cat 1 = Foreign movies, cat 5 = Russian movies, cat 4 = Foreign series, cat 16 = Russian series.
-        let urls = [
-            format!("{base}/browse/0/1/0/2"),
-            format!("{base}/browse/1/1/0/2"),
-            format!("{base}/browse/0/5/0/2"),
-            format!("{base}/browse/0/4/0/2"),
-            format!("{base}/browse/0/16/0/2"),
-        ];
-        let (u0, u1, u2, u3, u4) = tokio::join!(
-            rutor::fetch_and_parse_rutor(&client, base, &urls[0]),
-            rutor::fetch_and_parse_rutor(&client, base, &urls[1]),
-            rutor::fetch_and_parse_rutor(&client, base, &urls[2]),
-            rutor::fetch_and_parse_rutor(&client, base, &urls[3]),
-            rutor::fetch_and_parse_rutor(&client, base, &urls[4]),
-        );
-        let mut all = Vec::new();
-        let mut first_err = None;
-        for res in [u0, u1, u2, u3, u4] {
-            match res {
-                Ok(mut items) => all.append(&mut items),
-                Err(e) => {
-                    if first_err.is_none() {
-                        first_err = Some(e);
+        let mut last_err = None;
+        for base in &mirrors {
+            let active_client = if is_onion_url(base) {
+                let Some(tor_url) = tor_socks5h_proxy.map(str::trim).filter(|s| !s.is_empty()) else {
+                    last_err = Some("Для .onion зеркала RuTor требуется встроенный Tor.".to_string());
+                    continue;
+                };
+                match crate::vpn_proxy::build_search_http_client(Some(tor_url), 12, 20) {
+                    Ok(c) => c,
+                    Err(e) => {
+                        last_err = Some(e);
+                        continue;
+                    }
+                }
+            } else {
+                client.clone()
+            };
+            let urls = [
+                format!("{base}/browse/0/1/0/2"),
+                format!("{base}/browse/1/1/0/2"),
+                format!("{base}/browse/0/5/0/2"),
+                format!("{base}/browse/0/4/0/2"),
+                format!("{base}/browse/0/16/0/2"),
+            ];
+            let (u0, u1, u2, u3, u4) = tokio::join!(
+                rutor::fetch_and_parse_rutor(&active_client, base, &urls[0]),
+                rutor::fetch_and_parse_rutor(&active_client, base, &urls[1]),
+                rutor::fetch_and_parse_rutor(&active_client, base, &urls[2]),
+                rutor::fetch_and_parse_rutor(&active_client, base, &urls[3]),
+                rutor::fetch_and_parse_rutor(&active_client, base, &urls[4]),
+            );
+            let mut all = Vec::new();
+            for res in [u0, u1, u2, u3, u4] {
+                match res {
+                    Ok(mut items) => all.append(&mut items),
+                    Err(e) => {
+                        if last_err.is_none() {
+                            last_err = Some(e);
+                        }
                     }
                 }
             }
-        }
-        if all.is_empty() {
-            if let Some(err) = first_err {
-                return Some(Err(err));
+            if !all.is_empty() {
+                return Some(Ok(all));
             }
         }
-        Some(Ok(all))
+        if let Some(err) = last_err {
+            Some(Err(err))
+        } else {
+            Some(Ok(Vec::new()))
+        }
     };
 
     let jacred_fut = async {

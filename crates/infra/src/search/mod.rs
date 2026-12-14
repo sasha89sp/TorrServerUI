@@ -10,7 +10,7 @@ use tokio::task::JoinSet;
 use torrserver_core::{deduplicate_search_results, SearchResult, SearchSettings};
 
 pub use jacred::{test_jacred_connection, test_jacred_detailed, JacRedTestReport};
-pub use rutor_top::run_top_period_fetch_with_proxy;
+pub use rutor_top::{run_top_period_fetch_with_proxies, run_top_period_fetch_with_proxy};
 pub use rutracker::fetch_rutracker_topic_magnet;
 
 #[derive(Debug, Clone, Default)]
@@ -42,13 +42,24 @@ async fn run_provider_pass(
     client: &Client,
     cfg: &SearchSettings,
     effective_rt_proxy: &str,
+    tor_socks5h_proxy: Option<&str>,
     rutracker_cookie: &str,
     jacred_api_key: &str,
     q: &str,
 ) -> (Vec<SearchResult>, Vec<String>, Vec<String>) {
     let rutor_fut = async {
         if cfg.enable_rutor {
-            Some(("RuTor", rutor::search_rutor(client, &cfg.rutor_url, q).await))
+            Some((
+                "RuTor",
+                rutor::search_rutor_in_category_with_tor(
+                    client,
+                    &cfg.rutor_url,
+                    q,
+                    0,
+                    tor_socks5h_proxy,
+                )
+                .await,
+            ))
         } else {
             None
         }
@@ -57,11 +68,13 @@ async fn run_provider_pass(
         if cfg.enable_rutracker {
             Some((
                 "RuTracker",
-                rutracker::search_rutracker(
+                rutracker::search_rutracker_in_forums_with_tor(
                     &cfg.rutracker_url,
                     effective_rt_proxy,
+                    tor_socks5h_proxy,
                     rutracker_cookie,
                     q,
+                    &[],
                 )
                 .await,
             ))
@@ -127,6 +140,25 @@ pub async fn run_aggregated_search_with_proxy(
     query: &str,
     vpn_socks5h_proxy: Option<&str>,
 ) -> SearchAggregateOutcome {
+    run_aggregated_search_with_proxies(
+        cfg,
+        rutracker_cookie,
+        jacred_api_key,
+        query,
+        vpn_socks5h_proxy,
+        None,
+    )
+    .await
+}
+
+pub async fn run_aggregated_search_with_proxies(
+    cfg: &SearchSettings,
+    rutracker_cookie: &str,
+    jacred_api_key: &str,
+    query: &str,
+    vpn_socks5h_proxy: Option<&str>,
+    tor_socks5h_proxy: Option<&str>,
+) -> SearchAggregateOutcome {
     let q = query.trim();
     if q.is_empty() {
         return SearchAggregateOutcome::default();
@@ -139,9 +171,16 @@ pub async fn run_aggregated_search_with_proxy(
         .unwrap_or(&cfg.rutracker_proxy);
 
     // Level 1: Primary search across all enabled providers (RuTor uses mode 100 all-words).
-    let (mut combined, mut warnings, mut provider_statuses) =
-        run_provider_pass(&client, cfg, effective_rt_proxy, rutracker_cookie, jacred_api_key, q)
-            .await;
+    let (mut combined, mut warnings, mut provider_statuses) = run_provider_pass(
+        &client,
+        cfg,
+        effective_rt_proxy,
+        tor_socks5h_proxy,
+        rutracker_cookie,
+        jacred_api_key,
+        q,
+    )
+    .await;
 
     let mut results = deduplicate_search_results(std::mem::take(&mut combined));
     let mut smart_fallback_used = false;
@@ -190,6 +229,7 @@ pub async fn run_aggregated_search_with_proxy(
                 &client,
                 cfg,
                 effective_rt_proxy,
+                tor_socks5h_proxy,
                 rutracker_cookie,
                 jacred_api_key,
                 &canonical,
@@ -229,12 +269,24 @@ pub async fn run_top24_fetch_with_proxy(
     jacred_api_key: &str,
     vpn_socks5h_proxy: Option<&str>,
 ) -> SearchAggregateOutcome {
+    run_top24_fetch_with_proxies(cfg, jacred_api_key, vpn_socks5h_proxy, None).await
+}
+
+pub async fn run_top24_fetch_with_proxies(
+    cfg: &SearchSettings,
+    jacred_api_key: &str,
+    vpn_socks5h_proxy: Option<&str>,
+    tor_socks5h_proxy: Option<&str>,
+) -> SearchAggregateOutcome {
     let timeout_secs = if vpn_socks5h_proxy.is_some() { 10 } else { 8 };
     let client = build_search_client(vpn_socks5h_proxy, timeout_secs);
 
     let rutor_fut = async {
         if cfg.enable_rutor {
-            Some(("RuTor", rutor::fetch_rutor_top24(&client, &cfg.rutor_url).await))
+            Some((
+                "RuTor",
+                rutor::fetch_rutor_top24_with_tor(&client, &cfg.rutor_url, tor_socks5h_proxy).await,
+            ))
         } else {
             None
         }
@@ -307,6 +359,29 @@ pub async fn run_music_search_with_proxy(
     rutor_category: u32,
     vpn_socks5h_proxy: Option<&str>,
 ) -> SearchAggregateOutcome {
+    run_music_search_with_proxies(
+        cfg,
+        rutracker_cookie,
+        jacred_api_key,
+        query,
+        rutracker_forums,
+        rutor_category,
+        vpn_socks5h_proxy,
+        None,
+    )
+    .await
+}
+
+pub async fn run_music_search_with_proxies(
+    cfg: &SearchSettings,
+    rutracker_cookie: &str,
+    jacred_api_key: &str,
+    query: &str,
+    rutracker_forums: &[u32],
+    rutor_category: u32,
+    vpn_socks5h_proxy: Option<&str>,
+    tor_socks5h_proxy: Option<&str>,
+) -> SearchAggregateOutcome {
     let q = query.trim();
     if q.is_empty() {
         return SearchAggregateOutcome::default();
@@ -322,7 +397,14 @@ pub async fn run_music_search_with_proxy(
         if cfg.enable_rutor {
             Some((
                 "RuTor",
-                rutor::search_rutor_in_category(&client, &cfg.rutor_url, q, rutor_category).await,
+                rutor::search_rutor_in_category_with_tor(
+                    &client,
+                    &cfg.rutor_url,
+                    q,
+                    rutor_category,
+                    tor_socks5h_proxy,
+                )
+                .await,
             ))
         } else {
             None
@@ -332,9 +414,10 @@ pub async fn run_music_search_with_proxy(
         if cfg.enable_rutracker {
             Some((
                 "RuTracker",
-                rutracker::search_rutracker_in_forums(
+                rutracker::search_rutracker_in_forums_with_tor(
                     &cfg.rutracker_url,
                     effective_rt_proxy,
+                    tor_socks5h_proxy,
                     rutracker_cookie,
                     q,
                     rutracker_forums,

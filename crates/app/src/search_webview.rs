@@ -13,21 +13,34 @@ pub fn launch_rutracker_webview_action(ctrl: &Arc<AppController>, weak: slint::W
         .settings
         .lock()
         .map(|s| {
-            let base = s
-                .search
-                .rutracker_url
-                .trim()
-                .trim_end_matches('/')
-                .to_string();
+            let first_mirror = torrserver_core::parse_mirror_list(
+                &s.search.rutracker_url,
+                torrserver_core::DEFAULT_RUTRACKER_MIRRORS,
+            )
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| "https://rutracker.org".to_string());
             let p = s.search.rutracker_proxy.trim().to_string();
             (
-                format!("{base}/forum/index.php"),
+                format!("{first_mirror}/forum/index.php"),
                 if p.is_empty() { None } else { Some(p) },
             )
         })
         .unwrap_or_else(|_| ("https://rutracker.org/forum/index.php".to_string(), None));
 
-    let proxy = resolve_active_vpn_socks5h(ctrl).or(manual_proxy);
+    let proxy = if torrserver_core::is_onion_url(&url) {
+        let tor_cfg = ctrl
+            .settings
+            .lock()
+            .map(|s| s.amnezia.tor.clone())
+            .unwrap_or_default();
+        ctrl.runtime
+            .block_on(ctrl.vpn.manager.ensure_tor_started(&tor_cfg))
+            .ok()
+            .or(manual_proxy)
+    } else {
+        resolve_active_vpn_socks5h(ctrl).or(manual_proxy)
+    };
 
     let is_dark = weak
         .upgrade()

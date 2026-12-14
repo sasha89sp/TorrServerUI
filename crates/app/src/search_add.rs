@@ -264,7 +264,12 @@ pub fn add_search_result_action(
                 .lock()
                 .map(|s| s.search.rutracker_proxy.clone())
                 .unwrap_or_default();
-            let proxy = resolve_active_vpn_socks5h(&ctrl_bg).unwrap_or(manual_proxy);
+            let proxy = crate::vpn_bridge::resolve_proxy_for_url(
+                &ctrl_bg,
+                &item.topic_url,
+                manual_proxy,
+            )
+            .await;
             let cookie = ctrl_bg.search.current_cookie();
             match fetch_rutracker_topic_magnet(&proxy, &cookie, &item.topic_url).await {
                 Ok(m) => magnet = m,

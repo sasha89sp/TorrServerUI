@@ -15,12 +15,15 @@ pub enum UpdateApplyOutcome {
     NeedsManualInstall { path: PathBuf, reason: String },
 }
 
-/// Removes lingering `.old` binary left behind after Windows self-replacement on the previous run.
+/// Removes lingering `.old.exe` / legacy `.exe.old` binaries left behind after Windows self-replacement.
 pub fn cleanup_old_windows_exe() {
     #[cfg(target_os = "windows")]
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
             for candidate in [
+                exe.with_extension("old.exe"),
+                dir.join("AsrX.old.exe"),
+                dir.join("TorrServerUI.old.exe"),
                 exe.with_extension("exe.old"),
                 dir.join("AsrX.exe.old"),
                 dir.join("TorrServerUI.exe.old"),
@@ -44,35 +47,48 @@ where
     if details.download_url.trim().is_empty() || details.asset_name.trim().is_empty() {
         return Err("В релизе не найден установочный файл для вашей ОС.".to_string());
     }
+    let Some(ref csum_url) = details.checksums_url else {
+        return Err(
+            "В релизе отсутствует файл контрольных сумм checksums.txt. Установка отменена для безопасности."
+                .to_string(),
+        );
+    };
     fs::create_dir_all(staging_dir)
         .map_err(|e| format!("Не удалось создать папку обновлений: {e}"))?;
 
     let client = Client::builder()
         .connect_timeout(Duration::from_secs(12))
         .timeout(Duration::from_secs(300))
-        .user_agent("AsrX-Updater/1.4")
+        .user_agent("AsrX-Updater/1.5")
         .build()
         .map_err(|e| format!("Ошибка HTTP клиента обновления: {e}"))?;
 
-    let expected_sha = if let Some(ref csum_url) = details.checksums_url {
-        on_progress(0.02, "Проверка контрольной суммы...");
-        if let Ok(resp) = client.get(csum_url).send().await {
-            if resp.status().is_success() {
-                if let Ok(text) = resp.text().await {
-                    let map = parse_sha256_checksums(&text);
-                    map.get(&details.asset_name.to_ascii_lowercase()).cloned()
-                } else {
-                    None
-                }
-            } else {
-                None
-            }
-        } else {
-            None
-        }
-    } else {
-        None
-    };
+    on_progress(0.02, "Загрузка checksums.txt (SHA-256)...");
+    let csum_resp = client
+        .get(csum_url)
+        .send()
+        .await
+        .map_err(|e| format!("Не удалось загрузить checksums.txt: {e}"))?;
+    if !csum_resp.status().is_success() {
+        return Err(format!(
+            "Не удалось загрузить checksums.txt (HTTP {}). Установка отменена.",
+            csum_resp.status().as_u16()
+        ));
+    }
+    let csum_text = csum_resp
+        .text()
+        .await
+        .map_err(|e| format!("Ошибка чтения checksums.txt: {e}"))?;
+    let csum_map = parse_sha256_checksums(&csum_text);
+    let expected_sha = csum_map
+        .get(&details.asset_name.to_ascii_lowercase())
+        .cloned()
+        .ok_or_else(|| {
+            format!(
+                "В checksums.txt отсутствует SHA-256 для {}. Установка отменена.",
+                details.asset_name
+            )
+        })?;
 
     on_progress(0.05, &format!("Загрузка {}...", details.asset_name));
     let mut resp = client
@@ -151,17 +167,18 @@ where
     }
 
     let actual_sha = format!("{:x}", hasher.finalize());
-    if let Some(expected) = expected_sha {
-        if actual_sha != expected {
-            let _ = fs::remove_file(&part_path);
-            return Err("Контрольная сумма SHA-256 не совпала! Установка отменена.".to_string());
-        }
+    if actual_sha != expected_sha {
+        let _ = fs::remove_file(&part_path);
+        return Err(
+            "Контрольная сумма SHA-256 не совпала! Скачанный файл удалён, установка отменена."
+                .to_string(),
+        );
     }
 
     let _ = fs::remove_file(&final_path);
     fs::rename(&part_path, &final_path)
         .map_err(|e| format!("Не удалось финализировать файл обновления: {e}"))?;
-    on_progress(0.98, "Проверка целостности завершена...");
+    on_progress(1.0, "Проверка SHA-256 пройдена успешно.");
     Ok(final_path)
 }
 
@@ -194,7 +211,7 @@ fn apply_windows_exe_update(new_exe: &Path) -> Result<UpdateApplyOutcome, String
     crate::torrserver::validate_pe_binary(new_exe, 500_000)?;
     let current_exe = std::env::current_exe()
         .map_err(|e| format!("Не удалось определить путь текущего .exe: {e}"))?;
-    let old_exe = current_exe.with_extension("exe.old");
+    let old_exe = current_exe.with_extension("old.exe");
     let _ = fs::remove_file(&old_exe);
 
     fs::rename(&current_exe, &old_exe).map_err(|e| {

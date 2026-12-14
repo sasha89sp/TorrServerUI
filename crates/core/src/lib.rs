@@ -1,3 +1,4 @@
+pub mod credits;
 pub mod diagnostics;
 pub mod downloads;
 pub mod events;
@@ -6,6 +7,7 @@ pub mod history;
 pub mod i18n;
 pub mod metadata;
 pub mod metadata_settings;
+pub mod mirrors;
 pub mod models;
 pub mod modules;
 pub mod music;
@@ -22,6 +24,7 @@ pub mod title_clean;
 pub mod torrents_logic;
 pub mod updates;
 pub mod vpn;
+pub mod vpn_types;
 
 pub use diagnostics::{
     analyze_bottlenecks, build_ai_markdown_snapshot, filter_diagnostic_logs, AppUpdateInfo,
@@ -100,9 +103,18 @@ pub use updates::{
     expected_os_asset_keywords, normalize_update_repo, parse_sha256_checksums, releases_page_url,
     DEFAULT_UPDATE_REPO,
 };
+pub use credits::{OpenSourceCredit, OPEN_SOURCE_CREDITS};
+pub use mirrors::{
+    append_mirror_if_missing, is_onion_url, normalize_mirror_url, parse_mirror_list,
+    DEFAULT_RUTOR_MIRRORS, DEFAULT_RUTRACKER_MIRRORS, RUTRACKER_ONION_MIRROR,
+};
 pub use vpn::{
     extract_config_endpoint, is_cloudflare_warp_config, parse_amnezia_import,
     parse_secret_vpn_configs, replace_endpoint_in_config, split_host_port, AmneziaConfigEntry,
     AmneziaConfigMeta, AmneziaMode, AmneziaSettings, TrackerFailCache, CLOUDFLARE_WARP_ENDPOINTS,
     CLOUDFLARE_WARP_PUBKEY, TRACKER_DIRECT_TTL_SECS,
+};
+pub use vpn_types::{
+    detect_awg2_unsupported_params, parse_awg_obfs_params, AwgObfsParams, TorSettings,
+    VpnBackendKind,
 };

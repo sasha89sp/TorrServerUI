@@ -30,6 +30,8 @@ pub struct DiagnosticsContext {
     pub last_crash: Mutex<CrashLogStatus>,
     pub last_update_url: Mutex<String>,
     pub last_matrix_update_url: Mutex<String>,
+    pub pending_update_path: Mutex<Option<std::path::PathBuf>>,
+    pub pending_update_version: Mutex<String>,
 }
 
 impl Default for DiagnosticsContext {
@@ -47,6 +49,8 @@ impl Default for DiagnosticsContext {
             last_crash: Mutex::new(CrashLogStatus::default()),
             last_update_url: Mutex::new(String::new()),
             last_matrix_update_url: Mutex::new(String::new()),
+            pending_update_path: Mutex::new(None),
+            pending_update_version: Mutex::new(String::new()),
         }
     }
 }

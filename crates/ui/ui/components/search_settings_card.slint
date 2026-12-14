@@ -174,19 +174,32 @@ export component SearchSettingsCard inherits Rectangle {
             wrap: word-wrap;
         }
 
-        // RuTor & RuTracker domains + Save sources
+        // RuTor & RuTracker editable mirror lists + 1-click official RuTracker .onion mirror
+        Text {
+            text: "Зеркала RuTor и RuTracker — можно указать несколько адресов через запятую (опрашиваются по порядку). Адреса .onion автоматически маршрутизируются через встроенный Tor.";
+            color: Theme.text-muted;
+            font-size: 11px;
+            wrap: word-wrap;
+        }
+
         HorizontalLayout {
             spacing: 8px;
             height: 30px;
             LineEdit {
                 horizontal-stretch: 1;
                 text <=> SearchState.rutor-url;
-                placeholder-text: "RuTor URL (https://rutor.info)";
+                placeholder-text: "RuTor зеркала через запятую (https://rutor.info, ...)";
             }
             LineEdit {
                 horizontal-stretch: 1;
                 text <=> SearchState.rutracker-url;
-                placeholder-text: "RuTracker URL (https://rutracker.org)";
+                placeholder-text: "RuTracker зеркала через запятую (https://rutracker.org, ...)";
+            }
+            SrcBtn {
+                label: "+ .onion (Tor)";
+                clicked => {
+                    SearchState.add-rutracker-onion-mirror();
+                }
             }
             SrcBtn {
                 label: "Сохранить URL";

@@ -1,0 +1,143 @@
+import { LineEdit } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { MiniConsoleState, VpnState } from "../stage8_state.slint";
+import { CheckRow } from "ui_controls.slint";
+
+component TorBtn inherits Rectangle {
+    in property <string> label;
+    in property <string> tooltip-text: "";
+    in property <bool> accent: false;
+    callback clicked();
+
+    height: 30px;
+    min-width: 72px;
+    border-radius: Theme.radius-control;
+    background: accent ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+    border-width: accent ? 0px : 1px;
+    border-color: Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        changed has-hover => {
+            if root.tooltip-text != "" {
+                MiniConsoleState.hover-tooltip = self.has-hover ? root.tooltip-text : "";
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text {
+            text: root.label;
+            color: accent ? Theme.text-on-accent : Theme.text-primary;
+            font-size: Theme.font-badge;
+            font-weight: accent ? 600 : 500;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component TorSettingsSection inherits Rectangle {
+    vertical-stretch: 0;
+    border-radius: Theme.radius-control;
+    background: Theme.bg-base;
+    border-width: 1px;
+    border-color: VpnState.tor-running
+        ? Theme.status-success.transparentize(0.45)
+        : Theme.border-default;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        alignment: start;
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            CheckRow {
+                horizontal-stretch: 1;
+                label: "Встроенный Tor (arti-client, On-Demand)";
+                checked: VpnState.tor-enabled;
+                font-size: Theme.font-meta;
+                toggled => { VpnState.toggle-tor-enabled(); }
+            }
+
+            Rectangle {
+                height: 24px;
+                border-radius: 5px;
+                background: VpnState.tor-running
+                    ? Theme.status-success.transparentize(0.84)
+                    : (VpnState.tor-bootstrapping ? Theme.accent-soft : Theme.bg-subtle);
+                border-width: 1px;
+                border-color: VpnState.tor-running
+                    ? Theme.status-success.transparentize(0.45)
+                    : Theme.border-default;
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    Text {
+                        text: VpnState.tor-bootstrapping
+                            ? "Подключение Tor..."
+                            : (VpnState.tor-running
+                                ? "Tor активен"
+                                : (VpnState.tor-enabled ? "Спит (0 МБ)" : "Выкл"));
+                        color: VpnState.tor-running
+                            ? Theme.status-success
+                            : (VpnState.tor-bootstrapping ? Theme.accent : Theme.text-secondary);
+                        font-size: Theme.font-badge;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            TorBtn {
+                label: VpnState.tor-bootstrapping ? "Проверка..." : "Проверить Tor";
+                tooltip-text: "Поднять встроенный Tor (arti-client) и проверить соединение без влияния на стриминг";
+                clicked => {
+                    if !VpnState.tor-bootstrapping {
+                        VpnState.test-tor-connection();
+                    }
+                }
+            }
+        }
+
+        Text {
+            text: "Запасной эшелон режима «Авто» (если AmneziaWG недоступен) и автоматический маршрут для .onion-зеркал. Кеш хранится в UserData/tor/. Стриминг TorrServer и загрузки librqbit/aria2c всегда идут напрямую.";
+            color: Theme.text-secondary;
+            font-size: Theme.font-badge;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            height: 30px;
+
+            LineEdit {
+                horizontal-stretch: 1;
+                text <=> VpnState.tor-bridges-text;
+                placeholder-text: "Мосты Tor (obfs4 / snowflake / webtunnel — опционально, через ; или новую строку)";
+                accepted(val) => { VpnState.save-tor-bridges(val); }
+            }
+
+            TorBtn {
+                label: "Сохранить мосты";
+                tooltip-text: "Сохранить пользовательские мосты Tor (obfs4 / Snowflake / WebTunnel) и переподключить Tor";
+                accent: true;
+                clicked => { VpnState.save-tor-bridges(VpnState.tor-bridges-text); }
+            }
+        }
+
+        if VpnState.tor-status-note != "" : Text {
+            text: VpnState.tor-status-note;
+            color: Theme.accent;
+            font-size: Theme.font-badge;
+            wrap: word-wrap;
+        }
+    }
+}

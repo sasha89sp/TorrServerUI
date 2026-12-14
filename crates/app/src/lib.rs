@@ -1,3 +1,4 @@
+mod app_updater_apply;
 mod app_updater_bridge;
 mod bootstrap;
 mod cli;
@@ -63,6 +64,7 @@ mod ui_sync;
 mod viewmodel;
 mod vpn_bridge;
 mod vpn_failover;
+mod vpn_warp;
 mod watched_actions;
 mod webdav_sync;
 mod workspace_bridge;

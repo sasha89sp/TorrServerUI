@@ -3,6 +3,7 @@ import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DiagnosticsState } from "../stage67_state.slint";
 import { AboutUpdateCard, UpdateActionBtn } from "about_update_card.slint";
+import { AboutCreditsCard } from "about_credits_card.slint";
 
 export component AboutView inherits Rectangle {
     in property <length> pane-width: 800px;
@@ -11,102 +12,107 @@ export component AboutView inherits Rectangle {
 
     background: Theme.bg-base;
 
-    VerticalLayout {
-        padding: 16px;
-        spacing: 12px;
+    about-page-sv := ScrollView {
+        width: parent.width;
+        height: parent.height;
 
-        HorizontalLayout {
-            spacing: 10px;
+        VerticalLayout {
+            width: about-page-sv.visible-width;
+            padding: 16px;
+            spacing: 12px;
             alignment: start;
 
-            VerticalLayout {
-                alignment: center;
-                Image {
-                    source: @image-url("../icons/app_icon.png");
-                    width: 36px;
-                    height: 36px;
-                }
-            }
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
 
-            Text {
-                text: "О программе " + DiagnosticsState.effective-app-title;
-                color: Theme.text-primary;
-                font-size: Theme.font-screen-title;
-                font-weight: 600;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-
-            if DiagnosticsState.has-custom-heart : VerticalLayout {
-                alignment: center;
-                Image {
-                    source: @image-url("../icons/heart.svg");
-                    width: 16px;
-                    height: 16px;
-                    colorize: #EF4444;
-                }
-            }
-
-            VerticalLayout {
-                alignment: center;
-                Rectangle {
-                    height: 24px;
-                    border-radius: 5px;
-                    background: ver-ta.has-hover ? Theme.accent-soft : Theme.bg-surface;
-                    border-width: 1px;
-                    border-color: ver-ta.has-hover ? Theme.accent : Theme.border-default;
-                    ver-ta := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { DiagnosticsState.version-clicked(); }
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: @image-url("../icons/app_icon.png");
+                        width: 36px;
+                        height: 36px;
                     }
-                    HorizontalLayout {
-                        padding-left: 8px;
-                        padding-right: 8px;
-                        Text {
-                            text: app-version;
-                            color: ver-ta.has-hover ? Theme.accent : Theme.text-secondary;
-                            font-size: Theme.font-meta;
-                            font-weight: 600;
-                            vertical-alignment: center;
+                }
+
+                Text {
+                    text: "О программе " + DiagnosticsState.effective-app-title;
+                    color: Theme.text-primary;
+                    font-size: Theme.font-screen-title;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                if DiagnosticsState.has-custom-heart : VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: @image-url("../icons/heart.svg");
+                        width: 16px;
+                        height: 16px;
+                        colorize: #EF4444;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 24px;
+                        border-radius: 5px;
+                        background: ver-ta.has-hover ? Theme.accent-soft : Theme.bg-surface;
+                        border-width: 1px;
+                        border-color: ver-ta.has-hover ? Theme.accent : Theme.border-default;
+                        ver-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { DiagnosticsState.version-clicked(); }
+                        }
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            Text {
+                                text: app-version;
+                                color: ver-ta.has-hover ? Theme.accent : Theme.text-secondary;
+                                font-size: Theme.font-meta;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
                         }
                     }
                 }
             }
-        }
 
-        AboutUpdateCard {
-            compact: root.pane-width < 560px;
-        }
-
-        HorizontalLayout {
-            spacing: 8px;
-            Text {
-                text: Strings.about-changelog;
-                color: Theme.text-secondary;
-                font-size: Theme.font-meta;
-                horizontal-stretch: 1;
-                vertical-alignment: center;
+            AboutUpdateCard {
+                compact: root.pane-width < 560px;
             }
-            UpdateActionBtn {
-                label: "Копировать всё";
-                clicked => {
-                    DiagnosticsState.copy-plain-text(root.changelog-text, "История изменений");
+
+            AboutCreditsCard {
+                compact: root.pane-width < 560px;
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: Strings.about-changelog;
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-meta;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                UpdateActionBtn {
+                    label: "Копировать всё";
+                    clicked => {
+                        DiagnosticsState.copy-plain-text(root.changelog-text, "История изменений");
+                    }
                 }
             }
-        }
 
-        Rectangle {
-            vertical-stretch: 1;
-            border-radius: Theme.radius-card;
-            background: Theme.bg-surface;
-            border-width: 1px;
-            border-color: Theme.border-default;
+            Rectangle {
+                border-radius: Theme.radius-card;
+                background: Theme.bg-surface;
+                border-width: 1px;
+                border-color: Theme.border-default;
 
-            about-sv := ScrollView {
-                width: parent.width;
-                height: parent.height;
                 VerticalLayout {
-                    width: about-sv.visible-width;
                     padding: 12px;
                     alignment: start;
                     TextInput {

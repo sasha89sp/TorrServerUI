@@ -23,6 +23,7 @@ pub mod torrents_backup;
 pub mod torrents_import_parser;
 pub mod torrserver;
 pub mod updates;
+pub mod vpn;
 pub mod vpn_installer;
 pub mod vpn_proxy;
 pub mod webdav;
@@ -73,9 +74,11 @@ pub use music_tags::{
 };
 pub use search::{
     build_search_client, fetch_rutracker_topic_magnet, run_aggregated_search,
-    run_aggregated_search_with_proxy, run_music_search_with_proxy, run_top24_fetch,
-    run_top24_fetch_with_proxy, run_top_period_fetch_with_proxy, test_jacred_connection,
-    test_jacred_detailed, JacRedTestReport, SearchAggregateOutcome,
+    run_aggregated_search_with_proxies, run_aggregated_search_with_proxy,
+    run_music_search_with_proxies, run_music_search_with_proxy, run_top24_fetch,
+    run_top24_fetch_with_proxies, run_top24_fetch_with_proxy, run_top_period_fetch_with_proxies,
+    run_top_period_fetch_with_proxy, test_jacred_connection, test_jacred_detailed,
+    JacRedTestReport, SearchAggregateOutcome,
 };
 pub use secrets::{
     inspect_secrets_file_mode, load_secrets_dpapi, load_secrets_master, save_secrets_dpapi,
@@ -106,6 +109,10 @@ pub use updates::{
 };
 pub use vpn_installer::{
     download_vpn_proxy_binary, find_installed_vpn_proxy, install_local_vpn_proxy_binary,
+};
+pub use vpn::{
+    fetch_text_via_vpn_fallback, EmbeddedRustAwgBackend, EmbeddedTorBackend, ExternalAwgBackend,
+    HybridVpnManager, TorRuntimeStatus, VpnBackend, VpnStartError,
 };
 pub use vpn_proxy::{
     build_search_http_client, probe_vpn_tunnel, select_ordered_configs, AmneziaProxyManager,

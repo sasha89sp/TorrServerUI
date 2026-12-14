@@ -114,8 +114,8 @@ export component AboutUpdateCard inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
             alignment: start;
-            if DiagnosticsState.update-available && DiagnosticsState.update-can-install && !DiagnosticsState.update-installing : UpdateActionBtn {
-                label: "Установить обновление";
+            if DiagnosticsState.update-available && DiagnosticsState.update-can-install && !DiagnosticsState.update-installing && !DiagnosticsState.update-ready-to-apply : UpdateActionBtn {
+                label: "Скачать обновление";
                 success: true;
                 clicked => { DiagnosticsState.install-app-update(); }
             }
@@ -132,6 +132,48 @@ export component AboutUpdateCard inherits Rectangle {
                 label: "Копировать";
                 clicked => {
                     DiagnosticsState.copy-plain-text(DiagnosticsState.update-notes, "Описание релиза AsrX");
+                }
+            }
+        }
+
+        if DiagnosticsState.update-ready-to-apply && !DiagnosticsState.update-installing : Rectangle {
+            border-radius: Theme.radius-control;
+            background: Theme.status-success.transparentize(0.88);
+            border-width: 1px;
+            border-color: Theme.status-success.transparentize(0.45);
+
+            VerticalLayout {
+                padding: 10px;
+                spacing: 8px;
+
+                Text {
+                    text: "✓ Обновление скачано и прошло проверку SHA-256 (файл сохранён в UserData/Updates). Перед заменой будет создан бэкап базы и настроек.";
+                    color: Theme.status-success;
+                    font-size: Theme.font-badge;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+
+                if DiagnosticsState.update-downloaded-path != "" : Text {
+                    text: DiagnosticsState.update-downloaded-path;
+                    color: Theme.text-secondary;
+                    font-size: 11px;
+                    overflow: elide;
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+
+                    UpdateActionBtn {
+                        label: "Обновление готово — применить";
+                        success: true;
+                        clicked => { DiagnosticsState.apply-app-update(); }
+                    }
+                    UpdateActionBtn {
+                        label: "Открыть папку";
+                        clicked => { DiagnosticsState.open-updates-folder(); }
+                    }
                 }
             }
         }

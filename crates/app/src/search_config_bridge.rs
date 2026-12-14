@@ -29,15 +29,12 @@ pub fn push_search_config_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     ss.set_show_inspector(cfg.show_search_inspector);
 }
 
-fn normalize_url_or_default(raw: &str, fallback: &str) -> String {
-    let trimmed = raw.trim().trim_end_matches('/');
-    if trimmed.is_empty() {
-        fallback.to_string()
-    } else if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
-        trimmed.to_string()
-    } else {
-        format!("https://{trimmed}")
+fn normalize_mirrors_or_default(raw: &str, defaults: &[&str]) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("auto") {
+        return defaults.join(", ");
     }
+    torrserver_core::parse_mirror_list(trimmed, defaults).join(", ")
 }
 
 fn normalize_jacred_input(raw: &str) -> String {
@@ -69,9 +66,14 @@ pub fn wire_search_config_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) 
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         ss.on_save_search_sources(move |rutor_url, rutracker_url, jacred_url, jacred_key| {
-            let rutor = normalize_url_or_default(rutor_url.as_str(), "https://rutor.info");
-            let rutracker =
-                normalize_url_or_default(rutracker_url.as_str(), "https://rutracker.org");
+            let rutor = normalize_mirrors_or_default(
+                rutor_url.as_str(),
+                torrserver_core::DEFAULT_RUTOR_MIRRORS,
+            );
+            let rutracker = normalize_mirrors_or_default(
+                rutracker_url.as_str(),
+                &["https://rutracker.org"],
+            );
             let jacred = normalize_jacred_input(jacred_url.as_str());
             let key_trimmed = jacred_key.trim().to_string();
 
@@ -90,11 +92,34 @@ pub fn wire_search_config_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) 
             if let Some(win) = w.upgrade() {
                 push_search_config_to_ui(&c, &win);
                 let st = win.global::<SearchState>();
-                st.set_jacred_test_status(SharedString::from("Настройки источников сохранены."));
+                st.set_jacred_test_status(SharedString::from("Настройки зеркал и источников сохранены."));
                 st.set_status_note(SharedString::from(format!(
                     "Источники сохранены • JacRed: {jacred}"
                 )));
                 c.refresh_logs_in_ui(&win);
+            }
+        });
+    }
+
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ss.on_add_rutracker_onion_mirror(move || {
+            let updated = c.mutate_settings(|s| {
+                s.search.rutracker_url = torrserver_core::append_mirror_if_missing(
+                    &s.search.rutracker_url,
+                    torrserver_core::RUTRACKER_ONION_MIRROR,
+                );
+            });
+            c.logger.info(format!(
+                "Added official Tor v3 RuTracker onion mirror -> {}",
+                updated.search.rutracker_url
+            ));
+            if let Some(win) = w.upgrade() {
+                push_search_config_to_ui(&c, &win);
+                win.global::<SearchState>().set_jacred_test_status(SharedString::from(
+                    "Добавлено официальное Tor v3 .onion-зеркало RuTracker (маршрутизируется через встроенный Tor).",
+                ));
             }
         });
     }

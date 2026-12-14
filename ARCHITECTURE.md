@@ -34,6 +34,8 @@ UserData/
 │   └── Music/              # Сохранённые треки (<torrent_subdir>/<original_name> для валидного хэша)
 ├── rqbit_state/            # Fastresume и состояние On-Demand сессии librqbit
 ├── vpn/                    # Рабочий каталог локального SOCKS5-прокси AmneziaWG
+├── tor/                    # Изолированное хранилище встроенного Tor arti-client (state/, cache/)
+├── Updates/                # Скачанные и проверенные по SHA-256 обновления AsrX (2-шаговый апдейтер)
 ├── modules/                # Внешние плагины и aria2/ (aria2c)
 └── torrserver/
     ├── ts_cache/
@@ -53,7 +55,7 @@ UserData/
 - `playlist_torrents(playlist_id TEXT NOT NULL, torrent_hash TEXT NOT NULL, added_at INTEGER NOT NULL, PRIMARY KEY (playlist_id, torrent_hash))` — связь M:N между плейлистами и раздачами.
 - `offline_downloads(id TEXT PRIMARY KEY, torrent_hash TEXT NOT NULL, torrent_title TEXT NOT NULL, file_id INTEGER NOT NULL, file_name TEXT NOT NULL, save_path TEXT NOT NULL, size_bytes INTEGER NOT NULL, downloaded_bytes INTEGER NOT NULL, status TEXT NOT NULL, backend TEXT NOT NULL, watched INTEGER NOT NULL, error_message TEXT NOT NULL, updated_at INTEGER NOT NULL)`
 
-При штатном завершении вызывается `PRAGMA wal_checkpoint(TRUNCATE)`, а также гарантированно останавливаются AmneziaWG-прокси, On-Demand `librqbit` и `aria2c`, Wake Lock и Android Foreground Service. В режиме Read-Only Fallback база открывается с `?immutable=1`.
+При штатном завершении и перед применением обновления вызывается `PRAGMA wal_checkpoint(TRUNCATE)`, а также гарантированно останавливаются все прокси-движки (внешний AmneziaWG, встроенный Rust AmneziaWG и On-Demand Tor `arti-client`), On-Demand `librqbit`, `aria2c`, LAN-мост, аудиоплеер, локальный `TorrServer MatriX`, Wake Lock и Android Foreground Service. В режиме Read-Only Fallback база открывается с `?immutable=1`.
 
 ## 5. Сборка и платформенные возможности (`PlatformCapabilities`)
 - **Windows x64 Portable (`x86_64-pc-windows-msvc`):** `-C target-feature=+crt-static -C link-arg=/STACK:8388608`, `PerMonitorV2` DPI manifest, PE `MZ`-проверка при установке MatriX, DPAPI, Win32 Wake Lock, Edge WebView2 (`--proxy-server`).
@@ -85,4 +87,16 @@ UserData/
   - `lan_bridge.rs` / `lan_bridge_conn.rs` обслуживают `/music/<id>/...` строго по белому списку ID сохранённых треков из SQLite с полной поддержкой `HTTP Range` (`206 Partial Content`).
   - `crates/core/src/storage_stats.rs` определяет расширяемый контракт `StorageStatsProvider` + `StorageStatsRegistry`, а `crates/infra/src/storage_providers.rs` регистрирует провайдеры *Фильмы и сериалы*, *Сохранённая музыка* и *Временный кэш и бэкапы* с отображением через `storage_manager_card.slint`.
 
-
+## 8. Гибридный обход блокировок (`VpnBackend`), зеркала, 2-шаговый апдейтер и «Благодарности» (Часть 3 из 6)
+- **Доменный слой (`torrserver-core`):**
+  - `vpn_types.rs`: типы `VpnBackendKind` (`External` / `EmbeddedRust` / `Auto`), `TorSettings` (`enabled`, `bridges`, `bridge_lines()`), `VpnStatus` и детектор AWG 2.0+ (`uses_awg_v2_extensions`).
+  - `mirrors.rs`: `parse_mirror_list`, дефолтные резервные цепочки зеркал RuTor / RuTracker / JacRed, константа `RUTRACKER_ONION_MIRROR` и помощник `is_onion_host`.
+  - `credits.rs`: статический реестр `OPEN_SOURCE_CREDITS` (9 ключевых Open Source проектов, лицензии, роли и URL).
+- **Инфраструктура (`torrserver-infra`):**
+  - `vpn/{mod,socks5,awg_obfs,external_awg,embedded_awg,embedded_awg_stack,embedded_tor}.rs`: единый трейт `VpnBackend` с 3 реализациями (`ExternalAwgBackend`, `EmbeddedRustAwgBackend` на `boringtun 0.7.1` + `smoltcp 0.12.0` под фичей `embedded-awg`, и On-Demand `EmbeddedTorBackend` на `arti-client 0.26.0` с `onion-service-client`/`bridge-client`/`pt-client` под фичей `embedded-tor`), общий локальный `socks5h://` сервер и AWG 2.0+ автофолбэк.
+  - `vpn_proxy.rs`: оркестратор `HybridVpnManager`, держащий активный AWG-движок и On-Demand Tor-клиент с единым `shutdown_all()`.
+  - `app_updater.rs`: 2-шаговый безопасный апдейтер с обязательной проверкой `SHA-256` по `checksums.txt`, прямым переименованием `.exe` → `.old.exe` на Windows (без `.bat`) и очисткой старых `.old.exe`/`.exe.old` при запуске.
+- **Приложение и UI (`torrserver-app`, `torrserver-ui`):**
+  - `vpn_failover.rs`: гибридная цепочка отказоустойчивости (`Direct → AmneziaWG → Embedded Tor` + прямой маршрут `.onion → Tor`) для поиска, `.torrent`, метаданных и встроенного браузера (никогда не затрагивает MatriX и `librqbit`/`aria2c`).
+  - `vpn_bridge.rs` + `vpn_warp.rs`: выбор движка AmneziaWG, управление встроенным Tor и мостами, импорт конфигов и подбор WARP IP.
+  - `app_updater_bridge.rs` + `app_updater_apply.rs`: Шаг 1 скачивания в `UserData/Updates/`, Шаг 2 явного применения (бэкап + чистая остановка всех движков + WAL truncate + замена) и привязка `AboutCreditsCard` (`about_credits_card.slint`) и `TorSettingsSection` (`tor_settings_section.slint`).

@@ -1,8 +1,8 @@
 use chrono::Utc;
 use reqwest::Client;
 use torrserver_core::{
-    extract_infohash_from_magnet, parse_human_size, parse_quality_tags, percent_encode_basic,
-    SearchProvider, SearchResult,
+    extract_infohash_from_magnet, is_onion_url, parse_human_size, parse_mirror_list,
+    parse_quality_tags, percent_encode_basic, SearchProvider, SearchResult, DEFAULT_RUTOR_MIRRORS,
 };
 
 pub async fn search_rutor(
@@ -10,7 +10,7 @@ pub async fn search_rutor(
     base_url: &str,
     query: &str,
 ) -> Result<Vec<SearchResult>, String> {
-    search_rutor_in_category(client, base_url, query, 0).await
+    search_rutor_in_category_with_tor(client, base_url, query, 0, None).await
 }
 
 pub async fn search_rutor_in_category(
@@ -19,8 +19,18 @@ pub async fn search_rutor_in_category(
     query: &str,
     category_id: u32,
 ) -> Result<Vec<SearchResult>, String> {
-    let base = base_url.trim().trim_end_matches('/');
-    if base.is_empty() {
+    search_rutor_in_category_with_tor(client, base_url, query, category_id, None).await
+}
+
+pub async fn search_rutor_in_category_with_tor(
+    client: &Client,
+    base_url: &str,
+    query: &str,
+    category_id: u32,
+    tor_socks5h: Option<&str>,
+) -> Result<Vec<SearchResult>, String> {
+    let mirrors = parse_mirror_list(base_url, DEFAULT_RUTOR_MIRRORS);
+    if mirrors.is_empty() {
         return Err("RuTor URL is empty".to_string());
     }
     let cleaned = super::smart::clean_tracker_query(query);
@@ -29,21 +39,65 @@ pub async fn search_rutor_in_category(
     } else {
         cleaned.as_str()
     };
-    // Mode `100` searches all words in any order; category `2` targets Music on RuTor.
-    let url = format!(
-        "{base}/search/0/{category_id}/100/2/{}",
-        percent_encode_basic(q)
-    );
-    fetch_and_parse_rutor(client, base, &url).await
+    let encoded_q = percent_encode_basic(q);
+    let mut last_err = "RuTor mirror unreachable".to_string();
+
+    for base in mirrors {
+        let url = format!("{base}/search/0/{category_id}/100/2/{encoded_q}");
+        let res = if is_onion_url(&base) {
+            let Some(tor_url) = tor_socks5h.map(str::trim).filter(|s| !s.is_empty()) else {
+                last_err = "Для .onion зеркала RuTor требуется встроенный Tor.".to_string();
+                continue;
+            };
+            match crate::vpn_proxy::build_search_http_client(Some(tor_url), 12, 20) {
+                Ok(tor_client) => fetch_and_parse_rutor(&tor_client, &base, &url).await,
+                Err(e) => Err(e),
+            }
+        } else {
+            fetch_and_parse_rutor(client, &base, &url).await
+        };
+        match res {
+            Ok(items) => return Ok(items),
+            Err(err) => last_err = err,
+        }
+    }
+    Err(last_err)
 }
 
 pub async fn fetch_rutor_top24(client: &Client, base_url: &str) -> Result<Vec<SearchResult>, String> {
-    let base = base_url.trim().trim_end_matches('/');
-    if base.is_empty() {
+    fetch_rutor_top24_with_tor(client, base_url, None).await
+}
+
+pub async fn fetch_rutor_top24_with_tor(
+    client: &Client,
+    base_url: &str,
+    tor_socks5h: Option<&str>,
+) -> Result<Vec<SearchResult>, String> {
+    let mirrors = parse_mirror_list(base_url, DEFAULT_RUTOR_MIRRORS);
+    if mirrors.is_empty() {
         return Err("RuTor URL is empty".to_string());
     }
-    let url = format!("{base}/top");
-    fetch_and_parse_rutor(client, base, &url).await
+    let mut last_err = "RuTor mirror unreachable".to_string();
+    for base in mirrors {
+        let url = format!("{base}/top");
+        let res = if is_onion_url(&base) {
+            let Some(tor_url) = tor_socks5h.map(str::trim).filter(|s| !s.is_empty()) else {
+                last_err = "Для .onion зеркала RuTor требуется встроенный Tor.".to_string();
+                continue;
+            };
+            match crate::vpn_proxy::build_search_http_client(Some(tor_url), 12, 20) {
+                Ok(tor_client) => fetch_and_parse_rutor(&tor_client, &base, &url).await,
+                Err(e) => Err(e),
+            }
+        } else {
+            fetch_and_parse_rutor(client, &base, &url).await
+        };
+        match res {
+            Ok(items) => return Ok(items),
+            Err(err) => last_err = err,
+        }
+    }
+    Err(last_err)
 }
 
 pub(crate) async fn fetch_and_parse_rutor(

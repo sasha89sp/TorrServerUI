@@ -2,6 +2,7 @@ import {
     DiagnosticLogRow,
     ExternalModuleRow,
     ModuleOrderRow,
+    OpenSourceCreditRow,
     SelfCheckRow,
     WorkspacePresetRow,
 } from "types.slint";
@@ -121,11 +122,14 @@ export global DiagnosticsState {
     in-out property <bool> update-available: false;
     in-out property <bool> update-installing: false;
     in-out property <bool> update-can-install: false;
+    in-out property <bool> update-ready-to-apply: false;
+    in-out property <string> update-downloaded-path: "";
     in-out property <float> update-progress: 0.0;
     in-out property <string> update-progress-text: "";
     in-out property <string> update-status: "";
     in-out property <string> update-notes: "";
     in-out property <string> update-url: "";
+    in-out property <[OpenSourceCreditRow]> credits;
 
     // Link open mode & hidden custom title option
     in-out property <int> link-open-mode: 0;
@@ -157,7 +161,10 @@ export global DiagnosticsState {
     callback reset-update-repo();
     callback toggle-update-prereleases();
     callback install-app-update();
+    callback apply-app-update();
+    callback open-updates-folder();
     callback open-update-release();
+    callback open-credit-url(string, string);
     callback check-matrix-updates(string);
     callback open-matrix-update-release();
     callback version-clicked();

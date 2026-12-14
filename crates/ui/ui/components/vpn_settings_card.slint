@@ -3,6 +3,7 @@ import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { MiniConsoleState, VpnState } from "../stage8_state.slint";
 import { SelectDropdown, CheckRow } from "ui_controls.slint";
+import { TorSettingsSection } from "tor_settings_section.slint";
 
 component VpnBtn inherits Rectangle {
     in property <string> label;
@@ -110,13 +111,13 @@ export component VpnSettingsCard inherits Rectangle {
         }
 
         Text {
-            text: "Локальный SOCKS5h-прокси (без UAC и TUN): только поиск (RuTor, RuTracker, JacRed), .torrent, метаданные/постеры и Встроенный браузер. Стриминг TorrServer и aria2c всегда идут напрямую.";
+            text: "Локальный SOCKS5h-прокси (без UAC и TUN): только поиск (RuTor, RuTracker, JacRed), .torrent, метаданные/постеры и Встроенный браузер. Стриминг TorrServer и загрузки librqbit/aria2c всегда идут напрямую.";
             color: Theme.text-secondary;
             font-size: Theme.font-badge;
             wrap: word-wrap;
         }
 
-        // Mode dropdown (Off / Auto / Always) matching simulator
+        // Mode dropdown (Off / Auto / Always) + Engine selector
         HorizontalLayout {
             spacing: 10px;
             alignment: start;
@@ -129,12 +130,52 @@ export component VpnSettingsCard inherits Rectangle {
             }
 
             SelectDropdown {
-                width: 260px;
-                popup-min-width: 260px;
+                width: 240px;
+                popup-min-width: 250px;
                 options: [Strings.vpn-mode-off, Strings.vpn-mode-auto, Strings.vpn-mode-always];
                 selected-index: VpnState.mode-index;
                 selected(idx, _) => { VpnState.set-mode(idx); }
             }
+        }
+
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+
+            Text {
+                text: "Движок AmneziaWG:";
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                vertical-alignment: center;
+            }
+
+            SelectDropdown {
+                width: 300px;
+                popup-min-width: 320px;
+                options: [
+                    "Внешний модуль (по умолчанию, AWG 2.0/3.0+)",
+                    "Встроенный (Rust, без внешних файлов)",
+                    "Авто (Встроенный + откат на внешний)"
+                ];
+                selected-index: VpnState.backend-index;
+                selected(idx, _) => { VpnState.set-backend(idx); }
+            }
+
+            if VpnState.active-backend-label != "" : Text {
+                text: "Активно: " + VpnState.active-backend-label;
+                color: Theme.text-muted;
+                font-size: Theme.font-badge;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+        }
+
+        if VpnState.backend-index == 1 : Text {
+            text: "Встроенный Rust-движок (boringtun + smoltcp) работает без внешних бинарников (WireGuard и AWG 1.0/1.5). Если профиль использует AWG 2.0+ (I1–I5, S3/S4), движок автоматически переключится на внешний модуль.";
+            color: Theme.text-muted;
+            font-size: Theme.font-badge;
+            wrap: word-wrap;
         }
 
         if VpnState.mode-index == 2 : CheckRow {
@@ -300,5 +341,7 @@ export component VpnSettingsCard inherits Rectangle {
             font-size: Theme.font-badge;
             wrap: word-wrap;
         }
+
+        TorSettingsSection {}
     }
 }

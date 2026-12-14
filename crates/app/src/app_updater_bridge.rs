@@ -3,15 +3,14 @@ use std::time::{Duration, Instant};
 use torrserver_core::{
     normalize_update_repo, releases_page_url, AppSettings, LinkOpenMode, DEFAULT_UPDATE_REPO,
 };
-use torrserver_infra::{
-    apply_downloaded_update_and_relaunch, create_full_local_backup,
-    download_and_verify_release_asset, fetch_github_release_details_with_channel,
-    AppReleaseDetails, UpdateApplyOutcome,
-};
-use torrserver_platform::{set_android_foreground_service, ApkInstallPrompt};
+use torrserver_infra::{fetch_github_release_details_with_channel, AppReleaseDetails};
 use torrserver_ui::slint::{self, ComponentHandle, SharedString};
 use torrserver_ui::{DiagnosticsState, MainWindow};
 
+use crate::app_updater_apply::{
+    apply_app_update_step2, clear_staged_update, download_app_update_step1,
+    open_updates_folder_action, push_open_source_credits_to_ui,
+};
 use crate::link_opener::open_configured_url;
 use crate::stage8_helpers::show_toast;
 use crate::viewmodel::{app_running_prerelease, effective_app_version, AppController};
@@ -21,6 +20,10 @@ static TITLE_UNLOCK_CLICKS: OnceLock<Mutex<Vec<Instant>>> = OnceLock::new();
 
 fn release_cache() -> &'static Mutex<Option<AppReleaseDetails>> {
     LAST_RELEASE_DETAILS.get_or_init(|| Mutex::new(None))
+}
+
+pub fn cached_release_details() -> Option<AppReleaseDetails> {
+    release_cache().lock().ok().and_then(|g| g.clone())
 }
 
 fn version_clicks() -> &'static Mutex<Vec<Instant>> {
@@ -36,7 +39,7 @@ pub fn sync_appearance_prefs_to_ui(ui: &MainWindow, settings: &AppSettings, unlo
     ds.set_title_switcher_unlocked(unlocked || settings.custom_title_mode > 0);
 }
 
-fn effective_include_prereleases(settings: &AppSettings) -> bool {
+pub fn effective_include_prereleases(settings: &AppSettings) -> bool {
     settings
         .update_include_prereleases
         .unwrap_or_else(app_running_prerelease)
@@ -45,9 +48,14 @@ fn effective_include_prereleases(settings: &AppSettings) -> bool {
 pub fn wire_app_updater_and_appearance(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let settings = ctrl.settings.lock().map(|s| s.clone()).unwrap_or_default();
     sync_appearance_prefs_to_ui(ui, &settings, settings.custom_title_mode > 0);
+    push_open_source_credits_to_ui(ui);
 
     let ds = ui.global::<DiagnosticsState>();
-    let saved_repo = if settings.update_repo.trim().eq_ignore_ascii_case("YouROK/TorrServer") {
+    let saved_repo = if settings
+        .update_repo
+        .trim()
+        .eq_ignore_ascii_case("YouROK/TorrServer")
+    {
         DEFAULT_UPDATE_REPO.to_string()
     } else {
         settings.update_repo.trim().to_string()
@@ -71,7 +79,9 @@ pub fn wire_app_updater_and_appearance(ctrl: &Arc<AppController>, ui: &MainWindo
             if let Ok(mut guard) = release_cache().lock() {
                 *guard = None;
             }
-            if let Some(win) = w.upgrade() {
+            let win_opt = w.upgrade();
+            clear_staged_update(&c, win_opt.as_ref());
+            if let Some(win) = win_opt {
                 let d = win.global::<DiagnosticsState>();
                 d.set_update_repo(SharedString::from(repo.as_str()));
                 d.set_update_can_install(false);
@@ -93,7 +103,9 @@ pub fn wire_app_updater_and_appearance(ctrl: &Arc<AppController>, ui: &MainWindo
             if let Ok(mut guard) = release_cache().lock() {
                 *guard = None;
             }
-            if let Some(win) = w.upgrade() {
+            let win_opt = w.upgrade();
+            clear_staged_update(&c, win_opt.as_ref());
+            if let Some(win) = win_opt {
                 win.global::<DiagnosticsState>()
                     .set_update_include_prereleases(enabled);
             }
@@ -116,11 +128,12 @@ pub fn wire_app_updater_and_appearance(ctrl: &Arc<AppController>, ui: &MainWindo
                 .lock()
                 .map(|s| s.update_repo.clone())
                 .unwrap_or_else(|_| DEFAULT_UPDATE_REPO.to_string());
-            let target = if cached_url.starts_with("https://") || cached_url.starts_with("http://") {
-                cached_url
-            } else {
-                releases_page_url(&repo)
-            };
+            let target =
+                if cached_url.starts_with("https://") || cached_url.starts_with("http://") {
+                    cached_url
+                } else {
+                    releases_page_url(&repo)
+                };
             open_configured_url(&c, Some(w.clone()), target, "Релиз AsrX");
         });
     }
@@ -128,7 +141,32 @@ pub fn wire_app_updater_and_appearance(ctrl: &Arc<AppController>, ui: &MainWindo
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         ds.on_install_app_update(move || {
-            install_app_update_action(&c, w.clone());
+            download_app_update_step1(&c, w.clone());
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_apply_app_update(move || {
+            apply_app_update_step2(&c, w.clone());
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_open_updates_folder(move || {
+            open_updates_folder_action(&c, w.clone());
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_open_credit_url(move |url, title| {
+            let target = url.to_string();
+            let caption = title.to_string();
+            if target.starts_with("https://") || target.starts_with("http://") {
+                open_configured_url(&c, Some(w.clone()), target, &caption);
+            }
         });
     }
     {
@@ -234,7 +272,9 @@ fn check_app_updates_interactive(
             *guard = None;
         }
         if !silent {
-            if let Some(win) = weak.upgrade() {
+            let win_opt = weak.upgrade();
+            clear_staged_update(ctrl, win_opt.as_ref());
+            if let Some(win) = win_opt {
                 let s = win.global::<DiagnosticsState>();
                 s.set_update_repo(SharedString::from(""));
                 s.set_update_checking(false);
@@ -267,201 +307,60 @@ fn check_app_updates_interactive(
             .map(|s| effective_include_prereleases(&s))
             .unwrap_or_else(|_| app_running_prerelease());
         let cur_ver = effective_app_version();
-        let res = fetch_github_release_details_with_channel(&normalized, &cur_ver, include_pre).await;
-        let _ = slint::invoke_from_event_loop(move || {
-            match res {
-                Ok(details) => {
-                    if let Ok(mut g) = c_bg.diag.last_update_url.lock() {
-                        *g = details.html_url.clone();
-                    }
-                    if let Ok(mut g) = release_cache().lock() {
-                        *g = Some(details.clone());
-                    }
+        let res =
+            fetch_github_release_details_with_channel(&normalized, &cur_ver, include_pre).await;
+        let _ = slint::invoke_from_event_loop(move || match res {
+            Ok(details) => {
+                if let Ok(mut g) = c_bg.diag.last_update_url.lock() {
+                    *g = details.html_url.clone();
+                }
+                if let Ok(mut g) = release_cache().lock() {
+                    *g = Some(details.clone());
+                }
+                if let Some(win) = weak.upgrade() {
+                    let s = win.global::<DiagnosticsState>();
+                    s.set_update_checking(false);
+                    s.set_update_available(details.info.update_available);
+                    s.set_update_can_install(
+                        details.info.update_available && details.install_supported,
+                    );
+                    s.set_update_url(SharedString::from(details.html_url.as_str()));
+                    s.set_update_notes(SharedString::from(details.info.notes.as_str()));
+                    let status = if details.info.update_available {
+                        format!(
+                            "Доступно обновление AsrX: {} (текущая {})",
+                            details.info.latest_version, details.info.current_version
+                        )
+                    } else {
+                        format!(
+                            "Актуальная версия: {} (последний релиз: {})",
+                            details.info.current_version, details.info.latest_version
+                        )
+                    };
+                    s.set_update_status(SharedString::from(status));
+                }
+                if silent && details.info.update_available {
+                    show_toast(
+                        &c_bg.runtime,
+                        &weak,
+                        format!(
+                            "Доступна новая версия AsrX {} — откройте «О программе»",
+                            details.info.latest_version
+                        ),
+                    );
+                }
+            }
+            Err(err) => {
+                if !silent {
                     if let Some(win) = weak.upgrade() {
                         let s = win.global::<DiagnosticsState>();
                         s.set_update_checking(false);
-                        s.set_update_available(details.info.update_available);
-                        s.set_update_can_install(
-                            details.info.update_available && details.install_supported,
-                        );
-                        s.set_update_url(SharedString::from(details.html_url.as_str()));
-                        s.set_update_notes(SharedString::from(details.info.notes.as_str()));
-                        let status = if details.info.update_available {
-                            format!(
-                                "Доступно обновление AsrX: {} (текущая {})",
-                                details.info.latest_version, details.info.current_version
-                            )
-                        } else {
-                            format!(
-                                "Актуальная версия: {} (последний релиз: {})",
-                                details.info.current_version, details.info.latest_version
-                            )
-                        };
-                        s.set_update_status(SharedString::from(status));
-                    }
-                    if silent && details.info.update_available {
-                        show_toast(
-                            &c_bg.runtime,
-                            &weak,
-                            format!(
-                                "Доступна новая версия AsrX {} — откройте «О программе»",
-                                details.info.latest_version
-                            ),
-                        );
-                    }
-                }
-                Err(err) => {
-                    if !silent {
-                        if let Some(win) = weak.upgrade() {
-                            let s = win.global::<DiagnosticsState>();
-                            s.set_update_checking(false);
-                            s.set_update_available(false);
-                            s.set_update_can_install(false);
-                            s.set_update_status(SharedString::from(err));
-                        }
+                        s.set_update_available(false);
+                        s.set_update_can_install(false);
+                        s.set_update_status(SharedString::from(err));
                     }
                 }
             }
         });
-    });
-}
-
-fn install_app_update_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
-    if let Some(win) = weak.upgrade() {
-        let s = win.global::<DiagnosticsState>();
-        if s.get_update_installing() {
-            return;
-        }
-        s.set_update_installing(true);
-        s.set_update_progress(0.02);
-        s.set_update_progress_text(SharedString::from("Подготовка загрузки обновления..."));
-    }
-
-    let c = Arc::clone(ctrl);
-    ctrl.runtime.spawn(async move {
-        let repo = c
-            .settings
-            .lock()
-            .map(|s| s.update_repo.trim().to_string())
-            .unwrap_or_else(|_| DEFAULT_UPDATE_REPO.to_string());
-        let include_pre = c
-            .settings
-            .lock()
-            .map(|s| effective_include_prereleases(&s))
-            .unwrap_or_else(|_| app_running_prerelease());
-        let cur_ver = effective_app_version();
-        let cached = release_cache().lock().ok().and_then(|g| g.clone());
-        let details = match cached {
-            Some(d) => d,
-            None => match fetch_github_release_details_with_channel(&repo, &cur_ver, include_pre).await {
-                Ok(d) => d,
-                Err(err) => {
-                    finish_install_ui(&weak, false, &err);
-                    return;
-                }
-            },
-        };
-
-        let staging = c.storage.paths.root.join("Updates");
-        let w_prog = weak.clone();
-        let downloaded = match download_and_verify_release_asset(&details, &staging, move |pct, text| {
-            let w_inner = w_prog.clone();
-            let msg = text.to_string();
-            let _ = slint::invoke_from_event_loop(move || {
-                if let Some(win) = w_inner.upgrade() {
-                    let s = win.global::<DiagnosticsState>();
-                    s.set_update_progress(pct);
-                    s.set_update_progress_text(SharedString::from(msg));
-                }
-            });
-        })
-        .await
-        {
-            Ok(p) => p,
-            Err(err) => {
-                finish_install_ui(&weak, false, &err);
-                return;
-            }
-        };
-
-        // Always create a portable backup before swapping binaries/restarting.
-        let paths = c.storage.paths.clone();
-        let db = c.db.clone();
-        let include_sec = c
-            .settings
-            .lock()
-            .map(|s| s.webdav.backup_include_secrets)
-            .unwrap_or(false);
-        let _ = tokio::task::spawn_blocking(move || create_full_local_backup(&paths, &db, include_sec)).await;
-
-        let c_apply = Arc::clone(&c);
-        let outcome = tokio::task::spawn_blocking(move || {
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
-            {
-                c_apply.vpn.shutdown();
-                c_apply.downloads.shutdown_all();
-                c_apply.engine.manager.shutdown_on_exit();
-                if let Ok(snap) = c_apply.settings.lock().map(|s| s.clone()) {
-                    let ro = c_apply.storage.read_only || c_apply.settings_write_locked;
-                    let _ = torrserver_infra::save_settings_atomic(
-                        &c_apply.storage.paths.settings_json,
-                        &snap,
-                        ro,
-                    );
-                }
-                let _ = c_apply.db.checkpoint_truncate();
-            }
-            let _ = &c_apply;
-            apply_downloaded_update_and_relaunch(&downloaded)
-        })
-        .await
-        .unwrap_or_else(|e| Err(format!("Updater join error: {e}")));
-
-        match outcome {
-            Ok(UpdateApplyOutcome::RelaunchingExit) => {
-                let _ = slint::invoke_from_event_loop(|| {
-                    let _ = slint::quit_event_loop();
-                });
-            }
-            Ok(UpdateApplyOutcome::AndroidPromptApk(apk_path)) => {
-                set_android_foreground_service(false, "App update");
-                let path_str = apk_path.display().to_string();
-                match torrserver_platform::install_apk_from_path(&path_str) {
-                    Ok(ApkInstallPrompt::Launched) => finish_install_ui(
-                        &weak,
-                        true,
-                        "Открыт системный установщик Android для обновления AsrX.",
-                    ),
-                    Ok(ApkInstallPrompt::PermissionSettingsOpened) => {
-                        let msg = "Разрешите установку для AsrX в открывшихся настройках и нажмите «Установить обновление» ещё раз.";
-                        finish_install_ui(&weak, false, msg);
-                        show_toast(&c.runtime, &weak, msg);
-                    }
-                    Err(err) => finish_install_ui(&weak, false, &err),
-                }
-            }
-            Ok(UpdateApplyOutcome::NeedsManualInstall { path: _, reason }) => {
-                finish_install_ui(&weak, true, &reason);
-                show_toast(&c.runtime, &weak, reason);
-            }
-            Err(err) => {
-                finish_install_ui(&weak, false, &err);
-                show_toast(&c.runtime, &weak, format!("Ошибка обновления: {err}"));
-            }
-        }
-    });
-}
-
-fn finish_install_ui(weak: &slint::Weak<MainWindow>, ok: bool, status: &str) {
-    let w = weak.clone();
-    let msg = status.to_string();
-    let _ = slint::invoke_from_event_loop(move || {
-        if let Some(win) = w.upgrade() {
-            let s = win.global::<DiagnosticsState>();
-            s.set_update_installing(false);
-            s.set_update_progress(if ok { 1.0 } else { 0.0 });
-            s.set_update_progress_text(SharedString::from(""));
-            s.set_update_status(SharedString::from(msg));
-        }
     });
 }

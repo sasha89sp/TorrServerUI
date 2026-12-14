@@ -33,12 +33,29 @@ pub fn open_configured_url(
         ThemeMode::Auto => ctrl.appearance.is_dark,
     };
     let data_dir = ctrl.storage.paths.webview2_dir.clone();
-    let proxy = resolve_active_vpn_socks5h(ctrl);
+    let is_onion = torrserver_core::is_onion_url(&trimmed);
+    let proxy = if is_onion {
+        let tor_cfg = ctrl
+            .settings
+            .lock()
+            .map(|s| s.amnezia.tor.clone())
+            .unwrap_or_default();
+        ctrl.runtime
+            .block_on(ctrl.vpn.manager.ensure_tor_started(&tor_cfg))
+            .ok()
+    } else {
+        resolve_active_vpn_socks5h(ctrl)
+    };
+    let effective_mode = if is_onion {
+        LinkOpenMode::InApp
+    } else {
+        open_mode
+    };
     let logger = ctrl.logger.clone();
     let runtime = ctrl.runtime.clone();
 
     ctrl.runtime.spawn_blocking(move || {
-        let res = match open_mode {
+        let res = match effective_mode {
             LinkOpenMode::InApp => open_in_app_webview(trimmed, page_title, data_dir, proxy, is_dark),
             LinkOpenMode::DefaultBrowser => open_url_in_browser(&trimmed),
         };

@@ -244,6 +244,9 @@ export global DownloadsState {
 export global VpnState {
     // 0 = Off, 1 = Auto, 2 = Always
     in-out property <int> mode-index: 1;
+    // 0 = ExternalAwg (default), 1 = EmbeddedRustAwg, 2 = Auto
+    in-out property <int> backend-index: 0;
+    in-out property <string> active-backend-label: "External awg-proxy";
     in-out property <bool> error-state: false;
     in-out property <bool> running: false;
     in-out property <bool> proxy-installed: false;
@@ -256,7 +259,15 @@ export global VpnState {
     in-out property <string> paste-input: "";
     in-out property <[AmneziaConfigRow]> configs;
 
+    // Embedded Tor (arti-client, On-Demand, tier-2 fallback + .onion)
+    in-out property <bool> tor-enabled: true;
+    in-out property <bool> tor-running: false;
+    in-out property <bool> tor-bootstrapping: false;
+    in-out property <string> tor-bridges-text: "";
+    in-out property <string> tor-status-note: "";
+
     callback set-mode(int);
+    callback set-backend(int);
     callback toggle-fallback-direct();
     callback select-config(string);
     callback remove-config(string);
@@ -268,6 +279,9 @@ export global VpnState {
     callback pick-vpn-proxy-binary();
     callback rescan-vpn-proxy();
     callback pick-warp-endpoint(string);
+    callback toggle-tor-enabled();
+    callback save-tor-bridges(string);
+    callback test-tor-connection();
 }
 
 export global MobileUiState {

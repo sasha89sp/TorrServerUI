@@ -293,7 +293,10 @@ fn bootstrap_app_inner(
     let diag = Arc::new(DiagnosticsContext::default());
     let vpn = Arc::new(VpnContext::new(
         storage.paths.vpn_dir.clone(),
+        storage.paths.tor_dir.clone(),
         settings.amnezia.local_socks_port,
+        settings.amnezia.tor.effective_port(),
+        runtime.handle().clone(),
         &initial_vpn_json,
     ));
     let playlists = Arc::new(PlaylistsContext::bootstrap(

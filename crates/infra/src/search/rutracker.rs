@@ -4,15 +4,19 @@ use reqwest::header::{HeaderMap, HeaderValue, COOKIE, USER_AGENT};
 use reqwest::{Client, Proxy};
 use std::time::Duration;
 use torrserver_core::{
-    extract_infohash_from_magnet, parse_human_size, parse_quality_tags, SearchProvider,
-    SearchResult,
+    extract_infohash_from_magnet, is_onion_url, parse_human_size, parse_mirror_list,
+    parse_quality_tags, SearchProvider, SearchResult, DEFAULT_RUTRACKER_MIRRORS,
 };
 
 use crate::search::rutor::{
     decode_basic_entities, extract_href_containing, split_html_blocks, strip_html_tags,
 };
 
-fn build_rutracker_client(proxy_url: &str, cookie_header: &str) -> Result<Client, String> {
+fn build_rutracker_client(
+    proxy_url: &str,
+    cookie_header: &str,
+    is_onion: bool,
+) -> Result<Client, String> {
     let mut headers = HeaderMap::new();
     headers.insert(
         USER_AGENT,
@@ -29,10 +33,17 @@ fn build_rutracker_client(proxy_url: &str, cookie_header: &str) -> Result<Client
 
     let raw_proxy = proxy_url.trim();
     let has_proxy = !raw_proxy.is_empty();
+    let (connect_secs, total_secs) = if is_onion {
+        (14, 22)
+    } else if has_proxy {
+        (5, 8)
+    } else {
+        (3, 5)
+    };
     let mut builder = Client::builder()
         .default_headers(headers)
-        .connect_timeout(Duration::from_secs(if has_proxy { 4 } else { 3 }))
-        .timeout(Duration::from_secs(if has_proxy { 6 } else { 4 }));
+        .connect_timeout(Duration::from_secs(connect_secs))
+        .timeout(Duration::from_secs(total_secs));
 
     if has_proxy {
         let normalized_proxy = if raw_proxy.starts_with("socks5://") {
@@ -77,7 +88,7 @@ pub async fn search_rutracker(
     cookie_header: &str,
     query: &str,
 ) -> Result<Vec<SearchResult>, String> {
-    search_rutracker_in_forums(base_url, proxy_url, cookie_header, query, &[]).await
+    search_rutracker_in_forums_with_tor(base_url, proxy_url, None, cookie_header, query, &[]).await
 }
 
 pub async fn search_rutracker_in_forums(
@@ -87,44 +98,98 @@ pub async fn search_rutracker_in_forums(
     query: &str,
     forum_ids: &[u32],
 ) -> Result<Vec<SearchResult>, String> {
-    let base = base_url.trim().trim_end_matches('/');
-    if base.is_empty() {
+    search_rutracker_in_forums_with_tor(
+        base_url,
+        proxy_url,
+        None,
+        cookie_header,
+        query,
+        forum_ids,
+    )
+    .await
+}
+
+pub async fn search_rutracker_in_forums_with_tor(
+    base_url: &str,
+    proxy_url: &str,
+    tor_socks5h: Option<&str>,
+    cookie_header: &str,
+    query: &str,
+    forum_ids: &[u32],
+) -> Result<Vec<SearchResult>, String> {
+    let mirrors = parse_mirror_list(base_url, DEFAULT_RUTRACKER_MIRRORS);
+    if mirrors.is_empty() {
         return Err("RuTracker URL is empty".to_string());
     }
-    let client = build_rutracker_client(proxy_url, cookie_header)?;
     let forum_param = if forum_ids.is_empty() {
         String::new()
     } else {
         let joined: Vec<String> = forum_ids.iter().map(|id| id.to_string()).collect();
         format!("&f={}", joined.join(","))
     };
-    let url = format!(
-        "{base}/forum/tracker.php?nm={}{forum_param}&o=10&s=2",
-        encode_cp1251_query(query)
-    );
-    let resp = client
-        .get(&url)
-        .send()
-        .await
-        .map_err(|e| format!("RuTracker network/proxy error: {e}"))?;
-    let status = resp.status();
-    let bytes = resp
-        .bytes()
-        .await
-        .map_err(|e| format!("RuTracker body error: {e}"))?;
-    let html = decode_cp1251_bytes(&bytes);
+    let encoded_q = encode_cp1251_query(query);
+    let mut last_err = "RuTracker mirror unreachable".to_string();
 
-    if status.as_u16() == 403 || html.contains("cf-browser-verification") || html.contains("Just a moment...") {
-        return Err("RuTracker Cloudflare check detected — open RuTracker WebView2 to pass verification.".to_string());
-    }
-    if html.contains("login.php") && html.contains("login_username") && !html.contains("tor-tbl") {
-        return Err("RuTracker requires login — open RuTracker WebView2 to sign in and sync cookies.".to_string());
-    }
-    if !status.is_success() {
-        return Err(format!("RuTracker HTTP {}", status.as_u16()));
+    for base in mirrors {
+        let onion = is_onion_url(&base);
+        let mirror_proxy = if onion {
+            match tor_socks5h.map(str::trim).filter(|s| !s.is_empty()) {
+                Some(tp) => tp,
+                None => {
+                    last_err =
+                        "Для .onion зеркала RuTracker требуется встроенный Tor.".to_string();
+                    continue;
+                }
+            }
+        } else {
+            proxy_url
+        };
+        let client = match build_rutracker_client(mirror_proxy, cookie_header, onion) {
+            Ok(c) => c,
+            Err(e) => {
+                last_err = e;
+                continue;
+            }
+        };
+        let url = format!("{base}/forum/tracker.php?nm={encoded_q}{forum_param}&o=10&s=2");
+        let resp = match client.get(&url).send().await {
+            Ok(r) => r,
+            Err(e) => {
+                last_err = format!("RuTracker network/proxy error ({base}): {e}");
+                continue;
+            }
+        };
+        let status = resp.status();
+        let bytes = match resp.bytes().await {
+            Ok(b) => b,
+            Err(e) => {
+                last_err = format!("RuTracker body error: {e}");
+                continue;
+            }
+        };
+        let html = decode_cp1251_bytes(&bytes);
+
+        if status.as_u16() == 403
+            || html.contains("cf-browser-verification")
+            || html.contains("Just a moment...")
+        {
+            last_err = "RuTracker Cloudflare check detected — open RuTracker WebView2 to pass verification.".to_string();
+            continue;
+        }
+        if html.contains("login.php") && html.contains("login_username") && !html.contains("tor-tbl")
+        {
+            last_err = "RuTracker requires login — open RuTracker WebView2 to sign in and sync cookies.".to_string();
+            continue;
+        }
+        if !status.is_success() {
+            last_err = format!("RuTracker HTTP {}", status.as_u16());
+            continue;
+        }
+
+        return Ok(parse_rutracker_html(&html, &base));
     }
 
-    Ok(parse_rutracker_html(&html, base))
+    Err(last_err)
 }
 
 /// Fetches a RuTracker topic page and extracts its `magnet:?xt=urn:btih:...` URI.
@@ -137,7 +202,8 @@ pub async fn fetch_rutracker_topic_magnet(
     if !url.starts_with("http://") && !url.starts_with("https://") {
         return Err("Invalid RuTracker topic URL".to_string());
     }
-    let client = build_rutracker_client(proxy_url, cookie_header)?;
+    let onion = is_onion_url(url);
+    let client = build_rutracker_client(proxy_url, cookie_header, onion)?;
     let resp = client
         .get(url)
         .send()
