@@ -13,6 +13,27 @@ permissions:
   contents: read
 
 jobs:
+  test-android:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable with aarch64-linux-android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: android-test-v2
+
+      - name: Run workspace unit tests (Android target)
+        run: cargo test --workspace --target aarch64-linux-android --lib --bins
+
   build-android-arm64:
     runs-on: ubuntu-latest
     env:
