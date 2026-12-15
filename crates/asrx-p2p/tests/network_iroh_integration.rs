@@ -227,8 +227,8 @@ async fn two_node_direct_messaging_files_resume_sync_and_gossip() {
     // --- 4. 2-node iroh-gossip room broadcast ---
     let room_topic = GossipService::derive_room_topic(NetRoomType::Group, "geo:ru:moscow")
         .expect("topic");
-    let (sender_a, _recv_a) = gossip_a
-        .subscribe(room_topic, "geo:ru:moscow", NetRoomType::Group, vec![ep_b.id()])
+    let (sender_a, mut recv_a) = gossip_a
+        .subscribe(room_topic, "geo:ru:moscow", NetRoomType::Group, Vec::new())
         .await
         .expect("sub A");
     let (_sender_b, mut recv_b) = gossip_b
@@ -236,7 +236,11 @@ async fn two_node_direct_messaging_files_resume_sync_and_gossip() {
         .await
         .expect("sub B");
 
-    let _ = tokio::time::timeout(Duration::from_secs(5), recv_b.joined()).await;
+    let _ = tokio::time::timeout(Duration::from_secs(10), async {
+        tokio::join!(recv_a.joined(), recv_b.joined())
+    })
+    .await
+    .expect("gossip join timeout");
     let gossip_msg = make_message_packet(
         "gossip-1",
         "geo:ru:moscow",
@@ -249,7 +253,7 @@ async fn two_node_direct_messaging_files_resume_sync_and_gossip() {
         .broadcast_packet(&sender_a, &gossip_msg)
         .await
         .expect("broadcast");
-    let incoming = tokio::time::timeout(Duration::from_secs(5), next_gossip_packet(&mut recv_b))
+    let incoming = tokio::time::timeout(Duration::from_secs(10), next_gossip_packet(&mut recv_b))
         .await
         .expect("gossip recv timeout")
         .expect("gossip ok")

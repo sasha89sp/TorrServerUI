@@ -125,6 +125,7 @@ impl MusicContext {
         }
     }
 
+    #[allow(dead_code)]
     pub fn active_genre(&self) -> MusicGenre {
         self.wave_filter
             .lock()

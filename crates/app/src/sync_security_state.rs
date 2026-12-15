@@ -6,7 +6,9 @@ use torrserver_core::{SecretBundle, SecretStoreMode};
 pub struct PendingDbConflict {
     pub cloud_snapshot_path: PathBuf,
     pub cloud_sha256: String,
+    #[allow(dead_code)]
     pub local_sha256: String,
+    #[allow(dead_code)]
     pub cloud_device_id: String,
 }
 

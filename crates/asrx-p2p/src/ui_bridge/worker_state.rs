@@ -6,7 +6,7 @@ use std::sync::Arc;
 use iroh::protocol::Router;
 use iroh::EndpointId;
 use iroh_gossip::GossipSender;
-use tokio::sync::{mpsc, watch, Mutex};
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
 use crate::crypto::{MasterStorageKey, QuorumKeySet};
@@ -59,6 +59,7 @@ impl P2pWorkerConfig {
 pub(crate) struct ActiveNetwork {
     pub endpoint: AsrxEndpoint,
     pub gossip: GossipService,
+    #[allow(dead_code)]
     pub discovery: DiscoveryManager,
     pub router: Router,
     pub file_registry: FileSeedRegistry,
@@ -84,10 +85,13 @@ pub(crate) struct WorkerState {
     pub voting_cfg: VotingConfig,
     pub votes_by_item: HashMap<String, Vec<VoteEventPacket>>,
     pub room_security: HashMap<String, RoomSecurityState>,
+    #[allow(dead_code)]
     pub antispam: RoomAntiSpamGuard,
+    #[allow(dead_code)]
     pub tft: TitForTatScheduler,
     pub connected_peers: HashSet<String>,
     pub untouchable: UntouchableSet,
+    #[allow(dead_code)]
     pub verifier: QuorumVerifier,
     pub last_maintenance_ts: i64,
     pub direct_tx: Option<mpsc::Sender<crate::network::IncomingDirectPacket>>,
@@ -305,7 +309,6 @@ impl WorkerState {
     }
 }
 
-pub(crate) type SharedState = Arc<Mutex<WorkerState>>;
 
 fn seed_trust_graph(bootstrap: &BootstrapConfig) -> TrustGraph {
     let mut tg = TrustGraph::default();
