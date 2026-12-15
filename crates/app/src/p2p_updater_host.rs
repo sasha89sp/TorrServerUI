@@ -99,7 +99,7 @@ pub fn check_cold_start_bootstrap_async(
     #[cfg(feature = "p2p-community")]
     {
         let c = Arc::clone(ctrl);
-        c.runtime.spawn(async move {
+        ctrl.runtime.spawn(async move {
             let (p2p_cfg, vpn_cfg) = c
                 .settings
                 .lock()
