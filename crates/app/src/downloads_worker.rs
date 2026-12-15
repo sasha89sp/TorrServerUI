@@ -250,7 +250,7 @@ pub fn pump_download_queue(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
                 let Some(rec) = next_rec else {
                     break;
                 };
-                run_matrix_single_download(&c, &w, rec).await;
+                run_matrix_single_download(&c, w.clone(), rec).await;
             }
             c.downloads.matrix_worker_busy.store(false, Ordering::SeqCst);
             refresh_storage_usage_async(&c, w);
@@ -260,7 +260,7 @@ pub fn pump_download_queue(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
 
 async fn run_matrix_single_download(
     ctrl: &Arc<AppController>,
-    weak: &slint::Weak<MainWindow>,
+    weak: slint::Weak<MainWindow>,
     mut rec: OfflineDownloadRecord,
 ) {
     let cancel = Arc::new(AtomicBool::new(false));
@@ -271,7 +271,7 @@ async fn run_matrix_single_download(
 
     rec.status = DownloadStatus::Downloading;
     rec.error_message.clear();
-    update_record_and_ui(ctrl, weak, &rec, true);
+    update_record_and_ui(ctrl, &weak, &rec, true);
 
     let eng = ctrl.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
     let client = ctrl.engine.build_client(&eng);
@@ -322,7 +322,7 @@ async fn run_matrix_single_download(
                     changed = true;
                 }
                 if changed {
-                    update_record_and_ui(ctrl, weak, &rec, true);
+                    update_record_and_ui(ctrl, &weak, &rec, true);
                 }
             }
         }
@@ -398,7 +398,7 @@ async fn run_matrix_single_download(
             rec.status = DownloadStatus::Completed;
             rec.updated_at = Utc::now().timestamp();
             clear_fallback_mark(&rec.id);
-            update_record_and_ui(ctrl, weak, &rec, true);
+            update_record_and_ui(ctrl, &weak, &rec, true);
             {
                 let c_lan = Arc::clone(ctrl);
                 ctrl.runtime.spawn_blocking(move || {
@@ -409,13 +409,13 @@ async fn run_matrix_single_download(
                 "Completed MatriX offline download: {} ({} bytes)",
                 rec.file_name, total_bytes
             ));
-            show_toast(&ctrl.runtime, weak, format!("✓ Скачано: {}", rec.file_name));
+            show_toast(&ctrl.runtime, &weak, format!("✓ Скачано: {}", rec.file_name));
         }
         Ok(MatrixDownloadOutcome::Paused { downloaded_bytes }) => {
             rec.downloaded_bytes = downloaded_bytes;
             rec.speed_bps = 0;
             rec.status = DownloadStatus::Paused;
-            update_record_and_ui(ctrl, weak, &rec, true);
+            update_record_and_ui(ctrl, &weak, &rec, true);
         }
         Ok(MatrixDownloadOutcome::Cancelled) => {}
         Err(err) => {
@@ -429,16 +429,16 @@ async fn run_matrix_single_download(
                 rec.backend = DownloadBackendKind::Aria2;
                 rec.status = DownloadStatus::Queued;
                 rec.error_message.clear();
-                update_record_and_ui(ctrl, weak, &rec, true);
+                update_record_and_ui(ctrl, &weak, &rec, true);
                 ctrl.logger.warn(format!("MatriX download failed ({err}); falling back to aria2c"));
-                show_toast(&ctrl.runtime, weak, "MatriX сбой — переключаем задачу на aria2c");
+                show_toast(&ctrl.runtime, &weak, "MatriX сбой — переключаем задачу на aria2c");
                 pump_download_queue(ctrl, weak.clone());
             } else {
                 rec.status = DownloadStatus::Error;
                 rec.error_message = err.clone();
-                update_record_and_ui(ctrl, weak, &rec, true);
+                update_record_and_ui(ctrl, &weak, &rec, true);
                 ctrl.logger.warn(format!("MatriX download failed: {err}"));
-                show_toast(&ctrl.runtime, weak, format!("Ошибка загрузки: {err}"));
+                show_toast(&ctrl.runtime, &weak, format!("Ошибка загрузки: {err}"));
             }
         }
     }

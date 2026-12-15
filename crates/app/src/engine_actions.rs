@@ -87,7 +87,6 @@ pub fn refresh_matrix_releases_action(ctrl: &Arc<AppController>, weak: slint::We
 }
 
 pub fn download_matrix_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
-    let weak = SendWeakMainWindow(weak);
     if torrserver_infra::bundled_android_binary_path().is_some() {
         set_engine_status(&weak, "На Android используется встроенный в APK MatriX (обход W^X). Перезапуск движка...");
         restart_engine_action(ctrl, weak);
@@ -152,7 +151,7 @@ pub fn download_matrix_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainW
         ctrl_cl.engine.manager.stop_managed_process();
 
         let dest = ctrl_cl.engine.manager.default_binary_path();
-        let weak_prog = weak.clone();
+        let weak_prog = SendWeakMainWindow(weak.clone());
         let label_prog = tag_label.clone();
         let mut last_emit = Instant::now()
             .checked_sub(Duration::from_secs(1))
@@ -435,7 +434,7 @@ pub fn rescan_players_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWi
 pub use crate::lan_discover::refresh_endpoints_action;
 
 fn set_download_progress(
-    weak: SendWeakMainWindow,
+    weak: &slint::Weak<MainWindow>,
     downloading: bool,
     progress: f32,
     speed: impl Into<String>,
@@ -443,7 +442,7 @@ fn set_download_progress(
 ) {
     let speed_s = speed.into();
     let status_s = status.into();
-    let weak_ui = weak;
+    let weak_ui = weak.clone();
     let _ = slint::invoke_from_event_loop(move || {
         if let Some(win) = weak_ui.upgrade() {
             win.set_engine_downloading(downloading);
@@ -454,9 +453,9 @@ fn set_download_progress(
     });
 }
 
-fn set_engine_status(weak: SendWeakMainWindow, msg: impl Into<String>) {
+fn set_engine_status(weak: &slint::Weak<MainWindow>, msg: impl Into<String>) {
     let text = msg.into();
-    let weak_ui = weak;
+    let weak_ui = weak.clone();
     let _ = slint::invoke_from_event_loop(move || {
         if let Some(win) = weak_ui.upgrade() {
             win.set_engine_download_status(SharedString::from(text));

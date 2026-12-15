@@ -27,7 +27,7 @@ use crate::music_media::{
     handle_os_media_event, play_track_on_tv, probe_and_apply_local_audio_metadata,
     push_os_media_metadata, spawn_cover_art_loader,
 };
-use crate::stage8_helpers::{show_toast, SendWeakMainWindow};
+use crate::stage8_helpers::show_toast;
 use crate::viewmodel::AppController;
 
 /// Polls audio playback & TV cast every 500ms: updates progress, triggers 15-20s pre-buffer,
@@ -261,11 +261,10 @@ pub fn play_next_wave_track(
     push_music_ui_async(ctrl, &weak);
 
     let c = Arc::clone(ctrl);
-    let weak_send = SendWeakMainWindow(weak);
     ctrl.runtime.spawn(async move {
         let mut next_opt = c.music.queue.lock().ok().and_then(|mut q| q.pop_front());
         if next_opt.is_none() {
-            match discover_and_fill_wave_queue(&c, weak_send.clone(), gen).await {
+            match discover_and_fill_wave_queue(&c, weak.clone(), gen).await {
                 Ok(()) => {
                     next_opt = c.music.queue.lock().ok().and_then(|mut q| q.pop_front());
                 }
@@ -273,8 +272,8 @@ pub fn play_next_wave_track(
                     if c.music.current_generation() == gen {
                         c.music.mark_loading(false);
                         c.music.set_status(err.clone());
-                        push_music_ui_async(&c, &weak_send);
-                        show_toast(&c.runtime, &weak_send, err);
+                        push_music_ui_async(&c, &weak);
+                        show_toast(&c.runtime, &weak, err);
                     }
                     return;
                 }
@@ -288,11 +287,11 @@ pub fn play_next_wave_track(
             c.music.mark_loading(false);
             c.music
                 .set_status("Не удалось найти подходящие треки. Попробуйте другую волну.");
-            push_music_ui_async(&c, &weak_send);
+            push_music_ui_async(&c, &weak);
             return;
         };
 
-        start_playing_track_inner(&c, &weak_send, track, gen, true).await;
+        start_playing_track_inner(&c, weak, track, gen, true).await;
     });
 }
 
@@ -310,15 +309,14 @@ pub fn play_specific_track(
     push_music_ui_async(ctrl, &weak);
 
     let c = Arc::clone(ctrl);
-    let weak_send = SendWeakMainWindow(weak);
     ctrl.runtime.spawn(async move {
-        start_playing_track_inner(&c, &weak_send, track, gen, push_history).await;
+        start_playing_track_inner(&c, weak, track, gen, push_history).await;
     });
 }
 
 async fn start_playing_track_inner(
     ctrl: &Arc<AppController>,
-    weak: &SendWeakMainWindow,
+    weak: slint::Weak<MainWindow>,
     mut track: MusicTrack,
     gen: u64,
     push_history: bool,
@@ -363,12 +361,12 @@ async fn start_playing_track_inner(
     if ctrl.music.tv_cast_enabled.load(Ordering::SeqCst) {
         spawn_cover_art_loader(ctrl, weak.clone(), track.clone(), gen, false);
         ctrl.music.set_status("Отправка трека на ТВ…");
-        push_music_ui_async(ctrl, weak);
+        push_music_ui_async(ctrl, &weak);
         if let Err(err) = play_track_on_tv(ctrl, &track).await {
             ctrl.music.mark_loading(false);
             ctrl.music.set_status(err.clone());
-            push_music_ui_async(ctrl, weak);
-            show_toast(&ctrl.runtime, weak, err);
+            push_music_ui_async(ctrl, &weak);
+            show_toast(&ctrl.runtime, &weak, err);
             return;
         }
         ctrl.music.mark_loading(false);
@@ -378,23 +376,23 @@ async fn start_playing_track_inner(
             .and_then(|g| g.as_ref().map(|d| d.friendly_name.clone()))
             .unwrap_or_else(|| "Smart TV".to_string());
         ctrl.music.set_status(format!("Играет на ТВ: {dev_name}"));
-        push_music_ui_async(ctrl, weak);
+        push_music_ui_async(ctrl, &weak);
         return;
     }
 
     let vol = ctrl.music.effective_volume();
     if is_offline {
         let path = Path::new(&track.saved_path).to_path_buf();
-        let (known_dur, gain, has_cover) = probe_and_apply_local_audio_metadata(ctrl, weak, &mut track, path.clone(), gen).await;
+        let (known_dur, gain, has_cover) = probe_and_apply_local_audio_metadata(ctrl, weak.clone(), &mut track, path.clone(), gen).await;
         if !has_cover { spawn_cover_art_loader(ctrl, weak.clone(), track.clone(), gen, true); }
         if let Ok(mut tf) = ctrl.music.current_temp_file.lock() { *tf = Some(path.clone()); }
-        finish_audio_start(ctrl, weak, AudioSource::File(path), vol, gain, known_dur, &track, "Играет (офлайн)");
+        finish_audio_start(ctrl, &weak, AudioSource::File(path), vol, gain, known_dur, &track, "Играет (офлайн)");
         return;
     }
 
     spawn_cover_art_loader(ctrl, weak.clone(), track.clone(), gen, false);
     ctrl.music.set_status("Подключение к пирам…");
-    push_music_ui_async(ctrl, weak);
+    push_music_ui_async(ctrl, &weak);
 
     let eng_cfg = ctrl.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
     let client = ctrl.engine.build_client(&eng_cfg);
@@ -413,12 +411,12 @@ async fn start_playing_track_inner(
 
     #[cfg(target_os = "android")]
     if ctrl.music.current_generation() == gen {
-        finish_audio_start(ctrl, weak, AudioSource::Url(stream_url), vol, 1.0, track.duration_ms, &track, "Играет");
+        finish_audio_start(ctrl, &weak, AudioSource::Url(stream_url), vol, 1.0, track.duration_ms, &track, "Играет");
     }
 
     #[cfg(not(target_os = "android"))]
     {
-        let play_path = match buffer_remote_track_desktop(ctrl, weak, &track, &stream_url, gen).await {
+        let play_path = match buffer_remote_track_desktop(ctrl, weak.clone(), &track, &stream_url, gen).await {
             Ok(p) => p,
             Err(err) => {
                 if err == "cancelled" || ctrl.music.current_generation() != gen { return; }
@@ -426,16 +424,16 @@ async fn start_playing_track_inner(
                 abandon_dead_torrent_and_clear_queue(ctrl, &track.torrent_hash).await;
                 ctrl.music.mark_loading(false);
                 ctrl.music.set_status("Медленная раздача — ищу другую…");
-                push_music_ui_async(ctrl, weak);
-                play_next_wave_track(ctrl, weak.clone(), false);
+                push_music_ui_async(ctrl, &weak);
+                play_next_wave_track(ctrl, weak, false);
                 return;
             }
         };
         if ctrl.music.current_generation() != gen { return; }
-        let (known_dur, gain, _) = probe_and_apply_local_audio_metadata(ctrl, weak, &mut track, play_path.clone(), gen).await;
+        let (known_dur, gain, _) = probe_and_apply_local_audio_metadata(ctrl, weak.clone(), &mut track, play_path.clone(), gen).await;
         if let Ok(mut tf) = ctrl.music.current_temp_file.lock() { *tf = Some(play_path.clone()); }
         cleanup_music_temp_cache(&ctrl.music.music_cache_dir, &[play_path.as_path()]);
-        finish_audio_start(ctrl, weak, AudioSource::File(play_path), vol, gain, known_dur, &track, "Играет");
+        finish_audio_start(ctrl, &weak, AudioSource::File(play_path), vol, gain, known_dur, &track, "Играет");
     }
 }
 

@@ -41,7 +41,7 @@ pub fn wire_downloads_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindo
                 let cookie = c_bg.search.current_cookie();
                 let jacred_key = c_bg.search.current_jacred_api_key();
                 let mut outcome =
-                    run_search_with_vpn_failover(&c_bg, &w_bg, &cfg, &cookie, &jacred_key, &q)
+                    run_search_with_vpn_failover(&c_bg, w_bg.clone(), &cfg, &cookie, &jacred_key, &q)
                         .await;
                 if outcome.results.is_empty() {
                     let c_idx = Arc::clone(&c_bg);
@@ -198,7 +198,7 @@ fn trigger_universal_action(
 
     let c = Arc::clone(ctrl);
     ctrl.runtime.spawn(async move {
-        let Some((hash, magnet)) = resolve_item_hash_and_magnet(&c, &weak, &item).await else {
+        let Some((hash, magnet)) = resolve_item_hash_and_magnet(&c, weak.clone(), &item).await else {
             return;
         };
         if let Ok(mut map) = c.downloads.direct_magnets.lock() {
@@ -265,7 +265,7 @@ fn trigger_universal_action(
 
 async fn resolve_item_hash_and_magnet(
     ctrl: &Arc<AppController>,
-    weak: &slint::Weak<MainWindow>,
+    weak: slint::Weak<MainWindow>,
     item: &SearchResult,
 ) -> Option<(String, String)> {
     let mut magnet = item.magnet.clone();
@@ -280,7 +280,7 @@ async fn resolve_item_hash_and_magnet(
         match fetch_rutracker_topic_magnet(&proxy, &cookie, &item.topic_url).await {
             Ok(m) => magnet = m,
             Err(err) => {
-                show_toast(&ctrl.runtime, weak, format!("RuTracker magnet: {err}"));
+                show_toast(&ctrl.runtime, &weak, format!("RuTracker magnet: {err}"));
                 return None;
             }
         }
@@ -294,7 +294,7 @@ async fn resolve_item_hash_and_magnet(
         extract_infohash_from_magnet(&magnet).unwrap_or_default()
     };
     if hash.is_empty() || magnet.trim().is_empty() {
-        show_toast(&ctrl.runtime, weak, "Magnet / infohash недоступны для этой раздачи.");
+        show_toast(&ctrl.runtime, &weak, "Magnet / infohash недоступны для этой раздачи.");
         return None;
     }
     Some((hash, magnet))

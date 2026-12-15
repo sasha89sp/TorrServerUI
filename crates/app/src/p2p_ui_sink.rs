@@ -177,7 +177,7 @@ impl P2pUiSink for SlintP2pSink {
                     p.set_chat_bytes_text(SharedString::from(format_bytes(chat_db_bytes)));
                     p.set_index_bytes_text(SharedString::from(format_bytes(index_db_bytes)));
                     p.set_blobs_bytes_text(SharedString::from(format_bytes(blobs_bytes)));
-                    crate::downloads_worker::refresh_storage_usage_async(&ctrl, weak.clone());
+                    crate::downloads_worker::refresh_storage_usage_async(&ctrl, weak.0.clone());
                 }
                 P2pUiEvent::UpdateAvailable {
                     version, source, ..

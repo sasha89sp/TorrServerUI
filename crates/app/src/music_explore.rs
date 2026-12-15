@@ -110,7 +110,7 @@ pub fn load_music_top_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWi
                 let rt_forums = rutracker_forum_ids_for_genre(MusicGenre::All, MusicLanguageFilter::Any);
                 let outcome = run_music_search_with_vpn_failover(
                     &c,
-                    &weak,
+                    weak.clone(),
                     &search_cfg,
                     &cookie,
                     &jacred_key,
@@ -170,7 +170,7 @@ pub fn play_chart_track_action(
         let rt_forums = rutracker_forum_ids_for_genre(MusicGenre::All, MusicLanguageFilter::Any);
         let mut outcome = run_music_search_with_vpn_failover(
             &c,
-            &weak,
+            weak.clone(),
             &search_cfg,
             &cookie,
             &jacred_key,
@@ -187,7 +187,7 @@ pub fn play_chart_track_action(
         if candidates.is_empty() {
             outcome = run_music_search_with_vpn_failover(
                 &c,
-                &weak,
+                weak.clone(),
                 &search_cfg,
                 &cookie,
                 &jacred_key,
@@ -311,7 +311,7 @@ pub fn run_music_search_tab_action(
         };
         let rt_forums = rutracker_forum_ids_for_genre(MusicGenre::All, MusicLanguageFilter::Any);
         let mut outcome = run_music_search_with_vpn_failover(
-            &c, &weak, &search_cfg, &cookie, &jacred_key, &full_query, rt_forums, rutor_music_category_id(),
+            &c, weak.clone(), &search_cfg, &cookie, &jacred_key, &full_query, rt_forums, rutor_music_category_id(),
         )
         .await;
         if outcome.results.is_empty() {

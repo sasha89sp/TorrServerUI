@@ -60,7 +60,7 @@ pub fn launch_rutracker_webview_action(ctrl: &Arc<AppController>, weak: slint::W
             ctrl_cb
                 .logger
                 .info("Intercepted magnet link from RuTracker WebView2");
-            add_magnet_action(&ctrl_cb, weak_cb.clone(), magnet);
+            add_magnet_action(&ctrl_cb, weak_cb.0.clone(), magnet);
             set_webview_note(
                 &weak_cb,
                 "Magnet link sent from RuTracker WebView2 to TorrServer.",

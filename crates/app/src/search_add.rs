@@ -19,7 +19,6 @@ use crate::playlists_export::save_local_unpublished_torrent;
 use crate::poster_sync::{evict_card_poster_cache, sync_resolved_poster_to_matrix};
 use crate::search_bridge::push_search_results_to_ui;
 use crate::search_preview_bridge::resolve_search_cache_key;
-use crate::stage8_helpers::SendWeakMainWindow;
 use crate::viewmodel::AppController;
 use crate::vpn_bridge::resolve_active_vpn_socks5h;
 
@@ -257,7 +256,6 @@ pub fn add_search_result_action(
         return;
     };
     let ctrl_bg = Arc::clone(ctrl);
-    let weak_send = SendWeakMainWindow(weak);
     ctrl.runtime.spawn(async move {
         let mut magnet = item.magnet.clone();
         if magnet.trim().is_empty() && item.provider == SearchProvider::RuTracker {
@@ -277,7 +275,7 @@ pub fn add_search_result_action(
                 Ok(m) => magnet = m,
                 Err(err) => {
                     ctrl_bg.logger.warn(format!("RuTracker magnet resolve: {err}"));
-                    set_search_note(&weak_send, err);
+                    set_search_note(&weak, err);
                     return;
                 }
             }
@@ -286,7 +284,7 @@ pub fn add_search_result_action(
             magnet = build_magnet_with_trackers(&item.infohash, &item.title);
         }
         if magnet.trim().is_empty() {
-            set_search_note(&weak_send, "Magnet URI unavailable for this result.");
+            set_search_note(&weak, "Magnet URI unavailable for this result.");
             return;
         }
 
@@ -338,7 +336,7 @@ pub fn add_search_result_action(
                 }
             }
             if cloned_meta.is_none() {
-                resolve_and_sync_added_item(&ctrl_bg, &weak, &pre_hash, &item).await;
+                resolve_and_sync_added_item(&ctrl_bg, weak.clone(), &pre_hash, &item).await;
             } else {
                 trigger_library_ui_refresh(&ctrl_bg, &weak, &pre_hash);
             }
@@ -412,7 +410,7 @@ pub fn add_search_result_action(
                     let h_meta = effective_hash.clone();
                     let it_meta = item.clone();
                     ctrl_bg.runtime.spawn(async move {
-                        resolve_and_sync_added_item(&c_meta, &w_meta, &h_meta, &it_meta).await;
+                        resolve_and_sync_added_item(&c_meta, w_meta, &h_meta, &it_meta).await;
                     });
                 }
 
@@ -432,7 +430,7 @@ pub fn add_search_result_action(
 
 async fn resolve_and_sync_added_item(
     ctrl: &Arc<AppController>,
-    weak: &slint::Weak<MainWindow>,
+    weak: slint::Weak<MainWindow>,
     hash: &str,
     item: &SearchResult,
 ) {
@@ -466,9 +464,9 @@ async fn resolve_and_sync_added_item(
         let client = ctrl.engine.build_client(&eng);
         sync_resolved_poster_to_matrix(ctrl, &client, hash, &item.title, &meta, "").await;
     }
-    trigger_library_ui_refresh(ctrl, weak, hash);
+    trigger_library_ui_refresh(ctrl, &weak, hash);
     ctrl.details.wake_poster_fetcher();
-    trigger_swarm_scrape(ctrl, weak.clone());
+    trigger_swarm_scrape(ctrl, weak);
 }
 
 fn trigger_library_ui_refresh(
@@ -488,7 +486,7 @@ fn trigger_library_ui_refresh(
     });
 }
 
-pub fn set_search_note(weak: &SendWeakMainWindow, msg: impl Into<String>) {
+pub fn set_search_note(weak: &slint::Weak<MainWindow>, msg: impl Into<String>) {
     let text = msg.into();
     let w = weak.clone();
     let _ = slint::invoke_from_event_loop(move || {

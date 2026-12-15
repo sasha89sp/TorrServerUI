@@ -27,7 +27,7 @@ use crate::viewmodel::AppController;
 /// loads embedded album art if available, and returns `(known_duration_ms, replay_gain_mult, has_cover)`.
 pub async fn probe_and_apply_local_audio_metadata(
     ctrl: &Arc<AppController>,
-    weak: &slint::Weak<MainWindow>,
+    weak: slint::Weak<MainWindow>,
     track: &mut MusicTrack,
     path: PathBuf,
     gen: u64,
@@ -234,7 +234,7 @@ pub fn spawn_prefetch_next_track(ctrl: &Arc<AppController>, gen: u64) {
 #[cfg(not(target_os = "android"))]
 pub async fn buffer_remote_track_desktop(
     ctrl: &Arc<AppController>,
-    weak: &slint::Weak<MainWindow>,
+    weak: slint::Weak<MainWindow>,
     track: &MusicTrack,
     stream_url: &str,
     gen: u64,

@@ -4,7 +4,7 @@ use asrx_p2p::{
     IdentityExportMode, IdentityImportSource, P2pUiCommand, P2pUiSink, RetentionPolicy,
 };
 use torrserver_platform::pick_identity_backup_file;
-use torrserver_ui::slint::ComponentHandle;
+use torrserver_ui::slint::{self, ComponentHandle};
 use torrserver_ui::{MainWindow, P2pState};
 
 use crate::p2p_ui_community::{non_empty_opt, wire_p2p_community_callbacks};

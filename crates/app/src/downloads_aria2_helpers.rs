@@ -187,8 +187,8 @@ pub fn start_downloads_maintenance_loop(ctrl: &Arc<AppController>, weak: slint::
             tokio::time::sleep(std::time::Duration::from_secs(5)).await;
             tick_count = tick_count.wrapping_add(1);
             flush_lan_viewed_events_to_db(&c, weak.clone());
-            crate::episode_sync::sync_viewed_and_episodes_tick(&c, &weak, tick_count % 3 == 0).await;
-            crate::downloads_rqbit::sweep_deleted_seeding_files(&c, &weak).await;
+            crate::episode_sync::sync_viewed_and_episodes_tick(&c, weak.clone(), tick_count % 3 == 0).await;
+            crate::downloads_rqbit::sweep_deleted_seeding_files(&c, weak.clone()).await;
             let has_aria2_work = c.downloads.has_active_aria2_tasks();
             let has_rqbit_work = c.downloads.has_active_rqbit_tasks();
             let has_dl = c.downloads.has_active_downloads();

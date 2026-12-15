@@ -156,7 +156,7 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 let jacred_key = c_bg.search.current_jacred_api_key();
                 let t0 = Instant::now();
                 let mut outcome =
-                    run_search_with_vpn_failover(&c_bg, &w_bg, &cfg, &cookie, &jacred_key, &q)
+                    run_search_with_vpn_failover(&c_bg, w_bg.clone(), &cfg, &cookie, &jacred_key, &q)
                         .await;
                 if outcome.results.is_empty() {
                     let c_idx = Arc::clone(&c_bg);
@@ -396,7 +396,7 @@ fn trigger_top_period_load(
         let jacred_key = c_bg.search.current_jacred_api_key();
         let t0 = Instant::now();
         let outcome =
-            run_top_period_with_vpn_failover(&c_bg, &w_bg, &cfg, &jacred_key, period).await;
+            run_top_period_with_vpn_failover(&c_bg, w_bg.clone(), &cfg, &jacred_key, period).await;
         c_bg.diag.record_slow_op(label, t0.elapsed().as_millis() as u64);
         finish_search_update(
             &c_bg,

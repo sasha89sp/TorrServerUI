@@ -14,7 +14,7 @@ use torrserver_ui::{MainWindow, MiniConsoleState, SyncSecurityState};
 
 use crate::engine_bridge::re_render_torrents_from_cache;
 use crate::playlists_bridge::sync_playlists_ui;
-use crate::stage8_helpers::{show_toast, SendWeakMainWindow};
+use crate::stage8_helpers::show_toast;
 use crate::sync_security_bridge::persist_secret_mutation;
 use crate::sync_security_state::PendingDbConflict;
 use crate::ui_sync::push_logs_to_ui;
@@ -128,7 +128,7 @@ pub fn run_webdav_sync_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainW
                                 s.webdav.last_sync_at = Utc::now().timestamp();
                             });
                             reload_presets_and_push(&c, weak.clone());
-                            reconcile_cloud_playlists_and_torrents(&c, &weak).await;
+                            reconcile_cloud_playlists_and_torrents(&c, weak.clone()).await;
                             merged_note.push_str("DB<-cloud; ");
                         }
                     }
@@ -257,7 +257,7 @@ pub fn run_webdav_sync_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainW
 
 async fn reconcile_cloud_playlists_and_torrents(
     ctrl: &Arc<AppController>,
-    weak: &slint::Weak<MainWindow>,
+    weak: slint::Weak<MainWindow>,
 ) {
     let db = ctrl.db.clone();
     let c_db = Arc::clone(ctrl);
@@ -295,14 +295,14 @@ async fn reconcile_cloud_playlists_and_torrents(
             ));
             show_toast(
                 &ctrl.runtime,
-                weak,
+                &weak,
                 format!("WebDAV: добавлено {added} новых раздач из облака"),
             );
         }
     }
 
     let c_ui = Arc::clone(ctrl);
-    let w_ui = weak.clone();
+    let w_ui = weak;
     let _ = slint::invoke_from_event_loop(move || {
         if let Some(win) = w_ui.upgrade() {
             sync_playlists_ui(&c_ui, &win);
@@ -398,7 +398,7 @@ pub fn resolve_db_conflict_action(
         };
         c.logger.info(msg.clone());
         reload_presets_and_push(&c, weak.clone());
-        reconcile_cloud_playlists_and_torrents(&c, &weak).await;
+        reconcile_cloud_playlists_and_torrents(&c, weak.clone()).await;
         update_webdav_ui(&c, &weak, Some("WebDAV: OK".into()), Some(msg), false);
     });
 }

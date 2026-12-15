@@ -275,7 +275,7 @@ pub fn stop_all_seeding_now(ctrl: &Arc<AppController>, weak: slint::Weak<MainWin
 }
 
 /// Periodic deleted-file sweep ensuring manually deleted files are silently dropped from seeding.
-pub async fn sweep_deleted_seeding_files(ctrl: &Arc<AppController>, weak: &slint::Weak<MainWindow>) {
+pub async fn sweep_deleted_seeding_files(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
     let missing_ids: Vec<String> = ctrl
         .downloads
         .records
@@ -314,6 +314,6 @@ pub async fn sweep_deleted_seeding_files(ctrl: &Arc<AppController>, weak: &slint
         crate::lan_bridge_app::stop_manual_seeding(ctrl, weak.clone(), id, false);
     }
     if needs_push {
-        push_music_ui_async(ctrl, weak);
+        push_music_ui_async(ctrl, &weak);
     }
 }

@@ -11,7 +11,7 @@ use torrserver_infra::{
 use torrserver_ui::slint;
 use torrserver_ui::MainWindow;
 
-use crate::stage8_helpers::{show_toast, SendWeakMainWindow};
+use crate::stage8_helpers::show_toast;
 use crate::viewmodel::AppController;
 use crate::vpn_bridge::sync_vpn_ui;
 
@@ -45,10 +45,10 @@ async fn resolve_onion_tor_if_needed(
     }
 }
 
-fn surface_fallback_notice(ctrl: &Arc<AppController>, weak: SendWeakMainWindow) {
+fn surface_fallback_notice(ctrl: &Arc<AppController>, weak: &slint::Weak<MainWindow>) {
     if let Some(notice) = ctrl.vpn.manager.take_fallback_notice() {
         ctrl.logger.warn(notice.clone());
-        show_toast(&ctrl.runtime, &weak, notice);
+        show_toast(&ctrl.runtime, weak, notice);
     }
 }
 
@@ -58,7 +58,7 @@ fn surface_fallback_notice(ctrl: &Arc<AppController>, weak: SendWeakMainWindow) 
 /// - `Always`: AmneziaWG (`#1 → #2 → #3`) → optional direct fallback if enabled
 async fn run_with_hybrid_failover<F, Fut>(
     ctrl: &Arc<AppController>,
-    weak: SendWeakMainWindow,
+    weak: slint::Weak<MainWindow>,
     search_cfg: &SearchSettings,
     check_hosts: &[&str],
     record_error_state: bool,
@@ -90,7 +90,7 @@ where
             let direct = op(None, onion_tor.clone()).await;
             if !direct.results.is_empty() || direct.warnings.is_empty() {
                 ctrl.vpn.manager.clear_error();
-                refresh_vpn_ui_async(ctrl, weak);
+                refresh_vpn_ui_async(ctrl, &weak);
                 return direct;
             }
             for host in check_hosts {
@@ -110,11 +110,11 @@ where
         .await
         {
             Ok(Ok(socks)) => {
-                surface_fallback_notice(ctrl, weak);
+                surface_fallback_notice(ctrl, &weak);
                 let res = op(Some(socks), onion_tor.clone()).await;
                 if !res.results.is_empty() || res.warnings.is_empty() {
                     ctrl.vpn.manager.clear_error();
-                    refresh_vpn_ui_async(ctrl, weak);
+                    refresh_vpn_ui_async(ctrl, &weak);
                     return res;
                 }
             }
@@ -128,7 +128,7 @@ where
         match ctrl.vpn.manager.ensure_tor_started(&vpn_cfg.tor).await {
             Ok(tor_socks) => {
                 let res = op(Some(tor_socks.clone()), Some(tor_socks)).await;
-                refresh_vpn_ui_async(ctrl, weak);
+                refresh_vpn_ui_async(ctrl, &weak);
                 if !res.results.is_empty() || res.warnings.is_empty() {
                     ctrl.vpn.manager.clear_error();
                     return res;
@@ -159,7 +159,7 @@ where
 
     if record_error_state {
         ctrl.vpn.manager.set_error(msg.clone());
-        refresh_vpn_ui_async(ctrl, weak);
+        refresh_vpn_ui_async(ctrl, &weak);
     }
 
     SearchAggregateOutcome {
@@ -173,17 +173,16 @@ where
 /// Runs aggregated tracker search respecting AmneziaWG Off / Auto / Always + On-Demand Tor failover.
 pub async fn run_search_with_vpn_failover(
     ctrl: &Arc<AppController>,
-    weak: &slint::Weak<MainWindow>,
+    weak: slint::Weak<MainWindow>,
     search_cfg: &SearchSettings,
     cookie: &str,
     jacred_api_key: &str,
     query: &str,
 ) -> SearchAggregateOutcome {
-    let weak_send = SendWeakMainWindow(weak.clone());
     let hosts = [search_cfg.rutor_url.as_str(), search_cfg.rutracker_url.as_str()];
     run_with_hybrid_failover(
         ctrl,
-        weak_send,
+        weak,
         search_cfg,
         &hosts,
         true,
@@ -206,16 +205,15 @@ pub async fn run_search_with_vpn_failover(
 
 pub async fn run_top_period_with_vpn_failover(
     ctrl: &Arc<AppController>,
-    weak: &slint::Weak<MainWindow>,
+    weak: slint::Weak<MainWindow>,
     search_cfg: &SearchSettings,
     jacred_api_key: &str,
     period: SearchTopPeriod,
 ) -> SearchAggregateOutcome {
-    let weak_send = SendWeakMainWindow(weak.clone());
     let hosts = [search_cfg.rutor_url.as_str()];
     run_with_hybrid_failover(
         ctrl,
-        weak_send,
+        weak,
         search_cfg,
         &hosts,
         true,
@@ -241,7 +239,7 @@ pub async fn run_top_period_with_vpn_failover(
 #[allow(clippy::too_many_arguments)]
 pub async fn run_music_search_with_vpn_failover(
     ctrl: &Arc<AppController>,
-    weak: &slint::Weak<MainWindow>,
+    weak: slint::Weak<MainWindow>,
     search_cfg: &SearchSettings,
     cookie: &str,
     jacred_api_key: &str,
@@ -249,11 +247,10 @@ pub async fn run_music_search_with_vpn_failover(
     rutracker_forums: &[u32],
     rutor_category: u32,
 ) -> SearchAggregateOutcome {
-    let weak_send = SendWeakMainWindow(weak.clone());
     let hosts = [search_cfg.rutor_url.as_str(), search_cfg.rutracker_url.as_str()];
     run_with_hybrid_failover(
         ctrl,
-        weak_send,
+        weak,
         search_cfg,
         &hosts,
         false,

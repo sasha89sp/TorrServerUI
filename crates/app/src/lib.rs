@@ -86,7 +86,6 @@ use diagnostics_bridge::refresh_crash_status_async;
 use diagnostics_tasks::{run_self_check_action, start_live_profiler_loop};
 use downloads_worker::start_downloads_maintenance_loop;
 use engine_bridge::start_background_services;
-use crate::stage8_helpers::SendWeakMainWindow;
 #[cfg(not(target_os = "android"))]
 use os_bridge::{
     attach_native_window_hooks, persist_current_geometry, show_and_focus, spawn_system_tray,
