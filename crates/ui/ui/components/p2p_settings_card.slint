@@ -38,7 +38,7 @@ component P2pSetBtn inherits Rectangle {
 }
 
 export component P2pSettingsCard inherits Rectangle {
-    in property <bool> compact: root.width < 520px;
+    in property <bool> compact: false;
     in-out property <string> relays-edit: P2pState.custom-relays-text;
     in-out property <string> repo-edit: P2pState.bootstrap-repo-text;
     in-out property <string> ttl-edit: "\{P2pState.group-ttl-days}";

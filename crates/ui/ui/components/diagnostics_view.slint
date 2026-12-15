@@ -61,8 +61,8 @@ component ErrorWarnTile inherits Rectangle {
 
 export component DiagnosticsView inherits Rectangle {
     in property <string> data-dir-path;
+    in property <bool> compact: false;
     background: Theme.bg-base;
-    property <bool> compact: root.width < 600px;
 
     diag-sv := ScrollView {
         width: parent.width;

@@ -27,7 +27,7 @@ export component SettingsView inherits Rectangle {
     // 0 = Основные / ОС, 1 = Движок, 2 = Поиск, 3 = Метаданные,
     // 4 = Загрузки, 5 = AmneziaWG, 6 = Плейлисты / WebDAV, 7 = Хранилище
     property <int> settings-tab: MiniConsoleState.settings-subtab;
-    property <bool> compact: root.width < 560px;
+    in property <bool> compact: false;
 
     // Engine properties
     in property <int> engine-mode: 0;

@@ -38,7 +38,7 @@ component SyncBtn inherits Rectangle {
 }
 
 export component SyncSecurityCard inherits VerticalLayout {
-    in property <bool> compact: root.width < 520px;
+    in property <bool> compact: false;
     spacing: 12px;
     alignment: start;
     property <string> master-pass-input: "";

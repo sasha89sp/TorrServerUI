@@ -87,7 +87,7 @@ export component EngineSettingsCard inherits Rectangle {
     callback pull-engine-settings();
     callback save-engine-seeds-interval(string);
 
-    in property <bool> compact: root.width < 520px;
+    in property <bool> compact: false;
 
     vertical-stretch: 0;
     border-radius: Theme.radius-card;

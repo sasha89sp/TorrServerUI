@@ -41,7 +41,7 @@ export component AppearanceCard inherits Rectangle {
     callback set-accent-color(string);
     callback set-language(int);
 
-    in property <bool> compact: root.width < 520px;
+    in property <bool> compact: false;
 
     vertical-stretch: 0;
     border-radius: Theme.radius-card;

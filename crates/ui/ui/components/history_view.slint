@@ -96,7 +96,7 @@ component HistIconBtn inherits Rectangle {
 
 export component HistoryView inherits Rectangle {
     background: Theme.bg-base;
-    property <bool> compact: root.width < 560px;
+    in property <bool> compact: false;
 
     VerticalLayout {
         padding: compact ? 10px : 12px;

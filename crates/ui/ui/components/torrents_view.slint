@@ -450,6 +450,7 @@ export component TorrentsView inherits Rectangle {
                 selected-title: DetailsState.selected-title;
                 selected-hash: DetailsState.selected-hash;
                 show-back-button: false;
+                compact: true;
                 play-torrent(h) => { root.play-torrent(h); }
                 download-m3u(h) => { root.download-torrent-m3u(h); }
             }
@@ -468,6 +469,7 @@ export component TorrentsView inherits Rectangle {
             selected-title: DetailsState.selected-title;
             selected-hash: DetailsState.selected-hash;
             show-back-button: true;
+            compact: root.pane-width < 420px;
             close-details => { root.drawer-open = false; }
             play-torrent(h) => { root.play-torrent(h); }
             download-m3u(h) => { root.download-torrent-m3u(h); }

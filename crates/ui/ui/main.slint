@@ -361,14 +361,20 @@ export component MainWindow inherits Window {
 
                     if active-tab == 1 : SearchView { vertical-stretch: 1; pane-width: root.pane-width; }
                     if active-tab == 2 : DownloadsView { vertical-stretch: 1; narrow-pane: root.pane-width < 880px; }
-                    if active-tab == 8 : MusicView { vertical-stretch: 1; }
-                    if active-tab == 9 : CommunityView { vertical-stretch: 1; }
-                    if active-tab == 3 : HistoryView { vertical-stretch: 1; }
-                    if active-tab == 4 && PlatformCapsState.supports-workspace : WorkspaceView { vertical-stretch: 1; }
-                    if active-tab == 5 : DiagnosticsView { vertical-stretch: 1; data-dir-path: root.data-dir-path; }
+                    if active-tab == 8 : MusicView { vertical-stretch: 1; compact: root.pane-width < 620px; }
+                    if active-tab == 9 : CommunityView {
+                        vertical-stretch: 1;
+                        compact: root.pane-width < 640px;
+                        medium: root.pane-width < 720px;
+                        pane-width: root.pane-width;
+                    }
+                    if active-tab == 3 : HistoryView { vertical-stretch: 1; compact: root.pane-width < 560px; }
+                    if active-tab == 4 && PlatformCapsState.supports-workspace : WorkspaceView { vertical-stretch: 1; compact: root.pane-width < 520px; }
+                    if active-tab == 5 : DiagnosticsView { vertical-stretch: 1; compact: root.pane-width < 600px; data-dir-path: root.data-dir-path; }
 
                     if active-tab == 6 : SettingsView {
                         vertical-stretch: 1;
+                        compact: root.pane-width < 560px;
                         engine-mode: root.engine-mode; engine-port-text <=> root.engine-port-text;
                         engine-remote-url <=> root.engine-remote-url; engine-auth-user <=> root.engine-auth-user;
                         engine-auth-pass <=> root.engine-auth-pass; engine-selected-release: root.engine-selected-release;

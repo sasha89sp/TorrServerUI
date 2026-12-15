@@ -39,7 +39,9 @@ export component CommunityView inherits Rectangle {
     in-out property <string> new-room-name: "";
     in-out property <bool> show-rooms-mobile: false;
 
-    property <bool> compact: root.width < 640px;
+    in property <bool> compact: false;
+    in property <bool> medium: false;
+    in property <length> pane-width: 800px;
 
     background: Theme.bg-base;
 
@@ -146,7 +148,7 @@ export component CommunityView inherits Rectangle {
 
             // Rooms list (left pane on desktop; toggled full pane on mobile)
             if !compact || root.show-rooms-mobile : Rectangle {
-                width: compact ? parent.width : (root.width < 720px ? 175px : 220px);
+                width: compact ? root.pane-width : (root.medium ? 175px : 220px);
                 background: Theme.bg-surface;
                 VerticalLayout {
                     padding: 8px;

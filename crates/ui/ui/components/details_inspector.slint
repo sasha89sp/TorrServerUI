@@ -11,6 +11,7 @@ export component DetailsInspector inherits Rectangle {
     in property <string> selected-title;
     in property <string> selected-hash;
     in property <bool> show-back-button: false;
+    in property <bool> compact: true;
     in-out property <int> details-tab: 0;
     callback close-details();
     callback play-torrent(string);
@@ -139,6 +140,7 @@ export component DetailsInspector inherits Rectangle {
                     selected-hash: root.selected-hash;
                     files: DetailsState.files;
                     video-only-filter: DetailsState.video-only-filter;
+                    compact: root.compact;
                     toggle-video-only => { DetailsState.toggle-video-only(); }
                     play-file(h, fid, fname) => { DetailsState.play-file(h, fid, fname); }
                     toggle-file-watched(h, fid) => { DetailsState.toggle-file-watched(h, fid); }
@@ -173,8 +175,8 @@ export component DetailsInspector inherits Rectangle {
         // Sticky footer actions: Smart Play / Continue + Quick Offline Save + .m3u
         HorizontalLayout {
             height: 52px;
-            padding: root.width < 400px ? 8px : 10px;
-            spacing: root.width < 400px ? 5px : 7px;
+            padding: root.compact ? 8px : 10px;
+            spacing: root.compact ? 5px : 7px;
 
             Rectangle {
                 horizontal-stretch: 1;
@@ -201,7 +203,7 @@ export component DetailsInspector inherits Rectangle {
             }
 
             Rectangle {
-                min-width: root.width < 400px ? 68px : 88px;
+                min-width: root.compact ? 68px : 88px;
                 border-radius: Theme.radius-control;
                 opacity: selected-hash != "" ? 1.0 : 0.42;
                 background: DetailsState.is-downloaded && selected-hash != "" ? Theme.status-success.transparentize(0.82)
@@ -217,8 +219,8 @@ export component DetailsInspector inherits Rectangle {
                     }
                 }
                 HorizontalLayout {
-                    padding-left: root.width < 400px ? 7px : 10px;
-                    padding-right: root.width < 400px ? 7px : 10px;
+                    padding-left: root.compact ? 7px : 10px;
+                    padding-right: root.compact ? 7px : 10px;
                     Text {
                         text: DetailsState.is-downloaded && selected-hash != "" ? Strings.btn-on-disk : (DetailsState.is-queued && selected-hash != "" ? "В оч…" : Strings.btn-save-offline);
                         color: selected-hash == "" ? Theme.text-muted : (DetailsState.is-downloaded ? Theme.status-success : Theme.text-primary);

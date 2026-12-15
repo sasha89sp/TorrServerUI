@@ -9,7 +9,7 @@ import { MusicSearchTab } from "music_search_tab.slint";
 import { MusicHeroCard } from "music_hero_card.slint";
 
 export component MusicView inherits Rectangle {
-    property <bool> compact: root.width < 620px;
+    in property <bool> compact: false;
     property <float> eff-vol: MusicState.muted ? 0.0 : max(0.0, min(1.0, MusicState.volume));
     property <float> eff-prog: max(0.0, min(1.0, MusicState.progress));
     property <bool> can-seek: MusicState.has-track && !MusicState.is-loading && !MusicState.tv-cast-enabled;

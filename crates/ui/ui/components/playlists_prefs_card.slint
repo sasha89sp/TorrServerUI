@@ -5,7 +5,7 @@ import { SelectDropdown, CheckRow } from "ui_controls.slint";
 import { StBtn } from "storage_downloads_card.slint";
 
 export component PlaylistsPrefsCard inherits Rectangle {
-    in property <bool> compact: root.width < 520px;
+    in property <bool> compact: false;
 
     vertical-stretch: 0;
     border-radius: Theme.radius-card;

@@ -36,7 +36,7 @@ component BackupBtn inherits Rectangle {
 }
 
 export component LocalBackupCard inherits Rectangle {
-    in property <bool> compact: root.width < 520px;
+    in property <bool> compact: false;
     in property <bool> read-only-mode: false;
     in property <string> storage-status-note: "";
 

@@ -62,7 +62,7 @@ component WsIconBtn inherits Rectangle {
 
 export component WorkspaceView inherits Rectangle {
     property <string> new-preset-name: "";
-    property <bool> compact: root.width < 520px;
+    in property <bool> compact: false;
     background: Theme.bg-base;
 
     ws-sv := ScrollView {

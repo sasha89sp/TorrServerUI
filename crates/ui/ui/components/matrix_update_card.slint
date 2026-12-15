@@ -37,7 +37,7 @@ component MatrixUpdBtn inherits Rectangle {
 
 /// GitHub Releases update checker for TorrServer MatriX (moved from About -> Settings -> Engine).
 export component MatrixUpdateCard inherits Rectangle {
-    in property <bool> compact: root.width < 520px;
+    in property <bool> compact: false;
 
     vertical-stretch: 0;
     border-radius: Theme.radius-card;

@@ -125,9 +125,10 @@ export component SplitPane inherits Rectangle {
 
             if pane-tab == 1 : SearchView { vertical-stretch: 1; pane-width: root.pane-width; }
             if pane-tab == 2 : DownloadsView { vertical-stretch: 1; narrow-pane: root.pane-width < 880px; }
-            if pane-tab == 3 : HistoryView { vertical-stretch: 1; }
+            if pane-tab == 3 : HistoryView { vertical-stretch: 1; compact: root.pane-width < 560px; }
             if pane-tab == 5 : DiagnosticsView {
                 vertical-stretch: 1;
+                compact: root.pane-width < 600px;
                 data-dir-path: root.data-dir-path;
             }
             if pane-tab == 7 : AboutView {

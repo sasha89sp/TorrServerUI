@@ -7,6 +7,7 @@ export component DetailsFilesTab inherits VerticalLayout {
     in property <string> selected-hash;
     in property <[TorrentFileRow]> files;
     in property <bool> video-only-filter: true;
+    in property <bool> compact: false;
 
     callback toggle-video-only();
     callback play-file(string, int, string);
@@ -37,7 +38,7 @@ export component DetailsFilesTab inherits VerticalLayout {
                 horizontal-stretch: 1;
             }
 
-            if files.length > 1 && root.width >= 430px : Rectangle {
+            if files.length > 1 && !root.compact : Rectangle {
                 height: 24px;
                 border-radius: Theme.radius-control;
                 background: clr-w-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
@@ -60,7 +61,7 @@ export component DetailsFilesTab inherits VerticalLayout {
                 }
             }
 
-            if files.length > 1 && root.width >= 430px : Rectangle {
+            if files.length > 1 && !root.compact : Rectangle {
                 height: 24px;
                 border-radius: Theme.radius-control;
                 background: all-dl-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
@@ -92,7 +93,7 @@ export component DetailsFilesTab inherits VerticalLayout {
             }
         }
 
-        if files.length > 1 && root.width < 430px : HorizontalLayout {
+        if files.length > 1 && root.compact : HorizontalLayout {
             spacing: 6px;
             alignment: start;
 

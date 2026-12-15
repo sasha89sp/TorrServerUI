@@ -2,7 +2,7 @@ import { Theme } from "../theme.slint";
 import { PlatformCapsState } from "../stage8_state.slint";
 
 export component SimpleModeCard inherits Rectangle {
-    in property <bool> compact: root.width < 520px;
+    in property <bool> compact: false;
 
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
