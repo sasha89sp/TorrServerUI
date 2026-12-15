@@ -230,6 +230,7 @@ pub async fn next_gossip_event(
             GossipEvent::NeighborUp(peer) => return Ok(Some(GossipFeedItem::NeighborUp(peer))),
             GossipEvent::NeighborDown(peer) => return Ok(Some(GossipFeedItem::NeighborDown(peer))),
             GossipEvent::Lagged => continue,
+            _ => continue,
         }
     }
     Ok(None)

@@ -3,7 +3,7 @@ use tokio::sync::mpsc;
 
 use crate::error::{P2pError, P2pResult};
 use crate::network::{PolicyDecision, VersionedPacket};
-use crate::storage::clear_evictable_blobs_safe;
+use crate::storage::{clear_evictable_blobs_safe, ExportService, HistoryStore};
 use crate::ui_bridge::commands::{P2pUiCommand, P2pUiEvent};
 use crate::ui_bridge::worker::{start_network, stop_network};
 use crate::ui_bridge::worker_ops::{

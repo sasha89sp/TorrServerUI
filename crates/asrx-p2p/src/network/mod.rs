@@ -44,8 +44,9 @@ pub use geo::{
     GeoRoomGuidance, GeoTier, ShardDescriptor, ShardPolicy, MIN_CITY_PEERS_BEFORE_COUNTRY_HINT,
 };
 pub use gossip::{
-    next_gossip_packet, select_sparse_peers, GossipService, IncomingGossipPacket, RoomTopicInfo,
-    ALPN_GOSSIP, SPARSE_MESH_MAX_DEGREE, SPARSE_MESH_MIN_DEGREE,
+    next_gossip_event, next_gossip_packet, select_sparse_peers, GossipFeedItem, GossipService,
+    IncomingGossipPacket, RoomTopicInfo, ALPN_GOSSIP, SPARSE_MESH_MAX_DEGREE,
+    SPARSE_MESH_MIN_DEGREE,
 };
 pub use identity::{
     decode_peer_public_key, generate_session_nonce, verify_peer_signature, IdentityVault,
