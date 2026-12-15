@@ -179,10 +179,11 @@ pub async fn run_search_with_vpn_failover(
     jacred_api_key: &str,
     query: &str,
 ) -> SearchAggregateOutcome {
+    let weak_send = SendWeakMainWindow(weak.clone());
     let hosts = [search_cfg.rutor_url.as_str(), search_cfg.rutracker_url.as_str()];
     run_with_hybrid_failover(
         ctrl,
-        weak,
+        weak_send,
         search_cfg,
         &hosts,
         true,
@@ -210,10 +211,11 @@ pub async fn run_top_period_with_vpn_failover(
     jacred_api_key: &str,
     period: SearchTopPeriod,
 ) -> SearchAggregateOutcome {
+    let weak_send = SendWeakMainWindow(weak.clone());
     let hosts = [search_cfg.rutor_url.as_str()];
     run_with_hybrid_failover(
         ctrl,
-        weak,
+        weak_send,
         search_cfg,
         &hosts,
         true,
@@ -247,10 +249,11 @@ pub async fn run_music_search_with_vpn_failover(
     rutracker_forums: &[u32],
     rutor_category: u32,
 ) -> SearchAggregateOutcome {
+    let weak_send = SendWeakMainWindow(weak.clone());
     let hosts = [search_cfg.rutor_url.as_str(), search_cfg.rutracker_url.as_str()];
     run_with_hybrid_failover(
         ctrl,
-        weak,
+        weak_send,
         search_cfg,
         &hosts,
         false,

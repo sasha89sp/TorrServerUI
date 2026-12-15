@@ -16,6 +16,7 @@ use torrserver_ui::slint;
 use torrserver_ui::MainWindow;
 
 use crate::music_bridge::push_music_ui_async;
+use crate::stage8_helpers::SendWeakMainWindow;
 use crate::viewmodel::AppController;
 use crate::vpn_failover::{resolve_active_vpn_socks5h, run_music_search_with_vpn_failover};
 
@@ -61,7 +62,7 @@ async fn refresh_similar_artists_if_stale(ctrl: &Arc<AppController>) -> Vec<Stri
 /// them into the Wave queue, and immediately drops extra temporary torrents from MatriX.
 pub async fn discover_and_fill_wave_queue(
     ctrl: &Arc<AppController>,
-    weak: &slint::Weak<MainWindow>,
+    weak: SendWeakMainWindow,
     gen: u64,
 ) -> Result<(), String> {
     let filter = ctrl

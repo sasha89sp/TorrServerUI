@@ -19,6 +19,7 @@ use crate::playlists_export::save_local_unpublished_torrent;
 use crate::poster_sync::{evict_card_poster_cache, sync_resolved_poster_to_matrix};
 use crate::search_bridge::push_search_results_to_ui;
 use crate::search_preview_bridge::resolve_search_cache_key;
+use crate::stage8_helpers::SendWeakMainWindow;
 use crate::viewmodel::AppController;
 use crate::vpn_bridge::resolve_active_vpn_socks5h;
 
@@ -256,6 +257,7 @@ pub fn add_search_result_action(
         return;
     };
     let ctrl_bg = Arc::clone(ctrl);
+    let weak_send = SendWeakMainWindow(weak);
     ctrl.runtime.spawn(async move {
         let mut magnet = item.magnet.clone();
         if magnet.trim().is_empty() && item.provider == SearchProvider::RuTracker {
@@ -275,7 +277,7 @@ pub fn add_search_result_action(
                 Ok(m) => magnet = m,
                 Err(err) => {
                     ctrl_bg.logger.warn(format!("RuTracker magnet resolve: {err}"));
-                    set_search_note(&weak, err);
+                    set_search_note(&weak_send, err);
                     return;
                 }
             }
@@ -284,7 +286,7 @@ pub fn add_search_result_action(
             magnet = build_magnet_with_trackers(&item.infohash, &item.title);
         }
         if magnet.trim().is_empty() {
-            set_search_note(&weak, "Magnet URI unavailable for this result.");
+            set_search_note(&weak_send, "Magnet URI unavailable for this result.");
             return;
         }
 
@@ -486,7 +488,7 @@ fn trigger_library_ui_refresh(
     });
 }
 
-pub fn set_search_note(weak: &slint::Weak<MainWindow>, msg: impl Into<String>) {
+pub fn set_search_note(weak: &SendWeakMainWindow, msg: impl Into<String>) {
     let text = msg.into();
     let w = weak.clone();
     let _ = slint::invoke_from_event_loop(move || {

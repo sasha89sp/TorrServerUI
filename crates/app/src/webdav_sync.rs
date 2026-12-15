@@ -14,7 +14,7 @@ use torrserver_ui::{MainWindow, MiniConsoleState, SyncSecurityState};
 
 use crate::engine_bridge::re_render_torrents_from_cache;
 use crate::playlists_bridge::sync_playlists_ui;
-use crate::stage8_helpers::show_toast;
+use crate::stage8_helpers::{show_toast, SendWeakMainWindow};
 use crate::sync_security_bridge::persist_secret_mutation;
 use crate::sync_security_state::PendingDbConflict;
 use crate::ui_sync::push_logs_to_ui;

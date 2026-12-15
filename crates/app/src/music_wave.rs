@@ -27,7 +27,7 @@ use crate::music_media::{
     handle_os_media_event, play_track_on_tv, probe_and_apply_local_audio_metadata,
     push_os_media_metadata, spawn_cover_art_loader,
 };
-use crate::stage8_helpers::show_toast;
+use crate::stage8_helpers::{show_toast, SendWeakMainWindow};
 use crate::viewmodel::AppController;
 
 /// Polls audio playback & TV cast every 500ms: updates progress, triggers 15-20s pre-buffer,
@@ -261,10 +261,11 @@ pub fn play_next_wave_track(
     push_music_ui_async(ctrl, &weak);
 
     let c = Arc::clone(ctrl);
+    let weak_send = SendWeakMainWindow(weak);
     ctrl.runtime.spawn(async move {
         let mut next_opt = c.music.queue.lock().ok().and_then(|mut q| q.pop_front());
         if next_opt.is_none() {
-            match discover_and_fill_wave_queue(&c, &weak, gen).await {
+            match discover_and_fill_wave_queue(&c, weak_send.clone(), gen).await {
                 Ok(()) => {
                     next_opt = c.music.queue.lock().ok().and_then(|mut q| q.pop_front());
                 }
@@ -272,8 +273,8 @@ pub fn play_next_wave_track(
                     if c.music.current_generation() == gen {
                         c.music.mark_loading(false);
                         c.music.set_status(err.clone());
-                        push_music_ui_async(&c, &weak);
-                        show_toast(&c.runtime, &weak, err);
+                        push_music_ui_async(&c, &weak_send);
+                        show_toast(&c.runtime, &weak_send, err);
                     }
                     return;
                 }
@@ -287,11 +288,11 @@ pub fn play_next_wave_track(
             c.music.mark_loading(false);
             c.music
                 .set_status("Не удалось найти подходящие треки. Попробуйте другую волну.");
-            push_music_ui_async(&c, &weak);
+            push_music_ui_async(&c, &weak_send);
             return;
         };
 
-        start_playing_track_inner(&c, &weak, track, gen, true).await;
+        start_playing_track_inner(&c, &weak_send, track, gen, true).await;
     });
 }
 
@@ -309,14 +310,15 @@ pub fn play_specific_track(
     push_music_ui_async(ctrl, &weak);
 
     let c = Arc::clone(ctrl);
+    let weak_send = SendWeakMainWindow(weak);
     ctrl.runtime.spawn(async move {
-        start_playing_track_inner(&c, &weak, track, gen, push_history).await;
+        start_playing_track_inner(&c, &weak_send, track, gen, push_history).await;
     });
 }
 
 async fn start_playing_track_inner(
     ctrl: &Arc<AppController>,
-    weak: &slint::Weak<MainWindow>,
+    weak: &SendWeakMainWindow,
     mut track: MusicTrack,
     gen: u64,
     push_history: bool,
