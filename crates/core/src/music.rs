@@ -342,6 +342,13 @@ impl MusicSearchFormat {
     pub fn as_index(self) -> i32 {
         self as i32
     }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Any => "Любой",
+            Self::Mp3 => "MP3",
+            Self::Flac => "FLAC",
+        }
+    }
     pub fn query_suffix(self) -> &'static str {
         match self {
             Self::Any => "",
