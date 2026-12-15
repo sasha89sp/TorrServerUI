@@ -42,6 +42,8 @@ component TorBtn inherits Rectangle {
 }
 
 export component TorSettingsSection inherits Rectangle {
+    in property <bool> compact: root.width < 520px;
+
     vertical-stretch: 0;
     border-radius: Theme.radius-control;
     background: Theme.bg-base;
@@ -55,7 +57,7 @@ export component TorSettingsSection inherits Rectangle {
         spacing: 8px;
         alignment: start;
 
-        HorizontalLayout {
+        if !compact : HorizontalLayout {
             spacing: 8px;
 
             CheckRow {
@@ -105,6 +107,54 @@ export component TorSettingsSection inherits Rectangle {
             }
         }
 
+        if compact : VerticalLayout {
+            spacing: 6px;
+            CheckRow {
+                label: "Встроенный Tor (arti-client, On-Demand)";
+                checked: VpnState.tor-enabled;
+                font-size: Theme.font-meta;
+                toggled => { VpnState.toggle-tor-enabled(); }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 30px;
+                    border-radius: 5px;
+                    background: VpnState.tor-running
+                        ? Theme.status-success.transparentize(0.84)
+                        : (VpnState.tor-bootstrapping ? Theme.accent-soft : Theme.bg-subtle);
+                    border-width: 1px;
+                    border-color: VpnState.tor-running
+                        ? Theme.status-success.transparentize(0.45)
+                        : Theme.border-default;
+
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        Text {
+                            text: VpnState.tor-bootstrapping
+                                ? "Подключение..."
+                                : (VpnState.tor-running
+                                    ? "Tor активен"
+                                    : (VpnState.tor-enabled ? "Спит (0 МБ)" : "Выкл"));
+                            color: VpnState.tor-running
+                                ? Theme.status-success
+                                : (VpnState.tor-bootstrapping ? Theme.accent : Theme.text-secondary);
+                            font-size: Theme.font-badge;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                }
+                TorBtn {
+                    label: VpnState.tor-bootstrapping ? "Отменить Tor" : "Проверить Tor";
+                    clicked => { VpnState.test-tor-connection(); }
+                }
+            }
+        }
+
         Text {
             text: "Запасной эшелон режима «Авто» (если AmneziaWG недоступен) и автоматический маршрут для .onion-зеркал. Кеш хранится в UserData/tor/. Стриминг TorrServer и загрузки librqbit/aria2c всегда идут напрямую.";
             color: Theme.text-secondary;
@@ -112,7 +162,7 @@ export component TorSettingsSection inherits Rectangle {
             wrap: word-wrap;
         }
 
-        HorizontalLayout {
+        if !compact : HorizontalLayout {
             spacing: 6px;
             height: 30px;
 
@@ -126,6 +176,21 @@ export component TorSettingsSection inherits Rectangle {
             TorBtn {
                 label: "Сохранить мосты";
                 tooltip-text: "Сохранить пользовательские мосты Tor (obfs4 / Snowflake / WebTunnel) и переподключить Tor";
+                accent: true;
+                clicked => { VpnState.save-tor-bridges(VpnState.tor-bridges-text); }
+            }
+        }
+
+        if compact : VerticalLayout {
+            spacing: 6px;
+            LineEdit {
+                height: 36px;
+                text <=> VpnState.tor-bridges-text;
+                placeholder-text: "Мосты Tor (obfs4 / snowflake / webtunnel)";
+                accepted(val) => { VpnState.save-tor-bridges(val); }
+            }
+            TorBtn {
+                label: "Сохранить мосты";
                 accent: true;
                 clicked => { VpnState.save-tor-bridges(VpnState.tor-bridges-text); }
             }

@@ -87,7 +87,7 @@ export component EngineSettingsCard inherits Rectangle {
     callback pull-engine-settings();
     callback save-engine-seeds-interval(string);
 
-    property <bool> compact: root.width < 520px;
+    in property <bool> compact: root.width < 520px;
 
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
@@ -171,16 +171,17 @@ export component EngineSettingsCard inherits Rectangle {
         if compact : VerticalLayout {
             spacing: 8px;
             HorizontalLayout {
-                spacing: 6px; height: 32px;
+                spacing: 6px; height: 36px;
                 if engine-mode == 0 : LineEdit { horizontal-stretch: 1; text <=> root.engine-port-text; placeholder-text: Strings.engine-port; }
                 if engine-mode == 1 : LineEdit { horizontal-stretch: 1; text <=> root.engine-remote-url; placeholder-text: Strings.engine-remote-url; }
-                if engine-mode == 1 : EngineBtn { label: "Найти в сети"; clicked => { root.discover-lan-engine(); } }
+                if engine-mode == 1 : EngineBtn { height: 36px; label: "Найти в сети"; clicked => { root.discover-lan-engine(); } }
             }
             HorizontalLayout {
-                spacing: 6px; height: 32px;
+                spacing: 6px; height: 36px;
                 LineEdit { horizontal-stretch: 1; text <=> root.engine-auth-user; placeholder-text: Strings.engine-auth-user; }
                 LineEdit { horizontal-stretch: 1; text <=> root.engine-auth-pass; input-type: password; placeholder-text: Strings.engine-auth-pass; }
                 EngineBtn {
+                    height: 36px;
                     label: "Сохр."; primary: true;
                     clicked => { root.save-engine-connection(root.engine-port-text, root.engine-remote-url, root.engine-auth-user, root.engine-auth-pass); }
                 }
@@ -371,7 +372,7 @@ export component EngineSettingsCard inherits Rectangle {
                 padding: 10px;
                 spacing: 8px;
 
-                HorizontalLayout {
+                if !compact : HorizontalLayout {
                     spacing: 8px;
                     Text {
                         text: "Чтобы адрес Lampa / Smart TV не менялся после перезагрузки роутера";
@@ -389,6 +390,30 @@ export component EngineSettingsCard inherits Rectangle {
                         label: "Открыть роутер";
                         primary: true;
                         clicked => { MiniConsoleState.open-router-admin(); }
+                    }
+                }
+
+                if compact : VerticalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: "Чтобы адрес Lampa / Smart TV не менялся после перезагрузки роутера";
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-badge;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        EngineBtn {
+                            horizontal-stretch: 1;
+                            label: ip-guide-card.guide-open ? "Скрыть" : "Как закрепить IP?";
+                            clicked => { ip-guide-card.guide-open = !ip-guide-card.guide-open; }
+                        }
+                        EngineBtn {
+                            horizontal-stretch: 1;
+                            label: "Открыть роутер";
+                            primary: true;
+                            clicked => { MiniConsoleState.open-router-admin(); }
+                        }
                     }
                 }
 

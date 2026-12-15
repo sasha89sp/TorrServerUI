@@ -92,6 +92,8 @@ component GuideModeBox inherits Rectangle {
 }
 
 export component LampaSyncGuideCard inherits Rectangle {
+    in property <bool> compact: root.width < 520px;
+
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
     background: Theme.bg-surface;
@@ -99,7 +101,7 @@ export component LampaSyncGuideCard inherits Rectangle {
     border-color: Theme.border-default;
 
     VerticalLayout {
-        padding: 16px;
+        padding: compact ? 12px : 16px;
         spacing: 12px;
         alignment: start;
 
@@ -131,7 +133,7 @@ export component LampaSyncGuideCard inherits Rectangle {
                 spacing: 8px;
                 alignment: start;
 
-                HorizontalLayout {
+                if !compact : HorizontalLayout {
                     spacing: 8px;
                     Text {
                         text: "1. Адрес TorrServer для Lampa:  " + DownloadsState.lan-bridge-url;
@@ -149,7 +151,23 @@ export component LampaSyncGuideCard inherits Rectangle {
                     }
                 }
 
-                HorizontalLayout {
+                if compact : VerticalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: "1. TorrServer для Lampa: " + DownloadsState.lan-bridge-url;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-badge;
+                        font-weight: 600;
+                        wrap: word-wrap;
+                    }
+                    GuideCopyBtn {
+                        label: "Копировать :8091";
+                        primary: true;
+                        clicked => { DownloadsState.copy-lan-bridge-url(); }
+                    }
+                }
+
+                if !compact : HorizontalLayout {
                     spacing: 8px;
                     Text {
                         text: "2. Ссылка плагина для Lampa:  " + DownloadsState.lan-bridge-lampa-plugin-url;
@@ -159,6 +177,21 @@ export component LampaSyncGuideCard inherits Rectangle {
                         vertical-alignment: center;
                         horizontal-stretch: 1;
                         overflow: elide;
+                    }
+                    GuideCopyBtn {
+                        label: "Копировать плагин";
+                        clicked => { DownloadsState.copy-lan-lampa-plugin-url(); }
+                    }
+                }
+
+                if compact : VerticalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: "2. Плагин для Lampa: " + DownloadsState.lan-bridge-lampa-plugin-url;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-badge;
+                        font-weight: 600;
+                        wrap: word-wrap;
                     }
                     GuideCopyBtn {
                         label: "Копировать плагин";

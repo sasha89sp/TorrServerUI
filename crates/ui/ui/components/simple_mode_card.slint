@@ -2,6 +2,8 @@ import { Theme } from "../theme.slint";
 import { PlatformCapsState } from "../stage8_state.slint";
 
 export component SimpleModeCard inherits Rectangle {
+    in property <bool> compact: root.width < 520px;
+
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
     background: PlatformCapsState.simple-mode ? Theme.accent.transparentize(0.90) : Theme.bg-surface;
@@ -9,11 +11,11 @@ export component SimpleModeCard inherits Rectangle {
     border-color: PlatformCapsState.simple-mode ? Theme.accent : Theme.border-default;
 
     VerticalLayout {
-        padding: 14px;
+        padding: compact ? 12px : 14px;
         spacing: 10px;
         alignment: start;
 
-        HorizontalLayout {
+        if !compact : HorizontalLayout {
             spacing: 12px;
             alignment: space-between;
 
@@ -62,6 +64,51 @@ export component SimpleModeCard inherits Rectangle {
                             horizontal-alignment: center;
                             vertical-alignment: center;
                         }
+                    }
+                }
+            }
+        }
+
+        if compact : VerticalLayout {
+            spacing: 8px;
+            alignment: start;
+
+            Text {
+                text: "Режим Лайт";
+                color: Theme.text-primary;
+                font-size: Theme.font-panel-title;
+                font-weight: 700;
+            }
+            Text {
+                text: "Скрывает технические параметры, трекеры, диагностику и конструктор. Оставляет Поиск, Мои фильмы и Скачанные с основными кнопками.";
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                wrap: word-wrap;
+            }
+            Rectangle {
+                height: 36px;
+                border-radius: Theme.radius-control;
+                background: PlatformCapsState.simple-mode
+                    ? (btn-c-ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
+                    : (btn-c-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+                border-width: PlatformCapsState.simple-mode ? 0px : 1px;
+                border-color: Theme.border-default;
+
+                btn-c-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { PlatformCapsState.toggle-simple-mode(); }
+                }
+
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    Text {
+                        text: PlatformCapsState.simple-mode ? "✓ Включён" : "Включить";
+                        color: PlatformCapsState.simple-mode ? Theme.text-on-accent : Theme.text-primary;
+                        font-size: Theme.font-meta;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
                     }
                 }
             }

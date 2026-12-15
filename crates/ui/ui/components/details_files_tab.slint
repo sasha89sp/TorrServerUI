@@ -21,71 +21,127 @@ export component DetailsFilesTab inherits VerticalLayout {
     alignment: start;
     vertical-stretch: 0;
 
-    // Simulator-style header bar with file count + "Только видео" checkbox
-    HorizontalLayout {
-        spacing: 8px;
-        height: 26px;
+    // Header bar with file count + "Только видео" checkbox + bulk actions
+    VerticalLayout {
+        spacing: 6px;
 
-        Text {
-            text: "Файлов: \{files.length}";
-            color: Theme.text-muted;
-            font-size: Theme.font-badge;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-        }
+        HorizontalLayout {
+            spacing: 8px;
+            height: 26px;
 
-        if files.length > 1 : Rectangle {
-            height: 24px;
-            border-radius: Theme.radius-control;
-            background: clr-w-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
-            border-width: 1px;
-            border-color: Theme.border-default;
-            clr-w-ta := TouchArea {
-                mouse-cursor: pointer;
-                clicked => { root.clear-all-watched(root.selected-hash); }
+            Text {
+                text: "Файлов: \{files.length}";
+                color: Theme.text-muted;
+                font-size: Theme.font-badge;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
             }
-            HorizontalLayout {
-                padding-left: 8px;
-                padding-right: 8px;
-                Text {
-                    text: "Сбросить ✓";
-                    color: Theme.text-secondary;
-                    font-size: Theme.font-badge;
-                    font-weight: 500;
-                    vertical-alignment: center;
+
+            if files.length > 1 && root.width >= 430px : Rectangle {
+                height: 24px;
+                border-radius: Theme.radius-control;
+                background: clr-w-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                border-width: 1px;
+                border-color: Theme.border-default;
+                clr-w-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.clear-all-watched(root.selected-hash); }
+                }
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    Text {
+                        text: "Сбросить ✓";
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-badge;
+                        font-weight: 500;
+                        vertical-alignment: center;
+                    }
                 }
             }
-        }
 
-        if files.length > 1 : Rectangle {
-            height: 24px;
-            border-radius: Theme.radius-control;
-            background: all-dl-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
-            border-width: 1px;
-            border-color: Theme.border-default;
-            all-dl-ta := TouchArea {
-                mouse-cursor: pointer;
-                clicked => { root.save-all-files-offline(root.selected-hash); }
-            }
-            HorizontalLayout {
-                padding-left: 8px;
-                padding-right: 8px;
-                spacing: 4px;
-                Text {
-                    text: "⬇ Скачать все";
-                    color: Theme.accent;
-                    font-size: Theme.font-badge;
-                    font-weight: 600;
-                    vertical-alignment: center;
+            if files.length > 1 && root.width >= 430px : Rectangle {
+                height: 24px;
+                border-radius: Theme.radius-control;
+                background: all-dl-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                border-width: 1px;
+                border-color: Theme.border-default;
+                all-dl-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.save-all-files-offline(root.selected-hash); }
+                }
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 4px;
+                    Text {
+                        text: "⬇ Скачать все";
+                        color: Theme.accent;
+                        font-size: Theme.font-badge;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
                 }
             }
+
+            CheckRow {
+                label: Strings.details-files-video-only;
+                checked: root.video-only-filter;
+                font-size: Theme.font-badge;
+                toggled => { root.toggle-video-only(); }
+            }
         }
 
-        CheckRow {
-            label: Strings.details-files-video-only;
-            checked: root.video-only-filter;
-            font-size: Theme.font-badge;
-            toggled => { root.toggle-video-only(); }
+        if files.length > 1 && root.width < 430px : HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+
+            Rectangle {
+                height: 24px;
+                border-radius: Theme.radius-control;
+                background: clr-w-m-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                border-width: 1px;
+                border-color: Theme.border-default;
+                clr-w-m-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.clear-all-watched(root.selected-hash); }
+                }
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    Text {
+                        text: "Сбросить ✓";
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-badge;
+                        font-weight: 500;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 24px;
+                border-radius: Theme.radius-control;
+                background: all-dl-m-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                border-width: 1px;
+                border-color: Theme.border-default;
+                all-dl-m-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.save-all-files-offline(root.selected-hash); }
+                }
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 4px;
+                    Text {
+                        text: "⬇ Скачать все";
+                        color: Theme.accent;
+                        font-size: Theme.font-badge;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+            }
         }
     }
 

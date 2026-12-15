@@ -83,90 +83,322 @@ export component TrafficMetricPill inherits Rectangle {
     }
 }
 
-export component DlBackendControls inherits HorizontalLayout {
+export component DlBackendControls inherits VerticalLayout {
+    in property <bool> narrow-pane: false;
     property <bool> hyb-hover-state: false;
     out property <bool> hybrid-hovered: PlatformCapsState.supports-aria2 && root.hyb-hover-state;
-    spacing: 8px;
+    spacing: 6px;
 
-    VerticalLayout {
-        alignment: center;
-        Rectangle {
-            height: 30px;
-            border-radius: 7px;
-            background: Theme.bg-subtle;
-            border-width: 1px;
-            border-color: Theme.border-default;
+    if !narrow-pane : HorizontalLayout {
+        spacing: 8px;
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                height: 30px;
+                border-radius: 7px;
+                background: Theme.bg-subtle;
+                border-width: 1px;
+                border-color: Theme.border-default;
+
+                HorizontalLayout {
+                    padding: 2px;
+                    spacing: 2px;
+                    DlSegBtn {
+                        label: "librqbit";
+                        active: DownloadsState.backend-index == 0;
+                        clicked => { DownloadsState.set-backend(0); }
+                    }
+                    if PlatformCapsState.supports-aria2 : DlSegBtn {
+                        label: DownloadsState.aria2-installed ? "aria2c" : "aria2c (нет)";
+                        active: DownloadsState.backend-index == 1;
+                        clicked => { DownloadsState.set-backend(1); }
+                    }
+                    if PlatformCapsState.supports-aria2 : DlSegBtn {
+                        label: "Гибрид";
+                        active: DownloadsState.backend-index == 2;
+                        clicked => { DownloadsState.set-backend(2); }
+                        hover-changed(h) => { root.hyb-hover-state = h; }
+                    }
+                    DlSegBtn {
+                        label: "MatriX";
+                        active: PlatformCapsState.supports-aria2
+                            ? DownloadsState.backend-index == 3
+                            : DownloadsState.backend-index == 1;
+                        clicked => { DownloadsState.set-backend(PlatformCapsState.supports-aria2 ? 3 : 1); }
+                    }
+                }
+            }
+        }
+
+        if PlatformCapsState.supports-aria2 : HorizontalLayout {
+            spacing: 5px;
+            Text {
+                text: "Потоки:";
+                color: Theme.text-muted;
+                font-size: Theme.font-badge;
+                vertical-alignment: center;
+            }
+            VerticalLayout {
+                alignment: center;
+                SelectDropdown {
+                    width: 54px;
+                    popup-min-width: 68px;
+                    control-height: 28px;
+                    options: ["1", "2", "3"];
+                    selected-index: DownloadsState.parallel-index;
+                    selected(idx, _) => { DownloadsState.set-aria2-parallel(idx + 1); }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 5px;
+            Text {
+                text: "Скач.:";
+                color: Theme.text-muted;
+                font-size: Theme.font-badge;
+                vertical-alignment: center;
+            }
+            VerticalLayout {
+                alignment: center;
+                SelectDropdown {
+                    width: 108px;
+                    popup-min-width: 124px;
+                    control-height: 28px;
+                    align-right: true;
+                    options: ["Без лимита", "5 МБ/с", "10 МБ/с", "20 МБ/с"];
+                    selected-index: DownloadsState.speed-limit-index;
+                    selected(idx, _) => {
+                        DownloadsState.set-speed-limit(idx == 1 ? 5 : (idx == 2 ? 10 : (idx == 3 ? 20 : 0)));
+                    }
+                }
+            }
+        }
+    }
+
+    if narrow-pane : VerticalLayout {
+        spacing: 6px;
+
+        ScrollView {
+            height: 32px;
+            vertical-scrollbar-policy: always-off;
+            horizontal-scrollbar-policy: as-needed;
+            HorizontalLayout {
+                alignment: start;
+                Rectangle {
+                    height: 30px;
+                    border-radius: 7px;
+                    background: Theme.bg-subtle;
+                    border-width: 1px;
+                    border-color: Theme.border-default;
+
+                    HorizontalLayout {
+                        padding: 2px;
+                        spacing: 2px;
+                        DlSegBtn {
+                            label: "librqbit";
+                            active: DownloadsState.backend-index == 0;
+                            clicked => { DownloadsState.set-backend(0); }
+                        }
+                        if PlatformCapsState.supports-aria2 : DlSegBtn {
+                            label: DownloadsState.aria2-installed ? "aria2c" : "aria2c (нет)";
+                            active: DownloadsState.backend-index == 1;
+                            clicked => { DownloadsState.set-backend(1); }
+                        }
+                        if PlatformCapsState.supports-aria2 : DlSegBtn {
+                            label: "Гибрид";
+                            active: DownloadsState.backend-index == 2;
+                            clicked => { DownloadsState.set-backend(2); }
+                        }
+                        DlSegBtn {
+                            label: "MatriX";
+                            active: PlatformCapsState.supports-aria2
+                                ? DownloadsState.backend-index == 3
+                                : DownloadsState.backend-index == 1;
+                            clicked => { DownloadsState.set-backend(PlatformCapsState.supports-aria2 ? 3 : 1); }
+                        }
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+
+            if PlatformCapsState.supports-aria2 : HorizontalLayout {
+                spacing: 5px;
+                Text {
+                    text: "Потоки:";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-badge;
+                    vertical-alignment: center;
+                }
+                SelectDropdown {
+                    width: 54px;
+                    popup-min-width: 68px;
+                    control-height: 28px;
+                    options: ["1", "2", "3"];
+                    selected-index: DownloadsState.parallel-index;
+                    selected(idx, _) => { DownloadsState.set-aria2-parallel(idx + 1); }
+                }
+            }
 
             HorizontalLayout {
-                padding: 2px;
-                spacing: 2px;
-                DlSegBtn {
-                    label: "librqbit";
-                    active: DownloadsState.backend-index == 0;
-                    clicked => { DownloadsState.set-backend(0); }
+                spacing: 5px;
+                Text {
+                    text: "Лимит:";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-badge;
+                    vertical-alignment: center;
                 }
-                if PlatformCapsState.supports-aria2 : DlSegBtn {
-                    label: DownloadsState.aria2-installed ? "aria2c" : "aria2c (нет)";
-                    active: DownloadsState.backend-index == 1;
-                    clicked => { DownloadsState.set-backend(1); }
-                }
-                if PlatformCapsState.supports-aria2 : DlSegBtn {
-                    label: "Гибрид";
-                    active: DownloadsState.backend-index == 2;
-                    clicked => { DownloadsState.set-backend(2); }
-                    hover-changed(h) => { root.hyb-hover-state = h; }
-                }
-                DlSegBtn {
-                    label: "MatriX";
-                    active: PlatformCapsState.supports-aria2
-                        ? DownloadsState.backend-index == 3
-                        : DownloadsState.backend-index == 1;
-                    clicked => { DownloadsState.set-backend(PlatformCapsState.supports-aria2 ? 3 : 1); }
+                SelectDropdown {
+                    width: 108px;
+                    popup-min-width: 124px;
+                    control-height: 28px;
+                    options: ["Без лимита", "5 МБ/с", "10 МБ/с", "20 МБ/с"];
+                    selected-index: DownloadsState.speed-limit-index;
+                    selected(idx, _) => {
+                        DownloadsState.set-speed-limit(idx == 1 ? 5 : (idx == 2 ? 10 : (idx == 3 ? 20 : 0)));
+                    }
                 }
             }
         }
     }
+}
 
-    if PlatformCapsState.supports-aria2 : HorizontalLayout {
-        spacing: 5px;
-        Text {
-            text: "Потоки:";
-            color: Theme.text-muted;
-            font-size: Theme.font-badge;
-            vertical-alignment: center;
-        }
-        VerticalLayout {
-            alignment: center;
-            SelectDropdown {
-                width: 54px;
-                popup-min-width: 68px;
-                control-height: 28px;
-                options: ["1", "2", "3"];
-                selected-index: DownloadsState.parallel-index;
-                selected(idx, _) => { DownloadsState.set-aria2-parallel(idx + 1); }
+export component DlStatsTvCard inherits Rectangle {
+    in property <bool> narrow-pane: false;
+
+    vertical-stretch: 0;
+    border-radius: Theme.radius-card;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    VerticalLayout {
+        padding: narrow-pane ? 8px : 10px;
+        spacing: 8px;
+        alignment: start;
+
+        if !PlatformCapsState.simple-mode : HorizontalLayout {
+            spacing: 8px;
+            alignment: space-between;
+
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+
+                TrafficMetricPill {
+                    icon: @image-url("../icons/arrow_down.svg");
+                    icon-color: Theme.accent;
+                    label: "Скачано";
+                    value-text: DownloadsState.stats-downloaded-text;
+                    live-text: narrow-pane ? "" : DownloadsState.stats-live-down-text;
+                }
+                TrafficMetricPill {
+                    icon: @image-url("../icons/arrow_up.svg");
+                    icon-color: Theme.status-success;
+                    label: "Отдано";
+                    value-text: DownloadsState.stats-uploaded-text;
+                    live-text: narrow-pane ? "" : DownloadsState.stats-live-up-text;
+                }
+                if !narrow-pane : TrafficMetricPill {
+                    show-icon: false;
+                    icon-color: Theme.accent;
+                    label: "Рейтинг";
+                    value-text: DownloadsState.stats-ratio-text;
+                    live-text: DownloadsState.seeding-count > 0 ? ("раздач: " + DownloadsState.seeding-count) : "";
+                }
+            }
+
+            if !narrow-pane : HorizontalLayout {
+                spacing: 6px;
+                alignment: end;
+
+                Rectangle {
+                    height: 28px;
+                    border-radius: Theme.radius-control;
+                    background: DownloadsState.lan-bridge-running
+                        ? Theme.status-success.transparentize(0.88)
+                        : Theme.bg-base;
+                    border-width: 1px;
+                    border-color: DownloadsState.lan-bridge-running
+                        ? Theme.status-success.transparentize(0.6)
+                        : Theme.border-default;
+
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 6px;
+
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 7px;
+                                height: 7px;
+                                border-radius: 4px;
+                                background: DownloadsState.lan-bridge-running ? Theme.status-success : Theme.text-muted;
+                            }
+                        }
+                        Text {
+                            text: DownloadsState.lan-bridge-running
+                                ? ("LAN-мост: " + DownloadsState.lan-bridge-url)
+                                : "LAN-мост выкл.";
+                            color: DownloadsState.lan-bridge-running ? Theme.text-primary : Theme.text-muted;
+                            font-size: Theme.font-badge;
+                            font-weight: 500;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                if DownloadsState.lan-bridge-running : DlBtn {
+                    label: "Lampa";
+                    tooltip-text: "Скопировать URL LAN-моста для Lampa (" + DownloadsState.lan-bridge-url + ")";
+                    clicked => { DownloadsState.copy-lan-bridge-url(); }
+                }
+                if DownloadsState.lan-bridge-running : DlBtn {
+                    label: "Все M3U";
+                    tooltip-text: "Скопировать общий M3U8-плейлист раздач (" + DownloadsState.lan-bridge-all-m3u-url + ")";
+                    clicked => { DownloadsState.copy-lan-all-m3u-url(); }
+                }
+                if DownloadsState.lan-bridge-running : DlBtn {
+                    label: "MSX";
+                    tooltip-text: "Скопировать адрес для Media Station X (" + DownloadsState.lan-bridge-msx-url + ")";
+                    clicked => { DownloadsState.copy-lan-msx-url(); }
+                }
             }
         }
-    }
 
-    HorizontalLayout {
-        spacing: 5px;
-        Text {
-            text: "Скач.:";
-            color: Theme.text-muted;
-            font-size: Theme.font-badge;
-            vertical-alignment: center;
-        }
-        VerticalLayout {
-            alignment: center;
-            SelectDropdown {
-                width: 108px;
-                popup-min-width: 124px;
-                control-height: 28px;
-                align-right: true;
-                options: ["Без лимита", "5 МБ/с", "10 МБ/с", "20 МБ/с"];
-                selected-index: DownloadsState.speed-limit-index;
-                selected(idx, _) => {
-                    DownloadsState.set-speed-limit(idx == 1 ? 5 : (idx == 2 ? 10 : (idx == 3 ? 20 : 0)));
+        HorizontalLayout {
+            spacing: 6px;
+
+            Text {
+                text: "ТВ (DLNA):";
+                color: Theme.text-muted;
+                font-size: Theme.font-badge;
+                vertical-alignment: center;
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                SelectDropdown {
+                    popup-min-width: 240px;
+                    control-height: 28px;
+                    options: DownloadsState.tv-device-labels;
+                    selected-index: DownloadsState.selected-tv-index;
+                    selected(idx, _) => { DownloadsState.select-tv-device(idx); }
+                }
+            }
+            DlBtn {
+                label: DownloadsState.tv-scanning ? "Поиск…" : "Найти ТВ";
+                tooltip-text: "Поиск Smart TV с поддержкой DLNA в вашей домашней Wi-Fi / LAN сети";
+                clicked => {
+                    if !DownloadsState.tv-scanning {
+                        DownloadsState.scan-tv-devices();
+                    }
                 }
             }
         }

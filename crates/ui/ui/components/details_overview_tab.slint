@@ -1,4 +1,4 @@
-import { LineEdit } from "std-widgets.slint";
+import { LineEdit, ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DetailsState } from "../details_state.slint";
@@ -330,30 +330,36 @@ export component DetailsOverviewTab inherits VerticalLayout {
                 font-weight: 600;
             }
 
-            HorizontalLayout {
-                spacing: 6px;
-                alignment: start;
-                for pl in PlaylistsState.playlists : Rectangle {
-                    visible: pl.id != "all";
-                    height: pl.id != "all" ? 24px : 0px;
-                    min-width: pl.id != "all" ? 42px : 0px;
-                    border-radius: Theme.radius-control;
-                    background: pl.in-selected || pl-ta.has-hover ? Theme.accent-soft : Theme.bg-subtle;
-                    border-width: pl.id != "all" ? 1px : 0px;
-                    border-color: pl.in-selected || pl-ta.has-hover ? Theme.accent : Theme.border-default;
-                    pl-ta := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { PlaylistsState.assign-torrent-playlist(root.selected-hash, pl.id); }
-                    }
-                    HorizontalLayout {
-                        padding-left: pl.id != "all" ? 8px : 0px;
-                        padding-right: pl.id != "all" ? 8px : 0px;
-                        Text {
-                            text: (pl.in-selected ? "✓ " : "+ ") + pl.name;
-                            color: pl.in-selected || pl-ta.has-hover ? Theme.accent : Theme.text-primary;
-                            font-size: Theme.font-badge;
-                            font-weight: pl.in-selected ? 600 : 400;
-                            vertical-alignment: center;
+            ScrollView {
+                height: 28px;
+                vertical-scrollbar-policy: always-off;
+                horizontal-scrollbar-policy: as-needed;
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    for pl in PlaylistsState.playlists : Rectangle {
+                        visible: pl.id != "all";
+                        height: pl.id != "all" ? 24px : 0px;
+                        min-width: pl.id != "all" ? 42px : 0px;
+                        border-radius: Theme.radius-control;
+                        background: pl.in-selected || pl-ta.has-hover ? Theme.accent-soft : Theme.bg-subtle;
+                        border-width: pl.id != "all" ? 1px : 0px;
+                        border-color: pl.in-selected || pl-ta.has-hover ? Theme.accent : Theme.border-default;
+                        pl-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { PlaylistsState.assign-torrent-playlist(root.selected-hash, pl.id); }
+                        }
+                        HorizontalLayout {
+                            padding-left: pl.id != "all" ? 8px : 0px;
+                            padding-right: pl.id != "all" ? 8px : 0px;
+                            Text {
+                                text: (pl.in-selected ? "✓ " : "+ ") + pl.name;
+                                color: pl.in-selected || pl-ta.has-hover ? Theme.accent : Theme.text-primary;
+                                font-size: Theme.font-badge;
+                                font-weight: pl.in-selected ? 600 : 400;
+                                vertical-alignment: center;
+                            }
                         }
                     }
                 }
@@ -404,7 +410,7 @@ export component DetailsOverviewTab inherits VerticalLayout {
 
         HorizontalLayout {
             spacing: 6px;
-            height: 30px;
+            height: 34px;
             LineEdit {
                 horizontal-stretch: 1;
                 text <=> root.note-text;

@@ -88,10 +88,12 @@ export component DetailsInspector inherits Rectangle {
         // Tab content body (alignment: start + visible-width fixes stretched elements!)
         det-sv := ScrollView {
             vertical-stretch: 1;
+            horizontal-scrollbar-policy: always-off;
 
             VerticalLayout {
                 width: det-sv.visible-width;
                 padding: 14px;
+                padding-bottom: 20px;
                 spacing: 12px;
                 alignment: start;
 
@@ -171,11 +173,12 @@ export component DetailsInspector inherits Rectangle {
         // Sticky footer actions: Smart Play / Continue + Quick Offline Save + .m3u
         HorizontalLayout {
             height: 52px;
-            padding: 10px;
-            spacing: 7px;
+            padding: root.width < 400px ? 8px : 10px;
+            spacing: root.width < 400px ? 5px : 7px;
 
             Rectangle {
                 horizontal-stretch: 1;
+                min-width: 84px;
                 border-radius: Theme.radius-control;
                 background: selected-hash != "" ? (watch-ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent) : Theme.bg-subtle;
                 watch-ta := TouchArea {
@@ -198,7 +201,7 @@ export component DetailsInspector inherits Rectangle {
             }
 
             Rectangle {
-                min-width: 88px;
+                min-width: root.width < 400px ? 68px : 88px;
                 border-radius: Theme.radius-control;
                 opacity: selected-hash != "" ? 1.0 : 0.42;
                 background: DetailsState.is-downloaded && selected-hash != "" ? Theme.status-success.transparentize(0.82)
@@ -214,10 +217,10 @@ export component DetailsInspector inherits Rectangle {
                     }
                 }
                 HorizontalLayout {
-                    padding-left: 10px;
-                    padding-right: 10px;
+                    padding-left: root.width < 400px ? 7px : 10px;
+                    padding-right: root.width < 400px ? 7px : 10px;
                     Text {
-                        text: DetailsState.is-downloaded && selected-hash != "" ? Strings.btn-on-disk : (DetailsState.is-queued && selected-hash != "" ? "В очереди…" : Strings.btn-save-offline);
+                        text: DetailsState.is-downloaded && selected-hash != "" ? Strings.btn-on-disk : (DetailsState.is-queued && selected-hash != "" ? "В оч…" : Strings.btn-save-offline);
                         color: selected-hash == "" ? Theme.text-muted : (DetailsState.is-downloaded ? Theme.status-success : Theme.text-primary);
                         font-size: Theme.font-badge;
                         font-weight: DetailsState.is-downloaded && selected-hash != "" ? 700 : 500;

@@ -65,66 +65,86 @@ export component AboutCreditsCard inherits Rectangle {
             border-width: 1px;
             border-color: Theme.border-default;
 
-            HorizontalLayout {
+            VerticalLayout {
                 padding: 10px;
-                spacing: 10px;
+                spacing: 6px;
 
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 3px;
-                    alignment: center;
+                HorizontalLayout {
+                    spacing: 10px;
 
-                    HorizontalLayout {
-                        spacing: 8px;
-                        alignment: start;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 3px;
+                        alignment: center;
 
-                        Text {
-                            text: item.name;
-                            color: Theme.text-primary;
-                            font-size: Theme.font-meta;
-                            font-weight: 600;
-                            vertical-alignment: center;
-                            overflow: elide;
-                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: start;
 
-                        Text {
-                            text: "• " + item.author;
-                            color: Theme.text-secondary;
-                            font-size: Theme.font-badge;
-                            vertical-alignment: center;
-                            overflow: elide;
-                        }
+                            Text {
+                                text: item.name;
+                                color: Theme.text-primary;
+                                font-size: Theme.font-meta;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
 
-                        Rectangle {
-                            height: 18px;
-                            border-radius: 4px;
-                            background: Theme.bg-subtle;
-                            border-width: 1px;
-                            border-color: Theme.border-default;
-                            HorizontalLayout {
-                                padding-left: 6px;
-                                padding-right: 6px;
-                                Text {
-                                    text: item.license;
-                                    color: Theme.text-muted;
-                                    font-size: 10px;
-                                    font-weight: 600;
-                                    vertical-alignment: center;
+                            if !compact : Text {
+                                text: "• " + item.author;
+                                color: Theme.text-secondary;
+                                font-size: Theme.font-badge;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+
+                            Rectangle {
+                                height: 18px;
+                                border-radius: 4px;
+                                background: Theme.bg-subtle;
+                                border-width: 1px;
+                                border-color: Theme.border-default;
+                                HorizontalLayout {
+                                    padding-left: 6px;
+                                    padding-right: 6px;
+                                    Text {
+                                        text: item.license;
+                                        color: Theme.text-muted;
+                                        font-size: 10px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
                                 }
                             }
                         }
+
+                        if compact : Text {
+                            text: item.author;
+                            color: Theme.text-secondary;
+                            font-size: Theme.font-badge;
+                            overflow: elide;
+                        }
+
+                        Text {
+                            text: item.role;
+                            color: Theme.text-secondary;
+                            font-size: Theme.font-badge;
+                            wrap: word-wrap;
+                        }
                     }
 
-                    Text {
-                        text: item.role;
-                        color: Theme.text-secondary;
-                        font-size: Theme.font-badge;
-                        wrap: word-wrap;
+                    if !compact : VerticalLayout {
+                        alignment: center;
+                        CreditLinkBtn {
+                            clicked => {
+                                DiagnosticsState.open-credit-url(item.url, item.name);
+                            }
+                        }
                     }
                 }
 
-                VerticalLayout {
-                    alignment: center;
+                if compact : HorizontalLayout {
+                    alignment: start;
                     CreditLinkBtn {
                         clicked => {
                             DiagnosticsState.open-credit-url(item.url, item.name);

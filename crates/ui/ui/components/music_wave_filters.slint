@@ -36,12 +36,12 @@ component FilterChip inherits Rectangle {
 
 export component MusicWaveFilters inherits VerticalLayout {
     in property <bool> compact: false;
-    spacing: 8px;
+    spacing: compact ? 6px : 8px;
     alignment: start;
 
     // Row 1: Primary Genre Chips + Expandable Subgenres Toggle
     Rectangle {
-        height: 34px;
+        height: compact ? 28px : 34px;
         vertical-stretch: 0;
         background: transparent;
 
@@ -60,12 +60,14 @@ export component MusicWaveFilters inherits VerticalLayout {
                     "Рэп/Хип-хоп", "Джаз/Соул", "Инди", "Саундтреки",
                 ] : FilterChip {
                     label: g-label;
+                    compact-chip: root.compact;
                     active: MusicState.active-mood == idx;
                     clicked => { MusicState.set-mood(idx); }
                 }
 
                 FilterChip {
                     label: MusicState.subgenres-expanded ? "Поджанры ▴" : "Поджанры ▾";
+                    compact-chip: root.compact;
                     active: MusicState.subgenres-expanded || MusicState.active-subgenre != 0;
                     clicked => { MusicState.toggle-subgenres(); }
                 }
@@ -75,7 +77,7 @@ export component MusicWaveFilters inherits VerticalLayout {
 
     // Row 2 (expandable): Subgenre Chips
     if MusicState.subgenres-expanded : Rectangle {
-        height: 30px;
+        height: 28px;
         vertical-stretch: 0;
         background: transparent;
 
@@ -102,8 +104,8 @@ export component MusicWaveFilters inherits VerticalLayout {
         }
     }
 
-    // Row 3: 3 Mini-Switches — Язык / Настроение / Знакомость
-    Rectangle {
+    // Row 3 (Desktop): single strip for Язык / Настроение / Знакомость
+    if !compact : Rectangle {
         height: 30px;
         vertical-stretch: 0;
         background: transparent;
@@ -170,6 +172,64 @@ export component MusicWaveFilters inherits VerticalLayout {
                         active: MusicState.active-familiarity == idx;
                         clicked => { MusicState.set-familiarity(idx); }
                     }
+                }
+            }
+        }
+    }
+
+    // Row 3 (Mobile compact): 2 crisp scrollable rows so chips don't collide
+    if compact : Rectangle {
+        height: 28px;
+        vertical-stretch: 0;
+        background: transparent;
+
+        mob-lang-sv := ScrollView {
+            width: parent.width;
+            height: parent.height;
+            vertical-scrollbar-policy: always-off;
+            horizontal-scrollbar-policy: as-needed;
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Text { text: "Язык:"; color: Theme.text-muted; font-size: Theme.font-badge; vertical-alignment: center; }
+                for lbl[idx] in ["Любой", "Рус", "Иностр"] : FilterChip {
+                    label: lbl;
+                    compact-chip: true;
+                    active: MusicState.active-language == idx;
+                    clicked => { MusicState.set-language(idx); }
+                }
+                Text { text: "•  Волна:"; color: Theme.text-muted; font-size: Theme.font-badge; vertical-alignment: center; }
+                for lbl[idx] in ["Любимое", "Баланс", "Новое"] : FilterChip {
+                    label: lbl;
+                    compact-chip: true;
+                    active: MusicState.active-familiarity == idx;
+                    clicked => { MusicState.set-familiarity(idx); }
+                }
+            }
+        }
+    }
+
+    if compact : Rectangle {
+        height: 28px;
+        vertical-stretch: 0;
+        background: transparent;
+
+        mob-vibe-sv := ScrollView {
+            width: parent.width;
+            height: parent.height;
+            vertical-scrollbar-policy: always-off;
+            horizontal-scrollbar-policy: as-needed;
+
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                Text { text: "Настроение:"; color: Theme.text-muted; font-size: Theme.font-badge; vertical-alignment: center; }
+                for lbl[idx] in ["Любое", "Бодрое", "Спокойное", "В дорогу"] : FilterChip {
+                    label: lbl;
+                    compact-chip: true;
+                    active: MusicState.active-vibe == idx;
+                    clicked => { MusicState.set-vibe(idx); }
                 }
             }
         }

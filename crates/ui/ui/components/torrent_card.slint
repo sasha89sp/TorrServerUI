@@ -99,6 +99,7 @@ export component TorrentCard inherits Rectangle {
     in property <TorrentSummaryRow> item;
     in property <bool> selected: false;
     in property <bool> menu-open: false;
+    in property <bool> compact: false;
 
     callback select-card();
     callback toggle-menu();
@@ -121,6 +122,7 @@ export component TorrentCard inherits Rectangle {
         : (item.poster-palette == 4 ? #1A1430 : #26160D))));
 
     vertical-stretch: 0;
+    clip: true;
     border-radius: Theme.radius-card;
     background: selected ? Theme.accent.transparentize(0.9)
         : (row-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
@@ -185,43 +187,48 @@ export component TorrentCard inherits Rectangle {
                     overflow: elide;
                 }
 
-                HorizontalLayout {
-                    spacing: 5px;
-                    alignment: start;
-                    if !PlatformCapsState.simple-mode && item.tracker != "" : MetaBadge {
-                        label: item.tracker;
-                        fg: Theme.status-info;
-                        bg: Theme.status-info.transparentize(0.84);
-                    }
-                    if item.rating-kp != "" : MetaBadge {
-                        label: item.rating-kp;
-                        fg: Theme.status-warning;
-                        bg: Theme.status-warning.transparentize(0.84);
-                    }
-                    if item.rating-imdb != "" : MetaBadge {
-                        label: item.rating-imdb;
-                        fg: Theme.status-info;
-                        bg: Theme.status-info.transparentize(0.84);
-                    }
-                    if item.quality-badge != "" : MetaBadge {
-                        label: item.quality-badge;
-                        fg: Theme.accent;
-                        bg: Theme.accent-soft;
-                    }
-                    if !PlatformCapsState.simple-mode && item.playlists-label != "" : MetaBadge {
-                        label: item.playlists-label;
-                        fg: Theme.text-secondary;
-                        bg: Theme.bg-subtle;
-                    }
-                    if item.is-watched : MetaBadge {
-                        label: "✓ Просмотрено";
-                        fg: Theme.status-success;
-                        bg: Theme.status-success.transparentize(0.82);
-                    }
-                    if item.update-badge != "" : MetaBadge {
-                        label: item.update-badge;
-                        fg: Theme.status-success;
-                        bg: Theme.status-success.transparentize(0.82);
+                Rectangle {
+                    height: 20px;
+                    clip: true;
+
+                    HorizontalLayout {
+                        spacing: 5px;
+                        alignment: start;
+                        if !PlatformCapsState.simple-mode && item.tracker != "" : MetaBadge {
+                            label: item.tracker;
+                            fg: Theme.status-info;
+                            bg: Theme.status-info.transparentize(0.84);
+                        }
+                        if item.rating-kp != "" : MetaBadge {
+                            label: item.rating-kp;
+                            fg: Theme.status-warning;
+                            bg: Theme.status-warning.transparentize(0.84);
+                        }
+                        if !compact && item.rating-imdb != "" : MetaBadge {
+                            label: item.rating-imdb;
+                            fg: Theme.status-info;
+                            bg: Theme.status-info.transparentize(0.84);
+                        }
+                        if item.quality-badge != "" : MetaBadge {
+                            label: item.quality-badge;
+                            fg: Theme.accent;
+                            bg: Theme.accent-soft;
+                        }
+                        if !compact && !PlatformCapsState.simple-mode && item.playlists-label != "" : MetaBadge {
+                            label: item.playlists-label;
+                            fg: Theme.text-secondary;
+                            bg: Theme.bg-subtle;
+                        }
+                        if item.is-watched : MetaBadge {
+                            label: "✓ Просмотрено";
+                            fg: Theme.status-success;
+                            bg: Theme.status-success.transparentize(0.82);
+                        }
+                        if item.update-badge != "" : MetaBadge {
+                            label: item.update-badge;
+                            fg: Theme.status-success;
+                            bg: Theme.status-success.transparentize(0.82);
+                        }
                     }
                 }
             }
@@ -230,8 +237,8 @@ export component TorrentCard inherits Rectangle {
             VerticalLayout {
                 alignment: start;
                 HorizontalLayout {
-                    spacing: 6px;
-                    if item.update-badge != "" : CardActionBtn {
+                    spacing: compact ? 4px : 6px;
+                    if !compact && item.update-badge != "" : CardActionBtn {
                         label: "↻ Обновить";
                         success: true;
                         clicked => { SeriesTrackerState.apply-update(item.hash); }
@@ -260,8 +267,7 @@ export component TorrentCard inherits Rectangle {
             }
         }
 
-        // Exact simulator left/right bottom telemetry row
-        if !PlatformCapsState.simple-mode : HorizontalLayout {
+        if !PlatformCapsState.simple-mode && !compact : HorizontalLayout {
             spacing: 12px;
             HorizontalLayout {
                 spacing: 12px;
@@ -296,6 +302,35 @@ export component TorrentCard inherits Rectangle {
                 color: item.is-active ? Theme.accent : Theme.text-secondary;
                 font-size: Theme.font-badge;
                 font-weight: 500;
+            }
+        }
+
+        if !PlatformCapsState.simple-mode && compact : HorizontalLayout {
+            spacing: 6px;
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Text {
+                    text: "↓ " + item.speed-text;
+                    color: Theme.status-success;
+                    font-size: Theme.font-badge;
+                    font-weight: item.is-active ? 600 : 500;
+                }
+                Text {
+                    text: item.size-text;
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-badge;
+                }
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            Text {
+                text: item.peers-text + " • " + item.pct-text;
+                color: item.is-active ? Theme.accent : Theme.text-secondary;
+                font-size: Theme.font-badge;
+                font-weight: 500;
+                overflow: elide;
             }
         }
 
@@ -335,7 +370,7 @@ export component TorrentCard inherits Rectangle {
         }
 
         // Expandable context actions bar (when ⋮ clicked)
-        if root.menu-open : HorizontalLayout {
+        if root.menu-open && !compact : HorizontalLayout {
             spacing: 6px;
             alignment: end;
             CardActionBtn {
@@ -364,6 +399,49 @@ export component TorrentCard inherits Rectangle {
                 clicked => { PlaylistsState.remove-torrent-from-playlist(item.hash); root.toggle-menu(); }
             }
             CardActionBtn { label: "Удалить"; danger: true; clicked => { root.delete-clicked(); } }
+        }
+
+        if root.menu-open && compact : VerticalLayout {
+            spacing: 5px;
+            HorizontalLayout {
+                spacing: 5px;
+                alignment: start;
+                if item.update-badge != "" : CardActionBtn {
+                    label: "↻ Обновить";
+                    success: true;
+                    clicked => { SeriesTrackerState.apply-update(item.hash); root.toggle-menu(); }
+                }
+                CardActionBtn {
+                    label: "На ТВ";
+                    active: true;
+                    clicked => { DetailsState.cast-torrent-to-tv(item.hash); root.toggle-menu(); }
+                }
+                CardActionBtn {
+                    label: item.is-watched ? "✓ Просм." : "Просм.";
+                    success: item.is-watched;
+                    clicked => { DetailsState.toggle-torrent-watched(item.hash); root.toggle-menu(); }
+                }
+                CardActionBtn {
+                    label: "Подел.";
+                    clicked => { ShareState.share-torrent(item.hash); root.toggle-menu(); }
+                }
+                CardActionBtn { label: Strings.action-magnet; clicked => { root.copy-magnet-clicked(); } }
+                CardActionBtn { label: Strings.btn-m3u; clicked => { root.download-m3u-clicked(); } }
+            }
+            HorizontalLayout {
+                spacing: 5px;
+                alignment: start;
+                CardActionBtn { label: Strings.action-drop; clicked => { root.drop-clicked(); } }
+                if item.is-series : CardActionBtn {
+                    label: "Отсл. серии";
+                    clicked => { SeriesTrackerState.toggle-exclude-hash(item.hash); root.toggle-menu(); }
+                }
+                if PlaylistsState.active-playlist-id != "all" : CardActionBtn {
+                    label: "Убрать из списка";
+                    clicked => { PlaylistsState.remove-torrent-from-playlist(item.hash); root.toggle-menu(); }
+                }
+                CardActionBtn { label: "Удалить"; danger: true; clicked => { root.delete-clicked(); } }
+            }
         }
     }
 }

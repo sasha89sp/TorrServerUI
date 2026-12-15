@@ -41,7 +41,7 @@ export component AppearanceCard inherits Rectangle {
     callback set-accent-color(string);
     callback set-language(int);
 
-    property <bool> compact: root.width < 520px;
+    in property <bool> compact: root.width < 520px;
 
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
@@ -170,11 +170,11 @@ export component AppearanceCard inherits Rectangle {
                 HorizontalLayout {
                     spacing: 8px;
                     LineEdit {
-                        horizontal-stretch: 1; height: 30px; placeholder-text: "#60CDFF"; text <=> root.accent-color;
+                        horizontal-stretch: 1; height: 34px; placeholder-text: "#60CDFF"; text <=> root.accent-color;
                         accepted(val) => { root.set-accent-color(val); }
                     }
                     Rectangle {
-                        height: 30px; border-radius: Theme.radius-control;
+                        height: 34px; border-radius: Theme.radius-control;
                         background: apply-c-ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent;
                         apply-c-ta := TouchArea { mouse-cursor: pointer; clicked => { root.set-accent-color(root.accent-color); } }
                         HorizontalLayout {

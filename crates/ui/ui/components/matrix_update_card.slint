@@ -37,6 +37,8 @@ component MatrixUpdBtn inherits Rectangle {
 
 /// GitHub Releases update checker for TorrServer MatriX (moved from About -> Settings -> Engine).
 export component MatrixUpdateCard inherits Rectangle {
+    in property <bool> compact: root.width < 520px;
+
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
     background: Theme.bg-surface;
@@ -44,7 +46,7 @@ export component MatrixUpdateCard inherits Rectangle {
     border-color: Theme.border-default;
 
     VerticalLayout {
-        padding: 16px;
+        padding: compact ? 12px : 16px;
         spacing: 10px;
         alignment: start;
 
@@ -56,11 +58,25 @@ export component MatrixUpdateCard inherits Rectangle {
             wrap: word-wrap;
         }
 
-        HorizontalLayout {
+        if !compact : HorizontalLayout {
             spacing: 8px;
             LineEdit {
                 horizontal-stretch: 1;
                 height: 30px;
+                placeholder-text: "YouROK/TorrServer";
+                text <=> DiagnosticsState.matrix-update-repo;
+            }
+            MatrixUpdBtn {
+                label: DiagnosticsState.matrix-update-checking ? "..." : Strings.about-btn-check-updates;
+                accent: true;
+                clicked => { DiagnosticsState.check-matrix-updates(DiagnosticsState.matrix-update-repo); }
+            }
+        }
+
+        if compact : VerticalLayout {
+            spacing: 6px;
+            LineEdit {
+                height: 36px;
                 placeholder-text: "YouROK/TorrServer";
                 text <=> DiagnosticsState.matrix-update-repo;
             }
@@ -76,11 +92,13 @@ export component MatrixUpdateCard inherits Rectangle {
             alignment: start;
 
             if DiagnosticsState.matrix-update-url != "" : MatrixUpdBtn {
+                horizontal-stretch: compact ? 1 : 0;
                 label: Strings.about-btn-open-release;
                 clicked => { DiagnosticsState.open-matrix-update-release(); }
             }
             if DiagnosticsState.matrix-update-notes != "" : MatrixUpdBtn {
-                label: "Копировать описание";
+                horizontal-stretch: compact ? 1 : 0;
+                label: compact ? "Копировать" : "Копировать описание";
                 clicked => {
                     DiagnosticsState.copy-plain-text(DiagnosticsState.matrix-update-notes, "Описание обновления MatriX");
                 }

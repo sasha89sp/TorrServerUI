@@ -38,6 +38,7 @@ component SyncBtn inherits Rectangle {
 }
 
 export component SyncSecurityCard inherits VerticalLayout {
+    in property <bool> compact: root.width < 520px;
     spacing: 12px;
     alignment: start;
     property <string> master-pass-input: "";
@@ -51,11 +52,11 @@ export component SyncSecurityCard inherits VerticalLayout {
         border-color: Theme.border-default;
 
         VerticalLayout {
-            padding: 16px;
+            padding: compact ? 12px : 16px;
             spacing: 10px;
             alignment: start;
 
-            HorizontalLayout {
+            if !compact : HorizontalLayout {
                 spacing: 8px;
                 Text {
                     text: Strings.security-title;
@@ -74,11 +75,28 @@ export component SyncSecurityCard inherits VerticalLayout {
                 }
             }
 
+            if compact : VerticalLayout {
+                spacing: 4px;
+                Text {
+                    text: Strings.security-title;
+                    color: Theme.text-primary;
+                    font-size: Theme.font-panel-title;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: SyncSecurityState.secret-status-text;
+                    color: SyncSecurityState.secret-unlocked ? Theme.status-success : Theme.status-warning;
+                    font-size: Theme.font-badge;
+                    font-weight: 600;
+                }
+            }
+
             HorizontalLayout {
                 spacing: 8px;
                 SelectDropdown {
                     horizontal-stretch: 1;
-                    popup-min-width: 240px;
+                    popup-min-width: 220px;
                     options: [PlatformCapsState.native-secret-label, Strings.security-master];
                     selected-index: SyncSecurityState.secret-mode;
                     selected(idx, _) => {
@@ -95,13 +113,46 @@ export component SyncSecurityCard inherits VerticalLayout {
                 }
             }
 
-            HorizontalLayout {
+            if !compact : HorizontalLayout {
                 spacing: 8px;
                 LineEdit {
                     horizontal-stretch: 1;
                     height: 30px;
                     input-type: password;
                     placeholder-text: Strings.security-master-placeholder;
+                    text <=> root.master-pass-input;
+                    accepted(val) => {
+                        if SyncSecurityState.master-unlock-required {
+                            SyncSecurityState.unlock-secret-store(val);
+                        } else {
+                            SyncSecurityState.set-secret-mode(1, val);
+                        }
+                    }
+                }
+                if SyncSecurityState.master-unlock-required : SyncBtn {
+                    label: Strings.security-btn-unlock;
+                    accent: true;
+                    clicked => {
+                        SyncSecurityState.unlock-secret-store(root.master-pass-input);
+                        root.master-pass-input = "";
+                    }
+                }
+                if !SyncSecurityState.master-unlock-required : SyncBtn {
+                    label: Strings.security-btn-apply;
+                    accent: true;
+                    clicked => {
+                        SyncSecurityState.set-secret-mode(1, root.master-pass-input);
+                        root.master-pass-input = "";
+                    }
+                }
+            }
+
+            if compact : VerticalLayout {
+                spacing: 6px;
+                LineEdit {
+                    height: 36px;
+                    input-type: password;
+                    placeholder-text: "Мастер-пароль (мин. 6 симв.)";
                     text <=> root.master-pass-input;
                     accepted(val) => {
                         if SyncSecurityState.master-unlock-required {
@@ -140,7 +191,7 @@ export component SyncSecurityCard inherits VerticalLayout {
         border-color: Theme.border-default;
 
         VerticalLayout {
-            padding: 16px;
+            padding: compact ? 12px : 16px;
             spacing: 10px;
             alignment: start;
 
@@ -149,6 +200,7 @@ export component SyncSecurityCard inherits VerticalLayout {
                 color: Theme.text-primary;
                 font-size: Theme.font-panel-title;
                 font-weight: 600;
+                wrap: word-wrap;
             }
 
             CheckRow {
@@ -158,7 +210,7 @@ export component SyncSecurityCard inherits VerticalLayout {
                 toggled => { SyncSecurityState.toggle-webdav-enabled(); }
             }
 
-            HorizontalLayout {
+            if !compact : HorizontalLayout {
                 spacing: 12px;
 
                 VerticalLayout {
@@ -185,13 +237,35 @@ export component SyncSecurityCard inherits VerticalLayout {
                 }
             }
 
+            if compact : VerticalLayout {
+                spacing: 8px;
+                VerticalLayout {
+                    spacing: 4px;
+                    Text { text: "Провайдер WebDAV"; color: Theme.text-muted; font-size: Theme.font-badge; }
+                    SelectDropdown {
+                        options: ["Яндекс Диск", "Облако Mail.ru", "Свой сервер (Custom)"];
+                        selected-index: SyncSecurityState.webdav-provider;
+                        selected(idx, _) => { SyncSecurityState.set-webdav-provider(idx); }
+                    }
+                }
+                VerticalLayout {
+                    spacing: 4px;
+                    Text { text: "Автобэкап локально"; color: Theme.text-muted; font-size: Theme.font-badge; }
+                    SelectDropdown {
+                        options: ["Выкл", "Ежедневно", "Раз в 3 дня", "Еженедельно"];
+                        selected-index: SyncSecurityState.backup-schedule;
+                        selected(idx, _) => { SyncSecurityState.set-backup-schedule(idx); }
+                    }
+                }
+            }
+
             if SyncSecurityState.webdav-provider == 2 : LineEdit {
-                height: 30px;
-                placeholder-text: "https://webdav.example.com/remote.php/dav/files/user";
+                height: compact ? 36px : 30px;
+                placeholder-text: compact ? "https://webdav.example.com/dav" : "https://webdav.example.com/remote.php/dav/files/user";
                 text <=> SyncSecurityState.webdav-custom-url;
             }
 
-            HorizontalLayout {
+            if !compact : HorizontalLayout {
                 spacing: 8px;
                 LineEdit {
                     horizontal-stretch: 1;
@@ -214,10 +288,31 @@ export component SyncSecurityCard inherits VerticalLayout {
                 }
             }
 
+            if compact : VerticalLayout {
+                spacing: 6px;
+                LineEdit {
+                    height: 36px;
+                    placeholder-text: "Папка (TorrServerUI)";
+                    text <=> SyncSecurityState.webdav-folder;
+                }
+                LineEdit {
+                    height: 36px;
+                    placeholder-text: "WebDAV Login / Email";
+                    text <=> SyncSecurityState.webdav-user;
+                }
+                LineEdit {
+                    height: 36px;
+                    input-type: password;
+                    placeholder-text: "Пароль приложения";
+                    text <=> SyncSecurityState.webdav-pass;
+                }
+            }
+
             HorizontalLayout {
                 spacing: 8px;
-                alignment: start;
+                alignment: compact ? stretch : start;
                 SyncBtn {
+                    horizontal-stretch: compact ? 1 : 0;
                     label: Strings.webdav-btn-save;
                     clicked => {
                         SyncSecurityState.save-webdav-config(
@@ -229,10 +324,12 @@ export component SyncSecurityCard inherits VerticalLayout {
                     }
                 }
                 SyncBtn {
+                    horizontal-stretch: compact ? 1 : 0;
                     label: Strings.webdav-btn-test;
                     clicked => { SyncSecurityState.test-webdav(); }
                 }
                 SyncBtn {
+                    horizontal-stretch: compact ? 1 : 0;
                     label: SyncSecurityState.sync-busy ? "…" : Strings.webdav-btn-sync;
                     accent: true;
                     clicked => { SyncSecurityState.sync-webdav-now(); }
@@ -245,105 +342,6 @@ export component SyncSecurityCard inherits VerticalLayout {
                 font-size: Theme.font-badge;
                 wrap: word-wrap;
             }
-        }
-    }
-}
-
-export component LocalBackupCard inherits Rectangle {
-    in property <bool> read-only-mode: false;
-    in property <string> storage-status-note: "";
-
-    vertical-stretch: 0;
-    border-radius: Theme.radius-card;
-    background: Theme.bg-surface;
-    border-width: 1px;
-    border-color: Theme.border-default;
-
-    VerticalLayout {
-        padding: 16px;
-        spacing: 10px;
-        alignment: start;
-
-        Text {
-            text: "Полный локальный бэкап (настройки, БД, плейлисты)";
-            color: Theme.text-primary;
-            font-size: Theme.font-panel-title;
-            font-weight: 600;
-        }
-
-        Text {
-            text: "Сохраняет app_data.db, settings.json, плейлисты и историю в UserData/Backups/ (хранятся 5 последних копий).";
-            color: Theme.text-muted;
-            font-size: Theme.font-badge;
-            wrap: word-wrap;
-        }
-
-        HorizontalLayout {
-            spacing: 12px;
-            alignment: start;
-
-            CheckRow {
-                label: "Автобэкап по расписанию";
-                checked: SyncSecurityState.backup-schedule != 0;
-                font-size: Theme.font-meta;
-                toggled => {
-                    SyncSecurityState.set-backup-schedule(SyncSecurityState.backup-schedule == 0 ? 1 : 0);
-                }
-            }
-
-            SelectDropdown {
-                width: 170px;
-                popup-min-width: 170px;
-                options: ["Выкл", "Ежедневно", "Раз в 3 дня", "Еженедельно"];
-                selected-index: SyncSecurityState.backup-schedule;
-                selected(idx, _) => { SyncSecurityState.set-backup-schedule(idx); }
-            }
-        }
-
-        CheckRow {
-            label: "Включать зашифрованное хранилище секретов (secrets.enc)";
-            checked: SyncSecurityState.backup-include-secrets;
-            font-size: Theme.font-meta;
-            toggled => { SyncSecurityState.toggle-backup-include-secrets(); }
-        }
-
-        if SyncSecurityState.source-backup-unlocked || SyncSecurityState.backup-include-source : CheckRow {
-            label: "Скачивать исходный код с GitHub (asrx_source.zip) в локальный и облачный бэкап";
-            checked: SyncSecurityState.backup-include-source;
-            font-size: Theme.font-meta;
-            toggled => { SyncSecurityState.toggle-backup-include-source(); }
-        }
-
-        Text {
-            text: "Последний бэкап: " + SyncSecurityState.backup-last-text;
-            color: Theme.text-secondary;
-            font-size: Theme.font-badge;
-        }
-
-        if !root.read-only-mode : HorizontalLayout {
-            spacing: 8px;
-            alignment: start;
-
-            SyncBtn {
-                label: "Создать бэкап сейчас";
-                accent: true;
-                clicked => { SyncSecurityState.create-full-backup-now(); }
-            }
-            SyncBtn {
-                label: "Восстановить из бэкапа…";
-                clicked => { SyncSecurityState.restore-full-backup(); }
-            }
-            SyncBtn {
-                label: "Открыть папку бэкапов";
-                clicked => { SyncSecurityState.open-backups-dir(); }
-            }
-        }
-
-        if root.storage-status-note != "" : Text {
-            text: root.storage-status-note;
-            color: Theme.accent;
-            font-size: Theme.font-badge;
-            wrap: word-wrap;
         }
     }
 }

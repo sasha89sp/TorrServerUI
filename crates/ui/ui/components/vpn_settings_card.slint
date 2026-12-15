@@ -4,49 +4,7 @@ import { Strings } from "../strings.slint";
 import { MiniConsoleState, VpnState } from "../stage8_state.slint";
 import { SelectDropdown, CheckRow } from "ui_controls.slint";
 import { TorSettingsSection } from "tor_settings_section.slint";
-
-component VpnBtn inherits Rectangle {
-    in property <string> label;
-    in property <string> tooltip-text: "";
-    in property <bool> active: false;
-    in property <bool> primary: false;
-    in property <bool> danger: false;
-    callback clicked();
-
-    height: 30px;
-    min-width: 36px;
-    border-radius: Theme.radius-control;
-    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
-        : (danger ? (ta.has-hover ? Theme.status-danger : Theme.bg-subtle)
-        : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle)));
-    border-width: primary ? 0px : 1px;
-    border-color: active ? Theme.accent : (danger && ta.has-hover ? Theme.status-danger : Theme.border-default);
-
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-        changed has-hover => {
-            if root.tooltip-text != "" {
-                MiniConsoleState.hover-tooltip = self.has-hover ? root.tooltip-text : "";
-            }
-        }
-    }
-
-    HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
-        Text {
-            text: root.label;
-            color: primary ? Theme.text-on-accent
-                : (danger ? (ta.has-hover ? Theme.text-on-accent : Theme.status-danger)
-                : (active ? Theme.accent : Theme.text-primary));
-            font-size: Theme.font-badge;
-            font-weight: (primary || active) ? 600 : 500;
-            vertical-alignment: center;
-            horizontal-alignment: center;
-        }
-    }
-}
+import { VpnBtn, VpnProfilesSection } from "vpn_profiles_section.slint";
 
 component VpnIconBtn inherits Rectangle {
     in property <image> icon;
@@ -81,6 +39,8 @@ component VpnIconBtn inherits Rectangle {
 }
 
 export component VpnSettingsCard inherits Rectangle {
+    in property <bool> compact: root.width < 520px;
+
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
     background: Theme.bg-surface;
@@ -88,7 +48,7 @@ export component VpnSettingsCard inherits Rectangle {
     border-color: VpnState.error-state ? Theme.status-danger : Theme.border-default;
 
     VerticalLayout {
-        padding: 16px;
+        padding: compact ? 12px : 16px;
         spacing: 12px;
         alignment: start;
 
@@ -118,7 +78,7 @@ export component VpnSettingsCard inherits Rectangle {
         }
 
         // Mode dropdown (Off / Auto / Always) + Engine selector
-        HorizontalLayout {
+        if !compact : HorizontalLayout {
             spacing: 10px;
             alignment: start;
 
@@ -138,7 +98,22 @@ export component VpnSettingsCard inherits Rectangle {
             }
         }
 
-        HorizontalLayout {
+        if compact : VerticalLayout {
+            spacing: 5px;
+            Text {
+                text: "Режим работы:";
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+            }
+            SelectDropdown {
+                popup-min-width: 220px;
+                options: [Strings.vpn-mode-off, Strings.vpn-mode-auto, Strings.vpn-mode-always];
+                selected-index: VpnState.mode-index;
+                selected(idx, _) => { VpnState.set-mode(idx); }
+            }
+        }
+
+        if !compact : HorizontalLayout {
             spacing: 10px;
             alignment: start;
 
@@ -171,6 +146,31 @@ export component VpnSettingsCard inherits Rectangle {
             }
         }
 
+        if compact : VerticalLayout {
+            spacing: 5px;
+            Text {
+                text: "Движок AmneziaWG:";
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+            }
+            SelectDropdown {
+                popup-min-width: 260px;
+                options: [
+                    "Внешний модуль (AWG 2.0/3.0+)",
+                    "Встроенный (Rust, без файлов)",
+                    "Авто (Встроенный + внешний)"
+                ];
+                selected-index: VpnState.backend-index;
+                selected(idx, _) => { VpnState.set-backend(idx); }
+            }
+            if VpnState.active-backend-label != "" : Text {
+                text: "Активно: " + VpnState.active-backend-label;
+                color: Theme.text-muted;
+                font-size: Theme.font-badge;
+                wrap: word-wrap;
+            }
+        }
+
         if VpnState.backend-index == 1 : Text {
             text: "Встроенный Rust-движок (boringtun + smoltcp) работает без внешних бинарников (WireGuard и AWG 1.0/1.5). Если профиль использует AWG 2.0+ (I1–I5, S3/S4), движок автоматически переключится на внешний модуль.";
             color: Theme.text-muted;
@@ -196,7 +196,7 @@ export component VpnSettingsCard inherits Rectangle {
                 padding: 10px;
                 spacing: 8px;
 
-                HorizontalLayout {
+                if !compact : HorizontalLayout {
                     spacing: 8px;
                     Text {
                         text: VpnState.proxy-installed
@@ -233,17 +233,54 @@ export component VpnSettingsCard inherits Rectangle {
                     }
                 }
 
+                if compact : VerticalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: VpnState.proxy-installed
+                            ? "✓ Прокси-модуль awg-proxy установлен"
+                            : "Прокси-модуль awg-proxy / wireproxy не найден";
+                        color: VpnState.proxy-installed ? Theme.status-success : Theme.status-warning;
+                        font-size: Theme.font-badge;
+                        font-weight: 600;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        VpnBtn {
+                            horizontal-stretch: 1;
+                            label: VpnState.proxy-downloading
+                                ? "Загрузка..."
+                                : (VpnState.proxy-installed ? "Переустановить" : "Установить прокси");
+                            primary: !VpnState.proxy-installed;
+                            clicked => {
+                                if !VpnState.proxy-downloading {
+                                    VpnState.download-vpn-proxy();
+                                }
+                            }
+                        }
+                        VpnBtn {
+                            label: "Файл…";
+                            clicked => { VpnState.pick-vpn-proxy-binary(); }
+                        }
+                        VpnIconBtn {
+                            icon: @image-url("../icons/refresh.svg");
+                            clicked => { VpnState.rescan-vpn-proxy(); }
+                        }
+                    }
+                }
+
                 if VpnState.proxy-path-hint != "" : Text {
                     text: VpnState.proxy-path-hint;
                     color: Theme.text-muted;
                     font-size: Theme.font-badge;
-                    overflow: elide;
+                    wrap: compact;
+                    overflow: compact ? clip : elide;
                 }
             }
         }
 
         // Config import (.conf / clipboard / vpn://)
-        HorizontalLayout {
+        if !compact : HorizontalLayout {
             spacing: 6px;
             height: 30px;
 
@@ -274,133 +311,53 @@ export component VpnSettingsCard inherits Rectangle {
             }
         }
 
-        // Configured profiles (priority #1 -> #3, encrypted in SecretStore)
-        for cfg in VpnState.configs : Rectangle {
-            height: 38px;
-            border-radius: Theme.radius-control;
-            background: cfg.active ? Theme.accent-soft : Theme.bg-base;
-            border-width: 1px;
-            border-color: cfg.active ? Theme.accent : Theme.border-default;
-
+        if compact : VerticalLayout {
+            spacing: 6px;
             HorizontalLayout {
-                padding-left: 10px;
-                padding-right: 6px;
-                spacing: 8px;
-
-                Text {
-                    text: "#\{cfg.priority}";
-                    color: Theme.accent;
-                    font-size: Theme.font-badge;
-                    font-weight: 700;
-                    vertical-alignment: center;
-                }
-                Text {
-                    text: cfg.name + "  (" + cfg.endpoint + ")  [" + cfg.protocol-tag + "]";
-                    color: Theme.text-primary;
-                    font-size: Theme.font-badge;
-                    vertical-alignment: center;
-                    overflow: elide;
-                    horizontal-stretch: 1;
-                }
-                VerticalLayout {
-                    alignment: center;
-                    VpnBtn {
-                        label: VpnState.picking-warp ? "Подбор..." : "WARP IP";
-                        tooltip-text: "Если домен конфига заблокирован (no such host) — автоматически подобрать рабочий прямой IPv4-адрес Cloudflare WARP";
-                        clicked => {
-                            if !VpnState.picking-warp {
-                                VpnState.pick-warp-endpoint(cfg.id);
-                            }
-                        }
-                    }
-                }
-                VerticalLayout {
-                    alignment: center;
-                    VpnBtn {
-                        label: cfg.active ? "✓ Активен" : "Выбрать";
-                        tooltip-text: "Сделать этот профиль активным и сразу запустить локальный SOCKS5h прокси";
-                        active: cfg.active;
-                        clicked => { VpnState.select-config(cfg.id); }
-                    }
-                }
-                VerticalLayout {
-                    alignment: center;
-                    VpnBtn {
-                        label: "×";
-                        tooltip-text: "Удалить этот профиль AmneziaWG";
-                        danger: true;
-                        clicked => { VpnState.remove-config(cfg.id); }
-                    }
-                }
-            }
-        }
-
-        if VpnState.status-note != "" : Text {
-            text: VpnState.status-note;
-            color: VpnState.error-state ? Theme.status-danger : Theme.accent;
-            font-size: Theme.font-badge;
-            wrap: word-wrap;
-        }
-
-        // VPN/Tor search-only traffic counter
-        Rectangle {
-            border-radius: Theme.radius-control;
-            background: Theme.bg-base;
-            border-width: 1px;
-            border-color: Theme.border-default;
-
-            VerticalLayout {
-                padding: 10px;
                 spacing: 6px;
-
-                HorizontalLayout {
-                    spacing: 8px;
-                    Text {
-                        text: "Счётчик трафика поиска через VPN / Tor";
-                        color: Theme.text-primary;
-                        font-size: Theme.font-badge;
-                        font-weight: 600;
-                        vertical-alignment: center;
-                        horizontal-stretch: 1;
-                    }
-                    VpnBtn {
-                        label: "Сбросить";
-                        tooltip-text: "Обнулить счётчики трафика поиска за сессию, месяц и всё время";
-                        clicked => { VpnState.reset-traffic-stats(); }
+                height: 36px;
+                LineEdit {
+                    horizontal-stretch: 1;
+                    text <=> VpnState.paste-input;
+                    placeholder-text: "Вставьте vpn:// или .conf";
+                    accepted(val) => {
+                        VpnState.import-from-text(val);
+                        VpnState.paste-input = "";
                     }
                 }
-
-                HorizontalLayout {
-                    spacing: 12px;
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        spacing: 2px;
-                        Text { text: "За сессию"; color: Theme.text-muted; font-size: Theme.font-badge; }
-                        Text { text: VpnState.traffic-session-text; color: Theme.accent; font-size: Theme.font-meta; font-weight: 700; overflow: elide; }
-                    }
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        spacing: 2px;
-                        Text { text: "За месяц"; color: Theme.text-muted; font-size: Theme.font-badge; }
-                        Text { text: VpnState.traffic-month-text; color: Theme.text-primary; font-size: Theme.font-meta; font-weight: 600; overflow: elide; }
-                    }
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        spacing: 2px;
-                        Text { text: "За всё время"; color: Theme.text-muted; font-size: Theme.font-badge; }
-                        Text { text: VpnState.traffic-total-text; color: Theme.text-primary; font-size: Theme.font-meta; font-weight: 600; overflow: elide; }
+                VpnBtn {
+                    height: 36px;
+                    label: "+";
+                    primary: true;
+                    clicked => {
+                        VpnState.import-from-text(VpnState.paste-input);
+                        VpnState.paste-input = "";
                     }
                 }
-
-                Text {
-                    text: VpnState.traffic-detail-text + " • Стриминг TorrServer и загрузки librqbit/aria2c не учитываются";
-                    color: Theme.text-muted;
-                    font-size: Theme.font-badge;
-                    wrap: word-wrap;
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                VpnBtn {
+                    horizontal-stretch: 1;
+                    height: 32px;
+                    label: Strings.vpn-import-conf;
+                    clicked => { VpnState.import-conf-file(); }
+                }
+                VpnBtn {
+                    horizontal-stretch: 1;
+                    height: 32px;
+                    label: "Из буфера";
+                    clicked => { VpnState.import-from-clipboard(); }
                 }
             }
         }
 
-        TorSettingsSection {}
+        VpnProfilesSection {
+            compact: root.compact;
+        }
+
+        TorSettingsSection {
+            compact: root.compact;
+        }
     }
 }

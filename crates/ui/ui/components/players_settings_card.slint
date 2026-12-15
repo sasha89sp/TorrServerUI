@@ -51,7 +51,7 @@ export component PlayersSettingsCard inherits Rectangle {
     callback pick-custom-player-exe();
     callback save-player-args(string);
 
-    property <bool> compact: root.width < 520px;
+    in property <bool> compact: root.width < 520px;
 
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
@@ -160,7 +160,7 @@ export component PlayersSettingsCard inherits Rectangle {
 
         HorizontalLayout {
             spacing: 8px;
-            height: 32px;
+            height: compact ? 36px : 32px;
 
             LineEdit {
                 horizontal-stretch: 1;
@@ -169,6 +169,7 @@ export component PlayersSettingsCard inherits Rectangle {
                 accepted(val) => { root.save-player-args(val); }
             }
             PlayerBtn {
+                height: compact ? 36px : 30px;
                 label: Strings.players-btn-save-args;
                 primary: true;
                 clicked => { root.save-player-args(root.custom-player-args); }

@@ -149,7 +149,7 @@ export component SearchView inherits Rectangle {
             // Top Search Bar Row 1
             HorizontalLayout {
                 spacing: compact-card ? 4px : 6px;
-                height: 32px;
+                height: compact-card ? 34px : 32px;
 
                 SearchChip {
                     label: Strings.search-tab-search;
@@ -274,6 +274,7 @@ export component SearchView inherits Rectangle {
 
             if root.show-config && !PlatformCapsState.simple-mode : SearchSettingsCard {
                 show-title: false;
+                compact: root.compact-card;
             }
 
             SearchFilterBar {
@@ -343,8 +344,10 @@ export component SearchView inherits Rectangle {
 
             if SearchState.results.length > 0 : search-sv := ScrollView {
                 vertical-stretch: 1;
+                horizontal-scrollbar-policy: always-off;
                 VerticalLayout {
                     width: search-sv.visible-width;
+                    padding-bottom: compact-card ? 24px : 8px;
                     spacing: 6px;
                     alignment: start;
 

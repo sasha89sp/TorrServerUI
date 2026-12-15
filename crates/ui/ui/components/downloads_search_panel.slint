@@ -52,14 +52,14 @@ export component DownloadsSearchPanel inherits Rectangle {
 
         HorizontalLayout {
             spacing: 6px;
-            height: 30px;
+            height: narrow-pane ? 34px : 30px;
 
             LineEdit {
                 horizontal-stretch: 1;
-                min-width: 100px;
+                min-width: 80px;
                 text <=> DownloadsSearchState.query;
                 placeholder-text: narrow-pane
-                    ? "Поиск (игры, софт, фильмы, музыка)..."
+                    ? "Игры, софт, фильмы, музыка..."
                     : "Поиск любых торрентов (программы, игры, фильмы, сериалы, музыка, книги)...";
                 accepted(val) => { DownloadsSearchState.submit-search(val); }
             }
@@ -72,16 +72,32 @@ export component DownloadsSearchPanel inherits Rectangle {
             }
 
             DlBtn {
-                label: DownloadsSearchState.loading ? "Поиск..." : "Найти";
+                label: DownloadsSearchState.loading ? (narrow-pane ? "..." : "Поиск...") : "Найти";
                 primary: true;
                 tooltip-text: "Искать по всем категориям (RuTor, RuTracker, JacRed)";
                 clicked => { DownloadsSearchState.submit-search(DownloadsSearchState.query); }
             }
 
-            if DownloadsSearchState.results.length > 0 || DownloadsSearchState.status-note != "" : DlBtn {
+            if !narrow-pane && (DownloadsSearchState.results.length > 0 || DownloadsSearchState.status-note != "") : DlBtn {
                 label: DownloadsSearchState.expanded ? "Свернуть" : ("Результаты (" + DownloadsSearchState.results.length + ")");
                 active: DownloadsSearchState.expanded;
                 clicked => { DownloadsSearchState.toggle-expanded(); }
+            }
+        }
+
+        if narrow-pane && (DownloadsSearchState.results.length > 0 || DownloadsSearchState.status-note != "") : HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            DlBtn {
+                label: DownloadsSearchState.expanded
+                    ? ("▴ Свернуть (" + DownloadsSearchState.results.length + ")")
+                    : ("▾ Результаты (" + DownloadsSearchState.results.length + ")");
+                active: DownloadsSearchState.expanded;
+                clicked => { DownloadsSearchState.toggle-expanded(); }
+            }
+            if DownloadsSearchState.results.length > 0 : DlBtn {
+                label: "Очистить";
+                clicked => { DownloadsSearchState.clear-results(); }
             }
         }
 
@@ -125,6 +141,7 @@ export component DownloadsSearchPanel inherits Rectangle {
 
             if DownloadsSearchState.results.length > 0 : dl-search-sv := ScrollView {
                 height: min(290px, max(82px, DownloadsSearchState.results.length * (narrow-pane ? 92px : 64px)));
+                horizontal-scrollbar-policy: always-off;
 
                 VerticalLayout {
                     width: dl-search-sv.visible-width;

@@ -2,6 +2,8 @@ import { Theme } from "../theme.slint";
 import { MusicState } from "../music_state.slint";
 
 export component MusicQueueCard inherits Rectangle {
+    in property <bool> compact: false;
+
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
     background: Theme.bg-surface;
@@ -9,7 +11,7 @@ export component MusicQueueCard inherits Rectangle {
     border-color: Theme.border-default;
 
     VerticalLayout {
-        padding: 14px;
+        padding: compact ? 12px : 14px;
         spacing: 8px;
         alignment: start;
 
@@ -21,7 +23,7 @@ export component MusicQueueCard inherits Rectangle {
                 font-size: Theme.font-meta;
                 font-weight: 600;
             }
-            Text {
+            if !compact : Text {
                 text: "Нажмите на трек, чтобы переключить сразу";
                 color: Theme.text-muted;
                 font-size: Theme.font-badge;
@@ -44,7 +46,7 @@ export component MusicQueueCard inherits Rectangle {
                 padding-left: 10px;
                 padding-right: 10px;
                 spacing: 10px;
-                alignment: stretch;
+                alignment: start;
 
                 VerticalLayout {
                     alignment: center;

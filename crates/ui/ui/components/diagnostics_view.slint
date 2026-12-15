@@ -1,70 +1,60 @@
-import { LineEdit, ScrollView } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DiagnosticsState } from "../stage67_state.slint";
 import { MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
+import {
+    DiagBtn, MetricTile, DiagBottleneckCard, DiagSelfCheckCard, DiagLogViewerCard
+} from "diagnostics_cards.slint";
 
-component DiagBtn inherits Rectangle {
-    in property <string> label;
-    in property <string> tooltip-text: "";
-    in property <bool> active: false;
-    in property <bool> accent: false;
-    callback clicked();
-
-    height: 28px;
-    min-width: 58px;
-    border-radius: Theme.radius-control;
-    background: accent ? Theme.accent : (active ? Theme.accent-soft : Theme.bg-subtle);
-    border-width: 1px;
-    border-color: (accent || active) ? Theme.accent : Theme.border-default;
-
-    TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-        changed has-hover => { if root.tooltip-text != "" { MiniConsoleState.hover-tooltip = self.has-hover ? root.tooltip-text : ""; } }
-    }
-
-    HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
-        Text {
-            text: root.label;
-            color: accent ? Theme.text-on-accent : (active ? Theme.accent : Theme.text-primary);
-            font-size: Theme.font-badge;
-            font-weight: (accent || active) ? 600 : 400;
-            vertical-alignment: center;
-            horizontal-alignment: center;
-        }
-    }
-}
-
-component MetricTile inherits Rectangle {
-    in property <string> label;
-    in property <string> value;
-
+component ErrorWarnTile inherits Rectangle {
     horizontal-stretch: 1;
     height: 54px;
     border-radius: Theme.radius-control;
-    background: Theme.bg-elevated;
+    background: err-ta.has-hover ? Theme.bg-subtle : Theme.bg-elevated;
     border-width: 1px;
-    border-color: Theme.border-default;
+    border-color: DiagnosticsState.error-count > 0
+        ? Theme.status-danger
+        : (DiagnosticsState.warn-count > 0 ? Theme.status-warning : Theme.border-default);
+
+    err-ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            DiagnosticsState.set-log-level-filter(DiagnosticsState.error-count > 0 ? 3 : 2);
+        }
+    }
 
     VerticalLayout {
         padding: 8px;
         spacing: 2px;
         alignment: center;
         Text {
-            text: root.label;
+            text: "ОШИБКИ / ПРЕДУПР.";
             color: Theme.text-muted;
             font-size: Theme.font-badge;
             overflow: elide;
         }
-        Text {
-            text: root.value;
-            color: Theme.text-primary;
-            font-size: Theme.font-panel-title;
-            font-weight: 600;
-            overflow: elide;
+        HorizontalLayout {
+            spacing: 4px;
+            alignment: start;
+            Text {
+                text: "\{DiagnosticsState.error-count}";
+                color: DiagnosticsState.error-count > 0 ? Theme.status-danger : Theme.status-success;
+                font-size: Theme.font-panel-title;
+                font-weight: 700;
+            }
+            Text {
+                text: "/";
+                color: Theme.text-muted;
+                font-size: Theme.font-panel-title;
+                font-weight: 600;
+            }
+            Text {
+                text: "\{DiagnosticsState.warn-count}";
+                color: DiagnosticsState.warn-count > 0 ? Theme.status-warning : Theme.text-secondary;
+                font-size: Theme.font-panel-title;
+                font-weight: 700;
+            }
         }
     }
 }
@@ -72,18 +62,21 @@ component MetricTile inherits Rectangle {
 export component DiagnosticsView inherits Rectangle {
     in property <string> data-dir-path;
     background: Theme.bg-base;
+    property <bool> compact: root.width < 600px;
 
     diag-sv := ScrollView {
         width: parent.width;
         height: parent.height;
+        horizontal-scrollbar-policy: always-off;
 
         VerticalLayout {
             width: diag-sv.visible-width;
-            padding: 16px;
+            padding: compact ? 12px : 16px;
+            padding-bottom: compact ? 28px : 16px;
             spacing: 12px;
             alignment: start;
 
-            HorizontalLayout {
+            if !compact : HorizontalLayout {
                 spacing: 8px;
                 Text {
                     text: Strings.diagnostics-title;
@@ -106,6 +99,29 @@ export component DiagnosticsView inherits Rectangle {
                 }
             }
 
+            if compact : VerticalLayout {
+                spacing: 8px;
+                Text {
+                    text: Strings.diagnostics-title;
+                    color: Theme.text-primary;
+                    font-size: Theme.font-screen-title;
+                    font-weight: 600;
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    DiagBtn {
+                        label: Strings.diag-btn-copy-ai;
+                        accent: true;
+                        clicked => { DiagnosticsState.copy-ai-snapshot(); }
+                    }
+                    DiagBtn {
+                        label: Strings.diag-btn-export-ai;
+                        clicked => { DiagnosticsState.export-ai-snapshot(); }
+                    }
+                }
+            }
+
             if DiagnosticsState.status-note != "" : Text {
                 text: DiagnosticsState.status-note;
                 color: Theme.accent;
@@ -113,7 +129,7 @@ export component DiagnosticsView inherits Rectangle {
                 wrap: word-wrap;
             }
 
-            // Live Profiler Card (2s Win32 telemetry)
+            // Live Profiler Card (2s telemetry)
             Rectangle {
                 vertical-stretch: 0;
                 border-radius: Theme.radius-card;
@@ -122,10 +138,10 @@ export component DiagnosticsView inherits Rectangle {
                 border-color: Theme.border-default;
 
                 VerticalLayout {
-                    padding: 14px;
+                    padding: compact ? 12px : 14px;
                     spacing: 10px;
 
-                    HorizontalLayout {
+                    if !compact : HorizontalLayout {
                         spacing: 8px;
                         Text {
                             text: Strings.diag-profiler-title + " • " + DiagnosticsState.profiler-updated-at;
@@ -149,64 +165,62 @@ export component DiagnosticsView inherits Rectangle {
                         }
                     }
 
-                    HorizontalLayout {
+                    if compact : VerticalLayout {
+                        spacing: 6px;
+                        Text {
+                            text: Strings.diag-profiler-title + " • " + DiagnosticsState.profiler-updated-at;
+                            color: Theme.text-primary;
+                            font-size: Theme.font-panel-title;
+                            font-weight: 600;
+                            wrap: word-wrap;
+                        }
+                        ScrollView {
+                            height: 30px;
+                            vertical-scrollbar-policy: always-off;
+                            horizontal-scrollbar-policy: as-needed;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+                                DiagBtn {
+                                    label: Strings.engine-btn-restart;
+                                    clicked => { MiniConsoleState.restart-matrix(); }
+                                }
+                                DiagBtn {
+                                    label: Strings.engine-btn-open-web;
+                                    clicked => { MiniConsoleState.open-matrix-web(); }
+                                }
+                                DiagBtn {
+                                    label: Strings.diag-btn-export-prof;
+                                    clicked => { DiagnosticsState.export-profiler(); }
+                                }
+                            }
+                        }
+                    }
+
+                    if !compact : HorizontalLayout {
                         spacing: 8px;
                         MetricTile { label: "CPU"; value: DiagnosticsState.cpu-text; }
                         MetricTile { label: "UI RAM"; value: DiagnosticsState.ws-text; }
                         MetricTile { label: "MatriX RAM"; value: DiagnosticsState.matrix-ram-text; }
                         MetricTile { label: "Private Bytes"; value: DiagnosticsState.private-text; }
-                        Rectangle {
-                            horizontal-stretch: 1;
-                            height: 54px;
-                            border-radius: Theme.radius-control;
-                            background: err-ta.has-hover ? Theme.bg-subtle : Theme.bg-elevated;
-                            border-width: 1px;
-                            border-color: DiagnosticsState.error-count > 0
-                                ? Theme.status-danger
-                                : (DiagnosticsState.warn-count > 0 ? Theme.status-warning : Theme.border-default);
+                        ErrorWarnTile {}
+                    }
 
-                            err-ta := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => {
-                                    DiagnosticsState.set-log-level-filter(DiagnosticsState.error-count > 0 ? 3 : 2);
-                                }
-                            }
-
-                            VerticalLayout {
-                                padding: 8px;
-                                spacing: 2px;
-                                alignment: center;
-                                Text {
-                                    text: "ОШИБКИ / ПРЕДУПР.";
-                                    color: Theme.text-muted;
-                                    font-size: Theme.font-badge;
-                                    overflow: elide;
-                                }
-                                HorizontalLayout {
-                                    spacing: 4px;
-                                    alignment: start;
-                                    Text {
-                                        text: "\{DiagnosticsState.error-count}";
-                                        color: DiagnosticsState.error-count > 0 ? Theme.status-danger : Theme.status-success;
-                                        font-size: Theme.font-panel-title;
-                                        font-weight: 700;
-                                    }
-                                    Text {
-                                        text: "/";
-                                        color: Theme.text-muted;
-                                        font-size: Theme.font-panel-title;
-                                        font-weight: 600;
-                                    }
-                                    Text {
-                                        text: "\{DiagnosticsState.warn-count}";
-                                        color: DiagnosticsState.warn-count > 0 ? Theme.status-warning : Theme.text-secondary;
-                                        font-size: Theme.font-panel-title;
-                                        font-weight: 700;
-                                    }
-                                }
-                            }
+                    if compact : VerticalLayout {
+                        spacing: 8px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            MetricTile { label: "CPU"; value: DiagnosticsState.cpu-text; }
+                            MetricTile { label: "UI RAM"; value: DiagnosticsState.ws-text; }
+                            MetricTile { label: "MatriX RAM"; value: DiagnosticsState.matrix-ram-text; }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            MetricTile { label: "Private Bytes"; value: DiagnosticsState.private-text; }
+                            ErrorWarnTile {}
                         }
                     }
+
                     if PlatformCapsState.supports-win-metrics : HorizontalLayout {
                         spacing: 8px;
                         MetricTile { label: "Handles"; value: DiagnosticsState.handles-text; }
@@ -253,228 +267,13 @@ export component DiagnosticsView inherits Rectangle {
                 }
             }
 
-            // Bottleneck Analyzer Card (CPU / UI RAM / MatriX RAM / Handles / >100ms ops)
-            Rectangle {
-                vertical-stretch: 0;
-                border-radius: Theme.radius-card;
-                background: Theme.bg-surface;
-                border-width: 1px;
-                border-color: DiagnosticsState.bottleneck-level == 2 ? Theme.status-danger
-                            : (DiagnosticsState.bottleneck-level == 1 ? Theme.status-warning : Theme.border-default);
+            DiagBottleneckCard { compact: root.compact; }
 
-                VerticalLayout {
-                    padding: 14px;
-                    spacing: 8px;
+            DiagSelfCheckCard { compact: root.compact; }
 
-                    HorizontalLayout {
-                        spacing: 8px;
-                        VerticalLayout {
-                            horizontal-stretch: 1;
-                            spacing: 2px;
-                            Text {
-                                text: "Анализатор узких мест (CPU / RAM / >100 мс)";
-                                color: Theme.text-primary;
-                                font-size: Theme.font-panel-title;
-                                font-weight: 600;
-                                overflow: elide;
-                            }
-                            Text {
-                                text: DiagnosticsState.bottleneck-summary;
-                                color: DiagnosticsState.bottleneck-level == 2 ? Theme.status-danger
-                                     : (DiagnosticsState.bottleneck-level == 1 ? Theme.status-warning : Theme.status-success);
-                                font-size: Theme.font-badge;
-                                font-weight: 600;
-                                wrap: word-wrap;
-                            }
-                        }
-                        DiagBtn {
-                            label: MiniConsoleState.engine-low-memory ? "Экономия RAM ✓" : "Экономия RAM (64 МБ)";
-                            tooltip-text: "Уменьшить кэш MatriX до 64 МБ и ограничить память процесса Go (экономит до ~500 МБ ОЗУ)";
-                            active: MiniConsoleState.engine-low-memory;
-                            clicked => { MiniConsoleState.toggle-engine-low-memory(); }
-                        }
-                        DiagBtn {
-                            label: "Копировать";
-                            tooltip-text: "Скопировать результаты анализатора узких мест в буфер обмена";
-                            clicked => {
-                                DiagnosticsState.copy-plain-text(DiagnosticsState.bottleneck-details, "Анализ узких мест");
-                            }
-                        }
-                    }
-
-                    Rectangle {
-                        border-radius: Theme.radius-control;
-                        background: Theme.bg-elevated;
-                        border-width: 1px;
-                        border-color: Theme.border-default;
-                        VerticalLayout {
-                            padding: 10px;
-                            TextInput {
-                                text: DiagnosticsState.bottleneck-details != ""
-                                    ? DiagnosticsState.bottleneck-details
-                                    : "Идёт первичный сбор метрик профилировщика (обновление каждые 2 сек)...";
-                                color: Theme.text-primary;
-                                font-size: Theme.font-badge;
-                                read-only: true;
-                                single-line: false;
-                                wrap: word-wrap;
-                                selection-background-color: Theme.accent;
-                                selection-foreground-color: Theme.text-on-accent;
-                            }
-                        }
-                    }
-                }
-            }
-
-            // System Self-Check Card (selectable & copyable unified report)
-            Rectangle {
-                vertical-stretch: 0;
-                border-radius: Theme.radius-card;
-                background: Theme.bg-surface;
-                border-width: 1px;
-                border-color: Theme.border-default;
-
-                VerticalLayout {
-                    padding: 14px;
-                    spacing: 8px;
-
-                    HorizontalLayout {
-                        spacing: 8px;
-                        Text {
-                            text: Strings.diag-selfcheck-title;
-                            color: Theme.text-primary;
-                            font-size: Theme.font-panel-title;
-                            font-weight: 600;
-                            horizontal-stretch: 1;
-                            vertical-alignment: center;
-                            overflow: elide;
-                        }
-                        if DiagnosticsState.checks-summary != "" : Text {
-                            text: DiagnosticsState.checks-summary;
-                            color: Theme.text-secondary;
-                            font-size: Theme.font-badge;
-                            font-weight: 600;
-                            vertical-alignment: center;
-                        }
-                        DiagBtn {
-                            label: "Копировать";
-                            clicked => { DiagnosticsState.copy-self-check(); }
-                        }
-                        DiagBtn {
-                            label: DiagnosticsState.checking ? "..." : Strings.diag-btn-run-check;
-                            clicked => { DiagnosticsState.run-self-check(); }
-                        }
-                    }
-
-                    Rectangle {
-                        border-radius: Theme.radius-control;
-                        background: Theme.bg-elevated;
-                        border-width: 1px;
-                        border-color: Theme.border-default;
-
-                        VerticalLayout {
-                            padding: 10px;
-                            TextInput {
-                                text: DiagnosticsState.checks-text != ""
-                                    ? DiagnosticsState.checks-text
-                                    : "Нажмите «Проверить» для запуска автопроверки системы.";
-                                color: Theme.text-primary;
-                                font-size: Theme.font-badge;
-                                read-only: true;
-                                single-line: false;
-                                wrap: word-wrap;
-                                selection-background-color: Theme.accent;
-                                selection-foreground-color: Theme.text-on-accent;
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Rolling Event Log Viewer (unified multi-line selectable text block)
-            Rectangle {
-                vertical-stretch: 0;
-                border-radius: Theme.radius-card;
-                background: Theme.bg-surface;
-                border-width: 1px;
-                border-color: Theme.border-default;
-
-                VerticalLayout {
-                    padding: 12px;
-                    spacing: 8px;
-
-                    Text {
-                        text: Strings.diagnostics-log-header + "  •  " + root.data-dir-path;
-                        color: Theme.text-secondary;
-                        font-size: Theme.font-meta;
-                        wrap: word-wrap;
-                    }
-
-                    HorizontalLayout {
-                        spacing: 6px;
-                        DiagBtn {
-                            label: "ALL";
-                            active: DiagnosticsState.log-level-filter == 0;
-                            clicked => { DiagnosticsState.set-log-level-filter(0); }
-                        }
-                        DiagBtn {
-                            label: "INFO";
-                            active: DiagnosticsState.log-level-filter == 1;
-                            clicked => { DiagnosticsState.set-log-level-filter(1); }
-                        }
-                        DiagBtn {
-                            label: "WARN (" + DiagnosticsState.warn-count + ")";
-                            active: DiagnosticsState.log-level-filter == 2;
-                            clicked => { DiagnosticsState.set-log-level-filter(2); }
-                        }
-                        DiagBtn {
-                            label: "ERROR (" + DiagnosticsState.error-count + ")";
-                            active: DiagnosticsState.log-level-filter == 3;
-                            clicked => { DiagnosticsState.set-log-level-filter(3); }
-                        }
-                        DiagBtn {
-                            label: "Копировать";
-                            clicked => { DiagnosticsState.copy-filtered-logs(); }
-                        }
-                    }
-
-                    LineEdit {
-                        height: 28px;
-                        placeholder-text: Strings.diag-log-search-placeholder;
-                        text <=> DiagnosticsState.log-search-query;
-                        edited(val) => { DiagnosticsState.set-log-search-query(val); }
-                    }
-
-                    Rectangle {
-                        height: 300px;
-                        border-radius: Theme.radius-control;
-                        background: Theme.bg-elevated;
-                        border-width: 1px;
-                        border-color: Theme.border-default;
-
-                        log-sv := ScrollView {
-                            width: parent.width;
-                            height: parent.height;
-                            VerticalLayout {
-                                width: log-sv.visible-width;
-                                padding: 10px;
-                                alignment: start;
-                                TextInput {
-                                    text: DiagnosticsState.filtered-logs-text != ""
-                                        ? DiagnosticsState.filtered-logs-text
-                                        : "Событий по текущему фильтру нет.";
-                                    color: Theme.text-primary;
-                                    font-size: Theme.font-badge;
-                                    read-only: true;
-                                    single-line: false;
-                                    wrap: word-wrap;
-                                    selection-background-color: Theme.accent;
-                                    selection-foreground-color: Theme.text-on-accent;
-                                }
-                            }
-                        }
-                    }
-                }
+            DiagLogViewerCard {
+                data-dir-path: root.data-dir-path;
+                compact: root.compact;
             }
         }
     }

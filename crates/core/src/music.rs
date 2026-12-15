@@ -266,6 +266,15 @@ impl MusicVibeFilter {
     pub fn as_index(self) -> i32 {
         self as i32
     }
+
+    pub fn label_ru(self) -> &'static str {
+        match self {
+            Self::Any => "Любое",
+            Self::Energetic => "Бодрое",
+            Self::Calm => "Спокойное",
+            Self::Road => "В дорогу",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

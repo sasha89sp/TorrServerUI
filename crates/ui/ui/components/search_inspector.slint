@@ -80,9 +80,11 @@ export component SearchInspector inherits Rectangle {
 
         if SearchState.selected-id != "" : sv := ScrollView {
             vertical-stretch: 1;
+            horizontal-scrollbar-policy: always-off;
             VerticalLayout {
                 width: sv.visible-width;
                 padding: 14px;
+                padding-bottom: 24px;
                 spacing: 12px;
                 alignment: start;
 

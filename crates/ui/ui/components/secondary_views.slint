@@ -12,13 +12,17 @@ export component AboutView inherits Rectangle {
 
     background: Theme.bg-base;
 
+    property <bool> compact: root.pane-width < 560px;
+
     about-page-sv := ScrollView {
         width: parent.width;
         height: parent.height;
+        horizontal-scrollbar-policy: always-off;
 
         VerticalLayout {
             width: about-page-sv.visible-width;
-            padding: 16px;
+            padding: compact ? 12px : 16px;
+            padding-bottom: compact ? 28px : 16px;
             spacing: 12px;
             alignment: start;
 
@@ -41,6 +45,7 @@ export component AboutView inherits Rectangle {
                     font-size: Theme.font-screen-title;
                     font-weight: 600;
                     vertical-alignment: center;
+                    horizontal-stretch: 1;
                     overflow: elide;
                 }
 

@@ -86,7 +86,7 @@ export component AboutUpdateCard inherits Rectangle {
         if compact : VerticalLayout {
             spacing: 6px;
             LineEdit {
-                height: 30px;
+                height: 36px;
                 placeholder-text: "sasha89sp/TorrServerUI (пусто = выкл)";
                 text <=> DiagnosticsState.update-repo;
                 accepted(val) => { DiagnosticsState.check-app-updates(val); }
@@ -111,7 +111,7 @@ export component AboutUpdateCard inherits Rectangle {
             }
         }
 
-        HorizontalLayout {
+        if !compact : HorizontalLayout {
             spacing: 8px;
             alignment: start;
             if DiagnosticsState.update-available && DiagnosticsState.update-can-install && !DiagnosticsState.update-installing && !DiagnosticsState.update-ready-to-apply : UpdateActionBtn {
@@ -130,6 +130,35 @@ export component AboutUpdateCard inherits Rectangle {
             }
             if DiagnosticsState.update-notes != "" : UpdateActionBtn {
                 label: "Копировать";
+                clicked => {
+                    DiagnosticsState.copy-plain-text(DiagnosticsState.update-notes, "Описание релиза AsrX");
+                }
+            }
+        }
+
+        if compact : VerticalLayout {
+            spacing: 6px;
+            if DiagnosticsState.update-available && DiagnosticsState.update-can-install && !DiagnosticsState.update-installing && !DiagnosticsState.update-ready-to-apply : UpdateActionBtn {
+                label: "Скачать обновление";
+                success: true;
+                clicked => { DiagnosticsState.install-app-update(); }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                UpdateActionBtn {
+                    horizontal-stretch: 1;
+                    label: Strings.about-btn-open-release;
+                    clicked => { DiagnosticsState.open-update-release(); }
+                }
+                UpdateActionBtn {
+                    horizontal-stretch: 1;
+                    label: (DiagnosticsState.update-include-prereleases ? "✓ " : "") + "Тестовые (RC)";
+                    accent: DiagnosticsState.update-include-prereleases;
+                    clicked => { DiagnosticsState.toggle-update-prereleases(); }
+                }
+            }
+            if DiagnosticsState.update-notes != "" : UpdateActionBtn {
+                label: "Копировать описание";
                 clicked => {
                     DiagnosticsState.copy-plain-text(DiagnosticsState.update-notes, "Описание релиза AsrX");
                 }

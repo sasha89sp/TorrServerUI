@@ -212,13 +212,18 @@ export component TorrentsView inherits Rectangle {
                         }
                     }
 
-                    if layout-mode != 2 && narrow-pane : HorizontalLayout {
-                        spacing: 5px;
-                        alignment: start;
-                        CompactStripBtn { label: "Сбросить кэш"; tooltip-text: "Освободить буфер RAM MatriX у активных раздач"; clicked => { MiniConsoleState.drop-all-cache(); } }
-                        CompactStripBtn { label: Strings.btn-m3u-all; tooltip-text: "Сохранить общий M3U-плейлист всех раздач"; clicked => { root.download-all-m3u(); } }
-                        CompactStripBtn { label: Strings.btn-export-json; tooltip-text: "Экспортировать список раздач в JSON"; clicked => { root.export-torrents-json(); } }
-                        CompactStripBtn { label: Strings.btn-import-json; tooltip-text: "Импортировать раздачи из JSON"; clicked => { root.import-torrents-json(); } }
+                    if layout-mode != 2 && narrow-pane : ScrollView {
+                        height: 28px;
+                        vertical-scrollbar-policy: always-off;
+                        horizontal-scrollbar-policy: as-needed;
+                        HorizontalLayout {
+                            spacing: 5px;
+                            alignment: start;
+                            CompactStripBtn { label: "Сбросить кэш"; tooltip-text: "Освободить буфер RAM MatriX у активных раздач"; clicked => { MiniConsoleState.drop-all-cache(); } }
+                            CompactStripBtn { label: Strings.btn-m3u-all; tooltip-text: "Сохранить общий M3U-плейлист всех раздач"; clicked => { root.download-all-m3u(); } }
+                            CompactStripBtn { label: Strings.btn-export-json; tooltip-text: "Экспортировать список раздач в JSON"; clicked => { root.export-torrents-json(); } }
+                            CompactStripBtn { label: Strings.btn-import-json; tooltip-text: "Импортировать раздачи из JSON"; clicked => { root.import-torrents-json(); } }
+                        }
                     }
                 }
             }
@@ -255,12 +260,13 @@ export component TorrentsView inherits Rectangle {
 
                     if !PlatformCapsState.simple-mode : HorizontalLayout {
                         spacing: 6px;
-                        height: 32px;
+                        height: narrow-pane ? 34px : 32px;
 
                         LineEdit {
                             horizontal-stretch: 1;
+                            min-width: 80px;
                             text <=> root.magnet-input;
-                            placeholder-text: Strings.quick-add-placeholder;
+                            placeholder-text: narrow-pane ? "magnet:? или infohash..." : Strings.quick-add-placeholder;
                             accepted(val) => {
                                 root.add-magnet(val);
                                 root.magnet-input = "";
@@ -285,26 +291,32 @@ export component TorrentsView inherits Rectangle {
                         }
                     }
 
-                    if !PlatformCapsState.simple-mode && narrow-pane : HorizontalLayout {
-                        spacing: 6px;
-                        alignment: start;
-                        ActionBtn { label: Strings.btn-paste-add; clicked => { root.paste-and-add(); } }
-                        if layout-mode != 2 : ActionBtn { label: Strings.btn-open-torrent; clicked => { root.pick-torrent-file(); } }
-                        if layout-mode != 2 : ActionBtn {
-                            label: (clipboard-monitor ? "✓ " : "") + Strings.btn-clipboard-mon;
-                            active: clipboard-monitor;
-                            clicked => { root.toggle-clipboard-monitor(); }
+                    if !PlatformCapsState.simple-mode && narrow-pane : ScrollView {
+                        height: 34px;
+                        vertical-scrollbar-policy: always-off;
+                        horizontal-scrollbar-policy: as-needed;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: start;
+                            ActionBtn { label: Strings.btn-paste-add; clicked => { root.paste-and-add(); } }
+                            if layout-mode != 2 : ActionBtn { label: Strings.btn-open-torrent; clicked => { root.pick-torrent-file(); } }
+                            if layout-mode != 2 : ActionBtn {
+                                label: (clipboard-monitor ? "✓ " : "") + Strings.btn-clipboard-mon;
+                                active: clipboard-monitor;
+                                clicked => { root.toggle-clipboard-monitor(); }
+                            }
                         }
                     }
 
                     HorizontalLayout {
                         spacing: 6px;
-                        height: 30px;
+                        height: narrow-pane ? 34px : 30px;
 
                         LineEdit {
                             horizontal-stretch: 1;
+                            min-width: 80px;
                             text <=> root.torrents-search-query;
-                            placeholder-text: "Поиск по раздачам (название, трекер, infohash)…";
+                            placeholder-text: narrow-pane ? "Поиск по раздачам..." : "Поиск по раздачам (название, трекер, infohash)…";
                             edited(val) => { root.set-torrents-search(val); }
                         }
                         if root.torrents-search-query != "" : ActionBtn {
@@ -367,15 +379,16 @@ export component TorrentsView inherits Rectangle {
             // 4. Simulator-style Torrent Cards List
             tor-sv := ScrollView {
                 vertical-stretch: 1;
+                horizontal-scrollbar-policy: always-off;
 
                 VerticalLayout {
                     width: tor-sv.visible-width;
-                    padding: 14px;
+                    padding: narrow-pane ? 10px : 14px;
+                    padding-bottom: narrow-pane ? 28px : 14px;
                     spacing: 10px;
                     alignment: start;
 
                     if torrents.length == 0 : Rectangle {
-                        height: 150px;
                         vertical-stretch: 0;
                         border-radius: Theme.radius-card;
                         background: Theme.bg-surface;
@@ -385,20 +398,30 @@ export component TorrentsView inherits Rectangle {
                             padding: 18px;
                             spacing: 8px;
                             alignment: center;
-                            Text { text: Strings.empty-torrents-title; color: Theme.text-primary; font-size: Theme.font-panel-title; font-weight: 600; horizontal-alignment: center; }
+                            Text { text: Strings.empty-torrents-title; color: Theme.text-primary; font-size: Theme.font-panel-title; font-weight: 600; horizontal-alignment: center; wrap: word-wrap; }
                             Text { text: Strings.empty-torrents-hint; color: Theme.text-secondary; font-size: Theme.font-meta; horizontal-alignment: center; wrap: word-wrap; }
-                            HorizontalLayout {
+                            if !narrow-pane : HorizontalLayout {
                                 alignment: center;
                                 spacing: 8px;
                                 ActionBtn { label: Strings.btn-import-json; primary: true; clicked => { root.import-torrents-json(); } }
                                 ActionBtn { label: Strings.btn-paste-add; clicked => { root.paste-and-add(); } }
                                 ActionBtn { label: Strings.btn-open-torrent; clicked => { root.pick-torrent-file(); } }
                             }
+                            if narrow-pane : VerticalLayout {
+                                spacing: 6px;
+                                ActionBtn { label: Strings.btn-import-json; primary: true; clicked => { root.import-torrents-json(); } }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    ActionBtn { horizontal-stretch: 1; label: Strings.btn-paste-add; clicked => { root.paste-and-add(); } }
+                                    ActionBtn { horizontal-stretch: 1; label: Strings.btn-open-torrent; clicked => { root.pick-torrent-file(); } }
+                                }
+                            }
                         }
                     }
 
                     for item in root.torrents : TorrentCard {
                         item: item;
+                        compact: root.pane-width < 560px;
                         selected: item.hash == DetailsState.selected-hash;
                         menu-open: root.menu-open-hash == item.hash;
                         select-card => {

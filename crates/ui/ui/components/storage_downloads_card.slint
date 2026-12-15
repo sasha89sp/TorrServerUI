@@ -39,7 +39,7 @@ export component StBtn inherits Rectangle {
 }
 
 export component DownloadsSettingsCard inherits Rectangle {
-    property <bool> compact: root.width < 520px;
+    in property <bool> compact: root.width < 520px;
 
     vertical-stretch: 0;
     border-radius: Theme.radius-card;

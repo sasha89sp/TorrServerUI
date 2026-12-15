@@ -38,7 +38,7 @@ component UsageStatBox inherits Rectangle {
 }
 
 export component StorageManagerCard inherits Rectangle {
-    property <bool> compact: root.width < 520px;
+    in property <bool> compact: root.width < 520px;
 
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
@@ -92,7 +92,7 @@ export component StorageManagerCard inherits Rectangle {
                 border-width: 1px;
                 border-color: Theme.border-default;
 
-                HorizontalLayout {
+                if !compact : HorizontalLayout {
                     padding: 10px;
                     spacing: 10px;
                     alignment: space-between;
@@ -128,6 +128,43 @@ export component StorageManagerCard inherits Rectangle {
                     if cat.can-clear && cat.clear-label != "" : VerticalLayout {
                         alignment: center;
                         StBtn {
+                            label: cat.clear-label;
+                            danger: cat.id == "videos";
+                            clicked => { DownloadsState.clear-storage-category(cat.id); }
+                        }
+                    }
+                }
+
+                if compact : VerticalLayout {
+                    padding: 10px;
+                    spacing: 6px;
+                    alignment: start;
+
+                    Text {
+                        text: cat.title;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-body;
+                        font-weight: 600;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: cat.detail;
+                        color: Theme.text-muted;
+                        font-size: Theme.font-badge;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            horizontal-stretch: 1;
+                            text: cat.size-text;
+                            color: cat.tone == 1 ? Theme.accent
+                                : (cat.tone == 3 ? Theme.status-success : Theme.text-primary);
+                            font-size: 14px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                        if cat.can-clear && cat.clear-label != "" : StBtn {
                             label: cat.clear-label;
                             danger: cat.id == "videos";
                             clicked => { DownloadsState.clear-storage-category(cat.id); }

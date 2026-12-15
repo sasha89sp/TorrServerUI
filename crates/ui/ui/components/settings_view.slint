@@ -7,7 +7,8 @@ import { PlayersSettingsCard } from "players_settings_card.slint";
 import { SearchSettingsCard } from "search_settings_card.slint";
 import { SeriesTrackerCard } from "series_tracker_card.slint";
 import { MetadataSettingsCard } from "metadata_settings_card.slint";
-import { SyncSecurityCard, LocalBackupCard } from "sync_security_card.slint";
+import { SyncSecurityCard } from "sync_security_card.slint";
+import { LocalBackupCard } from "local_backup_card.slint";
 import { AppearanceCard } from "appearance_card.slint";
 import { VpnSettingsCard } from "vpn_settings_card.slint";
 import { DownloadsSettingsCard } from "storage_downloads_card.slint";
@@ -19,45 +20,14 @@ import { SimpleModeCard } from "simple_mode_card.slint";
 import { AboutUpdateCard } from "about_update_card.slint";
 import { MusicSettingsCard } from "music_settings_card.slint";
 import { P2pSettingsCard } from "p2p_settings_card.slint";
-import { DownloadsState, MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
-import { SelectDropdown, CheckRow } from "ui_controls.slint";
-
-component SettingsBtn inherits Rectangle {
-    in property <string> label;
-    in property <bool> warning: false;
-    callback clicked();
-
-    height: 30px;
-    min-width: 72px;
-    border-radius: Theme.radius-control;
-    background: warning ? Theme.status-warning.transparentize(0.82)
-        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
-    border-width: 1px;
-    border-color: warning ? Theme.status-warning : Theme.border-default;
-
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-
-    HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        Text {
-            text: root.label;
-            color: warning ? Theme.status-warning : Theme.text-primary;
-            font-size: Theme.font-meta;
-            font-weight: warning ? 600 : 500;
-            vertical-alignment: center;
-            horizontal-alignment: center;
-        }
-    }
-}
+import { OsSystemSettingsCard } from "os_system_settings_card.slint";
+import { MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
 
 export component SettingsView inherits Rectangle {
     // 0 = Основные / ОС, 1 = Движок, 2 = Поиск, 3 = Метаданные,
     // 4 = Загрузки, 5 = AmneziaWG, 6 = Плейлисты / WebDAV, 7 = Хранилище
     property <int> settings-tab: MiniConsoleState.settings-subtab;
+    property <bool> compact: root.width < 560px;
 
     // Engine properties
     in property <int> engine-mode: 0;
@@ -222,10 +192,14 @@ export component SettingsView inherits Rectangle {
 
         set-sv := ScrollView {
             vertical-stretch: 1;
+            horizontal-scrollbar-policy: always-off;
 
             VerticalLayout {
                 width: set-sv.visible-width;
-                padding: root.width < 520px ? 10px : 18px;
+                padding-left: root.compact ? 10px : 18px;
+                padding-right: root.compact ? 10px : 18px;
+                padding-top: root.compact ? 10px : 18px;
+                padding-bottom: root.compact ? 28px : 20px;
                 spacing: 14px;
                 alignment: start;
 
@@ -234,91 +208,26 @@ export component SettingsView inherits Rectangle {
                     spacing: 14px;
                     alignment: start;
 
-                    SimpleModeCard {}
+                    SimpleModeCard {
+                        compact: root.compact;
+                    }
 
-                    if PlatformCapsState.supports-tray || PlatformCapsState.supports-win-autostart || PlatformCapsState.supports-simple-autostart || PlatformCapsState.supports-high-priority : Rectangle {
-                        vertical-stretch: 0;
-                        border-radius: Theme.radius-card;
-                        background: Theme.bg-surface;
-                        border-width: 1px;
-                        border-color: Theme.border-default;
-
-                        VerticalLayout {
-                            padding: root.width < 520px ? 12px : 16px;
-                            spacing: 10px;
-                            alignment: start;
-
-                            Text {
-                                text: "Система и ОС (" + PlatformCapsState.os-label + ")";
-                                color: Theme.text-primary;
-                                font-size: Theme.font-panel-title;
-                                font-weight: 600;
-                            }
-
-                            if PlatformCapsState.supports-win-autostart && root.width >= 520px : HorizontalLayout {
-                                spacing: 10px;
-                                alignment: start;
-                                Text { text: "Автозапуск Windows:"; color: Theme.text-secondary; font-size: Theme.font-meta; vertical-alignment: center; }
-                                SelectDropdown {
-                                    width: 240px; popup-min-width: 240px;
-                                    options: [Strings.autostart-off, Strings.autostart-shortcut, Strings.autostart-registry];
-                                    selected-index: root.autostart-mode;
-                                    selected(idx, _) => { root.set-autostart-mode(idx); }
-                                }
-                                if autostart-needs-repair : SettingsBtn { label: Strings.btn-repair-autostart; warning: true; clicked => { root.repair-autostart(); } }
-                            }
-
-                            if PlatformCapsState.supports-win-autostart && root.width < 520px : VerticalLayout {
-                                spacing: 6px;
-                                Text { text: "Автозапуск Windows:"; color: Theme.text-secondary; font-size: Theme.font-meta; }
-                                SelectDropdown {
-                                    popup-min-width: 220px;
-                                    options: [Strings.autostart-off, Strings.autostart-shortcut, Strings.autostart-registry];
-                                    selected-index: root.autostart-mode;
-                                    selected(idx, _) => { root.set-autostart-mode(idx); }
-                                }
-                                if autostart-needs-repair : SettingsBtn { label: Strings.btn-repair-autostart; warning: true; clicked => { root.repair-autostart(); } }
-                            }
-
-                            if PlatformCapsState.supports-simple-autostart : CheckRow {
-                                label: "Запускать при входе в систему (LaunchAgent)";
-                                checked: autostart-mode != 0;
-                                toggled => { root.set-autostart-mode(autostart-mode == 0 ? 1 : 0); }
-                            }
-
-                            if PlatformCapsState.supports-high-priority : CheckRow {
-                                label: Strings.settings-high-priority;
-                                checked: high-priority-mode;
-                                toggled => { root.toggle-high-priority(); }
-                            }
-
-                            CheckRow {
-                                label: "Обновлять LAN IP и проверять /echo после выхода из сна";
-                                checked: DownloadsState.refresh-lan-on-wake;
-                                toggled => { DownloadsState.toggle-download-option(6); }
-                            }
-
-                            CheckRow {
-                                label: "Запрет сна (Wake Lock) при активной очереди офлайн-загрузок";
-                                checked: DownloadsState.wake-lock-enabled;
-                                toggled => { DownloadsState.toggle-download-option(5); }
-                            }
-
-                            if PlatformCapsState.supports-tray : CheckRow {
-                                label: Strings.settings-min-start;
-                                checked: minimize-on-start;
-                                toggled => { root.toggle-minimize-on-start(); }
-                            }
-
-                            if PlatformCapsState.supports-tray : CheckRow {
-                                label: Strings.settings-min-close;
-                                checked: minimize-on-close;
-                                toggled => { root.toggle-minimize-on-close(); }
-                            }
-                        }
+                    if PlatformCapsState.supports-tray || PlatformCapsState.supports-win-autostart || PlatformCapsState.supports-simple-autostart || PlatformCapsState.supports-high-priority : OsSystemSettingsCard {
+                        compact: root.compact;
+                        autostart-mode: root.autostart-mode;
+                        autostart-needs-repair: root.autostart-needs-repair;
+                        minimize-on-start: root.minimize-on-start;
+                        minimize-on-close: root.minimize-on-close;
+                        high-priority-mode: root.high-priority-mode;
+                        set-autostart-mode(m) => { root.set-autostart-mode(m); }
+                        repair-autostart => { root.repair-autostart(); }
+                        toggle-minimize-on-start => { root.toggle-minimize-on-start(); }
+                        toggle-minimize-on-close => { root.toggle-minimize-on-close(); }
+                        toggle-high-priority => { root.toggle-high-priority(); }
                     }
 
                     PlayersSettingsCard {
+                        compact: root.compact;
                         players: root.players;
                         player-option-labels: root.player-option-labels;
                         player-option-ids: root.player-option-ids;
@@ -334,6 +243,7 @@ export component SettingsView inherits Rectangle {
                     }
 
                     AppearanceCard {
+                        compact: root.compact;
                         theme-mode: root.theme-mode;
                         use-system-accent: root.use-system-accent;
                         accent-color <=> root.accent-color;
@@ -345,7 +255,7 @@ export component SettingsView inherits Rectangle {
                     }
 
                     AboutUpdateCard {
-                        compact: set-sv.visible-width < 520px;
+                        compact: root.compact;
                     }
                 }
 
@@ -355,6 +265,7 @@ export component SettingsView inherits Rectangle {
                     alignment: start;
 
                     EngineSettingsCard {
+                        compact: root.compact;
                         engine-mode: root.engine-mode;
                         engine-port-text <=> root.engine-port-text;
                         engine-remote-url <=> root.engine-remote-url;
@@ -402,47 +313,50 @@ export component SettingsView inherits Rectangle {
                         save-engine-seeds-interval(v) => { root.save-engine-seeds-interval(v); }
                     }
 
-                    MatrixUpdateCard {}
+                    MatrixUpdateCard {
+                        compact: root.compact;
+                    }
                 }
 
                 // TAB 2: Поиск, JacRed и трекер новых серий
                 if settings-tab == 2 : VerticalLayout {
                     spacing: 14px;
                     alignment: start;
-                    SearchSettingsCard {}
-                    SeriesTrackerCard {}
+                    SearchSettingsCard { compact: root.compact; }
+                    SeriesTrackerCard { compact: root.compact; }
                 }
 
                 // TAB 3: Метаданные, постеры и оценки
                 if settings-tab == 3 : MetadataSettingsCard {
-                    compact: set-sv.visible-width < 560px;
+                    compact: root.compact;
                 }
 
                 // TAB 4: Загрузки, aria2c и инструкция LAN-моста / плагина Lampa
                 if settings-tab == 4 : VerticalLayout {
                     spacing: 14px;
                     alignment: start;
-                    DownloadsSettingsCard {}
-                    LampaSyncGuideCard {}
+                    DownloadsSettingsCard { compact: root.compact; }
+                    LampaSyncGuideCard { compact: root.compact; }
                 }
 
                 // TAB 5: AmneziaWG VPN
-                if settings-tab == 5 : VpnSettingsCard {}
+                if settings-tab == 5 : VpnSettingsCard { compact: root.compact; }
 
                 // TAB 6: Плейлисты и WebDAV
                 if settings-tab == 6 : VerticalLayout {
                     spacing: 14px;
                     alignment: start;
-                    PlaylistsPrefsCard {}
-                    SyncSecurityCard {}
+                    PlaylistsPrefsCard { compact: root.compact; }
+                    SyncSecurityCard { compact: root.compact; }
                 }
 
                 // TAB 7: Хранилище и бэкапы
                 if settings-tab == 7 : VerticalLayout {
                     spacing: 14px;
                     alignment: start;
-                    StorageManagerCard {}
+                    StorageManagerCard { compact: root.compact; }
                     LocalBackupCard {
+                        compact: root.compact;
                         read-only-mode: root.read-only-mode;
                         storage-status-note: root.storage-status-note;
                     }
@@ -455,7 +369,7 @@ export component SettingsView inherits Rectangle {
                         border-color: Theme.border-default;
 
                         VerticalLayout {
-                            padding: 16px;
+                            padding: root.compact ? 12px : 16px;
                             spacing: 8px;
                             alignment: start;
 
@@ -483,10 +397,12 @@ export component SettingsView inherits Rectangle {
 
                 // TAB 8: Музыка («Моя волна»)
                 if settings-tab == 8 : MusicSettingsCard {
-                    compact: set-sv.visible-width < 560px;
+                    compact: root.compact;
                 }
                 // TAB 9: Сообщество P2P (asrx-p2p)
-                if settings-tab == 9 : P2pSettingsCard {}
+                if settings-tab == 9 : P2pSettingsCard {
+                    compact: root.compact;
+                }
             }
         }
     }

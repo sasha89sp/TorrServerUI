@@ -4,6 +4,7 @@ import { WaveActionBtn } from "music_library_tab.slint";
 
 export component MusicReleaseCardList inherits VerticalLayout {
     in property <bool> is-top: false;
+    in property <bool> compact: false;
     spacing: 8px;
     alignment: start;
 
@@ -19,8 +20,8 @@ export component MusicReleaseCardList inherits VerticalLayout {
             spacing: 8px;
 
             HorizontalLayout {
-                spacing: 10px;
-                alignment: stretch;
+                spacing: 8px;
+                alignment: start;
 
                 Rectangle {
                     horizontal-stretch: 1;
@@ -38,10 +39,11 @@ export component MusicReleaseCardList inherits VerticalLayout {
                             color: Theme.text-primary;
                             font-size: Theme.font-body;
                             font-weight: 600;
-                            wrap: word-wrap;
+                            overflow: compact ? elide : clip;
+                            wrap: compact ? no-wrap : word-wrap;
                         }
                         HorizontalLayout {
-                            spacing: 8px;
+                            spacing: 6px;
                             alignment: start;
                             Rectangle {
                                 height: 18px;
@@ -60,10 +62,12 @@ export component MusicReleaseCardList inherits VerticalLayout {
                                 }
                             }
                             Text {
+                                horizontal-stretch: 1;
                                 text: rel.size-text + " • Сиды: " + rel.seeds-text + " • " + rel.provider;
                                 color: Theme.text-secondary;
                                 font-size: Theme.font-badge;
                                 vertical-alignment: center;
+                                overflow: elide;
                             }
                         }
                     }
@@ -72,7 +76,7 @@ export component MusicReleaseCardList inherits VerticalLayout {
                 WaveActionBtn {
                     has-icon: true;
                     icon: @image-url("../icons/chevron_down.svg");
-                    label: rel.expanded ? "Скрыть" : "Треки";
+                    label: compact ? "" : (rel.expanded ? "Скрыть" : "Треки");
                     active: rel.expanded;
                     clicked => { MusicState.toggle-expand-release(rel.id); }
                 }
@@ -88,6 +92,7 @@ export component MusicReleaseCardList inherits VerticalLayout {
                 text: "Аудиофайлы в этой раздаче не найдены или пиры не ответили.";
                 color: Theme.text-muted;
                 font-size: Theme.font-meta;
+                wrap: word-wrap;
             }
 
             if rel.expanded && !MusicState.expanded-release-loading && MusicState.expanded-release-tracks.length > 0 : VerticalLayout {
@@ -96,7 +101,7 @@ export component MusicReleaseCardList inherits VerticalLayout {
                 Rectangle { height: 1px; background: Theme.border-default; }
 
                 for tr in MusicState.expanded-release-tracks : Rectangle {
-                    height: 38px;
+                    height: 40px;
                     border-radius: Theme.radius-control;
                     background: tr-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle.transparentize(0.45);
 
@@ -108,8 +113,8 @@ export component MusicReleaseCardList inherits VerticalLayout {
                     HorizontalLayout {
                         padding-left: 8px;
                         padding-right: 6px;
-                        spacing: 8px;
-                        alignment: stretch;
+                        spacing: 6px;
+                        alignment: start;
 
                         VerticalLayout {
                             horizontal-stretch: 1;
@@ -163,7 +168,7 @@ export component MusicTopTab inherits VerticalLayout {
     alignment: start;
 
     // Mode toggle + Period selector + Refresh
-    HorizontalLayout {
+    if !compact : HorizontalLayout {
         spacing: 8px;
         alignment: space-between;
 
@@ -171,12 +176,12 @@ export component MusicTopTab inherits VerticalLayout {
             spacing: 6px;
             alignment: start;
             WaveActionBtn {
-                label: compact ? "Чарт" : "Популярные треки (Чарт)";
+                label: "Популярные треки (Чарт)";
                 active: MusicState.top-mode == 0;
                 clicked => { MusicState.set-top-mode(0); }
             }
             WaveActionBtn {
-                label: compact ? "Раздачи" : "Топ раздач (Трекеры)";
+                label: "Топ раздач (Трекеры)";
                 active: MusicState.top-mode == 1;
                 clicked => { MusicState.set-top-mode(1); }
             }
@@ -199,6 +204,42 @@ export component MusicTopTab inherits VerticalLayout {
         }
     }
 
+    if compact : VerticalLayout {
+        spacing: 6px;
+
+        HorizontalLayout {
+            spacing: 6px;
+            WaveActionBtn {
+                horizontal-stretch: 1;
+                label: "Чарт";
+                active: MusicState.top-mode == 0;
+                clicked => { MusicState.set-top-mode(0); }
+            }
+            WaveActionBtn {
+                horizontal-stretch: 1;
+                label: "Раздачи";
+                active: MusicState.top-mode == 1;
+                clicked => { MusicState.set-top-mode(1); }
+            }
+            WaveActionBtn {
+                has-icon: true;
+                icon: @image-url("../icons/refresh.svg");
+                tooltip-text: "Обновить топ";
+                clicked => { MusicState.refresh-top(); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            for p-lbl[idx] in ["День", "Неделя", "Месяц"] : WaveActionBtn {
+                horizontal-stretch: 1;
+                label: p-lbl;
+                active: MusicState.top-period == idx;
+                clicked => { MusicState.set-top-period(idx); }
+            }
+        }
+    }
+
     if MusicState.top-loading : Rectangle {
         height: 52px;
         border-radius: Theme.radius-card;
@@ -211,6 +252,7 @@ export component MusicTopTab inherits VerticalLayout {
             font-size: Theme.font-meta;
             horizontal-alignment: center;
             vertical-alignment: center;
+            wrap: word-wrap;
         }
     }
 
@@ -225,11 +267,12 @@ export component MusicTopTab inherits VerticalLayout {
             border-width: 1px;
             border-color: Theme.border-default;
             Text {
-                text: "Чарт пуст — нажмите кнопку обновления справа.";
+                text: "Чарт пуст — нажмите кнопку обновления.";
                 color: Theme.text-secondary;
                 font-size: Theme.font-meta;
                 horizontal-alignment: center;
                 vertical-alignment: center;
+                wrap: word-wrap;
             }
         }
 
@@ -248,15 +291,15 @@ export component MusicTopTab inherits VerticalLayout {
             HorizontalLayout {
                 padding-left: 10px;
                 padding-right: 10px;
-                spacing: 10px;
-                alignment: stretch;
+                spacing: 8px;
+                alignment: start;
 
                 Text {
                     text: "#\{row.rank}";
                     color: row.rank <= 3 ? Theme.accent : Theme.text-muted;
                     font-size: Theme.font-meta;
                     font-weight: 700;
-                    min-width: 28px;
+                    min-width: 26px;
                     vertical-alignment: center;
                 }
 
@@ -293,5 +336,6 @@ export component MusicTopTab inherits VerticalLayout {
     // Mode 1: Tracker Releases
     if MusicState.top-mode == 1 && !MusicState.top-loading : MusicReleaseCardList {
         is-top: true;
+        compact: root.compact;
     }
 }

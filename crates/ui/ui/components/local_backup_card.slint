@@ -1,0 +1,178 @@
+import { Theme } from "../theme.slint";
+import { SyncSecurityState } from "../stage67_state.slint";
+import { SelectDropdown, CheckRow } from "ui_controls.slint";
+
+component BackupBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> accent: false;
+    callback clicked();
+
+    height: 32px;
+    min-width: 72px;
+    border-radius: Theme.radius-control;
+    background: accent ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+    border-width: accent ? 0px : 1px;
+    border-color: Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 11px;
+        Text {
+            text: root.label;
+            color: accent ? Theme.text-on-accent : Theme.text-primary;
+            font-size: Theme.font-badge;
+            font-weight: accent ? 600 : 500;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+export component LocalBackupCard inherits Rectangle {
+    in property <bool> compact: root.width < 520px;
+    in property <bool> read-only-mode: false;
+    in property <string> storage-status-note: "";
+
+    vertical-stretch: 0;
+    border-radius: Theme.radius-card;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    VerticalLayout {
+        padding: compact ? 12px : 16px;
+        spacing: 10px;
+        alignment: start;
+
+        Text {
+            text: "Полный локальный бэкап (настройки, БД, плейлисты)";
+            color: Theme.text-primary;
+            font-size: Theme.font-panel-title;
+            font-weight: 600;
+            wrap: word-wrap;
+        }
+
+        Text {
+            text: "Сохраняет app_data.db, settings.json, плейлисты и историю в UserData/Backups/ (хранятся 5 последних копий).";
+            color: Theme.text-muted;
+            font-size: Theme.font-badge;
+            wrap: word-wrap;
+        }
+
+        if !compact : HorizontalLayout {
+            spacing: 12px;
+            alignment: start;
+
+            CheckRow {
+                label: "Автобэкап по расписанию";
+                checked: SyncSecurityState.backup-schedule != 0;
+                font-size: Theme.font-meta;
+                toggled => {
+                    SyncSecurityState.set-backup-schedule(SyncSecurityState.backup-schedule == 0 ? 1 : 0);
+                }
+            }
+
+            SelectDropdown {
+                width: 170px;
+                popup-min-width: 170px;
+                options: ["Выкл", "Ежедневно", "Раз в 3 дня", "Еженедельно"];
+                selected-index: SyncSecurityState.backup-schedule;
+                selected(idx, _) => { SyncSecurityState.set-backup-schedule(idx); }
+            }
+        }
+
+        if compact : VerticalLayout {
+            spacing: 6px;
+            CheckRow {
+                label: "Автобэкап по расписанию";
+                checked: SyncSecurityState.backup-schedule != 0;
+                font-size: Theme.font-meta;
+                toggled => {
+                    SyncSecurityState.set-backup-schedule(SyncSecurityState.backup-schedule == 0 ? 1 : 0);
+                }
+            }
+            SelectDropdown {
+                popup-min-width: 200px;
+                options: ["Выкл", "Ежедневно", "Раз в 3 дня", "Еженедельно"];
+                selected-index: SyncSecurityState.backup-schedule;
+                selected(idx, _) => { SyncSecurityState.set-backup-schedule(idx); }
+            }
+        }
+
+        CheckRow {
+            label: "Включать зашифрованное хранилище секретов (secrets.enc)";
+            checked: SyncSecurityState.backup-include-secrets;
+            font-size: Theme.font-meta;
+            toggled => { SyncSecurityState.toggle-backup-include-secrets(); }
+        }
+
+        if SyncSecurityState.source-backup-unlocked || SyncSecurityState.backup-include-source : CheckRow {
+            label: "Скачивать исходный код с GitHub (asrx_source.zip) в локальный и облачный бэкап";
+            checked: SyncSecurityState.backup-include-source;
+            font-size: Theme.font-meta;
+            toggled => { SyncSecurityState.toggle-backup-include-source(); }
+        }
+
+        Text {
+            text: "Последний бэкап: " + SyncSecurityState.backup-last-text;
+            color: Theme.text-secondary;
+            font-size: Theme.font-badge;
+            wrap: word-wrap;
+        }
+
+        if !root.read-only-mode && !compact : HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+
+            BackupBtn {
+                label: "Создать бэкап сейчас";
+                accent: true;
+                clicked => { SyncSecurityState.create-full-backup-now(); }
+            }
+            BackupBtn {
+                label: "Восстановить из бэкапа…";
+                clicked => { SyncSecurityState.restore-full-backup(); }
+            }
+            BackupBtn {
+                label: "Открыть папку бэкапов";
+                clicked => { SyncSecurityState.open-backups-dir(); }
+            }
+        }
+
+        if !root.read-only-mode && compact : VerticalLayout {
+            spacing: 6px;
+            BackupBtn {
+                label: "Создать бэкап сейчас";
+                accent: true;
+                clicked => { SyncSecurityState.create-full-backup-now(); }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                BackupBtn {
+                    horizontal-stretch: 1;
+                    label: "Восстановить…";
+                    clicked => { SyncSecurityState.restore-full-backup(); }
+                }
+                BackupBtn {
+                    horizontal-stretch: 1;
+                    label: "Папка бэкапов";
+                    clicked => { SyncSecurityState.open-backups-dir(); }
+                }
+            }
+        }
+
+        if root.storage-status-note != "" : Text {
+            text: root.storage-status-note;
+            color: Theme.accent;
+            font-size: Theme.font-badge;
+            wrap: word-wrap;
+        }
+    }
+}

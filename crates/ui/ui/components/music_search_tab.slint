@@ -15,11 +15,12 @@ export component MusicSearchTab inherits VerticalLayout {
 
         HorizontalLayout {
             spacing: 8px;
-            alignment: stretch;
+            height: compact ? 36px : 34px;
+            alignment: start;
 
             search-input := LineEdit {
                 horizontal-stretch: 1;
-                placeholder-text: "Исполнитель, трек или альбом (RuTracker, RuTor, JacRed)…";
+                placeholder-text: compact ? "Исполнитель, трек или альбом…" : "Исполнитель, трек или альбом (RuTracker, RuTor, JacRed)…";
                 text <=> MusicState.search-query;
                 accepted(val) => { MusicState.submit-music-search(val); }
             }
@@ -99,5 +100,6 @@ export component MusicSearchTab inherits VerticalLayout {
 
     if !MusicState.search-loading && MusicState.search-release-rows.length > 0 : MusicReleaseCardList {
         is-top: false;
+        compact: root.compact;
     }
 }

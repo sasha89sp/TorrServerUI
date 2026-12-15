@@ -181,9 +181,9 @@ export component MusicSettingsCard inherits Rectangle {
             }
             HorizontalLayout {
                 spacing: 8px;
-                alignment: start;
-                MusicSetBtn { label: "Выбрать папку"; clicked => { MusicState.pick-music-dir(); } }
-                MusicSetBtn { label: "Открыть папку"; clicked => { MusicState.open-music-dir(); } }
+                alignment: compact ? stretch : start;
+                MusicSetBtn { horizontal-stretch: compact ? 1 : 0; label: "Выбрать папку"; clicked => { MusicState.pick-music-dir(); } }
+                MusicSetBtn { horizontal-stretch: compact ? 1 : 0; label: "Открыть папку"; clicked => { MusicState.open-music-dir(); } }
             }
         }
 
@@ -201,9 +201,9 @@ export component MusicSettingsCard inherits Rectangle {
             }
             HorizontalLayout {
                 spacing: 8px;
-                alignment: start;
-                MusicSetBtn { label: "Сбросить вкусы"; danger: true; clicked => { MusicState.reset-tastes(); } }
-                MusicSetBtn { label: "Очистить историю"; clicked => { MusicState.clear-history(); } }
+                alignment: compact ? stretch : start;
+                MusicSetBtn { horizontal-stretch: compact ? 1 : 0; label: "Сбросить вкусы"; danger: true; clicked => { MusicState.reset-tastes(); } }
+                MusicSetBtn { horizontal-stretch: compact ? 1 : 0; label: "Очистить историю"; clicked => { MusicState.clear-history(); } }
             }
         }
     }

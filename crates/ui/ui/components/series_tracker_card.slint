@@ -42,6 +42,8 @@ component TrackerBtn inherits Rectangle {
 }
 
 export component SeriesTrackerCard inherits Rectangle {
+    in property <bool> compact: root.width < 520px;
+
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
     background: Theme.bg-surface;
@@ -49,7 +51,7 @@ export component SeriesTrackerCard inherits Rectangle {
     border-color: Theme.border-default;
 
     VerticalLayout {
-        padding: 16px;
+        padding: compact ? 12px : 16px;
         spacing: 10px;
         alignment: start;
 
@@ -62,6 +64,7 @@ export component SeriesTrackerCard inherits Rectangle {
                 font-weight: 600;
                 horizontal-stretch: 1;
                 vertical-alignment: center;
+                wrap: word-wrap;
             }
             if SeriesTrackerState.updates-count > 0 : Rectangle {
                 height: 20px;
@@ -94,7 +97,7 @@ export component SeriesTrackerCard inherits Rectangle {
             toggled => { SeriesTrackerState.toggle-enabled(); }
         }
 
-        HorizontalLayout {
+        if !compact : HorizontalLayout {
             spacing: 10px;
             alignment: start;
 
@@ -118,6 +121,31 @@ export component SeriesTrackerCard inherits Rectangle {
                 primary: true;
                 disabled: SeriesTrackerState.checking;
                 clicked => { SeriesTrackerState.check-now(); }
+            }
+        }
+
+        if compact : VerticalLayout {
+            spacing: 6px;
+            Text {
+                text: "Интервал проверки:";
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                SelectDropdown {
+                    horizontal-stretch: 1;
+                    popup-min-width: 170px;
+                    options: ["Каждые 3 ч", "Каждые 6 ч", "Каждые 12 ч", "Раз в 24 ч"];
+                    selected-index: SeriesTrackerState.interval-index;
+                    selected(idx, _) => { SeriesTrackerState.set-interval-index(idx); }
+                }
+                TrackerBtn {
+                    label: SeriesTrackerState.checking ? "Проверка..." : "Проверить";
+                    primary: true;
+                    disabled: SeriesTrackerState.checking;
+                    clicked => { SeriesTrackerState.check-now(); }
+                }
             }
         }
 

@@ -1,0 +1,150 @@
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { DownloadsState, PlatformCapsState } from "../stage8_state.slint";
+import { SelectDropdown, CheckRow } from "ui_controls.slint";
+
+component OsSettingsBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> warning: false;
+    callback clicked();
+
+    height: 30px;
+    min-width: 72px;
+    border-radius: Theme.radius-control;
+    background: warning ? Theme.status-warning.transparentize(0.82)
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+    border-width: 1px;
+    border-color: warning ? Theme.status-warning : Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text {
+            text: root.label;
+            color: warning ? Theme.status-warning : Theme.text-primary;
+            font-size: Theme.font-meta;
+            font-weight: warning ? 600 : 500;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component OsSystemSettingsCard inherits Rectangle {
+    in property <bool> compact: root.width < 520px;
+    in property <int> autostart-mode: 0;
+    in property <bool> autostart-needs-repair: false;
+    in property <bool> minimize-on-start: false;
+    in property <bool> minimize-on-close: true;
+    in property <bool> high-priority-mode: false;
+
+    callback set-autostart-mode(int);
+    callback repair-autostart();
+    callback toggle-minimize-on-start();
+    callback toggle-minimize-on-close();
+    callback toggle-high-priority();
+
+    vertical-stretch: 0;
+    border-radius: Theme.radius-card;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    VerticalLayout {
+        padding: compact ? 12px : 16px;
+        spacing: 10px;
+        alignment: start;
+
+        Text {
+            text: "Система и ОС (" + PlatformCapsState.os-label + ")";
+            color: Theme.text-primary;
+            font-size: Theme.font-panel-title;
+            font-weight: 600;
+            wrap: word-wrap;
+        }
+
+        if PlatformCapsState.supports-win-autostart && !compact : HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+            Text {
+                text: "Автозапуск Windows:";
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                vertical-alignment: center;
+            }
+            SelectDropdown {
+                width: 240px;
+                popup-min-width: 240px;
+                options: [Strings.autostart-off, Strings.autostart-shortcut, Strings.autostart-registry];
+                selected-index: root.autostart-mode;
+                selected(idx, _) => { root.set-autostart-mode(idx); }
+            }
+            if autostart-needs-repair : OsSettingsBtn {
+                label: Strings.btn-repair-autostart;
+                warning: true;
+                clicked => { root.repair-autostart(); }
+            }
+        }
+
+        if PlatformCapsState.supports-win-autostart && compact : VerticalLayout {
+            spacing: 6px;
+            Text {
+                text: "Автозапуск Windows:";
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+            }
+            SelectDropdown {
+                popup-min-width: 220px;
+                options: [Strings.autostart-off, Strings.autostart-shortcut, Strings.autostart-registry];
+                selected-index: root.autostart-mode;
+                selected(idx, _) => { root.set-autostart-mode(idx); }
+            }
+            if autostart-needs-repair : OsSettingsBtn {
+                label: Strings.btn-repair-autostart;
+                warning: true;
+                clicked => { root.repair-autostart(); }
+            }
+        }
+
+        if PlatformCapsState.supports-simple-autostart : CheckRow {
+            label: "Запускать при входе в систему (LaunchAgent)";
+            checked: autostart-mode != 0;
+            toggled => { root.set-autostart-mode(autostart-mode == 0 ? 1 : 0); }
+        }
+
+        if PlatformCapsState.supports-high-priority : CheckRow {
+            label: Strings.settings-high-priority;
+            checked: high-priority-mode;
+            toggled => { root.toggle-high-priority(); }
+        }
+
+        CheckRow {
+            label: "Обновлять LAN IP и проверять /echo после выхода из сна";
+            checked: DownloadsState.refresh-lan-on-wake;
+            toggled => { DownloadsState.toggle-download-option(6); }
+        }
+
+        CheckRow {
+            label: "Запрет сна (Wake Lock) при активной очереди офлайн-загрузок";
+            checked: DownloadsState.wake-lock-enabled;
+            toggled => { DownloadsState.toggle-download-option(5); }
+        }
+
+        if PlatformCapsState.supports-tray : CheckRow {
+            label: Strings.settings-min-start;
+            checked: minimize-on-start;
+            toggled => { root.toggle-minimize-on-start(); }
+        }
+
+        if PlatformCapsState.supports-tray : CheckRow {
+            label: Strings.settings-min-close;
+            checked: minimize-on-close;
+            toggled => { root.toggle-minimize-on-close(); }
+        }
+    }
+}
