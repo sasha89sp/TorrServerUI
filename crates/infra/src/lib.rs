@@ -39,7 +39,8 @@ pub use db_music::{MusicSyncBundle, MusicSyncTrack};
 pub use db_stage8::peek_recorded_app_version;
 pub use downloads::{
     cast_audio_to_renderer, cast_media_to_renderer, clear_poster_cache, compute_storage_usage,
-    delete_watched_downloads, discover_tv_renderers, download_aria2_binary_with_proxy,
+    delete_watched_downloads, directory_size_bytes, discover_tv_renderers,
+    download_aria2_binary_with_proxy,
     download_via_matrix_http, get_renderer_transport_state, match_aria2_file_index,
     merge_magnet_trackers, resolve_download_target_path, sanitize_fs_segment, stop_renderer,
     Aria2FileEntry, Aria2Manager, Aria2RuntimeState, Aria2TaskStatus, DlnaRendererDevice,

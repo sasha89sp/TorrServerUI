@@ -87,9 +87,7 @@ use diagnostics_tasks::{run_self_check_action, start_live_profiler_loop};
 use downloads_worker::start_downloads_maintenance_loop;
 use engine_bridge::start_background_services;
 #[cfg(not(target_os = "android"))]
-use os_bridge::{
-    attach_native_window_hooks, persist_current_geometry, show_and_focus, spawn_system_tray,
-};
+use os_bridge::{attach_native_window_hooks, persist_current_geometry, spawn_system_tray};
 use std::path::PathBuf;
 use std::sync::Arc;
 use torrserver_infra::save_settings_atomic;

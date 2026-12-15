@@ -259,6 +259,10 @@ unsafe impl Send for SendWeakMainWindow {}
 unsafe impl Sync for SendWeakMainWindow {}
 
 impl SendWeakMainWindow {
+    pub fn clone_weak(&self) -> slint::Weak<MainWindow> {
+        self.0.clone()
+    }
+
     pub fn upgrade(&self) -> Option<MainWindow> {
         self.0.upgrade()
     }

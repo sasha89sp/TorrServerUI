@@ -108,7 +108,7 @@ pub fn attach_native_window_hooks(ui: &MainWindow, ctrl: &Arc<AppController>, is
         let ctrl_drop = Arc::clone(ctrl);
         let weak_drop = SendWeakMainWindow(ui.as_weak());
         install_torrent_drop_handler(hwnd, move |paths: Vec<PathBuf>| {
-            crate::torrent_actions::upload_torrent_paths_action(&ctrl_drop, weak_drop.0.clone(), paths);
+            crate::torrent_actions::upload_torrent_paths_action(&ctrl_drop, weak_drop.clone_weak(), paths);
         });
     }
     #[cfg(not(target_os = "windows"))]
@@ -161,7 +161,7 @@ pub fn spawn_system_tray(
             });
         }
         TrayAction::RestartEngine => {
-            crate::engine_actions::restart_engine_action(&ctrl_cb, weak.0.clone());
+            crate::engine_actions::restart_engine_action(&ctrl_cb, weak.clone_weak());
         }
         TrayAction::OpenWebUi => {
             let url = ctrl_cb
