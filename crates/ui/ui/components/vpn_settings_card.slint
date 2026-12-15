@@ -273,7 +273,7 @@ export component VpnSettingsCard inherits Rectangle {
                     text: VpnState.proxy-path-hint;
                     color: Theme.text-muted;
                     font-size: Theme.font-badge;
-                    wrap: compact;
+                    wrap: compact ? word-wrap : no-wrap;
                     overflow: compact ? clip : elide;
                 }
             }
