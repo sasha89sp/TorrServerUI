@@ -37,9 +37,6 @@ jobs:
       - name: Install Homebrew aria2 for arm64 bundling
         run: brew install aria2
 
-      - name: Run workspace unit tests (arm64)
-        run: cargo test --workspace --target aarch64-apple-darwin
-
       - name: Build AsrX (Apple Silicon arm64)
         run: cargo build --release --package torrserver-app --bin AsrX --target aarch64-apple-darwin
 

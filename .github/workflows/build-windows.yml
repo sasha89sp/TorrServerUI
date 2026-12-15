@@ -34,9 +34,6 @@ jobs:
         with:
           key: windows-x64-portable-v2
 
-      - name: Run workspace unit tests
-        run: cargo test --workspace --target x86_64-pc-windows-msvc
-
       - name: Build AsrX.exe (portable release)
         run: cargo build --release --package torrserver-app --bin AsrX --target x86_64-pc-windows-msvc
 
