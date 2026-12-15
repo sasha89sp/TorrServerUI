@@ -8,8 +8,8 @@ use crate::crypto::RoomKeyCipher;
 use crate::error::{P2pError, P2pResult};
 use crate::network::{
     city_topic, country_general_topic, download_file_with_resume, evaluate_geo_guidance,
-    next_gossip_packet, send_direct_packet, ChunkBitmap, FileTicket, GossipService, InviteTicket,
-    NetRoomType, PacketBody, RoomSecurityState, VersionedPacket,
+    next_gossip_event, send_direct_packet, ChunkBitmap, FileTicket, GossipFeedItem, GossipService,
+    InviteTicket, NetRoomType, PacketBody, RoomSecurityState, VersionedPacket,
 };
 use crate::storage::{HistoryStore, OutgoingQueueStore};
 use crate::types::{AttachmentRecord, MessageStatus, RoomRecord, RoomType};
@@ -27,6 +27,7 @@ pub(crate) async fn subscribe_topic_and_spawn(
     bootstrap_peers: Vec<EndpointId>,
     pkt_tx: &mpsc::Sender<(String, VersionedPacket)>,
 ) -> P2pResult<()> {
+    let peer_tx = st.peer_evt_tx.clone();
     let Some(net) = st.net.as_mut() else {
         return Ok(());
     };
@@ -40,10 +41,24 @@ pub(crate) async fn subscribe_topic_and_spawn(
         .await?;
     let tx_clone = pkt_tx.clone();
     let task = tokio::spawn(async move {
-        while let Ok(Some(pkt)) = next_gossip_packet(&mut receiver).await {
-            let _ = tx_clone
-                .send((pkt.delivered_from.to_string(), pkt.packet))
-                .await;
+        while let Ok(Some(evt)) = next_gossip_event(&mut receiver).await {
+            match evt {
+                GossipFeedItem::Received(pkt) => {
+                    let _ = tx_clone
+                        .send((pkt.delivered_from.to_string(), pkt.packet))
+                        .await;
+                }
+                GossipFeedItem::NeighborUp(peer) => {
+                    if let Some(ptx) = &peer_tx {
+                        let _ = ptx.send((true, peer)).await;
+                    }
+                }
+                GossipFeedItem::NeighborDown(peer) => {
+                    if let Some(ptx) = &peer_tx {
+                        let _ = ptx.send((false, peer)).await;
+                    }
+                }
+            }
         }
     });
     net.topic_senders.insert(room_id.to_string(), sender);
@@ -130,6 +145,7 @@ pub(crate) async fn create_room(
     db.upsert_room(&rec)?;
     subscribe_topic_and_spawn(st, room_id, NetRoomType::from(room_type), Vec::new(), pkt_tx).await?;
     st.emit_rooms();
+    handle_message_and_catalog_ops(st, room_id, 80, None).await?;
     Ok(())
 }
 

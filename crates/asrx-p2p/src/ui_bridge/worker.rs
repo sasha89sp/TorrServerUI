@@ -13,22 +13,17 @@ use crate::network::{
     GossipService, IncomingDirectPacket, PolicyDecision, SyncProtocolHandler, SyncStore,
     VersionedPacket, ALPN_DIRECT_MSG, ALPN_FILES, ALPN_GOSSIP, ALPN_SYNC,
 };
-use crate::storage::{clear_evictable_blobs_safe, ExportService, HistoryStore};
 use crate::ui_bridge::commands::{P2pBridgeHandle, P2pUiCommand, P2pUiEvent, P2pUiSink};
-use crate::ui_bridge::worker_ops::{
-    handle_edit_or_delete, handle_message_and_catalog_ops, handle_pin_message,
-    handle_publish_catalog, handle_send_message, handle_vote_catalog,
-};
+use crate::ui_bridge::worker_dispatch::dispatch_command;
+use crate::ui_bridge::worker_ops::handle_message_and_catalog_ops;
 use crate::ui_bridge::worker_ops_extra::{
-    handle_identity_export, handle_identity_import, handle_important_backup,
-    handle_incoming_packet, handle_maintenance_and_exports, handle_search_and_bookmarks,
-    handle_search_offline_index,
+    handle_incoming_packet, handle_maintenance_and_exports,
 };
-use crate::ui_bridge::worker_rooms::{
-    create_room, download_by_ticket, flush_outgoing_queue, join_geo_room, join_invite_room,
-    kick_peer, leave_room,
-};
+use crate::ui_bridge::worker_rooms::flush_outgoing_queue;
 use crate::ui_bridge::worker_state::{parse_endpoint_id, ActiveNetwork, WorkerState};
+use crate::ui_bridge::worker_sync::{
+    flush_pending_group_messages, subscribe_all_db_rooms, sync_peer_and_topics,
+};
 
 pub use crate::ui_bridge::worker_state::P2pWorkerConfig;
 
@@ -74,8 +69,15 @@ async fn run_worker_loop(
     self_handle: P2pBridgeHandle,
 ) {
     let (pkt_tx, mut pkt_rx) = mpsc::channel::<(String, VersionedPacket)>(256);
+    let (peer_evt_tx, mut peer_evt_rx) = mpsc::channel::<(bool, iroh::EndpointId)>(64);
     let mut st = WorkerState::new(config, initial_power, sink);
+    st.peer_evt_tx = Some(peer_evt_tx);
     let _ = self_handle;
+
+    // Seed rooms and load initial community-ru chat history immediately (even in Eco-mode).
+    st.emit_rooms();
+    let initial_room = st.active_chat_id.clone();
+    let _ = handle_message_and_catalog_ops(&mut st, &initial_room, 80, None).await;
 
     if matches!(st.cfg.runtime_policy.evaluate(st.power), PolicyDecision::Allow) {
         if let Err(err) = start_network(&mut st, &pkt_tx).await {
@@ -114,9 +116,25 @@ async fn run_worker_loop(
                     });
                 }
             }
+            Some((is_up, peer_eid)) = peer_evt_rx.recv() => {
+                let peer_key = peer_eid.to_string();
+                let changed = if is_up {
+                    st.connected_peers.insert(peer_key)
+                } else {
+                    st.connected_peers.remove(&peer_key)
+                };
+                if is_up {
+                    flush_pending_group_messages(&mut st).await;
+                }
+                if changed {
+                    st.emit_rooms();
+                    st.emit_status();
+                }
+            }
             _ = tick.tick() => {
                 if st.net.is_some() {
                     let _ = flush_outgoing_queue(&mut st).await;
+                    sync_peer_and_topics(&mut st).await;
                 }
                 let now_ts = Utc::now().timestamp();
                 if st.chat_db.is_some() && now_ts.saturating_sub(st.last_maintenance_ts) >= 900 {
@@ -133,7 +151,7 @@ async fn run_worker_loop(
     }
 }
 
-async fn start_network(
+pub(crate) async fn start_network(
     st: &mut WorkerState,
     pkt_tx: &mpsc::Sender<(String, VersionedPacket)>,
 ) -> P2pResult<()> {
@@ -213,12 +231,13 @@ async fn start_network(
         topic_tasks: HashMap::new(),
         session_nonce,
     });
+    subscribe_all_db_rooms(st, pkt_tx).await;
     st.emit_rooms();
     st.emit_status();
     Ok(())
 }
 
-async fn stop_network(st: &mut WorkerState) {
+pub(crate) async fn stop_network(st: &mut WorkerState) {
     let Some(mut net) = st.net.take() else {
         return;
     };
@@ -231,258 +250,5 @@ async fn stop_network(st: &mut WorkerState) {
     net.endpoint.close().await;
     st.connected_peers.clear();
     st.direct_tx = None;
-}
-
-async fn sync_network_policy(
-    st: &mut WorkerState,
-    pkt_tx: &mpsc::Sender<(String, VersionedPacket)>,
-) -> P2pResult<()> {
-    let allow = matches!(st.cfg.runtime_policy.evaluate(st.power), PolicyDecision::Allow);
-    if allow && st.net.is_none() {
-        start_network(st, pkt_tx).await?;
-    } else if !allow && st.net.is_some() {
-        stop_network(st).await;
-    } else if let Some(net) = &st.net {
-        net.file_registry
-            .update_policy(st.cfg.runtime_policy.clone());
-        net.file_registry.update_power(st.power);
-    }
-    st.emit_status();
-    Ok(())
-}
-
-async fn dispatch_command(
-    st: &mut WorkerState,
-    cmd: P2pUiCommand,
-    pkt_tx: &mpsc::Sender<(String, VersionedPacket)>,
-) -> P2pResult<()> {
-    match cmd {
-        P2pUiCommand::SetEnabled(enabled) => {
-            st.cfg.runtime_policy.enabled = enabled;
-            sync_network_policy(st, pkt_tx).await?;
-        }
-        P2pUiCommand::SetRelayOnly(relay_only) => {
-            let changed = st.cfg.runtime_policy.relay_only != relay_only;
-            st.cfg.runtime_policy.relay_only = relay_only;
-            if changed && st.net.is_some() {
-                stop_network(st).await;
-                sync_network_policy(st, pkt_tx).await?;
-            } else {
-                st.emit_status();
-            }
-        }
-        P2pUiCommand::UpdateRelays(relays) => {
-            st.cfg.bootstrap.relays = relays;
-            if st.net.is_some() {
-                stop_network(st).await;
-                sync_network_policy(st, pkt_tx).await?;
-            } else {
-                st.emit_status();
-            }
-        }
-        P2pUiCommand::UpdateRetentionPolicy(pol) => {
-            st.cfg.retention_policy = pol;
-            handle_maintenance_and_exports(st, Utc::now().timestamp())?;
-        }
-        P2pUiCommand::UpdatePowerState(power) => {
-            st.power = power;
-            sync_network_policy(st, pkt_tx).await?;
-        }
-        P2pUiCommand::SelectChat {
-            chat_id,
-            limit,
-            before_hlc,
-        } => {
-            handle_message_and_catalog_ops(st, &chat_id, limit, before_hlc).await?;
-        }
-        P2pUiCommand::SendMessage {
-            chat_id,
-            text,
-            recipient_peer_id,
-        } => {
-            handle_send_message(st, chat_id, text, recipient_peer_id).await?;
-        }
-        P2pUiCommand::EditMessage {
-            msg_id,
-            chat_id,
-            new_content,
-        } => {
-            handle_edit_or_delete(st, msg_id, chat_id, Some(new_content)).await?;
-        }
-        P2pUiCommand::DeleteMessage { msg_id, chat_id } => {
-            handle_edit_or_delete(st, msg_id, chat_id, None).await?;
-        }
-        P2pUiCommand::PinMessage {
-            room_id,
-            msg_id,
-            is_pinned,
-        } => {
-            handle_pin_message(st, room_id, msg_id, is_pinned).await?;
-        }
-        P2pUiCommand::PublishCatalogItem {
-            room_id,
-            category,
-            title,
-            version_or_year,
-            tags,
-            description,
-            magnet_uri,
-            file_ticket,
-            content_blake3,
-        } => {
-            handle_publish_catalog(
-                st,
-                room_id,
-                category,
-                title,
-                version_or_year,
-                tags,
-                description,
-                magnet_uri,
-                file_ticket,
-                content_blake3,
-            )
-            .await?;
-        }
-        P2pUiCommand::VoteCatalogItem {
-            room_id,
-            item_id,
-            kind,
-        } => {
-            handle_vote_catalog(st, room_id, item_id, kind).await?;
-        }
-        P2pUiCommand::LoadCatalog {
-            room_id,
-            category,
-            query,
-        } => {
-            let db = st.ensure_chat_db()?;
-            let items = db.search_catalog_fts(room_id.as_deref(), category, &query, 150)?;
-            st.sink.emit(P2pUiEvent::CatalogUpdated { items });
-        }
-        P2pUiCommand::SearchMessages {
-            request_id,
-            chat_id,
-            query,
-        } => {
-            handle_search_and_bookmarks(st, request_id, chat_id, query)?;
-        }
-        P2pUiCommand::SearchOfflineIndex { request_id, query } => {
-            handle_search_offline_index(st, request_id, query)?;
-        }
-        P2pUiCommand::JoinGeoRoom {
-            country_code,
-            city_slug,
-        } => {
-            join_geo_room(st, &country_code, city_slug.as_deref(), pkt_tx).await?;
-        }
-        P2pUiCommand::JoinRoom { invite_ticket } => {
-            join_invite_room(st, &invite_ticket, pkt_tx).await?;
-        }
-        P2pUiCommand::CreateRoom { room_id, room_type } => {
-            create_room(st, &room_id, room_type, pkt_tx).await?;
-        }
-        P2pUiCommand::LeaveRoom { room_id } => {
-            leave_room(st, &room_id);
-        }
-        P2pUiCommand::KickPeer {
-            room_id,
-            target_peer_id,
-            reason,
-        } => {
-            kick_peer(st, &room_id, &target_peer_id, &reason).await?;
-        }
-        P2pUiCommand::CreateFileTicket {
-            path,
-            mandatory_kind,
-        } => {
-            let ticket_str = {
-                let Some(net) = &st.net else {
-                    return Err(P2pError::PolicyBlocked(
-                        "Включите P2P-сообщество перед созданием FileTicket".into(),
-                    ));
-                };
-                let t = net.file_registry.register_file(
-                    &path,
-                    crate::network::DEFAULT_FILE_CHUNK_SIZE,
-                    mandatory_kind,
-                    None,
-                )?;
-                (t.encode_string()?, t.file_blake3, t.file_name)
-            };
-            st.sink.emit(P2pUiEvent::FileTicketCreated {
-                ticket: ticket_str.0,
-                file_blake3: ticket_str.1,
-                file_name: ticket_str.2,
-            });
-        }
-        P2pUiCommand::DownloadByTicket { ticket, dest_dir } => {
-            download_by_ticket(st, &ticket, dest_dir).await?;
-        }
-        P2pUiCommand::RequestFile {
-            hash,
-            seeder_peer: _,
-            dest_path,
-        } => {
-            let p = dest_path.unwrap_or_else(|| st.cfg.paths.blobs_dir.join(format!("{hash}.bin")));
-            st.sink.emit(P2pUiEvent::Toast {
-                message: format!("Файл {hash} готов к докачке по билету в {}", p.display()),
-                is_error: false,
-            });
-        }
-        P2pUiCommand::ListBookmarks { query } => {
-            let db = st.ensure_chat_db()?;
-            let items = db.list_bookmarks(query.as_deref(), 200)?;
-            st.sink.emit(P2pUiEvent::BookmarksUpdated(items));
-        }
-        P2pUiCommand::ExportIdentity {
-            mode,
-            out_path,
-            passphrase,
-        } => {
-            handle_identity_export(st, mode, out_path, passphrase)?;
-        }
-        P2pUiCommand::ImportIdentity { source, passphrase } => {
-            handle_identity_import(st, source, passphrase)?;
-            if st.net.is_some() {
-                stop_network(st).await;
-                sync_network_policy(st, pkt_tx).await?;
-            }
-        }
-        P2pUiCommand::RunMaintenanceNow => {
-            handle_maintenance_and_exports(st, Utc::now().timestamp())?;
-            let db = st.ensure_chat_db()?;
-            let _ = clear_evictable_blobs_safe(
-                Some(&db),
-                &st.cfg.paths.blobs_dir,
-                &st.untouchable,
-            );
-        }
-        P2pUiCommand::ExportHistoryJsonl {
-            chat_id,
-            out_path,
-            prune_after,
-        } => {
-            let db = st.ensure_chat_db()?;
-            let n = db.export_history_jsonl(chat_id.as_deref(), &out_path, prune_after)?;
-            st.sink.emit(P2pUiEvent::Toast {
-                message: format!("Экспортировано {n} сообщений в {}", out_path.display()),
-                is_error: false,
-            });
-        }
-        P2pUiCommand::RunImportantBackup => {
-            handle_important_backup(st)?;
-        }
-        P2pUiCommand::ResolveDeviceConflictRegenerate => {
-            let mk = st.ensure_master_key()?;
-            let fresh = crate::network::IdentityVault::generate_unique_device(Utc::now().timestamp())?;
-            fresh.save_to_disk(&st.cfg.paths.device_identity, None, Some(&mk))?;
-            st.identity = Some(fresh);
-            stop_network(st).await;
-            sync_network_policy(st, pkt_tx).await?;
-        }
-        P2pUiCommand::ApplyAppUpdate | P2pUiCommand::Shutdown => {}
-    }
-    Ok(())
 }
 

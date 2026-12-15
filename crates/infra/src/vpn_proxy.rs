@@ -2,7 +2,7 @@
 
 use reqwest::Client;
 use std::time::Duration;
-use torrserver_core::{AmneziaConfigEntry, AmneziaSettings};
+use torrserver_core::{AmneziaConfigEntry, AmneziaMode, AmneziaSettings};
 
 pub use crate::vpn::{HybridVpnManager as AmneziaProxyManager, TorRuntimeStatus, VpnRuntimeStatus};
 
@@ -96,4 +96,77 @@ pub async fn probe_vpn_tunnel(socks5h_url: &str) -> Result<String, String> {
     } else {
         Ok(parts.join(" • "))
     }
+}
+
+/// Phase-2 readiness helper: fetches a lightweight remote resource (e.g. `DynamicConfig` / `bootstrap.json`)
+/// through Direct -> AmneziaWG -> Embedded Tor fallback without ever touching streaming/downloads.
+pub async fn fetch_text_via_vpn_fallback(
+    url: &str,
+    vpn: &crate::vpn::HybridVpnManager,
+    cfg: &AmneziaSettings,
+    configs: &[AmneziaConfigEntry],
+) -> Result<String, String> {
+    if torrserver_core::is_onion_url(url) {
+        let tor_socks = vpn.ensure_tor_started(&cfg.tor).await?;
+        let client = build_search_http_client(Some(&tor_socks), 12, 20)?;
+        let resp = client
+            .get(url)
+            .send()
+            .await
+            .map_err(|e| format!("Tor fetch error: {e}"))?;
+        if !resp.status().is_success() {
+            return Err(format!("HTTP {}", resp.status().as_u16()));
+        }
+        return resp
+            .text()
+            .await
+            .map_err(|e| format!("Tor response read error: {e}"));
+    }
+
+    if cfg.mode != AmneziaMode::Always {
+        if let Ok(client) = build_search_http_client(None, 4, 6) {
+            if let Ok(resp) = client.get(url).send().await {
+                if resp.status().is_success() {
+                    if let Ok(txt) = resp.text().await {
+                        return Ok(txt);
+                    }
+                }
+            }
+        }
+        if cfg.mode == AmneziaMode::Off {
+            return Err(format!("Прямой запрос к {url} не удался (VPN выключен)."));
+        }
+    }
+
+    for entry in select_ordered_configs(cfg, configs) {
+        if let Ok(socks) = vpn.ensure_started_for_config_with_backend(&entry, cfg.backend) {
+            if let Ok(client) = build_search_http_client(Some(&socks), 6, 10) {
+                if let Ok(resp) = client.get(url).send().await {
+                    if resp.status().is_success() {
+                        if let Ok(txt) = resp.text().await {
+                            return Ok(txt);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if cfg.tor.enabled {
+        let tor_socks = vpn.ensure_tor_started(&cfg.tor).await?;
+        let client = build_search_http_client(Some(&tor_socks), 12, 20)?;
+        let resp = client
+            .get(url)
+            .send()
+            .await
+            .map_err(|e| format!("Tor fallback fetch error: {e}"))?;
+        if resp.status().is_success() {
+            return resp
+                .text()
+                .await
+                .map_err(|e| format!("Tor fallback read error: {e}"));
+        }
+    }
+
+    Err(format!("Не удалось загрузить {url} ни напрямую, ни через AWG/Tor."))
 }

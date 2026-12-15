@@ -258,11 +258,21 @@ impl DiscoveryManager {
         let mgr = self.clone();
         tokio::spawn(async move {
             let bind_addr = SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, LAN_DISCOVERY_PORT);
-            let Ok(socket) = UdpSocket::bind(bind_addr).await else {
-                return;
+            let socket = match UdpSocket::bind(bind_addr).await {
+                Ok(s) => {
+                    let _ = s.join_multicast_v4(LAN_MULTICAST_IPV4, Ipv4Addr::UNSPECIFIED);
+                    let _ = s.set_multicast_loop_v4(true);
+                    s
+                }
+                Err(_) => {
+                    // Fallback to ephemeral port (e.g., second instance on same host) so beacons still broadcast.
+                    let Ok(s) = UdpSocket::bind(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, 0)).await else {
+                        return;
+                    };
+                    let _ = s.set_multicast_loop_v4(true);
+                    s
+                }
             };
-            let _ = socket.join_multicast_v4(LAN_MULTICAST_IPV4, Ipv4Addr::UNSPECIFIED);
-            let _ = socket.set_multicast_loop_v4(true);
 
             let multicast_dest = SocketAddr::V4(SocketAddrV4::new(LAN_MULTICAST_IPV4, LAN_DISCOVERY_PORT));
             let mut recv_buf = vec![0u8; LAN_BEACON_MAX_BYTES];

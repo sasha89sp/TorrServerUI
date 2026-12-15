@@ -6,7 +6,8 @@ use std::time::{Duration, Instant};
 use torrserver_core::{
     build_magnet_with_trackers, extract_infohash_from_magnet, is_rejected_music_torrent,
     parse_track_metadata, pick_smart_wave_query, rutor_music_category_id,
-    rutracker_forum_ids_for_genre, track_dedup_key, MusicTrack, MusicWaveFilter,
+    rutracker_forum_ids_for_genre, track_dedup_key, EngineHealth, MusicGenre, MusicLanguageFilter,
+    MusicTrack, MusicWaveFilter,
 };
 use torrserver_infra::{
     extract_playable_tracks_from_torrent, fetch_similar_artists, fetch_torrent_details,
@@ -103,17 +104,46 @@ pub async fn discover_and_fill_wave_queue(
     }
 
     let client = ctrl.engine.build_client(&eng_cfg);
+    let probe = client.probe_echo().await;
+    if probe.health == EngineHealth::SiloIncompatible {
+        return Err(
+            "Обнаружен несовместимый TorrServer Silo. Установите релиз MatriX в Настройках."
+                .to_string(),
+        );
+    }
+    if probe.health != EngineHealth::Online {
+        return Err(
+            "Движок MatriX не отвечает. Запустите TorrServer и проверьте порт в мини-консоли."
+                .to_string(),
+        );
+    }
+
     let rt_forums = rutracker_forum_ids_for_genre(filter.genre, filter.language);
     let rutor_cat = rutor_music_category_id();
     let mut source_buckets: Vec<Vec<MusicTrack>> = Vec::new();
     let mut kept_hashes: Vec<String> = Vec::new();
+    let mut total_tracker_hits: usize = 0;
+    let mut metadata_timeouts: usize = 0;
+    let mut last_search_warning: Option<String> = None;
 
     for attempt in 0..3 {
         if ctrl.music.current_generation() != gen {
             return Err("cancelled".to_string());
         }
         let seed = ctrl.music.next_seed();
-        let (query, reason) = pick_smart_wave_query(&filter, &tastes, &similar, seed);
+        let (mut query, mut reason) = pick_smart_wave_query(&filter, &tastes, &similar, seed);
+        if attempt == 2 && source_buckets.is_empty() {
+            // Guaranteed high-recall fallback on the last attempt so strict filters never stall Wave.
+            let ru_fallback = matches!(filter.language, MusicLanguageFilter::Russian);
+            query = if ru_fallback {
+                ["русский рок", "кино", "земфира"][(seed as usize) % 3].to_string()
+            } else if filter.genre == MusicGenre::Electronic {
+                "deep house".to_string()
+            } else {
+                ["rock", "русский рок", "daft punk"][(seed as usize) % 3].to_string()
+            };
+            reason = "Широкий микс волны".to_string();
+        }
         ctrl.music.set_status(format!("Подбираем волну ({})…", attempt + 1));
         push_music_ui_async(ctrl, &weak);
 
@@ -128,6 +158,9 @@ pub async fn discover_and_fill_wave_queue(
             rutor_cat,
         )
         .await;
+        if last_search_warning.is_none() {
+            last_search_warning = outcome.warnings.first().cloned();
+        }
         if outcome.results.is_empty() {
             let c_idx = Arc::clone(ctrl);
             let q_idx = query.clone();
@@ -137,6 +170,7 @@ pub async fn discover_and_fill_wave_queue(
             .await
             .unwrap_or_default();
         }
+        total_tracker_hits += outcome.results.len();
 
         let mut candidates: Vec<_> = outcome
             .results
@@ -169,7 +203,7 @@ pub async fn discover_and_fill_wave_queue(
             .map(|g| g.clone())
             .unwrap_or_default();
 
-        for cand in candidates.into_iter().take(8) {
+        for cand in candidates.into_iter().take(10) {
             if ctrl.music.current_generation() != gen {
                 return Err("cancelled".to_string());
             }
@@ -197,7 +231,7 @@ pub async fn discover_and_fill_wave_queue(
             }
 
             let mut files = Vec::new();
-            for _ in 0..6 {
+            for _ in 0..14 {
                 if ctrl.music.current_generation() != gen {
                     let _ = client.remove_torrent(&hash).await;
                     return Err("cancelled".to_string());
@@ -208,9 +242,10 @@ pub async fn discover_and_fill_wave_queue(
                         break;
                     }
                 }
-                tokio::time::sleep(Duration::from_millis(550)).await;
+                tokio::time::sleep(Duration::from_millis(600)).await;
             }
             if files.is_empty() {
+                metadata_timeouts += 1;
                 let _ = client.remove_torrent(&hash).await;
                 continue;
             }
@@ -265,9 +300,20 @@ pub async fn discover_and_fill_wave_queue(
     }
 
     if source_buckets.is_empty() {
-        return Err(
-            "Не удалось найти живые музыкальные раздачи. Проверьте MatriX и трекеры.".to_string(),
-        );
+        let msg = if total_tracker_hits == 0 {
+            if let Some(w) = last_search_warning {
+                format!("Трекеры не ответили ({w}). Проверьте AmneziaWG или зеркала в Настройках.")
+            } else {
+                "Трекеры вернули 0 музыкальных раздач. Попробуйте сбросить фильтры Волны."
+                    .to_string()
+            }
+        } else if metadata_timeouts > 0 {
+            "Трекеры нашли раздачи, но пиры не отдали файлы в MatriX (таймаут DHT). Повторите попытку."
+                .to_string()
+        } else {
+            "Не найдено подходящих новых треков по текущему фильтру Волны.".to_string()
+        };
+        return Err(msg);
     }
 
     // Interleave tracks round-robin across the 4-5 distinct source torrents.

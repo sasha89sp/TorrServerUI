@@ -202,22 +202,47 @@ impl GossipService {
     }
 }
 
+/// Event yielded by a subscribed room gossip receiver.
+#[derive(Debug, Clone)]
+pub enum GossipFeedItem {
+    Received(IncomingGossipPacket),
+    NeighborUp(EndpointId),
+    NeighborDown(EndpointId),
+}
+
+/// Reads the next gossip event (`Received`, `NeighborUp`, `NeighborDown`) from a [`GossipReceiver`].
+pub async fn next_gossip_event(
+    receiver: &mut GossipReceiver,
+) -> P2pResult<Option<GossipFeedItem>> {
+    while let Some(item) = receiver.next().await {
+        let evt = item
+            .map_err(|e| P2pError::NetworkUnavailable(format!("gossip receiver error: {e}")))?;
+        match evt {
+            GossipEvent::Received(msg) => {
+                let raw_len = msg.content.len();
+                let packet = decode_packet(&msg.content, MAX_GOSSIP_PACKET_BYTES)?;
+                return Ok(Some(GossipFeedItem::Received(IncomingGossipPacket {
+                    delivered_from: msg.delivered_from,
+                    raw_len,
+                    packet,
+                })));
+            }
+            GossipEvent::NeighborUp(peer) => return Ok(Some(GossipFeedItem::NeighborUp(peer))),
+            GossipEvent::NeighborDown(peer) => return Ok(Some(GossipFeedItem::NeighborDown(peer))),
+            GossipEvent::Lagged => continue,
+        }
+    }
+    Ok(None)
+}
+
 /// Reads the next valid [`VersionedPacket`] from a [`GossipReceiver`], skipping non-data events
 /// and rejecting malformed or oversized (> 64 KiB) frames cleanly.
 pub async fn next_gossip_packet(
     receiver: &mut GossipReceiver,
 ) -> P2pResult<Option<IncomingGossipPacket>> {
-    while let Some(item) = receiver.next().await {
-        let evt = item
-            .map_err(|e| P2pError::NetworkUnavailable(format!("gossip receiver error: {e}")))?;
-        if let GossipEvent::Received(msg) = evt {
-            let raw_len = msg.content.len();
-            let packet = decode_packet(&msg.content, MAX_GOSSIP_PACKET_BYTES)?;
-            return Ok(Some(IncomingGossipPacket {
-                delivered_from: msg.delivered_from,
-                raw_len,
-                packet,
-            }));
+    while let Some(evt) = next_gossip_event(receiver).await? {
+        if let GossipFeedItem::Received(pkt) = evt {
+            return Ok(Some(pkt));
         }
     }
     Ok(None)

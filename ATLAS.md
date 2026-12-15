@@ -118,7 +118,8 @@
 - `crates/infra/src/vpn/external_awg.rs` — реализация `ExternalAwgBackend` (внешний Go-прокси `wireproxy-awg`/`awg-proxy` с DoH-пререзолвом `Endpoint`).
 - `crates/infra/src/vpn/embedded_awg.rs` — реализация `EmbeddedRustAwgBackend` (встроенный user-space AmneziaWG без root/TUN и внешних бинарников, дефолтная фича `embedded-awg`).
 - `crates/infra/src/vpn/embedded_awg_stack.rs` — сетевой стек `boringtun 0.7.1` + `smoltcp 0.12.0` (виртуальный `Device`, TCP/UDP через WireGuard-туннель, локальный DNS-over-Tunnel).
-- `crates/infra/src/vpn/embedded_tor.rs` — реализация On-Demand `EmbeddedTorBackend` на `arti-client 0.26.0` (дефолтная фича `embedded-tor`, `UserData/tor/`, поддержка `.onion` и пользовательских мостов `obfs4`/`snowflake`/`webtunnel`).
+- `crates/infra/src/vpn/embedded_tor.rs` — реализация On-Demand `EmbeddedTorBackend` на `arti-client 0.26.0` (дефолтная фича `embedded-tor`, `UserData/tor/`, поддержка `.onion` и пользовательских мостов `obfs4`/`snowflake`/`webtunnel`, 90с cooldown, отмена и интерактивный запуск).
+- `crates/infra/src/vpn/embedded_tor_pt.rs` — поиск и проверка модулей Pluggable Transports (`lyrebird`/`obfs4proxy`/`snowflake-client`/`webtunnel-client`) для мостов встроенного Tor.
 - `crates/infra/src/vpn_installer.rs` — 1-кликовый автоустановщик `wireproxy-awg`/`wireproxy` с GitHub Releases (извлечение из `.zip`/`.tar.gz` в `UserData/vpn/awg-proxy(.exe)`) и ручная установка выбранного файла.
 - `crates/infra/src/series_check.rs` — проверка выхода новых серий сериалов (прямой HTML-парсинг темы RuTor/RuTracker + поиск обновлений в JacRed/RuTor с учётом AmneziaWG и Win-1251).
 - `crates/infra/src/logging.rs` — файловый логгер `torrserver-ui.log` с ротацией 1 МБ и буфером 300 событий.
@@ -294,11 +295,13 @@
 - `crates/asrx-p2p/src/updater/cold_start.rs` — цепочка холодного старта `resolve_cold_start_bootstrap` (GitHub/зеркала → DNS TXT → `bootstrap_cache.json`) и staging артефактов `stage_verified_app_release` / `stage_verified_index_snapshot` (P2P-волна перед HTTP + строгий `BLAKE3`).
 - `crates/asrx-p2p/src/ui_bridge/mod.rs` — реэкспорты неблокирующего моста к UI (`commands`, `worker`).
 - `crates/asrx-p2p/src/ui_bridge/commands.rs` — команды `P2pUiCommand`, события `P2pUiEvent`, трейт `P2pUiSink`, `P2pBridgeHandle` и `FallbackSearchBridge`.
-- `crates/asrx-p2p/src/ui_bridge/worker.rs` — выделенный OS-поток `p2p-worker` с `tokio`-рантаймом, диспетчеризацией `P2pUiCommand` и управляемым жизненным циклом `iroh`.
+- `crates/asrx-p2p/src/ui_bridge/worker.rs` — выделенный OS-поток `p2p-worker` с `tokio`-рантаймом, автоподпиской на комнаты и управляемым жизненным циклом `iroh`.
+- `crates/asrx-p2p/src/ui_bridge/worker_dispatch.rs` — маршрутизация команд `P2pUiCommand` и синхронизация политики сети `iroh`.
 - `crates/asrx-p2p/src/ui_bridge/worker_state.rs` — `P2pWorkerConfig` и состояние `WorkerState` (ключи, `ChatDb`, `IndexDb`, `UntouchableSet`, `QuorumVerifier`).
 - `crates/asrx-p2p/src/ui_bridge/worker_ops.rs` — обработчики сообщений, правок/удалений, пинов, публикации в каталог и PoW-голосования.
 - `crates/asrx-p2p/src/ui_bridge/worker_ops_extra.rs` — обработчики FTS5-поиска, экспорта/импорта идентичности (BIP39 / `.axid`), retention-обслуживания, авто-бэкапа и входящих пакетов.
 - `crates/asrx-p2p/src/ui_bridge/worker_rooms.rs` — создание/вход в комнаты и гео-комнаты, инвайты, бан/ротация ключей, передача файлов по `FileTicket` и сброс `outgoing_queue`.
+- `crates/asrx-p2p/src/ui_bridge/worker_sync.rs` — подписка на сохранённые комнаты (`community-ru`/`catalog:official`), LAN-подключение пиров, сброс групповой очереди и Group Anti-Entropy.
 - `crates/asrx-p2p/tests/storage_tests.rs` — юнит-тесты `ChatDb`, HLC, FTS5, дедупликации, автозакладок, `XChaCha20Poly1305` ключей комнат, `outgoing_queue` и экспорта/бэкапа.
 - `crates/asrx-p2p/tests/index_and_quorum_tests.rs` — юнит-тесты `IndexDb`, карантина `pending_torrents`, `zstd`-снапшотов/дельт, `index_builder`, кворума M-of-N Ed25519, `P2pRuntimePolicy` и `LocalDeviceIdentity`.
 - `crates/asrx-p2p/tests/storage_benchmarks.rs` — бенчмарки производительности (`10 000` сообщений в `chat.db` → последние 100 `< 10 мс`; `300 000` записей в `torrents_index.db` → FTS5 `< 50 мс`).
@@ -369,7 +372,8 @@
 - `crates/app/src/music_state.rs` — потокобезопасное состояние `MusicContext` (`NativeAudioPlayer`, `OsMediaControls`, очередь волны, фильтры, чарты, поиск релизов, кеш похожих артистов, скрытые хеши `radio_hashes`, буфер `music_cache/`, DLNA TV состояние).
 - `crates/app/src/music_wave.rs` — фоновый цикл мониторинга плеера/ТВ/OS Media (500 мс, pre-buffer за 15–20 с, бонус дослушивания `>80%`, автопропуск при застое `>10 с`, Android Foreground Service) и запуск треков (`play_next_wave_track`, `play_specific_track`).
 - `crates/app/src/music_discovery.rs` — подбор музыкальных торрентов через `vpn_failover`, кешируемое обновление похожих исполнителей, лимит 1–2 временных радио-торрентов в MatriX RAM, автосброс мёртвых раздач и учёт штрафов/бонусов вкуса.
-- `crates/app/src/music_explore.rs` — контроллер вкладок «Топ» (загрузка чартов и мгновенный поиск/запуск трека с торрентов) и «Поиск» (прямой поиск релизов, раскрытие треклиста, запуск, добавление `+` в очередь и сохранение).
+- `crates/app/src/music_explore.rs` — контроллер вкладок «Топ» (загрузка чартов и мгновенный поиск/запуск трека с торрентов) и раскрытие треклиста релиза.
+- `crates/app/src/music_search_helper.rs` — умный поиск музыки во вкладке «Поиск» с резолвом «трек → артист/альбом» (`iTunes`/`Deezer`), оффлайн-фолбэком и локальной фильтрацией MP3/FLAC.
 - `crates/app/src/music_media.rs` — чтение тегов/`lofty`/ReplayGain и встроенных обложек, каскадная загрузка обложек, фоновая предзагрузка следующего трека, HTTP-буферизация с прогрессом, передача на DLNA TV, обработчик системных медиа-клавиш (`souvlaki`/Android `MediaSession`) и WebDAV-синхронизация `music_sync.json`.
 - `crates/app/src/music_bridge.rs` — проекция `MusicState` (все 4 вкладки, очередь, фильтры, мини-плееры), автопауза музыки при запуске фильма и колбэки **Настройки → Музыка**.
 - `crates/app/src/music_bridge_wire.rs` — привязка колбэков транспорта, фильтров волны, вкладок «Топ»/«Поиск»/«Мои треки» и очереди к `MainWindow`.

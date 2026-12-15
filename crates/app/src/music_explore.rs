@@ -4,8 +4,7 @@ use std::time::Duration;
 use torrserver_core::{
     build_magnet_with_trackers, extract_infohash_from_magnet, is_rejected_music_torrent,
     rutor_music_category_id, rutracker_forum_ids_for_genre, MusicGenre, MusicLanguageFilter,
-    MusicReleaseItem, MusicSearchFormat, MusicTopMode, MusicTopPeriod, MusicTrack, SearchResult,
-    SearchSettings,
+    MusicReleaseItem, MusicTopMode, MusicTopPeriod, MusicTrack,
 };
 use torrserver_infra::{
     extract_playable_tracks_with_options, fetch_music_chart, fetch_torrent_details,
@@ -16,56 +15,12 @@ use torrserver_ui::MainWindow;
 
 use crate::music_actions::save_track_to_disk_async;
 use crate::music_bridge::push_music_ui_async;
+use crate::music_search_helper::{read_music_search_creds, search_result_to_release};
+pub use crate::music_search_helper::run_music_search_tab_action;
 use crate::music_wave::play_specific_track;
 use crate::stage8_helpers::show_toast;
 use crate::viewmodel::AppController;
 use crate::vpn_failover::{resolve_active_vpn_socks5h, run_music_search_with_vpn_failover};
-
-fn read_music_search_creds(ctrl: &AppController) -> (SearchSettings, String, String) {
-    let search_cfg = ctrl.settings.lock().map(|g| g.search.clone()).unwrap_or_default();
-    let (cookie, jacred_key) = ctrl
-        .sync_sec
-        .secrets
-        .lock()
-        .map(|b| (b.rutracker_cookie.clone(), b.jacred_api_key.clone()))
-        .unwrap_or_default();
-    (search_cfg, cookie, jacred_key)
-}
-
-fn detect_release_format_badge(title: &str) -> String {
-    let low = title.to_lowercase();
-    if low.contains("flac") || low.contains("lossless") || low.contains("hi-res") || low.contains("alac") {
-        "FLAC".to_string()
-    } else if low.contains("mp3") || low.contains("320") {
-        "MP3".to_string()
-    } else if low.contains("aac") || low.contains("m4a") {
-        "AAC".to_string()
-    } else if low.contains("ogg") || low.contains("opus") {
-        "OGG".to_string()
-    } else {
-        "Аудио".to_string()
-    }
-}
-
-fn search_result_to_release(r: SearchResult) -> Option<MusicReleaseItem> {
-    let hash = extract_infohash_from_magnet(&r.magnet)?;
-    let magnet = build_magnet_with_trackers(&hash, &r.title);
-    let format_tag = detect_release_format_badge(&r.title);
-    Some(MusicReleaseItem {
-        id: hash.clone(),
-        title: r.title,
-        magnet,
-        hash,
-        provider: r.provider.label().to_string(),
-        size_bytes: r.size_bytes,
-        seeds: r.seeds,
-        peers: r.leeches,
-        format_tag,
-        expanded: false,
-        loading_files: false,
-        tracks: Vec::new(),
-    })
-}
 
 /// Loads data for the «Топ» tab (either Deezer/Apple Chart or fresh seeded Tracker Releases).
 pub fn load_music_top_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
@@ -103,9 +58,9 @@ pub fn load_music_top_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWi
             MusicTopMode::TrackerReleases => {
                 let (search_cfg, cookie, jacred_key) = read_music_search_creds(&c);
                 let query = match period {
-                    MusicTopPeriod::Day => "музыка 2025 2026 сборник mp3",
-                    MusicTopPeriod::Week => "новинки музыки сборник mp3 flac",
-                    MusicTopPeriod::Month => "лучшая музыка хиты сборник mp3",
+                    MusicTopPeriod::Day => "сборник mp3",
+                    MusicTopPeriod::Week => "новинки музыки",
+                    MusicTopPeriod::Month => "лучшие хиты",
                 };
                 let rt_forums = rutracker_forum_ids_for_genre(MusicGenre::All, MusicLanguageFilter::Any);
                 let outcome = run_music_search_with_vpn_failover(
@@ -219,14 +174,14 @@ pub fn play_chart_track_action(
                 continue;
             }
             let mut files = Vec::new();
-            for _ in 0..6 {
+            for _ in 0..12 {
                 if let Ok(det) = fetch_torrent_details(&client, &hash).await {
                     if !det.files.is_empty() {
                         files = det.files;
                         break;
                     }
                 }
-                tokio::time::sleep(Duration::from_millis(550)).await;
+                tokio::time::sleep(Duration::from_millis(600)).await;
             }
             if files.is_empty() {
                 let _ = client.remove_torrent(&hash).await;
@@ -267,85 +222,6 @@ pub fn play_chart_track_action(
         c.music.set_status(msg.clone());
         push_music_ui_async(&c, &weak);
         show_toast(&c.runtime, &weak, msg);
-    });
-}
-
-/// Runs music torrent search for the «Поиск» tab with format filter (`Any` / `Mp3` / `Flac`).
-pub fn run_music_search_tab_action(
-    ctrl: &Arc<AppController>,
-    weak: slint::Weak<MainWindow>,
-    raw_query: String,
-) {
-    let q = raw_query.trim().to_string();
-    if let Ok(mut g) = ctrl.music.search_query.lock() {
-        *g = q.clone();
-    }
-    if q.is_empty() {
-        if let Ok(mut g) = ctrl.music.search_releases.lock() {
-            g.clear();
-        }
-        push_music_ui_async(ctrl, &weak);
-        return;
-    }
-
-    let fmt = ctrl
-        .music
-        .search_format
-        .lock()
-        .map(|g| *g)
-        .unwrap_or(MusicSearchFormat::Any);
-    ctrl.music.search_loading.store(true, Ordering::SeqCst);
-    if let Ok(mut exp) = ctrl.music.expanded_release_id.lock() {
-        exp.clear();
-    }
-    push_music_ui_async(ctrl, &weak);
-
-    let c = Arc::clone(ctrl);
-    ctrl.runtime.spawn(async move {
-        let (search_cfg, cookie, jacred_key) = read_music_search_creds(&c);
-        let suffix = fmt.query_suffix();
-        let full_query = if suffix.is_empty() {
-            q.clone()
-        } else {
-            format!("{q} {suffix}")
-        };
-        let rt_forums = rutracker_forum_ids_for_genre(MusicGenre::All, MusicLanguageFilter::Any);
-        let mut outcome = run_music_search_with_vpn_failover(
-            &c, weak.clone(), &search_cfg, &cookie, &jacred_key, &full_query, rt_forums, rutor_music_category_id(),
-        )
-        .await;
-        if outcome.results.is_empty() {
-            let (c_idx, q_idx) = (Arc::clone(&c), q.clone());
-            outcome.results = tokio::task::spawn_blocking(move || c_idx.p2p.search_music_fallback(&q_idx, true, 30))
-                .await
-                .unwrap_or_default();
-        }
-
-        let mut releases: Vec<MusicReleaseItem> = outcome
-            .results
-            .into_iter()
-            .filter(|r| !r.magnet.trim().is_empty() && !is_rejected_music_torrent(&r.title))
-            .filter(|r| match fmt {
-                MusicSearchFormat::Any => true,
-                MusicSearchFormat::Mp3 => {
-                    let l = r.title.to_lowercase();
-                    l.contains("mp3") || !l.contains("flac")
-                }
-                MusicSearchFormat::Flac => {
-                    let l = r.title.to_lowercase();
-                    l.contains("flac") || l.contains("lossless") || l.contains("hi-res") || l.contains("alac")
-                }
-            })
-            .filter_map(search_result_to_release)
-            .take(40)
-            .collect();
-        releases.sort_by(|a, b| b.seeds.cmp(&a.seeds));
-
-        if let Ok(mut g) = c.music.search_releases.lock() {
-            *g = releases;
-        }
-        c.music.search_loading.store(false, Ordering::SeqCst);
-        push_music_ui_async(&c, &weak);
     });
 }
 
@@ -396,14 +272,14 @@ pub fn toggle_expand_music_release_action(
         let _ = client.add_magnet(&rel.magnet, Some(&rel.title), None).await;
 
         let mut files = Vec::new();
-        for _ in 0..7 {
+        for _ in 0..14 {
             if let Ok(det) = fetch_torrent_details(&client, &rel.hash).await {
                 if !det.files.is_empty() {
                     files = det.files;
                     break;
                 }
             }
-            tokio::time::sleep(Duration::from_millis(550)).await;
+            tokio::time::sleep(Duration::from_millis(600)).await;
         }
 
         let tracks = if files.is_empty() {
@@ -425,6 +301,13 @@ pub fn toggle_expand_music_release_action(
                 true,
             )
         };
+        if tracks.is_empty() {
+            show_toast(
+                &c.runtime,
+                &weak,
+                "Пиры раздачи не отдали список треков (таймаут MatriX).",
+            );
+        }
 
         store_release_tracks(&c, &release_id, tracks);
         c.music.expanded_release_loading.store(false, Ordering::SeqCst);

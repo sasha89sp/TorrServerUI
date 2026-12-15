@@ -1,19 +1,25 @@
 //! Embedded On-Demand Tor client (`arti-client`, `feature = "embedded-tor"`).
 //! Stores state/cache in `UserData/tor/`, supports optional user bridges (`obfs4`/`Snowflake`/`WebTunnel`),
-//! enables `.onion` hidden service routing, and exposes a local `127.0.0.1` SOCKS5h listener only on demand.
+//! enforces failure cooldown for background failover, and supports instant cancellation.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use torrserver_core::TorSettings;
 
 use super::traffic::VpnTrafficCounter;
 
+#[cfg(feature = "embedded-tor")]
+use super::embedded_tor_pt::build_pt_configs;
 #[cfg(feature = "embedded-tor")]
 use arti_client::config::{BridgeConfigBuilder, TorClientConfigBuilder};
 #[cfg(feature = "embedded-tor")]
 use arti_client::TorClient;
 #[cfg(feature = "embedded-tor")]
 use tokio::net::TcpListener;
+
+const BG_FAIL_COOLDOWN_SECS: u64 = 90;
 
 #[derive(Debug, Clone)]
 pub struct TorRuntimeStatus {
@@ -32,8 +38,11 @@ pub struct EmbeddedTorBackend {
     #[allow(dead_code)]
     traffic: Arc<VpnTrafficCounter>,
     state: Arc<Mutex<TorInner>>,
+    generation: Arc<AtomicU64>,
     #[cfg(feature = "embedded-tor")]
     boot_lock: Arc<tokio::sync::Mutex<()>>,
+    #[cfg(feature = "embedded-tor")]
+    cancel_notify: Arc<tokio::sync::Notify>,
 }
 
 struct TorInner {
@@ -43,6 +52,7 @@ struct TorInner {
     #[allow(dead_code)]
     bridges_fingerprint: String,
     last_error: String,
+    cooldown_until: Option<Instant>,
     #[cfg(feature = "embedded-tor")]
     server_abort: Option<tokio::task::AbortHandle>,
 }
@@ -63,11 +73,15 @@ impl EmbeddedTorBackend {
                 socks_port: port,
                 bridges_fingerprint: String::new(),
                 last_error: String::new(),
+                cooldown_until: None,
                 #[cfg(feature = "embedded-tor")]
                 server_abort: None,
             })),
+            generation: Arc::new(AtomicU64::new(0)),
             #[cfg(feature = "embedded-tor")]
             boot_lock: Arc::new(tokio::sync::Mutex::new(())),
+            #[cfg(feature = "embedded-tor")]
+            cancel_notify: Arc::new(tokio::sync::Notify::new()),
         }
     }
 
@@ -84,7 +98,7 @@ impl EmbeddedTorBackend {
         } else if !cfg.enabled {
             "Tor выключен в настройках".to_string()
         } else if guard.bootstrapping {
-            "Подключение к сети Tor (Arti)...".to_string()
+            "Подключение к сети Tor (Arti)... Нажмите «Отменить Tor» для остановки.".to_string()
         } else if !guard.last_error.is_empty() {
             guard.last_error.clone()
         } else if guard.running {
@@ -111,14 +125,61 @@ impl EmbeddedTorBackend {
         }
     }
 
-    /// Bootstraps embedded Arti Tor On-Demand and starts its local loopback SOCKS5h proxy.
+    /// Cancels an in-flight Tor bootstrap immediately so the UI/user is never blocked.
+    pub fn cancel_bootstrap(&self) {
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        {
+            let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            if guard.bootstrapping {
+                guard.bootstrapping = false;
+                guard.last_error = "Подключение к Tor отменено.".to_string();
+            }
+        }
+        #[cfg(feature = "embedded-tor")]
+        self.cancel_notify.notify_waiters();
+    }
+
+    /// Clears background failure cooldown (called when the user edits bridges or requests a manual test).
+    pub fn clear_cooldown(&self) {
+        let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        guard.cooldown_until = None;
+        if !guard.bootstrapping {
+            guard.last_error.clear();
+        }
+    }
+
+    /// Background On-Demand startup used by automatic search/Wave failover (honors 90s failure cooldown).
     pub async fn ensure_started(&self, cfg: &TorSettings) -> Result<String, String> {
+        self.ensure_started_inner(cfg, true).await
+    }
+
+    /// Interactive startup triggered explicitly by the user («Проверить Tor»).
+    /// Clears cooldown and cancels any stale background attempt before acquiring the bootstrap lock.
+    pub async fn ensure_started_interactive(&self, cfg: &TorSettings) -> Result<String, String> {
+        self.clear_cooldown();
+        let was_bootstrapping = self
+            .state
+            .lock()
+            .map(|g| g.bootstrapping)
+            .unwrap_or(false);
+        if was_bootstrapping {
+            self.cancel_bootstrap();
+        }
+        self.ensure_started_inner(cfg, false).await
+    }
+
+    async fn ensure_started_inner(
+        &self,
+        cfg: &TorSettings,
+        honor_cooldown: bool,
+    ) -> Result<String, String> {
         if !cfg.enabled {
             return Err("Встроенный Tor отключён в настройках.".to_string());
         }
 
         #[cfg(not(feature = "embedded-tor"))]
         {
+            let _ = honor_cooldown;
             return Err(
                 "Встроенный Tor отключён при сборке (фича embedded-tor).".to_string(),
             );
@@ -126,7 +187,22 @@ impl EmbeddedTorBackend {
 
         #[cfg(feature = "embedded-tor")]
         {
+            if honor_cooldown {
+                let guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(until) = guard.cooldown_until {
+                    if Instant::now() < until {
+                        let msg = if guard.last_error.is_empty() {
+                            "Tor временно недоступен (пауза перед повтором).".to_string()
+                        } else {
+                            guard.last_error.clone()
+                        };
+                        return Err(msg);
+                    }
+                }
+            }
+
             let _boot_guard = self.boot_lock.lock().await;
+            let my_gen = self.generation.load(Ordering::SeqCst);
             let port = cfg.effective_port();
             let bridges_fp = cfg.bridges_text.trim().to_string();
             let socks_url = format!("socks5h://127.0.0.1:{port}");
@@ -139,10 +215,16 @@ impl EmbeddedTorBackend {
                 {
                     return Ok(socks_url);
                 }
+                if honor_cooldown {
+                    if let Some(until) = guard.cooldown_until {
+                        if Instant::now() < until {
+                            return Err(guard.last_error.clone());
+                        }
+                    }
+                }
             }
 
             self.shutdown();
-
             {
                 let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
                 guard.bootstrapping = true;
@@ -158,56 +240,76 @@ impl EmbeddedTorBackend {
             builder.address_filter().allow_onion_addrs(true);
 
             let bridge_lines = cfg.bridge_lines();
-            let mut parsed_bridges = 0usize;
+            let mut has_bridges = false;
             for line in &bridge_lines {
                 match line.parse::<BridgeConfigBuilder>() {
                     Ok(bridge) => {
                         builder.bridges().bridges().push(bridge);
-                        parsed_bridges += 1;
+                        has_bridges = true;
                     }
                     Err(err) => {
                         let msg = format!("Некорректная строка Tor-моста «{line}»: {err}");
-                        let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
-                        guard.bootstrapping = false;
-                        guard.last_error = msg.clone();
+                        self.record_boot_error(&msg, false);
                         return Err(msg);
                     }
                 }
             }
-            let _ = parsed_bridges;
+
+            if has_bridges {
+                match build_pt_configs(&bridge_lines, &self.tor_dir) {
+                    Ok(pts) => {
+                        for pt in pts {
+                            builder.bridges().transports().push(pt);
+                        }
+                    }
+                    Err(msg) => {
+                        self.record_boot_error(&msg, false);
+                        return Err(msg);
+                    }
+                }
+            }
 
             let config = match builder.build() {
                 Ok(c) => c,
                 Err(err) => {
                     let msg = format!("Ошибка конфигурации встроенного Tor (Arti): {err}");
-                    let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
-                    guard.bootstrapping = false;
-                    guard.last_error = msg.clone();
+                    self.record_boot_error(&msg, false);
                     return Err(msg);
                 }
             };
 
-            let tor_client = match tokio::time::timeout(
-                std::time::Duration::from_secs(45),
-                TorClient::create_bootstrapped(config),
-            )
-            .await
-            {
+            let timeout_secs = if has_bridges { 28 } else { 22 };
+            let boot_res = tokio::select! {
+                biased;
+                _ = self.cancel_notify.notified() => {
+                    self.record_boot_error("Подключение к сети Tor отменено.", false);
+                    return Err("Подключение к сети Tor отменено.".to_string());
+                }
+                res = tokio::time::timeout(
+                    Duration::from_secs(timeout_secs),
+                    TorClient::create_bootstrapped(config),
+                ) => res,
+            };
+
+            if self.generation.load(Ordering::SeqCst) != my_gen {
+                self.record_boot_error("Подключение к сети Tor отменено.", false);
+                return Err("Подключение к сети Tor отменено.".to_string());
+            }
+
+            let tor_client = match boot_res {
                 Ok(Ok(client)) => Arc::new(client),
                 Ok(Err(err)) => {
                     let msg = format!(
-                        "Не удалось подключиться к сети Tor: {err}. При блокировке Tor добавьте мосты (obfs4/Snowflake/WebTunnel) в настройках."
+                        "Tor недоступен: {err}. При блокировке Tor в сети добавьте мосты (WebTunnel/obfs4 + модуль lyrebird) в настройках."
                     );
-                    let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
-                    guard.bootstrapping = false;
-                    guard.last_error = msg.clone();
+                    self.record_boot_error(&msg, true);
                     return Err(msg);
                 }
                 Err(_) => {
-                    let msg = "Таймаут подключения к сети Tor (45 с). При блокировке добавьте мосты в настройках.".to_string();
-                    let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
-                    guard.bootstrapping = false;
-                    guard.last_error = msg.clone();
+                    let msg = format!(
+                        "Таймаут подключения к Tor ({timeout_secs} с). Провайдер может блокировать прямые узлы Tor — добавьте мосты или отключите Tor."
+                    );
+                    self.record_boot_error(&msg, true);
                     return Err(msg);
                 }
             };
@@ -216,9 +318,7 @@ impl EmbeddedTorBackend {
                 Ok(l) => l,
                 Err(err) => {
                     let msg = format!("Не удалось открыть локальный Tor SOCKS5 порт 127.0.0.1:{port}: {err}");
-                    let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
-                    guard.bootstrapping = false;
-                    guard.last_error = msg.clone();
+                    self.record_boot_error(&msg, false);
                     return Err(msg);
                 }
             };
@@ -235,7 +335,7 @@ impl EmbeddedTorBackend {
                         };
                         let (host, port) = target.host_and_port();
                         let tor_stream = match tokio::time::timeout(
-                            std::time::Duration::from_secs(25),
+                            Duration::from_secs(25),
                             client.connect((host.as_str(), port)),
                         )
                         .await
@@ -261,6 +361,7 @@ impl EmbeddedTorBackend {
                 guard.socks_port = port;
                 guard.bridges_fingerprint = bridges_fp;
                 guard.last_error.clear();
+                guard.cooldown_until = None;
                 guard.server_abort = Some(server_task.abort_handle());
             }
 
@@ -268,7 +369,19 @@ impl EmbeddedTorBackend {
         }
     }
 
+    #[cfg(feature = "embedded-tor")]
+    fn record_boot_error(&self, msg: &str, with_cooldown: bool) {
+        let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        guard.bootstrapping = false;
+        guard.running = false;
+        guard.last_error = msg.to_string();
+        if with_cooldown {
+            guard.cooldown_until = Some(Instant::now() + Duration::from_secs(BG_FAIL_COOLDOWN_SECS));
+        }
+    }
+
     pub fn shutdown(&self) {
+        self.cancel_bootstrap();
         let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
         #[cfg(feature = "embedded-tor")]
         if let Some(h) = guard.server_abort.take() {

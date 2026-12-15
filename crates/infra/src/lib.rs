@@ -65,7 +65,9 @@ pub use metadata::{
     try_reuse_cached_by_title, MetadataResolveOptions, METADATA_CACHE_TTL_SECS,
     METADATA_NEGATIVE_CACHE_TTL_SECS,
 };
-pub use music_charts::{fetch_music_chart, fetch_similar_artists};
+pub use music_charts::{
+    fetch_music_chart, fetch_similar_artists, lookup_music_track_context, MusicTrackContext,
+};
 pub use music_radio::{
     cleanup_music_temp_cache, download_audio_to_file, download_audio_to_file_with_progress,
     extract_playable_tracks_from_torrent, extract_playable_tracks_with_options,

@@ -95,13 +95,15 @@ pub(crate) async fn handle_send_message(
 
         if let Some(sender) = net.topic_senders.get(&chat_id) {
             if net.gossip.broadcast_packet(sender, &pkt).await.is_ok() {
-                update_message_status(&db, &msg_id, MessageStatus::Sent);
-                msg.status = MessageStatus::Sent;
-                st.sink.emit(P2pUiEvent::MessageStatusUpdated {
-                    chat_id,
-                    msg_id,
-                    status: MessageStatus::Sent,
-                });
+                if !st.connected_peers.is_empty() {
+                    update_message_status(&db, &msg_id, MessageStatus::Sent);
+                    msg.status = MessageStatus::Sent;
+                    st.sink.emit(P2pUiEvent::MessageStatusUpdated {
+                        chat_id,
+                        msg_id,
+                        status: MessageStatus::Sent,
+                    });
+                }
                 return Ok(());
             }
         }

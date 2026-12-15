@@ -36,6 +36,7 @@ mod music_bridge_wire;
 mod music_discovery;
 mod music_explore;
 mod music_media;
+mod music_search_helper;
 mod music_state;
 mod music_wave;
 mod os_bridge;

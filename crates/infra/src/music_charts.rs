@@ -360,3 +360,118 @@ async fn fetch_apple_rss_chart(
     }
     Ok(out)
 }
+
+#[derive(Debug, Clone, Default)]
+pub struct MusicTrackContext {
+    pub artist: String,
+    pub title: String,
+    pub album: String,
+}
+
+/// Resolves a free-text song query (e.g. "максим знаешь ли ты") into canonical
+/// `(artist, title, album)` using keyless iTunes Search and Deezer Public API
+/// so tracker searches can locate album/discography torrents.
+pub async fn lookup_music_track_context(
+    query: &str,
+    vpn_socks5h_proxy: Option<&str>,
+) -> Option<MusicTrackContext> {
+    let q = query.trim();
+    if q.chars().count() < 3 {
+        return None;
+    }
+    let client = build_search_http_client(vpn_socks5h_proxy, 3, 6).ok()?;
+    if let Some(ctx) = lookup_itunes_track_context(&client, q).await {
+        return Some(ctx);
+    }
+    lookup_deezer_track_context(&client, q).await
+}
+
+async fn lookup_itunes_track_context(
+    client: &reqwest::Client,
+    query: &str,
+) -> Option<MusicTrackContext> {
+    let has_cyr = query.chars().any(|c| ('\u{0400}'..='\u{04FF}').contains(&c));
+    let country = if has_cyr { "ru" } else { "us" };
+    let url = format!(
+        "https://itunes.apple.com/search?media=music&entity=song&limit=5&country={country}&term={}",
+        percent_encode_basic(query)
+    );
+    let resp = client.get(&url).send().await.ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let json = resp.json::<Value>().await.ok()?;
+    let item = json.get("results")?.as_array()?.first()?;
+    let artist = item.get("artistName").and_then(|v| v.as_str())?.trim().to_string();
+    let title = item
+        .get("trackName")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let raw_album = item
+        .get("collectionName")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim();
+    let album = strip_album_noise(raw_album);
+    if artist.is_empty() {
+        return None;
+    }
+    Some(MusicTrackContext {
+        artist,
+        title,
+        album,
+    })
+}
+
+async fn lookup_deezer_track_context(
+    client: &reqwest::Client,
+    query: &str,
+) -> Option<MusicTrackContext> {
+    let url = format!(
+        "https://api.deezer.com/search?q={}&limit=5",
+        percent_encode_basic(query)
+    );
+    let resp = client.get(&url).send().await.ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let json = resp.json::<Value>().await.ok()?;
+    let item = json.get("data")?.as_array()?.first()?;
+    let artist = item
+        .get("artist")
+        .and_then(|a| a.get("name"))
+        .and_then(|v| v.as_str())?
+        .trim()
+        .to_string();
+    let title = item
+        .get("title")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let raw_album = item
+        .get("album")
+        .and_then(|a| a.get("title"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim();
+    let album = strip_album_noise(raw_album);
+    if artist.is_empty() {
+        return None;
+    }
+    Some(MusicTrackContext {
+        artist,
+        title,
+        album,
+    })
+}
+
+fn strip_album_noise(raw: &str) -> String {
+    raw.split(&['(', '['][..])
+        .next()
+        .unwrap_or(raw)
+        .trim()
+        .to_string()
+}

@@ -95,6 +95,7 @@ pub(crate) struct WorkerState {
     pub verifier: QuorumVerifier,
     pub last_maintenance_ts: i64,
     pub direct_tx: Option<mpsc::Sender<crate::network::IncomingDirectPacket>>,
+    pub peer_evt_tx: Option<mpsc::Sender<(bool, EndpointId)>>,
 }
 
 impl WorkerState {
@@ -120,7 +121,7 @@ impl WorkerState {
             identity: None,
             clock: HlcClock::new("asrx"),
             net: None,
-            active_chat_id: "catalog:official".to_string(),
+            active_chat_id: "community-ru".to_string(),
             trust_graph,
             voting_cfg,
             votes_by_item: HashMap::new(),
@@ -132,6 +133,7 @@ impl WorkerState {
             verifier,
             last_maintenance_ts: 0,
             direct_tx: None,
+            peer_evt_tx: None,
         }
     }
 
@@ -213,6 +215,19 @@ impl WorkerState {
     }
 
     fn seed_default_rooms(&self, db: &ChatDb) {
+        let community = RoomRecord {
+            room_id: "community-ru".to_string(),
+            room_type: RoomType::PublicChannel,
+            ttl_days: 90,
+            slow_mode_sec: 0,
+            max_msg_chars: 4000,
+            current_epoch: 1,
+            encrypted_room_key: Vec::new(),
+            admin_ids: Vec::new(),
+            ban_list: Vec::new(),
+        };
+        let _ = db.upsert_room(&community);
+
         let catalog = RoomRecord {
             room_id: "catalog:official".to_string(),
             room_type: RoomType::CatalogRoom,
@@ -286,10 +301,10 @@ impl WorkerState {
                 while let Ok(Some(r)) = rows.next() {
                     let room_id: String = r.get(0).unwrap_or_default();
                     let rtype = RoomType::from_str_lossy(&r.get::<_, String>(1).unwrap_or_default());
-                    let display_name = if room_id == "catalog:official" {
-                        "Вечный каталог сообщества".to_string()
-                    } else {
-                        room_id.clone()
+                    let display_name = match room_id.as_str() {
+                        "community-ru" => "Русскоязычное сообщество".to_string(),
+                        "catalog:official" => "Вечный каталог сообщества".to_string(),
+                        _ => room_id.clone(),
                     };
                     out.push(RoomViewItem {
                         room_id,
@@ -301,6 +316,11 @@ impl WorkerState {
             }
         }
         drop(conn);
+        out.sort_by_key(|r| match r.room_id.as_str() {
+            "community-ru" => 0u8,
+            "catalog:official" => 1u8,
+            _ => 2u8,
+        });
         self.sink.emit(P2pUiEvent::RoomsUpdated(out));
     }
 

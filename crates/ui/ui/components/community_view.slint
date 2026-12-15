@@ -179,6 +179,10 @@ export component CommunityView inherits Rectangle {
                             text <=> P2pState.search-query;
                             accepted(q) => { P2pState.search-messages(q); }
                         }
+                        if P2pState.endpoint-id-full != "" : P2pBtn {
+                            label: "Мой ID";
+                            clicked => { P2pState.copy-p2p-text(P2pState.endpoint-id-full, "Endpoint ID"); }
+                        }
                         P2pBtn {
                             label: "Ещё";
                             clicked => { P2pState.load-more-messages(P2pState.active-room-id); }

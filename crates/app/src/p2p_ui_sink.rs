@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use asrx_p2p::{
-    BookmarkRecord, CatalogItem, ChatMessage, MessageStatus, P2pUiEvent, P2pUiSink, RoomType,
-    RoomViewItem, TorrentCategory,
+    BookmarkRecord, CatalogItem, ChatMessage, HlcTimestamp, MessageStatus, P2pUiEvent, P2pUiSink,
+    RoomType, RoomViewItem, TorrentCategory,
 };
 use chrono::{Local, TimeZone};
 use torrserver_core::format_bytes;
@@ -42,31 +42,59 @@ impl P2pUiSink for SlintP2pSink {
                     p.set_chat_bytes_text(SharedString::from(format_bytes(st.chat_db_bytes)));
                     p.set_index_bytes_text(SharedString::from(format_bytes(st.index_db_bytes)));
                     p.set_blobs_bytes_text(SharedString::from(format_bytes(st.blobs_bytes)));
+                    let pending_lbl = status_label(
+                        MessageStatus::Pending,
+                        st.running,
+                        st.connected_peers as i32,
+                    );
+                    let mut list = collect_messages_vec(&p);
+                    let mut touched = false;
+                    for row in &mut list {
+                        let cur = row.status_label.as_str();
+                        if matches!(cur, "Ожидает" | "Ожидает пиров" | "В очереди (Eco)")
+                            && cur != pending_lbl
+                        {
+                            row.status_label = SharedString::from(pending_lbl);
+                            touched = true;
+                        }
+                    }
+                    if touched {
+                        p.set_messages(ModelRc::new(VecModel::from(list)));
+                    }
                 }
                 P2pUiEvent::RoomsUpdated(items) => {
                     let active = ctrl.p2p.current_room();
+                    let active_title = items
+                        .iter()
+                        .find(|r| r.room_id == active)
+                        .map(|r| r.display_name.clone());
                     let rows: Vec<P2pRoomRow> = items
                         .into_iter()
                         .map(|r| map_room_row(r, &active))
                         .collect();
                     p.set_rooms(ModelRc::new(VecModel::from(rows)));
+                    if let Some(t) = active_title {
+                        p.set_active_room_title(SharedString::from(t));
+                    }
                 }
                 P2pUiEvent::MessagesUpdated { chat_id, items } => {
                     ctrl.p2p.set_current_room(&chat_id);
                     p.set_active_room_id(SharedString::from(chat_id));
                     let self_short = p.get_endpoint_id_short().to_string();
+                    let (running, peers) = (p.get_running(), p.get_connected_peers());
                     let rows: Vec<P2pMessageRow> = items
                         .into_iter()
-                        .map(|m| map_message_row(m, &self_short))
+                        .map(|m| map_message_row(m, &self_short, running, peers))
                         .collect();
                     p.set_messages(ModelRc::new(VecModel::from(rows)));
                 }
                 P2pUiEvent::MessageReceived { chat_id, message } => {
                     if chat_id == p.get_active_room_id().as_str() {
                         let self_short = p.get_endpoint_id_short().to_string();
+                        let (running, peers) = (p.get_running(), p.get_connected_peers());
                         let mut list = collect_messages_vec(&p);
                         if !list.iter().any(|r| r.msg_id.as_str() == message.id) {
-                            list.push(map_message_row(message, &self_short));
+                            list.push(map_message_row(message, &self_short, running, peers));
                             p.set_messages(ModelRc::new(VecModel::from(list)));
                         }
                     }
@@ -103,10 +131,11 @@ impl P2pUiSink for SlintP2pSink {
                     status,
                 } => {
                     if chat_id == p.get_active_room_id().as_str() {
+                        let (running, peers) = (p.get_running(), p.get_connected_peers());
                         let mut list = collect_messages_vec(&p);
                         for row in &mut list {
                             if row.msg_id.as_str() == msg_id {
-                                row.status_label = SharedString::from(status_label(status));
+                                row.status_label = SharedString::from(status_label(status, running, peers));
                             }
                         }
                         p.set_messages(ModelRc::new(VecModel::from(list)));
@@ -133,9 +162,10 @@ impl P2pUiSink for SlintP2pSink {
                 }
                 P2pUiEvent::SearchResults { items, .. } => {
                     let self_short = p.get_endpoint_id_short().to_string();
+                    let (running, peers) = (p.get_running(), p.get_connected_peers());
                     let rows: Vec<P2pMessageRow> = items
                         .into_iter()
-                        .map(|m| map_message_row(m, &self_short))
+                        .map(|m| map_message_row(m, &self_short, running, peers))
                         .collect();
                     p.set_messages(ModelRc::new(VecModel::from(rows)));
                 }
@@ -266,11 +296,19 @@ fn map_room_row(r: RoomViewItem, active_id: &str) -> P2pRoomRow {
     }
 }
 
-fn map_message_row(m: ChatMessage, self_short: &str) -> P2pMessageRow {
+fn map_message_row(m: ChatMessage, self_short: &str, running: bool, peers: i32) -> P2pMessageRow {
     let sender_short: String = m.sender_id.chars().take(10).collect();
     let magnet = find_first_token(&m.content, "magnet:?");
     let ticket = find_first_token(&m.content, "iroh://");
-    let ts_unix = m.hlc.split(':').next().and_then(|s| s.parse::<i64>().ok()).unwrap_or(0);
+    let ts_unix = HlcTimestamp::parse(&m.hlc)
+        .map(|h| h.wall_ms as i64)
+        .or_else(|| {
+            m.hlc
+                .split('-')
+                .next()
+                .and_then(|s| i64::from_str_radix(s, 16).ok())
+        })
+        .unwrap_or(0);
     let time_text = if ts_unix > 0 {
         let secs = ts_unix / 1000;
         Local
@@ -288,7 +326,7 @@ fn map_message_row(m: ChatMessage, self_short: &str) -> P2pMessageRow {
         sender_short: SharedString::from(sender_short),
         content: SharedString::from(m.content),
         time_text: SharedString::from(time_text),
-        status_label: SharedString::from(status_label(m.status)),
+        status_label: SharedString::from(status_label(m.status, running, peers)),
         pinned: m.is_pinned,
         edited: m.edited_at.is_some(),
         has_magnet: !magnet.is_empty(),
@@ -360,9 +398,17 @@ fn find_first_token(content: &str, prefix: &str) -> String {
         .to_string()
 }
 
-fn status_label(st: MessageStatus) -> &'static str {
+fn status_label(st: MessageStatus, running: bool, peers: i32) -> &'static str {
     match st {
-        MessageStatus::Pending => "Ожидает",
+        MessageStatus::Pending => {
+            if !running {
+                "В очереди (Eco)"
+            } else if peers == 0 {
+                "Ожидает пиров"
+            } else {
+                "Ожидает"
+            }
+        }
         MessageStatus::Sent => "Отпр.",
         MessageStatus::Delivered => "Доставл.",
         MessageStatus::Failed => "Ошибка",

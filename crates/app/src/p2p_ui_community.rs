@@ -178,6 +178,27 @@ pub fn wire_p2p_community_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) 
             if rid.is_empty() {
                 return;
             }
+            if rid.starts_with("asrx-invite://") {
+                let _ = c.p2p.send_cmd(P2pUiCommand::JoinRoom { invite_ticket: rid });
+                return;
+            }
+            if rid.starts_with("dm:") || rid.starts_with("direct:") {
+                let _ = c.p2p.send_cmd(P2pUiCommand::CreateRoom {
+                    room_id: rid,
+                    room_type: RoomType::Direct1to1,
+                });
+                return;
+            }
+            let looks_like_peer_id = rid.len() >= 52
+                && rid.len() <= 68
+                && rid.chars().all(|ch| ch.is_ascii_alphanumeric());
+            if looks_like_peer_id {
+                let _ = c.p2p.send_cmd(P2pUiCommand::CreateRoom {
+                    room_id: format!("dm:{rid}"),
+                    room_type: RoomType::Direct1to1,
+                });
+                return;
+            }
             let rt = match kind_idx {
                 1 => RoomType::PublicChannel,
                 2 => RoomType::CatalogRoom,

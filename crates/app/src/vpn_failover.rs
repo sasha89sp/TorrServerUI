@@ -125,7 +125,10 @@ where
 
     // Tier 2 in Auto mode: On-Demand embedded Tor (`arti-client`) when AWG absent or failed.
     if vpn_cfg.mode == AmneziaMode::Auto && vpn_cfg.tor.enabled {
-        match ctrl.vpn.manager.ensure_tor_started(&vpn_cfg.tor).await {
+        refresh_vpn_ui_async(ctrl, &weak);
+        let tor_res = ctrl.vpn.manager.ensure_tor_started(&vpn_cfg.tor).await;
+        refresh_vpn_ui_async(ctrl, &weak);
+        match tor_res {
             Ok(tor_socks) => {
                 let res = op(Some(tor_socks.clone()), Some(tor_socks)).await;
                 refresh_vpn_ui_async(ctrl, &weak);

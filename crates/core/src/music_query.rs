@@ -6,88 +6,115 @@ use crate::music::{
 fn genre_seed_queries(genre: MusicGenre, lang: MusicLanguageFilter) -> &'static [&'static str] {
     match (genre, lang) {
         (MusicGenre::Rock, MusicLanguageFilter::Russian) => &[
-            "русский рок альбом",
-            "кино ддт би-2 сплин",
-            "земфира агата кристи мумий тролль",
-            "короли и шут ария наутилус",
+            "русский рок",
+            "кино",
+            "ддт",
+            "би-2",
+            "сплин",
+            "земфира",
+            "король и шут",
+            "ария",
         ],
         (MusicGenre::Rock, _) => &[
-            "rock album discography",
-            "alternative rock album",
-            "classic rock greatest hits",
-            "hard rock album",
-            "linkin park muse queen",
+            "rock",
+            "linkin park",
+            "queen",
+            "muse",
+            "metallica",
+            "nirvana",
+            "pink floyd",
         ],
         (MusicGenre::Pop, MusicLanguageFilter::Russian) => &[
-            "русский поп хиты альбом",
-            "новинки русской музыки",
-            "европа плюс русские хиты",
-            "зиверт полина гагарина дима билан",
+            "русская поп музыка",
+            "максим",
+            "зиверт",
+            "руки вверх",
+            "полина гагарина",
+            "дима билан",
         ],
         (MusicGenre::Pop, _) => &[
-            "pop hits album",
-            "dance pop album",
-            "dua lipa weeknd billie eilish",
-            "top pop chart hits",
+            "pop hits",
+            "dua lipa",
+            "the weeknd",
+            "billie eilish",
+            "adele",
+            "coldplay",
         ],
         (MusicGenre::Electronic, _) => &[
-            "electronic music album",
-            "deep house compilation",
-            "synthwave retrowave album",
-            "daft punk prodigy moby",
-            "drum and bass liquid",
+            "deep house",
+            "electronic",
+            "synthwave",
+            "daft punk",
+            "the prodigy",
+            "moby",
+            "drum and bass",
         ],
         (MusicGenre::RapHipHop, MusicLanguageFilter::Russian) => &[
-            "русский рэп хип-хоп альбом",
-            "баста каста скриптонит",
-            "miyagi andy panda альбом",
+            "русский рэп",
+            "баста",
+            "скриптонит",
+            "miyagi",
+            "каста",
         ],
         (MusicGenre::RapHipHop, _) => &[
-            "hip hop rap album",
-            "eminem kendrick lamar dr dre",
-            "old school hip hop hits",
+            "hip hop",
+            "eminem",
+            "kendrick lamar",
+            "dr dre",
+            "50 cent",
         ],
         (MusicGenre::JazzSoul, _) => &[
-            "jazz soul album",
-            "smooth jazz lounge",
-            "frank sinatra ella fitzgerald",
-            "blues soul funk album",
+            "jazz",
+            "soul",
+            "blues",
+            "frank sinatra",
+            "ella fitzgerald",
         ],
         (MusicGenre::Indie, MusicLanguageFilter::Russian) => &[
-            "русский инди рок альбом",
-            "молчат дома сирокко дайте танк",
-            "indie pop russia album",
+            "молчат дома",
+            "дайте танк",
+            "инди рок",
+            "сироткин",
         ],
         (MusicGenre::Indie, _) => &[
-            "indie rock album",
-            "arctic monkeys tame impala radiohead",
-            "dream pop indie alternative",
+            "indie rock",
+            "arctic monkeys",
+            "tame impala",
+            "radiohead",
+            "florence",
         ],
         (MusicGenre::Soundtracks, _) => &[
-            "soundtrack ost album",
-            "hans zimmer soundtrack",
-            "музыка из фильмов ost",
-            "game soundtrack ost",
+            "soundtrack",
+            "hans zimmer",
+            "ost",
+            "ludovico einaudi",
+            "музыка из фильмов",
         ],
         (MusicGenre::All, MusicLanguageFilter::Russian) => &[
-            "русский рок хиты альбом",
-            "русская музыка новинки",
-            "лучшие русские альбомы",
-            "русский инди поп альбом",
+            "русский рок",
+            "кино",
+            "баста",
+            "земфира",
+            "русская музыка",
+            "максим",
         ],
         (MusicGenre::All, MusicLanguageFilter::Foreign) => &[
-            "rock pop greatest hits album",
-            "electronic indie album",
-            "billboard top hits album",
-            "classic rock album",
+            "rock",
+            "daft punk",
+            "linkin park",
+            "the weeknd",
+            "deep house",
+            "queen",
         ],
         (MusicGenre::All, MusicLanguageFilter::Any) => &[
-            "best hits album",
-            "rock hits album",
-            "electronic chill album",
-            "indie alternative album",
-            "soundtrack ost album",
-            "русский рок альбом",
+            "русский рок",
+            "rock",
+            "deep house",
+            "linkin park",
+            "кино",
+            "the weeknd",
+            "daft punk",
+            "soundtrack",
         ],
     }
 }
@@ -95,39 +122,50 @@ fn genre_seed_queries(genre: MusicGenre, lang: MusicLanguageFilter) -> &'static 
 fn subgenre_query(sub: MusicSubgenre) -> Option<&'static str> {
     match sub {
         MusicSubgenre::None => None,
-        MusicSubgenre::Synthwave => Some("synthwave retrowave album"),
-        MusicSubgenre::LoFi => Some("lo-fi chillhop beats album"),
-        MusicSubgenre::Alternative => Some("alternative rock indie album"),
-        MusicSubgenre::ClassicRock => Some("classic rock 70s 80s album"),
-        MusicSubgenre::DeepHouse => Some("deep house chill house"),
-        MusicSubgenre::RussianRock => Some("русский рок альбом"),
-        MusicSubgenre::Retro8090 => Some("hits 80s 90s eurodance retro"),
-        MusicSubgenre::Acoustic => Some("acoustic chill lounge album"),
+        MusicSubgenre::Synthwave => Some("synthwave"),
+        MusicSubgenre::LoFi => Some("chillout lounge"),
+        MusicSubgenre::Alternative => Some("alternative rock"),
+        MusicSubgenre::ClassicRock => Some("classic rock"),
+        MusicSubgenre::DeepHouse => Some("deep house"),
+        MusicSubgenre::RussianRock => Some("русский рок"),
+        MusicSubgenre::Retro8090 => Some("hits 80 90"),
+        MusicSubgenre::Acoustic => Some("acoustic"),
     }
 }
 
-fn vibe_suffix(vibe: MusicVibeFilter) -> &'static str {
+fn vibe_query(vibe: MusicVibeFilter, lang: MusicLanguageFilter, seed: u64) -> Option<&'static str> {
+    let ru = matches!(lang, MusicLanguageFilter::Russian);
     match vibe {
-        MusicVibeFilter::Any => "",
-        MusicVibeFilter::Energetic => " drive energy",
-        MusicVibeFilter::Calm => " chill relax",
-        MusicVibeFilter::Road => " road rock hits",
+        MusicVibeFilter::Any => None,
+        MusicVibeFilter::Energetic => Some(if ru {
+            ["король и шут", "ленинград", "баста"][(seed as usize) % 3]
+        } else {
+            ["the prodigy", "pendulum", "metallica"][(seed as usize) % 3]
+        }),
+        MusicVibeFilter::Calm => Some(if ru {
+            ["кино", "земфира", "сироткин"][(seed as usize) % 3]
+        } else {
+            ["ludovico einaudi", "moby", "jazz"][(seed as usize) % 3]
+        }),
+        MusicVibeFilter::Road => Some(if ru {
+            ["би-2", "сплин", "ддт"][(seed as usize) % 3]
+        } else {
+            ["queen", "ac dc", "depeche mode"][(seed as usize) % 3]
+        }),
     }
 }
 
 /// Smart Wave query planner: blends liked artists, similar artists (Deezer/iTunes/MusicBrainz),
-/// separated Genre/Subgenre/Language/Vibe filters, and Familiarity ratio.
+/// separated Genre/Subgenre/Language/Vibe filters, and Familiarity ratio without adding restrictive extra tokens.
 pub fn pick_smart_wave_query(
     filter: &MusicWaveFilter,
     tastes: &[MusicTasteEntry],
     similar_artists: &[String],
     seed: u64,
 ) -> (String, String) {
-    let suffix = vibe_suffix(filter.vibe);
-
     if let Some(sub_q) = subgenre_query(filter.subgenre) {
         return (
-            format!("{sub_q}{suffix}").trim().to_string(),
+            sub_q.to_string(),
             format!("Поджанр: {}", filter.subgenre.label_ru()),
         );
     }
@@ -145,7 +183,7 @@ pub fn pick_smart_wave_query(
         if use_similar {
             let picked = &similar_artists[(seed as usize) % similar_artists.len()];
             return (
-                format!("{picked} album"),
+                picked.trim().to_string(),
                 format!("Похоже на ваши лайки: {picked}"),
             );
         }
@@ -154,10 +192,7 @@ pub fn pick_smart_wave_query(
     if filter.genre != MusicGenre::All {
         let queries = genre_seed_queries(filter.genre, filter.language);
         let q = queries[(seed as usize) % queries.len()];
-        return (
-            format!("{q}{suffix}").trim().to_string(),
-            format!("Волна: {}", filter.genre.label_ru()),
-        );
+        return (q.to_string(), format!("Волна: {}", filter.genre.label_ru()));
     }
 
     let positive: Vec<&MusicTasteEntry> = tastes.iter().filter(|t| t.weight > 0.4).collect();
@@ -166,7 +201,7 @@ pub fn pick_smart_wave_query(
         let picked = positive[(seed as usize) % top_n];
         if let Some(artist) = picked.tag.strip_prefix("artist:") {
             return (
-                format!("{artist} discography"),
+                artist.trim().to_string(),
                 format!("По вашему вкусу: {artist}"),
             );
         }
@@ -180,16 +215,20 @@ pub fn pick_smart_wave_query(
             "Саундтреки" => MusicGenre::Soundtracks,
             other => {
                 return (
-                    format!("{other}{suffix}").trim().to_string(),
+                    other.trim().to_string(),
                     format!("По вашему вкусу: {other}"),
                 );
             }
         };
         let queries = genre_seed_queries(genre, filter.language);
         let q = queries[(seed as usize) % queries.len()];
+        return (q.to_string(), format!("По вашему вкусу: {}", picked.tag));
+    }
+
+    if let Some(vq) = vibe_query(filter.vibe, filter.language, seed) {
         return (
-            format!("{q}{suffix}").trim().to_string(),
-            format!("По вашему вкусу: {}", picked.tag),
+            vq.to_string(),
+            format!("Настроение: {}", filter.vibe.label_ru()),
         );
     }
 
@@ -200,7 +239,7 @@ pub fn pick_smart_wave_query(
     } else {
         "Новое открытие волны".to_string()
     };
-    (format!("{q}{suffix}").trim().to_string(), reason)
+    (q.to_string(), reason)
 }
 
 /// Legacy signature preserved for compatibility.

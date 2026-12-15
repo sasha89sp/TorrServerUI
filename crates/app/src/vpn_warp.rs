@@ -322,20 +322,31 @@ pub fn pick_warp_endpoint_action(
     });
 }
 
-/// Bootstraps the embedded On-Demand Tor client (`arti-client`) and verifies connectivity.
+/// Bootstraps the embedded On-Demand Tor client (`arti-client`) or cancels an in-flight attempt.
 pub fn test_tor_connection_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
+    let tor_cfg = ctrl
+        .settings
+        .lock()
+        .map(|s| s.amnezia.tor.clone())
+        .unwrap_or_default();
+    if ctrl.vpn.manager.tor_status(&tor_cfg).bootstrapping {
+        ctrl.vpn.manager.cancel_tor_bootstrap();
+        show_toast(&ctrl.runtime, &weak, "Подключение к Tor отменено");
+        if let Some(win) = weak.upgrade() {
+            sync_vpn_ui(ctrl, &win);
+        }
+        return;
+    }
+
     let c = Arc::clone(ctrl);
     let w = weak.clone();
     if let Some(win) = weak.upgrade() {
         win.global::<VpnState>().set_tor_bootstrapping(true);
+        win.global::<VpnState>()
+            .set_tor_status_note(SharedString::from("Подключение к сети Tor (Arti)..."));
     }
     ctrl.runtime.spawn(async move {
-        let tor_cfg = c
-            .settings
-            .lock()
-            .map(|s| s.amnezia.tor.clone())
-            .unwrap_or_default();
-        let msg = match c.vpn.manager.ensure_tor_started(&tor_cfg).await {
+        let msg = match c.vpn.manager.ensure_tor_started_interactive(&tor_cfg).await {
             Ok(socks) => match probe_vpn_tunnel(&socks).await {
                 Ok(trace) => {
                     c.logger.info(format!("Embedded Tor probe OK: {trace}"));

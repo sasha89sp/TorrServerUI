@@ -97,12 +97,10 @@ export component TorSettingsSection inherits Rectangle {
             }
 
             TorBtn {
-                label: VpnState.tor-bootstrapping ? "Проверка..." : "Проверить Tor";
-                tooltip-text: "Поднять встроенный Tor (arti-client) и проверить соединение без влияния на стриминг";
+                label: VpnState.tor-bootstrapping ? "Отменить Tor" : "Проверить Tor";
+                tooltip-text: "Поднять встроенный Tor (arti-client) и проверить соединение (при подключении — отменить)";
                 clicked => {
-                    if !VpnState.tor-bootstrapping {
-                        VpnState.test-tor-connection();
-                    }
+                    VpnState.test-tor-connection();
                 }
             }
         }

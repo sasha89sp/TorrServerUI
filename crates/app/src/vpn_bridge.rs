@@ -239,7 +239,9 @@ pub fn wire_vpn_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 s.amnezia.tor.enabled = !s.amnezia.tor.enabled;
             });
             if !updated.amnezia.tor.enabled {
-                c.vpn.manager.shutdown();
+                c.vpn.manager.shutdown_tor();
+            } else {
+                c.vpn.manager.clear_tor_cooldown();
             }
             if let Some(win) = w.upgrade() {
                 sync_vpn_ui(&c, &win);
@@ -255,6 +257,8 @@ pub fn wire_vpn_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             c.mutate_settings(|s| {
                 s.amnezia.tor.bridges_text = text.clone();
             });
+            c.vpn.manager.shutdown_tor();
+            c.vpn.manager.clear_tor_cooldown();
             let count = text
                 .lines()
                 .flat_map(|l| l.split(';'))
