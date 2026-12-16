@@ -10,16 +10,17 @@
 - `HANDOFF.yaml` — статус этапов сборки и точный следующий шаг.
 - `BUGS.md` — известные ограничения ОС и среды.
 - `CHANGELOG.md` — история версий (встраивается в бинарник через `include_str!`).
-- `Cargo.toml` — корневой манифест Cargo workspace (7 крейтов: `core`, `infra`, `platform`, `rqbit`, `asrx-p2p`, `ui`, `app`; версия `1.5.0`, профиль `release`).
+- `Cargo.toml` — корневой манифест Cargo workspace (7 крейтов: `core`, `infra`, `platform`, `rqbit`, `asrx-p2p`, `ui`, `app`; версия `1.5.0`, профиль `release` с `codegen-units = 16` для внешних зависимостей).
 - `docs/Прочитай меня — Запуск на macOS.txt` — русская инструкция для пользователей macOS (снятие карантина Gatekeeper `xattr -cr` и встроенный `aria2c`).
 - `.github/scripts/bundle_macos_aria2.py` — скрипт упаковки `aria2c` и всех не-системных Homebrew `.dylib` в `AsrX.app/Contents/MacOS/` + `Contents/Frameworks/` (arm64 / x64 / universal).
-- `.github/workflows/build-windows.yml` — автосборка Windows x64 portable (`AsrX-windows-x64.exe` и `AsrX-windows-x64-portable.zip`, вызываемый через `workflow_call`).
-- `.github/workflows/build-macos.yml` — автосборка macOS на `macos-latest` (`AsrX-macos-arm64.zip`, `AsrX-macos-x64.zip`, `AsrX-macos-universal.dmg` с `AsrX.app`, встроенным `aria2c`, `AppIcon.icns`, ad-hoc `codesign` и памяткой macOS).
-- `.github/workflows/build-android.yml` — автосборка Android arm64 APK (`setup-java@v5`, `cargo-ndk --platform 26`, `-Wl,-z,max-page-size=16384`, `renderer-software`, упаковка `TorrServer-android-arm64` в `jniLibs/arm64-v8a/libtorrserver_matrix.so` для обхода W^X, опциональная подпись релизным keystore → `AsrX-android.apk`).
-- `.github/workflows/release.yml` — единый релизный workflow по тегу `v*` и ручному запуску: независимая сборка Windows, macOS и Android (сбой одной платформы не отменяет публикацию остальных), генерация `checksums.txt` (SHA-256) и публикация в GitHub Releases.
+- `.github/workflows/build-windows.yml` — параллельные тесты (`cargo-nextest` + `lld-link`, `debug=0`) и релизная сборка Windows x64 portable (`AsrX-windows-x64.exe` и `AsrX-windows-x64-portable.zip`).
+- `.github/workflows/build-macos.yml` — параллельные тесты (`cargo-nextest`), параллельные релизные сборки `arm64`/`x64` и упаковка `AsrX-macos-arm64.zip`, `AsrX-macos-x64.zip`, `AsrX-macos-universal.dmg`.
+- `.github/workflows/build-android.yml` — параллельные тесты (`cargo-nextest` на Linux + `cargo ndk --no-run` для `arm64-v8a`) и релизная сборка Android arm64 APK → `AsrX-android.apk`.
+- `.github/workflows/release.yml` — единый релизный workflow по тегу `v*` и ручному запуску: скачивает артефакты только от успешно прошедших (включая тесты) платформ, генерирует `checksums.txt` (SHA-256) и публикует в GitHub Releases.
 
 ## Слой `core` (`crates/core` — 0% привязки к ОС)
 - `crates/core/Cargo.toml` — манифест крейта `torrserver-core`.
+- `crates/core/src/cli.rs` — переносимый парсер аргументов запуска `CliArgs` (`--data-dir`, `--minimized`/`-m`, `--after-update`, `--wait-pid`, `--internal-webview`, `--title`, `--harvest-cookies`).
 - `crates/core/src/lib.rs` — публичные реэкспорты доменного слоя.
 - `crates/core/src/settings.rs` — `AppSettings` (`schema_version = 2`, `revision`, `extra`, `simple_mode`, `EngineSettings`, `PlayerSettings`, `SearchSettings`, `WebDavSettings`, `WorkspaceSettings`, `AmneziaSettings`, `PlaylistSettings`, `DownloadSettings`, `MetadataSettings`, `SeriesTrackerSettings`, `update_repo`), валидация версии и слияние.
 - `crates/core/src/settings_tests.rs` — юнит-тесты `AppSettings` и политики `revision`.
@@ -336,7 +337,6 @@
 - `crates/app/src/link_opener.rs` — единый маршрутизатор открытия ссылок (КП, IMDb, Трейлер, тема трекера, Open Source проекты) в системный браузер или встроенное окно (`Edge WebView2` / `macOS WKWebView` / `Android WebViewActivity`).
 - `crates/app/src/playback_ipc.rs` — фоновый монитор точной позиции просмотра MPV/VLC IPC с записью в SQLite `playback_positions`, обновлением бейджей карточек и синхронизацией в `lampa_timeline` LAN-моста.
 - `crates/app/src/series_tracker_bridge.rs` — контроллер опционального трекера новых серий (колбэки `SeriesTrackerState`, периодический цикл, исключение сериалов и 1-кликовая автозамена раздачи в MatriX с миграцией просмотренных серий по `SxxExx`, позиций, заметок, плейлистов и постера).
-- `crates/app/src/cli.rs` — парсер `--data-dir`, `--minimized`/`-m` и `--internal-webview`/`--title`.
 - `crates/app/src/os_bridge.rs` — мост Win32 `HWND`: геометрия окна, DWM dark titlebar, `WM_DROPFILES`, системный трей и фокус окна.
 - `crates/app/src/simple_mode_bridge.rs` — контроллер «Режима Лайт», автовыбор `IINA`/`VLC`/`mpv` и модальный мастер установки плеера на macOS, автозагрузка движка MatriX при первом запуске.
 - `crates/app/src/stage8_helpers.rs` — инициализация `PlatformCapsState`, синхронизация/колбэки `MobileUiState`, строки Этапа 8 и общие тост-уведомления.

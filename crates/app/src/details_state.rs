@@ -304,48 +304,11 @@ impl DetailsContext {
     }
 }
 
-pub fn parse_watched_files_json(raw: &str) -> HashSet<i32> {
-    let mut out = HashSet::new();
-    let trimmed = raw.trim().trim_start_matches('[').trim_end_matches(']');
-    if trimmed.is_empty() {
-        return out;
-    }
-    for part in trimmed.split(',') {
-        if let Ok(id) = part.trim().parse::<i32>() {
-            out.insert(id);
-        }
-    }
-    out
-}
-
-pub fn format_watched_files_json(ids: &HashSet<i32>) -> String {
-    let mut sorted: Vec<i32> = ids.iter().copied().collect();
-    sorted.sort_unstable();
-    let body: Vec<String> = sorted.into_iter().map(|id| id.to_string()).collect();
-    format!("[{}]", body.join(","))
-}
+pub use torrserver_core::{format_watched_files_json, parse_watched_files_json};
 
 pub fn now_unix_secs() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn roundtrips_watched_file_ids_json() {
-        let mut ids = HashSet::new();
-        ids.insert(5);
-        ids.insert(1);
-        ids.insert(12);
-        let serialized = format_watched_files_json(&ids);
-        assert_eq!(serialized, "[1,5,12]");
-        let parsed = parse_watched_files_json(&serialized);
-        assert_eq!(parsed, ids);
-        assert!(parse_watched_files_json("[]").is_empty());
-    }
 }

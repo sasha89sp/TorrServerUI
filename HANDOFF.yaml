@@ -27,13 +27,16 @@ next_action: >
       `MusicHeroCard` (`music_hero_card.slint`) и устранены циклы привязок Slint; переведены на
       компактную мобильную вёрстку все экраны и боковые инспекторы с выделением 6 подмодулей
       в пределах `<= 498` строк на файл.
-  (6) GitHub Actions CI (`build-windows.yml`, `build-macos.yml`, `build-android.yml`):
-      тесты и релизные сборки вынесены в параллельные job; в `test-*` отключены `debuginfo=2`
-      (`CARGO_PROFILE_DEV_DEBUG=0`, `CARGO_PROFILE_TEST_DEBUG=0`, `CARGO_INCREMENTAL=0`,
-      `CARGO_BUILD_JOBS=2`) и исключена дублирующая тестовая компиляция `torrserver-ui` без тестов
-      (устраняет LLVM OOM на Windows и OOM/SIGTERM на Linux); в `test-android` тесты `core`/`rqbit`/
-      `asrx-p2p` запускаются на Linux-хосте, а Android-тесты собираются и линкуются через
-      `cargo ndk --no-run` (без попытки линковки host `cc` и запуска arm64-бинарников на x86_64).
+  (6) GitHub Actions CI (`Cargo.toml`, `release.yml`, `build-{windows,macos,android}.yml`):
+      тесты и релизные сборки вынесены в параллельные job; в `Cargo.toml` для внешних
+      зависимостей включён `[profile.release.package."*"] codegen-units = 16`; 2 чистых unit-теста
+      (`CliArgs`, `watched_files_json`) перенесены из `torrserver-app` в `torrserver-core`, чтобы
+      `test-windows` и `test-macos` прогоняли все 111 тестов через `cargo-nextest` (с `lld-link`
+      на Windows, `debug=0` и `save-always: true`) без дублирующей debug-сборки Slint UI;
+      `build-macos.yml` распараллелен на `build-macos-arm64` + `build-macos-x64` + `package-macos`;
+      в `test-android` тесты `core`/`rqbit`/`asrx-p2p` выполняются через `cargo-nextest` на Linux,
+      а Android-тесты компилируются и линкуются через `cargo ndk --no-run`; `release.yml`
+      публикует артефакты строго по платформам, успешно прошедшим и тесты, и сборку.
   Примечание по верификации: в контейнере превью AI Studio установлен Node/Vite
   (`compile_applet`/`lint_applet`), но отсутствует Rust toolchain (`cargo`) и Android Gradle SDK;
   полная компиляция Rust/Slint/APK и прогон `cargo test` выполняются в GitHub Actions CI.

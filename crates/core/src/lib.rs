@@ -1,3 +1,4 @@
+pub mod cli;
 pub mod credits;
 pub mod diagnostics;
 pub mod downloads;
@@ -57,10 +58,11 @@ pub use metadata::{
     SpeedHistory, TorrentDetailsData, TorrentMetadata, SPEED_HISTORY_POINTS,
 };
 pub use metadata_settings::{MetadataSettings, SearchPreviewScope};
+pub use cli::CliArgs;
 pub use models::{
-    compute_layout_mode, parse_quality_tags, DiagnosticEvent, EngineHealth, LayoutMode, LogLevel,
-    PeerInfo, QualityTag, TorrentFile, TorrentFilter, TorrentItem, TorrentNote, TorrentSort,
-    TorrentStatus, WorkspacePreset,
+    compute_layout_mode, format_watched_files_json, parse_quality_tags, parse_watched_files_json,
+    DiagnosticEvent, EngineHealth, LayoutMode, LogLevel, PeerInfo, QualityTag, TorrentFile,
+    TorrentFilter, TorrentItem, TorrentNote, TorrentSort, TorrentStatus, WorkspacePreset,
 };
 pub use modules::{AppModule, BuiltinModule, ExternalPluginDescriptor, ModuleRegistry};
 pub use music::{

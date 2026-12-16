@@ -34,10 +34,29 @@ jobs:
       - name: Cache Cargo registry and target
         uses: Swatinem/rust-cache@v2
         with:
-          key: windows-x64-test-v3
+          key: windows-x64-test-v4
+          save-always: true
 
-      - name: Run workspace unit tests
-        run: cargo test --workspace --exclude torrserver-ui --lib --tests --target x86_64-pc-windows-msvc
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+
+      - name: Enable lld-link for faster test linking if available
+        shell: pwsh
+        run: |
+          $lld = Get-Command lld-link.exe -ErrorAction SilentlyContinue
+          if (-not $lld -and (Test-Path "C:\Program Files\LLVM\bin\lld-link.exe")) {
+            "C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+            $lld = Get-Item "C:\Program Files\LLVM\bin\lld-link.exe"
+          }
+          if ($lld) {
+            "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=lld-link.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            Write-Host "Using lld-link.exe for test linking"
+          }
+
+      - name: Run workspace unit and integration tests
+        run: cargo nextest run --workspace --exclude torrserver-ui --exclude torrserver-app --lib --tests --target x86_64-pc-windows-msvc
 
   build-windows-x64:
     runs-on: windows-latest
@@ -59,6 +78,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           key: windows-x64-portable-v2
+          save-always: true
 
       - name: Build AsrX.exe (portable release)
         run: cargo build --release --package torrserver-app --bin AsrX --target x86_64-pc-windows-msvc

@@ -1,7 +1,6 @@
 mod app_updater_apply;
 mod app_updater_bridge;
 mod bootstrap;
-mod cli;
 mod detached_window;
 mod details_bridge;
 mod details_state;
@@ -82,8 +81,8 @@ mod webdav_sync;
 mod workspace_bridge;
 
 use bootstrap::bootstrap_app_on_large_stack;
-use cli::CliArgs;
 use diagnostics_bridge::refresh_crash_status_async;
+use torrserver_core::CliArgs;
 use diagnostics_tasks::{run_self_check_action, start_live_profiler_loop};
 use downloads_worker::start_downloads_maintenance_loop;
 use engine_bridge::start_background_services;

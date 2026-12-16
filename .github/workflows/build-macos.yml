@@ -34,44 +34,105 @@ jobs:
       - name: Cache Cargo registry and target
         uses: Swatinem/rust-cache@v2
         with:
-          key: macos-test-v3
+          key: macos-test-v4
+          save-always: true
 
-      - name: Run workspace unit tests (arm64)
-        run: cargo test --workspace --exclude torrserver-ui --lib --tests --target aarch64-apple-darwin
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
 
-  build-macos:
+      - name: Run workspace unit and integration tests (arm64)
+        run: cargo nextest run --workspace --exclude torrserver-ui --exclude torrserver-app --lib --tests --target aarch64-apple-darwin
+
+  build-macos-arm64:
     runs-on: macos-latest
     env:
       CARGO_TERM_COLOR: always
       MACOSX_DEPLOYMENT_TARGET: "11.0"
       ASRX_RC_NUMBER: ${{ inputs.rc_number }}
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Rust stable toolchain (Apple Silicon + Intel)
+      - name: Install Rust stable toolchain (Apple Silicon)
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
+          targets: aarch64-apple-darwin
 
-      - name: Cache Cargo registry and target
+      - name: Cache Cargo registry and arm64 target
         uses: Swatinem/rust-cache@v2
         with:
-          key: macos-asrx-v2
-
-      - name: Install Homebrew aria2 for arm64 bundling
-        run: brew install aria2
+          key: macos-asrx-arm64-v1
+          save-always: true
 
       - name: Build AsrX (Apple Silicon arm64)
         run: cargo build --release --package torrserver-app --bin AsrX --target aarch64-apple-darwin
 
+      - name: Upload arm64 binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-bin-arm64
+          path: target/aarch64-apple-darwin/release/AsrX
+          if-no-files-found: error
+
+  build-macos-x64:
+    runs-on: macos-latest
+    env:
+      CARGO_TERM_COLOR: always
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+      ASRX_RC_NUMBER: ${{ inputs.rc_number }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain (Intel x86_64)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin
+
+      - name: Cache Cargo registry and x64 target
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: macos-asrx-x64-v1
+          save-always: true
+
       - name: Build AsrX (Intel x86_64)
         run: cargo build --release --package torrserver-app --bin AsrX --target x86_64-apple-darwin
+
+      - name: Upload x64 binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-bin-x64
+          path: target/x86_64-apple-darwin/release/AsrX
+          if-no-files-found: error
+
+  package-macos:
+    needs: [build-macos-arm64, build-macos-x64]
+    runs-on: macos-latest
+    env:
+      ASRX_RC_NUMBER: ${{ inputs.rc_number }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download arm64 and x64 binaries
+        uses: actions/download-artifact@v4
+        with:
+          pattern: macos-bin-*
+          path: dist-in
+
+      - name: Install Homebrew aria2 for bundling
+        run: brew install aria2
 
       - name: Package AsrX.app bundles (arm64, x64, universal DMG) with bundled aria2c and guide
         run: |
           set -euo pipefail
+          BIN_ARM="dist-in/macos-bin-arm64/AsrX"
+          BIN_X64="dist-in/macos-bin-x64/AsrX"
+          test -f "$BIN_ARM" && test -f "$BIN_X64"
+          chmod +x "$BIN_ARM" "$BIN_X64"
+
           STAGE="dist-macos"
           rm -rf "$STAGE" AppIcon.iconset AsrX-macos-*.zip AsrX-macos-universal.dmg
           mkdir -p "$STAGE" AppIcon.iconset
@@ -162,7 +223,7 @@ jobs:
           STAGE_ARM="$STAGE/arm64"
           APP_ARM="$STAGE_ARM/AsrX.app"
           init_bundle_skeleton "$APP_ARM"
-          cp "target/aarch64-apple-darwin/release/AsrX" "$APP_ARM/Contents/MacOS/AsrX"
+          cp "$BIN_ARM" "$APP_ARM/Contents/MacOS/AsrX"
           chmod +x "$APP_ARM/Contents/MacOS/AsrX"
           python3 .github/scripts/bundle_macos_aria2.py bundle-arm64 \
             --src "$(brew --prefix aria2)/bin/aria2c" \
@@ -178,7 +239,7 @@ jobs:
           STAGE_X64="$STAGE/x64"
           APP_X64="$STAGE_X64/AsrX.app"
           init_bundle_skeleton "$APP_X64"
-          cp "target/x86_64-apple-darwin/release/AsrX" "$APP_X64/Contents/MacOS/AsrX"
+          cp "$BIN_X64" "$APP_X64/Contents/MacOS/AsrX"
           chmod +x "$APP_X64/Contents/MacOS/AsrX"
           HAS_X64_ARIA=0
           if python3 .github/scripts/bundle_macos_aria2.py bundle-x64 --app "$APP_X64"; then
@@ -195,10 +256,7 @@ jobs:
           STAGE_UNI="$STAGE/universal"
           APP_UNI="$STAGE_UNI/AsrX.app"
           init_bundle_skeleton "$APP_UNI"
-          lipo -create \
-            "target/aarch64-apple-darwin/release/AsrX" \
-            "target/x86_64-apple-darwin/release/AsrX" \
-            -output "$APP_UNI/Contents/MacOS/AsrX"
+          lipo -create "$BIN_ARM" "$BIN_X64" -output "$APP_UNI/Contents/MacOS/AsrX"
           chmod +x "$APP_UNI/Contents/MacOS/AsrX"
           if [ "$HAS_X64_ARIA" = "1" ]; then
             python3 .github/scripts/bundle_macos_aria2.py merge-universal \

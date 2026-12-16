@@ -54,11 +54,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download available build artifacts
+      - name: Download Windows artifacts (only if passed)
+        if: needs.build-windows.result == 'success'
         uses: actions/download-artifact@v4
         with:
+          name: AsrX-windows-x64
           path: release-artifacts
-          merge-multiple: true
+
+      - name: Download macOS artifacts (only if passed)
+        if: needs.build-macos.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: AsrX-macos
+          path: release-artifacts
+
+      - name: Download Android artifacts (only if passed)
+        if: needs.build-android.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: AsrX-android
+          path: release-artifacts
 
       - name: Generate SHA-256 checksums.txt
         run: |
