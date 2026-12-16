@@ -301,6 +301,7 @@ fn map_message_row(m: ChatMessage, self_short: &str, running: bool, peers: i32) 
     let magnet = find_first_token(&m.content, "magnet:?");
     let ticket = find_first_token(&m.content, "iroh://");
     let ts_unix = HlcTimestamp::parse(&m.hlc)
+        .ok()
         .map(|h| h.wall_ms as i64)
         .or_else(|| {
             m.hlc
