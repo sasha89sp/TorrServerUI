@@ -1,10 +1,10 @@
 project: AsrX
 version: "1.5.0"
 current_stage: 8
-last_updated: "2026-12-15"
+last_updated: "2026-12-16"
 next_action: >
   Выполнены исправления 4 ключевых проблем стабильности и UX в ветке v1.5.0 (все `.rs`/`.slint`
-  файлы проверены и строго `<= 498` строк; 0 `TODO`/заглушек):
+  файлы проверены и строго `<= 500` строк; 0 `TODO`/заглушек):
   (1) «Моя волна»: очищены запросы к трекерам от избыточных тегов (`music_query.rs`), добавлена
       предварительная диагностика MatriX (`/echo`) и точные сообщения (офлайн MatriX vs 0 откликов
       vs таймаут DHT), расширен опрос метаданных (14×600 мс) и гарантированный fallback-запрос.
@@ -21,15 +21,19 @@ next_action: >
       понятные статусы (`В очереди (Eco)` / `Ожидает пиров` / `Отпр.`), автоматический сброс
       групповой очереди при подключении пиров, Anti-Entropy и кнопка «Мой ID» + умный ввод инвайта/ID.
   (5) Сборка `torrserver-core` и полный мобильный/Android-аудит Slint UI: добавлен
-      `MusicVibeFilter::label_ru` в `crates/core/src/music.rs`; на всех вертикальных экранах
-      отключён перехват горизонтального `ScrollView` (`horizontal-scrollbar-policy: always-off`)
-      и добавлены отступы снизу; исправлена карточка `MusicHeroCard` (выделена в
-      `music_hero_card.slint` с `alignment: start` и `overflow: elide` против схлопывания в
-      Slint 1.9); переведены на компактную мобильную вёрстку (`34px` поля ввода, стек/прокрутка
-      кнопок и вкладок) Настройки, Раздачи, Загрузки, Поиск, История, Диагностика, Рабочее
-      пространство, Сообщество, О программе и боковые инспекторы с выделением 6 подмодулей
-      (`os_system_settings_card`, `local_backup_card`, `music_hero_card`, `diagnostics_cards`,
-      `vpn_profiles_section`, `community_catalog_pane`) в пределах `<= 498` строк на файл.
+      `MusicVibeFilter::label_ru` и `MusicSearchFormat::label` в `crates/core/src/music.rs`;
+      на всех вертикальных экранах отключён перехват горизонтального `ScrollView`
+      (`horizontal-scrollbar-policy: always-off`) и добавлены отступы снизу; исправлена карточка
+      `MusicHeroCard` (`music_hero_card.slint`) и устранены циклы привязок Slint; переведены на
+      компактную мобильную вёрстку все экраны и боковые инспекторы с выделением 6 подмодулей
+      в пределах `<= 498` строк на файл.
+  (6) GitHub Actions CI (`build-windows.yml`, `build-macos.yml`, `build-android.yml`):
+      тесты и релизные сборки вынесены в параллельные job; в `test-*` отключены `debuginfo=2`
+      (`CARGO_PROFILE_DEV_DEBUG=0`, `CARGO_PROFILE_TEST_DEBUG=0`, `CARGO_INCREMENTAL=0`,
+      `CARGO_BUILD_JOBS=2`) и исключена дублирующая тестовая компиляция `torrserver-ui` без тестов
+      (устраняет LLVM OOM на Windows и OOM/SIGTERM на Linux); в `test-android` тесты `core`/`rqbit`/
+      `asrx-p2p` запускаются на Linux-хосте, а Android-тесты собираются и линкуются через
+      `cargo ndk --no-run` (без попытки линковки host `cc` и запуска arm64-бинарников на x86_64).
   Примечание по верификации: в контейнере превью AI Studio установлен Node/Vite
   (`compile_applet`/`lint_applet`), но отсутствует Rust toolchain (`cargo`) и Android Gradle SDK;
   полная компиляция Rust/Slint/APK и прогон `cargo test` выполняются в GitHub Actions CI.

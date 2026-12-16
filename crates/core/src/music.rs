@@ -13,21 +13,16 @@ fn default_true() -> bool {
     true
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MusicQualityPref {
     #[serde(alias = "auto_mp3_first")]
     Any,
+    #[default]
     #[serde(alias = "mp3_only")]
     PreferMp3,
     #[serde(alias = "flac_preferred")]
     PreferFlac,
-}
-
-impl Default for MusicQualityPref {
-    fn default() -> Self {
-        Self::PreferMp3
-    }
 }
 
 impl MusicQualityPref {
@@ -48,18 +43,13 @@ impl MusicQualityPref {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MusicDiscoveryLevel {
     Familiar85,
+    #[default]
     Balanced75,
     Explore50,
-}
-
-impl Default for MusicDiscoveryLevel {
-    fn default() -> Self {
-        Self::Balanced75
-    }
 }
 
 impl MusicDiscoveryLevel {

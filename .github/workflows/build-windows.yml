@@ -17,6 +17,10 @@ jobs:
     runs-on: windows-latest
     env:
       CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_BUILD_JOBS: "2"
       RUSTFLAGS: "-C target-feature=+crt-static -C link-arg=/STACK:8388608"
     steps:
       - name: Checkout repository
@@ -30,10 +34,10 @@ jobs:
       - name: Cache Cargo registry and target
         uses: Swatinem/rust-cache@v2
         with:
-          key: windows-x64-test-v2
+          key: windows-x64-test-v3
 
       - name: Run workspace unit tests
-        run: cargo test --workspace --target x86_64-pc-windows-msvc
+        run: cargo test --workspace --exclude torrserver-ui --lib --tests --target x86_64-pc-windows-msvc
 
   build-windows-x64:
     runs-on: windows-latest
