@@ -37,6 +37,22 @@ next_action: >
       в `test-android` тесты `core`/`rqbit`/`asrx-p2p` выполняются через `cargo-nextest` на Linux,
       а Android-тесты компилируются и линкуются через `cargo ndk --no-run`; `release.yml`
       публикует артефакты строго по платформам, успешно прошедшим и тесты, и сборку.
+  (7) Исправления по runtime-отчёту v1.5.0-rc-52:
+      - `crates/infra/src/vpn/embedded_tor.rs`: устранён баг самоотмены `arti-client`
+        (`ensure_started_inner` вызывал `shutdown()` -> `cancel_bootstrap()` после чтения
+        `my_gen`, из-за чего любая попытка запуска немедленно завершалась
+        «Подключение к сети Tor отменено.»); добавлен `stop_running_server()`, таймауты
+        холодного старта увеличены до 35с (прямой) / 45с (с мостами).
+      - `crates/ui/ui/components/music_library_tab.slint` и `storage_manager_card.slint`:
+        условные `if !compact` / `if compact` внутри `Rectangle` обёрнуты в безусловный
+        `VerticalLayout`, чтобы карточки «Мои треки» и «Хранилище и очистка» не схлопывались
+        в 0px с наложением в Slint 1.9.
+  (8) Интеграция Яндекс Музыки и ускорение первого запуска «Моей волны»:
+      - Добавлена интеграция бесключевого чарта Яндекс Музыки (`https://api.music.yandex.net/landing3/chart`)
+        как основного источника с автоматическим откатом на Apple Music RU/US и Deezer (`music_charts.rs`).
+      - Оптимизирован первый запуск «Моей волны» (`music_query.rs`): мгновенный локальный старт
+        по статическим жанровым сидам без ожидания сетевых запросов похожих артистов на холодном старте,
+        асинхронное фоновое пополнение кеша и быстрые сетевые таймауты.
   Примечание по верификации: в контейнере превью AI Studio установлен Node/Vite
   (`compile_applet`/`lint_applet`), но отсутствует Rust toolchain (`cargo`) и Android Gradle SDK;
   полная компиляция Rust/Slint/APK и прогон `cargo test` выполняются в GitHub Actions CI.

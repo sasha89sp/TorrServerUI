@@ -92,10 +92,12 @@ export component StorageManagerCard inherits Rectangle {
                 border-width: 1px;
                 border-color: Theme.border-default;
 
-                if !compact : HorizontalLayout {
+                VerticalLayout {
                     padding: 10px;
-                    spacing: 10px;
-                    alignment: space-between;
+
+                    if !compact : HorizontalLayout {
+                        spacing: 10px;
+                        alignment: space-between;
 
                     VerticalLayout {
                         horizontal-stretch: 1;
@@ -135,10 +137,9 @@ export component StorageManagerCard inherits Rectangle {
                     }
                 }
 
-                if compact : VerticalLayout {
-                    padding: 10px;
-                    spacing: 6px;
-                    alignment: start;
+                    if compact : VerticalLayout {
+                        spacing: 6px;
+                        alignment: start;
 
                     Text {
                         text: cat.title;
@@ -169,6 +170,7 @@ export component StorageManagerCard inherits Rectangle {
                             danger: cat.id == "videos";
                             clicked => { DownloadsState.clear-storage-category(cat.id); }
                         }
+                    }
                     }
                 }
             }

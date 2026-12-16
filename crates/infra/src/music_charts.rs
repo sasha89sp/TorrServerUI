@@ -31,9 +31,6 @@ pub async fn fetch_similar_artists(
         if found.is_empty() {
             found = fetch_itunes_related(&client, clean).await;
         }
-        if found.is_empty() {
-            found = fetch_musicbrainz_related(&client, clean).await;
-        }
         for rel in found {
             let trimmed = rel.trim();
             if trimmed.len() < 2 {
@@ -135,62 +132,8 @@ async fn fetch_itunes_related(client: &reqwest::Client, artist: &str) -> Vec<Str
     related
 }
 
-async fn fetch_musicbrainz_related(client: &reqwest::Client, artist: &str) -> Vec<String> {
-    let url = format!(
-        "https://musicbrainz.org/ws/2/artist?query={}&fmt=json&limit=8",
-        percent_encode_basic(artist)
-    );
-    let Ok(resp) = client
-        .get(&url)
-        .header("User-Agent", "AsrX/1.4 (https://github.com/torrserverui)")
-        .send()
-        .await
-    else {
-        return Vec::new();
-    };
-    let Ok(json) = resp.json::<Value>().await else {
-        return Vec::new();
-    };
-    let first_tag = json
-        .get("artists")
-        .and_then(|v| v.as_array())
-        .and_then(|arr| arr.first())
-        .and_then(|a| a.get("tags"))
-        .and_then(|t| t.as_array())
-        .and_then(|tags| tags.first())
-        .and_then(|t| t.get("name"))
-        .and_then(|s| s.as_str())
-        .unwrap_or("");
-    if first_tag.is_empty() {
-        return Vec::new();
-    }
-    let tag_url = format!(
-        "https://musicbrainz.org/ws/2/artist?query=tag:{}&fmt=json&limit=10",
-        percent_encode_basic(first_tag)
-    );
-    let Ok(r2) = client
-        .get(&tag_url)
-        .header("User-Agent", "AsrX/1.4 (https://github.com/torrserverui)")
-        .send()
-        .await
-    else {
-        return Vec::new();
-    };
-    let Ok(j2) = r2.json::<Value>().await else {
-        return Vec::new();
-    };
-    j2.get("artists")
-        .and_then(|v| v.as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|a| a.get("name").and_then(|n| n.as_str()).map(String::from))
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// Fetches popular music charts for Day / Week / Month via keyless APIs:
-/// Deezer Public Chart API -> Apple Music RSS fallback.
+/// Fetches popular music charts via keyless APIs:
+/// Yandex Music Chart -> Apple Music RSS -> Deezer fallback.
 pub async fn fetch_music_chart(
     period: MusicTopPeriod,
     vpn_socks5h_proxy: Option<&str>,
@@ -198,29 +141,12 @@ pub async fn fetch_music_chart(
     let client = build_search_http_client(vpn_socks5h_proxy, 4, 9)
         .map_err(|e| format!("HTTP ошибка чарта: {e}"))?;
 
-    let deezer_urls: &[&str] = match period {
-        MusicTopPeriod::Day => &[
-            "https://api.deezer.com/playlist/3155776842/tracks?limit=35",
-            "https://api.deezer.com/chart/0/tracks?limit=35",
-        ],
-        MusicTopPeriod::Week => &[
-            "https://api.deezer.com/chart/0/tracks?limit=40",
-        ],
-        MusicTopPeriod::Month => &[
-            "https://api.deezer.com/playlist/1111142221/tracks?limit=40",
-            "https://api.deezer.com/chart/0/tracks?limit=40",
-        ],
-    };
-
-    for &url in deezer_urls {
-        if let Ok(items) = fetch_deezer_chart_url(&client, url).await {
-            if !items.is_empty() {
-                return Ok(items);
-            }
+    if let Ok(items) = fetch_yandex_chart(&client).await {
+        if !items.is_empty() {
+            return Ok(items);
         }
     }
 
-    // Fallback: Apple Music keyless RSS feed (RU then US).
     let apple_urls: &[&str] = match period {
         MusicTopPeriod::Day => &[
             "https://rss.applemarketingtools.com/api/v2/ru/music/most-played/35/songs.json",
@@ -244,7 +170,58 @@ pub async fn fetch_music_chart(
         }
     }
 
-    Err("Не удалось загрузить музыкальный чарт (Deezer / Apple Music недоступны)".to_string())
+    let deezer_urls: &[&str] = match period {
+        MusicTopPeriod::Day => &[
+            "https://api.deezer.com/playlist/3155776842/tracks?limit=35",
+            "https://api.deezer.com/chart/0/tracks?limit=35",
+        ],
+        MusicTopPeriod::Week => &[
+            "https://api.deezer.com/chart/0/tracks?limit=40",
+        ],
+        MusicTopPeriod::Month => &[
+            "https://api.deezer.com/playlist/1111142221/tracks?limit=40",
+            "https://api.deezer.com/chart/0/tracks?limit=40",
+        ],
+    };
+
+    for &url in deezer_urls {
+        if let Ok(items) = fetch_deezer_chart_url(&client, url).await {
+            if !items.is_empty() {
+                return Ok(items);
+            }
+        }
+    }
+
+    Err("Не удалось загрузить музыкальный чарт (Yandex / Apple / Deezer недоступны)".to_string())
+}
+
+async fn fetch_yandex_chart(client: &reqwest::Client) -> Result<Vec<MusicChartItem>, String> {
+    let resp = client.get("https://api.music.yandex.net/landing3/chart")
+        .header("Referer", "https://music.yandex.ru/")
+        .send().await.map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("Yandex HTTP {}", resp.status()));
+    }
+    let json = resp.json::<Value>().await.map_err(|e| e.to_string())?;
+    let arr = json.get("result")
+        .and_then(|r| r.get("chart").or_else(|| r.get("tracks")))
+        .and_then(|v| v.as_array())
+        .ok_or_else(|| "Yandex chart structure missing".to_string())?;
+    let mut out = Vec::with_capacity(arr.len());
+    for (idx, item) in arr.iter().enumerate() {
+        let tr = item.get("track").unwrap_or(item);
+        let title = tr.get("title").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+        let artist = tr.get("artists").and_then(|v| v.as_array()).and_then(|a| a.first())
+            .and_then(|x| x.get("name")).and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+        if title.is_empty() || artist.is_empty() { continue; }
+        let dur = tr.get("durationMs").and_then(|v| v.as_u64()).unwrap_or(0);
+        let album = tr.get("albums").and_then(|v| v.as_array()).and_then(|a| a.first())
+            .and_then(|x| x.get("title")).and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+        let cover_raw = tr.get("coverUri").and_then(|v| v.as_str()).unwrap_or("");
+        let cover_url = if cover_raw.is_empty() { String::new() } else { format!("https://{}", cover_raw.replace("%%", "200x200")) };
+        out.push(MusicChartItem { rank: (idx + 1) as u32, title, artist, album, duration_ms: dur, cover_url, source: "Yandex Music".to_string() });
+    }
+    Ok(out)
 }
 
 async fn fetch_deezer_chart_url(

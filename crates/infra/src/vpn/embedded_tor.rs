@@ -202,7 +202,6 @@ impl EmbeddedTorBackend {
             }
 
             let _boot_guard = self.boot_lock.lock().await;
-            let my_gen = self.generation.load(Ordering::SeqCst);
             let port = cfg.effective_port();
             let bridges_fp = cfg.bridges_text.trim().to_string();
             let socks_url = format!("socks5h://127.0.0.1:{port}");
@@ -224,7 +223,10 @@ impl EmbeddedTorBackend {
                 }
             }
 
-            self.shutdown();
+            // Stop any stale local SOCKS listener without calling cancel_bootstrap(),
+            // otherwise self.generation would increment and self-cancel this bootstrap.
+            self.stop_running_server();
+            let my_gen = self.generation.load(Ordering::SeqCst);
             {
                 let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
                 guard.bootstrapping = true;
@@ -278,7 +280,11 @@ impl EmbeddedTorBackend {
                 }
             };
 
-            let timeout_secs = if has_bridges { 28 } else { 22 };
+            let timeout_secs = if has_bridges { 45 } else { 35 };
+            if self.generation.load(Ordering::SeqCst) != my_gen {
+                self.record_boot_error("Подключение к сети Tor отменено.", false);
+                return Err("Подключение к сети Tor отменено.".to_string());
+            }
             let boot_res = tokio::select! {
                 biased;
                 _ = self.cancel_notify.notified() => {
@@ -378,6 +384,15 @@ impl EmbeddedTorBackend {
         if with_cooldown {
             guard.cooldown_until = Some(Instant::now() + Duration::from_secs(BG_FAIL_COOLDOWN_SECS));
         }
+    }
+
+    #[cfg(feature = "embedded-tor")]
+    fn stop_running_server(&self) {
+        let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(h) = guard.server_abort.take() {
+            h.abort();
+        }
+        guard.running = false;
     }
 
     pub fn shutdown(&self) {

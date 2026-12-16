@@ -174,10 +174,12 @@ export component MusicLibraryTab inherits VerticalLayout {
         border-width: 1px;
         border-color: item.playing ? Theme.accent : Theme.border-default;
 
-        if !compact : HorizontalLayout {
+        VerticalLayout {
             padding: 10px;
-            spacing: 8px;
-            alignment: start;
+
+            if !compact : HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
 
             WaveActionBtn {
                 primary: item.playing;
@@ -263,9 +265,8 @@ export component MusicLibraryTab inherits VerticalLayout {
             }
         }
 
-        if compact : VerticalLayout {
-            padding: 10px;
-            spacing: 8px;
+            if compact : VerticalLayout {
+                spacing: 8px;
 
             HorizontalLayout {
                 spacing: 8px;
@@ -348,6 +349,7 @@ export component MusicLibraryTab inherits VerticalLayout {
                     icon: @image-url("../icons/close.svg");
                     clicked => { MusicState.delete-saved-track(item.id); }
                 }
+            }
             }
         }
     }
