@@ -17,7 +17,7 @@ component PowerPill inherits Rectangle {
     border-width: 1px;
     border-color: active
         ? active-color.transparentize(0.42)
-        : (ta.has-hover ? Theme.border-strong : Theme.border-default);
+        : (ta.has-hover ? Theme.accent.transparentize(0.45) : Theme.border-default);
 
     ta := TouchArea {
         mouse-cursor: pointer;
