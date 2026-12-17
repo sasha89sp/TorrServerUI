@@ -45,7 +45,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           key: windows-x64-test-v4
-          save-always: true
+          cache-on-failure: true
 
       - name: Install cargo-nextest
         uses: taiki-e/install-action@v2
@@ -90,7 +90,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           key: windows-x64-portable-v3-${{ inputs.use_lto && 'lto' || 'fast' }}
-          save-always: true
+          cache-on-failure: true
 
       - name: Build AsrX.exe (portable release)
         run: cargo build --release --package torrserver-app --bin AsrX --target x86_64-pc-windows-msvc

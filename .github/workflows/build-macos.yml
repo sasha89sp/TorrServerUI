@@ -45,7 +45,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           key: macos-test-v4
-          save-always: true
+          cache-on-failure: true
 
       - name: Install cargo-nextest
         uses: taiki-e/install-action@v2
@@ -76,7 +76,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           key: macos-asrx-arm64-v2-${{ inputs.use_lto && 'lto' || 'fast' }}
-          save-always: true
+          cache-on-failure: true
 
       - name: Build AsrX (Apple Silicon arm64)
         run: cargo build --release --package torrserver-app --bin AsrX --target aarch64-apple-darwin
@@ -109,7 +109,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           key: macos-asrx-x64-v2-${{ inputs.use_lto && 'lto' || 'fast' }}
-          save-always: true
+          cache-on-failure: true
 
       - name: Build AsrX (Intel x86_64)
         run: cargo build --release --package torrserver-app --bin AsrX --target x86_64-apple-darwin
