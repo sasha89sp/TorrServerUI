@@ -130,11 +130,17 @@ pub fn toggle_windows_sys_proxy_action(
             SysProxyTarget::Awg => {
                 let ordered = select_ordered_configs(&cfg, &configs);
                 if let Some(first) = ordered.into_iter().next() {
-                    match c
-                        .vpn
-                        .manager
-                        .ensure_started_for_config_with_backend(&first, cfg.backend)
-                    {
+                    let c_awg = Arc::clone(&c);
+                    let backend = cfg.backend;
+                    let awg_res = tokio::task::spawn_blocking(move || {
+                        c_awg
+                            .vpn
+                            .manager
+                            .ensure_started_for_config_with_backend(&first, backend)
+                    })
+                    .await
+                    .unwrap_or_else(|e| Err(format!("Ошибка запуска AmneziaWG: {e}")));
+                    match awg_res {
                         Ok(_) => Ok(cfg.local_socks_port),
                         Err(e) => Err(format!("Не удалось запустить AmneziaWG: {e}")),
                     }

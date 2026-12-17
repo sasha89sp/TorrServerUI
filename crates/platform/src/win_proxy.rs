@@ -17,7 +17,8 @@ pub fn supports_windows_system_proxy() -> bool {
 #[cfg(target_os = "windows")]
 mod win_impl {
     use super::WinProxySnapshot;
-    use windows_sys::Win32::System::LibraryLoader::{FreeLibrary, GetProcAddress, LoadLibraryW};
+    use windows_sys::Win32::Foundation::FreeLibrary;
+    use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
     use winreg::enums::{HKEY_CURRENT_USER, KEY_READ, KEY_WRITE};
     use winreg::RegKey;
 
