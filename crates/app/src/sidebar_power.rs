@@ -102,7 +102,7 @@ pub fn wire_sidebar_power_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) 
                 )
                 || matches!(
                     aria2_st,
-                    Aria2RuntimeState::Active | Aria2RuntimeState::PausedForStream
+                    Aria2RuntimeState::Active | Aria2RuntimeState::PausedStream
                 );
 
             if running_now {

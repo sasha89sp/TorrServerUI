@@ -10,7 +10,7 @@ use torrserver_rqbit::{RqbitConfig, RqbitStartRequest};
 use torrserver_ui::slint;
 use torrserver_ui::MainWindow;
 
-use crate::downloads_aria2::{clear_fallback_mark, mark_fallback_once, update_record_and_ui};
+use crate::downloads_aria2::{clear_fallback_mark, update_record_and_ui};
 use crate::downloads_aria2_helpers::resolve_aria2_magnet;
 use crate::downloads_state::record_path_exists;
 use crate::downloads_worker::pump_download_queue;

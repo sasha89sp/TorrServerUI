@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::task::JoinSet;
 use torrserver_core::{
-    build_magnet_with_trackers, extract_infohash_from_magnet, music_track_match_score,
+    build_magnet_with_trackers, extract_infohash_from_magnet, music_query_track_relevance,
     parse_track_metadata, track_dedup_key, EngineSettings, MusicQualityPref, MusicTasteEntry,
     MusicTopPeriod, MusicTrack, SearchResult, TorrentFile,
 };
@@ -309,7 +309,7 @@ fn score_wave_track(
     {
         score += 12;
     }
-    let rel = music_track_match_score(query, &track.artist, &track.title);
+    let rel = music_query_track_relevance(&track.title, &track.artist, &track.file_name, query);
     if rel > 0 {
         score += (rel / 4).min(30);
     }

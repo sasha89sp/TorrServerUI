@@ -64,12 +64,18 @@ next_action: >
         полноэкранным универсальным поиском, категориями и сортировкой (`Сиды`, `Размер`, `Дата`, `Пиры`).
       - Внизу левого мини-пульта вынесены тумблеры питания/ОЗУ для ключевых подсистем (`sidebar_console_toggles.slint`, `sidebar_power.rs`, `manager.rs`).
   (11) Разделение тестовых и релизных прогонов CI по LTO (Вариант 3):
-      - В `.github/workflows/release.yml` и `build-{windows,macos,android}.yml` добавлен параметр `use_lto`.
-      - На обычных прогонах ветки `main` (`-rc-*`) и ручных запусках (`workflow_dispatch`) автоматически выставляются
-        `CARGO_PROFILE_RELEASE_LTO=false` и `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16` (быстрая сборка).
-      - При публикации финального релиза по тегу `v*` (или при явном выборе `use_lto=true` вручную) автоматически
-        включаются `CARGO_PROFILE_RELEASE_LTO=thin` и `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1`, с раздельным
-        кешем `Swatinem/rust-cache@v2` (`*-fast` vs `*-lto`).
+      - В `.github/workflows/release.yml` и `build-{windows,macos,android}.yml` добавлены параметры `use_lto` и `final_release`.
+      - При пуше из AI Studio Build в ветку `main` автоматически собирается быстрый тестовый пререлиз (`-rc-*`) с
+        `CARGO_PROFILE_RELEASE_LTO=false` и `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+      - Внутри GitHub финальный релиз без `-rc-` и с `CARGO_PROFILE_RELEASE_LTO=thin` (`codegen-units=1`) собирается
+        автоматически при создании/пуше тега `v*` ИЛИ вручную через вкладку Actions (`workflow_dispatch` с галочкой
+        `final_release`), с раздельным кешем `Swatinem/rust-cache@v2` (`*-fast` vs `*-lto`).
+  (12) Исправление ошибок компиляции в CI:
+      - `crates/app/src/music_discovery_fast.rs`: заменён ошибочный вызов `music_track_match_score` (5 аргументов) на
+        `music_query_track_relevance(&track.title, &track.artist, &track.file_name, query)` (4 аргумента).
+      - `crates/app/src/sidebar_power.rs`: исправлено имя варианта `Aria2RuntimeState::PausedForStream` на
+        `Aria2RuntimeState::PausedStream`.
+      - `crates/app/src/downloads_rqbit.rs`: удалён неиспользуемый импорт `mark_fallback_once`.
   Примечание по верификации: в контейнере превью AI Studio установлен Node/Vite
   (`compile_applet`/`lint_applet`), но отсутствует Rust toolchain (`cargo`) и Android Gradle SDK;
   полная компиляция Rust/Slint/APK и прогон `cargo test` выполняются в GitHub Actions CI.

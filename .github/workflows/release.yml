@@ -22,8 +22,13 @@ on:
       - 'AGENTS.md'
   workflow_dispatch:
     inputs:
+      final_release:
+        description: "Финальный релиз v<версия> (снимает -rc- и включает ThinLTO)"
+        required: false
+        type: boolean
+        default: false
       use_lto:
-        description: "Включить ThinLTO-оптимизацию (долгая сборка; по умолчанию выкл для тестовых прогонов)"
+        description: "Включить ThinLTO-оптимизацию (для тестового прогона; при финальном включается сама)"
         required: false
         type: boolean
         default: false
@@ -39,20 +44,20 @@ jobs:
   build-windows:
     uses: ./.github/workflows/build-windows.yml
     with:
-      rc_number: ${{ github.ref_type != 'tag' && format('{0}', github.run_number) || '' }}
-      use_lto: ${{ github.ref_type == 'tag' || inputs.use_lto == true }}
+      rc_number: ${{ (github.ref_type != 'tag' && inputs.final_release != true) && format('{0}', github.run_number) || '' }}
+      use_lto: ${{ github.ref_type == 'tag' || inputs.final_release == true || inputs.use_lto == true }}
 
   build-macos:
     uses: ./.github/workflows/build-macos.yml
     with:
-      rc_number: ${{ github.ref_type != 'tag' && format('{0}', github.run_number) || '' }}
-      use_lto: ${{ github.ref_type == 'tag' || inputs.use_lto == true }}
+      rc_number: ${{ (github.ref_type != 'tag' && inputs.final_release != true) && format('{0}', github.run_number) || '' }}
+      use_lto: ${{ github.ref_type == 'tag' || inputs.final_release == true || inputs.use_lto == true }}
 
   build-android:
     uses: ./.github/workflows/build-android.yml
     with:
-      rc_number: ${{ github.ref_type != 'tag' && format('{0}', github.run_number) || '' }}
-      use_lto: ${{ github.ref_type == 'tag' || inputs.use_lto == true }}
+      rc_number: ${{ (github.ref_type != 'tag' && inputs.final_release != true) && format('{0}', github.run_number) || '' }}
+      use_lto: ${{ github.ref_type == 'tag' || inputs.final_release == true || inputs.use_lto == true }}
     secrets: inherit
 
   publish-release:
@@ -105,6 +110,7 @@ jobs:
           WIN_RESULT: ${{ needs.build-windows.result }}
           MAC_RESULT: ${{ needs.build-macos.result }}
           AND_RESULT: ${{ needs.build-android.result }}
+          FINAL_RELEASE: ${{ inputs.final_release == true }}
         run: |
           python3 - <<'PY'
           import os, tomllib
@@ -118,10 +124,15 @@ jobs:
           ref_type = os.environ.get("GITHUB_REF_TYPE", "")
           ref_name = os.environ.get("GITHUB_REF_NAME", "")
           run_number = os.environ.get("GITHUB_RUN_NUMBER", "1")
+          final_manual = os.environ.get("FINAL_RELEASE", "").lower() == "true"
 
           if ref_type == "tag" and ref_name:
               tag_name = ref_name
               release_name = f"AsrX {ref_name}"
+              prerelease = "false"
+          elif final_manual:
+              tag_name = f"v{version}"
+              release_name = f"AsrX {tag_name}"
               prerelease = "false"
           else:
               tag_name = f"v{version}-rc-{run_number}"
