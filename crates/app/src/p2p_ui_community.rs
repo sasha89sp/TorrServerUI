@@ -81,10 +81,16 @@ pub fn wire_p2p_community_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) 
             if trimmed.is_empty() {
                 return;
             }
+            let cid = chat_id.to_string();
+            let recipient_peer_id = cid
+                .strip_prefix("dm:")
+                .or_else(|| cid.strip_prefix("direct:"))
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
             let _ = c.p2p.send_cmd(P2pUiCommand::SendMessage {
-                chat_id: chat_id.to_string(),
+                chat_id: cid,
                 text: trimmed,
-                recipient_peer_id: None,
+                recipient_peer_id,
             });
         });
     }

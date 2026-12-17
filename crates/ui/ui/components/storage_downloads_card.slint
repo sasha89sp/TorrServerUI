@@ -66,8 +66,8 @@ export component DownloadsSettingsCard inherits Rectangle {
                 horizontal-stretch: 1;
                 popup-min-width: 290px;
                 options: PlatformCapsState.supports-aria2
-                    ? ["librqbit (встроенный, по умолч.)", "Внешний модуль aria2c (.aria2)", "Гибрид (aria2c + MatriX)", "TorrServer MatriX (резервный)"]
-                    : ["librqbit (встроенный, по умолч.)", "TorrServer MatriX (резервный)"];
+                    ? ["librqbit (встроенный)", "Внешний модуль aria2c (.aria2)", "Гибрид (по умолч.: librqbit → aria2c / MatriX)", "TorrServer MatriX (резервный)"]
+                    : ["librqbit (встроенный)", "Гибрид (по умолч.: librqbit → MatriX)", "TorrServer MatriX (резервный)"];
                 selected-index: DownloadsState.backend-index;
                 selected(idx, _) => { DownloadsState.set-backend(idx); }
             }
@@ -85,8 +85,8 @@ export component DownloadsSettingsCard inherits Rectangle {
             SelectDropdown {
                 popup-min-width: 260px;
                 options: PlatformCapsState.supports-aria2
-                    ? ["librqbit (по умолч.)", "Внешний aria2c", "Гибрид (aria2c + MatriX)", "TorrServer MatriX"]
-                    : ["librqbit (встроенный)", "TorrServer MatriX"];
+                    ? ["librqbit (встроенный)", "Внешний aria2c", "Гибрид (по умолч.)", "TorrServer MatriX"]
+                    : ["librqbit (встроенный)", "Гибрид (по умолч.)", "TorrServer MatriX"];
                 selected-index: DownloadsState.backend-index;
                 selected(idx, _) => { DownloadsState.set-backend(idx); }
             }
@@ -110,7 +110,7 @@ export component DownloadsSettingsCard inherits Rectangle {
             wrap: word-wrap;
         }
 
-        if PlatformCapsState.supports-aria2 && DownloadsState.backend-index == 2 : Rectangle {
+        if (PlatformCapsState.supports-aria2 && DownloadsState.backend-index == 2) || (!PlatformCapsState.supports-aria2 && DownloadsState.backend-index == 1) : Rectangle {
             vertical-stretch: 0;
             border-radius: 6px;
             background: Theme.accent-soft;
@@ -120,7 +120,7 @@ export component DownloadsSettingsCard inherits Rectangle {
             HorizontalLayout {
                 padding: 8px;
                 Text {
-                    text: "Режим «Гибрид»: новые загрузки стартуют через внешний aria2c, а при ошибке или отсутствии пиров автоматически переходят на TorrServer MatriX.";
+                    text: "Режим «Гибрид» (по умолчанию): загрузки стартуют через встроенный Rust-движок librqbit, а при ошибке или отсутствии пиров автоматически переходят на aria2c (ПК) или TorrServer MatriX.";
                     color: Theme.text-secondary;
                     font-size: Theme.font-badge;
                     wrap: word-wrap;

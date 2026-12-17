@@ -94,20 +94,23 @@ pub fn claim_rqbit_targets(
     let active = list
         .iter()
         .filter(|r| {
-            r.backend == DownloadBackendKind::Rqbit && r.status == DownloadStatus::Downloading
+            matches!(r.backend, DownloadBackendKind::Rqbit | DownloadBackendKind::Hybrid)
+                && r.status == DownloadStatus::Downloading
         })
         .count();
     let mut slots = (parallel.clamp(1, 3) as usize).saturating_sub(active);
     let mut claimed = Vec::new();
-    for rec in list.iter_mut() {
-        if slots == 0 {
-            break;
-        }
-        if rec.backend == DownloadBackendKind::Rqbit && rec.status == DownloadStatus::Queued {
-            rec.status = DownloadStatus::Downloading;
-            rec.error_message.clear();
-            claimed.push(rec.clone());
-            slots -= 1;
+    for target_kind in [DownloadBackendKind::Rqbit, DownloadBackendKind::Hybrid] {
+        for rec in list.iter_mut() {
+            if slots == 0 {
+                break;
+            }
+            if rec.backend == target_kind && rec.status == DownloadStatus::Queued {
+                rec.status = DownloadStatus::Downloading;
+                rec.error_message.clear();
+                claimed.push(rec.clone());
+                slots -= 1;
+            }
         }
     }
     claimed
@@ -187,16 +190,13 @@ fn handle_rqbit_start_error(
     dl_cfg: &DownloadSettings,
     err: String,
 ) {
-    if dl_cfg.aria2_fallback_matrix && mark_fallback_once(&rec.id) {
-        rec.backend = DownloadBackendKind::Matrix;
-        rec.status = DownloadStatus::Queued;
-        rec.error_message.clear();
-        update_record_and_ui(c, weak, rec, true);
-        c.logger
-            .warn(format!("librqbit start failed ({err}); falling back to MatriX"));
-        show_toast(&c.runtime, weak, "librqbit сбой — переключаем на MatriX");
-        pump_download_queue(c, weak.clone());
-    } else {
+    if !crate::downloads_aria2_helpers::handle_rqbit_failure_fallback(
+        c,
+        weak,
+        rec,
+        dl_cfg,
+        err.clone(),
+    ) {
         rec.status = DownloadStatus::Error;
         rec.error_message = err.clone();
         update_record_and_ui(c, weak, rec, true);
@@ -351,6 +351,18 @@ async fn poll_rqbit_record_loop(
             let _ = c.downloads.rqbit.remove_task_keep_files(torrent_id).await;
             if let Ok(mut map) = c.downloads.rqbit_tasks.lock() {
                 map.remove(&rec.id);
+            }
+            if !in_seeding {
+                let dl_cfg = c.settings.lock().map(|s| s.downloads.clone()).unwrap_or_default();
+                if crate::downloads_aria2_helpers::handle_rqbit_failure_fallback(
+                    &c,
+                    &weak,
+                    &mut rec,
+                    &dl_cfg,
+                    err.clone(),
+                ) {
+                    return;
+                }
             }
             rec.speed_bps = 0;
             rec.upload_speed_bps = 0;

@@ -41,6 +41,21 @@ pub(crate) async fn subscribe_all_db_rooms(
 
     let bootstrap_eids = collect_known_peer_ids(st);
     for (room_id, rtype) in &rooms {
+        if *rtype == RoomType::Direct1to1
+            || room_id.starts_with("dm:")
+            || room_id.starts_with("direct:")
+        {
+            if let Some(peer_raw) = room_id
+                .strip_prefix("dm:")
+                .or_else(|| room_id.strip_prefix("direct:"))
+                .map(str::trim)
+            {
+                if let (Some(net), Some(eid)) = (&st.net, parse_endpoint_id(peer_raw)) {
+                    net.discovery.add_known_contact(eid, Vec::new(), None);
+                }
+            }
+            continue;
+        }
         let _ = subscribe_topic_and_spawn(
             st,
             room_id,

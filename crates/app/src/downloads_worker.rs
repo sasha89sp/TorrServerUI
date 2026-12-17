@@ -75,12 +75,12 @@ pub(crate) fn resolve_effective_backend(
             );
             Some(DownloadBackendKind::Matrix)
         }
-        DownloadBackendKind::Hybrid if aria2_ok => Some(DownloadBackendKind::Hybrid),
+        DownloadBackendKind::Hybrid if rqbit_ok || aria2_ok => Some(DownloadBackendKind::Hybrid),
         DownloadBackendKind::Hybrid => {
             show_toast(
                 &ctrl.runtime,
                 weak,
-                "aria2c не найден — Гибрид использует MatriX.",
+                "librqbit и aria2c недоступны — Гибрид использует MatriX.",
             );
             Some(DownloadBackendKind::Matrix)
         }
@@ -203,19 +203,21 @@ pub fn pump_download_queue(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
             .locate_binary(&dl_cfg.aria2_custom_path)
             .is_some();
 
-    // Dispatch built-in librqbit queued items into free slots (works on Desktop + Android).
+    let rqbit_available = ctrl.downloads.rqbit.is_available();
+
+    // Dispatch built-in librqbit queued items into free slots (Rqbit + Hybrid, Desktop + Android).
     let rqbit_targets = crate::downloads_rqbit::claim_rqbit_targets(ctrl, dl_cfg.aria2_parallel);
     for rec in rqbit_targets {
         crate::downloads_rqbit::spawn_rqbit_download(ctrl, weak.clone(), rec);
     }
 
-    // Dispatch Aria2 + Hybrid queued items into free aria2c slots.
-    let aria2_targets = claim_aria2_targets(ctrl, aria2_available, dl_cfg.aria2_parallel);
+    // Dispatch Aria2 targets (and Hybrid only if librqbit is unavailable).
+    let aria2_targets = claim_aria2_targets(ctrl, rqbit_available, aria2_available, dl_cfg.aria2_parallel);
     for rec in aria2_targets {
         spawn_aria2_download(ctrl, weak.clone(), rec);
     }
 
-    // Dispatch MatriX sequential worker (simultaneously takes remaining Hybrid or Matrix tasks).
+    // Dispatch MatriX sequential worker (takes Matrix tasks; takes Hybrid only when rqbit+aria2 unavailable).
     if ctrl
         .downloads
         .matrix_worker_busy
@@ -227,6 +229,7 @@ pub fn pump_download_queue(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
         ctrl.runtime.spawn(async move {
             loop {
                 let next_rec = {
+                    let allow_hybrid = !c.downloads.rqbit.is_available() && !aria2_available;
                     let mut list = c
                         .downloads
                         .records
@@ -237,12 +240,16 @@ pub fn pump_download_queue(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
                             && r.status == DownloadStatus::Queued
                     }) {
                         Some(r.clone())
-                    } else if let Some(r) = list.iter_mut().find(|r| {
-                        r.backend == DownloadBackendKind::Hybrid
-                            && r.status == DownloadStatus::Queued
-                    }) {
-                        r.backend = DownloadBackendKind::Matrix;
-                        Some(r.clone())
+                    } else if allow_hybrid {
+                        list.iter_mut()
+                            .find(|r| {
+                                r.backend == DownloadBackendKind::Hybrid
+                                    && r.status == DownloadStatus::Queued
+                            })
+                            .map(|r| {
+                                r.backend = DownloadBackendKind::Matrix;
+                                r.clone()
+                            })
                     } else {
                         None
                     }

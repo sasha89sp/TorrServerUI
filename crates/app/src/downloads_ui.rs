@@ -28,10 +28,11 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let caps = PlatformCapabilities::current();
     let effective_backend = if caps.supports_aria2 {
         cfg.backend
-    } else if cfg.backend == DownloadBackendKind::Matrix {
-        DownloadBackendKind::Matrix
     } else {
-        DownloadBackendKind::Rqbit
+        match cfg.backend {
+            DownloadBackendKind::Aria2 => DownloadBackendKind::Hybrid,
+            other => other,
+        }
     };
 
     let records = ctrl
@@ -73,8 +74,10 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let p2p_live_down_bps: u64 = records
         .iter()
         .filter(|r| {
-            matches!(r.backend, DownloadBackendKind::Aria2 | DownloadBackendKind::Rqbit)
-                && r.status == DownloadStatus::Downloading
+            matches!(
+                r.backend,
+                DownloadBackendKind::Aria2 | DownloadBackendKind::Rqbit | DownloadBackendKind::Hybrid
+            ) && r.status == DownloadStatus::Downloading
         })
         .map(|r| r.speed_bps)
         .sum::<u64>()
@@ -82,8 +85,10 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let p2p_live_up_bps: u64 = records
         .iter()
         .filter(|r| {
-            matches!(r.backend, DownloadBackendKind::Aria2 | DownloadBackendKind::Rqbit)
-                && matches!(r.status, DownloadStatus::Downloading | DownloadStatus::Seeding)
+            matches!(
+                r.backend,
+                DownloadBackendKind::Aria2 | DownloadBackendKind::Rqbit | DownloadBackendKind::Hybrid
+            ) && matches!(r.status, DownloadStatus::Downloading | DownloadStatus::Seeding)
         })
         .map(|r| r.upload_speed_bps)
         .sum::<u64>()
@@ -153,18 +158,22 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
             Aria2RuntimeState::Sleeping => (0, "aria2c • Спит".to_string()),
         },
         DownloadBackendKind::Hybrid => {
-            if active_count > 0 && total_speed_bps > 0 {
-                (1, format!("Гибрид • {}", format_speed(total_speed_bps)))
-            } else if aria2_bin.is_none() {
-                (2, "Гибрид (только MatriX)".to_string())
-            } else if aria2_state == Aria2RuntimeState::PausedStream {
+            if (rqbit_ok && rq_snap.state == RqbitRuntimeState::PausedForStream)
+                || aria2_state == Aria2RuntimeState::PausedStream
+            {
                 (2, "Гибрид • Пауза (стрим)".to_string())
+            } else if rq_snap.live_down_bps > 0 || total_speed_bps > 0 {
+                (1, format!("Гибрид • ↓ {}", format_speed(total_speed_bps)))
             } else if p2p_live_up_bps > 0 {
                 (1, format!("Гибрид • ↑ {}", format_speed(p2p_live_up_bps)))
-            } else if active_count > 0 || seeding_count > 0 {
-                (1, "Гибрид • Активен".to_string())
+            } else if rqbit_ok && rq_snap.state == RqbitRuntimeState::Starting {
+                (1, "Гибрид • Запуск…".to_string())
+            } else if active_count > 0 || seeding_count > 0 || rq_snap.state == RqbitRuntimeState::Active {
+                (1, "Гибрид • librqbit".to_string())
+            } else if !rqbit_ok && aria2_bin.is_none() {
+                (2, "Гибрид (только MatriX)".to_string())
             } else {
-                (0, "Загрузки: Гибрид".to_string())
+                (0, "Гибрид • Спит".to_string())
             }
         }
     };
@@ -183,10 +192,17 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let lan_running = ctrl.downloads.lan_bridge.is_running();
     let lan_base_url = ctrl.downloads.lan_bridge.build_base_url();
     let lan_m3u_url = format!("{lan_base_url}/offline.m3u");
+    let dl_engine_active = rq_snap.state == RqbitRuntimeState::Active
+        || rq_snap.state == RqbitRuntimeState::Starting
+        || aria2_state == Aria2RuntimeState::Active
+        || active_count > 0
+        || seeding_count > 0;
 
     let mc = ui.global::<MiniConsoleState>();
     mc.set_dl_engine_state(dl_state);
     mc.set_dl_engine_label(SharedString::from(dl_label));
+    mc.set_dl_engine_active(dl_engine_active);
+    mc.set_lan_bridge_enabled(cfg.lan_bridge_enabled);
     mc.set_lan_bridge_active(cfg.lan_bridge_enabled && lan_running);
     if let Some(live_host) = lan_base_url
         .trim_start_matches("http://")

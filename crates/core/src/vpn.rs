@@ -141,6 +141,10 @@ pub struct AmneziaSettings {
     pub tor: crate::vpn_types::TorSettings,
     /// Persistent byte counters exclusively for search/browse/metadata traffic via VPN/Tor.
     pub traffic: crate::vpn_traffic::VpnTrafficStats,
+    /// Preferred upstream tunnel (AmneziaWG or Tor) when sharing via Windows System Proxy.
+    pub sys_proxy_target: crate::vpn_types::SysProxyTarget,
+    /// Local HTTP-CONNECT bridge port for Windows System Proxy (default 10810).
+    pub sys_proxy_port: u16,
 }
 
 impl Default for AmneziaSettings {
@@ -154,6 +158,8 @@ impl Default for AmneziaSettings {
             configs_meta: Vec::new(),
             tor: crate::vpn_types::TorSettings::default(),
             traffic: crate::vpn_traffic::VpnTrafficStats::default(),
+            sys_proxy_target: crate::vpn_types::SysProxyTarget::Awg,
+            sys_proxy_port: 10810,
         }
     }
 }

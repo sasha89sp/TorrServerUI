@@ -202,9 +202,42 @@ pub(crate) fn handle_incoming_packet(
     match pkt.body {
         PacketBody::Message(m) => {
             let _ = st.clock.receive(&m.hlc_timestamp);
+            let my_id = st
+                .identity
+                .as_ref()
+                .map(|id| id.endpoint_id_hex())
+                .unwrap_or_default();
+            let is_dm = m.chat_id.starts_with("dm:") || m.chat_id.starts_with("direct:");
+            let effective_chat_id = if is_dm && !m.sender_id.is_empty() && m.sender_id != my_id {
+                let dm_room = format!("dm:{}", m.sender_id);
+                let exists = db
+                    .lock_conn()
+                    .map(|conn| {
+                        conn.query_row(
+                            "SELECT 1 FROM rooms WHERE room_id = ?1",
+                            params![dm_room],
+                            |_| Ok(()),
+                        )
+                        .is_ok()
+                    })
+                    .unwrap_or(false);
+                if !exists {
+                    upsert_room_record(&db, &dm_room, RoomType::Direct1to1, st);
+                    st.emit_rooms();
+                }
+                if let (Some(net), Some(eid)) = (
+                    &st.net,
+                    crate::ui_bridge::worker_state::parse_endpoint_id(&m.sender_id),
+                ) {
+                    net.discovery.add_known_contact(eid, Vec::new(), None);
+                }
+                dm_room
+            } else {
+                m.chat_id.clone()
+            };
             let msg = ChatMessage {
                 id: m.id.clone(),
-                chat_id: m.chat_id.clone(),
+                chat_id: effective_chat_id.clone(),
                 sender_id: m.sender_id.clone(),
                 hlc: m.hlc_timestamp.to_canonical(),
                 content: m.content.clone(),
@@ -216,7 +249,7 @@ pub(crate) fn handle_incoming_packet(
             };
             if db.upsert_message(&msg)? {
                 st.sink.emit(P2pUiEvent::MessageReceived {
-                    chat_id: m.chat_id,
+                    chat_id: effective_chat_id,
                     message: msg,
                 });
             }

@@ -181,6 +181,7 @@ pub async fn search_jacred_parallel(
         return Err("JacRed URL не задан".to_string());
     }
     let total = endpoints.len();
+    let started = Instant::now();
     let mut set = JoinSet::new();
 
     for ep in endpoints {
@@ -188,7 +189,7 @@ pub async fn search_jacred_parallel(
         let q = query.to_string();
         set.spawn(async move {
             let res = tokio::time::timeout(
-                Duration::from_secs(6),
+                Duration::from_secs(5),
                 search_jacred_single(&cl, &ep.url, &ep.api_key, &q),
             )
             .await
@@ -205,6 +206,14 @@ pub async fn search_jacred_parallel(
             Ok((_host, Ok(mut items))) => {
                 responded += 1;
                 combined.append(&mut items);
+                let enough = responded >= 5
+                    || (responded >= 3
+                        && combined.len() >= 24
+                        && started.elapsed() >= Duration::from_millis(1300));
+                if enough {
+                    set.abort_all();
+                    break;
+                }
             }
             Ok((_host, Err(err))) => last_err = err,
             Err(err) => last_err = format!("JacRed задача: {err}"),

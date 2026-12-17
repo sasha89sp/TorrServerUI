@@ -167,7 +167,7 @@ component DlControlsCard inherits Rectangle {
                     padding-top: 6px;
                     padding-bottom: 6px;
                     Text {
-                        text: "Режим «Гибрид»: быстрая многопоточная загрузка через aria2c (с поддержкой DHT, PEX и раздачи). Если aria2c не находит пиры за 25–40с или завершается с ошибкой, задача автоматически переходит на движок TorrServer MatriX.";
+                        text: "Режим «Гибрид» (по умолчанию): встроенный Rust-клиент librqbit (DHT, PEX, UPnP, авто-раздача). При сбое или отсутствии пиров автоматически переключается на aria2c (ПК) или MatriX.";
                         color: Theme.text-primary;
                         font-size: Theme.font-badge;
                         wrap: word-wrap;
@@ -362,11 +362,10 @@ export component DownloadsView inherits Rectangle {
     clip: true;
     in property <bool> narrow-pane: false;
 
-    if !narrow-pane : VerticalLayout {
+    if !narrow-pane && MiniConsoleState.downloads-subtab == 0 : VerticalLayout {
         padding: 16px;
         spacing: 10px;
 
-        DownloadsSearchPanel { narrow-pane: false; }
         DlStatsTvCard { narrow-pane: false; }
         DlControlsCard { narrow-pane: false; }
         if DownloadsState.total-count > 0 : DlFilterBar { narrow-pane: false; }
@@ -390,28 +389,61 @@ export component DownloadsView inherits Rectangle {
         }
     }
 
-    if narrow-pane : dl-mobile-sv := ScrollView {
-        width: parent.width;
-        height: parent.height;
-        horizontal-scrollbar-policy: always-off;
+    if !narrow-pane && MiniConsoleState.downloads-subtab == 1 : VerticalLayout {
+        padding: 16px;
+        DownloadsSearchPanel {
+            narrow-pane: false;
+            full-screen: true;
+            vertical-stretch: 1;
+        }
+    }
 
-        VerticalLayout {
-            width: dl-mobile-sv.visible-width;
-            padding: 10px;
-            padding-bottom: 28px;
-            spacing: 10px;
-            alignment: start;
+    if narrow-pane : VerticalLayout {
+        padding: 10px;
+        spacing: 8px;
 
-            DownloadsSearchPanel { narrow-pane: true; }
-            DlStatsTvCard { narrow-pane: true; }
-            DlControlsCard { narrow-pane: true; }
-            if DownloadsState.total-count > 0 : DlFilterBar { narrow-pane: true; }
+        HorizontalLayout {
+            spacing: 6px;
+            DlBtn {
+                horizontal-stretch: 1;
+                label: "Загрузки (Офлайн)";
+                active: MiniConsoleState.downloads-subtab == 0;
+                clicked => { MiniConsoleState.downloads-subtab = 0; }
+            }
+            DlBtn {
+                horizontal-stretch: 1;
+                label: "Поиск торрентов";
+                active: MiniConsoleState.downloads-subtab == 1;
+                clicked => { MiniConsoleState.downloads-subtab = 1; }
+            }
+        }
 
-            if DownloadsState.items.length == 0 : DlEmptyCard {}
+        if MiniConsoleState.downloads-subtab == 1 : DownloadsSearchPanel {
+            narrow-pane: true;
+            full-screen: true;
+            vertical-stretch: 1;
+        }
 
-            for item in DownloadsState.items : DownloadItemCard {
-                item: item;
-                compact: true;
+        if MiniConsoleState.downloads-subtab == 0 : dl-mobile-sv := ScrollView {
+            vertical-stretch: 1;
+            horizontal-scrollbar-policy: always-off;
+
+            VerticalLayout {
+                width: dl-mobile-sv.visible-width;
+                padding-bottom: 28px;
+                spacing: 10px;
+                alignment: start;
+
+                DlStatsTvCard { narrow-pane: true; }
+                DlControlsCard { narrow-pane: true; }
+                if DownloadsState.total-count > 0 : DlFilterBar { narrow-pane: true; }
+
+                if DownloadsState.items.length == 0 : DlEmptyCard {}
+
+                for item in DownloadsState.items : DownloadItemCard {
+                    item: item;
+                    compact: true;
+                }
             }
         }
     }

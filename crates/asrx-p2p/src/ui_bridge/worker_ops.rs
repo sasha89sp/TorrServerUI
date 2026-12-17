@@ -93,23 +93,27 @@ pub(crate) async fn handle_send_message(
             .sync_store
             .record_packet(&chat_id, &msg_id, hlc, pkt.clone());
 
-        if let Some(sender) = net.topic_senders.get(&chat_id) {
-            if net.gossip.broadcast_packet(sender, &pkt).await.is_ok() {
-                if !st.connected_peers.is_empty() {
-                    update_message_status(&db, &msg_id, MessageStatus::Sent);
-                    msg.status = MessageStatus::Sent;
-                    st.sink.emit(P2pUiEvent::MessageStatusUpdated {
-                        chat_id,
-                        msg_id,
-                        status: MessageStatus::Sent,
-                    });
+        let direct_peer = resolve_direct_peer(&chat_id, recipient_peer_id.as_deref());
+        if direct_peer.is_none() {
+            if let Some(sender) = net.topic_senders.get(&chat_id) {
+                if net.gossip.broadcast_packet(sender, &pkt).await.is_ok() {
+                    if !st.connected_peers.is_empty() {
+                        update_message_status(&db, &msg_id, MessageStatus::Sent);
+                        msg.status = MessageStatus::Sent;
+                        st.sink.emit(P2pUiEvent::MessageStatusUpdated {
+                            chat_id,
+                            msg_id,
+                            status: MessageStatus::Sent,
+                        });
+                    }
+                    return Ok(());
                 }
-                return Ok(());
             }
         }
 
-        if let Some(target_peer) = resolve_direct_peer(&chat_id, recipient_peer_id.as_deref()) {
+        if let Some(target_peer) = direct_peer {
             if let Some(eid) = parse_endpoint_id(&target_peer) {
+                net.discovery.add_known_contact(eid, Vec::new(), None);
                 match crate::network::send_direct_packet(&net.endpoint, eid, &pkt).await {
                     Ok(Some(reply))
                         if matches!(

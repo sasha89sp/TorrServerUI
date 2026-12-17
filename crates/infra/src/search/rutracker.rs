@@ -2,6 +2,7 @@ use chrono::Utc;
 use encoding_rs::WINDOWS_1251;
 use reqwest::header::{HeaderMap, HeaderValue, COOKIE, USER_AGENT};
 use reqwest::{Client, Proxy};
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use torrserver_core::{
     extract_infohash_from_magnet, is_onion_url, parse_human_size, parse_mirror_list,
@@ -11,6 +12,27 @@ use torrserver_core::{
 use crate::search::rutor::{
     decode_basic_entities, extract_href_containing, split_html_blocks, strip_html_tags,
 };
+
+static LAST_OK_RUTRACKER_MIRROR: OnceLock<Mutex<Option<String>>> = OnceLock::new();
+
+fn prioritize_rutracker_mirror(mut mirrors: Vec<String>) -> Vec<String> {
+    if let Some(Ok(guard)) = LAST_OK_RUTRACKER_MIRROR.get().map(|m| m.lock()) {
+        if let Some(ref ok) = *guard {
+            if let Some(pos) = mirrors.iter().position(|m| m.eq_ignore_ascii_case(ok)) {
+                let winner = mirrors.remove(pos);
+                mirrors.insert(0, winner);
+            }
+        }
+    }
+    mirrors
+}
+
+fn remember_rutracker_mirror(base: &str) {
+    let lock = LAST_OK_RUTRACKER_MIRROR.get_or_init(|| Mutex::new(None));
+    if let Ok(mut g) = lock.lock() {
+        *g = Some(base.to_string());
+    }
+}
 
 fn build_rutracker_client(
     proxy_url: &str,
@@ -117,7 +139,7 @@ pub async fn search_rutracker_in_forums_with_tor(
     query: &str,
     forum_ids: &[u32],
 ) -> Result<Vec<SearchResult>, String> {
-    let mirrors = parse_mirror_list(base_url, DEFAULT_RUTRACKER_MIRRORS);
+    let mirrors = prioritize_rutracker_mirror(parse_mirror_list(base_url, DEFAULT_RUTRACKER_MIRRORS));
     if mirrors.is_empty() {
         return Err("RuTracker URL is empty".to_string());
     }
@@ -186,7 +208,9 @@ pub async fn search_rutracker_in_forums_with_tor(
             continue;
         }
 
-        return Ok(parse_rutracker_html(&html, &base));
+        let items = parse_rutracker_html(&html, &base);
+        remember_rutracker_mirror(&base);
+        return Ok(items);
     }
 
     Err(last_err)

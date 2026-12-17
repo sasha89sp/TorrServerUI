@@ -13,6 +13,7 @@ mod embedded_awg_stack;
 pub mod embedded_tor;
 mod embedded_tor_pt;
 pub mod external_awg;
+pub mod http_proxy;
 pub mod socks5;
 pub mod traffic;
 
@@ -85,6 +86,7 @@ pub struct HybridVpnManager {
     external: Arc<ExternalAwgBackend>,
     embedded: Arc<EmbeddedRustAwgBackend>,
     tor: Arc<EmbeddedTorBackend>,
+    http_bridge: Arc<http_proxy::LocalHttpToSocksBridge>,
     traffic: Arc<VpnTrafficCounter>,
     state: Arc<Mutex<ManagerState>>,
 }
@@ -114,7 +116,7 @@ impl HybridVpnManager {
             )),
             embedded: Arc::new(EmbeddedRustAwgBackend::new(
                 socks_port,
-                rt_handle,
+                rt_handle.clone(),
                 Arc::clone(&traffic),
             )),
             tor: Arc::new(EmbeddedTorBackend::new(
@@ -122,6 +124,7 @@ impl HybridVpnManager {
                 tor_port,
                 Arc::clone(&traffic),
             )),
+            http_bridge: Arc::new(http_proxy::LocalHttpToSocksBridge::new(rt_handle)),
             traffic,
             state: Arc::new(Mutex::new(ManagerState {
                 active_kind: None,
@@ -177,6 +180,22 @@ impl HybridVpnManager {
 
     pub fn shutdown_tor(&self) {
         self.tor.shutdown();
+    }
+
+    pub fn start_system_http_bridge(
+        &self,
+        preferred_port: u16,
+        upstream_socks_port: u16,
+    ) -> Result<u16, String> {
+        self.http_bridge.start(preferred_port, upstream_socks_port)
+    }
+
+    pub fn stop_system_http_bridge(&self) {
+        self.http_bridge.stop();
+    }
+
+    pub fn system_http_bridge_port(&self) -> Option<u16> {
+        self.http_bridge.port()
     }
 
     pub fn status(&self, cfg: &AmneziaSettings) -> VpnRuntimeStatus {
@@ -424,8 +443,9 @@ impl HybridVpnManager {
             .ok()
     }
 
-    /// Guaranteed clean shutdown of ALL proxy engines (`ExternalAwg`, `EmbeddedRustAwg`, `EmbeddedTor`).
+    /// Guaranteed clean shutdown of ALL proxy engines (`ExternalAwg`, `EmbeddedRustAwg`, `EmbeddedTor`, HTTP bridge).
     pub fn shutdown(&self) {
+        self.http_bridge.stop();
         self.external.shutdown();
         self.embedded.shutdown();
         self.tor.shutdown();

@@ -12,6 +12,7 @@ pub mod local_backup;
 pub mod logging;
 pub mod metadata;
 pub mod music_charts;
+pub mod music_charts_yandex;
 pub mod music_radio;
 pub mod music_tags;
 pub mod search;
@@ -121,7 +122,7 @@ pub use vpn::{
     HybridVpnManager, TorRuntimeStatus, VpnBackend, VpnStartError, VpnTrafficSnapshot,
 };
 pub use vpn_proxy::{
-    build_search_http_client, probe_vpn_tunnel, select_ordered_configs, AmneziaProxyManager,
-    VpnRuntimeStatus,
+    build_search_http_client, probe_tor_tunnel, probe_vpn_tunnel, select_ordered_configs,
+    AmneziaProxyManager, VpnRuntimeStatus,
 };
 pub use webdav::{sha256_hex, RemoteDbMeta, WebDavClient, WebDavLock, SYNC_LOCK_TTL_SECS};

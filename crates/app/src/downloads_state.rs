@@ -70,6 +70,7 @@ pub struct DownloadsContext {
     pub direct_magnets: Mutex<HashMap<String, String>>,
     pub universal_search_results: Mutex<Vec<SearchResult>>,
     pub universal_search_cat: AtomicI32,
+    pub universal_search_sort: AtomicI32,
     pub share_payload: Mutex<SharePayload>,
 }
 
@@ -149,6 +150,7 @@ impl DownloadsContext {
             direct_magnets: Mutex::new(HashMap::new()),
             universal_search_results: Mutex::new(Vec::new()),
             universal_search_cat: AtomicI32::new(0),
+            universal_search_sort: AtomicI32::new(0),
             share_payload: Mutex::new(SharePayload::default()),
         }
     }
@@ -285,7 +287,7 @@ impl DownloadsContext {
             matches!(
                 r.status,
                 DownloadStatus::Downloading | DownloadStatus::Queued | DownloadStatus::Seeding
-            ) && (r.backend == DownloadBackendKind::Rqbit
+            ) && (matches!(r.backend, DownloadBackendKind::Rqbit | DownloadBackendKind::Hybrid)
                 || self
                     .rqbit_tasks
                     .lock()

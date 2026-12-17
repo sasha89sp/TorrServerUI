@@ -155,12 +155,22 @@ fn vibe_query(vibe: MusicVibeFilter, lang: MusicLanguageFilter, seed: u64) -> Op
     }
 }
 
-/// Smart Wave query planner: blends liked artists, similar artists (Deezer/iTunes/MusicBrainz),
-/// separated Genre/Subgenre/Language/Vibe filters, and Familiarity ratio without adding restrictive extra tokens.
 pub fn pick_smart_wave_query(
     filter: &MusicWaveFilter,
     tastes: &[MusicTasteEntry],
     similar_artists: &[String],
+    seed: u64,
+) -> (String, String) {
+    pick_smart_wave_query_with_chart(filter, tastes, similar_artists, &[], seed)
+}
+
+/// Enhanced Wave query planner: blends liked artists, similar artists, fresh Yandex Music
+/// chart hits, separated Genre/Subgenre/Language/Vibe filters, and Familiarity ratio.
+pub fn pick_smart_wave_query_with_chart(
+    filter: &MusicWaveFilter,
+    tastes: &[MusicTasteEntry],
+    similar_artists: &[String],
+    chart_artists: &[String],
     seed: u64,
 ) -> (String, String) {
     if let Some(sub_q) = subgenre_query(filter.subgenre) {
@@ -176,9 +186,9 @@ pub fn pick_smart_wave_query(
     // Similar artists from Deezer Related / iTunes / MusicBrainz get top priority for organic discovery!
     if !similar_artists.is_empty() && filter.genre == MusicGenre::All {
         let use_similar = match filter.familiarity {
-            MusicDiscoveryLevel::Explore50 => roll < 70,
-            MusicDiscoveryLevel::Balanced75 => roll >= 35 && roll < 80,
-            MusicDiscoveryLevel::Familiar85 => roll >= 55 && roll < 85,
+            MusicDiscoveryLevel::Explore50 => roll < 58,
+            MusicDiscoveryLevel::Balanced75 => roll >= 32 && roll < 74,
+            MusicDiscoveryLevel::Familiar85 => roll >= 52 && roll < 80,
         };
         if use_similar {
             let picked = &similar_artists[(seed as usize) % similar_artists.len()];
@@ -186,6 +196,20 @@ pub fn pick_smart_wave_query(
                 picked.trim().to_string(),
                 format!("Похоже на ваши лайки: {picked}"),
             );
+        }
+    }
+
+    // Mix fresh hits from Yandex Music chart when exploring broadly or balancing discovery.
+    if !chart_artists.is_empty()
+        && matches!(filter.genre, MusicGenre::All | MusicGenre::Pop | MusicGenre::RapHipHop)
+        && !matches!(filter.language, MusicLanguageFilter::Foreign)
+        && roll >= 78
+        && roll < 94
+    {
+        let idx = ((seed / 3) as usize) % chart_artists.len();
+        let picked = chart_artists[idx].trim();
+        if !picked.is_empty() {
+            return (picked.to_string(), format!("Из Топа Яндекс Музыки: {picked}"));
         }
     }
 
@@ -197,8 +221,8 @@ pub fn pick_smart_wave_query(
 
     let positive: Vec<&MusicTasteEntry> = tastes.iter().filter(|t| t.weight > 0.4).collect();
     if !positive.is_empty() && roll < familiar_pct {
-        let top_n = positive.len().min(8);
-        let picked = positive[(seed as usize) % top_n];
+        let top_n = positive.len().min(12);
+        let picked = positive[((seed.wrapping_mul(7)) as usize) % top_n];
         if let Some(artist) = picked.tag.strip_prefix("artist:") {
             return (
                 artist.trim().to_string(),

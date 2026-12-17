@@ -14,6 +14,7 @@ pub mod models;
 pub mod modules;
 pub mod music;
 pub mod music_filter;
+pub mod music_match;
 pub mod music_query;
 pub mod p2p_settings;
 pub mod playlists;
@@ -76,6 +77,10 @@ pub use music::{
     MusicMood, MusicQualityPref, MusicReleaseItem, MusicSearchFormat, MusicSettings, MusicSubgenre,
     MusicTasteEntry, MusicTopMode, MusicTopPeriod, MusicTrack, MusicVibeFilter, MusicWaveFilter,
 };
+pub use music_match::{
+    music_query_track_relevance, music_track_match_score, transliterate_cyrillic_to_latin,
+};
+pub use music_query::pick_smart_wave_query_with_chart;
 pub use playlists::{
     export_playlist_json, export_playlist_m3u, extract_episode_code, select_next_unwatched_file,
     Playlist, PlaylistExportBundle, PlaylistExportItem, PlaylistSettings, SmartPlayTarget,
@@ -126,6 +131,6 @@ pub use vpn::{
 };
 pub use vpn_traffic::{current_month_key, VpnTrafficStats};
 pub use vpn_types::{
-    detect_awg2_unsupported_params, parse_awg_obfs_params, AwgObfsParams, TorSettings,
-    VpnBackendKind,
+    detect_awg2_unsupported_params, parse_awg_obfs_params, AwgObfsParams, SysProxyTarget,
+    TorSettings, VpnBackendKind,
 };

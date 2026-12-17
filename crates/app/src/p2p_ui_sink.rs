@@ -8,7 +8,8 @@ use chrono::{Local, TimeZone};
 use torrserver_core::format_bytes;
 use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecModel};
 use torrserver_ui::{
-    MainWindow, P2pBookmarkRow, P2pCatalogRow, P2pMessageRow, P2pRoomRow, P2pState,
+    MainWindow, MiniConsoleState, P2pBookmarkRow, P2pCatalogRow, P2pMessageRow, P2pRoomRow,
+    P2pState,
 };
 
 use crate::stage8_helpers::show_toast;
@@ -31,6 +32,7 @@ impl P2pUiSink for SlintP2pSink {
             match event {
                 P2pUiEvent::StatusChanged(st) => {
                     p.set_enabled(st.enabled);
+                    win.global::<MiniConsoleState>().set_p2p_enabled(st.enabled);
                     p.set_running(st.running);
                     p.set_paused_reason(SharedString::from(st.paused_reason));
                     p.set_endpoint_id_short(SharedString::from(st.endpoint_id_short));
@@ -272,6 +274,7 @@ pub fn sync_p2p_settings_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         .unwrap_or_default();
     let p = ui.global::<P2pState>();
     p.set_enabled(s.enabled);
+    ui.global::<MiniConsoleState>().set_p2p_enabled(s.enabled);
     p.set_relay_only(s.relay_only);
     p.set_custom_relays_text(SharedString::from(s.custom_relays.join("\n")));
     p.set_bootstrap_repo_text(SharedString::from(s.bootstrap_repo));

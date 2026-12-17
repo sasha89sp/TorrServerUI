@@ -134,6 +134,7 @@ impl AppController {
             ));
         }
 
+        crate::vpn_sysproxy::cleanup_stale_win_proxy_on_startup(self);
         apply_platform_capabilities(ui);
         crate::simple_mode_bridge::sync_simple_mode_ui(self, ui);
         let is_dark = apply_theme(ui, &settings, &self.appearance, self.os_ctx.hwnd());
@@ -174,6 +175,7 @@ impl AppController {
         crate::tv_cast_app::wire_tv_cast_callbacks(self, ui);
         crate::series_tracker_bridge::wire_series_tracker_callbacks(self, ui);
         wire_mobile_ui_callbacks(self, ui);
+        crate::sidebar_power::wire_sidebar_power_callbacks(self, ui);
         crate::simple_mode_bridge::wire_simple_mode_callbacks(self, ui);
         #[cfg(feature = "p2p-community")]
         crate::p2p_ui_bridge::sync_and_wire_p2p(self, ui);

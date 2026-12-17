@@ -1,6 +1,8 @@
 use std::collections::HashSet;
 use std::sync::Arc;
-use torrserver_core::{OfflineDownloadRecord, TorrentNote};
+use torrserver_core::{
+    DownloadBackendKind, DownloadSettings, DownloadStatus, OfflineDownloadRecord, TorrentNote,
+};
 use torrserver_infra::{match_aria2_file_index, merge_magnet_trackers};
 use torrserver_ui::slint;
 use torrserver_ui::MainWindow;
@@ -207,4 +209,45 @@ pub fn start_downloads_maintenance_loop(ctrl: &Arc<AppController>, weak: slint::
             }
         }
     });
+}
+
+/// Handles librqbit start or runtime failure in Hybrid / fallback mode:
+/// retries via `aria2c` first when `backend == Hybrid` on desktop, otherwise falls back to `MatriX`.
+pub fn handle_rqbit_failure_fallback(
+    c: &Arc<AppController>,
+    weak: &slint::Weak<MainWindow>,
+    rec: &mut OfflineDownloadRecord,
+    dl_cfg: &DownloadSettings,
+    err: String,
+) -> bool {
+    let allow_fb = dl_cfg.backend == DownloadBackendKind::Hybrid || dl_cfg.aria2_fallback_matrix;
+    let fb_key = format!("rq:{}", rec.id);
+    if !allow_fb || !crate::downloads_aria2::mark_fallback_once(&fb_key) {
+        return false;
+    }
+    let aria2_ok = dl_cfg.backend == DownloadBackendKind::Hybrid
+        && torrserver_platform::PlatformCapabilities::current().supports_aria2
+        && c.downloads.aria2.locate_binary(&dl_cfg.aria2_custom_path).is_some();
+    rec.backend = if aria2_ok {
+        DownloadBackendKind::Aria2
+    } else {
+        DownloadBackendKind::Matrix
+    };
+    rec.status = DownloadStatus::Queued;
+    rec.speed_bps = 0;
+    rec.upload_speed_bps = 0;
+    rec.error_message.clear();
+    crate::downloads_aria2::update_record_and_ui(c, weak, rec, true);
+    let target_lbl = if aria2_ok { "aria2c" } else { "MatriX" };
+    c.logger.warn(format!(
+        "librqbit failed ({err}); falling back {} -> {target_lbl}",
+        rec.file_name
+    ));
+    crate::stage8_helpers::show_toast(
+        &c.runtime,
+        weak,
+        format!("librqbit сбой — переключаем на {target_lbl}"),
+    );
+    crate::downloads_worker::pump_download_queue(c, weak.clone());
+    true
 }

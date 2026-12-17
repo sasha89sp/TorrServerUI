@@ -137,23 +137,32 @@ fn bootstrap_app_inner(
         }
     };
 
-    // One-time v1.5.0 migration: switch existing users to built-in `librqbit` by default
-    // and ensure global seeding master switch defaults to OFF; manual changes afterward are preserved.
-    let mut migrated_v150 = false;
-    if !settings.extra.contains_key("rqbit_default_migrated_v150") {
-        settings.downloads.backend = torrserver_core::DownloadBackendKind::Rqbit;
-        settings.downloads.seeding_enabled = false;
+    // One-time v1.5.1 migration: switch default download engine to Hybrid (`librqbit` first, auto-fallback aria2c/MatriX)
+    // and ensure global seeding master switch defaults to OFF; explicit aria2/matrix user choices are preserved.
+    let mut migrated_dl_default = false;
+    if !settings.extra.contains_key("hybrid_rqbit_default_v151") {
+        let was_first_v150 = !settings.extra.contains_key("rqbit_default_migrated_v150");
+        if was_first_v150 || settings.downloads.backend == torrserver_core::DownloadBackendKind::Rqbit {
+            settings.downloads.backend = torrserver_core::DownloadBackendKind::Hybrid;
+        }
+        if was_first_v150 {
+            settings.downloads.seeding_enabled = false;
+            settings.extra.insert(
+                "rqbit_default_migrated_v150".to_string(),
+                serde_json::Value::Bool(true),
+            );
+        }
         settings.extra.insert(
-            "rqbit_default_migrated_v150".to_string(),
+            "hybrid_rqbit_default_v151".to_string(),
             serde_json::Value::Bool(true),
         );
-        migrated_v150 = true;
-        logger.info("Applied one-time v1.5.0 migration: default download backend -> librqbit");
+        migrated_dl_default = true;
+        logger.info("Applied one-time v1.5.1 migration: default download backend -> Hybrid (librqbit first)");
     }
 
     if !storage.read_only
         && !settings_write_locked
-        && (!storage.paths.settings_json.exists() || migrated_v150)
+        && (!storage.paths.settings_json.exists() || migrated_dl_default)
     {
         if let Err(err) = save_settings_atomic(&storage.paths.settings_json, &settings, false) {
             logger.warn(format!("Initial settings.json write failed: {err}"));

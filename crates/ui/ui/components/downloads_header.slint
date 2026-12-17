@@ -86,7 +86,7 @@ export component TrafficMetricPill inherits Rectangle {
 export component DlBackendControls inherits VerticalLayout {
     in property <bool> narrow-pane: false;
     property <bool> hyb-hover-state: false;
-    out property <bool> hybrid-hovered: PlatformCapsState.supports-aria2 && root.hyb-hover-state;
+    out property <bool> hybrid-hovered: root.hyb-hover-state;
     spacing: 6px;
 
     if !narrow-pane : HorizontalLayout {
@@ -114,18 +114,20 @@ export component DlBackendControls inherits VerticalLayout {
                         active: DownloadsState.backend-index == 1;
                         clicked => { DownloadsState.set-backend(1); }
                     }
-                    if PlatformCapsState.supports-aria2 : DlSegBtn {
+                    DlSegBtn {
                         label: "Гибрид";
-                        active: DownloadsState.backend-index == 2;
-                        clicked => { DownloadsState.set-backend(2); }
+                        active: PlatformCapsState.supports-aria2
+                            ? DownloadsState.backend-index == 2
+                            : DownloadsState.backend-index == 1;
+                        clicked => { DownloadsState.set-backend(PlatformCapsState.supports-aria2 ? 2 : 1); }
                         hover-changed(h) => { root.hyb-hover-state = h; }
                     }
                     DlSegBtn {
                         label: "MatriX";
                         active: PlatformCapsState.supports-aria2
                             ? DownloadsState.backend-index == 3
-                            : DownloadsState.backend-index == 1;
-                        clicked => { DownloadsState.set-backend(PlatformCapsState.supports-aria2 ? 3 : 1); }
+                            : DownloadsState.backend-index == 2;
+                        clicked => { DownloadsState.set-backend(PlatformCapsState.supports-aria2 ? 3 : 2); }
                     }
                 }
             }
@@ -206,17 +208,19 @@ export component DlBackendControls inherits VerticalLayout {
                             active: DownloadsState.backend-index == 1;
                             clicked => { DownloadsState.set-backend(1); }
                         }
-                        if PlatformCapsState.supports-aria2 : DlSegBtn {
+                        DlSegBtn {
                             label: "Гибрид";
-                            active: DownloadsState.backend-index == 2;
-                            clicked => { DownloadsState.set-backend(2); }
+                            active: PlatformCapsState.supports-aria2
+                                ? DownloadsState.backend-index == 2
+                                : DownloadsState.backend-index == 1;
+                            clicked => { DownloadsState.set-backend(PlatformCapsState.supports-aria2 ? 2 : 1); }
                         }
                         DlSegBtn {
                             label: "MatriX";
                             active: PlatformCapsState.supports-aria2
                                 ? DownloadsState.backend-index == 3
-                                : DownloadsState.backend-index == 1;
-                            clicked => { DownloadsState.set-backend(PlatformCapsState.supports-aria2 ? 3 : 1); }
+                                : DownloadsState.backend-index == 2;
+                            clicked => { DownloadsState.set-backend(PlatformCapsState.supports-aria2 ? 3 : 2); }
                         }
                     }
                 }

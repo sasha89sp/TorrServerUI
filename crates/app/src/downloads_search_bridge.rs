@@ -1,4 +1,3 @@
-use std::cmp::Reverse;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use torrserver_core::{
@@ -96,6 +95,21 @@ pub fn wire_downloads_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindo
     }
 
     {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_set_sort_mode(move |idx| {
+            let mode = idx.clamp(0, 3);
+            c.downloads
+                .universal_search_sort
+                .store(mode, Ordering::Relaxed);
+            if let Some(win) = w.upgrade() {
+                win.global::<DownloadsSearchState>().set_sort_mode(mode);
+                push_universal_search_to_ui(&c, &win);
+            }
+        });
+    }
+
+    {
         let w = ui.as_weak();
         ds.on_toggle_expanded(move || {
             if let Some(win) = w.upgrade() {
@@ -147,6 +161,11 @@ pub fn push_universal_search_to_ui(ctrl: &AppController, ui: &MainWindow) {
     let cat = DownloadsSearchCategory::from_index(
         ctrl.downloads.universal_search_cat.load(Ordering::Relaxed),
     );
+    let sort_mode = ctrl
+        .downloads
+        .universal_search_sort
+        .load(Ordering::Relaxed)
+        .clamp(0, 3);
     let mut items = ctrl
         .downloads
         .universal_search_results
@@ -154,7 +173,28 @@ pub fn push_universal_search_to_ui(ctrl: &AppController, ui: &MainWindow) {
         .map(|g| g.clone())
         .unwrap_or_default();
     items.retain(|r| matches_downloads_search_category(&r.title, cat));
-    items.sort_by_key(|r| Reverse(r.seeds));
+    match sort_mode {
+        1 => items.sort_by(|a, b| {
+            b.size_bytes
+                .cmp(&a.size_bytes)
+                .then_with(|| b.seeds.cmp(&a.seeds))
+        }),
+        2 => items.sort_by(|a, b| {
+            b.published_at
+                .cmp(&a.published_at)
+                .then_with(|| b.seeds.cmp(&a.seeds))
+        }),
+        3 => items.sort_by(|a, b| {
+            b.leeches
+                .cmp(&a.leeches)
+                .then_with(|| b.seeds.cmp(&a.seeds))
+        }),
+        _ => items.sort_by(|a, b| {
+            b.seeds
+                .cmp(&a.seeds)
+                .then_with(|| b.leeches.cmp(&a.leeches))
+        }),
+    }
 
     let rows: Vec<DlSearchRow> = items
         .iter()
@@ -172,6 +212,7 @@ pub fn push_universal_search_to_ui(ctrl: &AppController, ui: &MainWindow) {
                     "—".into()
                 }),
                 seeds_text: SharedString::from(format!("Сиды: {}", r.seeds)),
+                leeches_text: SharedString::from(format!("Пиры: {}", r.leeches)),
                 date_text: SharedString::from(r.published_label.as_str()),
                 topic_url: SharedString::from(r.topic_url.as_str()),
                 is_dead: r.seeds == 0,

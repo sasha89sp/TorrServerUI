@@ -3,8 +3,9 @@ use std::sync::Arc;
 use std::time::Duration;
 use torrserver_core::{
     build_magnet_with_trackers, extract_infohash_from_magnet, is_rejected_music_torrent,
-    rutor_music_category_id, rutracker_forum_ids_for_genre, MusicGenre, MusicLanguageFilter,
-    MusicReleaseItem, MusicTopMode, MusicTopPeriod, MusicTrack,
+    music_query_track_relevance, music_track_match_score, rutor_music_category_id,
+    rutracker_forum_ids_for_genre, MusicGenre, MusicLanguageFilter, MusicReleaseItem,
+    MusicTopMode, MusicTopPeriod, MusicTrack,
 };
 use torrserver_infra::{
     extract_playable_tracks_with_options, fetch_music_chart, fetch_torrent_details,
@@ -161,10 +162,8 @@ pub fn play_chart_track_action(
 
         let client = c.engine.build_client(&eng_cfg);
         let tv_mode = c.music.tv_cast_enabled.load(Ordering::SeqCst);
-        let target_low = item.title.to_lowercase();
-        let artist_low = item.artist.to_lowercase();
 
-        for cand in candidates.into_iter().take(4) {
+        for cand in candidates.into_iter().take(6) {
             let Some(hash) = extract_infohash_from_magnet(&cand.magnet) else {
                 continue;
             };
@@ -174,14 +173,14 @@ pub fn play_chart_track_action(
                 continue;
             }
             let mut files = Vec::new();
-            for _ in 0..12 {
+            for _ in 0..10 {
                 if let Ok(det) = fetch_torrent_details(&client, &hash).await {
                     if !det.files.is_empty() {
                         files = det.files;
                         break;
                     }
                 }
-                tokio::time::sleep(Duration::from_millis(600)).await;
+                tokio::time::sleep(Duration::from_millis(500)).await;
             }
             if files.is_empty() {
                 let _ = client.remove_torrent(&hash).await;
@@ -207,14 +206,26 @@ pub fn play_chart_track_action(
                 let _ = client.remove_torrent(&hash).await;
                 continue;
             }
-            let best = tracks
+            if let Some(best) = tracks
                 .iter()
-                .find(|t| t.title.to_lowercase().contains(&target_low) || t.file_name.to_lowercase().contains(&target_low))
-                .or_else(|| tracks.iter().find(|t| t.artist.to_lowercase().contains(&artist_low)))
-                .cloned()
-                .unwrap_or_else(|| tracks[0].clone());
-            play_specific_track(&c, weak, best, true);
-            return;
+                .filter_map(|t| {
+                    let s = music_track_match_score(
+                        &t.title,
+                        &t.artist,
+                        &t.file_name,
+                        &item.title,
+                        &item.artist,
+                    );
+                    (s > 0).then_some((s, t))
+                })
+                .max_by_key(|(s, _)| *s)
+                .map(|(_, t)| t.clone())
+            {
+                play_specific_track(&c, weak, best, true);
+                return;
+            }
+            // Do NOT fall back to unrelated track[0] — try the next candidate torrent.
+            let _ = client.remove_torrent(&hash).await;
         }
 
         c.music.mark_loading(false);
@@ -282,7 +293,7 @@ pub fn toggle_expand_music_release_action(
             tokio::time::sleep(Duration::from_millis(600)).await;
         }
 
-        let tracks = if files.is_empty() {
+        let mut tracks = if files.is_empty() {
             Vec::new()
         } else {
             let cover_url = find_cover_file_in_torrent(&files)
@@ -301,6 +312,14 @@ pub fn toggle_expand_music_release_action(
                 true,
             )
         };
+        let active_q = c.music.search_query.lock().map(|g| g.clone()).unwrap_or_default();
+        if !active_q.trim().is_empty() && tracks.len() > 1 {
+            tracks.sort_by(|a, b| {
+                let sb = music_query_track_relevance(&b.title, &b.artist, &b.file_name, &active_q);
+                let sa = music_query_track_relevance(&a.title, &a.artist, &a.file_name, &active_q);
+                sb.cmp(&sa)
+            });
+        }
         if tracks.is_empty() {
             show_toast(
                 &c.runtime,

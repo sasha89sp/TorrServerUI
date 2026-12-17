@@ -1,12 +1,13 @@
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use torrserver_core::{
     format_bytes, parse_secret_vpn_configs, AmneziaConfigEntry, AmneziaMode, Language,
     VpnBackendKind,
 };
 use torrserver_infra::AmneziaProxyManager;
-use torrserver_platform::{get_clipboard_text, pick_vpn_conf_file};
+use torrserver_platform::{get_clipboard_text, pick_vpn_conf_file, WinProxySnapshot};
 use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecModel};
 use torrserver_ui::{AmneziaConfigRow, MainWindow, MiniConsoleState, VpnState};
 
@@ -21,6 +22,8 @@ pub use crate::vpn_failover::{
 pub struct VpnContext {
     pub manager: AmneziaProxyManager,
     pub configs: Mutex<Vec<AmneziaConfigEntry>>,
+    pub sys_proxy_enabled: AtomicBool,
+    pub sys_proxy_saved: Mutex<Option<WinProxySnapshot>>,
 }
 
 impl VpnContext {
@@ -41,6 +44,8 @@ impl VpnContext {
                 rt_handle,
             ),
             configs: Mutex::new(parse_secret_vpn_configs(initial_json)),
+            sys_proxy_enabled: AtomicBool::new(false),
+            sys_proxy_saved: Mutex::new(None),
         }
     }
 
@@ -59,6 +64,7 @@ impl VpnContext {
     }
 
     pub fn shutdown(&self) {
+        crate::vpn_sysproxy::disable_windows_sys_proxy_sync(self);
         self.manager.shutdown();
     }
 }
@@ -106,6 +112,7 @@ pub fn sync_vpn_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     mc.set_vpn_dot_state(dot_state);
     mc.set_vpn_mode_label(SharedString::from(mode_label));
     mc.set_vpn_status_tooltip(SharedString::from(full_tooltip.as_str()));
+    mc.set_tor_running(status.tor.running);
 
     let rows: Vec<AmneziaConfigRow> = cfg
         .configs_meta
@@ -142,6 +149,7 @@ pub fn sync_vpn_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     vs.set_traffic_total_text(SharedString::from(total_str));
     vs.set_traffic_detail_text(SharedString::from(detail_str));
     vs.set_configs(ModelRc::new(VecModel::from(rows)));
+    crate::vpn_sysproxy::sync_sys_proxy_ui(ctrl, ui);
 }
 
 pub fn sync_vpn_traffic_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
@@ -442,7 +450,6 @@ pub fn wire_vpn_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             crate::vpn_warp::pick_vpn_proxy_binary_action(&c, w.clone());
         });
     }
-
     {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
@@ -453,7 +460,6 @@ pub fn wire_vpn_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             }
         });
     }
-
     {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
@@ -475,6 +481,8 @@ pub fn wire_vpn_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             }
         });
     }
+
+    crate::vpn_sysproxy::wire_sys_proxy_callbacks(ctrl, ui);
 }
 
 pub(crate) fn persist_vpn_configs(ctrl: &Arc<AppController>, list: &[AmneziaConfigEntry]) {

@@ -79,6 +79,7 @@
 - `crates/platform/src/media_controls.rs` — интеграция системных мультимедийных клавиш и шторки ОС (`souvlaki` 0.8: Windows SMTC по `HWND`, macOS Now Playing, Linux MPRIS).
 - `crates/platform/src/webview_win.rs` — изолированное опциональное окно Windows Edge WebView2 (`wry` на STA COM-потоке с поддержкой `--proxy-server` для AmneziaWG и `open_url_webview`), перехват `magnet:` и сбор cookies (`cookies_for_url`).
 - `crates/platform/src/webview_macos.rs` — нативное окно macOS `WKWebView` (`tao` + `wry`) для открытия ссылок внутри приложения в изолированном подпроцессе (`--internal-webview`).
+- `crates/platform/src/win_proxy.rs` — управление системным прокси Windows (WinINET `HKCU\...\Internet Settings` + `InternetSetOptionW`) без прав администратора/UAC, с сохранением/восстановлением исходных настроек и очисткой при запуске.
 - `crates/platform/src/dpapi.rs` — системная защита секретов: Windows DPAPI (`CryptProtectData`/`CryptUnprotectData`), macOS Keychain (`security`) и Android Keystore (AES-256-GCM через JNI).
 - `crates/platform/src/profiler.rs` — кроссплатформенный Live-профайлер (Win32 CPU/WorkingSet/Handles/GDI/USER, macOS/Linux RSS, `sample_pid_memory_bytes` для раздельного замера RAM MatriX) и безопасный запуск внешних модулей внутри `UserData/modules/`.
 
@@ -121,6 +122,7 @@
 - `crates/infra/src/vpn/embedded_awg_stack.rs` — сетевой стек `boringtun 0.7.1` + `smoltcp 0.12.0` (виртуальный `Device`, TCP/UDP через WireGuard-туннель, локальный DNS-over-Tunnel).
 - `crates/infra/src/vpn/embedded_tor.rs` — реализация On-Demand `EmbeddedTorBackend` на `arti-client 0.26.0` (дефолтная фича `embedded-tor`, `UserData/tor/`, поддержка `.onion` и пользовательских мостов `obfs4`/`snowflake`/`webtunnel`, 90с cooldown, отмена и интерактивный запуск).
 - `crates/infra/src/vpn/embedded_tor_pt.rs` — поиск и проверка модулей Pluggable Transports (`lyrebird`/`obfs4proxy`/`snowflake-client`/`webtunnel-client`) для мостов встроенного Tor.
+- `crates/infra/src/vpn/http_proxy.rs` — локальный асинхронный HTTP/CONNECT-прокси мост `HttpConnectBridge` для трансляции WinINET-трафика Windows в `socks5h://` туннель AmneziaWG или встроенного Tor.
 - `crates/infra/src/vpn_installer.rs` — 1-кликовый автоустановщик `wireproxy-awg`/`wireproxy` с GitHub Releases (извлечение из `.zip`/`.tar.gz` в `UserData/vpn/awg-proxy(.exe)`) и ручная установка выбранного файла.
 - `crates/infra/src/series_check.rs` — проверка выхода новых серий сериалов (прямой HTML-парсинг темы RuTor/RuTracker + поиск обновлений в JacRed/RuTor с учётом AmneziaWG и Win-1251).
 - `crates/infra/src/logging.rs` — файловый логгер `torrserver-ui.log` с ротацией 1 МБ и буфером 300 событий.
@@ -185,8 +187,9 @@
 - `crates/ui/ui/share_state.slint` — глобальный синглтон `ShareState` (данные карточки для шеринга, колбэки Telegram / копирования карточки / Magnet / LAN URL и точки входа для раздач, поиска, загрузок и музыки).
 - `crates/ui/ui/downloads_search_state.slint` — модель `DlSearchRow` и глобальный синглтон `DownloadsSearchState` для универсального поиска всех категорий внутри раздела «Загрузки (Офлайн)».
 - `crates/ui/ui/detached_window.slint` — нативное открепляемое окно `DetachedWindow` для модулей Workspace.
-- `crates/ui/ui/components/sidebar.slint` — 3-режимный сайдбар (`240px` / `56px` / `0px`) с кликабельным бейджем переключения плейлиста, прокручиваемой верхней навигацией (`ScrollView`) и закреплённым мини-пультом (включая 1 пункт «Сообщество»).
-- `crates/ui/ui/components/sidebar_console.slint` — закреплённый 5-строчный мини-пульт сайдбара с векторными Fluent-иконками (движок загрузок на всех платформах включая Android, синхронизированный LAN IP 1-клик, кликабельный статус MatriX с переходом в Настройки → Движок, перезапуск/Web UI, AmneziaWG, WebDAV `rev. N`) и ховер-тултипами в 56px режиме.
+- `crates/ui/ui/components/sidebar.slint` — 3-режимный сайдбар (`244px` / `56px` / `0px`) с древовидной навигацией «Загрузки (Офлайн) → └ Поиск торрентов», кликабельным бейджем переключения плейлиста, прокручиваемой верхней навигацией (`ScrollView`) и закреплённым мини-пультом (включая 1 пункт «Сообщество»).
+- `crates/ui/ui/components/sidebar_console.slint` — закреплённый 5-строчный мини-пульт сайдбара с векторными Fluent-иконками (движок загрузок на всех платформах включая Android, синхронизированный LAN IP 1-клик, кликабельный статус MatriX с переходом в Настройки → Движок, перезапуск/Web UI, AmneziaWG, WebDAV `rev. N`) и встроенной панелью тумблеров ОЗУ `SidebarConsoleToggles`.
+- `crates/ui/ui/components/sidebar_console_toggles.slint` — компактная панель тумблеров питания и экономии ОЗУ внизу левого меню (`MatriX`, `Загрузки`, `Tor`, `P2P`, `Lampa`, `AWG` и переключатель системного прокси Windows `AWG ↔ Tor`).
 - `crates/ui/ui/components/ui_controls.slint` — переиспользуемые Fluent-контролы по симулятору: выпадающий список `SelectDropdown` (`PopupWindow`), адаптивная строка-чекбокс `CheckRow` и полоса кликабельных бейджей жанров `GenreBadgeStrip`.
 - `crates/ui/ui/components/overlays.slint` — плавающие оверлеи и модальные окна поверх приложения (`MainOverlays`: ховер-тултипы, тост-уведомления, `FrameLightbox`, `DbConflictModal`, `SeriesDownloadModal`, `DeleteDownloadModal`).
 - `crates/ui/ui/components/mobile_header.slint` — компактная верхняя шапка для Android/Mobile (AmneziaWG, MatriX `↻`, WebDAV `☁`).
@@ -217,7 +220,7 @@
 - `crates/ui/ui/components/series_tracker_card.slint` — опциональная карточка Настроек «Трекер новых серий» (мастер-переключатель, интервал 3/6/12/24 ч, ручная проверка и счётчик найденных обновлений).
 - `crates/ui/ui/components/search_inspector.slint` — отключаемая правая панель обзора для экрана Поиска (вкладки «Обзор» и «Кадры» с лайтбоксом, hero-постер `86×122`, оценки `КП`/`IMDb`, кнопки «Трейлер» и источника, скрытие кнопки обновления на время загрузки, сводка раздачи и нижняя панель действий с кнопкой «Поделиться»).
 - `crates/ui/ui/components/search_inspector_parts.slint` — переиспользуемые подблоки панели обзора поиска (`SearchInspectorHeader`, строка оценок и кнопок действий, выделение компонентов под лимит 500 строк).
-- `crates/ui/ui/components/downloads_search_panel.slint` — раскрываемая панель универсального поиска торрентов (Программы, Игры, Фильмы, Сериалы, Музыка, Книги) в разделе «Загрузки (Офлайн)».
+- `crates/ui/ui/components/downloads_search_panel.slint` — полноэкранный универсальный поиск торрентов (Программы, Игры, Фильмы, Сериалы, Музыка, Книги) с сортировкой (`Сиды` / `Размер` / `Дата` / `Пиры`) и возвратом в «← Офлайн загрузки», открываемый из подпункта левого меню.
 - `crates/ui/ui/components/share_modal.slint` — кроссплатформенное модальное окно «Поделиться» (Telegram, копирование карточки, копирование Magnet и локального LAN HTTP URL).
 - `crates/ui/ui/components/search_result_card.slint` — кликабельная карточка результата поиска с единым выравниванием по левому краю, постоянным слотом постера `36×50` (кешированный мини-постер или 6-цветный градиент с `film.svg` и годом релиза), оценками `КП`/`IMDb`, бейджем «В библиотеке» и кнопками действий (включая «Поделиться»).
 - `crates/ui/ui/components/search_view.slint` — экран «Поиск и Топ 24ч»: провайдеры RuTor/RuTracker/JacRed, встроенная `SearchSettingsCard`, кнопка включения/выключения боковой панели «Обзор», список `SearchResultCard`, встроенный `SearchInspector` (`356px`) и выдвижная шторка на узких панелях.
@@ -340,8 +343,10 @@
 - `crates/app/src/os_bridge.rs` — мост Win32 `HWND`: геометрия окна, DWM dark titlebar, `WM_DROPFILES`, системный трей и фокус окна.
 - `crates/app/src/simple_mode_bridge.rs` — контроллер «Режима Лайт», автовыбор `IINA`/`VLC`/`mpv` и модальный мастер установки плеера на macOS, автозагрузка движка MatriX при первом запуске.
 - `crates/app/src/stage8_helpers.rs` — инициализация `PlatformCapsState`, синхронизация/колбэки `MobileUiState`, строки Этапа 8 и общие тост-уведомления.
+- `crates/app/src/sidebar_power.rs` — обработчики тумблеров питания и освобождения ОЗУ внизу левого меню (`MatriX`, `Загрузки`, `Tor`, `P2P`, `Smart LAN Bridge`).
 - `crates/app/src/vpn_bridge.rs` — состояние `VpnContext`, синхронизация `VpnState`/`MiniConsoleState`, переключение движка AmneziaWG (`External`/`EmbeddedRust`/`Auto`) и управление встроенным On-Demand Tor (включение, мосты, проверка).
-- `crates/app/src/vpn_warp.rs` — импорт конфигов `.conf`/`vpn://`, failover-тест профилей, 1-клик подбор прямого IPv4 Cloudflare WARP, автоустановка и ручной выбор внешнего `awg-proxy`.
+- `crates/app/src/vpn_sysproxy.rs` — контроллер раздачи `AmneziaWG` или `Tor` на всю Windows через системный прокси WinINET (`HKCU`, без прав администратора) и локальный `HttpConnectBridge`.
+- `crates/app/src/vpn_warp.rs` — импорт конфигов `.conf`/`vpn://`, failover-тест профилей, 1-клик подбор прямого IPv4 Cloudflare WARP, проверка Tor (`check.torproject.org/api/ip`), автоустановка и ручной выбор внешнего `awg-proxy`.
 - `crates/app/src/vpn_failover.rs` — единая политика гибридного failover (`Direct → AmneziaWG → Embedded Tor`, прямой маршрут `.onion → Tor`, кеш 20 мин) для поиска, Топ 24ч, `.torrent`, метаданных и `--proxy-server` встроенного браузера.
 - `crates/app/src/playlists_bridge.rs` — состояние `PlaylistsContext`, фильтрация раздач, проверка правил публикации плейлистов в TorrServer/Lampa (`is_playlist_published`/`is_hash_published`) и колбэки умных плейлистов.
 - `crates/app/src/playlists_export.rs` — привязка раздач к целевому плейлисту, локальное сохранение скрытых раздач, синхронизация опубликованных плейлистов с TorrServer MatriX (Lampa/TV), «Удалить везде» и экспорт плейлистов в JSON/M3U.
@@ -378,7 +383,8 @@
 - `crates/app/src/music_state.rs` — потокобезопасное состояние `MusicContext` (`NativeAudioPlayer`, `OsMediaControls`, очередь волны, фильтры, чарты, поиск релизов, кеш похожих артистов, скрытые хеши `radio_hashes`, буфер `music_cache/`, DLNA TV состояние).
 - `crates/app/src/music_wave.rs` — фоновый цикл мониторинга плеера/ТВ/OS Media (500 мс, pre-buffer за 15–20 с, бонус дослушивания `>80%`, автопропуск при застое `>10 с`, Android Foreground Service) и запуск треков (`play_next_wave_track`, `play_specific_track`).
 - `crates/app/src/music_discovery.rs` — подбор музыкальных торрентов через `vpn_failover`, кешируемое обновление похожих исполнителей, лимит 1–2 временных радио-торрентов в MatriX RAM, автосброс мёртвых раздач и учёт штрафов/бонусов вкуса.
-- `crates/app/src/music_explore.rs` — контроллер вкладок «Топ» (загрузка чартов и мгновенный поиск/запуск трека с торрентов) и раскрытие треклиста релиза.
+- `crates/app/src/music_discovery_fast.rs` — быстрый параллельный подбор музыкальных треков для «Моей волны» (предварительная проверка раздач и точное совпадение треков).
+- `crates/app/src/music_explore.rs` — контроллер вкладок «Топ» (Яндекс Музыка + Apple Music + Deezer, 45-мин кеш, мгновенный поиск/запуск трека с торрентов) и раскрытие треклиста релиза.
 - `crates/app/src/music_search_helper.rs` — умный поиск музыки во вкладке «Поиск» с резолвом «трек → артист/альбом» (`iTunes`/`Deezer`), оффлайн-фолбэком и локальной фильтрацией MP3/FLAC.
 - `crates/app/src/music_media.rs` — чтение тегов/`lofty`/ReplayGain и встроенных обложек, каскадная загрузка обложек, фоновая предзагрузка следующего трека, HTTP-буферизация с прогрессом, передача на DLNA TV, обработчик системных медиа-клавиш (`souvlaki`/Android `MediaSession`) и WebDAV-синхронизация `music_sync.json`.
 - `crates/app/src/music_bridge.rs` — проекция `MusicState` (все 4 вкладки, очередь, фильтры, мини-плееры), автопауза музыки при запуске фильма и колбэки **Настройки → Музыка**.

@@ -98,6 +98,57 @@ pub async fn probe_vpn_tunnel(socks5h_url: &str) -> Result<String, String> {
     }
 }
 
+/// Verifies real end-to-end exit connectivity through Tor's local `socks5h://` tunnel.
+/// Uses `check.torproject.org/api/ip` (with `api.ipify.org` fallback) and generous Tor circuit timeouts
+/// instead of `1.1.1.1` bare-IP Cloudflare endpoints which frequently drop Tor Exit traffic.
+pub async fn probe_tor_tunnel(socks5h_url: &str) -> Result<String, String> {
+    let client = build_search_http_client(Some(socks5h_url), 15, 25)?;
+    if let Ok(resp) = client
+        .get("https://check.torproject.org/api/ip")
+        .send()
+        .await
+    {
+        if resp.status().is_success() {
+            if let Ok(json) = resp.json::<serde_json::Value>().await {
+                let is_tor = json.get("IsTor").and_then(|v| v.as_bool()).unwrap_or(false);
+                let ip = json.get("IP").and_then(|v| v.as_str()).unwrap_or("").trim();
+                return Ok(if !ip.is_empty() && is_tor {
+                    format!("{ip} • Tor Exit")
+                } else if !ip.is_empty() {
+                    ip.to_string()
+                } else {
+                    "Tor Exit OK".to_string()
+                });
+            }
+            return Ok("check.torproject.org OK".to_string());
+        }
+    }
+
+    let resp = client
+        .get("https://api.ipify.org?format=json")
+        .send()
+        .await
+        .map_err(|e| format!("Выходной узел Tor не ответил через {socks5h_url}: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!(
+            "Проверка Tor вернула HTTP {}",
+            resp.status().as_u16()
+        ));
+    }
+    let body = resp
+        .text()
+        .await
+        .map_err(|e| format!("Ошибка чтения ответа Tor: {e}"))?;
+    if let Ok(json) = serde_json::from_str::<serde_json::Value>(&body) {
+        if let Some(ip) = json.get("ip").and_then(|v| v.as_str()).map(str::trim) {
+            if !ip.is_empty() {
+                return Ok(format!("{ip} • Tor"));
+            }
+        }
+    }
+    Ok("Tor HTTP 200 OK".to_string())
+}
+
 /// Phase-2 readiness helper: fetches a lightweight remote resource (e.g. `DynamicConfig` / `bootstrap.json`)
 /// through Direct -> AmneziaWG -> Embedded Tor fallback without ever touching streaming/downloads.
 pub async fn fetch_text_via_vpn_fallback(

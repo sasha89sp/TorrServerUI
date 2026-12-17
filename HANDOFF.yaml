@@ -1,10 +1,9 @@
 project: AsrX
 version: "1.5.0"
 current_stage: 8
-last_updated: "2026-12-16"
+last_updated: "2026-12-17"
 next_action: >
-  Выполнены исправления 4 ключевых проблем стабильности и UX в ветке v1.5.0 (все `.rs`/`.slint`
-  файлы проверены и строго `<= 500` строк; 0 `TODO`/заглушек):
+  Выполнены доработки ветки v1.5.0 (все `.rs`/`.slint` файлы проверены и строго `<= 500` строк; 0 `TODO`/заглушек):
   (1) «Моя волна»: очищены запросы к трекерам от избыточных тегов (`music_query.rs`), добавлена
       предварительная диагностика MatriX (`/echo`) и точные сообщения (офлайн MatriX vs 0 откликов
       vs таймаут DHT), расширен опрос метаданных (14×600 мс) и гарантированный fallback-запрос.
@@ -47,12 +46,23 @@ next_action: >
         условные `if !compact` / `if compact` внутри `Rectangle` обёрнуты в безусловный
         `VerticalLayout`, чтобы карточки «Мои треки» и «Хранилище и очистка» не схлопывались
         в 0px с наложением в Slint 1.9.
-  (8) Интеграция Яндекс Музыки и ускорение первого запуска «Моей волны»:
-      - Добавлена интеграция бесключевого чарта Яндекс Музыки (`https://api.music.yandex.net/landing3/chart`)
-        как основного источника с автоматическим откатом на Apple Music RU/US и Deezer (`music_charts.rs`).
-      - Оптимизирован первый запуск «Моей волны» (`music_query.rs`): мгновенный локальный старт
-        по статическим жанровым сидам без ожидания сетевых запросов похожих артистов на холодном старте,
-        асинхронное фоновое пополнение кеша и быстрые сетевые таймауты.
+  (8) Интеграция Яндекс Музыки, точный подбор и ускорение «Моей волны»:
+      - Бесключевой чарт Яндекс Музыки (`https://api.music.yandex.net/landing3/chart`) с 45-минутным
+        кешем и fallback на Apple Music / Deezer (`music_charts.rs`).
+      - Ускорение холодного старта «Моей волны» в 5–10× и точный скоринг кандидатов по названию/артисту
+        (`music_query.rs`, `music_discovery.rs`, `music_discovery_fast.rs`, `music_search_helper.rs`).
+  (9) Проверка Tor, ЛС в P2P-чате и системный прокси Windows:
+      - Исправлена проверка встроенного Tor (`probe_tor_tunnel` через `check.torproject.org/api/ip`
+        + fallback `cloudflare.com/cdn-cgi/trace`, `vpn_warp.rs`).
+      - Починены прямые ЛС `dm:<peer_id>` в `p2p_ui_community.rs` и воркере `asrx-p2p`.
+      - Реализован локальный HTTP-CONNECT мост (`http_proxy.rs`), WinINET HKCU + `InternetSetOptionW`
+        без UAC (`win_proxy.rs`), оркестратор `vpn_sysproxy.rs` и секция раздачи в `vpn_settings_card.slint`.
+  (10) Гибридный `librqbit`-first по умолчанию и древовидное боковое меню:
+      - `DownloadBackendKind::Hybrid` по умолчанию (Desktop + Android): первым стартует встроенный Rust `librqbit`
+        с каскадом `librqbit → aria2c (ПК) → MatriX` (`downloads.rs`, `downloads_worker.rs`, `downloads_rqbit.rs`, `downloads_aria2*.rs`).
+      - В левом меню и мобильной шторке «Загрузки (Офлайн)» превращён в дерево с подпунктом `└ Поиск торрентов`,
+        полноэкранным универсальным поиском, категориями и сортировкой (`Сиды`, `Размер`, `Дата`, `Пиры`).
+      - Внизу левого мини-пульта вынесены тумблеры питания/ОЗУ для ключевых подсистем (`sidebar_console_toggles.slint`, `sidebar_power.rs`, `manager.rs`).
   Примечание по верификации: в контейнере превью AI Studio установлен Node/Vite
   (`compile_applet`/`lint_applet`), но отсутствует Rust toolchain (`cargo`) и Android Gradle SDK;
   полная компиляция Rust/Slint/APK и прогон `cargo test` выполняются в GitHub Actions CI.

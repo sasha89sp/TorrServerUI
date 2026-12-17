@@ -25,6 +25,7 @@ pub struct LocalEngineManager {
     torrserver_dir: PathBuf,
     keep_alive_on_exit: Arc<AtomicBool>,
     high_priority: Arc<AtomicBool>,
+    manually_stopped: Arc<AtomicBool>,
     consecutive_failures: Arc<Mutex<u32>>,
 }
 
@@ -35,8 +36,22 @@ impl LocalEngineManager {
             torrserver_dir,
             keep_alive_on_exit: Arc::new(AtomicBool::new(keep_alive_on_exit)),
             high_priority: Arc::new(AtomicBool::new(high_priority)),
+            manually_stopped: Arc::new(AtomicBool::new(false)),
             consecutive_failures: Arc::new(Mutex::new(0)),
         }
+    }
+
+    pub fn set_manually_stopped(&self, stopped: bool) {
+        self.manually_stopped.store(stopped, Ordering::Relaxed);
+        if stopped {
+            if let Ok(mut fails) = self.consecutive_failures.lock() {
+                *fails = 0;
+            }
+        }
+    }
+
+    pub fn is_manually_stopped(&self) -> bool {
+        self.manually_stopped.load(Ordering::Relaxed)
     }
 
     pub fn default_binary_path(&self) -> PathBuf {
@@ -92,7 +107,7 @@ impl LocalEngineManager {
         settings: &EngineSettings,
         client: &TorrServerClient,
     ) -> Result<bool, String> {
-        if settings.mode != EngineMode::Local {
+        if settings.mode != EngineMode::Local || self.manually_stopped.load(Ordering::Relaxed) {
             return Ok(false);
         }
 
@@ -117,6 +132,7 @@ impl LocalEngineManager {
         if settings.mode != EngineMode::Local {
             return Err("Restart is only available in Local mode".to_string());
         }
+        self.manually_stopped.store(false, Ordering::Relaxed);
         self.stop_managed_process();
         let bin = self.resolve_binary_path(&settings.custom_binary_path);
         if !bin.is_file() {
@@ -126,6 +142,7 @@ impl LocalEngineManager {
     }
 
     fn spawn_process(&self, binary: &Path, settings: &EngineSettings) -> Result<(), String> {
+        self.manually_stopped.store(false, Ordering::Relaxed);
         let mut guard = self
             .child
             .lock()
@@ -232,7 +249,10 @@ impl LocalEngineManager {
             };
         }
 
-        if settings.mode == EngineMode::Local && probe.health == EngineHealth::Offline {
+        if settings.mode == EngineMode::Local
+            && probe.health == EngineHealth::Offline
+            && !self.manually_stopped.load(Ordering::Relaxed)
+        {
             let count = {
                 let mut fails = self
                     .consecutive_failures

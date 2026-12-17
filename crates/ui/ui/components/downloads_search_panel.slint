@@ -1,6 +1,7 @@
 import { LineEdit, ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
-import { DownloadsSearchState } from "../downloads_search_state.slint";
+import { DownloadsSearchState, DlSearchRow } from "../downloads_search_state.slint";
+import { MiniConsoleState } from "../stage8_state.slint";
 import { ShareState } from "../share_state.slint";
 import { DlBtn, DlIconBtn } from "download_item_card.slint";
 
@@ -34,32 +35,121 @@ component DlSearchCatChip inherits Rectangle {
     }
 }
 
-export component DownloadsSearchPanel inherits Rectangle {
+component DlSearchResultCard inherits Rectangle {
+    in property <DlSearchRow> item;
     in property <bool> narrow-pane: false;
 
     vertical-stretch: 0;
+    border-radius: Theme.radius-control;
+    background: Theme.bg-elevated;
+    border-width: 1px;
+    border-color: Theme.border-default;
+    opacity: item.is-dead ? 0.55 : 1.0;
+
+    VerticalLayout {
+        padding: 9px;
+        spacing: 6px;
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 3px;
+                Text {
+                    text: item.title;
+                    color: Theme.text-primary;
+                    font-size: Theme.font-meta;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    Text { text: item.provider; color: Theme.status-info; font-size: Theme.font-badge; font-weight: 600; }
+                    Text { text: "• " + item.category-badge; color: Theme.accent; font-size: Theme.font-badge; font-weight: 600; }
+                    Text { text: "• " + item.size-text; color: Theme.text-secondary; font-size: Theme.font-badge; }
+                    Text { text: "• " + item.seeds-text; color: item.is-dead ? Theme.status-danger : Theme.status-success; font-size: Theme.font-badge; font-weight: 600; }
+                    if item.leeches-text != "" : Text { text: "• " + item.leeches-text; color: Theme.text-muted; font-size: Theme.font-badge; }
+                    if !narrow-pane && item.date-text != "" : Text { text: "• " + item.date-text; color: Theme.text-muted; font-size: Theme.font-badge; }
+                }
+            }
+
+            if !narrow-pane : HorizontalLayout {
+                spacing: 4px;
+                alignment: end;
+                DlBtn { label: "⬇ Скачать"; primary: true; clicked => { DownloadsSearchState.download-direct(item.id); } }
+                DlBtn { label: "+ MatriX"; tooltip-text: "Добавить раздачу в TorrServer"; clicked => { DownloadsSearchState.add-to-matrix(item.id); } }
+                DlIconBtn { icon: @image-url("../icons/share.svg"); tooltip-text: "Поделиться (Telegram / Копировать)"; clicked => { ShareState.share-dl-search-result(item.id); } }
+                if item.topic-url != "" : DlIconBtn { icon: @image-url("../icons/external.svg"); tooltip-text: "Открыть страницу раздачи"; clicked => { DownloadsSearchState.open-topic(item.topic-url); } }
+            }
+        }
+
+        if narrow-pane : HorizontalLayout {
+            spacing: 4px;
+            alignment: start;
+            DlBtn { label: "⬇ Скачать"; primary: true; clicked => { DownloadsSearchState.download-direct(item.id); } }
+            DlBtn { label: "+ MatriX"; clicked => { DownloadsSearchState.add-to-matrix(item.id); } }
+            DlIconBtn { icon: @image-url("../icons/share.svg"); clicked => { ShareState.share-dl-search-result(item.id); } }
+            if item.topic-url != "" : DlIconBtn { icon: @image-url("../icons/external.svg"); clicked => { DownloadsSearchState.open-topic(item.topic-url); } }
+        }
+    }
+}
+
+export component DownloadsSearchPanel inherits Rectangle {
+    in property <bool> narrow-pane: false;
+    in property <bool> full-screen: true;
+
+    vertical-stretch: full-screen ? 1 : 0;
     border-radius: Theme.radius-card;
     background: Theme.bg-surface;
     border-width: 1px;
-    border-color: DownloadsSearchState.expanded && DownloadsSearchState.results.length > 0
-        ? Theme.accent.transparentize(0.45)
+    border-color: DownloadsSearchState.results.length > 0
+        ? Theme.accent.transparentize(0.55)
         : Theme.border-default;
 
     VerticalLayout {
-        padding: narrow-pane ? 8px : 10px;
-        spacing: 7px;
+        padding: narrow-pane ? 10px : 14px;
+        spacing: 9px;
         alignment: start;
+
+        if full-screen : HorizontalLayout {
+            spacing: 8px;
+            alignment: space-between;
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                if !narrow-pane : DlBtn {
+                    label: "← Офлайн загрузки";
+                    clicked => { MiniConsoleState.downloads-subtab = 0; }
+                }
+                Text {
+                    text: "Поиск торрентов (RuTor / RuTracker / JacRed)";
+                    color: Theme.text-primary;
+                    font-size: Theme.font-panel-title;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+
+            if DownloadsSearchState.results.length > 0 : DlBtn {
+                label: "Очистить (" + DownloadsSearchState.results.length + ")";
+                clicked => { DownloadsSearchState.clear-results(); }
+            }
+        }
 
         HorizontalLayout {
             spacing: 6px;
-            height: narrow-pane ? 34px : 30px;
+            height: narrow-pane ? 34px : 32px;
 
             LineEdit {
                 horizontal-stretch: 1;
                 min-width: 80px;
                 text <=> DownloadsSearchState.query;
                 placeholder-text: narrow-pane
-                    ? "Игры, софт, фильмы, музыка..."
+                    ? "Игры, софт, фильмы, музыка, книги..."
                     : "Поиск любых торрентов (программы, игры, фильмы, сериалы, музыка, книги)...";
                 accepted(val) => { DownloadsSearchState.submit-search(val); }
             }
@@ -77,37 +167,16 @@ export component DownloadsSearchPanel inherits Rectangle {
                 tooltip-text: "Искать по всем категориям (RuTor, RuTracker, JacRed)";
                 clicked => { DownloadsSearchState.submit-search(DownloadsSearchState.query); }
             }
-
-            if !narrow-pane && (DownloadsSearchState.results.length > 0 || DownloadsSearchState.status-note != "") : DlBtn {
-                label: DownloadsSearchState.expanded ? "Свернуть" : ("Результаты (" + DownloadsSearchState.results.length + ")");
-                active: DownloadsSearchState.expanded;
-                clicked => { DownloadsSearchState.toggle-expanded(); }
-            }
         }
 
-        if narrow-pane && (DownloadsSearchState.results.length > 0 || DownloadsSearchState.status-note != "") : HorizontalLayout {
-            spacing: 6px;
-            alignment: start;
-            DlBtn {
-                label: DownloadsSearchState.expanded
-                    ? ("▴ Свернуть (" + DownloadsSearchState.results.length + ")")
-                    : ("▾ Результаты (" + DownloadsSearchState.results.length + ")");
-                active: DownloadsSearchState.expanded;
-                clicked => { DownloadsSearchState.toggle-expanded(); }
-            }
-            if DownloadsSearchState.results.length > 0 : DlBtn {
-                label: "Очистить";
-                clicked => { DownloadsSearchState.clear-results(); }
-            }
-        }
-
+        // Category pills
         ScrollView {
             height: 26px;
             vertical-scrollbar-policy: always-off;
             horizontal-scrollbar-policy: as-needed;
 
             HorizontalLayout {
-                spacing: 4px;
+                spacing: 5px;
                 alignment: start;
                 for cname[idx] in [
                     "Все категории", "Программы", "Игры", "Фильмы", "Сериалы", "Музыка", "Книги",
@@ -119,90 +188,70 @@ export component DownloadsSearchPanel inherits Rectangle {
             }
         }
 
-        if DownloadsSearchState.expanded && (DownloadsSearchState.status-note != "" || DownloadsSearchState.results.length > 0) : VerticalLayout {
-            spacing: 6px;
+        // Sort pills
+        HorizontalLayout {
+            spacing: 5px;
+            alignment: start;
+            Text {
+                text: "Сортировка:";
+                color: Theme.text-muted;
+                font-size: Theme.font-badge;
+                vertical-alignment: center;
+            }
+            for sname[sidx] in ["Сиды", "Размер", "Дата", "Пиры"] : DlSearchCatChip {
+                label: sname;
+                active: DownloadsSearchState.sort-mode == sidx;
+                clicked => { DownloadsSearchState.set-sort-mode(sidx); }
+            }
+        }
 
-            HorizontalLayout {
-                spacing: 8px;
-                alignment: space-between;
+        if DownloadsSearchState.status-note != "" : Text {
+            text: DownloadsSearchState.status-note;
+            color: Theme.text-secondary;
+            font-size: Theme.font-badge;
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
+
+        if DownloadsSearchState.results.length == 0 && !DownloadsSearchState.loading : Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-control;
+            background: Theme.bg-base;
+            border-width: 1px;
+            border-color: Theme.border-default;
+            VerticalLayout {
+                padding: 24px;
+                spacing: 6px;
+                alignment: center;
                 Text {
-                    text: DownloadsSearchState.status-note;
-                    color: Theme.text-secondary;
-                    font-size: Theme.font-badge;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
-                    overflow: elide;
+                    text: "Универсальный поиск по торрентам";
+                    color: Theme.text-primary;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    horizontal-alignment: center;
                 }
-                if DownloadsSearchState.results.length > 0 : DlBtn {
-                    label: "Очистить";
-                    clicked => { DownloadsSearchState.clear-results(); }
+                Text {
+                    text: "Введите название игры, программы, фильма, книги или музыки и нажмите «Найти» — раздачи можно сразу скачать через librqbit / aria2c или добавить в MatriX.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-meta;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
                 }
             }
+        }
 
-            if DownloadsSearchState.results.length > 0 : dl-search-sv := ScrollView {
-                height: min(290px, max(82px, DownloadsSearchState.results.length * (narrow-pane ? 92px : 64px)));
-                horizontal-scrollbar-policy: always-off;
+        if DownloadsSearchState.results.length > 0 : dl-search-sv := ScrollView {
+            vertical-stretch: 1;
+            horizontal-scrollbar-policy: always-off;
 
-                VerticalLayout {
-                    width: dl-search-sv.visible-width;
-                    spacing: 5px;
-                    alignment: start;
+            VerticalLayout {
+                width: dl-search-sv.visible-width;
+                spacing: 6px;
+                alignment: start;
 
-                    for item in DownloadsSearchState.results : Rectangle {
-                        vertical-stretch: 0;
-                        border-radius: Theme.radius-control;
-                        background: Theme.bg-elevated;
-                        border-width: 1px;
-                        border-color: Theme.border-default;
-                        opacity: item.is-dead ? 0.55 : 1.0;
-
-                        VerticalLayout {
-                            padding: 8px;
-                            spacing: 6px;
-
-                            HorizontalLayout {
-                                spacing: 8px;
-
-                                VerticalLayout {
-                                    horizontal-stretch: 1;
-                                    spacing: 3px;
-                                    Text {
-                                        text: item.title;
-                                        color: Theme.text-primary;
-                                        font-size: Theme.font-meta;
-                                        font-weight: 600;
-                                        overflow: elide;
-                                    }
-                                    HorizontalLayout {
-                                        spacing: 6px;
-                                        alignment: start;
-                                        Text { text: item.provider; color: Theme.status-info; font-size: Theme.font-badge; font-weight: 600; }
-                                        Text { text: "• " + item.category-badge; color: Theme.accent; font-size: Theme.font-badge; font-weight: 600; }
-                                        Text { text: "• " + item.size-text; color: Theme.text-secondary; font-size: Theme.font-badge; }
-                                        Text { text: "• " + item.seeds-text; color: item.is-dead ? Theme.status-danger : Theme.status-success; font-size: Theme.font-badge; font-weight: 600; }
-                                    }
-                                }
-
-                                if !narrow-pane : HorizontalLayout {
-                                    spacing: 4px;
-                                    alignment: end;
-                                    DlBtn { label: "⬇ Скачать"; primary: true; clicked => { DownloadsSearchState.download-direct(item.id); } }
-                                    DlBtn { label: "+ MatriX"; tooltip-text: "Добавить раздачу в TorrServer"; clicked => { DownloadsSearchState.add-to-matrix(item.id); } }
-                                    DlIconBtn { icon: @image-url("../icons/share.svg"); tooltip-text: "Поделиться (Telegram / Копировать)"; clicked => { ShareState.share-dl-search-result(item.id); } }
-                                    if item.topic-url != "" : DlIconBtn { icon: @image-url("../icons/external.svg"); tooltip-text: "Открыть страницу раздачи"; clicked => { DownloadsSearchState.open-topic(item.topic-url); } }
-                                }
-                            }
-
-                            if narrow-pane : HorizontalLayout {
-                                spacing: 4px;
-                                alignment: start;
-                                DlBtn { label: "⬇ Скачать"; primary: true; clicked => { DownloadsSearchState.download-direct(item.id); } }
-                                DlBtn { label: "+ MatriX"; clicked => { DownloadsSearchState.add-to-matrix(item.id); } }
-                                DlIconBtn { icon: @image-url("../icons/share.svg"); clicked => { ShareState.share-dl-search-result(item.id); } }
-                                if item.topic-url != "" : DlIconBtn { icon: @image-url("../icons/external.svg"); clicked => { DownloadsSearchState.open-topic(item.topic-url); } }
-                            }
-                        }
-                    }
+                for item in DownloadsSearchState.results : DlSearchResultCard {
+                    item: item;
+                    narrow-pane: root.narrow-pane;
                 }
             }
         }

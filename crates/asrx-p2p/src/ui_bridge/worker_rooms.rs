@@ -143,7 +143,20 @@ pub(crate) async fn create_room(
         ban_list: Vec::new(),
     };
     db.upsert_room(&rec)?;
-    subscribe_topic_and_spawn(st, room_id, NetRoomType::from(room_type), Vec::new(), pkt_tx).await?;
+    if room_type == RoomType::Direct1to1 {
+        if let Some(peer_raw) = room_id
+            .strip_prefix("dm:")
+            .or_else(|| room_id.strip_prefix("direct:"))
+            .map(str::trim)
+        {
+            if let (Some(net), Some(eid)) = (&st.net, parse_endpoint_id(peer_raw)) {
+                net.discovery.add_known_contact(eid, Vec::new(), None);
+            }
+        }
+    } else {
+        subscribe_topic_and_spawn(st, room_id, NetRoomType::from(room_type), Vec::new(), pkt_tx)
+            .await?;
+    }
     st.emit_rooms();
     handle_message_and_catalog_ops(st, room_id, 80, None).await?;
     Ok(())

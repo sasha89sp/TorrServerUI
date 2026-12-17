@@ -35,11 +35,13 @@ pub fn mark_fallback_once(rec_id: &str) -> bool {
 pub fn clear_fallback_mark(rec_id: &str) {
     if let Ok(mut set) = fallback_set().lock() {
         set.remove(rec_id);
+        set.remove(&format!("rq:{rec_id}"));
     }
 }
 
 pub fn claim_aria2_targets(
     ctrl: &Arc<AppController>,
+    rqbit_available: bool,
     aria2_available: bool,
     aria2_parallel: u8,
 ) -> Vec<OfflineDownloadRecord> {
@@ -49,9 +51,12 @@ pub fn claim_aria2_targets(
         .lock()
         .unwrap_or_else(|e| e.into_inner());
     if !aria2_available {
-        for rec in list.iter_mut() {
-            if rec.backend == DownloadBackendKind::Hybrid && rec.status == DownloadStatus::Queued {
-                rec.backend = DownloadBackendKind::Matrix;
+        if !rqbit_available {
+            for rec in list.iter_mut() {
+                if rec.backend == DownloadBackendKind::Hybrid && rec.status == DownloadStatus::Queued
+                {
+                    rec.backend = DownloadBackendKind::Matrix;
+                }
             }
         }
         return Vec::new();
@@ -75,16 +80,18 @@ pub fn claim_aria2_targets(
             slots -= 1;
         }
     }
-    for rec in list.iter_mut() {
-        if slots == 0 {
-            break;
-        }
-        if rec.backend == DownloadBackendKind::Hybrid && rec.status == DownloadStatus::Queued {
-            rec.backend = DownloadBackendKind::Aria2;
-            rec.status = DownloadStatus::Downloading;
-            rec.error_message.clear();
-            claimed.push(rec.clone());
-            slots -= 1;
+    if !rqbit_available {
+        for rec in list.iter_mut() {
+            if slots == 0 {
+                break;
+            }
+            if rec.backend == DownloadBackendKind::Hybrid && rec.status == DownloadStatus::Queued {
+                rec.backend = DownloadBackendKind::Aria2;
+                rec.status = DownloadStatus::Downloading;
+                rec.error_message.clear();
+                claimed.push(rec.clone());
+                slots -= 1;
+            }
         }
     }
     claimed

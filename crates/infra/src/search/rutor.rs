@@ -1,9 +1,31 @@
 use chrono::Utc;
 use reqwest::Client;
+use std::sync::{Mutex, OnceLock};
 use torrserver_core::{
     extract_infohash_from_magnet, is_onion_url, parse_human_size, parse_mirror_list,
     parse_quality_tags, percent_encode_basic, SearchProvider, SearchResult, DEFAULT_RUTOR_MIRRORS,
 };
+
+static LAST_OK_RUTOR_MIRROR: OnceLock<Mutex<Option<String>>> = OnceLock::new();
+
+fn prioritize_rutor_mirror(mut mirrors: Vec<String>) -> Vec<String> {
+    if let Some(Ok(guard)) = LAST_OK_RUTOR_MIRROR.get().map(|m| m.lock()) {
+        if let Some(ref ok) = *guard {
+            if let Some(pos) = mirrors.iter().position(|m| m.eq_ignore_ascii_case(ok)) {
+                let winner = mirrors.remove(pos);
+                mirrors.insert(0, winner);
+            }
+        }
+    }
+    mirrors
+}
+
+fn remember_rutor_mirror(base: &str) {
+    let lock = LAST_OK_RUTOR_MIRROR.get_or_init(|| Mutex::new(None));
+    if let Ok(mut g) = lock.lock() {
+        *g = Some(base.to_string());
+    }
+}
 
 pub async fn search_rutor(
     client: &Client,
@@ -29,7 +51,7 @@ pub async fn search_rutor_in_category_with_tor(
     category_id: u32,
     tor_socks5h: Option<&str>,
 ) -> Result<Vec<SearchResult>, String> {
-    let mirrors = parse_mirror_list(base_url, DEFAULT_RUTOR_MIRRORS);
+    let mirrors = prioritize_rutor_mirror(parse_mirror_list(base_url, DEFAULT_RUTOR_MIRRORS));
     if mirrors.is_empty() {
         return Err("RuTor URL is empty".to_string());
     }
@@ -57,7 +79,10 @@ pub async fn search_rutor_in_category_with_tor(
             fetch_and_parse_rutor(client, &base, &url).await
         };
         match res {
-            Ok(items) => return Ok(items),
+            Ok(items) => {
+                remember_rutor_mirror(&base);
+                return Ok(items);
+            }
             Err(err) => last_err = err,
         }
     }
@@ -73,7 +98,7 @@ pub async fn fetch_rutor_top24_with_tor(
     base_url: &str,
     tor_socks5h: Option<&str>,
 ) -> Result<Vec<SearchResult>, String> {
-    let mirrors = parse_mirror_list(base_url, DEFAULT_RUTOR_MIRRORS);
+    let mirrors = prioritize_rutor_mirror(parse_mirror_list(base_url, DEFAULT_RUTOR_MIRRORS));
     if mirrors.is_empty() {
         return Err("RuTor URL is empty".to_string());
     }
@@ -93,7 +118,10 @@ pub async fn fetch_rutor_top24_with_tor(
             fetch_and_parse_rutor(client, &base, &url).await
         };
         match res {
-            Ok(items) => return Ok(items),
+            Ok(items) => {
+                remember_rutor_mirror(&base);
+                return Ok(items);
+            }
             Err(err) => last_err = err,
         }
     }

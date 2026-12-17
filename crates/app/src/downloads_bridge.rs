@@ -41,7 +41,7 @@ pub fn notify_playback_started(ctrl: &Arc<AppController>, weak: &slint::Weak<Mai
         c.downloads.rqbit.pause_all_for_playback().await;
         if let Ok(mut list) = c.downloads.records.lock() {
             for rec in list.iter_mut() {
-                if matches!(rec.backend, DownloadBackendKind::Aria2 | DownloadBackendKind::Rqbit) {
+                if matches!(rec.backend, DownloadBackendKind::Aria2 | DownloadBackendKind::Rqbit | DownloadBackendKind::Hybrid) {
                     if rec.status == DownloadStatus::Downloading {
                         rec.status = DownloadStatus::PausedStream;
                         rec.speed_bps = 0;
@@ -83,7 +83,7 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             let label = match next.downloads.backend {
                 DownloadBackendKind::Rqbit => "Движок загрузок: librqbit (встроенный)",
                 DownloadBackendKind::Aria2 => "Движок загрузок: aria2c",
-                DownloadBackendKind::Hybrid => "Движок загрузок: Гибрид (MatriX + aria2c)",
+                DownloadBackendKind::Hybrid => "Движок загрузок: Гибрид (librqbit → aria2c / MatriX)",
                 DownloadBackendKind::Matrix => "Движок загрузок: MatriX",
             };
             show_toast(&c.runtime, &w, label);

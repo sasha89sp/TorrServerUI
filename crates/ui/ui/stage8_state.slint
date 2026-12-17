@@ -56,6 +56,15 @@ export global MiniConsoleState {
     in-out property <int> settings-subtab: 0;
     in-out property <string> hover-tooltip: "";
     in-out property <string> vpn-status-tooltip: "";
+    // Sidebar RAM & service master toggles
+    in-out property <bool> dl-engine-active: false;
+    in-out property <bool> tor-running: false;
+    in-out property <bool> p2p-enabled: false;
+    in-out property <bool> lan-bridge-enabled: true;
+    in-out property <bool> sys-proxy-enabled: false;
+    in-out property <int> sys-proxy-target-index: 0;
+    in-out property <bool> dl-search-expanded: false;
+    in-out property <int> downloads-subtab: 0;
 
     callback open-downloads-tab();
     callback open-engine-settings();
@@ -65,6 +74,13 @@ export global MiniConsoleState {
     callback copy-lan-ip();
     callback copy-matrix-lan-ip();
     callback restart-matrix();
+    callback toggle-matrix-power();
+    callback stop-download-engine();
+    callback toggle-tor-power();
+    callback toggle-p2p-power();
+    callback toggle-lan-bridge-power();
+    callback toggle-sys-proxy();
+    callback cycle-sys-proxy-target();
     callback open-matrix-web();
     callback cycle-vpn-mode();
     callback sync-webdav-now();
@@ -266,6 +282,13 @@ export global VpnState {
     in-out property <string> tor-bridges-text: "";
     in-out property <string> tor-status-note: "";
 
+    // Windows System Proxy sharing (admin-free WinINET HTTP-CONNECT -> AWG/Tor SOCKS5h)
+    in-out property <bool> sys-proxy-enabled: false;
+    in-out property <bool> sys-proxy-busy: false;
+    // 0 = AmneziaWG, 1 = Tor
+    in-out property <int> sys-proxy-target-index: 0;
+    in-out property <string> sys-proxy-note: "";
+
     // VPN/Tor search-only traffic counter (excludes TorrServer/librqbit/aria2c)
     in-out property <string> traffic-session-text: "0 Б";
     in-out property <string> traffic-month-text: "0 Б";
@@ -288,6 +311,8 @@ export global VpnState {
     callback toggle-tor-enabled();
     callback save-tor-bridges(string);
     callback test-tor-connection();
+    callback toggle-sys-proxy();
+    callback set-sys-proxy-target(int);
     callback reset-traffic-stats();
 }
 

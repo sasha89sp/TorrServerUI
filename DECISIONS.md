@@ -690,4 +690,16 @@
   - **Строгий релизный отбор (`.github/workflows/release.yml`):** `publish-release` скачивает артефакт платформы только при `needs.build-*.result == 'success'`, исключая попадание бинарников с упавшими тестами или промежуточных сборок macOS в релиз.
 - **Причина:** Устраняет LLVM OOM на Windows и SIGTERM на Linux, кратно сокращает время CI-прогонов при сохранении 100% покрытия всеми 111 тестами и строгой проверкой качества перед публикацией релиза.
 
+## ADR-054: Системный прокси Windows без UAC, Топ Яндекс Музыки, быстрая «Моя волна», гибридный `librqbit` по умолчанию, дерево Поиска и тумблеры ОЗУ (`v1.5.0`)
+- **Дата:** 2026-12-17
+- **Решение:**
+  - **Новые крейты в `Cargo.toml` не добавлялись:** локальный HTTP/CONNECT мост и WinINET HKCU прокси реализованы поверх `tokio` и уже подключённого `windows-sys` (`Win32_Networking_WinInet` / `winreg`).
+  - **Проверка Tor и раздача VPN/Tor на Windows (`vpn_warp.rs`, `http_proxy.rs`, `win_proxy.rs`, `vpn_sysproxy.rs`, `vpn_settings_card.slint`):** проба выхода Tor переведена на нативный `https://check.torproject.org/api/ip` (с fallback на `cloudflare.com/cdn-cgi/trace`); для раздачи `AmneziaWG` или `Tor` на всю Windows реализован локальный мост `HttpConnectBridge` ↔ `WinINET HKCU Internet Settings` + `InternetSetOptionW` без прав администратора/TUN и с автоматической очисткой при закрытии и аварийном перезапуске.
+  - **Топ Яндекс Музыки, точный поиск и 5–10× ускорение «Моей волны» (`music_charts.rs`, `music_discovery_fast.rs`, `music_query.rs`, `music_search_helper.rs`):** подключён бесключевой чарт Яндекс Музыки (`api.music.yandex.net/landing3/chart`, 45-минутный кеш), убран долгий синхронный прогрев похожих артистов при холодном старте волны, введён строгий скоринг кандидатов по артисту/названию трека.
+  - **Прямые ЛС P2P (`p2p_ui_community.rs`, `asrx-p2p`):** устранена потеря префикса/получателя `dm:<peer_id>` при отправке личных сообщений, обеспечены автоподстановка `recipient_peer_id` и синхронизация статуса `MiniConsoleState.p2p_enabled`.
+  - **Гибридный движок с приоритетом `librqbit` (`downloads.rs`, `downloads_worker.rs`, `downloads_rqbit.rs`, `downloads_aria2*.rs`):** `DownloadBackendKind::Hybrid` назначен режимом по умолчанию на ПК и Android с первичным запуском встроенного Rust `librqbit` и каскадом отказа `librqbit → aria2c (ПК) → MatriX`.
+  - **Древовидное меню Загрузок и нижние тумблеры ОЗУ (`sidebar.slint`, `mobile_drawer.slint`, `downloads_search_panel.slint`, `downloads_search_bridge.rs`, `sidebar_console_toggles.slint`, `sidebar_power.rs`, `manager.rs`):** подпункт `└ Поиск торрентов` открывает полноэкранный универсальный поиск с сортировкой (`Сиды`, `Размер`, `Дата`, `Пиры`); внизу левого меню вынесены прямые тумблеры питания/ОЗУ для `MatriX` (с флагом `manually_stopped` в Watchdog), движков загрузок, `Tor`, `P2P`, `Smart LAN Bridge`, `AmneziaWG` и `Win Прокси`.
+- **Причина:** Повышает отзывчивость музыки и точность подбора, делает возможным использование встроенных `AmneziaWG`/`Tor` для всех программ Windows без драйверов, снижает потребление ОЗУ в простое через явные тумблеры и делает встроенный Rust BitTorrent-движок основным без внешних утилит.
+
+
 

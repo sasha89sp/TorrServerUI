@@ -102,6 +102,39 @@ impl TorSettings {
     }
 }
 
+/// Upstream SOCKS5h tunnel shared via the optional Windows System HTTP Proxy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SysProxyTarget {
+    #[default]
+    Awg,
+    Tor,
+}
+
+impl SysProxyTarget {
+    pub fn as_index(self) -> i32 {
+        match self {
+            Self::Awg => 0,
+            Self::Tor => 1,
+        }
+    }
+
+    pub fn from_index(idx: i32) -> Self {
+        if idx == 1 {
+            Self::Tor
+        } else {
+            Self::Awg
+        }
+    }
+
+    pub fn label_ru(self) -> &'static str {
+        match self {
+            Self::Awg => "AmneziaWG",
+            Self::Tor => "Tor",
+        }
+    }
+}
+
 /// AmneziaWG 1.0/1.5 wire-level obfuscation parameters supported by the embedded Rust backend.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AwgObfsParams {

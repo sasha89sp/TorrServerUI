@@ -11,7 +11,7 @@ pub enum DownloadBackendKind {
 
 impl Default for DownloadBackendKind {
     fn default() -> Self {
-        Self::Rqbit
+        Self::Hybrid
     }
 }
 
@@ -23,8 +23,9 @@ impl DownloadBackendKind {
     pub fn toggle_for_platform(self, supports_aria2: bool) -> Self {
         if !supports_aria2 {
             return match self {
-                Self::Rqbit => Self::Matrix,
-                _ => Self::Rqbit,
+                Self::Rqbit => Self::Hybrid,
+                Self::Hybrid | Self::Aria2 => Self::Matrix,
+                Self::Matrix => Self::Rqbit,
             };
         }
         match self {
@@ -58,8 +59,9 @@ impl DownloadBackendKind {
             self.as_index()
         } else {
             match self {
-                Self::Matrix => 1,
-                _ => 0,
+                Self::Rqbit => 0,
+                Self::Matrix => 2,
+                Self::Hybrid | Self::Aria2 => 1,
             }
         }
     }
@@ -67,10 +69,12 @@ impl DownloadBackendKind {
     pub fn from_platform_index(idx: i32, supports_aria2: bool) -> Self {
         if supports_aria2 {
             Self::from_index(idx)
-        } else if idx == 1 {
-            Self::Matrix
         } else {
-            Self::Rqbit
+            match idx {
+                0 => Self::Rqbit,
+                2 => Self::Matrix,
+                _ => Self::Hybrid,
+            }
         }
     }
 
@@ -320,7 +324,7 @@ pub struct DownloadSettings {
 impl Default for DownloadSettings {
     fn default() -> Self {
         Self {
-            backend: DownloadBackendKind::Rqbit,
+            backend: DownloadBackendKind::Hybrid,
             speed_limit_mbps: 0,
             aria2_upload_limit_mbps: 2,
             aria2_parallel: 2,

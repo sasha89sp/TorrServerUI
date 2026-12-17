@@ -5,7 +5,7 @@ use std::sync::Arc;
 use torrserver_core::{parse_amnezia_import, AmneziaMode};
 use torrserver_infra::{
     decode_amnezia_vpn_uri, download_vpn_proxy_binary, install_local_vpn_proxy_binary,
-    probe_vpn_tunnel, replace_endpoint_in_config, select_ordered_configs,
+    probe_tor_tunnel, probe_vpn_tunnel, replace_endpoint_in_config, select_ordered_configs,
     CLOUDFLARE_WARP_ENDPOINTS,
 };
 use torrserver_platform::pick_executable_file;
@@ -347,7 +347,7 @@ pub fn test_tor_connection_action(ctrl: &Arc<AppController>, weak: slint::Weak<M
     }
     ctrl.runtime.spawn(async move {
         let msg = match c.vpn.manager.ensure_tor_started_interactive(&tor_cfg).await {
-            Ok(socks) => match probe_vpn_tunnel(&socks).await {
+            Ok(socks) => match probe_tor_tunnel(&socks).await {
                 Ok(trace) => {
                     c.logger.info(format!("Embedded Tor probe OK: {trace}"));
                     format!("Встроенный Tor работает: {trace}")
@@ -355,7 +355,7 @@ pub fn test_tor_connection_action(ctrl: &Arc<AppController>, weak: slint::Weak<M
                 Err(err) => {
                     c.logger
                         .info(format!("Embedded Tor bootstrapped ({socks}), probe note: {err}"));
-                    format!("Tor подключён ({socks}), но тест 1.1.1.1 ответил: {err}")
+                    format!("Tor подключён ({socks}), но проверка выхода ответила: {err}")
                 }
             },
             Err(err) => {

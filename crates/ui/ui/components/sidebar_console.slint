@@ -1,5 +1,6 @@
 import { Theme } from "../theme.slint";
 import { MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
+import { SidebarConsoleToggles } from "sidebar_console_toggles.slint";
 
 component MiniIconBtn inherits Rectangle {
     in property <image> icon;
@@ -480,6 +481,10 @@ export component SidebarConsole inherits Rectangle {
                         vertical-alignment: center;
                     }
                 }
+            }
+
+            SidebarConsoleToggles {
+                engine-online: root.engine-online;
             }
         }
     }

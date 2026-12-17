@@ -1,7 +1,7 @@
 import { LineEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
-import { MiniConsoleState, VpnState } from "../stage8_state.slint";
+import { MiniConsoleState, PlatformCapsState, VpnState } from "../stage8_state.slint";
 import { SelectDropdown, CheckRow } from "ui_controls.slint";
 import { TorSettingsSection } from "tor_settings_section.slint";
 import { VpnBtn, VpnProfilesSection } from "vpn_profiles_section.slint";
@@ -354,6 +354,123 @@ export component VpnSettingsCard inherits Rectangle {
 
         VpnProfilesSection {
             compact: root.compact;
+        }
+
+        if PlatformCapsState.is-windows : Rectangle {
+            vertical-stretch: 0;
+            border-radius: Theme.radius-control;
+            background: Theme.bg-base;
+            border-width: 1px;
+            border-color: VpnState.sys-proxy-enabled
+                ? Theme.accent.transparentize(0.35)
+                : Theme.border-default;
+
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                alignment: start;
+
+                if !compact : HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "Раздача на весь Windows (Системный прокси)";
+                        color: Theme.text-primary;
+                        font-size: Theme.font-meta;
+                        font-weight: 600;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    Rectangle {
+                        height: 24px;
+                        border-radius: 5px;
+                        background: VpnState.sys-proxy-enabled ? Theme.accent-soft : Theme.bg-subtle;
+                        border-width: 1px;
+                        border-color: VpnState.sys-proxy-enabled ? Theme.accent : Theme.border-default;
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            Text {
+                                text: VpnState.sys-proxy-busy ? "Запуск..."
+                                    : (VpnState.sys-proxy-enabled ? "Активен" : "Выкл");
+                                color: VpnState.sys-proxy-enabled ? Theme.accent : Theme.text-secondary;
+                                font-size: Theme.font-badge;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    VpnBtn {
+                        label: VpnState.sys-proxy-busy ? "Подождите..."
+                            : (VpnState.sys-proxy-enabled ? "Остановить" : "Включить");
+                        primary: !VpnState.sys-proxy-enabled && !VpnState.sys-proxy-busy;
+                        danger: VpnState.sys-proxy-enabled;
+                        tooltip-text: "Раздать AmneziaWG или Tor всем браузерам и приложениям Windows (WinINET HKCU, без прав админа)";
+                        clicked => {
+                            if (!VpnState.sys-proxy-busy) {
+                                VpnState.toggle-sys-proxy();
+                            }
+                        }
+                    }
+                }
+
+                if compact : VerticalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: "Раздача на Windows (Системный прокси)";
+                        color: Theme.text-primary;
+                        font-size: Theme.font-meta;
+                        font-weight: 600;
+                        wrap: word-wrap;
+                    }
+                    VpnBtn {
+                        label: VpnState.sys-proxy-busy ? "Подождите..."
+                            : (VpnState.sys-proxy-enabled ? "Остановить системный прокси" : "Включить системный прокси");
+                        primary: !VpnState.sys-proxy-enabled && !VpnState.sys-proxy-busy;
+                        danger: VpnState.sys-proxy-enabled;
+                        clicked => {
+                            if (!VpnState.sys-proxy-busy) {
+                                VpnState.toggle-sys-proxy();
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    text: "Без прав администратора (HKCU WinINET): браузеры (Chrome/Edge) и приложения Windows идут через локальный HTTP-CONNECT мост → выбранный туннель. При выходе прокси автоматически сбрасывается.";
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-badge;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Text {
+                        text: "Туннель:";
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-meta;
+                        vertical-alignment: center;
+                    }
+                    VpnBtn {
+                        label: "AmneziaWG";
+                        active: VpnState.sys-proxy-target-index == 0;
+                        clicked => { VpnState.set-sys-proxy-target(0); }
+                    }
+                    VpnBtn {
+                        label: "Tor";
+                        active: VpnState.sys-proxy-target-index == 1;
+                        clicked => { VpnState.set-sys-proxy-target(1); }
+                    }
+                }
+
+                if VpnState.sys-proxy-note != "" : Text {
+                    text: VpnState.sys-proxy-note;
+                    color: Theme.accent;
+                    font-size: Theme.font-badge;
+                    wrap: word-wrap;
+                }
+            }
         }
 
         TorSettingsSection {

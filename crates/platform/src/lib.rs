@@ -22,6 +22,7 @@ pub mod theme;
 pub mod tray;
 pub mod webview_macos;
 pub mod webview_win;
+pub mod win_proxy;
 pub mod window_win;
 
 pub use android_bridge::{
@@ -62,6 +63,10 @@ pub use theme::{detect_system_appearance, parse_hex_rgb, SystemAppearance};
 pub use tray::{TrayAction, TrayHandle, TrayLabels};
 pub use webview_macos::{open_in_app_webview, run_macos_webview_subprocess};
 pub use webview_win::{open_rutracker_webview, open_url_webview, WebViewEvent};
+pub use win_proxy::{
+    cleanup_stale_asrx_win_proxy, enable_windows_system_proxy, restore_windows_system_proxy,
+    supports_windows_system_proxy, WinProxySnapshot,
+};
 pub use window_win::{
     apply_window_dark_titlebar, apply_window_geometry, apply_window_icon, capture_window_geometry,
     clamp_geometry_dimensions, install_torrent_drop_handler, open_url_in_browser,
