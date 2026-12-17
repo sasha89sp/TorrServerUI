@@ -13,10 +13,10 @@
 - `Cargo.toml` — корневой манифест Cargo workspace (7 крейтов: `core`, `infra`, `platform`, `rqbit`, `asrx-p2p`, `ui`, `app`; версия `1.5.0`, профиль `release` с `codegen-units = 16` для внешних зависимостей).
 - `docs/Прочитай меня — Запуск на macOS.txt` — русская инструкция для пользователей macOS (снятие карантина Gatekeeper `xattr -cr` и встроенный `aria2c`).
 - `.github/scripts/bundle_macos_aria2.py` — скрипт упаковки `aria2c` и всех не-системных Homebrew `.dylib` в `AsrX.app/Contents/MacOS/` + `Contents/Frameworks/` (arm64 / x64 / universal).
-- `.github/workflows/build-windows.yml` — параллельные тесты (`cargo-nextest` + `lld-link`, `debug=0`) и релизная сборка Windows x64 portable (`AsrX-windows-x64.exe` и `AsrX-windows-x64-portable.zip`).
-- `.github/workflows/build-macos.yml` — параллельные тесты (`cargo-nextest`), параллельные релизные сборки `arm64`/`x64` и упаковка `AsrX-macos-arm64.zip`, `AsrX-macos-x64.zip`, `AsrX-macos-universal.dmg`.
-- `.github/workflows/build-android.yml` — параллельные тесты (`cargo-nextest` на Linux + `cargo ndk --no-run` для `arm64-v8a`) и релизная сборка Android arm64 APK → `AsrX-android.apk`.
-- `.github/workflows/release.yml` — единый релизный workflow по тегу `v*` и ручному запуску: скачивает артефакты только от успешно прошедших (включая тесты) платформ, генерирует `checksums.txt` (SHA-256) и публикует в GitHub Releases.
+- `.github/workflows/build-windows.yml` — параллельные тесты (`cargo-nextest` + `lld-link`, `debug=0`) и релизная сборка Windows x64 portable (`AsrX-windows-x64.exe` и `AsrX-windows-x64-portable.zip`) с переключателем `use_lto` (`fast` на тестах / `thin` по тегу) и раздельным кешем.
+- `.github/workflows/build-macos.yml` — параллельные тесты (`cargo-nextest`), параллельные релизные сборки `arm64`/`x64` (`use_lto`: `fast`/`thin`) и упаковка `AsrX-macos-arm64.zip`, `AsrX-macos-x64.zip`, `AsrX-macos-universal.dmg`.
+- `.github/workflows/build-android.yml` — параллельные тесты (`cargo-nextest` на Linux + `cargo ndk --no-run` для `arm64-v8a`) и релизная сборка Android arm64 APK → `AsrX-android.apk` (`use_lto`: `fast`/`thin`).
+- `.github/workflows/release.yml` — единый релизный workflow по тегу `v*` (автоматически включает `use_lto: true` с `ThinLTO`), ветке `main` (`-rc-*` без LTO для быстрой проверки) и ручному запуску: скачивает артефакты только от успешно прошедших платформ, генерирует `checksums.txt` (SHA-256) и публикует в GitHub Releases.
 
 ## Слой `core` (`crates/core` — 0% привязки к ОС)
 - `crates/core/Cargo.toml` — манифест крейта `torrserver-core`.

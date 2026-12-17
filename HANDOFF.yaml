@@ -63,6 +63,13 @@ next_action: >
       - В левом меню и мобильной шторке «Загрузки (Офлайн)» превращён в дерево с подпунктом `└ Поиск торрентов`,
         полноэкранным универсальным поиском, категориями и сортировкой (`Сиды`, `Размер`, `Дата`, `Пиры`).
       - Внизу левого мини-пульта вынесены тумблеры питания/ОЗУ для ключевых подсистем (`sidebar_console_toggles.slint`, `sidebar_power.rs`, `manager.rs`).
+  (11) Разделение тестовых и релизных прогонов CI по LTO (Вариант 3):
+      - В `.github/workflows/release.yml` и `build-{windows,macos,android}.yml` добавлен параметр `use_lto`.
+      - На обычных прогонах ветки `main` (`-rc-*`) и ручных запусках (`workflow_dispatch`) автоматически выставляются
+        `CARGO_PROFILE_RELEASE_LTO=false` и `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16` (быстрая сборка).
+      - При публикации финального релиза по тегу `v*` (или при явном выборе `use_lto=true` вручную) автоматически
+        включаются `CARGO_PROFILE_RELEASE_LTO=thin` и `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1`, с раздельным
+        кешем `Swatinem/rust-cache@v2` (`*-fast` vs `*-lto`).
   Примечание по верификации: в контейнере превью AI Studio установлен Node/Vite
   (`compile_applet`/`lint_applet`), но отсутствует Rust toolchain (`cargo`) и Android Gradle SDK;
   полная компиляция Rust/Slint/APK и прогон `cargo test` выполняются в GitHub Actions CI.

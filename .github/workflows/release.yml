@@ -21,6 +21,12 @@ on:
       - 'DESIGN_SYSTEM.md'
       - 'AGENTS.md'
   workflow_dispatch:
+    inputs:
+      use_lto:
+        description: "Включить ThinLTO-оптимизацию (долгая сборка; по умолчанию выкл для тестовых прогонов)"
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: release-${{ github.ref }}
@@ -34,16 +40,19 @@ jobs:
     uses: ./.github/workflows/build-windows.yml
     with:
       rc_number: ${{ github.ref_type != 'tag' && format('{0}', github.run_number) || '' }}
+      use_lto: ${{ github.ref_type == 'tag' || inputs.use_lto == true }}
 
   build-macos:
     uses: ./.github/workflows/build-macos.yml
     with:
       rc_number: ${{ github.ref_type != 'tag' && format('{0}', github.run_number) || '' }}
+      use_lto: ${{ github.ref_type == 'tag' || inputs.use_lto == true }}
 
   build-android:
     uses: ./.github/workflows/build-android.yml
     with:
       rc_number: ${{ github.ref_type != 'tag' && format('{0}', github.run_number) || '' }}
+      use_lto: ${{ github.ref_type == 'tag' || inputs.use_lto == true }}
     secrets: inherit
 
   publish-release:

@@ -2,12 +2,22 @@ name: Build Android arm64 APK
 
 on:
   workflow_dispatch:
+    inputs:
+      use_lto:
+        description: "Enable ThinLTO release optimization (slow build)"
+        required: false
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       rc_number:
         required: false
         type: string
         default: ""
+      use_lto:
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -92,6 +102,8 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       ASRX_RC_NUMBER: ${{ inputs.rc_number }}
+      CARGO_PROFILE_RELEASE_LTO: ${{ inputs.use_lto && 'thin' || 'false' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.use_lto && '1' || '16' }}
 
     steps:
       - name: Checkout repository
@@ -189,7 +201,7 @@ jobs:
       - name: Cache Cargo registry and Android target
         uses: Swatinem/rust-cache@v2
         with:
-          key: android-arm64-ndk-latest-v4
+          key: android-arm64-ndk-latest-v5-${{ inputs.use_lto && 'lto' || 'fast' }}
           save-always: true
 
       - name: Install cargo-ndk

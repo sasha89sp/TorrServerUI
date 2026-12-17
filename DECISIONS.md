@@ -701,5 +701,11 @@
   - **Древовидное меню Загрузок и нижние тумблеры ОЗУ (`sidebar.slint`, `mobile_drawer.slint`, `downloads_search_panel.slint`, `downloads_search_bridge.rs`, `sidebar_console_toggles.slint`, `sidebar_power.rs`, `manager.rs`):** подпункт `└ Поиск торрентов` открывает полноэкранный универсальный поиск с сортировкой (`Сиды`, `Размер`, `Дата`, `Пиры`); внизу левого меню вынесены прямые тумблеры питания/ОЗУ для `MatriX` (с флагом `manually_stopped` в Watchdog), движков загрузок, `Tor`, `P2P`, `Smart LAN Bridge`, `AmneziaWG` и `Win Прокси`.
 - **Причина:** Повышает отзывчивость музыки и точность подбора, делает возможным использование встроенных `AmneziaWG`/`Tor` для всех программ Windows без драйверов, снижает потребление ОЗУ в простое через явные тумблеры и делает встроенный Rust BitTorrent-движок основным без внешних утилит.
 
-
-
+## ADR-055: Разделение тестовых и релизных прогонов GitHub Actions по LTO (`v1.5.0`)
+- **Дата:** 2026-12-17
+- **Решение:**
+  - **Без изменения `Cargo.toml` и новых крейтов:** локальные и ручные `cargo build --release` сохраняют `[profile.release]` с `lto = "thin"` и `codegen-units = 1`, а переключение в CI выполняется переменными окружения Cargo (`CARGO_PROFILE_RELEASE_LTO` и `CARGO_PROFILE_RELEASE_CODEGEN_UNITS`).
+  - **Быстрые тестовые `-rc-*` прогоны (`use_lto = false` по умолчанию):** при пушах в `main` и ручных запусках `workflow_dispatch` без тега во всех трёх платформенных workflow (`build-windows.yml`, `build-macos.yml`, `build-android.yml`) передаются `CARGO_PROFILE_RELEASE_LTO=false` и `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+  - **Финальные релизы по тегу `v*` (`use_lto = true`):** в `release.yml` параметр `use_lto: ${{ github.ref_type == 'tag' || inputs.use_lto == true }}` автоматически включает `lto = "thin"` и `codegen-units = 1` для всех платформ (также доступен ручной чекбокс `use_lto` в `workflow_dispatch`).
+  - **Раздельные кеши `Swatinem/rust-cache@v2`:** ключи кеша разделены суффиксами `-fast` и `-lto` (`windows-x64-portable-v3-*`, `macos-asrx-arm64-v2-*`, `macos-asrx-x64-v2-*`, `android-arm64-ndk-latest-v5-*`), чтобы тестовые и теговые сборки не перезаписывали артефакты друг друга.
+- **Причина:** Существенно ускоряет тестовые `-rc-*` сборки и снижает пиковую нагрузку на память CI при проверке фиксов, сохраняя максимальную межмодульную оптимизацию `ThinLTO` и минимальный размер бинарников для финальных релизов по тегу `v*`.
