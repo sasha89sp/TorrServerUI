@@ -5,8 +5,9 @@ last_updated: "2026-12-18"
 next_action: >
   Выполнены доработки ветки v1.5.0 (401 `.rs`/`.slint` файл проверен, 0 ошибок, все строго `<= 500` строк; 0 `TODO`/заглушек):
   (1) Исправлены ошибки CI: `music_search_youtube.rs:149` (`extract_runs_text(&Value)`),
-      `music_wave_tab.slint:8` (импорт `MusicWaveTrackRow`) и `p2p_updater_host.rs:117`
-      (`configs: c.vpn.snapshot_configs()`).
+      `music_wave_tab.slint:8` (импорт `MusicWaveTrackRow`), `p2p_updater_host.rs:117`
+      (`configs: c.vpn.snapshot_configs()`), `community_sidebar.slint:115` (убран `parent.width`),
+      `db_browser.rs` (доступ к БД через `pub(crate) conn_arc()`) и `music_ytdlp.rs` (cfg-гейтинг импортов для Android).
   (2) Строгий фильтр «Раздачи» (`torrents_ui.rs`, `engine_bridge.rs`, `music_state.rs`):
       показываются только фильмы и сериалы (музыка и не-видео релизы исключены), а в «Загрузках»
       счётчик раздачи разделён на `видео: X • муз.: Y` (`downloads_ui.rs`, `downloads_header.slint`).

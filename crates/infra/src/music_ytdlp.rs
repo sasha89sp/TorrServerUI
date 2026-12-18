@@ -1,7 +1,10 @@
 use reqwest::Client;
+#[cfg(not(target_os = "android"))]
 use serde_json::Value;
+#[cfg(not(target_os = "android"))]
 use std::fs;
 use std::path::{Path, PathBuf};
+#[cfg(not(target_os = "android"))]
 use std::process::Command;
 use std::time::Duration;
 use torrserver_core::MusicTrack;

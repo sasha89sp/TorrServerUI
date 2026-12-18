@@ -112,7 +112,9 @@ component RoomItem inherits Rectangle {
 export component CommunitySidebar inherits Rectangle {
     in property <bool> full-width: false;
 
-    width: full-width ? parent.width : 265px;
+    min-width: full-width ? 0px : 265px;
+    max-width: full-width ? 100000px : 265px;
+    horizontal-stretch: full-width ? 1 : 0;
     background: Theme.bg-surface;
 
     HorizontalLayout {

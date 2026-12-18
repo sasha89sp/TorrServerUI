@@ -69,7 +69,10 @@ pub fn ensure_browser_tables(conn: &Connection) -> Result<(), DbError> {
 
 impl AppDatabase {
     pub fn list_browser_bookmarks(&self) -> Result<Vec<BrowserBookmark>, DbError> {
-        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(arc) = self.conn_arc() else {
+            return Ok(Vec::new());
+        };
+        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
         let mut stmt = conn.prepare(
             "SELECT id, title, url, proxy_mode, sort_order, created_at
              FROM browser_bookmarks
@@ -92,7 +95,13 @@ impl AppDatabase {
     }
 
     pub fn upsert_browser_bookmark(&self, bm: &BrowserBookmark) -> Result<(), DbError> {
-        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        if self.is_read_only() {
+            return Ok(());
+        }
+        let Some(arc) = self.conn_arc() else {
+            return Ok(());
+        };
+        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
         conn.execute(
             "INSERT INTO browser_bookmarks (id, title, url, proxy_mode, sort_order, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)
@@ -114,7 +123,13 @@ impl AppDatabase {
     }
 
     pub fn delete_browser_bookmark(&self, id: &str) -> Result<(), DbError> {
-        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        if self.is_read_only() {
+            return Ok(());
+        }
+        let Some(arc) = self.conn_arc() else {
+            return Ok(());
+        };
+        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
         conn.execute("DELETE FROM browser_bookmarks WHERE id = ?1", params![id])?;
         Ok(())
     }
