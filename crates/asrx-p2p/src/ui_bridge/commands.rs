@@ -7,12 +7,30 @@ use crate::error::P2pResult;
 use crate::network::{
     DevicePowerSnapshot, MandatorySeedAssetKind, VoteKind,
 };
-use crate::storage::{IndexDb, IndexSearchQuery, RetentionPolicy, TorrentIndexStorage};
+use crate::storage::{
+    IndexDb, IndexSearchQuery, PeerPrefRecord, RetentionPolicy, TorrentIndexStorage,
+};
 use crate::types::{
     BookmarkRecord, CatalogItem, ChatMessage, IndexDbStats, IndexedTorrent, MessageStatus,
     RoomType, TorrentCategory,
 };
 use crate::updater::DynamicConfig;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GlobalSearchKind {
+    Message,
+    Catalog,
+    Bookmark,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GlobalSearchHit {
+    pub kind: GlobalSearchKind,
+    pub room_id: String,
+    pub item_id: String,
+    pub title: String,
+    pub subtitle: String,
+}
 
 /// Compact status snapshot rendered in Settings & the single "Сообщество" sidebar view.
 #[derive(Debug, Clone, Default)]
@@ -31,6 +49,7 @@ pub struct P2pStatusView {
     pub chat_db_bytes: u64,
     pub index_db_bytes: u64,
     pub blobs_bytes: u64,
+    pub display_name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,6 +58,10 @@ pub struct RoomViewItem {
     pub display_name: String,
     pub room_type: RoomType,
     pub member_hint: String,
+    pub unread_count: u32,
+    pub muted: bool,
+    /// 0 = catalog, 1 = geo, 2 = chat/channel/dm
+    pub group_kind: u8,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -167,6 +190,27 @@ pub enum P2pUiCommand {
     },
     RunImportantBackup,
     ResolveDeviceConflictRegenerate,
+    UpdateDisplayName {
+        display_name: String,
+    },
+    SetPeerPref {
+        peer_id: String,
+        petname: String,
+        wot_trusted: bool,
+        ignored: bool,
+    },
+    ListPeerPrefs,
+    SetRoomMuted {
+        room_id: String,
+        muted: bool,
+    },
+    MarkRoomRead {
+        room_id: String,
+    },
+    GlobalSearch {
+        request_id: u64,
+        query: String,
+    },
     Shutdown,
 }
 
@@ -270,6 +314,15 @@ pub enum P2pUiEvent {
         message: String,
         is_error: bool,
     },
+    PeerPrefsUpdated(Vec<PeerPrefRecord>),
+    ProfileUpdated {
+        display_name: String,
+    },
+    GlobalSearchResults {
+        request_id: u64,
+        items: Vec<GlobalSearchHit>,
+    },
+    TotalUnreadUpdated(u32),
 }
 
 pub type NetEvent = P2pUiEvent;

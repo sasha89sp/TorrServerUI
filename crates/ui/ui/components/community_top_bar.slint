@@ -1,0 +1,337 @@
+import { LineEdit } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { P2pState } from "../p2p_state.slint";
+import { P2pGlobalSearchRow } from "../types.slint";
+import { P2pBtn, CommIconBtn, CommBadge } from "community_widgets.slint";
+
+export component CommunityTopBar inherits VerticalLayout {
+    in property <bool> compact: false;
+    in property <bool> medium: false;
+    property <string> nick-input: P2pState.display-name;
+    property <string> id-suffix: P2pState.endpoint-id-short == "" || P2pState.endpoint-id-short == "—"
+        ? "local" : P2pState.endpoint-id-short;
+
+    spacing: 0px;
+
+    // Unified single-line top status bar (~44px)
+    Rectangle {
+        height: 44px;
+        background: Theme.bg-surface;
+        border-width: 0px;
+
+        HorizontalLayout {
+            padding-left: compact ? 8px : 12px;
+            padding-right: compact ? 8px : 12px;
+            spacing: compact ? 5px : 8px;
+
+            // Profile chip: Ник #xxxx + Copy EndpointId
+            Rectangle {
+                height: 28px;
+                border-radius: Theme.radius-control;
+                background: prof-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle.transparentize(0.45);
+                border-width: 1px;
+                border-color: Theme.border-default;
+                prof-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        P2pState.settings-subtab = 0;
+                        P2pState.open-drawer(3);
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 6px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 7px;
+                            height: 7px;
+                            border-radius: 4px;
+                            background: P2pState.running ? Theme.status-success
+                                : (P2pState.enabled ? Theme.status-warning : Theme.text-muted);
+                        }
+                    }
+                    Text {
+                        text: (P2pState.display-name != "" ? P2pState.display-name : "Аноним")
+                            + (compact ? "" : " #" + root.id-suffix);
+                        color: Theme.text-primary;
+                        font-size: Theme.font-meta;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+
+            if P2pState.endpoint-id-full != "" && !compact : CommIconBtn {
+                icon: @image-url("../icons/copy.svg");
+                clicked => { P2pState.copy-p2p-text(P2pState.endpoint-id-full, "EndpointId"); }
+            }
+
+            // Clickable connection mode badge (Direct / Relay-only / Eco) -> Diagnostics
+            Rectangle {
+                height: 26px;
+                border-radius: Theme.radius-control;
+                background: P2pState.running ? Theme.status-success.transparentize(0.86)
+                    : (P2pState.enabled ? Theme.status-warning.transparentize(0.84) : Theme.bg-subtle);
+                border-width: 1px;
+                border-color: P2pState.running ? Theme.status-success.transparentize(0.45)
+                    : (P2pState.enabled ? Theme.status-warning.transparentize(0.45) : Theme.border-default);
+                mode-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        P2pState.settings-subtab = 2;
+                        P2pState.open-drawer(3);
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 5px;
+                    Text {
+                        text: P2pState.running
+                            ? (P2pState.relay-only ? "Relay-only" : "Direct")
+                            : (P2pState.enabled ? "Офлайн" : "Eco");
+                        color: P2pState.running ? Theme.status-success
+                            : (P2pState.enabled ? Theme.status-warning : Theme.text-secondary);
+                        font-size: 11px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    if P2pState.running && !compact : Text {
+                        text: "· " + P2pState.connected-peers;
+                        color: Theme.text-secondary;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            if !compact && !medium : P2pBtn {
+                compact: true;
+                label: P2pState.relay-only ? "IP скрыт" : "Relay-only";
+                active: P2pState.relay-only;
+                clicked => { P2pState.toggle-relay-only(); }
+            }
+
+            // Global FTS5 search bar
+            if !compact : LineEdit {
+                horizontal-stretch: 1;
+                height: 28px;
+                placeholder-text: "Поиск по чатам и офлайн-индексу (FTS5)...";
+                text <=> P2pState.global-search-query;
+                edited(val) => { P2pState.global-search(val); }
+                accepted(val) => { P2pState.global-search(val); }
+            }
+            if compact : Rectangle { horizontal-stretch: 1; }
+
+            // Right drawer quick switches
+            CommIconBtn {
+                icon: @image-url("../icons/link.svg");
+                label: (compact || medium) ? "" : "Файлы";
+                active: P2pState.drawer-open && P2pState.drawer-tab == 0;
+                clicked => {
+                    if (P2pState.drawer-open && P2pState.drawer-tab == 0) {
+                        P2pState.close-drawer();
+                    } else {
+                        P2pState.open-drawer(0);
+                    }
+                }
+            }
+            CommIconBtn {
+                icon: @image-url("../icons/star.svg");
+                label: (compact || medium) ? "" : "Закладки";
+                active: P2pState.drawer-open && P2pState.drawer-tab == 2;
+                clicked => {
+                    if (P2pState.drawer-open && P2pState.drawer-tab == 2) {
+                        P2pState.close-drawer();
+                    } else {
+                        P2pState.search-bookmarks("");
+                        P2pState.open-drawer(2);
+                    }
+                }
+            }
+            CommIconBtn {
+                icon: @image-url("../icons/settings.svg");
+                label: (compact || medium) ? "" : "P2P";
+                active: P2pState.drawer-open && P2pState.drawer-tab == 3;
+                clicked => {
+                    if (P2pState.drawer-open && P2pState.drawer-tab == 3) {
+                        P2pState.close-drawer();
+                    } else {
+                        P2pState.open-drawer(3);
+                    }
+                }
+            }
+
+            P2pBtn {
+                compact: true;
+                label: P2pState.enabled ? "Eco: Выкл" : "Вкл P2P";
+                primary: !P2pState.enabled;
+                danger: P2pState.enabled;
+                clicked => { P2pState.toggle-enabled(); }
+            }
+        }
+    }
+
+    Rectangle { height: 1px; background: Theme.border-default; }
+
+    // Global FTS5 search results strip (only visible while searching)
+    if P2pState.global-search-open && P2pState.global-search-query != "" : Rectangle {
+        background: Theme.bg-elevated;
+        border-width: 0px;
+        VerticalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            padding-top: 6px;
+            padding-bottom: 6px;
+            spacing: 4px;
+            HorizontalLayout {
+                Text {
+                    text: "Результаты поиска (FTS5): " + P2pState.global-search-results.length;
+                    color: Theme.text-secondary;
+                    font-size: 11px;
+                    font-weight: 600;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                P2pBtn {
+                    compact: true;
+                    label: "Закрыть";
+                    clicked => {
+                        P2pState.global-search-query = "";
+                        P2pState.global-search-open = false;
+                    }
+                }
+            }
+            if P2pState.global-search-results.length == 0 : Text {
+                text: "Ничего не найдено в чатах, каталоге и закладках.";
+                color: Theme.text-muted;
+                font-size: Theme.font-meta;
+            }
+            for hit in P2pState.global-search-results : Rectangle {
+                height: 30px;
+                border-radius: Theme.radius-control;
+                background: hit-ta.has-hover ? Theme.bg-surface : transparent;
+                hit-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        P2pState.select-global-search-hit(hit.kind, hit.room-id, hit.item-id);
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 8px;
+                    VerticalLayout {
+                        alignment: center;
+                        CommBadge {
+                            text: hit.kind == 1 ? "Каталог" : (hit.kind == 2 ? "Закладка" : "Чат");
+                            fg: hit.kind == 1 ? Theme.accent : Theme.text-secondary;
+                            bg: hit.kind == 1 ? Theme.accent-soft : Theme.bg-subtle;
+                        }
+                    }
+                    Text {
+                        text: hit.title;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-meta;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: hit.subtitle;
+                        color: Theme.text-muted;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                }
+            }
+        }
+    }
+
+    // First-run nickname setup banner (dismissible)
+    if P2pState.display-name == "" && !P2pState.first-run-banner-dismissed : Rectangle {
+        height: compact ? 74px : 40px;
+        background: Theme.accent-soft;
+        VerticalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            padding-top: 6px;
+            padding-bottom: 6px;
+            spacing: 6px;
+            alignment: center;
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: compact ? "Укажите ник для P2P:" : "Представьтесь в сообществе (виден пирам рядом с #ID):";
+                    color: Theme.text-primary;
+                    font-size: Theme.font-meta;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                }
+                LineEdit {
+                    horizontal-stretch: 1;
+                    height: 26px;
+                    placeholder-text: "Ваш ник...";
+                    text <=> root.nick-input;
+                    accepted(val) => { P2pState.update-display-name(val); }
+                }
+                P2pBtn {
+                    compact: true;
+                    primary: true;
+                    label: "Сохранить";
+                    clicked => { P2pState.update-display-name(root.nick-input); }
+                }
+                CommIconBtn {
+                    icon: @image-url("../icons/close.svg");
+                    clicked => { P2pState.dismiss-first-run-banner(); }
+                }
+            }
+        }
+    }
+
+    // P2P update or conflict warnings
+    if P2pState.p2p-update-badge != "" : Rectangle {
+        height: 28px;
+        background: Theme.accent-soft;
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            Text {
+                text: P2pState.p2p-update-badge;
+                color: Theme.accent;
+                font-size: 11px;
+                font-weight: 600;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+    if P2pState.conflict-warning != "" : Rectangle {
+        height: 32px;
+        background: Theme.status-warning.transparentize(0.84);
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 8px;
+            Text {
+                text: P2pState.conflict-warning;
+                color: Theme.status-warning;
+                font-size: 11px;
+                font-weight: 600;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            P2pBtn {
+                compact: true;
+                danger: true;
+                label: "Перегенерировать";
+                clicked => { P2pState.resolve-device-conflict(); }
+            }
+        }
+    }
+}

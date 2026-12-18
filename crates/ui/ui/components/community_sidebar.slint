@@ -1,0 +1,207 @@
+import { LineEdit, ListView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { P2pState } from "../p2p_state.slint";
+import { P2pRoomRow } from "../types.slint";
+import { CommChip, CommIconBtn, P2pBtn } from "community_widgets.slint";
+
+component RoomItem inherits Rectangle {
+    in property <P2pRoomRow> room;
+    callback selected(string);
+
+    height: 44px;
+    border-radius: Theme.radius-control;
+    background: room.active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : transparent);
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.selected(room.room-id); }
+    }
+
+    // Active left accent bar
+    if room.active : Rectangle {
+        x: 0px;
+        y: 8px;
+        width: 3px;
+        height: 28px;
+        border-radius: 2px;
+        background: Theme.accent;
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 8px;
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 28px;
+                height: 28px;
+                border-radius: Theme.radius-control;
+                background: room.group-kind == 0 ? Theme.accent-soft
+                    : (room.group-kind == 1 ? Theme.status-success.transparentize(0.86) : Theme.bg-subtle);
+                Image {
+                    source: room.group-kind == 0 ? @image-url("../icons/star.svg")
+                        : (room.group-kind == 1 ? @image-url("../icons/globe.svg")
+                        : (room.read-only ? @image-url("../icons/activity.svg") : @image-url("../icons/link.svg")));
+                    width: 14px;
+                    height: 14px;
+                    colorize: room.group-kind == 0 ? Theme.accent
+                        : (room.group-kind == 1 ? Theme.status-success : Theme.text-secondary);
+                }
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 1px;
+            HorizontalLayout {
+                spacing: 4px;
+                Text {
+                    text: room.display-name;
+                    color: room.active ? Theme.accent : Theme.text-primary;
+                    font-size: Theme.font-meta;
+                    font-weight: room.active ? 700 : 500;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                if room.muted : Image {
+                    source: @image-url("../icons/volume_mute.svg");
+                    width: 11px;
+                    height: 11px;
+                    colorize: Theme.text-muted;
+                }
+            }
+            HorizontalLayout {
+                spacing: 5px;
+                Text {
+                    text: room.room-type-label + " · " + room.member-hint;
+                    color: Theme.text-muted;
+                    font-size: 10px;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+
+        if room.unread-count > 0 : VerticalLayout {
+            alignment: center;
+            Rectangle {
+                height: 18px;
+                min-width: 20px;
+                border-radius: 9px;
+                background: room.muted ? Theme.bg-subtle : Theme.accent;
+                HorizontalLayout {
+                    padding-left: 5px;
+                    padding-right: 5px;
+                    Text {
+                        text: "\{room.unread-count}";
+                        color: room.muted ? Theme.text-secondary : Theme.text-on-accent;
+                        font-size: 10px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component CommunitySidebar inherits Rectangle {
+    in property <bool> full-width: false;
+
+    width: full-width ? parent.width : 265px;
+    background: Theme.bg-surface;
+
+    HorizontalLayout {
+        spacing: 0px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            padding: 8px;
+            spacing: 7px;
+
+            // Search rooms + New room (+) modal trigger
+            HorizontalLayout {
+                spacing: 6px;
+                LineEdit {
+                    horizontal-stretch: 1;
+                    height: 28px;
+                    placeholder-text: "Фильтр комнат...";
+                    text <=> P2pState.room-filter-text;
+                    edited(val) => { P2pState.set-room-filter(P2pState.room-filter-kind, val); }
+                }
+                CommIconBtn {
+                    icon: @image-url("../icons/plus.svg");
+                    active: P2pState.create-room-modal-open;
+                    clicked => {
+                        P2pState.create-room-tab = 0;
+                        P2pState.create-room-modal-open = true;
+                    }
+                }
+            }
+
+            // Room type filter chips: Все | Чаты | Гео | Каталоги
+            HorizontalLayout {
+                spacing: 4px;
+                CommChip {
+                    label: "Все";
+                    active: P2pState.room-filter-kind == 0;
+                    clicked => { P2pState.set-room-filter(0, P2pState.room-filter-text); }
+                }
+                CommChip {
+                    label: "Чаты";
+                    active: P2pState.room-filter-kind == 1;
+                    clicked => { P2pState.set-room-filter(1, P2pState.room-filter-text); }
+                }
+                CommChip {
+                    label: "Гео";
+                    active: P2pState.room-filter-kind == 2;
+                    clicked => { P2pState.set-room-filter(2, P2pState.room-filter-text); }
+                }
+                CommChip {
+                    label: "Каталоги";
+                    active: P2pState.room-filter-kind == 3;
+                    clicked => { P2pState.set-room-filter(3, P2pState.room-filter-text); }
+                }
+            }
+
+            // Quick Geo room shortcut when viewing All or Geo
+            if P2pState.room-filter-kind == 0 || P2pState.room-filter-kind == 2 : P2pBtn {
+                compact: true;
+                label: "+ Добавить страну / город";
+                clicked => {
+                    P2pState.create-room-tab = 3;
+                    P2pState.create-room-modal-open = true;
+                }
+            }
+
+            // Virtualized rooms list
+            ListView {
+                vertical-stretch: 1;
+                for room in P2pState.rooms : VerticalLayout {
+                    spacing: 2px;
+                    RoomItem {
+                        room: room;
+                        selected(id) => {
+                            P2pState.mobile-show-content = true;
+                            P2pState.select-room(id);
+                        }
+                    }
+                }
+            }
+
+            if P2pState.rooms.length == 0 : Text {
+                text: "Нет комнат по фильтру. Нажмите «+» для создания или входа.";
+                color: Theme.text-muted;
+                font-size: 11px;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+            }
+        }
+
+        if !full-width : Rectangle { width: 1px; background: Theme.border-default; }
+    }
+}

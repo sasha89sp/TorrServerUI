@@ -10,8 +10,8 @@ pub use crate::network::protocol_packets::{
     AckPacket, AdminUpdatePacket, AttachmentMeta, BanEventPacket, CatalogItemPacket,
     CatalogSnapshotPacket, CatalogSummaryItem, ChunkChallengePacket, ChunkProofPacket,
     DeleteTombstonePacket, EditEventPacket, FreshTorrentMetaPacket, KeyGrantPacket,
-    KeyRequestPacket, KeyRotationPacket, MessagePacket, RoomPinPacket, SyncInventoryItem,
-    SyncRequestPacket, SyncResponsePacket, VoteEventPacket,
+    KeyRequestPacket, KeyRotationPacket, MessagePacket, ProfileUpdatePacket, RoomPinPacket,
+    SyncInventoryItem, SyncRequestPacket, SyncResponsePacket, VoteEventPacket,
 };
 
 /// Current wire protocol version byte prefixed/validated on every packet.
@@ -153,6 +153,7 @@ pub enum PacketBody {
     KeyGrant(KeyGrantPacket),
     BanEvent(BanEventPacket),
     AdminUpdate(AdminUpdatePacket),
+    ProfileUpdate(ProfileUpdatePacket),
 }
 
 /// Top-level versioned wire frame serialized with `postcard`.
@@ -216,6 +217,14 @@ impl VersionedPacket {
                     ));
                 }
             }
+            PacketBody::ProfileUpdate(p) => {
+                if p.sender_id.trim().is_empty() || p.display_name.chars().count() > 40 {
+                    return Err(P2pError::InvalidInput(
+                        "profile update requires non-empty sender_id and display_name <= 40 chars"
+                            .into(),
+                    ));
+                }
+            }
             _ => {}
         }
         Ok(())
@@ -230,6 +239,7 @@ impl VersionedPacket {
             PacketBody::VoteEvent(p) => Some(&p.hlc_timestamp),
             PacketBody::EditEvent(p) => Some(&p.hlc_timestamp),
             PacketBody::DeleteTombstone(p) => Some(&p.hlc_timestamp),
+            PacketBody::ProfileUpdate(p) => Some(&p.hlc_timestamp),
             _ => None,
         }
     }
@@ -250,6 +260,7 @@ impl VersionedPacket {
             PacketBody::KeyGrant(p) => Some(p.admin_id.as_str()),
             PacketBody::BanEvent(p) => Some(p.admin_id.as_str()),
             PacketBody::AdminUpdate(p) => Some(p.admin_id.as_str()),
+            PacketBody::ProfileUpdate(p) => Some(p.sender_id.as_str()),
             _ => None,
         }
     }

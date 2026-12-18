@@ -1,0 +1,139 @@
+import { Theme } from "../theme.slint";
+
+export component P2pBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    in property <bool> active: false;
+    in property <bool> compact: false;
+    in property <bool> enabled-btn: true;
+    callback clicked();
+
+    height: root.compact ? 24px : 28px;
+    border-radius: Theme.radius-control;
+    background: !enabled-btn ? Theme.bg-subtle.transparentize(0.5)
+        : (danger ? (ta.has-hover ? Theme.status-danger.transparentize(0.72) : Theme.status-danger.transparentize(0.84))
+        : (primary ? (ta.has-hover ? Theme.accent.darker(0.08) : Theme.accent)
+        : (active ? Theme.accent-soft
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle))));
+    border-width: (primary && enabled-btn) ? 0px : 1px;
+    border-color: danger ? Theme.status-danger.transparentize(0.45)
+        : (active ? Theme.accent.transparentize(0.35) : Theme.border-default);
+
+    ta := TouchArea {
+        enabled: root.enabled-btn;
+        mouse-cursor: root.enabled-btn ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: root.compact ? 7px : 10px;
+        padding-right: root.compact ? 7px : 10px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: !enabled-btn ? Theme.text-muted
+                : (danger ? Theme.status-danger
+                : (primary ? Theme.text-on-accent
+                : (active ? Theme.accent : Theme.text-primary)));
+            font-size: root.compact ? 11px : Theme.font-meta;
+            font-weight: (primary || active) ? 600 : 500;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component CommChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 24px;
+    border-radius: Theme.radius-control;
+    background: active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : transparent);
+    border-width: 1px;
+    border-color: active ? Theme.accent.transparentize(0.35) : Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        Text {
+            text: root.label;
+            color: active ? Theme.accent : Theme.text-secondary;
+            font-size: 11px;
+            font-weight: active ? 600 : 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component CommIconBtn inherits Rectangle {
+    in property <image> icon;
+    in property <string> label: "";
+    in property <bool> active: false;
+    in property <bool> danger: false;
+    callback clicked();
+
+    height: 28px;
+    min-width: 28px;
+    border-radius: Theme.radius-control;
+    background: active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : transparent);
+    border-width: active ? 1px : 0px;
+    border-color: Theme.accent.transparentize(0.4);
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: root.label == "" ? 6px : 8px;
+        padding-right: root.label == "" ? 6px : 8px;
+        spacing: 5px;
+        alignment: center;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 14px;
+                height: 14px;
+                colorize: danger ? Theme.status-danger : (active ? Theme.accent : Theme.text-secondary);
+            }
+        }
+        if root.label != "" : Text {
+            text: root.label;
+            color: danger ? Theme.status-danger : (active ? Theme.accent : Theme.text-secondary);
+            font-size: 11px;
+            font-weight: active ? 600 : 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component CommBadge inherits Rectangle {
+    in property <string> text;
+    in property <color> fg: Theme.text-secondary;
+    in property <color> bg: Theme.bg-subtle;
+
+    height: 18px;
+    border-radius: 4px;
+    background: root.bg;
+
+    HorizontalLayout {
+        padding-left: 5px;
+        padding-right: 5px;
+        Text {
+            text: root.text;
+            color: root.fg;
+            font-size: 10px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}

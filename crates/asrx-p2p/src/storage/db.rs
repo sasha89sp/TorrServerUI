@@ -29,6 +29,7 @@ impl ChatDb {
         let conn = Connection::open_with_flags(path, flags)?;
         configure_connection(&conn)?;
         run_migrations(&conn)?;
+        crate::storage::db_prefs::ensure_prefs_tables(&conn)?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
             path: path.to_path_buf(),
@@ -40,6 +41,7 @@ impl ChatDb {
         let conn = Connection::open_in_memory()?;
         configure_connection(&conn)?;
         run_migrations(&conn)?;
+        crate::storage::db_prefs::ensure_prefs_tables(&conn)?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
             path: PathBuf::from(":memory:"),

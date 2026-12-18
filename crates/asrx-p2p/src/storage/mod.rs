@@ -1,5 +1,6 @@
 pub mod builder;
 pub mod db;
+pub mod db_prefs;
 pub mod export;
 pub mod history;
 pub(crate) mod history_rows;
@@ -25,6 +26,7 @@ use crate::types::{
 
 pub use builder::{build_index_zst_from_csv, build_index_zst_from_jacred_filedb, build_index_zst_from_xml, IndexBuildReport};
 pub use db::ChatDb;
+pub use db_prefs::{PeerPrefRecord, RoomPrefRecord};
 pub use index::IndexDb;
 pub use retention::{
     checkpoint_truncate_both, clear_evictable_blobs_safe, contains_magnet_or_ticket,

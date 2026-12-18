@@ -76,6 +76,8 @@ async fn run_worker_loop(
 
     // Seed rooms and load initial community-ru chat history immediately (even in Eco-mode).
     st.emit_rooms();
+    st.emit_peer_prefs();
+    st.emit_total_unread();
     let initial_room = st.active_chat_id.clone();
     let _ = handle_message_and_catalog_ops(&mut st, &initial_room, 80, None).await;
 

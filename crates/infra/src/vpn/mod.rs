@@ -87,6 +87,7 @@ pub struct HybridVpnManager {
     embedded: Arc<EmbeddedRustAwgBackend>,
     tor: Arc<EmbeddedTorBackend>,
     http_bridge: Arc<http_proxy::LocalHttpToSocksBridge>,
+    browser_http_bridge: Arc<http_proxy::LocalHttpToSocksBridge>,
     traffic: Arc<VpnTrafficCounter>,
     state: Arc<Mutex<ManagerState>>,
 }
@@ -124,7 +125,8 @@ impl HybridVpnManager {
                 tor_port,
                 Arc::clone(&traffic),
             )),
-            http_bridge: Arc::new(http_proxy::LocalHttpToSocksBridge::new(rt_handle)),
+            http_bridge: Arc::new(http_proxy::LocalHttpToSocksBridge::new(rt_handle.clone())),
+            browser_http_bridge: Arc::new(http_proxy::LocalHttpToSocksBridge::new(rt_handle)),
             traffic,
             state: Arc::new(Mutex::new(ManagerState {
                 active_kind: None,
@@ -192,6 +194,14 @@ impl HybridVpnManager {
 
     pub fn stop_system_http_bridge(&self) {
         self.http_bridge.stop();
+    }
+
+    pub fn start_browser_http_bridge(&self, upstream_socks_port: u16) -> Result<u16, String> {
+        self.browser_http_bridge.start(0, upstream_socks_port)
+    }
+
+    pub fn stop_browser_http_bridge(&self) {
+        self.browser_http_bridge.stop();
     }
 
     pub fn system_http_bridge_port(&self) -> Option<u16> {
@@ -446,6 +456,7 @@ impl HybridVpnManager {
     /// Guaranteed clean shutdown of ALL proxy engines (`ExternalAwg`, `EmbeddedRustAwg`, `EmbeddedTor`, HTTP bridge).
     pub fn shutdown(&self) {
         self.http_bridge.stop();
+        self.browser_http_bridge.stop();
         self.external.shutdown();
         self.embedded.shutdown();
         self.tor.shutdown();

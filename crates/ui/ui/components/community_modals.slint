@@ -1,0 +1,272 @@
+import { LineEdit } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { P2pState } from "../p2p_state.slint";
+import { P2pBtn, CommChip, CommIconBtn, CommBadge } from "community_widgets.slint";
+
+export component CommunityModals inherits Rectangle {
+    // Local form buffers for create-room & publish-catalog modals
+    property <string> new-room-name: "";
+    property <int> new-room-kind: 0; // 0=Group, 1=Channel, 2=Catalog
+    property <string> dm-peer-input: "";
+    property <string> inv-input: "";
+    property <string> geo-cc: "RU";
+    property <string> geo-city: "";
+
+    property <int> pub-cat: 1;
+    property <string> pub-title: "";
+    property <string> pub-year: "";
+    property <string> pub-tags: "";
+    property <string> pub-magnet: "";
+    property <string> pub-blake3: "";
+
+    background: transparent;
+
+    // Modal 1: Create / Join / Geo Room
+    if P2pState.create-room-modal-open : Rectangle {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        background: #00000080;
+        TouchArea { clicked => { P2pState.create-room-modal-open = false; } }
+
+        Rectangle {
+            width: min(440px, parent.width - 28px);
+            height: 280px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: Theme.radius-modal;
+            background: Theme.bg-surface;
+            border-width: 1px;
+            border-color: Theme.border-default;
+            TouchArea {}
+
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+                HorizontalLayout {
+                    Text { text: "Новая комната / вход"; color: Theme.text-primary; font-size: Theme.font-panel-title; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; }
+                    CommIconBtn { icon: @image-url("../icons/close.svg"); clicked => { P2pState.create-room-modal-open = false; } }
+                }
+                HorizontalLayout {
+                    spacing: 5px;
+                    CommChip { label: "Группа"; active: P2pState.create-room-tab == 0; clicked => { P2pState.create-room-tab = 0; } }
+                    CommChip { label: "1-на-1"; active: P2pState.create-room-tab == 1; clicked => { P2pState.create-room-tab = 1; } }
+                    CommChip { label: "Инвайт"; active: P2pState.create-room-tab == 2; clicked => { P2pState.create-room-tab = 2; } }
+                    CommChip { label: "Гео"; active: P2pState.create-room-tab == 3; clicked => { P2pState.create-room-tab = 3; } }
+                }
+
+                if P2pState.create-room-tab == 0 : VerticalLayout {
+                    spacing: 8px;
+                    LineEdit { height: 32px; placeholder-text: "Название группы или канала..."; text <=> root.new-room-name; }
+                    HorizontalLayout {
+                        spacing: 5px;
+                        CommChip { label: "Группа"; active: root.new-room-kind == 0; clicked => { root.new-room-kind = 0; } }
+                        CommChip { label: "Канал (RO)"; active: root.new-room-kind == 1; clicked => { root.new-room-kind = 1; } }
+                        CommChip { label: "Каталог"; active: root.new-room-kind == 2; clicked => { root.new-room-kind = 2; } }
+                    }
+                    P2pBtn {
+                        primary: true; label: "Создать комнату";
+                        clicked => {
+                            if (root.new-room-name != "") {
+                                P2pState.create-room(root.new-room-name, root.new-room-kind);
+                                root.new-room-name = "";
+                                P2pState.create-room-modal-open = false;
+                            }
+                        }
+                    }
+                }
+
+                if P2pState.create-room-tab == 1 : VerticalLayout {
+                    spacing: 8px;
+                    Text { text: "Введите EndpointId собеседника для личного чата 1-на-1:"; color: Theme.text-secondary; font-size: Theme.font-meta; wrap: word-wrap; }
+                    LineEdit { height: 32px; placeholder-text: "EndpointId собеседника..."; text <=> root.dm-peer-input; }
+                    P2pBtn {
+                        primary: true; label: "Открыть ЛС";
+                        clicked => {
+                            if (root.dm-peer-input != "") {
+                                P2pState.start-direct-chat(root.dm-peer-input);
+                                root.dm-peer-input = "";
+                                P2pState.create-room-modal-open = false;
+                            }
+                        }
+                    }
+                }
+
+                if P2pState.create-room-tab == 2 : VerticalLayout {
+                    spacing: 8px;
+                    Text { text: "Вставьте пригласительный билет комнаты:"; color: Theme.text-secondary; font-size: Theme.font-meta; }
+                    LineEdit { height: 32px; placeholder-text: "asrx-invite://..."; text <=> root.inv-input; }
+                    P2pBtn {
+                        primary: true; label: "Войти по билету";
+                        clicked => {
+                            if (root.inv-input != "") {
+                                P2pState.join-room-ticket(root.inv-input);
+                                root.inv-input = "";
+                                P2pState.create-room-modal-open = false;
+                            }
+                        }
+                    }
+                }
+
+                if P2pState.create-room-tab == 3 : VerticalLayout {
+                    spacing: 8px;
+                    Text { text: "Код страны (ISO: RU, DE, KZ, US) и необязательный город:"; color: Theme.text-secondary; font-size: Theme.font-meta; wrap: word-wrap; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        LineEdit { width: 88px; height: 32px; placeholder-text: "RU"; text <=> root.geo-cc; }
+                        LineEdit { horizontal-stretch: 1; height: 32px; placeholder-text: "Город (напр. moscow)"; text <=> root.geo-city; }
+                    }
+                    P2pBtn {
+                        primary: true; label: "Подключиться к гео-комнате";
+                        clicked => {
+                            P2pState.join-geo-room(root.geo-cc, root.geo-city);
+                            P2pState.create-room-modal-open = false;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Modal 2: Peer Mini-Card (Petname / WoT / Ignore / DM)
+    if P2pState.peer-card-open : Rectangle {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        background: #00000080;
+        TouchArea { clicked => { P2pState.close-peer-card(); } }
+
+        Rectangle {
+            width: min(390px, parent.width - 28px);
+            height: 290px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: Theme.radius-modal;
+            background: Theme.bg-surface;
+            border-width: 1px;
+            border-color: Theme.border-default;
+            TouchArea {}
+
+            VerticalLayout {
+                padding: 14px;
+                spacing: 9px;
+                HorizontalLayout {
+                    Text { text: P2pState.peer-card-label; color: Theme.text-primary; font-size: Theme.font-panel-title; font-weight: 700; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
+                    if P2pState.peer-card-wot : CommBadge { text: "WoT 1.0"; fg: Theme.status-success; bg: Theme.status-success.transparentize(0.86); }
+                    CommIconBtn { icon: @image-url("../icons/close.svg"); clicked => { P2pState.close-peer-card(); } }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: "EndpointId: " + P2pState.peer-card-short; color: Theme.text-muted; font-size: 11px; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+                    P2pBtn { compact: true; label: "Копировать ID"; clicked => { P2pState.copy-p2p-text(P2pState.peer-card-id, "EndpointId"); } }
+                }
+                Text { text: "Локальное имя (Petname):"; color: Theme.text-secondary; font-size: 11px; font-weight: 600; }
+                LineEdit {
+                    height: 30px; placeholder-text: "Напр. Дима (Москва)";
+                    text <=> P2pState.peer-card-petname;
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    P2pBtn {
+                        active: P2pState.peer-card-wot;
+                        label: P2pState.peer-card-wot ? "Доверяю (WoT 1.0): ВКЛ" : "Доверять (WoT 1.0)";
+                        clicked => { P2pState.peer-card-wot = !P2pState.peer-card-wot; }
+                    }
+                    P2pBtn {
+                        danger: P2pState.peer-card-ignored;
+                        label: P2pState.peer-card-ignored ? "В игноре" : "Игнорировать";
+                        clicked => { P2pState.peer-card-ignored = !P2pState.peer-card-ignored; }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    P2pBtn {
+                        primary: true; label: "Сохранить";
+                        clicked => {
+                            P2pState.save-peer-pref(
+                                P2pState.peer-card-id,
+                                P2pState.peer-card-petname,
+                                P2pState.peer-card-wot,
+                                P2pState.peer-card-ignored
+                            );
+                            P2pState.close-peer-card();
+                        }
+                    }
+                    P2pBtn {
+                        label: "Написать 1-на-1";
+                        clicked => {
+                            P2pState.start-direct-chat(P2pState.peer-card-id);
+                            P2pState.close-peer-card();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Modal 3: Publish Catalog Item
+    if P2pState.publish-modal-open : Rectangle {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        background: #00000080;
+        TouchArea { clicked => { P2pState.publish-modal-open = false; } }
+
+        Rectangle {
+            width: min(460px, parent.width - 28px);
+            height: 360px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: Theme.radius-modal;
+            background: Theme.bg-surface;
+            border-width: 1px;
+            border-color: Theme.border-default;
+            TouchArea {}
+
+            VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+                HorizontalLayout {
+                    Text { text: "Предложить в вечный каталог"; color: Theme.text-primary; font-size: Theme.font-panel-title; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; }
+                    CommIconBtn { icon: @image-url("../icons/close.svg"); clicked => { P2pState.publish-modal-open = false; } }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    CommChip { label: "Кино"; active: root.pub-cat == 1; clicked => { root.pub-cat = 1; } }
+                    CommChip { label: "Музыка"; active: root.pub-cat == 2; clicked => { root.pub-cat = 2; } }
+                    CommChip { label: "Софт"; active: root.pub-cat == 3; clicked => { root.pub-cat = 3; } }
+                    CommChip { label: "Игры"; active: root.pub-cat == 4; clicked => { root.pub-cat = 4; } }
+                    CommChip { label: "Книги"; active: root.pub-cat == 5; clicked => { root.pub-cat = 5; } }
+                }
+                LineEdit { height: 30px; placeholder-text: "Название фильма, альбома или программы..."; text <=> root.pub-title; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    LineEdit { width: 110px; height: 30px; placeholder-text: "Год / Версия"; text <=> root.pub-year; }
+                    LineEdit { horizontal-stretch: 1; height: 30px; placeholder-text: "Теги через запятую..."; text <=> root.pub-tags; }
+                }
+                LineEdit { height: 30px; placeholder-text: "magnet:?xt=urn:btih:..."; text <=> root.pub-magnet; }
+                LineEdit { height: 30px; placeholder-text: "BLAKE3-хеш (обяз. для категории «Софт»)"; text <=> root.pub-blake3; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    P2pBtn {
+                        primary: true; label: "Опубликовать";
+                        clicked => {
+                            if (root.pub-title != "") {
+                                P2pState.publish-catalog-item(
+                                    P2pState.active-room-id,
+                                    root.pub-cat,
+                                    root.pub-title,
+                                    root.pub-year,
+                                    root.pub-tags,
+                                    root.pub-magnet,
+                                    root.pub-blake3
+                                );
+                                root.pub-title = "";
+                                root.pub-year = "";
+                                root.pub-tags = "";
+                                root.pub-magnet = "";
+                                root.pub-blake3 = "";
+                                P2pState.publish-modal-open = false;
+                            }
+                        }
+                    }
+                    P2pBtn { label: "Отмена"; clicked => { P2pState.publish-modal-open = false; } }
+                }
+            }
+        }
+    }
+}

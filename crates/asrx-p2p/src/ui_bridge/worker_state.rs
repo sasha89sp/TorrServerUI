@@ -96,6 +96,7 @@ pub(crate) struct WorkerState {
     pub last_maintenance_ts: i64,
     pub direct_tx: Option<mpsc::Sender<crate::network::IncomingDirectPacket>>,
     pub peer_evt_tx: Option<mpsc::Sender<(bool, EndpointId)>>,
+    pub local_display_name: String,
 }
 
 impl WorkerState {
@@ -134,6 +135,7 @@ impl WorkerState {
             last_maintenance_ts: 0,
             direct_tx: None,
             peer_evt_tx: None,
+            local_display_name: String::new(),
         }
     }
 
@@ -197,6 +199,13 @@ impl WorkerState {
         self.cfg.paths.ensure_dirs()?;
         let db = ChatDb::open(&self.cfg.paths.chat_db)?;
         self.seed_default_rooms(&db);
+        if self.local_display_name.is_empty() {
+            if let Ok(Some(name)) =
+                db.get_local_profile_value(crate::ui_bridge::worker_prefs::PROFILE_DISPLAY_NAME_KEY)
+            {
+                self.local_display_name = name;
+            }
+        }
         self.chat_db = Some(db.clone());
         Ok(db)
     }
@@ -283,13 +292,35 @@ impl WorkerState {
             chat_db_bytes: chat_bytes,
             index_db_bytes: idx_bytes,
             blobs_bytes,
+            display_name: self.local_display_name.clone(),
         }));
+    }
+
+    pub fn emit_peer_prefs(&mut self) {
+        if let Ok(db) = self.ensure_chat_db() {
+            if let Ok(list) = db.list_peer_prefs() {
+                self.sink.emit(P2pUiEvent::PeerPrefsUpdated(list));
+            }
+        }
+    }
+
+    pub fn emit_total_unread(&mut self) {
+        if let Ok(db) = self.ensure_chat_db() {
+            let total = db.total_unmuted_unread().unwrap_or(0);
+            self.sink.emit(P2pUiEvent::TotalUnreadUpdated(total));
+        }
     }
 
     pub fn emit_rooms(&mut self) {
         let Ok(db) = self.ensure_chat_db() else {
             return;
         };
+        let prefs_map: HashMap<String, crate::storage::RoomPrefRecord> = db
+            .list_room_prefs()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|p| (p.room_id.clone(), p))
+            .collect();
         let Ok(conn) = db.lock_conn() else {
             return;
         };
@@ -306,7 +337,20 @@ impl WorkerState {
                         "catalog:official" => "Вечный каталог сообщества".to_string(),
                         _ => room_id.clone(),
                     };
+                    let group_kind = if rtype == RoomType::CatalogRoom
+                        || room_id.starts_with("catalog:")
+                    {
+                        0u8
+                    } else if room_id.starts_with("geo:") || room_id.starts_with("country:") {
+                        1u8
+                    } else {
+                        2u8
+                    };
+                    let pref = prefs_map.get(&room_id);
                     out.push(RoomViewItem {
+                        unread_count: pref.map(|p| p.unread_count).unwrap_or(0),
+                        muted: pref.map(|p| p.muted).unwrap_or(false),
+                        group_kind,
                         room_id,
                         display_name,
                         room_type: rtype,
@@ -316,10 +360,13 @@ impl WorkerState {
             }
         }
         drop(conn);
-        out.sort_by_key(|r| match r.room_id.as_str() {
-            "community-ru" => 0u8,
-            "catalog:official" => 1u8,
-            _ => 2u8,
+        out.sort_by_key(|r| {
+            let pin = match r.room_id.as_str() {
+                "catalog:official" => 0u8,
+                "community-ru" => 1u8,
+                _ => 2u8,
+            };
+            (r.group_kind, pin)
         });
         self.sink.emit(P2pUiEvent::RoomsUpdated(out));
     }

@@ -5,6 +5,8 @@ import { DownloadsState, MiniConsoleState, PlatformCapsState, PlaylistsState } f
 import { DownloadsSearchState } from "../downloads_search_state.slint";
 import { WorkspaceState, DiagnosticsState } from "../stage67_state.slint";
 import { MusicState } from "../music_state.slint";
+import { BrowserState } from "../browser_state.slint";
+import { P2pState } from "../p2p_state.slint";
 import { MusicSidebarPlayer } from "music_sidebar_player.slint";
 import { SidebarConsole } from "sidebar_console.slint";
 
@@ -271,7 +273,8 @@ export component Sidebar inherits Rectangle {
                             icons-only: icons-only;
                             badge-count: m.tab-index == 0 ? torrents-count
                                 : (m.tab-index == 2 ? (DownloadsState.active-count > 0 ? DownloadsState.active-count : DownloadsState.total-count)
-                                : (m.tab-index == 5 ? DiagnosticsState.error-count : -1));
+                                : (m.tab-index == 5 ? DiagnosticsState.error-count
+                                : (m.tab-index == 9 ? P2pState.total-unread-count : -1)));
                             badge-always: m.tab-index == 0 || m.tab-index == 2;
                             badge-green: m.tab-index == 2;
                             badge-danger: m.tab-index == 5;
@@ -334,10 +337,60 @@ export component Sidebar inherits Rectangle {
                 }
             }
 
-            // Optional compact music mini-player right above the bottom mini-console
+            // Optional compact music mini-player right above the bottom launcher & mini-console
             if MusicState.show-sidebar-player && (MusicState.has-track || MusicState.is-loading) : MusicSidebarPlayer {
                 icons-only: root.icons-only;
                 open-music => { root.select-tab(8); }
+            }
+
+            // Built-in Browser launcher (AmneziaWG / Tor .onion / Direct)
+            Rectangle {
+                height: 32px;
+                border-radius: Theme.radius-control;
+                background: br-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle.transparentize(0.35);
+                border-width: 1px;
+                border-color: br-ta.has-hover ? Theme.accent.transparentize(0.45) : Theme.border-default;
+                br-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { BrowserState.open-modal(); }
+                    changed has-hover => {
+                        MiniConsoleState.hover-tooltip = self.has-hover
+                            ? "Встроенный браузер (AmneziaWG / Tor .onion)" : "";
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: icons-only ? 0px : 9px;
+                    padding-right: icons-only ? 0px : 9px;
+                    spacing: 7px;
+                    alignment: icons-only ? center : stretch;
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            source: @image-url("../icons/globe.svg");
+                            width: 15px;
+                            height: 15px;
+                            colorize: br-ta.has-hover ? Theme.accent : Theme.text-secondary;
+                        }
+                    }
+                    if !icons-only : Text {
+                        text: "Браузер";
+                        color: br-ta.has-hover ? Theme.text-primary : Theme.text-secondary;
+                        font-size: Theme.font-meta;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    if !icons-only : VerticalLayout {
+                        alignment: center;
+                        Text {
+                            text: "AWG/Tor";
+                            color: Theme.accent;
+                            font-size: 9px;
+                            font-weight: 700;
+                        }
+                    }
+                }
             }
 
             // Sticky 5-row bottom mini-console (collapsed cleanly in simple-mode and icons-only mode)

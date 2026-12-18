@@ -114,7 +114,7 @@ pub fn check_cold_start_bootstrap_async(
             let fetcher = HostBootstrapFetcher {
                 vpn: Arc::new(c.vpn.manager.clone()),
                 cfg: vpn_cfg,
-                configs: Vec::new(),
+                configs: c.vpn.snapshot_configs(),
             };
             let keys = default_maintainer_keyset().unwrap_or_else(|_| QuorumKeySet {
                 epoch: 1,

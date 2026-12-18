@@ -1,0 +1,441 @@
+import { LineEdit, ListView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { P2pState } from "../p2p_state.slint";
+import { P2pMessageRow } from "../types.slint";
+import { P2pBtn, CommIconBtn, CommBadge } from "community_widgets.slint";
+
+export component CommunityChatView inherits VerticalLayout {
+    in property <bool> compact: false;
+    property <string> draft-text: "";
+    property <string> editing-msg-id: "";
+    property <bool> show-room-search: false;
+    property <string> room-search-text: "";
+
+    spacing: 0px;
+
+    // Room Header
+    Rectangle {
+        height: 44px;
+        background: Theme.bg-surface;
+        HorizontalLayout {
+            padding-left: compact ? 6px : 12px;
+            padding-right: 10px;
+            spacing: 8px;
+
+            if compact : CommIconBtn {
+                icon: @image-url("../icons/chevron_down.svg");
+                label: "Чаты";
+                clicked => { P2pState.mobile-show-content = false; }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: P2pState.active-room-title;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-panel-title;
+                        font-weight: 700;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                    if P2pState.active-room-kind == 3 : CommBadge {
+                        text: "Только чтение";
+                        fg: Theme.status-warning;
+                        bg: Theme.status-warning.transparentize(0.84);
+                    }
+                    if P2pState.active-room-kind == 1 : CommBadge {
+                        text: "Гео";
+                        fg: Theme.status-success;
+                        bg: Theme.status-success.transparentize(0.86);
+                    }
+                }
+            }
+
+            CommIconBtn {
+                icon: P2pState.active-room-muted ? @image-url("../icons/volume_mute.svg") : @image-url("../icons/volume.svg");
+                active: P2pState.active-room-muted;
+                clicked => { P2pState.set-room-muted(P2pState.active-room-id, !P2pState.active-room-muted); }
+            }
+            CommIconBtn {
+                icon: @image-url("../icons/search.svg");
+                active: root.show-room-search;
+                clicked => { root.show-room-search = !root.show-room-search; }
+            }
+            CommIconBtn {
+                icon: @image-url("../icons/info.svg");
+                active: P2pState.drawer-open && P2pState.drawer-tab == 1;
+                clicked => {
+                    if (P2pState.drawer-open && P2pState.drawer-tab == 1) {
+                        P2pState.close-drawer();
+                    } else {
+                        P2pState.open-drawer(1);
+                    }
+                }
+            }
+        }
+    }
+    Rectangle { height: 1px; background: Theme.border-default; }
+
+    // Optional in-room search bar
+    if root.show-room-search : Rectangle {
+        height: 38px;
+        background: Theme.bg-elevated;
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 6px;
+            alignment: center;
+            LineEdit {
+                horizontal-stretch: 1;
+                height: 26px;
+                placeholder-text: "Поиск по сообщениям комнаты...";
+                text <=> root.room-search-text;
+                edited(val) => { P2pState.search-messages(val); }
+                accepted(val) => { P2pState.search-messages(val); }
+            }
+            P2pBtn {
+                compact: true;
+                label: "Сброс";
+                clicked => {
+                    root.room-search-text = "";
+                    P2pState.search-messages("");
+                    root.show-room-search = false;
+                }
+            }
+        }
+    }
+
+    // Single-line pinned message bar
+    if P2pState.pinned-message-preview != "" : Rectangle {
+        height: 30px;
+        background: Theme.accent-soft;
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 8px;
+            Text {
+                text: "Закреплено: " + P2pState.pinned-message-preview;
+                color: Theme.accent;
+                font-size: 11px;
+                font-weight: 600;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if P2pState.pinned-message-id != "" : CommIconBtn {
+                icon: @image-url("../icons/close.svg");
+                clicked => { P2pState.pin-message(P2pState.active-room-id, P2pState.pinned-message-id, false); }
+            }
+        }
+    }
+
+    // Messages stream (virtualized ListView)
+    Rectangle {
+        vertical-stretch: 1;
+        background: Theme.bg-base;
+
+        VerticalLayout {
+            padding: 10px;
+            spacing: 6px;
+
+            HorizontalLayout {
+                alignment: center;
+                P2pBtn {
+                    compact: true;
+                    label: "Загрузить ранние сообщения";
+                    clicked => { P2pState.load-more-messages(P2pState.active-room-id); }
+                }
+            }
+
+            if P2pState.messages.length == 0 : VerticalLayout {
+                vertical-stretch: 1;
+                alignment: center;
+                spacing: 6px;
+                Text {
+                    text: "В этой комнате пока нет сообщений.";
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-body;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: P2pState.enabled
+                        ? "Напишите сообщение или поделитесь magnet-ссылкой / билетом файла."
+                        : "Вы в Eco-режиме. Сообщения сохраняются локально и уйдут при включении P2P.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-meta;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+
+            ListView {
+                vertical-stretch: 1;
+                for msg in P2pState.messages : Rectangle {
+                    background: msg.pinned ? Theme.accent-soft.transparentize(0.35) : Theme.bg-surface;
+                    border-radius: Theme.radius-card;
+                    border-width: 1px;
+                    border-color: msg.pinned ? Theme.accent.transparentize(0.45) : Theme.border-default;
+
+                    VerticalLayout {
+                        padding: 9px;
+                        spacing: 5px;
+
+                        // Author row (click author -> peer mini-card) + timestamp + status
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Rectangle {
+                                height: 20px;
+                                border-radius: 4px;
+                                background: auth-ta.has-hover ? Theme.bg-elevated : transparent;
+                                auth-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        if (msg.sender-id != "") {
+                                            P2pState.open-peer-card(msg.sender-id, msg.author-label);
+                                        }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    padding-left: 2px;
+                                    padding-right: 4px;
+                                    spacing: 4px;
+                                    Text {
+                                        text: msg.author-label;
+                                        color: msg.wot-badge == 1 ? Theme.status-success : Theme.accent;
+                                        font-size: Theme.font-meta;
+                                        font-weight: 700;
+                                        vertical-alignment: center;
+                                    }
+                                    if msg.wot-badge == 1 : CommBadge {
+                                        text: "WoT ✓";
+                                        fg: Theme.status-success;
+                                        bg: Theme.status-success.transparentize(0.86);
+                                    }
+                                }
+                            }
+                            Text {
+                                text: msg.time-text + (msg.edited ? " · изм." : "");
+                                color: Theme.text-muted;
+                                font-size: 11px;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: msg.status-label;
+                                color: Theme.text-muted;
+                                font-size: 10px;
+                                vertical-alignment: center;
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            if msg.pinned : CommBadge {
+                                text: "Закреп";
+                                fg: Theme.accent;
+                                bg: Theme.accent-soft;
+                            }
+                        }
+
+                        // Optional reply preview strip
+                        if msg.reply-preview != "" : Rectangle {
+                            border-radius: 4px;
+                            background: Theme.bg-elevated;
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                padding-top: 4px;
+                                padding-bottom: 4px;
+                                spacing: 6px;
+                                Rectangle { width: 2px; background: Theme.accent; }
+                                Text {
+                                    text: msg.reply-preview;
+                                    color: Theme.text-secondary;
+                                    font-size: 11px;
+                                    overflow: elide;
+                                    horizontal-stretch: 1;
+                                }
+                            }
+                        }
+
+                        // Message text
+                        Text {
+                            text: msg.content;
+                            color: Theme.text-primary;
+                            font-size: Theme.font-body;
+                            wrap: word-wrap;
+                        }
+
+                        // Rich magnet: / file ticket card
+                        if msg.has-magnet || msg.has-ticket : Rectangle {
+                            border-radius: Theme.radius-control;
+                            background: Theme.bg-elevated;
+                            border-width: 1px;
+                            border-color: Theme.border-default;
+                            HorizontalLayout {
+                                padding: 7px;
+                                spacing: 6px;
+                                if msg.has-magnet : P2pBtn {
+                                    compact: true;
+                                    primary: true;
+                                    label: "Смотреть (MatriX)";
+                                    clicked => { P2pState.watch-magnet-in-matrix(msg.magnet-uri); }
+                                }
+                                if msg.has-magnet : P2pBtn {
+                                    compact: true;
+                                    label: "Скачать";
+                                    clicked => { P2pState.open-magnet-in-downloader(msg.magnet-uri); }
+                                }
+                                if msg.has-ticket : P2pBtn {
+                                    compact: true;
+                                    primary: !msg.has-magnet;
+                                    label: "Получить по билету";
+                                    clicked => { P2pState.download-by-ticket(msg.file-ticket); }
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                            }
+                        }
+
+                        // Compact action bar
+                        HorizontalLayout {
+                            spacing: 4px;
+                            P2pBtn {
+                                compact: true;
+                                label: "Ответить";
+                                clicked => {
+                                    P2pState.reply-to-id = msg.msg-id;
+                                    P2pState.reply-preview = msg.author-label + ": " + msg.content;
+                                }
+                            }
+                            P2pBtn {
+                                compact: true;
+                                label: msg.pinned ? "Открепить" : "Закрепить";
+                                clicked => { P2pState.pin-message(msg.chat-id, msg.msg-id, !msg.pinned); }
+                            }
+                            P2pBtn {
+                                compact: true;
+                                label: "Копировать";
+                                clicked => { P2pState.copy-p2p-text(msg.content, "Сообщение"); }
+                            }
+                            if msg.can-edit : P2pBtn {
+                                compact: true;
+                                label: "Изменить";
+                                clicked => {
+                                    root.editing-msg-id = msg.msg-id;
+                                    root.draft-text = msg.content;
+                                }
+                            }
+                            if msg.can-edit : P2pBtn {
+                                compact: true;
+                                danger: true;
+                                label: "Удалить";
+                                clicked => { P2pState.delete-message(msg.chat-id, msg.msg-id); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle { height: 1px; background: Theme.border-default; }
+
+    // Bottom composer (hidden for read-only Channels)
+    if P2pState.active-room-kind == 3 : Rectangle {
+        height: 40px;
+        background: Theme.bg-surface;
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            Text {
+                text: "Этот канал доступен только для чтения. Публиковать могут администраторы с подписью.";
+                color: Theme.text-muted;
+                font-size: Theme.font-meta;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+
+    if P2pState.active-room-kind != 3 : Rectangle {
+        background: Theme.bg-surface;
+        VerticalLayout {
+            padding: 8px;
+            spacing: 5px;
+
+            if P2pState.reply-to-id != "" || root.editing-msg-id != "" : HorizontalLayout {
+                spacing: 6px;
+                Text {
+                    text: root.editing-msg-id != "" ? "Редактирование сообщения"
+                        : ("Ответ на: " + P2pState.reply-preview);
+                    color: Theme.accent;
+                    font-size: 11px;
+                    font-weight: 600;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+                P2pBtn {
+                    compact: true;
+                    label: "Отмена";
+                    clicked => {
+                        root.editing-msg-id = "";
+                        root.draft-text = "";
+                        P2pState.reply-to-id = "";
+                        P2pState.reply-preview = "";
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+                CommIconBtn {
+                    icon: @image-url("../icons/link.svg");
+                    clicked => { P2pState.open-drawer(0); }
+                }
+                LineEdit {
+                    horizontal-stretch: 1;
+                    height: 32px;
+                    placeholder-text: "Сообщение или magnet:?xt=... (Enter — отправить)";
+                    text <=> root.draft-text;
+                    accepted(val) => {
+                        if (val != "") {
+                            if (root.editing-msg-id != "") {
+                                P2pState.edit-message(P2pState.active-room-id, root.editing-msg-id, val);
+                                root.editing-msg-id = "";
+                            } else {
+                                P2pState.send-message(
+                                    P2pState.active-room-id,
+                                    P2pState.reply-preview != "" ? ("> " + P2pState.reply-preview + "\n" + val) : val
+                                );
+                                P2pState.reply-to-id = "";
+                                P2pState.reply-preview = "";
+                            }
+                            root.draft-text = "";
+                        }
+                    }
+                }
+                P2pBtn {
+                    primary: true;
+                    label: root.editing-msg-id != "" ? "Сохранить" : "Отправить";
+                    clicked => {
+                        if (root.draft-text != "") {
+                            if (root.editing-msg-id != "") {
+                                P2pState.edit-message(P2pState.active-room-id, root.editing-msg-id, root.draft-text);
+                                root.editing-msg-id = "";
+                            } else {
+                                P2pState.send-message(
+                                    P2pState.active-room-id,
+                                    P2pState.reply-preview != "" ? ("> " + P2pState.reply-preview + "\n" + root.draft-text) : root.draft-text
+                                );
+                                P2pState.reply-to-id = "";
+                                P2pState.reply-preview = "";
+                            }
+                            root.draft-text = "";
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

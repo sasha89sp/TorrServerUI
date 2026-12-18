@@ -2,19 +2,51 @@ use std::cell::RefCell;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use torrserver_core::{
-    count_filters, filter_and_sort_torrents, format_bytes, format_speed, TorrentFilter,
-    TorrentItem, TorrentSort, TorrentStatus,
+    count_filters, filter_and_sort_torrents, format_bytes, format_speed,
+    is_likely_non_video_release, TorrentFilter, TorrentItem, TorrentSort, TorrentStatus,
 };
 use torrserver_ui::slint::{ModelRc, SharedString, VecModel};
 use torrserver_ui::{MainWindow, TorrentSummaryRow};
 
 use crate::details_state::DetailsContext;
 use crate::downloads_bridge::DownloadsContext;
+use crate::music_state::MusicContext;
 use crate::playlists_bridge::PlaylistsContext;
 use crate::ui_sync::{filter_to_index, sort_to_index};
 
 thread_local! {
     static LAST_TORRENTS_FP: RefCell<Option<u64>> = const { RefCell::new(None) };
+}
+
+/// Returns `true` only for movies and series (excludes music radio/library/seeding and non-video releases).
+pub fn is_movie_or_series_torrent(
+    t: &TorrentItem,
+    music: &MusicContext,
+    downloads: &DownloadsContext,
+    details: &DetailsContext,
+) -> bool {
+    let h = t.hash.trim().to_ascii_lowercase();
+    if !h.is_empty() {
+        if music.is_music_hash(&h) {
+            return false;
+        }
+        let is_music_seeding = downloads
+            .music_seeding_tasks
+            .lock()
+            .map(|m| m.values().any(|(_, p)| p.to_ascii_lowercase().contains(&h)))
+            .unwrap_or(false);
+        if is_music_seeding {
+            return false;
+        }
+        let (r_kp, r_imdb) = details.get_card_rating(&h);
+        if r_kp.is_some() || r_imdb.is_some() {
+            return true;
+        }
+    }
+    if t.is_series {
+        return true;
+    }
+    !is_likely_non_video_release(&t.title)
 }
 
 /// Forces the next `push_torrents_view_to_ui` call to rebuild the Slint `VecModel`.
@@ -29,6 +61,7 @@ pub fn push_torrents_view_to_ui(
     playlists: &PlaylistsContext,
     downloads: &DownloadsContext,
     details: &DetailsContext,
+    music: &MusicContext,
     show_card_ratings: bool,
     posters_dir: &std::path::Path,
     filter: TorrentFilter,
@@ -42,7 +75,12 @@ pub fn push_torrents_view_to_ui(
     version_label: &str,
     silo_warning: &str,
 ) {
-    let scoped = playlists.filter_torrents(all_torrents);
+    let video_only: Vec<TorrentItem> = all_torrents
+        .iter()
+        .filter(|t| is_movie_or_series_torrent(t, music, downloads, details))
+        .cloned()
+        .collect();
+    let scoped = playlists.filter_torrents(&video_only);
     let counts = count_filters(&scoped);
     ui.set_filter_all_count(counts.all as i32);
     ui.set_filter_active_count(counts.active as i32);

@@ -59,8 +59,8 @@ pub use protocol::{
     CatalogItemPacket, CatalogSnapshotPacket, CatalogSummaryItem, ChunkChallengePacket,
     ChunkProofPacket, DeleteTombstonePacket, EditEventPacket, FreshTorrentMetaPacket,
     KeyGrantPacket, KeyRequestPacket, KeyRotationPacket, MessagePacket, NetRoomType, PacketBody,
-    RoomPinPacket, SyncInventoryItem, SyncRequestPacket, SyncResponsePacket, VersionedPacket,
-    VoteEventPacket, VoteKind, GROUP_ROOM_TTL_DAYS, MAX_ATTACHMENT_THUMB_BYTES,
+    ProfileUpdatePacket, RoomPinPacket, SyncInventoryItem, SyncRequestPacket, SyncResponsePacket,
+    VersionedPacket, VoteEventPacket, VoteKind, GROUP_ROOM_TTL_DAYS, MAX_ATTACHMENT_THUMB_BYTES,
     MAX_CATALOG_THUMB_BYTES, MAX_GOSSIP_PACKET_BYTES, WIRE_PROTOCOL_VERSION,
 };
 pub use security::{

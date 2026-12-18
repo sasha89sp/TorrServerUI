@@ -401,6 +401,7 @@ fn run_migrations(conn: &Connection) -> Result<(), DbError> {
     }
     crate::db_stage8::ensure_offline_downloads_columns(conn);
     crate::db_music::ensure_music_tables(conn)?;
+    crate::db_browser::ensure_browser_tables(conn)?;
     Ok(())
 }
 

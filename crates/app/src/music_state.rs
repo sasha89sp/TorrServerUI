@@ -188,6 +188,20 @@ impl MusicContext {
             .unwrap_or(false)
     }
 
+    pub fn is_music_hash(&self, hash: &str) -> bool {
+        let h = hash.trim().to_ascii_lowercase();
+        if h.is_empty() {
+            return false;
+        }
+        if self.is_radio_hash(&h) {
+            return true;
+        }
+        self.library
+            .lock()
+            .map(|list| list.iter().any(|t| t.torrent_hash.trim().eq_ignore_ascii_case(&h)))
+            .unwrap_or(false)
+    }
+
     pub fn register_radio_hash(&self, hash: &str) {
         let h = hash.trim().to_ascii_lowercase();
         if h.is_empty() {

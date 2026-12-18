@@ -14,6 +14,10 @@ use crate::ui_bridge::worker_ops_extra::{
     handle_identity_export, handle_identity_import, handle_important_backup,
     handle_maintenance_and_exports, handle_search_and_bookmarks, handle_search_offline_index,
 };
+use crate::ui_bridge::worker_prefs::{
+    handle_global_search, handle_mark_room_read, handle_set_peer_pref, handle_set_room_muted,
+    handle_update_display_name,
+};
 use crate::ui_bridge::worker_rooms::{
     create_room, download_by_ticket, join_geo_room, join_invite_room, kick_peer, leave_room,
 };
@@ -79,7 +83,14 @@ pub(crate) async fn dispatch_command(
             limit,
             before_hlc,
         } => {
+            if before_hlc.is_none() {
+                if let Ok(db) = st.ensure_chat_db() {
+                    let _ = db.mark_room_read(&chat_id);
+                }
+            }
             handle_message_and_catalog_ops(st, &chat_id, limit, before_hlc).await?;
+            st.emit_rooms();
+            st.emit_total_unread();
         }
         P2pUiCommand::SendMessage {
             chat_id,
@@ -267,6 +278,29 @@ pub(crate) async fn dispatch_command(
             st.identity = Some(fresh);
             stop_network(st).await;
             sync_network_policy(st, pkt_tx).await?;
+        }
+        P2pUiCommand::UpdateDisplayName { display_name } => {
+            handle_update_display_name(st, display_name).await?;
+        }
+        P2pUiCommand::SetPeerPref {
+            peer_id,
+            petname,
+            wot_trusted,
+            ignored,
+        } => {
+            handle_set_peer_pref(st, peer_id, petname, wot_trusted, ignored)?;
+        }
+        P2pUiCommand::ListPeerPrefs => {
+            st.emit_peer_prefs();
+        }
+        P2pUiCommand::SetRoomMuted { room_id, muted } => {
+            handle_set_room_muted(st, room_id, muted)?;
+        }
+        P2pUiCommand::MarkRoomRead { room_id } => {
+            handle_mark_room_read(st, room_id)?;
+        }
+        P2pUiCommand::GlobalSearch { request_id, query } => {
+            handle_global_search(st, request_id, query)?;
         }
         P2pUiCommand::ApplyAppUpdate | P2pUiCommand::Shutdown => {}
     }

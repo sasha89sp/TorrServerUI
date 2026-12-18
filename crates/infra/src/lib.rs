@@ -1,6 +1,7 @@
 pub mod app_updater;
 pub mod crash;
 pub mod db;
+pub mod db_browser;
 pub mod db_lampa;
 pub mod db_music;
 pub mod db_music_playlists;
@@ -42,6 +43,7 @@ pub use app_updater::{
 };
 pub use crash::install_panic_hook;
 pub use db::{AppDatabase, DbError};
+pub use db_browser::BrowserBookmark;
 pub use db_music::{MusicSyncBundle, MusicSyncTrack};
 pub use db_stage8::peek_recorded_app_version;
 pub use downloads::{

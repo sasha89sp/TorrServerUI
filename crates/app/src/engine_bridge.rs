@@ -131,6 +131,7 @@ pub fn re_render_torrents_from_cache(ctrl: &Arc<AppController>, ui: &MainWindow)
         &ctrl.playlists,
         &ctrl.downloads,
         &ctrl.details,
+        &ctrl.music,
         show_card_ratings,
         &ctrl.storage.paths.posters_dir,
         filter,
@@ -290,7 +291,7 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
 
                 if online && snap.list_ok {
                     let visible_snap_torrents: Vec<_> = snap.torrents.iter()
-                        .filter(|t| !ctrl_wd.music.is_radio_hash(&t.hash)).cloned().collect();
+                        .filter(|t| crate::torrents_ui::is_movie_or_series_torrent(t, &ctrl_wd.music, &ctrl_wd.downloads, &ctrl_wd.details)).cloned().collect();
                     let pl_cfg = ctrl_wd.settings.lock().map(|s| s.playlists.clone()).unwrap_or_default();
                     let (to_restore, external_added) = {
                         let mut backup = ctrl_wd.engine.backup.lock().unwrap_or_else(|e| e.into_inner());
@@ -335,7 +336,7 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
                         }
                         if let Ok(refreshed) = client.list_torrents().await {
                             let filtered: Vec<_> = refreshed.into_iter()
-                                .filter(|t| !ctrl_wd.music.is_radio_hash(&t.hash)).collect();
+                                .filter(|t| crate::torrents_ui::is_movie_or_series_torrent(t, &ctrl_wd.music, &ctrl_wd.downloads, &ctrl_wd.details)).collect();
                             if !filtered.is_empty() { final_torrents = filtered; }
                         }
                     }

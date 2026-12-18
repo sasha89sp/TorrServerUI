@@ -396,7 +396,8 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     ds.set_downloads_dir(SharedString::from(dl_dir.display().to_string()));
     ds.set_free_space_text(SharedString::from(format_bytes(usage.free_disk_bytes)));
     ds.set_active_count(active_count);
-    ds.set_seeding_count(seeding_count);
+    ds.set_seeding_count(video_seeding_count);
+    ds.set_music_seeding_count(music_seeding_count);
     ds.set_total_count(records.len() as i32);
     ds.set_active_dl_filter(active_filter);
     ds.set_dl_all_count(dl_all_count);

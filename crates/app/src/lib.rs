@@ -1,6 +1,7 @@
 mod app_updater_apply;
 mod app_updater_bridge;
 mod bootstrap;
+mod browser_bridge;
 mod detached_window;
 mod details_bridge;
 mod details_state;
@@ -48,6 +49,10 @@ mod p2p_bridge;
 mod p2p_ui_bridge;
 #[cfg(feature = "p2p-community")]
 mod p2p_ui_community;
+#[cfg(feature = "p2p-community")]
+mod p2p_ui_mappers;
+#[cfg(feature = "p2p-community")]
+mod p2p_ui_prefs;
 #[cfg(feature = "p2p-community")]
 mod p2p_ui_sink;
 #[cfg(feature = "p2p-community")]

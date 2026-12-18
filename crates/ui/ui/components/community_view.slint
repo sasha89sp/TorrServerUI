@@ -1,473 +1,114 @@
-import { LineEdit, ListView, ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { P2pState } from "../p2p_state.slint";
-import { P2pBtn, P2pGeoRoomsPane, P2pFileTicketPane } from "community_tabs.slint";
-import { P2pCatalogPane } from "community_catalog_pane.slint";
-
-component CommunitySubtabsBar inherits HorizontalLayout {
-    spacing: 8px;
-    alignment: start;
-
-    for tab-name[idx] in ["Чаты", "Гео-комнаты", "Вечные каталоги", "Файлы по билету"] : Rectangle {
-        height: 30px;
-        border-radius: Theme.radius-control;
-        background: P2pState.active-subtab == idx ? Theme.accent-soft : (sub-ta.has-hover ? Theme.bg-elevated : transparent);
-        border-width: P2pState.active-subtab == idx ? 1px : 0px;
-        border-color: Theme.accent;
-
-        sub-ta := TouchArea {
-            mouse-cursor: pointer;
-            clicked => { P2pState.select-subtab(idx); }
-        }
-        HorizontalLayout {
-            padding-left: 10px;
-            padding-right: 10px;
-            Text {
-                text: tab-name;
-                color: P2pState.active-subtab == idx ? Theme.accent : Theme.text-primary;
-                font-size: Theme.font-meta;
-                font-weight: P2pState.active-subtab == idx ? 600 : 500;
-                vertical-alignment: center;
-            }
-        }
-    }
-}
+import { CommunityTopBar } from "community_top_bar.slint";
+import { CommunitySidebar } from "community_sidebar.slint";
+import { CommunityChatView } from "community_chat_view.slint";
+import { CommunityCatalogView } from "community_catalog_view.slint";
+import { CommunityDrawer } from "community_drawer.slint";
+import { CommunityModals } from "community_modals.slint";
 
 export component CommunityView inherits Rectangle {
-    in-out property <string> msg-input: "";
-    in-out property <string> editing-msg-id: "";
-    in-out property <string> new-room-name: "";
-    in-out property <bool> show-rooms-mobile: false;
-
     in property <bool> compact: false;
     in property <bool> medium: false;
-    in property <length> pane-width: 800px;
+    in property <length> pane-width: 960px;
 
     background: Theme.bg-base;
 
+    property <bool> drawer-overlay: root.compact || root.medium || root.pane-width < 1040px;
+
     VerticalLayout {
+        x: 0px;
+        y: 0px;
         width: parent.width;
         height: parent.height;
         spacing: 0px;
 
-        // Compact header + Eco-mode switch + 4 subtabs
-        if !compact : Rectangle {
-            height: 46px;
-            background: Theme.bg-surface;
-            HorizontalLayout {
-                padding-left: 12px;
-                padding-right: 12px;
-                spacing: 8px;
-                alignment: start;
-
-                CommunitySubtabsBar {}
-
-                Rectangle { horizontal-stretch: 1; }
-
-                Text {
-                    text: P2pState.running
-                        ? "P2P: \{P2pState.connected-peers} пир. • \{P2pState.index-records} рас."
-                        : P2pState.paused-reason;
-                    color: P2pState.running ? Theme.status-success : Theme.text-muted;
-                    font-size: Theme.font-badge;
-                    vertical-alignment: center;
-                }
-
-                P2pBtn {
-                    label: P2pState.enabled ? "Выключить (Eco)" : "Включить P2P";
-                    accent: !P2pState.enabled;
-                    clicked => { P2pState.toggle-enabled(); }
-                }
-            }
+        // Zone 1: Unified ~44px top status bar (+ dismissible first-run nick banner)
+        CommunityTopBar {
+            compact: root.compact;
+            medium: root.medium;
         }
 
-        if compact : Rectangle {
-            vertical-stretch: 0;
-            background: Theme.bg-surface;
-            VerticalLayout {
-                padding-left: 10px;
-                padding-right: 10px;
-                padding-top: 8px;
-                padding-bottom: 6px;
-                spacing: 6px;
-
-                HorizontalLayout {
-                    spacing: 8px;
-                    Text {
-                        text: P2pState.running
-                            ? "P2P: \{P2pState.connected-peers} пир. • \{P2pState.index-records} рас."
-                            : P2pState.paused-reason;
-                        color: P2pState.running ? Theme.status-success : Theme.text-muted;
-                        font-size: Theme.font-badge;
-                        vertical-alignment: center;
-                        horizontal-stretch: 1;
-                        overflow: elide;
-                    }
-                    P2pBtn {
-                        label: P2pState.enabled ? "Выключить (Eco)" : "Включить P2P";
-                        accent: !P2pState.enabled;
-                        clicked => { P2pState.toggle-enabled(); }
-                    }
-                }
-
-                ScrollView {
-                    height: 32px;
-                    vertical-scrollbar-policy: always-off;
-                    horizontal-scrollbar-policy: as-needed;
-                    CommunitySubtabsBar {}
-                }
-            }
-        }
-
-        Rectangle { height: 1px; background: Theme.border-default; }
-
+        // Eco-mode subtle info strip (network off = 0% CPU / RAM, local history still readable)
         if !P2pState.enabled : Rectangle {
-            vertical-stretch: 0;
+            height: 28px;
             background: Theme.bg-elevated;
             HorizontalLayout {
                 padding-left: 12px;
                 padding-right: 12px;
-                padding-top: 8px;
-                padding-bottom: 8px;
-                spacing: 10px;
+                spacing: 8px;
                 Text {
-                    text: "Eco-режим: сеть iroh остановлена (0 сокетов, 0 ОЗУ). Включите P2P для чатов, гео-комнат и живого каталога; локальный поиск по БД уже доступен.";
+                    text: "Eco-режим: сеть P2P выключена (0% CPU / RAM). Локальная история, каталог и закладки доступны.";
                     color: Theme.text-secondary;
-                    font-size: Theme.font-badge;
+                    font-size: 11px;
                     vertical-alignment: center;
                     horizontal-stretch: 1;
-                    wrap: word-wrap;
+                    overflow: elide;
                 }
             }
         }
 
-        // TAB 0: Chats (Rooms sidebar + virtualized ListView of messages)
-        if P2pState.active-subtab == 0 : HorizontalLayout {
+        // Zones 2, 3, 4: Room Sidebar + Main Workspace + Optional Slide-out Inspector Drawer
+        HorizontalLayout {
             vertical-stretch: 1;
             spacing: 0px;
 
-            // Rooms list (left pane on desktop; toggled full pane on mobile)
-            if !compact || root.show-rooms-mobile : Rectangle {
-                width: compact ? root.pane-width : (root.medium ? 175px : 220px);
-                background: Theme.bg-surface;
-                VerticalLayout {
-                    padding: 8px;
-                    spacing: 6px;
+            // Zone 2: Room sidebar (always visible on Desktop/Tablet, toggleable on Android/compact)
+            if !root.compact || !P2pState.mobile-show-content : CommunitySidebar {
+                full-width: root.compact;
+            }
 
-                    if compact : HorizontalLayout {
-                        spacing: 8px;
-                        Text {
-                            text: "Комнаты сообщества";
-                            color: Theme.text-primary;
-                            font-size: Theme.font-meta;
-                            font-weight: 600;
-                            horizontal-stretch: 1;
-                            vertical-alignment: center;
-                        }
-                        P2pBtn {
-                            label: "К чату →";
-                            accent: true;
-                            clicked => { root.show-rooms-mobile = false; }
-                        }
-                    }
+            // Zone 3: Active Chat or Eternal Catalog view
+            if !root.compact || P2pState.mobile-show-content : Rectangle {
+                horizontal-stretch: 1;
+                background: Theme.bg-base;
 
-                    HorizontalLayout {
-                        spacing: 4px;
-                        LineEdit {
-                            horizontal-stretch: 1;
-                            height: compact ? 34px : 28px;
-                            placeholder-text: "Новая комната / инвайт";
-                            text <=> root.new-room-name;
-                        }
-                        P2pBtn {
-                            label: "+";
-                            min-width: compact ? 36px : 30px;
-                            height: compact ? 34px : 28px;
-                            clicked => {
-                                if root.new-room-name != "" {
-                                    P2pState.create-room(root.new-room-name, 0);
-                                    root.new-room-name = "";
-                                }
-                            }
-                        }
-                    }
+                if P2pState.active-room-kind == 0 : CommunityCatalogView {
+                    width: parent.width;
+                    height: parent.height;
+                    compact: root.compact;
+                }
 
-                    ListView {
-                        vertical-stretch: 1;
-                        for rm in P2pState.rooms : Rectangle {
-                            height: compact ? 52px : 46px;
-                            border-radius: Theme.radius-control;
-                            background: rm.active ? Theme.accent-soft : (rm-ta.has-hover ? Theme.bg-elevated : transparent);
-                            rm-ta := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => {
-                                    P2pState.select-room(rm.room-id);
-                                    if root.compact { root.show-rooms-mobile = false; }
-                                }
-                            }
-                            VerticalLayout {
-                                padding: 6px;
-                                spacing: 2px;
-                                Text {
-                                    text: rm.display-name;
-                                    color: rm.active ? Theme.accent : Theme.text-primary;
-                                    font-size: Theme.font-meta;
-                                    font-weight: rm.active ? 600 : 500;
-                                    overflow: elide;
-                                }
-                                Text {
-                                    text: rm.room-type-label + " • " + rm.member-hint;
-                                    color: Theme.text-muted;
-                                    font-size: 10px;
-                                    overflow: elide;
-                                }
-                            }
-                        }
-                    }
+                if P2pState.active-room-kind != 0 : CommunityChatView {
+                    width: parent.width;
+                    height: parent.height;
+                    compact: root.compact;
                 }
             }
 
-            if !compact : Rectangle { width: 1px; background: Theme.border-default; }
+            // Zone 4 (docked mode on wide Desktop): 320px right inspector drawer
+            if P2pState.drawer-open && !root.drawer-overlay : CommunityDrawer {}
+        }
+    }
 
-            // Active chat messages & composer
-            if !compact || !root.show-rooms-mobile : VerticalLayout {
-                horizontal-stretch: 1;
-                spacing: 0px;
-
-                if !compact : Rectangle {
-                    height: 38px;
-                    background: Theme.bg-surface;
-                    HorizontalLayout {
-                        padding-left: 10px; padding-right: 10px; spacing: 8px;
-                        Text {
-                            text: P2pState.active-room-title;
-                            color: Theme.text-primary;
-                            font-size: Theme.font-meta;
-                            font-weight: 600;
-                            vertical-alignment: center;
-                            horizontal-stretch: 1;
-                            overflow: elide;
-                        }
-                        LineEdit {
-                            width: 170px; height: 26px;
-                            placeholder-text: "Поиск (FTS5)...";
-                            text <=> P2pState.search-query;
-                            accepted(q) => { P2pState.search-messages(q); }
-                        }
-                        if P2pState.endpoint-id-full != "" : P2pBtn {
-                            label: "Мой ID";
-                            clicked => { P2pState.copy-p2p-text(P2pState.endpoint-id-full, "Endpoint ID"); }
-                        }
-                        P2pBtn {
-                            label: "Ещё";
-                            clicked => { P2pState.load-more-messages(P2pState.active-room-id); }
-                        }
-                    }
-                }
-
-                if compact : Rectangle {
-                    vertical-stretch: 0;
-                    background: Theme.bg-surface;
-                    VerticalLayout {
-                        padding: 8px;
-                        spacing: 6px;
-
-                        HorizontalLayout {
-                            spacing: 6px;
-                            P2pBtn {
-                                label: "☰ Комнаты";
-                                clicked => { root.show-rooms-mobile = true; }
-                            }
-                            Text {
-                                text: P2pState.active-room-title;
-                                color: Theme.text-primary;
-                                font-size: Theme.font-meta;
-                                font-weight: 600;
-                                vertical-alignment: center;
-                                horizontal-stretch: 1;
-                                overflow: elide;
-                            }
-                            if P2pState.endpoint-id-full != "" : P2pBtn {
-                                label: "ID";
-                                min-width: 38px;
-                                clicked => { P2pState.copy-p2p-text(P2pState.endpoint-id-full, "Endpoint ID"); }
-                            }
-                            P2pBtn {
-                                label: "Ещё";
-                                min-width: 46px;
-                                clicked => { P2pState.load-more-messages(P2pState.active-room-id); }
-                            }
-                        }
-
-                        LineEdit {
-                            height: 34px;
-                            placeholder-text: "Поиск по сообщениям (FTS5)...";
-                            text <=> P2pState.search-query;
-                            accepted(q) => { P2pState.search-messages(q); }
-                        }
-                    }
-                }
-
-                Rectangle { height: 1px; background: Theme.border-default; }
-
-                // Virtualized ListView (lazy rendering, dynamic item height)
-                ListView {
-                    vertical-stretch: 1;
-                    for msg in P2pState.messages : Rectangle {
-                        vertical-stretch: 0;
-                        background: msg.pinned ? Theme.accent-soft.transparentize(0.55) : transparent;
-
-                        VerticalLayout {
-                            padding-left: compact ? 10px : 12px;
-                            padding-right: compact ? 10px : 12px;
-                            padding-top: 7px;
-                            padding-bottom: 7px;
-                            spacing: 4px;
-
-                            HorizontalLayout {
-                                spacing: 6px;
-                                Text {
-                                    text: msg.sender-short + (msg.pinned ? " 📌" : "");
-                                    color: Theme.accent;
-                                    font-size: Theme.font-badge;
-                                    font-weight: 600;
-                                    vertical-alignment: center;
-                                }
-                                Text {
-                                    text: msg.time-text + (msg.edited ? " (ред.) • " : " • ") + msg.status-label;
-                                    color: Theme.text-muted;
-                                    font-size: 10px;
-                                    horizontal-stretch: 1;
-                                    vertical-alignment: center;
-                                    overflow: elide;
-                                }
-                                if !compact : P2pBtn {
-                                    label: msg.pinned ? "Открепить" : "Закрепить";
-                                    clicked => { P2pState.pin-message(msg.chat-id, msg.msg-id, !msg.pinned); }
-                                }
-                                if !compact && msg.can-edit : P2pBtn {
-                                    label: "Ред.";
-                                    clicked => {
-                                        root.editing-msg-id = msg.msg-id;
-                                        root.msg-input = msg.content;
-                                    }
-                                }
-                                if !compact && msg.can-edit : P2pBtn {
-                                    label: "Удал.";
-                                    danger: true;
-                                    clicked => { P2pState.delete-message(msg.chat-id, msg.msg-id); }
-                                }
-                            }
-
-                            Text {
-                                text: msg.content;
-                                color: Theme.text-primary;
-                                font-size: Theme.font-body;
-                                wrap: word-wrap;
-                            }
-
-                            if msg.has-magnet || msg.has-ticket : HorizontalLayout {
-                                spacing: 6px;
-                                alignment: start;
-                                if msg.has-magnet : P2pBtn {
-                                    label: compact ? "Скачать" : "Скачать magnet:";
-                                    accent: true;
-                                    clicked => { P2pState.open-magnet-in-downloader(msg.magnet-uri); }
-                                }
-                                if msg.has-magnet : P2pBtn {
-                                    label: compact ? "Смотреть" : "Смотреть (MatriX)";
-                                    success: true;
-                                    clicked => { P2pState.watch-magnet-in-matrix(msg.magnet-uri); }
-                                }
-                                if msg.has-ticket : P2pBtn {
-                                    label: "Скачать билет";
-                                    clicked => { P2pState.download-by-ticket(msg.file-ticket); }
-                                }
-                            }
-
-                            if compact : HorizontalLayout {
-                                spacing: 6px;
-                                alignment: start;
-                                P2pBtn {
-                                    label: msg.pinned ? "Открепить" : "Закрепить";
-                                    clicked => { P2pState.pin-message(msg.chat-id, msg.msg-id, !msg.pinned); }
-                                }
-                                if msg.can-edit : P2pBtn {
-                                    label: "Ред.";
-                                    min-width: 48px;
-                                    clicked => {
-                                        root.editing-msg-id = msg.msg-id;
-                                        root.msg-input = msg.content;
-                                    }
-                                }
-                                if msg.can-edit : P2pBtn {
-                                    label: "Удал.";
-                                    min-width: 52px;
-                                    danger: true;
-                                    clicked => { P2pState.delete-message(msg.chat-id, msg.msg-id); }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Rectangle { height: 1px; background: Theme.border-default; }
-
-                Rectangle {
-                    height: compact ? 50px : 46px;
-                    background: Theme.bg-surface;
-                    HorizontalLayout {
-                        padding: 8px;
-                        spacing: compact ? 6px : 8px;
-                        LineEdit {
-                            horizontal-stretch: 1;
-                            min-width: 80px;
-                            height: compact ? 34px : 30px;
-                            placeholder-text: root.editing-msg-id != ""
-                                ? (compact ? "Редактировать..." : "Редактирование сообщения (Enter для сохранения)...")
-                                : (compact ? "Сообщение или magnet..." : "Сообщение или magnet:?xt=... (Enter для отправки)");
-                            text <=> root.msg-input;
-                            accepted(val) => {
-                                if val != "" {
-                                    if root.editing-msg-id != "" {
-                                        P2pState.edit-message(P2pState.active-room-id, root.editing-msg-id, val);
-                                        root.editing-msg-id = "";
-                                    } else {
-                                        P2pState.send-message(P2pState.active-room-id, val);
-                                    }
-                                    root.msg-input = "";
-                                }
-                            }
-                        }
-                        if root.editing-msg-id != "" : P2pBtn {
-                            label: "Отмена";
-                            height: compact ? 34px : 28px;
-                            clicked => { root.editing-msg-id = ""; root.msg-input = ""; }
-                        }
-                        P2pBtn {
-                            label: root.editing-msg-id != "" ? "Сохранить" : (compact ? "Отпр." : "Отправить");
-                            min-width: compact ? 58px : 68px;
-                            height: compact ? 34px : 28px;
-                            accent: true;
-                            clicked => {
-                                if root.msg-input != "" {
-                                    if root.editing-msg-id != "" {
-                                        P2pState.edit-message(P2pState.active-room-id, root.editing-msg-id, root.msg-input);
-                                        root.editing-msg-id = "";
-                                    } else {
-                                        P2pState.send-message(P2pState.active-room-id, root.msg-input);
-                                    }
-                                    root.msg-input = "";
-                                }
-                            }
-                        }
-                    }
-                }
+    // Zone 4 (overlay mode on narrow Desktop / Tablet / Android)
+    if P2pState.drawer-open && root.drawer-overlay : Rectangle {
+        x: 0px;
+        y: 44px;
+        width: parent.width;
+        height: max(0px, parent.height - 44px);
+        background: #00000066;
+        TouchArea { clicked => { P2pState.close-drawer(); } }
+        Rectangle {
+            x: parent.width - min(320px, parent.width);
+            y: 0px;
+            width: min(320px, parent.width);
+            height: parent.height;
+            TouchArea {}
+            CommunityDrawer {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
             }
         }
+    }
 
-        if P2pState.active-subtab == 1 : P2pGeoRoomsPane { vertical-stretch: 1; compact: root.compact; }
-        if P2pState.active-subtab == 2 : P2pCatalogPane { vertical-stretch: 1; compact: root.compact; }
-        if P2pState.active-subtab == 3 : P2pFileTicketPane { vertical-stretch: 1; compact: root.compact; }
+    // Modals (Create/Join/Geo room, Peer mini-card, Publish catalog item)
+    CommunityModals {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
     }
 }

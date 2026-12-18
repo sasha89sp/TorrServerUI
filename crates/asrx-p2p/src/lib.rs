@@ -40,8 +40,8 @@ pub use storage::{
     ChatDb, ChatDbStorageProvider, ChatRetentionReport, ExportService, FullMaintenanceReport,
     HistoryStore, ImportantAutoBackup, IndexBuildReport, IndexDb, IndexDeltaBatch,
     IndexSearchQuery, OutgoingQueueEntry, OutgoingQueueStore, P2pBlobsStorageProvider,
-    QuarantinePolicy, RetentionPolicy, StoragePaths, TorrentIndexStorage,
-    TorrentIndexStorageProvider, UntouchableSet, DEFAULT_ATTACHMENT_CACHE_BYTES,
+    PeerPrefRecord, QuarantinePolicy, RetentionPolicy, RoomPrefRecord, StoragePaths,
+    TorrentIndexStorage, TorrentIndexStorageProvider, UntouchableSet, DEFAULT_ATTACHMENT_CACHE_BYTES,
     DEFAULT_GROUP_TTL_DAYS, DEFAULT_VACUUM_INTERVAL_SECS, MIN_ATTACHMENT_CACHE_BYTES,
 };
 pub use types::{
@@ -50,9 +50,9 @@ pub use types::{
     RoomType, TorrentCategory, TrustLevel,
 };
 pub use ui_bridge::{
-    spawn_p2p_worker_thread, FallbackSearchBridge, IdentityExportMode, IdentityImportSource,
-    NetEvent, P2pBridgeHandle, P2pStatusView, P2pUiCommand, P2pUiEvent, P2pUiSink,
-    P2pWorkerConfig, RoomViewItem, UiCommand,
+    spawn_p2p_worker_thread, FallbackSearchBridge, GlobalSearchHit, GlobalSearchKind,
+    IdentityExportMode, IdentityImportSource, NetEvent, P2pBridgeHandle, P2pStatusView,
+    P2pUiCommand, P2pUiEvent, P2pUiSink, P2pWorkerConfig, RoomViewItem, UiCommand,
 };
 pub use updater::{
     announcement_digest_id, build_bootstrap_urls, default_maintainer_keyset, normalize_blake3_hex,

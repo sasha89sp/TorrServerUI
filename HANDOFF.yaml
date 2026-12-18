@@ -3,28 +3,25 @@ version: "1.5.0"
 current_stage: 8
 last_updated: "2026-12-18"
 next_action: >
-  Выполнены доработки ветки v1.5.0 (все `.rs`/`.slint` файлы проверены и строго `<= 500` строк; 0 `TODO`/заглушек):
-  (1) Единый Fluent/macOS редизайн «Моя волна (музыка)» + «Пересобрать волну» (стандартный акцент AsrX
-      `Theme.accent` `#60CDFF` / `#0067C0`):
-      - Единый верхний плеер `MusicPlayerDeck` (3 ряда, живая вертикальная подсветка из доминирующего
-        цвета обложки `extract_dominant_ambient_rgb`, `🔀 ⏮ ▶/❚❚ ⏹ ⏭ 🔁`, громкость, `🎛` модалка звука,
-        перемотка и `♥ 👎 ✓/⬇ 📁 📺 На ТВ ↗`); дублирующий `MusicMiniPlayer` скрыт на всех подвкладках
-        музыки (`active-tab != 8`).
-      - Единая лента вкладок `MusicPlaylistTabs` (`🌊 Моя волна`, `🔥 Топ`, `🔍 Поиск`, `💾 Мои треки (N)`,
-        `☰ Очередь (N)`, закрепляемые в SQLite `★` плейлисты и `⚙`), сворачиваемая матрица фильтров
-        и **`↻ Пересобрать волну`** с немедленным сбросом старой волны и переключением на первый трек новой.
-      - Модальное окно звука `MusicSoundModal` (`ReplayGain`, `Crossfade`, `Shuffle`, `Repeat`, таймер сна
-        `Выкл / 15 / 30 / 60 мин`) и компактное меню `⋯` `MusicCtxModal` в «Моих треках».
-  (2) Аудио-движок (`crates/platform/src/{audio_seek_fallback,audio_player,audio_player_desktop}.rs`):
-      - Надёжная перемотка FLAC/VBR (прозрачный fallback `Decoder::skip_duration` + `seek_base_ms` при отказе
-        `try_seek`) и двухпоточный плавный `Crossfade` (~2.8 с) на `rodio 0.20`.
-  (3) Бесключевые парсеры музыки без API и без входа (`crates/infra/src/music_{search_direct,search_web,
-      search_soundcloud,search_youtube,ytdlp}.rs`):
-      - Параллельный поиск через `Hitmotop`, `Sefon`, `SoundCloud` (авто-`client_id`), `YouTube Music`
-        (`InnerTube` + `Piped` + `Invidious`) и опциональный локальный `yt-dlp` с кнопкой установки.
-  (4) P2P LAN обнаружение двух копий на одном ПК (`crates/asrx-p2p/src/network/discovery.rs`):
-      - Добавлен ответный unicast-маяк на эфемерные UDP-порты отправителей (с троттлингом по пиру),
-        чтобы второй экземпляр AsrX из другой папки на том же ПК видел первый экземпляр мгновенно.
+  Выполнены доработки ветки v1.5.0 (401 `.rs`/`.slint` файл проверен, 0 ошибок, все строго `<= 500` строк; 0 `TODO`/заглушек):
+  (1) Исправлены ошибки CI: `music_search_youtube.rs:149` (`extract_runs_text(&Value)`),
+      `music_wave_tab.slint:8` (импорт `MusicWaveTrackRow`) и `p2p_updater_host.rs:117`
+      (`configs: c.vpn.snapshot_configs()`).
+  (2) Строгий фильтр «Раздачи» (`torrents_ui.rs`, `engine_bridge.rs`, `music_state.rs`):
+      показываются только фильмы и сериалы (музыка и не-видео релизы исключены), а в «Загрузках»
+      счётчик раздачи разделён на `видео: X • муз.: Y` (`downloads_ui.rs`, `downloads_header.slint`).
+  (3) Встроенный браузер с выбором маршрута (`Авто | AmneziaWG | Tor (.onion) | Напрямую`):
+      SQLite-закладки (`db_browser.rs`), `browser_bridge.rs`, `browser_state.slint`, `browser_modal.slint`
+      и кнопка запуска внизу левого меню (`sidebar.slint`); `.onion`-ссылки принудительно идут через Tor.
+  (4) Единый 4-зонный редизайн «Сообщество» строго на токенах `Theme.*` AsrX (`#60CDFF` / `#0067C0`):
+      - Убраны 4 верхние вкладки (`community_tabs.slint` и `community_catalog_pane.slint` удалены),
+        интерфейс собран из `community_{view,widgets,top_bar,sidebar,chat_view,catalog_view,drawer,modals}.slint`.
+      - В `asrx-p2p` добавлен `ProfileUpdatePacket` (wire v1, совместимый хвост `PacketBody`),
+        таблицы `peer_prefs`, `room_prefs`, `local_profile` (`db_prefs.rs`), глобальный FTS5-поиск
+        (`worker_prefs.rs`), фильтр игнора пиров и счётчик непрочитанных на сайдбаре без mute-комнат.
+      - В `crates/app` логика разделена на `p2p_ui_sink.rs`, `p2p_ui_mappers.rs` и `p2p_ui_prefs.rs`.
+  (5) Ранее в v1.5.0 выполнены единый Fluent-редизайн «Моей волны» + «Пересобрать волну»,
+      перемотка FLAC/VBR + двухпоточный `Crossfade`, бесключевые парсеры музыки и LAN P2P двух копий.
   Примечание по верификации: в контейнере превью AI Studio установлен Node/Vite
   (`compile_applet`/`lint_applet`), но отсутствует Rust toolchain (`cargo`) и Android Gradle SDK;
   полная компиляция Rust/Slint/APK и прогон `cargo test` выполняются в GitHub Actions CI.

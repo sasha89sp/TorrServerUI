@@ -46,15 +46,41 @@ pub fn wire_p2p_community_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) 
                 return;
             }
             c.p2p.set_current_room(&id);
+            let (kind, muted, title) = c
+                .p2p
+                .ui_cache
+                .lock()
+                .map(|cache| cache.room_kind_for(&id))
+                .unwrap_or_else(|_| (2, false, id.clone()));
+            let room_rows = c
+                .p2p
+                .ui_cache
+                .lock()
+                .map(|cache| cache.filtered_room_rows(&id))
+                .unwrap_or_default();
             if let Some(win) = w.upgrade() {
-                win.global::<P2pState>()
-                    .set_active_room_id(SharedString::from(id.as_str()));
+                let ps = win.global::<P2pState>();
+                ps.set_active_room_id(SharedString::from(id.as_str()));
+                ps.set_active_room_title(SharedString::from(title));
+                ps.set_active_room_kind(kind);
+                ps.set_active_room_muted(muted);
+                ps.set_rooms(torrserver_ui::slint::ModelRc::new(
+                    torrserver_ui::slint::VecModel::from(room_rows),
+                ));
             }
-            let _ = c.p2p.send_cmd(P2pUiCommand::SelectChat {
-                chat_id: id,
-                limit: 80,
-                before_hlc: None,
-            });
+            if kind == 0 {
+                let _ = c.p2p.send_cmd(P2pUiCommand::LoadCatalog {
+                    room_id: None,
+                    category: None,
+                    query: String::new(),
+                });
+            } else {
+                let _ = c.p2p.send_cmd(P2pUiCommand::SelectChat {
+                    chat_id: id,
+                    limit: 80,
+                    before_hlc: None,
+                });
+            }
         });
     }
 

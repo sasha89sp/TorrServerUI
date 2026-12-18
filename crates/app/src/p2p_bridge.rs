@@ -32,6 +32,8 @@ pub struct P2pContext {
     bootstrapped: Mutex<Option<BootstrapConfig>>,
     #[cfg(feature = "p2p-community")]
     current_room: Mutex<String>,
+    #[cfg(feature = "p2p-community")]
+    pub(crate) ui_cache: Mutex<crate::p2p_ui_prefs::P2pUiCache>,
     #[cfg(not(feature = "p2p-community"))]
     _p2p_root: PathBuf,
 }
@@ -47,6 +49,7 @@ impl P2pContext {
                 worker_join: Mutex::new(None),
                 bootstrapped: Mutex::new(None),
                 current_room: Mutex::new("community-ru".to_string()),
+                ui_cache: Mutex::new(crate::p2p_ui_prefs::P2pUiCache::default()),
             }
         }
         #[cfg(not(feature = "p2p-community"))]

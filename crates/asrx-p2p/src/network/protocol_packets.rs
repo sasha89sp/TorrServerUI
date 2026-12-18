@@ -211,3 +211,12 @@ pub struct AdminUpdatePacket {
     pub admin_id: String,
     pub admin_signature: Vec<u8>,
 }
+
+/// Broadcast display nickname update signed by the peer's EndpointId key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProfileUpdatePacket {
+    pub sender_id: String,
+    pub display_name: String,
+    pub hlc_timestamp: HlcTimestamp,
+    pub signature: Vec<u8>,
+}

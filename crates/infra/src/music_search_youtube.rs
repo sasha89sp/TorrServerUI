@@ -142,7 +142,10 @@ fn parse_ytm_renderer(r: &Value) -> Option<MusicTrack> {
         return None;
     }
     let cols = r.get("flexColumns")?.as_array()?;
-    let title = extract_runs_text(cols.first()?.pointer("/musicResponsiveListItemFlexColumnRenderer/text"))?;
+    let title = extract_runs_text(
+        cols.first()?
+            .pointer("/musicResponsiveListItemFlexColumnRenderer/text")?,
+    )?;
     let meta_text = cols
         .get(1)
         .and_then(|c| c.pointer("/musicResponsiveListItemFlexColumnRenderer/text"))
@@ -197,8 +200,8 @@ fn parse_ytm_renderer(r: &Value) -> Option<MusicTrack> {
     })
 }
 
-fn extract_runs_text(val: Option<&Value>) -> Option<String> {
-    let runs = val?.get("runs")?.as_array()?;
+fn extract_runs_text(val: &Value) -> Option<String> {
+    let runs = val.get("runs")?.as_array()?;
     let joined: String = runs
         .iter()
         .filter_map(|r| r.get("text").and_then(Value::as_str))

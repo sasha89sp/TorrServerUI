@@ -235,6 +235,15 @@ pub(crate) fn handle_incoming_packet(
             } else {
                 m.chat_id.clone()
             };
+            if db
+                .get_peer_pref(&m.sender_id)
+                .ok()
+                .flatten()
+                .is_some_and(|p| p.ignored)
+            {
+                return Ok(());
+            }
+            let is_active_room = effective_chat_id == st.active_chat_id;
             let msg = ChatMessage {
                 id: m.id.clone(),
                 chat_id: effective_chat_id.clone(),
@@ -242,12 +251,17 @@ pub(crate) fn handle_incoming_packet(
                 hlc: m.hlc_timestamp.to_canonical(),
                 content: m.content.clone(),
                 status: MessageStatus::Delivered,
-                is_read: false,
+                is_read: is_active_room,
                 is_pinned: false,
                 edited_at: None,
                 is_deleted: false,
             };
             if db.upsert_message(&msg)? {
+                if !is_active_room {
+                    let _ = db.increment_room_unread(&effective_chat_id);
+                    st.emit_rooms();
+                    st.emit_total_unread();
+                }
                 st.sink.emit(P2pUiEvent::MessageReceived {
                     chat_id: effective_chat_id,
                     message: msg,
@@ -293,6 +307,10 @@ pub(crate) fn handle_incoming_packet(
             if ack.kind == AckKind::Delivered {
                 update_message_status(&db, &ack.message_id, MessageStatus::Delivered);
             }
+        }
+        PacketBody::ProfileUpdate(prof) => {
+            let _ = db.set_peer_display_name(&prof.sender_id, &prof.display_name);
+            st.emit_peer_prefs();
         }
         _ => {}
     }

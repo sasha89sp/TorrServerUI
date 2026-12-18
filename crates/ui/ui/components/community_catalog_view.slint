@@ -1,0 +1,257 @@
+import { LineEdit, ListView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { P2pState } from "../p2p_state.slint";
+import { P2pCatalogRow } from "../types.slint";
+import { P2pBtn, CommChip, CommIconBtn, CommBadge } from "community_widgets.slint";
+
+export component CommunityCatalogView inherits VerticalLayout {
+    in property <bool> compact: false;
+
+    spacing: 0px;
+
+    // Catalog header
+    Rectangle {
+        height: 44px;
+        background: Theme.bg-surface;
+        HorizontalLayout {
+            padding-left: compact ? 6px : 12px;
+            padding-right: 12px;
+            spacing: 8px;
+            if compact : CommIconBtn {
+                icon: @image-url("../icons/chevron_down.svg");
+                label: "Чаты";
+                clicked => { P2pState.mobile-show-content = false; }
+            }
+            Text {
+                text: P2pState.active-room-title;
+                color: Theme.text-primary;
+                font-size: Theme.font-panel-title;
+                font-weight: 700;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            CommBadge {
+                text: "Вечный каталог · WoT";
+                fg: Theme.accent;
+                bg: Theme.accent-soft;
+            }
+            P2pBtn {
+                compact: true;
+                primary: true;
+                label: "+ Предложить";
+                clicked => { P2pState.publish-modal-open = true; }
+            }
+        }
+    }
+    Rectangle { height: 1px; background: Theme.border-default; }
+
+    // Filters, sort chips & search
+    Rectangle {
+        background: Theme.bg-elevated;
+        VerticalLayout {
+            padding: 10px;
+            spacing: 7px;
+
+            HorizontalLayout {
+                spacing: 6px;
+                LineEdit {
+                    horizontal-stretch: 1;
+                    height: 28px;
+                    placeholder-text: "Поиск по каталогу...";
+                    text <=> P2pState.catalog-query;
+                    edited(val) => { P2pState.load-catalog(P2pState.catalog-category-index, val); }
+                    accepted(val) => { P2pState.load-catalog(P2pState.catalog-category-index, val); }
+                }
+                P2pBtn {
+                    compact: true;
+                    label: "Обновить";
+                    clicked => { P2pState.load-catalog(P2pState.catalog-category-index, P2pState.catalog-query); }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 5px;
+                CommChip { label: "Все"; active: P2pState.catalog-category-index == 0; clicked => { P2pState.catalog-category-index = 0; P2pState.load-catalog(0, P2pState.catalog-query); } }
+                CommChip { label: "Кино"; active: P2pState.catalog-category-index == 1; clicked => { P2pState.catalog-category-index = 1; P2pState.load-catalog(1, P2pState.catalog-query); } }
+                CommChip { label: "Музыка"; active: P2pState.catalog-category-index == 2; clicked => { P2pState.catalog-category-index = 2; P2pState.load-catalog(2, P2pState.catalog-query); } }
+                CommChip { label: "Софт"; active: P2pState.catalog-category-index == 3; clicked => { P2pState.catalog-category-index = 3; P2pState.load-catalog(3, P2pState.catalog-query); } }
+                if !compact : CommChip { label: "Игры"; active: P2pState.catalog-category-index == 4; clicked => { P2pState.catalog-category-index = 4; P2pState.load-catalog(4, P2pState.catalog-query); } }
+                if !compact : CommChip { label: "Книги"; active: P2pState.catalog-category-index == 5; clicked => { P2pState.catalog-category-index = 5; P2pState.load-catalog(5, P2pState.catalog-query); } }
+                Rectangle { horizontal-stretch: 1; }
+                if !compact : CommChip { label: "Рейтинг"; active: P2pState.catalog-sort-index == 0; clicked => { P2pState.set-catalog-sort(0); } }
+                if !compact : CommChip { label: "Новые"; active: P2pState.catalog-sort-index == 1; clicked => { P2pState.set-catalog-sort(1); } }
+                if !compact : CommChip { label: "Карантин"; active: P2pState.catalog-sort-index == 2; clicked => { P2pState.set-catalog-sort(2); } }
+            }
+        }
+    }
+    Rectangle { height: 1px; background: Theme.border-default; }
+
+    // Catalog cards ListView
+    Rectangle {
+        vertical-stretch: 1;
+        background: Theme.bg-base;
+
+        VerticalLayout {
+            padding: 10px;
+            spacing: 8px;
+
+            if P2pState.catalog-items.length == 0 : VerticalLayout {
+                vertical-stretch: 1;
+                alignment: center;
+                spacing: 6px;
+                Text {
+                    text: "В каталоге пока нет записей по текущему фильтру.";
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-body;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: "Нажмите «+ Предложить», чтобы добавить проверенный релиз с BLAKE3-хешем.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-meta;
+                    horizontal-alignment: center;
+                }
+            }
+
+            ListView {
+                vertical-stretch: 1;
+                for item in P2pState.catalog-items : Rectangle {
+                    background: Theme.bg-surface;
+                    border-radius: Theme.radius-card;
+                    border-width: 1px;
+                    border-color: item.malware-blocked ? Theme.status-danger.transparentize(0.35)
+                        : (item.quarantined ? Theme.status-warning.transparentize(0.45) : Theme.border-default);
+
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 6px;
+
+                        // Collapsed malware warning with manual reveal
+                        if item.malware-blocked && !item.malware-revealed : HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: "⚠ Скрыто: жалобы на вирус (ReportMalware) — «" + item.title + "»";
+                                color: Theme.status-danger;
+                                font-size: Theme.font-meta;
+                                font-weight: 600;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            P2pBtn {
+                                compact: true;
+                                danger: true;
+                                label: "Показать";
+                                clicked => { P2pState.reveal-malware-item(item.item-id); }
+                            }
+                        }
+
+                        if !item.malware-blocked || item.malware-revealed : VerticalLayout {
+                            spacing: 6px;
+
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Text {
+                                    text: item.title + (item.version-or-year != "" ? " (" + item.version-or-year + ")" : "");
+                                    color: Theme.text-primary;
+                                    font-size: Theme.font-panel-title;
+                                    font-weight: 700;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+                                CommBadge {
+                                    text: item.category-label;
+                                    fg: Theme.text-secondary;
+                                    bg: Theme.bg-subtle;
+                                }
+                                if item.blake3-ok : CommBadge {
+                                    text: "BLAKE3 ✓";
+                                    fg: Theme.status-success;
+                                    bg: Theme.status-success.transparentize(0.86);
+                                }
+                                CommBadge {
+                                    text: item.trust-label + " · " + item.trust-pct + "%";
+                                    fg: item.quarantined ? Theme.status-warning : Theme.accent;
+                                    bg: item.quarantined ? Theme.status-warning.transparentize(0.85) : Theme.accent-soft;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                if item.author-id != "" : Rectangle {
+                                    height: 18px;
+                                    border-radius: 4px;
+                                    background: ca-ta.has-hover ? Theme.bg-elevated : transparent;
+                                    ca-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { P2pState.open-peer-card(item.author-id, item.author-label); }
+                                    }
+                                    Text {
+                                        text: "Автор: " + item.author-label;
+                                        color: Theme.accent;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                if item.tags-text != "" : Text {
+                                    text: item.tags-text;
+                                    color: Theme.text-muted;
+                                    font-size: 11px;
+                                    overflow: elide;
+                                    horizontal-stretch: 1;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            if item.description != "" : Text {
+                                text: item.description;
+                                color: Theme.text-secondary;
+                                font-size: Theme.font-meta;
+                                wrap: word-wrap;
+                            }
+
+                            HorizontalLayout {
+                                spacing: 5px;
+                                if item.has-magnet : P2pBtn {
+                                    compact: true;
+                                    primary: true;
+                                    label: "Смотреть";
+                                    clicked => { P2pState.watch-magnet-in-matrix(item.magnet-uri); }
+                                }
+                                if item.has-magnet : P2pBtn {
+                                    compact: true;
+                                    label: "Скачать";
+                                    clicked => { P2pState.open-magnet-in-downloader(item.magnet-uri); }
+                                }
+                                if item.has-ticket : P2pBtn {
+                                    compact: true;
+                                    label: "FileTicket";
+                                    clicked => { P2pState.download-by-ticket(item.file-ticket); }
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                P2pBtn {
+                                    compact: true;
+                                    label: "+1";
+                                    clicked => { P2pState.vote-catalog-item(item.room-id, item.item-id, 0); }
+                                }
+                                P2pBtn {
+                                    compact: true;
+                                    label: "Спам";
+                                    clicked => { P2pState.vote-catalog-item(item.room-id, item.item-id, 1); }
+                                }
+                                P2pBtn {
+                                    compact: true;
+                                    danger: true;
+                                    label: "ReportMalware";
+                                    clicked => { P2pState.vote-catalog-item(item.room-id, item.item-id, 2); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

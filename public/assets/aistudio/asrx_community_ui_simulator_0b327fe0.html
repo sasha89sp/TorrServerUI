@@ -1,0 +1,2053 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AsrX — Симулятор раздела «Сообщество»</title>
+  <style>
+    :root {
+      --bg-outer: #080a0f;
+      --bg-base: #0e1218;
+      --bg-panel: #141922;
+      --bg-card: #1b222e;
+      --bg-hover: #232c3b;
+      --border: #252e3d;
+      --border-light: #313d52;
+      --teal: #14b8a6;
+      --teal-light: #2dd4bf;
+      --teal-dim: rgba(20, 184, 166, 0.14);
+      --teal-border: rgba(20, 184, 166, 0.38);
+      --text: #e2e8f0;
+      --text-strong: #f8fafc;
+      --muted: #8a94a6;
+      --green: #34d399;
+      --green-dim: rgba(52, 211, 153, 0.14);
+      --amber: #fbbf24;
+      --amber-dim: rgba(251, 191, 36, 0.14);
+      --red: #f87171;
+      --red-dim: rgba(248, 113, 113, 0.14);
+      --blue: #60a5fa;
+      --blue-dim: rgba(96, 165, 250, 0.14);
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg-outer);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      font-size: 13px;
+      line-height: 1.4;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+
+    button, input, select, textarea {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      background: none;
+      border: none;
+    }
+
+    .selectable { user-select: text; }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--border-light); }
+
+    /* Shell & Adaptive Modes */
+    #app-shell {
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-base);
+      overflow: hidden;
+      position: relative;
+      transition: width 0.22s ease, height 0.22s ease, border-radius 0.22s ease;
+    }
+    body.mode-pc #app-shell { width: 100vw; height: 100vh; border-radius: 0; }
+    body.mode-tablet #app-shell {
+      width: min(940px, 96vw); height: min(780px, 94vh);
+      border-radius: 14px; border: 1px solid var(--border);
+      box-shadow: 0 24px 64px rgba(0,0,0,0.7);
+    }
+    body.mode-android #app-shell {
+      width: min(414px, 96vw); height: min(820px, 95vh);
+      border-radius: 24px; border: 2px solid var(--border-light);
+      box-shadow: 0 24px 64px rgba(0,0,0,0.85);
+    }
+    body.mode-lite .lite-hide { display: none !important; }
+
+    .hidden { display: none !important; }
+
+    /* Main Horizontal Split */
+    #main-body {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* Outer AsrX Sidebar */
+    #outer-sidebar {
+      width: 210px;
+      flex-shrink: 0;
+      background: var(--bg-panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .brand-bar {
+      height: 44px;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .brand-logo {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 14px;
+      color: var(--text-strong);
+    }
+    .brand-dot {
+      width: 24px; height: 24px; border-radius: 50%;
+      background: linear-gradient(135deg, #3b82f6, var(--teal));
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 700; color: #fff;
+    }
+    .nav-list {
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .nav-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--muted);
+      border: 1px solid transparent;
+      transition: background 0.12s, color 0.12s;
+    }
+    .nav-item:hover { background: var(--bg-hover); color: var(--text-strong); }
+    .nav-item.active {
+      background: var(--teal-dim);
+      color: var(--teal-light);
+      border-color: var(--teal-border);
+      font-weight: 600;
+    }
+    .nav-left { display: flex; align-items: center; gap: 9px; }
+    .badge {
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 99px;
+      background: var(--bg-card);
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .badge-teal { background: var(--teal); color: var(--bg-base); }
+    .badge-teal-soft { background: var(--teal-dim); color: var(--teal-light); border: 1px solid var(--teal-border); }
+
+    .engine-box {
+      margin: 8px;
+      padding: 8px;
+      border-radius: 10px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      font-size: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .engine-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: var(--muted);
+    }
+    .status-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+    .dot-green { background: var(--green); }
+    .dot-teal { background: var(--teal-light); }
+    .dot-amber { background: var(--amber); }
+    .dot-red { background: var(--red); }
+
+    /* Community Workspace */
+    #community-root {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-base);
+      position: relative;
+    }
+
+    /* 1. Top Status Bar */
+    #top-bar {
+      height: 44px;
+      flex-shrink: 0;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      padding: 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      z-index: 20;
+    }
+    .top-group { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 8px;
+      border-radius: 8px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--text);
+      white-space: nowrap;
+      transition: border-color 0.12s, background 0.12s;
+    }
+    .pill-btn:hover { border-color: var(--border-light); background: var(--bg-hover); }
+    .pill-btn.active {
+      background: var(--teal-dim);
+      border-color: var(--teal-border);
+      color: var(--teal-light);
+      font-weight: 600;
+    }
+    .pill-btn.primary {
+      background: var(--teal);
+      border-color: var(--teal);
+      color: var(--bg-base);
+      font-weight: 600;
+    }
+    .pill-btn.primary:hover { background: var(--teal-light); }
+
+    .profile-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 8px;
+      border-radius: 8px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+    .profile-name-btn {
+      font-weight: 600;
+      color: var(--text-strong);
+      max-width: 120px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .profile-name-btn:hover { color: var(--teal-light); }
+    .copy-id-btn {
+      font-size: 10px;
+      color: var(--muted);
+      padding-left: 6px;
+      border-left: 1px solid var(--border);
+    }
+    .copy-id-btn:hover { color: var(--teal-light); }
+
+    /* Global Search */
+    .global-search-wrap {
+      flex: 1;
+      max-width: 340px;
+      min-width: 120px;
+      position: relative;
+    }
+    .input-field {
+      width: 100%;
+      background: var(--bg-base);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 12px;
+      color: var(--text-strong);
+      outline: none;
+      transition: border-color 0.12s;
+    }
+    .input-field:focus { border-color: var(--teal); }
+    .input-field::placeholder { color: var(--muted); }
+    .search-dropdown {
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0; right: 0;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-light);
+      border-radius: 10px;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.75);
+      z-index: 50;
+      overflow: hidden;
+      max-height: 340px;
+      overflow-y: auto;
+    }
+    .dd-section {
+      padding: 5px 10px;
+      background: var(--bg-base);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .dd-item {
+      width: 100%;
+      text-align: left;
+      padding: 7px 10px;
+      border-bottom: 1px solid rgba(37,46,61,0.5);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .dd-item:hover { background: var(--bg-hover); }
+
+    /* 2. First-run Nickname Banner */
+    #first-run-banner {
+      background: linear-gradient(90deg, rgba(20,184,166,0.12), rgba(27,34,46,0.95));
+      border-bottom: 1px solid var(--teal-border);
+      padding: 7px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 12px;
+    }
+
+    /* Eco Stub */
+    #eco-stub {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      gap: 10px;
+    }
+
+    /* 3-Zone Active Body */
+    #workspace-body {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* Left Column: Room Navigator */
+    #room-navigator {
+      width: 270px;
+      flex-shrink: 0;
+      background: rgba(20, 25, 34, 0.7);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .nav-header {
+      padding: 8px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .nav-search-row { display: flex; gap: 6px; }
+    .icon-square-btn {
+      width: 28px; height: 28px; flex-shrink: 0;
+      border-radius: 8px;
+      background: var(--teal);
+      color: var(--bg-base);
+      font-weight: 700;
+      font-size: 15px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .icon-square-btn:hover { background: var(--teal-light); }
+    .filter-row { display: flex; gap: 4px; }
+    .filter-chip {
+      flex: 1;
+      padding: 3px 4px;
+      border-radius: 6px;
+      font-size: 11px;
+      color: var(--muted);
+      background: var(--bg-card);
+      border: 1px solid transparent;
+    }
+    .filter-chip:hover { color: var(--text-strong); }
+    .filter-chip.active {
+      background: var(--teal-dim);
+      color: var(--teal-light);
+      border-color: var(--teal-border);
+      font-weight: 600;
+    }
+    #room-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .room-group-title {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      font-weight: 600;
+      padding: 0 6px 4px;
+    }
+    .room-item {
+      width: 100%;
+      text-align: left;
+      padding: 7px 8px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 2px;
+      transition: background 0.12s;
+    }
+    .room-item:hover { background: var(--bg-hover); }
+    .room-item.active {
+      background: var(--teal-dim);
+      border-color: var(--teal-border);
+    }
+    .room-icon-box {
+      width: 32px; height: 32px; border-radius: 8px;
+      background: var(--bg-card); border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px; flex-shrink: 0; position: relative;
+    }
+    .online-dot-abs {
+      position: absolute; bottom: -2px; right: -2px;
+      width: 9px; height: 9px; border-radius: 50%;
+      background: var(--green); border: 2px solid var(--bg-panel);
+    }
+    .room-meta { min-width: 0; flex: 1; }
+    .room-name {
+      font-size: 12px; font-weight: 600; color: var(--text-strong);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      display: flex; align-items: center; gap: 4px;
+    }
+    .room-sub {
+      font-size: 10px; color: var(--muted);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .add-geo-btn {
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px dashed var(--border-light);
+      color: var(--teal-light);
+      font-size: 11px;
+      text-align: left;
+      margin-top: 3px;
+    }
+    .add-geo-btn:hover { background: var(--teal-dim); border-color: var(--teal); }
+
+    /* Center Workspace */
+    #center-workspace {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-base);
+      position: relative;
+    }
+    .center-header {
+      min-height: 48px;
+      padding: 6px 12px;
+      background: rgba(20, 25, 34, 0.55);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .pinned-bar {
+      padding: 6px 12px;
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .pinned-bar:hover { background: var(--bg-hover); }
+
+    /* Chat Feed */
+    #chat-feed {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .msg-card {
+      position: relative;
+      padding: 9px 11px;
+      border-radius: 12px;
+      background: rgba(27, 34, 46, 0.72);
+      border: 1px solid rgba(37, 46, 61, 0.85);
+      transition: border-color 0.12s;
+    }
+    .msg-card.me {
+      background: rgba(20, 184, 166, 0.08);
+      border-color: rgba(20, 184, 166, 0.25);
+    }
+    .msg-card:hover { border-color: var(--border-light); }
+    .msg-hover-bar {
+      position: absolute;
+      top: -11px;
+      right: 10px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-light);
+      border-radius: 8px;
+      padding: 2px 4px;
+      display: flex;
+      gap: 2px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.12s;
+      box-shadow: 0 6px 16px rgba(0,0,0,0.5);
+      z-index: 5;
+    }
+    .msg-card:hover .msg-hover-bar { opacity: 1; pointer-events: auto; }
+    .hover-act-btn {
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 11px;
+      color: var(--text);
+    }
+    .hover-act-btn:hover { background: var(--bg-hover); }
+
+    .msg-header {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-bottom: 4px;
+      flex-wrap: wrap;
+    }
+    .author-link {
+      font-weight: 600;
+      font-size: 12px;
+      color: var(--text-strong);
+    }
+    .author-link:hover { color: var(--teal-light); text-decoration: underline; }
+    .wot-badge {
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 5px;
+      border: 1px solid transparent;
+    }
+    .wot-trusted { background: var(--green-dim); color: var(--green); border-color: rgba(52,211,153,0.3); }
+    .wot-circle2 { background: var(--blue-dim); color: var(--blue); border-color: rgba(96,165,250,0.3); }
+    .wot-anchor { background: var(--amber-dim); color: var(--amber); border-color: rgba(251,191,36,0.3); }
+    .wot-new { background: var(--bg-card); color: var(--muted); border-color: var(--border); }
+
+    .rich-card {
+      margin-top: 8px;
+      padding: 9px 10px;
+      border-radius: 10px;
+      background: var(--bg-base);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .progress-track {
+      width: 100%;
+      height: 5px;
+      border-radius: 99px;
+      background: var(--bg-card);
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--teal);
+      transition: width 0.2s ease;
+    }
+
+    /* Composer */
+    .composer {
+      padding: 8px 12px;
+      background: rgba(20, 25, 34, 0.7);
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .composer-row { display: flex; align-items: center; gap: 6px; }
+
+    /* Catalog Cards */
+    .catalog-card {
+      padding: 12px;
+      border-radius: 12px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      display: flex;
+      gap: 12px;
+    }
+    .catalog-thumb {
+      width: 48px; height: 48px; border-radius: 10px;
+      background: var(--bg-base); border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px; flex-shrink: 0;
+    }
+    .malware-collapsed {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(127, 29, 29, 0.24);
+      border: 1px solid rgba(248, 113, 113, 0.4);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* 4. Right Inspector Drawer */
+    #right-drawer {
+      width: 330px;
+      flex-shrink: 0;
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      z-index: 30;
+    }
+    #right-drawer.overlay-tablet {
+      position: absolute;
+      top: 0; right: 0; bottom: 0;
+      box-shadow: -12px 0 32px rgba(0,0,0,0.65);
+    }
+    #right-drawer.overlay-android {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      border-left: none;
+    }
+    .drawer-tabs {
+      height: 46px;
+      padding: 0 8px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .sub-box {
+      padding: 10px;
+      border-radius: 10px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .sub-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      background: var(--bg-base);
+      padding: 3px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    /* Bottom Status Bar */
+    #bottom-bar {
+      height: 28px;
+      flex-shrink: 0;
+      background: var(--bg-panel);
+      border-top: 1px solid var(--border);
+      padding: 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .mode-switcher {
+      display: flex;
+      background: var(--bg-base);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .mode-btn {
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      color: var(--muted);
+    }
+    .mode-btn.active { background: var(--teal); color: var(--bg-base); font-weight: 700; }
+
+    /* Modal */
+    #modal-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 60;
+    }
+    #modal-card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-light);
+      border-radius: 14px;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.8);
+      overflow: hidden;
+    }
+    .modal-header {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 600;
+      color: var(--text-strong);
+    }
+    .modal-body {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 12px;
+      max-height: 75vh;
+      overflow-y: auto;
+    }
+
+    /* Toasts */
+    #toast-stack {
+      position: fixed;
+      bottom: 38px;
+      right: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      z-index: 80;
+      pointer-events: none;
+    }
+    .toast {
+      background: var(--bg-panel);
+      border: 1px solid var(--teal-border);
+      color: var(--text-strong);
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 12px;
+      box-shadow: 0 12px 28px rgba(0,0,0,0.65);
+      transition: opacity 0.2s, transform 0.2s;
+    }
+    .toast.warn { border-color: rgba(251,191,36,0.5); color: #fde68a; }
+
+    @media (max-width: 760px) {
+      .hide-sm { display: none !important; }
+    }
+  </style>
+</head>
+<body class="mode-pc">
+  <div id="app-shell">
+    <div id="main-body">
+      <!-- Outer AsrX App Sidebar -->
+      <aside id="outer-sidebar">
+        <div>
+          <div class="brand-bar">
+            <div class="brand-logo"><span class="brand-dot">A</span><span>AsrX</span></div>
+            <span class="badge badge-teal-soft lite-hide">v1.6</span>
+          </div>
+          <nav class="nav-list">
+            <button class="nav-item" onclick="toast('Раздел «Поиск и Топ»')"><span class="nav-left"><span>🔍</span><span>Поиск и Топ</span></span></button>
+            <button class="nav-item" onclick="toast('Раздел «Раздачи»')"><span class="nav-left"><span>📚</span><span>Раздачи</span></span><span class="badge lite-hide">158</span></button>
+            <button class="nav-item" onclick="toast('Раздел «Загрузки»')"><span class="nav-left"><span>⬇️</span><span>Загрузки</span></span><span class="badge badge-teal-soft lite-hide">5</span></button>
+            <button class="nav-item" onclick="toast('Раздел «Моя волна»')"><span class="nav-left"><span>🎵</span><span>Моя волна</span></span></button>
+            <button class="nav-item active"><span class="nav-left"><span>🌐</span><span>Сообщество</span></span><span id="sidebar-unread" class="badge badge-teal lite-hide">3</span></button>
+            <button class="nav-item" onclick="toast('Раздел «История»')"><span class="nav-left"><span>🕒</span><span>История</span></span></button>
+            <button class="nav-item" onclick="toast('Раздел «Настройки»')"><span class="nav-left"><span>⚙️</span><span>Настройки</span></span></button>
+            <button class="nav-item" onclick="toast('Раздел «О программе»')"><span class="nav-left"><span>ℹ️</span><span>О программе</span></span></button>
+          </nav>
+        </div>
+        <div class="engine-box lite-hide">
+          <div class="engine-row"><span><span class="status-dot dot-green"></span>rqbit • Спит</span><span style="color:var(--teal-light)">⇄</span></div>
+          <div class="engine-row"><span><span class="status-dot dot-green"></span>MatriX.152</span><span>LAN</span></div>
+          <div class="engine-row"><span><span class="status-dot dot-teal"></span>AmneziaWG</span><span style="color:var(--teal-light)">Авто</span></div>
+        </div>
+      </aside>
+
+      <!-- Unified Community Section -->
+      <main id="community-root">
+        <!-- 1. Top Status Bar -->
+        <header id="top-bar">
+          <div class="top-group">
+            <div class="profile-chip">
+              <span class="status-dot dot-green" style="margin-right:0"></span>
+              <button id="topbar-profile-btn" class="profile-name-btn" onclick="openDrawer('settings', 'profile')" title="Профиль P2P">Alex #2dc2</button>
+              <button class="copy-id-btn" onclick="copyText(state.myEndpointId, 'EndpointId')" title="Копировать мой EndpointId">📋</button>
+            </div>
+
+            <button id="p2p-status-pill" class="pill-btn hide-sm lite-hide" onclick="openDrawer('settings', 'diag')" title="Открыть диагностику P2P">
+              <span class="status-dot dot-teal" style="margin-right:0"></span>
+              <span id="p2p-status-text">P2P: 14 пир. • 3 рас. • Direct</span>
+            </button>
+
+            <button id="btn-relay-only" class="pill-btn" onclick="toggleRelayOnly()" title="Скрывать мой IP в публичных комнатах">
+              🛡 <span class="hide-sm">Relay-only</span>
+            </button>
+          </div>
+
+          <div class="global-search-wrap hide-sm">
+            <input id="global-search" class="input-field" type="text" placeholder="Поиск по чатам и офлайн-индексу (FTS5)..." oninput="renderGlobalSearch(this.value)" onfocus="renderGlobalSearch(this.value)" />
+            <div id="global-search-dd" class="search-dropdown hidden"></div>
+          </div>
+
+          <div class="top-group">
+            <button id="btn-tab-files" class="pill-btn" onclick="toggleDrawer('files')" title="Файлы и FileTicket">📎 <span class="hide-sm">Файлы</span> <span id="files-count" class="badge badge-teal-soft lite-hide">2</span></button>
+            <button id="btn-tab-bookmarks" class="pill-btn" onclick="toggleDrawer('bookmarks')" title="Закладки">🔖 <span class="hide-sm">Закладки</span></button>
+            <button id="btn-tab-settings" class="pill-btn" onclick="toggleDrawer('settings')" title="Настройки P2P">⚙ <span class="hide-sm">P2P</span></button>
+            <button id="btn-eco" class="pill-btn" onclick="toggleEco()" title="Режим Eco (0% CPU / RAM)">Выкл (Eco)</button>
+          </div>
+        </header>
+
+        <!-- 2. First-run Nickname Banner -->
+        <div id="first-run-banner">
+          <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:200px;">
+            <span>👋</span>
+            <span><strong>Первый вход:</strong> задайте имя для чатов (будет видно как <code style="color:var(--teal-light)" id="banner-preview">Имя #2dc2</code>)</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <input id="first-run-input" class="input-field" style="width:150px;padding:4px 8px;" placeholder="Ваш ник..." oninput="document.getElementById('banner-preview').textContent=(this.value.trim()||'Имя')+' #2dc2'" />
+            <button class="pill-btn primary" onclick="saveFirstRunNick()">Сохранить</button>
+            <button class="pill-btn" onclick="dismissFirstRun()">Пропустить</button>
+          </div>
+        </div>
+
+        <!-- Eco Mode Placeholder -->
+        <div id="eco-stub" class="hidden">
+          <div style="font-size:32px;">🌿</div>
+          <div style="font-size:16px;font-weight:700;color:var(--text-strong);">P2P-сообщество в режиме Eco (0% CPU / RAM)</div>
+          <div style="font-size:12px;color:var(--muted);max-width:420px;">Сеть iroh, gossip-комнаты и фоновая раздача минимума полностью остановлены. Локальный офлайн-индекс FTS5 остаётся доступным.</div>
+          <button class="pill-btn primary" style="padding:8px 16px;font-size:12px;margin-top:6px;" onclick="toggleEco()">Включить P2P-сообщество</button>
+        </div>
+
+        <!-- 3-Zone Workspace -->
+        <div id="workspace-body">
+          <!-- Left Column: Unified Room Navigator -->
+          <section id="room-navigator">
+            <div class="nav-header">
+              <div class="nav-search-row">
+                <input id="room-search" class="input-field" type="text" placeholder="Фильтр комнат..." oninput="renderRoomList()" />
+                <button class="icon-square-btn" onclick="openModal('new-room')" title="Новая комната / Инвайт / ID / Гео">+</button>
+              </div>
+              <div class="filter-row" id="room-filter-row">
+                <button class="filter-chip active" data-f="all" onclick="setRoomFilter('all')">Все</button>
+                <button class="filter-chip" data-f="chat" onclick="setRoomFilter('chat')">Чаты</button>
+                <button class="filter-chip" data-f="geo" onclick="setRoomFilter('geo')">Гео</button>
+                <button class="filter-chip" data-f="catalog" onclick="setRoomFilter('catalog')">Каталоги</button>
+              </div>
+            </div>
+            <div id="room-list"></div>
+          </section>
+
+          <!-- Central Workspace -->
+          <section id="center-workspace"></section>
+
+          <!-- Right Slide-Out Inspector Drawer -->
+          <aside id="right-drawer" class="hidden"></aside>
+        </div>
+      </main>
+    </div>
+
+    <!-- Bottom Status Bar -->
+    <footer id="bottom-bar">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <span style="color:var(--green)"><span class="status-dot dot-green"></span>Online • 127.0.0.1:8090</span>
+        <span class="hide-sm lite-hide">torrents_index.db v42 (312 450 раздач)</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span class="hide-sm lite-hide">CPU 0.4% • RAM 316 MB • Ping 11 ms</span>
+        <div class="mode-switcher" id="mode-switcher">
+          <button class="mode-btn active" data-m="pc" onclick="setMode('pc')">ПК</button>
+          <button class="mode-btn" data-m="tablet" onclick="setMode('tablet')">Планш.</button>
+          <button class="mode-btn" data-m="android" onclick="setMode('android')">Android</button>
+          <button class="mode-btn" data-m="lite" onclick="setMode('lite')">Лайт</button>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Modal Overlay -->
+    <div id="modal-overlay" class="hidden" onclick="if(event.target===this) closeModal()">
+      <div id="modal-card"></div>
+    </div>
+
+    <!-- Toasts -->
+    <div id="toast-stack"></div>
+  </div>
+
+  <script>
+    // =========================================================
+    // STATE
+    // =========================================================
+    const state = {
+      mode: 'pc', // pc | tablet | android | lite
+      androidScreen: 'list', // list | room
+      eco: false,
+      relayOnly: false,
+      myNick: 'Alex',
+      mySuffix: '2dc2',
+      myEndpointId: '2dc261f9df8a4b01e99c7f12a8b3e4c5d6f72dc2',
+      masterPassword: true,
+      roomFilter: 'all',
+      selectedRoomId: 'geo-ru',
+      drawerOpen: false,
+      drawerTab: 'files', // files | room | bookmarks | settings
+      settingsSubTab: 'profile', // profile | contacts | diag
+      bookmarkScope: 'all', // all | current
+      catalogCat: 'Все',
+      catalogSort: 'trust',
+      catalogQuery: '',
+      inRoomSearchOpen: false,
+      inRoomSearchQuery: '',
+      replyTo: null,
+      revealedMalware: {},
+      diagStatus: { relay: 'Подключён (n0 + ru-relay-1)', mdns: 3, bootstrap: 'v42 (3/5 подписей ✓)', index: 'v42 • 312 450 записей' },
+
+      // Peers registry (Anti-Spoofing + Petnames + WoT + Local Ignore)
+      peers: {
+        'p-dima': { id: 'p-dima', nick: 'Дмитрий', suffix: '9a1f', endpointId: '9a1f88c0e44b12d7a901c23e4f5a6b7c8d9e9a1f', wot: 'Якорь', trusted: false, petname: '', ignored: false },
+        'p-alexey': { id: 'p-alexey', nick: 'Алексей', suffix: '4c08', endpointId: '4c0811ab22cd33ef44556677889900aabbcc4c08', wot: 'Доверенный 1.0', trusted: true, petname: 'Лёша (4K)', ignored: false },
+        'p-kira': { id: 'p-kira', nick: 'Kira_FLAC', suffix: '7b3e', endpointId: '7b3e9900112233445566778899aabbccddee7b3e', wot: '2-й круг', trusted: false, petname: '', ignored: false },
+        'p-newbie': { id: 'p-newbie', nick: 'Guest_77', suffix: '0e55', endpointId: '0e55aa11bb22cc33dd44ee55ff66778899000e55', wot: 'Новичок', trusted: false, petname: '', ignored: false }
+      },
+
+      rooms: [
+        { id: 'cat-main', type: 'catalog', name: 'Вечный каталог сообщества', icon: '🏛', peers: 14, itemsCount: 4, muted: false, unread: 0, ttl: 'Вечно', relayOnly: false, invite: 'asrx-room:cat-main#k9f2' },
+        { id: 'geo-ru', type: 'geo', name: 'Россия (Общий)', icon: '🇷🇺', peers: 14, muted: false, unread: 0, slowMode: '10м', ttl: '90 дней', relayOnly: true, pinned: 'Добро пожаловать! Включите Relay-only для скрытия IP в публичных комнатах.', invite: 'BLAKE3("geo:ru:general")' },
+        { id: 'geo-rnd', type: 'geo', name: 'Ростов-на-Дону', icon: '📍', peers: 6, muted: false, unread: 1, slowMode: null, ttl: '90 дней', relayOnly: true, pinned: 'Локальный чат Ростова-на-Дону (mDNS + iroh).', invite: 'BLAKE3("geo:ru:rostov-na-donu")' },
+        { id: 'dm-alexey', type: 'direct', name: 'Алексей #4c08', peerId: 'p-alexey', icon: '👤', online: true, peers: 1, muted: false, unread: 2, ttl: 'Вечно', relayOnly: false, pinned: null, invite: 'peer:4c0811ab...' },
+        { id: 'grp-cinema', type: 'group', name: '4K Кино и обсуждение', icon: '🎬', peers: 9, muted: true, unread: 5, slowMode: '2м', ttl: '90 дней', relayOnly: false, pinned: 'Прикрепляйте magnet с указанием HDR/DV и озвучки.', invite: 'asrx-room:4k-cinema#77bc' },
+        { id: 'ch-news', type: 'channel', name: 'Объявления AsrX (M-из-N)', icon: '📢', peers: 14, readOnly: true, muted: false, unread: 0, ttl: 'Вечно', relayOnly: false, pinned: 'Вышел релиз AsrX v1.6.0 (подписан кворумом 3 из 5).', invite: 'asrx-channel:official#m3of5' }
+      ],
+
+      messages: {
+        'geo-ru': [
+          { id: 'm1', peerId: 'p-dima', time: '18:04', status: '✓✓', text: 'Офлайн-индекс обновился до v42, дельта 3.2 МБ прилетела по P2P за пару секунд.' },
+          { id: 'm2', peerId: 'p-alexey', time: '18:09', status: '✓✓', text: 'Отличный 4K HDR ремукс, через MatriX идёт без буферизации:', magnet: { title: 'Дюна: Часть вторая (2024) 2160p UHD Blu-Ray Remux HDR10+', size: '68.4 ГБ • 4K HDR', uri: 'magnet:?xt=urn:btih:7A9B4C2D1E8F0011223344' } },
+          { id: 'm3', peerId: 'p-kira', time: '18:14', status: '✓✓', text: 'Делюсь подборкой FLAC-пресетов напрямую по FileTicket:', ticket: { name: 'AsrX_FLAC_Presets.zip', size: '14.2 МБ', code: 'asrx-ticket:blake3-8f91e2#peer:7b3e', progress: 0, active: false } },
+          { id: 'm4', peerId: 'p-newbie', time: '18:18', status: '✓', text: 'Всем привет! Микро-PoW посчитался за 0.4 сек, полёт нормальный.' }
+        ],
+        'geo-rnd': [
+          { id: 'r1', peerId: 'p-dima', time: '17:50', status: '✓✓', text: 'В локальной сети по mDNS нашлись 3 пира, работает даже без интернета.' }
+        ],
+        'dm-alexey': [
+          { id: 'd1', peerId: 'p-alexey', time: '18:20', status: '✓✓', text: 'Привет! Скинь, пожалуйста, тот FLAC-альбом по FileTicket.' },
+          { id: 'd2', peerId: 'p-alexey', time: '18:21', status: '✓✓', text: 'Я онлайн, заберу напрямую по QUIC.' }
+        ],
+        'grp-cinema': [
+          { id: 'g1', peerId: 'p-kira', time: '16:10', status: '✓✓', text: 'Кто уже смотрел нового Интерстеллара в IMAX?' }
+        ],
+        'ch-news': [
+          { id: 'c1', peerId: 'p-dima', time: '12:00', status: '✓✓', text: 'Релиз AsrX v1.6.0 готов. Доступен через GitHub Releases и P2P-волну (кворум 3 из 5 Ed25519).' }
+        ]
+      },
+
+      catalogItems: [
+        { id: 'cat1', cat: 'Фильмы', authorPeerId: 'p-alexey', title: 'Интерстеллар (Interstellar)', meta: '2014 • 2160p IMAX HDR10', tags: ['4K', 'IMAX', 'Дубляж'], desc: 'Эталонный UHD Blu-Ray Remux с оригинальной дорожкой DTS-HD MA и дубляжом.', trust: 98, votes: { up: 142, spam: 0, mal: 0 }, blake3: null, magnet: 'magnet:?xt=urn:btih:INTERSTELLAR4K', malware: false },
+        { id: 'cat2', cat: 'Музыка', authorPeerId: 'p-kira', title: 'Pink Floyd — The Dark Side of the Moon (50th Anniv.)', meta: '2023 • FLAC 24-bit / 96 kHz', tags: ['Hi-Res', 'FLAC', 'Rock'], desc: 'Юбилейный ремастер с чистыми тегами UTF-8, обложками и ReplayGain.', trust: 96, votes: { up: 89, spam: 0, mal: 0 }, blake3: null, magnet: 'magnet:?xt=urn:btih:PINKFLOYDFLAC', malware: false },
+        { id: 'cat3', cat: 'Программы', authorPeerId: 'p-dima', title: 'VLC Media Player Portable (Official)', meta: 'v3.0.21 • Windows x64', tags: ['Open Source', 'Portable'], desc: 'Чистая портативная сборка, сверена по официальному хешу разработчиков.', trust: 99, votes: { up: 215, spam: 0, mal: 0 }, blake3: '9f84a2c1e7b0...44d9', magnet: 'magnet:?xt=urn:btih:VLCPORTABLE3021', malware: false },
+        { id: 'cat4', cat: 'Программы', authorPeerId: 'p-newbie', title: 'SuperVideoCrack_2026.exe', meta: 'v9.9 • Windows', tags: ['Неизвестный автор'], desc: 'Подозрительный исполняемый файл без подтверждённого исходника.', trust: 4, votes: { up: 1, spam: 4, mal: 14 }, blake3: '00bad123...dead', magnet: 'magnet:?xt=urn:btih:SUSPICIOUS004', malware: true }
+      ],
+
+      geoDir: [
+        { code: 'RU', slug: 'general', name: '🇷🇺 Россия (Общий)', peers: 14, pop: true },
+        { code: 'RU', slug: 'moscow', name: '🏙 Москва (Россия)', peers: 64, pop: true },
+        { code: 'RU', slug: 'spb', name: '🏙 Санкт-Петербург (Россия)', peers: 41, pop: true },
+        { code: 'RU', slug: 'rostov-na-donu', name: '🏙 Ростов-на-Дону (Россия)', peers: 6, pop: false },
+        { code: 'RU', slug: 'vladivostok', name: '🏙 Владивосток (Россия)', peers: 3, pop: false },
+        { code: 'KZ', slug: 'general', name: '🇰🇿 Казахстан (Общий)', peers: 27, pop: true },
+        { code: 'KZ', slug: 'almaty', name: '🏙 Алматы (Казахстан)', peers: 14, pop: false },
+        { code: 'BY', slug: 'general', name: '🇧🇾 Беларусь (Общий)', peers: 19, pop: false },
+        { code: 'DE', slug: 'general', name: '🇩🇪 Германия (Общий)', peers: 11, pop: false },
+        { code: 'RS', slug: 'belgrade', name: '🇷🇸 Белград (Сербия)', peers: 4, pop: false }
+      ],
+
+      transfers: [
+        { id: 'tr1', name: 'Dune_Part_Two_Sample.mkv', size: '412 МБ', progress: 64, speed: '18.2 МБ/с', paused: false },
+        { id: 'tr2', name: 'Pink_Floyd_FLAC.zip', size: '1.84 ГБ', progress: 100, speed: 'Завершено', paused: false }
+      ],
+
+      bookmarks: [
+        { id: 'bm1', roomId: 'geo-ru', roomName: 'Россия (Общий)', title: 'Дюна: Часть вторая (2024) 2160p UHD Remux', uri: 'magnet:?xt=urn:btih:7A9B4C2D...' },
+        { id: 'bm2', roomId: 'geo-ru', roomName: 'Россия (Общий)', title: 'AsrX_FLAC_Presets.zip (14.2 МБ)', uri: 'asrx-ticket:blake3-8f91e2...' },
+        { id: 'bm3', roomId: 'cat-main', roomName: 'Вечный каталог', title: 'VLC Media Player Portable v3.0.21', uri: 'magnet:?xt=urn:btih:VLCPORTABLE...' }
+      ],
+
+      offlineIndex: [
+        { title: 'Оппенгеймер (2023) 2160p UHD HDR', cat: 'Фильмы', tracker: 'RuTor', size: '64.2 ГБ' },
+        { title: 'Кино — Группа крови (1988) FLAC 24/96', cat: 'Музыка', tracker: 'RuTracker', size: '940 МБ' },
+        { title: 'Daft Punk — Random Access Memories [FLAC]', cat: 'Музыка', tracker: 'RuTracker', size: '1.12 ГБ' },
+        { title: 'Матрица (1999) 4K Dolby Vision', cat: 'Фильмы', tracker: 'RuTor', size: '58.1 ГБ' }
+      ],
+
+      relays: ['https://relay.n0.computer (default)', 'https://eu-relay.asrx-community.net']
+    };
+
+    // =========================================================
+    // HELPERS
+    // =========================================================
+    function toast(msg, warn = false) {
+      const stack = document.getElementById('toast-stack');
+      const el = document.createElement('div');
+      el.className = 'toast' + (warn ? ' warn' : '');
+      el.textContent = msg;
+      stack.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(6px)';
+        setTimeout(() => el.remove(), 220);
+      }, 2600);
+    }
+
+    function copyText(text, label) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      ta.remove();
+      toast(`${label} скопировано`);
+    }
+
+    function getPeerDisplayName(peerId) {
+      if (peerId === 'me') return `${state.myNick} #${state.mySuffix}`;
+      const p = state.peers[peerId];
+      if (!p) return 'Неизвестный #0000';
+      return p.petname ? `${p.petname} (#${p.suffix})` : `${p.nick} #${p.suffix}`;
+    }
+
+    function getPeerWotBadge(peerId) {
+      if (peerId === 'me') return `<span class="wot-badge wot-trusted lite-hide">Вы</span>`;
+      const p = state.peers[peerId];
+      if (!p) return '';
+      if (p.trusted) return `<span class="wot-badge wot-trusted lite-hide">Доверенный 1.0</span>`;
+      if (p.wot === 'Якорь') return `<span class="wot-badge wot-anchor lite-hide">Якорь</span>`;
+      if (p.wot === '2-й круг') return `<span class="wot-badge wot-circle2 lite-hide">2-й круг</span>`;
+      return `<span class="wot-badge wot-new lite-hide">Новичок</span>`;
+    }
+
+    function updateUnreadBadge() {
+      // Only count non-muted rooms
+      const total = state.rooms.reduce((sum, r) => sum + (r.muted ? 0 : (r.unread || 0)), 0);
+      const el = document.getElementById('sidebar-unread');
+      el.textContent = total;
+      el.classList.toggle('hidden', total === 0);
+    }
+
+    function updateTopBarStatus() {
+      document.getElementById('topbar-profile-btn').textContent = `${state.myNick} #${state.mySuffix}`;
+      const modeStr = state.eco ? 'Eco' : (state.relayOnly ? 'Relay-only' : 'Direct');
+      document.getElementById('p2p-status-text').textContent = `P2P: ${state.eco ? 0 : 14} пир. • ${state.eco ? 0 : 3} рас. • ${modeStr}`;
+      document.getElementById('btn-relay-only').classList.toggle('active', state.relayOnly);
+      document.getElementById('files-count').textContent = state.transfers.length;
+    }
+
+    // =========================================================
+    // FIRST-RUN BANNER & ECO / RELAY
+    // =========================================================
+    function saveFirstRunNick() {
+      const val = document.getElementById('first-run-input').value.trim();
+      if (val) state.myNick = val;
+      document.getElementById('first-run-banner').classList.add('hidden');
+      updateTopBarStatus();
+      toast(`Отправлен ProfileUpdate: теперь вы ${state.myNick} #${state.mySuffix}`);
+    }
+    function dismissFirstRun() {
+      document.getElementById('first-run-banner').classList.add('hidden');
+    }
+
+    function toggleEco() {
+      state.eco = !state.eco;
+      document.getElementById('eco-stub').classList.toggle('hidden', !state.eco);
+      document.getElementById('workspace-body').classList.toggle('hidden', state.eco);
+      const btn = document.getElementById('btn-eco');
+      btn.textContent = state.eco ? 'Вкл P2P' : 'Выкл (Eco)';
+      btn.classList.toggle('primary', state.eco);
+      updateTopBarStatus();
+      toast(state.eco ? 'P2P-сеть остановлена (режим Eco)' : 'P2P-сеть запущена');
+    }
+
+    function toggleRelayOnly() {
+      state.relayOnly = !state.relayOnly;
+      updateTopBarStatus();
+      renderCenter();
+      toast(state.relayOnly ? '🛡 Relay-only включён: ваш IP скрыт' : 'Прямой P2P (QUIC) включён');
+    }
+
+    // =========================================================
+    // ADAPTIVE VIEWPORT MODES
+    // =========================================================
+    function setMode(m) {
+      state.mode = m;
+      document.body.className = `mode-${m}`;
+      document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.m === m));
+      document.getElementById('outer-sidebar').classList.toggle('hidden', m === 'android' || m === 'tablet');
+      applyResponsive();
+      renderCenter();
+      renderDrawer();
+    }
+
+    function applyResponsive() {
+      const nav = document.getElementById('room-navigator');
+      const center = document.getElementById('center-workspace');
+      const drawer = document.getElementById('right-drawer');
+      drawer.classList.remove('overlay-tablet', 'overlay-android');
+
+      if (state.mode === 'android') {
+        nav.classList.toggle('hidden', state.androidScreen !== 'list');
+        nav.style.width = '100%';
+        center.classList.toggle('hidden', state.androidScreen !== 'room');
+        drawer.classList.toggle('hidden', !state.drawerOpen);
+        if (state.drawerOpen) drawer.classList.add('overlay-android');
+      } else if (state.mode === 'tablet') {
+        nav.classList.remove('hidden');
+        nav.style.width = '240px';
+        center.classList.remove('hidden');
+        drawer.classList.toggle('hidden', !state.drawerOpen);
+        if (state.drawerOpen) drawer.classList.add('overlay-tablet');
+      } else {
+        nav.classList.remove('hidden');
+        nav.style.width = '270px';
+        center.classList.remove('hidden');
+        drawer.classList.toggle('hidden', !state.drawerOpen);
+      }
+    }
+
+    // =========================================================
+    // GLOBAL FTS5 SEARCH
+    // =========================================================
+    function renderGlobalSearch(q) {
+      const dd = document.getElementById('global-search-dd');
+      const term = (q || '').trim().toLowerCase();
+      if (!term) { dd.classList.add('hidden'); return; }
+
+      const chatHits = [];
+      Object.entries(state.messages).forEach(([rid, list]) => {
+        const room = state.rooms.find(r => r.id === rid);
+        list.forEach(m => {
+          const hay = ((m.text || '') + ' ' + (m.magnet ? m.magnet.title : '')).toLowerCase();
+          if (hay.includes(term)) chatHits.push({ rid, roomName: room ? room.name : rid, text: m.magnet ? m.magnet.title : m.text });
+        });
+      });
+      const idxHits = state.offlineIndex.filter(i => (i.title + ' ' + i.cat).toLowerCase().includes(term));
+
+      let html = `<div class="dd-section">Чаты (chat.db FTS5) — ${chatHits.length}</div>`;
+      html += chatHits.length ? chatHits.slice(0, 3).map(h => `
+        <button class="dd-item" onclick="selectRoom('${h.rid}'); document.getElementById('global-search-dd').classList.add('hidden');">
+          <div style="min-width:0"><div style="font-size:10px;color:var(--teal-light)">${h.roomName}</div><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${h.text}</div></div>
+        </button>`).join('') : `<div style="padding:8px 10px;color:var(--muted);font-size:11px;">Нет совпадений в чатах</div>`;
+
+      html += `<div class="dd-section">Офлайн-индекс (torrents_index.db FTS5) — ${idxHits.length}</div>`;
+      html += idxHits.length ? idxHits.map(i => `
+        <div class="dd-item">
+          <div style="min-width:0">
+            <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${i.title}</div>
+            <div style="font-size:10px;color:var(--muted)">${i.cat} • ${i.tracker} • ${i.size}</div>
+          </div>
+          <button class="pill-btn primary" style="padding:2px 7px;font-size:10px;" onclick="toast('Скачивание через librqbit: ${i.title}'); document.getElementById('global-search-dd').classList.add('hidden');">⬇</button>
+        </div>`).join('') : `<div style="padding:8px 10px;color:var(--muted);font-size:11px;">Нет совпадений в офлайн-индексе</div>`;
+
+      dd.innerHTML = html;
+      dd.classList.remove('hidden');
+    }
+
+    document.addEventListener('click', (e) => {
+      const dd = document.getElementById('global-search-dd');
+      const inp = document.getElementById('global-search');
+      if (dd && !dd.contains(e.target) && e.target !== inp) dd.classList.add('hidden');
+    });
+
+    // =========================================================
+    // LEFT COLUMN: ROOM NAVIGATOR
+    // =========================================================
+    function setRoomFilter(f) {
+      state.roomFilter = f;
+      document.querySelectorAll('.filter-chip').forEach(c => c.classList.toggle('active', c.dataset.f === f));
+      renderRoomList();
+    }
+
+    function selectRoom(id) {
+      state.selectedRoomId = id;
+      const r = state.rooms.find(x => x.id === id);
+      if (r) r.unread = 0;
+      if (state.mode === 'android') {
+        state.androidScreen = 'room';
+        applyResponsive();
+      }
+      updateUnreadBadge();
+      renderRoomList();
+      renderCenter();
+      if (state.drawerOpen && (state.drawerTab === 'room' || state.drawerTab === 'bookmarks')) renderDrawer();
+    }
+
+    function renderRoomList() {
+      const box = document.getElementById('room-list');
+      const q = (document.getElementById('room-search').value || '').trim().toLowerCase();
+      const ok = r => r.name.toLowerCase().includes(q);
+
+      const cats = state.rooms.filter(r => r.type === 'catalog' && ok(r));
+      const geos = state.rooms.filter(r => r.type === 'geo' && ok(r));
+      const chats = state.rooms.filter(r => ['direct', 'group', 'channel'].includes(r.type) && ok(r));
+
+      const groupHtml = (title, arr, extra = '') => {
+        if (!arr.length && !extra) return '';
+        return `<div>
+          <div class="room-group-title">${title}</div>
+          ${arr.map(r => {
+            const name = r.type === 'direct' && r.peerId ? getPeerDisplayName(r.peerId) : r.name;
+            let sub = '';
+            if (r.type === 'catalog') sub = `${r.itemsCount} карточек • TTL: Вечно`;
+            else if (r.type === 'geo') sub = `${r.peers} пиров${r.slowMode ? ' • Slow ' + r.slowMode : ''}`;
+            else if (r.type === 'direct') sub = r.online ? 'В сети (QUIC)' : 'Офлайн';
+            else sub = `${r.peers} пиров`;
+            return `<button class="room-item ${r.id === state.selectedRoomId ? 'active' : ''}" onclick="selectRoom('${r.id}')">
+              <div class="room-icon-box">${r.icon}${r.type === 'direct' && r.online ? '<span class="online-dot-abs"></span>' : ''}</div>
+              <div class="room-meta">
+                <div class="room-name">${name} ${r.muted ? '<span title="Без уведомлений">🔕</span>' : ''}</div>
+                <div class="room-sub lite-hide">${sub}</div>
+              </div>
+              ${r.unread ? `<span class="badge ${r.muted ? '' : 'badge-teal'} lite-hide">${r.unread}</span>` : ''}
+            </button>`;
+          }).join('')}
+          ${extra}
+        </div>`;
+      };
+
+      let html = '';
+      if (state.roomFilter === 'all' || state.roomFilter === 'catalog') html += groupHtml('Вечные каталоги', cats);
+      if (state.roomFilter === 'all' || state.roomFilter === 'geo') {
+        html += groupHtml('Гео-комнаты', geos, `<button class="add-geo-btn" onclick="openModal('geo')">+ Добавить страну / город</button>`);
+      }
+      if (state.roomFilter === 'all' || state.roomFilter === 'chat') html += groupHtml('Чаты и каналы', chats);
+
+      box.innerHTML = html || `<div style="padding:16px;text-align:center;color:var(--muted);font-size:12px;">Комнаты не найдены</div>`;
+    }
+
+    // =========================================================
+    // CENTRAL WORKSPACE (MODE A: CHAT / MODE B: CATALOG)
+    // =========================================================
+    function renderCenter() {
+      const room = state.rooms.find(r => r.id === state.selectedRoomId) || state.rooms[0];
+      const el = document.getElementById('center-workspace');
+      if (room.type === 'catalog') renderCatalogView(el, room);
+      else renderChatView(el, room);
+    }
+
+    function toggleMuteRoom(roomId) {
+      const r = state.rooms.find(x => x.id === roomId);
+      if (!r) return;
+      r.muted = !r.muted;
+      updateUnreadBadge();
+      renderRoomList();
+      renderCenter();
+      if (state.drawerOpen && state.drawerTab === 'room') renderDrawer();
+      toast(r.muted ? `🔕 Уведомления отключены для «${r.name}»` : `🔔 Уведомления включены для «${r.name}»`);
+    }
+
+    function renderChatView(el, room) {
+      const backBtn = state.mode === 'android'
+        ? `<button class="pill-btn" onclick="state.androidScreen='list'; applyResponsive();">← Назад</button>` : '';
+      const typeLabel = { direct: '1-на-1', geo: 'Гео', group: 'Группа', channel: 'Канал' }[room.type];
+      const title = room.type === 'direct' && room.peerId ? getPeerDisplayName(room.peerId) : room.name;
+
+      const allMsgs = state.messages[room.id] || [];
+      const visibleMsgs = allMsgs.filter(m => {
+        if (m.peerId !== 'me' && state.peers[m.peerId]?.ignored) return false;
+        if (state.inRoomSearchOpen && state.inRoomSearchQuery) {
+          const q = state.inRoomSearchQuery.toLowerCase();
+          return (m.text || '').toLowerCase().includes(q) || getPeerDisplayName(m.peerId).toLowerCase().includes(q);
+        }
+        return true;
+      });
+
+      let html = `
+        <div class="center-header">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+            ${backBtn}
+            <span style="font-size:16px;">${room.icon}</span>
+            <div style="min-width:0;">
+              <div style="display:flex;align-items:center;gap:6px;">
+                <strong style="font-size:13px;color:var(--text-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${title}</strong>
+                <span class="badge lite-hide">${typeLabel}</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;font-size:10px;color:var(--muted);" class="lite-hide">
+                <span>${room.peers} пиров онлайн</span>
+                ${(room.relayOnly || state.relayOnly) ? '<span style="color:var(--teal-light)">🛡 Relay-only</span>' : ''}
+                ${room.slowMode ? `<span style="color:var(--amber)">⏱ Slow-mode ${room.slowMode}</span>` : ''}
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+            <button class="pill-btn ${room.muted ? 'active' : ''}" onclick="toggleMuteRoom('${room.id}')" title="Без уведомлений (Mute)">${room.muted ? '🔕' : '🔔'}</button>
+            <button class="pill-btn ${state.inRoomSearchOpen ? 'active' : ''}" onclick="state.inRoomSearchOpen=!state.inRoomSearchOpen; renderCenter();" title="Поиск в комнате">🔍</button>
+            <button class="pill-btn" onclick="toggleDrawer('room')" title="О комнате и участники">ℹ</button>
+          </div>
+        </div>
+      `;
+
+      if (state.inRoomSearchOpen) {
+        html += `<div style="padding:6px 12px;background:var(--bg-panel);border-bottom:1px solid var(--border);display:flex;gap:6px;">
+          <input class="input-field" value="${state.inRoomSearchQuery}" oninput="state.inRoomSearchQuery=this.value; renderCenter();" placeholder="Поиск по сообщениям комнаты..." autofocus />
+          <button class="pill-btn" onclick="state.inRoomSearchOpen=false; state.inRoomSearchQuery=''; renderCenter();">✕</button>
+        </div>`;
+      }
+
+      if (room.pinned) {
+        html += `<div class="pinned-bar" onclick="toast('Переход к закреплённому сообщению')">
+          <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+            <span style="color:var(--teal-light)">📌</span>
+            <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${room.pinned}</span>
+          </div>
+          <button style="color:var(--muted);font-size:11px;" onclick="event.stopPropagation(); state.rooms.find(r=>r.id==='${room.id}').pinned=null; renderCenter();">✕</button>
+        </div>`;
+      }
+
+      html += `<div id="chat-feed">`;
+      if (!visibleMsgs.length) {
+        html += `<div style="margin:auto;color:var(--muted);font-size:12px;">Сообщений нет (или скрыты фильтром/игнором)</div>`;
+      } else {
+        visibleMsgs.forEach(m => {
+          const isMe = m.peerId === 'me';
+          html += `
+            <div class="msg-card ${isMe ? 'me' : ''}">
+              <div class="msg-hover-bar">
+                <button class="hover-act-btn" onclick="state.replyTo='${getPeerDisplayName(m.peerId)}'; renderCenter();" title="Ответить">↩</button>
+                <button class="hover-act-btn" onclick="pinMsg('${room.id}','${m.id}')" title="Закрепить">📌</button>
+                ${isMe ? `<button class="hover-act-btn" onclick="editMsg('${room.id}','${m.id}')" title="Изменить">✏</button>` : ''}
+                <button class="hover-act-btn" onclick="copyText('${(m.text||'').replace(/'/g,'')}', 'Сообщение')" title="Копировать">📋</button>
+                ${isMe ? `<button class="hover-act-btn" style="color:var(--red)" onclick="delMsg('${room.id}','${m.id}')" title="Удалить">🗑</button>` : ''}
+              </div>
+              <div class="msg-header">
+                <button class="author-link" onclick="openPeerModal('${m.peerId}')">${getPeerDisplayName(m.peerId)}</button>
+                ${getPeerWotBadge(m.peerId)}
+                <span style="margin-left:auto;font-size:10px;color:var(--muted);">${m.time} <span style="color:var(--teal-light)">${m.status}</span></span>
+              </div>
+              ${m.replyTo ? `<div style="font-size:11px;color:var(--muted);border-left:2px solid var(--teal);padding-left:6px;margin-bottom:4px;">Ответ для ${m.replyTo}</div>` : ''}
+              <div class="selectable" style="font-size:12.5px;">${m.text}</div>
+
+              ${m.magnet ? `
+                <div class="rich-card">
+                  <div style="min-width:0;flex:1;">
+                    <div style="font-weight:600;font-size:12px;color:var(--text-strong);">🧲 ${m.magnet.title}</div>
+                    <div style="font-size:10px;color:var(--muted);margin-top:2px;">${m.magnet.size}</div>
+                  </div>
+                  <div style="display:flex;gap:5px;flex-shrink:0;">
+                    <button class="pill-btn primary" onclick="toast('Запуск в TorrServer MatriX...')">▶ Смотреть</button>
+                    <button class="pill-btn" onclick="toast('Добавлено в librqbit (DownloadBackend)')">⬇ Скачать</button>
+                    <button class="pill-btn" onclick="addBookmark('${room.id}','${room.name}','${m.magnet.title}','${m.magnet.uri}')" title="В закладки">🔖</button>
+                  </div>
+                </div>` : ''}
+
+              ${m.ticket ? `
+                <div class="rich-card" style="flex-direction:column;align-items:stretch;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                    <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                      <div class="room-icon-box">📦</div>
+                      <div style="min-width:0;">
+                        <div style="font-weight:600;font-size:12px;color:var(--text-strong);">${m.ticket.name}</div>
+                        <div style="font-size:10px;color:var(--muted);">${m.ticket.size} • FileTicket (BLAKE3)</div>
+                      </div>
+                    </div>
+                    <button class="pill-btn ${m.ticket.progress===100?'active':'primary'}" onclick="dlMsgTicket('${room.id}','${m.id}')">
+                      ${m.ticket.progress===100 ? '✓ Скачано' : (m.ticket.active ? m.ticket.progress+'%' : '⬇ Скачать')}
+                    </button>
+                  </div>
+                  ${(m.ticket.active || m.ticket.progress > 0) ? `<div class="progress-track"><div class="progress-fill" style="width:${m.ticket.progress}%"></div></div>` : ''}
+                </div>` : ''}
+            </div>`;
+        });
+      }
+      html += `</div>`;
+
+      if (room.readOnly) {
+        html += `<div class="composer" style="text-align:center;color:var(--muted);font-size:11px;">📢 Канал только для чтения (подпись кворума M-из-N или админов).</div>`;
+      } else {
+        html += `
+          <div class="composer">
+            ${state.replyTo ? `<div style="display:flex;justify-content:space-between;font-size:11px;color:var(--teal-light);background:var(--bg-card);padding:4px 8px;border-radius:6px;"><span>Ответ для ${state.replyTo}</span><button onclick="state.replyTo=null; renderCenter();">✕</button></div>` : ''}
+            <div class="composer-row">
+              <button class="pill-btn" onclick="attachDemoTicket('${room.id}')" title="Прикрепить демо FileTicket">📎</button>
+              <input id="chat-input" class="input-field" placeholder="Сообщение или magnet:?xt=... (Enter — отправить)" onkeydown="if(event.key==='Enter') sendMsg('${room.id}')" />
+              <button class="pill-btn primary" onclick="sendMsg('${room.id}')">Отправить</button>
+            </div>
+            ${room.slowMode ? `<div style="font-size:10px;color:var(--muted);" class="lite-hide">⏱ Активен Slow-mode (${room.slowMode}) • Для аккаунтов &lt;24ч требуется микро-PoW</div>` : ''}
+          </div>`;
+      }
+
+      el.innerHTML = html;
+      const feed = document.getElementById('chat-feed');
+      if (feed) feed.scrollTop = feed.scrollHeight;
+    }
+
+    function sendMsg(roomId) {
+      const inp = document.getElementById('chat-input');
+      const text = (inp.value || '').trim();
+      if (!text) return;
+      if (!state.messages[roomId]) state.messages[roomId] = [];
+      const d = new Date();
+      const time = `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+      const isMag = text.startsWith('magnet:?');
+      state.messages[roomId].push({
+        id: 'm' + Date.now(), peerId: 'me', time, status: '✓✓', replyTo: state.replyTo,
+        text: isMag ? 'Поделился magnet-ссылкой:' : text,
+        magnet: isMag ? { title: 'Торрент-раздача (magnet)', size: 'P2P Magnet', uri: text } : null
+      });
+      state.replyTo = null;
+      renderCenter();
+    }
+
+    function attachDemoTicket(roomId) {
+      if (!state.messages[roomId]) state.messages[roomId] = [];
+      state.messages[roomId].push({
+        id: 'm' + Date.now(), peerId: 'me', time: 'Сейчас', status: '✓✓',
+        text: 'Отправил файл напрямую через FileTicket:',
+        ticket: { name: 'Shared_Demo_Archive.zip', size: '28.5 МБ', code: 'asrx-ticket:blake3-demo#2dc2', progress: 0, active: false }
+      });
+      renderCenter();
+      toast('Демо FileTicket прикреплён к чату');
+    }
+
+    function dlMsgTicket(roomId, msgId) {
+      const m = (state.messages[roomId] || []).find(x => x.id === msgId);
+      if (!m || !m.ticket || m.ticket.active || m.ticket.progress === 100) return;
+      m.ticket.active = true;
+      toast(`Скачивание ${m.ticket.name} по QUIC...`);
+      const t = setInterval(() => {
+        m.ticket.progress = Math.min(100, m.ticket.progress + 25);
+        if (m.ticket.progress >= 100) { m.ticket.active = false; clearInterval(t); toast(`${m.ticket.name} проверен по BLAKE3!`); }
+        if (state.selectedRoomId === roomId) renderCenter();
+      }, 280);
+    }
+
+    function pinMsg(roomId, msgId) {
+      const r = state.rooms.find(x => x.id === roomId);
+      const m = (state.messages[roomId] || []).find(x => x.id === msgId);
+      if (r && m) { r.pinned = `${getPeerDisplayName(m.peerId)}: ${m.text}`; renderCenter(); toast('Сообщение закреплено'); }
+    }
+    function editMsg(roomId, msgId) {
+      const m = (state.messages[roomId] || []).find(x => x.id === msgId);
+      if (m) { m.text += ' (изменено)'; renderCenter(); toast('Отправлен EditEvent'); }
+    }
+    function delMsg(roomId, msgId) {
+      state.messages[roomId] = (state.messages[roomId] || []).filter(x => x.id !== msgId);
+      renderCenter();
+      toast('Отправлен DeleteTombstone');
+    }
+    function addBookmark(roomId, roomName, title, uri) {
+      state.bookmarks.unshift({ id: 'bm' + Date.now(), roomId, roomName, title, uri });
+      toast('Сохранено в Закладки (защищено от TTL)');
+      if (state.drawerOpen && state.drawerTab === 'bookmarks') renderDrawer();
+    }
+
+    // =========================================================
+    // MODE B: ETERNAL VERIFIED CATALOG
+    // =========================================================
+    function renderCatalogView(el, room) {
+      const cats = ['Все', 'Фильмы', 'Музыка', 'Программы', 'Другое'];
+      let items = state.catalogItems.filter(i =>
+        (state.catalogCat === 'Все' || i.cat === state.catalogCat) &&
+        (!state.catalogQuery || i.title.toLowerCase().includes(state.catalogQuery.toLowerCase()))
+      );
+      if (state.catalogSort === 'trust') items.sort((a,b) => b.trust - a.trust);
+      else if (state.catalogSort === 'popular') items.sort((a,b) => b.votes.up - a.votes.up);
+
+      const backBtn = state.mode === 'android'
+        ? `<button class="pill-btn" onclick="state.androidScreen='list'; applyResponsive();">← Назад</button>` : '';
+
+      let html = `
+        <div class="center-header" style="flex-direction:column;align-items:stretch;gap:8px;padding:10px 12px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              ${backBtn}
+              <span>🏛</span>
+              <strong style="font-size:13px;color:var(--text-strong);">${room.name}</strong>
+              <span class="badge badge-teal-soft lite-hide">TTL: Вечно</span>
+            </div>
+            <button class="pill-btn primary" onclick="openModal('publish')">+ Предложить</button>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+            ${cats.map(c => `<button class="pill-btn ${state.catalogCat===c?'active':''}" onclick="state.catalogCat='${c}'; renderCenter();">${c}</button>`).join('')}
+            <input class="input-field" style="flex:1;min-width:130px;padding:4px 8px;" value="${state.catalogQuery}" oninput="state.catalogQuery=this.value; renderCenter();" placeholder="Поиск по каталогу..." />
+            <select class="input-field" style="width:auto;padding:4px 8px;" onchange="state.catalogSort=this.value; renderCenter();">
+              <option value="trust" ${state.catalogSort==='trust'?'selected':''}>По доверию</option>
+              <option value="popular" ${state.catalogSort==='popular'?'selected':''}>Популярные</option>
+              <option value="new" ${state.catalogSort==='new'?'selected':''}>Новые</option>
+            </select>
+          </div>
+        </div>
+        <div style="flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px;">
+      `;
+
+      items.forEach(item => {
+        if (item.malware && !state.revealedMalware[item.id]) {
+          html += `
+            <div class="malware-collapsed">
+              <div>
+                <div style="font-weight:600;color:var(--red);font-size:12px;">🛡 Скрыто по жалобам ReportMalware (${item.votes.mal})</div>
+                <div style="font-size:11px;color:var(--muted);">${item.title} — возможна угроза безопасности</div>
+              </div>
+              <button class="pill-btn" style="border-color:rgba(248,113,113,0.4);color:var(--red);" onclick="state.revealedMalware['${item.id}']=true; renderCenter();">Раскрыть вручную</button>
+            </div>`;
+          return;
+        }
+        const ico = { 'Фильмы': '🎬', 'Музыка': '🎵', 'Программы': '💿', 'Другое': '📦' }[item.cat] || '📦';
+        html += `
+          <div class="catalog-card">
+            <div class="catalog-thumb">${ico}</div>
+            <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;">
+              <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
+                <div style="min-width:0;">
+                  <div style="font-weight:600;color:var(--text-strong);font-size:13px;">${item.title}</div>
+                  <div style="font-size:11px;color:var(--muted);">${item.meta} • Автор: <button class="author-link" style="font-size:11px;" onclick="openPeerModal('${item.authorPeerId}')">${getPeerDisplayName(item.authorPeerId)}</button></div>
+                </div>
+                <span class="wot-badge ${item.trust>=80?'wot-trusted':'wot-anchor'}">Доверие ${item.trust}%</span>
+              </div>
+              <div style="font-size:12px;color:var(--text);">${item.desc}</div>
+              <div style="display:flex;flex-wrap:wrap;gap:5px;">
+                ${item.tags.map(t => `<span class="badge">${t}</span>`).join('')}
+                ${item.blake3 ? `<span class="badge badge-teal-soft">BLAKE3 ✓ ${item.blake3}</span>` : ''}
+              </div>
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--border);">
+                <div style="display:flex;gap:4px;">
+                  <button class="pill-btn" onclick="voteCat('${item.id}','up')">👍 ${item.votes.up}</button>
+                  <button class="pill-btn" onclick="voteCat('${item.id}','spam')">⚠ ${item.votes.spam}</button>
+                  <button class="pill-btn" onclick="voteCat('${item.id}','mal')" title="ReportMalware">🛡 ${item.votes.mal}</button>
+                </div>
+                <div style="display:flex;gap:5px;">
+                  <button class="pill-btn primary" onclick="toast('Запуск в TorrServer MatriX')">▶ Смотреть</button>
+                  <button class="pill-btn" onclick="toast('Скачивание через librqbit')">⬇ Скачать</button>
+                  <button class="pill-btn" onclick="copyText('${item.magnet}','Magnet')">🔗</button>
+                </div>
+              </div>
+            </div>
+          </div>`;
+      });
+
+      html += `</div>`;
+      el.innerHTML = html;
+    }
+
+    function voteCat(id, kind) {
+      const it = state.catalogItems.find(x => x.id === id);
+      if (!it) return;
+      it.votes[kind]++;
+      if (kind === 'up') it.trust = Math.min(100, it.trust + 1);
+      if (kind === 'mal') { it.malware = true; state.revealedMalware[id] = false; toast('ReportMalware (BLAKE3 PoW): карточка скрыта', true); }
+      else toast('Голос учтён с весом Web of Trust (BLAKE3 PoW ✓)');
+      renderCenter();
+    }
+
+    // =========================================================
+    // RIGHT INSPECTOR DRAWER
+    // =========================================================
+    function toggleDrawer(tab) {
+      if (state.drawerOpen && state.drawerTab === tab) state.drawerOpen = false;
+      else { state.drawerOpen = true; state.drawerTab = tab; }
+      applyResponsive();
+      renderDrawer();
+    }
+
+    function openDrawer(tab, subTab = null) {
+      state.drawerOpen = true;
+      state.drawerTab = tab;
+      if (subTab) state.settingsSubTab = subTab;
+      applyResponsive();
+      renderDrawer();
+    }
+
+    function renderDrawer() {
+      const el = document.getElementById('right-drawer');
+      if (!state.drawerOpen) return;
+      const tabs = [
+        { id: 'files', l: '📎 Файлы' },
+        { id: 'room', l: 'ℹ Комната' },
+        { id: 'bookmarks', l: '🔖 Закладки' },
+        { id: 'settings', l: '⚙ P2P' }
+      ];
+
+      let html = `
+        <div class="drawer-tabs">
+          <div style="display:flex;gap:3px;overflow-x:auto;">
+            ${tabs.map(t => `<button class="pill-btn ${state.drawerTab===t.id?'active':''}" style="padding:3px 7px;" onclick="openDrawer('${t.id}')">${t.l}</button>`).join('')}
+          </div>
+          <button class="pill-btn" style="padding:2px 6px;" onclick="state.drawerOpen=false; applyResponsive();">✕</button>
+        </div>
+        <div class="drawer-body">
+      `;
+
+      if (state.drawerTab === 'files') {
+        html += `
+          <div class="sub-box">
+            <strong style="color:var(--text-strong);">Создать FileTicket</strong>
+            <button class="pill-btn primary" style="justify-content:center;padding:7px;" onclick="genTicket()">Выбрать файл и создать FileTicket</button>
+            <div id="gen-ticket-out" class="hidden" style="display:flex;flex-direction:column;gap:5px;">
+              <code id="gen-ticket-str" style="font-size:10px;color:var(--teal-light);word-break:break-all;background:var(--bg-base);padding:6px;border-radius:6px;"></code>
+              <button class="pill-btn" style="justify-content:center;" onclick="copyText(document.getElementById('gen-ticket-str').textContent,'FileTicket')">📋 Копировать билет</button>
+            </div>
+          </div>
+          <div class="sub-box">
+            <strong style="color:var(--text-strong);">Принять по билету</strong>
+            <div style="display:flex;gap:5px;">
+              <input id="in-ticket" class="input-field" placeholder="asrx-ticket:..." />
+              <button class="pill-btn primary" onclick="acceptTicket()">Скачать</button>
+            </div>
+          </div>
+          <div style="font-size:10px;text-transform:uppercase;color:var(--muted);font-weight:600;">Активные и завершённые передачи</div>
+          ${state.transfers.map(tr => `
+            <div class="sub-box">
+              <div style="display:flex;justify-content:space-between;gap:6px;">
+                <strong style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${tr.name}</strong>
+                <span style="font-size:10px;color:var(--muted);flex-shrink:0;">${tr.size}</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill" style="width:${tr.progress}%;background:${tr.progress===100?'var(--green)':'var(--teal)'}"></div></div>
+              <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--muted);">
+                <span>${tr.paused ? 'Пауза' : tr.speed} (${tr.progress}%)</span>
+                <div style="display:flex;gap:6px;">
+                  ${tr.progress < 100 ? `<button style="color:var(--teal-light)" onclick="toggleTrPause('${tr.id}')">${tr.paused?'▶ Докачать':'⏸ Пауза'}</button>` : ''}
+                  <button onclick="toast('Открыта папка P2P-файлов')">📂</button>
+                </div>
+              </div>
+            </div>`).join('')}
+          <div class="sub-box" style="background:var(--bg-base);font-size:11px;color:var(--muted);">
+            <div style="display:flex;justify-content:space-between;color:var(--text-strong);font-weight:600;">
+              <span>🛡 Обязательная раздача минимума</span>
+              <span style="color:var(--green);font-size:10px;">Tit-for-Tat ✓</span>
+            </div>
+            <div>• torrents_index.db.zst (48 МБ)</div>
+            <div>• Метаданные Catalog + AppRelease v1.6</div>
+          </div>`;
+      } else if (state.drawerTab === 'room') {
+        const room = state.rooms.find(r => r.id === state.selectedRoomId) || state.rooms[0];
+        html += `
+          <div class="sub-box">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span style="font-size:20px;">${room.icon}</span>
+              <div><strong style="color:var(--text-strong);">${room.name}</strong><div style="font-size:11px;color:var(--muted);">TTL: ${room.ttl}</div></div>
+            </div>
+            <button class="pill-btn" style="justify-content:center;" onclick="copyText('${room.invite}','Инвайт-билет')">🔗 Копировать инвайт-билет</button>
+            <label style="display:flex;justify-content:space-between;align-items:center;font-size:12px;cursor:pointer;">
+              <span>🔕 Без уведомлений (Mute)</span>
+              <input type="checkbox" ${room.muted?'checked':''} onchange="toggleMuteRoom('${room.id}')" />
+            </label>
+            <label style="display:flex;justify-content:space-between;align-items:center;font-size:12px;cursor:pointer;">
+              <span>🛡 Скрывать IP (Relay-only)</span>
+              <input type="checkbox" ${room.relayOnly?'checked':''} onchange="state.rooms.find(r=>r.id==='${room.id}').relayOnly=this.checked; renderCenter();" />
+            </label>
+          </div>
+          <div style="font-size:10px;text-transform:uppercase;color:var(--muted);font-weight:600;">Участники онлайн (${room.peers})</div>
+          ${Object.values(state.peers).map(p => `
+            <button class="sub-box" style="text-align:left;flex-direction:row;align-items:center;justify-content:space-between;" onclick="openPeerModal('${p.id}')">
+              <div>
+                <div style="font-weight:600;color:var(--text-strong);font-size:12px;">${getPeerDisplayName(p.id)}</div>
+                <div style="font-size:10px;color:var(--muted);">${p.trusted ? 'Доверенный 1.0' : p.wot}${p.ignored ? ' • В игноре' : ''}</div>
+              </div>
+              <span style="font-size:11px;color:var(--teal-light);">Карточка ›</span>
+            </button>`).join('')}`;
+      } else if (state.drawerTab === 'bookmarks') {
+        const list = state.bookmarkScope === 'all'
+          ? state.bookmarks : state.bookmarks.filter(b => b.roomId === state.selectedRoomId);
+        html += `
+          <div style="display:flex;gap:4px;">
+            <button class="filter-chip ${state.bookmarkScope==='all'?'active':''}" onclick="state.bookmarkScope='all'; renderDrawer();">Все чаты</button>
+            <button class="filter-chip ${state.bookmarkScope==='current'?'active':''}" onclick="state.bookmarkScope='current'; renderDrawer();">Эта комната</button>
+          </div>
+          ${list.map(b => `
+            <div class="sub-box">
+              <div style="font-size:10px;color:var(--teal-light);">${b.roomName}</div>
+              <div style="font-weight:600;font-size:12px;">${b.title}</div>
+              <div style="display:flex;gap:5px;">
+                <button class="pill-btn primary" onclick="toast('Запуск в TorrServer MatriX')">▶</button>
+                <button class="pill-btn" onclick="toast('Скачивание через librqbit')">⬇</button>
+                <button class="pill-btn" onclick="copyText('${b.uri}','Ссылка')">🔗</button>
+              </div>
+            </div>`).join('') || `<div style="color:var(--muted);text-align:center;padding:16px;">Закладок нет</div>`}`;
+      } else if (state.drawerTab === 'settings') {
+        html += `
+          <div class="sub-tabs">
+            <button class="filter-chip ${state.settingsSubTab==='profile'?'active':''}" onclick="state.settingsSubTab='profile'; renderDrawer();">Профиль</button>
+            <button class="filter-chip ${state.settingsSubTab==='contacts'?'active':''}" onclick="state.settingsSubTab='contacts'; renderDrawer();">Контакты</button>
+            <button class="filter-chip ${state.settingsSubTab==='diag'?'active':''}" onclick="state.settingsSubTab='diag'; renderDrawer();">Диагностика</button>
+          </div>`;
+
+        if (state.settingsSubTab === 'profile') {
+          html += `
+            <div class="sub-box">
+              <strong style="color:var(--text-strong);">Профиль устройства</strong>
+              <label style="font-size:11px;color:var(--muted);">Отображаемый ник (передаётся через ProfileUpdate)</label>
+              <input class="input-field" value="${state.myNick}" oninput="state.myNick=this.value.trim()||'Alex'; updateTopBarStatus();" />
+              <label style="font-size:11px;color:var(--muted);">EndpointId (уникален для этого устройства)</label>
+              <div style="display:flex;gap:5px;">
+                <input class="input-field" readonly value="${state.myEndpointId}" style="font-family:monospace;font-size:10px;" />
+                <button class="pill-btn" onclick="copyText(state.myEndpointId,'EndpointId')">📋</button>
+              </div>
+            </div>
+            <div class="sub-box">
+              <strong style="color:var(--text-strong);">Ключи и Бэкап (Argon2id + XChaCha20)</strong>
+              <label style="display:flex;justify-content:space-between;align-items:center;font-size:12px;cursor:pointer;">
+                <span>🔒 Мастер-пароль на диске</span>
+                <input type="checkbox" ${state.masterPassword?'checked':''} onchange="state.masterPassword=this.checked; toast('Настройка мастер-пароля обновлена')" />
+              </label>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                <button class="pill-btn" style="justify-content:center;" onclick="toast('Показана BIP39 seed-фраза (12 слов)')">BIP39 Seed</button>
+                <button class="pill-btn" style="justify-content:center;" onclick="toast('Зашифрованный бэкап экспортирован')">Экспорт файла</button>
+              </div>
+            </div>
+            <div class="sub-box">
+              <strong style="color:var(--text-strong);">Кастомные релеи сообщества</strong>
+              ${state.relays.map(r => `<div style="font-size:11px;color:var(--muted);background:var(--bg-base);padding:5px 7px;border-radius:6px;">• ${r}</div>`).join('')}
+            </div>`;
+        } else if (state.settingsSubTab === 'contacts') {
+          const trusted = Object.values(state.peers).filter(p => p.trusted);
+          const ignored = Object.values(state.peers).filter(p => p.ignored);
+          html += `
+            <div class="sub-box">
+              <strong style="color:var(--green);">Доверенные контакты (Web of Trust 1.0)</strong>
+              ${trusted.length ? trusted.map(p => `
+                <div style="display:flex;justify-content:space-between;align-items:center;background:var(--bg-base);padding:6px 8px;border-radius:8px;">
+                  <div><div style="font-weight:600;font-size:12px;">${getPeerDisplayName(p.id)}</div><div style="font-size:10px;color:var(--muted);">Вес голоса: 1.0</div></div>
+                  <button class="pill-btn" onclick="openPeerModal('${p.id}')">Изменить</button>
+                </div>`).join('') : `<div style="font-size:11px;color:var(--muted);">Пока нет доверенных контактов</div>`}
+            </div>
+            <div class="sub-box">
+              <strong style="color:var(--red);">Локальный игнор-лист</strong>
+              ${ignored.length ? ignored.map(p => `
+                <div style="display:flex;justify-content:space-between;align-items:center;background:var(--bg-base);padding:6px 8px;border-radius:8px;">
+                  <div style="font-size:12px;">${p.nick} #${p.suffix}</div>
+                  <button class="pill-btn" onclick="state.peers['${p.id}'].ignored=false; renderDrawer(); renderCenter(); toast('Убран из игнора');">Убрать</button>
+                </div>`).join('') : `<div style="font-size:11px;color:var(--muted);">Игнор-лист пуст</div>`}
+            </div>`;
+        } else {
+          html += `
+            <div class="sub-box" style="font-size:11.5px;">
+              <strong style="color:var(--text-strong);">Диагностика сети P2P</strong>
+              <div>Relay: <span style="color:var(--green)">${state.diagStatus.relay}</span></div>
+              <div>mDNS (LAN): <span style="color:var(--teal-light)">${state.diagStatus.mdns} пира найдено</span></div>
+              <div>bootstrap.json: <span style="color:var(--green)">${state.diagStatus.bootstrap}</span></div>
+              <div>Офлайн-индекс: <span style="color:var(--text-strong)">${state.diagStatus.index}</span></div>
+              <button class="pill-btn primary" style="justify-content:center;padding:7px;margin-top:4px;" onclick="reconnectBootstrap()">🔄 Обновить bootstrap / Переподключиться (через VPN)</button>
+            </div>`;
+        }
+      }
+
+      html += `</div>`;
+      el.innerHTML = html;
+    }
+
+    function genTicket() {
+      const box = document.getElementById('gen-ticket-out');
+      const str = document.getElementById('gen-ticket-str');
+      str.textContent = `asrx-ticket:blake3-${Math.random().toString(16).slice(2,12)}#peer:${state.mySuffix}`;
+      box.classList.remove('hidden');
+      toast('FileTicket создан');
+    }
+
+    function acceptTicket() {
+      const inp = document.getElementById('in-ticket');
+      if (!inp.value.trim()) { toast('Вставьте asrx-ticket:...', true); return; }
+      state.transfers.unshift({ id: 'tr' + Date.now(), name: 'Received_P2P_File.mkv', size: '320 МБ', progress: 20, speed: '14.5 МБ/с', paused: false });
+      inp.value = '';
+      updateTopBarStatus();
+      renderDrawer();
+      toast('Загрузка по FileTicket начата');
+    }
+
+    function toggleTrPause(id) {
+      const tr = state.transfers.find(x => x.id === id);
+      if (tr) { tr.paused = !tr.paused; renderDrawer(); toast(tr.paused ? 'Передача на паузе' : 'Докачка возобновлена'); }
+    }
+
+    function reconnectBootstrap() {
+      toast('Запрос bootstrap.json через VpnBackend (AmneziaWG)...');
+      setTimeout(() => {
+        state.diagStatus.mdns = 4;
+        renderDrawer();
+        toast('bootstrap.json обновлён (кворум 3/5 ✓), релеи переподключены');
+      }, 650);
+    }
+
+    // =========================================================
+    // PEER MINI-CARD MODAL & OTHER MODALS
+    // =========================================================
+    function openPeerModal(peerId) {
+      if (peerId === 'me') { openDrawer('settings', 'profile'); return; }
+      const p = state.peers[peerId];
+      if (!p) return;
+      const overlay = document.getElementById('modal-overlay');
+      const card = document.getElementById('modal-card');
+      overlay.classList.remove('hidden');
+      card.innerHTML = `
+        <div class="modal-header">
+          <span>👤 Карточка пира: ${p.nick} #${p.suffix}</span>
+          <button onclick="closeModal()">✕</button>
+        </div>
+        <div class="modal-body">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="color:var(--muted);">Уровень доверия:</span>
+            ${getPeerWotBadge(p.id)}
+          </div>
+          <div>
+            <div style="font-size:11px;color:var(--muted);margin-bottom:4px;">Полный EndpointId</div>
+            <div style="display:flex;gap:5px;">
+              <input class="input-field" readonly value="${p.endpointId}" style="font-family:monospace;font-size:10px;" />
+              <button class="pill-btn" onclick="copyText('${p.endpointId}','EndpointId')">📋</button>
+            </div>
+          </div>
+          <div>
+            <div style="font-size:11px;color:var(--muted);margin-bottom:4px;">Локальный псевдоним / заметка (Petname)</div>
+            <div style="display:flex;gap:5px;">
+              <input id="petname-inp" class="input-field" value="${p.petname}" placeholder="Напр. Дима (Москва)" />
+              <button class="pill-btn primary" onclick="savePetname('${p.id}')">Сохранить</button>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;padding-top:6px;border-top:1px solid var(--border);">
+            <button class="pill-btn primary" style="justify-content:center;padding:7px;" onclick="startDmWith('${p.id}')">💬 Написать 1-на-1</button>
+            <button class="pill-btn ${p.trusted?'active':''}" style="justify-content:center;padding:7px;" onclick="toggleTrustPeer('${p.id}')">${p.trusted ? '✓ В доверенных контактах (WoT 1.0)' : '⭐ В доверенные контакты (WoT 1.0)'}</button>
+            <button class="pill-btn" style="justify-content:center;padding:7px;color:var(--red);border-color:rgba(248,113,113,0.35);" onclick="toggleIgnorePeer('${p.id}')">${p.ignored ? 'Убрать из локального игнора' : '🚫 Скрыть локально (игнор)'}</button>
+          </div>
+        </div>`;
+    }
+
+    function savePetname(pid) {
+      state.peers[pid].petname = document.getElementById('petname-inp').value.trim();
+      closeModal();
+      renderRoomList();
+      renderCenter();
+      if (state.drawerOpen) renderDrawer();
+      toast('Локальный псевдоним сохранён');
+    }
+
+    function toggleTrustPeer(pid) {
+      const p = state.peers[pid];
+      p.trusted = !p.trusted;
+      openPeerModal(pid);
+      renderCenter();
+      if (state.drawerOpen) renderDrawer();
+      toast(p.trusted ? `${p.nick} добавлен в доверенные (Web of Trust 1.0)` : `${p.nick} убран из доверенных`);
+    }
+
+    function toggleIgnorePeer(pid) {
+      const p = state.peers[pid];
+      p.ignored = !p.ignored;
+      closeModal();
+      renderCenter();
+      if (state.drawerOpen) renderDrawer();
+      toast(p.ignored ? `Сообщения от ${p.nick} #${p.suffix} скрыты локально` : `Игнор снят`, p.ignored);
+    }
+
+    function startDmWith(pid) {
+      const p = state.peers[pid];
+      let dm = state.rooms.find(r => r.type === 'direct' && r.peerId === pid);
+      if (!dm) {
+        dm = { id: 'dm-' + pid, type: 'direct', name: `${p.nick} #${p.suffix}`, peerId: pid, icon: '👤', online: true, peers: 1, muted: false, unread: 0, ttl: 'Вечно', relayOnly: false, pinned: null, invite: 'peer:' + p.suffix };
+        state.rooms.push(dm);
+        state.messages[dm.id] = [];
+      }
+      closeModal();
+      selectRoom(dm.id);
+    }
+
+    function openModal(type) {
+      const overlay = document.getElementById('modal-overlay');
+      const card = document.getElementById('modal-card');
+      overlay.classList.remove('hidden');
+
+      if (type === 'geo') {
+        card.innerHTML = `
+          <div class="modal-header"><span>🌍 Выбор гео-комнаты (без GPS)</span><button onclick="closeModal()">✕</button></div>
+          <div class="modal-body">
+            <input id="geo-q" class="input-field" placeholder="Поиск страны или города..." oninput="renderGeoList(this.value)" autofocus />
+            <div style="display:flex;flex-wrap:wrap;gap:4px;">
+              ${state.geoDir.filter(g=>g.pop).map(g => `<button class="pill-btn" onclick="joinGeo('${g.code}','${g.slug}','${g.name}',${g.peers})">${g.name}</button>`).join('')}
+            </div>
+            <div id="geo-list" style="display:flex;flex-direction:column;gap:5px;max-height:210px;overflow-y:auto;"></div>
+            <label style="display:flex;align-items:center;gap:6px;background:var(--bg-base);padding:8px;border-radius:8px;border:1px solid var(--border);cursor:pointer;">
+              <input id="geo-relay" type="checkbox" checked />
+              <span>🛡 Скрывать мой IP в этой комнате (Relay-only)</span>
+            </label>
+          </div>`;
+        renderGeoList('');
+      } else if (type === 'new-room') {
+        card.innerHTML = `
+          <div class="modal-header"><span>+ Новая комната / Инвайт</span><button onclick="closeModal()">✕</button></div>
+          <div class="modal-body">
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;">
+              <button class="filter-chip active" id="nr-t1" onclick="nrTab(1)">Создать</button>
+              <button class="filter-chip" id="nr-t2" onclick="nrTab(2)">По ID</button>
+              <button class="filter-chip" id="nr-t3" onclick="nrTab(3)">Инвайт</button>
+              <button class="filter-chip" id="nr-t4" onclick="openModal('geo')">Гео</button>
+            </div>
+            <div id="nr-body"></div>
+          </div>`;
+        nrTab(1);
+      } else if (type === 'publish') {
+        card.innerHTML = `
+          <div class="modal-header"><span>🏛 Предложить в Вечный каталог</span><button onclick="closeModal()">✕</button></div>
+          <div class="modal-body">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+              <select id="p-cat" class="input-field" onchange="document.getElementById('p-b3').placeholder=this.value==='Программы'?'BLAKE3-хеш (ОБЯЗАТЕЛЬНО)':'BLAKE3-хеш (опционально)'">
+                <option>Фильмы</option><option>Музыка</option><option>Программы</option><option>Другое</option>
+              </select>
+              <input id="p-year" class="input-field" placeholder="Год / Версия" />
+            </div>
+            <input id="p-title" class="input-field" placeholder="Название фильма, альбома или программы..." />
+            <input id="p-desc" class="input-field" placeholder="Краткое описание..." />
+            <input id="p-mag" class="input-field" placeholder="magnet:?xt=... или asrx-ticket:..." />
+            <input id="p-b3" class="input-field" placeholder="BLAKE3-хеш (опционально)" />
+            <div id="pow-wrap" class="hidden">
+              <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--teal-light);margin-bottom:4px;"><span>Расчёт BLAKE3 PoW...</span><span id="pow-num">0%</span></div>
+              <div class="progress-track"><div id="pow-fill" class="progress-fill" style="width:0%"></div></div>
+            </div>
+            <button id="p-btn" class="pill-btn primary" style="justify-content:center;padding:8px;" onclick="submitCat()">Вычислить PoW и опубликовать</button>
+          </div>`;
+      }
+    }
+
+    function closeModal() { document.getElementById('modal-overlay').classList.add('hidden'); }
+
+    function renderGeoList(q) {
+      const box = document.getElementById('geo-list');
+      const list = state.geoDir.filter(g => g.name.toLowerCase().includes(q.toLowerCase()));
+      box.innerHTML = list.map(g => `
+        <button class="sub-box" style="text-align:left;flex-direction:row;align-items:center;justify-content:space-between;" onclick="joinGeo('${g.code}','${g.slug}','${g.name}',${g.peers})">
+          <div>
+            <div style="font-weight:600;color:var(--text-strong);">${g.name}</div>
+            ${g.peers < 5 ? `<div style="font-size:10px;color:var(--amber);">&lt; 5 пиров — рекомендуем также общий чат страны</div>` : ''}
+          </div>
+          <span style="color:var(--teal-light);font-size:11px;">${g.peers} пир.</span>
+        </button>`).join('');
+    }
+
+    function joinGeo(code, slug, name, peers) {
+      const id = `geo-${code.toLowerCase()}-${slug}`;
+      if (!state.rooms.find(r => r.id === id)) {
+        state.rooms.splice(2, 0, {
+          id, type: 'geo', name, icon: '📍', peers, muted: false, unread: 0,
+          slowMode: peers > 30 ? '10м' : null, ttl: '90 дней',
+          relayOnly: document.getElementById('geo-relay')?.checked ?? true,
+          pinned: `Детерминированный топик BLAKE3("geo:${code.toLowerCase()}:${slug}")`,
+          invite: `BLAKE3("geo:${code.toLowerCase()}:${slug}")`
+        });
+        state.messages[id] = [];
+      }
+      closeModal();
+      selectRoom(id);
+      toast(`Подключено к ${name}`);
+    }
+
+    function nrTab(n) {
+      [1,2,3].forEach(i => document.getElementById('nr-t'+i)?.classList.toggle('active', i===n));
+      const b = document.getElementById('nr-body');
+      if (n===1) b.innerHTML = `<input id="nr-name" class="input-field" placeholder="Название группы..." style="margin-bottom:8px;" /><button class="pill-btn primary" style="width:100%;justify-content:center;padding:7px;" onclick="createGroup()">Создать группу</button>`;
+      else if (n===2) b.innerHTML = `<input class="input-field" placeholder="EndpointId собеседника..." style="margin-bottom:8px;" /><button class="pill-btn primary" style="width:100%;justify-content:center;padding:7px;" onclick="closeModal(); toast('Запрос 1-на-1 отправлен');">Начать чат</button>`;
+      else b.innerHTML = `<input class="input-field" placeholder="asrx-room:...#secret" style="margin-bottom:8px;" /><button class="pill-btn primary" style="width:100%;justify-content:center;padding:7px;" onclick="closeModal(); toast('Подключение по инвайт-билету...');">Войти</button>`;
+    }
+
+    function createGroup() {
+      const name = (document.getElementById('nr-name').value || '').trim();
+      if (!name) return;
+      const id = 'grp-' + Date.now();
+      state.rooms.push({ id, type: 'group', name, icon: '💬', peers: 1, muted: false, unread: 0, ttl: '90 дней', relayOnly: false, pinned: null, invite: `asrx-room:${id}#key` });
+      state.messages[id] = [];
+      closeModal();
+      selectRoom(id);
+      toast(`Группа «${name}» создана`);
+    }
+
+    function submitCat() {
+      const cat = document.getElementById('p-cat').value;
+      const title = document.getElementById('p-title').value.trim();
+      const b3 = document.getElementById('p-b3').value.trim();
+      if (!title) { toast('Введите название', true); return; }
+      if (cat === 'Программы' && !b3) { toast('Для категории «Программы» обязателен BLAKE3-хеш', true); return; }
+      document.getElementById('pow-wrap').classList.remove('hidden');
+      document.getElementById('p-btn').disabled = true;
+      let pct = 0;
+      const t = setInterval(() => {
+        pct += 25;
+        document.getElementById('pow-fill').style.width = pct + '%';
+        document.getElementById('pow-num').textContent = pct + '%';
+        if (pct >= 100) {
+          clearInterval(t);
+          state.catalogItems.unshift({
+            id: 'cat' + Date.now(), cat, authorPeerId: 'me', title,
+            meta: document.getElementById('p-year').value.trim() || '2026',
+            tags: ['Новое', 'BLAKE3 PoW ✓'],
+            desc: document.getElementById('p-desc').value.trim() || 'Предложено участником сообщества.',
+            trust: 85, votes: { up: 1, spam: 0, mal: 0 },
+            blake3: b3 || null, magnet: document.getElementById('p-mag').value.trim() || 'magnet:?xt=urn:btih:NEW', malware: false
+          });
+          closeModal();
+          renderCenter();
+          toast('BLAKE3 PoW пройден! Опубликовано в Вечном каталоге');
+        }
+      }, 220);
+    }
+
+    // Init
+    updateTopBarStatus();
+    updateUnreadBadge();
+    renderRoomList();
+    renderCenter();
+  </script>
+</body>
+</html>

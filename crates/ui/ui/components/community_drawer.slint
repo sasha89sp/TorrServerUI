@@ -1,0 +1,241 @@
+import { LineEdit, ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { P2pState } from "../p2p_state.slint";
+import { P2pBookmarkRow, P2pPeerRow } from "../types.slint";
+import { P2pBtn, CommChip, CommIconBtn, CommBadge } from "community_widgets.slint";
+
+export component CommunityDrawer inherits Rectangle {
+    property <string> nick-edit: P2pState.display-name;
+    property <string> relays-edit: P2pState.custom-relays-text;
+    property <string> repo-edit: P2pState.bootstrap-repo-text;
+    property <string> bm-query: "";
+    property <string> seed-pass: "";
+    property <string> import-words: "";
+
+    width: 320px;
+    background: Theme.bg-surface;
+
+    HorizontalLayout {
+        spacing: 0px;
+        Rectangle { width: 1px; background: Theme.border-default; }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 0px;
+
+            // Drawer header + tab switcher
+            Rectangle {
+                height: 44px;
+                background: Theme.bg-elevated;
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 4px;
+                    alignment: center;
+                    CommChip { label: "Файлы"; active: P2pState.drawer-tab == 0; clicked => { P2pState.drawer-tab = 0; } }
+                    CommChip { label: "Комната"; active: P2pState.drawer-tab == 1; clicked => { P2pState.drawer-tab = 1; } }
+                    CommChip { label: "Закладки"; active: P2pState.drawer-tab == 2; clicked => { P2pState.drawer-tab = 2; P2pState.search-bookmarks(""); } }
+                    CommChip { label: "P2P"; active: P2pState.drawer-tab == 3; clicked => { P2pState.drawer-tab = 3; } }
+                    Rectangle { horizontal-stretch: 1; }
+                    CommIconBtn {
+                        icon: @image-url("../icons/close.svg");
+                        clicked => { P2pState.close-drawer(); }
+                    }
+                }
+            }
+            Rectangle { height: 1px; background: Theme.border-default; }
+
+            dsv := ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    width: dsv.visible-width;
+                    padding: 12px;
+                    spacing: 10px;
+
+                    // Tab 0: Файлы и FileTicket
+                    if P2pState.drawer-tab == 0 : VerticalLayout {
+                        spacing: 8px;
+                        Text { text: "Файлы по билету (iroh)"; color: Theme.text-primary; font-size: Theme.font-panel-title; font-weight: 700; }
+                        Text {
+                            text: "Прямая передача без облака: проверка BLAKE3 по чанкам и докачка при обрыве.";
+                            color: Theme.text-secondary; font-size: Theme.font-meta; wrap: word-wrap;
+                        }
+                        P2pBtn { primary: true; label: "Выбрать файл и создать билет"; clicked => { P2pState.create-file-ticket(); } }
+                        if P2pState.last-created-ticket != "" : VerticalLayout {
+                            spacing: 4px;
+                            Text { text: "Последний созданный билет:"; color: Theme.text-muted; font-size: 11px; }
+                            LineEdit { text: P2pState.last-created-ticket; read-only: true; height: 28px; }
+                            P2pBtn { compact: true; label: "Копировать билет"; clicked => { P2pState.copy-p2p-text(P2pState.last-created-ticket, "FileTicket"); } }
+                        }
+                        Rectangle { height: 1px; background: Theme.border-default; }
+                        Text { text: "Скачать по билету"; color: Theme.text-primary; font-size: Theme.font-meta; font-weight: 600; }
+                        LineEdit {
+                            height: 28px; placeholder-text: "asrx-ticket:... или iroh://...";
+                            text <=> P2pState.download-ticket-input;
+                            accepted(val) => { P2pState.download-by-ticket(val); }
+                        }
+                        P2pBtn { label: "Начать загрузку"; clicked => { P2pState.download-by-ticket(P2pState.download-ticket-input); } }
+                        if P2pState.file-transfer-status != "" : Text {
+                            text: P2pState.file-transfer-status; color: Theme.accent; font-size: 11px; wrap: word-wrap;
+                        }
+                    }
+
+                    // Tab 1: О комнате
+                    if P2pState.drawer-tab == 1 : VerticalLayout {
+                        spacing: 8px;
+                        Text { text: P2pState.active-room-title; color: Theme.text-primary; font-size: Theme.font-panel-title; font-weight: 700; wrap: word-wrap; }
+                        Text { text: "ID: " + P2pState.active-room-id; color: Theme.text-muted; font-size: 11px; wrap: word-wrap; }
+                        if P2pState.geo-hint != "" : Text { text: P2pState.geo-hint; color: Theme.status-warning; font-size: 11px; wrap: word-wrap; }
+                        if P2pState.geo-privacy-warning != "" : Text { text: P2pState.geo-privacy-warning; color: Theme.status-danger; font-size: 11px; wrap: word-wrap; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            P2pBtn {
+                                compact: true;
+                                label: P2pState.active-room-muted ? "Вкл звук" : "Mute";
+                                clicked => { P2pState.set-room-muted(P2pState.active-room-id, !P2pState.active-room-muted); }
+                            }
+                            P2pBtn {
+                                compact: true;
+                                label: "Копировать ID";
+                                clicked => { P2pState.copy-p2p-text(P2pState.active-room-id, "ID комнаты"); }
+                            }
+                        }
+                        if P2pState.active-room-id != "community-ru" && P2pState.active-room-id != "catalog:official" : P2pBtn {
+                            danger: true;
+                            label: "Покинуть комнату";
+                            clicked => { P2pState.leave-room(P2pState.active-room-id); }
+                        }
+                    }
+
+                    // Tab 2: Закладки
+                    if P2pState.drawer-tab == 2 : VerticalLayout {
+                        spacing: 8px;
+                        Text { text: "Закладки сообщества"; color: Theme.text-primary; font-size: Theme.font-panel-title; font-weight: 700; }
+                        LineEdit {
+                            height: 28px; placeholder-text: "Поиск закладок...";
+                            text <=> root.bm-query;
+                            edited(val) => { P2pState.search-bookmarks(val); }
+                        }
+                        if P2pState.bookmarks.length == 0 : Text {
+                            text: "Сохранённых закладок пока нет."; color: Theme.text-muted; font-size: Theme.font-meta;
+                        }
+                        for bm in P2pState.bookmarks : Rectangle {
+                            background: Theme.bg-elevated; border-radius: Theme.radius-control;
+                            border-width: 1px; border-color: Theme.border-default;
+                            VerticalLayout {
+                                padding: 8px; spacing: 4px;
+                                Text { text: bm.title; color: Theme.text-primary; font-size: Theme.font-meta; font-weight: 600; wrap: word-wrap; }
+                                Text { text: bm.notes; color: Theme.text-muted; font-size: 10px; overflow: elide; }
+                                HorizontalLayout {
+                                    spacing: 5px;
+                                    P2pBtn { compact: true; label: "Копировать"; clicked => { P2pState.copy-p2p-text(bm.uri-or-ticket, "Закладка"); } }
+                                    P2pBtn { compact: true; label: "MatriX"; clicked => { P2pState.watch-magnet-in-matrix(bm.uri-or-ticket); } }
+                                }
+                            }
+                        }
+                    }
+
+                    // Tab 3: Настройки P2P (3 subtabs)
+                    if P2pState.drawer-tab == 3 : VerticalLayout {
+                        spacing: 8px;
+                        HorizontalLayout {
+                            spacing: 4px;
+                            CommChip { label: "Сеть"; active: P2pState.settings-subtab == 0; clicked => { P2pState.settings-subtab = 0; } }
+                            CommChip { label: "Контакты"; active: P2pState.settings-subtab == 1; clicked => { P2pState.settings-subtab = 1; } }
+                            CommChip { label: "Диагн."; active: P2pState.settings-subtab == 2; clicked => { P2pState.settings-subtab = 2; } }
+                        }
+
+                        // Subtab 0: Профиль и Сеть
+                        if P2pState.settings-subtab == 0 : VerticalLayout {
+                            spacing: 7px;
+                            Text { text: "Мой ник"; color: Theme.text-secondary; font-size: 11px; font-weight: 600; }
+                            HorizontalLayout {
+                                spacing: 5px;
+                                LineEdit { horizontal-stretch: 1; height: 28px; text <=> root.nick-edit; placeholder-text: "Ваш ник..."; }
+                                P2pBtn { compact: true; primary: true; label: "OK"; clicked => { P2pState.update-display-name(root.nick-edit); } }
+                            }
+                            Text { text: "Свои Relay (через перенос строки)"; color: Theme.text-secondary; font-size: 11px; font-weight: 600; }
+                            LineEdit { height: 28px; text <=> root.relays-edit; placeholder-text: "https://relay.example/"; }
+                            Text { text: "Bootstrap репозиторий"; color: Theme.text-secondary; font-size: 11px; font-weight: 600; }
+                            LineEdit { height: 28px; text <=> root.repo-edit; placeholder-text: "owner/repo"; }
+                            P2pBtn { label: "Сохранить сеть"; clicked => { P2pState.save-network-settings(root.relays-edit, root.repo-edit); } }
+                            P2pBtn {
+                                primary: true;
+                                label: "Обновить bootstrap / Переподкл. (VPN)";
+                                clicked => { P2pState.check-bootstrap-now(); }
+                            }
+                            P2pBtn {
+                                active: P2pState.relay-only;
+                                label: P2pState.relay-only ? "Скрывать IP (Relay-only): ВКЛ" : "Скрывать IP (Relay-only): ВЫКЛ";
+                                clicked => { P2pState.toggle-relay-only(); }
+                            }
+                        }
+
+                        // Subtab 1: Контакты и Игнор
+                        if P2pState.settings-subtab == 1 : VerticalLayout {
+                            spacing: 7px;
+                            Text { text: "Контакты, WoT и Игнор"; color: Theme.text-primary; font-size: Theme.font-meta; font-weight: 700; }
+                            if P2pState.peers.length == 0 : Text {
+                                text: "Список пуст. Кликните по имени автора в чате или каталоге.";
+                                color: Theme.text-muted; font-size: 11px; wrap: word-wrap;
+                            }
+                            for peer in P2pState.peers : Rectangle {
+                                background: Theme.bg-elevated; border-radius: Theme.radius-control;
+                                border-width: 1px; border-color: Theme.border-default;
+                                VerticalLayout {
+                                    padding: 7px; spacing: 4px;
+                                    HorizontalLayout {
+                                        spacing: 5px;
+                                        Text { text: peer.label; color: Theme.text-primary; font-size: Theme.font-meta; font-weight: 600; horizontal-stretch: 1; overflow: elide; }
+                                        if peer.wot-trusted : CommBadge { text: "WoT"; fg: Theme.status-success; bg: Theme.status-success.transparentize(0.86); }
+                                        if peer.ignored : CommBadge { text: "Игнор"; fg: Theme.status-danger; bg: Theme.status-danger.transparentize(0.86); }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 4px;
+                                        P2pBtn { compact: true; label: "Карточка"; clicked => { P2pState.open-peer-card(peer.peer-id, peer.label); } }
+                                        P2pBtn { compact: true; label: "ЛС"; clicked => { P2pState.start-direct-chat(peer.peer-id); } }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Subtab 2: Диагностика и ключи
+                        if P2pState.settings-subtab == 2 : VerticalLayout {
+                            spacing: 6px;
+                            Text { text: "Режим: " + (P2pState.running ? "Онлайн" : P2pState.paused-reason); color: Theme.text-primary; font-size: Theme.font-meta; font-weight: 600; wrap: word-wrap; }
+                            Text { text: "Пиров онлайн: " + P2pState.connected-peers; color: Theme.text-secondary; font-size: 11px; }
+                            Text { text: "Офлайн-индекс: " + P2pState.index-records + " (epoch " + P2pState.index-epoch + ")"; color: Theme.text-secondary; font-size: 11px; }
+                            Text { text: "chat.db: " + P2pState.chat-bytes-text + " · index: " + P2pState.index-bytes-text + " · blobs: " + P2pState.blobs-bytes-text; color: Theme.text-muted; font-size: 11px; wrap: word-wrap; }
+                            HorizontalLayout {
+                                spacing: 5px;
+                                P2pBtn { compact: true; label: "Очистка"; clicked => { P2pState.run-maintenance-now(); } }
+                                P2pBtn { compact: true; label: "Бэкап БД"; clicked => { P2pState.run-important-backup(); } }
+                            }
+                            Rectangle { height: 1px; background: Theme.border-default; }
+                            Text { text: "Резервная копия ключа (24 слова / файл)"; color: Theme.text-secondary; font-size: 11px; font-weight: 600; }
+                            LineEdit { height: 26px; placeholder-text: "Пароль шифрования (опц.)"; text <=> root.seed-pass; }
+                            HorizontalLayout {
+                                spacing: 5px;
+                                P2pBtn { compact: true; label: "24 слова"; clicked => { P2pState.export-identity-words(root.seed-pass); } }
+                                P2pBtn { compact: true; label: "Экспорт файл"; clicked => { P2pState.export-identity-file(root.seed-pass); } }
+                            }
+                            if P2pState.exported-seed-text != "" : LineEdit {
+                                height: 26px; text: P2pState.exported-seed-text; read-only: true;
+                            }
+                            LineEdit { height: 26px; placeholder-text: "Вставьте 24 слова для импорта..."; text <=> root.import-words; }
+                            HorizontalLayout {
+                                spacing: 5px;
+                                P2pBtn { compact: true; label: "Импорт слов"; clicked => { P2pState.import-identity-words(root.import-words, root.seed-pass); } }
+                                P2pBtn { compact: true; label: "Импорт файл"; clicked => { P2pState.import-identity-file(root.seed-pass); } }
+                            }
+                        }
+                    }
+
+                    if P2pState.status-note != "" : Text {
+                        text: P2pState.status-note; color: Theme.text-muted; font-size: 11px; wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+}

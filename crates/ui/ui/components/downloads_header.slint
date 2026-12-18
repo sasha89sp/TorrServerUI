@@ -313,7 +313,7 @@ export component DlStatsTvCard inherits Rectangle {
                     icon-color: Theme.accent;
                     label: "Рейтинг";
                     value-text: DownloadsState.stats-ratio-text;
-                    live-text: DownloadsState.seeding-count > 0 ? ("раздач: " + DownloadsState.seeding-count) : "";
+                    live-text: (DownloadsState.seeding-count > 0 || DownloadsState.music-seeding-count > 0) ? ("видео: " + DownloadsState.seeding-count + (DownloadsState.music-seeding-count > 0 ? (" • муз.: " + DownloadsState.music-seeding-count) : "")) : "";
                 }
             }
 

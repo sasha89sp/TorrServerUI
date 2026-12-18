@@ -1,13 +1,20 @@
-import { P2pRoomRow, P2pMessageRow, P2pCatalogRow, P2pBookmarkRow } from "types.slint";
+import {
+    P2pRoomRow, P2pMessageRow, P2pCatalogRow, P2pBookmarkRow,
+    P2pPeerRow, P2pGlobalSearchRow
+} from "types.slint";
 
 export global P2pState {
     // Master Eco-mode toggle (false by default = 0 network sockets, 0 RAM/CPU for iroh)
     in-out property <bool> enabled: false;
     in-out property <bool> running: false;
     in-out property <string> paused-reason: "Eco-режим (P2P выключен)";
+    in-out property <string> connection-mode-label: "Eco";
+    in-out property <string> display-name: "";
+    in-out property <bool> first-run-banner-dismissed: false;
     in-out property <string> endpoint-id-short: "—";
     in-out property <string> endpoint-id-full: "";
     in-out property <int> connected-peers: 0;
+    in-out property <int> total-unread-count: 0;
     in-out property <bool> relay-only: false;
     in-out property <string> custom-relays-text: "";
     in-out property <string> bootstrap-repo-text: "sasha89sp/TorrServerUI";
@@ -24,19 +31,50 @@ export global P2pState {
     in-out property <int> blobs-limit-gb: 5;
     in-out property <bool> preserve-links: true;
 
-    // Community view subtab: 0=Чаты, 1=Гео-комнаты, 2=Вечные каталоги, 3=Файлы по билету
-    in-out property <int> active-subtab: 0;
+    // Unified 4-zone workspace state
+    in-out property <int> active-subtab: 0; // kept synced (0=chat, 2=catalog) for legacy callers
     in-out property <string> active-room-id: "community-ru";
     in-out property <string> active-room-title: "Русскоязычное сообщество";
+    in-out property <int> active-room-kind: 2; // 0=catalog, 1=geo, 2=group/dm, 3=channel(ro)
+    in-out property <bool> active-room-muted: false;
+    in-out property <bool> mobile-show-content: false;
+    in-out property <int> room-filter-kind: 0; // 0=Все, 1=Чаты, 2=Гео, 3=Каталоги
+    in-out property <string> room-filter-text: "";
+    in-out property <string> pinned-message-id: "";
+    in-out property <string> pinned-message-preview: "";
+    in-out property <string> reply-to-id: "";
+    in-out property <string> reply-preview: "";
+
+    // Right slide-out drawer (0=Файлы, 1=Комната, 2=Закладки, 3=P2P)
+    in-out property <bool> drawer-open: false;
+    in-out property <int> drawer-tab: 0;
+    in-out property <int> settings-subtab: 0; // 0=Профиль и Сеть, 1=Контакты и Игнор, 2=Диагностика
+
+    // Modals (create/join/geo room, peer mini-card, publish catalog item)
+    in-out property <bool> create-room-modal-open: false;
+    in-out property <int> create-room-tab: 0; // 0=Группа/Канал, 1=DM, 2=Инвайт, 3=Гео
+    in-out property <bool> publish-modal-open: false;
+    in-out property <bool> peer-card-open: false;
+    in-out property <string> peer-card-id: "";
+    in-out property <string> peer-card-short: "";
+    in-out property <string> peer-card-label: "";
+    in-out property <string> peer-card-petname: "";
+    in-out property <bool> peer-card-wot: false;
+    in-out property <bool> peer-card-ignored: false;
+
+    // Geo & compose helpers
     in-out property <string> geo-country-code: "RU";
     in-out property <string> geo-city-slug: "";
     in-out property <string> geo-hint: "";
     in-out property <string> geo-privacy-warning: "";
 
-    // Catalog filters & compose helpers
-    in-out property <int> catalog-category-index: 0; // 0=Все, 1=Кино/Видео, 2=Музыка, 3=Софт, 4=Игры, 5=Книги
+    // Catalog filters & global search
+    in-out property <int> catalog-category-index: 0; // 0=Все, 1=Кино, 2=Музыка, 3=Софт, 4=Игры, 5=Книги
+    in-out property <int> catalog-sort-index: 0; // 0=Рейтинг, 1=Новые, 2=Карантин
     in-out property <string> catalog-query: "";
     in-out property <string> search-query: "";
+    in-out property <string> global-search-query: "";
+    in-out property <bool> global-search-open: false;
     in-out property <string> invite-ticket-input: "";
     in-out property <string> download-ticket-input: "";
     in-out property <string> file-transfer-status: "";
@@ -50,6 +88,8 @@ export global P2pState {
     in-out property <[P2pMessageRow]> messages;
     in-out property <[P2pCatalogRow]> catalog-items;
     in-out property <[P2pBookmarkRow]> bookmarks;
+    in-out property <[P2pPeerRow]> peers;
+    in-out property <[P2pGlobalSearchRow]> global-search-results;
 
     // Lifecycle & Settings callbacks
     callback toggle-enabled();
@@ -59,11 +99,25 @@ export global P2pState {
     callback run-maintenance-now();
     callback run-important-backup();
     callback check-bootstrap-now();
-    callback export-identity-words(string); // optional passphrase
-    callback export-identity-file(string); // optional passphrase
-    callback import-identity-words(string, string); // words, optional passphrase
-    callback import-identity-file(string); // optional passphrase
+    callback export-identity-words(string);
+    callback export-identity-file(string);
+    callback import-identity-words(string, string);
+    callback import-identity-file(string);
     callback resolve-device-conflict();
+
+    // Profile, Peer Prefs, Global Search, Drawer
+    callback update-display-name(string);
+    callback dismiss-first-run-banner();
+    callback open-drawer(int);
+    callback close-drawer();
+    callback set-room-filter(int, string);
+    callback set-room-muted(string, bool);
+    callback open-peer-card(string, string); // peer-id, display-label
+    callback close-peer-card();
+    callback save-peer-pref(string, string, bool, bool); // peer-id, petname, wot, ignored
+    callback start-direct-chat(string); // peer-id
+    callback global-search(string);
+    callback select-global-search-hit(int, string, string); // kind, room-id, item-id
 
     // Community rooms, chats, geo, catalog & tickets
     callback select-subtab(int);
@@ -81,6 +135,8 @@ export global P2pState {
 
     // Catalog & Trust Graph
     callback load-catalog(int, string); // cat-idx, query
+    callback set-catalog-sort(int);
+    callback reveal-malware-item(string);
     callback publish-catalog-item(string, int, string, string, string, string, string); // room-id, cat-idx, title, year, tags, magnet, blake3
     callback vote-catalog-item(string, string, int); // room-id, item-id, vote-kind (0=Approve, 1=Spam, 2=Malware)
 

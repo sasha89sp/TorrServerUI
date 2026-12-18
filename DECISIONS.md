@@ -725,3 +725,17 @@
     - Когда второй экземпляр на том же ПК отправляет мультикаст с эфемерного UDP-порта, первый узел отвечает unicast-маяком обратно на адрес и порт отправителя с троттлингом по `EndpointId`.
 - **Причина:** Устраняет дублирование и перегруженность музыкального раздела, чинит перемотку FLAC и локальное P2P-обнаружение двух копий на одном ПК, даёт мгновенное воспроизведение и точный поиск музыки без MatriX и без логинов при сохранении всех интеграций (MatriX, P2P-сидирование, Lampa ТВ, офлайн-папка).
 
+## ADR-057: Фильтр видео в «Раздачах», встроенный браузер AWG/Tor, единое 4-зонное «Сообщество» и фиксы CI (`v1.5.0`)
+- **Дата:** 2026-12-18
+- **Решение:**
+  - **Новые крейты в `Cargo.toml` не добавлялись:** все изменения выполнены поверх существующих `rusqlite`, `tokio`, `reqwest`, `wry`, `iroh` и `slint`.
+  - **Исправление 3 ошибок CI:** поправлена сигнатура `extract_runs_text` в `crates/infra/src/music_search_youtube.rs:149` (`&Value` вместо `Option<&Value>`), добавлен импорт `MusicWaveTrackRow` в `crates/ui/ui/components/music_wave_tab.slint:8`, и переданы реальные VPN-конфиги `c.vpn.snapshot_configs()` в `crates/app/src/p2p_updater_host.rs:117`.
+  - **Строгий фильтр «Раздачи» (только фильмы и сериалы):** добавлен `MusicContext::is_music_hash` и единый фильтр `is_movie_or_series_torrent` (`crates/app/src/torrents_ui.rs`, `engine_bridge.rs`), исключающий музыку и не-видео релизы из списка «Раздачи»; в шапке «Загрузки» счётчик раздачи разделён на `видео: X • муз.: Y` (`DownloadsState.music-seeding-count`).
+  - **Встроенный браузер (`Авто | AmneziaWG | Tor (.onion) | Напрямую`):** добавлены SQLite-закладки (`crates/infra/src/db_browser.rs`), `crates/app/src/browser_bridge.rs`, `crates/ui/ui/browser_state.slint`, `crates/ui/ui/components/browser_modal.slint` и кнопка запуска внизу левого сайдбара; `.onion`-домены автоматически маршрутизируются через `Embedded Tor` с `--host-resolver-rules` в `webview_win.rs` (без DNS-утечек).
+  - **Единое 4-зонное пространство «Сообщество» (строго на токенах `Theme.*` AsrX):**
+    - Удалены верхние 4 вкладки и устаревшие файлы `community_tabs.slint` / `community_catalog_pane.slint`; интерфейс разбит на `community_{view,widgets,top_bar,sidebar,chat_view,catalog_view,drawer,modals}.slint` (`≤ 441` строк каждый) строго в стандартной палитре AsrX (`#60CDFF` тёмная / `#0067C0` светлая).
+    - В `asrx-p2p` без смены `WIRE_PROTOCOL_VERSION = 1` в конец `PacketBody` добавлен `ProfileUpdatePacket`, созданы таблицы `peer_prefs` (`petname`, `wot_trusted`, `ignored`), `room_prefs` (`muted`, `unread_count`) и `local_profile` (`storage/db_prefs.rs`), добавлен глобальный FTS5-поиск (`ui_bridge/worker_prefs.rs`) и бейдж непрочитанных на пункте «Сообщество» главного сайдбара (без заглушённых комнат).
+    - В слое `crates/app` проекции вынесены в `p2p_ui_mappers.rs` и `p2p_ui_prefs.rs`, чтобы каждый `.rs` файл оставался строго ниже 500 строк.
+- **Причина:** Убирает мусорные не-видео раздачи из библиотеки фильмов, даёт удобный доступ к сайтам и `.onion`-зеркалам через AmneziaWG/Tor прямо из левого меню, превращает «Сообщество» в цельный современный мессенджер и каталог в одном окне без потери работающей логики `asrx-p2p` и без отклонений от дизайн-токенов AsrX.
+
+

@@ -250,8 +250,13 @@ fn run_win32_webview2_window(
             });
 
         if let Some(proxy) = proxy_url.as_deref().and_then(sanitize_proxy_arg) {
-            let proxy_arg = format!("--proxy-server={proxy}");
-            builder = builder.with_additional_browser_args(&proxy_arg);
+            let is_onion = url.to_ascii_lowercase().contains(".onion");
+            let args = if is_onion || proxy.starts_with("http://127.0.0.1:") {
+                format!("--proxy-server={proxy} --host-resolver-rules=\"MAP * ~NOTFOUND , EXCLUDE 127.0.0.1\"")
+            } else {
+                format!("--proxy-server={proxy}")
+            };
+            builder = builder.with_additional_browser_args(&args);
         }
 
         match builder.build(&host) {

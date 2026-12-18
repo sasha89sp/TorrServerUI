@@ -24,6 +24,7 @@ pub fn sync_and_wire_p2p(ctrl: &Arc<AppController>, ui: &MainWindow) {
     sync_p2p_settings_to_ui(ctrl, ui);
     wire_p2p_settings_callbacks(ctrl, ui);
     wire_p2p_community_callbacks(ctrl, ui);
+    crate::p2p_ui_prefs::wire_p2p_prefs_callbacks(ctrl, ui);
 }
 
 fn wire_p2p_settings_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {

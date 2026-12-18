@@ -1,0 +1,26 @@
+export struct BrowserBookmarkRow {
+    id: string,
+    title: string,
+    url: string,
+    proxy-mode: int, // 0=Auto, 1=AWG, 2=Tor, 3=Direct
+    proxy-badge: string,
+    is-onion: bool,
+}
+
+export global BrowserState {
+    in-out property <bool> modal-open: false;
+    in-out property <string> url-input: "https://rutracker.org/forum/index.php";
+    in-out property <string> bookmark-title-input: "";
+    // 0 = Авто (onion->Tor, иначе AWG/Прямой), 1 = AmneziaWG, 2 = Tor (.onion), 3 = Напрямую
+    in-out property <int> proxy-mode: 0;
+    in-out property <bool> busy: false;
+    in-out property <string> status-note: "";
+    in-out property <[BrowserBookmarkRow]> bookmarks;
+
+    callback open-modal();
+    callback close-modal();
+    callback set-proxy-mode(int);
+    callback launch-url(string, int);
+    callback add-bookmark(string, string, int);
+    callback delete-bookmark(string);
+}

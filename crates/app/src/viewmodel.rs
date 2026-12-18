@@ -171,6 +171,7 @@ impl AppController {
         wire_downloads_callbacks(self, ui);
         crate::downloads_search_bridge::wire_downloads_search_callbacks(self, ui);
         crate::share_bridge::wire_share_callbacks(self, ui);
+        crate::browser_bridge::wire_browser_callbacks(self, ui);
         crate::music_bridge::wire_music_callbacks(self, ui);
         crate::tv_cast_app::wire_tv_cast_callbacks(self, ui);
         crate::series_tracker_bridge::wire_series_tracker_callbacks(self, ui);

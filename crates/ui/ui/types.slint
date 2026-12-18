@@ -200,12 +200,21 @@ export struct P2pRoomRow {
     room-type-label: string,
     member-hint: string,
     active: bool,
+    unread-count: int,
+    muted: bool,
+    online: bool,
+    group-kind: int, // 0=catalog, 1=geo, 2=chat/channel/dm
+    read-only: bool,
 }
 
 export struct P2pMessageRow {
     msg-id: string,
     chat-id: string,
+    sender-id: string,
     sender-short: string,
+    author-label: string,
+    wot-badge: int, // 0=none, 1=trusted, 2=ignored
+    reply-preview: string,
     content: string,
     time-text: string,
     status-label: string,
@@ -221,6 +230,8 @@ export struct P2pMessageRow {
 export struct P2pCatalogRow {
     item-id: string,
     room-id: string,
+    author-id: string,
+    author-label: string,
     title: string,
     category-label: string,
     version-or-year: string,
@@ -228,7 +239,11 @@ export struct P2pCatalogRow {
     description: string,
     trust-label: string,
     trust-score: int,
+    trust-pct: int,
+    blake3-ok: bool,
     quarantined: bool,
+    malware-blocked: bool,
+    malware-revealed: bool,
     has-magnet: bool,
     magnet-uri: string,
     has-ticket: bool,
@@ -241,4 +256,24 @@ export struct P2pBookmarkRow {
     uri-or-ticket: string,
     notes: string,
 }
+
+export struct P2pPeerRow {
+    peer-id: string,
+    short-id: string,
+    display-name: string,
+    petname: string,
+    label: string,
+    wot-trusted: bool,
+    ignored: bool,
+    online: bool,
+}
+
+export struct P2pGlobalSearchRow {
+    kind: int, // 0=message, 1=catalog, 2=bookmark
+    room-id: string,
+    item-id: string,
+    title: string,
+    subtitle: string,
+}
+
 
