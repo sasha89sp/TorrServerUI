@@ -1,0 +1,214 @@
+import { LineEdit, ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { MusicPlaylistsState } from "../music_playlists_state.slint";
+
+component ModalBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    callback clicked();
+
+    height: 34px;
+    border-radius: Theme.radius-control;
+    background: primary
+        ? (ta.has-hover ? Theme.accent-hover : Theme.accent)
+        : (ta.has-hover ? Theme.bg-subtle : Theme.bg-elevated);
+    border-width: primary ? 0px : 1px;
+    border-color: Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: primary ? Theme.text-on-accent : Theme.text-primary;
+            font-size: Theme.font-meta;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component MusicCreatePlaylistModal inherits Rectangle {
+    property <string> name-text: "";
+    background: #000000aa;
+    TouchArea { clicked => { MusicPlaylistsState.close-create-modal(); } }
+
+    Rectangle {
+        width: min(parent.width - 28px, 400px);
+        height: box.preferred-height;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 10px;
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: Theme.border-default;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000088;
+
+        TouchArea {}
+
+        box := VerticalLayout {
+            padding: 18px;
+            spacing: 12px;
+
+            Text {
+                text: "Новый плейлист";
+                color: Theme.text-primary;
+                font-size: Theme.font-panel-title;
+                font-weight: 700;
+            }
+
+            LineEdit {
+                height: 34px;
+                placeholder-text: "Например: В дорогу, Тренировка, Вечер";
+                text <=> root.name-text;
+                accepted => {
+                    if root.name-text != "" {
+                        MusicPlaylistsState.create-playlist(root.name-text);
+                        root.name-text = "";
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+                ModalBtn { label: "В дорогу"; clicked => { root.name-text = "В дорогу"; } }
+                ModalBtn { label: "Тренировка"; clicked => { root.name-text = "Тренировка"; } }
+                ModalBtn { label: "Вечер"; clicked => { root.name-text = "Вечер"; } }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                ModalBtn { label: "Отмена"; clicked => { MusicPlaylistsState.close-create-modal(); } }
+                ModalBtn {
+                    label: "Создать";
+                    primary: true;
+                    clicked => {
+                        if root.name-text != "" {
+                            MusicPlaylistsState.create-playlist(root.name-text);
+                            root.name-text = "";
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component MusicAddToPlaylistModal inherits Rectangle {
+    property <string> new-name: "";
+    background: #000000aa;
+    TouchArea { clicked => { MusicPlaylistsState.close-add-modal(); } }
+
+    Rectangle {
+        width: min(parent.width - 28px, 420px);
+        height: min(parent.height - 28px, box.preferred-height);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 10px;
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: Theme.border-default;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000088;
+
+        TouchArea {}
+
+        box := VerticalLayout {
+            padding: 18px;
+            spacing: 10px;
+
+            Text {
+                text: "Добавить в плейлист";
+                color: Theme.text-primary;
+                font-size: Theme.font-panel-title;
+                font-weight: 700;
+            }
+            Text {
+                text: MusicPlaylistsState.pending-track-title;
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                overflow: elide;
+            }
+
+            if MusicPlaylistsState.playlists.length > 0 : ScrollView {
+                height: min(200px, MusicPlaylistsState.playlists.length * 42px);
+                VerticalLayout {
+                    spacing: 4px;
+                    for pl in MusicPlaylistsState.playlists : Rectangle {
+                        height: 38px;
+                        border-radius: 7px;
+                        background: pl-ta.has-hover ? Theme.accent-soft : Theme.bg-elevated;
+                        border-width: 1px;
+                        border-color: pl-ta.has-hover ? Theme.accent : Theme.border-default;
+
+                        pl-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { MusicPlaylistsState.add-to-playlist(pl.id); }
+                        }
+
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            Text {
+                                text: pl.name;
+                                color: Theme.text-primary;
+                                font-size: Theme.font-meta;
+                                font-weight: 600;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: "\{pl.track-count}";
+                                color: Theme.text-secondary;
+                                font-size: 11px;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.border-default; }
+
+            HorizontalLayout {
+                spacing: 6px;
+                LineEdit {
+                    horizontal-stretch: 1;
+                    height: 34px;
+                    placeholder-text: "Или создайте новый плейлист…";
+                    text <=> root.new-name;
+                    accepted => {
+                        if root.new-name != "" {
+                            MusicPlaylistsState.create-and-add(root.new-name);
+                            root.new-name = "";
+                        }
+                    }
+                }
+                ModalBtn {
+                    label: "Создать +";
+                    primary: true;
+                    clicked => {
+                        if root.new-name != "" {
+                            MusicPlaylistsState.create-and-add(root.new-name);
+                            root.new-name = "";
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: end;
+                ModalBtn { label: "Закрыть"; clicked => { MusicPlaylistsState.close-add-modal(); } }
+            }
+        }
+    }
+}

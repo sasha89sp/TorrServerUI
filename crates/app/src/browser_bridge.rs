@@ -45,7 +45,6 @@ fn badge_for_mode(mode: i32, is_onion: bool) -> &'static str {
 
 pub fn sync_browser_bookmarks_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let rows: Vec<BrowserBookmarkRow> = ctrl
-        .storage
         .db
         .list_browser_bookmarks()
         .unwrap_or_default()
@@ -134,7 +133,7 @@ pub fn wire_browser_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 sort_order: 100,
                 created_at: Utc::now().timestamp(),
             };
-            if let Err(err) = c.storage.db.upsert_browser_bookmark(&bm) {
+            if let Err(err) = c.db.upsert_browser_bookmark(&bm) {
                 show_toast(&c.runtime, &w, format!("Ошибка сохранения закладки: {err}"));
                 return;
             }
@@ -149,7 +148,7 @@ pub fn wire_browser_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         bs.on_delete_bookmark(move |id| {
-            let _ = c.storage.db.delete_browser_bookmark(id.as_str());
+            let _ = c.db.delete_browser_bookmark(id.as_str());
             if let Some(win) = w.upgrade() {
                 sync_browser_bookmarks_ui(&c, &win);
             }

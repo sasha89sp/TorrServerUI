@@ -1,5 +1,6 @@
 import { Theme } from "../theme.slint";
 import { MusicState } from "../music_state.slint";
+import { MusicPlaylistsState } from "../music_playlists_state.slint";
 import { ShareState } from "../share_state.slint";
 
 component CtxRowBtn inherits Rectangle {
@@ -114,6 +115,14 @@ export component MusicCtxModal inherits Rectangle {
                 label: root.liked ? "Убрать из понравившихся" : "Нравится";
                 active: root.liked;
                 clicked => { MusicState.toggle-library-like(root.track-id); root.close(); }
+            }
+            CtxRowBtn {
+                icon: @image-url("../icons/folder.svg");
+                label: "Добавить в плейлист…";
+                clicked => {
+                    MusicPlaylistsState.open-add-track(root.track-id, root.track-artist + " — " + root.track-title);
+                    root.close();
+                }
             }
             if !root.saved : CtxRowBtn {
                 icon: @image-url("../icons/download.svg");

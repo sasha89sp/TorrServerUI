@@ -1,0 +1,25 @@
+/// Global state for the Sleep Timer & Auto-Power (After Downloads / After Media / Countdown).
+export global PowerState {
+    in-out property <bool> modal-open: false;
+    in-out property <bool> countdown-open: false;
+    in property <bool> supports-os-power: true;
+    in property <bool> active: false;
+    in property <int> trigger-index: 0;       // 0=Off, 1=Countdown, 2=AfterDownloads, 3=AfterMedia
+    in property <int> action-index: 0;        // 0=StopAndPause, 1=Sleep, 2=Shutdown
+    in property <int> minutes-index: 1;       // 0=15, 1=30, 2=45, 3=60, 4=90, 5=120
+    in property <int> countdown-secs: 60;
+    in property <string> countdown-title: "Таймер питания";
+    in property <string> countdown-action-label: "Пауза и стоп";
+    in property <string> status-label: "";
+    in property <bool> after-downloads-enabled: false;
+
+    callback open-modal();
+    callback close-modal();
+    callback set-trigger(int);
+    callback set-action(int);
+    callback set-minutes(int);
+    callback toggle-after-downloads();
+    callback apply-timer();
+    callback cancel-all();
+    callback confirm-now();
+}

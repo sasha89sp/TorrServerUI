@@ -84,6 +84,7 @@ pub struct AppController {
     pub downloads: Arc<DownloadsContext>,
     pub music: Arc<MusicContext>,
     pub p2p: Arc<P2pContext>,
+    pub power: Arc<crate::power_bridge::PowerContext>,
 }
 
 impl AppController {
@@ -172,7 +173,9 @@ impl AppController {
         crate::downloads_search_bridge::wire_downloads_search_callbacks(self, ui);
         crate::share_bridge::wire_share_callbacks(self, ui);
         crate::browser_bridge::wire_browser_callbacks(self, ui);
+        crate::power_bridge::wire_power_callbacks(self, ui);
         crate::music_bridge::wire_music_callbacks(self, ui);
+        crate::music_playlists_bridge::wire_music_playlists_callbacks(self, ui);
         crate::tv_cast_app::wire_tv_cast_callbacks(self, ui);
         crate::series_tracker_bridge::wire_series_tracker_callbacks(self, ui);
         wire_mobile_ui_callbacks(self, ui);

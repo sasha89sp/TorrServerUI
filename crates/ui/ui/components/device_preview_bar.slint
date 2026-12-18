@@ -105,6 +105,14 @@ export component DevicePreviewBar inherits Rectangle {
                 VerticalLayout {
                     alignment: center;
                     PreviewChip {
+                        label: "ТВ (D-Pad)";
+                        active: PlatformCapsState.tv-mode;
+                        clicked => { PlatformCapsState.toggle-tv-mode(); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    PreviewChip {
                         label: PlatformCapsState.simple-mode ? "✓ Режим Лайт" : "Режим Лайт";
                         active: PlatformCapsState.simple-mode;
                         clicked => { PlatformCapsState.toggle-simple-mode(); }

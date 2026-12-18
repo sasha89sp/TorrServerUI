@@ -325,6 +325,7 @@ fn bootstrap_app_inner(
         settings.music.volume,
     ));
     let p2p = Arc::new(P2pContext::new(storage.paths.p2p_dir.clone()));
+    let power = Arc::new(crate::power_bridge::PowerContext::default());
 
     let controller = Arc::new(AppController {
         settings: Arc::new(Mutex::new(settings)),
@@ -347,6 +348,7 @@ fn bootstrap_app_inner(
         downloads,
         music,
         p2p,
+        power,
     });
 
     android_log_info("AppController bootstrap finished");

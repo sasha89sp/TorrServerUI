@@ -197,6 +197,12 @@ class MainActivity : NativeActivity() {
     /** Returns the APK extracted nativeLibraryDir where bundled executables can run under Android W^X. */
     fun getNativeLibraryDir(): String = applicationInfo?.nativeLibraryDir ?: ""
 
+    /** Returns true when running on Android TV / Google TV (leanback / television UI mode). */
+    fun isTelevisionDevice(): Boolean = try {
+        val uiMode = getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+        uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+    } catch (_: Throwable) { false }
+
     override fun onDestroy() {
         Log.i(TAG, "MainActivity.onDestroy (isFinishing=$isFinishing)")
         if (::musicPlayer.isInitialized) {

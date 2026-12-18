@@ -279,9 +279,9 @@ pub fn wire_music_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         m.on_select_subtab(move |tab| {
-            let clamped = tab.clamp(0, 5) as u8;
+            let clamped = tab.clamp(0, 6) as u8;
             c.music.subtab.store(clamped, Ordering::SeqCst);
-            if clamped < 5 {
+            if clamped != 5 {
                 if let Ok(mut act) = c.music.active_pinned_id.lock() {
                     act.clear();
                 }

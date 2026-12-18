@@ -2,6 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DownloadsState, MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
+import { PowerState } from "../power_state.slint";
 import { SelectDropdown, CheckRow } from "ui_controls.slint";
 import { DlBtn, DownloadItemCard } from "download_item_card.slint";
 import { DlBackendControls, DlFilterBar, DlStatsTvCard } from "downloads_header.slint";
@@ -87,6 +88,42 @@ component DlControlsCard inherits Rectangle {
                             color: DownloadsState.wake-lock-active
                                 ? Theme.status-warning
                                 : (DownloadsState.wake-lock-enabled ? Theme.text-secondary : Theme.text-muted);
+                            font-size: Theme.font-badge;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                if !narrow-pane : Rectangle {
+                    height: 22px;
+                    border-radius: 5px;
+                    background: PowerState.after-downloads-enabled
+                        ? Theme.status-warning.transparentize(0.84)
+                        : (pwr-dl-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+                    border-width: 1px;
+                    border-color: PowerState.after-downloads-enabled
+                        ? Theme.status-warning.transparentize(0.55)
+                        : Theme.border-default;
+
+                    pwr-dl-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { PowerState.toggle-after-downloads(); }
+                        changed has-hover => {
+                            MiniConsoleState.hover-tooltip = self.has-hover
+                                ? "После завершения всех загрузок: уход в сон / выключение (окно отмены 60с)"
+                                : "";
+                        }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 7px;
+                        padding-right: 7px;
+                        Text {
+                            text: PowerState.after-downloads-enabled
+                                ? "✓ После загрузок"
+                                : "После загрузок";
+                            color: PowerState.after-downloads-enabled ? Theme.status-warning : Theme.text-secondary;
                             font-size: Theme.font-badge;
                             font-weight: 600;
                             vertical-alignment: center;

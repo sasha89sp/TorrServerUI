@@ -12,6 +12,8 @@ import { SyncSecurityState, WorkspaceState, DiagnosticsState } from "stage67_sta
 import { PlatformCapsState, MiniConsoleState, MobileUiState, PlaylistsState, DownloadsState, VpnState, SeriesTrackerState } from "stage8_state.slint";
 import { ShareState } from "share_state.slint";
 import { BrowserState, BrowserBookmarkRow } from "browser_state.slint";
+import { PowerState } from "power_state.slint";
+import { MusicPlaylistsState, CustomPlaylistRow, CustomPlaylistTrackRow } from "music_playlists_state.slint";
 import { DownloadsSearchState, DlSearchRow } from "downloads_search_state.slint";
 import { P2pState } from "p2p_state.slint";
 import {
@@ -46,7 +48,7 @@ export {
     MusicPinnedTabRow, MusicQueueRow, MusicChartRow, MusicReleaseRow, MusicReleaseTrackRow, SearchState, HistoryState,
     SyncSecurityState, WorkspaceState, DiagnosticsState,
     PlatformCapsState, MiniConsoleState, MobileUiState, PlaylistsState, DownloadsState, VpnState, SeriesTrackerState,
-    ShareState, BrowserState, BrowserBookmarkRow, DownloadsSearchState, DlSearchRow,
+    ShareState, BrowserState, BrowserBookmarkRow, PowerState, MusicPlaylistsState, CustomPlaylistRow, CustomPlaylistTrackRow, DownloadsSearchState, DlSearchRow,
     P2pState, P2pRoomRow, P2pMessageRow, P2pCatalogRow, P2pBookmarkRow, P2pPeerRow, P2pGlobalSearchRow,
     DetachedWindow, DiagnosticLogRow, TorrentSummaryRow, PlayerRow, TorrentFileRow,
     FrameThumbRow, PeerRow, SpeedPoint, SearchResultRow, HistoryItemRow,
@@ -481,6 +483,7 @@ export component MainWindow inherits Window {
         MainOverlays {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
             layout-mode: root.layout-mode; sidebar-tooltip: sidebar.active-tooltip;
+            tv-torrents: root.torrents; tv-open-tab(idx) => { root.active-tab = idx; } tv-play-torrent(h) => { root.play-torrent(h); }
         }
     }
 }

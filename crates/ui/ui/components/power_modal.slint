@@ -1,0 +1,273 @@
+import { Theme } from "../theme.slint";
+import { PowerState } from "../power_state.slint";
+
+component PowerChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 30px;
+    border-radius: 6px;
+    background: active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-subtle : Theme.bg-base);
+    border-width: 1px;
+    border-color: active ? Theme.accent : Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: active ? Theme.accent : Theme.text-primary;
+            font-size: Theme.font-meta;
+            font-weight: active ? 700 : 500;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+component PowerBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    callback clicked();
+
+    height: 34px;
+    border-radius: Theme.radius-control;
+    background: danger
+        ? (ta.has-hover ? Theme.status-danger : Theme.status-danger.transparentize(0.15))
+        : (primary
+            ? (ta.has-hover ? Theme.accent-hover : Theme.accent)
+            : (ta.has-hover ? Theme.bg-subtle : Theme.bg-elevated));
+    border-width: (primary || danger) ? 0px : 1px;
+    border-color: Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: (primary || danger) ? Theme.text-on-accent : Theme.text-primary;
+            font-size: Theme.font-body;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component PowerTimerModal inherits Rectangle {
+    background: #00000080;
+    TouchArea { clicked => { PowerState.close-modal(); } }
+
+    Rectangle {
+        width: min(parent.width - 28px, 460px);
+        height: card.preferred-height;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 10px;
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: Theme.border-default;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000088;
+
+        TouchArea {}
+
+        card := VerticalLayout {
+            padding: 18px;
+            spacing: 12px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: "Таймер сна и автовыключение";
+                    color: Theme.text-primary;
+                    font-size: Theme.font-panel-title;
+                    font-weight: 700;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    width: 28px;
+                    height: 28px;
+                    border-radius: 6px;
+                    background: close-ta.has-hover ? Theme.bg-subtle : transparent;
+                    close-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { PowerState.close-modal(); }
+                    }
+                    Image {
+                        source: @image-url("../icons/close.svg");
+                        width: 14px;
+                        height: 14px;
+                        colorize: Theme.text-secondary;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                    }
+                }
+            }
+
+            if PowerState.active && PowerState.status-label != "" : Rectangle {
+                height: 30px;
+                border-radius: 6px;
+                background: Theme.accent-soft;
+                border-width: 1px;
+                border-color: Theme.accent.transparentize(0.5);
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    Text {
+                        text: "Активно: " + PowerState.status-label;
+                        color: Theme.accent;
+                        font-size: Theme.font-meta;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                }
+            }
+
+            VerticalLayout {
+                spacing: 6px;
+                Text { text: "Когда сработать:"; color: Theme.text-secondary; font-size: Theme.font-meta; font-weight: 600; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    PowerChip { label: "Выкл"; active: PowerState.trigger-index == 0; horizontal-stretch: 1; clicked => { PowerState.set-trigger(0); } }
+                    PowerChip { label: "Таймер"; active: PowerState.trigger-index == 1; horizontal-stretch: 1; clicked => { PowerState.set-trigger(1); } }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    PowerChip { label: "После загрузок"; active: PowerState.trigger-index == 2; horizontal-stretch: 1; clicked => { PowerState.set-trigger(2); } }
+                    PowerChip { label: "После медиа"; active: PowerState.trigger-index == 3; horizontal-stretch: 1; clicked => { PowerState.set-trigger(3); } }
+                }
+            }
+
+            if PowerState.trigger-index == 1 : VerticalLayout {
+                spacing: 6px;
+                Text { text: "Длительность:"; color: Theme.text-secondary; font-size: Theme.font-meta; font-weight: 600; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    PowerChip { label: "15 мин"; active: PowerState.minutes-index == 0; horizontal-stretch: 1; clicked => { PowerState.set-minutes(0); } }
+                    PowerChip { label: "30 мин"; active: PowerState.minutes-index == 1; horizontal-stretch: 1; clicked => { PowerState.set-minutes(1); } }
+                    PowerChip { label: "45 мин"; active: PowerState.minutes-index == 2; horizontal-stretch: 1; clicked => { PowerState.set-minutes(2); } }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    PowerChip { label: "60 мин"; active: PowerState.minutes-index == 3; horizontal-stretch: 1; clicked => { PowerState.set-minutes(3); } }
+                    PowerChip { label: "90 мин"; active: PowerState.minutes-index == 4; horizontal-stretch: 1; clicked => { PowerState.set-minutes(4); } }
+                    PowerChip { label: "120 мин"; active: PowerState.minutes-index == 5; horizontal-stretch: 1; clicked => { PowerState.set-minutes(5); } }
+                }
+            }
+
+            VerticalLayout {
+                spacing: 6px;
+                Text { text: "Что сделать:"; color: Theme.text-secondary; font-size: Theme.font-meta; font-weight: 600; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    PowerChip { label: "Пауза и стоп"; active: PowerState.action-index == 0; horizontal-stretch: 1; clicked => { PowerState.set-action(0); } }
+                    if PowerState.supports-os-power : PowerChip { label: "Спящий режим"; active: PowerState.action-index == 1; horizontal-stretch: 1; clicked => { PowerState.set-action(1); } }
+                    if PowerState.supports-os-power : PowerChip { label: "Выключить ПК"; active: PowerState.action-index == 2; horizontal-stretch: 1; clicked => { PowerState.set-action(2); } }
+                }
+                if !PowerState.supports-os-power : Text {
+                    text: "На Android выполняется безопасная остановка плеера и загрузок.";
+                    color: Theme.text-muted;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+            }
+
+            Text {
+                text: "Перед выполнением появится окно с обратным отсчётом 60 сек и кнопкой отмены.";
+                color: Theme.text-muted;
+                font-size: 11px;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                if PowerState.active : PowerBtn {
+                    label: "Сбросить";
+                    clicked => { PowerState.cancel-all(); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                PowerBtn { label: "Закрыть"; clicked => { PowerState.close-modal(); } }
+                PowerBtn { label: "Применить"; primary: true; clicked => { PowerState.apply-timer(); } }
+            }
+        }
+    }
+}
+
+export component PowerCountdownModal inherits Rectangle {
+    background: #000000aa;
+    TouchArea {}
+
+    Rectangle {
+        width: min(parent.width - 28px, 420px);
+        height: box.preferred-height;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 10px;
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: Theme.status-warning;
+        drop-shadow-blur: 28px;
+        drop-shadow-color: #000000aa;
+
+        box := VerticalLayout {
+            padding: 22px;
+            spacing: 14px;
+            alignment: center;
+
+            Text {
+                text: PowerState.countdown-title;
+                color: Theme.text-primary;
+                font-size: Theme.font-panel-title;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+
+            Text {
+                text: "\{PowerState.countdown-secs} сек";
+                color: Theme.status-warning;
+                font-size: 32px;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+
+            Text {
+                text: "Действие: " + PowerState.countdown-action-label;
+                color: Theme.text-secondary;
+                font-size: Theme.font-body;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                spacing: 10px;
+                PowerBtn {
+                    label: "Отменить";
+                    primary: true;
+                    horizontal-stretch: 1;
+                    clicked => { PowerState.cancel-all(); }
+                }
+                PowerBtn {
+                    label: "Сейчас";
+                    danger: true;
+                    clicked => { PowerState.confirm-now(); }
+                }
+            }
+        }
+    }
+}

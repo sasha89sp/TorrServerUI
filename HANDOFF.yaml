@@ -3,26 +3,22 @@ version: "1.5.0"
 current_stage: 8
 last_updated: "2026-12-18"
 next_action: >
-  Выполнены доработки ветки v1.5.0 (401 `.rs`/`.slint` файл проверен, 0 ошибок, все строго `<= 500` строк; 0 `TODO`/заглушек):
-  (1) Исправлены ошибки CI: `music_search_youtube.rs:149` (`extract_runs_text(&Value)`),
-      `music_wave_tab.slint:8` (импорт `MusicWaveTrackRow`), `p2p_updater_host.rs:117`
-      (`configs: c.vpn.snapshot_configs()`), `community_sidebar.slint:115` (убран `parent.width`),
-      `db_browser.rs` (доступ к БД через `pub(crate) conn_arc()`) и `music_ytdlp.rs` (cfg-гейтинг импортов для Android).
-  (2) Строгий фильтр «Раздачи» (`torrents_ui.rs`, `engine_bridge.rs`, `music_state.rs`):
-      показываются только фильмы и сериалы (музыка и не-видео релизы исключены), а в «Загрузках»
-      счётчик раздачи разделён на `видео: X • муз.: Y` (`downloads_ui.rs`, `downloads_header.slint`).
-  (3) Встроенный браузер с выбором маршрута (`Авто | AmneziaWG | Tor (.onion) | Напрямую`):
-      SQLite-закладки (`db_browser.rs`), `browser_bridge.rs`, `browser_state.slint`, `browser_modal.slint`
-      и кнопка запуска внизу левого меню (`sidebar.slint`); `.onion`-ссылки принудительно идут через Tor.
-  (4) Единый 4-зонный редизайн «Сообщество» строго на токенах `Theme.*` AsrX (`#60CDFF` / `#0067C0`):
-      - Убраны 4 верхние вкладки (`community_tabs.slint` и `community_catalog_pane.slint` удалены),
-        интерфейс собран из `community_{view,widgets,top_bar,sidebar,chat_view,catalog_view,drawer,modals}.slint`.
-      - В `asrx-p2p` добавлен `ProfileUpdatePacket` (wire v1, совместимый хвост `PacketBody`),
-        таблицы `peer_prefs`, `room_prefs`, `local_profile` (`db_prefs.rs`), глобальный FTS5-поиск
-        (`worker_prefs.rs`), фильтр игнора пиров и счётчик непрочитанных на сайдбаре без mute-комнат.
-      - В `crates/app` логика разделена на `p2p_ui_sink.rs`, `p2p_ui_mappers.rs` и `p2p_ui_prefs.rs`.
-  (5) Ранее в v1.5.0 выполнены единый Fluent-редизайн «Моей волны» + «Пересобрать волну»,
-      перемотка FLAC/VBR + двухпоточный `Crossfade`, бесключевые парсеры музыки и LAN P2P двух копий.
+  Выполнены 3 запрошенные функции ветки v1.5.0 (встроенный видеоплеер отложен по запросу; 0 файлов `> 500` строк; 0 `TODO`/заглушек; новые крейты не добавлялись):
+  (A) Таймер сна и автовыключение ПК (`core/power.rs`, `platform/power.rs`, `app/power_bridge.rs`,
+      `power_state.slint`, `power_modal.slint`, `statusbar.slint`, `downloads_view.slint`):
+      по таймеру, после всех загрузок или после фильма/музыки, с 60-сек окном отмены, остановкой медиа, паузой загрузок и сбросом SQLite WAL.
+  (B) Пользовательские плейлисты музыки и импорт `.m3u` / ссылок (`core/music_playlists.rs`, `infra/db_music_custom.rs`,
+      `app/music_playlists_bridge.rs`, `music_playlists_state.slint`, `music_playlists_tab.slint`,
+      `music_playlist_modals.slint`, `music_playlist_tabs.slint`, `music_view.slint`, `music_ctx_modal.slint`):
+      свои папки, порядок `↑/↓`, «+ Текущий трек» и меню `⋯`, импорт локальных `.m3u`/`.m3u8` и HTTP(S) ссылок через VPN-фолбэк.
+  (C) Режим Android TV / Пульт D-Pad (`MainActivity.kt`, `android_bridge.rs`, `tv_home_grid.slint`,
+      `overlays.slint`, `statusbar.slint`, `device_preview_bar.slint`, `stage8_helpers.rs`):
+      автоопределение `UI_MODE_TYPE_TELEVISION`, ручной переключатель `ТВ` (сохраняется в `settings.extra["tv_mode_enabled"]`),
+      крупные 10-foot плитки и фокус `Theme.accent` с управлением стрелками, OK и Назад.
+  Ранее выполнены доработки v1.5.0 (исправления CI в `music_search_youtube.rs`, `music_wave_tab.slint`,
+  `p2p_updater_host.rs`, `community_sidebar.slint`, `db_browser.rs`, `music_ytdlp.rs`; видео-фильтр «Раздач»;
+  встроенный браузер AWG/Tor; единое 4-зонное «Сообщество»; Fluent «Моя волна», перемотка FLAC/Crossfade,
+  бесключевые парсеры музыки и LAN P2P двух копий).
   Примечание по верификации: в контейнере превью AI Studio установлен Node/Vite
   (`compile_applet`/`lint_applet`), но отсутствует Rust toolchain (`cargo`) и Android Gradle SDK;
   полная компиляция Rust/Slint/APK и прогон `cargo test` выполняются в GitHub Actions CI.

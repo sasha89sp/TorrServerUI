@@ -1,6 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { MusicState, MusicTrackRow } from "../music_state.slint";
+import { MusicPlaylistsState } from "../music_playlists_state.slint";
 import { MusicPlayerDeck } from "music_player_deck.slint";
 import { MusicPlaylistTabs } from "music_playlist_tabs.slint";
 import { MusicWaveTab } from "music_wave_tab.slint";
@@ -8,6 +9,8 @@ import { MusicTopTab } from "music_top_tab.slint";
 import { MusicSearchTab } from "music_search_tab.slint";
 import { MusicLibraryTab } from "music_library_tab.slint";
 import { MusicQueueCard } from "music_queue_card.slint";
+import { MusicPlaylistsTab } from "music_playlists_tab.slint";
+import { MusicCreatePlaylistModal, MusicAddToPlaylistModal } from "music_playlist_modals.slint";
 import { MusicSoundModal } from "music_sound_modal.slint";
 import { MusicCtxModal } from "music_ctx_modal.slint";
 
@@ -85,6 +88,7 @@ export component MusicView inherits Rectangle {
                     }
                 }
                 if MusicState.subtab == 4 : MusicQueueCard { compact: root.compact; }
+                if MusicState.subtab == 6 : MusicPlaylistsTab { compact: root.compact; }
             }
         }
     }
@@ -108,5 +112,17 @@ export component MusicView inherits Rectangle {
         seeding: root.ctx-seeding;
         can-seed: root.ctx-can-seed;
         close => { root.ctx-open = false; }
+    }
+
+    if MusicPlaylistsState.create-modal-open : MusicCreatePlaylistModal {
+        x: 0px; y: 0px;
+        width: parent.width;
+        height: parent.height;
+    }
+
+    if MusicPlaylistsState.add-modal-open : MusicAddToPlaylistModal {
+        x: 0px; y: 0px;
+        width: parent.width;
+        height: parent.height;
     }
 }

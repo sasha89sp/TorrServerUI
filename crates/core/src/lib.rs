@@ -16,9 +16,11 @@ pub mod music;
 pub mod music_ext;
 pub mod music_filter;
 pub mod music_match;
+pub mod music_playlists;
 pub mod music_query;
 pub mod p2p_settings;
 pub mod playlists;
+pub mod power;
 pub mod search;
 pub mod search_advice;
 pub mod series_tracker;
@@ -82,11 +84,18 @@ pub use music_ext::{rgb_to_hex, MusicRepeatMode, PinnedMusicPlaylist, SleepTimer
 pub use music_match::{
     music_query_track_relevance, music_track_match_score, transliterate_cyrillic_to_latin,
 };
+pub use music_playlists::{
+    parse_m3u_playlist, split_playlist_artist_title, CustomMusicPlaylist, M3uParsedEntry,
+};
 pub use music_query::pick_smart_wave_query_with_chart;
 pub use playlists::{
     export_playlist_json, export_playlist_m3u, extract_episode_code, select_next_unwatched_file,
     Playlist, PlaylistExportBundle, PlaylistExportItem, PlaylistSettings, SmartPlayTarget,
     PLAYLIST_ALL_ID, PLAYLIST_MINE_ID, PLAYLIST_SHARED_ID,
+};
+pub use power::{
+    format_power_remaining, power_minutes_from_index, PowerAction, PowerTrigger,
+    POWER_COUNTDOWN_WARNING_SECS, POWER_DURATION_PRESETS_MIN,
 };
 pub use search::{
     build_all_versions_query, curate_for_simple_mode, deduplicate_search_results,

@@ -1,3 +1,4 @@
+#[cfg(not(target_os = "android"))]
 use reqwest::Client;
 #[cfg(not(target_os = "android"))]
 use serde_json::Value;
@@ -6,9 +7,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 #[cfg(not(target_os = "android"))]
 use std::process::Command;
+#[cfg(not(target_os = "android"))]
 use std::time::Duration;
 use torrserver_core::MusicTrack;
 
+#[cfg(not(target_os = "android"))]
 fn ytdlp_client(proxy_url: Option<&str>) -> Client {
     let mut b = Client::builder()
         .connect_timeout(Duration::from_secs(10))

@@ -185,6 +185,44 @@ pub fn wire_mobile_ui_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
 
     // Desktop Device Preview switcher (0 = Windows/Desktop, 1 = Tablet 768px, 2 = Android Phone 412px)
     let pc = ui.global::<PlatformCapsState>();
+    let initial_tv_mode = ctrl
+        .settings
+        .lock()
+        .ok()
+        .and_then(|s| s.extra.get("tv_mode_enabled").and_then(|v| v.as_bool()))
+        .unwrap_or_else(torrserver_platform::is_android_tv);
+    pc.set_tv_mode(initial_tv_mode);
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        pc.on_toggle_tv_mode(move || {
+            let mut next_tv = false;
+            c.mutate_settings(|s| {
+                let cur = s
+                    .extra
+                    .get("tv_mode_enabled")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or_else(torrserver_platform::is_android_tv);
+                next_tv = !cur;
+                s.extra.insert(
+                    "tv_mode_enabled".to_string(),
+                    serde_json::Value::Bool(next_tv),
+                );
+            });
+            if let Some(win) = w.upgrade() {
+                win.global::<PlatformCapsState>().set_tv_mode(next_tv);
+            }
+            show_toast(
+                &c.runtime,
+                &w,
+                if next_tv {
+                    "Включён режим ТВ (пульт D-Pad: ↑ ↓ ← →, OK, Назад)"
+                } else {
+                    "Режим ТВ выключен"
+                },
+            );
+        });
+    }
     {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();

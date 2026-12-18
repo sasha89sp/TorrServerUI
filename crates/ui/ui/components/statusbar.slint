@@ -2,6 +2,7 @@ import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
 import { DiagnosticsState } from "../stage67_state.slint";
+import { PowerState } from "../power_state.slint";
 
 component ModeSegBtn inherits Rectangle {
     in property <string> label;
@@ -191,6 +192,41 @@ export component StatusBar inherits Rectangle {
                 if !compact && !PlatformCapsState.simple-mode && dht-text != "" && dht-text != "0" : Text { text: "DHT " + dht-text; color: Theme.text-secondary; font-size: Theme.font-badge; vertical-alignment: center; }
                 if !PlatformCapsState.simple-mode && (!compact || engine-online) : Text { text: "Ping " + ping-text; color: Theme.status-success; font-size: Theme.font-badge; vertical-alignment: center; }
 
+                // Sleep Timer & Auto-Power trigger pill
+                if !compact : VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 19px;
+                        border-radius: 4px;
+                        background: PowerState.active
+                            ? Theme.status-warning.transparentize(0.82)
+                            : (pwr-ta.has-hover ? Theme.bg-subtle : Theme.bg-elevated);
+                        border-width: PowerState.active ? 1px : 0px;
+                        border-color: Theme.status-warning.transparentize(0.45);
+                        pwr-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { PowerState.open-modal(); }
+                            changed has-hover => {
+                                MiniConsoleState.hover-tooltip = self.has-hover
+                                    ? "Таймер сна и автовыключение ПК (по таймеру, после загрузок или медиа)" : "";
+                            }
+                        }
+                        HorizontalLayout {
+                            padding-left: 6px;
+                            padding-right: 6px;
+                            Text {
+                                text: PowerState.active && PowerState.status-label != ""
+                                    ? PowerState.status-label
+                                    : "Сон";
+                                color: PowerState.active ? Theme.status-warning : Theme.text-secondary;
+                                font-size: 10px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+
                 // Desktop viewport & Lite Mode (Режим Лайт) switcher
                 if !compact && PlatformCapsState.can-preview-device : VerticalLayout {
                     alignment: center;
@@ -223,6 +259,12 @@ export component StatusBar inherits Rectangle {
                                     tooltip-text: "Предпросмотр мобильного интерфейса Android 412×860 (Ctrl+Shift+M)";
                                     active: PlatformCapsState.preview-mode == 2;
                                     clicked => { PlatformCapsState.set-preview-mode(2); }
+                                }
+                                ModeSegBtn {
+                                    label: "ТВ";
+                                    tooltip-text: "Режим Android TV / Пульт D-Pad (стрелки, OK, Назад)";
+                                    active: PlatformCapsState.tv-mode;
+                                    clicked => { PlatformCapsState.toggle-tv-mode(); }
                                 }
                             }
                         }

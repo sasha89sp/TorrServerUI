@@ -1,6 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { MusicState } from "../music_state.slint";
+import { MusicPlaylistsState } from "../music_playlists_state.slint";
 import { MiniConsoleState } from "../stage8_state.slint";
 
 component PlaylistTabItem inherits Rectangle {
@@ -111,6 +112,12 @@ export component MusicPlaylistTabs inherits Rectangle {
                     badge-count: MusicState.queue-count;
                     active: MusicState.subtab == 4;
                     clicked => { MusicState.select-subtab(4); }
+                }
+                PlaylistTabItem {
+                    label: "📁 Плейлисты";
+                    badge-count: MusicPlaylistsState.playlists-count;
+                    active: MusicState.subtab == 6;
+                    clicked => { MusicState.select-subtab(6); }
                 }
 
                 if MusicState.pinned-playlists.length > 0 : VerticalLayout {

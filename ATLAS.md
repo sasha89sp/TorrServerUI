@@ -52,6 +52,8 @@
 - `crates/core/src/music_ext.rs` — расширения «Моей волны»: `MusicRepeatMode`, `SleepTimerPreset`, `PinnedMusicPlaylist`, форматирование длительности (`format_music_duration`) и сводки вкусов.
 - `crates/core/src/music_filter.rs` — фильтрация музыкальных торрентов и аудиофайлов (`is_rejected_music_torrent`, `is_acceptable_audio_file`), MIME-типы, парсер `Artist - Title` из имён файлов и определение жанровых тегов (`parse_track_metadata`, `infer_genre_tags`).
 - `crates/core/src/music_query.rs` — умный планировщик запросов «Моей волны» (`pick_next_wave_query`) с учётом жанров/поджанров/языка/эпохи, полураспада давности вкусов, похожих исполнителей, антиповтора 30 треков и ограничения не более 2 треков одного артиста подряд.
+- `crates/core/src/music_playlists.rs` — модели пользовательских плейлистов музыки (`CustomMusicPlaylist`, `M3uParsedEntry`) и парсер `.m3u`/`.m3u8` (`parse_m3u_playlist`, `split_playlist_artist_title`).
+- `crates/core/src/power.rs` — модели таймера сна и автовыключения ПК (`PowerAction`, `PowerTrigger`, `POWER_COUNTDOWN_WARNING_SECS`, форматирование обратного отсчёта).
 - `crates/core/src/i18n/mod.rs` — определение `StringsBundle` и маршрутизатор локализации `strings_for`.
 - `crates/core/src/i18n/ru.rs` — русская локализация (`StringsBundle`, все этапы 0–8).
 - `crates/core/src/i18n/en.rs` — английская локализация (`StringsBundle`, все этапы 0–8).
@@ -83,6 +85,7 @@
 - `crates/platform/src/webview_macos.rs` — нативное окно macOS `WKWebView` (`tao` + `wry`) для открытия ссылок внутри приложения в изолированном подпроцессе (`--internal-webview`).
 - `crates/platform/src/win_proxy.rs` — управление системным прокси Windows (WinINET `HKCU\...\Internet Settings` + `InternetSetOptionW`) без прав администратора/UAC, с сохранением/восстановлением исходных настроек и очисткой при запуске.
 - `crates/platform/src/dpapi.rs` — системная защита секретов: Windows DPAPI (`CryptProtectData`/`CryptUnprotectData`), macOS Keychain (`security`) и Android Keystore (AES-256-GCM через JNI).
+- `crates/platform/src/power.rs` — безопасное выполнение действий сна/выключения ОС (`supports_os_power_actions`, `execute_power_action`: Windows `shutdown`/`rundll32`, macOS `pmset`/`osascript`, Linux `systemctl`).
 - `crates/platform/src/profiler.rs` — кроссплатформенный Live-профайлер (Win32 CPU/WorkingSet/Handles/GDI/USER, macOS/Linux RSS, `sample_pid_memory_bytes` для раздельного замера RAM MatriX) и безопасный запуск внешних модулей внутри `UserData/modules/`.
 
 ## Слой `infra` (`crates/infra` — хранилище, БД, TorrServer API, логи)
@@ -95,6 +98,7 @@
 - `crates/infra/src/db_lampa.rs` — таблицы `lampa_timeline` и `playback_positions`, CRUD-методы `AppDatabase` для хранения/слияния отметок и точных таймкодов (`file_view`, `online_watched_last`, `torrents_view`, `playback_positions`), миграция позиций при замене раздачи (`migrate_playback_positions`) и снапшот-синхронизация WebDAV.
 - `crates/infra/src/db_music.rs` — идемпотентные SQLite-таблицы `music_tastes`, `music_tracks` (включая `album`, `stream_url`, `source_provider`, формат, битрейт, частоту, разрядность и ReplayGain) и `music_pinned_playlists`, взвешенное обновление профиля вкусов (`adjust_music_taste`) с полураспадом давности, библиотека и дизлайки.
 - `crates/infra/src/db_music_playlists.rs` — CRUD-методы SQLite для закреплённых поисковых плейлистов `PinnedMusicPlaylist` (`list_pinned_music_playlists`, `upsert_pinned_music_playlist`, `delete_pinned_music_playlist`).
+- `crates/infra/src/db_music_custom.rs` — SQLite-таблицы `music_custom_playlists` и `music_custom_playlist_tracks` (создание, переименование, удаление, сортировка, хранение снимков треков `track_json`).
 - `crates/infra/src/db_music_sync.rs` — путь-независимый экспорт и слияние `music_sync.json` для WebDAV-синхронизации вкусов и избранных треков без перезаписи локальных `saved_path`.
 - `crates/infra/src/db_browser.rs` — SQLite-таблица закладок встроенного браузера (`browser_bookmarks`) и CRUD-методы `AppDatabase` для сохранения ссылок и режима маршрутизации (`Авто`/`AWG`/`Tor`/`Напрямую`).
 - `crates/infra/src/music_tags.rs` — чтение аудиотегов, реальной длительности, альбома, битрейта, `ReplayGain`, встроенных обложек через `lofty` 0.22, автоисправление `Windows-1251 → UTF-8` и расчёт доминирующего ambient-цвета обложки (`extract_dominant_ambient_rgb`).
@@ -413,6 +417,11 @@
 - `crates/app/src/music_bridge_extra.rs` — проекция и привязка колбэков единого плеера, волны, пересборки, прямого поиска, очереди, звука/таймера сна, закреплённых плейлистов и `yt-dlp`.
 - `crates/app/src/music_bridge_wire.rs` — привязка колбэков транспорта, фильтров волны, вкладок «Топ»/«Поиск»/«Мои треки» и очереди к `MainWindow`.
 - `crates/app/src/music_actions.rs` — лайки/дизлайки с пересчётом вкусов и автоскачиванием, офлайн-сохранение трека (торренты и прямые HTTPS-потоки), раскрытие в папке, Magnet/LAN, удаление и ТВ-каст.
+- `crates/app/src/music_playlists_bridge.rs` — привязка `MusicPlaylistsState` (CRUD пользовательских плейлистов, добавление из меню `⋯`, перестановка треков, импорт `.m3u` файлов и ссылок через `fetch_text_via_vpn_fallback`, резолв треков без URL через прямой поиск).
+- `crates/app/src/power_bridge.rs` — логика таймера сна и автовыключения ПК (`PowerContext`, фоновый цикл с 60-сек предупреждением, остановка медиа, пауза загрузок и сброс SQLite WAL).
+- `crates/ui/ui/power_state.slint`, `crates/ui/ui/components/power_modal.slint` — состояние `PowerState` и модальные окна настройки таймера сна / 60-сек предупреждения.
+- `crates/ui/ui/music_playlists_state.slint`, `crates/ui/ui/components/music_playlists_tab.slint`, `music_playlist_modals.slint` — вкладка «📁 Плейлисты» и модалки создания / добавления трека.
+- `crates/ui/ui/components/tv_home_grid.slint` — полноэкранный 10-foot интерфейс Android TV / Google TV с D-Pad навигацией (`↑ ↓ ← →`, `OK`, `Назад`).
 - `crates/app/src/search_state.rs` — потокобезопасное состояние поиска (`SearchContext`, включая `genre_filter`, кеш жанров `cached_genres`, `query_generation`, `jacred_api_key`, `selected_id` и `preview_meta`) и истории (`HistoryContext`).
 - `crates/app/src/search_add.rs` — добавление результатов поиска в библиотеку с переносом кешированного постера/кадров, автоподтяжкой метаданных/сидов на лету и фоновой пакетной догрузкой по всему запросу (`EntireQuery`).
 - `crates/app/src/search_bridge.rs` — привязка `SearchState` (включая фильтр жанров, кастомный жанр, чип «Только видео» и открытие темы через `link_opener`), поиск и Топ 24ч через AmneziaWG failover, публикация статусов провайдеров, засев прямых оценок JacRed и делегирование добавления в `search_add.rs`.

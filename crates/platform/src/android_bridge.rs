@@ -394,6 +394,16 @@ mod jni_impl {
         if env.exception_check().unwrap_or(false) { let _ = env.exception_clear(); }
         res
     }
+
+    pub fn is_television_device() -> bool {
+        let Some(ctx) = current_ctx() else { return false; };
+        let Ok(mut env) = ctx.vm.attach_current_thread() else { return false; };
+        let res = env
+            .call_method(&ctx.activity, "isTelevisionDevice", "()Z", &[])
+            .and_then(|v| v.z());
+        if env.exception_check().unwrap_or(false) { let _ = env.exception_clear(); }
+        res.unwrap_or(false)
+    }
 }
 
 /// Initializes the Android JNI runtime bridge from `slint::android::AndroidApp` pointers.
@@ -472,4 +482,12 @@ pub fn android_native_library_dir() -> Option<PathBuf> {
     { jni_impl::get_native_library_dir() }
     #[cfg(not(target_os = "android"))]
     { None }
+}
+
+/// Returns true when running on Android TV / Google TV (`UI_MODE_TYPE_TELEVISION`).
+pub fn is_android_tv() -> bool {
+    #[cfg(target_os = "android")]
+    { jni_impl::is_television_device() }
+    #[cfg(not(target_os = "android"))]
+    { false }
 }

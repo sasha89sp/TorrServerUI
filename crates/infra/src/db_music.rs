@@ -63,6 +63,7 @@ pub fn ensure_music_tables(conn: &Connection) -> Result<(), DbError> {
     for stmt in alter_stmts {
         let _ = conn.execute(stmt, []);
     }
+    crate::db_music_custom::ensure_custom_music_playlist_tables(conn)?;
     Ok(())
 }
 

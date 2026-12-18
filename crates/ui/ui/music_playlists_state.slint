@@ -1,0 +1,52 @@
+export struct CustomPlaylistRow {
+    id: string,
+    name: string,
+    track-count: int,
+    source-hint: string,
+    active: bool,
+}
+
+export struct CustomPlaylistTrackRow {
+    id: string,
+    title: string,
+    artist: string,
+    format-badge: string,
+    duration-text: string,
+    playing: bool,
+    is-stream: bool,
+}
+
+export global MusicPlaylistsState {
+    in-out property <[CustomPlaylistRow]> playlists;
+    in-out property <int> playlists-count: 0;
+    in-out property <string> active-id: "";
+    in-out property <string> active-name: "";
+    in-out property <string> active-source: "";
+    in-out property <[CustomPlaylistTrackRow]> active-tracks;
+    in-out property <bool> importing: false;
+    in-out property <string> import-status: "";
+
+    in-out property <bool> create-modal-open: false;
+    in-out property <bool> add-modal-open: false;
+    in-out property <string> pending-track-id: "";
+    in-out property <string> pending-track-title: "";
+
+    callback open-create-modal();
+    callback close-create-modal();
+    callback create-playlist(string);
+    callback rename-playlist(string, string);
+    callback delete-playlist(string);
+    callback select-playlist(string);
+    callback play-all();
+    callback play-track(string);
+    callback remove-track(string);
+    callback move-track(string, int);
+    callback import-m3u-file();
+    callback import-m3u-url(string);
+
+    callback open-add-current();
+    callback open-add-track(string, string);
+    callback close-add-modal();
+    callback add-to-playlist(string);
+    callback create-and-add(string);
+}

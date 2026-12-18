@@ -1,0 +1,383 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { PlatformCapsState } from "../stage8_state.slint";
+import { TorrentSummaryRow } from "../types.slint";
+
+component TvNavTile inherits Rectangle {
+    in property <string> icon-text;
+    in property <string> label;
+    in property <bool> focused: false;
+    callback clicked();
+
+    height: 68px;
+    horizontal-stretch: 1;
+    border-radius: 12px;
+    background: root.focused ? Theme.accent : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
+    border-width: root.focused ? 3px : 1px;
+    border-color: root.focused ? Theme.text-on-accent : Theme.border-default;
+    drop-shadow-blur: root.focused ? 18px : 0px;
+    drop-shadow-color: root.focused ? Theme.accent.transparentize(0.45) : transparent;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 10px;
+        alignment: center;
+        Text {
+            text: root.icon-text;
+            color: root.focused ? Theme.text-on-accent : Theme.accent;
+            font-size: 20px;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.label;
+            color: root.focused ? Theme.text-on-accent : Theme.text-primary;
+            font-size: 16px;
+            font-weight: 700;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+component TvTorrentTile inherits Rectangle {
+    in property <TorrentSummaryRow> item;
+    in property <bool> focused: false;
+    callback clicked();
+
+    height: 156px;
+    border-radius: 14px;
+    background: root.focused ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
+    border-width: root.focused ? 3px : 1px;
+    border-color: root.focused ? Theme.accent : Theme.border-default;
+    drop-shadow-blur: root.focused ? 20px : 0px;
+    drop-shadow-color: root.focused ? Theme.accent.transparentize(0.55) : transparent;
+    clip: true;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding: 12px;
+        spacing: 14px;
+
+        Rectangle {
+            width: 88px;
+            height: 132px;
+            border-radius: 8px;
+            background: Theme.bg-subtle;
+            clip: true;
+
+            if item.has-poster : Image {
+                source: item.poster-image;
+                width: parent.width;
+                height: parent.height;
+                image-fit: cover;
+            }
+            if !item.has-poster : Text {
+                text: item.poster-tag != "" ? item.poster-tag : "TV";
+                color: Theme.text-muted;
+                font-size: 18px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 6px;
+            alignment: start;
+
+            Text {
+                text: item.title;
+                color: Theme.text-primary;
+                font-size: 17px;
+                font-weight: 700;
+                wrap: word-wrap;
+                max-height: 52px;
+                overflow: elide;
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                if item.quality-badge != "" : Rectangle {
+                    height: 22px;
+                    border-radius: 5px;
+                    background: Theme.accent-soft;
+                    HorizontalLayout {
+                        padding-left: 7px; padding-right: 7px;
+                        Text { text: item.quality-badge; color: Theme.accent; font-size: 11px; font-weight: 700; vertical-alignment: center; }
+                    }
+                }
+                if item.rating-kp != "" : Rectangle {
+                    height: 22px;
+                    border-radius: 5px;
+                    background: Theme.bg-elevated;
+                    HorizontalLayout {
+                        padding-left: 7px; padding-right: 7px;
+                        Text { text: "КП " + item.rating-kp; color: Theme.status-warning; font-size: 11px; font-weight: 700; vertical-alignment: center; }
+                    }
+                }
+                if item.size-text != "" : Text {
+                    text: item.size-text;
+                    color: Theme.text-secondary;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+            }
+
+            Rectangle { vertical-stretch: 1; }
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: item.update-badge != "" ? item.update-badge
+                        : (item.is-active ? "Активен" : (item.is-series ? "Сериал" : "Готов к запуску"));
+                    color: root.focused ? Theme.accent : Theme.text-secondary;
+                    font-size: 12px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                if root.focused : Rectangle {
+                    height: 26px;
+                    border-radius: 6px;
+                    background: Theme.accent;
+                    HorizontalLayout {
+                        padding-left: 10px; padding-right: 10px;
+                        Text { text: "OK • Смотреть"; color: Theme.text-on-accent; font-size: 11px; font-weight: 700; vertical-alignment: center; }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Full 10-foot Android TV / Google TV D-Pad interface driven by arrow keys, OK/Enter, and Back/Escape.
+export component TvHomeOverlay inherits Rectangle {
+    in property <[TorrentSummaryRow]> torrents;
+    callback open-tab(int);
+    callback play-torrent(string);
+
+    property <int> nav-count: 5;
+    property <int> focus-area: 0; // 0 = top nav row, 1 = torrent cards list
+    property <int> nav-idx: 0;
+    property <int> card-idx: 0;
+
+    background: Theme.bg-base;
+    forward-focus: dpad;
+
+    function tab-for-nav(idx: int) -> int {
+        idx == 0 ? 0 : (idx == 1 ? 1 : (idx == 2 ? 8 : (idx == 3 ? 2 : 6)))
+    }
+
+    function activate-focused() {
+        if root.focus-area == 0 {
+            root.open-tab(root.tab-for-nav(root.nav-idx));
+            PlatformCapsState.toggle-tv-mode();
+        } else if root.torrents.length > 0 && root.card-idx < root.torrents.length {
+            root.play-torrent(root.torrents[root.card-idx].hash);
+        }
+    }
+
+    dpad := FocusScope {
+        width: parent.width;
+        height: parent.height;
+
+        init => { self.focus(); }
+
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                PlatformCapsState.toggle-tv-mode();
+                return EventResult.accept;
+            }
+            if event.text == Key.Return || event.text == " " {
+                root.activate-focused();
+                return EventResult.accept;
+            }
+            if event.text == Key.LeftArrow {
+                if root.focus-area == 0 {
+                    root.nav-idx = max(0, root.nav-idx - 1);
+                } else {
+                    root.card-idx = max(0, root.card-idx - 1);
+                }
+                return EventResult.accept;
+            }
+            if event.text == Key.RightArrow {
+                if root.focus-area == 0 {
+                    root.nav-idx = min(root.nav-count - 1, root.nav-idx + 1);
+                } else if root.torrents.length > 0 {
+                    root.card-idx = min(root.torrents.length - 1, root.card-idx + 1);
+                }
+                return EventResult.accept;
+            }
+            if event.text == Key.DownArrow {
+                if root.focus-area == 0 {
+                    if root.torrents.length > 0 {
+                        root.focus-area = 1;
+                        root.card-idx = min(root.card-idx, root.torrents.length - 1);
+                    }
+                } else if root.torrents.length > 0 && root.card-idx + 1 < root.torrents.length {
+                    root.card-idx = root.card-idx + 1;
+                }
+                return EventResult.accept;
+            }
+            if event.text == Key.UpArrow {
+                if root.focus-area == 1 {
+                    if root.card-idx > 0 {
+                        root.card-idx = root.card-idx - 1;
+                    } else {
+                        root.focus-area = 0;
+                    }
+                }
+                return EventResult.accept;
+            }
+            return EventResult.reject;
+        }
+    }
+
+    VerticalLayout {
+        padding: 28px;
+        spacing: 20px;
+
+        // 10-foot TV Header
+        HorizontalLayout {
+            spacing: 16px;
+            alignment: space-between;
+            VerticalLayout {
+                spacing: 4px;
+                Text {
+                    text: "AsrX TV";
+                    color: Theme.text-primary;
+                    font-size: 28px;
+                    font-weight: 800;
+                }
+                Text {
+                    text: "Пульт D-Pad: ↑ ↓ ← → выбор • OK открыть • Назад выход";
+                    color: Theme.text-secondary;
+                    font-size: 13px;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    height: 38px;
+                    border-radius: 9px;
+                    background: exit-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface;
+                    border-width: 1px;
+                    border-color: Theme.border-default;
+                    exit-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { PlatformCapsState.toggle-tv-mode(); }
+                    }
+                    HorizontalLayout {
+                        padding-left: 16px; padding-right: 16px;
+                        Text {
+                            text: "Обычный режим";
+                            color: Theme.text-primary;
+                            font-size: 13px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Large D-Pad Navigation Tiles
+        HorizontalLayout {
+            spacing: 12px;
+            TvNavTile {
+                icon-text: "▶";
+                label: "Торренты";
+                focused: root.focus-area == 0 && root.nav-idx == 0;
+                clicked => { root.focus-area = 0; root.nav-idx = 0; root.activate-focused(); }
+            }
+            TvNavTile {
+                icon-text: "⌕";
+                label: "Поиск";
+                focused: root.focus-area == 0 && root.nav-idx == 1;
+                clicked => { root.focus-area = 0; root.nav-idx = 1; root.activate-focused(); }
+            }
+            TvNavTile {
+                icon-text: "♪";
+                label: "Музыка";
+                focused: root.focus-area == 0 && root.nav-idx == 2;
+                clicked => { root.focus-area = 0; root.nav-idx = 2; root.activate-focused(); }
+            }
+            TvNavTile {
+                icon-text: "↓";
+                label: "Загрузки";
+                focused: root.focus-area == 0 && root.nav-idx == 3;
+                clicked => { root.focus-area = 0; root.nav-idx = 3; root.activate-focused(); }
+            }
+            TvNavTile {
+                icon-text: "⚙";
+                label: "Настройки";
+                focused: root.focus-area == 0 && root.nav-idx == 4;
+                clicked => { root.focus-area = 0; root.nav-idx = 4; root.activate-focused(); }
+            }
+        }
+
+        Text {
+            text: root.torrents.length > 0 ? "Медиатека (" + root.torrents.length + ")" : "Медиатека пуста";
+            color: Theme.text-secondary;
+            font-size: 15px;
+            font-weight: 700;
+        }
+
+        ScrollView {
+            vertical-stretch: 1;
+            horizontal-scrollbar-policy: always-off;
+
+            VerticalLayout {
+                spacing: 14px;
+                alignment: start;
+
+                if root.torrents.length == 0 : Rectangle {
+                    height: 180px;
+                    border-radius: 14px;
+                    background: Theme.bg-surface;
+                    border-width: 1px;
+                    border-color: Theme.border-default;
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 8px;
+                        Text {
+                            text: "Добавьте первый фильм или сериал";
+                            color: Theme.text-primary;
+                            font-size: 18px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                        }
+                        Text {
+                            text: "Выберите «Поиск» или «Торренты» на верхней панели пультом и нажмите OK.";
+                            color: Theme.text-secondary;
+                            font-size: 13px;
+                            horizontal-alignment: center;
+                        }
+                    }
+                }
+
+                // 10-foot rows laid out in explicit 3-column bands so software renderer handles focus reliably
+                for item[idx] in root.torrents : TvTorrentTile {
+                    item: item;
+                    focused: root.focus-area == 1 && root.card-idx == idx;
+                    clicked => {
+                        root.focus-area = 1;
+                        root.card-idx = idx;
+                        root.play-torrent(item.hash);
+                    }
+                }
+            }
+        }
+    }
+}

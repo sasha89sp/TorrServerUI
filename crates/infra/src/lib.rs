@@ -4,6 +4,7 @@ pub mod db;
 pub mod db_browser;
 pub mod db_lampa;
 pub mod db_music;
+pub mod db_music_custom;
 pub mod db_music_playlists;
 pub mod db_music_sync;
 pub mod db_stage8;
