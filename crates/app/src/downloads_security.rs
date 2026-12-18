@@ -56,7 +56,7 @@ pub fn set_alert_banner(
             let ds = win.global::<DownloadsState>();
             ds.set_alert_banner_kind(SharedString::from(k));
             ds.set_alert_banner_text(SharedString::from(t));
-            ds.set_alert_banner_action_id(SharedString::from(a));
+            ds.set_alert_banner_action_label(SharedString::from(a));
         }
     });
 }
@@ -121,8 +121,8 @@ pub fn enqueue_with_preflight_checks(
             if let Some(win) = w.upgrade() {
                 let ds = win.global::<DownloadsState>();
                 ds.set_disk_warn_title(SharedString::from(title));
-                ds.set_disk_warn_needed(SharedString::from(needed));
-                ds.set_disk_warn_free(SharedString::from(free_str));
+                ds.set_disk_warn_needed_text(SharedString::from(needed));
+                ds.set_disk_warn_free_text(SharedString::from(free_str));
                 ds.set_disk_warn_open(true);
             }
         });
@@ -264,9 +264,8 @@ pub fn open_local_with_quarantine_check(
             };
             if let Some(win) = weak.upgrade() {
                 let ds = win.global::<DownloadsState>();
-                ds.set_quarantine_file(SharedString::from(file_label));
-                ds.set_quarantine_source(SharedString::from(source));
-                ds.set_quarantine_hash_status(SharedString::from(hash_status));
+                ds.set_quarantine_title(SharedString::from(file_label));
+                ds.set_quarantine_path(SharedString::from(format!("{} • {}", source, hash_status)));
                 ds.set_quarantine_open(true);
             }
             return;
@@ -382,7 +381,7 @@ pub fn toggle_item_sequential(ctrl: &Arc<AppController>, weak: &slint::Weak<Main
     );
 }
 
-pub fn toggle_select_item(ctrl: &AppController, weak: &slint::Weak<MainWindow>, id: &str) {
+pub fn toggle_select_item(ctrl: &Arc<AppController>, weak: &slint::Weak<MainWindow>, id: &str) {
     if let Ok(mut sel) = ctrl.downloads.selected_ids.lock() {
         if !sel.remove(id) {
             sel.insert(id.to_string());
@@ -393,7 +392,7 @@ pub fn toggle_select_item(ctrl: &AppController, weak: &slint::Weak<MainWindow>, 
     }
 }
 
-pub fn toggle_select_all(ctrl: &AppController, weak: &slint::Weak<MainWindow>) {
+pub fn toggle_select_all(ctrl: &Arc<AppController>, weak: &slint::Weak<MainWindow>) {
     let visible_ids: Vec<String> = ctrl.downloads.records.lock()
         .map(|l| l.iter().map(|r| r.id.clone()).collect()).unwrap_or_default();
     if let Ok(mut sel) = ctrl.downloads.selected_ids.lock() {
@@ -406,7 +405,7 @@ pub fn toggle_select_all(ctrl: &AppController, weak: &slint::Weak<MainWindow>) {
     if let Some(win) = weak.upgrade() { sync_downloads_ui(ctrl, &win); }
 }
 
-pub fn clear_selection(ctrl: &AppController, weak: &slint::Weak<MainWindow>) {
+pub fn clear_selection(ctrl: &Arc<AppController>, weak: &slint::Weak<MainWindow>) {
     if let Ok(mut sel) = ctrl.downloads.selected_ids.lock() { sel.clear(); }
     if let Some(win) = weak.upgrade() { sync_downloads_ui(ctrl, &win); }
 }

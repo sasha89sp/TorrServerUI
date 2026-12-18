@@ -10,7 +10,7 @@ use torrserver_ui::slint::{self, ComponentHandle, SharedString};
 use torrserver_ui::{DownloadsState, MainWindow};
 
 use crate::details_state::parse_watched_files_json;
-use crate::downloads_bridge::sync_downloads_ui;
+use crate::downloads_bridge::{open_local_downloaded_file, sync_downloads_ui};
 use crate::downloads_security::open_local_with_quarantine_check;
 use crate::downloads_state::{PendingSeriesDownload, SeriesEpisodeTarget};
 use crate::downloads_worker::{pump_download_queue, resolve_effective_backend};

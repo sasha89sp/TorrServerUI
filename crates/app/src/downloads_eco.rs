@@ -66,7 +66,7 @@ pub fn toggle_eco_contract(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
         });
 
         if let Some(win) = weak.upgrade() {
-            win.global::<DownloadsState>().set_eco_contract(true);
+            win.global::<DownloadsState>().set_eco_contract_active(true);
             win.global::<SeriesTrackerState>()
                 .set_status_note(SharedString::from("Eco-контракт: фон приостановлен"));
             sync_downloads_ui(ctrl, &win);
@@ -102,7 +102,7 @@ pub fn toggle_eco_contract(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
         }
 
         if let Some(win) = weak.upgrade() {
-            win.global::<DownloadsState>().set_eco_contract(false);
+            win.global::<DownloadsState>().set_eco_contract_active(false);
             sync_downloads_ui(ctrl, &win);
         }
         if !restore_ids.is_empty() {

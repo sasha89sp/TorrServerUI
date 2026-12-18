@@ -15,7 +15,7 @@ pub use crate::downloads_aria2::{
     claim_aria2_targets, clear_fallback_mark, mark_fallback_once, refresh_storage_usage_async,
     spawn_aria2_download, start_downloads_maintenance_loop, update_record_and_ui,
 };
-use crate::downloads_bridge::{open_local_downloaded_file, sync_downloads_ui};
+use crate::downloads_bridge::sync_downloads_ui;
 use crate::engine_bridge::re_render_torrents_from_cache;
 use crate::stage8_helpers::show_toast;
 use crate::viewmodel::AppController;

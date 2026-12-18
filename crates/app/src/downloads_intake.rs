@@ -138,7 +138,7 @@ pub fn handle_dropped_torrent_files(
                 .and_then(|s| s.to_str())
                 .unwrap_or("torrent")
                 .to_string();
-            match client.upload_torrent_file(&p, Some(&file_title), None, None).await {
+            match client.upload_torrent_file(&p).await {
                 Ok(hash) => {
                     let h = hash.trim().to_ascii_lowercase();
                     if let Ok(bytes) = std::fs::read(&p) {

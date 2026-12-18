@@ -437,7 +437,7 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     ds.set_storage_categories(ModelRc::new(VecModel::from(cat_rows)));
     ds.set_selected_count(selected_set.len() as i32);
     ds.set_all_selected(!rows.is_empty() && rows.iter().all(|row| row.selected));
-    ds.set_eco_contract(crate::downloads_eco::is_downloads_eco_active());
+    ds.set_eco_contract_active(crate::downloads_eco::is_downloads_eco_active());
     ds.set_category_folders(cfg.category_folders);
     ds.set_quiet_schedule_enabled(cfg.quiet_schedule_enabled);
     ds.set_quiet_limit_mbps(cfg.quiet_limit_mbps as i32);
