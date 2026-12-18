@@ -192,6 +192,49 @@ pub fn wire_mobile_ui_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         .and_then(|s| s.extra.get("tv_mode_enabled").and_then(|v| v.as_bool()))
         .unwrap_or_else(torrserver_platform::is_android_tv);
     pc.set_tv_mode(initial_tv_mode);
+    pc.set_tv_home_open(initial_tv_mode);
+    let initial_os_notify = crate::diagnostics_autofix::os_notifications_enabled(ctrl);
+    pc.set_os_notifications_enabled(initial_os_notify);
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        pc.on_toggle_os_notifications(move || {
+            let mut next_val = true;
+            c.mutate_settings(|s| {
+                let cur = s
+                    .extra
+                    .get("os_notifications_enabled")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
+                next_val = !cur;
+                s.extra.insert(
+                    "os_notifications_enabled".to_string(),
+                    serde_json::Value::Bool(next_val),
+                );
+            });
+            if let Some(win) = w.upgrade() {
+                win.global::<PlatformCapsState>()
+                    .set_os_notifications_enabled(next_val);
+            }
+            show_toast(
+                &c.runtime,
+                &w,
+                if next_val {
+                    "Системные уведомления ОС включены"
+                } else {
+                    "Системные уведомления ОС отключены"
+                },
+            );
+        });
+    }
+    {
+        let w = ui.as_weak();
+        pc.on_set_tv_home_open(move |open| {
+            if let Some(win) = w.upgrade() {
+                win.global::<PlatformCapsState>().set_tv_home_open(open);
+            }
+        });
+    }
     {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
@@ -210,7 +253,9 @@ pub fn wire_mobile_ui_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 );
             });
             if let Some(win) = w.upgrade() {
-                win.global::<PlatformCapsState>().set_tv_mode(next_tv);
+                let g = win.global::<PlatformCapsState>();
+                g.set_tv_mode(next_tv);
+                g.set_tv_home_open(next_tv);
             }
             show_toast(
                 &c.runtime,

@@ -485,4 +485,5 @@ class MainActivity : NativeActivity() {
     } catch (_: Throwable) { false }
 
     fun shareText(title: String, text: String): Boolean = ShareHelper.shareText(this, title, text)
+    fun showNotification(title: String, body: String): Boolean = NotificationHelper.show(this, title, body)
 }

@@ -155,6 +155,84 @@ export component TorSettingsSection inherits Rectangle {
             }
         }
 
+        if VpnState.tor-bootstrapping : HorizontalLayout {
+            spacing: 8px;
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 8px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 4px;
+                background: Theme.bg-subtle;
+                clip: true;
+                Rectangle {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width * max(0.05, min(1.0, VpnState.tor-bootstrap-pct / 100.0));
+                    height: parent.height;
+                    border-radius: 4px;
+                    background: Theme.accent;
+                }
+            }
+            Text {
+                text: VpnState.tor-bootstrap-pct + "%";
+                color: Theme.accent;
+                font-size: Theme.font-badge;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+        }
+
+        if VpnState.tor-bootstrapping && VpnState.tor-bootstrap-stage != "" : Text {
+            text: VpnState.tor-bootstrap-stage;
+            color: Theme.accent;
+            font-size: Theme.font-badge;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+
+            if !compact : TorBtn {
+                label: VpnState.tor-pt-installing ? "Установка..."
+                    : (VpnState.tor-pt-installed ? "lyrebird ✓" : "Установить lyrebird");
+                tooltip-text: "Скачать официальный транспорт lyrebird (obfs4 / Snowflake / WebTunnel) из Tor Expert Bundle в UserData/tor/";
+                accent: !VpnState.tor-pt-installed;
+                clicked => { VpnState.install-tor-lyrebird(); }
+            }
+
+            TorBtn {
+                label: VpnState.tor-bridges-probing ? "Проверка..." : "Вставить и проверить мосты";
+                tooltip-text: "Извлечь мосты из буфера обмена, отсеять мёртвые через TCP-проверку и сохранить живые";
+                clicked => { VpnState.paste-and-probe-tor-bridges(); }
+            }
+
+            TorBtn {
+                label: "Новая цепочка";
+                tooltip-text: "Перестроить цепочку Tor и получить новый выходной IP-адрес";
+                clicked => { VpnState.rotate-tor-circuit(); }
+            }
+
+            TorBtn {
+                label: VpnState.tor-idle-sleep-min == 0
+                    ? "Автосон: Выкл"
+                    : ("Автосон: " + VpnState.tor-idle-sleep-min + " мин");
+                tooltip-text: "Автоматически останавливать Tor после простоя без .onion/Tor-запросов (0 / 10 / 15 / 30 мин)";
+                clicked => { VpnState.cycle-tor-idle-sleep(); }
+            }
+        }
+
+        if compact : HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            TorBtn {
+                label: VpnState.tor-pt-installing ? "Установка..."
+                    : (VpnState.tor-pt-installed ? "lyrebird ✓" : "lyrebird");
+                accent: !VpnState.tor-pt-installed;
+                clicked => { VpnState.install-tor-lyrebird(); }
+            }
+        }
+
         Text {
             text: "Запасной эшелон режима «Авто» (если AmneziaWG недоступен) и автоматический маршрут для .onion-зеркал. Кеш хранится в UserData/tor/. Стриминг TorrServer и загрузки librqbit/aria2c всегда идут напрямую.";
             color: Theme.text-secondary;

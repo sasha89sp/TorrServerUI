@@ -66,6 +66,8 @@ pub struct TorSettings {
     pub local_socks_port: u16,
     /// Optional newline-separated Tor bridge lines (`obfs4`, `snowflake`, `webtunnel`, vanilla).
     pub bridges_text: String,
+    /// Auto-sleep embedded Tor after N idle minutes (0 = never sleep, default 15).
+    pub idle_sleep_minutes: u32,
 }
 
 impl Default for TorSettings {
@@ -74,6 +76,7 @@ impl Default for TorSettings {
             enabled: true,
             local_socks_port: 10809,
             bridges_text: String::new(),
+            idle_sleep_minutes: 15,
         }
     }
 }
@@ -298,6 +301,7 @@ mod tests {
             local_socks_port: 10809,
             bridges_text: "# comment\nBridge obfs4 1.2.3.4:443 ABC\n\nsnowflake 192.0.2.3:80 DEF\n"
                 .to_string(),
+            idle_sleep_minutes: 15,
         };
         let lines = tor.bridge_lines();
         assert_eq!(lines.len(), 2);

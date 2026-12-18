@@ -149,6 +149,7 @@ pub fn sync_vpn_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     vs.set_traffic_total_text(SharedString::from(total_str));
     vs.set_traffic_detail_text(SharedString::from(detail_str));
     vs.set_configs(ModelRc::new(VecModel::from(rows)));
+    crate::tor_bridge::sync_tor_extra_ui(ctrl, ui);
     crate::vpn_sysproxy::sync_sys_proxy_ui(ctrl, ui);
 }
 
@@ -256,7 +257,6 @@ pub fn wire_vpn_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             }
         });
     }
-
     {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
@@ -297,7 +297,6 @@ pub fn wire_vpn_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             crate::vpn_warp::test_tor_connection_action(&c, w.clone());
         });
     }
-
     {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
@@ -308,7 +307,6 @@ pub fn wire_vpn_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             }
         });
     }
-
     {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
@@ -482,6 +480,7 @@ pub fn wire_vpn_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         });
     }
 
+    crate::tor_bridge::wire_tor_extra_callbacks(ctrl, ui);
     crate::vpn_sysproxy::wire_sys_proxy_callbacks(ctrl, ui);
 }
 

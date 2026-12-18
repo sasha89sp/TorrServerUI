@@ -177,6 +177,13 @@ pub fn wire_diagnostics_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
+        ds.on_run_one_click_repair(move || {
+            crate::diagnostics_autofix::run_one_click_repair_action(&c, w.clone());
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
         ds.on_copy_self_check(move || {
             let checks = c
                 .diag

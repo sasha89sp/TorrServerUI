@@ -87,9 +87,14 @@ export component DiagnosticsView inherits Rectangle {
                     vertical-alignment: center;
                 }
                 DiagBtn {
+                    label: DiagnosticsState.repair-running ? "Восстановление..." : "Починить в 1 клик";
+                    tooltip-text: "Очистить кэш сбоев VPN/Tor, перезапустить MatriX при сбое, проверить трекеры и сжать кэш постеров";
+                    accent: true;
+                    clicked => { DiagnosticsState.run-one-click-repair(); }
+                }
+                DiagBtn {
                     label: Strings.diag-btn-copy-ai;
                     tooltip-text: "Скопировать диагностический отчёт в формате Markdown без паролей и ключей";
-                    accent: true;
                     clicked => { DiagnosticsState.copy-ai-snapshot(); }
                 }
                 DiagBtn {
@@ -111,8 +116,12 @@ export component DiagnosticsView inherits Rectangle {
                     spacing: 6px;
                     alignment: start;
                     DiagBtn {
-                        label: Strings.diag-btn-copy-ai;
+                        label: DiagnosticsState.repair-running ? "Восстан..." : "Починить";
                         accent: true;
+                        clicked => { DiagnosticsState.run-one-click-repair(); }
+                    }
+                    DiagBtn {
+                        label: Strings.diag-btn-copy-ai;
                         clicked => { DiagnosticsState.copy-ai-snapshot(); }
                     }
                     DiagBtn {

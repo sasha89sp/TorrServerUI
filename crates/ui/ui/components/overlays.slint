@@ -130,7 +130,7 @@ export component MainOverlays inherits Rectangle {
     if BrowserState.modal-open : BrowserModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
     if PowerState.modal-open : PowerTimerModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
     if PowerState.countdown-open : PowerCountdownModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
-    if PlatformCapsState.tv-mode : TvHomeOverlay {
+    if PlatformCapsState.tv-mode && PlatformCapsState.tv-home-open : TvHomeOverlay {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
         torrents: root.tv-torrents;
         open-tab(idx) => { root.tv-open-tab(idx); }

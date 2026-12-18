@@ -383,11 +383,25 @@ export component Sidebar inherits Rectangle {
                     }
                     if !icons-only : VerticalLayout {
                         alignment: center;
-                        Text {
-                            text: "AWG/Tor";
-                            color: Theme.accent;
-                            font-size: 9px;
-                            font-weight: 700;
+                        Rectangle {
+                            height: 18px;
+                            border-radius: 4px;
+                            background: MiniConsoleState.tor-running
+                                ? Theme.status-success.transparentize(0.84)
+                                : (MiniConsoleState.tor-bootstrapping ? Theme.accent-soft : transparent);
+                            HorizontalLayout {
+                                padding-left: (MiniConsoleState.tor-running || MiniConsoleState.tor-bootstrapping) ? 5px : 0px;
+                                padding-right: (MiniConsoleState.tor-running || MiniConsoleState.tor-bootstrapping) ? 5px : 0px;
+                                Text {
+                                    text: MiniConsoleState.tor-bootstrapping
+                                        ? ("Tor " + MiniConsoleState.tor-bootstrap-pct + "%")
+                                        : (MiniConsoleState.tor-running ? "Tor ON" : "AWG/Tor");
+                                    color: MiniConsoleState.tor-running ? Theme.status-success : Theme.accent;
+                                    font-size: 9px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+                            }
                         }
                     }
                 }

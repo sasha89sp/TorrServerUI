@@ -2,6 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { MusicState, MusicTrackRow } from "../music_state.slint";
 import { MusicPlaylistsState } from "../music_playlists_state.slint";
+import { PlatformCapsState } from "../stage8_state.slint";
 import { MusicPlayerDeck } from "music_player_deck.slint";
 import { MusicPlaylistTabs } from "music_playlist_tabs.slint";
 import { MusicWaveTab } from "music_wave_tab.slint";
@@ -29,10 +30,62 @@ export component MusicView inherits Rectangle {
 
     background: Theme.bg-base;
 
+    init => {
+        if PlatformCapsState.tv-mode {
+            music-dpad.focus();
+        }
+    }
+
+    music-dpad := FocusScope {
+        width: parent.width;
+        height: parent.height;
+        enabled: PlatformCapsState.tv-mode;
+
+        key-pressed(event) => {
+            if !PlatformCapsState.tv-mode {
+                return EventResult.reject;
+            }
+            if event.text == Key.Escape {
+                PlatformCapsState.set-tv-home-open(true);
+                return EventResult.accept;
+            }
+            if event.text == Key.Return || event.text == " " {
+                MusicState.toggle-play-pause();
+                return EventResult.accept;
+            }
+            if event.text == Key.LeftArrow {
+                MusicState.select-subtab(max(0, MusicState.subtab - 1));
+                return EventResult.accept;
+            }
+            if event.text == Key.RightArrow {
+                MusicState.select-subtab(min(6, MusicState.subtab + 1));
+                return EventResult.accept;
+            }
+            return EventResult.reject;
+        }
+    }
+
     VerticalLayout {
         width: parent.width;
         height: parent.height;
         spacing: 0px;
+
+        if PlatformCapsState.tv-mode : Rectangle {
+            height: 26px;
+            background: Theme.accent-soft;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                Text {
+                    text: "ТВ-пульт: ← → вкладки музыки • OK пауза/пуск • Назад в ТВ-меню";
+                    color: Theme.accent;
+                    font-size: Theme.font-badge;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
 
         // Block A: Sticky Unified Top Audio Player Deck
         VerticalLayout {

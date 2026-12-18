@@ -216,6 +216,9 @@ pub fn check_series_updates_now(ctrl: &Arc<AppController>, weak: slint::Weak<Mai
         };
         c.logger.info(format!("Series tracker check: {summary}"));
 
+        if found_new > 0 {
+            crate::diagnostics_autofix::notify_os_if_enabled(&c, "AsrX • Новые серии", &summary);
+        }
         if manual || found_new > 0 {
             show_toast(&c.runtime, &weak, summary.clone());
         }

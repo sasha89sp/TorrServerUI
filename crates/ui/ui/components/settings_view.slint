@@ -120,12 +120,59 @@ export component SettingsView inherits Rectangle {
 
     background: Theme.bg-base;
 
+    init => {
+        if PlatformCapsState.tv-mode {
+            settings-dpad.focus();
+        }
+    }
+
+    settings-dpad := FocusScope {
+        width: parent.width;
+        height: parent.height;
+        enabled: PlatformCapsState.tv-mode;
+
+        key-pressed(event) => {
+            if !PlatformCapsState.tv-mode {
+                return EventResult.reject;
+            }
+            if event.text == Key.Escape {
+                PlatformCapsState.set-tv-home-open(true);
+                return EventResult.accept;
+            }
+            if event.text == Key.LeftArrow {
+                MiniConsoleState.settings-subtab = max(0, MiniConsoleState.settings-subtab - 1);
+                return EventResult.accept;
+            }
+            if event.text == Key.RightArrow {
+                MiniConsoleState.settings-subtab = min(9, MiniConsoleState.settings-subtab + 1);
+                return EventResult.accept;
+            }
+            return EventResult.reject;
+        }
+    }
+
     VerticalLayout {
         width: parent.width;
         height: parent.height;
         spacing: 0px;
 
         // Top Horizontal Underline Tab Bar (horizontally scrollable on narrow/Android viewports)
+        if PlatformCapsState.tv-mode : Rectangle {
+            height: 26px;
+            background: Theme.accent-soft;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                Text {
+                    text: "ТВ-пульт: ← → переключение вкладок настроек • Назад в ТВ-меню";
+                    color: Theme.accent;
+                    font-size: Theme.font-badge;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
         Rectangle {
             height: 44px;
             vertical-stretch: 0;

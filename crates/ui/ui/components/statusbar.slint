@@ -160,6 +160,60 @@ export component StatusBar inherits Rectangle {
                     }
                 }
 
+                // Live Tor status pill: hidden in Simple Mode & compact phones
+                if !compact && !PlatformCapsState.simple-mode : VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 19px;
+                        border-radius: 4px;
+                        background: MiniConsoleState.tor-running
+                            ? Theme.status-success.transparentize(0.84)
+                            : (MiniConsoleState.tor-bootstrapping ? Theme.accent-soft : (tor-sb-ta.has-hover ? Theme.bg-subtle : Theme.bg-elevated));
+                        border-width: (MiniConsoleState.tor-running || MiniConsoleState.tor-bootstrapping) ? 0px : 1px;
+                        border-color: Theme.border-default;
+
+                        tor-sb-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { MiniConsoleState.toggle-tor-power(); }
+                            changed has-hover => {
+                                MiniConsoleState.hover-tooltip = self.has-hover
+                                    ? (MiniConsoleState.tor-bootstrapping
+                                        ? ("Подключение встроенного Tor: " + MiniConsoleState.tor-bootstrap-pct + "%")
+                                        : (MiniConsoleState.tor-running
+                                            ? "Встроенный Tor активен (клик: остановить Tor)"
+                                            : "Встроенный Tor (клик: запустить/включить Tor On-Demand)"))
+                                    : "";
+                            }
+                        }
+
+                        HorizontalLayout {
+                            padding-left: 6px;
+                            padding-right: 6px;
+                            spacing: 4px;
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 6px;
+                                    height: 6px;
+                                    border-radius: 3px;
+                                    background: MiniConsoleState.tor-running ? Theme.status-success
+                                        : (MiniConsoleState.tor-bootstrapping ? Theme.accent : Theme.text-muted);
+                                }
+                            }
+                            Text {
+                                text: MiniConsoleState.tor-bootstrapping
+                                    ? ("Tor " + MiniConsoleState.tor-bootstrap-pct + "%")
+                                    : (MiniConsoleState.tor-running ? "Tor ON" : "Tor");
+                                color: MiniConsoleState.tor-running ? Theme.status-success
+                                    : (MiniConsoleState.tor-bootstrapping ? Theme.accent : Theme.text-secondary);
+                                font-size: 10px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+
                 // WebDAV revision status: hidden in Simple Mode
                 if !PlatformCapsState.simple-mode : HorizontalLayout {
                     spacing: 4px;

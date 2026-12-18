@@ -134,6 +134,10 @@ pub use vpn::{
     fetch_text_via_vpn_fallback, EmbeddedRustAwgBackend, EmbeddedTorBackend, ExternalAwgBackend,
     HybridVpnManager, TorRuntimeStatus, VpnBackend, VpnStartError, VpnTrafficSnapshot,
 };
+pub use vpn::tor_bridges::{
+    extract_bridge_lines_from_text, probe_bridges_reachability, BridgeProbeReport,
+};
+pub use vpn::tor_pt_installer::{download_lyrebird_binary, is_lyrebird_installed};
 pub use vpn_proxy::{
     build_search_http_client, probe_tor_tunnel, probe_vpn_tunnel, select_ordered_configs,
     AmneziaProxyManager, VpnRuntimeStatus,

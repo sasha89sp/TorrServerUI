@@ -1,6 +1,7 @@
 import { LineEdit, ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { BrowserState } from "../browser_state.slint";
+import { VpnState } from "../stage8_state.slint";
 
 component ModePill inherits Rectangle {
     in property <string> label;
@@ -151,6 +152,50 @@ export component BrowserModal inherits Rectangle {
                     label: "Напрямую";
                     active: BrowserState.proxy-mode == 3;
                     clicked => { BrowserState.set-proxy-mode(3); }
+                }
+            }
+
+            // Dedicated Tor status & fail-closed indicator banner
+            Rectangle {
+                height: 28px;
+                border-radius: Theme.radius-control;
+                background: VpnState.tor-running
+                    ? Theme.status-success.transparentize(0.86)
+                    : (VpnState.tor-bootstrapping
+                        ? Theme.accent-soft
+                        : (BrowserState.proxy-mode == 2 ? Theme.status-warning.transparentize(0.84) : Theme.bg-base));
+                border-width: 1px;
+                border-color: VpnState.tor-running
+                    ? Theme.status-success.transparentize(0.45)
+                    : (BrowserState.proxy-mode == 2 ? Theme.status-warning.transparentize(0.45) : Theme.border-default);
+
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 8px;
+                    Rectangle {
+                        width: 7px;
+                        height: 7px;
+                        border-radius: 4px;
+                        y: (parent.height - self.height) / 2;
+                        background: VpnState.tor-running ? Theme.status-success
+                            : (VpnState.tor-bootstrapping ? Theme.accent : Theme.text-muted);
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: VpnState.tor-bootstrapping
+                            ? ("Tor подключается: " + VpnState.tor-bootstrap-pct + "% • прямой выход заблокирован")
+                            : (VpnState.tor-running
+                                ? "Tor ON • Fail-Closed активен (прямые DNS/IP-утечки заблокированы)"
+                                : (BrowserState.proxy-mode == 2
+                                    ? "Режим Tor (Fail-Closed): при отказе моста/Tor страница не откроется напрямую"
+                                    : "Tor On-Demand готов (.onion-ссылки всегда идут строго через Tor)"));
+                        color: VpnState.tor-running ? Theme.status-success : Theme.text-secondary;
+                        font-size: Theme.font-badge;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
                 }
             }
 

@@ -85,6 +85,7 @@ export global DiagnosticsState {
     in-out property <string> checks-text: "";
     in-out property <string> checks-summary: "";
     in-out property <bool> checking: false;
+    in-out property <bool> repair-running: false;
 
     // Live Profiler (2s interval)
     in-out property <string> cpu-text: "0.0%";
@@ -150,6 +151,7 @@ export global DiagnosticsState {
     in-out property <string> matrix-update-url: "";
 
     callback run-self-check();
+    callback run-one-click-repair();
     callback copy-self-check();
     callback copy-plain-text(string, string);
     callback set-log-level-filter(int);

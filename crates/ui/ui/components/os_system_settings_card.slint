@@ -135,6 +135,12 @@ export component OsSystemSettingsCard inherits Rectangle {
             toggled => { DownloadsState.toggle-download-option(5); }
         }
 
+        CheckRow {
+            label: "Системные уведомления ОС (офлайн-загрузки, новые серии, таймер сна)";
+            checked: PlatformCapsState.os-notifications-enabled;
+            toggled => { PlatformCapsState.toggle-os-notifications(); }
+        }
+
         if PlatformCapsState.supports-tray : CheckRow {
             label: Strings.settings-min-start;
             checked: minimize-on-start;

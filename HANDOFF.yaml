@@ -3,22 +3,11 @@ version: "1.5.0"
 current_stage: 8
 last_updated: "2026-12-18"
 next_action: >
-  Выполнены 3 запрошенные функции ветки v1.5.0 (встроенный видеоплеер отложен по запросу; 0 файлов `> 500` строк; 0 `TODO`/заглушек; новые крейты не добавлялись):
-  (A) Таймер сна и автовыключение ПК (`core/power.rs`, `platform/power.rs`, `app/power_bridge.rs`,
-      `power_state.slint`, `power_modal.slint`, `statusbar.slint`, `downloads_view.slint`):
-      по таймеру, после всех загрузок или после фильма/музыки, с 60-сек окном отмены, остановкой медиа, паузой загрузок и сбросом SQLite WAL.
-  (B) Пользовательские плейлисты музыки и импорт `.m3u` / ссылок (`core/music_playlists.rs`, `infra/db_music_custom.rs`,
-      `app/music_playlists_bridge.rs`, `music_playlists_state.slint`, `music_playlists_tab.slint`,
-      `music_playlist_modals.slint`, `music_playlist_tabs.slint`, `music_view.slint`, `music_ctx_modal.slint`):
-      свои папки, порядок `↑/↓`, «+ Текущий трек» и меню `⋯`, импорт локальных `.m3u`/`.m3u8` и HTTP(S) ссылок через VPN-фолбэк.
-  (C) Режим Android TV / Пульт D-Pad (`MainActivity.kt`, `android_bridge.rs`, `tv_home_grid.slint`,
-      `overlays.slint`, `statusbar.slint`, `device_preview_bar.slint`, `stage8_helpers.rs`):
-      автоопределение `UI_MODE_TYPE_TELEVISION`, ручной переключатель `ТВ` (сохраняется в `settings.extra["tv_mode_enabled"]`),
-      крупные 10-foot плитки и фокус `Theme.accent` с управлением стрелками, OK и Назад.
-  Ранее выполнены доработки v1.5.0 (исправления CI в `music_search_youtube.rs`, `music_wave_tab.slint`,
-  `p2p_updater_host.rs`, `community_sidebar.slint`, `db_browser.rs`, `music_ytdlp.rs`; видео-фильтр «Раздач»;
-  встроенный браузер AWG/Tor; единое 4-зонное «Сообщество»; Fluent «Моя волна», перемотка FLAC/Crossfade,
-  бесключевые парсеры музыки и LAN P2P двух копий).
+  Завершены все доработки ветки v1.5.0 (Волны 4–6; встроенный видеоплеер отложен по запросу; 0 файлов `> 500` строк; 0 `TODO`/заглушек; новые крейты в `Cargo.toml` не добавлялись):
+  (1) Пакет улучшений Tor (`tor_pt_installer.rs`, `tor_bridges.rs`, `tor_diag.rs`, `embedded_tor.rs`, `tor_bridge.rs`, `tor_settings_section.slint`, `browser_modal.slint`, `statusbar.slint`, `sidebar.slint`): автоустановка `lyrebird` в 1 клик, мастер вставки и TCP-проверки мостов, «Новая цепочка», живой прогресс 0–100% + русскоязычный классификатор сбоев, автосон при простое и fail-closed индикация в браузере/статус-баре.
+  (2) Нативные уведомления ОС (`platform/notify.rs`, `NotificationHelper.kt`, `diagnostics_autofix.rs`, `os_system_settings_card.slint`) для Windows/macOS/Linux/Android и сценарий «Починить в 1 клик» в `DiagnosticsView`.
+  (3) Углублённая навигация D-Pad для Android TV (`stage8_state.slint`, `stage8_helpers.rs`, `overlays.slint`, `tv_home_grid.slint`, `main.slint`, `search_view.slint`, `music_view.slint`, `settings_view.slint`): разделение `tv-mode` / `tv-home-open` и возврат в ТВ-меню по `Назад`/`Esc`.
+  (4) Ранее в v1.5.0 выполнены: Таймер сна и автовыключение ПК (`power.rs`/`power_bridge.rs`), пользовательские плейлисты музыки + импорт `.m3u` (`music_playlists*.rs`), встроенный браузер AWG/Tor, 4-зонное «Сообщество» и Fluent «Моя волна».
   Примечание по верификации: в контейнере превью AI Studio установлен Node/Vite
   (`compile_applet`/`lint_applet`), но отсутствует Rust toolchain (`cargo`) и Android Gradle SDK;
   полная компиляция Rust/Slint/APK и прогон `cargo test` выполняются в GitHub Actions CI.

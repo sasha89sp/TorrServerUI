@@ -15,6 +15,10 @@ mod embedded_tor_pt;
 pub mod external_awg;
 pub mod http_proxy;
 pub mod socks5;
+pub mod tor_bridges;
+#[cfg(feature = "embedded-tor")]
+mod tor_diag;
+pub mod tor_pt_installer;
 pub mod traffic;
 
 use chrono::Utc;
@@ -180,6 +184,22 @@ impl HybridVpnManager {
         self.tor.clear_cooldown();
     }
 
+    pub fn tor_dir(&self) -> PathBuf {
+        self.tor.tor_dir()
+    }
+
+    pub async fn rotate_tor_circuit(&self, tor_cfg: &TorSettings) -> Result<String, String> {
+        self.tor.rotate_circuit(tor_cfg).await
+    }
+
+    pub fn touch_tor_activity(&self) {
+        self.tor.touch_activity();
+    }
+
+    pub fn sleep_tor_if_idle(&self, idle_minutes: u32) -> bool {
+        self.tor.sleep_if_idle(idle_minutes)
+    }
+
     pub fn shutdown_tor(&self) {
         self.tor.shutdown();
     }
@@ -311,6 +331,13 @@ impl HybridVpnManager {
     pub fn clear_error(&self) {
         let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
         guard.last_error.clear();
+    }
+
+    pub fn clear_fail_cache(&self) {
+        let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        guard.fail_cache = TrackerFailCache::default();
+        guard.last_error.clear();
+        guard.fallback_notice.clear();
     }
 
     pub fn take_fallback_notice(&self) -> Option<String> {

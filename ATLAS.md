@@ -86,6 +86,7 @@
 - `crates/platform/src/win_proxy.rs` — управление системным прокси Windows (WinINET `HKCU\...\Internet Settings` + `InternetSetOptionW`) без прав администратора/UAC, с сохранением/восстановлением исходных настроек и очисткой при запуске.
 - `crates/platform/src/dpapi.rs` — системная защита секретов: Windows DPAPI (`CryptProtectData`/`CryptUnprotectData`), macOS Keychain (`security`) и Android Keystore (AES-256-GCM через JNI).
 - `crates/platform/src/power.rs` — безопасное выполнение действий сна/выключения ОС (`supports_os_power_actions`, `execute_power_action`: Windows `shutdown`/`rundll32`, macOS `pmset`/`osascript`, Linux `systemctl`).
+- `crates/platform/src/notify.rs` — кроссплатформенные нативные системные уведомления ОС без новых крейтов (Windows PowerShell WinRT Toast, macOS `osascript`, Linux `notify-send`, Android JNI `NotificationHelper`).
 - `crates/platform/src/profiler.rs` — кроссплатформенный Live-профайлер (Win32 CPU/WorkingSet/Handles/GDI/USER, macOS/Linux RSS, `sample_pid_memory_bytes` для раздельного замера RAM MatriX) и безопасный запуск внешних модулей внутри `UserData/modules/`.
 
 ## Слой `infra` (`crates/infra` — хранилище, БД, TorrServer API, логи)
@@ -133,8 +134,11 @@
 - `crates/infra/src/vpn/external_awg.rs` — реализация `ExternalAwgBackend` (внешний Go-прокси `wireproxy-awg`/`awg-proxy` с DoH-пререзолвом `Endpoint`).
 - `crates/infra/src/vpn/embedded_awg.rs` — реализация `EmbeddedRustAwgBackend` (встроенный user-space AmneziaWG без root/TUN и внешних бинарников, дефолтная фича `embedded-awg`).
 - `crates/infra/src/vpn/embedded_awg_stack.rs` — сетевой стек `boringtun 0.7.1` + `smoltcp 0.12.0` (виртуальный `Device`, TCP/UDP через WireGuard-туннель, локальный DNS-over-Tunnel).
-- `crates/infra/src/vpn/embedded_tor.rs` — реализация On-Demand `EmbeddedTorBackend` на `arti-client 0.26.0` (дефолтная фича `embedded-tor`, `UserData/tor/`, поддержка `.onion` и пользовательских мостов `obfs4`/`snowflake`/`webtunnel`, 90с cooldown, отмена и интерактивный запуск).
+- `crates/infra/src/vpn/embedded_tor.rs` — реализация On-Demand `EmbeddedTorBackend` на `arti-client` (`UserData/tor/`, поддержка `.onion`, мостов `obfs4`/`snowflake`/`webtunnel`, живой прогресс `0–100%`, ротация цепочки `rotate_circuit()`, автосон при простое `sleep_if_idle()`, 90с cooldown, отмена и интерактивный запуск).
 - `crates/infra/src/vpn/embedded_tor_pt.rs` — поиск и проверка модулей Pluggable Transports (`lyrebird`/`obfs4proxy`/`snowflake-client`/`webtunnel-client`) для мостов встроенного Tor.
+- `crates/infra/src/vpn/tor_pt_installer.rs` — автозагрузка и извлечение официального транспорта `lyrebird` (`Tor Expert Bundle` с проверкой magic-байтов PE/ELF/Mach-O) в 1 клик в `UserData/tor/`.
+- `crates/infra/src/vpn/tor_bridges.rs` — парсер пачки Tor-мостов из буфера обмена/текста и параллельная 4-сек TCP-проверка доступности с отсевом мёртвых.
+- `crates/infra/src/vpn/tor_diag.rs` — `TorRuntimeStatus`, форматирование статусов, этапы прогресса подключения Tor и понятный русскоязычный классификатор ошибок `arti-client`.
 - `crates/infra/src/vpn/http_proxy.rs` — локальный асинхронный HTTP/CONNECT-прокси мост `HttpConnectBridge` для трансляции WinINET-трафика Windows в `socks5h://` туннель AmneziaWG или встроенного Tor.
 - `crates/infra/src/vpn_installer.rs` — 1-кликовый автоустановщик `wireproxy-awg`/`wireproxy` с GitHub Releases (извлечение из `.zip`/`.tar.gz` в `UserData/vpn/awg-proxy(.exe)`) и ручная установка выбранного файла.
 - `crates/infra/src/series_check.rs` — проверка выхода новых серий сериалов (прямой HTML-парсинг темы RuTor/RuTracker + поиск обновлений в JacRed/RuTor с учётом AmneziaWG и Win-1251).
@@ -369,6 +373,7 @@
 - `crates/app/src/stage8_helpers.rs` — инициализация `PlatformCapsState`, синхронизация/колбэки `MobileUiState`, строки Этапа 8 и общие тост-уведомления.
 - `crates/app/src/sidebar_power.rs` — обработчики тумблеров питания и освобождения ОЗУ внизу левого меню (`MatriX`, `Загрузки`, `Tor`, `P2P`, `Smart LAN Bridge`).
 - `crates/app/src/vpn_bridge.rs` — состояние `VpnContext`, синхронизация `VpnState`/`MiniConsoleState`, переключение движка AmneziaWG (`External`/`EmbeddedRust`/`Auto`) и управление встроенным On-Demand Tor (включение, мосты, проверка).
+- `crates/app/src/tor_bridge.rs` — расширенные действия Tor: автоустановка `lyrebird` в 1 клик, мастер вставки и проверки мостов, «Новая цепочка», настройка автосна и опрос живого прогресса `0–100%`.
 - `crates/app/src/vpn_sysproxy.rs` — контроллер раздачи `AmneziaWG` или `Tor` на всю Windows через системный прокси WinINET (`HKCU`, без прав администратора) и локальный `HttpConnectBridge`.
 - `crates/app/src/vpn_warp.rs` — импорт конфигов `.conf`/`vpn://`, failover-тест профилей, 1-клик подбор прямого IPv4 Cloudflare WARP, проверка Tor (`check.torproject.org/api/ip`), автоустановка и ручной выбор внешнего `awg-proxy`.
 - `crates/app/src/vpn_failover.rs` — единая политика гибридного failover (`Direct → AmneziaWG → Embedded Tor`, прямой маршрут `.onion → Tor`, кеш 20 мин) для поиска, Топ 24ч, `.torrent`, метаданных и `--proxy-server` встроенного браузера.
@@ -437,6 +442,7 @@
 - `crates/app/src/detached_window.rs` — создание и обновление нативных открепляемых окон `DetachedWindow`.
 - `crates/app/src/diagnostics_bridge.rs` — привязка `DiagnosticsState` (фильтры логов, AI Markdown, профайлер, `crash.log`, обновления движка `MatriX`).
 - `crates/app/src/diagnostics_tasks.rs` — фоновые задачи диагностики: автопроверка (7 подсистем), 2-секундный Live-профайлер и Markdown-снимок без секретов.
+- `crates/app/src/diagnostics_autofix.rs` — сценарий «Починить в 1 клик» в Диагностике (сброс кэша сбоев VPN/Tor, перезапуск офлайн-MatriX, проверка AWG и трекеров, сжатие кэша) и диспетчер нативных уведомлений ОС `notify_os_if_enabled`.
 - `crates/app/src/torrents_ui.rs` — рендер списка раздач со структурным fingerprint-диффингом (`LAST_TORRENTS_FP`), исключающим лишние пересборки `VecModel` при простое.
 - `crates/app/src/ui_strings_stage67.rs` — синхронизация строк локализации `ru`/`en` для экранов Этапов 6–7.
 - `crates/app/src/ui_sync.rs` — синхронизация темы, локализации, мини-пульта, логов, настроек движка и плееров со Slint UI (с реэкспортом `torrents_ui`).
@@ -446,7 +452,8 @@
 - `android/settings.gradle.kts`, `android/build.gradle.kts`, `android/gradle.properties`, `android/app/build.gradle.kts` — конфигурация Android Gradle проекта (`arm64-v8a`, `minSdk = 26`, `targetSdk = 35`, `versionCode = 140`, `versionName = "1.4.0"`, опциональный `signingConfigs.release` с fallback на `debug`, `keepDebugSymbols += "**/*.so"`).
 - `android/app/src/main/AndroidManifest.xml` — манифест Android/Android TV (`label="AsrX"`, `@mipmap/ic_launcher`, `@drawable/ic_banner`, `REQUEST_INSTALL_PACKAGES`, `FileProvider`, `.WebViewActivity`, `.StartupErrorActivity`, `FOREGROUND_SERVICE_DATA_SYNC`, `WAKE_LOCK`).
 - `android/app/src/main/res/xml/file_paths.xml` — пути `FileProvider` для прямой установки скачанных OTA APK из `UserData/Updates/`.
-- `android/app/src/main/java/com/torrserverui/app/MainActivity.kt` — `NativeActivity`-хост Slint с предзагрузкой `.so`, JNI-мостом `showFatalStartupError`, `isOnUnmeteredWifi()` (`ConnectivityManager`), запуском внешних плееров, `openInAppUrl`, `installApkFromPath` (`FileProvider`), `AndroidMusicPlayer` JNI, буфером обмена, Foreground Service и Android Keystore AES-256-GCM.
+- `android/app/src/main/java/com/torrserverui/app/MainActivity.kt` — `NativeActivity`-хост Slint с предзагрузкой `.so`, JNI-мостом `showFatalStartupError`, `isOnUnmeteredWifi()` (`ConnectivityManager`), запуском внешних плееров, `openInAppUrl`, `installApkFromPath` (`FileProvider`), `AndroidMusicPlayer` JNI, `showNotification`, буфером обмена, Foreground Service и Android Keystore AES-256-GCM.
+- `android/app/src/main/java/com/torrserverui/app/NotificationHelper.kt` — нативные системные уведомления Android (канал `asrx_events`, совместимость с Android 8–15, проверка `POST_NOTIFICATIONS` и тихий пропуск на Android TV).
 - `android/app/src/main/java/com/torrserverui/app/AndroidMusicPlayer.kt` — потокобезопасная обёртка нативного `android.media.MediaPlayer` для встроенного воспроизведения «Моей волны (музыка)» на Android (прямой HTTP-стрим MatriX и офлайн-файлы).
 - `android/app/src/main/java/com/torrserverui/app/WebViewActivity.kt` — встроенное окно `WebView` для открытия ссылок КП, IMDb, трейлеров и трекеров внутри Android-приложения (с поддержкой полноэкранного видео и перехвата `magnet:`).
 - `android/app/src/main/java/com/torrserverui/app/StartupErrorActivity.kt` — изолированный Android `Activity`-экран диагностики (выводит ошибки загрузки `.so`, Slint или паники Rust с ABI/SDK/библиотеками и кнопкой «Копировать отчёт»).

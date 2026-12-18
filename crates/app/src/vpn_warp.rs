@@ -341,10 +341,12 @@ pub fn test_tor_connection_action(ctrl: &Arc<AppController>, weak: slint::Weak<M
     let c = Arc::clone(ctrl);
     let w = weak.clone();
     if let Some(win) = weak.upgrade() {
-        win.global::<VpnState>().set_tor_bootstrapping(true);
-        win.global::<VpnState>()
-            .set_tor_status_note(SharedString::from("Подключение к сети Tor (Arti)..."));
+        let vs = win.global::<VpnState>();
+        vs.set_tor_bootstrapping(true);
+        vs.set_tor_bootstrap_pct(5);
+        vs.set_tor_status_note(SharedString::from("Подключение к сети Tor (Arti)..."));
     }
+    crate::tor_bridge::spawn_tor_progress_poller(ctrl, &weak);
     ctrl.runtime.spawn(async move {
         let msg = match c.vpn.manager.ensure_tor_started_interactive(&tor_cfg).await {
             Ok(socks) => match probe_tor_tunnel(&socks).await {

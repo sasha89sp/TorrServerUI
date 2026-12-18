@@ -124,6 +124,7 @@ export component SearchView inherits Rectangle {
     in property <length> pane-width: 1100px;
     property <bool> show-config: false;
     property <bool> drawer-open: false;
+    property <int> tv-sel-idx: 0;
     property <bool> narrow-pane: root.pane-width < 840px;
     property <bool> compact-card: root.pane-width < 560px;
     property <bool> inline-inspector: SearchState.show-inspector && root.pane-width >= 940px;
@@ -135,6 +136,40 @@ export component SearchView inherits Rectangle {
         if SearchState.results.length == 0 && !SearchState.loading && !SearchState.initial-top24-requested {
             SearchState.ensure-initial-top24();
         }
+        if PlatformCapsState.tv-mode {
+            search-dpad.focus();
+        }
+    }
+
+    search-dpad := FocusScope {
+        width: parent.width;
+        height: parent.height;
+        enabled: PlatformCapsState.tv-mode;
+
+        key-pressed(event) => {
+            if !PlatformCapsState.tv-mode {
+                return EventResult.reject;
+            }
+            if event.text == Key.Escape {
+                PlatformCapsState.set-tv-home-open(true);
+                return EventResult.accept;
+            }
+            if event.text == Key.DownArrow && SearchState.results.length > 0 {
+                root.tv-sel-idx = min(SearchState.results.length - 1, root.tv-sel-idx + 1);
+                SearchState.select-result(SearchState.results[root.tv-sel-idx].id);
+                return EventResult.accept;
+            }
+            if event.text == Key.UpArrow && SearchState.results.length > 0 {
+                root.tv-sel-idx = max(0, root.tv-sel-idx - 1);
+                SearchState.select-result(SearchState.results[root.tv-sel-idx].id);
+                return EventResult.accept;
+            }
+            if event.text == Key.Return && SearchState.results.length > 0 && root.tv-sel-idx < SearchState.results.length {
+                SearchState.add-and-play-result(SearchState.results[root.tv-sel-idx].id);
+                return EventResult.accept;
+            }
+            return EventResult.reject;
+        }
     }
 
     HorizontalLayout {
@@ -145,6 +180,26 @@ export component SearchView inherits Rectangle {
             horizontal-stretch: 1;
             padding: compact-card ? 8px : (narrow-pane ? 10px : 12px);
             spacing: 7px;
+
+            if PlatformCapsState.tv-mode : Rectangle {
+                height: 26px;
+                border-radius: Theme.radius-control;
+                background: Theme.accent-soft;
+                border-width: 1px;
+                border-color: Theme.accent.transparentize(0.45);
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    Text {
+                        text: "ТВ-пульт: ↑ ↓ выбор раздачи • OK смотреть • Назад в ТВ-меню";
+                        color: Theme.accent;
+                        font-size: Theme.font-badge;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
 
             // Top Search Bar Row 1
             HorizontalLayout {

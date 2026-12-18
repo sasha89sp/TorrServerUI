@@ -226,6 +226,7 @@ export component MainWindow inherits Window {
                 if (DetailsState.lightbox-open) { DetailsState.close-lightbox(); return EventResult.accept; }
                 if (MobileUiState.drawer-open) { MobileUiState.drawer-open = false; return EventResult.accept; }
                 if (MiniConsoleState.toast-message != "") { MiniConsoleState.dismiss-toast(); return EventResult.accept; }
+                if (PlatformCapsState.tv-mode && !PlatformCapsState.tv-home-open) { PlatformCapsState.set-tv-home-open(true); return EventResult.accept; }
                 return EventResult.reject;
             }
             if (event.modifiers.control || event.modifiers.meta) {

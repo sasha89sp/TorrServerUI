@@ -416,7 +416,9 @@ async fn run_matrix_single_download(
                 "Completed MatriX offline download: {} ({} bytes)",
                 rec.file_name, total_bytes
             ));
-            show_toast(&ctrl.runtime, &weak, format!("✓ Скачано: {}", rec.file_name));
+            let done_msg = format!("✓ Скачано: {}", rec.file_name);
+            crate::diagnostics_autofix::notify_os_if_enabled(ctrl, "AsrX • Загрузка завершена", &rec.file_name);
+            show_toast(&ctrl.runtime, &weak, done_msg);
         }
         Ok(MatrixDownloadOutcome::Paused { downloaded_bytes }) => {
             rec.downloaded_bytes = downloaded_bytes;

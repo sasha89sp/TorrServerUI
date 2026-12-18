@@ -25,6 +25,8 @@ export global PlatformCapsState {
     in-out property <int> preview-mode: 0;
     in-out property <bool> simple-mode: false;
     in-out property <bool> tv-mode: false;
+    in-out property <bool> tv-home-open: false;
+    in-out property <bool> os-notifications-enabled: true;
     in-out property <bool> macos-player-missing: false;
     in-out property <bool> player-prompt-open: false;
     in-out property <string> player-prompt-reason: "";
@@ -32,6 +34,8 @@ export global PlatformCapsState {
     callback set-preview-mode(int);
     callback toggle-simple-mode();
     callback toggle-tv-mode();
+    callback set-tv-home-open(bool);
+    callback toggle-os-notifications();
     callback open-iina-download();
     callback rescan-macos-players();
     callback dismiss-player-prompt();
@@ -61,6 +65,8 @@ export global MiniConsoleState {
     // Sidebar RAM & service master toggles
     in-out property <bool> dl-engine-active: false;
     in-out property <bool> tor-running: false;
+    in-out property <bool> tor-bootstrapping: false;
+    in-out property <int> tor-bootstrap-pct: 0;
     in-out property <bool> p2p-enabled: false;
     in-out property <bool> lan-bridge-enabled: true;
     in-out property <bool> sys-proxy-enabled: false;
@@ -282,6 +288,12 @@ export global VpnState {
     in-out property <bool> tor-enabled: true;
     in-out property <bool> tor-running: false;
     in-out property <bool> tor-bootstrapping: false;
+    in-out property <int> tor-bootstrap-pct: 0;
+    in-out property <string> tor-bootstrap-stage: "";
+    in-out property <bool> tor-pt-installed: false;
+    in-out property <bool> tor-pt-installing: false;
+    in-out property <bool> tor-bridges-probing: false;
+    in-out property <int> tor-idle-sleep-min: 15;
     in-out property <string> tor-bridges-text: "";
     in-out property <string> tor-status-note: "";
 
@@ -314,6 +326,10 @@ export global VpnState {
     callback toggle-tor-enabled();
     callback save-tor-bridges(string);
     callback test-tor-connection();
+    callback install-tor-lyrebird();
+    callback paste-and-probe-tor-bridges();
+    callback rotate-tor-circuit();
+    callback cycle-tor-idle-sleep();
     callback toggle-sys-proxy();
     callback set-sys-proxy-target(int);
     callback reset-traffic-stats();

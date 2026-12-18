@@ -196,18 +196,21 @@ pub fn launch_browser_url_action(
         let force_direct = !force_tor && requested_mode == 3;
 
         let proxy_res: Result<(Option<String>, &'static str), String> = if force_tor {
-            set_browser_note(&w, "Запуск встроенного Tor (arti-client)…");
+            set_browser_note(&w, "Запуск встроенного Tor (arti-client, fail-closed)…");
+            crate::tor_bridge::spawn_tor_progress_poller(&c, &w);
+            c.vpn.manager.touch_tor_activity();
             match c.vpn.manager.ensure_tor_started_interactive(&vpn_cfg.tor).await {
                 Ok(_) => {
+                    c.vpn.manager.touch_tor_activity();
                     let tor_port = vpn_cfg.tor.effective_port();
                     let mgr = c.vpn.manager.clone();
                     match tokio::task::spawn_blocking(move || mgr.start_browser_http_bridge(tor_port)).await {
-                        Ok(Ok(hp)) => Ok((Some(format!("http://127.0.0.1:{hp}")), "Tor (arti-client)")),
+                        Ok(Ok(hp)) => Ok((Some(format!("http://127.0.0.1:{hp}")), "Tor (arti-client, fail-closed)")),
                         Ok(Err(e)) => Err(e),
                         Err(e) => Err(format!("Ошибка HTTP-моста Tor: {e}")),
                     }
                 }
-                Err(e) => Err(format!("Не удалось запустить Tor: {e}")),
+                Err(e) => Err(format!("Tor недоступен (прямой выход заблокирован): {e}")),
             }
         } else if force_awg {
             let ordered = select_ordered_configs(&vpn_cfg, &configs);

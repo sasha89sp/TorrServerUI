@@ -754,5 +754,23 @@
   - **Попутные исправления CI:** устранены ошибка `parent.width` в корне `community_sidebar.slint`, обращение к приватному `self.conn` в `db_browser.rs` и предупреждения неиспользуемых импортов Android в `music_ytdlp.rs`.
 - **Причина:** Закрывает три приоритетных пользовательских сценария (автоматизация сна/выключения, организация музыки в свои плейлисты с импортом M3U и удобное управление на Android TV с обычного пульта) без усложнения зависимостей и при строгом соблюдении лимита 500 строк на файл.
 
+## ADR-059: Пакет улучшений Tor (lyrebird, проверка мостов, ротация цепочки, прогресс 0–100%, автосон), системные уведомления ОС, «Починить в 1 клик» и углублённый D-Pad Android TV (`v1.5.0`)
+- **Дата:** 2026-12-18
+- **Решение:**
+  - **Новые крейты в `Cargo.toml` не добавлялись:** все функции построены поверх уже подключённых `arti-client`, `flate2`, `tar`, `reqwest`, `tokio`, системных механизмов ОС и Slint 1.x с сохранением всех файлов `.rs`, `.slint` и `.kt` строго ≤ 500 строк (`embedded_tor.rs` вынесен в связку с `tor_diag.rs` до `493` строк).
+  - **Пакет улучшений встроенного Tor (`tor_pt_installer.rs`, `tor_bridges.rs`, `tor_diag.rs`, `embedded_tor.rs`, `tor_bridge.rs`, `tor_settings_section.slint`, `browser_modal.slint`, `statusbar.slint`, `sidebar.slint`):**
+    - *Автоустановка `lyrebird` в 1 клик:* загрузка `tor-expert-bundle` с `aus1`/`dist`/`archive.torproject.org` (при наличии — через активный AWG-прокси) в `UserData/tor/` с проверкой лимита размера и PE/ELF/Mach-O magic-байтов.
+    - *Мастер мостов:* очистка вставленного из буфера дампа (`Bridge obfs4`, `webtunnel`, `snowflake`, IP:порт) и параллельная TCP-проверка с отсевом мёртвых мостов.
+    - *Смена цепочки («Новая цепочка») и прогресс `0–100%`:* принудительное перестроение сессии `TorClient` для нового выходного IP, поэтапная шкала прогресса и русскоязычный классификатор ошибок (`classify_tor_error`).
+    - *Автосон при простое и fail-closed индикация:* `TorSettings::idle_sleep_minutes` (по умолчанию `15` мин) усыпляет простаивающий Tor раз в 15с в фоновом цикле; в статус-баре, сайдбаре и модалке браузера добавлены живые индикаторы `Tor ON` / `Tor X%` и fail-closed защита `.onion`/режима Tor без утечки в прямой канал.
+  - **Нативные системные уведомления ОС (`crates/platform/src/notify.rs`, `NotificationHelper.kt`, `diagnostics_autofix.rs`, `os_system_settings_card.slint`, `downloads_worker.rs`, `series_tracker_bridge.rs`, `power_bridge.rs`):**
+    - Windows WinRT Toast через скрытый PowerShell без сторонних WinRT-крейтов, macOS `osascript` с аргументами `argv`, Linux `notify-send` и Android канал `asrx_events` с проверкой `POST_NOTIFICATIONS`. Управляется галочкой в **Настройки → Основные** (`settings.extra["os_notifications_enabled"]`, по умолчанию `true`).
+  - **Кнопка «Починить в 1 клик» (`crates/app/src/diagnostics_autofix.rs`, `diagnostics_view.slint`, `stage67_state.slint`):**
+    - Автоматически сбрасывает кэш сбоев VPN/Tor, перезапускает офлайн-MatriX, проверяет профили AWG, доступность RuTor/JacRed, очищает/сжимает кеш постеров и временный музыкальный кеш, после чего перезапускает самопроверку.
+  - **Углублённая D-Pad навигация Android TV (`stage8_state.slint`, `stage8_helpers.rs`, `overlays.slint`, `tv_home_grid.slint`, `main.slint`, `search_view.slint`, `music_view.slint`, `settings_view.slint`):**
+    - Разделены состояния `tv-mode` (режим ТВ активен) и `tv-home-open` (домашняя сетка открыта): переход в *Поиск*, *Музыку* или *Настройки* сохраняет управление пультом (`FocusScope` + подсказки) и возвращает на главный экран ТВ по кнопке `Назад` / `Esc`.
+- **Причина:** Делает работу с встроенным Tor в сложных сетях полностью автономной (без ручного поиска бинарника `lyrebird` и отсева мёртвых мостов), добавляет системную обратную связь по важным фоновым событиям и превращает ТВ-режим в цельную навигацию пультом без аэромыши.
+
+
 
 

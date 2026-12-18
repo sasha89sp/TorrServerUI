@@ -161,8 +161,28 @@ fn execute_configured_power_action(
 pub fn start_power_timer_loop(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
     let c = Arc::clone(ctrl);
     ctrl.runtime.spawn(async move {
+        let mut tick_count: u64 = 0;
         loop {
             tokio::time::sleep(Duration::from_secs(1)).await;
+            tick_count = tick_count.wrapping_add(1);
+            if tick_count % 15 == 0 {
+                let idle_min = c
+                    .settings
+                    .lock()
+                    .map(|s| s.amnezia.tor.idle_sleep_minutes)
+                    .unwrap_or(15);
+                if c.vpn.manager.sleep_tor_if_idle(idle_min) {
+                    c.logger
+                        .info(format!("Embedded Tor put to sleep after {idle_min}m idle"));
+                    let c_tor = Arc::clone(&c);
+                    let w_tor = weak.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(win) = w_tor.upgrade() {
+                            crate::vpn_bridge::sync_vpn_ui(&c_tor, &win);
+                        }
+                    });
+                }
+            }
             let now = Utc::now().timestamp();
             let mut should_sync = false;
             let mut fire_action: Option<PowerAction> = None;
@@ -239,14 +259,12 @@ pub fn start_power_timer_loop(ctrl: &Arc<AppController>, weak: slint::Weak<MainW
                 } else {
                     PowerAction::StopAndPause
                 };
-                show_toast(
-                    &c.runtime,
-                    &weak,
-                    format!(
-                        "Через 60 сек выполнится: {} (можно отменить)",
-                        eff.label_ru()
-                    ),
+                let msg = format!(
+                    "Через 60 сек выполнится: {} (можно отменить)",
+                    eff.label_ru()
                 );
+                crate::diagnostics_autofix::notify_os_if_enabled(&c, "AsrX • Таймер сна", &msg);
+                show_toast(&c.runtime, &weak, msg);
             }
             if should_sync {
                 sync_power_ui_async(&c, &weak);

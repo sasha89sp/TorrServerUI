@@ -182,7 +182,7 @@ export component TvHomeOverlay inherits Rectangle {
     function activate-focused() {
         if root.focus-area == 0 {
             root.open-tab(root.tab-for-nav(root.nav-idx));
-            PlatformCapsState.toggle-tv-mode();
+            PlatformCapsState.set-tv-home-open(false);
         } else if root.torrents.length > 0 && root.card-idx < root.torrents.length {
             root.play-torrent(root.torrents[root.card-idx].hash);
         }

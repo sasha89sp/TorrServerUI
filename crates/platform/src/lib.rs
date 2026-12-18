@@ -14,6 +14,7 @@ pub mod clipboard;
 pub mod dialogs;
 pub mod dpapi;
 pub mod media_controls;
+pub mod notify;
 pub mod paths;
 pub mod player;
 pub mod player_ipc;
@@ -49,6 +50,7 @@ pub use dialogs::{
 };
 pub use dpapi::{dpapi_protect, dpapi_unprotect};
 pub use media_controls::{poll_android_media_action, OsMediaControls, OsMediaEvent};
+pub use notify::send_os_notification;
 pub use paths::{
     probe_directory_writable, resolve_data_paths, resolve_portable_path, to_portable_path,
     DataPaths, LegacyPaths,
