@@ -13,7 +13,7 @@ component PlActionBtn inherits Rectangle {
     border-radius: 7px;
     background: !enabled-btn ? Theme.bg-subtle
         : (danger ? Theme.status-danger.transparentize(0.84)
-        : (primary ? (ta.has-hover ? Theme.accent-hover : Theme.accent)
+        : (primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
         : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface)));
     border-width: primary ? 0px : 1px;
     border-color: danger ? Theme.status-danger.transparentize(0.45) : Theme.border-default;

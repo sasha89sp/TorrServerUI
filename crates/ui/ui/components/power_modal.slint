@@ -43,7 +43,7 @@ component PowerBtn inherits Rectangle {
     background: danger
         ? (ta.has-hover ? Theme.status-danger : Theme.status-danger.transparentize(0.15))
         : (primary
-            ? (ta.has-hover ? Theme.accent-hover : Theme.accent)
+            ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
             : (ta.has-hover ? Theme.bg-subtle : Theme.bg-elevated));
     border-width: (primary || danger) ? 0px : 1px;
     border-color: Theme.border-default;
