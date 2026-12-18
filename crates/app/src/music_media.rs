@@ -7,14 +7,14 @@ use torrserver_core::{audio_mime_for_filename, percent_encode_basic, EngineMode,
 use torrserver_infra::{download_audio_to_file_with_progress, sanitize_fs_segment};
 use torrserver_infra::{
     apply_probe_to_track, cast_audio_to_renderer, decode_cover_bytes_to_rgba,
-    detect_network_endpoints, fetch_itunes_track_cover, fetch_track_cover_rgba,
-    probe_audio_file_metadata, replay_gain_multiplier, stop_renderer, MusicSyncBundle,
-    WebDavClient,
+    detect_network_endpoints, extract_dominant_ambient_rgb, fetch_itunes_track_cover,
+    fetch_track_cover_rgba, probe_audio_file_metadata, replay_gain_multiplier,
+    resolve_direct_track_playback_url, stop_renderer, MusicSyncBundle, WebDavClient,
 };
 use torrserver_platform::{AudioPlaybackState, OsMediaEvent};
 #[cfg(not(target_os = "android"))]
 use torrserver_ui::slint::SharedString;
-use torrserver_ui::slint::{self, ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer};
+use torrserver_ui::slint::{self, Color, ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer};
 use torrserver_ui::{MainWindow, MusicState};
 
 use crate::music_bridge::push_music_ui_async;
@@ -22,6 +22,7 @@ use crate::music_bridge::push_music_ui_async;
 use crate::music_discovery::sync_active_matrix_torrents;
 use crate::music_wave::{play_next_wave_track, play_specific_track};
 use crate::viewmodel::AppController;
+use crate::vpn_failover::resolve_active_vpn_socks5h;
 
 /// Probes an on-disk audio file with `lofty`, repairs CP1251 mojibake, updates DB/UI metadata,
 /// loads embedded album art if available, and returns `(known_duration_ms, replay_gain_mult, has_cover)`.
@@ -53,6 +54,11 @@ pub async fn probe_and_apply_local_audio_metadata(
             if let Some((w, h, rgba)) = rgba_opt {
                 if ctrl.music.current_generation() == gen {
                     has_embedded_cover = true;
+                    let amb = extract_dominant_ambient_rgb(&rgba);
+                    if let Ok(mut g) = ctrl.music.cover_ambient_rgb.lock() {
+                        *g = amb;
+                    }
+                    ctrl.music.has_cover_ambient.store(true, std::sync::atomic::Ordering::SeqCst);
                     let w_ui = weak.clone();
                     let _ = slint::invoke_from_event_loop(move || {
                         if let Some(win) = w_ui.upgrade() {
@@ -60,6 +66,8 @@ pub async fn probe_and_apply_local_audio_metadata(
                             let m = win.global::<MusicState>();
                             m.set_cover_image(Image::from_rgba8(buf));
                             m.set_has_cover(true);
+                            m.set_has_cover_ambient(true);
+                            m.set_cover_ambient_color(Color::from_rgb_u8(amb.0, amb.1, amb.2));
                         }
                     });
                 }
@@ -109,12 +117,26 @@ pub async fn play_track_on_tv(ctrl: &Arc<AppController>, track: &MusicTrack) -> 
         .and_then(|s| s.to_str())
         .filter(|s| !s.trim().is_empty())
         .unwrap_or("track.mp3");
-    let enc = percent_encode_basic(short_name);
-    let url = format!(
-        "{base}/stream/{enc}?link={}&index={}&play",
-        track.torrent_hash,
-        track.file_id.max(1)
-    );
+    let url = if !track.saved_path.trim().is_empty() && Path::new(&track.saved_path).is_file() {
+        ctrl.downloads
+            .lan_bridge
+            .build_music_url(&track.id, &track.saved_path)
+    } else if track.is_direct_provider() {
+        let proxy = resolve_active_vpn_socks5h(ctrl);
+        let ytdlp_en = ctrl.settings.lock().map(|s| s.music.ytdlp_enabled).unwrap_or(true);
+        let ytdlp = ctrl.music.active_ytdlp_path(ytdlp_en);
+        resolve_direct_track_playback_url(track, ytdlp.as_deref(), proxy.as_deref())
+            .await
+            .map(|(u, _)| u)
+            .unwrap_or_else(|_| track.stream_url.clone())
+    } else {
+        let enc = percent_encode_basic(short_name);
+        format!(
+            "{base}/stream/{enc}?link={}&index={}&play",
+            track.torrent_hash,
+            track.file_id.max(1)
+        )
+    };
     let mime = audio_mime_for_filename(short_name);
     let cover = (!track.cover_url.trim().is_empty() && track.cover_url.starts_with("http"))
         .then_some(track.cover_url.as_str());
@@ -138,10 +160,13 @@ pub fn spawn_cover_art_loader(
     gen: u64,
     offline_only: bool,
 ) {
+    ctrl.music.has_cover_ambient.store(false, std::sync::atomic::Ordering::SeqCst);
     let w_clear = weak.clone();
     let _ = slint::invoke_from_event_loop(move || {
         if let Some(win) = w_clear.upgrade() {
-            win.global::<MusicState>().set_has_cover(false);
+            let m = win.global::<MusicState>();
+            m.set_has_cover(false);
+            m.set_has_cover_ambient(false);
         }
     });
     if offline_only {
@@ -164,6 +189,11 @@ pub fn spawn_cover_art_loader(
         if c.music.current_generation() != gen {
             return;
         }
+        let amb = extract_dominant_ambient_rgb(&rgba);
+        if let Ok(mut g) = c.music.cover_ambient_rgb.lock() {
+            *g = amb;
+        }
+        c.music.has_cover_ambient.store(true, std::sync::atomic::Ordering::SeqCst);
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(win) = weak.upgrade() {
                 let m = win.global::<MusicState>();
@@ -171,6 +201,8 @@ pub fn spawn_cover_art_loader(
                     let buf = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&rgba, w, h);
                     m.set_cover_image(Image::from_rgba8(buf));
                     m.set_has_cover(true);
+                    m.set_has_cover_ambient(true);
+                    m.set_cover_ambient_color(Color::from_rgb_u8(amb.0, amb.1, amb.2));
                 }
             }
         });
@@ -184,6 +216,39 @@ pub fn spawn_prefetch_next_track(ctrl: &Arc<AppController>, gen: u64) {
         return;
     };
     if !next.saved_path.is_empty() && Path::new(&next.saved_path).is_file() {
+        return;
+    }
+    if next.is_direct_provider() {
+        let c = Arc::clone(ctrl);
+        let dest = c
+            .music
+            .music_cache_dir
+            .join(format!("next_{}.mp3", sanitize_fs_segment(&next.id)));
+        ctrl.runtime.spawn(async move {
+            let proxy = resolve_active_vpn_socks5h(&c);
+            let ytdlp_en = c.settings.lock().map(|s| s.music.ytdlp_enabled).unwrap_or(true);
+            let ytdlp = c.music.active_ytdlp_path(ytdlp_en);
+            let Ok((url, ext)) = resolve_direct_track_playback_url(&next, ytdlp.as_deref(), proxy.as_deref()).await else {
+                return;
+            };
+            let real_dest = dest.with_extension(ext);
+            let c_chk = Arc::clone(&c);
+            if download_audio_to_file_with_progress(
+                &url,
+                &real_dest,
+                next.file_size,
+                30,
+                move || c_chk.music.current_generation() != gen,
+                |_, _, _| {},
+            )
+            .await
+            .is_ok()
+            {
+                if let Ok(mut pf) = c.music.prefetched_file.lock() {
+                    *pf = Some((next.id, real_dest));
+                }
+            }
+        });
         return;
     }
     let cur_hash = ctrl

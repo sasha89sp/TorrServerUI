@@ -1,0 +1,157 @@
+import { Theme } from "../theme.slint";
+import { MusicState } from "../music_state.slint";
+import { ShareState } from "../share_state.slint";
+
+component CtxRowBtn inherits Rectangle {
+    in property <string> label;
+    in property <image> icon;
+    in property <bool> danger: false;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 36px;
+    border-radius: 8px;
+    background: danger ? Theme.status-danger.transparentize(0.86)
+        : (active ? Theme.accent-soft
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle.transparentize(0.35)));
+    border-width: 1px;
+    border-color: danger ? Theme.status-danger.transparentize(0.45)
+        : (active ? Theme.accent.transparentize(0.45) : Theme.border-default);
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 10px;
+        alignment: start;
+
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 14px; height: 14px;
+                colorize: danger ? Theme.status-danger : (active ? Theme.accent : Theme.text-primary);
+            }
+        }
+        Text {
+            text: root.label;
+            color: danger ? Theme.status-danger : Theme.text-primary;
+            font-size: Theme.font-meta;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component MusicCtxModal inherits Rectangle {
+    in property <string> track-id: "";
+    in property <string> track-title: "";
+    in property <string> track-artist: "";
+    in property <bool> saved: false;
+    in property <bool> liked: false;
+    in property <bool> has-magnet: false;
+    in property <bool> seeding: false;
+    in property <bool> can-seed: false;
+    callback close();
+
+    background: #000000b4;
+
+    TouchArea { clicked => { root.close(); } }
+
+    Rectangle {
+        width: min(parent.width - 28px, 360px);
+        height: min(parent.height - 28px, col.preferred-height);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 12px;
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: Theme.accent.transparentize(0.45);
+        drop-shadow-blur: 22px;
+        drop-shadow-color: #00000075;
+
+        TouchArea {}
+
+        col := VerticalLayout {
+            padding: 16px;
+            spacing: 8px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text {
+                        text: root.track-title;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-body;
+                        font-weight: 700;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: root.track-artist;
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-badge;
+                        overflow: elide;
+                    }
+                }
+                Rectangle {
+                    width: 28px; height: 28px; border-radius: 8px;
+                    background: cl-ta.has-hover ? Theme.bg-elevated : transparent;
+                    cl-ta := TouchArea { mouse-cursor: pointer; clicked => { root.close(); } }
+                    Image { source: @image-url("../icons/close.svg"); width: 13px; height: 13px; colorize: Theme.text-secondary; }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.border-default; }
+
+            CtxRowBtn {
+                icon: root.liked ? @image-url("../icons/heart.svg") : @image-url("../icons/heart_outline.svg");
+                label: root.liked ? "Убрать из понравившихся" : "Нравится";
+                active: root.liked;
+                clicked => { MusicState.toggle-library-like(root.track-id); root.close(); }
+            }
+            if !root.saved : CtxRowBtn {
+                icon: @image-url("../icons/download.svg");
+                label: "Сохранить офлайн на диск";
+                clicked => { MusicState.save-library-track(root.track-id); root.close(); }
+            }
+            if root.saved : CtxRowBtn {
+                icon: @image-url("../icons/folder.svg");
+                label: "Показать файл в папке";
+                clicked => { MusicState.reveal-library-track(root.track-id); root.close(); }
+            }
+            if root.saved && (root.can-seed || root.seeding) : CtxRowBtn {
+                icon: root.seeding ? @image-url("../icons/pause.svg") : @image-url("../icons/arrow_up.svg");
+                label: root.seeding ? "Остановить раздачу (P2P)" : "Раздавать трек (P2P)";
+                active: root.seeding;
+                clicked => { MusicState.toggle-library-seeding(root.track-id); root.close(); }
+            }
+            if root.has-magnet : CtxRowBtn {
+                icon: @image-url("../icons/link.svg");
+                label: "Копировать Magnet-ссылку";
+                clicked => { MusicState.copy-track-magnet(root.track-id); root.close(); }
+            }
+            if root.saved || root.has-magnet : CtxRowBtn {
+                icon: @image-url("../icons/globe.svg");
+                label: "Копировать LAN HTTP-ссылку";
+                clicked => { MusicState.copy-track-lan(root.track-id); root.close(); }
+            }
+            if root.saved || root.has-magnet : CtxRowBtn {
+                icon: @image-url("../icons/share.svg");
+                label: "Поделиться треком";
+                clicked => { ShareState.share-music-track(root.track-id); root.close(); }
+            }
+            if root.saved : CtxRowBtn {
+                icon: @image-url("../icons/close.svg");
+                label: "Удалить сохранённый файл";
+                danger: true;
+                clicked => { MusicState.delete-saved-track(root.track-id); root.close(); }
+            }
+        }
+    }
+}

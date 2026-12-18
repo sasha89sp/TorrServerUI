@@ -58,6 +58,7 @@ pub(crate) enum AudioCmd {
         volume: f32,
         gain_mult: f32,
         known_duration_ms: u64,
+        crossfade: bool,
     },
     Pause,
     Resume,
@@ -145,6 +146,17 @@ impl NativeAudioPlayer {
         gain_mult: f32,
         known_duration_ms: u64,
     ) -> Result<(), String> {
+        self.play_with_full_options(source, volume, gain_mult, known_duration_ms, false)
+    }
+
+    pub fn play_with_full_options(
+        &self,
+        source: AudioSource,
+        volume: f32,
+        gain_mult: f32,
+        known_duration_ms: u64,
+        crossfade: bool,
+    ) -> Result<(), String> {
         let vol = volume.clamp(0.0, 1.0);
         let gain = gain_mult.clamp(0.18, 2.0);
         #[cfg(not(target_os = "android"))]
@@ -163,6 +175,7 @@ impl NativeAudioPlayer {
                             volume: vol,
                             gain_mult: gain,
                             known_duration_ms,
+                            crossfade,
                         })
                         .map_err(|_| "Аудиопоток не запущен".to_string())
                 }
@@ -173,7 +186,7 @@ impl NativeAudioPlayer {
         }
         #[cfg(target_os = "android")]
         {
-            let _ = known_duration_ms;
+            let _ = (known_duration_ms, crossfade);
             let eff_vol = (vol * gain).clamp(0.0, 1.0);
             let target = match source {
                 AudioSource::File(p) => p.display().to_string(),

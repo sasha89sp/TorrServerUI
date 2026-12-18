@@ -149,7 +149,7 @@ pub fn sync_music_ui(ctrl: &AppController, ui: &MainWindow) {
         .lock()
         .map(|q| {
             q.iter()
-                .take(8)
+                .take(24)
                 .map(|t| MusicQueueRow {
                     id: SharedString::from(t.id.as_str()),
                     title: SharedString::from(t.title.as_str()),
@@ -166,6 +166,7 @@ pub fn sync_music_ui(ctrl: &AppController, ui: &MainWindow) {
         .unwrap_or_default();
     m.set_queue_tracks(ModelRc::new(VecModel::from(queue_rows)));
 
+    crate::music_bridge_extra::sync_extra_music_ui(ctrl, ui, &cfg, &wf, cur.as_ref(), &cur_id);
     sync_top_and_search_models(ctrl, ui);
 
     m.set_auto_download_liked(cfg.auto_download_liked);

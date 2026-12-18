@@ -13,6 +13,7 @@ pub mod mirrors;
 pub mod models;
 pub mod modules;
 pub mod music;
+pub mod music_ext;
 pub mod music_filter;
 pub mod music_match;
 pub mod music_query;
@@ -77,6 +78,7 @@ pub use music::{
     MusicMood, MusicQualityPref, MusicReleaseItem, MusicSearchFormat, MusicSettings, MusicSubgenre,
     MusicTasteEntry, MusicTopMode, MusicTopPeriod, MusicTrack, MusicVibeFilter, MusicWaveFilter,
 };
+pub use music_ext::{rgb_to_hex, MusicRepeatMode, PinnedMusicPlaylist, SleepTimerPreset};
 pub use music_match::{
     music_query_track_relevance, music_track_match_score, transliterate_cyrillic_to_latin,
 };

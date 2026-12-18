@@ -5,11 +5,11 @@ use torrserver_core::{
     build_magnet_with_trackers, extract_infohash_from_magnet, is_rejected_music_torrent,
     music_query_track_relevance, music_track_match_score, rutor_music_category_id,
     rutracker_forum_ids_for_genre, MusicGenre, MusicLanguageFilter, MusicReleaseItem,
-    MusicTopMode, MusicTopPeriod, MusicTrack,
+    MusicSearchFormat, MusicTopMode, MusicTopPeriod, MusicTrack,
 };
 use torrserver_infra::{
     extract_playable_tracks_with_options, fetch_music_chart, fetch_torrent_details,
-    find_cover_file_in_torrent,
+    find_cover_file_in_torrent, search_direct_music_tracks,
 };
 use torrserver_ui::slint;
 use torrserver_ui::MainWindow;
@@ -123,6 +123,42 @@ pub fn play_chart_track_action(
             .map(|s| (s.music.clone(), s.engine.clone()))
             .unwrap_or_default();
         let query = format!("{} {}", item.artist, item.title);
+
+        // Step 1: Fast keyless direct match (Hitmotop / Sefon / SoundCloud / YouTube Music)
+        let proxy = resolve_active_vpn_socks5h(&c);
+        let ytdlp = c.music.active_ytdlp_path(music_cfg.ytdlp_enabled);
+        let direct = search_direct_music_tracks(
+            &query,
+            MusicSearchFormat::Any,
+            proxy.as_deref(),
+            ytdlp.as_deref(),
+            6,
+        )
+        .await;
+        if let Some(mut best_direct) = direct
+            .tracks
+            .into_iter()
+            .filter_map(|t| {
+                let s = music_track_match_score(
+                    &t.title,
+                    &t.artist,
+                    &t.file_name,
+                    &item.title,
+                    &item.artist,
+                );
+                (s > 0).then_some((s, t))
+            })
+            .max_by_key(|(s, _)| *s)
+            .map(|(_, t)| t)
+        {
+            if best_direct.cover_url.is_empty() && !item.cover_url.is_empty() {
+                best_direct.cover_url = item.cover_url.clone();
+            }
+            best_direct.reason_label = format!("Чарт • {}", best_direct.source_provider);
+            play_specific_track(&c, weak, best_direct, true);
+            return;
+        }
+
         let rt_forums = rutracker_forum_ids_for_genre(MusicGenre::All, MusicLanguageFilter::Any);
         let mut outcome = run_music_search_with_vpn_failover(
             &c,

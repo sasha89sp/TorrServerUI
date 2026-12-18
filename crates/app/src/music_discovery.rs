@@ -6,8 +6,9 @@ use std::time::Duration;
 use torrserver_core::{
     is_rejected_music_torrent, parse_track_metadata, pick_smart_wave_query_with_chart,
     rutor_music_category_id, rutracker_forum_ids_for_genre, track_dedup_key, EngineHealth,
-    MusicGenre, MusicLanguageFilter, MusicTrack, MusicWaveFilter,
+    MusicGenre, MusicLanguageFilter, MusicSearchFormat, MusicTrack, MusicWaveFilter,
 };
+use torrserver_infra::search_direct_music_tracks;
 use torrserver_ui::slint;
 use torrserver_ui::MainWindow;
 
@@ -17,7 +18,7 @@ use crate::music_discovery_fast::{
     get_similar_artists_nonblocking, pick_unseen_candidates, probe_candidates_parallel,
 };
 use crate::viewmodel::AppController;
-use crate::vpn_failover::run_music_search_with_vpn_failover;
+use crate::vpn_failover::{resolve_active_vpn_socks5h, run_music_search_with_vpn_failover};
 
 /// Discovers healthy music torrents with Play-First streaming:
 /// probes top candidates concurrently (plus SQLite file-list cache), starts playback
@@ -69,15 +70,10 @@ pub async fn discover_and_fill_wave_queue(
 
     let client = ctrl.engine.build_client(&eng_cfg);
     let probe = client.probe_echo().await;
+    let matrix_ready = probe.health == EngineHealth::Online;
     if probe.health == EngineHealth::SiloIncompatible {
         return Err(
             "Обнаружен несовместимый TorrServer Silo. Установите релиз MatriX в Настройках."
-                .to_string(),
-        );
-    }
-    if probe.health != EngineHealth::Online {
-        return Err(
-            "Движок MatriX не отвечает. Запустите TorrServer и проверьте порт в мини-консоли."
                 .to_string(),
         );
     }
@@ -89,14 +85,22 @@ pub async fn discover_and_fill_wave_queue(
     let mut total_tracker_hits: usize = 0;
     let mut metadata_timeouts: usize = 0;
     let mut last_search_warning: Option<String> = None;
+    let mut fallback_wave_query = String::new();
 
     for attempt in 0..3 {
+        if !matrix_ready {
+            let seed = ctrl.music.next_seed();
+            let (q0, _) = pick_smart_wave_query_with_chart(&filter, &tastes, &similar, &chart_artists, seed);
+            fallback_wave_query = q0;
+            break;
+        }
         if ctrl.music.current_generation() != gen {
             return Err("cancelled".to_string());
         }
         let seed = ctrl.music.next_seed();
         let (mut query, mut reason) =
             pick_smart_wave_query_with_chart(&filter, &tastes, &similar, &chart_artists, seed);
+        fallback_wave_query = query.clone();
         if attempt == 2 && source_buckets.is_empty() {
             let ru_fallback = matches!(filter.language, MusicLanguageFilter::Russian);
             query = if ru_fallback {
@@ -254,8 +258,9 @@ pub async fn discover_and_fill_wave_queue(
                                     let _ = bg_client.remove_torrent(&extra.hash).await;
                                     if !more.is_empty() {
                                         if let Ok(mut q) = c_bg.music.queue.lock() {
-                                            enqueue_with_artist_diversity(&mut q, more);
+                                            enqueue_with_artist_diversity(&mut q, more.clone());
                                         }
+                                        append_wave_tracks(&c_bg, &more);
                                     }
                                 }
                             }
@@ -275,7 +280,43 @@ pub async fn discover_and_fill_wave_queue(
     }
 
     if source_buckets.is_empty() {
-        let msg = if total_tracker_hits == 0 {
+        // Keyless direct music parsers fallback (YouTube Music / SoundCloud / Hitmotop / Sefon)
+        let proxy = resolve_active_vpn_socks5h(ctrl);
+        let ytdlp = ctrl.music.active_ytdlp_path(music_cfg.ytdlp_enabled);
+        let direct_q = if fallback_wave_query.trim().is_empty() {
+            "новинки музыки".to_string()
+        } else {
+            fallback_wave_query
+        };
+        let direct_out = search_direct_music_tracks(
+            &direct_q,
+            MusicSearchFormat::Mp3,
+            proxy.as_deref(),
+            ytdlp.as_deref(),
+            16,
+        )
+        .await;
+        let direct_filtered: Vec<MusicTrack> = direct_out
+            .tracks
+            .into_iter()
+            .filter(|t| {
+                !blocked_ids.contains(&t.id)
+                    && !blocked_keys.contains(&track_dedup_key(&t.artist, &t.title))
+            })
+            .map(|mut t| {
+                t.reason_label = "Моя волна • Поток".to_string();
+                t
+            })
+            .collect();
+        if !direct_filtered.is_empty() {
+            source_buckets.push(direct_filtered);
+        }
+    }
+
+    if source_buckets.is_empty() {
+        let msg = if !matrix_ready {
+            "Движок MatriX не отвечает и прямые источники недоступны.".to_string()
+        } else if total_tracker_hits == 0 {
             if let Some(w) = last_search_warning {
                 format!("Трекеры не ответили ({w}). Проверьте AmneziaWG или зеркала в Настройках.")
             } else {
@@ -292,7 +333,8 @@ pub async fn discover_and_fill_wave_queue(
     }
 
     let mut interleaved = Vec::new();
-    for round in 0..2 {
+    let max_rounds = source_buckets.iter().map(|b| b.len()).max().unwrap_or(0).min(6);
+    for round in 0..max_rounds {
         for bucket in &source_buckets {
             if let Some(t) = bucket.get(round) {
                 interleaved.push(t.clone());
@@ -301,13 +343,35 @@ pub async fn discover_and_fill_wave_queue(
     }
 
     let keep_refs: Vec<&str> = kept_hashes.iter().map(String::as_str).collect();
-    sync_active_matrix_torrents(ctrl, &keep_refs).await;
+    if matrix_ready {
+        sync_active_matrix_torrents(ctrl, &keep_refs).await;
+    }
 
     if let Ok(mut q) = ctrl.music.queue.lock() {
         q.clear();
         enqueue_with_artist_diversity(&mut q, interleaved);
     }
+    if let Ok(q) = ctrl.music.queue.lock() {
+        let list: Vec<MusicTrack> = q.iter().take(24).cloned().collect();
+        if let Ok(mut wt) = ctrl.music.wave_tracks.lock() {
+            *wt = list;
+        }
+    }
+    push_music_ui_async(ctrl, &weak);
     Ok(())
+}
+
+fn append_wave_tracks(ctrl: &AppController, more: &[MusicTrack]) {
+    if let Ok(mut wt) = ctrl.music.wave_tracks.lock() {
+        for t in more {
+            if wt.len() >= 28 {
+                break;
+            }
+            if !wt.iter().any(|x| x.id == t.id) {
+                wt.push(t.clone());
+            }
+        }
+    }
 }
 
 /// Ensures MatriX keeps ONLY the specified 1-2 temporary radio torrents in memory, dropping finished ones.

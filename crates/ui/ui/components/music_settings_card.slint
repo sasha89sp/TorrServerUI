@@ -100,6 +100,38 @@ export component MusicSettingsCard inherits Rectangle {
             toggled => { MusicState.toggle-replay-gain(); }
         }
 
+        CheckRow {
+            label: "Плавный переход между треками (Crossfade ~3 сек)";
+            checked: MusicState.crossfade-enabled;
+            toggled => { MusicState.toggle-crossfade(); }
+        }
+
+        CheckRow {
+            label: "YouTube Music / yt-dlp (без API и входа, как резерв и источник)";
+            checked: MusicState.ytdlp-enabled;
+            toggled => { MusicState.toggle-ytdlp-enabled(); }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            MusicSetBtn {
+                label: MusicState.ytdlp-installing ? "Загрузка yt-dlp…"
+                    : (MusicState.ytdlp-installed ? "Обновить yt-dlp" : "Установить yt-dlp");
+                clicked => { MusicState.install-ytdlp(); }
+            }
+            Text {
+                text: MusicState.ytdlp-installed
+                    ? "yt-dlp найден (YouTube Music / SoundCloud готовы)"
+                    : "yt-dlp не установлен (работает встроенный парсер без входа)";
+                color: MusicState.ytdlp-installed ? Theme.status-success : Theme.text-muted;
+                font-size: Theme.font-badge;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+            }
+        }
+
         // Audio quality preference
         if !compact : HorizontalLayout {
             spacing: 10px;

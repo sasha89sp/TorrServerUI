@@ -1,0 +1,296 @@
+import { Theme } from "../theme.slint";
+import { MusicState } from "../music_state.slint";
+import { WaveActionBtn } from "music_library_tab.slint";
+import { MusicWaveFilters } from "music_wave_filters.slint";
+
+export component MusicWaveTrackList inherits VerticalLayout {
+    in property <bool> compact: false;
+    in property <[MusicWaveTrackRow]> rows;
+    in property <bool> is-direct-search: false;
+    spacing: 6px;
+    alignment: start;
+
+    for row in root.rows : Rectangle {
+        vertical-stretch: 0;
+        border-radius: 12px;
+        background: row.playing
+            ? Theme.accent-soft
+            : (row-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
+        border-width: 1px;
+        border-color: row.playing ? Theme.accent.transparentize(0.3) : Theme.border-default;
+        clip: true;
+
+        row-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                if (root.is-direct-search) {
+                    MusicState.play-direct-track(row.id);
+                } else {
+                    MusicState.play-wave-track(row.id);
+                }
+            }
+        }
+
+        if row.playing : Rectangle {
+            x: 0px; y: 6px;
+            width: 3px; height: parent.height - 12px;
+            border-radius: 2px;
+            background: Theme.accent;
+        }
+
+        HorizontalLayout {
+            padding-left: row.playing ? 13px : 11px;
+            padding-right: 10px;
+            padding-top: 8px;
+            padding-bottom: 8px;
+            spacing: 8px;
+            alignment: start;
+
+            WaveActionBtn {
+                primary: row.playing;
+                has-icon: true;
+                icon: row.playing ? @image-url("../icons/volume.svg") : @image-url("../icons/play.svg");
+                tooltip-text: row.playing ? "Сейчас играет" : "Слушать сейчас";
+                clicked => {
+                    if (root.is-direct-search) {
+                        MusicState.play-direct-track(row.id);
+                    } else {
+                        MusicState.play-wave-track(row.id);
+                    }
+                }
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+
+                Text {
+                    text: row.title;
+                    color: row.playing ? Theme.accent : Theme.text-primary;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    Text {
+                        text: row.artist
+                            + (row.duration-text != "" && row.duration-text != "—" ? " • " + row.duration-text : "")
+                            + (row.provider != "" ? " • " + row.provider : "");
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-badge;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+                    if row.format-badge != "" : Rectangle {
+                        height: 16px; border-radius: 4px;
+                        background: row.format-badge == "FLAC" ? Theme.accent-soft : Theme.bg-subtle;
+                        HorizontalLayout {
+                            padding-left: 5px; padding-right: 5px;
+                            Text {
+                                text: row.format-badge;
+                                color: row.format-badge == "FLAC" ? Theme.accent : Theme.text-muted;
+                                font-size: 9px; font-weight: 700; vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+
+            WaveActionBtn {
+                has-icon: true;
+                icon: @image-url("../icons/plus.svg");
+                tooltip-text: "В очередь";
+                clicked => {
+                    if (root.is-direct-search) {
+                        MusicState.enqueue-direct-track(row.id);
+                    } else {
+                        MusicState.enqueue-wave-track(row.id);
+                    }
+                }
+            }
+            WaveActionBtn {
+                has-icon: true;
+                icon: row.saved ? @image-url("../icons/check.svg") : @image-url("../icons/download.svg");
+                saved-accent: row.saved;
+                tooltip-text: row.saved ? "Уже сохранено офлайн" : "Сохранить офлайн";
+                clicked => {
+                    if (root.is-direct-search) {
+                        MusicState.save-direct-track(row.id);
+                    } else {
+                        MusicState.save-wave-track(row.id);
+                    }
+                }
+            }
+            WaveActionBtn {
+                has-icon: true;
+                icon: row.liked ? @image-url("../icons/heart.svg") : @image-url("../icons/heart_outline.svg");
+                liked-accent: row.liked;
+                tooltip-text: row.liked ? "В избранном" : "Нравится";
+                clicked => {
+                    if (root.is-direct-search) {
+                        MusicState.like-direct-track(row.id);
+                    } else {
+                        MusicState.like-wave-track(row.id);
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component MusicWaveTab inherits VerticalLayout {
+    in property <bool> compact: false;
+    spacing: 12px;
+    alignment: start;
+
+    // Sub-toolbar: summary left | Rebuild Wave + Toggle Filters right
+    if !compact : HorizontalLayout {
+        spacing: 8px;
+        alignment: space-between;
+
+        Text {
+            text: "Настройки волны: " + MusicState.wave-summary;
+            color: Theme.text-secondary;
+            font-size: Theme.font-meta;
+            font-weight: 500;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: end;
+
+            WaveActionBtn {
+                has-icon: true;
+                icon: @image-url("../icons/refresh.svg");
+                label: MusicState.wave-rebuilding ? "Пересборка…" : "Пересобрать волну";
+                enabled-btn: !MusicState.wave-rebuilding;
+                tooltip-text: "Сбросить текущую подборку и сразу переключить на новую волну";
+                clicked => { MusicState.rebuild-wave(); }
+            }
+            WaveActionBtn {
+                has-icon: true;
+                icon: @image-url("../icons/sliders.svg");
+                label: MusicState.wave-filters-open ? "Свернуть фильтры" : "Настроить волну";
+                active: MusicState.wave-filters-open;
+                clicked => { MusicState.toggle-wave-filters(); }
+            }
+        }
+    }
+
+    if compact : VerticalLayout {
+        spacing: 8px;
+        Text {
+            text: "Настройки волны: " + MusicState.wave-summary;
+            color: Theme.text-secondary;
+            font-size: Theme.font-badge;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            WaveActionBtn {
+                horizontal-stretch: 1;
+                has-icon: true;
+                icon: @image-url("../icons/refresh.svg");
+                label: MusicState.wave-rebuilding ? "Пересборка…" : "Пересобрать";
+                enabled-btn: !MusicState.wave-rebuilding;
+                clicked => { MusicState.rebuild-wave(); }
+            }
+            WaveActionBtn {
+                horizontal-stretch: 1;
+                has-icon: true;
+                icon: @image-url("../icons/sliders.svg");
+                label: MusicState.wave-filters-open ? "Свернуть" : "Фильтры";
+                active: MusicState.wave-filters-open;
+                clicked => { MusicState.toggle-wave-filters(); }
+            }
+        }
+    }
+
+    // Collapsible filter matrix card
+    if MusicState.wave-filters-open : Rectangle {
+        vertical-stretch: 0;
+        border-radius: 12px;
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: Theme.border-default;
+
+        VerticalLayout {
+            padding: compact ? 10px : 14px;
+            spacing: 10px;
+
+            MusicWaveFilters { compact: root.compact; }
+
+            Rectangle { height: 1px; background: Theme.border-default; }
+
+            Text {
+                text: MusicState.taste-summary;
+                color: Theme.text-primary;
+                font-size: Theme.font-meta;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+            Text {
+                text: "Умная волна чередует живые раздачи, подтягивает похожих исполнителей (Deezer / iTunes / MusicBrainz) и ищет напрямую через открытые источники без ключей и входа.";
+                color: Theme.text-muted;
+                font-size: Theme.font-badge;
+                wrap: word-wrap;
+            }
+        }
+    }
+
+    // Wave tracklist or empty prompt
+    if MusicState.wave-tracks.length == 0 : Rectangle {
+        vertical-stretch: 0;
+        border-radius: 12px;
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: Theme.border-default;
+
+        VerticalLayout {
+            padding: compact ? 16px : 24px;
+            spacing: 8px;
+            alignment: center;
+
+            Text {
+                text: MusicState.wave-rebuilding
+                    ? "Собираем свежую подборку треков для вашей волны…"
+                    : "Волна готова к запуску";
+                color: Theme.text-primary;
+                font-size: Theme.font-panel-title;
+                font-weight: 600;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            Text {
+                text: MusicState.taste-summary;
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: center;
+                padding-top: 4px;
+                WaveActionBtn {
+                    primary: true;
+                    has-icon: true;
+                    icon: @image-url("../icons/play.svg");
+                    label: "Запустить «Моя волна»";
+                    clicked => { MusicState.toggle-play-pause(); }
+                }
+            }
+        }
+    }
+
+    if MusicState.wave-tracks.length > 0 : MusicWaveTrackList {
+        compact: root.compact;
+        rows: MusicState.wave-tracks;
+        is-direct-search: false;
+    }
+}

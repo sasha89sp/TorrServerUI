@@ -13,6 +13,24 @@ export struct MusicTrackRow {
     can-seed: bool,
 }
 
+export struct MusicWaveTrackRow {
+    id: string,
+    title: string,
+    artist: string,
+    format-badge: string,
+    duration-text: string,
+    provider: string,
+    liked: bool,
+    saved: bool,
+    playing: bool,
+}
+
+export struct MusicPinnedTabRow {
+    id: string,
+    title: string,
+    active: bool,
+}
+
 export struct MusicQueueRow {
     id: string,
     title: string,
@@ -53,13 +71,15 @@ export global MusicState {
     in-out property <bool> is-playing: false;
     in-out property <bool> is-paused: false;
     in-out property <bool> is-loading: false;
-    in-out property <string> status-text: "Нажмите «Включить волну», чтобы запустить персональное радио";
+    in-out property <string> status-text: "Нажмите ▶, чтобы запустить «Моя волна»";
 
     in-out property <string> track-id: "";
     in-out property <string> track-title: "Моя волна";
     in-out property <string> track-artist: "Персональное радио на основе ваших вкусов";
+    in-out property <string> track-album: "";
     in-out property <string> track-genre: "";
     in-out property <string> track-reason: "";
+    in-out property <string> track-source-label: "Поток MatriX";
     in-out property <string> track-quality-badge: "";
     in-out property <string> track-format-short: "";
     in-out property <bool> track-is-hires: false;
@@ -68,6 +88,8 @@ export global MusicState {
     in-out property <bool> track-saving: false;
     in-out property <bool> has-cover: false;
     in-out property <image> cover-image;
+    in-out property <bool> has-cover-ambient: false;
+    in-out property <color> cover-ambient-color: #60cdff;
 
     in-out property <string> position-text: "0:00";
     in-out property <string> duration-text: "0:00";
@@ -76,9 +98,12 @@ export global MusicState {
     in-out property <bool> muted: false;
     in-out property <bool> can-go-prev: false;
 
-    // 0 = Моя волна, 1 = Топ, 2 = Поиск, 3 = Мои треки
+    // 0 = Моя волна, 1 = Топ, 2 = Поиск, 3 = Мои треки, 4 = Очередь, 5 = Закреплённый плейлист
     in-out property <int> subtab: 0;
-    // Smart Wave filters
+    // Smart Wave filters + Rebuild
+    in-out property <bool> wave-filters-open: false;
+    in-out property <bool> wave-rebuilding: false;
+    in-out property <string> wave-summary: "Все • Любой • Любое • Баланс";
     in-out property <int> active-mood: 0;
     in-out property <int> active-subgenre: 0;
     in-out property <bool> subgenres-expanded: false;
@@ -89,9 +114,21 @@ export global MusicState {
     in-out property <bool> tv-cast-enabled: false;
     in-out property <string> tv-device-label: "";
 
+    // Audio controls & Sound modal
+    in-out property <bool> sound-modal-open: false;
+    in-out property <bool> crossfade-enabled: false;
+    in-out property <bool> shuffle-enabled: false;
+    in-out property <int> repeat-mode: 0;
+    in-out property <int> sleep-timer-minutes: 0;
+
     in-out property <string> taste-summary: "Вкусы пока не сформированы — ставьте ♥ понравившимся трекам";
     in-out property <int> library-count: 0;
+    in-out property <int> queue-count: 0;
     in-out property <[MusicTrackRow]> library-tracks;
+    in-out property <[MusicWaveTrackRow]> wave-tracks;
+    in-out property <[MusicWaveTrackRow]> direct-search-tracks;
+    in-out property <[MusicPinnedTabRow]> pinned-playlists;
+    in-out property <string> active-pinned-id: "";
     in-out property <[MusicQueueRow]> queue-tracks;
 
     // «Топ» tab state
@@ -121,6 +158,9 @@ export global MusicState {
     in-out property <bool> pause-on-headphone-unplug: true;
     in-out property <bool> replay-gain-enabled: true;
     in-out property <bool> auto-seed-saved: false;
+    in-out property <bool> ytdlp-enabled: true;
+    in-out property <bool> ytdlp-installed: false;
+    in-out property <bool> ytdlp-installing: false;
 
     callback toggle-play-pause();
     callback stop-music();
@@ -136,12 +176,24 @@ export global MusicState {
     callback set-language(int);
     callback set-vibe(int);
     callback set-familiarity(int);
+    callback rebuild-wave();
+    callback toggle-wave-filters();
     callback set-volume(float);
     callback seek-to(float);
     callback toggle-mute();
     callback toggle-tv-cast();
     callback select-subtab(int);
     callback play-queue-track(string);
+    callback remove-queue-track(string);
+    callback clear-queue();
+    callback play-wave-track(string);
+    callback enqueue-wave-track(string);
+    callback save-wave-track(string);
+    callback like-wave-track(string);
+    callback play-direct-track(string);
+    callback enqueue-direct-track(string);
+    callback save-direct-track(string);
+    callback like-direct-track(string);
     callback play-library-track(string);
     callback toggle-library-like(string);
     callback save-library-track(string);
@@ -152,11 +204,23 @@ export global MusicState {
     callback toggle-library-seeding(string);
     callback open-music-settings();
 
+    // Sound / Playback / Pinned playlists
+    callback toggle-sound-modal();
+    callback toggle-crossfade();
+    callback toggle-shuffle();
+    callback cycle-repeat-mode();
+    callback set-sleep-timer(int);
+    callback pin-current-search();
+    callback select-pinned-playlist(string);
+    callback unpin-playlist(string);
+
     // «Топ» & «Поиск» callbacks
     callback set-top-mode(int);
     callback set-top-period(int);
     callback refresh-top();
     callback play-chart-track(int);
+    callback enqueue-chart-track(int);
+    callback save-chart-track(int);
     callback submit-music-search(string);
     callback set-music-search-format(int);
     callback toggle-expand-release(string);
@@ -174,6 +238,8 @@ export global MusicState {
     callback toggle-pause-on-unplug();
     callback toggle-replay-gain();
     callback toggle-auto-seed-saved();
+    callback toggle-ytdlp-enabled();
+    callback install-ytdlp();
     callback seed-all-saved-tracks();
     callback pick-music-dir();
     callback open-music-dir();

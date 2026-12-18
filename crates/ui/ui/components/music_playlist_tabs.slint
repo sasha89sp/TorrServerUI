@@ -1,0 +1,158 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { MusicState } from "../music_state.slint";
+import { MiniConsoleState } from "../stage8_state.slint";
+
+component PlaylistTabItem inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <int> badge-count: -1;
+    callback clicked();
+
+    height: 36px;
+    border-radius: 8px;
+    background: active
+        ? Theme.accent-soft
+        : (ta.has-hover ? Theme.bg-elevated : transparent);
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 11px;
+        spacing: 6px;
+        alignment: center;
+
+        Text {
+            text: root.label;
+            color: root.active ? Theme.accent : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+            font-size: Theme.font-meta;
+            font-weight: root.active ? 700 : 500;
+            vertical-alignment: center;
+        }
+
+        if root.badge-count > 0 : Rectangle {
+            height: 17px;
+            min-width: 20px;
+            border-radius: 8px;
+            background: root.active ? Theme.accent : Theme.bg-subtle;
+            HorizontalLayout {
+                padding-left: 5px;
+                padding-right: 5px;
+                Text {
+                    text: "\{root.badge-count}";
+                    color: root.active ? Theme.text-on-accent : Theme.text-secondary;
+                    font-size: 10px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+
+    if root.active : Rectangle {
+        x: 8px;
+        y: parent.height - 2px;
+        width: parent.width - 16px;
+        height: 2px;
+        border-radius: 1px;
+        background: Theme.accent;
+    }
+}
+
+export component MusicPlaylistTabs inherits Rectangle {
+    in property <bool> compact: false;
+
+    height: 44px;
+    vertical-stretch: 0;
+    background: Theme.bg-base;
+
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: stretch;
+
+        tabs-sv := ScrollView {
+            horizontal-stretch: 1;
+            vertical-scrollbar-policy: always-off;
+            horizontal-scrollbar-policy: as-needed;
+
+            HorizontalLayout {
+                spacing: 4px;
+                alignment: start;
+                padding-top: 4px;
+
+                PlaylistTabItem {
+                    label: "🌊 Моя волна";
+                    active: MusicState.subtab == 0;
+                    clicked => { MusicState.select-subtab(0); }
+                }
+                PlaylistTabItem {
+                    label: "🔥 Топ";
+                    active: MusicState.subtab == 1;
+                    clicked => { MusicState.select-subtab(1); }
+                }
+                PlaylistTabItem {
+                    label: "🔍 Поиск";
+                    active: MusicState.subtab == 2;
+                    clicked => { MusicState.select-subtab(2); }
+                }
+                PlaylistTabItem {
+                    label: "💾 Мои треки";
+                    badge-count: MusicState.library-count;
+                    active: MusicState.subtab == 3;
+                    clicked => { MusicState.select-subtab(3); }
+                }
+                PlaylistTabItem {
+                    label: "☰ Очередь";
+                    badge-count: MusicState.queue-count;
+                    active: MusicState.subtab == 4;
+                    clicked => { MusicState.select-subtab(4); }
+                }
+
+                if MusicState.pinned-playlists.length > 0 : VerticalLayout {
+                    alignment: center;
+                    padding-left: 4px;
+                    padding-right: 4px;
+                    Rectangle { width: 1px; height: 18px; background: Theme.border-default; }
+                }
+
+                for pin in MusicState.pinned-playlists : PlaylistTabItem {
+                    label: "★ " + pin.title;
+                    active: pin.active;
+                    clicked => { MusicState.select-pinned-playlist(pin.id); }
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 34px;
+                height: 34px;
+                border-radius: 8px;
+                background: set-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface;
+                border-width: 1px;
+                border-color: Theme.border-default;
+
+                set-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { MusicState.open-music-settings(); }
+                    changed has-hover => {
+                        MiniConsoleState.hover-tooltip = self.has-hover ? "Настройки «Моей волны»" : "";
+                    }
+                }
+
+                Image {
+                    source: @image-url("../icons/settings.svg");
+                    width: 15px;
+                    height: 15px;
+                    colorize: set-ta.has-hover ? Theme.accent : Theme.text-secondary;
+                }
+            }
+        }
+    }
+}

@@ -34,7 +34,16 @@ pub fn ensure_music_tables(conn: &Connection) -> Result<(), DbError> {
             bitrate_kbps INTEGER NOT NULL DEFAULT 0,
             sample_rate_hz INTEGER NOT NULL DEFAULT 0,
             bit_depth INTEGER NOT NULL DEFAULT 0,
-            replay_gain_db REAL
+            replay_gain_db REAL,
+            album TEXT NOT NULL DEFAULT '',
+            stream_url TEXT NOT NULL DEFAULT '',
+            source_provider TEXT NOT NULL DEFAULT ''
+        );
+        CREATE TABLE IF NOT EXISTS music_pinned_playlists (
+            id TEXT PRIMARY KEY,
+            query TEXT NOT NULL,
+            format_index INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX IF NOT EXISTS idx_music_tracks_played ON music_tracks(played_at DESC);
         CREATE INDEX IF NOT EXISTS idx_music_tracks_liked ON music_tracks(liked);",
@@ -47,6 +56,9 @@ pub fn ensure_music_tables(conn: &Connection) -> Result<(), DbError> {
         "ALTER TABLE music_tracks ADD COLUMN sample_rate_hz INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE music_tracks ADD COLUMN bit_depth INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE music_tracks ADD COLUMN replay_gain_db REAL",
+        "ALTER TABLE music_tracks ADD COLUMN album TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE music_tracks ADD COLUMN stream_url TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE music_tracks ADD COLUMN source_provider TEXT NOT NULL DEFAULT ''",
     ];
     for stmt in alter_stmts {
         let _ = conn.execute(stmt, []);
@@ -56,7 +68,8 @@ pub fn ensure_music_tables(conn: &Connection) -> Result<(), DbError> {
 
 pub(crate) const TRACK_SELECT_COLS: &str = "id, title, artist, genre, torrent_hash, torrent_title, file_id, file_name,
     file_size, magnet, cover_url, liked, disliked, saved_path, played_at, reason_label,
-    duration_ms, audio_format, bitrate_kbps, sample_rate_hz, bit_depth, replay_gain_db";
+    duration_ms, audio_format, bitrate_kbps, sample_rate_hz, bit_depth, replay_gain_db,
+    album, stream_url, source_provider";
 
 /// Applies a gentle 30-day half-life decay so old likes gradually fade when user's taste shifts.
 fn effective_taste_score(entry: &MusicTasteEntry, now_ts: i64) -> f32 {
@@ -201,8 +214,9 @@ impl AppDatabase {
             "INSERT INTO music_tracks (
                 id, title, artist, genre, torrent_hash, torrent_title, file_id, file_name,
                 file_size, magnet, cover_url, liked, disliked, saved_path, played_at, reason_label,
-                duration_ms, audio_format, bitrate_kbps, sample_rate_hz, bit_depth, replay_gain_db
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)
+                duration_ms, audio_format, bitrate_kbps, sample_rate_hz, bit_depth, replay_gain_db,
+                album, stream_url, source_provider
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)
              ON CONFLICT(id) DO UPDATE SET
                 title = excluded.title,
                 artist = excluded.artist,
@@ -218,7 +232,10 @@ impl AppDatabase {
                 bitrate_kbps = CASE WHEN excluded.bitrate_kbps > 0 THEN excluded.bitrate_kbps ELSE music_tracks.bitrate_kbps END,
                 sample_rate_hz = CASE WHEN excluded.sample_rate_hz > 0 THEN excluded.sample_rate_hz ELSE music_tracks.sample_rate_hz END,
                 bit_depth = CASE WHEN excluded.bit_depth > 0 THEN excluded.bit_depth ELSE music_tracks.bit_depth END,
-                replay_gain_db = COALESCE(excluded.replay_gain_db, music_tracks.replay_gain_db)",
+                replay_gain_db = COALESCE(excluded.replay_gain_db, music_tracks.replay_gain_db),
+                album = CASE WHEN excluded.album != '' THEN excluded.album ELSE music_tracks.album END,
+                stream_url = CASE WHEN excluded.stream_url != '' THEN excluded.stream_url ELSE music_tracks.stream_url END,
+                source_provider = CASE WHEN excluded.source_provider != '' THEN excluded.source_provider ELSE music_tracks.source_provider END",
             params![
                 track.id,
                 track.title,
@@ -242,6 +259,9 @@ impl AppDatabase {
                 track.sample_rate_hz as i64,
                 track.bit_depth as i64,
                 track.replay_gain_db.map(|v| v as f64),
+                track.album,
+                track.stream_url,
+                track.source_provider,
             ],
         )?;
         Ok(())
@@ -395,5 +415,8 @@ pub(crate) fn map_music_track_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Mus
         sample_rate_hz: r.get::<_, i64>(19).unwrap_or(0).max(0) as u32,
         bit_depth: r.get::<_, i64>(20).unwrap_or(0).clamp(0, 64) as u8,
         replay_gain_db: r.get::<_, Option<f64>>(21).unwrap_or(None).map(|v| v as f32),
+        album: r.get::<_, String>(22).unwrap_or_default(),
+        stream_url: r.get::<_, String>(23).unwrap_or_default(),
+        source_provider: r.get::<_, String>(24).unwrap_or_default(),
     })
 }

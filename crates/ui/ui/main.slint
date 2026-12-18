@@ -4,7 +4,8 @@ import { Strings } from "strings.slint";
 import { DetailsState } from "details_state.slint";
 import { MetadataSettingsState } from "metadata_state.slint";
 import {
-    MusicState, MusicTrackRow, MusicQueueRow, MusicChartRow, MusicReleaseRow, MusicReleaseTrackRow
+    MusicState, MusicTrackRow, MusicWaveTrackRow, MusicPinnedTabRow,
+    MusicQueueRow, MusicChartRow, MusicReleaseRow, MusicReleaseTrackRow
 } from "music_state.slint";
 import { SearchState, HistoryState } from "search_history_state.slint";
 import { SyncSecurityState, WorkspaceState, DiagnosticsState } from "stage67_state.slint";
@@ -40,8 +41,8 @@ import { DevicePreviewBar } from "components/device_preview_bar.slint";
 import { DetachedWindow } from "detached_window.slint";
 
 export {
-    Theme, Strings, DetailsState, MetadataSettingsState, MusicState, MusicTrackRow, MusicQueueRow,
-    MusicChartRow, MusicReleaseRow, MusicReleaseTrackRow, SearchState, HistoryState,
+    Theme, Strings, DetailsState, MetadataSettingsState, MusicState, MusicTrackRow, MusicWaveTrackRow,
+    MusicPinnedTabRow, MusicQueueRow, MusicChartRow, MusicReleaseRow, MusicReleaseTrackRow, SearchState, HistoryState,
     SyncSecurityState, WorkspaceState, DiagnosticsState,
     PlatformCapsState, MiniConsoleState, MobileUiState, PlaylistsState, DownloadsState, VpnState, SeriesTrackerState,
     ShareState, DownloadsSearchState, DlSearchRow,
@@ -455,7 +456,7 @@ export component MainWindow inherits Window {
             }
         }
 
-        if MusicState.show-bottom-player && (MusicState.has-track || MusicState.is-loading) && (active-tab != 8 || MusicState.subtab != 0) : MusicMiniPlayer {
+        if MusicState.show-bottom-player && (MusicState.has-track || MusicState.is-loading) && active-tab != 8 : MusicMiniPlayer {
             compact: layout-mode == 2;
             open-music => { root.active-tab = 8; MusicState.select-subtab(0); }
         }

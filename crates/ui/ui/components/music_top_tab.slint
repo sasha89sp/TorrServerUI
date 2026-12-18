@@ -277,8 +277,8 @@ export component MusicTopTab inherits VerticalLayout {
         }
 
         for row[idx] in MusicState.top-chart-rows : Rectangle {
-            height: 48px;
-            border-radius: Theme.radius-card;
+            height: 50px;
+            border-radius: 12px;
             background: ch-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface;
             border-width: 1px;
             border-color: Theme.border-default;
@@ -291,7 +291,7 @@ export component MusicTopTab inherits VerticalLayout {
             HorizontalLayout {
                 padding-left: 10px;
                 padding-right: 10px;
-                spacing: 8px;
+                spacing: 6px;
                 alignment: start;
 
                 Text {
@@ -324,9 +324,21 @@ export component MusicTopTab inherits VerticalLayout {
 
                 WaveActionBtn {
                     has-icon: true;
+                    icon: @image-url("../icons/plus.svg");
+                    tooltip-text: "Добавить в очередь";
+                    clicked => { MusicState.enqueue-chart-track(idx); }
+                }
+                WaveActionBtn {
+                    has-icon: true;
+                    icon: @image-url("../icons/download.svg");
+                    tooltip-text: "Сохранить офлайн";
+                    clicked => { MusicState.save-chart-track(idx); }
+                }
+                WaveActionBtn {
+                    has-icon: true;
                     icon: @image-url("../icons/play.svg");
                     label: compact ? "" : "Слушать";
-                    tooltip-text: "Найти на трекерах и воспроизвести";
+                    tooltip-text: "Найти и воспроизвести";
                     clicked => { MusicState.play-chart-track(idx); }
                 }
             }

@@ -274,13 +274,18 @@ pub fn wire_music_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let w = ui.as_weak();
         m.on_toggle_tv_cast(move || toggle_tv_cast_action(&c, w.clone()));
     }
-    // 4-tab navigation + lazy-load Top on first visit
+    // 5-tab navigation (+ pinned search playlists) & lazy-load Top on first visit
     {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         m.on_select_subtab(move |tab| {
-            let clamped = tab.clamp(0, 3) as u8;
+            let clamped = tab.clamp(0, 5) as u8;
             c.music.subtab.store(clamped, Ordering::SeqCst);
+            if clamped < 5 {
+                if let Ok(mut act) = c.music.active_pinned_id.lock() {
+                    act.clear();
+                }
+            }
             push_music_ui_async(&c, &w);
             if clamped == 1 && !c.music.top_loaded_once.load(Ordering::SeqCst) {
                 load_music_top_action(&c, w.clone());
@@ -458,4 +463,5 @@ pub fn wire_music_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     }
 
     wire_music_settings_callbacks(ctrl, ui);
+    crate::music_bridge_extra::wire_extra_music_callbacks(ctrl, ui);
 }

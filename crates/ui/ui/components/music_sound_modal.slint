@@ -1,0 +1,169 @@
+import { Theme } from "../theme.slint";
+import { MusicState } from "../music_state.slint";
+import { CheckRow } from "ui_controls.slint";
+
+component SleepChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 30px;
+    border-radius: 15px;
+    background: active ? Theme.accent : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+    border-width: active ? 0px : 1px;
+    border-color: Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 11px; padding-right: 11px;
+        Text {
+            text: root.label;
+            color: active ? Theme.text-on-accent : Theme.text-primary;
+            font-size: Theme.font-meta;
+            font-weight: active ? 700 : 500;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component MusicSoundModal inherits Rectangle {
+    background: #000000b4;
+
+    TouchArea {
+        clicked => { MusicState.toggle-sound-modal(); }
+    }
+
+    Rectangle {
+        width: min(parent.width - 28px, 440px);
+        height: min(parent.height - 28px, col.preferred-height);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 12px;
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: Theme.accent.transparentize(0.45);
+        drop-shadow-blur: 22px;
+        drop-shadow-color: #00000075;
+
+        TouchArea {}
+
+        col := VerticalLayout {
+            padding: 18px;
+            spacing: 14px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                HorizontalLayout {
+                    spacing: 8px;
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            source: @image-url("../icons/sliders.svg");
+                            width: 16px; height: 16px; colorize: Theme.accent;
+                        }
+                    }
+                    Text {
+                        text: "Настройки звука";
+                        color: Theme.text-primary;
+                        font-size: Theme.font-panel-title;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+                Rectangle {
+                    width: 28px; height: 28px; border-radius: 8px;
+                    background: cl-ta.has-hover ? Theme.bg-elevated : transparent;
+                    cl-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { MusicState.toggle-sound-modal(); }
+                    }
+                    Image {
+                        source: @image-url("../icons/close.svg");
+                        width: 13px; height: 13px; colorize: Theme.text-secondary;
+                    }
+                }
+            }
+
+            CheckRow {
+                label: "Выравнивание громкости (ReplayGain)";
+                checked: MusicState.replay-gain-enabled;
+                toggled => { MusicState.toggle-replay-gain(); }
+            }
+
+            CheckRow {
+                label: "Crossfade (плавный переход ~3 сек между треками)";
+                checked: MusicState.crossfade-enabled;
+                toggled => { MusicState.toggle-crossfade(); }
+            }
+
+            CheckRow {
+                label: "Перемешивать очередь воспроизведения";
+                checked: MusicState.shuffle-enabled;
+                toggled => { MusicState.toggle-shuffle(); }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: space-between;
+                Text {
+                    text: "Режим повтора:";
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-meta;
+                    vertical-alignment: center;
+                }
+                SleepChip {
+                    label: MusicState.repeat-mode == 1 ? "Повтор 1 трека"
+                        : (MusicState.repeat-mode == 2 ? "Повтор очереди" : "Без повтора");
+                    active: MusicState.repeat-mode > 0;
+                    clicked => { MusicState.cycle-repeat-mode(); }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.border-default; }
+
+            VerticalLayout {
+                spacing: 8px;
+                Text {
+                    text: MusicState.sleep-timer-minutes > 0
+                        ? "Таймер сна (активен: \{MusicState.sleep-timer-minutes} мин)"
+                        : "Таймер сна";
+                    color: MusicState.sleep-timer-minutes > 0 ? Theme.accent : Theme.text-primary;
+                    font-size: Theme.font-meta;
+                    font-weight: 600;
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    SleepChip {
+                        horizontal-stretch: 1;
+                        label: "Выкл";
+                        active: MusicState.sleep-timer-minutes == 0;
+                        clicked => { MusicState.set-sleep-timer(0); }
+                    }
+                    SleepChip {
+                        horizontal-stretch: 1;
+                        label: "15 мин";
+                        active: MusicState.sleep-timer-minutes == 15;
+                        clicked => { MusicState.set-sleep-timer(15); }
+                    }
+                    SleepChip {
+                        horizontal-stretch: 1;
+                        label: "30 мин";
+                        active: MusicState.sleep-timer-minutes == 30;
+                        clicked => { MusicState.set-sleep-timer(30); }
+                    }
+                    SleepChip {
+                        horizontal-stretch: 1;
+                        label: "60 мин";
+                        active: MusicState.sleep-timer-minutes == 60;
+                        clicked => { MusicState.set-sleep-timer(60); }
+                    }
+                }
+            }
+        }
+    }
+}

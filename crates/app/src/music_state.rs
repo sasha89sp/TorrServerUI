@@ -6,9 +6,9 @@ use std::sync::{Mutex, RwLock};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use torrserver_core::{
     MusicChartItem, MusicGenre, MusicReleaseItem, MusicSearchFormat, MusicTasteEntry,
-    MusicTopMode, MusicTopPeriod, MusicTrack, MusicWaveFilter,
+    MusicTopMode, MusicTopPeriod, MusicTrack, MusicWaveFilter, PinnedMusicPlaylist,
 };
-use torrserver_infra::{AppDatabase, DlnaRendererDevice};
+use torrserver_infra::{find_ytdlp_binary, AppDatabase, DlnaRendererDevice};
 use torrserver_platform::{NativeAudioPlayer, OsMediaControls};
 
 pub struct MusicContext {
@@ -16,12 +16,18 @@ pub struct MusicContext {
     pub media_controls: Mutex<Option<OsMediaControls>>,
     pub wave_filter: Mutex<MusicWaveFilter>,
     pub subgenres_expanded: AtomicBool,
+    pub wave_filters_open: AtomicBool,
+    pub wave_rebuilding: AtomicBool,
     pub subtab: AtomicU8,
     pub current_track: Mutex<Option<MusicTrack>>,
     pub current_temp_file: Mutex<Option<PathBuf>>,
     pub prefetched_file: Mutex<Option<(String, PathBuf)>>,
     pub prebuffer_triggered_for: Mutex<String>,
     pub listened_80_awarded_for: Mutex<String>,
+    pub wave_tracks: Mutex<Vec<MusicTrack>>,
+    pub direct_search_tracks: Mutex<Vec<MusicTrack>>,
+    pub pinned_playlists: Mutex<Vec<PinnedMusicPlaylist>>,
+    pub active_pinned_id: Mutex<String>,
     pub queue: Mutex<VecDeque<MusicTrack>>,
     pub session_history: Mutex<Vec<MusicTrack>>,
     pub tried_torrent_hashes: Mutex<HashSet<String>>,
@@ -35,6 +41,14 @@ pub struct MusicContext {
     pub tv_track_started_at: Mutex<Option<Instant>>,
     pub track_started_at: Mutex<Option<Instant>>,
     pub loading_started_at: Mutex<Option<Instant>>,
+    pub sleep_timer_until: Mutex<Option<Instant>>,
+    pub sleep_timer_minutes: AtomicU8,
+    pub sound_modal_open: AtomicBool,
+    pub cover_ambient_rgb: Mutex<(u8, u8, u8)>,
+    pub has_cover_ambient: AtomicBool,
+    pub ytdlp_dir: PathBuf,
+    pub ytdlp_installed: AtomicBool,
+    pub ytdlp_installing: AtomicBool,
     pub generation: AtomicU64,
     pub wave_seed: AtomicU64,
     pub is_loading: AtomicBool,
@@ -65,11 +79,18 @@ impl MusicContext {
     pub fn bootstrap(db: &AppDatabase, torrserver_dir: &std::path::Path, initial_volume: f32) -> Self {
         let tastes = db.list_music_tastes().unwrap_or_default();
         let library = db.list_music_library().unwrap_or_default();
+        let pinned_playlists = db.list_pinned_music_playlists().unwrap_or_default();
         let seed = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos() as u64)
             .unwrap_or(42);
         let music_cache_dir = torrserver_dir.join("music_cache");
+        let ytdlp_dir = torrserver_dir
+            .parent()
+            .unwrap_or(torrserver_dir)
+            .join("modules")
+            .join("ytdlp");
+        let ytdlp_installed = find_ytdlp_binary(&ytdlp_dir).is_some();
         let player = NativeAudioPlayer::new();
         let vol = initial_volume.clamp(0.0, 1.0);
         player.set_volume(vol);
@@ -79,12 +100,18 @@ impl MusicContext {
             media_controls: Mutex::new(None),
             wave_filter: Mutex::new(MusicWaveFilter::default()),
             subgenres_expanded: AtomicBool::new(false),
+            wave_filters_open: AtomicBool::new(false),
+            wave_rebuilding: AtomicBool::new(false),
             subtab: AtomicU8::new(0),
             current_track: Mutex::new(None),
             current_temp_file: Mutex::new(None),
             prefetched_file: Mutex::new(None),
             prebuffer_triggered_for: Mutex::new(String::new()),
             listened_80_awarded_for: Mutex::new(String::new()),
+            wave_tracks: Mutex::new(Vec::new()),
+            direct_search_tracks: Mutex::new(Vec::new()),
+            pinned_playlists: Mutex::new(pinned_playlists),
+            active_pinned_id: Mutex::new(String::new()),
             queue: Mutex::new(VecDeque::new()),
             session_history: Mutex::new(Vec::new()),
             tried_torrent_hashes: Mutex::new(HashSet::new()),
@@ -98,6 +125,14 @@ impl MusicContext {
             tv_track_started_at: Mutex::new(None),
             track_started_at: Mutex::new(None),
             loading_started_at: Mutex::new(None),
+            sleep_timer_until: Mutex::new(None),
+            sleep_timer_minutes: AtomicU8::new(0),
+            sound_modal_open: AtomicBool::new(false),
+            cover_ambient_rgb: Mutex::new((96, 205, 255)),
+            has_cover_ambient: AtomicBool::new(false),
+            ytdlp_dir,
+            ytdlp_installed: AtomicBool::new(ytdlp_installed),
+            ytdlp_installing: AtomicBool::new(false),
             generation: AtomicU64::new(1),
             wave_seed: AtomicU64::new(seed),
             is_loading: AtomicBool::new(false),
@@ -105,7 +140,7 @@ impl MusicContext {
             muted: AtomicBool::new(false),
             volume: Mutex::new(vol),
             status_text: Mutex::new(
-                "Нажмите «Включить волну», чтобы запустить персональное радио".to_string(),
+                "Нажмите ▶, чтобы запустить «Моя волна»".to_string(),
             ),
             tastes: Mutex::new(tastes),
             library: Mutex::new(library),
@@ -131,6 +166,15 @@ impl MusicContext {
             .lock()
             .map(|f| f.genre)
             .unwrap_or(MusicGenre::All)
+    }
+
+    pub fn active_ytdlp_path(&self, ytdlp_enabled: bool) -> Option<PathBuf> {
+        if !ytdlp_enabled {
+            return None;
+        }
+        let p = find_ytdlp_binary(&self.ytdlp_dir);
+        self.ytdlp_installed.store(p.is_some(), Ordering::SeqCst);
+        p
     }
 
     pub fn is_radio_hash(&self, hash: &str) -> bool {
@@ -196,6 +240,11 @@ impl MusicContext {
         if let Ok(lib) = db.list_music_library() {
             if let Ok(mut g) = self.library.lock() {
                 *g = lib;
+            }
+        }
+        if let Ok(pins) = db.list_pinned_music_playlists() {
+            if let Ok(mut g) = self.pinned_playlists.lock() {
+                *g = pins;
             }
         }
     }

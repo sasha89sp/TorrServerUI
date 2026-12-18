@@ -6,6 +6,8 @@ pub mod android_share;
 pub mod audio_player;
 #[cfg(not(target_os = "android"))]
 mod audio_player_desktop;
+#[cfg(not(target_os = "android"))]
+mod audio_seek_fallback;
 pub mod autostart;
 pub mod capabilities;
 pub mod clipboard;

@@ -6,7 +6,7 @@ use torrserver_core::{
     rutor_music_category_id, rutracker_forum_ids_for_genre, MusicGenre, MusicLanguageFilter,
     MusicReleaseItem, MusicSearchFormat, SearchResult, SearchSettings,
 };
-use torrserver_infra::lookup_music_track_context;
+use torrserver_infra::{lookup_music_track_context, search_direct_music_tracks};
 use torrserver_ui::slint;
 use torrserver_ui::MainWindow;
 
@@ -76,6 +76,9 @@ pub fn run_music_search_tab_action(
         if let Ok(mut g) = ctrl.music.search_releases.lock() {
             g.clear();
         }
+        if let Ok(mut d) = ctrl.music.direct_search_tracks.lock() {
+            d.clear();
+        }
         push_music_ui_async(ctrl, &weak);
         return;
     }
@@ -102,12 +105,25 @@ pub fn run_music_search_tab_action(
         let mut merged: Vec<SearchResult> = Vec::new();
         let mut seen_hashes: HashSet<String> = HashSet::new();
 
-        // Step 1: Search trackers with raw query (do not append mp3/flac so discographies/albums match).
-        let primary = run_music_search_with_vpn_failover(
-            &c, weak.clone(), &search_cfg, &cookie, &jacred_key, &q, rt_forums, rutor_cat,
-        )
-        .await;
+        let proxy_d = resolve_active_vpn_socks5h(&c);
+        let ytdlp_en = c.settings.lock().map(|s| s.music.ytdlp_enabled).unwrap_or(true);
+        let ytdlp = c.music.active_ytdlp_path(ytdlp_en);
+
+        // Step 1: Run tracker search + keyless direct music search (YouTube Music / SoundCloud / Hitmotop / Sefon) in parallel.
+        let (primary, direct_outcome) = tokio::join!(
+            run_music_search_with_vpn_failover(
+                &c, weak.clone(), &search_cfg, &cookie, &jacred_key, &q, rt_forums, rutor_cat,
+            ),
+            search_direct_music_tracks(&q, fmt, proxy_d.as_deref(), ytdlp.as_deref(), 20),
+        );
         push_unique_music_results(&mut merged, &mut seen_hashes, primary.results);
+        let direct_count = direct_outcome.tracks.len();
+        if let Ok(mut d) = c.music.direct_search_tracks.lock() {
+            *d = direct_outcome.tracks;
+        }
+        if direct_count > 0 {
+            push_music_ui_async(&c, &weak);
+        }
 
         let mut context_note: Option<String> = None;
 
@@ -194,16 +210,18 @@ pub fn run_music_search_tab_action(
         filtered.truncate(40);
 
         let count = filtered.len();
-        let status_msg = if count == 0 {
-            format!("По запросу «{q}» музыкальные раздачи не найдены")
+        let status_msg = if count == 0 && direct_count == 0 {
+            format!("По запросу «{q}» ничего не найдено")
+        } else if direct_count > 0 && count == 0 {
+            format!("Найдено треков: {direct_count}")
         } else if let Some(note) = context_note {
             format!("{note} ({count})")
         } else if format_fallback_used {
-            format!("Точных {} нет — показаны все доступные форматы ({count})", fmt.label())
+            format!("Треков: {direct_count} • точных {} нет — все раздачи ({count})", fmt.label())
         } else {
-            format!("Найдено раздач: {count}")
+            format!("Найдено треков: {direct_count} • раздач: {count}")
         };
-        if count == 0 || format_fallback_used {
+        if (count == 0 && direct_count == 0) || format_fallback_used {
             show_toast(&c.runtime, &weak, status_msg.clone());
         }
 

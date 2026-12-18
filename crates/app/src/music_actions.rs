@@ -6,7 +6,7 @@ use std::sync::Arc;
 use torrserver_core::{parse_track_metadata, percent_encode_basic, EngineMode, MusicTrack};
 use torrserver_infra::{
     detect_network_endpoints, discover_tv_renderers, download_audio_to_file,
-    resolve_music_save_path,
+    resolve_direct_track_playback_url, resolve_music_save_path,
 };
 use torrserver_platform::{resolve_portable_path, reveal_in_file_manager, set_clipboard_text};
 use torrserver_ui::slint;
@@ -17,6 +17,7 @@ use crate::music_discovery::abandon_dead_torrent_and_clear_queue;
 use crate::music_wave::{play_next_wave_track, play_specific_track, stop_tv_playback_async};
 use crate::stage8_helpers::show_toast;
 use crate::viewmodel::AppController;
+use crate::vpn_failover::resolve_active_vpn_socks5h;
 
 pub fn resolve_effective_music_dir(ctrl: &AppController) -> PathBuf {
     let raw = ctrl
@@ -162,6 +163,8 @@ pub fn copy_track_lan_action(
         ctrl.downloads
             .lan_bridge
             .build_music_url(&track.id, &track.saved_path)
+    } else if track.has_direct_url() {
+        track.stream_url.clone()
     } else {
         let eng_cfg = ctrl.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
         let base = if ctrl.downloads.lan_bridge.is_running() {
@@ -271,6 +274,16 @@ pub fn save_track_to_disk_async(
             .await
             .map_err(|e| format!("Ошибка потока: {e}"))
             .and_then(|r| r)
+        } else if track.is_direct_provider() {
+            let proxy = resolve_active_vpn_socks5h(&c);
+            let ytdlp_en = c.settings.lock().map(|s| s.music.ytdlp_enabled).unwrap_or(true);
+            let ytdlp = c.music.active_ytdlp_path(ytdlp_en);
+            match resolve_direct_track_playback_url(&track, ytdlp.as_deref(), proxy.as_deref()).await {
+                Ok((url, _ext)) => download_audio_to_file(&url, &dest, || false)
+                    .await
+                    .map(|_| dest.clone()),
+                Err(err) => Err(err),
+            }
         } else {
             let eng_cfg = c.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
             let client = c.engine.build_client(&eng_cfg);

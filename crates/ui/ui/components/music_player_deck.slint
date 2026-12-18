@@ -1,0 +1,453 @@
+import { Theme } from "../theme.slint";
+import { MusicState } from "../music_state.slint";
+import { ShareState } from "../share_state.slint";
+import { MiniConsoleState } from "../stage8_state.slint";
+
+component DeckIconBtn inherits Rectangle {
+    in property <image> icon;
+    in property <string> tip: "";
+    in property <bool> active: false;
+    in property <bool> liked: false;
+    in property <bool> saved: false;
+    in property <bool> enabled-btn: true;
+    in property <string> badge: "";
+    callback clicked();
+
+    width: 32px; height: 32px; border-radius: 8px;
+    background: !enabled-btn ? transparent : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : transparent));
+    border-width: active ? 1px : 0px; border-color: Theme.accent.transparentize(0.45);
+    ta := TouchArea {
+        mouse-cursor: enabled-btn ? pointer : default;
+        clicked => { if (root.enabled-btn) { root.clicked(); } }
+        changed has-hover => { if (root.tip != "") { MiniConsoleState.hover-tooltip = self.has-hover ? root.tip : ""; } }
+    }
+    Image {
+        source: root.icon; width: 15px; height: 15px;
+        colorize: !enabled-btn ? Theme.text-muted : (liked ? #EF4444 : (saved ? Theme.status-success : (active ? Theme.accent : Theme.text-primary)));
+    }
+    if root.badge != "" : Text { x: parent.width - 11px; y: parent.height - 12px; text: root.badge; color: Theme.accent; font-size: 9px; font-weight: 800; }
+}
+
+component DeckChipBtn inherits Rectangle {
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <string> label: "";
+    in property <string> tip: "";
+    in property <bool> active: false;
+    in property <bool> liked: false;
+    in property <bool> saved: false;
+    in property <bool> enabled-btn: true;
+    callback clicked();
+
+    property <color> fg: !enabled-btn ? Theme.text-muted : (liked ? #EF4444 : (saved ? Theme.status-success : (active ? Theme.accent : Theme.text-secondary)));
+    height: 28px; min-width: 30px; border-radius: 8px;
+    background: !enabled-btn ? Theme.bg-subtle.transparentize(0.55)
+        : (liked ? #EF4444.transparentize(0.84) : (saved ? Theme.status-success.transparentize(0.84)
+        : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle.transparentize(0.35)))));
+    border-width: 1px;
+    border-color: liked ? #EF4444.transparentize(0.35) : (saved ? Theme.status-success.transparentize(0.35) : (active ? Theme.accent.transparentize(0.35) : Theme.border-default));
+
+    ta := TouchArea {
+        mouse-cursor: enabled-btn ? pointer : default;
+        clicked => { if (root.enabled-btn) { root.clicked(); } }
+        changed has-hover => { if (root.tip != "") { MiniConsoleState.hover-tooltip = self.has-hover ? root.tip : ""; } }
+    }
+    HorizontalLayout {
+        padding-left: label != "" ? 9px : 7px; padding-right: label != "" ? 9px : 7px;
+        spacing: has-icon && label != "" ? 5px : 0px; alignment: center;
+        if root.has-icon : VerticalLayout { alignment: center; Image { source: root.icon; width: 13px; height: 13px; colorize: root.fg; } }
+        if root.label != "" : Text { text: root.label; color: root.fg; font-size: Theme.font-badge; font-weight: 600; vertical-alignment: center; overflow: elide; }
+    }
+}
+
+export component MusicPlayerDeck inherits Rectangle {
+    in property <bool> compact: false;
+
+    property <float> eff-vol: MusicState.muted ? 0.0 : max(0.0, min(1.0, MusicState.volume));
+    property <float> eff-prog: max(0.0, min(1.0, MusicState.progress));
+    property <bool> can-seek: MusicState.has-track && !MusicState.is-loading && !MusicState.tv-cast-enabled;
+    property <color> amb-src: MusicState.has-cover-ambient ? MusicState.cover-ambient-color : Theme.accent;
+    property <color> top-tint: amb-src.transparentize(Theme.dark-mode ? 0.78 : 0.86);
+
+    vertical-stretch: 0;
+    background: @linear-gradient(180deg, root.top-tint 0%, Theme.bg-surface 100%);
+    border-width: 1px;
+    border-color: Theme.border-default;
+    border-radius: 12px;
+    clip: true;
+
+    // Subtle top specular highlight
+    Rectangle {
+        x: 1px; y: 0px;
+        width: parent.width - 2px; height: 1px;
+        background: Theme.dark-mode ? #FFFFFF14 : #FFFFFFA0;
+    }
+
+    VerticalLayout {
+        padding-left: compact ? 10px : 16px;
+        padding-right: compact ? 10px : 16px;
+        padding-top: compact ? 10px : 12px;
+        padding-bottom: compact ? 8px : 10px;
+        spacing: compact ? 7px : 9px;
+
+        // ROW 1: Artwork + Metadata | Transport | Volume + Sound Settings
+        HorizontalLayout {
+            spacing: compact ? 10px : 14px;
+            alignment: stretch;
+
+            // Left: Cover + Track Info
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                spacing: compact ? 10px : 12px;
+                alignment: start;
+
+                Rectangle {
+                    width: compact ? 48px : 60px;
+                    height: compact ? 48px : 60px;
+                    border-radius: 12px;
+                    clip: true;
+                    background: MusicState.is-playing ? Theme.accent-soft : Theme.bg-elevated;
+                    border-width: 1px;
+                    border-color: MusicState.is-playing ? Theme.accent.transparentize(0.35) : Theme.border-default;
+
+                    if MusicState.has-cover : Image {
+                        width: parent.width; height: parent.height;
+                        source: MusicState.cover-image; image-fit: cover;
+                    }
+                    if !MusicState.has-cover : Image {
+                        width: compact ? 22px : 26px; height: compact ? 22px : 26px;
+                        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                        source: @image-url("../icons/music.svg");
+                        colorize: MusicState.is-playing ? Theme.accent : Theme.text-secondary;
+                    }
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 2px;
+
+                    Text {
+                        text: MusicState.track-title;
+                        color: Theme.text-primary;
+                        font-size: compact ? 14px : 15px;
+                        font-weight: 700;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: MusicState.track-album != ""
+                            ? MusicState.track-artist + " — " + MusicState.track-album
+                            : MusicState.track-artist;
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-meta;
+                        overflow: elide;
+                    }
+                    HorizontalLayout {
+                        spacing: 5px;
+                        alignment: start;
+
+                        if MusicState.track-quality-badge != "" : Rectangle {
+                            height: 17px; border-radius: 4px;
+                            background: MusicState.track-is-hires ? Theme.accent-soft : Theme.bg-subtle;
+                            HorizontalLayout {
+                                padding-left: 5px; padding-right: 5px;
+                                Text {
+                                    text: MusicState.track-quality-badge;
+                                    color: MusicState.track-is-hires ? Theme.accent : Theme.text-secondary;
+                                    font-size: 9px; font-weight: 700; vertical-alignment: center;
+                                }
+                            }
+                        }
+                        if MusicState.has-track : Rectangle {
+                            height: 17px; border-radius: 4px;
+                            background: Theme.bg-subtle;
+                            HorizontalLayout {
+                                padding-left: 5px; padding-right: 5px;
+                                Text {
+                                    text: MusicState.track-source-label;
+                                    color: Theme.text-secondary;
+                                    font-size: 9px; font-weight: 600; vertical-alignment: center;
+                                }
+                            }
+                        }
+                        Text {
+                            text: MusicState.is-loading ? "Буферизация…"
+                                : (MusicState.is-playing ? "Играет"
+                                : (MusicState.is-paused ? "Пауза" : MusicState.status-text));
+                            color: MusicState.is-loading ? Theme.status-warning
+                                : (MusicState.is-playing ? Theme.accent : Theme.text-muted);
+                            font-size: 10px; font-weight: 600;
+                            vertical-alignment: center; overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                    }
+                }
+            }
+
+            // Center: Transport buttons
+            HorizontalLayout {
+                spacing: compact ? 3px : 6px;
+                alignment: center;
+
+                if !compact : VerticalLayout {
+                    alignment: center;
+                    DeckIconBtn {
+                        icon: @image-url("../icons/shuffle.svg");
+                        active: MusicState.shuffle-enabled;
+                        tip: "Перемешивать очередь";
+                        clicked => { MusicState.toggle-shuffle(); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    DeckIconBtn {
+                        icon: @image-url("../icons/prev.svg");
+                        enabled-btn: MusicState.can-go-prev;
+                        tip: "Предыдущий трек";
+                        clicked => { MusicState.prev-track(); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: compact ? 38px : 44px;
+                        height: compact ? 38px : 44px;
+                        border-radius: compact ? 19px : 22px;
+                        background: play-ta.has-hover ? Theme.accent.darker(0.08) : Theme.accent;
+                        play-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { MusicState.toggle-play-pause(); }
+                            changed has-hover => {
+                                MiniConsoleState.hover-tooltip = self.has-hover
+                                    ? (MusicState.is-playing ? "Пауза" : "Играть «Моя волна»") : "";
+                            }
+                        }
+                        Image {
+                            source: MusicState.is-loading ? @image-url("../icons/refresh.svg")
+                                : (MusicState.is-playing ? @image-url("../icons/pause.svg")
+                                : @image-url("../icons/play.svg"));
+                            width: compact ? 16px : 18px;
+                            height: compact ? 16px : 18px;
+                            colorize: Theme.text-on-accent;
+                        }
+                    }
+                }
+                if !compact && (MusicState.has-track || MusicState.is-loading) : VerticalLayout {
+                    alignment: center;
+                    DeckIconBtn {
+                        icon: @image-url("../icons/stop.svg");
+                        tip: "Остановить воспроизведение";
+                        clicked => { MusicState.stop-music(); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    DeckIconBtn {
+                        icon: @image-url("../icons/next.svg");
+                        tip: "Следующий трек";
+                        clicked => { MusicState.next-track(); }
+                    }
+                }
+                if !compact : VerticalLayout {
+                    alignment: center;
+                    DeckIconBtn {
+                        icon: @image-url("../icons/repeat.svg");
+                        active: MusicState.repeat-mode > 0;
+                        badge: MusicState.repeat-mode == 1 ? "1" : (MusicState.repeat-mode == 2 ? "∞" : "");
+                        tip: "Режим повтора (Выкл / Очередь / Трек)";
+                        clicked => { MusicState.cycle-repeat-mode(); }
+                    }
+                }
+            }
+
+            // Right (Desktop): Volume capsule + Sound modal button
+            if !compact : HorizontalLayout {
+                spacing: 6px;
+                alignment: end;
+
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 32px;
+                        border-radius: 16px;
+                        background: Theme.bg-subtle.transparentize(0.25);
+                        border-width: 1px;
+                        border-color: Theme.border-default;
+
+                        HorizontalLayout {
+                            padding-left: 6px; padding-right: 10px; spacing: 5px;
+                            DeckIconBtn {
+                                width: 26px; height: 26px;
+                                icon: MusicState.muted || MusicState.volume <= 0.01
+                                    ? @image-url("../icons/volume_mute.svg")
+                                    : @image-url("../icons/volume.svg");
+                                tip: MusicState.muted ? "Включить звук" : "Выключить звук";
+                                clicked => { MusicState.toggle-mute(); }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                vol-track := Rectangle {
+                                    width: 78px; height: 20px; background: transparent;
+                                    Rectangle {
+                                        y: 8px; width: parent.width; height: 4px;
+                                        border-radius: 2px; background: Theme.bg-elevated; clip: true;
+                                        Rectangle {
+                                            x: 0px; y: 0px; width: parent.width * root.eff-vol; height: parent.height;
+                                            border-radius: 2px; background: Theme.accent;
+                                        }
+                                    }
+                                    Rectangle {
+                                        x: max(0px, min(parent.width - 10px, parent.width * root.eff-vol - 5px));
+                                        y: 5px; width: 10px; height: 10px; border-radius: 5px;
+                                        background: Theme.accent;
+                                    }
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { MusicState.set-volume(max(0.0, min(1.0, self.mouse-x / max(1px, vol-track.width)))); }
+                                        moved => {
+                                            if (self.pressed) {
+                                                MusicState.set-volume(max(0.0, min(1.0, self.mouse-x / max(1px, vol-track.width))));
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Text {
+                                text: MusicState.muted ? "0%" : "\{round(MusicState.volume * 100)}%";
+                                color: Theme.text-secondary;
+                                font-size: 10px; font-weight: 600;
+                                min-width: 28px; vertical-alignment: center; horizontal-alignment: right;
+                            }
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    DeckIconBtn {
+                        icon: @image-url("../icons/sliders.svg");
+                        active: MusicState.sound-modal-open || MusicState.crossfade-enabled || MusicState.sleep-timer-minutes > 0;
+                        tip: "Настройки звука (ReplayGain, Crossfade, Таймер сна)";
+                        clicked => { MusicState.toggle-sound-modal(); }
+                    }
+                }
+            }
+        }
+
+        // ROW 2: Progress scrubber
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: stretch;
+
+            Text {
+                text: MusicState.position-text;
+                color: Theme.text-muted; font-size: 11px; font-weight: 600;
+                min-width: 34px; vertical-alignment: center; horizontal-alignment: left;
+            }
+            prog-track := Rectangle {
+                horizontal-stretch: 1; height: 16px; background: transparent;
+                Rectangle {
+                    y: 6px; width: parent.width; height: 4px; border-radius: 2px;
+                    background: Theme.bg-subtle; clip: true;
+                    Rectangle {
+                        x: 0px; y: 0px; width: parent.width * root.eff-prog; height: parent.height;
+                        border-radius: 2px;
+                        background: MusicState.is-loading ? Theme.status-warning : Theme.accent;
+                    }
+                }
+                if root.can-seek && (prog-ta.has-hover || MusicState.is-playing || MusicState.is-paused) : Rectangle {
+                    x: max(0px, min(parent.width - 10px, parent.width * root.eff-prog - 5px));
+                    y: 3px; width: 10px; height: 10px; border-radius: 5px;
+                    background: Theme.accent; border-width: 1.5px; border-color: Theme.bg-surface;
+                }
+                prog-ta := TouchArea {
+                    mouse-cursor: root.can-seek ? pointer : default;
+                    clicked => {
+                        if (root.can-seek) {
+                            MusicState.seek-to(max(0.0, min(1.0, self.mouse-x / max(1px, prog-track.width))));
+                        }
+                    }
+                }
+            }
+            Text {
+                text: MusicState.duration-text;
+                color: Theme.text-muted; font-size: 11px; font-weight: 600;
+                min-width: 34px; vertical-alignment: center; horizontal-alignment: right;
+            }
+        }
+
+        // ROW 3: Quick action bar
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: space-between;
+
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+
+                DeckChipBtn {
+                    has-icon: true;
+                    icon: MusicState.track-liked ? @image-url("../icons/heart.svg") : @image-url("../icons/heart_outline.svg");
+                    label: compact ? "" : (MusicState.track-liked ? "Нравится" : "Нравится");
+                    liked: MusicState.track-liked;
+                    enabled-btn: MusicState.has-track;
+                    tip: "Понравилось";
+                    clicked => { MusicState.toggle-like(); }
+                }
+                DeckChipBtn {
+                    has-icon: true;
+                    icon: @image-url("../icons/thumb_down.svg");
+                    label: compact ? "" : "Не моё";
+                    enabled-btn: MusicState.has-track;
+                    tip: "Не моё (скрыть трек и раздачу)";
+                    clicked => { MusicState.dislike-track(); }
+                }
+                DeckChipBtn {
+                    has-icon: true;
+                    icon: MusicState.track-saved ? @image-url("../icons/check.svg")
+                        : (MusicState.track-saving ? @image-url("../icons/refresh.svg") : @image-url("../icons/download.svg"));
+                    label: compact ? "" : (MusicState.track-saved ? "Сохранено"
+                        : (MusicState.track-saving ? "Скачивание…" : "Сохранить"));
+                    saved: MusicState.track-saved;
+                    enabled-btn: MusicState.has-track && !MusicState.track-saving;
+                    tip: "Сохранить трек офлайн";
+                    clicked => { MusicState.save-current-track(); }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: end;
+
+                if MusicState.track-saved : DeckChipBtn {
+                    has-icon: true;
+                    icon: @image-url("../icons/folder.svg");
+                    tip: "Показать файл в папке";
+                    clicked => { MusicState.reveal-current-track(); }
+                }
+                DeckChipBtn {
+                    has-icon: true;
+                    icon: @image-url("../icons/tv.svg");
+                    label: compact ? "" : (MusicState.tv-cast-enabled ? ("ТВ: " + MusicState.tv-device-label) : "На ТВ");
+                    active: MusicState.tv-cast-enabled;
+                    tip: "Отправить поток на Smart TV / Lampa / DLNA";
+                    clicked => { MusicState.toggle-tv-cast(); }
+                }
+                DeckChipBtn {
+                    has-icon: true;
+                    icon: @image-url("../icons/share.svg");
+                    enabled-btn: MusicState.has-track;
+                    tip: "Поделиться треком";
+                    clicked => { ShareState.share-current-music-track(); }
+                }
+                if compact : DeckChipBtn {
+                    has-icon: true;
+                    icon: @image-url("../icons/sliders.svg");
+                    active: MusicState.sound-modal-open || MusicState.crossfade-enabled || MusicState.sleep-timer-minutes > 0;
+                    tip: "Настройки звука";
+                    clicked => { MusicState.toggle-sound-modal(); }
+                }
+            }
+        }
+    }
+}

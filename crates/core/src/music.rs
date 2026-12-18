@@ -7,6 +7,10 @@ pub use crate::music_filter::{
     parse_track_metadata, rutor_music_category_id, rutracker_forum_ids_for_genre,
     sanitize_windows_filename, torrent_has_cue_album_image, track_dedup_key,
 };
+pub use crate::music_ext::{
+    format_music_duration, format_taste_summary_ru, MusicRepeatMode, PinnedMusicPlaylist,
+    SleepTimerPreset,
+};
 pub use crate::music_query::{pick_next_wave_query, pick_smart_wave_query};
 
 fn default_true() -> bool {
@@ -97,6 +101,14 @@ pub struct MusicSettings {
     pub replay_gain_enabled: bool,
     #[serde(default)]
     pub auto_seed_saved_tracks: bool,
+    #[serde(default)]
+    pub crossfade_enabled: bool,
+    #[serde(default)]
+    pub shuffle_enabled: bool,
+    #[serde(default)]
+    pub repeat_mode: MusicRepeatMode,
+    #[serde(default = "default_true")]
+    pub ytdlp_enabled: bool,
 }
 
 impl Default for MusicSettings {
@@ -113,6 +125,10 @@ impl Default for MusicSettings {
             pause_on_headphone_unplug: true,
             replay_gain_enabled: true,
             auto_seed_saved_tracks: false,
+            crossfade_enabled: false,
+            shuffle_enabled: false,
+            repeat_mode: MusicRepeatMode::Off,
+            ytdlp_enabled: true,
         }
     }
 }
@@ -373,9 +389,26 @@ pub struct MusicTrack {
     pub sample_rate_hz: u32,
     pub bit_depth: u8,
     pub replay_gain_db: Option<f32>,
+    #[serde(default)]
+    pub album: String,
+    #[serde(default)]
+    pub stream_url: String,
+    #[serde(default)]
+    pub source_provider: String,
 }
 
 impl MusicTrack {
+    pub fn has_direct_url(&self) -> bool {
+        let u = self.stream_url.trim();
+        u.starts_with("http://") || u.starts_with("https://")
+    }
+
+    pub fn is_direct_provider(&self) -> bool {
+        self.has_direct_url()
+            || !self.source_provider.trim().is_empty()
+                && self.torrent_hash.trim().is_empty()
+                && self.magnet.trim().is_empty()
+    }
     pub fn effective_format(&self) -> String {
         if !self.audio_format.trim().is_empty() {
             return self.audio_format.trim().to_ascii_uppercase();
@@ -464,30 +497,4 @@ pub struct MusicReleaseItem {
     pub expanded: bool,
     pub loading_files: bool,
     pub tracks: Vec<MusicTrack>,
-}
-
-pub fn format_music_duration(ms: u64) -> String {
-    let secs = ms / 1000;
-    let m = secs / 60;
-    let s = secs % 60;
-    format!("{m}:{s:02}")
-}
-
-pub fn format_taste_summary_ru(tastes: &[MusicTasteEntry]) -> String {
-    let mut top: Vec<String> = tastes
-        .iter()
-        .filter(|t| t.weight > 0.5)
-        .take(5)
-        .map(|t| {
-            t.tag
-                .strip_prefix("artist:")
-                .map(|a| a.to_string())
-                .unwrap_or_else(|| t.tag.clone())
-        })
-        .collect();
-    if top.is_empty() {
-        return "Вкусы пока не сформированы — ставьте «Нравится» понравившимся трекам".to_string();
-    }
-    top.dedup();
-    format!("Ваши вкусы: {}", top.join(" · "))
 }

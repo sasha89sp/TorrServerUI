@@ -277,6 +277,7 @@ impl DiscoveryManager {
             let multicast_dest = SocketAddr::V4(SocketAddrV4::new(LAN_MULTICAST_IPV4, LAN_DISCOVERY_PORT));
             let mut recv_buf = vec![0u8; LAN_BEACON_MAX_BYTES];
             let mut ticker = tokio::time::interval(announce_interval.max(Duration::from_secs(2)));
+            let mut last_unicast_reply: HashMap<SocketAddr, u64> = HashMap::new();
 
             loop {
                 tokio::select! {
@@ -300,9 +301,32 @@ impl DiscoveryManager {
                         }
                     }
                     recv_res = socket.recv_from(&mut recv_buf) => {
-                        if let Ok((len, _src)) = recv_res {
+                        if let Ok((len, src)) = recv_res {
                             if let Ok(beacon) = postcard::from_bytes::<LanBeaconPacket>(&recv_buf[..len]) {
-                                let _ = mgr.ingest_lan_beacon(&beacon);
+                                if let Ok(Some(_)) = mgr.ingest_lan_beacon(&beacon) {
+                                    // If sender is bound to an ephemeral port (e.g. second copy on same PC),
+                                    // it cannot join multicast on LAN_DISCOVERY_PORT, so reply directly to `src`.
+                                    let now_ms = current_wall_ms();
+                                    let prev = last_unicast_reply.get(&src).copied().unwrap_or(0);
+                                    if src.port() != LAN_DISCOVERY_PORT && now_ms.saturating_sub(prev) >= 5_000 {
+                                        last_unicast_reply.insert(src, now_ms);
+                                        if last_unicast_reply.len() > 128 {
+                                            last_unicast_reply.retain(|_, ts| now_ms.saturating_sub(*ts) < 60_000);
+                                        }
+                                        let direct_addrs: Vec<SocketAddr> = mgr
+                                            .endpoint
+                                            .addr()
+                                            .ip_addrs()
+                                            .copied()
+                                            .collect();
+                                        if !direct_addrs.is_empty() {
+                                            let reply = LanBeaconPacket::create_signed(&identity, direct_addrs);
+                                            if let Ok(bytes) = postcard::to_allocvec(&reply) {
+                                                let _ = socket.send_to(&bytes, src).await;
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

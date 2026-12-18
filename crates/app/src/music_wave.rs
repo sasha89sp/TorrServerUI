@@ -3,10 +3,10 @@ use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use torrserver_core::{format_music_duration, MusicTrack};
+use torrserver_core::{format_music_duration, MusicRepeatMode, MusicTrack};
 #[cfg(not(target_os = "android"))]
 use torrserver_infra::cleanup_music_temp_cache;
-use torrserver_infra::get_renderer_transport_state;
+use torrserver_infra::{get_renderer_transport_state, resolve_direct_track_playback_url};
 use torrserver_platform::{
     poll_android_media_action, set_android_foreground_service, AudioPlaybackState, AudioSource,
     OsMediaControls,
@@ -27,8 +27,10 @@ use crate::music_media::{
     handle_os_media_event, play_track_on_tv, probe_and_apply_local_audio_metadata,
     push_os_media_metadata, spawn_cover_art_loader,
 };
+use crate::music_rebuild::check_sleep_timer_expired;
 use crate::stage8_helpers::show_toast;
 use crate::viewmodel::AppController;
+use crate::vpn_failover::resolve_active_vpn_socks5h;
 
 /// Polls audio playback & TV cast every 500ms: updates progress, triggers 15-20s pre-buffer,
 /// awards >80% listen bonus, auto-skips dead tracks (>10s stalled), handles OS media keys, and advances queue.
@@ -56,6 +58,10 @@ pub fn start_music_monitor_loop(ctrl: &Arc<AppController>, weak: slint::Weak<Mai
             tokio::time::sleep(Duration::from_millis(500)).await;
             while let Some(ev) = poll_android_media_action() {
                 handle_os_media_event(&c, &weak, ev);
+            }
+            if check_sleep_timer_expired(&c, &weak) {
+                last_state = AudioPlaybackState::Idle;
+                continue;
             }
             let cur_track = c.music.current_track.lock().ok().and_then(|g| g.clone());
             let has_track = cur_track.is_some();
@@ -93,14 +99,8 @@ pub fn start_music_monitor_loop(ctrl: &Arc<AppController>, weak: slint::Weak<Mai
                 if playing_now {
                     set_android_foreground_service(true, "Моя волна — воспроизведение музыки");
                 } else {
-                    let dl_active = c
-                        .downloads
-                        .records
-                        .lock()
-                        .map(|l| {
-                            l.iter()
-                                .any(|r| r.status == torrserver_core::DownloadStatus::Downloading)
-                        })
+                    let dl_active = c.downloads.records.lock()
+                        .map(|l| l.iter().any(|r| r.status == torrserver_core::DownloadStatus::Downloading))
                         .unwrap_or(false);
                     if !dl_active {
                         set_android_foreground_service(false, "Музыка на паузе");
@@ -111,81 +111,38 @@ pub fn start_music_monitor_loop(ctrl: &Arc<AppController>, weak: slint::Weak<Mai
             // Auto-skip guard: if a remote stream stays in Loading > 10s (e.g. Android MediaPlayer stall).
             if let Some(ref tr) = cur_track {
                 let is_offline = !tr.saved_path.is_empty() && Path::new(&tr.saved_path).is_file();
-                if !is_offline && snap.state == AudioPlaybackState::Loading {
-                    let stalled = c
-                        .music
-                        .track_started_at
-                        .lock()
-                        .ok()
-                        .and_then(|g| *g)
-                        .map(|t| t.elapsed() >= Duration::from_secs(10))
-                        .unwrap_or(false);
-                    if stalled {
-                        c.logger
-                            .warn(format!("Music stream stalled >10s, auto-skipping: {}", tr.title));
-                        abandon_dead_torrent_and_clear_queue(&c, &tr.torrent_hash).await;
-                        c.music.set_status("Медленная раздача — переключаю…");
-                        push_music_ui_async(&c, &weak);
-                        play_next_wave_track(&c, weak.clone(), false);
-                        continue;
-                    }
+                let stalled = !is_offline && snap.state == AudioPlaybackState::Loading && c.music.track_started_at.lock().ok()
+                    .and_then(|g| *g).map(|t| t.elapsed() >= Duration::from_secs(10)).unwrap_or(false);
+                if stalled {
+                    c.logger.warn(format!("Music stream stalled >10s, auto-skipping: {}", tr.title));
+                    abandon_dead_torrent_and_clear_queue(&c, &tr.torrent_hash).await;
+                    c.music.set_status("Медленная раздача — переключаю…");
+                    push_music_ui_async(&c, &weak);
+                    play_next_wave_track(&c, weak.clone(), false);
+                    continue;
                 }
             }
 
-            let effective_dur_ms = if snap.duration_ms > 0 {
-                snap.duration_ms
-            } else {
-                cur_track.as_ref().map(|t| t.duration_ms).unwrap_or(0)
-            };
+            let effective_dur_ms = if snap.duration_ms > 0 { snap.duration_ms } else { cur_track.as_ref().map(|t| t.duration_ms).unwrap_or(0) };
 
             // Pre-buffer next track 15-20s before current track finishes (desktop).
             #[cfg(not(target_os = "android"))]
             if let Some(ref tr) = cur_track {
-                if playing_now && effective_dur_ms > 25_000 {
-                    let remaining = effective_dur_ms.saturating_sub(snap.position_ms);
-                    if remaining <= 20_000 {
-                        let should_trigger = c
-                            .music
-                            .prebuffer_triggered_for
-                            .lock()
-                            .map(|mut last| {
-                                if *last != tr.id {
-                                    *last = tr.id.clone();
-                                    true
-                                } else {
-                                    false
-                                }
-                            })
-                            .unwrap_or(false);
-                        if should_trigger {
-                            spawn_prefetch_next_track(&c, c.music.current_generation());
-                        }
-                    }
+                if playing_now && effective_dur_ms > 25_000 && effective_dur_ms.saturating_sub(snap.position_ms) <= 20_000 {
+                    let should_trigger = c.music.prebuffer_triggered_for.lock()
+                        .map(|mut last| if *last != tr.id { *last = tr.id.clone(); true } else { false })
+                        .unwrap_or(false);
+                    if should_trigger { spawn_prefetch_next_track(&c, c.music.current_generation()); }
                 }
             }
 
             // Implicit positive taste bonus when listening > 80% of the track.
             if let Some(ref tr) = cur_track {
-                if playing_now
-                    && effective_dur_ms > 15_000
-                    && snap.position_ms.saturating_mul(100) / effective_dur_ms >= 80
-                {
-                    let should_award = c
-                        .music
-                        .listened_80_awarded_for
-                        .lock()
-                        .map(|mut last| {
-                            if *last != tr.id {
-                                *last = tr.id.clone();
-                                true
-                            } else {
-                                false
-                            }
-                        })
+                if playing_now && effective_dur_ms > 15_000 && snap.position_ms.saturating_mul(100) / effective_dur_ms >= 80 {
+                    let should_award = c.music.listened_80_awarded_for.lock()
+                        .map(|mut last| if *last != tr.id { *last = tr.id.clone(); true } else { false })
                         .unwrap_or(false);
-                    if should_award {
-                        apply_listen_completion_bonus(&c, tr);
-                    }
+                    if should_award { apply_listen_completion_bonus(&c, tr); }
                 }
             }
 
@@ -193,26 +150,17 @@ pub fn start_music_monitor_loop(ctrl: &Arc<AppController>, weak: slint::Weak<Mai
             if has_track && !loading && (snap.state != last_state || pos_sec != last_pos_sec) {
                 last_state = snap.state;
                 last_pos_sec = pos_sec;
-                let progress = if effective_dur_ms > 0 {
-                    (snap.position_ms as f32 / effective_dur_ms as f32).clamp(0.0, 1.0)
-                } else {
-                    0.0
-                };
-                let pos_txt = format_music_duration(snap.position_ms);
-                let dur_txt = format_music_duration(effective_dur_ms);
-                let is_pl = snap.state == AudioPlaybackState::Playing;
-                let is_pa = snap.state == AudioPlaybackState::Paused;
+                let progress = if effective_dur_ms > 0 { (snap.position_ms as f32 / effective_dur_ms as f32).clamp(0.0, 1.0) } else { 0.0 };
+                let (pos_txt, dur_txt) = (format_music_duration(snap.position_ms), format_music_duration(effective_dur_ms));
+                let (is_pl, is_pa) = (snap.state == AudioPlaybackState::Playing, snap.state == AudioPlaybackState::Paused);
                 if let Ok(mc) = c.music.media_controls.lock() {
-                    if let Some(ref os_mc) = *mc {
-                        os_mc.update_playback(is_pl, is_pa);
-                    }
+                    if let Some(ref os_mc) = *mc { os_mc.update_playback(is_pl, is_pa); }
                 }
                 let w_ui = weak.clone();
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(win) = w_ui.upgrade() {
                         let m = win.global::<MusicState>();
-                        m.set_is_playing(is_pl);
-                        m.set_is_paused(is_pa);
+                        m.set_is_playing(is_pl); m.set_is_paused(is_pa);
                         m.set_position_text(SharedString::from(pos_txt));
                         m.set_duration_text(SharedString::from(dur_txt));
                         m.set_progress(progress);
@@ -222,20 +170,21 @@ pub fn start_music_monitor_loop(ctrl: &Arc<AppController>, weak: slint::Weak<Mai
 
             if has_track && !loading && snap.state == AudioPlaybackState::Ended {
                 last_state = AudioPlaybackState::Idle;
+                let repeat_mode = c.settings.lock().map(|s| s.music.repeat_mode).unwrap_or_default();
+                if repeat_mode == MusicRepeatMode::One {
+                    if let Some(tr_rep) = cur_track.clone() { play_specific_track(&c, weak.clone(), tr_rep, false); continue; }
+                } else if repeat_mode == MusicRepeatMode::Queue {
+                    if let Some(tr_q) = cur_track.clone() {
+                        if let Ok(mut q) = c.music.queue.lock() { if !q.iter().any(|x| x.id == tr_q.id) { q.push_back(tr_q); } }
+                    }
+                }
                 play_next_wave_track(&c, weak.clone(), false);
             } else if has_track && !loading && snap.state == AudioPlaybackState::Error {
                 last_state = AudioPlaybackState::Idle;
-                let err_msg = snap
-                    .error
-                    .unwrap_or_else(|| "Ошибка воспроизведения трека".to_string());
+                let err_msg = snap.error.unwrap_or_else(|| "Ошибка воспроизведения трека".to_string());
                 c.logger.warn(format!("Music playback error, skipping: {err_msg}"));
-                let bad_hash = cur_track
-                    .as_ref()
-                    .map(|t| t.torrent_hash.clone())
-                    .unwrap_or_default();
-                if !bad_hash.is_empty() {
-                    abandon_dead_torrent_and_clear_queue(&c, &bad_hash).await;
-                }
+                let bad_hash = cur_track.as_ref().map(|t| t.torrent_hash.clone()).unwrap_or_default();
+                if !bad_hash.is_empty() { abandon_dead_torrent_and_clear_queue(&c, &bad_hash).await; }
                 c.music.set_status(format!("{err_msg} — переключаю…"));
                 push_music_ui_async(&c, &weak);
                 tokio::time::sleep(Duration::from_millis(500)).await;
@@ -262,11 +211,22 @@ pub fn play_next_wave_track(
 
     let c = Arc::clone(ctrl);
     ctrl.runtime.spawn(async move {
-        let mut next_opt = c.music.queue.lock().ok().and_then(|mut q| q.pop_front());
+        let shuffle = c.settings.lock().map(|s| s.music.shuffle_enabled).unwrap_or(false);
+        let pop_from_queue = |ctrl_ref: &AppController| -> Option<MusicTrack> {
+            ctrl_ref.music.queue.lock().ok().and_then(|mut q| {
+                if shuffle && q.len() > 1 {
+                    let idx = (ctrl_ref.music.next_seed() as usize) % q.len();
+                    q.remove(idx)
+                } else {
+                    q.pop_front()
+                }
+            })
+        };
+        let mut next_opt = pop_from_queue(&c);
         if next_opt.is_none() {
             match discover_and_fill_wave_queue(&c, weak.clone(), gen).await {
                 Ok(()) => {
-                    next_opt = c.music.queue.lock().ok().and_then(|mut q| q.pop_front());
+                    next_opt = pop_from_queue(&c);
                 }
                 Err(err) => {
                     if c.music.current_generation() == gen {
@@ -314,7 +274,7 @@ pub fn play_specific_track(
     });
 }
 
-async fn start_playing_track_inner(
+pub(crate) async fn start_playing_track_inner(
     ctrl: &Arc<AppController>,
     weak: slint::Weak<MainWindow>,
     mut track: MusicTrack,
@@ -391,23 +351,47 @@ async fn start_playing_track_inner(
     }
 
     spawn_cover_art_loader(ctrl, weak.clone(), track.clone(), gen, false);
-    ctrl.music.set_status("Подключение к пирам…");
-    push_music_ui_async(ctrl, &weak);
-
-    let eng_cfg = ctrl.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
-    let client = ctrl.engine.build_client(&eng_cfg);
-    let next_hash = ctrl.music.queue.lock().ok()
-        .and_then(|q| q.front().map(|t| t.torrent_hash.clone())).unwrap_or_default();
-    if !track.torrent_hash.is_empty() {
-        ctrl.music.register_radio_hash(&track.torrent_hash);
-        let already_active = ctrl.music.active_torrent_hashes.lock()
-            .map(|g| g.iter().any(|h| h == &track.torrent_hash)).unwrap_or(false);
-        if !already_active && !track.magnet.is_empty() {
-            let _ = client.add_magnet(&track.magnet, Some(&track.torrent_title), None).await;
+    let stream_url = if track.is_direct_provider() {
+        ctrl.music.set_status("Получаем аудиопоток…");
+        push_music_ui_async(ctrl, &weak);
+        let proxy = resolve_active_vpn_socks5h(ctrl);
+        let ytdlp_en = ctrl.settings.lock().map(|s| s.music.ytdlp_enabled).unwrap_or(true);
+        let ytdlp = ctrl.music.active_ytdlp_path(ytdlp_en);
+        match resolve_direct_track_playback_url(&track, ytdlp.as_deref(), proxy.as_deref()).await {
+            Ok((url, ext)) => {
+                if track.file_name.trim().is_empty() {
+                    track.file_name = format!("{}.{}", track.id, ext);
+                }
+                url
+            }
+            Err(err) => {
+                if ctrl.music.current_generation() != gen { return; }
+                ctrl.logger.warn(format!("Direct stream resolve failed ({}): {err}", track.title));
+                ctrl.music.mark_loading(false);
+                ctrl.music.set_status(format!("{err} — переключаю…"));
+                push_music_ui_async(ctrl, &weak);
+                play_next_wave_track(ctrl, weak, false);
+                return;
+            }
         }
-        sync_active_matrix_torrents(ctrl, &[track.torrent_hash.as_str(), next_hash.as_str()]).await;
-    }
-    let stream_url = client.build_stream_url(&track.torrent_hash, track.file_id, &track.file_name);
+    } else {
+        ctrl.music.set_status("Подключение к пирам…");
+        push_music_ui_async(ctrl, &weak);
+        let eng_cfg = ctrl.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
+        let client = ctrl.engine.build_client(&eng_cfg);
+        let next_hash = ctrl.music.queue.lock().ok()
+            .and_then(|q| q.front().map(|t| t.torrent_hash.clone())).unwrap_or_default();
+        if !track.torrent_hash.is_empty() {
+            ctrl.music.register_radio_hash(&track.torrent_hash);
+            let already_active = ctrl.music.active_torrent_hashes.lock()
+                .map(|g| g.iter().any(|h| h == &track.torrent_hash)).unwrap_or(false);
+            if !already_active && !track.magnet.is_empty() {
+                let _ = client.add_magnet(&track.magnet, Some(&track.torrent_title), None).await;
+            }
+            sync_active_matrix_torrents(ctrl, &[track.torrent_hash.as_str(), next_hash.as_str()]).await;
+        }
+        client.build_stream_url(&track.torrent_hash, track.file_id, &track.file_name)
+    };
 
     #[cfg(target_os = "android")]
     if ctrl.music.current_generation() == gen {
@@ -421,9 +405,11 @@ async fn start_playing_track_inner(
             Err(err) => {
                 if err == "cancelled" || ctrl.music.current_generation() != gen { return; }
                 ctrl.logger.warn(format!("Music buffer failed ({}): {err}", track.title));
-                abandon_dead_torrent_and_clear_queue(ctrl, &track.torrent_hash).await;
+                if !track.torrent_hash.is_empty() {
+                    abandon_dead_torrent_and_clear_queue(ctrl, &track.torrent_hash).await;
+                }
                 ctrl.music.mark_loading(false);
-                ctrl.music.set_status("Медленная раздача — ищу другую…");
+                ctrl.music.set_status("Медленный поток — ищу другой…");
                 push_music_ui_async(ctrl, &weak);
                 play_next_wave_track(ctrl, weak, false);
                 return;
@@ -442,7 +428,8 @@ fn finish_audio_start(
     ctrl: &Arc<AppController>, weak: &slint::Weak<MainWindow>, source: AudioSource,
     vol: f32, gain: f32, known_dur: u64, track: &MusicTrack, ok_status: &str,
 ) {
-    match ctrl.music.player.play_with_options(source, vol, gain, known_dur) {
+    let crossfade = ctrl.settings.lock().map(|s| s.music.crossfade_enabled).unwrap_or(false);
+    match ctrl.music.player.play_with_full_options(source, vol, gain, known_dur, crossfade) {
         Ok(()) => {
             ctrl.music.mark_loading(false);
             if let Ok(mut ts) = ctrl.music.track_started_at.lock() { *ts = Some(Instant::now()); }

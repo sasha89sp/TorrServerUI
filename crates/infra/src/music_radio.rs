@@ -30,7 +30,18 @@ fn music_public_http() -> &'static Client {
         Client::builder()
             .connect_timeout(Duration::from_secs(3))
             .timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.4")
+            .user_agent("AsrX/1.5")
+            .build()
+            .unwrap_or_else(|_| Client::new())
+    })
+}
+
+fn music_stream_http() -> &'static Client {
+    static CLIENT: OnceLock<Client> = OnceLock::new();
+    CLIENT.get_or_init(|| {
+        Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
             .build()
             .unwrap_or_else(|_| Client::new())
     })
@@ -245,6 +256,9 @@ pub fn extract_playable_tracks_with_options(
                 sample_rate_hz: 0,
                 bit_depth: 0,
                 replay_gain_db: None,
+                album: String::new(),
+                stream_url: String::new(),
+                source_provider: String::new(),
             }
         })
         .collect();
@@ -281,16 +295,28 @@ where
     let started = Instant::now();
     let deadline = started + Duration::from_secs(total_timeout_secs.max(15));
 
+    let is_local = url.contains("127.0.0.1") || url.contains("localhost");
+    let client = if is_local {
+        music_local_http()
+    } else {
+        music_stream_http()
+    };
     let resp_res = tokio::time::timeout(
-        Duration::from_secs(9),
-        music_local_http().get(url).send(),
+        Duration::from_secs(if is_local { 9 } else { 14 }),
+        client.get(url).send(),
     )
     .await
-    .map_err(|_| "Таймаут ответа MatriX (раздача не отвечает)".to_string())?;
+    .map_err(|_| {
+        if is_local {
+            "Таймаут ответа MatriX (раздача не отвечает)".to_string()
+        } else {
+            "Таймаут ответа аудиосервера".to_string()
+        }
+    })?;
 
-    let mut resp = resp_res.map_err(|e| format!("Ошибка загрузки трека из MatriX: {e}"))?;
+    let mut resp = resp_res.map_err(|e| format!("Ошибка загрузки трека: {e}"))?;
     if !resp.status().is_success() {
-        return Err(format!("MatriX вернул HTTP {}", resp.status()));
+        return Err(format!("Сервер вернул HTTP {}", resp.status()));
     }
     if is_cancelled() {
         return Err("cancelled".to_string());
@@ -420,7 +446,7 @@ pub fn resolve_music_save_path(music_dir: &Path, track: &MusicTrack) -> PathBuf 
         .filter(|s| !s.is_empty())
         .collect();
 
-    if !segments.is_empty() {
+    if !segments.is_empty() && !track.torrent_hash.trim().is_empty() {
         let hash_prefix: String = track
             .torrent_hash
             .trim()
@@ -449,7 +475,14 @@ pub fn resolve_music_save_path(music_dir: &Path, track: &MusicTrack) -> PathBuf 
     }
 
     let ext = audio_extension(&track.file_name);
-    let safe_ext = if ext.is_empty() { "mp3" } else { ext.as_str() };
+    let fmt_ext = track.audio_format.trim().to_ascii_lowercase();
+    let safe_ext = if !ext.is_empty() {
+        ext.as_str()
+    } else if matches!(fmt_ext.as_str(), "mp3" | "flac" | "m4a" | "ogg" | "opus" | "wav" | "aac") {
+        fmt_ext.as_str()
+    } else {
+        "mp3"
+    };
     let raw_name = if track.artist.trim().is_empty()
         || track.artist == "Неизвестный исполнитель"
     {
@@ -458,5 +491,10 @@ pub fn resolve_music_save_path(music_dir: &Path, track: &MusicTrack) -> PathBuf 
         format!("{} - {}", track.artist.trim(), track.title.trim())
     };
     let safe_stem = sanitize_windows_filename(&raw_name);
-    music_dir.join(format!("{safe_stem}.{safe_ext}"))
+    let clean_stem = if safe_stem.is_empty() {
+        "track".to_string()
+    } else {
+        safe_stem
+    };
+    music_dir.join(format!("{clean_stem}.{safe_ext}"))
 }

@@ -3,13 +3,14 @@ import { Theme } from "../theme.slint";
 import { MusicState } from "../music_state.slint";
 import { WaveActionBtn } from "music_library_tab.slint";
 import { MusicReleaseCardList } from "music_top_tab.slint";
+import { MusicWaveTrackList } from "music_wave_tab.slint";
 
 export component MusicSearchTab inherits VerticalLayout {
     in property <bool> compact: false;
     spacing: 12px;
     alignment: start;
 
-    // Search Bar + Format filter (Любой / MP3 / FLAC)
+    // Search Bar + Format filter + Pin/Unpin playlist action
     VerticalLayout {
         spacing: 8px;
 
@@ -20,7 +21,7 @@ export component MusicSearchTab inherits VerticalLayout {
 
             search-input := LineEdit {
                 horizontal-stretch: 1;
-                placeholder-text: compact ? "Исполнитель, трек или альбом…" : "Исполнитель, трек или альбом (RuTracker, RuTor, JacRed)…";
+                placeholder-text: compact ? "Исполнитель, трек или альбом…" : "Исполнитель, трек или альбом (YouTube Music, SoundCloud, RuTracker)…";
                 text <=> MusicState.search-query;
                 accepted(val) => { MusicState.submit-music-search(val); }
             }
@@ -31,6 +32,22 @@ export component MusicSearchTab inherits VerticalLayout {
                 icon: @image-url("../icons/search.svg");
                 label: compact ? "" : "Найти";
                 clicked => { MusicState.submit-music-search(search-input.text); }
+            }
+
+            if MusicState.subtab == 2 && MusicState.search-query != "" : WaveActionBtn {
+                has-icon: true;
+                icon: @image-url("../icons/star.svg");
+                label: compact ? "" : "В плейлисты";
+                tooltip-text: "Закрепить запрос во вкладках-плейлистах";
+                clicked => { MusicState.pin-current-search(); }
+            }
+
+            if MusicState.subtab == 5 && MusicState.active-pinned-id != "" : WaveActionBtn {
+                has-icon: true;
+                icon: @image-url("../icons/close.svg");
+                label: compact ? "" : "Открепить";
+                tooltip-text: "Убрать плейлист из панели вкладок";
+                clicked => { MusicState.unpin-playlist(MusicState.active-pinned-id); }
             }
         }
 
@@ -54,22 +71,25 @@ export component MusicSearchTab inherits VerticalLayout {
 
     if MusicState.search-loading : Rectangle {
         height: 52px;
-        border-radius: Theme.radius-card;
+        border-radius: 12px;
         background: Theme.bg-surface;
         border-width: 1px;
         border-color: Theme.border-default;
         Text {
-            text: "Ищем музыкальные раздачи на трекерах (с учётом AmneziaWG)…";
+            text: "Ищем треки и раздачи без ключей и входа…";
             color: Theme.status-warning;
             font-size: Theme.font-meta;
             horizontal-alignment: center;
             vertical-alignment: center;
+            wrap: word-wrap;
         }
     }
 
-    if !MusicState.search-loading && MusicState.search-release-rows.length == 0 : Rectangle {
+    if !MusicState.search-loading
+        && MusicState.direct-search-tracks.length == 0
+        && MusicState.search-release-rows.length == 0 : Rectangle {
         vertical-stretch: 0;
-        border-radius: Theme.radius-card;
+        border-radius: 12px;
         background: Theme.bg-surface;
         border-width: 1px;
         border-color: Theme.border-default;
@@ -81,7 +101,7 @@ export component MusicSearchTab inherits VerticalLayout {
             Text {
                 text: MusicState.search-query == ""
                     ? "Введите название группы, трека или альбома"
-                    : "По запросу «" + MusicState.search-query + "» музыкальных раздач не найдено";
+                    : "По запросу «" + MusicState.search-query + "» треков не найдено";
                 color: Theme.text-primary;
                 font-size: Theme.font-body;
                 font-weight: 600;
@@ -89,7 +109,7 @@ export component MusicSearchTab inherits VerticalLayout {
                 wrap: word-wrap;
             }
             Text {
-                text: "Видео и аудиокниги отфильтровываются автоматически. Раскройте любую раздачу, чтобы выбрать отдельные треки (▶ / + / ⬇).";
+                text: "Поиск находит отдельные треки (YouTube Music, SoundCloud, Hitmotop, Sefon) и раздачи FLAC/MP3 на трекерах. Любой запрос можно закрепить кнопкой ★ В плейлисты.";
                 color: Theme.text-secondary;
                 font-size: Theme.font-meta;
                 horizontal-alignment: center;
@@ -98,8 +118,34 @@ export component MusicSearchTab inherits VerticalLayout {
         }
     }
 
-    if !MusicState.search-loading && MusicState.search-release-rows.length > 0 : MusicReleaseCardList {
-        is-top: false;
-        compact: root.compact;
+    // Instant keyless direct tracks (Hitmotop / Sefon / SoundCloud / YouTube Music)
+    if !MusicState.search-loading && MusicState.direct-search-tracks.length > 0 : VerticalLayout {
+        spacing: 8px;
+        Text {
+            text: "Найденные треки (\{MusicState.direct-search-tracks.length})";
+            color: Theme.text-secondary;
+            font-size: Theme.font-meta;
+            font-weight: 600;
+        }
+        MusicWaveTrackList {
+            compact: root.compact;
+            rows: MusicState.direct-search-tracks;
+            is-direct-search: true;
+        }
+    }
+
+    // Tracker releases (RuTracker / RuTor / JacRed)
+    if !MusicState.search-loading && MusicState.search-release-rows.length > 0 : VerticalLayout {
+        spacing: 8px;
+        Text {
+            text: "Альбомы и раздачи на трекерах (\{MusicState.search-release-rows.length})";
+            color: Theme.text-secondary;
+            font-size: Theme.font-meta;
+            font-weight: 600;
+        }
+        MusicReleaseCardList {
+            is-top: false;
+            compact: root.compact;
+        }
     }
 }

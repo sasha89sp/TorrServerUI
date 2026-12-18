@@ -214,6 +214,11 @@ pub fn apply_probe_to_track(track: &mut MusicTrack, info: &AudioFileProbeInfo) {
             track.artist = a.clone();
         }
     }
+    if let Some(ref alb) = info.album {
+        if track.album.trim().is_empty() {
+            track.album = alb.clone();
+        }
+    }
 }
 
 /// Decodes raw embedded cover bytes (JPEG/PNG/WEBP) into downscaled RGBA8 pixels for Slint.
@@ -229,6 +234,44 @@ pub fn decode_cover_bytes_to_rgba(raw: &[u8], max_dim: u32) -> Option<(u32, u32,
     };
     let rgba = resized.to_rgba8();
     Some((rgba.width(), rgba.height(), rgba.into_raw()))
+}
+
+/// Extracts a pleasant ambient accent `(r, g, b)` from cover RGBA8 pixels.
+/// Falls back to `(96, 205, 255)` (AsrX cyan-blue accent) when cover is monochrome or empty.
+pub fn extract_dominant_ambient_rgb(rgba: &[u8]) -> (u8, u8, u8) {
+    let mut sum_r = 0f64;
+    let mut sum_g = 0f64;
+    let mut sum_b = 0f64;
+    let mut sum_w = 0f64;
+
+    for px in rgba.chunks_exact(4) {
+        if px[3] < 48 {
+            continue;
+        }
+        let r = px[0] as f64;
+        let g = px[1] as f64;
+        let b = px[2] as f64;
+        let max = r.max(g).max(b);
+        let min = r.min(g).min(b);
+        let lum = (r + g + b) / 3.0;
+        if lum < 18.0 || lum > 242.0 {
+            continue;
+        }
+        let sat = if max > 1.0 { (max - min) / max } else { 0.0 };
+        let weight = 0.25 + sat * 2.5;
+        sum_r += r * weight;
+        sum_g += g * weight;
+        sum_b += b * weight;
+        sum_w += weight;
+    }
+
+    if sum_w <= 0.1 {
+        return (96, 205, 255);
+    }
+    let avg_r = (sum_r / sum_w).clamp(32.0, 235.0) as u8;
+    let avg_g = (sum_g / sum_w).clamp(32.0, 235.0) as u8;
+    let avg_b = (sum_b / sum_w).clamp(32.0, 235.0) as u8;
+    (avg_r, avg_g, avg_b)
 }
 
 #[cfg(test)]

@@ -1,5 +1,5 @@
 import { Theme } from "../theme.slint";
-import { MusicState } from "../music_state.slint";
+import { MusicState, MusicTrackRow } from "../music_state.slint";
 import { MiniConsoleState } from "../stage8_state.slint";
 import { ShareState } from "../share_state.slint";
 
@@ -21,9 +21,9 @@ export component WaveActionBtn inherits Rectangle {
         : (saved-accent ? Theme.status-success
         : (active ? Theme.accent : Theme.text-primary))));
 
-    height: 34px;
-    min-width: 34px;
-    border-radius: Theme.radius-control;
+    height: 32px;
+    min-width: 32px;
+    border-radius: 8px;
     background: !enabled-btn ? Theme.bg-subtle.transparentize(0.45)
         : (primary ? (ta.has-hover ? Theme.accent.darker(0.1) : Theme.accent)
         : (liked-accent ? #EF4444.transparentize(0.80)
@@ -46,8 +46,8 @@ export component WaveActionBtn inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: root.label != "" ? 12px : 9px;
-        padding-right: root.label != "" ? 12px : 9px;
+        padding-left: root.label != "" ? 11px : 8px;
+        padding-right: root.label != "" ? 11px : 8px;
         spacing: root.has-icon && root.label != "" ? 6px : 0px;
         alignment: center;
 
@@ -74,16 +74,16 @@ export component WaveActionBtn inherits Rectangle {
 
 export component MusicLibraryTab inherits VerticalLayout {
     in property <bool> compact: false;
+    callback open-ctx(MusicTrackRow);
     spacing: 10px;
     alignment: start;
 
-    // Header row with "Открыть папку с музыкой"
     if !compact : HorizontalLayout {
         spacing: 8px;
         alignment: space-between;
 
         Text {
-            text: "Сохранённые и понравившиеся треки (" + MusicState.library-count + ") — сохранённые играют офлайн без интернета и MatriX";
+            text: "Сохранённые и понравившиеся треки (" + MusicState.library-count + ") — сохранённые играют офлайн без MatriX";
             color: Theme.text-secondary;
             font-size: Theme.font-meta;
             vertical-alignment: center;
@@ -113,7 +113,7 @@ export component MusicLibraryTab inherits VerticalLayout {
     if compact : VerticalLayout {
         spacing: 8px;
         Text {
-            text: "Сохранённые и понравившиеся (" + MusicState.library-count + ") — офлайн без MatriX";
+            text: "Сохранённые и понравившиеся (" + MusicState.library-count + ") — офлайн";
             color: Theme.text-secondary;
             font-size: Theme.font-meta;
             wrap: word-wrap;
@@ -139,7 +139,7 @@ export component MusicLibraryTab inherits VerticalLayout {
 
     if MusicState.library-tracks.length == 0 : Rectangle {
         vertical-stretch: 0;
-        border-radius: Theme.radius-card;
+        border-radius: 12px;
         background: Theme.bg-surface;
         border-width: 1px;
         border-color: Theme.border-default;
@@ -158,7 +158,7 @@ export component MusicLibraryTab inherits VerticalLayout {
                 wrap: word-wrap;
             }
             Text {
-                text: "Нажимайте «Нравится» или «Сохранить» во время прослушивания «Моей волны», «Топа» или «Поиска» — треки появятся здесь для мгновенного повтора, в том числе полностью офлайн.";
+                text: "Нажимайте ♥ или «Сохранить» во время прослушивания — треки появятся здесь для мгновенного запуска, в том числе полностью офлайн.";
                 color: Theme.text-secondary;
                 font-size: Theme.font-meta;
                 horizontal-alignment: center;
@@ -169,104 +169,24 @@ export component MusicLibraryTab inherits VerticalLayout {
 
     for item in MusicState.library-tracks : Rectangle {
         vertical-stretch: 0;
-        border-radius: Theme.radius-card;
+        border-radius: 12px;
         background: item.playing ? Theme.accent-soft : Theme.bg-surface;
         border-width: 1px;
-        border-color: item.playing ? Theme.accent : Theme.border-default;
+        border-color: item.playing ? Theme.accent.transparentize(0.3) : Theme.border-default;
+        clip: true;
 
-        VerticalLayout {
-            padding: 10px;
-
-            if !compact : HorizontalLayout {
-                spacing: 8px;
-                alignment: start;
-
-            WaveActionBtn {
-                primary: item.playing;
-                has-icon: true;
-                icon: item.playing ? @image-url("../icons/volume.svg") : @image-url("../icons/play.svg");
-                tooltip-text: item.playing ? "Сейчас играет" : "Воспроизвести трек";
-                clicked => { MusicState.play-library-track(item.id); }
-            }
-
-            VerticalLayout {
-                horizontal-stretch: 1;
-                spacing: 2px;
-                alignment: center;
-
-                Text {
-                    text: item.title;
-                    color: Theme.text-primary;
-                    font-size: Theme.font-body;
-                    font-weight: 600;
-                    overflow: elide;
-                }
-                Text {
-                    text: item.artist
-                        + (item.format-badge != "" ? " • " + item.format-badge : "")
-                        + (item.size-text != "" ? " • " + item.size-text : "")
-                        + (item.seeding ? " • Раздаётся ↑" : (item.saved ? " • Офлайн" : ""));
-                    color: item.seeding ? Theme.accent : (item.saved ? Theme.status-success : Theme.text-secondary);
-                    font-size: Theme.font-badge;
-                    overflow: elide;
-                }
-            }
-
-            if item.saved && (item.can-seed || item.seeding) : WaveActionBtn {
-                has-icon: true;
-                icon: item.seeding ? @image-url("../icons/pause.svg") : @image-url("../icons/arrow_up.svg");
-                label: item.seeding ? "Стоп" : "Раздавать";
-                active: item.seeding;
-                tooltip-text: item.seeding ? "Остановить раздачу трека" : "Помочь раздаче этого трека (librqbit)";
-                clicked => { MusicState.toggle-library-seeding(item.id); }
-            }
-            if item.saved : WaveActionBtn {
-                has-icon: true;
-                icon: @image-url("../icons/folder.svg");
-                tooltip-text: "Показать файл в Проводнике / Finder";
-                clicked => { MusicState.reveal-library-track(item.id); }
-            }
-            if item.has-magnet : WaveActionBtn {
-                has-icon: true;
-                icon: @image-url("../icons/link.svg");
-                tooltip-text: "Копировать Magnet-ссылку раздачи";
-                clicked => { MusicState.copy-track-magnet(item.id); }
-            }
-            if item.saved || item.has-magnet : WaveActionBtn {
-                has-icon: true;
-                icon: @image-url("../icons/globe.svg");
-                tooltip-text: item.saved ? "Копировать LAN HTTP-ссылку на сохранённый файл (Range 206)" : "Копировать LAN-ссылку (локальная сеть)";
-                clicked => { MusicState.copy-track-lan(item.id); }
-            }
-            if item.saved || item.has-magnet : WaveActionBtn {
-                has-icon: true;
-                icon: @image-url("../icons/share.svg");
-                tooltip-text: "Поделиться треком (Telegram / Копировать)";
-                clicked => { ShareState.share-music-track(item.id); }
-            }
-            WaveActionBtn {
-                has-icon: true;
-                icon: item.liked ? @image-url("../icons/heart.svg") : @image-url("../icons/heart_outline.svg");
-                liked-accent: item.liked;
-                tooltip-text: item.liked ? "Убрать из понравившихся" : "Нравится";
-                clicked => { MusicState.toggle-library-like(item.id); }
-            }
-            if !item.saved : WaveActionBtn {
-                has-icon: true;
-                icon: @image-url("../icons/download.svg");
-                tooltip-text: "Сохранить трек на диск";
-                clicked => { MusicState.save-library-track(item.id); }
-            }
-            if item.saved : WaveActionBtn {
-                has-icon: true;
-                icon: @image-url("../icons/close.svg");
-                tooltip-text: "Удалить сохранённый файл с диска";
-                clicked => { MusicState.delete-saved-track(item.id); }
-            }
+        if item.playing : Rectangle {
+            x: 0px; y: 6px;
+            width: 3px; height: parent.height - 12px;
+            border-radius: 2px;
+            background: Theme.accent;
         }
 
-            if compact : VerticalLayout {
-                spacing: 8px;
+        VerticalLayout {
+            padding-left: item.playing ? 13px : 10px;
+            padding-right: 10px;
+            padding-top: 9px;
+            padding-bottom: 9px;
 
             HorizontalLayout {
                 spacing: 8px;
@@ -276,6 +196,7 @@ export component MusicLibraryTab inherits VerticalLayout {
                     primary: item.playing;
                     has-icon: true;
                     icon: item.playing ? @image-url("../icons/volume.svg") : @image-url("../icons/play.svg");
+                    tooltip-text: item.playing ? "Сейчас играет" : "Воспроизвести трек";
                     clicked => { MusicState.play-library-track(item.id); }
                 }
 
@@ -286,7 +207,7 @@ export component MusicLibraryTab inherits VerticalLayout {
 
                     Text {
                         text: item.title;
-                        color: Theme.text-primary;
+                        color: item.playing ? Theme.accent : Theme.text-primary;
                         font-size: Theme.font-body;
                         font-weight: 600;
                         overflow: elide;
@@ -301,55 +222,66 @@ export component MusicLibraryTab inherits VerticalLayout {
                         overflow: elide;
                     }
                 }
-            }
 
-            HorizontalLayout {
-                spacing: 6px;
-                alignment: start;
-
-                if item.saved && (item.can-seed || item.seeding) : WaveActionBtn {
+                // Desktop inline buttons
+                if !compact && item.saved && (item.can-seed || item.seeding) : WaveActionBtn {
                     has-icon: true;
                     icon: item.seeding ? @image-url("../icons/pause.svg") : @image-url("../icons/arrow_up.svg");
+                    label: item.seeding ? "Стоп" : "Раздавать";
                     active: item.seeding;
+                    tooltip-text: item.seeding ? "Остановить раздачу трека" : "Раздавать трек (librqbit)";
                     clicked => { MusicState.toggle-library-seeding(item.id); }
                 }
-                if item.saved : WaveActionBtn {
+                if !compact && item.saved : WaveActionBtn {
                     has-icon: true;
                     icon: @image-url("../icons/folder.svg");
+                    tooltip-text: "Показать файл в папке";
                     clicked => { MusicState.reveal-library-track(item.id); }
                 }
-                if item.has-magnet : WaveActionBtn {
+                if !compact && item.has-magnet : WaveActionBtn {
                     has-icon: true;
                     icon: @image-url("../icons/link.svg");
+                    tooltip-text: "Копировать Magnet-ссылку";
                     clicked => { MusicState.copy-track-magnet(item.id); }
                 }
-                if item.saved || item.has-magnet : WaveActionBtn {
+                if !compact && (item.saved || item.has-magnet) : WaveActionBtn {
                     has-icon: true;
                     icon: @image-url("../icons/globe.svg");
+                    tooltip-text: "Копировать LAN HTTP-ссылку";
                     clicked => { MusicState.copy-track-lan(item.id); }
                 }
-                if item.saved || item.has-magnet : WaveActionBtn {
+                if !compact && (item.saved || item.has-magnet) : WaveActionBtn {
                     has-icon: true;
                     icon: @image-url("../icons/share.svg");
+                    tooltip-text: "Поделиться треком";
                     clicked => { ShareState.share-music-track(item.id); }
                 }
                 WaveActionBtn {
                     has-icon: true;
                     icon: item.liked ? @image-url("../icons/heart.svg") : @image-url("../icons/heart_outline.svg");
                     liked-accent: item.liked;
+                    tooltip-text: item.liked ? "Убрать из понравившихся" : "Нравится";
                     clicked => { MusicState.toggle-library-like(item.id); }
                 }
-                if !item.saved : WaveActionBtn {
+                if !compact && !item.saved : WaveActionBtn {
                     has-icon: true;
                     icon: @image-url("../icons/download.svg");
+                    tooltip-text: "Сохранить трек на диск";
                     clicked => { MusicState.save-library-track(item.id); }
                 }
-                if item.saved : WaveActionBtn {
+                if !compact && item.saved : WaveActionBtn {
                     has-icon: true;
                     icon: @image-url("../icons/close.svg");
+                    tooltip-text: "Удалить сохранённый файл";
                     clicked => { MusicState.delete-saved-track(item.id); }
                 }
-            }
+                // Compact overflow menu button
+                if compact : WaveActionBtn {
+                    has-icon: true;
+                    icon: @image-url("../icons/more.svg");
+                    tooltip-text: "Действия с треком";
+                    clicked => { root.open-ctx(item); }
+                }
             }
         }
     }

@@ -1,18 +1,29 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
-import { MusicState } from "../music_state.slint";
-import { WaveActionBtn, MusicLibraryTab } from "music_library_tab.slint";
-import { MusicQueueCard } from "music_queue_card.slint";
-import { MusicWaveFilters } from "music_wave_filters.slint";
+import { MusicState, MusicTrackRow } from "../music_state.slint";
+import { MusicPlayerDeck } from "music_player_deck.slint";
+import { MusicPlaylistTabs } from "music_playlist_tabs.slint";
+import { MusicWaveTab } from "music_wave_tab.slint";
 import { MusicTopTab } from "music_top_tab.slint";
 import { MusicSearchTab } from "music_search_tab.slint";
-import { MusicHeroCard } from "music_hero_card.slint";
+import { MusicLibraryTab } from "music_library_tab.slint";
+import { MusicQueueCard } from "music_queue_card.slint";
+import { MusicSoundModal } from "music_sound_modal.slint";
+import { MusicCtxModal } from "music_ctx_modal.slint";
 
 export component MusicView inherits Rectangle {
     in property <bool> compact: false;
-    property <float> eff-vol: MusicState.muted ? 0.0 : max(0.0, min(1.0, MusicState.volume));
-    property <float> eff-prog: max(0.0, min(1.0, MusicState.progress));
-    property <bool> can-seek: MusicState.has-track && !MusicState.is-loading && !MusicState.tv-cast-enabled;
+
+    property <bool> ctx-open: false;
+    property <string> ctx-id: "";
+    property <string> ctx-title: "";
+    property <string> ctx-artist: "";
+    property <bool> ctx-saved: false;
+    property <bool> ctx-liked: false;
+    property <bool> ctx-has-magnet: false;
+    property <bool> ctx-seeding: false;
+    property <bool> ctx-can-seed: false;
+
     background: Theme.bg-base;
 
     VerticalLayout {
@@ -20,62 +31,29 @@ export component MusicView inherits Rectangle {
         height: parent.height;
         spacing: 0px;
 
-        // Top 4-tab bar: Моя волна | Топ | Поиск | Мои треки (N) + Settings right
-        Rectangle {
-            height: 48px;
+        // Block A: Sticky Unified Top Audio Player Deck
+        VerticalLayout {
             vertical-stretch: 0;
-            background: Theme.bg-base;
+            padding-left: compact ? 10px : 18px;
+            padding-right: compact ? 10px : 18px;
+            padding-top: compact ? 8px : 12px;
+            padding-bottom: 4px;
 
-            HorizontalLayout {
-                padding-left: compact ? 10px : 18px;
-                padding-right: compact ? 10px : 18px;
-                spacing: 8px;
-                alignment: stretch;
+            MusicPlayerDeck { compact: root.compact; }
+        }
 
-                tabs-sv := ScrollView {
-                    horizontal-stretch: 1;
-                    vertical-scrollbar-policy: always-off;
-                    horizontal-scrollbar-policy: as-needed;
+        // Block B: Scrollable Playlist Tabs Strip
+        VerticalLayout {
+            vertical-stretch: 0;
+            padding-left: compact ? 10px : 18px;
+            padding-right: compact ? 10px : 18px;
 
-                    HorizontalLayout {
-                        spacing: 6px;
-                        alignment: start;
-
-                        WaveActionBtn {
-                            label: "Моя волна";
-                            active: MusicState.subtab == 0;
-                            clicked => { MusicState.select-subtab(0); }
-                        }
-                        WaveActionBtn {
-                            label: "Топ";
-                            active: MusicState.subtab == 1;
-                            clicked => { MusicState.select-subtab(1); }
-                        }
-                        WaveActionBtn {
-                            label: "Поиск";
-                            active: MusicState.subtab == 2;
-                            clicked => { MusicState.select-subtab(2); }
-                        }
-                        WaveActionBtn {
-                            label: MusicState.library-count > 0 ? "Мои треки (\{MusicState.library-count})" : "Мои треки";
-                            active: MusicState.subtab == 3;
-                            clicked => { MusicState.select-subtab(3); }
-                        }
-                    }
-                }
-
-                WaveActionBtn {
-                    has-icon: true;
-                    icon: @image-url("../icons/settings.svg");
-                    label: compact ? "" : "Настройки";
-                    tooltip-text: "Настройки «Моей волны»";
-                    clicked => { MusicState.open-music-settings(); }
-                }
-            }
+            MusicPlaylistTabs { compact: root.compact; }
         }
 
         Rectangle { height: 1px; background: Theme.border-default; }
 
+        // Block C: Scrollable Playlist Content Area
         sv := ScrollView {
             vertical-stretch: 1;
             horizontal-scrollbar-policy: always-off;
@@ -84,66 +62,51 @@ export component MusicView inherits Rectangle {
                 width: sv.visible-width;
                 padding-left: compact ? 10px : 18px;
                 padding-right: compact ? 10px : 18px;
-                padding-top: compact ? 10px : 18px;
+                padding-top: compact ? 10px : 14px;
                 padding-bottom: compact ? 28px : 20px;
-                spacing: 14px;
+                spacing: 12px;
                 alignment: start;
 
-                // SUBTAB 0: Моя волна
-                if MusicState.subtab == 0 : VerticalLayout {
-                    spacing: 12px;
-                    alignment: start;
-
-                    MusicWaveFilters { compact: root.compact; }
-
-                    MusicHeroCard {
-                        compact: root.compact;
-                        eff-vol: root.eff-vol;
-                        eff-prog: root.eff-prog;
-                        can-seek: root.can-seek;
-                    }
-
-                    // Local Taste Engine Summary Card
-                    Rectangle {
-                        vertical-stretch: 0;
-                        border-radius: Theme.radius-card;
-                        background: Theme.bg-surface;
-                        border-width: 1px;
-                        border-color: Theme.border-default;
-
-                        VerticalLayout {
-                            padding: compact ? 12px : 14px;
-                            spacing: 6px;
-                            Text {
-                                text: MusicState.taste-summary;
-                                color: Theme.text-primary;
-                                font-size: Theme.font-meta;
-                                font-weight: 600;
-                                wrap: word-wrap;
-                            }
-                            Text {
-                                text: "Умная волна чередует 4–5 живых раздач, подтягивает похожих исполнителей (Deezer / iTunes / MusicBrainz), учитывает свежесть лайков и держит в памяти MatriX только текущий и следующий трек.";
-                                color: Theme.text-muted;
-                                font-size: Theme.font-badge;
-                                wrap: word-wrap;
-                            }
-                        }
-                    }
-
-                    if MusicState.queue-tracks.length > 0 : MusicQueueCard {
-                        compact: root.compact;
+                if MusicState.subtab == 0 : MusicWaveTab { compact: root.compact; }
+                if MusicState.subtab == 1 : MusicTopTab { compact: root.compact; }
+                if MusicState.subtab == 2 || MusicState.subtab == 5 : MusicSearchTab { compact: root.compact; }
+                if MusicState.subtab == 3 : MusicLibraryTab {
+                    compact: root.compact;
+                    open-ctx(item) => {
+                        root.ctx-id = item.id;
+                        root.ctx-title = item.title;
+                        root.ctx-artist = item.artist;
+                        root.ctx-saved = item.saved;
+                        root.ctx-liked = item.liked;
+                        root.ctx-has-magnet = item.has-magnet;
+                        root.ctx-seeding = item.seeding;
+                        root.ctx-can-seed = item.can-seed;
+                        root.ctx-open = true;
                     }
                 }
-
-                // SUBTAB 1: Топ
-                if MusicState.subtab == 1 : MusicTopTab { compact: root.compact; }
-
-                // SUBTAB 2: Поиск
-                if MusicState.subtab == 2 : MusicSearchTab { compact: root.compact; }
-
-                // SUBTAB 3: Мои треки
-                if MusicState.subtab == 3 : MusicLibraryTab { compact: root.compact; }
+                if MusicState.subtab == 4 : MusicQueueCard { compact: root.compact; }
             }
         }
+    }
+
+    if MusicState.sound-modal-open : MusicSoundModal {
+        x: 0px; y: 0px;
+        width: parent.width;
+        height: parent.height;
+    }
+
+    if root.ctx-open : MusicCtxModal {
+        x: 0px; y: 0px;
+        width: parent.width;
+        height: parent.height;
+        track-id: root.ctx-id;
+        track-title: root.ctx-title;
+        track-artist: root.ctx-artist;
+        saved: root.ctx-saved;
+        liked: root.ctx-liked;
+        has-magnet: root.ctx-has-magnet;
+        seeding: root.ctx-seeding;
+        can-seed: root.ctx-can-seed;
+        close => { root.ctx-open = false; }
     }
 }

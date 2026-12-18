@@ -3,6 +3,7 @@ pub mod crash;
 pub mod db;
 pub mod db_lampa;
 pub mod db_music;
+pub mod db_music_playlists;
 pub mod db_music_sync;
 pub mod db_stage8;
 pub mod downloads;
@@ -14,7 +15,12 @@ pub mod metadata;
 pub mod music_charts;
 pub mod music_charts_yandex;
 pub mod music_radio;
+pub mod music_search_direct;
+pub mod music_search_soundcloud;
+pub mod music_search_web;
+pub mod music_search_youtube;
 pub mod music_tags;
+pub mod music_ytdlp;
 pub mod search;
 pub mod secrets;
 pub mod series_check;
@@ -75,10 +81,14 @@ pub use music_radio::{
     fetch_itunes_track_cover, fetch_track_cover_rgba, find_cover_file_in_torrent,
     resolve_music_save_path,
 };
-pub use music_tags::{
-    apply_probe_to_track, decode_cover_bytes_to_rgba, fix_mojibake_cp1251,
-    probe_audio_file_metadata, replay_gain_multiplier, AudioFileProbeInfo,
+pub use music_search_direct::{
+    resolve_direct_track_playback_url, search_direct_music_tracks, DirectMusicSearchOutcome,
 };
+pub use music_tags::{
+    apply_probe_to_track, decode_cover_bytes_to_rgba, extract_dominant_ambient_rgb,
+    fix_mojibake_cp1251, probe_audio_file_metadata, replay_gain_multiplier, AudioFileProbeInfo,
+};
+pub use music_ytdlp::{download_ytdlp_binary, find_ytdlp_binary};
 pub use search::{
     build_search_client, fetch_rutracker_topic_magnet, run_aggregated_search,
     run_aggregated_search_with_proxies, run_aggregated_search_with_proxy,
