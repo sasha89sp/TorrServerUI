@@ -158,6 +158,76 @@ impl RqbitManager {
         }
     }
 
+    pub fn get_torrent_files(&self, torrent_id: usize) -> Vec<(usize, std::path::PathBuf, u64, bool)> {
+        #[cfg(feature = "engine")]
+        {
+            let Ok(g) = self.inner.lock() else {
+                return Vec::new();
+            };
+            let Some(session) = g.session.as_ref().cloned() else {
+                return Vec::new();
+            };
+            let selected = g.active_file_selection.get(&torrent_id).cloned();
+            drop(g);
+            let Some(handle) = session.get(TorrentIdOrHash::Id(torrent_id)) else {
+                return Vec::new();
+            };
+            handle
+                .with_metadata(|meta| {
+                    meta.file_infos
+                        .iter()
+                        .enumerate()
+                        .map(|(idx, f)| {
+                            let is_sel = selected
+                                .as_ref()
+                                .map(|s| s.contains(&idx))
+                                .unwrap_or(true);
+                            (idx, f.relative_filename.clone(), f.len, is_sel)
+                        })
+                        .collect()
+                })
+                .unwrap_or_default()
+        }
+        #[cfg(not(feature = "engine"))]
+        {
+            let _ = torrent_id;
+            Vec::new()
+        }
+    }
+
+    pub async fn update_only_files_for_task(
+        &self,
+        torrent_id: usize,
+        indices: &[usize],
+    ) -> Result<(), String> {
+        #[cfg(feature = "engine")]
+        {
+            let Some(session) = self.inner.lock().ok().and_then(|g| g.session.clone()) else {
+                return Ok(());
+            };
+            let Some(handle) = session.get(TorrentIdOrHash::Id(torrent_id)) else {
+                return Ok(());
+            };
+            let set: std::collections::HashSet<usize> = indices.iter().copied().collect();
+            if set.is_empty() {
+                return Err("Необходимо выбрать хотя бы один файл".to_string());
+            }
+            session
+                .update_only_files(&handle, &set)
+                .await
+                .map_err(|e| format!("librqbit update_only_files error: {e}"))?;
+            if let Ok(mut g) = self.inner.lock() {
+                g.active_file_selection.insert(torrent_id, set);
+            }
+            Ok(())
+        }
+        #[cfg(not(feature = "engine"))]
+        {
+            let _ = (torrent_id, indices);
+            Ok(())
+        }
+    }
+
     /// Shuts down the On-Demand session after `IDLE_SHUTDOWN_SECS` when nothing is downloading or seeding.
     pub async fn maybe_shutdown_if_idle(&self, has_active_or_seeding: bool) -> bool {
         #[cfg(feature = "engine")]

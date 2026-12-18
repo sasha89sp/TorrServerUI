@@ -108,7 +108,19 @@ pub fn attach_native_window_hooks(ui: &MainWindow, ctrl: &Arc<AppController>, is
         let ctrl_drop = Arc::clone(ctrl);
         let weak_drop = SendWeakMainWindow(ui.as_weak());
         install_torrent_drop_handler(hwnd, move |paths: Vec<PathBuf>| {
-            crate::torrent_actions::upload_torrent_paths_action(&ctrl_drop, weak_drop.clone_weak(), paths);
+            let c_d = Arc::clone(&ctrl_drop);
+            let w_d = weak_drop.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                let in_downloads = w_d
+                    .upgrade()
+                    .map(|win| win.get_active_tab() == 2)
+                    .unwrap_or(false);
+                if in_downloads {
+                    crate::downloads_intake::handle_dropped_torrent_files(&c_d, w_d.clone_weak(), paths);
+                } else {
+                    crate::torrent_actions::upload_torrent_paths_action(&c_d, w_d.clone_weak(), paths);
+                }
+            });
         });
     }
     #[cfg(not(target_os = "windows"))]

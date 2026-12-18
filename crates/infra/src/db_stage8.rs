@@ -81,12 +81,21 @@ pub fn migrate_to_v2(conn: &Connection) -> Result<(), DbError> {
     Ok(())
 }
 
-/// Idempotently adds `uploaded_bytes` and `lampa_timeline` without requiring a schema bump.
+/// Idempotently adds new `offline_downloads` columns and `lampa_timeline` without a schema bump.
 pub fn ensure_offline_downloads_columns(conn: &Connection) {
-    let _ = conn.execute(
+    let alters = [
         "ALTER TABLE offline_downloads ADD COLUMN uploaded_bytes INTEGER NOT NULL DEFAULT 0",
-        [],
-    );
+        "ALTER TABLE offline_downloads ADD COLUMN source_label TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE offline_downloads ADD COLUMN blake3_hex TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE offline_downloads ADD COLUMN sequential INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE offline_downloads ADD COLUMN quarantine_ack INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE offline_downloads ADD COLUMN priority_order INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE offline_downloads ADD COLUMN files_json TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE offline_downloads ADD COLUMN magnet_uri TEXT NOT NULL DEFAULT ''",
+    ];
+    for sql in alters {
+        let _ = conn.execute(sql, []);
+    }
     crate::db_lampa::ensure_lampa_timeline_table(conn);
 }
 
@@ -242,12 +251,13 @@ impl AppDatabase {
             return Ok(Vec::new());
         };
         let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
-        let query_with_ul = "SELECT id, torrent_hash, torrent_title, file_id, file_name, save_path,
+        let query_full = "SELECT id, torrent_hash, torrent_title, file_id, file_name, save_path,
                     size_bytes, downloaded_bytes, status, backend, watched, error_message, updated_at,
-                    uploaded_bytes
+                    uploaded_bytes, source_label, blake3_hex, sequential, quarantine_ack,
+                    priority_order, files_json, magnet_uri
              FROM offline_downloads
-             ORDER BY updated_at DESC";
-        let (has_ul, mut stmt) = match conn.prepare(query_with_ul) {
+             ORDER BY priority_order DESC, updated_at DESC";
+        let (has_ext, mut stmt) = match conn.prepare(query_full) {
             Ok(s) => (true, s),
             Err(_) => (
                 false,
@@ -262,7 +272,7 @@ impl AppDatabase {
         let iter = stmt.query_map([], |row| {
             let status_raw: String = row.get(8)?;
             let backend_raw: String = row.get(9)?;
-            let uploaded = if has_ul {
+            let uploaded = if has_ext {
                 row.get::<_, i64>(13)?.max(0) as u64
             } else {
                 0
@@ -284,6 +294,13 @@ impl AppDatabase {
                 watched: row.get::<_, i64>(10)? != 0,
                 error_message: row.get(11)?,
                 updated_at: row.get(12)?,
+                source_label: if has_ext { row.get(14)? } else { String::new() },
+                blake3_hex: if has_ext { row.get(15)? } else { String::new() },
+                sequential: if has_ext { row.get::<_, i64>(16)? != 0 } else { false },
+                quarantine_ack: if has_ext { row.get::<_, i64>(17)? != 0 } else { false },
+                priority_order: if has_ext { row.get(18)? } else { 0 },
+                files_json: if has_ext { row.get(19)? } else { String::new() },
+                magnet_uri: if has_ext { row.get(20)? } else { String::new() },
             })
         })?;
         let app_root = self.app_root().map(Path::to_path_buf);
@@ -319,8 +336,9 @@ impl AppDatabase {
         conn.execute(
             "INSERT INTO offline_downloads(
                  id, torrent_hash, torrent_title, file_id, file_name, save_path,
-                 size_bytes, downloaded_bytes, uploaded_bytes, status, backend, watched, error_message, updated_at
-             ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+                 size_bytes, downloaded_bytes, uploaded_bytes, status, backend, watched, error_message, updated_at,
+                 source_label, blake3_hex, sequential, quarantine_ack, priority_order, files_json, magnet_uri
+             ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)
              ON CONFLICT(id) DO UPDATE SET
                torrent_title = excluded.torrent_title,
                save_path = excluded.save_path,
@@ -331,7 +349,14 @@ impl AppDatabase {
                backend = excluded.backend,
                watched = excluded.watched,
                error_message = excluded.error_message,
-               updated_at = excluded.updated_at",
+               updated_at = excluded.updated_at,
+               source_label = excluded.source_label,
+               blake3_hex = excluded.blake3_hex,
+               sequential = excluded.sequential,
+               quarantine_ack = excluded.quarantine_ack,
+               priority_order = excluded.priority_order,
+               files_json = excluded.files_json,
+               magnet_uri = excluded.magnet_uri",
             params![
                 rec.id,
                 rec.torrent_hash,
@@ -346,7 +371,14 @@ impl AppDatabase {
                 rec.backend.as_str(),
                 if rec.watched { 1i64 } else { 0i64 },
                 rec.error_message,
-                rec.updated_at
+                rec.updated_at,
+                rec.source_label,
+                rec.blake3_hex,
+                if rec.sequential { 1i64 } else { 0i64 },
+                if rec.quarantine_ack { 1i64 } else { 0i64 },
+                rec.priority_order,
+                rec.files_json,
+                rec.magnet_uri
             ],
         )?;
         Ok(())

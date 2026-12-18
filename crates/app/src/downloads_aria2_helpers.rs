@@ -11,6 +11,36 @@ use crate::details_state::{format_watched_files_json, now_unix_secs, parse_watch
 use crate::details_ui::push_files_to_ui;
 use crate::viewmodel::AppController;
 
+pub fn claim_next_queued_idx(
+    list: &[OfflineDownloadRecord],
+    kind: DownloadBackendKind,
+) -> Option<usize> {
+    list.iter()
+        .enumerate()
+        .filter(|(_, r)| r.backend == kind && r.status == DownloadStatus::Queued)
+        .max_by_key(|(_, r)| (r.priority_order, r.updated_at))
+        .map(|(i, _)| i)
+}
+
+pub fn notify_zero_peers_banner(
+    c: &Arc<AppController>,
+    weak: &slint::Weak<MainWindow>,
+    rec: &OfflineDownloadRecord,
+) {
+    let label = if rec.file_name.trim().is_empty() {
+        rec.torrent_title.as_str()
+    } else {
+        rec.file_name.as_str()
+    };
+    crate::downloads_security::set_alert_banner(
+        c,
+        weak,
+        "zero_peers",
+        &format!("Нет пиров (0 сидов) у «{label}». Переключить задачу на MatriX?"),
+        &rec.id,
+    );
+}
+
 pub fn resolve_aria2_magnet(ctrl: &AppController, hash: &str, title: &str) -> String {
     let key = hash.trim().to_ascii_lowercase();
     let direct_magnet = ctrl
@@ -196,6 +226,12 @@ pub fn start_downloads_maintenance_loop(ctrl: &Arc<AppController>, weak: slint::
             let has_dl = c.downloads.has_active_downloads();
             c.downloads.aria2.maybe_shutdown_if_idle(has_aria2_work).await;
             c.downloads.rqbit.maybe_shutdown_if_idle(has_rqbit_work).await;
+            if tick_count % 6 == 0 {
+                let dl_cfg = c.settings.lock().map(|s| s.downloads.clone()).unwrap_or_default();
+                if dl_cfg.quiet_schedule_enabled {
+                    crate::downloads_workspace_wire::apply_effective_download_limit_live(&c, &dl_cfg);
+                }
+            }
             if tick_count % 6 == 0 || has_dl {
                 refresh_storage_usage_async(&c, weak.clone());
             } else {

@@ -368,3 +368,37 @@ pub fn remove_download_now(
         });
     });
 }
+
+pub fn clear_watched_downloads_action(ctrl: &Arc<AppController>, weak: &slint::Weak<MainWindow>) {
+    let (c_bg, w_bg) = (Arc::clone(ctrl), weak.clone());
+    ctrl.runtime.spawn_blocking(move || {
+        let snapshot = c_bg.downloads.records.lock().map(|g| g.clone()).unwrap_or_default();
+        let (removed_ids, freed) = delete_watched_downloads(&snapshot);
+        if let Ok(mut list) = c_bg.downloads.records.lock() {
+            list.retain(|r| !removed_ids.contains(&r.id));
+        }
+        for id in &removed_ids {
+            let _ = c_bg.db.delete_offline_download(id);
+            if let Some(gid) = c_bg.downloads.aria2_gids.lock().ok().and_then(|mut m| m.remove(id)) {
+                let aria2 = c_bg.downloads.aria2.clone();
+                c_bg.runtime.spawn(async move {
+                    aria2.stop_seeding_task(&gid).await;
+                });
+            }
+            if let Some((tid, _)) = c_bg.downloads.rqbit_tasks.lock().ok().and_then(|mut m| m.remove(id)) {
+                let c_rq = Arc::clone(&c_bg);
+                c_bg.runtime.spawn(async move {
+                    let _ = c_rq.downloads.rqbit.remove_task_keep_files(tid).await;
+                });
+            }
+        }
+        crate::lan_bridge_app::sync_lan_bridge_state(&c_bg);
+        show_toast(
+            &c_bg.runtime,
+            &w_bg,
+            format!("Удалено просмотренных загрузок: {} ({})", removed_ids.len(), format_bytes(freed)),
+        );
+        refresh_storage_usage_async(&c_bg, w_bg);
+    });
+}
+

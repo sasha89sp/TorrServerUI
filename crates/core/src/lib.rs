@@ -2,6 +2,7 @@ pub mod cli;
 pub mod credits;
 pub mod diagnostics;
 pub mod downloads;
+pub mod downloads_ext;
 pub mod downloads_search;
 pub mod events;
 pub mod genres;
@@ -44,6 +45,12 @@ pub use downloads::{
     format_mmss, DownloadBackendKind, DownloadSettings, DownloadStatus, LampaSyncRow,
     OfflineDownloadRecord, OfflineTrafficStats, PlaybackPosition, SeedingMode,
     StorageUsageSummary,
+};
+pub use downloads_ext::{
+    format_files_json, infer_download_category_folder, is_quarantine_filename,
+    is_ready_to_stream, matches_search_quality_filter, parse_files_json,
+    selected_one_based_indices_csv, DownloadFileEntry, DownloadsOnCompleteAction,
+    QueuePriorityRule,
 };
 pub use downloads_search::{
     classify_downloads_category, matches_downloads_search_category, DownloadsSearchCategory,

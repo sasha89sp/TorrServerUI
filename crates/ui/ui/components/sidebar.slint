@@ -2,7 +2,6 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DownloadsState, MiniConsoleState, PlatformCapsState, PlaylistsState } from "../stage8_state.slint";
-import { DownloadsSearchState } from "../downloads_search_state.slint";
 import { WorkspaceState, DiagnosticsState } from "../stage67_state.slint";
 import { MusicState } from "../music_state.slint";
 import { BrowserState } from "../browser_state.slint";
@@ -269,7 +268,7 @@ export component Sidebar inherits Rectangle {
                                     : (m.tab-index == 5 ? Strings.nav-diagnostics
                                     : (m.tab-index == 6 ? Strings.nav-settings
                                     : Strings.nav-about)))))))));
-                            active: active-tab == m.tab-index && (m.tab-index != 2 || MiniConsoleState.downloads-subtab == 0);
+                            active: active-tab == m.tab-index;
                             icons-only: icons-only;
                             badge-count: m.tab-index == 0 ? torrents-count
                                 : (m.tab-index == 2 ? (DownloadsState.active-count > 0 ? DownloadsState.active-count : DownloadsState.total-count)
@@ -279,58 +278,7 @@ export component Sidebar inherits Rectangle {
                             badge-green: m.tab-index == 2;
                             badge-danger: m.tab-index == 5;
                             clicked => {
-                                if (m.tab-index == 2) {
-                                    MiniConsoleState.downloads-subtab = 0;
-                                    MiniConsoleState.dl-search-expanded = (root.active-tab == 2)
-                                        ? !MiniConsoleState.dl-search-expanded
-                                        : true;
-                                }
                                 root.select-tab(m.tab-index);
-                            }
-                        }
-
-                        if !icons-only && m.visible && m.tab-index == 2 && (MiniConsoleState.dl-search-expanded || active-tab == 2) : Rectangle {
-                            height: 30px;
-                            border-radius: Theme.radius-control;
-                            background: (active-tab == 2 && MiniConsoleState.downloads-subtab == 1)
-                                ? Theme.accent-soft
-                                : (dl-tree-ta.has-hover ? Theme.bg-elevated : transparent);
-
-                            dl-tree-ta := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => {
-                                    MiniConsoleState.downloads-subtab = 1;
-                                    MiniConsoleState.dl-search-expanded = true;
-                                    DownloadsSearchState.expanded = true;
-                                    root.select-tab(2);
-                                }
-                            }
-
-                            HorizontalLayout {
-                                padding-left: 22px;
-                                padding-right: 10px;
-                                spacing: 7px;
-
-                                VerticalLayout {
-                                    alignment: center;
-                                    Image {
-                                        source: @image-url("../icons/search.svg");
-                                        width: 13px;
-                                        height: 13px;
-                                        colorize: (active-tab == 2 && MiniConsoleState.downloads-subtab == 1)
-                                            ? Theme.accent : Theme.text-muted;
-                                    }
-                                }
-                                Text {
-                                    text: "└ Поиск торрентов";
-                                    color: (active-tab == 2 && MiniConsoleState.downloads-subtab == 1)
-                                        ? Theme.accent : Theme.text-secondary;
-                                    font-size: Theme.font-meta;
-                                    font-weight: (active-tab == 2 && MiniConsoleState.downloads-subtab == 1) ? 600 : 400;
-                                    vertical-alignment: center;
-                                    overflow: elide;
-                                    horizontal-stretch: 1;
-                                }
                             }
                         }
                     }

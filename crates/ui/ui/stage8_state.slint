@@ -1,4 +1,4 @@
-import { PlaylistRow, DownloadItemRow, AmneziaConfigRow, StorageCategoryRow } from "types.slint";
+import { PlaylistRow, DownloadItemRow, DownloadFileRow, AmneziaConfigRow, StorageCategoryRow } from "types.slint";
 
 export global PlatformCapsState {
     in-out property <string> os-id: "windows";
@@ -222,6 +222,52 @@ export global DownloadsState {
     in-out property <string> storage-total-text: "0 Б";
     in-out property <[StorageCategoryRow]> storage-categories;
 
+    // 4-zone workspace properties
+    in-out property <bool> search-mode: false;
+    in-out property <string> smart-query: "";
+    in-out property <string> effective-backend-label: "librqbit (встроенный)";
+    in-out property <bool> eco-contract-active: false;
+    in-out property <string> eco-contract-hint: "";
+    in-out property <int> selected-count: 0;
+    in-out property <bool> inspector-open: false;
+    // 0 = file, 1 = tv, 2 = engine, 3 = stats
+    in-out property <int> inspector-tab: 0;
+    in-out property <string> insp-id: "";
+    in-out property <string> insp-title: "";
+    in-out property <string> insp-hash: "";
+    in-out property <string> insp-source-label: "";
+    in-out property <string> insp-blake3-text: "";
+    in-out property <bool> insp-blake3-ok: false;
+    in-out property <bool> insp-sequential: false;
+    in-out property <bool> insp-ready-stream: false;
+    in-out property <int> insp-priority-rank: 0;
+    in-out property <string> insp-lan-url: "";
+    in-out property <string> insp-magnet: "";
+    in-out property <string> insp-save-path: "";
+    in-out property <bool> insp-is-search-preview: false;
+    in-out property <bool> insp-has-next-episode: false;
+    in-out property <[DownloadFileRow]> insp-files;
+
+    in-out property <bool> add-magnet-open: false;
+    in-out property <string> add-magnet-input: "";
+    in-out property <bool> disk-warn-open: false;
+    in-out property <string> disk-warn-title: "";
+    in-out property <string> disk-warn-detail: "";
+    in-out property <string> disk-warn-needed-text: "";
+    in-out property <string> disk-warn-free-text: "";
+    in-out property <bool> quarantine-open: false;
+    in-out property <string> quarantine-title: "";
+    in-out property <string> quarantine-path: "";
+    in-out property <string> alert-banner-text: "";
+    in-out property <string> alert-banner-kind: "";
+    in-out property <string> alert-banner-action-label: "";
+    // 0 = Nothing, 1 = StopSeeding, 2 = SleepPc
+    in-out property <int> on-complete-action-index: 0;
+    in-out property <bool> quiet-schedule-enabled: false;
+    in-out property <int> quiet-limit-mbps: 10;
+    in-out property <bool> category-folders: false;
+    in-out property <string> rqbit-status-hint: "librqbit: ожидает";
+
     callback set-backend(int);
     callback set-speed-limit(int);
     callback set-aria2-parallel(int);
@@ -264,6 +310,36 @@ export global DownloadsState {
     callback confirm-series-download(int);
     callback pause-all-downloads();
     callback resume-all-downloads();
+
+    // 4-zone workspace callbacks
+    callback toggle-eco-contract();
+    callback open-inspector-tab(int);
+    callback toggle-inspector-open();
+    callback set-search-mode(bool);
+    callback submit-smart-bar(string);
+    callback open-add-magnet();
+    callback close-add-magnet();
+    callback submit-add-magnet(string);
+    callback pick-torrent-file-for-download();
+    callback inspect-download(string);
+    callback toggle-select-item(string);
+    callback toggle-select-all();
+    callback clear-selection();
+    callback bulk-action(int);
+    callback bump-priority(string);
+    callback toggle-item-sequential(string);
+    callback recheck-item-integrity(string);
+    callback toggle-insp-file-selected(int);
+    callback toggle-insp-file-watched(int);
+    callback play-next-unwatched-episode();
+    callback send-insp-to-community();
+    callback copy-text-toast(string, string);
+    callback confirm-disk-warn(int);
+    callback confirm-quarantine(bool);
+    callback dismiss-alert-banner();
+    callback action-alert-banner();
+    callback set-on-complete-action(int);
+    callback set-quiet-limit-mbps(int);
 }
 
 export global VpnState {

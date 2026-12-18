@@ -68,6 +68,7 @@ impl AppDatabase {
              PRAGMA foreign_keys = ON;",
         )?;
         run_migrations(&conn)?;
+        crate::db_stage8::ensure_offline_downloads_columns(&conn);
 
         Ok(Self { conn: Some(Arc::new(Mutex::new(conn))), read_only: false, app_root })
     }

@@ -5,12 +5,13 @@ use torrserver_core::{
     extract_episode_code, format_bytes, select_next_unwatched_file, DownloadBackendKind,
     DownloadStatus, OfflineDownloadRecord, TorrentFile,
 };
-use torrserver_infra::resolve_download_target_path;
+use torrserver_infra::{resolve_category_download_dir, resolve_download_target_path};
 use torrserver_ui::slint::{self, ComponentHandle, SharedString};
 use torrserver_ui::{DownloadsState, MainWindow};
 
 use crate::details_state::parse_watched_files_json;
-use crate::downloads_bridge::{open_local_downloaded_file, sync_downloads_ui};
+use crate::downloads_bridge::sync_downloads_ui;
+use crate::downloads_security::open_local_with_quarantine_check;
 use crate::downloads_state::{PendingSeriesDownload, SeriesEpisodeTarget};
 use crate::downloads_worker::{pump_download_queue, resolve_effective_backend};
 use crate::engine_bridge::re_render_torrents_from_cache;
@@ -85,7 +86,7 @@ pub fn handle_save_torrent_offline(
                 let c_ui = Arc::clone(&c_bg);
                 let w_ui = w_bg.clone();
                 let _ = slint::invoke_from_event_loop(move || {
-                    open_local_downloaded_file(&c_ui, &w_ui, existing_path);
+                    open_local_with_quarantine_check(&c_ui, &w_ui, existing_path);
                 });
                 return;
             }
@@ -317,9 +318,15 @@ pub fn enqueue_download_batch(
     let Some(backend) = resolve_effective_backend(ctrl, &weak, &dl_cfg) else {
         return;
     };
-    let base_dir = ctrl
+    let raw_base = ctrl
         .downloads
         .effective_downloads_dir(&dl_cfg, &ctrl.storage.paths.downloads_dir);
+    let base_dir = resolve_category_download_dir(
+        &raw_base,
+        &torrent_title,
+        targets.first().map(|t| t.file_name.as_str()).unwrap_or(""),
+        dl_cfg.category_folders,
+    );
 
     let now = Utc::now().timestamp();
     let mut new_records = Vec::with_capacity(targets.len());
@@ -343,6 +350,7 @@ pub fn enqueue_download_batch(
             watched: false,
             error_message: String::new(),
             updated_at: now,
+            ..Default::default()
         });
     }
 

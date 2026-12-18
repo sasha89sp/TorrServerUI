@@ -1,486 +1,115 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
-import { Strings } from "../strings.slint";
-import { DownloadsState, MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
-import { PowerState } from "../power_state.slint";
-import { SelectDropdown, CheckRow } from "ui_controls.slint";
-import { DlBtn, DownloadItemCard } from "download_item_card.slint";
-import { DlBackendControls, DlFilterBar, DlStatsTvCard } from "downloads_header.slint";
+import { DownloadsState, PlatformCapsState } from "../stage8_state.slint";
+import { DownloadItemCard } from "download_item_card.slint";
 import { DownloadsSearchPanel } from "downloads_search_panel.slint";
+import { DownloadsTopBar } from "downloads_topbar.slint";
+import { DownloadsFilterBar } from "downloads_filterbar.slint";
+import { DownloadsInspector } from "downloads_inspector.slint";
 
-component DlControlsCard inherits Rectangle {
+export component DownloadsView inherits Rectangle {
+    in property <int> layout-mode: 0; // 0=Desktop, 1=Tablet, 2=Mobile
     in property <bool> narrow-pane: false;
 
-    vertical-stretch: 0;
-    border-radius: Theme.radius-card;
-    background: Theme.bg-surface;
-    border-width: 1px;
-    border-color: Theme.border-default;
+    background: Theme.bg-base;
 
-    VerticalLayout {
-        padding: narrow-pane ? 10px : 14px;
-        spacing: 9px;
-        alignment: start;
+    property <bool> is-mobile: layout-mode == 2 || root.narrow-pane;
+    property <bool> show-inspector-docked: DownloadsState.inspector-open && layout-mode == 0 && !root.narrow-pane;
+    property <bool> show-inspector-overlay: DownloadsState.inspector-open && (layout-mode != 0 || root.narrow-pane);
 
+    HorizontalLayout {
+        spacing: 0px;
+
+        // Main left/center column (Zone 1 TopBar, Zone 2 FilterBar, Zone 3 Queue/Search)
         VerticalLayout {
-            spacing: 6px;
-            alignment: start;
+            horizontal-stretch: 1;
+            padding: is-mobile ? 6px : 12px;
+            spacing: 8px;
 
-            HorizontalLayout {
-                spacing: 6px;
-                alignment: start;
-
-                Text {
-                    text: Strings.downloads-title;
-                    color: Theme.text-primary;
-                    font-size: Theme.font-panel-title;
-                    font-weight: 600;
-                    vertical-alignment: center;
-                    horizontal-stretch: narrow-pane ? 1 : 0;
-                    overflow: elide;
-                }
-
-                Rectangle {
-                    height: 22px;
-                    border-radius: 5px;
-                    background: Theme.status-success.transparentize(0.86);
-                    border-width: 1px;
-                    border-color: Theme.status-success.transparentize(0.65);
-                    HorizontalLayout {
-                        padding-left: 7px;
-                        padding-right: 7px;
-                        Text {
-                            text: Strings.downloads-free-space + ": " + DownloadsState.free-space-text;
-                            color: Theme.status-success;
-                            font-size: Theme.font-badge;
-                            font-weight: 600;
-                            vertical-alignment: center;
-                        }
-                    }
-                }
-
-                if !narrow-pane && !PlatformCapsState.is-android : Rectangle {
-                    height: 22px;
-                    border-radius: 5px;
-                    background: DownloadsState.wake-lock-active
-                        ? Theme.status-warning.transparentize(0.84)
-                        : (wl-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
-                    border-width: 1px;
-                    border-color: DownloadsState.wake-lock-active
-                        ? Theme.status-warning.transparentize(0.55)
-                        : (DownloadsState.wake-lock-enabled ? Theme.accent.transparentize(0.6) : Theme.border-default);
-
-                    wl-ta := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { DownloadsState.toggle-download-option(5); }
-                        changed has-hover => {
-                            MiniConsoleState.hover-tooltip = self.has-hover
-                                ? "Wake Lock: не давать компьютеру засыпать во время скачивания или просмотра на Smart TV"
-                                : "";
-                        }
-                    }
-
-                    HorizontalLayout {
-                        padding-left: 7px;
-                        padding-right: 7px;
-                        Text {
-                            text: Strings.downloads-wake-lock + (DownloadsState.wake-lock-enabled ? "" : ": Выкл");
-                            color: DownloadsState.wake-lock-active
-                                ? Theme.status-warning
-                                : (DownloadsState.wake-lock-enabled ? Theme.text-secondary : Theme.text-muted);
-                            font-size: Theme.font-badge;
-                            font-weight: 600;
-                            vertical-alignment: center;
-                        }
-                    }
-                }
-
-                if !narrow-pane : Rectangle {
-                    height: 22px;
-                    border-radius: 5px;
-                    background: PowerState.after-downloads-enabled
-                        ? Theme.status-warning.transparentize(0.84)
-                        : (pwr-dl-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
-                    border-width: 1px;
-                    border-color: PowerState.after-downloads-enabled
-                        ? Theme.status-warning.transparentize(0.55)
-                        : Theme.border-default;
-
-                    pwr-dl-ta := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { PowerState.toggle-after-downloads(); }
-                        changed has-hover => {
-                            MiniConsoleState.hover-tooltip = self.has-hover
-                                ? "После завершения всех загрузок: уход в сон / выключение (окно отмены 60с)"
-                                : "";
-                        }
-                    }
-
-                    HorizontalLayout {
-                        padding-left: 7px;
-                        padding-right: 7px;
-                        Text {
-                            text: PowerState.after-downloads-enabled
-                                ? "✓ После загрузок"
-                                : "После загрузок";
-                            color: PowerState.after-downloads-enabled ? Theme.status-warning : Theme.text-secondary;
-                            font-size: Theme.font-badge;
-                            font-weight: 600;
-                            vertical-alignment: center;
-                        }
-                    }
-                }
-            }
-
-            if !narrow-pane : HorizontalLayout {
-                spacing: 8px;
-
-                Text {
-                    text: "Папка: " + DownloadsState.downloads-dir + " • " + DownloadsState.queue-summary-text;
-                    color: Theme.text-muted;
-                    font-size: Theme.font-badge;
-                    overflow: elide;
-                    horizontal-stretch: 1;
-                    vertical-alignment: center;
-                }
-                if DownloadsState.total-count > 0 : DlBtn {
-                    label: "Пауза все";
-                    clicked => { DownloadsState.pause-all-downloads(); }
-                }
-                if DownloadsState.total-count > 0 : DlBtn {
-                    label: "Старт все";
-                    clicked => { DownloadsState.resume-all-downloads(); }
-                }
-                if PlatformCapsState.supports-finder-reveal : DlBtn {
-                    label: "Открыть папку";
-                    clicked => { DownloadsState.open-downloads-dir(); }
-                }
-            }
-
-            if narrow-pane : VerticalLayout {
-                spacing: 6px;
-                Text {
-                    text: "Папка: " + DownloadsState.downloads-dir + " • " + DownloadsState.queue-summary-text;
-                    color: Theme.text-muted;
-                    font-size: Theme.font-badge;
-                    overflow: elide;
-                }
-                if DownloadsState.total-count > 0 || PlatformCapsState.supports-finder-reveal : HorizontalLayout {
-                    spacing: 6px;
-                    alignment: start;
-                    if DownloadsState.total-count > 0 : DlBtn {
-                        label: "Пауза все";
-                        clicked => { DownloadsState.pause-all-downloads(); }
-                    }
-                    if DownloadsState.total-count > 0 : DlBtn {
-                        label: "Старт все";
-                        clicked => { DownloadsState.resume-all-downloads(); }
-                    }
-                    if PlatformCapsState.supports-finder-reveal : DlBtn {
-                        label: "Открыть папку";
-                        clicked => { DownloadsState.open-downloads-dir(); }
-                    }
-                }
-            }
-        }
-
-        if !PlatformCapsState.simple-mode : VerticalLayout {
-            spacing: 9px;
-
-            dl-ctrl := DlBackendControls {
+            // Zone 1: ~44px Top Bar
+            DownloadsTopBar {
+                layout-mode: root.layout-mode;
                 narrow-pane: root.narrow-pane;
             }
 
-            if dl-ctrl.hybrid-hovered : Rectangle {
-                vertical-stretch: 0;
-                border-radius: 6px;
-                background: Theme.accent-soft;
-                border-width: 1px;
-                border-color: Theme.accent.transparentize(0.6);
+            // Zone 2: Filter Bar & State Banner
+            DownloadsFilterBar {}
 
-                HorizontalLayout {
-                    padding-left: 10px;
-                    padding-right: 10px;
-                    padding-top: 6px;
-                    padding-bottom: 6px;
-                    Text {
-                        text: "Режим «Гибрид» (по умолчанию): встроенный Rust-клиент librqbit (DHT, PEX, UPnP, авто-раздача). При сбое или отсутствии пиров автоматически переключается на aria2c (ПК) или MatriX.";
-                        color: Theme.text-primary;
-                        font-size: Theme.font-badge;
-                        wrap: word-wrap;
-                    }
-                }
+            // Zone 3: Center Area (Queue list OR Universal Search)
+            if DownloadsState.search-mode : DownloadsSearchPanel {
+                vertical-stretch: 1;
+                narrow-pane: is-mobile;
+                full-screen: true;
             }
 
-            Rectangle {
-                height: 1px;
-                background: Theme.border-default;
-            }
+            if !DownloadsState.search-mode : dl-items-sv := ScrollView {
+                vertical-stretch: 1;
+                horizontal-scrollbar-policy: always-off;
 
-            if !narrow-pane : HorizontalLayout {
-                spacing: 10px;
-                alignment: space-between;
-
-                CheckRow {
-                    horizontal-stretch: 1;
-                    label: "Помогать раздаче (сидировать)";
-                    checked: DownloadsState.seeding-enabled;
-                    font-size: Theme.font-meta;
-                    toggled => { DownloadsState.toggle-download-option(8); }
-                }
-
-                HorizontalLayout {
-                    spacing: 6px;
-                    alignment: end;
-
-                    Text {
-                        text: "Автостоп:";
-                        color: Theme.text-muted;
-                        font-size: Theme.font-badge;
-                        vertical-alignment: center;
-                    }
-                    VerticalLayout {
-                        alignment: center;
-                        SelectDropdown {
-                            width: 118px;
-                            popup-min-width: 170px;
-                            control-height: 28px;
-                            options: ["Выкл", "Ratio 1.0", "Ratio 2.0", "2 часа", "Пока открыта"];
-                            selected-index: DownloadsState.seeding-mode-index;
-                            selected(idx, _) => { DownloadsState.set-seeding-mode(idx); }
-                        }
-                    }
-
-                    Text {
-                        text: "Отдача:";
-                        color: Theme.text-muted;
-                        font-size: Theme.font-badge;
-                        vertical-alignment: center;
-                    }
-                    VerticalLayout {
-                        alignment: center;
-                        SelectDropdown {
-                            width: 102px;
-                            popup-min-width: 120px;
-                            control-height: 28px;
-                            align-right: true;
-                            options: ["Без лимита", "1 МБ/с", "2 МБ/с", "5 МБ/с", "10 МБ/с"];
-                            selected-index: DownloadsState.upload-limit-index;
-                            selected(idx, _) => {
-                                DownloadsState.set-upload-limit(idx == 1 ? 1 : (idx == 2 ? 2 : (idx == 3 ? 5 : (idx == 4 ? 10 : 0))));
-                            }
-                        }
-                    }
-                }
-            }
-
-            if narrow-pane : VerticalLayout {
-                spacing: 6px;
-
-                CheckRow {
-                    label: "Помогать раздаче (сидировать)";
-                    checked: DownloadsState.seeding-enabled;
-                    font-size: Theme.font-meta;
-                    toggled => { DownloadsState.toggle-download-option(8); }
-                }
-
-                HorizontalLayout {
+                VerticalLayout {
+                    width: dl-items-sv.visible-width;
                     spacing: 6px;
                     alignment: start;
 
-                    Text {
-                        text: "Автостоп:";
-                        color: Theme.text-muted;
-                        font-size: Theme.font-badge;
-                        vertical-alignment: center;
-                    }
-                    SelectDropdown {
-                        width: 114px;
-                        popup-min-width: 160px;
-                        control-height: 28px;
-                        options: ["Выкл", "Ratio 1.0", "Ratio 2.0", "2 часа", "Пока открыта"];
-                        selected-index: DownloadsState.seeding-mode-index;
-                        selected(idx, _) => { DownloadsState.set-seeding-mode(idx); }
-                    }
-                    Text {
-                        text: "Отдача:";
-                        color: Theme.text-muted;
-                        font-size: Theme.font-badge;
-                        vertical-alignment: center;
-                    }
-                    SelectDropdown {
-                        width: 96px;
-                        popup-min-width: 114px;
-                        control-height: 28px;
-                        align-right: true;
-                        options: ["Без лимита", "1 МБ/с", "2 МБ/с", "5 МБ/с", "10 МБ/с"];
-                        selected-index: DownloadsState.upload-limit-index;
-                        selected(idx, _) => {
-                            DownloadsState.set-upload-limit(idx == 1 ? 1 : (idx == 2 ? 2 : (idx == 3 ? 5 : (idx == 4 ? 10 : 0))));
+                    if DownloadsState.items.length == 0 : Rectangle {
+                        height: 220px;
+                        border-radius: Theme.radius-card;
+                        background: Theme.bg-surface;
+                        border-width: 1px;
+                        border-color: Theme.border-default;
+
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 8px;
+                            padding: 24px;
+
+                            Text {
+                                text: "Очередь загрузок пуста";
+                                color: Theme.text-primary;
+                                font-size: Theme.font-body;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                            }
+                            Text {
+                                text: "Введите запрос в строке поиска выше или нажмите «+ Magnet», чтобы добавить торрент.";
+                                color: Theme.text-muted;
+                                font-size: Theme.font-meta;
+                                horizontal-alignment: center;
+                                wrap: word-wrap;
+                            }
                         }
                     }
-                }
-            }
 
-            if !narrow-pane : HorizontalLayout {
-                spacing: 12px;
-                CheckRow {
-                    horizontal-stretch: 1;
-                    label: "Автопауза загрузок и раздач при старте видео";
-                    checked: DownloadsState.aria2-auto-pause;
-                    font-size: Theme.font-badge;
-                    toggled => { DownloadsState.toggle-download-option(3); }
-                }
-                if PlatformCapsState.is-android : CheckRow {
-                    label: "Только по Wi-Fi";
-                    checked: DownloadsState.seeding-wifi-only;
-                    font-size: Theme.font-badge;
-                    toggled => { DownloadsState.toggle-download-option(9); }
-                }
-            }
-
-            if narrow-pane : VerticalLayout {
-                spacing: 6px;
-                CheckRow {
-                    label: "Автопауза загрузок при старте видео";
-                    checked: DownloadsState.aria2-auto-pause;
-                    font-size: Theme.font-badge;
-                    toggled => { DownloadsState.toggle-download-option(3); }
-                }
-                if PlatformCapsState.is-android : CheckRow {
-                    label: "Раздавать только по Wi-Fi";
-                    checked: DownloadsState.seeding-wifi-only;
-                    font-size: Theme.font-badge;
-                    toggled => { DownloadsState.toggle-download-option(9); }
+                    for item in DownloadsState.items : DownloadItemCard {
+                        item: item;
+                        compact: is-mobile;
+                    }
                 }
             }
         }
 
-        if DownloadsState.status-note != "" : Text {
-            text: DownloadsState.status-note;
-            color: Theme.accent;
-            font-size: Theme.font-badge;
-            wrap: word-wrap;
-        }
-    }
-}
-
-component DlEmptyCard inherits Rectangle {
-    height: 148px;
-    vertical-stretch: 0;
-    border-radius: Theme.radius-card;
-    background: Theme.bg-surface;
-    border-width: 1px;
-    border-color: Theme.border-default;
-    VerticalLayout {
-        padding: 20px;
-        spacing: 6px;
-        alignment: center;
-        Text {
-            text: Strings.downloads-empty-title;
-            color: Theme.text-primary;
-            font-size: Theme.font-panel-title;
-            font-weight: 600;
-            horizontal-alignment: center;
-            wrap: word-wrap;
-        }
-        Text {
-            text: Strings.downloads-empty-hint;
-            color: Theme.text-secondary;
-            font-size: Theme.font-meta;
-            horizontal-alignment: center;
-            wrap: word-wrap;
-        }
-    }
-}
-
-export component DownloadsView inherits Rectangle {
-    background: Theme.bg-base;
-    clip: true;
-    in property <bool> narrow-pane: false;
-
-    if !narrow-pane && MiniConsoleState.downloads-subtab == 0 : VerticalLayout {
-        padding: 16px;
-        spacing: 10px;
-
-        DlStatsTvCard { narrow-pane: false; }
-        DlControlsCard { narrow-pane: false; }
-        if DownloadsState.total-count > 0 : DlFilterBar { narrow-pane: false; }
-
-        dl-sv := ScrollView {
-            vertical-stretch: 1;
-            horizontal-scrollbar-policy: always-off;
-
-            VerticalLayout {
-                width: dl-sv.visible-width;
-                spacing: 8px;
-                alignment: start;
-
-                if DownloadsState.items.length == 0 : DlEmptyCard {}
-
-                for item in DownloadsState.items : DownloadItemCard {
-                    item: item;
-                    compact: false;
-                }
-            }
+        // Zone 4: Right Docked Inspector Drawer (Desktop)
+        if show-inspector-docked : DownloadsInspector {
+            width: 320px;
         }
     }
 
-    if !narrow-pane && MiniConsoleState.downloads-subtab == 1 : VerticalLayout {
-        padding: 16px;
-        DownloadsSearchPanel {
-            narrow-pane: false;
-            full-screen: true;
-            vertical-stretch: 1;
-        }
-    }
+    // Zone 4: Right Overlay/Floating/Fullscreen Inspector Drawer (Tablet / Mobile)
+    if show-inspector-overlay : Rectangle {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        background: #000000.transparentize(0.5);
 
-    if narrow-pane : VerticalLayout {
-        padding: 10px;
-        spacing: 8px;
+        TouchArea {
+            clicked => { DownloadsState.toggle-inspector-open(); }
+        }
 
         HorizontalLayout {
-            spacing: 6px;
-            DlBtn {
-                horizontal-stretch: 1;
-                label: "Загрузки (Офлайн)";
-                active: MiniConsoleState.downloads-subtab == 0;
-                clicked => { MiniConsoleState.downloads-subtab = 0; }
-            }
-            DlBtn {
-                horizontal-stretch: 1;
-                label: "Поиск торрентов";
-                active: MiniConsoleState.downloads-subtab == 1;
-                clicked => { MiniConsoleState.downloads-subtab = 1; }
-            }
-        }
-
-        if MiniConsoleState.downloads-subtab == 1 : DownloadsSearchPanel {
-            narrow-pane: true;
-            full-screen: true;
-            vertical-stretch: 1;
-        }
-
-        if MiniConsoleState.downloads-subtab == 0 : dl-mobile-sv := ScrollView {
-            vertical-stretch: 1;
-            horizontal-scrollbar-policy: always-off;
-
-            VerticalLayout {
-                width: dl-mobile-sv.visible-width;
-                padding-bottom: 28px;
-                spacing: 10px;
-                alignment: start;
-
-                DlStatsTvCard { narrow-pane: true; }
-                DlControlsCard { narrow-pane: true; }
-                if DownloadsState.total-count > 0 : DlFilterBar { narrow-pane: true; }
-
-                if DownloadsState.items.length == 0 : DlEmptyCard {}
-
-                for item in DownloadsState.items : DownloadItemCard {
-                    item: item;
-                    compact: true;
-                }
+            alignment: end;
+            Rectangle {
+                width: min(parent.width - 24px, 340px);
+                height: parent.height;
+                TouchArea {} // consume clicks inside inspector
+                DownloadsInspector {}
             }
         }
     }

@@ -1,0 +1,352 @@
+import { Theme } from "../theme.slint";
+import { DownloadsState, MiniConsoleState } from "../stage8_state.slint";
+import { DownloadsSearchState } from "../downloads_search_state.slint";
+import { SelectDropdown, CheckRow } from "ui_controls.slint";
+import { DlBtn } from "download_item_card.slint";
+
+component FilterChip inherits Rectangle {
+    in property <string> label;
+    in property <int> count: -1;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 28px;
+    border-radius: Theme.radius-control;
+    background: active ? Theme.accent : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+    border-width: 1px;
+    border-color: active ? Theme.accent : Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 5px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: active ? Theme.text-on-accent : Theme.text-primary;
+            font-size: Theme.font-badge;
+            font-weight: active ? 600 : 500;
+            vertical-alignment: center;
+        }
+        if root.count >= 0 : Text {
+            text: "(" + root.count + ")";
+            color: active ? Theme.text-on-accent.transparentize(0.15) : Theme.text-muted;
+            font-size: 10px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component DownloadsFilterBar inherits VerticalLayout {
+    spacing: 6px;
+
+    // 1. Alert / State banner (dismissible)
+    if DownloadsState.alert-banner-text != "" : Rectangle {
+        border-radius: Theme.radius-control;
+        background: DownloadsState.alert-banner-kind == "broken_magnet" ? Theme.status-danger.transparentize(0.85)
+            : (DownloadsState.alert-banner-kind == "dedup" ? Theme.accent-soft : Theme.bg-elevated);
+        border-width: 1px;
+        border-color: DownloadsState.alert-banner-kind == "broken_magnet" ? Theme.status-danger.transparentize(0.5)
+            : (DownloadsState.alert-banner-kind == "dedup" ? Theme.accent.transparentize(0.4) : Theme.border-default);
+
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            padding-top: 6px;
+            padding-bottom: 6px;
+            spacing: 8px;
+            alignment: space-between;
+
+            HorizontalLayout {
+                spacing: 8px;
+                horizontal-stretch: 1;
+                alignment: start;
+                Text {
+                    text: DownloadsState.alert-banner-text;
+                    color: Theme.text-primary;
+                    font-size: Theme.font-meta;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: end;
+                if DownloadsState.alert-banner-action-label != "" : DlBtn {
+                    label: DownloadsState.alert-banner-action-label;
+                    primary: true;
+                    clicked => { DownloadsState.action-alert-banner(); }
+                }
+                DlBtn {
+                    label: "×";
+                    icon-only: true;
+                    tooltip-text: "Скрыть уведомление";
+                    clicked => { DownloadsState.dismiss-alert-banner(); }
+                }
+            }
+        }
+    }
+
+    // 2. Queue Mode Toolbar
+    if !DownloadsState.search-mode : Rectangle {
+        border-radius: Theme.radius-card;
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: Theme.border-default;
+
+        HorizontalLayout {
+            padding: 7px;
+            spacing: 8px;
+            alignment: space-between;
+
+            // Left: Filter chips
+            HorizontalLayout {
+                spacing: 5px;
+                alignment: start;
+
+                FilterChip {
+                    label: "Все"; count: DownloadsState.dl-all-count;
+                    active: DownloadsState.active-dl-filter == 0;
+                    clicked => { DownloadsState.set-dl-filter(0); }
+                }
+                FilterChip {
+                    label: "Активные"; count: DownloadsState.dl-active-count;
+                    active: DownloadsState.active-dl-filter == 1;
+                    clicked => { DownloadsState.set-dl-filter(1); }
+                }
+                FilterChip {
+                    label: "Раздаются"; count: DownloadsState.dl-seeding-count;
+                    active: DownloadsState.active-dl-filter == 2;
+                    clicked => { DownloadsState.set-dl-filter(2); }
+                }
+                FilterChip {
+                    label: "Готовые"; count: DownloadsState.dl-done-count;
+                    active: DownloadsState.active-dl-filter == 3;
+                    clicked => { DownloadsState.set-dl-filter(3); }
+                }
+                FilterChip {
+                    label: "Просм."; count: DownloadsState.watched-count;
+                    active: DownloadsState.active-dl-filter == 4;
+                    clicked => { DownloadsState.set-dl-filter(4); }
+                }
+            }
+
+            // Right: Bulk actions or Queue utilities
+            if DownloadsState.selected-count > 0 : HorizontalLayout {
+                spacing: 5px;
+                alignment: end;
+
+                Text {
+                    text: "Выбрано: " + DownloadsState.selected-count;
+                    color: Theme.accent;
+                    font-size: Theme.font-badge;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                DlBtn { label: "▶ Старт"; clicked => { DownloadsState.bulk-action(0); } }
+                DlBtn { label: "⏸ Пауза"; clicked => { DownloadsState.bulk-action(1); } }
+                DlBtn { label: "BLAKE3"; clicked => { DownloadsState.bulk-action(2); } }
+                DlBtn { label: "Удалить…"; danger: true; clicked => { DownloadsState.bulk-action(3); } }
+                DlBtn { label: "Снять"; clicked => { DownloadsState.clear-selection(); } }
+            }
+
+            if DownloadsState.selected-count == 0 : HorizontalLayout {
+                spacing: 5px;
+                alignment: end;
+
+                DlBtn { label: "▶ Все"; tooltip-text: "Возобновить все загрузки"; clicked => { DownloadsState.resume-all-downloads(); } }
+                DlBtn { label: "⏸ Все"; tooltip-text: "Приостановить все загрузки"; clicked => { DownloadsState.pause-all-downloads(); } }
+                DlBtn { label: "📁 Папка"; tooltip-text: "Открыть папку загрузок"; clicked => { DownloadsState.open-downloads-dir(); } }
+                if DownloadsState.watched-count > 0 : DlBtn {
+                    label: "Очистить просм.";
+                    danger: true;
+                    tooltip-text: "Удалить завершённые просмотренные файлы";
+                    clicked => { DownloadsState.clear-watched-downloads(); }
+                }
+            }
+        }
+    }
+
+    // 3. Search Mode Toolbar
+    if DownloadsState.search-mode : Rectangle {
+        border-radius: Theme.radius-card;
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: Theme.border-default;
+
+        VerticalLayout {
+            padding: 8px;
+            spacing: 6px;
+
+            // Row 1: Categories + filters
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 4px;
+                    alignment: start;
+
+                    FilterChip {
+                        label: "Все"; active: DownloadsSearchState.category-filter == 0;
+                        clicked => { DownloadsSearchState.set-category-filter(0); }
+                    }
+                    FilterChip {
+                        label: "Программы"; active: DownloadsSearchState.category-filter == 1;
+                        clicked => { DownloadsSearchState.set-category-filter(1); }
+                    }
+                    FilterChip {
+                        label: "Игры"; active: DownloadsSearchState.category-filter == 2;
+                        clicked => { DownloadsSearchState.set-category-filter(2); }
+                    }
+                    FilterChip {
+                        label: "Фильмы"; active: DownloadsSearchState.category-filter == 3;
+                        clicked => { DownloadsSearchState.set-category-filter(3); }
+                    }
+                    FilterChip {
+                        label: "Сериалы"; active: DownloadsSearchState.category-filter == 4;
+                        clicked => { DownloadsSearchState.set-category-filter(4); }
+                    }
+                    FilterChip {
+                        label: "Музыка"; active: DownloadsSearchState.category-filter == 5;
+                        clicked => { DownloadsSearchState.set-category-filter(5); }
+                    }
+                    FilterChip {
+                        label: "Книги"; active: DownloadsSearchState.category-filter == 6;
+                        clicked => { DownloadsSearchState.set-category-filter(6); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: end;
+
+                    SelectDropdown {
+                        width: 90px; control-height: 26px; align-right: true;
+                        options: ["Качество: Все", "1080p", "4K", "720p"];
+                        selected-index: DownloadsSearchState.quality-filter;
+                        selected(idx, _) => { DownloadsSearchState.set-quality-filter(idx); }
+                    }
+                    SelectDropdown {
+                        width: 90px; control-height: 26px; align-right: true;
+                        options: ["По сидам", "По размеру", "По дате", "По пирам"];
+                        selected-index: DownloadsSearchState.sort-mode;
+                        selected(idx, _) => { DownloadsSearchState.set-sort-mode(idx); }
+                    }
+                    DlBtn {
+                        label: "← Очередь";
+                        clicked => { DownloadsState.set-search-mode(false); }
+                    }
+                }
+            }
+
+            // Row 2: Provider badges + dedup / hide-0-seeds
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+
+                    Text {
+                        text: "RuTor: " + DownloadsSearchState.rutor-count;
+                        color: Theme.text-muted;
+                        font-size: Theme.font-badge;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: "JacRed: " + DownloadsSearchState.jacred-count;
+                        color: Theme.text-muted;
+                        font-size: Theme.font-badge;
+                        vertical-alignment: center;
+                    }
+
+                    Rectangle {
+                        height: 22px;
+                        border-radius: 4px;
+                        background: DownloadsSearchState.rutracker-has-issue ? Theme.status-warning.transparentize(0.8) : Theme.bg-subtle;
+                        border-width: 1px;
+                        border-color: DownloadsSearchState.rutracker-has-issue ? Theme.status-warning : Theme.border-subtle;
+
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { DownloadsSearchState.open-rutracker-diag(); }
+                        }
+
+                        HorizontalLayout {
+                            padding-left: 6px; padding-right: 6px; spacing: 4px;
+                            Text {
+                                text: "RuTracker: " + DownloadsSearchState.rutracker-count
+                                    + (DownloadsSearchState.rutracker-has-issue ? " ⚠" : "");
+                                color: DownloadsSearchState.rutracker-has-issue ? Theme.status-warning : Theme.text-muted;
+                                font-size: Theme.font-badge;
+                                font-weight: DownloadsSearchState.rutracker-has-issue ? 700 : 500;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+
+                    CheckRow {
+                        label: "Скрыть 0 сидов";
+                        checked: DownloadsSearchState.hide-zero-seeds;
+                        font-size: Theme.font-badge;
+                        toggled => { DownloadsSearchState.toggle-hide-zero-seeds(); }
+                    }
+                    CheckRow {
+                        label: "Дедупликация";
+                        checked: DownloadsSearchState.dedup-enabled;
+                        font-size: Theme.font-badge;
+                        toggled => { DownloadsSearchState.toggle-dedup(); }
+                    }
+                }
+            }
+
+            // Row 3: History chips if available
+            if DownloadsSearchState.search-history.length > 0 : HorizontalLayout {
+                spacing: 5px;
+                alignment: start;
+
+                Text {
+                    text: "История:";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-badge;
+                    vertical-alignment: center;
+                }
+                for h in DownloadsSearchState.search-history : Rectangle {
+                    height: 22px;
+                    border-radius: 4px;
+                    background: Theme.bg-subtle;
+                    border-width: 1px;
+                    border-color: Theme.border-subtle;
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { DownloadsSearchState.pick-history-query(h); }
+                    }
+                    HorizontalLayout {
+                        padding-left: 6px; padding-right: 6px;
+                        Text {
+                            text: h;
+                            color: Theme.text-secondary;
+                            font-size: 10px;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -2,7 +2,6 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { MiniConsoleState, MobileUiState, PlatformCapsState } from "../stage8_state.slint";
-import { DownloadsSearchState } from "../downloads_search_state.slint";
 import { DiagnosticsState } from "../stage67_state.slint";
 import { SidebarConsole } from "sidebar_console.slint";
 
@@ -229,49 +228,10 @@ export component MobileDrawer inherits Rectangle {
                     DrawerNavItem {
                         icon: @image-url("../icons/download.svg");
                         label: PlatformCapsState.simple-mode ? "Скачанные" : Strings.nav-downloads;
-                        active: root.active-tab == 2 && MiniConsoleState.downloads-subtab == 0;
+                        active: root.active-tab == 2;
                         clicked => {
-                            MiniConsoleState.downloads-subtab = 0;
                             root.select-tab(2);
                             MobileUiState.drawer-open = false;
-                        }
-                    }
-                    if !PlatformCapsState.simple-mode : Rectangle {
-                        height: 34px;
-                        border-radius: Theme.radius-control;
-                        background: (root.active-tab == 2 && MiniConsoleState.downloads-subtab == 1)
-                            ? Theme.accent-soft
-                            : (mob-dls-ta.has-hover ? Theme.bg-elevated : transparent);
-                        mob-dls-ta := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => {
-                                MiniConsoleState.downloads-subtab = 1;
-                                DownloadsSearchState.expanded = true;
-                                root.select-tab(2);
-                                MobileUiState.drawer-open = false;
-                            }
-                        }
-                        HorizontalLayout {
-                            padding-left: 26px;
-                            padding-right: 10px;
-                            spacing: 8px;
-                            VerticalLayout {
-                                alignment: center;
-                                Image {
-                                    source: @image-url("../icons/search.svg");
-                                    width: 14px;
-                                    height: 14px;
-                                    colorize: (root.active-tab == 2 && MiniConsoleState.downloads-subtab == 1) ? Theme.accent : Theme.text-muted;
-                                }
-                            }
-                            Text {
-                                text: "└ Поиск торрентов";
-                                color: (root.active-tab == 2 && MiniConsoleState.downloads-subtab == 1) ? Theme.accent : Theme.text-secondary;
-                                font-size: Theme.font-meta;
-                                font-weight: (root.active-tab == 2 && MiniConsoleState.downloads-subtab == 1) ? 600 : 400;
-                                vertical-alignment: center;
-                                horizontal-stretch: 1;
-                            }
                         }
                     }
                     DrawerNavItem {

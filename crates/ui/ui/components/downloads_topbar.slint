@@ -1,0 +1,307 @@
+import { LineEdit } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { DownloadsState, MiniConsoleState } from "../stage8_state.slint";
+import { DlBtn, DlIconBtn } from "download_item_card.slint";
+
+component TopChip inherits Rectangle {
+    in property <string> text;
+    in property <color> text-color: Theme.text-primary;
+    in property <color> border-col: Theme.border-default;
+    in property <color> bg-col: Theme.bg-elevated;
+    in property <string> tooltip: "";
+    callback clicked();
+
+    height: 28px;
+    border-radius: Theme.radius-control;
+    background: ta.has-hover ? root.bg-col.brighter(0.08) : root.bg-col;
+    border-width: 1px;
+    border-color: root.border-col;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        changed has-hover => {
+            if (self.has-hover && root.tooltip != "") {
+                MiniConsoleState.hover-tooltip = root.tooltip;
+            } else if (!self.has-hover && root.tooltip != "" && MiniConsoleState.hover-tooltip == root.tooltip) {
+                MiniConsoleState.hover-tooltip = "";
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        alignment: center;
+        Text {
+            text: root.text;
+            color: root.text-color;
+            font-size: Theme.font-badge;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component DownloadsTopBar inherits Rectangle {
+    in property <int> layout-mode: 0;
+    in property <bool> narrow-pane: false;
+
+    height: (root.layout-mode == 2 || root.narrow-pane) ? 84px : 44px;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.border-default;
+    border-radius: Theme.radius-card;
+
+    if !(root.layout-mode == 2 || root.narrow-pane) : HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+        alignment: space-between;
+
+        // Left chips
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+
+            TopChip {
+                text: "⚙ " + DownloadsState.effective-backend-label
+                    + (DownloadsState.active-count > 0 && DownloadsState.stats-live-down-text != "" ? (" • ↓ " + DownloadsState.stats-live-down-text) : "");
+                text-color: Theme.accent;
+                border-col: Theme.accent.transparentize(0.5);
+                bg-col: Theme.accent-soft;
+                tooltip: "Нажмите, чтобы открыть настройки движка и сидирования";
+                clicked => { DownloadsState.open-inspector-tab(2); }
+            }
+
+            TopChip {
+                text: "Свободно: " + DownloadsState.free-space-text;
+                text-color: Theme.status-success;
+                border-col: Theme.status-success.transparentize(0.6);
+                bg-col: Theme.status-success.transparentize(0.88);
+                tooltip: "Свободное место на диске (нажмите для инспектора хранилища)";
+                clicked => { DownloadsState.open-inspector-tab(3); }
+            }
+
+            TopChip {
+                text: DownloadsState.eco-contract-hint != "" ? DownloadsState.eco-contract-hint : (DownloadsState.eco-contract-active ? "Эко: 0 Вт" : "Эко");
+                text-color: DownloadsState.eco-contract-active ? Theme.status-success : Theme.text-muted;
+                border-col: DownloadsState.eco-contract-active ? Theme.status-success.transparentize(0.5) : Theme.border-default;
+                bg-col: DownloadsState.eco-contract-active ? Theme.status-success.transparentize(0.86) : Theme.bg-subtle;
+                tooltip: "Эко-контракт: авто-выгрузка неактивных движков при простое";
+                clicked => { DownloadsState.toggle-eco-contract(); }
+            }
+        }
+
+        // Center: Smart Search / Magnet bar
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            spacing: 6px;
+            alignment: center;
+
+            Rectangle {
+                horizontal-stretch: 1;
+                max-width: 480px;
+                height: 30px;
+                border-radius: Theme.radius-control;
+                background: Theme.bg-base;
+                border-width: 1px;
+                border-color: Theme.border-default;
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 6px;
+                    spacing: 4px;
+
+                    smart-input := LineEdit {
+                        horizontal-stretch: 1;
+                        text: DownloadsState.smart-query;
+                        placeholder-text: "Поиск раздач или вставьте magnet: / hash…";
+                        font-size: Theme.font-meta;
+                        accepted => {
+                            DownloadsState.smart-query = self.text;
+                            DownloadsState.submit-smart-bar(self.text);
+                        }
+                    }
+
+                    if smart-input.text != "" : VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 18px; height: 18px; border-radius: 9px;
+                            background: clear-ta.has-hover ? Theme.bg-elevated : transparent;
+                            clear-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    smart-input.text = "";
+                                    DownloadsState.smart-query = "";
+                                    DownloadsState.submit-smart-bar("");
+                                }
+                            }
+                            Text {
+                                text: "×"; color: Theme.text-muted; font-size: 13px; font-weight: 700;
+                                horizontal-alignment: center; vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        DlIconBtn {
+                            icon: @image-url("../icons/search.svg");
+                            tooltip-text: "Искать раздачи по всем трекерам";
+                            clicked => {
+                                DownloadsState.smart-query = smart-input.text;
+                                DownloadsState.submit-smart-bar(smart-input.text);
+                            }
+                        }
+                    }
+                }
+            }
+
+            DlBtn {
+                label: "+ Magnet";
+                primary: true;
+                tooltip-text: "Добавить magnet-ссылку или .torrent файл";
+                clicked => { DownloadsState.open-add-magnet(); }
+            }
+        }
+
+        // Right toggles for Inspector drawer
+        HorizontalLayout {
+            spacing: 5px;
+            alignment: end;
+
+            DlIconBtn {
+                icon: @image-url("../icons/tv.svg");
+                primary: DownloadsState.inspector-open && DownloadsState.inspector-tab == 1;
+                tooltip-text: "ТВ / LAN-мост и DLNA";
+                clicked => {
+                    if DownloadsState.inspector-open && DownloadsState.inspector-tab == 1 {
+                        DownloadsState.toggle-inspector-open();
+                    } else {
+                        DownloadsState.open-inspector-tab(1);
+                    }
+                }
+            }
+
+            DlIconBtn {
+                icon: @image-url("../icons/sliders.svg");
+                primary: DownloadsState.inspector-open && DownloadsState.inspector-tab == 2;
+                tooltip-text: "Параметры движка и сидирования";
+                clicked => {
+                    if DownloadsState.inspector-open && DownloadsState.inspector-tab == 2 {
+                        DownloadsState.toggle-inspector-open();
+                    } else {
+                        DownloadsState.open-inspector-tab(2);
+                    }
+                }
+            }
+
+            DlIconBtn {
+                icon: @image-url("../icons/folder.svg");
+                primary: DownloadsState.inspector-open && DownloadsState.inspector-tab == 3;
+                tooltip-text: "Хранилище, папки и очистка";
+                clicked => {
+                    if DownloadsState.inspector-open && DownloadsState.inspector-tab == 3 {
+                        DownloadsState.toggle-inspector-open();
+                    } else {
+                        DownloadsState.open-inspector-tab(3);
+                    }
+                }
+            }
+        }
+    }
+
+    // Compact 2-row layout for Mobile / Narrow pane
+    if (root.layout-mode == 2 || root.narrow-pane) : VerticalLayout {
+        padding: 6px;
+        spacing: 6px;
+
+        // Row 1: Chips + quick icons
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: space-between;
+
+            HorizontalLayout {
+                spacing: 5px;
+                TopChip {
+                    text: DownloadsState.effective-backend-label;
+                    text-color: Theme.accent;
+                    bg-col: Theme.accent-soft;
+                    clicked => { DownloadsState.open-inspector-tab(2); }
+                }
+                TopChip {
+                    text: DownloadsState.free-space-text;
+                    text-color: Theme.status-success;
+                    bg-col: Theme.status-success.transparentize(0.88);
+                    clicked => { DownloadsState.open-inspector-tab(3); }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 4px;
+                DlIconBtn {
+                    icon: @image-url("../icons/tv.svg");
+                    clicked => { DownloadsState.open-inspector-tab(1); }
+                }
+                DlIconBtn {
+                    icon: @image-url("../icons/sliders.svg");
+                    clicked => { DownloadsState.open-inspector-tab(2); }
+                }
+                DlIconBtn {
+                    icon: @image-url("../icons/folder.svg");
+                    clicked => { DownloadsState.open-inspector-tab(3); }
+                }
+            }
+        }
+
+        // Row 2: Search input + +Magnet
+        HorizontalLayout {
+            spacing: 6px;
+
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 32px;
+                border-radius: Theme.radius-control;
+                background: Theme.bg-base;
+                border-width: 1px;
+                border-color: Theme.border-default;
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 6px;
+                    spacing: 4px;
+
+                    mob-smart := LineEdit {
+                        horizontal-stretch: 1;
+                        text: DownloadsState.smart-query;
+                        placeholder-text: "Поиск или magnet…";
+                        font-size: Theme.font-meta;
+                        accepted => {
+                            DownloadsState.smart-query = self.text;
+                            DownloadsState.submit-smart-bar(self.text);
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        DlIconBtn {
+                            icon: @image-url("../icons/search.svg");
+                            clicked => {
+                                DownloadsState.smart-query = mob-smart.text;
+                                DownloadsState.submit-smart-bar(mob-smart.text);
+                            }
+                        }
+                    }
+                }
+            }
+
+            DlBtn {
+                label: "+";
+                primary: true;
+                icon-only: true;
+                clicked => { DownloadsState.open-add-magnet(); }
+            }
+        }
+    }
+}

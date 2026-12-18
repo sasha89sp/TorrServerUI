@@ -218,6 +218,20 @@ pub struct OfflineDownloadRecord {
     pub watched: bool,
     pub error_message: String,
     pub updated_at: i64,
+    #[serde(default)]
+    pub source_label: String,
+    #[serde(default)]
+    pub blake3_hex: String,
+    #[serde(default)]
+    pub sequential: bool,
+    #[serde(default)]
+    pub quarantine_ack: bool,
+    #[serde(default)]
+    pub priority_order: i64,
+    #[serde(default)]
+    pub files_json: String,
+    #[serde(default)]
+    pub magnet_uri: String,
 }
 
 impl Default for OfflineDownloadRecord {
@@ -239,6 +253,13 @@ impl Default for OfflineDownloadRecord {
             watched: false,
             error_message: String::new(),
             updated_at: 0,
+            source_label: String::new(),
+            blake3_hex: String::new(),
+            sequential: false,
+            quarantine_ack: false,
+            priority_order: 0,
+            files_json: String::new(),
+            magnet_uri: String::new(),
         }
     }
 }
@@ -319,6 +340,13 @@ pub struct DownloadSettings {
     pub dlna_server_enabled: bool,
     /// Remembered UDN of the preferred DLNA MediaRenderer TV for 1-click casting.
     pub preferred_tv_udn: String,
+    /// Organize downloads automatically into category subfolders (`Фильмы`, `Сериалы`, `Музыка`, ...).
+    pub category_folders: bool,
+    /// Apply quiet daytime download cap (`09:00..23:00`).
+    pub quiet_schedule_enabled: bool,
+    pub quiet_limit_mbps: u32,
+    pub on_complete_action: crate::DownloadsOnCompleteAction,
+    pub search_history: Vec<String>,
 }
 
 impl Default for DownloadSettings {
@@ -354,6 +382,11 @@ impl Default for DownloadSettings {
             lan_bridge_auto_mark_viewed: true,
             dlna_server_enabled: true,
             preferred_tv_udn: String::new(),
+            category_folders: true,
+            quiet_schedule_enabled: false,
+            quiet_limit_mbps: 5,
+            on_complete_action: crate::DownloadsOnCompleteAction::Nothing,
+            search_history: Vec::new(),
         }
     }
 }

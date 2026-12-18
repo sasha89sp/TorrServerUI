@@ -1,0 +1,286 @@
+import { LineEdit } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { DownloadsState } from "../stage8_state.slint";
+import { DownloadsSearchState } from "../downloads_search_state.slint";
+import { DlBtn } from "download_item_card.slint";
+
+export component AddMagnetModal inherits Rectangle {
+    background: #000000.transparentize(0.45);
+
+    TouchArea {
+        clicked => { DownloadsState.close-add-magnet(); }
+    }
+
+    Rectangle {
+        width: min(parent.width - 32px, 520px);
+        background: Theme.bg-surface;
+        border-radius: Theme.radius-card;
+        border-width: 1px;
+        border-color: Theme.border-default;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000066;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+
+            Text {
+                text: "Добавить торрент или magnet-ссылку";
+                color: Theme.text-primary;
+                font-size: Theme.font-panel-title;
+                font-weight: 600;
+            }
+
+            Text {
+                text: "Вставьте magnet:?xt=urn:btih:… или 40 hex-символов infohash:";
+                color: Theme.text-muted;
+                font-size: Theme.font-meta;
+            }
+
+            Rectangle {
+                height: 34px;
+                border-radius: Theme.radius-control;
+                background: Theme.bg-base;
+                border-width: 1px;
+                border-color: Theme.border-default;
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    mag-input := LineEdit {
+                        text: DownloadsState.add-magnet-input;
+                        placeholder-text: "magnet:?xt=urn:btih:…";
+                        font-size: Theme.font-meta;
+                        accepted => {
+                            DownloadsState.submit-add-magnet(self.text);
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: space-between;
+
+                DlBtn {
+                    label: "Выбрать .torrent файл…";
+                    clicked => {
+                        DownloadsState.close-add-magnet();
+                        DownloadsState.pick-torrent-file-for-download();
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    DlBtn {
+                        label: "Отмена";
+                        clicked => { DownloadsState.close-add-magnet(); }
+                    }
+                    DlBtn {
+                        label: "Добавить";
+                        primary: true;
+                        clicked => {
+                            DownloadsState.submit-add-magnet(mag-input.text);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component DiskWarnModal inherits Rectangle {
+    background: #000000.transparentize(0.5);
+
+    Rectangle {
+        width: min(parent.width - 32px, 480px);
+        background: Theme.bg-surface;
+        border-radius: Theme.radius-card;
+        border-width: 1px;
+        border-color: Theme.status-warning;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000066;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+
+            Text {
+                text: DownloadsState.disk-warn-title != "" ? DownloadsState.disk-warn-title : "Мало свободного места на диске";
+                color: Theme.text-primary;
+                font-size: Theme.font-panel-title;
+                font-weight: 600;
+            }
+
+            Text {
+                text: DownloadsState.disk-warn-detail;
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    text: "Требуется: " + DownloadsState.disk-warn-needed-text;
+                    color: Theme.status-warning;
+                    font-size: Theme.font-badge;
+                    font-weight: 600;
+                }
+                Text {
+                    text: "Свободно: " + DownloadsState.disk-warn-free-text;
+                    color: Theme.status-success;
+                    font-size: Theme.font-badge;
+                    font-weight: 600;
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+
+                DlBtn {
+                    label: "Отмена";
+                    clicked => { DownloadsState.confirm-disk-warn(0); }
+                }
+                DlBtn {
+                    label: "Выбрать файлы (only_files)";
+                    primary: true;
+                    clicked => { DownloadsState.confirm-disk-warn(1); }
+                }
+                DlBtn {
+                    label: "Всё равно продолжить";
+                    danger: true;
+                    clicked => { DownloadsState.confirm-disk-warn(2); }
+                }
+            }
+        }
+    }
+}
+
+export component QuarantineModal inherits Rectangle {
+    background: #000000.transparentize(0.5);
+
+    Rectangle {
+        width: min(parent.width - 32px, 480px);
+        background: Theme.bg-surface;
+        border-radius: Theme.radius-card;
+        border-width: 1px;
+        border-color: Theme.status-danger;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000066;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+
+            Text {
+                text: "Предупреждение безопасности (Карантин)";
+                color: Theme.status-danger;
+                font-size: Theme.font-panel-title;
+                font-weight: 700;
+            }
+
+            Text {
+                text: "Файл содержит исполняемый код или архив софта (.exe, .scr, .bat, .zip), который может быть опасен для системы:";
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                wrap: word-wrap;
+            }
+
+            Rectangle {
+                border-radius: Theme.radius-control;
+                background: Theme.bg-base;
+                border-width: 1px;
+                border-color: Theme.border-default;
+                HorizontalLayout {
+                    padding: 8px;
+                    Text {
+                        text: DownloadsState.quarantine-path;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-badge;
+                        overflow: elide;
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+
+                DlBtn {
+                    label: "Отмена (безопасно)";
+                    primary: true;
+                    clicked => { DownloadsState.confirm-quarantine(false); }
+                }
+                DlBtn {
+                    label: "Запустить / Открыть";
+                    danger: true;
+                    clicked => { DownloadsState.confirm-quarantine(true); }
+                }
+            }
+        }
+    }
+}
+
+export component RutrackerDiagModal inherits Rectangle {
+    background: #000000.transparentize(0.45);
+
+    TouchArea {
+        clicked => { DownloadsSearchState.close-rutracker-diag(); }
+    }
+
+    Rectangle {
+        width: min(parent.width - 32px, 480px);
+        background: Theme.bg-surface;
+        border-radius: Theme.radius-card;
+        border-width: 1px;
+        border-color: Theme.border-default;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000066;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+
+            Text {
+                text: "Диагностика подключения RuTracker";
+                color: Theme.text-primary;
+                font-size: Theme.font-panel-title;
+                font-weight: 600;
+            }
+
+            Text {
+                text: DownloadsSearchState.rutracker-diag-detail != ""
+                    ? DownloadsSearchState.rutracker-diag-detail
+                    : "RuTracker не вернул результатов. Возможно блокировка зеркала или отсутствие авторизации.";
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+
+                DlBtn {
+                    label: "Закрыть";
+                    clicked => { DownloadsSearchState.close-rutracker-diag(); }
+                }
+                DlBtn {
+                    label: "Повторить через Tor (.onion)";
+                    primary: true;
+                    clicked => { DownloadsSearchState.retry-rutracker-tor(); }
+                }
+            }
+        }
+    }
+}

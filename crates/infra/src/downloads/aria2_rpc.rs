@@ -82,10 +82,11 @@ pub fn build_aria2_spawn_args(
         "none"
     };
     let parallel = cfg.aria2_parallel.clamp(1, 3);
-    let limit_str = if cfg.speed_limit_mbps == 0 {
+    let eff_dl = crate::downloads::security::effective_download_limit_mbps(cfg);
+    let limit_str = if eff_dl == 0 {
         "0".to_string()
     } else {
-        format!("{}M", cfg.speed_limit_mbps)
+        format!("{eff_dl}M")
     };
     let up_limit_str = if cfg.aria2_upload_limit_mbps == 0 {
         "0".to_string()
@@ -110,7 +111,7 @@ pub fn build_aria2_spawn_args(
         "--bt-request-peer-speed-limit=10M".to_string(),
         "--bt-tracker-connect-timeout=10".to_string(),
         "--bt-tracker-timeout=10".to_string(),
-        "--bt-prioritize-piece=head".to_string(),
+        "--bt-prioritize-piece=head=32M,tail=16M".to_string(),
         "--peer-id-prefix=-qB4600-".to_string(),
         "--user-agent=qBittorrent/4.6.0".to_string(),
         "--dht-entry-point=router.bittorrent.com:6881".to_string(),

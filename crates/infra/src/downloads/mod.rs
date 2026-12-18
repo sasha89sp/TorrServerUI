@@ -12,6 +12,7 @@ pub mod lan_bridge_msx;
 pub mod lan_bridge_proxy;
 pub mod lan_bridge_telemetry;
 pub mod matrix_dl;
+pub mod security;
 
 pub use aria2::{Aria2Manager, Aria2RuntimeState};
 pub use aria2_installer::download_aria2_binary_with_proxy;
@@ -28,6 +29,9 @@ pub use lan_bridge_lampa::LampaSyncStore;
 pub use lan_bridge_telemetry::{LanBridgeTelemetry, StreamWakeGuard};
 pub use matrix_dl::{
     download_via_matrix_http, MatrixDownloadOutcome, MatrixDownloadRequest, MatrixProgressUpdate,
+};
+pub use security::{
+    compute_file_blake3_hex, effective_download_limit_mbps, resolve_category_download_dir,
 };
 
 use std::fs;

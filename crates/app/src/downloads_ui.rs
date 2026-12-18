@@ -35,18 +35,9 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         }
     };
 
-    let records = ctrl
-        .downloads
-        .records
-        .lock()
-        .map(|g| g.clone())
-        .unwrap_or_default();
-    let usage = ctrl
-        .downloads
-        .storage_usage
-        .lock()
-        .map(|g| g.clone())
-        .unwrap_or_default();
+    let records = ctrl.downloads.records.lock().map(|g| g.clone()).unwrap_or_default();
+    let selected_set = ctrl.downloads.selected_ids.lock().map(|g| g.clone()).unwrap_or_default();
+    let usage = ctrl.downloads.storage_usage.lock().map(|g| g.clone()).unwrap_or_default();
 
     let active_count = records
         .iter()
@@ -274,7 +265,8 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
             4 => r.is_on_disk() && r.watched,
             _ => true,
         })
-        .map(|r| {
+        .enumerate()
+        .map(|(idx, r)| {
             let status_label = match r.status {
                 DownloadStatus::Queued => "В очереди",
                 DownloadStatus::Downloading => "Загрузка",
@@ -290,7 +282,11 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
             let ratio_text = if has_up { format!("{:.2}", r.ratio()) } else { String::new() };
             let can_seed = (rqbit_ok || (caps.supports_aria2 && aria2_bin.is_some()))
                 && r.is_on_disk() && !r.torrent_hash.trim().is_empty() && record_path_exists(r);
-
+            let source_label = if r.source_label.trim().is_empty() {
+                if r.torrent_hash.is_empty() { "Локальный" } else { "Трекер" }
+            } else { r.source_label.as_str() };
+            let pct = r.progress_pct();
+            let ready = torrserver_core::is_ready_to_stream(r.is_on_disk(), r.sequential, pct, r.downloaded_bytes);
             DownloadItemRow {
                 id: SharedString::from(r.id.as_str()),
                 torrent_hash: SharedString::from(r.torrent_hash.as_str()),
@@ -298,19 +294,9 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 file_name: SharedString::from(r.file_name.as_str()),
                 save_path: SharedString::from(r.save_path.as_str()),
                 size_text: SharedString::from(if r.size_bytes > 0 {
-                    format!(
-                        "{} / {}",
-                        format_bytes(r.downloaded_bytes),
-                        format_bytes(r.size_bytes)
-                    )
-                } else {
-                    format_bytes(r.downloaded_bytes)
-                }),
-                speed_text: SharedString::from(if r.speed_bps > 0 {
-                    format_speed(r.speed_bps)
-                } else {
-                    String::new()
-                }),
+                    format!("{} / {}", format_bytes(r.downloaded_bytes), format_bytes(r.size_bytes))
+                } else { format_bytes(r.downloaded_bytes) }),
+                speed_text: SharedString::from(if r.speed_bps > 0 { format_speed(r.speed_bps) } else { String::new() }),
                 uploaded_text: SharedString::from(uploaded_text),
                 upload_speed_text: SharedString::from(upload_speed_text),
                 ratio_text: SharedString::from(ratio_text),
@@ -322,10 +308,17 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     DownloadBackendKind::Hybrid => "Гибрид",
                     DownloadBackendKind::Matrix => "MatriX",
                 }),
-                progress: (r.progress_pct() / 100.0).clamp(0.0, 1.0),
+                progress: (pct / 100.0).clamp(0.0, 1.0),
                 watched: r.watched,
                 can_seed,
                 error_text: SharedString::from(r.error_message.as_str()),
+                source_label: SharedString::from(source_label),
+                blake3_ok: !r.blake3_hex.trim().is_empty(),
+                quarantine: torrserver_core::is_quarantine_filename(&r.file_name),
+                ready_to_stream: ready,
+                sequential: r.sequential,
+                priority_rank: (idx + 1) as i32,
+                selected: selected_set.contains(&r.id),
             }
         })
         .collect();
@@ -442,7 +435,15 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     ds.set_size_backups_text(SharedString::from(format_bytes(usage.backups_bytes)));
     ds.set_storage_total_text(SharedString::from(format_bytes(storage_total_bytes)));
     ds.set_storage_categories(ModelRc::new(VecModel::from(cat_rows)));
+    ds.set_selected_count(selected_set.len() as i32);
+    ds.set_all_selected(!rows.is_empty() && rows.iter().all(|row| row.selected));
+    ds.set_eco_contract(crate::downloads_eco::is_downloads_eco_active());
+    ds.set_category_folders(cfg.category_folders);
+    ds.set_quiet_schedule_enabled(cfg.quiet_schedule_enabled);
+    ds.set_quiet_limit_mbps(cfg.quiet_limit_mbps as i32);
+    ds.set_on_complete_action_index(cfg.on_complete_action.as_index());
     ds.set_items(ModelRc::new(VecModel::from(rows)));
+    crate::downloads_inspector::sync_inspector_to_ui(ctrl, ui);
 }
 
 pub fn open_local_downloaded_file(

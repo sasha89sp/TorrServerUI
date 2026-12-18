@@ -165,6 +165,13 @@ export struct DownloadItemRow {
     watched: bool,
     can-seed: bool,
     error-text: string,
+    source-label: string,
+    blake3-ok: bool,
+    quarantine: bool,
+    ready-to-stream: bool,
+    sequential: bool,
+    priority-rank: int,
+    selected: bool,
 }
 
 export struct AmneziaConfigRow {

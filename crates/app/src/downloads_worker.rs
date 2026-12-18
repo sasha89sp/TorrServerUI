@@ -4,8 +4,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use torrserver_core::{DownloadBackendKind, DownloadStatus, OfflineDownloadRecord};
 use torrserver_infra::{
-    download_via_matrix_http, resolve_download_target_path, sanitize_fs_segment,
-    MatrixDownloadOutcome, MatrixDownloadRequest,
+    download_via_matrix_http, resolve_category_download_dir, resolve_download_target_path,
+    sanitize_fs_segment, MatrixDownloadOutcome, MatrixDownloadRequest,
 };
 use torrserver_platform::PlatformCapabilities;
 use torrserver_ui::slint;
@@ -33,7 +33,7 @@ pub fn queue_or_open_file_offline(
         return;
     }
     if let Some(existing_path) = ctrl.downloads.find_completed_path(&h, Some(file_id)) {
-        open_local_downloaded_file(ctrl, &weak, existing_path);
+        crate::downloads_security::open_local_with_quarantine_check(ctrl, &weak, existing_path);
         return;
     }
 
@@ -123,9 +123,12 @@ pub(crate) fn enqueue_download_record(
         .lock()
         .map(|s| s.downloads.clone())
         .unwrap_or_default();
-    let base_dir = ctrl
-        .downloads
-        .effective_downloads_dir(&dl_cfg, &ctrl.storage.paths.downloads_dir);
+    let base_dir = resolve_category_download_dir(
+        &ctrl.downloads.effective_downloads_dir(&dl_cfg, &ctrl.storage.paths.downloads_dir),
+        &torrent_title,
+        &file_name,
+        dl_cfg.category_folders,
+    );
     let target_path = if file_id == 0 {
         base_dir.join(sanitize_fs_segment(&torrent_title))
     } else {
@@ -154,6 +157,7 @@ pub(crate) fn enqueue_download_record(
         watched: false,
         error_message: String::new(),
         updated_at: Utc::now().timestamp(),
+        ..Default::default()
     };
 
     {
@@ -235,21 +239,31 @@ pub fn pump_download_queue(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
                         .records
                         .lock()
                         .unwrap_or_else(|e| e.into_inner());
-                    if let Some(r) = list.iter_mut().find(|r| {
-                        r.backend == DownloadBackendKind::Matrix
-                            && r.status == DownloadStatus::Queued
-                    }) {
-                        Some(r.clone())
+                    let m_idx = list
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, r)| {
+                            r.backend == DownloadBackendKind::Matrix
+                                && r.status == DownloadStatus::Queued
+                        })
+                        .max_by_key(|(_, r)| (r.priority_order, r.updated_at))
+                        .map(|(i, _)| i);
+                    if let Some(idx) = m_idx {
+                        Some(list[idx].clone())
                     } else if allow_hybrid {
-                        list.iter_mut()
-                            .find(|r| {
+                        let h_idx = list
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, r)| {
                                 r.backend == DownloadBackendKind::Hybrid
                                     && r.status == DownloadStatus::Queued
                             })
-                            .map(|r| {
-                                r.backend = DownloadBackendKind::Matrix;
-                                r.clone()
-                            })
+                            .max_by_key(|(_, r)| (r.priority_order, r.updated_at))
+                            .map(|(i, _)| i);
+                        h_idx.map(|idx| {
+                            list[idx].backend = DownloadBackendKind::Matrix;
+                            list[idx].clone()
+                        })
                     } else {
                         None
                     }
@@ -419,6 +433,7 @@ async fn run_matrix_single_download(
             let done_msg = format!("✓ Скачано: {}", rec.file_name);
             crate::diagnostics_autofix::notify_os_if_enabled(ctrl, "AsrX • Загрузка завершена", &rec.file_name);
             show_toast(&ctrl.runtime, &weak, done_msg);
+            crate::downloads_intake::apply_on_complete_policy(ctrl, &weak);
         }
         Ok(MatrixDownloadOutcome::Paused { downloaded_bytes }) => {
             rec.downloaded_bytes = downloaded_bytes;

@@ -4,31 +4,56 @@ export struct DlSearchRow {
     title: string,
     provider: string,
     category-badge: string,
+    quality-badge: string,
     size-text: string,
     seeds-text: string,
     leeches-text: string,
     date-text: string,
     topic-url: string,
     is-dead: bool,
+    blake3-ok: bool,
+    quarantine: bool,
+    duplicate: bool,
 }
 
 export global DownloadsSearchState {
     in-out property <string> query: "";
     // 0=All, 1=Программы, 2=Игры, 3=Фильмы, 4=Сериалы, 5=Музыка, 6=Книги
     in-out property <int> category-filter: 0;
+    // 0=Любое, 1=1080p, 2=4K, 3=720p
+    in-out property <int> quality-filter: 0;
     // 0=Сиды, 1=Размер, 2=Дата, 3=Пиры
     in-out property <int> sort-mode: 0;
+    in-out property <bool> hide-zero-seeds: false;
+    in-out property <bool> dedup-enabled: true;
     in-out property <bool> loading: false;
     in-out property <bool> expanded: false;
     in-out property <string> status-note: "";
+    in-out property <string> rutor-count: "0";
+    in-out property <string> rutracker-count: "0";
+    in-out property <string> jacred-count: "0";
+    in-out property <string> rutracker-status: "";
+    in-out property <bool> rutracker-has-issue: false;
+    in-out property <string> rutracker-diag-detail: "";
+    in-out property <bool> rutracker-diag-open: false;
+    in-out property <[string]> search-history;
     in-out property <[DlSearchRow]> results;
 
     callback submit-search(string);
     callback set-category-filter(int);
+    callback set-quality-filter(int);
     callback set-sort-mode(int);
+    callback toggle-hide-zero-seeds();
+    callback toggle-dedup();
     callback toggle-expanded();
     callback clear-results();
     callback download-direct(string);
     callback add-to-matrix(string);
     callback open-topic(string);
+    callback open-rutracker-diag();
+    callback close-rutracker-diag();
+    callback retry-rutracker-tor();
+    callback pick-history-query(string);
+    callback open-existing-duplicate(string);
+    callback inspect-search-result(string);
 }

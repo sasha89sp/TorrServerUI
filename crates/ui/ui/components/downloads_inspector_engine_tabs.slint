@@ -1,0 +1,174 @@
+import { Theme } from "../theme.slint";
+import { DownloadsState, PlatformCapsState } from "../stage8_state.slint";
+import { SelectDropdown, CheckRow } from "ui_controls.slint";
+import { DlBtn } from "download_item_card.slint";
+import { DlBackendControls } from "downloads_header.slint";
+import { InspBox, StatKV } from "downloads_inspector_tabs.slint";
+
+export component InspectorEngineTab inherits VerticalLayout {
+    spacing: 8px;
+    alignment: start;
+
+    InspBox {
+        VerticalLayout {
+            padding: 10px;
+            spacing: 7px;
+            Text { text: "Движок и приоритет"; color: Theme.text-primary; font-size: Theme.font-meta; font-weight: 700; }
+            DlBackendControls { narrow-pane: true; }
+            Text {
+                text: "Правило ресурсов: Плеер > Активные > Сиды";
+                color: Theme.accent;
+                font-size: Theme.font-badge;
+                font-weight: 600;
+            }
+            Text {
+                text: DownloadsState.rqbit-status-hint + (PlatformCapsState.supports-aria2 && DownloadsState.aria2-path-hint != "" ? (" • aria2c: " + DownloadsState.aria2-path-hint) : "");
+                color: Theme.text-muted;
+                font-size: Theme.font-badge;
+                wrap: word-wrap;
+            }
+            if PlatformCapsState.supports-aria2 : HorizontalLayout {
+                spacing: 5px;
+                if PlatformCapsState.is-windows : DlBtn {
+                    horizontal-stretch: 1;
+                    label: DownloadsState.aria2-downloading ? "Загрузка…" : "Скачать aria2";
+                    clicked => { if !DownloadsState.aria2-downloading { DownloadsState.download-aria2-binary(); } }
+                }
+                DlBtn { horizontal-stretch: 1; label: "Указать…"; clicked => { DownloadsState.pick-aria2-binary(); } }
+                DlBtn { horizontal-stretch: 1; label: "Найти"; clicked => { DownloadsState.rescan-aria2(); } }
+            }
+        }
+    }
+
+    InspBox {
+        VerticalLayout {
+            padding: 10px;
+            spacing: 6px;
+            Text { text: "Сидирование и поведение"; color: Theme.text-primary; font-size: Theme.font-meta; font-weight: 700; }
+            CheckRow {
+                label: "Помогать раздаче (сидировать)";
+                checked: DownloadsState.seeding-enabled;
+                font-size: Theme.font-badge;
+                toggled => { DownloadsState.toggle-download-option(8); }
+            }
+            if PlatformCapsState.is-android : CheckRow {
+                label: "Сидировать только по Wi-Fi";
+                checked: DownloadsState.seeding-wifi-only;
+                font-size: Theme.font-badge;
+                toggled => { DownloadsState.toggle-download-option(9); }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                SelectDropdown {
+                    horizontal-stretch: 1; popup-min-width: 170px; control-height: 26px;
+                    options: ["Автостоп: Выкл", "Ratio 1.0", "Ratio 2.0", "2 часа", "Пока открыта"];
+                    selected-index: DownloadsState.seeding-mode-index;
+                    selected(idx, _) => { DownloadsState.set-seeding-mode(idx); }
+                }
+                SelectDropdown {
+                    width: 104px; popup-min-width: 118px; control-height: 26px; align-right: true;
+                    options: ["Без лимита", "1 МБ/с", "2 МБ/с", "5 МБ/с", "10 МБ/с"];
+                    selected-index: DownloadsState.upload-limit-index;
+                    selected(idx, _) => {
+                        DownloadsState.set-upload-limit(idx == 1 ? 1 : (idx == 2 ? 2 : (idx == 3 ? 5 : (idx == 4 ? 10 : 0))));
+                    }
+                }
+            }
+            CheckRow {
+                label: "Автопауза при старте видео";
+                checked: DownloadsState.aria2-auto-pause;
+                font-size: Theme.font-badge;
+                toggled => { DownloadsState.toggle-download-option(3); }
+            }
+            CheckRow {
+                label: "Wake Lock (не засыпать при загрузке)";
+                checked: DownloadsState.wake-lock-enabled;
+                font-size: Theme.font-badge;
+                toggled => { DownloadsState.toggle-download-option(5); }
+            }
+            CheckRow {
+                label: "Сортировать по папкам категорий";
+                checked: DownloadsState.category-folders;
+                font-size: Theme.font-badge;
+                toggled => { DownloadsState.toggle-download-option(12); }
+            }
+            CheckRow {
+                label: "Тихий режим днём (09:00–23:00)";
+                checked: DownloadsState.quiet-schedule-enabled;
+                font-size: Theme.font-badge;
+                toggled => { DownloadsState.toggle-download-option(13); }
+            }
+            if DownloadsState.quiet-schedule-enabled : HorizontalLayout {
+                spacing: 6px;
+                Text { text: "Дневной лимит:"; color: Theme.text-muted; font-size: Theme.font-badge; vertical-alignment: center; horizontal-stretch: 1; }
+                SelectDropdown {
+                    width: 100px; control-height: 26px; align-right: true;
+                    options: ["5 МБ/с", "10 МБ/с", "15 МБ/с", "20 МБ/с"];
+                    selected-index: DownloadsState.quiet-limit-mbps <= 5 ? 0 : (DownloadsState.quiet-limit-mbps <= 10 ? 1 : (DownloadsState.quiet-limit-mbps <= 15 ? 2 : 3));
+                    selected(idx, _) => { DownloadsState.set-quiet-limit-mbps((idx + 1) * 5); }
+                }
+            }
+            Text { text: "По завершении всех закачек:"; color: Theme.text-muted; font-size: Theme.font-badge; }
+            SelectDropdown {
+                control-height: 26px; popup-min-width: 240px;
+                options: ["Ничего не делать", "Остановить сидирование", "Перевести ПК в сон"];
+                selected-index: DownloadsState.on-complete-action-index;
+                selected(idx, _) => { DownloadsState.set-on-complete-action(idx); }
+            }
+            Text { text: "Папка: " + DownloadsState.downloads-dir; color: Theme.text-muted; font-size: Theme.font-badge; overflow: elide; }
+            HorizontalLayout {
+                spacing: 6px;
+                DlBtn { horizontal-stretch: 1; label: "Открыть папку"; clicked => { DownloadsState.open-downloads-dir(); } }
+                DlBtn { horizontal-stretch: 1; label: "Выбрать…"; clicked => { DownloadsState.pick-downloads-dir(); } }
+            }
+        }
+    }
+}
+
+export component InspectorStatsTab inherits VerticalLayout {
+    spacing: 8px;
+    alignment: start;
+
+    InspBox {
+        VerticalLayout {
+            padding: 10px;
+            spacing: 6px;
+            Text { text: "Статистика и диск"; color: Theme.text-primary; font-size: Theme.font-meta; font-weight: 700; }
+            StatKV { k: "Скачано всего"; v: DownloadsState.stats-downloaded-text; v-color: Theme.accent; }
+            StatKV { k: "Отдано всего"; v: DownloadsState.stats-uploaded-text; v-color: Theme.status-success; }
+            StatKV { k: "Рейтинг (Ratio)"; v: DownloadsState.stats-ratio-text; }
+            StatKV { k: "Свободно на диске"; v: DownloadsState.free-space-text; v-color: Theme.status-success; }
+            StatKV { k: "Занято данными AsrX"; v: DownloadsState.storage-total-text; }
+            HorizontalLayout {
+                spacing: 6px;
+                DlBtn { horizontal-stretch: 1; label: "Обновить"; clicked => { DownloadsState.refresh-storage-usage(); } }
+                if DownloadsState.watched-count > 0 : DlBtn {
+                    horizontal-stretch: 1; label: "Очистить просм."; danger: true;
+                    clicked => { DownloadsState.clear-watched-downloads(); }
+                }
+            }
+        }
+    }
+
+    InspBox {
+        VerticalLayout {
+            padding: 10px;
+            spacing: 6px;
+            Text { text: "Категории на диске"; color: Theme.text-primary; font-size: Theme.font-meta; font-weight: 700; }
+            for cat in DownloadsState.storage-categories : HorizontalLayout {
+                spacing: 6px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 1px;
+                    Text { text: cat.title; color: Theme.text-primary; font-size: Theme.font-badge; font-weight: 600; overflow: elide; }
+                    Text { text: cat.size-text + (cat.detail != "" ? (" • " + cat.detail) : ""); color: Theme.text-muted; font-size: 10px; overflow: elide; }
+                }
+                if cat.can-clear : DlBtn {
+                    label: cat.clear-label != "" ? cat.clear-label : "Очистить";
+                    danger: cat.tone == 2;
+                    clicked => { DownloadsState.clear-storage-category(cat.id); }
+                }
+            }
+        }
+    }
+}

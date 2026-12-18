@@ -91,7 +91,7 @@ pub fn start_series_tracker_loop(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
                 .lock()
                 .map(|s| (s.series_tracker.enabled, (s.series_tracker.interval_hours.max(1) as i64) * 3600))
                 .unwrap_or((false, 6 * 3600));
-            if enabled {
+            if enabled && !crate::downloads_eco::is_downloads_eco_active() {
                 let last = LAST_CHECK_UNIX.load(Ordering::Relaxed);
                 let now = now_unix_secs();
                 if last == 0 || now.saturating_sub(last) >= interval_secs {

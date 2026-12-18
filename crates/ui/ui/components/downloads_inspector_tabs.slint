@@ -1,0 +1,345 @@
+import { Theme } from "../theme.slint";
+import { DownloadsState, PlatformCapsState } from "../stage8_state.slint";
+import { DownloadsSearchState } from "../downloads_search_state.slint";
+import { SelectDropdown, CheckRow } from "ui_controls.slint";
+import { DlBtn } from "download_item_card.slint";
+
+export component InspBox inherits Rectangle {
+    vertical-stretch: 0;
+    border-radius: Theme.radius-card;
+    background: Theme.bg-elevated;
+    border-width: 1px;
+    border-color: Theme.border-default;
+}
+
+export component StatKV inherits HorizontalLayout {
+    in property <string> k;
+    in property <string> v;
+    in property <color> v-color: Theme.text-primary;
+    alignment: space-between;
+    Text { text: root.k; color: Theme.text-muted; font-size: Theme.font-badge; vertical-alignment: center; }
+    Text { text: root.v; color: root.v-color; font-size: Theme.font-badge; font-weight: 700; vertical-alignment: center; }
+}
+
+export component InspectorFileTab inherits VerticalLayout {
+    spacing: 8px;
+    alignment: start;
+
+    InspBox {
+        VerticalLayout {
+            padding: 10px;
+            spacing: 6px;
+            Text {
+                text: DownloadsState.insp-title != "" ? DownloadsState.insp-title : "Выберите загрузку в списке";
+                color: Theme.text-primary;
+                font-size: Theme.font-meta;
+                font-weight: 700;
+                wrap: word-wrap;
+            }
+            if DownloadsState.insp-source-label != "" : Text {
+                text: DownloadsState.insp-source-label
+                    + (DownloadsState.insp-priority-rank > 0 ? (" • Приоритет #" + DownloadsState.insp-priority-rank) : "");
+                color: Theme.text-muted;
+                font-size: Theme.font-badge;
+                wrap: word-wrap;
+            }
+            if DownloadsState.insp-blake3-text != "" : Text {
+                text: DownloadsState.insp-blake3-text;
+                color: DownloadsState.insp-blake3-ok ? Theme.status-success : Theme.text-secondary;
+                font-size: Theme.font-badge;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+            if !DownloadsState.insp-is-search-preview && DownloadsState.insp-has-next-episode : DlBtn {
+                label: "▶ Запустить след. серию";
+                primary: true;
+                clicked => { DownloadsState.play-next-unwatched-episode(); }
+            }
+        }
+    }
+
+    if DownloadsState.insp-id != "" : InspBox {
+        VerticalLayout {
+            padding: 10px;
+            spacing: 6px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: "Файлы раздачи (only_files)";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-badge;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: DownloadsState.insp-files.length + " шт.";
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-badge;
+                    vertical-alignment: center;
+                }
+            }
+
+            if DownloadsState.insp-files.length == 0 : Text {
+                text: DownloadsState.insp-is-search-preview
+                    ? "Состав файлов станет доступен сразу после добавления раздачи в движок."
+                    : "Список файлов загружается или это одиночный файл.";
+                color: Theme.text-muted;
+                font-size: Theme.font-badge;
+                wrap: word-wrap;
+            }
+
+            for f in DownloadsState.insp-files : Rectangle {
+                height: 28px;
+                border-radius: 5px;
+                background: Theme.bg-base;
+                border-width: 1px;
+                border-color: f.selected ? Theme.border-default : Theme.border-subtle;
+
+                HorizontalLayout {
+                    padding-left: 7px;
+                    padding-right: 7px;
+                    spacing: 6px;
+
+                    if !DownloadsState.insp-is-search-preview : VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 15px; height: 15px; border-radius: 4px;
+                            background: f.selected ? Theme.accent : Theme.bg-subtle;
+                            border-width: 1px;
+                            border-color: f.selected ? Theme.accent : Theme.border-default;
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { DownloadsState.toggle-insp-file-selected(f.index); }
+                            }
+                            if f.selected : Text {
+                                text: "✓"; color: Theme.text-on-accent; font-size: 10px; font-weight: 700;
+                                horizontal-alignment: center; vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: f.name;
+                        color: f.watched ? Theme.text-muted : Theme.text-primary;
+                        font-size: Theme.font-badge;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        text: f.size-text;
+                        color: Theme.text-muted;
+                        font-size: Theme.font-badge;
+                        vertical-alignment: center;
+                    }
+
+                    if !DownloadsState.insp-is-search-preview : VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 22px; height: 20px; border-radius: 4px;
+                            background: f.watched ? Theme.status-success.transparentize(0.84) : Theme.bg-subtle;
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { DownloadsState.toggle-insp-file-watched(f.index); }
+                            }
+                            Text {
+                                text: f.watched ? "✓" : "○";
+                                color: f.watched ? Theme.status-success : Theme.text-muted;
+                                font-size: 10px; font-weight: 700;
+                                horizontal-alignment: center; vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if DownloadsState.insp-id != "" && !DownloadsState.insp-is-search-preview : InspBox {
+        VerticalLayout {
+            padding: 10px;
+            spacing: 7px;
+
+            CheckRow {
+                label: "Sequential Download (стриминг по порядку)";
+                checked: DownloadsState.insp-sequential;
+                font-size: Theme.font-badge;
+                toggled => { DownloadsState.toggle-item-sequential(DownloadsState.insp-id); }
+            }
+            Text {
+                text: DownloadsState.insp-ready-stream
+                    ? "Готово к стримингу (достаточно данных для старта)"
+                    : "Идёт начальная буферизация";
+                color: DownloadsState.insp-ready-stream ? Theme.status-success : Theme.text-muted;
+                font-size: Theme.font-badge;
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                DlBtn {
+                    horizontal-stretch: 1;
+                    label: "Recheck BLAKE3";
+                    clicked => { DownloadsState.recheck-item-integrity(DownloadsState.insp-id); }
+                }
+                DlBtn {
+                    horizontal-stretch: 1;
+                    label: "▲ #1 в очереди";
+                    clicked => { DownloadsState.bump-priority(DownloadsState.insp-id); }
+                }
+            }
+        }
+    }
+
+    if DownloadsState.insp-id != "" && !DownloadsState.insp-is-search-preview : InspBox {
+        VerticalLayout {
+            padding: 10px;
+            spacing: 6px;
+            HorizontalLayout {
+                spacing: 6px;
+                if DownloadsState.insp-magnet != "" : DlBtn {
+                    horizontal-stretch: 1;
+                    label: "Magnet";
+                    clicked => { DownloadsState.copy-text-toast(DownloadsState.insp-magnet, "Magnet"); }
+                }
+                if DownloadsState.insp-lan-url != "" : DlBtn {
+                    horizontal-stretch: 1;
+                    label: "LAN HTTP";
+                    clicked => { DownloadsState.copy-text-toast(DownloadsState.insp-lan-url, "LAN HTTP"); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                if PlatformCapsState.supports-finder-reveal && DownloadsState.insp-save-path != "" : DlBtn {
+                    horizontal-stretch: 1;
+                    label: "Показать в папке";
+                    clicked => { DownloadsState.reveal-in-finder(DownloadsState.insp-save-path); }
+                }
+                DlBtn {
+                    horizontal-stretch: 1;
+                    label: "В Сообщество";
+                    clicked => { DownloadsState.send-insp-to-community(); }
+                }
+            }
+            DlBtn {
+                label: "Удалить загрузку…";
+                danger: true;
+                clicked => { DownloadsState.request-remove-download(DownloadsState.insp-id); }
+            }
+        }
+    }
+
+    if DownloadsState.insp-id != "" && DownloadsState.insp-is-search-preview : InspBox {
+        VerticalLayout {
+            padding: 10px;
+            spacing: 6px;
+            DlBtn {
+                label: "⬇ Скачать";
+                primary: true;
+                clicked => { DownloadsSearchState.download-direct(DownloadsState.insp-id); }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                if DownloadsState.insp-magnet != "" : DlBtn {
+                    horizontal-stretch: 1;
+                    label: "Копировать Magnet";
+                    clicked => { DownloadsState.copy-text-toast(DownloadsState.insp-magnet, "Magnet"); }
+                }
+                if DownloadsState.insp-save-path != "" : DlBtn {
+                    horizontal-stretch: 1;
+                    label: "Топик";
+                    clicked => { DownloadsSearchState.open-topic(DownloadsState.insp-save-path); }
+                }
+            }
+        }
+    }
+}
+
+export component InspectorTvTab inherits VerticalLayout {
+    spacing: 8px;
+    alignment: start;
+
+    InspBox {
+        VerticalLayout {
+            padding: 10px;
+            spacing: 7px;
+            Text { text: "DLNA Телевизор"; color: Theme.text-primary; font-size: Theme.font-meta; font-weight: 700; }
+            SelectDropdown {
+                popup-min-width: 260px;
+                options: DownloadsState.tv-device-labels;
+                selected-index: DownloadsState.selected-tv-index;
+                selected(idx, _) => { DownloadsState.select-tv-device(idx); }
+            }
+            DlBtn {
+                label: DownloadsState.tv-scanning ? "Поиск ТВ…" : "Найти ТВ в сети";
+                clicked => { if !DownloadsState.tv-scanning { DownloadsState.scan-tv-devices(); } }
+            }
+        }
+    }
+
+    InspBox {
+        VerticalLayout {
+            padding: 10px;
+            spacing: 7px;
+            Text { text: "LAN-мост для Lampa / Smart TV"; color: Theme.text-primary; font-size: Theme.font-meta; font-weight: 700; }
+            CheckRow {
+                label: "Включить LAN-мост";
+                checked: DownloadsState.lan-bridge-enabled;
+                font-size: Theme.font-badge;
+                toggled => { DownloadsState.toggle-lan-bridge(); }
+            }
+            if DownloadsState.lan-bridge-enabled : CheckRow {
+                label: "Показывать офлайн-файлы [На диске]";
+                checked: DownloadsState.lan-bridge-expose-offline;
+                font-size: Theme.font-badge;
+                toggled => { DownloadsState.toggle-lan-bridge-expose-offline(); }
+            }
+            if DownloadsState.lan-bridge-enabled : CheckRow {
+                label: "Синхронизация просмотренных серий";
+                checked: DownloadsState.lan-bridge-auto-mark-viewed;
+                font-size: Theme.font-badge;
+                toggled => { DownloadsState.toggle-lan-bridge-auto-mark-viewed(); }
+            }
+            if DownloadsState.lan-bridge-enabled : CheckRow {
+                label: "Встроенный DLNA/UPnP-сервер";
+                checked: DownloadsState.dlna-server-enabled;
+                font-size: Theme.font-badge;
+                toggled => { DownloadsState.toggle-dlna-server(); }
+            }
+            if DownloadsState.lan-bridge-enabled : Rectangle {
+                height: 28px;
+                border-radius: 5px;
+                background: Theme.bg-base;
+                border-width: 1px;
+                border-color: DownloadsState.lan-bridge-running ? Theme.status-success.transparentize(0.5) : Theme.border-default;
+                HorizontalLayout {
+                    padding-left: 8px; padding-right: 8px;
+                    Text {
+                        text: DownloadsState.lan-bridge-url;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-badge;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+            if DownloadsState.lan-bridge-enabled : HorizontalLayout {
+                spacing: 5px;
+                DlBtn { horizontal-stretch: 1; label: "Lampa URL"; primary: true; clicked => { DownloadsState.copy-lan-bridge-url(); } }
+                DlBtn { horizontal-stretch: 1; label: "Плагин"; clicked => { DownloadsState.copy-lan-lampa-plugin-url(); } }
+            }
+            if DownloadsState.lan-bridge-enabled : HorizontalLayout {
+                spacing: 5px;
+                DlBtn { horizontal-stretch: 1; label: "Все M3U"; clicked => { DownloadsState.copy-lan-all-m3u-url(); } }
+                DlBtn { horizontal-stretch: 1; label: "Офлайн M3U"; clicked => { DownloadsState.copy-lan-m3u-url(); } }
+                DlBtn { horizontal-stretch: 1; label: "MSX"; clicked => { DownloadsState.copy-lan-msx-url(); } }
+            }
+            if DownloadsState.lan-bridge-clients-hint != "" : Text {
+                text: DownloadsState.lan-bridge-clients-hint;
+                color: Theme.accent;
+                font-size: Theme.font-badge;
+                wrap: word-wrap;
+            }
+        }
+    }
+}

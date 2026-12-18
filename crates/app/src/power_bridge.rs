@@ -50,6 +50,20 @@ impl PowerContext {
             g.saw_active_media = false;
         }
     }
+
+    pub fn arm_after_downloads_sleep_now(&self) {
+        if let Ok(mut g) = self.state.lock() {
+            g.trigger = PowerTrigger::AfterDownloads;
+            g.action = if supports_os_power_actions() {
+                PowerAction::Sleep
+            } else {
+                PowerAction::StopAndPause
+            };
+            g.countdown_deadline_ts = None;
+            g.saw_active_downloads = false;
+            g.warning_deadline_ts = Some(Utc::now().timestamp() + POWER_COUNTDOWN_WARNING_SECS as i64);
+        }
+    }
 }
 
 pub fn sync_power_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {

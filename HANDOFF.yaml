@@ -3,11 +3,17 @@ version: "1.5.0"
 current_stage: 8
 last_updated: "2026-12-18"
 next_action: >
-  Завершены все доработки ветки v1.5.0 (Волны 4–6; встроенный видеоплеер отложен по запросу; 0 файлов `> 500` строк; 0 `TODO`/заглушек; новые крейты в `Cargo.toml` не добавлялись):
-  (1) Пакет улучшений Tor (`tor_pt_installer.rs`, `tor_bridges.rs`, `tor_diag.rs`, `embedded_tor.rs`, `tor_bridge.rs`, `tor_settings_section.slint`, `browser_modal.slint`, `statusbar.slint`, `sidebar.slint`): автоустановка `lyrebird` в 1 клик, мастер вставки и TCP-проверки мостов, «Новая цепочка», живой прогресс 0–100% + русскоязычный классификатор сбоев, автосон при простое и fail-closed индикация в браузере/статус-баре.
-  (2) Нативные уведомления ОС (`platform/notify.rs`, `NotificationHelper.kt`, `diagnostics_autofix.rs`, `os_system_settings_card.slint`) для Windows/macOS/Linux/Android и сценарий «Починить в 1 клик» в `DiagnosticsView`.
-  (3) Углублённая навигация D-Pad для Android TV (`stage8_state.slint`, `stage8_helpers.rs`, `overlays.slint`, `tv_home_grid.slint`, `main.slint`, `search_view.slint`, `music_view.slint`, `settings_view.slint`): разделение `tv-mode` / `tv-home-open` и возврат в ТВ-меню по `Назад`/`Esc`.
-  (4) Ранее в v1.5.0 выполнены: Таймер сна и автовыключение ПК (`power.rs`/`power_bridge.rs`), пользовательские плейлисты музыки + импорт `.m3u` (`music_playlists*.rs`), встроенный браузер AWG/Tor, 4-зонное «Сообщество» и Fluent «Моя волна».
+  Завершены все доработки ветки v1.5.0 (Волны 4–7; встроенный видеоплеер отложен по запросу; 0 файлов `> 500` строк; 0 `TODO`/заглушек; новые крейты в `Cargo.toml` не добавлялись):
+  (1) Единое 4-зонное рабочее пространство «Загрузки (Офлайн)» (`downloads_{topbar,filterbar,view,inspector,inspector_tabs,inspector_engine_tabs,modals}.slint`, `downloads_intake.rs`, `downloads_eco.rs`, `downloads_security.rs`, `downloads_inspector.rs`, `downloads_workspace_wire.rs`):
+      Зона 1 TopBar 44px (движок/скорость, Free space, Eco-чип, умный ввод magnet/infohash/URL, переключатели инспектора);
+      Зона 2 FilterBar (предупреждения диска/карантина, быстрые фильтры, массовые операции, селектор «Очередь ↔ Поиск торрентов»);
+      Зона 3 Центральная очередь загрузок с карточками (`DownloadItemCard`: мультивыбор, ранг `#`, метка трекера, `BLAKE3 ✓`, `Карантин ⚠`, `Ready to stream`, инспектор `more.svg`) либо встроенный универсальный поиск;
+      Зона 4 Выдвижной инспектор справа (340px док на ПК / оверлей на мобильных: `ℹ Файл` с выборочной загрузкой `only_files` + BLAKE3 + Sequential + #1, `📺 ТВ/LAN`, `⚙ Движок`, `📊 Место`);
+      Убран подпункт `└ Поиск торрентов` из левого сайдбара и мобильного меню; добавлены pre-flight проверка диска, BLAKE3-верификация и карантин безопасности.
+  (2) Пакет улучшений Tor (`tor_pt_installer.rs`, `tor_bridges.rs`, `tor_diag.rs`, `embedded_tor.rs`, `tor_bridge.rs`, `tor_settings_section.slint`, `browser_modal.slint`, `statusbar.slint`, `sidebar.slint`): автоустановка `lyrebird` в 1 клик, мастер вставки и TCP-проверки мостов, «Новая цепочка», живой прогресс 0–100% + русскоязычный классификатор сбоев, автосон при простое и fail-closed индикация в браузере/статус-баре.
+  (3) Нативные уведомления ОС (`platform/notify.rs`, `NotificationHelper.kt`, `diagnostics_autofix.rs`, `os_system_settings_card.slint`) для Windows/macOS/Linux/Android и сценарий «Починить в 1 клик» в `DiagnosticsView`.
+  (4) Углублённая навигация D-Pad для Android TV (`stage8_state.slint`, `stage8_helpers.rs`, `overlays.slint`, `tv_home_grid.slint`, `main.slint`, `search_view.slint`, `music_view.slint`, `settings_view.slint`): разделение `tv-mode` / `tv-home-open` и возврат в ТВ-меню по `Назад`/`Esc`.
+  (5) Ранее в v1.5.0 выполнены: Таймер сна и автовыключение ПК (`power.rs`/`power_bridge.rs`), пользовательские плейлисты музыки + импорт `.m3u` (`music_playlists*.rs`), встроенный браузер AWG/Tor, 4-зонное «Сообщество» и Fluent «Моя волна».
   Примечание по верификации: в контейнере превью AI Studio установлен Node/Vite
   (`compile_applet`/`lint_applet`), но отсутствует Rust toolchain (`cargo`) и Android Gradle SDK;
   полная компиляция Rust/Slint/APK и прогон `cargo test` выполняются в GitHub Actions CI.

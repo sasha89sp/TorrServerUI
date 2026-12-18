@@ -186,6 +186,11 @@ component DownloadCardActions inherits HorizontalLayout {
     VerticalLayout {
         alignment: center;
         DlIconBtn {
+            icon: @image-url("../icons/more.svg");
+            tooltip-text: "Инспектор задачи и файлы (only_files)";
+            clicked => { DownloadsState.inspect-download(item.id); }
+        }
+        DlIconBtn {
             icon: @image-url("../icons/close.svg");
             danger: true;
             tooltip-text: is-on-disk ? "Убрать из списка или удалить файл с диска" : "Отменить загрузку и удалить временные файлы";
@@ -215,7 +220,25 @@ export component DownloadItemCard inherits Rectangle {
         alignment: start;
 
         HorizontalLayout {
-            spacing: 12px;
+            spacing: 8px;
+
+            if !PlatformCapsState.simple-mode : VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 16px; height: 16px; border-radius: 4px;
+                    background: item.selected ? Theme.accent : Theme.bg-subtle;
+                    border-width: 1px;
+                    border-color: item.selected ? Theme.accent : Theme.border-default;
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { DownloadsState.toggle-select-item(item.id); }
+                    }
+                    if item.selected : Text {
+                        text: "✓"; color: Theme.text-on-accent; font-size: 10px; font-weight: 700;
+                        horizontal-alignment: center; vertical-alignment: center;
+                    }
+                }
+            }
 
             VerticalLayout {
                 horizontal-stretch: 1;
@@ -234,12 +257,50 @@ export component DownloadItemCard inherits Rectangle {
                 }
 
                 HorizontalLayout {
-                    spacing: 8px;
+                    spacing: 6px;
                     alignment: start;
+
+                    if !PlatformCapsState.simple-mode && item.priority-rank > 0 : Text {
+                        text: "#" + item.priority-rank;
+                        color: Theme.accent;
+                        font-size: Theme.font-badge;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
 
                     Text {
                         text: item.size-text;
                         color: Theme.text-muted;
+                        font-size: Theme.font-badge;
+                        vertical-alignment: center;
+                    }
+
+                    if !PlatformCapsState.simple-mode && item.source-label != "" : Text {
+                        text: "• " + item.source-label;
+                        color: Theme.text-muted;
+                        font-size: Theme.font-badge;
+                        vertical-alignment: center;
+                    }
+
+                    if !PlatformCapsState.simple-mode && item.blake3-ok : Text {
+                        text: "• BLAKE3 ✓";
+                        color: Theme.status-success;
+                        font-size: Theme.font-badge;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+
+                    if !PlatformCapsState.simple-mode && item.quarantine : Text {
+                        text: "• Карантин ⚠";
+                        color: Theme.status-danger;
+                        font-size: Theme.font-badge;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+
+                    if !PlatformCapsState.simple-mode && item.ready-to-stream && !is-on-disk : Text {
+                        text: "• Стриминг готов";
+                        color: Theme.status-success;
                         font-size: Theme.font-badge;
                         vertical-alignment: center;
                     }

@@ -2,9 +2,7 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use torrserver_core::{format_bytes, DownloadBackendKind, DownloadStatus};
-use torrserver_infra::{
-    clear_poster_cache, delete_watched_downloads, download_aria2_binary_with_proxy,
-};
+use torrserver_infra::{clear_poster_cache, download_aria2_binary_with_proxy};
 use torrserver_platform::{
     open_directory_in_file_manager, pick_directory, pick_executable_file, reveal_in_file_manager,
     to_portable_path, PlatformCapabilities,
@@ -207,17 +205,20 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 9 => s.downloads.seeding_wifi_only = !s.downloads.seeding_wifi_only,
                 10 => s.downloads.rqbit_upnp_enabled = !s.downloads.rqbit_upnp_enabled,
                 11 => s.downloads.rqbit_dht_pex_enabled = !s.downloads.rqbit_dht_pex_enabled,
+                12 => s.downloads.category_folders = !s.downloads.category_folders,
+                13 => s.downloads.quiet_schedule_enabled = !s.downloads.quiet_schedule_enabled,
                 _ => {}
             });
+            if opt == 13 {
+                crate::downloads_workspace_wire::apply_effective_download_limit_live(&c, &next.downloads);
+            }
             if opt == 8 && !next.downloads.seeding_enabled {
                 crate::downloads_rqbit::stop_all_seeding_now(&c, w.clone());
                 show_toast(&c.runtime, &w, "Сидирование выключено (движок уснёт при простое).");
             } else if opt == 8 && next.downloads.seeding_enabled {
                 show_toast(&c.runtime, &w, "Помощь раздаче включена для скачанных файлов.");
             }
-            if let Some(win) = w.upgrade() {
-                sync_downloads_ui(&c, &win);
-            }
+            if let Some(win) = w.upgrade() { sync_downloads_ui(&c, &win); }
         });
     }
     {
@@ -385,7 +386,7 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         ds.on_open_local_file(move |save_path| {
-            open_local_downloaded_file(&c, &w, save_path.to_string());
+            crate::downloads_security::open_local_with_quarantine_check(&c, &w, save_path.to_string());
         });
     }
     {
@@ -439,60 +440,10 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         ds.on_clear_watched_downloads(move || {
-            let c_bg = Arc::clone(&c);
-            let w_bg = w.clone();
-            c.runtime.spawn_blocking(move || {
-                let snapshot = c_bg
-                    .downloads
-                    .records
-                    .lock()
-                    .map(|g| g.clone())
-                    .unwrap_or_default();
-                let (removed_ids, freed) = delete_watched_downloads(&snapshot);
-                if let Ok(mut list) = c_bg.downloads.records.lock() {
-                    list.retain(|r| !removed_ids.contains(&r.id));
-                }
-                for id in &removed_ids {
-                    let _ = c_bg.db.delete_offline_download(id);
-                    if let Some(gid) = c_bg
-                        .downloads
-                        .aria2_gids
-                        .lock()
-                        .ok()
-                        .and_then(|mut m| m.remove(id))
-                    {
-                        let aria2 = c_bg.downloads.aria2.clone();
-                        c_bg.runtime.spawn(async move {
-                            aria2.stop_seeding_task(&gid).await;
-                        });
-                    }
-                    if let Some((tid, _)) = c_bg
-                        .downloads
-                        .rqbit_tasks
-                        .lock()
-                        .ok()
-                        .and_then(|mut m| m.remove(id))
-                    {
-                        let c_rq = Arc::clone(&c_bg);
-                        c_bg.runtime.spawn(async move {
-                            let _ = c_rq.downloads.rqbit.remove_task_keep_files(tid).await;
-                        });
-                    }
-                }
-                crate::lan_bridge_app::sync_lan_bridge_state(&c_bg);
-                show_toast(
-                    &c_bg.runtime,
-                    &w_bg,
-                    format!(
-                        "Удалено просмотренных загрузок: {} ({})",
-                        removed_ids.len(),
-                        format_bytes(freed)
-                    ),
-                );
-                refresh_storage_usage_async(&c_bg, w_bg);
-            });
+            crate::downloads_actions::clear_watched_downloads_action(&c, &w);
         });
     }
     crate::downloads_actions::wire_downloads_extra_callbacks(ctrl, ui);
     crate::lan_bridge_app::wire_lan_and_seeding_callbacks(ctrl, ui);
+    crate::downloads_workspace_wire::wire_downloads_workspace_callbacks(ctrl, ui);
 }

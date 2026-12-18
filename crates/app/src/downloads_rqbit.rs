@@ -34,7 +34,7 @@ pub fn build_rqbit_config(ctrl: &AppController, dl_cfg: &DownloadSettings) -> Rq
         bt_port: dl_cfg.rqbit_bt_port,
         upnp_enabled: dl_cfg.rqbit_upnp_enabled,
         dht_pex_enabled: dl_cfg.rqbit_dht_pex_enabled,
-        download_limit_mbps: dl_cfg.speed_limit_mbps,
+        download_limit_mbps: torrserver_infra::effective_download_limit_mbps(dl_cfg),
         upload_limit_mbps: dl_cfg.aria2_upload_limit_mbps,
     }
 }
@@ -101,16 +101,18 @@ pub fn claim_rqbit_targets(
     let mut slots = (parallel.clamp(1, 3) as usize).saturating_sub(active);
     let mut claimed = Vec::new();
     for target_kind in [DownloadBackendKind::Rqbit, DownloadBackendKind::Hybrid] {
-        for rec in list.iter_mut() {
-            if slots == 0 {
-                break;
-            }
-            if rec.backend == target_kind && rec.status == DownloadStatus::Queued {
-                rec.status = DownloadStatus::Downloading;
-                rec.error_message.clear();
-                claimed.push(rec.clone());
-                slots -= 1;
-            }
+        while slots > 0 {
+            let best_idx = list
+                .iter()
+                .enumerate()
+                .filter(|(_, r)| r.backend == target_kind && r.status == DownloadStatus::Queued)
+                .max_by_key(|(_, r)| (r.priority_order, r.updated_at))
+                .map(|(i, _)| i);
+            let Some(idx) = best_idx else { break };
+            list[idx].status = DownloadStatus::Downloading;
+            list[idx].error_message.clear();
+            claimed.push(list[idx].clone());
+            slots -= 1;
         }
     }
     claimed
@@ -425,6 +427,7 @@ async fn poll_rqbit_record_loop(
                 rec.status = DownloadStatus::Completed;
                 rec.upload_speed_bps = 0;
                 update_record_and_ui(&c, &weak, &rec, true);
+                crate::downloads_intake::apply_on_complete_policy(&c, &weak);
                 pump_download_queue(&c, weak.clone());
                 return;
             }

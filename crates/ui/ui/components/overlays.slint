@@ -15,6 +15,8 @@ import { BrowserModal } from "browser_modal.slint";
 import { PowerTimerModal, PowerCountdownModal } from "power_modal.slint";
 import { TvHomeOverlay } from "tv_home_grid.slint";
 import { TorrentSummaryRow } from "../types.slint";
+import { DownloadsSearchState } from "../downloads_search_state.slint";
+import { AddMagnetModal, DiskWarnModal, QuarantineModal, RutrackerDiagModal } from "downloads_modals.slint";
 
 export component MainOverlays inherits Rectangle {
     in property <int> layout-mode: 0;
@@ -130,6 +132,10 @@ export component MainOverlays inherits Rectangle {
     if BrowserState.modal-open : BrowserModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
     if PowerState.modal-open : PowerTimerModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
     if PowerState.countdown-open : PowerCountdownModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
+    if DownloadsState.add-magnet-open : AddMagnetModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
+    if DownloadsState.disk-warn-open : DiskWarnModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
+    if DownloadsState.quarantine-open : QuarantineModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
+    if DownloadsSearchState.rutracker-diag-open : RutrackerDiagModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
     if PlatformCapsState.tv-mode && PlatformCapsState.tv-home-open : TvHomeOverlay {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
         torrents: root.tv-torrents;

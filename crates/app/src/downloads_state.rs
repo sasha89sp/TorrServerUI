@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -72,6 +72,9 @@ pub struct DownloadsContext {
     pub universal_search_cat: AtomicI32,
     pub universal_search_sort: AtomicI32,
     pub share_payload: Mutex<SharePayload>,
+    pub selected_ids: Mutex<HashSet<String>>,
+    pub inspected_id: Mutex<Option<String>>,
+    pub alert_banner: Mutex<(String, String, String)>,
 }
 
 impl DownloadsContext {
@@ -152,6 +155,9 @@ impl DownloadsContext {
             universal_search_cat: AtomicI32::new(0),
             universal_search_sort: AtomicI32::new(0),
             share_payload: Mutex::new(SharePayload::default()),
+            selected_ids: Mutex::new(HashSet::new()),
+            inspected_id: Mutex::new(None),
+            alert_banner: Mutex::new((String::new(), String::new(), String::new())),
         }
     }
 

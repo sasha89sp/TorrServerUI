@@ -314,14 +314,23 @@ impl Aria2Manager {
     }
 
     pub async fn change_select_file(&self, gid: &str, file_index: i32) -> Result<(), String> {
+        self.change_select_files_csv(gid, &file_index.max(1).to_string()).await
+    }
+
+    pub async fn change_select_files_csv(&self, gid: &str, csv: &str) -> Result<(), String> {
+        if csv.trim().is_empty() {
+            return Ok(());
+        }
         let _ = self
-            .rpc_call(
-                "aria2.changeOption",
-                vec![
-                    Value::String(gid.to_string()),
-                    json!({ "select-file": file_index.max(1).to_string() }),
-                ],
-            )
+            .rpc_call("aria2.changeOption", vec![Value::String(gid.to_string()), json!({ "select-file": csv })])
+            .await?;
+        Ok(())
+    }
+
+    pub async fn change_task_sequential(&self, gid: &str, sequential: bool) -> Result<(), String> {
+        let val = if sequential { "head=32M,tail=16M" } else { "head" };
+        let _ = self
+            .rpc_call("aria2.changeOption", vec![Value::String(gid.to_string()), json!({ "bt-prioritize-piece": val })])
             .await?;
         Ok(())
     }

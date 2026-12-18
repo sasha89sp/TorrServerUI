@@ -11,7 +11,9 @@ use torrserver_ui::MainWindow;
 pub use crate::downloads_aria2_helpers::{
     refresh_storage_usage_async, start_downloads_maintenance_loop,
 };
-use crate::downloads_aria2_helpers::{resolve_aria2_magnet, transition_followed_by};
+use crate::downloads_aria2_helpers::{
+    claim_next_queued_idx, notify_zero_peers_banner, resolve_aria2_magnet, transition_followed_by,
+};
 use crate::downloads_bridge::sync_downloads_ui;
 use crate::downloads_worker::pump_download_queue;
 use crate::engine_bridge::re_render_torrents_from_cache;
@@ -69,29 +71,21 @@ pub fn claim_aria2_targets(
         .count();
     let mut slots = (aria2_parallel.clamp(1, 3) as usize).saturating_sub(active);
     let mut claimed = Vec::new();
-    for rec in list.iter_mut() {
-        if slots == 0 {
-            break;
-        }
-        if rec.backend == DownloadBackendKind::Aria2 && rec.status == DownloadStatus::Queued {
-            rec.status = DownloadStatus::Downloading;
-            rec.error_message.clear();
-            claimed.push(rec.clone());
-            slots -= 1;
-        }
+    while slots > 0 {
+        let Some(idx) = claim_next_queued_idx(&list, DownloadBackendKind::Aria2) else { break };
+        list[idx].status = DownloadStatus::Downloading;
+        list[idx].error_message.clear();
+        claimed.push(list[idx].clone());
+        slots -= 1;
     }
     if !rqbit_available {
-        for rec in list.iter_mut() {
-            if slots == 0 {
-                break;
-            }
-            if rec.backend == DownloadBackendKind::Hybrid && rec.status == DownloadStatus::Queued {
-                rec.backend = DownloadBackendKind::Aria2;
-                rec.status = DownloadStatus::Downloading;
-                rec.error_message.clear();
-                claimed.push(rec.clone());
-                slots -= 1;
-            }
+        while slots > 0 {
+            let Some(idx) = claim_next_queued_idx(&list, DownloadBackendKind::Hybrid) else { break };
+            list[idx].backend = DownloadBackendKind::Aria2;
+            list[idx].status = DownloadStatus::Downloading;
+            list[idx].error_message.clear();
+            claimed.push(list[idx].clone());
+            slots -= 1;
         }
     }
     claimed
@@ -179,6 +173,7 @@ pub async fn poll_aria2_task_loop(
     let mut announced_done = started_as_seeding;
     let mut applied_select = false;
     let mut last_progress_at = Instant::now();
+    let mut zero_peer_notified = false;
     let mut ticks: u32 = 0;
 
     loop {
@@ -316,11 +311,11 @@ pub async fn poll_aria2_task_loop(
                     && st.download_speed == 0
                 {
                     let stalled_secs = last_progress_at.elapsed().as_secs();
-                    let fb_limit = if st.connections == 0 && st.num_seeders == 0 {
-                        45
-                    } else {
-                        65
-                    };
+                    if st.connections == 0 && st.num_seeders == 0 && stalled_secs >= 15 && !zero_peer_notified {
+                        zero_peer_notified = true;
+                        notify_zero_peers_banner(&c, &weak, &rec);
+                    }
+                    let fb_limit = if st.connections == 0 && st.num_seeders == 0 { 45 } else { 65 };
                     if allow_matrix_fallback && stalled_secs >= fb_limit && mark_fallback_once(&rec.id)
                     {
                         c.downloads.aria2.stop_seeding_task(&gid).await;
@@ -372,17 +367,10 @@ pub async fn poll_aria2_task_loop(
                         update_record_and_ui(&c, &weak, &rec, true);
                         sync_lan_bridge_async(&c);
                         if !announced_done {
-                            show_toast(
-                                &c.runtime,
-                                &weak,
-                                format!("✓ Скачано (aria2c): {}", rec.file_name),
-                            );
+                            show_toast(&c.runtime, &weak, format!("✓ Скачано (aria2c): {}", rec.file_name));
+                            crate::downloads_intake::apply_on_complete_policy(&c, &weak);
                         } else {
-                            show_toast(
-                                &c.runtime,
-                                &weak,
-                                format!("✓ Раздача завершена: {}", rec.file_name),
-                            );
+                            show_toast(&c.runtime, &weak, format!("✓ Раздача завершена: {}", rec.file_name));
                         }
                         break;
                     }
