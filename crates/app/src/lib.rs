@@ -62,6 +62,8 @@ mod p2p_ui_bridge;
 #[cfg(feature = "p2p-community")]
 mod p2p_ui_community;
 #[cfg(feature = "p2p-community")]
+mod p2p_ui_family;
+#[cfg(feature = "p2p-community")]
 mod p2p_ui_mappers;
 #[cfg(feature = "p2p-community")]
 mod p2p_ui_prefs;

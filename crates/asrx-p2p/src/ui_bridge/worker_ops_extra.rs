@@ -8,8 +8,9 @@ use crate::crypto::MasterStorageKey;
 use crate::error::P2pResult;
 use crate::hlc::current_wall_ms;
 use crate::network::{
-    decode_packet, validate_hlc_not_future, verify_catalog_item_admission, verify_vote_packet_pow,
-    AckKind, IdentityVault, PacketBody, VersionedPacket,
+    decode_packet, decrypt_text_envelope, validate_hlc_not_future, verify_catalog_item_admission,
+    verify_vote_packet_pow, AckKind, IdentityVault, PacketBody, VersionedPacket,
+    E2EE_ENVELOPE_PREFIX,
 };
 use crate::storage::{
     default_ttl_days_for_room, run_full_maintenance, ChatDb, ExportService, HistoryStore,
@@ -243,13 +244,22 @@ pub(crate) fn handle_incoming_packet(
             {
                 return Ok(());
             }
+            let plain_content = if m.content.starts_with(E2EE_ENVELOPE_PREFIX) {
+                match crate::ui_bridge::worker_family::load_room_key_if_stored(st, &effective_chat_id) {
+                    Some((_, key)) => decrypt_text_envelope(&key, &effective_chat_id, &m.content)
+                        .unwrap_or_else(|_| "🔒 Нет ключа комнаты — примите актуальный инвайт".into()),
+                    None => "🔒 Зашифрованное сообщение (нет ключа комнаты — примите инвайт)".into(),
+                }
+            } else {
+                m.content.clone()
+            };
             let is_active_room = effective_chat_id == st.active_chat_id;
             let msg = ChatMessage {
                 id: m.id.clone(),
                 chat_id: effective_chat_id.clone(),
                 sender_id: m.sender_id.clone(),
                 hlc: m.hlc_timestamp.to_canonical(),
-                content: m.content.clone(),
+                content: plain_content,
                 status: MessageStatus::Delivered,
                 is_read: is_active_room,
                 is_pinned: false,
@@ -303,10 +313,55 @@ pub(crate) fn handle_incoming_packet(
                 .or_default()
                 .push(v);
         }
-        PacketBody::Ack(ack) => {
-            if ack.kind == AckKind::Delivered {
+        PacketBody::Ack(ack) => match ack.kind {
+            AckKind::Delivered => {
                 update_message_status(&db, &ack.message_id, MessageStatus::Delivered);
+                st.sink.emit(P2pUiEvent::MessageStatusUpdated {
+                    chat_id: format!("dm:{}", ack.sender_id),
+                    msg_id: ack.message_id,
+                    status: MessageStatus::Delivered,
+                });
             }
+            AckKind::Read => {
+                let dm_room = format!("dm:{}", ack.sender_id);
+                let my_id = st.identity.as_ref().map(|i| i.endpoint_id_hex()).unwrap_or_default();
+                if let Ok(conn) = db.lock_conn() {
+                    let _ = conn.execute(
+                        "UPDATE messages SET status = ?1, is_read = 1 WHERE chat_id = ?2 AND sender_id = ?3 AND status IN ('pending', 'sent', 'delivered')",
+                        params![MessageStatus::Read.as_str(), dm_room, my_id],
+                    );
+                }
+                if st.active_chat_id == dm_room {
+                    if let Ok(items) = db.list_messages(&dm_room, 80, None) {
+                        st.sink.emit(P2pUiEvent::MessagesUpdated {
+                            chat_id: dm_room,
+                            items,
+                        });
+                    }
+                }
+            }
+        },
+        PacketBody::Typing(t) => {
+            let my_id = st.identity.as_ref().map(|i| i.endpoint_id_hex()).unwrap_or_default();
+            if t.sender_id != my_id && st.typing_enabled {
+                let eff_room = if (t.chat_id.starts_with("dm:") || t.chat_id.starts_with("direct:"))
+                    && t.sender_id != my_id
+                {
+                    format!("dm:{}", t.sender_id)
+                } else {
+                    t.chat_id.clone()
+                };
+                if crate::ui_bridge::worker_family::can_use_chat_extras(st, &eff_room) {
+                    st.sink.emit(P2pUiEvent::TypingChanged {
+                        chat_id: eff_room,
+                        peer_id: t.sender_id,
+                        is_typing: t.is_typing,
+                    });
+                }
+            }
+        }
+        PacketBody::VoiceNote(v) => {
+            let _ = crate::ui_bridge::worker_family::handle_incoming_voice_note(st, v);
         }
         PacketBody::ProfileUpdate(prof) => {
             let _ = db.set_peer_display_name(&prof.sender_id, &prof.display_name);

@@ -85,6 +85,9 @@ impl P2pUiSink for SlintP2pSink {
                     p.set_active_room_title(SharedString::from(title));
                     p.set_active_room_kind(kind);
                     p.set_active_room_muted(muted);
+                    p.set_active_room_is_small_private(
+                        crate::p2p_ui_family::is_room_small_private(&ctrl, &active),
+                    );
                 }
                 P2pUiEvent::MessagesUpdated { chat_id, items } => {
                     ctrl.p2p.set_current_room(&chat_id);
@@ -107,8 +110,40 @@ impl P2pUiSink for SlintP2pSink {
                     }
                 }
                 P2pUiEvent::MessageReceived { chat_id, message } => {
+                    let self_short = p.get_endpoint_id_short().to_string();
+                    let is_self = !self_short.is_empty() && message.sender_id.starts_with(&self_short);
+                    let viewing_now = win.get_active_tab() == 9
+                        && chat_id == p.get_active_room_id().as_str();
+                    if !is_self && !viewing_now {
+                        let notify_on = ctrl
+                            .settings
+                            .lock()
+                            .map(|g| g.p2p.os_notifications_enabled)
+                            .unwrap_or(true);
+                        let (muted, room_title) = ctrl
+                            .p2p
+                            .ui_cache
+                            .lock()
+                            .map(|cache| {
+                                let (_, m, t) = cache.room_kind_for(&chat_id);
+                                (m, t)
+                            })
+                            .unwrap_or((false, chat_id.clone()));
+                        if notify_on && !muted {
+                            let author = ctrl
+                                .p2p
+                                .ui_cache
+                                .lock()
+                                .map(|cache| cache.author_label(&message.sender_id))
+                                .unwrap_or_else(|_| message.sender_id.chars().take(10).collect());
+                            let preview: String = message.content.chars().take(140).collect();
+                            torrserver_platform::send_os_notification(
+                                &format!("AsrX · {room_title}"),
+                                &format!("{author}: {preview}"),
+                            );
+                        }
+                    }
                     if chat_id == p.get_active_room_id().as_str() {
-                        let self_short = p.get_endpoint_id_short().to_string();
                         let (running, peers) = (p.get_running(), p.get_connected_peers());
                         let mut list = collect_messages_vec(&p);
                         if !list.iter().any(|r| r.msg_id.as_str() == message.id) {
@@ -294,6 +329,44 @@ impl P2pUiSink for SlintP2pSink {
                 }
                 P2pUiEvent::TotalUnreadUpdated(total) => {
                     p.set_total_unread_count(total as i32);
+                }
+                P2pUiEvent::ContactTicketCreated { ticket } => {
+                    let _ = torrserver_platform::set_clipboard_text(&ticket);
+                    p.set_my_contact_ticket(SharedString::from(ticket));
+                    show_toast(
+                        &ctrl.runtime,
+                        &weak,
+                        "Карточка контакта (E2EE) скопирована — отправьте её близкому.",
+                    );
+                }
+                P2pUiEvent::TypingChanged { chat_id, peer_id, is_typing } => {
+                    let allowed = p.get_typing_enabled()
+                        && p.get_active_room_is_small_private()
+                        && chat_id == p.get_active_room_id().as_str();
+                    if allowed {
+                        if is_typing {
+                            let author = ctrl
+                                .p2p
+                                .ui_cache
+                                .lock()
+                                .map(|cache| cache.author_label(&peer_id))
+                                .unwrap_or_else(|_| peer_id.chars().take(10).collect());
+                            p.set_typing_banner(SharedString::from(format!("{author} печатает…")));
+                            crate::p2p_ui_family::schedule_typing_clear(
+                                &ctrl,
+                                &weak,
+                                chat_id,
+                                peer_id,
+                            );
+                        } else {
+                            p.set_typing_banner(SharedString::from(""));
+                        }
+                    }
+                }
+                P2pUiEvent::VoiceNoteReceived { duration_secs, .. } => {
+                    p.set_status_note(SharedString::from(format!(
+                        "Получено голосовое сообщение ({duration_secs} с)"
+                    )));
                 }
                 P2pUiEvent::Toast { message, is_error } => {
                     p.set_status_note(SharedString::from(message.as_str()));

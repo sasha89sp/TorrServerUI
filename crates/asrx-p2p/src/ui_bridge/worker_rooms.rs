@@ -9,8 +9,9 @@ use crate::error::{P2pError, P2pResult};
 use crate::network::{
     city_topic, country_general_topic, download_file_with_resume, evaluate_geo_guidance,
     next_gossip_event, send_direct_packet, ChunkBitmap, FileTicket, GossipFeedItem, GossipService,
-    InviteTicket, NetRoomType, PacketBody, RoomSecurityState, VersionedPacket,
+    InviteTicketV2, NetRoomType, PacketBody, RoomSecurityState, VersionedPacket,
 };
+use crate::ui_bridge::worker_family::{load_room_key_if_stored, persist_room_key};
 use crate::storage::{HistoryStore, OutgoingQueueStore};
 use crate::types::{AttachmentRecord, MessageStatus, RoomRecord, RoomType};
 use crate::ui_bridge::commands::P2pUiEvent;
@@ -103,15 +104,33 @@ pub(crate) async fn join_invite_room(
     raw_ticket: &str,
     pkt_tx: &mpsc::Sender<(String, VersionedPacket)>,
 ) -> P2pResult<()> {
-    let ticket = InviteTicket::decode_string(raw_ticket)?;
-    let db = st.ensure_chat_db()?;
+    let ticket = InviteTicketV2::decode_any(raw_ticket)?;
     let rtype = RoomType::from(ticket.room_type);
-    upsert_room_record(&db, &ticket.room_id, rtype, st);
+    persist_room_key(
+        st,
+        &ticket.room_id,
+        rtype,
+        ticket.room_key,
+        ticket.key_epoch.max(1),
+        ticket.admin_ids.clone(),
+    )?;
     let peers: Vec<EndpointId> = ticket
         .bootstrap_peers
         .iter()
         .filter_map(|p| parse_endpoint_id(p))
         .collect();
+    if let Some(net) = &st.net {
+        let relay = ticket.relay_urls.first().cloned();
+        let addrs: Vec<std::net::SocketAddr> = ticket
+            .direct_addrs
+            .iter()
+            .filter_map(|s| s.parse().ok())
+            .collect();
+        for eid in &peers {
+            net.discovery
+                .add_known_contact(*eid, addrs.clone(), relay.clone());
+        }
+    }
     subscribe_topic_and_spawn(st, &ticket.room_id, ticket.room_type, peers, pkt_tx).await?;
     st.emit_rooms();
     handle_message_and_catalog_ops(st, &ticket.room_id, 80, None).await?;
@@ -213,13 +232,44 @@ pub(crate) fn create_room_invite(st: &mut WorkerState, room_id: &str) -> P2pResu
             }
         }
     }
+    let (key_epoch, room_key) = match load_room_key_if_stored(st, clean) {
+        Some((ep, k)) => (ep, k),
+        None => {
+            let sec = RoomSecurityState::new(clean, room_type, admin_ids.clone())?;
+            let k = sec.current_room_key;
+            let ep = sec.current_epoch.max(1);
+            let _ = persist_room_key(st, clean, RoomType::from(room_type), k, ep, admin_ids.clone());
+            (ep, k)
+        }
+    };
     let mut bootstrap_peers = vec![my_id];
     for p in st.connected_peers.iter().take(4) {
         if !bootstrap_peers.contains(p) {
             bootstrap_peers.push(p.clone());
         }
     }
-    let ticket = InviteTicket::generate(clean, room_type, bootstrap_peers, key_epoch, admin_ids)?;
+    let direct_addrs: Vec<String> = st
+        .net
+        .as_ref()
+        .map(|n| {
+            n.endpoint
+                .addr()
+                .ip_addrs()
+                .map(|a| a.to_string())
+                .take(4)
+                .collect()
+        })
+        .unwrap_or_default();
+    let ticket = InviteTicketV2 {
+        room_id: clean.to_string(),
+        room_type,
+        bootstrap_peers,
+        relay_urls: st.cfg.bootstrap.relays.clone(),
+        direct_addrs,
+        room_key,
+        key_epoch,
+        admin_ids,
+    };
     let encoded = ticket.encode_string()?;
     st.sink.emit(P2pUiEvent::RoomInviteCreated {
         room_id: clean.to_string(),

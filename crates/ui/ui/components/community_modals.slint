@@ -76,16 +76,23 @@ export component CommunityModals inherits Rectangle {
 
                 if P2pState.create-room-tab == 1 : VerticalLayout {
                     spacing: 8px;
-                    Text { text: "Введите EndpointId собеседника для личного чата 1-на-1:"; color: Theme.text-secondary; font-size: Theme.font-meta; wrap: word-wrap; }
-                    LineEdit { height: 32px; placeholder-text: "EndpointId собеседника..."; text <=> root.dm-peer-input; }
-                    P2pBtn {
-                        primary: true; label: "Открыть ЛС";
-                        clicked => {
-                            if (root.dm-peer-input != "") {
-                                P2pState.start-direct-chat(root.dm-peer-input);
-                                root.dm-peer-input = "";
-                                P2pState.create-room-modal-open = false;
+                    Text { text: "Вставьте EndpointId или карточку asrx-contact://v1/ близкого:"; color: Theme.text-secondary; font-size: Theme.font-meta; wrap: word-wrap; }
+                    LineEdit { height: 32px; placeholder-text: "EndpointId или asrx-contact://v1/..."; text <=> root.dm-peer-input; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        P2pBtn {
+                            primary: true; label: "Открыть E2EE ЛС";
+                            clicked => {
+                                if (root.dm-peer-input != "") {
+                                    P2pState.start-direct-chat(root.dm-peer-input);
+                                    root.dm-peer-input = "";
+                                    P2pState.create-room-modal-open = false;
+                                }
                             }
+                        }
+                        P2pBtn {
+                            label: "Моя карточка";
+                            clicked => { P2pState.create-contact-ticket(); }
                         }
                     }
                 }

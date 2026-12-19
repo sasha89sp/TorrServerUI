@@ -230,13 +230,13 @@ export component DownloadsFilterBar inherits VerticalLayout {
                     alignment: end;
 
                     SelectDropdown {
-                        width: 90px; control-height: 26px; align-right: true;
+                        width: 132px; control-height: 26px; align-right: true;
                         options: ["Качество: Все", "1080p", "4K", "720p"];
                         selected-index: DownloadsSearchState.quality-filter;
                         selected(idx, _) => { DownloadsSearchState.set-quality-filter(idx); }
                     }
                     SelectDropdown {
-                        width: 90px; control-height: 26px; align-right: true;
+                        width: 112px; control-height: 26px; align-right: true;
                         options: ["По сидам", "По размеру", "По дате", "По пирам"];
                         selected-index: DownloadsSearchState.sort-mode;
                         selected(idx, _) => { DownloadsSearchState.set-sort-mode(idx); }
@@ -285,8 +285,9 @@ export component DownloadsFilterBar inherits VerticalLayout {
                         HorizontalLayout {
                             padding-left: 6px; padding-right: 6px; spacing: 4px;
                             Text {
-                                text: "RuTracker: " + DownloadsSearchState.rutracker-count
-                                    + (DownloadsSearchState.rutracker-has-issue ? " ⚠" : "");
+                                text: DownloadsSearchState.rutracker-has-issue
+                                    ? ("RuTracker: " + DownloadsSearchState.rutracker-count + " ⚠ проверить")
+                                    : ("RuTracker: " + DownloadsSearchState.rutracker-count);
                                 color: DownloadsSearchState.rutracker-has-issue ? Theme.status-warning : Theme.text-muted;
                                 font-size: Theme.font-badge;
                                 font-weight: DownloadsSearchState.rutracker-has-issue ? 700 : 500;

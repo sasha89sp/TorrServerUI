@@ -125,10 +125,13 @@ pub fn start_music_monitor_loop(ctrl: &Arc<AppController>, weak: slint::Weak<Mai
 
             let effective_dur_ms = if snap.duration_ms > 0 { snap.duration_ms } else { cur_track.as_ref().map(|t| t.duration_ms).unwrap_or(0) };
 
-            // Pre-buffer next track 15-20s before current track finishes (desktop).
+            // Pre-buffer next track after 6s of smooth playback (or within last 20s) on desktop.
             #[cfg(not(target_os = "android"))]
             if let Some(ref tr) = cur_track {
-                if playing_now && effective_dur_ms > 25_000 && effective_dur_ms.saturating_sub(snap.position_ms) <= 20_000 {
+                let played_long_enough = snap.position_ms >= 6_000;
+                let near_end = effective_dur_ms > 25_000
+                    && effective_dur_ms.saturating_sub(snap.position_ms) <= 20_000;
+                if playing_now && (played_long_enough || near_end) {
                     let should_trigger = c.music.prebuffer_triggered_for.lock()
                         .map(|mut last| if *last != tr.id { *last = tr.id.clone(); true } else { false })
                         .unwrap_or(false);
@@ -357,7 +360,12 @@ pub(crate) async fn start_playing_track_inner(
         let proxy = resolve_active_vpn_socks5h(ctrl);
         let ytdlp_en = ctrl.settings.lock().map(|s| s.music.ytdlp_enabled).unwrap_or(true);
         let ytdlp = ctrl.music.active_ytdlp_path(ytdlp_en);
-        match resolve_direct_track_playback_url(&track, ytdlp.as_deref(), proxy.as_deref()).await {
+        let mut resolved = resolve_direct_track_playback_url(&track, ytdlp.as_deref(), proxy.as_deref()).await;
+        if resolved.is_err() && ctrl.music.current_generation() == gen {
+            tokio::time::sleep(Duration::from_millis(450)).await;
+            resolved = resolve_direct_track_playback_url(&track, ytdlp.as_deref(), proxy.as_deref()).await;
+        }
+        match resolved {
             Ok((url, ext)) => {
                 if track.file_name.trim().is_empty() {
                     track.file_name = format!("{}.{}", track.id, ext);
@@ -400,7 +408,15 @@ pub(crate) async fn start_playing_track_inner(
 
     #[cfg(not(target_os = "android"))]
     {
-        let play_path = match buffer_remote_track_desktop(ctrl, weak.clone(), &track, &stream_url, gen).await {
+        let mut buf_res = buffer_remote_track_desktop(ctrl, weak.clone(), &track, &stream_url, gen).await;
+        if matches!(&buf_res, Err(e) if e != "cancelled")
+            && track.is_direct_provider()
+            && ctrl.music.current_generation() == gen
+        {
+            tokio::time::sleep(Duration::from_millis(450)).await;
+            buf_res = buffer_remote_track_desktop(ctrl, weak.clone(), &track, &stream_url, gen).await;
+        }
+        let play_path = match buf_res {
             Ok(p) => p,
             Err(err) => {
                 if err == "cancelled" || ctrl.music.current_generation() != gen { return; }
@@ -418,7 +434,10 @@ pub(crate) async fn start_playing_track_inner(
         if ctrl.music.current_generation() != gen { return; }
         let (known_dur, gain, _) = probe_and_apply_local_audio_metadata(ctrl, weak.clone(), &mut track, play_path.clone(), gen).await;
         if let Ok(mut tf) = ctrl.music.current_temp_file.lock() { *tf = Some(play_path.clone()); }
-        cleanup_music_temp_cache(&ctrl.music.music_cache_dir, &[play_path.as_path()]);
+        let pref_keep = ctrl.music.prefetched_file.lock().ok().and_then(|g| g.as_ref().map(|(_, p)| p.clone()));
+        let mut keep: Vec<&Path> = vec![play_path.as_path()];
+        if let Some(ref kp) = pref_keep { keep.push(kp.as_path()); }
+        cleanup_music_temp_cache(&ctrl.music.music_cache_dir, &keep);
         finish_audio_start(ctrl, &weak, AudioSource::File(play_path), vol, gain, known_dur, &track, "Играет");
     }
 }

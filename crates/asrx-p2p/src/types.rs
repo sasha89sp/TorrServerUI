@@ -98,6 +98,7 @@ pub enum MessageStatus {
     Pending,
     Sent,
     Delivered,
+    Read,
     Failed,
 }
 
@@ -107,6 +108,7 @@ impl MessageStatus {
             Self::Pending => "pending",
             Self::Sent => "sent",
             Self::Delivered => "delivered",
+            Self::Read => "read",
             Self::Failed => "failed",
         }
     }
@@ -115,6 +117,7 @@ impl MessageStatus {
         match raw.trim() {
             "sent" => Self::Sent,
             "delivered" => Self::Delivered,
+            "read" => Self::Read,
             "failed" => Self::Failed,
             _ => Self::Pending,
         }

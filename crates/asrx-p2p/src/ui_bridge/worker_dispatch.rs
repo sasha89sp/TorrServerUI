@@ -6,6 +6,10 @@ use crate::network::{PolicyDecision, VersionedPacket};
 use crate::storage::{clear_evictable_blobs_safe, ExportService, HistoryStore};
 use crate::ui_bridge::commands::{P2pUiCommand, P2pUiEvent};
 use crate::ui_bridge::worker::{start_network, stop_network};
+use crate::ui_bridge::worker_family::{
+    handle_add_contact_ticket, handle_create_contact_ticket, handle_send_typing,
+    handle_send_voice_note, send_dm_read_ack,
+};
 use crate::ui_bridge::worker_ops::{
     handle_edit_or_delete, handle_message_and_catalog_ops, handle_pin_message,
     handle_publish_catalog, handle_send_message, handle_vote_catalog,
@@ -90,6 +94,9 @@ pub(crate) async fn dispatch_command(
                 }
             }
             handle_message_and_catalog_ops(st, &chat_id, limit, before_hlc).await?;
+            if before_hlc.is_none() {
+                send_dm_read_ack(st, &chat_id).await;
+            }
             st.emit_rooms();
             st.emit_total_unread();
         }
@@ -305,6 +312,29 @@ pub(crate) async fn dispatch_command(
         }
         P2pUiCommand::GlobalSearch { request_id, query } => {
             handle_global_search(st, request_id, query)?;
+        }
+        P2pUiCommand::CreateContactTicket => {
+            handle_create_contact_ticket(st)?;
+        }
+        P2pUiCommand::AddContactTicket { ticket } => {
+            handle_add_contact_ticket(st, &ticket)?;
+        }
+        P2pUiCommand::SendTyping { chat_id, is_typing } => {
+            handle_send_typing(st, chat_id, is_typing).await?;
+        }
+        P2pUiCommand::SendVoiceNote {
+            chat_id,
+            file_path,
+            duration_secs,
+        } => {
+            handle_send_voice_note(st, chat_id, file_path, duration_secs).await?;
+        }
+        P2pUiCommand::SetChatExtrasEnabled {
+            typing_enabled,
+            voice_enabled,
+        } => {
+            st.typing_enabled = typing_enabled;
+            st.voice_enabled = voice_enabled;
         }
         P2pUiCommand::ApplyAppUpdate | P2pUiCommand::Shutdown => {}
     }

@@ -22,6 +22,12 @@ pub struct P2pSettings {
     pub preserve_magnet_and_tickets: bool,
     /// Last daily SQLite `VACUUM` timestamp (Unix seconds).
     pub last_vacuum_at: i64,
+    /// Optional typing indicator strictly inside small private/DM chats (<= 12 peers).
+    pub typing_enabled: bool,
+    /// Optional voice notes strictly inside small private/DM chats (<= 12 peers).
+    pub voice_enabled: bool,
+    /// Native OS notifications for incoming unmuted P2P messages when not viewing the room.
+    pub os_notifications_enabled: bool,
 }
 
 impl Default for P2pSettings {
@@ -35,6 +41,9 @@ impl Default for P2pSettings {
             blobs_limit_gb: 5,
             preserve_magnet_and_tickets: true,
             last_vacuum_at: 0,
+            typing_enabled: true,
+            voice_enabled: true,
+            os_notifications_enabled: true,
         }
     }
 }

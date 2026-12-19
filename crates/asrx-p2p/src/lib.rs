@@ -24,14 +24,14 @@ pub use crypto::{
 pub use error::{P2pError, P2pResult};
 pub use hlc::{HlcClock, HlcTimestamp};
 pub use network::{
-    AsrxEndpoint, CatalogModerationStatus, CatalogSnapshotVerifier, ChunkBitmap,
+    AsrxEndpoint, CatalogModerationStatus, CatalogSnapshotVerifier, ChunkBitmap, ContactTicket,
     DevicePowerSnapshot, DiscoveryManager, DiscoveryTier, EndpointConfig, FileSeedRegistry,
     FileTicket, GeoRoomDescriptor, GeoTier, GossipService, GossipTopicKind, IdentityVault,
-    IdentityWarning, InviteTicket, LocalDeviceIdentity, MandatorySeedAssetKind, MnemonicStrength,
-    NetRoomType, NetworkCommand, NetworkEvent, P2pNetwork, P2pRuntimePolicy, PacketBody,
-    PolicyDecision, RoomAntiSpamGuard, RoomSecurityState, ShardPolicy, SyncProtocolHandler,
-    SyncStore, TitForTatScheduler, TrustGraph, VersionedPacket, VoteKind, VotingConfig,
-    WireEnvelope, WirePayload,
+    IdentityWarning, InviteTicket, InviteTicketV2, LocalDeviceIdentity, MandatorySeedAssetKind,
+    MnemonicStrength, NetRoomType, NetworkCommand, NetworkEvent, P2pNetwork, P2pRuntimePolicy,
+    PacketBody, PolicyDecision, RoomAntiSpamGuard, RoomSecurityState, ShardPolicy,
+    SyncProtocolHandler, SyncStore, TitForTatScheduler, TrustGraph, VersionedPacket, VoteKind,
+    VotingConfig, WireEnvelope, WirePayload, is_small_private_room, SMALL_PRIVATE_MAX_PEERS,
 };
 pub use storage::{
     checkpoint_truncate_both, clear_evictable_blobs_safe, contains_magnet_or_ticket,

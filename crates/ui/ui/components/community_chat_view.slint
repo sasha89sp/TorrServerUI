@@ -257,12 +257,24 @@ export component CommunityChatView inherits VerticalLayout {
                             }
                         }
 
-                        // Message text
+                        // Message text + optional inline voice note playback
                         Text {
                             text: msg.content;
                             color: Theme.text-primary;
                             font-size: Theme.font-body;
                             wrap: word-wrap;
+                        }
+                        if msg.is-voice : HorizontalLayout {
+                            spacing: 6px;
+                            P2pBtn {
+                                compact: true;
+                                primary: msg.voice-path != "";
+                                label: msg.voice-path != ""
+                                    ? ("▶ Слушать (" + msg.voice-secs + " с)")
+                                    : "Ожидает загрузки…";
+                                clicked => { P2pState.play-voice-note(msg.voice-path); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
                         }
 
                         // Rich magnet: / file ticket card
@@ -387,17 +399,34 @@ export component CommunityChatView inherits VerticalLayout {
                 }
             }
 
+            if P2pState.typing-enabled && P2pState.active-room-is-small-private && P2pState.typing-banner != "" : Text {
+                text: P2pState.typing-banner;
+                color: Theme.accent;
+                font-size: 11px;
+                font-italic: true;
+            }
+
             HorizontalLayout {
                 spacing: 6px;
                 CommIconBtn {
                     icon: @image-url("../icons/link.svg");
                     clicked => { P2pState.open-drawer(0); }
                 }
+                if P2pState.voice-enabled && P2pState.active-room-is-small-private : P2pBtn {
+                    compact: true;
+                    label: "🎤";
+                    clicked => { P2pState.send-voice-note(P2pState.active-room-id); }
+                }
                 LineEdit {
                     horizontal-stretch: 1;
                     height: 32px;
                     placeholder-text: "Сообщение или magnet:?xt=... (Enter — отправить)";
                     text <=> root.draft-text;
+                    edited(val) => {
+                        if (P2pState.typing-enabled && P2pState.active-room-is-small-private) {
+                            P2pState.send-typing(P2pState.active-room-id, val != "");
+                        }
+                    }
                     accepted(val) => {
                         if (val != "") {
                             if (root.editing-msg-id != "") {

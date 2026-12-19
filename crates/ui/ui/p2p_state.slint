@@ -30,6 +30,14 @@ export global P2pState {
     in-out property <int> group-ttl-days: 90;
     in-out property <int> blobs-limit-gb: 5;
     in-out property <bool> preserve-links: true;
+    // Family small-private-chat extras (opt-out toggles, strictly DMs / private groups <= 12 peers)
+    in-out property <bool> typing-enabled: true;
+    in-out property <bool> voice-enabled: true;
+    in-out property <bool> os-notifications-enabled: true;
+    in-out property <bool> active-room-is-small-private: false;
+    in-out property <string> typing-banner: "";
+    in-out property <string> my-contact-ticket: "";
+    in-out property <string> contact-ticket-input: "";
 
     // Unified 4-zone workspace state
     in-out property <int> active-subtab: 0; // kept synced (0=chat, 2=catalog) for legacy callers
@@ -149,4 +157,14 @@ export global P2pState {
     callback open-magnet-in-downloader(string);
     callback watch-magnet-in-matrix(string);
     callback copy-p2p-text(string, string);
+
+    // Family contact tickets (asrx-contact://v1/), typing, voice notes & OS notifications
+    callback create-contact-ticket();
+    callback add-contact-ticket(string);
+    callback send-typing(string, bool); // chat-id, is-typing
+    callback send-voice-note(string); // chat-id (opens audio picker)
+    callback play-voice-note(string); // local path
+    callback toggle-typing-enabled();
+    callback toggle-voice-enabled();
+    callback toggle-os-notifications();
 }

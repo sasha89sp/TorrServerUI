@@ -22,8 +22,10 @@ pub fn build_p2p_sink(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) 
 
 pub fn sync_and_wire_p2p(ctrl: &Arc<AppController>, ui: &MainWindow) {
     sync_p2p_settings_to_ui(ctrl, ui);
+    crate::p2p_ui_family::sync_family_settings(ctrl, ui);
     wire_p2p_settings_callbacks(ctrl, ui);
     wire_p2p_community_callbacks(ctrl, ui);
+    crate::p2p_ui_family::wire_p2p_family_callbacks(ctrl, ui);
     crate::p2p_ui_prefs::wire_p2p_prefs_callbacks(ctrl, ui);
 }
 

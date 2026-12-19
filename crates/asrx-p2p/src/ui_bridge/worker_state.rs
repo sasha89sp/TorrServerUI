@@ -97,6 +97,8 @@ pub(crate) struct WorkerState {
     pub direct_tx: Option<mpsc::Sender<crate::network::IncomingDirectPacket>>,
     pub peer_evt_tx: Option<mpsc::Sender<(bool, EndpointId)>>,
     pub local_display_name: String,
+    pub typing_enabled: bool,
+    pub voice_enabled: bool,
 }
 
 impl WorkerState {
@@ -136,6 +138,8 @@ impl WorkerState {
             direct_tx: None,
             peer_evt_tx: None,
             local_display_name: String::new(),
+            typing_enabled: true,
+            voice_enabled: true,
         }
     }
 

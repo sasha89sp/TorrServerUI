@@ -220,3 +220,29 @@ pub struct ProfileUpdatePacket {
     pub hlc_timestamp: HlcTimestamp,
     pub signature: Vec<u8>,
 }
+
+/// Ephemeral typing indicator strictly for small private/DM rooms (never stored in SQLite).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TypingPacket {
+    pub chat_id: String,
+    pub sender_id: String,
+    pub is_typing: bool,
+    pub hlc_timestamp: HlcTimestamp,
+}
+
+/// Short voice note strictly for small private/DM rooms.
+/// Payloads <= 28 KB may ride inline; longer notes fetch lazily via `file_ticket` (ALPN_FILES).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VoiceNotePacket {
+    pub id: String,
+    pub chat_id: String,
+    pub sender_id: String,
+    pub duration_secs: u32,
+    pub mime_type: String,
+    pub blake3_hash: String,
+    pub file_ticket: Option<String>,
+    pub inline_bytes: Option<Vec<u8>>,
+    pub hlc_timestamp: HlcTimestamp,
+    pub key_epoch: u64,
+    pub signature: Vec<u8>,
+}

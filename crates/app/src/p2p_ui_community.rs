@@ -64,6 +64,10 @@ pub fn wire_p2p_community_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) 
                 ps.set_active_room_title(SharedString::from(title));
                 ps.set_active_room_kind(kind);
                 ps.set_active_room_muted(muted);
+                ps.set_typing_banner(SharedString::from(""));
+                ps.set_active_room_is_small_private(
+                    crate::p2p_ui_family::is_room_small_private(&c, &id),
+                );
                 ps.set_rooms(torrserver_ui::slint::ModelRc::new(
                     torrserver_ui::slint::VecModel::from(room_rows),
                 ));
@@ -208,6 +212,10 @@ pub fn wire_p2p_community_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) 
         p.on_create_room(move |name, kind_idx| {
             let rid = name.trim().to_string();
             if rid.is_empty() {
+                return;
+            }
+            if rid.starts_with("asrx-contact://") {
+                let _ = c.p2p.send_cmd(P2pUiCommand::AddContactTicket { ticket: rid });
                 return;
             }
             if rid.starts_with("asrx-invite://") {

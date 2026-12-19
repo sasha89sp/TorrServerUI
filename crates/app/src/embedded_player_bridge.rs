@@ -1,7 +1,7 @@
 //! Core runtime bridge for the embedded `libmpv` player (Option B: Hardware GPU on desktop,
 //! adaptive dirty-flagged Software RGBA fallback / Android), playlist auto-advance, and sync.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -34,6 +34,10 @@ pub(crate) struct ActiveMeta {
     pub stop_after_current: bool,
     pub viewport_w: i32,
     pub viewport_h: i32,
+    pub scale_factor: f32,
+    pub auto_hide_osd_secs: u32,
+    pub last_activity: Instant,
+    pub hud_visible: bool,
 }
 
 pub(crate) struct ActiveSessionHandle {
@@ -69,12 +73,25 @@ pub(crate) fn send_cmd(cmd: PlayerCmd) {
     }
 }
 
+static SHUFFLE_SEED: AtomicUsize = AtomicUsize::new(0x9E37_79B9);
+
+pub(crate) fn note_osd_activity() {
+    if let Ok(guard) = active_slot().lock() {
+        if let Some(handle) = guard.as_ref() {
+            if let Ok(mut m) = handle.meta.lock() {
+                m.last_activity = Instant::now();
+                m.hud_visible = true;
+            }
+        }
+    }
+}
+
 pub(crate) fn update_viewport_size(w: i32, h: i32) {
     if let Ok(guard) = active_slot().lock() {
         if let Some(handle) = guard.as_ref() {
             if let Ok(mut m) = handle.meta.lock() {
-                m.viewport_w = w.clamp(320, 1280);
-                m.viewport_h = h.clamp(180, 720);
+                m.viewport_w = w.clamp(320, 3840);
+                m.viewport_h = h.clamp(180, 2160);
             }
         }
     }
@@ -90,7 +107,13 @@ pub(crate) fn step_playlist(weak: &slint::Weak<MainWindow>, dir: i32) {
         let cur_idx = m.playlist.iter().position(|e| e.file_id == m.file_id).unwrap_or(0) as i32;
         let len = m.playlist.len() as i32;
         let next_idx = if m.shuffle && len > 1 {
-            ((now_unix_secs().unsigned_abs() as i32) % (len - 1) + cur_idx + 1).rem_euclid(len)
+            let mut x = SHUFFLE_SEED.fetch_add(1, Ordering::Relaxed)
+                .wrapping_add(now_unix_secs().unsigned_abs() as usize);
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            let step = (x % ((len - 1) as usize)) as i32 + 1;
+            (cur_idx + step).rem_euclid(len)
         } else {
             let candidate = cur_idx + dir;
             if m.repeat_mode == 2 {
@@ -212,6 +235,10 @@ pub fn play_in_embedded_player(
         stop_after_current: false,
         viewport_w: 960,
         viewport_h: 540,
+        scale_factor: 1.0,
+        auto_hide_osd_secs: p_cfg.auto_hide_osd_secs,
+        last_activity: Instant::now(),
+        hud_visible: true,
     }));
 
     if let Ok(mut guard) = active_slot().lock() {
@@ -221,10 +248,16 @@ pub fn play_in_embedded_player(
     let w_open = weak.clone();
     let title_ui = title.clone();
     let url_ui = target.clone();
+    let meta_scale = Arc::clone(&meta);
     let _ = slint::invoke_from_event_loop(move || {
         if let Some(win) = w_open.upgrade() {
+            let sf = win.window().scale_factor().max(1.0);
+            if let Ok(mut m) = meta_scale.lock() {
+                m.scale_factor = sf;
+            }
             let st = win.global::<EmbeddedPlayerState>();
             st.set_open(true); st.set_playing(true); st.set_muted(false);
+            st.set_playback_error(false);
             st.set_is_gpu_mode(is_gpu);
             st.set_render_backend_label(SharedString::from(backend.label()));
             st.set_has_frame(false); st.set_hud_visible(true);
@@ -269,6 +302,10 @@ fn spawn_render_loop(
             let mut last_meta_poll = Instant::now() - Duration::from_secs(10);
             let mut last_stats_poll = Instant::now() - Duration::from_secs(10);
 
+            let started_at = Instant::now();
+            let mut had_playback = false;
+            let mut ended_with_error = false;
+
             loop {
                 if stop.load(Ordering::Relaxed) { break; }
                 while let Ok(cmd) = rx.try_recv() {
@@ -276,8 +313,12 @@ fn spawn_render_loop(
                         stop.store(true, Ordering::SeqCst);
                         break;
                     }
+                    if let Ok(mut m) = meta.lock() {
+                        m.last_activity = Instant::now();
+                    }
                     if let PlayerCmd::LoadUrl { .. } = &cmd {
                         last_meta_poll = Instant::now() - Duration::from_secs(10);
+                        had_playback = false;
                     }
                     if let Some(msg) = apply_player_cmd(&mut session, &mut toggles, cmd) {
                         show_toast(&ctrl.runtime, &weak, msg);
@@ -286,15 +327,26 @@ fn spawn_render_loop(
                 if stop.load(Ordering::Relaxed) { break; }
 
                 let (pos_f, dur_f) = session.position_and_duration();
+                if dur_f > 0.5 || pos_f > 1.0 {
+                    had_playback = true;
+                }
                 let pos_secs = pos_f.max(0.0) as u64;
                 let dur_secs = dur_f.max(0.0) as u64;
-                let (fid, is_series, vw, vh) = meta.lock().map(|mut m| {
+                let (fid, is_series, vw, vh, scale_factor, auto_hide_secs, hud_now) = meta.lock().map(|mut m| {
                     m.last_pos_secs = pos_secs;
-                    (m.file_id, m.is_series_hint, m.viewport_w, m.viewport_h)
-                }).unwrap_or((1, false, 960, 540));
+                    if !toggles.paused && m.auto_hide_osd_secs > 0 && m.hud_visible
+                        && m.last_activity.elapsed() >= Duration::from_secs(u64::from(m.auto_hide_osd_secs))
+                    {
+                        m.hud_visible = false;
+                    }
+                    (m.file_id, m.is_series_hint, m.viewport_w, m.viewport_h, m.scale_factor.max(1.0), m.auto_hide_osd_secs, m.hud_visible)
+                }).unwrap_or((1, false, 960, 540, 1.0, 0, true));
 
                 if is_gpu {
-                    session.update_gpu_viewport(0, 44, vw.max(320), vh.max(180), true);
+                    let top_y = if hud_now { (44.0 * scale_factor).round() as i32 } else { 0 };
+                    let phys_w = (vw.max(320) as f32 * scale_factor).round() as i32;
+                    let phys_h = (vh.max(180) as f32 * scale_factor).round() as i32;
+                    session.update_gpu_viewport(0, top_y, phys_w, phys_h, true);
                 }
 
                 let frame_opt = if !is_gpu && session.has_new_sw_frame() {
@@ -308,12 +360,20 @@ fn spawn_render_loop(
                 };
 
                 let w_ui = weak.clone();
+                let meta_sf = Arc::clone(&meta);
                 let playing = !toggles.paused;
                 let muted = toggles.muted;
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(win) = w_ui.upgrade() {
+                        let sf = win.window().scale_factor().max(1.0);
+                        if (sf - scale_factor).abs() > 0.01 {
+                            if let Ok(mut m) = meta_sf.lock() { m.scale_factor = sf; }
+                        }
                         let st = win.global::<EmbeddedPlayerState>();
                         if !st.get_open() { return; }
+                        if auto_hide_secs > 0 && st.get_hud_visible() != hud_now && !st.get_drawer_open() && !st.get_playback_error() {
+                            st.set_hud_visible(hud_now);
+                        }
                         if let Some(buf) = frame_opt {
                             st.set_frame(Image::from_rgba8(buf));
                             st.set_has_frame(true);
@@ -343,6 +403,10 @@ fn spawn_render_loop(
                 }
 
                 if session.is_eof() {
+                    if !had_playback && started_at.elapsed() < Duration::from_secs(12) && dur_f <= 0.0 && pos_f < 1.0 {
+                        ended_with_error = true;
+                        break;
+                    }
                     let (rep, stop_after, has_next) = meta.lock().map(|m| (m.repeat_mode, m.stop_after_current, m.playlist.len() > 1)).unwrap_or((0, false, false));
                     if rep == 1 {
                         session.seek_abs(0.0);
@@ -369,7 +433,18 @@ fn spawn_render_loop(
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(win) = w_close.upgrade() {
                     let st = win.global::<EmbeddedPlayerState>();
-                    st.set_open(false); st.set_playing(false); st.set_has_frame(false);
+                    st.set_playing(false);
+                    if ended_with_error {
+                        st.set_hud_visible(true);
+                        st.set_playback_error(true);
+                        st.set_status_note(SharedString::from(
+                            "Не удалось открыть видеопоток (ошибка сети, кодека или пустой файл). Попробуйте внешний плеер.",
+                        ));
+                    } else {
+                        st.set_open(false);
+                        st.set_has_frame(false);
+                        st.set_playback_error(false);
+                    }
                 }
             });
         })

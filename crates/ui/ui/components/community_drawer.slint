@@ -193,14 +193,54 @@ export component CommunityDrawer inherits Rectangle {
                                 label: P2pState.relay-only ? "Скрывать IP (Relay-only): ВКЛ" : "Скрывать IP (Relay-only): ВЫКЛ";
                                 clicked => { P2pState.toggle-relay-only(); }
                             }
+                            Rectangle { height: 1px; background: Theme.border-default; }
+                            Text { text: "Личные чаты (≤ 12 уч.) и уведомления"; color: Theme.text-secondary; font-size: 11px; font-weight: 600; }
+                            P2pBtn {
+                                active: P2pState.typing-enabled;
+                                label: P2pState.typing-enabled ? "Статус «печатает…»: ВКЛ" : "Статус «печатает…»: ВЫКЛ";
+                                clicked => { P2pState.toggle-typing-enabled(); }
+                            }
+                            P2pBtn {
+                                active: P2pState.voice-enabled;
+                                label: P2pState.voice-enabled ? "Голосовые сообщения: ВКЛ" : "Голосовые сообщения: ВЫКЛ";
+                                clicked => { P2pState.toggle-voice-enabled(); }
+                            }
+                            P2pBtn {
+                                active: P2pState.os-notifications-enabled;
+                                label: P2pState.os-notifications-enabled ? "Уведомления ОС: ВКЛ" : "Уведомления ОС: ВЫКЛ";
+                                clicked => { P2pState.toggle-os-notifications(); }
+                            }
                         }
 
                         // Subtab 1: Контакты и Игнор
                         if P2pState.settings-subtab == 1 : VerticalLayout {
                             spacing: 7px;
+                            Text { text: "Семья / Контакт 1-на-1 (E2EE)"; color: Theme.text-primary; font-size: Theme.font-meta; font-weight: 700; }
+                            P2pBtn {
+                                primary: true;
+                                label: "Создать мою карточку (asrx-contact://)";
+                                clicked => { P2pState.create-contact-ticket(); }
+                            }
+                            if P2pState.my-contact-ticket != "" : HorizontalLayout {
+                                spacing: 4px;
+                                LineEdit { horizontal-stretch: 1; height: 26px; text: P2pState.my-contact-ticket; read-only: true; }
+                                P2pBtn { compact: true; label: "Копир."; clicked => { P2pState.copy-p2p-text(P2pState.my-contact-ticket, "Карточка контакта"); } }
+                            }
+                            HorizontalLayout {
+                                spacing: 4px;
+                                LineEdit {
+                                    horizontal-stretch: 1;
+                                    height: 26px;
+                                    placeholder-text: "asrx-contact://v1/...";
+                                    text <=> P2pState.contact-ticket-input;
+                                    accepted(val) => { P2pState.add-contact-ticket(val); }
+                                }
+                                P2pBtn { compact: true; label: "Добавить"; clicked => { P2pState.add-contact-ticket(P2pState.contact-ticket-input); } }
+                            }
+                            Rectangle { height: 1px; background: Theme.border-default; }
                             Text { text: "Контакты, WoT и Игнор"; color: Theme.text-primary; font-size: Theme.font-meta; font-weight: 700; }
                             if P2pState.peers.length == 0 : Text {
-                                text: "Список пуст. Кликните по имени автора в чате или каталоге.";
+                                text: "Список пуст. Добавьте карточку контакта или кликните по имени автора в чате.";
                                 color: Theme.text-muted; font-size: 11px; wrap: word-wrap;
                             }
                             for peer in P2pState.peers : Rectangle {

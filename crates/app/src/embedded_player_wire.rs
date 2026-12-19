@@ -76,6 +76,7 @@ fn wire_settings_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow, ep: &Embe
 
 fn wire_transport_and_playlist(ctrl: &Arc<AppController>, ui: &MainWindow, ep: &EmbeddedPlayerState<'_>) {
     ep.on_toggle_play(|| send_cmd(PlayerCmd::TogglePlay));
+    ep.on_touch_osd(crate::embedded_player_bridge::note_osd_activity);
     ep.on_seek_to(|s| send_cmd(PlayerCmd::SeekTo(s as f64)));
     ep.on_seek_rel(|d| send_cmd(PlayerCmd::SeekRel(d as f64)));
     ep.on_frame_step(|dir| send_cmd(PlayerCmd::FrameStep(dir)));

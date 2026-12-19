@@ -1,6 +1,7 @@
 pub mod commands;
 pub mod worker;
 pub(crate) mod worker_dispatch;
+pub(crate) mod worker_family;
 pub(crate) mod worker_ops;
 pub(crate) mod worker_ops_extra;
 pub(crate) mod worker_prefs;

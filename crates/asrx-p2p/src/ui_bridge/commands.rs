@@ -214,6 +214,23 @@ pub enum P2pUiCommand {
         request_id: u64,
         query: String,
     },
+    CreateContactTicket,
+    AddContactTicket {
+        ticket: String,
+    },
+    SendTyping {
+        chat_id: String,
+        is_typing: bool,
+    },
+    SendVoiceNote {
+        chat_id: String,
+        file_path: PathBuf,
+        duration_secs: u32,
+    },
+    SetChatExtrasEnabled {
+        typing_enabled: bool,
+        voice_enabled: bool,
+    },
     Shutdown,
 }
 
@@ -330,6 +347,20 @@ pub enum P2pUiEvent {
         items: Vec<GlobalSearchHit>,
     },
     TotalUnreadUpdated(u32),
+    ContactTicketCreated {
+        ticket: String,
+    },
+    TypingChanged {
+        chat_id: String,
+        peer_id: String,
+        is_typing: bool,
+    },
+    VoiceNoteReceived {
+        chat_id: String,
+        msg_id: String,
+        local_path: String,
+        duration_secs: u32,
+    },
 }
 
 pub type NetEvent = P2pUiEvent;

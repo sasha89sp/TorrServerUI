@@ -1,39 +1,8 @@
-import { LineEdit, ScrollView } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { DownloadsSearchState, DlSearchRow } from "../downloads_search_state.slint";
-import { MiniConsoleState } from "../stage8_state.slint";
 import { ShareState } from "../share_state.slint";
 import { DlBtn, DlIconBtn } from "download_item_card.slint";
-
-component DlSearchCatChip inherits Rectangle {
-    in property <string> label;
-    in property <bool> active: false;
-    callback clicked();
-
-    height: 24px;
-    border-radius: Theme.radius-control;
-    background: active ? Theme.accent : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
-    border-width: 1px;
-    border-color: active ? Theme.accent : Theme.border-default;
-
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-
-    HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
-        alignment: center;
-        Text {
-            text: root.label;
-            color: active ? Theme.text-on-accent : Theme.text-secondary;
-            font-size: Theme.font-badge;
-            font-weight: active ? 600 : 500;
-            vertical-alignment: center;
-        }
-    }
-}
 
 component DlSearchResultCard inherits Rectangle {
     in property <DlSearchRow> item;
@@ -43,11 +12,15 @@ component DlSearchResultCard inherits Rectangle {
     border-radius: Theme.radius-control;
     background: Theme.bg-elevated;
     border-width: 1px;
-    border-color: Theme.border-default;
+    border-color: ta.has-hover ? Theme.accent.transparentize(0.45) : Theme.border-default;
     opacity: item.is-dead ? 0.55 : 1.0;
 
+    ta := TouchArea {
+        mouse-cursor: default;
+    }
+
     VerticalLayout {
-        padding: 9px;
+        padding: 10px;
         spacing: 6px;
 
         HorizontalLayout {
@@ -104,113 +77,37 @@ export component DownloadsSearchPanel inherits Rectangle {
     border-radius: Theme.radius-card;
     background: Theme.bg-surface;
     border-width: 1px;
-    border-color: DownloadsSearchState.results.length > 0
-        ? Theme.accent.transparentize(0.55)
-        : Theme.border-default;
+    border-color: Theme.border-default;
 
+    // IMPORTANT: Do NOT set `alignment: start` here, otherwise ScrollView with
+    // `vertical-stretch: 1` collapses to its minimum height in Slint layouts.
     VerticalLayout {
-        padding: narrow-pane ? 10px : 14px;
-        spacing: 9px;
-        alignment: start;
+        padding: narrow-pane ? 8px : 10px;
+        spacing: 8px;
 
-        if full-screen : HorizontalLayout {
+        // Compact single status row (search input, categories, sort and back button live in TopBar/FilterBar).
+        if DownloadsSearchState.loading || DownloadsSearchState.status-note != "" || DownloadsSearchState.results.length > 0 : HorizontalLayout {
             spacing: 8px;
             alignment: space-between;
+            vertical-stretch: 0;
 
-            HorizontalLayout {
-                spacing: 8px;
-                alignment: start;
-                if !narrow-pane : DlBtn {
-                    label: "← Офлайн загрузки";
-                    clicked => { MiniConsoleState.downloads-subtab = 0; }
-                }
-                Text {
-                    text: "Поиск торрентов (RuTor / RuTracker / JacRed)";
-                    color: Theme.text-primary;
-                    font-size: Theme.font-panel-title;
-                    font-weight: 600;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
+            Text {
+                horizontal-stretch: 1;
+                text: DownloadsSearchState.loading
+                    ? "Выполняется поиск по RuTor / RuTracker / JacRed..."
+                    : (DownloadsSearchState.status-note != ""
+                        ? DownloadsSearchState.status-note
+                        : ("Найдено раздач: " + DownloadsSearchState.results.length));
+                color: DownloadsSearchState.loading ? Theme.accent : Theme.text-secondary;
+                font-size: Theme.font-badge;
+                vertical-alignment: center;
+                overflow: elide;
             }
 
             if DownloadsSearchState.results.length > 0 : DlBtn {
                 label: "Очистить (" + DownloadsSearchState.results.length + ")";
                 clicked => { DownloadsSearchState.clear-results(); }
             }
-        }
-
-        HorizontalLayout {
-            spacing: 6px;
-            height: narrow-pane ? 34px : 32px;
-
-            LineEdit {
-                horizontal-stretch: 1;
-                min-width: 80px;
-                text <=> DownloadsSearchState.query;
-                placeholder-text: narrow-pane
-                    ? "Игры, софт, фильмы, музыка, книги..."
-                    : "Поиск любых торрентов (программы, игры, фильмы, сериалы, музыка, книги)...";
-                accepted(val) => { DownloadsSearchState.submit-search(val); }
-            }
-
-            if DownloadsSearchState.query != "" : DlBtn {
-                label: "×";
-                icon-only: true;
-                tooltip-text: "Очистить строку поиска";
-                clicked => { DownloadsSearchState.query = ""; }
-            }
-
-            DlBtn {
-                label: DownloadsSearchState.loading ? (narrow-pane ? "..." : "Поиск...") : "Найти";
-                primary: true;
-                tooltip-text: "Искать по всем категориям (RuTor, RuTracker, JacRed)";
-                clicked => { DownloadsSearchState.submit-search(DownloadsSearchState.query); }
-            }
-        }
-
-        // Category pills
-        ScrollView {
-            height: 26px;
-            vertical-scrollbar-policy: always-off;
-            horizontal-scrollbar-policy: as-needed;
-
-            HorizontalLayout {
-                spacing: 5px;
-                alignment: start;
-                for cname[idx] in [
-                    "Все категории", "Программы", "Игры", "Фильмы", "Сериалы", "Музыка", "Книги",
-                ] : DlSearchCatChip {
-                    label: cname;
-                    active: DownloadsSearchState.category-filter == idx;
-                    clicked => { DownloadsSearchState.set-category-filter(idx); }
-                }
-            }
-        }
-
-        // Sort pills
-        HorizontalLayout {
-            spacing: 5px;
-            alignment: start;
-            Text {
-                text: "Сортировка:";
-                color: Theme.text-muted;
-                font-size: Theme.font-badge;
-                vertical-alignment: center;
-            }
-            for sname[sidx] in ["Сиды", "Размер", "Дата", "Пиры"] : DlSearchCatChip {
-                label: sname;
-                active: DownloadsSearchState.sort-mode == sidx;
-                clicked => { DownloadsSearchState.set-sort-mode(sidx); }
-            }
-        }
-
-        if DownloadsSearchState.status-note != "" : Text {
-            text: DownloadsSearchState.status-note;
-            color: Theme.text-secondary;
-            font-size: Theme.font-badge;
-            vertical-alignment: center;
-            wrap: word-wrap;
         }
 
         if DownloadsSearchState.results.length == 0 && !DownloadsSearchState.loading : Rectangle {
@@ -231,7 +128,7 @@ export component DownloadsSearchPanel inherits Rectangle {
                     horizontal-alignment: center;
                 }
                 Text {
-                    text: "Введите название игры, программы, фильма, книги или музыки и нажмите «Найти» — раздачи можно сразу скачать через librqbit / aria2c или добавить в MatriX.";
+                    text: "Введите запрос в верхней строке и нажмите Enter или значок поиска — раздачи можно сразу скачать через librqbit / aria2c или добавить в MatriX.";
                     color: Theme.text-muted;
                     font-size: Theme.font-meta;
                     horizontal-alignment: center;
@@ -242,6 +139,7 @@ export component DownloadsSearchPanel inherits Rectangle {
 
         if DownloadsSearchState.results.length > 0 : dl-search-sv := ScrollView {
             vertical-stretch: 1;
+            min-height: 180px;
             horizontal-scrollbar-policy: always-off;
 
             VerticalLayout {

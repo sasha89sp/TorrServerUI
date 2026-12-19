@@ -72,7 +72,23 @@ pub(crate) async fn handle_send_message(
         .as_ref()
         .map(|n| n.session_nonce)
         .unwrap_or(1);
-    let sign_bytes = format!("msg:{msg_id}:{chat_id}:{sender_id}:{trimmed}").into_bytes();
+    let is_public_plain = chat_id.starts_with("geo:")
+        || chat_id.starts_with("catalog:")
+        || chat_id.starts_with("pub:")
+        || chat_id == "community-ru";
+    let (wire_epoch, wire_content) = if !is_public_plain {
+        if let Some((epoch, key)) = crate::ui_bridge::worker_family::load_room_key_if_stored(st, &chat_id) {
+            match crate::network::encrypt_text_envelope(&key, &chat_id, epoch, &trimmed) {
+                Ok(enc) => (epoch, enc),
+                Err(_) => (1, trimmed.clone()),
+            }
+        } else {
+            (1, trimmed.clone())
+        }
+    } else {
+        (1, trimmed.clone())
+    };
+    let sign_bytes = format!("msg:{msg_id}:{chat_id}:{sender_id}:{wire_content}").into_bytes();
     let pkt = VersionedPacket::new(
         nonce,
         PacketBody::Message(MessagePacket {
@@ -80,8 +96,8 @@ pub(crate) async fn handle_send_message(
             chat_id: chat_id.clone(),
             sender_id,
             hlc_timestamp: hlc.clone(),
-            key_epoch: 1,
-            content: trimmed,
+            key_epoch: wire_epoch,
+            content: wire_content,
             pow_nonce: None,
             signature: id.sign_bytes(&sign_bytes),
             attachments_meta: Vec::new(),

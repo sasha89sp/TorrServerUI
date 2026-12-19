@@ -51,6 +51,7 @@ export global EmbeddedPlayerState {
     in-out property <bool> borderless: false;
     in-out property <bool> pip-mode: false;
     in-out property <bool> hud-visible: true;
+    in-out property <bool> playback-error: false;
     in-out property <bool> stats-open: false;
     in-out property <bool> drawer-open: false;
     in-out property <int> drawer-tab: 0; // 0=Playlist, 1=Audio, 2=Subs, 3=Video, 4=Chapters, 5=Bookmarks
@@ -168,6 +169,7 @@ export global EmbeddedPlayerState {
     callback toggle-borderless();
     callback toggle-pip();
     callback viewport-resized(int, int);
+    callback touch-osd();
     callback take-screenshot();
 
     // Audio callbacks

@@ -76,6 +76,7 @@ pub(crate) fn map_message_row(
     } else {
         "--:--".to_string()
     };
+    let (is_voice, voice_secs, voice_path, display_body) = parse_voice_note(&body_text);
     P2pMessageRow {
         msg_id: SharedString::from(m.id),
         chat_id: SharedString::from(m.chat_id),
@@ -85,7 +86,7 @@ pub(crate) fn map_message_row(
         author_label: SharedString::from(author_label),
         wot_badge,
         reply_preview: SharedString::from(reply_preview),
-        content: SharedString::from(body_text),
+        content: SharedString::from(display_body),
         time_text: SharedString::from(time_text),
         status_label: SharedString::from(status_label(m.status, running, peers)),
         pinned: m.is_pinned,
@@ -94,6 +95,9 @@ pub(crate) fn map_message_row(
         magnet_uri: SharedString::from(magnet),
         has_ticket: !ticket.is_empty(),
         file_ticket: SharedString::from(ticket),
+        is_voice,
+        voice_path: SharedString::from(voice_path),
+        voice_secs,
     }
 }
 
@@ -184,9 +188,32 @@ pub(crate) fn status_label(st: MessageStatus, running: bool, peers: i32) -> &'st
             }
         }
         MessageStatus::Sent => "Отпр.",
-        MessageStatus::Delivered => "Доставл.",
+        MessageStatus::Delivered => "✓ Доставл.",
+        MessageStatus::Read => "✓✓ Прочит.",
         MessageStatus::Failed => "Ошибка",
     }
+}
+
+fn parse_voice_note(body: &str) -> (bool, i32, String, String) {
+    const PREFIX: &str = "🎤 Голосовое сообщение";
+    if let Some(rest) = body.strip_prefix(PREFIX) {
+        let secs = rest
+            .split_once('(')
+            .and_then(|(_, r)| r.split_once('с'))
+            .and_then(|(num, _)| num.trim().parse::<i32>().ok())
+            .unwrap_or(0);
+        let (label_part, path_part) = body
+            .split_once(" | ")
+            .map(|(a, b)| (a.trim(), b.trim()))
+            .unwrap_or((body.trim(), ""));
+        let clean_path = if path_part.starts_with("ticket:") {
+            String::new()
+        } else {
+            path_part.to_string()
+        };
+        return (true, secs, clean_path, label_part.to_string());
+    }
+    (false, 0, String::new(), body.to_string())
 }
 
 fn split_reply_prefix(raw: &str) -> (String, String) {

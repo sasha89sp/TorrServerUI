@@ -66,7 +66,7 @@ export component InspectorFileTab inherits VerticalLayout {
             HorizontalLayout {
                 alignment: space-between;
                 Text {
-                    text: "Файлы раздачи (only_files)";
+                    text: "Файлы раздачи";
                     color: Theme.text-muted;
                     font-size: Theme.font-badge;
                     font-weight: 600;
@@ -163,7 +163,7 @@ export component InspectorFileTab inherits VerticalLayout {
             spacing: 7px;
 
             CheckRow {
-                label: "Sequential Download (стриминг по порядку)";
+                label: "По порядку (для стриминга)";
                 checked: DownloadsState.insp-sequential;
                 font-size: Theme.font-badge;
                 toggled => { DownloadsState.toggle-item-sequential(DownloadsState.insp-id); }
@@ -179,7 +179,7 @@ export component InspectorFileTab inherits VerticalLayout {
                 spacing: 6px;
                 DlBtn {
                     horizontal-stretch: 1;
-                    label: "Recheck BLAKE3";
+                    label: "Проверить BLAKE3";
                     clicked => { DownloadsState.recheck-item-integrity(DownloadsState.insp-id); }
                 }
                 DlBtn {

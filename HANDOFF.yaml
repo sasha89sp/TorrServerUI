@@ -3,11 +3,14 @@ version: "1.5.0"
 current_stage: 8
 last_updated: "2026-12-19"
 next_action: >
-  Завершена Волна 9 ветки v1.5.0 (поверх Волны 8): полнофункциональный встроенный плеер `libmpv` — вариант Б (`vo=gpu` + адаптивный SW RGBA fallback) со всеми функциями Волн 1 и 2.
-  Все 25 затронутых файлов `.rs`/`.slint` проверены Python-аудитом: 0 файлов > 500 строк (settings.rs = 499, main.slint = 492), 0 TODO/заглушек, идеальный баланс фигурных скобок (включая исправление лишней `}` в `embedded_player_wire.rs` и удаление неиспользуемого `chrono::Utc`), 58/58 колбэков `EmbeddedPlayerState` связаны в Rust и вызываются в Slint.
-  В `crates/platform/Cargo.toml` переиспользован существующий `serde_json.workspace = true` (0 новых внешних крейтов в `Cargo.lock`, зафиксировано в ADR-062).
-  Реализованы: (1) вариант Б рендера (Windows дочерний `HWND` + `vo=gpu`, macOS/Linux нативное `vo=gpu` окно со Slint-панелями, Android/резерв — dirty-flagged SW RGBA с адаптивным масштабом); (2) базовое управление, покадровый шаг, ввод таймкода, скорость 0.25–4×, горячие клавиши, fullscreen/ontop/borderless/PiP, память позиции и SQLite `player_bookmarks`; (3) аудиодорожки + внешний файл, усиление до 200%, задержка J/K, 10-полосный EQ, нормализация, стерео-режимы, выбор устройства вывода; (4) встроенные/внешние/двойные субтитры, задержка G/H, масштаб/позиция/фон; (5) главы, аспект, зум/кроп, поворот/отражение, цветокоррекция, деинтерлейсинг/шумоподавление/резкость, HW/SW декодер, скриншоты; (6) очередь серий с фильтром и сохранением `.m3u`, repeat/shuffle/stop-after, MatriX-кэш `128MiB/64MiB` + `reconnect=1` со шкалой кэша и HUD статистики (`I`).
-  Примечание: в контейнере превью AI Studio установлен только Node/Vite (без `cargo`/Android SDK); полную сборку Windows/macOS/Android и прогон `cargo test` необходимо запустить в GitHub Actions CI. Упрощены/оставлены за скобками: автоскрытие курсора по простою мыши, 360° сферическое видео и интерактивные DVD/BD-меню.
+  Завершена Волна 10 ветки v1.5.0 (все 4 блока разом):
+  (1) UI поиска в «Загрузках» (`downloads_search_panel.slint`, `downloads_filterbar.slint`, `downloads_inspector_tabs.slint`) и защита от ложного парсинга папок как артиста в `music_filter.rs`;
+  (2) P2P-чат для семьи: реальное E2EE `XChaCha20Poly1305` (`asrx-e2ee:v1:...`), `InviteTicketV2` (с fallback на `v1`), 1-кликовый `ContactTicket` (`asrx-contact://v1/...`), статус «печатает», голосовые заметки (`VoiceNotePacket`: inline ≤ 28 КБ / `FileTicket` ≤ 12 МБ, воспроизведение через `NativeAudioPlayer`) строго для личных/приватных чатов (≤ 12 пиров) с независимыми переключателями отключения, `AckKind::Read` (`✓✓ Прочит.`) и нативные уведомления ОС;
+  (3) стабилизация `libmpv`: Windows child `HWND` DPI scaling + `top_y = 0`, защита фокуса `tc-input` в `FocusScope`, `auto_hide_osd_secs`, xorshift `shuffle` на `AtomicUsize`, экран ошибки преждевременного EOF;
+  (4) музыка: ранняя предзагрузка следующего трека (6 с / ≤ 20 с), 1 повтор HTTP-потока (450 мс) и защита `prefetched_file` в `cleanup_music_temp_cache`.
+  Новые крейты в `Cargo.toml` не добавлялись (зафиксировано в ADR-063).
+  Аудит: 36/36 файлов `.rs`/`.slint` — OK (все ≤ 500 строк, макс. `crates/app/src/lib.rs` 486L), 0 TODO/заглушек, баланс скобок 0, `P2pState` 56/56 и `EmbeddedPlayerState` 59/59 колбэков связаны, 0 пропущенных match-веток.
+  Примечание: в контейнере превью AI Studio установлен только Node/Vite (без `cargo`/Android SDK); полную сборку Windows/macOS/Android и прогон `cargo test` необходимо запустить в GitHub Actions CI.
 stages:
   - id: 0
     name: "Каркас, документация и CI"

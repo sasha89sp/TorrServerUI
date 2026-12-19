@@ -276,12 +276,7 @@ pub fn parse_track_metadata(file_path: &str, torrent_title: &str) -> (String, St
             .rsplit(['/', '\\'])
             .nth(1)
             .map(|s| s.replace('_', " ").trim().to_string())
-            .filter(|s| {
-                !s.is_empty()
-                    && !s.eq_ignore_ascii_case("mp3")
-                    && !s.eq_ignore_ascii_case("flac")
-                    && !s.eq_ignore_ascii_case("cd1")
-            })
+            .filter(|s| !is_ignored_artist_folder(s))
             .unwrap_or_else(|| "Неизвестный исполнитель".to_string());
         (
             folder_artist,
@@ -298,6 +293,37 @@ pub fn parse_track_metadata(file_path: &str, torrent_title: &str) -> (String, St
         tags.push(format!("artist:{}", artist.to_lowercase()));
     }
     (artist, title, tags)
+}
+
+fn is_ignored_artist_folder(name: &str) -> bool {
+    let clean = name.trim();
+    if clean.is_empty() || clean.chars().count() < 2 {
+        return true;
+    }
+    let lower = clean.to_lowercase();
+    if matches!(
+        lower.as_str(),
+        "адрес" | "address" | "mp3" | "flac" | "wav" | "ogg" | "m4a" | "aac" | "alac" | "ape"
+            | "music" | "музыка" | "audio" | "аудио" | "downloads" | "загрузки" | "album"
+            | "albums" | "альбом" | "альбомы" | "track" | "tracks" | "треки" | "single"
+            | "singles" | "синглы" | "misc" | "разное" | "other" | "new" | "новая" | "folder"
+            | "папка" | "bonus" | "бонус" | "lossless" | "hi-res" | "hires" | "web" | "vinyl"
+            | "ripped" | "rips" | "cd" | "disc" | "disk" | "диск" | "covers" | "scans"
+            | "music cache" | "music_cache" | "torrserver" | "userdata"
+    ) {
+        return true;
+    }
+    if lower.starts_with("cd") || lower.starts_with("disc") || lower.starts_with("disk") {
+        let tail = lower
+            .trim_start_matches("disc")
+            .trim_start_matches("disk")
+            .trim_start_matches("cd")
+            .trim();
+        if !tail.is_empty() && tail.chars().all(|c| c.is_ascii_digit()) {
+            return true;
+        }
+    }
+    false
 }
 
 fn strip_leading_track_num(s: &str) -> &str {

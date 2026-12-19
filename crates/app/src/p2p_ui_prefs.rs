@@ -288,6 +288,10 @@ pub fn wire_p2p_prefs_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             if pid.is_empty() {
                 return;
             }
+            if pid.starts_with("asrx-contact://") {
+                let _ = c.p2p.send_cmd(P2pUiCommand::AddContactTicket { ticket: pid });
+                return;
+            }
             let room_id = if pid.starts_with("dm:") || pid.starts_with("direct:") {
                 pid
             } else {

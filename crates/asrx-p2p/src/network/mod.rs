@@ -2,6 +2,7 @@
 
 pub mod antispam;
 pub mod discovery;
+pub mod e2ee_envelope;
 pub mod endpoint;
 pub mod files;
 pub mod files_tft;
@@ -60,8 +61,14 @@ pub use protocol::{
     ChunkProofPacket, DeleteTombstonePacket, EditEventPacket, FreshTorrentMetaPacket,
     KeyGrantPacket, KeyRequestPacket, KeyRotationPacket, MessagePacket, NetRoomType, PacketBody,
     ProfileUpdatePacket, RoomPinPacket, SyncInventoryItem, SyncRequestPacket, SyncResponsePacket,
-    VersionedPacket, VoteEventPacket, VoteKind, GROUP_ROOM_TTL_DAYS, MAX_ATTACHMENT_THUMB_BYTES,
-    MAX_CATALOG_THUMB_BYTES, MAX_GOSSIP_PACKET_BYTES, WIRE_PROTOCOL_VERSION,
+    TypingPacket, VersionedPacket, VoiceNotePacket, VoteEventPacket, VoteKind, GROUP_ROOM_TTL_DAYS,
+    MAX_ATTACHMENT_THUMB_BYTES, MAX_CATALOG_THUMB_BYTES, MAX_GOSSIP_PACKET_BYTES,
+    WIRE_PROTOCOL_VERSION,
+};
+pub use e2ee_envelope::{
+    decrypt_text_envelope, derive_key_from_invite_secret, encrypt_text_envelope,
+    is_small_private_room, ContactTicket, InviteTicketV2, CONTACT_PREFIX, E2EE_ENVELOPE_PREFIX,
+    INVITE_V2_PREFIX, SMALL_PRIVATE_MAX_PEERS,
 };
 pub use security::{
     decrypt_room_payload, encrypt_room_payload, message_micro_pow_input, solve_blake3_pow,

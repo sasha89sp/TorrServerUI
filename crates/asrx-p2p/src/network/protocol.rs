@@ -11,7 +11,8 @@ pub use crate::network::protocol_packets::{
     CatalogSnapshotPacket, CatalogSummaryItem, ChunkChallengePacket, ChunkProofPacket,
     DeleteTombstonePacket, EditEventPacket, FreshTorrentMetaPacket, KeyGrantPacket,
     KeyRequestPacket, KeyRotationPacket, MessagePacket, ProfileUpdatePacket, RoomPinPacket,
-    SyncInventoryItem, SyncRequestPacket, SyncResponsePacket, VoteEventPacket,
+    SyncInventoryItem, SyncRequestPacket, SyncResponsePacket, TypingPacket, VoiceNotePacket,
+    VoteEventPacket,
 };
 
 /// Current wire protocol version byte prefixed/validated on every packet.
@@ -154,6 +155,8 @@ pub enum PacketBody {
     BanEvent(BanEventPacket),
     AdminUpdate(AdminUpdatePacket),
     ProfileUpdate(ProfileUpdatePacket),
+    Typing(TypingPacket),
+    VoiceNote(VoiceNotePacket),
 }
 
 /// Top-level versioned wire frame serialized with `postcard`.
@@ -225,6 +228,20 @@ impl VersionedPacket {
                     ));
                 }
             }
+            PacketBody::VoiceNote(v) => {
+                if v.id.trim().is_empty() || v.chat_id.trim().is_empty() {
+                    return Err(P2pError::InvalidInput(
+                        "voice note requires non-empty id and chat_id".into(),
+                    ));
+                }
+                if let Some(inline) = &v.inline_bytes {
+                    if inline.len() > 28 * 1024 {
+                        return Err(P2pError::PolicyBlocked(
+                            "inline voice note exceeds 28 KB gossip limit; use file_ticket".into(),
+                        ));
+                    }
+                }
+            }
             _ => {}
         }
         Ok(())
@@ -240,6 +257,8 @@ impl VersionedPacket {
             PacketBody::EditEvent(p) => Some(&p.hlc_timestamp),
             PacketBody::DeleteTombstone(p) => Some(&p.hlc_timestamp),
             PacketBody::ProfileUpdate(p) => Some(&p.hlc_timestamp),
+            PacketBody::Typing(p) => Some(&p.hlc_timestamp),
+            PacketBody::VoiceNote(p) => Some(&p.hlc_timestamp),
             _ => None,
         }
     }
@@ -261,6 +280,8 @@ impl VersionedPacket {
             PacketBody::BanEvent(p) => Some(p.admin_id.as_str()),
             PacketBody::AdminUpdate(p) => Some(p.admin_id.as_str()),
             PacketBody::ProfileUpdate(p) => Some(p.sender_id.as_str()),
+            PacketBody::Typing(p) => Some(p.sender_id.as_str()),
+            PacketBody::VoiceNote(p) => Some(p.sender_id.as_str()),
             _ => None,
         }
     }
