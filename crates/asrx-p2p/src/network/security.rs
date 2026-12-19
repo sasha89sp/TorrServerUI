@@ -397,7 +397,7 @@ fn wrap_key_with_secret(
     postcard::to_allocvec(&enc).map_err(|e| P2pError::Codec(format!("key wrap encode: {e}")))
 }
 
-fn unwrap_key_with_secret(
+pub(crate) fn unwrap_key_with_secret(
     wrap_secret: &[u8; 32],
     room_id: &str,
     expected_epoch: u64,
@@ -417,11 +417,11 @@ fn unwrap_key_with_secret(
     Ok(out)
 }
 
-fn ban_signing_payload(room_id: &str, target: &str, reason: &str) -> Vec<u8> {
+pub(crate) fn ban_signing_payload(room_id: &str, target: &str, reason: &str) -> Vec<u8> {
     format!("asrx-ban-v1:{room_id}:{target}:{reason}").into_bytes()
 }
 
-fn rotation_signing_payload(room_id: &str, epoch: u64, wrapped: &[u8]) -> Vec<u8> {
+pub(crate) fn rotation_signing_payload(room_id: &str, epoch: u64, wrapped: &[u8]) -> Vec<u8> {
     let mut out = format!("asrx-keyrot-v1:{room_id}:{epoch}:").into_bytes();
     out.extend_from_slice(wrapped);
     out

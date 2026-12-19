@@ -31,6 +31,46 @@ class WebViewActivity : Activity() {
     companion object {
         const val EXTRA_URL = "extra_url"
         const val EXTRA_TITLE = "extra_title"
+        const val EXTRA_PROXY = "extra_proxy"
+    }
+
+    private fun applyProxyIfProvided(proxyUrl: String, isOnion: Boolean) {
+        if (proxyUrl.isBlank()) {
+            if (isOnion) {
+                android.widget.Toast.makeText(
+                    this,
+                    "Для .onion включите встроенный Tor в Настройках AsrX",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+            return
+        }
+        try {
+            val cleaned = proxyUrl.removePrefix("http://").removePrefix("https://").trim()
+            val host = cleaned.substringBefore(":")
+            val port = cleaned.substringAfter(":", "").substringBefore("/")
+            if (host.isNotBlank() && port.isNotBlank()) {
+                System.setProperty("http.proxyHost", host)
+                System.setProperty("http.proxyPort", port)
+                System.setProperty("https.proxyHost", host)
+                System.setProperty("https.proxyPort", port)
+            }
+            // Also apply ProxyController via reflection when androidx.webkit is present on device/APK.
+            val pcCls = Class.forName("androidx.webkit.ProxyController")
+            val getInst = pcCls.getMethod("getInstance")
+            val pc = getInst.invoke(null)
+            val cfgBuilderCls = Class.forName("androidx.webkit.ProxyConfig\$Builder")
+            val builder = cfgBuilderCls.getDeclaredConstructor().newInstance()
+            val addRule = cfgBuilderCls.getMethod("addProxyRule", String::class.java)
+            addRule.invoke(builder, if (proxyUrl.startsWith("http")) proxyUrl else "http://$proxyUrl")
+            val cfg = cfgBuilderCls.getMethod("build").invoke(builder)
+            val cfgCls = Class.forName("androidx.webkit.ProxyConfig")
+            val exec = java.util.concurrent.Executor { r -> r.run() }
+            val run = Runnable {}
+            pcCls.getMethod("setProxyOverride", cfgCls, java.util.concurrent.Executor::class.java, Runnable::class.java)
+                .invoke(pc, cfg, exec, run)
+        } catch (_: Throwable) {
+        }
     }
 
     private var webView: WebView? = null
@@ -46,10 +86,12 @@ class WebViewActivity : Activity() {
 
         val initialUrl = intent?.getStringExtra(EXTRA_URL)?.trim().orEmpty()
         val initialTitle = intent?.getStringExtra(EXTRA_TITLE)?.trim().orEmpty()
+        val proxyUrl = intent?.getStringExtra(EXTRA_PROXY)?.trim().orEmpty()
         if (initialUrl.isBlank()) {
             finish()
             return
         }
+        applyProxyIfProvided(proxyUrl, initialUrl.lowercase().contains(".onion"))
 
         val dp = resources.displayMetrics.density
         val rootFrame = FrameLayout(this).apply {

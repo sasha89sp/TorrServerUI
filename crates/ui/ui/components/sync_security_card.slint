@@ -113,6 +113,22 @@ export component SyncSecurityCard inherits VerticalLayout {
                 }
             }
 
+            if SyncSecurityState.secret-mode == 0 && PlatformCapsState.is-windows : Rectangle {
+                border-radius: Theme.radius-control;
+                background: Theme.status-warning.transparentize(0.86);
+                border-width: 1px;
+                border-color: Theme.status-warning.transparentize(0.5);
+                HorizontalLayout {
+                    padding: 8px;
+                    Text {
+                        text: "⚠ В режиме DPAPI ключи привязаны к этому ПК Windows. Если носите UserData на флешке между разными компьютерами — переключитесь на «Мастер-пароль».";
+                        color: Theme.text-primary;
+                        font-size: Theme.font-badge;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
             if !compact : HorizontalLayout {
                 spacing: 8px;
                 LineEdit {

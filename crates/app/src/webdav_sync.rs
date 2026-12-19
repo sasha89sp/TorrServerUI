@@ -242,6 +242,30 @@ pub fn run_webdav_sync_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainW
             crate::music_bridge::push_music_ui_async(&c, &weak);
         }
 
+        // 5. Non-fatal P2P `chat.db` cloud backup/bootstrap (`p2p_chat.db`).
+        let p2p_chat_path = c.storage.paths.p2p_dir.join("chat.db");
+        let local_chat_len = fs::metadata(&p2p_chat_path).map(|m| m.len()).unwrap_or(0);
+        if local_chat_len > 0 {
+            if let Ok(bytes) = fs::read(&p2p_chat_path) {
+                if client.put_bytes("p2p_chat.db", bytes).await.is_ok() {
+                    if !merged_note.is_empty() && !merged_note.ends_with("; ") {
+                        merged_note.push_str("; ");
+                    }
+                    merged_note.push_str("chat->cloud");
+                }
+            }
+        } else if let Ok(Some(remote_chat)) = client.get_bytes("p2p_chat.db").await {
+            if !remote_chat.is_empty() && !c.storage.read_only {
+                let _ = fs::create_dir_all(&c.storage.paths.p2p_dir);
+                if fs::write(&p2p_chat_path, remote_chat).is_ok() {
+                    if !merged_note.is_empty() && !merged_note.ends_with("; ") {
+                        merged_note.push_str("; ");
+                    }
+                    merged_note.push_str("chat<-cloud");
+                }
+            }
+        }
+
         client.release_lock().await;
         c.logger.info(format!("WebDAV sync completed: {merged_note}"));
         show_toast(&c.runtime, &weak, format!("WebDAV синхронизирован ({merged_note})"));

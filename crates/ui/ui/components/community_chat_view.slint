@@ -3,15 +3,21 @@ import { Theme } from "../theme.slint";
 import { P2pState } from "../p2p_state.slint";
 import { P2pMessageRow } from "../types.slint";
 import { P2pBtn, CommIconBtn, CommBadge } from "community_widgets.slint";
+import { CommunityMessageBubble } from "community_message_bubble.slint";
 
-export component CommunityChatView inherits VerticalLayout {
+export component CommunityChatView inherits Rectangle {
     in property <bool> compact: false;
     property <string> draft-text: "";
     property <string> editing-msg-id: "";
     property <bool> show-room-search: false;
     property <string> room-search-text: "";
 
-    spacing: 0px;
+    VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        spacing: 0px;
 
     // Room Header
     Rectangle {
@@ -173,177 +179,11 @@ export component CommunityChatView inherits VerticalLayout {
 
             ListView {
                 vertical-stretch: 1;
-                for msg in P2pState.messages : Rectangle {
-                    background: msg.pinned ? Theme.accent-soft.transparentize(0.35) : Theme.bg-surface;
-                    border-radius: Theme.radius-card;
-                    border-width: 1px;
-                    border-color: msg.pinned ? Theme.accent.transparentize(0.45) : Theme.border-default;
-
-                    VerticalLayout {
-                        padding: 9px;
-                        spacing: 5px;
-
-                        // Author row (click author -> peer mini-card) + timestamp + status
-                        HorizontalLayout {
-                            spacing: 6px;
-                            Rectangle {
-                                height: 20px;
-                                border-radius: 4px;
-                                background: auth-ta.has-hover ? Theme.bg-elevated : transparent;
-                                auth-ta := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => {
-                                        if (msg.sender-id != "") {
-                                            P2pState.open-peer-card(msg.sender-id, msg.author-label);
-                                        }
-                                    }
-                                }
-                                HorizontalLayout {
-                                    padding-left: 2px;
-                                    padding-right: 4px;
-                                    spacing: 4px;
-                                    Text {
-                                        text: msg.author-label;
-                                        color: msg.wot-badge == 1 ? Theme.status-success : Theme.accent;
-                                        font-size: Theme.font-meta;
-                                        font-weight: 700;
-                                        vertical-alignment: center;
-                                    }
-                                    if msg.wot-badge == 1 : CommBadge {
-                                        text: "WoT ✓";
-                                        fg: Theme.status-success;
-                                        bg: Theme.status-success.transparentize(0.86);
-                                    }
-                                }
-                            }
-                            Text {
-                                text: msg.time-text + (msg.edited ? " · изм." : "");
-                                color: Theme.text-muted;
-                                font-size: 11px;
-                                vertical-alignment: center;
-                            }
-                            Text {
-                                text: msg.status-label;
-                                color: Theme.text-muted;
-                                font-size: 10px;
-                                vertical-alignment: center;
-                            }
-                            Rectangle { horizontal-stretch: 1; }
-                            if msg.pinned : CommBadge {
-                                text: "Закреп";
-                                fg: Theme.accent;
-                                bg: Theme.accent-soft;
-                            }
-                        }
-
-                        // Optional reply preview strip
-                        if msg.reply-preview != "" : Rectangle {
-                            border-radius: 4px;
-                            background: Theme.bg-elevated;
-                            HorizontalLayout {
-                                padding-left: 8px;
-                                padding-right: 8px;
-                                padding-top: 4px;
-                                padding-bottom: 4px;
-                                spacing: 6px;
-                                Rectangle { width: 2px; background: Theme.accent; }
-                                Text {
-                                    text: msg.reply-preview;
-                                    color: Theme.text-secondary;
-                                    font-size: 11px;
-                                    overflow: elide;
-                                    horizontal-stretch: 1;
-                                }
-                            }
-                        }
-
-                        // Message text + optional inline voice note playback
-                        Text {
-                            text: msg.content;
-                            color: Theme.text-primary;
-                            font-size: Theme.font-body;
-                            wrap: word-wrap;
-                        }
-                        if msg.is-voice : HorizontalLayout {
-                            spacing: 6px;
-                            P2pBtn {
-                                compact: true;
-                                primary: msg.voice-path != "";
-                                label: msg.voice-path != ""
-                                    ? ("▶ Слушать (" + msg.voice-secs + " с)")
-                                    : "Ожидает загрузки…";
-                                clicked => { P2pState.play-voice-note(msg.voice-path); }
-                            }
-                            Rectangle { horizontal-stretch: 1; }
-                        }
-
-                        // Rich magnet: / file ticket card
-                        if msg.has-magnet || msg.has-ticket : Rectangle {
-                            border-radius: Theme.radius-control;
-                            background: Theme.bg-elevated;
-                            border-width: 1px;
-                            border-color: Theme.border-default;
-                            HorizontalLayout {
-                                padding: 7px;
-                                spacing: 6px;
-                                if msg.has-magnet : P2pBtn {
-                                    compact: true;
-                                    primary: true;
-                                    label: "Смотреть (MatriX)";
-                                    clicked => { P2pState.watch-magnet-in-matrix(msg.magnet-uri); }
-                                }
-                                if msg.has-magnet : P2pBtn {
-                                    compact: true;
-                                    label: "Скачать";
-                                    clicked => { P2pState.open-magnet-in-downloader(msg.magnet-uri); }
-                                }
-                                if msg.has-ticket : P2pBtn {
-                                    compact: true;
-                                    primary: !msg.has-magnet;
-                                    label: "Получить по билету";
-                                    clicked => { P2pState.download-by-ticket(msg.file-ticket); }
-                                }
-                                Rectangle { horizontal-stretch: 1; }
-                            }
-                        }
-
-                        // Compact action bar
-                        HorizontalLayout {
-                            spacing: 4px;
-                            P2pBtn {
-                                compact: true;
-                                label: "Ответить";
-                                clicked => {
-                                    P2pState.reply-to-id = msg.msg-id;
-                                    P2pState.reply-preview = msg.author-label + ": " + msg.content;
-                                }
-                            }
-                            P2pBtn {
-                                compact: true;
-                                label: msg.pinned ? "Открепить" : "Закрепить";
-                                clicked => { P2pState.pin-message(msg.chat-id, msg.msg-id, !msg.pinned); }
-                            }
-                            P2pBtn {
-                                compact: true;
-                                label: "Копировать";
-                                clicked => { P2pState.copy-p2p-text(msg.content, "Сообщение"); }
-                            }
-                            if msg.can-edit : P2pBtn {
-                                compact: true;
-                                label: "Изменить";
-                                clicked => {
-                                    root.editing-msg-id = msg.msg-id;
-                                    root.draft-text = msg.content;
-                                }
-                            }
-                            if msg.can-edit : P2pBtn {
-                                compact: true;
-                                danger: true;
-                                label: "Удалить";
-                                clicked => { P2pState.delete-message(msg.chat-id, msg.msg-id); }
-                            }
-                            Rectangle { horizontal-stretch: 1; }
-                        }
+                for msg in P2pState.messages : CommunityMessageBubble {
+                    msg: msg;
+                    request-edit(id, txt) => {
+                        root.editing-msg-id = id;
+                        root.draft-text = txt;
                     }
                 }
             }
@@ -412,9 +252,15 @@ export component CommunityChatView inherits VerticalLayout {
                     icon: @image-url("../icons/link.svg");
                     clicked => { P2pState.open-drawer(0); }
                 }
+                P2pBtn {
+                    compact: true;
+                    label: "🖼";
+                    clicked => { P2pState.send-image-message(P2pState.active-room-id); }
+                }
                 if P2pState.voice-enabled && P2pState.active-room-is-small-private : P2pBtn {
                     compact: true;
-                    label: "🎤";
+                    primary: P2pState.voice-recording;
+                    label: P2pState.voice-recording ? (P2pState.voice-recording-label != "" ? P2pState.voice-recording-label : "■ Стоп") : "🎤";
                     clicked => { P2pState.send-voice-note(P2pState.active-room-id); }
                 }
                 LineEdit {
@@ -462,6 +308,66 @@ export component CommunityChatView inherits VerticalLayout {
                             }
                             root.draft-text = "";
                         }
+                    }
+                }
+            }
+        }
+    }
+    }
+
+    // Full-size E2EE image lightbox overlay
+    if P2pState.image-preview-open : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        background: #000000B8;
+
+        TouchArea {
+            clicked => { P2pState.image-preview-open = false; }
+        }
+
+        Rectangle {
+            x: 24px;
+            y: 24px;
+            width: max(120px, parent.width - 48px);
+            height: max(120px, parent.height - 48px);
+            background: Theme.bg-surface;
+            border-radius: Theme.radius-card;
+            border-width: 1px;
+            border-color: Theme.border-default;
+            TouchArea {}
+
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: P2pState.image-preview-title;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-body;
+                        font-weight: 600;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                    P2pBtn {
+                        compact: true;
+                        label: "Закрыть";
+                        clicked => { P2pState.image-preview-open = false; }
+                    }
+                }
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: Theme.bg-base;
+                    border-radius: Theme.radius-control;
+                    clip: true;
+                    Image {
+                        source: P2pState.image-preview-image;
+                        width: 100%;
+                        height: 100%;
+                        image-fit: contain;
                     }
                 }
             }

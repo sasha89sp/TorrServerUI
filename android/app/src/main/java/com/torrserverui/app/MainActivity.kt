@@ -297,19 +297,19 @@ class MainActivity : NativeActivity() {
     }
 
     /** Opens HTTP/HTTPS links inside the built-in WebViewActivity. */
-    fun openInAppUrl(url: String, title: String): Boolean {
-        return try {
-            val intent = Intent(this, WebViewActivity::class.java).apply {
-                putExtra(WebViewActivity.EXTRA_URL, url)
-                putExtra(WebViewActivity.EXTRA_TITLE, title)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            startActivity(intent)
-            true
-        } catch (t: Throwable) {
-            Log.e(TAG, "Failed to open WebViewActivity", t)
-            false
+    fun openInAppUrl(url: String, title: String): Boolean = openInAppUrlWithProxy(url, title, "")
+
+    /** Opens HTTP/HTTPS/.onion links inside WebViewActivity with an optional local HTTP proxy. */
+    fun openInAppUrlWithProxy(url: String, title: String, proxyUrl: String): Boolean = try {
+        val intent = Intent(this, WebViewActivity::class.java).apply {
+            putExtra(WebViewActivity.EXTRA_URL, url)
+            putExtra(WebViewActivity.EXTRA_TITLE, title)
+            if (proxyUrl.isNotBlank()) putExtra(WebViewActivity.EXTRA_PROXY, proxyUrl.trim())
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
+        startActivity(intent); true
+    } catch (t: Throwable) {
+        Log.e(TAG, "Failed to open WebViewActivity", t); false
     }
 
     /** Launches the Android package installer for a downloaded APK via FileProvider.
@@ -486,4 +486,6 @@ class MainActivity : NativeActivity() {
 
     fun shareText(title: String, text: String): Boolean = ShareHelper.shareText(this, title, text)
     fun showNotification(title: String, body: String): Boolean = NotificationHelper.show(this, title, body)
+    fun startVoiceRecording(outPath: String): Boolean = VoiceRecorderHelper.start(this, outPath)
+    fun stopVoiceRecording(): String = VoiceRecorderHelper.stop()
 }

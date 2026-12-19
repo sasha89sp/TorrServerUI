@@ -1,17 +1,17 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-#[cfg(not(target_os = "android"))]
-use torrserver_core::{audio_extension, format_bytes, is_lossless_audio_filename};
-use torrserver_core::{audio_mime_for_filename, percent_encode_basic, EngineMode, MusicTrack};
-#[cfg(not(target_os = "android"))]
-use torrserver_infra::{
-    download_audio_to_file_proxied, download_audio_to_file_with_progress, sanitize_fs_segment,
+use torrserver_core::{
+    audio_extension, audio_mime_for_filename, percent_encode_basic, EngineMode, MusicTrack,
 };
+#[cfg(not(target_os = "android"))]
+use torrserver_core::{format_bytes, is_lossless_audio_filename};
 use torrserver_infra::{
     apply_probe_to_track, cast_audio_to_renderer, decode_cover_bytes_to_rgba,
-    detect_network_endpoints, extract_dominant_ambient_rgb, fetch_itunes_track_cover,
+    detect_network_endpoints, download_audio_to_file_proxied,
+    download_audio_to_file_with_progress, extract_dominant_ambient_rgb, fetch_itunes_track_cover,
     fetch_track_cover_rgba, probe_audio_file_metadata, replay_gain_multiplier,
-    resolve_direct_track_playback_url, stop_renderer, MusicSyncBundle, WebDavClient,
+    resolve_direct_track_playback_url, sanitize_fs_segment, stop_renderer, MusicSyncBundle,
+    WebDavClient,
 };
 use torrserver_platform::{AudioPlaybackState, OsMediaEvent};
 #[cfg(not(target_os = "android"))]
@@ -20,7 +20,6 @@ use torrserver_ui::slint::{self, Color, ComponentHandle, Image, Rgba8Pixel, Shar
 use torrserver_ui::{MainWindow, MusicState};
 
 use crate::music_bridge::push_music_ui_async;
-#[cfg(not(target_os = "android"))]
 use crate::music_discovery::sync_active_matrix_torrents;
 use crate::music_wave::{play_next_wave_track, play_specific_track};
 use crate::viewmodel::AppController;
@@ -211,13 +210,16 @@ pub fn spawn_cover_art_loader(
     });
 }
 
-#[cfg(not(target_os = "android"))]
 pub fn spawn_prefetch_next_track(ctrl: &Arc<AppController>, gen: u64) {
     let next_opt = ctrl.music.queue.lock().ok().and_then(|q| q.front().cloned());
     let Some(next) = next_opt else {
         return;
     };
     if !next.saved_path.is_empty() && Path::new(&next.saved_path).is_file() {
+        return;
+    }
+    #[cfg(target_os = "android")]
+    if !next.is_direct_provider() && next.file_size > 25 * 1024 * 1024 {
         return;
     }
     if next.is_direct_provider() {
@@ -463,7 +465,10 @@ pub async fn sync_music_bundle_over_webdav(
         .await
         .ok()
         .flatten()?;
-    if local_bundle.tastes.is_empty() && local_bundle.tracks.is_empty() {
+    if local_bundle.tastes.is_empty()
+        && local_bundle.tracks.is_empty()
+        && local_bundle.custom_playlists.is_empty()
+    {
         return None;
     }
     if let Ok(bytes) = serde_json::to_vec(&local_bundle) {

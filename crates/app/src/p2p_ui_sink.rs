@@ -40,6 +40,34 @@ impl P2pUiSink for SlintP2pSink {
                     } else {
                         "Eco"
                     }));
+                    if cfg!(target_os = "android") {
+                        if st.enabled && st.running {
+                            torrserver_platform::set_android_foreground_service(
+                                true,
+                                "AsrX P2P — семейный чат",
+                            );
+                        } else {
+                            let music_active = ctrl.music.is_loading.load(std::sync::atomic::Ordering::SeqCst)
+                                || ctrl.music.player.snapshot().state
+                                    == torrserver_platform::AudioPlaybackState::Playing;
+                            let dl_active = ctrl
+                                .downloads
+                                .records
+                                .lock()
+                                .map(|l| {
+                                    l.iter().any(|r| {
+                                        r.status == torrserver_core::DownloadStatus::Downloading
+                                    })
+                                })
+                                .unwrap_or(false);
+                            if !music_active && !dl_active {
+                                torrserver_platform::set_android_foreground_service(
+                                    false,
+                                    "AsrX P2P (Eco)",
+                                );
+                            }
+                        }
+                    }
                     if !st.display_name.is_empty() {
                         p.set_display_name(SharedString::from(st.display_name));
                     }
@@ -367,6 +395,31 @@ impl P2pUiSink for SlintP2pSink {
                     p.set_status_note(SharedString::from(format!(
                         "Получено голосовое сообщение ({duration_secs} с)"
                     )));
+                }
+                P2pUiEvent::ReactionReceived {
+                    chat_id,
+                    target_msg_id,
+                    sender_id,
+                    emoji,
+                } => {
+                    let reactions_text = ctrl
+                        .p2p
+                        .ui_cache
+                        .lock()
+                        .map(|mut cache| {
+                            cache.record_reaction(&target_msg_id, &sender_id, &emoji);
+                            cache.format_reactions(&target_msg_id)
+                        })
+                        .unwrap_or_default();
+                    if chat_id == p.get_active_room_id().as_str() {
+                        let mut list = collect_messages_vec(&p);
+                        for row in &mut list {
+                            if row.msg_id.as_str() == target_msg_id {
+                                row.reactions_text = SharedString::from(reactions_text.as_str());
+                            }
+                        }
+                        p.set_messages(ModelRc::new(VecModel::from(list)));
+                    }
                 }
                 P2pUiEvent::Toast { message, is_error } => {
                     p.set_status_note(SharedString::from(message.as_str()));

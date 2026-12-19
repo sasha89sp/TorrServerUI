@@ -28,6 +28,9 @@ pub(crate) async fn handle_message_and_catalog_ops(
         chat_id: chat_id.to_string(),
         items,
     });
+    if before_hlc.is_none() {
+        crate::ui_bridge::worker_security::send_room_sync_request(st, chat_id);
+    }
     Ok(())
 }
 
@@ -49,23 +52,37 @@ pub(crate) async fn handle_send_message(
     let msg_id = blake3_hex(format!("{chat_id}:{sender_id}:{hlc_str}:{trimmed}").as_bytes())[..24]
         .to_string();
 
+    let is_reaction = crate::ui_bridge::worker_media::parse_p2p_reaction_marker(&trimmed).is_some();
+    let local_display_content = if trimmed.starts_with(crate::ui_bridge::worker_media::IMG_MARKER_PREFIX) {
+        crate::ui_bridge::worker_media::decode_and_save_p2p_image(
+            &st.cfg.paths.blobs_dir,
+            &msg_id,
+            &trimmed,
+        )
+        .unwrap_or_else(|| "🖼 Фото".to_string())
+    } else {
+        trimmed.clone()
+    };
+
     let mut msg = ChatMessage {
         id: msg_id.clone(),
         chat_id: chat_id.clone(),
         sender_id: sender_id.clone(),
         hlc: hlc_str,
-        content: trimmed.clone(),
+        content: local_display_content,
         status: MessageStatus::Pending,
         is_read: true,
         is_pinned: false,
         edited_at: None,
         is_deleted: false,
     };
-    db.upsert_message(&msg)?;
-    st.sink.emit(P2pUiEvent::MessageReceived {
-        chat_id: chat_id.clone(),
-        message: msg.clone(),
-    });
+    if !is_reaction {
+        db.upsert_message(&msg)?;
+        st.sink.emit(P2pUiEvent::MessageReceived {
+            chat_id: chat_id.clone(),
+            message: msg.clone(),
+        });
+    }
 
     let nonce = st
         .net

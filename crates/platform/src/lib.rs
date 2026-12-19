@@ -28,6 +28,7 @@ pub mod profiler;
 pub mod single_instance;
 pub mod theme;
 pub mod tray;
+pub mod voice_recorder;
 pub mod webview_macos;
 pub mod webview_win;
 pub mod win_proxy;
@@ -75,6 +76,10 @@ pub use single_instance::{
 };
 pub use theme::{detect_system_appearance, parse_hex_rgb, SystemAppearance};
 pub use tray::{TrayAction, TrayHandle, TrayLabels};
+pub use voice_recorder::{
+    is_voice_recording, start_voice_recording, stop_voice_recording, RecordedVoiceNote,
+    MAX_VOICE_RECORD_SECS,
+};
 pub use webview_macos::{open_in_app_webview, run_macos_webview_subprocess};
 pub use webview_win::{open_rutracker_webview, open_url_webview, WebViewEvent};
 pub use win_proxy::{

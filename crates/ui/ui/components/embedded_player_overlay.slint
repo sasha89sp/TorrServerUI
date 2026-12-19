@@ -223,6 +223,13 @@ export component EmbeddedPlayerOverlay inherits Rectangle {
                 }
 
                 TouchArea {
+                    mouse-cursor: EmbeddedPlayerState.hud-visible ? default : none;
+                    moved => {
+                        if (!EmbeddedPlayerState.hud-visible) {
+                            EmbeddedPlayerState.hud-visible = true;
+                        }
+                        EmbeddedPlayerState.touch-osd();
+                    }
                     clicked => {
                         EmbeddedPlayerState.hud-visible = true;
                         EmbeddedPlayerState.touch-osd();

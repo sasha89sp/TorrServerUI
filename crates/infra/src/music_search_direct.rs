@@ -1,5 +1,6 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use tokio::task::JoinSet;
 use torrserver_core::{
@@ -10,6 +11,47 @@ use crate::music_search_soundcloud::{resolve_soundcloud_stream_url, search_sound
 use crate::music_search_web::{search_hitmotop_keyless, search_sefon_keyless};
 use crate::music_search_youtube::{resolve_youtube_audio_stream, search_youtube_music_keyless};
 use crate::music_ytdlp::ytdlp_search_tracks;
+
+fn provider_health_map() -> &'static Mutex<HashMap<&'static str, (bool, usize)>> {
+    static MAP: OnceLock<Mutex<HashMap<&'static str, (bool, usize)>>> = OnceLock::new();
+    MAP.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn record_provider_health(provider: &'static str, ok: bool, count: usize) {
+    if let Ok(mut g) = provider_health_map().lock() {
+        g.insert(provider, (ok, count));
+    }
+}
+
+/// Returns a compact single-line health summary of direct keyless music parsers.
+pub fn music_provider_health_summary() -> String {
+    let Ok(g) = provider_health_map().lock() else {
+        return String::new();
+    };
+    if g.is_empty() {
+        return String::new();
+    }
+    let order = [
+        ("Hitmotop", "Hitmotop"),
+        ("Sefon", "Sefon"),
+        ("SoundCloud", "SoundCloud"),
+        ("YouTube Music", "YouTube"),
+        ("yt-dlp", "yt-dlp"),
+    ];
+    let parts: Vec<String> = order
+        .iter()
+        .filter_map(|(key, label)| {
+            g.get(key).map(|(ok, cnt)| {
+                if *ok {
+                    format!("{label} ✓({cnt})")
+                } else {
+                    format!("{label} ✗")
+                }
+            })
+        })
+        .collect();
+    parts.join(" • ")
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct DirectMusicSearchOutcome {
@@ -36,16 +78,19 @@ pub async fn search_direct_music_tracks(
     let p_owned = proxy_url.map(|s| s.to_string());
 
     {
+        record_provider_health("Hitmotop", false, 0);
         let q = clean.clone();
         let p = p_owned.clone();
         set.spawn(async move { ("Hitmotop", search_hitmotop_keyless(&q, 10, p.as_deref()).await) });
     }
     {
+        record_provider_health("Sefon", false, 0);
         let q = clean.clone();
         let p = p_owned.clone();
         set.spawn(async move { ("Sefon", search_sefon_keyless(&q, 8, p.as_deref()).await) });
     }
     {
+        record_provider_health("SoundCloud", false, 0);
         let q = clean.clone();
         let p = p_owned.clone();
         set.spawn(async move {
@@ -53,6 +98,7 @@ pub async fn search_direct_music_tracks(
         });
     }
     {
+        record_provider_health("YouTube Music", false, 0);
         let q = clean.clone();
         let p = p_owned.clone();
         set.spawn(async move {
@@ -63,6 +109,7 @@ pub async fn search_direct_music_tracks(
         });
     }
     if let Some(bin) = ytdlp_path {
+        record_provider_health("yt-dlp", false, 0);
         let q = clean.clone();
         let p = p_owned.clone();
         let bin_owned = bin.to_path_buf();
@@ -85,6 +132,7 @@ pub async fn search_direct_music_tracks(
             joined = set.join_next() => {
                 match joined {
                     Some(Ok((prov, list))) => {
+                        record_provider_health(prov, !list.is_empty(), list.len());
                         if !list.is_empty() {
                             notes.push(format!("{prov}: {}", list.len()));
                             for t in list {

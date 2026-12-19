@@ -3,11 +3,11 @@
 use std::sync::Arc;
 
 use asrx_p2p::{
-    BookmarkRecord, CatalogItem, ChatMessage, HlcTimestamp, MessageStatus, RoomType, RoomViewItem,
-    TorrentCategory,
+    parse_p2p_image_display, BookmarkRecord, CatalogItem, ChatMessage, HlcTimestamp,
+    MessageStatus, RoomType, RoomViewItem, TorrentCategory,
 };
 use chrono::{Local, TimeZone};
-use torrserver_ui::slint::SharedString;
+use torrserver_ui::slint::{Image, SharedString};
 use torrserver_ui::{P2pBookmarkRow, P2pCatalogRow, P2pMessageRow, P2pRoomRow};
 
 use crate::viewmodel::AppController;
@@ -41,12 +41,18 @@ pub(crate) fn map_message_row(
     ctrl: &Arc<AppController>,
 ) -> P2pMessageRow {
     let sender_short: String = m.sender_id.chars().take(10).collect();
-    let (author_label, wot_badge) = ctrl
+    let (author_label, wot_badge, reactions_text) = ctrl
         .p2p
         .ui_cache
         .lock()
-        .map(|cache| (cache.author_label(&m.sender_id), cache.wot_badge(&m.sender_id)))
-        .unwrap_or_else(|_| (sender_short.clone(), 0));
+        .map(|cache| {
+            (
+                cache.author_label(&m.sender_id),
+                cache.wot_badge(&m.sender_id),
+                cache.format_reactions(&m.id),
+            )
+        })
+        .unwrap_or_else(|_| (sender_short.clone(), 0, String::new()));
     let (reply_preview, body_text) = split_reply_prefix(&m.content);
     let magnet = find_first_token(&body_text, "magnet:?");
     let ticket = {
@@ -76,7 +82,20 @@ pub(crate) fn map_message_row(
     } else {
         "--:--".to_string()
     };
-    let (is_voice, voice_secs, voice_path, display_body) = parse_voice_note(&body_text);
+    let (is_voice, voice_secs, voice_path, display_body_raw) = parse_voice_note(&body_text);
+    let (has_image, image_path, image_preview, display_body) =
+        if let Some((img_name, img_path)) = parse_p2p_image_display(&display_body_raw) {
+            let loaded = Image::load_from_path(std::path::Path::new(&img_path));
+            let ok = loaded.is_ok();
+            (
+                ok,
+                img_path,
+                loaded.unwrap_or_default(),
+                format!("🖼 {img_name}"),
+            )
+        } else {
+            (false, String::new(), Image::default(), display_body_raw)
+        };
     P2pMessageRow {
         msg_id: SharedString::from(m.id),
         chat_id: SharedString::from(m.chat_id),
@@ -98,6 +117,10 @@ pub(crate) fn map_message_row(
         is_voice,
         voice_path: SharedString::from(voice_path),
         voice_secs,
+        has_image,
+        image_preview,
+        image_path: SharedString::from(image_path),
+        reactions_text: SharedString::from(reactions_text),
     }
 }
 

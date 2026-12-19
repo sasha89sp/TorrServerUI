@@ -24,9 +24,43 @@ pub(crate) struct P2pUiCache {
     pub catalog_sort_index: i32,
     pub revealed_malware: HashSet<String>,
     pub online_peers_count: i32,
+    /// `msg_id -> emoji -> set of sender_ids`
+    pub reactions: HashMap<String, HashMap<String, HashSet<String>>>,
 }
 
 impl P2pUiCache {
+    pub fn record_reaction(&mut self, msg_id: &str, sender_id: &str, emoji: &str) {
+        let by_emoji = self.reactions.entry(msg_id.to_string()).or_default();
+        let senders = by_emoji.entry(emoji.to_string()).or_default();
+        if !senders.insert(sender_id.to_string()) {
+            senders.remove(sender_id);
+        }
+        if senders.is_empty() {
+            by_emoji.remove(emoji);
+        }
+    }
+
+    pub fn format_reactions(&self, msg_id: &str) -> String {
+        let Some(by_emoji) = self.reactions.get(msg_id) else {
+            return String::new();
+        };
+        let order = ["👍", "❤️", "😂", "🔥"];
+        let mut parts = Vec::new();
+        for em in order {
+            if let Some(set) = by_emoji.get(em) {
+                if !set.is_empty() {
+                    parts.push(format!("{em} {}", set.len()));
+                }
+            }
+        }
+        for (em, set) in by_emoji {
+            if !order.contains(&em.as_str()) && !set.is_empty() {
+                parts.push(format!("{em} {}", set.len()));
+            }
+        }
+        parts.join("  ")
+    }
+
     pub fn author_label(&self, peer_id: &str) -> String {
         if let Some(pref) = self.peer_prefs.get(peer_id) {
             return pref.effective_label();

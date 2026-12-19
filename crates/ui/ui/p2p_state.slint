@@ -92,6 +92,9 @@ export global P2pState {
     in-out property <string> conflict-warning: "";
     in-out property <string> status-note: "";
     in-out property <string> p2p-update-badge: "";
+    in-out property <bool> image-preview-open: false;
+    in-out property <string> image-preview-title: "";
+    in-out property <image> image-preview-image;
 
     in-out property <[P2pRoomRow]> rooms;
     in-out property <[P2pMessageRow]> messages;
@@ -159,12 +162,17 @@ export global P2pState {
     callback copy-p2p-text(string, string);
 
     // Family contact tickets (asrx-contact://v1/), typing, voice notes & OS notifications
+    in-out property <bool> voice-recording: false;
+    in-out property <string> voice-recording-label: "";
     callback create-contact-ticket();
     callback add-contact-ticket(string);
     callback send-typing(string, bool); // chat-id, is-typing
-    callback send-voice-note(string); // chat-id (opens audio picker)
+    callback send-voice-note(string); // chat-id (toggles live mic recording, falls back to file picker)
     callback play-voice-note(string); // local path
     callback toggle-typing-enabled();
     callback toggle-voice-enabled();
     callback toggle-os-notifications();
+    callback send-image-message(string); // chat-id
+    callback toggle-reaction(string, string, string); // chat-id, msg-id, emoji
+    callback open-image-preview(string, string); // image-path, title
 }

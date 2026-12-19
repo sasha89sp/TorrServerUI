@@ -48,6 +48,7 @@ pub struct EmbeddedOpenOptions<'a> {
     /// Optional parent `HWND` (Windows) for embedding zero-copy `vo=gpu` child surface.
     pub parent_hwnd: isize,
     pub volume_boost_max: u32,
+    pub auth_header: Option<&'a str>,
 }
 
 unsafe extern "C" fn on_mpv_render_update(ctx: *mut c_void) {
@@ -110,6 +111,9 @@ impl EmbeddedPlayerSession {
         };
 
         session.apply_common_options(opts.media_title, opts.start_secs, opts.volume_boost_max);
+        if let Some(auth) = opts.auth_header.map(str::trim).filter(|s| !s.is_empty()) {
+            session.set_option("http-header-fields", &format!("Authorization: {auth}"));
+        }
 
         if session.backend == EmbeddedRenderBackend::HardwareGpu {
             session.set_option("vo", "gpu");
@@ -161,6 +165,8 @@ impl EmbeddedPlayerSession {
         self.set_option("sub-auto", "fuzzy");
         self.set_option("audio-file-auto", "fuzzy");
         self.set_option("audio-display", "no");
+        self.set_option("cursor-autohide", "1500");
+        self.set_option("cursor-autohide-fs-only", "no");
         self.set_option("volume-max", &volume_boost_max.clamp(100, 200).to_string());
         self.set_option("demuxer-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=4");
         self.set_option("stream-lavf-o", "reconnect=1");

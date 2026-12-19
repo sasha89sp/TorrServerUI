@@ -88,7 +88,8 @@ pub use music_radio::{
     resolve_music_save_path,
 };
 pub use music_search_direct::{
-    resolve_direct_track_playback_url, search_direct_music_tracks, DirectMusicSearchOutcome,
+    music_provider_health_summary, resolve_direct_track_playback_url, search_direct_music_tracks,
+    DirectMusicSearchOutcome,
 };
 pub use music_tags::{
     apply_probe_to_track, decode_cover_bytes_to_rgba, extract_dominant_ambient_rgb,

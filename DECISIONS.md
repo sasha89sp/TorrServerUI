@@ -837,4 +837,43 @@
     - Ранняя предзагрузка следующего трека запускается через 6 с воспроизведения или за `<= 20 с` до конца (даже при неизвестной длительности), временные сбои прямых HTTP-потоков повторяются 1 раз через `450 мс`, а `prefetched_file` защищён при `cleanup_music_temp_cache`.
 - **Причина:** Убирает главные визуальные и функциональные препятствия для ежедневного семейного использования P2P-чата, устраняет недочёты поиска загрузок и плеера `libmpv` и ускоряет непрерывное воспроизведение музыки без расширения списка зависимостей.
 
+## ADR-064: Волна 11 — самодостаточная упаковка `libmpv` в CI (macOS/Android, фикс `exit 143`), входящие пакеты безопасности/синхронизации P2P, живая запись голосовых с микрофона (0 новых крейтов), автоскрытие курсора `libmpv` и Android watchdog (`v1.5.0`)
+- **Дата:** 2026-12-19
+- **Решение:**
+  - **Новые крейты в `Cargo.toml` не добавлялись:** для записи звука с микрофона задействованы системный WinMM (`winmm.dll`), Android `MediaRecorder` через существующий JNI-мост `with_android_activity` и опциональные CLI-утилиты (`pw-record`/`arecord`/`rec`/`ffmpeg`) на macOS/Linux с мягким fallback на выбор аудиофайла. В `voice_recorder.rs` использован `std::time::SystemTime` вместо `chrono`.
+  - **CI-упаковка `libmpv` (`bundle_macos_mpv.py`, `build-macos.yml`, `build-android.yml`):**
+    - macOS: добавлен рекурсивный перенос `libmpv.2.dylib` и всех зависимых Homebrew `.dylib` в `Contents/Frameworks/` через `install_name_tool` (`@loader_path/...`) **до** запуска проверки `otool -L`, а в Universal `.app` копируются недостающие библиотеки без перезаписи fat-dylib.
+    - Android: задан `timeout-minutes: 60`, увеличен swap до `6 ГБ`, отключён `CARGO_PROFILE_RELEASE_DEBUG` против `exit code 143` (OOM/таймаут); добавлены копирование FFmpeg/mpv `.so` и проверка `NEEDED` через `llvm-readelf -d` с безопасным удалением `libmpv.so` при недостающих зависимостях.
+  - **P2P безопасность и синхронизация (`worker_security.rs`, `worker_ops_extra.rs`, `worker_rooms.rs`, `security.rs`):**
+    - Реализована обработка входящих `BanEvent`, `KeyRotation`, `KeyRequest`, `KeyGrant`, `AdminUpdate`, `RoomPin`, `SyncRequest` и `SyncResponse` с криптографической проверкой подписей, сохранением `current_epoch`/`encrypted_room_key`/`admin_ids`/`ban_list` и `is_pinned` в SQLite.
+    - В `kick_peer` добавлено немедленное сохранение бана и нового ключа комнаты в SQLite.
+  - **Живая запись голосовых (`voice_recorder.rs`, `VoiceRecorderHelper.kt`, `AndroidManifest.xml`, `MainActivity.kt`, `p2p_state.slint`, `community_chat_view.slint`, `p2p_ui_family.rs`):**
+    - Кнопка `🎤` переключает запись (таймер `■ 0:00..1:00`, автостоп и отправка на 60 с), при отказе доступа или отсутствии микрофона автоматически открывает выбор аудиофайла.
+  - **Видеоплеер `libmpv`, музыка Android и предупреждения (`embedded_player.rs`, `embedded_player_overlay.slint`, `embedded_player_bridge.rs`, `music_wave.rs`, `sync_security_card.slint`, `engine_settings_card.slint`):**
+    - Включено автоскрытие курсора (`cursor-autohide=1500` в `libmpv` и `mouse-cursor: none` в `EmbeddedPlayerOverlay` с пробуждением по движению мыши) и Android-сторож первого кадра (`10 с`) с переходом к предложению внешнего плеера.
+    - На Android `ForegroundService` удерживается активным во время `Playing`/`Loading`, чтобы ОС не выгружала музыку между треками; в `sync_security_card.slint` добавлено предупреждение для переносных папок Windows о привязке DPAPI к профилю ПК; в `engine_settings_card.slint` уточнена рекомендация по `librqbit` и удалённому MatriX при ограничениях W^X.
+- **Причина:** Закрывает все оставшиеся критические риски перед реальным распространением сборок среди близких (работа `libmpv` из коробки, стабильность Android CI, ротация ключей и досинхронизация P2P, запись голоса в один клик).
+
+## ADR-065: Волна 12 — Tor/`.onion` прокси и `.torrent` во внутреннем браузере macOS/Android, Basic Auth для `libmpv`, P2P 10k-автошардинг / авто-`SyncRequest` / единый бэкап `chat.db`, предбуферизация музыки на Android + health-статус парсеров, inline-фото/реакции и `ForegroundService` P2P (`v1.5.0`)
+- **Дата:** 2026-12-19
+- **Решение:**
+  - **Новые крейты в `Cargo.toml` и новые Gradle-зависимости не добавлялись:** все возможности реализованы поверх существующего стека (`wry`, `androidx.webkit.ProxyController` через reflection, `base64`, `rusqlite`, `torrserver_platform::set_android_foreground_service`, Slint 1.x). Проводной формат `postcard` не изменялся — новые реакции и фото оформлены через обратно совместимые маркеры. QR-коды намеренно не добавлялись без QR-крейта, чтобы не выпускать несканируемую заглушку.
+  - **Блок 1 — Внутренний браузер и видеоплеер (`webview_macos.rs`, `MainActivity.kt`, `WebViewActivity.kt`, `embedded_player.rs`, `embedded_player_bridge.rs`):**
+    - На macOS подпроцесс `--internal-webview` принимает `ASRX_WEBVIEW_PROXY` и применяет `wry::ProxyConfig`, а перехват ссылок ловит также `.torrent`, `dl.php?t=` и `download.php` + `passkey=` (`ASRX_WV_TORRENT:`).
+    - На Android `openInAppUrlWithProxy` пробрасывает `EXTRA_PROXY` в `WebViewActivity`, где `applyProxyIfProvided` выставляет proxy-свойства и пытается применить системный `androidx.webkit.ProxyController` через reflection; для `.onion` без активного Tor показывается явная подсказка включить Tor.
+    - В `EmbeddedOpenOptions` добавлено поле `auth_header`: при наличии учётных данных MatriX `LanBridgeState::basic_auth_header` передаётся в `libmpv` через `http-header-fields`.
+  - **Блок 2 — P2P 10 000 участников, автодогонка и единые бэкапы (`worker_rooms.rs`, `worker_security.rs`, `worker_ops.rs`, `local_backup.rs`, `webdav_sync.rs`):**
+    - `join_geo_room` подключён к `resolve_sharded_geo_room` и `ShardPolicy::default()`, автоматически распределяя комнаты > 10k пиров по шардам `#1/#2/...` с уведомлением пользователя.
+    - При входе в комнату (`before_hlc.is_none()`) вызывается `send_room_sync_request` (отправка `SyncRequestPacket` в ALPN Sync).
+    - `p2p_chat.db` (`UserData/p2p/chat.db`) включён в локальные бэкапы (`full_backup_*`, `pre_upgrade_*`, восстановление) и нефатальную синхронизацию WebDAV.
+  - **Блок 3 — Музыка на Android, плейлисты и диагностика парсеров (`music_media.rs`, `music_wave.rs`, `db_music_sync.rs`, `music_search_direct.rs`, `music_search_helper.rs`, `music_state.slint`, `music_search_tab.slint`):**
+    - Фоновая предзагрузка следующего трека (`spawn_prefetch_next_track`) включена на Android с порогом `25 МБ` для торрент-треков и потреблением `prefetched_file` в `music_wave.rs`.
+    - В `music_sync.json` добавлен синхронизируемый раздел `custom_playlists` (слияние по `id` и `updated_at` без затирания локальных путей устройств).
+    - В `music_search_direct.rs` фиксируется живой статус парсеров (`Hitmotop`, `Sefon`, `SoundCloud`, `YouTube`, `yt-dlp`) и выводится компактной строкой `Парсеры: ...` в `MusicSearchTab`.
+  - **Блок 4 — Семейный P2P UX и удержание на Android (`worker_media.rs`, `community_message_bubble.slint`, `community_chat_view.slint`, `p2p_ui_family.rs`, `p2p_ui_mappers.rs`, `p2p_ui_sink.rs`, `p2p_ui_prefs.rs`):**
+    - Добавлены обратно совместимые E2EE-фотографии до `160 КБ` (`asrx-img:v1:<name>:<b64>`, декодирование в `blobs_dir/p2p_images/`, миниатюра + полноэкранный лайтбокс по клику) и быстрые реакции `👍 ❤️ 😂 🔥` (`asrx-react:v1:<target_msg_id>:<emoji>`).
+    - На Android активный P2P-воркер удерживает `TorrServerForegroundService` («AsrX P2P — семейный чат») и отключает его только при простое всех фоновых задач (P2P, музыка, загрузки).
+- **Причина:** Закрывает обнаруженные пробелы при обсуждении внутреннего браузера, `.onion`/`.torrent`, 10k-чатов, бэкапов P2P, Android-музыки и семейного общения, удерживая все 31 файл строго ≤ 500 строк (макс. `494L`) и 0 заглушек.
+
+
 

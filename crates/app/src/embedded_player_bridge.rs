@@ -207,6 +207,10 @@ pub fn play_in_embedded_player(
     let eff_start = if remember_pos { start_secs } else { None };
     let parent_hwnd = ctrl.os_ctx.hwnd();
 
+    let auth_header = ctrl.settings.lock().ok().and_then(|s| {
+        let pass = ctrl.engine.basic_auth_pass.lock().ok().map(|p| p.clone()).unwrap_or_default();
+        torrserver_infra::LanBridgeState::basic_auth_header(&s.engine.basic_auth_user, &pass)
+    });
     let session = EmbeddedPlayerSession::open(EmbeddedOpenOptions {
         target: &target,
         media_title: Some(&title),
@@ -214,6 +218,7 @@ pub fn play_in_embedded_player(
         render_mode,
         parent_hwnd,
         volume_boost_max: p_cfg.volume_boost_max,
+        auth_header: auth_header.as_deref(),
     })?;
     let backend = session.backend();
     let is_gpu = backend == EmbeddedRenderBackend::HardwareGpu;
@@ -304,6 +309,7 @@ fn spawn_render_loop(
 
             let started_at = Instant::now();
             let mut had_playback = false;
+            let mut got_sw_frame = false;
             let mut ended_with_error = false;
 
             loop {
@@ -353,11 +359,18 @@ fn spawn_render_loop(
                     let rw = (vw.clamp(320, 1280) & !1) as u32;
                     let rh = (vh.clamp(180, 720) & !1) as u32;
                     session.render_rgba(rw, rh, &mut rgba).then(|| {
+                        got_sw_frame = true;
                         SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&rgba, rw, rh)
                     })
                 } else {
                     None
                 };
+                if cfg!(target_os = "android") && !is_gpu && !got_sw_frame && !had_playback
+                    && started_at.elapsed() >= Duration::from_secs(10)
+                {
+                    ended_with_error = true;
+                    break;
+                }
 
                 let w_ui = weak.clone();
                 let meta_sf = Arc::clone(&meta);

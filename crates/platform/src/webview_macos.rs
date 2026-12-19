@@ -26,15 +26,41 @@ pub fn open_in_app_webview(
 
     #[cfg(target_os = "macos")]
     {
-        let _ = (data_dir, proxy_url, is_dark);
-        spawn_macos_webview_child(&trimmed, &clean_title, false)?;
+        let _ = (data_dir, is_dark);
+        spawn_macos_webview_child(&trimmed, &clean_title, false, proxy_url.as_deref())?;
         Ok(())
     }
 
     #[cfg(target_os = "android")]
     {
-        let _ = (data_dir, proxy_url, is_dark);
-        crate::android_bridge::open_in_app_url(&trimmed, &clean_title)
+        let _ = (data_dir, is_dark);
+        let proxy_str = proxy_url.unwrap_or_default();
+        let ok = crate::android_bridge::with_android_activity(|env, activity| {
+            use jni::objects::JValue;
+            let jurl = env.new_string(&trimmed).ok()?;
+            let jtitle = env.new_string(&clean_title).ok()?;
+            let jproxy = env.new_string(&proxy_str).ok()?;
+            let res = env
+                .call_method(
+                    activity,
+                    "openInAppUrlWithProxy",
+                    "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z",
+                    &[
+                        JValue::Object(&jurl),
+                        JValue::Object(&jtitle),
+                        JValue::Object(&jproxy),
+                    ],
+                )
+                .and_then(|v| v.z())
+                .ok()?;
+            Some(res)
+        })
+        .unwrap_or(false);
+        if ok {
+            Ok(())
+        } else {
+            crate::android_bridge::open_in_app_url(&trimmed, &clean_title)
+        }
     }
 
     #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "android")))]
@@ -49,6 +75,7 @@ pub fn spawn_macos_webview_child(
     url: &str,
     title: &str,
     harvest_cookies: bool,
+    proxy_url: Option<&str>,
 ) -> Result<std::process::Child, String> {
     use std::process::{Command, Stdio};
     let exe = std::env::current_exe()
@@ -58,10 +85,46 @@ pub fn spawn_macos_webview_child(
     if harvest_cookies {
         cmd.arg("--harvest-cookies");
     }
+    if let Some(px) = proxy_url.map(str::trim).filter(|s| !s.is_empty()) {
+        cmd.env("ASRX_WEBVIEW_PROXY", px);
+    }
     cmd.stdout(Stdio::piped());
     cmd.stderr(Stdio::null());
     cmd.spawn()
         .map_err(|e| format!("Failed to spawn macOS WKWebView helper: {e}"))
+}
+
+#[cfg(target_os = "macos")]
+fn parse_wry_proxy(raw: &str) -> Option<wry::ProxyConfig> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let (is_socks, rest) = if let Some(r) = trimmed.strip_prefix("socks5h://") {
+        (true, r)
+    } else if let Some(r) = trimmed.strip_prefix("socks5://") {
+        (true, r)
+    } else if let Some(r) = trimmed.strip_prefix("http://") {
+        (false, r)
+    } else if let Some(r) = trimmed.strip_prefix("https://") {
+        (false, r)
+    } else {
+        (false, trimmed)
+    };
+    let host_port = rest.split('/').next().unwrap_or(rest);
+    let (host, port) = host_port.rsplit_once(':')?;
+    if host.is_empty() || port.is_empty() {
+        return None;
+    }
+    let ep = wry::ProxyEndpoint {
+        host: host.to_string(),
+        port: port.to_string(),
+    };
+    Some(if is_socks {
+        wry::ProxyConfig::Socks5(ep)
+    } else {
+        wry::ProxyConfig::Http(ep)
+    })
 }
 
 #[cfg(target_os = "macos")]
@@ -77,7 +140,7 @@ where
     use std::io::{BufRead, BufReader};
 
     let _ = data_dir;
-    let mut child = spawn_macos_webview_child(&url, "Встроенный браузер — AsrX", true)?;
+    let mut child = spawn_macos_webview_child(&url, "Встроенный браузер — AsrX", true, None)?;
     let stdout = child.stdout.take();
 
     std::thread::Builder::new()
@@ -88,6 +151,8 @@ where
                 for line in reader.lines().map_while(Result::ok) {
                     if let Some(magnet) = line.strip_prefix("ASRX_WV_MAGNET:") {
                         on_event(WebViewEvent::MagnetClicked(magnet.to_string()));
+                    } else if let Some(torrent_url) = line.strip_prefix("ASRX_WV_TORRENT:") {
+                        on_event(WebViewEvent::MagnetClicked(torrent_url.to_string()));
                     } else if let Some(cookies) = line.strip_prefix("ASRX_WV_COOKIES:") {
                         on_event(WebViewEvent::CookiesHarvested(cookies.to_string()));
                     } else if let Some(err) = line.strip_prefix("ASRX_WV_ERR:") {
@@ -133,12 +198,25 @@ pub fn run_macos_webview_subprocess(
             .build(&event_loop)
             .map_err(|e| format!("Failed to create macOS WKWebView window: {e}"))?;
 
-        let webview = WebViewBuilder::new()
-            .with_url(&target_url)
+        let mut builder = WebViewBuilder::new().with_url(&target_url);
+        if let Ok(raw_proxy) = std::env::var("ASRX_WEBVIEW_PROXY") {
+            if let Some(cfg) = parse_wry_proxy(&raw_proxy) {
+                builder = builder.with_proxy_config(cfg);
+            }
+        }
+        let webview = builder
             .with_navigation_handler(move |nav_url| {
                 let lower = nav_url.to_ascii_lowercase();
                 if lower.starts_with("magnet:") {
                     println!("ASRX_WV_MAGNET:{nav_url}");
+                    let _ = io::stdout().flush();
+                    return false;
+                }
+                if lower.contains(".torrent")
+                    || lower.contains("dl.php?t=")
+                    || (lower.contains("download.php") && lower.contains("passkey="))
+                {
+                    println!("ASRX_WV_TORRENT:{nav_url}");
                     let _ = io::stdout().flush();
                     return false;
                 }

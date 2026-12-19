@@ -361,6 +361,12 @@ pub enum P2pUiEvent {
         local_path: String,
         duration_secs: u32,
     },
+    ReactionReceived {
+        chat_id: String,
+        target_msg_id: String,
+        sender_id: String,
+        emoji: String,
+    },
 }
 
 pub type NetEvent = P2pUiEvent;

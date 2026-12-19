@@ -3,6 +3,29 @@
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
 ## [1.5.0] - 2026-12-19
+### Добавлено и обновлено (Волна 12 — Tor/`.onion` и `.torrent` во внутреннем браузере macOS/Android, Basic Auth в `libmpv`, P2P 10k-автошардинг и бэкап `chat.db`, предбуферизация музыки на Android, статус парсеров и E2EE фото/реакции в чате)
+- **Внутренний браузер и `libmpv` (`webview_macos.rs`, `MainActivity.kt`, `WebViewActivity.kt`, `embedded_player.rs`, `embedded_player_bridge.rs`):**
+  - На macOS подпроцесс `--internal-webview` маршрутизируется через `wry::ProxyConfig` (`ASRX_WEBVIEW_PROXY` для `.onion`/Tor/AWG) и перехватывает `.torrent`, `dl.php?t=` и `download.php` + `passkey=`.
+  - На Android передаётся прокси `EXTRA_PROXY` в `WebViewActivity` (c применением `ProxyController` через reflection и подсказкой включить Tor для `.onion`); для защищённого Basic Auth потока MatriX заголовок `Authorization` передаётся в `libmpv` через `http-header-fields`.
+- **P2P на 10 000 участников, автодогонка и единые бэкапы (`worker_rooms.rs`, `worker_security.rs`, `worker_ops.rs`, `local_backup.rs`, `webdav_sync.rs`):**
+  - Подключён автоматический гео-шардинг (`ShardPolicy`) для комнат до 10 000 участников и автоматический запрос недостающих сообщений `SyncRequestPacket` при открытии комнаты.
+  - База чатов и контактов `p2p_chat.db` добавлена в полный локальный бэкап, откат перед обновлением и синхронизацию WebDAV.
+- **Музыка на Android, плейлисты и диагностика парсеров (`music_media.rs`, `music_wave.rs`, `db_music_sync.rs`, `music_search_direct.rs`, `music_search_tab.slint`):**
+  - Включена фоновая предбуферизация следующего трека «Моей волны» на Android (с ограничением `25 МБ` для торрентов), добавлено слияние пользовательских плейлистов `custom_playlists` в `music_sync.json` и отображение живого статуса парсеров (`Hitmotop`, `Sefon`, `SoundCloud`, `YouTube`, `yt-dlp`) под поиском.
+- **Семейный чат P2P и фоновая служба Android (`worker_media.rs`, `community_message_bubble.slint`, `community_chat_view.slint`, `p2p_ui_family.rs`, `p2p_ui_sink.rs`):**
+  - Добавлены E2EE-фотографии до `160 КБ` (кнопка `🖼`, миниатюра и лайтбокс по клику), быстрые реакции `👍 ❤️ 😂 🔥` на сообщения и удержание `ForegroundService` на Android при активном P2P.
+
+### Добавлено и обновлено (Волна 11 — Упаковка `libmpv` на macOS/Android и фикс `exit 143`, безопасность и синхронизация P2P, запись голосовых с микрофона, автоскрытие курсора и Android watchdog)
+- **Сборка и бандлинг `libmpv` (`bundle_macos_mpv.py`, `build-macos.yml`, `build-android.yml`):**
+  - **macOS:** рекурсивная упаковка `libmpv.2.dylib` и всех зависимых Homebrew `.dylib` в `Contents/Frameworks/` с переписыванием путей через `install_name_tool` и обязательной проверкой `otool -L`.
+  - **Android:** увеличен swap до `6 ГБ`, задан `timeout-minutes: 60`, отключён `CARGO_PROFILE_RELEASE_DEBUG` против сбоя `exit code 143`, добавлена проверка `NEEDED`-зависимостей `libmpv.so` через `llvm-readelf -d`.
+- **Безопасность и синхронизация P2P (`worker_security.rs`, `worker_ops_extra.rs`, `worker_rooms.rs`):**
+  - Реализована обработка входящих `BanEvent`, `KeyRotation`, `KeyRequest`, `KeyGrant`, `AdminUpdate`, `RoomPin`, `SyncRequest` и `SyncResponse` с проверкой подписей и сохранением в SQLite; `kick_peer` сразу сохраняет бан и ротацию ключа локально.
+- **Живая запись голосовых заметок (`voice_recorder.rs`, `VoiceRecorderHelper.kt`, `p2p_ui_family.rs`, `community_chat_view.slint`):**
+  - Кнопка `🎤` записывает голос прямо с микрофона до 60 с (Windows WinMM WAV, Android `MediaRecorder` AAC, macOS/Linux CLI-рекордеры) с таймером `■ 0:00` и автоматическим fallback на выбор файла.
+- **Плеер `libmpv`, фоновая музыка и предупреждения (`embedded_player.rs`, `embedded_player_overlay.slint`, `embedded_player_bridge.rs`, `music_wave.rs`, `sync_security_card.slint`, `engine_settings_card.slint`):**
+  - Добавлено автоскрытие курсора при простое (Slint + `libmpv` `cursor-autohide`), Android-таймаут первого кадра (`10 с`) с переходом к внешнему плееру, удержание `ForegroundService` между треками, предупреждение о привязке Windows DPAPI для флешек и подсказка про `librqbit`/удалённый MatriX при ограничениях W^X.
+
 ### Добавлено и обновлено (Волна 10 — Исправление поиска «Загрузок» и тегов музыки, семейный P2P-чат с E2EE/голосом/«печатает»/уведомлениями ОС, стабилизация `libmpv` и ускорение музыки)
 - **Поиск в «Загрузках» и теги музыки (`downloads_search_panel.slint`, `downloads_filterbar.slint`, `downloads_inspector_tabs.slint`, `music_filter.rs`):**
   - Исправлен схлопнутый список результатов (`ScrollView`), убраны дублирующиеся элементы, починена кнопка `← Офлайн загрузки`, расширены обрезанные списки, уточнён бейдж RuTracker и русифицирован инспектор загрузок.

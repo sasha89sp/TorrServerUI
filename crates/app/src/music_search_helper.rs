@@ -6,9 +6,11 @@ use torrserver_core::{
     rutor_music_category_id, rutracker_forum_ids_for_genre, MusicGenre, MusicLanguageFilter,
     MusicReleaseItem, MusicSearchFormat, SearchResult, SearchSettings,
 };
-use torrserver_infra::{lookup_music_track_context, search_direct_music_tracks};
-use torrserver_ui::slint;
-use torrserver_ui::MainWindow;
+use torrserver_infra::{
+    lookup_music_track_context, music_provider_health_summary, search_direct_music_tracks,
+};
+use torrserver_ui::slint::{self, ComponentHandle, SharedString};
+use torrserver_ui::{MainWindow, MusicState};
 
 use crate::music_bridge::push_music_ui_async;
 use crate::stage8_helpers::show_toast;
@@ -120,6 +122,16 @@ pub fn run_music_search_tab_action(
         let direct_count = direct_outcome.tracks.len();
         if let Ok(mut d) = c.music.direct_search_tracks.lock() {
             *d = direct_outcome.tracks;
+        }
+        let health_txt = music_provider_health_summary();
+        if !health_txt.is_empty() {
+            let w_h = weak.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(win) = w_h.upgrade() {
+                    win.global::<MusicState>()
+                        .set_provider_health_text(SharedString::from(health_txt));
+                }
+            });
         }
         if direct_count > 0 {
             push_music_ui_async(&c, &weak);

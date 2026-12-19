@@ -7,9 +7,10 @@ use tokio::sync::mpsc;
 use crate::crypto::RoomKeyCipher;
 use crate::error::{P2pError, P2pResult};
 use crate::network::{
-    city_topic, country_general_topic, download_file_with_resume, evaluate_geo_guidance,
-    next_gossip_event, send_direct_packet, ChunkBitmap, FileTicket, GossipFeedItem, GossipService,
-    InviteTicketV2, NetRoomType, PacketBody, RoomSecurityState, VersionedPacket,
+    download_file_with_resume, evaluate_geo_guidance, next_gossip_event,
+    resolve_sharded_geo_room, send_direct_packet, ChunkBitmap, FileTicket, GossipFeedItem,
+    GossipService, InviteTicketV2, NetRoomType, PacketBody, ShardPolicy, RoomSecurityState,
+    VersionedPacket,
 };
 use crate::ui_bridge::worker_family::{load_room_key_if_stored, persist_room_key};
 use crate::storage::{HistoryStore, OutgoingQueueStore};
@@ -73,12 +74,34 @@ pub(crate) async fn join_geo_room(
     city_slug: Option<&str>,
     pkt_tx: &mpsc::Sender<(String, VersionedPacket)>,
 ) -> P2pResult<()> {
-    let desc = match city_slug.map(str::trim).filter(|s| !s.is_empty()) {
-        Some(city) => city_topic(country_code, city, 0)?,
-        None => country_general_topic(country_code, 0)?,
-    };
-    let guidance = evaluate_geo_guidance(&desc, st.connected_peers.len())?;
+    let city_opt = city_slug.map(str::trim).filter(|s| !s.is_empty());
     let db = st.ensure_chat_db()?;
+    let base_key = match city_opt {
+        Some(city) => format!("geo:{}:{}", country_code.trim().to_ascii_lowercase(), city.to_ascii_lowercase()),
+        None => format!("geo:{}:general", country_code.trim().to_ascii_lowercase()),
+    };
+    let slow_mode_enabled = db
+        .lock_conn()
+        .ok()
+        .and_then(|conn| {
+            conn.query_row(
+                "SELECT slow_mode_sec FROM rooms WHERE room_id = ?1",
+                rusqlite::params![base_key],
+                |r| r.get::<_, i64>(0),
+            )
+            .ok()
+        })
+        .unwrap_or(0)
+        > 0;
+    let peer_estimate = st.connected_peers.len();
+    let (desc, shard) = resolve_sharded_geo_room(
+        country_code,
+        city_opt,
+        peer_estimate,
+        slow_mode_enabled,
+        ShardPolicy::default(),
+    )?;
+    let guidance = evaluate_geo_guidance(&desc, peer_estimate)?;
     upsert_room_record(&db, &desc.canonical_key, RoomType::PrivateGroup, st);
     subscribe_topic_and_spawn(
         st,
@@ -88,6 +111,17 @@ pub(crate) async fn join_geo_room(
         pkt_tx,
     )
     .await?;
+    if shard.is_sharded {
+        st.sink.emit(P2pUiEvent::Toast {
+            message: format!(
+                "Автошардинг: вход в {} (шард #{}, лимит {} пиров)",
+                shard.display_tag,
+                shard.shard_index + 1,
+                shard.capacity
+            ),
+            is_error: false,
+        });
+    }
     st.sink.emit(P2pUiEvent::GeoGuidance {
         room_key: desc.canonical_key.clone(),
         display_name: desc.display_name,
@@ -289,6 +323,7 @@ pub(crate) async fn kick_peer(
         return Err(P2pError::NotFound(format!("Комната {room_id} не найдена")));
     };
     let (ban, rot) = sec.ban_and_rotate_key(&id, target_peer_id, reason)?;
+    let _ = crate::ui_bridge::worker_security::persist_room_security_state(st, room_id);
     if let Some(net) = &st.net {
         if let Some(sender) = net.topic_senders.get(room_id) {
             let p1 = VersionedPacket::new(net.session_nonce, PacketBody::BanEvent(ban));

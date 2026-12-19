@@ -50,9 +50,11 @@ pub use types::{
     RoomType, TorrentCategory, TrustLevel,
 };
 pub use ui_bridge::{
-    spawn_p2p_worker_thread, FallbackSearchBridge, GlobalSearchHit, GlobalSearchKind,
-    IdentityExportMode, IdentityImportSource, NetEvent, P2pBridgeHandle, P2pStatusView,
-    P2pUiCommand, P2pUiEvent, P2pUiSink, P2pWorkerConfig, RoomViewItem, UiCommand,
+    encode_p2p_image_marker, encode_p2p_reaction_marker, parse_p2p_image_display,
+    parse_p2p_reaction_marker, spawn_p2p_worker_thread, FallbackSearchBridge, GlobalSearchHit,
+    GlobalSearchKind, IdentityExportMode, IdentityImportSource, NetEvent, P2pBridgeHandle,
+    P2pStatusView, P2pUiCommand, P2pUiEvent, P2pUiSink, P2pWorkerConfig, RoomViewItem, UiCommand,
+    IMG_DISPLAY_PREFIX, IMG_MARKER_PREFIX, MAX_INLINE_IMAGE_BYTES, REACT_MARKER_PREFIX,
 };
 pub use updater::{
     announcement_digest_id, build_bootstrap_urls, default_maintainer_keyset, normalize_blake3_hex,

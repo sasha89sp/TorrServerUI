@@ -4,7 +4,6 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use torrserver_core::{format_music_duration, MusicRepeatMode, MusicTrack};
-#[cfg(not(target_os = "android"))]
 use torrserver_infra::cleanup_music_temp_cache;
 use torrserver_infra::{get_renderer_transport_state, resolve_direct_track_playback_url};
 use torrserver_platform::{
@@ -21,7 +20,8 @@ use crate::music_discovery::{
     apply_listen_completion_bonus, discover_and_fill_wave_queue, sync_active_matrix_torrents,
 };
 #[cfg(not(target_os = "android"))]
-use crate::music_media::{buffer_remote_track_desktop, spawn_prefetch_next_track};
+use crate::music_media::buffer_remote_track_desktop;
+use crate::music_media::spawn_prefetch_next_track;
 pub use crate::music_media::stop_tv_playback_async;
 use crate::music_media::{
     handle_os_media_event, play_track_on_tv, probe_and_apply_local_audio_metadata,
@@ -93,7 +93,9 @@ pub fn start_music_monitor_loop(ctrl: &Arc<AppController>, weak: slint::Weak<Mai
             }
 
             let snap = c.music.player.snapshot();
-            let playing_now = snap.state == AudioPlaybackState::Playing;
+            let playing_now = snap.state == AudioPlaybackState::Playing
+                || snap.state == AudioPlaybackState::Loading
+                || (loading && has_track);
             if cfg!(target_os = "android") && playing_now != last_android_fg {
                 last_android_fg = playing_now;
                 if playing_now {
@@ -125,8 +127,7 @@ pub fn start_music_monitor_loop(ctrl: &Arc<AppController>, weak: slint::Weak<Mai
 
             let effective_dur_ms = if snap.duration_ms > 0 { snap.duration_ms } else { cur_track.as_ref().map(|t| t.duration_ms).unwrap_or(0) };
 
-            // Pre-buffer next track after 6s of smooth playback (or within last 20s) on desktop.
-            #[cfg(not(target_os = "android"))]
+            // Pre-buffer next track after 6s of smooth playback (or within last 20s) on desktop & Android.
             if let Some(ref tr) = cur_track {
                 let played_long_enough = snap.position_ms >= 6_000;
                 let near_end = effective_dur_ms > 25_000
@@ -403,7 +404,20 @@ pub(crate) async fn start_playing_track_inner(
 
     #[cfg(target_os = "android")]
     if ctrl.music.current_generation() == gen {
-        finish_audio_start(ctrl, &weak, AudioSource::Url(stream_url), vol, 1.0, track.duration_ms, &track, "Играет");
+        let prefetched = ctrl.music.prefetched_file.lock().ok().and_then(|mut g| {
+            if g.as_ref().map(|(id, p)| id == &track.id && p.is_file()).unwrap_or(false) {
+                g.take().map(|(_, p)| p)
+            } else {
+                None
+            }
+        });
+        if let Some(pf_path) = prefetched {
+            if let Ok(mut tf) = ctrl.music.current_temp_file.lock() { *tf = Some(pf_path.clone()); }
+            cleanup_music_temp_cache(&ctrl.music.music_cache_dir, &[pf_path.as_path()]);
+            finish_audio_start(ctrl, &weak, AudioSource::File(pf_path), vol, 1.0, track.duration_ms, &track, "Играет (предзагружено)");
+        } else {
+            finish_audio_start(ctrl, &weak, AudioSource::Url(stream_url), vol, 1.0, track.duration_ms, &track, "Играет");
+        }
     }
 
     #[cfg(not(target_os = "android"))]

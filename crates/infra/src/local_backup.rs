@@ -70,7 +70,15 @@ pub fn create_full_local_backup(
         }
     }
 
-    // 5. Encrypted secrets bundle (`secrets.enc`) — only when explicitly enabled.
+    // 5. P2P chat database (`p2p/chat.db` -> `p2p_chat.db`).
+    let p2p_chat_src = paths.p2p_dir.join("chat.db");
+    if p2p_chat_src.is_file() {
+        if fs::copy(&p2p_chat_src, dest_dir.join("p2p_chat.db")).is_ok() {
+            files.push("p2p_chat.db".to_string());
+        }
+    }
+
+    // 6. Encrypted secrets bundle (`secrets.enc`) — only when explicitly enabled.
     let mut secrets_copied = false;
     if include_secrets && paths.secrets_enc.is_file() {
         if fs::copy(&paths.secrets_enc, dest_dir.join("secrets.enc")).is_ok() {
@@ -171,6 +179,7 @@ pub fn create_pre_upgrade_backup_if_needed(
     let torrents_saved = paths.torrserver_dir.join("torrents_saved.json");
     copy_if(&torrents_saved, "torrents_saved.json", &dest_dir, &mut files);
     copy_if(&paths.history_json, "history.json", &dest_dir, &mut files);
+    copy_if(&paths.p2p_dir.join("chat.db"), "p2p_chat.db", &dest_dir, &mut files);
     copy_if(&paths.secrets_enc, "secrets.enc", &dest_dir, &mut files);
 
     let manifest = FullBackupManifest {
@@ -216,6 +225,7 @@ pub fn collect_backup_files(backup_dir: &Path) -> Vec<(String, Vec<u8>)> {
         "settings.json",
         "torrents_saved.json",
         "history.json",
+        "p2p_chat.db",
         "secrets.enc",
         "asrx_source.zip",
     ] {
@@ -279,6 +289,12 @@ pub fn restore_full_local_backup(
     if snap_history.is_file() {
         let _ = fs::create_dir_all(&paths.torrserver_dir);
         let _ = fs::copy(&snap_history, &paths.history_json);
+    }
+
+    let snap_p2p_chat = backup_dir.join("p2p_chat.db");
+    if snap_p2p_chat.is_file() {
+        let _ = fs::create_dir_all(&paths.p2p_dir);
+        let _ = fs::copy(&snap_p2p_chat, paths.p2p_dir.join("chat.db"));
     }
 
     let snap_secrets = backup_dir.join("secrets.enc");

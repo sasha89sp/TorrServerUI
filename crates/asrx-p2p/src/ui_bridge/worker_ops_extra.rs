@@ -253,13 +253,36 @@ pub(crate) fn handle_incoming_packet(
             } else {
                 m.content.clone()
             };
+            if let Some((target_id, emoji)) =
+                crate::ui_bridge::worker_media::parse_p2p_reaction_marker(&plain_content)
+            {
+                st.sink.emit(P2pUiEvent::ReactionReceived {
+                    chat_id: effective_chat_id,
+                    target_msg_id: target_id.to_string(),
+                    sender_id: m.sender_id,
+                    emoji: emoji.to_string(),
+                });
+                return Ok(());
+            }
+            let display_content = if plain_content
+                .starts_with(crate::ui_bridge::worker_media::IMG_MARKER_PREFIX)
+            {
+                crate::ui_bridge::worker_media::decode_and_save_p2p_image(
+                    &st.cfg.paths.blobs_dir,
+                    &m.id,
+                    &plain_content,
+                )
+                .unwrap_or_else(|| "🖼 Фото (ошибка декодирования)".to_string())
+            } else {
+                plain_content
+            };
             let is_active_room = effective_chat_id == st.active_chat_id;
             let msg = ChatMessage {
                 id: m.id.clone(),
                 chat_id: effective_chat_id.clone(),
                 sender_id: m.sender_id.clone(),
                 hlc: m.hlc_timestamp.to_canonical(),
-                content: plain_content,
+                content: display_content,
                 status: MessageStatus::Delivered,
                 is_read: is_active_room,
                 is_pinned: false,
@@ -366,6 +389,30 @@ pub(crate) fn handle_incoming_packet(
         PacketBody::ProfileUpdate(prof) => {
             let _ = db.set_peer_display_name(&prof.sender_id, &prof.display_name);
             st.emit_peer_prefs();
+        }
+        PacketBody::BanEvent(ban) => {
+            let _ = crate::ui_bridge::worker_security::handle_ban_event(st, ban);
+        }
+        PacketBody::KeyRotation(rot) => {
+            let _ = crate::ui_bridge::worker_security::handle_key_rotation(st, rot);
+        }
+        PacketBody::KeyRequest(req) => {
+            let _ = crate::ui_bridge::worker_security::handle_key_request(st, req);
+        }
+        PacketBody::KeyGrant(grant) => {
+            let _ = crate::ui_bridge::worker_security::handle_key_grant(st, grant);
+        }
+        PacketBody::AdminUpdate(upd) => {
+            let _ = crate::ui_bridge::worker_security::handle_admin_update(st, upd);
+        }
+        PacketBody::RoomPin(pin) => {
+            let _ = crate::ui_bridge::worker_security::handle_room_pin(st, &db, pin);
+        }
+        PacketBody::SyncRequest(req) => {
+            let _ = crate::ui_bridge::worker_security::handle_sync_request(st, &db, &from_peer, req);
+        }
+        PacketBody::SyncResponse(resp) => {
+            let _ = crate::ui_bridge::worker_security::handle_sync_response(st, &from_peer, resp);
         }
         _ => {}
     }

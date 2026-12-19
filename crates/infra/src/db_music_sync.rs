@@ -1,7 +1,7 @@
 use chrono::Utc;
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
-use torrserver_core::MusicTasteEntry;
+use torrserver_core::{MusicTasteEntry, MusicTrack};
 
 use crate::db::{AppDatabase, DbError};
 use crate::db_music::{map_music_track_row, TRACK_SELECT_COLS};
@@ -38,16 +38,32 @@ pub struct MusicSyncTrack {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MusicSyncCustomPlaylist {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub source_url: String,
+    #[serde(default)]
+    pub created_at: i64,
+    #[serde(default)]
+    pub updated_at: i64,
+    #[serde(default)]
+    pub tracks: Vec<MusicTrack>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MusicSyncBundle {
     pub exported_at: i64,
     #[serde(default)]
     pub tastes: Vec<MusicTasteEntry>,
     #[serde(default)]
     pub tracks: Vec<MusicSyncTrack>,
+    #[serde(default)]
+    pub custom_playlists: Vec<MusicSyncCustomPlaylist>,
 }
 
 impl AppDatabase {
-    /// Exports music tastes, likes, dislikes, and «Мои треки» metadata without device-local `saved_path`.
+    /// Exports music tastes, likes, dislikes, custom playlists, and «Мои треки» metadata without device-local `saved_path`.
     pub fn export_music_sync_bundle(&self) -> Result<MusicSyncBundle, DbError> {
         let tastes = self.list_music_tastes()?;
         let Some(arc) = self.conn_arc() else {
@@ -55,51 +71,69 @@ impl AppDatabase {
                 exported_at: Utc::now().timestamp(),
                 tastes,
                 tracks: Vec::new(),
+                custom_playlists: Vec::new(),
             });
         };
-        let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
-        let sql = format!(
-            "SELECT {TRACK_SELECT_COLS} FROM music_tracks
-             WHERE liked = 1 OR disliked = 1
-             ORDER BY played_at DESC LIMIT 400"
-        );
-        let mut stmt = conn.prepare(&sql)?;
-        let tracks = stmt
-            .query_map([], map_music_track_row)?
-            .collect::<Result<Vec<_>, _>>()?
-            .into_iter()
-            .map(|t| MusicSyncTrack {
-                id: t.id,
-                title: t.title,
-                artist: t.artist,
-                genre: t.genre,
-                torrent_hash: t.torrent_hash,
-                torrent_title: t.torrent_title,
-                file_id: t.file_id,
-                file_name: t.file_name,
-                file_size: t.file_size,
-                magnet: t.magnet,
-                cover_url: t.cover_url,
-                liked: t.liked,
-                disliked: t.disliked,
-                played_at: t.played_at,
-                reason_label: t.reason_label,
-                duration_ms: t.duration_ms,
-                audio_format: t.audio_format,
-                bitrate_kbps: t.bitrate_kbps,
-                sample_rate_hz: t.sample_rate_hz,
-                bit_depth: t.bit_depth,
-                replay_gain_db: t.replay_gain_db,
-            })
-            .collect();
+        let tracks = {
+            let conn = arc.lock().map_err(|_| DbError::LockPoisoned)?;
+            let sql = format!(
+                "SELECT {TRACK_SELECT_COLS} FROM music_tracks
+                 WHERE liked = 1 OR disliked = 1
+                 ORDER BY played_at DESC LIMIT 400"
+            );
+            let mut stmt = conn.prepare(&sql)?;
+            stmt.query_map([], map_music_track_row)?
+                .collect::<Result<Vec<_>, _>>()?
+                .into_iter()
+                .map(|t| MusicSyncTrack {
+                    id: t.id,
+                    title: t.title,
+                    artist: t.artist,
+                    genre: t.genre,
+                    torrent_hash: t.torrent_hash,
+                    torrent_title: t.torrent_title,
+                    file_id: t.file_id,
+                    file_name: t.file_name,
+                    file_size: t.file_size,
+                    magnet: t.magnet,
+                    cover_url: t.cover_url,
+                    liked: t.liked,
+                    disliked: t.disliked,
+                    played_at: t.played_at,
+                    reason_label: t.reason_label,
+                    duration_ms: t.duration_ms,
+                    audio_format: t.audio_format,
+                    bitrate_kbps: t.bitrate_kbps,
+                    sample_rate_hz: t.sample_rate_hz,
+                    bit_depth: t.bit_depth,
+                    replay_gain_db: t.replay_gain_db,
+                })
+                .collect()
+        };
+        let mut custom_playlists = Vec::new();
+        for pl in self.list_custom_music_playlists().unwrap_or_default() {
+            let mut pl_tracks = self.list_custom_playlist_tracks(&pl.id).unwrap_or_default();
+            for tr in &mut pl_tracks {
+                tr.saved_path.clear();
+            }
+            custom_playlists.push(MusicSyncCustomPlaylist {
+                id: pl.id,
+                name: pl.name,
+                source_url: pl.source_url,
+                created_at: pl.created_at,
+                updated_at: pl.updated_at,
+                tracks: pl_tracks,
+            });
+        }
         Ok(MusicSyncBundle {
             exported_at: Utc::now().timestamp(),
             tastes,
             tracks,
+            custom_playlists,
         })
     }
 
-    /// Merges remote WebDAV music tastes and liked/disliked tracks WITHOUT overwriting local `saved_path`.
+    /// Merges remote WebDAV music tastes, liked/disliked tracks, and `custom_playlists` WITHOUT overwriting local `saved_path`.
     pub fn merge_music_sync_bundle(&self, bundle: &MusicSyncBundle) -> Result<usize, DbError> {
         if self.is_read_only() {
             return Ok(0);
@@ -168,6 +202,56 @@ impl AppDatabase {
                 ],
             )?;
             merged += 1;
+        }
+
+        for pl in &bundle.custom_playlists {
+            let pid = pl.id.trim();
+            if pid.is_empty() || pl.name.trim().is_empty() {
+                continue;
+            }
+            let local_upd: Option<i64> = conn
+                .query_row(
+                    "SELECT updated_at FROM music_custom_playlists WHERE id = ?1",
+                    params![pid],
+                    |r| r.get(0),
+                )
+                .ok();
+            let should_apply_meta = local_upd.map(|lu| pl.updated_at >= lu).unwrap_or(true);
+            if should_apply_meta {
+                conn.execute(
+                    "INSERT INTO music_custom_playlists (id, name, source_url, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5)
+                     ON CONFLICT(id) DO UPDATE SET
+                        name = excluded.name,
+                        source_url = excluded.source_url,
+                        updated_at = excluded.updated_at",
+                    params![pid, pl.name.trim(), pl.source_url.trim(), pl.created_at, pl.updated_at],
+                )?;
+                let mut pos: i64 = conn
+                    .query_row(
+                        "SELECT COALESCE(MAX(position), -1) + 1 FROM music_custom_playlist_tracks WHERE playlist_id = ?1",
+                        params![pid],
+                        |r| r.get(0),
+                    )
+                    .unwrap_or(0);
+                for tr in &pl.tracks {
+                    if tr.id.trim().is_empty() {
+                        continue;
+                    }
+                    let mut clean_tr = tr.clone();
+                    clean_tr.saved_path.clear();
+                    if let Ok(json) = serde_json::to_string(&clean_tr) {
+                        conn.execute(
+                            "INSERT INTO music_custom_playlist_tracks (playlist_id, track_id, position, added_at, track_json)
+                             VALUES (?1, ?2, ?3, ?4, ?5)
+                             ON CONFLICT(playlist_id, track_id) DO UPDATE SET track_json = excluded.track_json",
+                            params![pid, clean_tr.id, pos, pl.updated_at, json],
+                        )?;
+                        pos += 1;
+                    }
+                }
+                merged += 1;
+            }
         }
         Ok(merged)
     }

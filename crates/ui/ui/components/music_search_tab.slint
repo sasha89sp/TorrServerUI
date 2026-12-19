@@ -67,6 +67,13 @@ export component MusicSearchTab inherits VerticalLayout {
                 clicked => { MusicState.set-music-search-format(idx); }
             }
         }
+
+        if MusicState.provider-health-text != "" : Text {
+            text: "Парсеры: " + MusicState.provider-health-text;
+            color: Theme.text-muted;
+            font-size: 11px;
+            wrap: word-wrap;
+        }
     }
 
     if MusicState.search-loading : Rectangle {
