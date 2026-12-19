@@ -279,10 +279,12 @@ export component EmbeddedPlayerOverlay inherits Rectangle {
         }
 
         // Bottom OSD bar
-        if EmbeddedPlayerState.hud-visible : Rectangle {
-            height: 98px;
+        bottom-bar := Rectangle {
+            height: EmbeddedPlayerState.hud-visible ? 98px : 0px;
+            visible: EmbeddedPlayerState.hud-visible;
+            clip: true;
             background: #0D1117EB;
-            border-width: 1px;
+            border-width: EmbeddedPlayerState.hud-visible ? 1px : 0px;
             border-color: #FFFFFF14;
 
             VerticalLayout {

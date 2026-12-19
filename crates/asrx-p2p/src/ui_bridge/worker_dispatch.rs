@@ -91,13 +91,14 @@ pub(crate) async fn dispatch_command(
             limit,
             before_hlc,
         } => {
-            if before_hlc.is_none() {
+            let is_initial = before_hlc.is_none();
+            if is_initial {
                 if let Ok(db) = st.ensure_chat_db() {
                     let _ = db.mark_room_read(&chat_id);
                 }
             }
             handle_message_and_catalog_ops(st, &chat_id, limit, before_hlc).await?;
-            if before_hlc.is_none() {
+            if is_initial {
                 send_dm_read_ack(st, &chat_id).await;
             }
             st.emit_rooms();

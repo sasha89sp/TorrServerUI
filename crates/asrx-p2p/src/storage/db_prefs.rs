@@ -173,6 +173,30 @@ impl ChatDb {
         Ok(())
     }
 
+    pub fn set_peer_pref(
+        &self,
+        peer_id: &str,
+        display_name: &str,
+        wot_trusted: bool,
+        ignored: bool,
+    ) -> P2pResult<()> {
+        let now = Utc::now().timestamp();
+        let existing = self.get_peer_pref(peer_id)?.unwrap_or_default();
+        let disp = if !display_name.trim().is_empty() {
+            display_name.trim().to_string()
+        } else {
+            existing.display_name
+        };
+        self.upsert_peer_pref(&PeerPrefRecord {
+            peer_id: peer_id.to_string(),
+            display_name: disp,
+            petname: existing.petname,
+            wot_trusted,
+            ignored,
+            updated_at: now,
+        })
+    }
+
     pub fn get_room_pref(&self, room_id: &str) -> P2pResult<RoomPrefRecord> {
         let conn = self.lock_conn()?;
         let row = conn

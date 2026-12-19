@@ -336,7 +336,7 @@ pub(crate) async fn handle_publish_catalog(
         file_ticket: file_ticket.clone(),
         content_blake3_hash: clean_hash.clone(),
         sender_id: sender_id.clone(),
-        hlc_timestamp: hlc,
+        hlc_timestamp: hlc.clone(),
         pow_nonce: 0,
         signature: id.sign_bytes(format!("cat:{item_id}:{clean_hash}").as_bytes()),
     };
@@ -361,7 +361,7 @@ pub(crate) async fn handle_publish_catalog(
         is_hidden: false,
     };
     db.upsert_catalog_item(&item)?;
-    st.sink.emit(P2pUiEvent::CatalogItemUpdated(item));
+    st.sink.emit(P2pUiEvent::CatalogItemUpdated(item.clone()));
 
     if let Some(net) = &st.net {
         let wire = VersionedPacket::new(net.session_nonce, PacketBody::CatalogItem(pkt));
