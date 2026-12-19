@@ -1,28 +1,213 @@
+export struct PlayerTrackRow {
+    id: int,
+    label: string,
+    selected: bool,
+    secondary-selected: bool,
+}
+
+export struct PlayerChapterRow {
+    index: int,
+    title: string,
+    time-text: string,
+    time-secs: float,
+}
+
+export struct PlayerDeviceRow {
+    name: string,
+    description: string,
+}
+
+export struct PlayerBookmarkRow {
+    id: int,
+    label: string,
+    time-text: string,
+    position-secs: float,
+}
+
+export struct PlayerPlaylistRow {
+    file-id: int,
+    title: string,
+    watched: bool,
+    active: bool,
+    ready-hint: string,
+}
+
 export global EmbeddedPlayerState {
+    // Settings / mode
     in-out property <bool> use-embedded-player: true;
+    in-out property <int> render-mode: 0; // 0=Auto, 1=GPU, 2=SW
+    in-out property <bool> remember-position: true;
     in-out property <bool> available: false;
     in-out property <string> library-label: "libmpv не найден — автозапуск внешнего плеера";
     in-out property <string> status-note: "";
+    in-out property <string> render-backend-label: "GPU";
 
+    // Core playback
     in-out property <bool> open: false;
     in-out property <bool> playing: false;
     in-out property <bool> muted: false;
+    in-out property <bool> fullscreen: false;
+    in-out property <bool> ontop: false;
+    in-out property <bool> borderless: false;
+    in-out property <bool> pip-mode: false;
+    in-out property <bool> hud-visible: true;
+    in-out property <bool> stats-open: false;
+    in-out property <bool> drawer-open: false;
+    in-out property <int> drawer-tab: 0; // 0=Playlist, 1=Audio, 2=Subs, 3=Video, 4=Chapters, 5=Bookmarks
+
     in-out property <string> title: "";
     in-out property <string> source-url: "";
     in-out property <float> position-secs: 0;
     in-out property <float> duration-secs: 0;
     in-out property <string> position-text: "00:00";
     in-out property <string> duration-text: "00:00";
+    in-out property <string> timecode-input: "";
     in-out property <float> volume: 100;
+    in-out property <float> volume-max: 150;
+    in-out property <float> speed: 1.0;
+    in-out property <int> repeat-mode: 0; // 0=Off, 1=One, 2=All
+    in-out property <bool> shuffle: false;
+    in-out property <bool> stop-after-current: false;
+
+    // Video frame (adaptive SW mode)
+    in-out property <bool> is-gpu-mode: false;
     in-out property <bool> has-frame: false;
     in-out property <image> frame;
+    in-out property <int> viewport-w: 960;
+    in-out property <int> viewport-h: 540;
 
+    // Buffering & MatriX cache visualization
+    in-out property <bool> paused-for-cache: false;
+    in-out property <int> cache-pct: 100;
+    in-out property <float> cache-bar-start: 0.0; // 0..1
+    in-out property <float> cache-bar-end: 0.0;   // 0..1
+    in-out property <string> cache-badge: "";
+
+    // Audio
+    in-out property <[PlayerTrackRow]> audio-tracks;
+    in-out property <[PlayerDeviceRow]> audio-devices;
+    in-out property <string> selected-audio-device: "";
+    in-out property <float> audio-delay-ms: 0;
+    in-out property <bool> eq-enabled: false;
+    in-out property <int> eq-preset: 0;
+    in-out property <float> eq-b0: 0;
+    in-out property <float> eq-b1: 0;
+    in-out property <float> eq-b2: 0;
+    in-out property <float> eq-b3: 0;
+    in-out property <float> eq-b4: 0;
+    in-out property <float> eq-b5: 0;
+    in-out property <float> eq-b6: 0;
+    in-out property <float> eq-b7: 0;
+    in-out property <float> eq-b8: 0;
+    in-out property <float> eq-b9: 0;
+    in-out property <bool> audio-normalize: false;
+    in-out property <int> stereo-mode: 0; // 0=Normal, 1=Mono, 2=Swap, 3=Downmix
+
+    // Subtitles
+    in-out property <[PlayerTrackRow]> sub-tracks;
+    in-out property <float> sub-delay-ms: 0;
+    in-out property <float> sub-scale: 1.0;
+    in-out property <float> sub-pos: 95;
+    in-out property <bool> sub-box: false;
+
+    // Video & filters
+    in-out property <int> aspect-preset: 0; // 0=Auto, 1=16:9, 2=4:3, 3=21:9, 4=1:1
+    in-out property <float> video-zoom: 0.0;
+    in-out property <float> video-panscan: 0.0;
+    in-out property <int> video-rotate: 0;
+    in-out property <bool> video-hflip: false;
+    in-out property <float> brightness: 0;
+    in-out property <float> contrast: 0;
+    in-out property <float> saturation: 0;
+    in-out property <float> gamma: 0;
+    in-out property <bool> deinterlace: false;
+    in-out property <bool> denoise: false;
+    in-out property <bool> sharpen: false;
+    in-out property <bool> hwdec-enabled: true;
+
+    // Chapters, bookmarks, playlist
+    in-out property <[PlayerChapterRow]> chapters;
+    in-out property <[PlayerBookmarkRow]> bookmarks;
+    in-out property <string> bookmark-label-input: "";
+    in-out property <[PlayerPlaylistRow]> playlist;
+    in-out property <string> playlist-filter: "";
+
+    // Stats HUD
+    in-out property <string> stat-video: "—";
+    in-out property <string> stat-audio: "—";
+    in-out property <string> stat-res-fps: "—";
+    in-out property <string> stat-bitrate: "—";
+    in-out property <string> stat-hwdec: "—";
+    in-out property <string> stat-cache: "—";
+    in-out property <string> stat-drops: "0 / 0";
+
+    // Callbacks — settings & transport
     callback set-use-embedded-player(bool);
+    callback set-render-mode(int);
+    callback toggle-remember-position();
     callback toggle-play();
     callback seek-to(float);
     callback seek-rel(float);
-    callback set-volume(float);
-    callback toggle-mute();
+    callback jump-timecode(string);
+    callback frame-step(int); // +1 forward, -1 back
+    callback set-speed(float);
+    callback set-repeat-mode(int);
+    callback toggle-shuffle();
+    callback toggle-stop-after();
+    callback play-prev();
+    callback play-next();
+    callback select-playlist-item(int);
+    callback set-playlist-filter(string);
+    callback save-playlist-m3u();
     callback close-player();
     callback open-external();
+
+    // Window & HUD callbacks
+    callback toggle-fullscreen();
+    callback toggle-ontop();
+    callback toggle-borderless();
+    callback toggle-pip();
+    callback viewport-resized(int, int);
+    callback take-screenshot();
+
+    // Audio callbacks
+    callback set-volume(float);
+    callback toggle-mute();
+    callback select-audio-track(int);
+    callback pick-external-audio();
+    callback set-audio-delay-ms(float);
+    callback toggle-eq();
+    callback apply-eq-preset(int);
+    callback set-eq-band(int, float);
+    callback toggle-normalize();
+    callback set-stereo-mode(int);
+    callback select-audio-device(string);
+
+    // Subtitle callbacks
+    callback select-sub-track(int);
+    callback select-secondary-sub(int);
+    callback pick-external-sub();
+    callback set-sub-delay-ms(float);
+    callback set-sub-scale(float);
+    callback set-sub-pos(float);
+    callback toggle-sub-box();
+
+    // Video callbacks
+    callback set-aspect-preset(int);
+    callback set-video-zoom(float);
+    callback set-video-panscan(float);
+    callback rotate-video-90();
+    callback toggle-hflip();
+    callback set-color-eq(int, float); // 0=br,1=co,2=sa,3=ga
+    callback reset-video-filters();
+    callback toggle-deinterlace();
+    callback toggle-denoise();
+    callback toggle-sharpen();
+    callback toggle-hwdec();
+
+    // Chapters & bookmarks callbacks
+    callback select-chapter(int);
+    callback add-bookmark(string);
+    callback jump-bookmark(float);
+    callback delete-bookmark(int);
 }

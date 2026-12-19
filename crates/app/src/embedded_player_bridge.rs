@@ -1,56 +1,57 @@
-//! Bridge connecting `torrserver_platform::EmbeddedPlayerSession` (libmpv SW render)
-//! with Slint `EmbeddedPlayerState`, SQLite `playback_positions`, and Lampa timeline sync.
+//! Core runtime bridge for the embedded `libmpv` player (Option B: Hardware GPU on desktop,
+//! adaptive dirty-flagged Software RGBA fallback / Android), playlist auto-advance, and sync.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use torrserver_core::{format_mmss, PlaybackPosition};
-use torrserver_platform::{
-    launch_video_player_with_ipc, probe_libmpv_library, EmbeddedPlayerSession, PlayerLaunchRequest,
+use torrserver_core::{
+    format_player_time, PlaybackPosition, PlayerPlaylistEntry, PlayerRenderMode,
 };
+use torrserver_platform::{EmbeddedOpenOptions, EmbeddedPlayerSession, EmbeddedRenderBackend};
 use torrserver_ui::slint::{self, ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer, SharedString};
 use torrserver_ui::{EmbeddedPlayerState, MainWindow};
 
 use crate::details_state::now_unix_secs;
+use crate::embedded_player_cmds::{
+    apply_player_cmd, push_bookmarks_to_ui, push_playlist_to_ui, push_stats_and_cache,
+    push_tracks_chapters_devices, LocalUiToggles, PlayerCmd,
+};
 use crate::episode_sync::recompute_card_play_label;
 use crate::stage8_helpers::show_toast;
 use crate::viewmodel::AppController;
 
-const RENDER_WIDTH: u32 = 640;
-const RENDER_HEIGHT: u32 = 360;
-
-enum PlayerCmd {
-    TogglePlay,
-    SeekTo(f64),
-    SeekRel(f64),
-    SetVolume(f64),
-    ToggleMute,
-    Close,
+pub(crate) struct ActiveMeta {
+    pub target: String,
+    pub title: String,
+    pub hash: String,
+    pub file_id: i32,
+    pub is_series_hint: bool,
+    pub last_pos_secs: u64,
+    pub playlist: Vec<PlayerPlaylistEntry>,
+    pub repeat_mode: i32, // 0=Off, 1=One, 2=All
+    pub shuffle: bool,
+    pub stop_after_current: bool,
+    pub viewport_w: i32,
+    pub viewport_h: i32,
 }
 
-struct ActiveMeta {
-    target: String,
-    title: String,
-    hash: String,
-    file_id: i32,
-    is_series_hint: bool,
-    last_pos_secs: u64,
-}
-
-struct ActiveSessionHandle {
-    tx: mpsc::Sender<PlayerCmd>,
-    stop: Arc<AtomicBool>,
-    meta: Arc<Mutex<ActiveMeta>>,
+pub(crate) struct ActiveSessionHandle {
+    pub tx: mpsc::Sender<PlayerCmd>,
+    pub stop: Arc<AtomicBool>,
+    pub meta: Arc<Mutex<ActiveMeta>>,
 }
 
 static ACTIVE_PLAYER: OnceLock<Mutex<Option<ActiveSessionHandle>>> = OnceLock::new();
 
-fn active_slot() -> &'static Mutex<Option<ActiveSessionHandle>> {
+pub(crate) fn active_slot() -> &'static Mutex<Option<ActiveSessionHandle>> {
     ACTIVE_PLAYER.get_or_init(|| Mutex::new(None))
 }
 
-/// Stops any active embedded player session (called before opening a new one or on exit).
+pub fn sync_and_wire_embedded_player(ctrl: &Arc<AppController>, ui: &MainWindow) {
+    crate::embedded_player_wire::sync_and_wire_embedded_player(ctrl, ui);
+}
+
 pub fn stop_embedded_player_if_running() {
     if let Ok(mut guard) = active_slot().lock() {
         if let Some(handle) = guard.take() {
@@ -60,141 +61,7 @@ pub fn stop_embedded_player_if_running() {
     }
 }
 
-/// Syncs initial `libmpv` availability and `use_embedded_player` setting to Slint and wires callbacks.
-pub fn sync_and_wire_embedded_player(ctrl: &Arc<AppController>, ui: &MainWindow) {
-    let use_embedded = ctrl
-        .settings
-        .lock()
-        .map(|s| s.player.use_embedded_player)
-        .unwrap_or(true);
-    let lib_opt = probe_libmpv_library();
-    let available = lib_opt.is_some();
-    let lib_label = match lib_opt {
-        Some(path) => format!("libmpv подключён: {path}"),
-        None => "libmpv не найден — при запуске автоматически используется внешний плеер".to_string(),
-    };
-
-    let ep = ui.global::<EmbeddedPlayerState>();
-    ep.set_use_embedded_player(use_embedded);
-    ep.set_available(available);
-    ep.set_library_label(SharedString::from(lib_label));
-
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        ep.on_set_use_embedded_player(move |enabled| {
-            c.mutate_settings(|s| {
-                s.player.use_embedded_player = enabled;
-            });
-            if let Some(win) = w.upgrade() {
-                win.global::<EmbeddedPlayerState>()
-                    .set_use_embedded_player(enabled);
-            }
-            show_toast(
-                &c.runtime,
-                &w,
-                if enabled {
-                    "Выбран встроенный плеер MPV"
-                } else {
-                    "Выбран внешний плеер"
-                },
-            );
-        });
-    }
-
-    ep.on_toggle_play(|| {
-        send_cmd(PlayerCmd::TogglePlay);
-    });
-    ep.on_seek_to(|secs| {
-        send_cmd(PlayerCmd::SeekTo(secs as f64));
-    });
-    ep.on_seek_rel(|delta| {
-        send_cmd(PlayerCmd::SeekRel(delta as f64));
-    });
-    ep.on_set_volume(|vol| {
-        send_cmd(PlayerCmd::SetVolume(vol as f64));
-    });
-    ep.on_toggle_mute(|| {
-        send_cmd(PlayerCmd::ToggleMute);
-    });
-
-    {
-        let w = ui.as_weak();
-        ep.on_close_player(move || {
-            stop_embedded_player_if_running();
-            if let Some(win) = w.upgrade() {
-                let st = win.global::<EmbeddedPlayerState>();
-                st.set_open(false);
-                st.set_playing(false);
-                st.set_has_frame(false);
-            }
-        });
-    }
-
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        ep.on_open_external(move || {
-            let meta_opt = active_slot().lock().ok().and_then(|mut g| {
-                let handle = g.take()?;
-                handle.stop.store(true, Ordering::SeqCst);
-                let _ = handle.tx.send(PlayerCmd::Close);
-                handle.meta.lock().ok().map(|m| ActiveMeta {
-                    target: m.target.clone(),
-                    title: m.title.clone(),
-                    hash: m.hash.clone(),
-                    file_id: m.file_id,
-                    is_series_hint: m.is_series_hint,
-                    last_pos_secs: m.last_pos_secs,
-                })
-            });
-            if let Some(win) = w.upgrade() {
-                let st = win.global::<EmbeddedPlayerState>();
-                st.set_open(false);
-                st.set_playing(false);
-                st.set_has_frame(false);
-            }
-            if let Some(meta) = meta_opt {
-                let c_bg = Arc::clone(&c);
-                let w_bg = w.clone();
-                c.runtime.spawn(async move {
-                    let settings = c_bg
-                        .settings
-                        .lock()
-                        .map(|s| s.clone())
-                        .unwrap_or_default();
-                    let player_exe = c_bg.engine.resolve_selected_player_exe(&settings.player);
-                    let custom_args = settings.player.custom_args.clone();
-                    let target = meta.target.clone();
-                    let title = meta.title.clone();
-                    let start = (meta.last_pos_secs >= 5).then_some(meta.last_pos_secs);
-                    let res = tokio::task::spawn_blocking(move || {
-                        launch_video_player_with_ipc(PlayerLaunchRequest {
-                            player_exe: player_exe.as_deref(),
-                            custom_args: &custom_args,
-                            target: &target,
-                            media_title: Some(&title),
-                            start_secs: start,
-                        })
-                    })
-                    .await;
-                    if let Ok(Ok(Some(ipc))) = res {
-                        crate::playback_ipc::spawn_player_position_monitor(
-                            &c_bg,
-                            w_bg,
-                            ipc,
-                            meta.hash,
-                            meta.file_id,
-                            meta.is_series_hint,
-                        );
-                    }
-                });
-            }
-        });
-    }
-}
-
-fn send_cmd(cmd: PlayerCmd) {
+pub(crate) fn send_cmd(cmd: PlayerCmd) {
     if let Ok(guard) = active_slot().lock() {
         if let Some(handle) = guard.as_ref() {
             let _ = handle.tx.send(cmd);
@@ -202,8 +69,104 @@ fn send_cmd(cmd: PlayerCmd) {
     }
 }
 
-/// Attempts to open `target` in the embedded `libmpv` overlay.
-/// Returns `Err` if `libmpv` is unavailable or fails to initialize, so callers can fall back.
+pub(crate) fn update_viewport_size(w: i32, h: i32) {
+    if let Ok(guard) = active_slot().lock() {
+        if let Some(handle) = guard.as_ref() {
+            if let Ok(mut m) = handle.meta.lock() {
+                m.viewport_w = w.clamp(320, 1280);
+                m.viewport_h = h.clamp(180, 720);
+            }
+        }
+    }
+}
+
+pub(crate) fn step_playlist(weak: &slint::Weak<MainWindow>, dir: i32) {
+    let next_opt = active_slot().lock().ok().and_then(|g| {
+        let h = g.as_ref()?;
+        let m = h.meta.lock().ok()?;
+        if m.playlist.is_empty() {
+            return None;
+        }
+        let cur_idx = m.playlist.iter().position(|e| e.file_id == m.file_id).unwrap_or(0) as i32;
+        let len = m.playlist.len() as i32;
+        let next_idx = if m.shuffle && len > 1 {
+            ((now_unix_secs().unsigned_abs() as i32) % (len - 1) + cur_idx + 1).rem_euclid(len)
+        } else {
+            let candidate = cur_idx + dir;
+            if m.repeat_mode == 2 {
+                candidate.rem_euclid(len)
+            } else if candidate < 0 || candidate >= len {
+                return None;
+            } else {
+                candidate
+            }
+        };
+        let entry = m.playlist.get(next_idx as usize)?.clone();
+        Some((entry, m.playlist.clone()))
+    });
+    if let Some((entry, list)) = next_opt {
+        apply_playlist_switch(weak, entry, list);
+    }
+}
+
+pub(crate) fn switch_playlist_to_file(weak: &slint::Weak<MainWindow>, file_id: i32) {
+    let found = active_slot().lock().ok().and_then(|g| {
+        let h = g.as_ref()?;
+        let m = h.meta.lock().ok()?;
+        let entry = m.playlist.iter().find(|e| e.file_id == file_id)?.clone();
+        Some((entry, m.playlist.clone()))
+    });
+    if let Some((entry, list)) = found {
+        apply_playlist_switch(weak, entry, list);
+    }
+}
+
+fn apply_playlist_switch(
+    weak: &slint::Weak<MainWindow>,
+    entry: PlayerPlaylistEntry,
+    list: Vec<PlayerPlaylistEntry>,
+) {
+    if let Ok(g) = active_slot().lock() {
+        if let Some(h) = g.as_ref() {
+            if let Ok(mut m) = h.meta.lock() {
+                m.file_id = entry.file_id;
+                m.title = entry.title.clone();
+                m.target = entry.target.clone();
+                m.last_pos_secs = 0;
+            }
+            let _ = h.tx.send(PlayerCmd::LoadUrl {
+                url: entry.target,
+                title: entry.title.clone(),
+                file_id: entry.file_id,
+            });
+        }
+    }
+    push_playlist_to_ui(weak, &list, entry.file_id, "");
+    let w_ui = weak.clone();
+    let t = entry.title;
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(win) = w_ui.upgrade() {
+            win.global::<EmbeddedPlayerState>().set_title(SharedString::from(t));
+        }
+    });
+}
+
+pub(crate) fn refresh_bookmarks_async(
+    ctrl: &Arc<AppController>,
+    weak: &slint::Weak<MainWindow>,
+    hash: &str,
+    file_id: i32,
+) {
+    let db = ctrl.db.clone();
+    let h = hash.to_string();
+    let w = weak.clone();
+    ctrl.runtime.spawn(async move {
+        if let Ok(Ok(list)) = tokio::task::spawn_blocking(move || db.list_player_bookmarks(&h, file_id)).await {
+            push_bookmarks_to_ui(&w, list);
+        }
+    });
+}
+
 pub fn play_in_embedded_player(
     ctrl: &Arc<AppController>,
     weak: &slint::Weak<MainWindow>,
@@ -213,9 +176,24 @@ pub fn play_in_embedded_player(
     file_id: i32,
     is_series_hint: bool,
     start_secs: Option<u64>,
+    playlist: Vec<PlayerPlaylistEntry>,
 ) -> Result<(), String> {
-    let mut session = EmbeddedPlayerSession::open(&target, Some(&title), start_secs)?;
-    session.set_volume(100.0);
+    let p_cfg = ctrl.settings.lock().map(|s| s.player.clone()).unwrap_or_default();
+    let render_mode = PlayerRenderMode::from_setting(&p_cfg.render_mode);
+    let remember_pos = p_cfg.remember_position;
+    let eff_start = if remember_pos { start_secs } else { None };
+    let parent_hwnd = ctrl.os_ctx.hwnd();
+
+    let session = EmbeddedPlayerSession::open(EmbeddedOpenOptions {
+        target: &target,
+        media_title: Some(&title),
+        start_secs: eff_start,
+        render_mode,
+        parent_hwnd,
+        volume_boost_max: p_cfg.volume_boost_max,
+    })?;
+    let backend = session.backend();
+    let is_gpu = backend == EmbeddedRenderBackend::HardwareGpu;
 
     stop_embedded_player_if_running();
 
@@ -227,15 +205,17 @@ pub fn play_in_embedded_player(
         hash: hash.trim().to_ascii_lowercase(),
         file_id: file_id.max(1),
         is_series_hint,
-        last_pos_secs: start_secs.unwrap_or(0),
+        last_pos_secs: eff_start.unwrap_or(0),
+        playlist: playlist.clone(),
+        repeat_mode: 0,
+        shuffle: false,
+        stop_after_current: false,
+        viewport_w: 960,
+        viewport_h: 540,
     }));
 
     if let Ok(mut guard) = active_slot().lock() {
-        *guard = Some(ActiveSessionHandle {
-            tx,
-            stop: Arc::clone(&stop),
-            meta: Arc::clone(&meta),
-        });
+        *guard = Some(ActiveSessionHandle { tx, stop: Arc::clone(&stop), meta: Arc::clone(&meta) });
     }
 
     let w_open = weak.clone();
@@ -244,141 +224,156 @@ pub fn play_in_embedded_player(
     let _ = slint::invoke_from_event_loop(move || {
         if let Some(win) = w_open.upgrade() {
             let st = win.global::<EmbeddedPlayerState>();
-            st.set_open(true);
-            st.set_playing(true);
-            st.set_muted(false);
-            st.set_has_frame(false);
+            st.set_open(true); st.set_playing(true); st.set_muted(false);
+            st.set_is_gpu_mode(is_gpu);
+            st.set_render_backend_label(SharedString::from(backend.label()));
+            st.set_has_frame(false); st.set_hud_visible(true);
             st.set_title(SharedString::from(title_ui));
             st.set_source_url(SharedString::from(url_ui));
-            st.set_position_secs(start_secs.unwrap_or(0) as f32);
-            st.set_position_text(SharedString::from(format_mmss(start_secs.unwrap_or(0))));
-            st.set_duration_secs(0.0);
-            st.set_duration_text(SharedString::from("00:00"));
-            st.set_status_note(SharedString::from("Буферизация видеопотока (libmpv)..."));
-            st.set_volume(100.0);
+            st.set_position_secs(eff_start.unwrap_or(0) as f32);
+            st.set_position_text(SharedString::from(format_player_time(eff_start.unwrap_or(0))));
+            st.set_duration_secs(0.0); st.set_duration_text(SharedString::from("00:00"));
+            st.set_status_note(SharedString::from(if is_gpu {
+                "Аппаратный GPU-поток (vo=gpu) запущен..."
+            } else {
+                "Буферизация видеопотока (libmpv SW)..."
+            }));
         }
     });
 
-    let c_thread = Arc::clone(ctrl);
-    let w_thread = weak.clone();
-    let stop_thread = Arc::clone(&stop);
-    let meta_thread = Arc::clone(&meta);
-    let h_norm = hash.trim().to_ascii_lowercase();
-    let fid = file_id.max(1);
+    push_playlist_to_ui(weak, &playlist, file_id.max(1), "");
+    refresh_bookmarks_async(ctrl, weak, &hash, file_id.max(1));
 
+    spawn_render_loop(Arc::clone(ctrl), weak.clone(), session, rx, stop, meta, hash, remember_pos)
+}
+
+fn spawn_render_loop(
+    ctrl: Arc<AppController>,
+    weak: slint::Weak<MainWindow>,
+    mut session: EmbeddedPlayerSession,
+    rx: mpsc::Receiver<PlayerCmd>,
+    stop: Arc<AtomicBool>,
+    meta: Arc<Mutex<ActiveMeta>>,
+    hash: String,
+    remember_pos: bool,
+) -> Result<(), String> {
+    let h_norm = hash.trim().to_ascii_lowercase();
+    let is_gpu = session.backend() == EmbeddedRenderBackend::HardwareGpu;
     std::thread::Builder::new()
         .name("asrx-embedded-mpv".to_string())
         .spawn(move || {
             let mut rgba = Vec::new();
-            let mut paused = false;
-            let mut muted = false;
+            let mut toggles = LocalUiToggles::default();
             let mut last_saved = Instant::now();
             let mut last_saved_pos: u64 = 0;
+            let mut last_meta_poll = Instant::now() - Duration::from_secs(10);
+            let mut last_stats_poll = Instant::now() - Duration::from_secs(10);
 
             loop {
-                if stop_thread.load(Ordering::Relaxed) {
-                    break;
-                }
+                if stop.load(Ordering::Relaxed) { break; }
                 while let Ok(cmd) = rx.try_recv() {
-                    match cmd {
-                        PlayerCmd::TogglePlay => {
-                            paused = !paused;
-                            session.set_paused(paused);
-                        }
-                        PlayerCmd::SeekTo(secs) => session.seek_abs(secs),
-                        PlayerCmd::SeekRel(delta) => session.seek_rel(delta),
-                        PlayerCmd::SetVolume(vol) => session.set_volume(vol),
-                        PlayerCmd::ToggleMute => {
-                            muted = !muted;
-                            session.set_muted(muted);
-                        }
-                        PlayerCmd::Close => {
-                            stop_thread.store(true, Ordering::SeqCst);
-                        }
+                    if matches!(cmd, PlayerCmd::Close) {
+                        stop.store(true, Ordering::SeqCst);
+                        break;
+                    }
+                    if let PlayerCmd::LoadUrl { .. } = &cmd {
+                        last_meta_poll = Instant::now() - Duration::from_secs(10);
+                    }
+                    if let Some(msg) = apply_player_cmd(&mut session, &mut toggles, cmd) {
+                        show_toast(&ctrl.runtime, &weak, msg);
                     }
                 }
-                if stop_thread.load(Ordering::Relaxed) {
-                    break;
-                }
+                if stop.load(Ordering::Relaxed) { break; }
 
                 let (pos_f, dur_f) = session.position_and_duration();
                 let pos_secs = pos_f.max(0.0) as u64;
                 let dur_secs = dur_f.max(0.0) as u64;
-                if let Ok(mut m) = meta_thread.lock() {
+                let (fid, is_series, vw, vh) = meta.lock().map(|mut m| {
                     m.last_pos_secs = pos_secs;
+                    (m.file_id, m.is_series_hint, m.viewport_w, m.viewport_h)
+                }).unwrap_or((1, false, 960, 540));
+
+                if is_gpu {
+                    session.update_gpu_viewport(0, 44, vw.max(320), vh.max(180), true);
                 }
 
-                let rendered = session.render_rgba(RENDER_WIDTH, RENDER_HEIGHT, &mut rgba);
-                let frame_opt = rendered
-                    .then(|| SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&rgba, RENDER_WIDTH, RENDER_HEIGHT));
+                let frame_opt = if !is_gpu && session.has_new_sw_frame() {
+                    let rw = (vw.clamp(320, 1280) & !1) as u32;
+                    let rh = (vh.clamp(180, 720) & !1) as u32;
+                    session.render_rgba(rw, rh, &mut rgba).then(|| {
+                        SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&rgba, rw, rh)
+                    })
+                } else {
+                    None
+                };
 
-                let w_ui = w_thread.clone();
-                let is_playing = !paused;
+                let w_ui = weak.clone();
+                let playing = !toggles.paused;
+                let muted = toggles.muted;
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(win) = w_ui.upgrade() {
                         let st = win.global::<EmbeddedPlayerState>();
-                        if !st.get_open() {
-                            return;
-                        }
+                        if !st.get_open() { return; }
                         if let Some(buf) = frame_opt {
                             st.set_frame(Image::from_rgba8(buf));
                             st.set_has_frame(true);
                         }
-                        st.set_playing(is_playing);
+                        st.set_playing(playing);
                         st.set_muted(muted);
                         st.set_position_secs(pos_f as f32);
                         st.set_duration_secs(dur_f as f32);
-                        st.set_position_text(SharedString::from(format_mmss(pos_secs)));
-                        st.set_duration_text(SharedString::from(format_mmss(dur_secs)));
+                        st.set_position_text(SharedString::from(format_player_time(pos_secs)));
+                        st.set_duration_text(SharedString::from(format_player_time(dur_secs)));
                     }
                 });
 
-                if pos_secs >= 5
-                    && last_saved.elapsed() >= Duration::from_secs(5)
-                    && pos_secs.abs_diff(last_saved_pos) >= 3
-                {
+                if last_meta_poll.elapsed() >= Duration::from_secs(2) {
+                    last_meta_poll = Instant::now();
+                    push_tracks_chapters_devices(&weak, &session, toggles.secondary_sub_id);
+                }
+                if last_stats_poll.elapsed() >= Duration::from_millis(800) {
+                    last_stats_poll = Instant::now();
+                    push_stats_and_cache(&weak, &session, dur_f);
+                }
+
+                if remember_pos && pos_secs >= 5 && last_saved.elapsed() >= Duration::from_secs(5) && pos_secs.abs_diff(last_saved_pos) >= 3 {
                     last_saved = Instant::now();
                     last_saved_pos = pos_secs;
-                    persist_position(&c_thread, &w_thread, &h_norm, fid, is_series_hint, pos_secs, dur_secs);
+                    persist_position(&ctrl, &weak, &h_norm, fid, is_series, pos_secs, dur_secs);
                 }
 
                 if session.is_eof() {
-                    break;
+                    let (rep, stop_after, has_next) = meta.lock().map(|m| (m.repeat_mode, m.stop_after_current, m.playlist.len() > 1)).unwrap_or((0, false, false));
+                    if rep == 1 {
+                        session.seek_abs(0.0);
+                        session.set_paused(false);
+                    } else if !stop_after && has_next {
+                        step_playlist(&weak, 1);
+                    } else {
+                        break;
+                    }
                 }
-                std::thread::sleep(Duration::from_millis(if paused { 160 } else { 40 }));
+                std::thread::sleep(Duration::from_millis(if toggles.paused || is_gpu { 60 } else { 24 }));
             }
 
             let (pos_f, dur_f) = session.position_and_duration();
-            let pos_secs = pos_f.max(0.0) as u64;
-            let dur_secs = dur_f.max(0.0) as u64;
-            if pos_secs >= 5 {
-                persist_position(&c_thread, &w_thread, &h_norm, fid, is_series_hint, pos_secs, dur_secs);
+            if remember_pos && pos_f >= 5.0 {
+                let (fid, is_series) = meta.lock().map(|m| (m.file_id, m.is_series_hint)).unwrap_or((1, false));
+                persist_position(&ctrl, &weak, &h_norm, fid, is_series, pos_f as u64, dur_f as u64);
             }
-
             drop(session);
-
             if let Ok(mut guard) = active_slot().lock() {
-                if guard
-                    .as_ref()
-                    .map(|h| Arc::ptr_eq(&h.stop, &stop_thread))
-                    .unwrap_or(false)
-                {
-                    guard.take();
-                }
+                if guard.as_ref().map(|h| Arc::ptr_eq(&h.stop, &stop)).unwrap_or(false) { guard.take(); }
             }
-
-            let w_close = w_thread;
+            let w_close = weak;
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(win) = w_close.upgrade() {
                     let st = win.global::<EmbeddedPlayerState>();
-                    st.set_open(false);
-                    st.set_playing(false);
-                    st.set_has_frame(false);
+                    st.set_open(false); st.set_playing(false); st.set_has_frame(false);
                 }
             });
         })
         .map_err(|e| format!("Не удалось запустить поток libmpv: {e}"))?;
-
     Ok(())
 }
 
@@ -392,34 +387,20 @@ fn persist_position(
     dur_secs: u64,
 ) {
     let rec = PlaybackPosition {
-        hash: hash.to_string(),
-        file_id,
-        position_secs: pos_secs,
-        duration_secs: dur_secs,
-        updated_at: now_unix_secs(),
+        hash: hash.to_string(), file_id, position_secs: pos_secs, duration_secs: dur_secs, updated_at: now_unix_secs(),
     };
-    ctrl.details
-        .set_playback_position(hash, file_id, pos_secs, dur_secs);
-    ctrl.downloads
-        .lan_bridge
-        .record_pc_playback_progress(hash, file_id, pos_secs, dur_secs);
-    let label_changed = recompute_card_play_label(ctrl, hash, is_series_hint);
-
+    ctrl.details.set_playback_position(hash, file_id, pos_secs, dur_secs);
+    ctrl.downloads.lan_bridge.record_pc_playback_progress(hash, file_id, pos_secs, dur_secs);
+    let changed = recompute_card_play_label(ctrl, hash, is_series_hint);
     let db = ctrl.db.clone();
     ctrl.runtime.spawn(async move {
-        let _ = tokio::task::spawn_blocking(move || {
-            let _ = db.upsert_playback_position(&rec);
-        })
-        .await;
+        let _ = tokio::task::spawn_blocking(move || { let _ = db.upsert_playback_position(&rec); }).await;
     });
-
-    if label_changed {
+    if changed {
         let c_ui = Arc::clone(ctrl);
         let w_ui = weak.clone();
         let _ = slint::invoke_from_event_loop(move || {
-            if let Some(win) = w_ui.upgrade() {
-                crate::engine_bridge::re_render_torrents_from_cache(&c_ui, &win);
-            }
+            if let Some(win) = w_ui.upgrade() { crate::engine_bridge::re_render_torrents_from_cache(&c_ui, &win); }
         });
     }
 }

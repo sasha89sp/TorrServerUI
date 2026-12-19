@@ -286,11 +286,31 @@ fn default_use_embedded_player() -> bool {
     true
 }
 
+fn default_player_render_mode() -> String {
+    "auto".to_string()
+}
+
+fn default_auto_hide_osd_secs() -> u32 {
+    3
+}
+
+fn default_volume_boost_max() -> u32 {
+    150
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PlayerSettings {
     #[serde(default = "default_use_embedded_player")]
     pub use_embedded_player: bool,
+    #[serde(default = "default_player_render_mode")]
+    pub render_mode: String,
+    #[serde(default = "default_use_embedded_player")]
+    pub remember_position: bool,
+    #[serde(default = "default_auto_hide_osd_secs")]
+    pub auto_hide_osd_secs: u32,
+    #[serde(default = "default_volume_boost_max")]
+    pub volume_boost_max: u32,
     pub selected_player: String,
     pub custom_exe_path: String,
     pub custom_args: String,
@@ -300,6 +320,10 @@ impl Default for PlayerSettings {
     fn default() -> Self {
         Self {
             use_embedded_player: true,
+            render_mode: "auto".to_string(),
+            remember_position: true,
+            auto_hide_osd_secs: 3,
+            volume_boost_max: 150,
             selected_player: String::new(),
             custom_exe_path: String::new(),
             custom_args: String::new(),

@@ -312,21 +312,52 @@ pub fn play_torrent_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
         crate::music_bridge::pause_music_for_video_if_enabled(&ctrl_cl, &weak);
 
         let embedded_ok = if settings.player.use_embedded_player {
+            let mut playlist_entries: Vec<torrserver_core::PlayerPlaylistEntry> = Vec::new();
+            let mut initial_url = target.clone();
+            if let Some(ref d) = details_opt {
+                let mut vids: Vec<&TorrentFile> = d.files.iter().filter(|f| f.is_video).collect();
+                if vids.is_empty() {
+                    vids = d.files.iter().collect();
+                }
+                vids.sort_by(|a, b| {
+                    extract_episode_code(&a.path)
+                        .cmp(&extract_episode_code(&b.path))
+                        .then_with(|| a.id.cmp(&b.id))
+                });
+                for f in vids {
+                    let url = client.build_stream_url(&hash, f.id, &f.path);
+                    if f.id == active_file_id {
+                        initial_url = url.clone();
+                    }
+                    let short = f.path.rsplit(['/', '\\']).next().unwrap_or(&f.path).to_string();
+                    let label = match extract_episode_code(&f.path) {
+                        Some(code) => format!("{code} — {short}"),
+                        None => short,
+                    };
+                    playlist_entries.push(torrserver_core::PlayerPlaylistEntry {
+                        file_id: f.id,
+                        title: label,
+                        target: url,
+                        watched: watched_set.contains(&f.id) || f.watched,
+                        ready_hint: "Поток MatriX (Range HTTP)".to_string(),
+                    });
+                }
+            }
             let c_ep = Arc::clone(&ctrl_cl);
             let w_ep = weak.clone();
-            let t_ep = target.clone();
             let title_ep = play_title.clone();
             let h_ep = hash.clone();
             match tokio::task::spawn_blocking(move || {
                 crate::embedded_player_bridge::play_in_embedded_player(
                     &c_ep,
                     &w_ep,
-                    t_ep,
+                    initial_url,
                     title_ep,
                     h_ep,
                     active_file_id,
                     is_series_hint,
                     resume_secs,
+                    playlist_entries,
                 )
             })
             .await

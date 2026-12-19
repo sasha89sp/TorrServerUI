@@ -3,15 +3,11 @@ version: "1.5.0"
 current_stage: 8
 last_updated: "2026-12-19"
 next_action: >
-  Завершена Волна 8 ветки v1.5.0 (все 7 одобренных пунктов выполнены; 39 затронутых файлов проверены: 0 файлов > 500 строк, 0 TODO/заглушек; новые крейты в Cargo.toml не добавлялись):
-  (1) Встроенный кроссплатформенный плеер `libmpv` (`embedded_player_ffi.rs`, `embedded_player.rs`, `embedded_player_bridge.rs`, `embedded_player_state.slint`, `embedded_player_overlay.slint`, `players_settings_card.slint`, `torrent_playback.rs`, `settings.rs`) с динамической загрузкой, SW RGBA рендером, синхронизацией SQLite `playback_positions` + Lampa timeline, переключателем `Встроенный MPV / Внешний плеер` в настройках, авто-fallback на внешний плеер и CI-бандлингом в `build-windows.yml`, `build-macos.yml`, `build-android.yml`.
-  (2) Перехват `.torrent`/`magnet:` во встроенном браузере с общим окном выбора (`browser_choice_modal.slint`, `browser_bridge.rs`, `webview_win.rs`, `webview_macos.rs`, `WebViewActivity.kt`).
-  (3) Фиксы Tor `.onion` HTTP 502 (60 с + повтор, проброс тел POST, диагностическая HTML-страница 502, изолированный профиль прокси WebView2).
-  (4) YouTube Music: обновлены InnerTube-клиенты и вынесена проксируемая загрузка потоков (`music_download.rs`) для прямого воспроизведения и префетча.
-  (5) Генератор приглашений `asrx-invite://v1/...` в P2P-комнате + подпись кнопки «Новая».
-  (6) Ускоренное открытие/показ папок в Windows через Win32 Shell API (`SHOpenFolderAndSelectItems`/`ShellExecuteW`).
-  (7) Читаемый `CHANGELOG.md` без сырой Markdown-разметки (`changelog_fmt.rs`).
-  Примечание: в контейнере превью AI Studio установлен только Node/Vite (без `cargo`/Android SDK); полную сборку Windows/macOS/Android и прогон `cargo test` необходимо запустить в GitHub Actions CI (и проверить, что в macOS универсальной сборке при необходимости упакованы под-зависимости `libmpv.2.dylib`).
+  Завершена Волна 9 ветки v1.5.0 (поверх Волны 8): полнофункциональный встроенный плеер `libmpv` — вариант Б (`vo=gpu` + адаптивный SW RGBA fallback) со всеми функциями Волн 1 и 2.
+  Все 25 затронутых файлов `.rs`/`.slint` проверены Python-аудитом: 0 файлов > 500 строк (settings.rs = 499, main.slint = 492), 0 TODO/заглушек, идеальный баланс фигурных скобок (включая исправление лишней `}` в `embedded_player_wire.rs` и удаление неиспользуемого `chrono::Utc`), 58/58 колбэков `EmbeddedPlayerState` связаны в Rust и вызываются в Slint.
+  В `crates/platform/Cargo.toml` переиспользован существующий `serde_json.workspace = true` (0 новых внешних крейтов в `Cargo.lock`, зафиксировано в ADR-062).
+  Реализованы: (1) вариант Б рендера (Windows дочерний `HWND` + `vo=gpu`, macOS/Linux нативное `vo=gpu` окно со Slint-панелями, Android/резерв — dirty-flagged SW RGBA с адаптивным масштабом); (2) базовое управление, покадровый шаг, ввод таймкода, скорость 0.25–4×, горячие клавиши, fullscreen/ontop/borderless/PiP, память позиции и SQLite `player_bookmarks`; (3) аудиодорожки + внешний файл, усиление до 200%, задержка J/K, 10-полосный EQ, нормализация, стерео-режимы, выбор устройства вывода; (4) встроенные/внешние/двойные субтитры, задержка G/H, масштаб/позиция/фон; (5) главы, аспект, зум/кроп, поворот/отражение, цветокоррекция, деинтерлейсинг/шумоподавление/резкость, HW/SW декодер, скриншоты; (6) очередь серий с фильтром и сохранением `.m3u`, repeat/shuffle/stop-after, MatriX-кэш `128MiB/64MiB` + `reconnect=1` со шкалой кэша и HUD статистики (`I`).
+  Примечание: в контейнере превью AI Studio установлен только Node/Vite (без `cargo`/Android SDK); полную сборку Windows/macOS/Android и прогон `cargo test` необходимо запустить в GitHub Actions CI. Упрощены/оставлены за скобками: автоскрытие курсора по простою мыши, 360° сферическое видео и интерактивные DVD/BD-меню.
 stages:
   - id: 0
     name: "Каркас, документация и CI"

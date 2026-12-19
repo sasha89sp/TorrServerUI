@@ -1,0 +1,175 @@
+import { LineEdit, ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { EmbeddedPlayerState } from "../embedded_player_state.slint";
+import { EmbeddedPlayerAudioPanel } from "embedded_player_audio_panel.slint";
+import { EmbeddedPlayerSubPanel, EmbeddedPlayerVideoPanel } from "embedded_player_sub_video.slint";
+
+component TabPill inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    callback clicked();
+    height: 28px;
+    border-radius: Theme.radius-control;
+    background: active ? Theme.accent : (ta.has-hover ? #FFFFFF22 : transparent);
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    Text {
+        text: root.label;
+        color: active ? Theme.text-on-accent : #D4DCE8;
+        font-size: 10px;
+        font-weight: active ? 600 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component RowItem inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle: "";
+    in property <bool> active: false;
+    callback clicked();
+    min-height: 38px;
+    border-radius: Theme.radius-control;
+    background: active ? Theme.accent.transparentize(0.75) : (ta.has-hover ? #FFFFFF18 : #FFFFFF0A);
+    border-width: 1px;
+    border-color: active ? Theme.accent.transparentize(0.3) : #FFFFFF12;
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    VerticalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+        spacing: 2px;
+        Text { text: root.title; color: active ? Theme.accent : #FFFFFF; font-size: Theme.font-badge; font-weight: active ? 600 : 500; overflow: elide; }
+        if root.subtitle != "" : Text { text: root.subtitle; color: #9DA7B8; font-size: 10px; overflow: elide; }
+    }
+}
+
+export component EmbeddedPlayerDrawer inherits Rectangle {
+    width: 332px;
+    background: #10141CEF;
+    border-width: 1px;
+    border-color: #FFFFFF1F;
+    border-radius: Theme.radius-card;
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 6px;
+
+        HorizontalLayout {
+            spacing: 3px;
+            TabPill { horizontal-stretch: 1; label: "Серии"; active: EmbeddedPlayerState.drawer-tab == 0; clicked => { EmbeddedPlayerState.drawer-tab = 0; } }
+            TabPill { horizontal-stretch: 1; label: "Звук"; active: EmbeddedPlayerState.drawer-tab == 1; clicked => { EmbeddedPlayerState.drawer-tab = 1; } }
+            TabPill { horizontal-stretch: 1; label: "Субт."; active: EmbeddedPlayerState.drawer-tab == 2; clicked => { EmbeddedPlayerState.drawer-tab = 2; } }
+            TabPill { horizontal-stretch: 1; label: "Видео"; active: EmbeddedPlayerState.drawer-tab == 3; clicked => { EmbeddedPlayerState.drawer-tab = 3; } }
+            TabPill { horizontal-stretch: 1; label: "Главы"; active: EmbeddedPlayerState.drawer-tab == 4; clicked => { EmbeddedPlayerState.drawer-tab = 4; } }
+            TabPill { horizontal-stretch: 1; label: "Метки"; active: EmbeddedPlayerState.drawer-tab == 5; clicked => { EmbeddedPlayerState.drawer-tab = 5; } }
+        }
+
+        if EmbeddedPlayerState.drawer-tab == 0 : VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 6px;
+            HorizontalLayout {
+                spacing: 6px;
+                LineEdit {
+                    horizontal-stretch: 1;
+                    text <=> EmbeddedPlayerState.playlist-filter;
+                    placeholder-text: "Поиск по списку...";
+                    edited(t) => { EmbeddedPlayerState.set-playlist-filter(t); }
+                }
+                TabPill {
+                    width: 54px;
+                    label: "M3U";
+                    active: false;
+                    clicked => { EmbeddedPlayerState.save-playlist-m3u(); }
+                }
+            }
+            ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    spacing: 4px;
+                    for item in EmbeddedPlayerState.playlist : RowItem {
+                        title: (item.active ? "▶ " : (item.watched ? "[✓] " : "")) + item.title;
+                        subtitle: item.ready-hint;
+                        active: item.active;
+                        clicked => { EmbeddedPlayerState.select-playlist-item(item.file-id); }
+                    }
+                    if EmbeddedPlayerState.playlist.length == 0 : Text {
+                        text: "Одиночный файл или список пуст";
+                        color: #9DA7B8;
+                        font-size: Theme.font-badge;
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+        }
+
+        if EmbeddedPlayerState.drawer-tab == 1 : EmbeddedPlayerAudioPanel { vertical-stretch: 1; }
+        if EmbeddedPlayerState.drawer-tab == 2 : EmbeddedPlayerSubPanel { vertical-stretch: 1; }
+        if EmbeddedPlayerState.drawer-tab == 3 : EmbeddedPlayerVideoPanel { vertical-stretch: 1; }
+
+        if EmbeddedPlayerState.drawer-tab == 4 : ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                spacing: 4px;
+                for ch in EmbeddedPlayerState.chapters : RowItem {
+                    title: ch.title;
+                    subtitle: ch.time-text;
+                    clicked => { EmbeddedPlayerState.select-chapter(ch.index); }
+                }
+                if EmbeddedPlayerState.chapters.length == 0 : Text {
+                    text: "Главы в контейнере отсутствуют";
+                    color: #9DA7B8;
+                    font-size: Theme.font-badge;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+
+        if EmbeddedPlayerState.drawer-tab == 5 : VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 6px;
+            HorizontalLayout {
+                spacing: 6px;
+                LineEdit {
+                    horizontal-stretch: 1;
+                    text <=> EmbeddedPlayerState.bookmark-label-input;
+                    placeholder-text: "Название закладки...";
+                    accepted(t) => { EmbeddedPlayerState.add-bookmark(t); }
+                }
+                TabPill {
+                    width: 72px;
+                    label: "+ Метка";
+                    active: true;
+                    clicked => { EmbeddedPlayerState.add-bookmark(EmbeddedPlayerState.bookmark-label-input); }
+                }
+            }
+            ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    spacing: 4px;
+                    for bm in EmbeddedPlayerState.bookmarks : HorizontalLayout {
+                        spacing: 4px;
+                        RowItem {
+                            horizontal-stretch: 1;
+                            title: bm.label != "" ? bm.label : "Закладка";
+                            subtitle: bm.time-text;
+                            clicked => { EmbeddedPlayerState.jump-bookmark(bm.position-secs); }
+                        }
+                        TabPill {
+                            width: 30px;
+                            label: "×";
+                            active: false;
+                            clicked => { EmbeddedPlayerState.delete-bookmark(bm.id); }
+                        }
+                    }
+                    if EmbeddedPlayerState.bookmarks.length == 0 : Text {
+                        text: "Нет сохранённых меток";
+                        color: #9DA7B8;
+                        font-size: Theme.font-badge;
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}

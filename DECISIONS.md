@@ -801,3 +801,21 @@
   - **Ускорение папок Windows (`capabilities.rs`), читаемый `CHANGELOG.md` (`changelog_fmt.rs`), P2P-инвайты (`worker_rooms.rs`, `community_drawer.slint`), перехват `.torrent`/`magnet:` (`browser_choice_modal.slint`, `webview_win.rs`, `webview_macos.rs`, `WebViewActivity.kt`), фиксы Tor `.onion` 502 (`embedded_tor.rs`, `http_proxy.rs`) и YouTube Music (`music_search_youtube.rs`, `music_download.rs`).**
 - **Причина:** Закрывает все 7 запрошенных улучшений одновременно без раздувания зависимостей, с полным соблюдением лимита 500 строк и плавным fallback на всех платформах.
 
+## ADR-062: Полнофункциональный встроенный `libmpv` плеер — вариант Б (`vo=gpu` + адаптивный SW RGBA fallback), Волны 1 и 2 (`v1.5.0`)
+- **Дата:** 2026-12-19
+- **Решение:**
+  - **Новые внешние крейты в `Cargo.lock` не добавлялись.** В `crates/platform/Cargo.toml` подключена уже существующая в корневом `Cargo.toml` workspace-зависимость `serde_json.workspace = true` для разбора JSON-ответов `libmpv` (`track-list`, `chapter-list`, `audio-device-list`, `demuxer-cache-state`).
+  - **Вариант Б рендера (`embedded_player_ffi.rs`, `embedded_player.rs`, `embedded_player_bridge.rs`):**
+    - На Windows в режиме `Auto`/`GPU` создаётся дочерний Win32 `HWND` внутри окна приложения с аппаратным `vo=gpu` + `wid` (нулевое копирование кадров через CPU).
+    - На macOS/Linux при выборе `GPU` без переданного `parent_hwnd` запускается нативное GPU-окно `libmpv`, управляемое всеми панелями и горячими клавишами Slint.
+    - На Android (и как резерв на ПК / при выборе `SW (RGBA)`) используется программный рендер `MPV_RENDER_API_TYPE_SW` с колбэком `mpv_render_context_set_update_callback` (dirty-флаг, перерисовка только при новом кадре) и адаптивным размером буфера (`320×180..1280×720`, чётные размеры).
+  - **Полная функциональность Волны 1 и Волны 2 (`player_models.rs`, `db_player.rs`, `embedded_player_{filters,queries,cmds,wire,wire_media}.rs`, `embedded_player_{state,stats_hud,audio_panel,sub_video,panels,overlay}.slint`):**
+    - Транспорт, покадровый шаг `E`, прыжки `±5с/±10с/±60с`, ввод точного таймкода, скорость `0.25×–4×`, горячие клавиши (`FocusScope`), `fullscreen`/`ontop`/`borderless`/`PiP`, память позиции, SQLite-таблица закладок `player_bookmarks`.
+    - Аудиодорожки и внешний файл, усиление громкости до 200%, `mute`, задержка `J/K`, 10-полосный EQ с пресетами (`lavfi=[equalizer=...]`), нормализация (`dynaudnorm`), стерео-режимы (`mono`/`swap`/`downmix`), выбор аудиоустройства.
+    - Встроенные и внешние субтитры, вторые субтитры (`secondary-sid`), задержка `G/H`, масштаб, вертикальная позиция и фон.
+    - Главы MKV/MP4, аспект (`Auto/16:9/4:3/21:9`), зум/кроп (`panscan`), поворот `90°`, отражение (`hflip`), яркость/контраст/насыщенность/гамма, деинтерлейсинг, шумоподавление (`hqdn3d`), резкость (`unsharp`), переключение HW/SW декодера, скриншот в `UserData/Downloads/Screenshots/`.
+    - Очередь серий с поиском и экспортом `.m3u`, режимы `repeat` (`Off/One/All`), `shuffle`, `stop-after-current`, устойчивость к растущим потокам MatriX (`cache=yes`, `128MiB/64MiB`, `reconnect=1`), полоса буферизованного кэша на таймлайне и HUD статистики (`I`/`ℹ`).
+  - **Декомпозиция под лимит 500 строк:** логика разделена на `player_models.rs`, `db_player.rs`, `embedded_player_{filters,queries,cmds,wire,wire_media}.rs` и 5 компактных `.slint`-компонентов. Проверка: 0 файлов > 500 строк, 0 `TODO`/заглушек, 58/58 колбэков связаны.
+- **Причина:** Максимальная производительность на десктопе за счёт аппаратного `vo=gpu`, сохранение работоспособности на Android и в любых окружениях через адаптивный SW fallback, и полный набор возможностей уровня VLC/MPV прямо внутри AsrX.
+
+

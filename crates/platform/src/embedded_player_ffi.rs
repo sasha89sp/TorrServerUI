@@ -1,4 +1,4 @@
-//! Zero-dependency dynamic FFI loader for `libmpv` client + software render API.
+//! Zero-dependency dynamic FFI loader for `libmpv` client + software/GPU render API.
 //!
 //! Resolves bundled `libmpv` libraries first (next to executable / `.app/Contents/Frameworks` /
 //! Android `nativeLibraryDir`) and falls back to system library paths when available.
@@ -7,15 +7,16 @@ use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::PathBuf;
 use std::ptr;
 
+pub const MPV_FORMAT_FLAG: c_int = 3;
 pub const MPV_FORMAT_INT64: c_int = 4;
 pub const MPV_FORMAT_DOUBLE: c_int = 5;
-pub const MPV_FORMAT_FLAG: c_int = 3;
 
 pub const MPV_RENDER_PARAM_API_TYPE: c_int = 1;
 pub const MPV_RENDER_PARAM_SW_SIZE: c_int = 17;
 pub const MPV_RENDER_PARAM_SW_FORMAT: c_int = 18;
 pub const MPV_RENDER_PARAM_SW_STRIDE: c_int = 19;
 pub const MPV_RENDER_PARAM_SW_POINTER: c_int = 20;
+pub const MPV_RENDER_UPDATE_FRAME: u64 = 1;
 
 #[repr(C)]
 pub struct MpvHandle {
@@ -33,6 +34,8 @@ pub struct MpvRenderParam {
     pub data: *mut c_void,
 }
 
+pub type MpvRenderUpdateFn = unsafe extern "C" fn(*mut c_void);
+
 pub type FnMpvCreate = unsafe extern "C" fn() -> *mut MpvHandle;
 pub type FnMpvInitialize = unsafe extern "C" fn(*mut MpvHandle) -> c_int;
 pub type FnMpvTerminateDestroy = unsafe extern "C" fn(*mut MpvHandle);
@@ -43,9 +46,15 @@ pub type FnMpvSetPropertyString =
     unsafe extern "C" fn(*mut MpvHandle, *const c_char, *const c_char) -> c_int;
 pub type FnMpvGetProperty =
     unsafe extern "C" fn(*mut MpvHandle, *const c_char, c_int, *mut c_void) -> c_int;
+pub type FnMpvGetPropertyString =
+    unsafe extern "C" fn(*mut MpvHandle, *const c_char) -> *mut c_char;
+pub type FnMpvFree = unsafe extern "C" fn(*mut c_void);
 pub type FnMpvErrorString = unsafe extern "C" fn(c_int) -> *const c_char;
 pub type FnMpvRenderContextCreate =
     unsafe extern "C" fn(*mut *mut MpvRenderContext, *mut MpvHandle, *mut MpvRenderParam) -> c_int;
+pub type FnMpvRenderContextSetUpdateCallback =
+    unsafe extern "C" fn(*mut MpvRenderContext, Option<MpvRenderUpdateFn>, *mut c_void);
+pub type FnMpvRenderContextUpdate = unsafe extern "C" fn(*mut MpvRenderContext) -> u64;
 pub type FnMpvRenderContextRender =
     unsafe extern "C" fn(*mut MpvRenderContext, *mut MpvRenderParam) -> c_int;
 pub type FnMpvRenderContextFree = unsafe extern "C" fn(*mut MpvRenderContext);
@@ -60,8 +69,12 @@ pub struct LibMpvApi {
     pub mpv_command: FnMpvCommand,
     pub mpv_set_property_string: FnMpvSetPropertyString,
     pub mpv_get_property: FnMpvGetProperty,
+    pub mpv_get_property_string: FnMpvGetPropertyString,
+    pub mpv_free: FnMpvFree,
     pub mpv_error_string: FnMpvErrorString,
     pub mpv_render_context_create: FnMpvRenderContextCreate,
+    pub mpv_render_context_set_update_callback: Option<FnMpvRenderContextSetUpdateCallback>,
+    pub mpv_render_context_update: Option<FnMpvRenderContextUpdate>,
     pub mpv_render_context_render: FnMpvRenderContextRender,
     pub mpv_render_context_free: FnMpvRenderContextFree,
 }
@@ -105,6 +118,11 @@ impl LibMpvApi {
                 std::mem::transmute::<*mut c_void, $ty>(ptr)
             }};
         }
+        macro_rules! load_opt_sym {
+            ($name:literal, $ty:ty) => {{
+                lib.sym($name).map(|ptr| std::mem::transmute::<*mut c_void, $ty>(ptr))
+            }};
+        }
         Ok(Self {
             loaded_from: loaded_from.clone(),
             mpv_create: load_sym!("mpv_create", FnMpvCreate),
@@ -114,10 +132,20 @@ impl LibMpvApi {
             mpv_command: load_sym!("mpv_command", FnMpvCommand),
             mpv_set_property_string: load_sym!("mpv_set_property_string", FnMpvSetPropertyString),
             mpv_get_property: load_sym!("mpv_get_property", FnMpvGetProperty),
+            mpv_get_property_string: load_sym!("mpv_get_property_string", FnMpvGetPropertyString),
+            mpv_free: load_sym!("mpv_free", FnMpvFree),
             mpv_error_string: load_sym!("mpv_error_string", FnMpvErrorString),
             mpv_render_context_create: load_sym!(
                 "mpv_render_context_create",
                 FnMpvRenderContextCreate
+            ),
+            mpv_render_context_set_update_callback: load_opt_sym!(
+                "mpv_render_context_set_update_callback",
+                FnMpvRenderContextSetUpdateCallback
+            ),
+            mpv_render_context_update: load_opt_sym!(
+                "mpv_render_context_update",
+                FnMpvRenderContextUpdate
             ),
             mpv_render_context_render: load_sym!(
                 "mpv_render_context_render",
@@ -204,6 +232,95 @@ fn candidate_library_paths() -> Vec<String> {
     out
 }
 
+/// Creates a native child HWND on Windows for zero-copy hardware GPU `libmpv` (`vo=gpu`) rendering.
+#[cfg(target_os = "windows")]
+pub fn create_video_child_hwnd(parent_hwnd: isize, x: i32, y: i32, w: i32, h: i32) -> isize {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, WS_CHILD, WS_CLIPSIBLINGS, WS_VISIBLE,
+    };
+    if parent_hwnd == 0 {
+        return 0;
+    }
+    let class: Vec<u16> = std::ffi::OsStr::new("STATIC")
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let title: Vec<u16> = [0];
+    let hwnd = unsafe {
+        CreateWindowExW(
+            0,
+            class.as_ptr(),
+            title.as_ptr(),
+            WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
+            x,
+            y,
+            w.max(16),
+            h.max(16),
+            parent_hwnd,
+            0,
+            0,
+            ptr::null(),
+        )
+    };
+    hwnd
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn create_video_child_hwnd(_parent_hwnd: isize, _x: i32, _y: i32, _w: i32, _h: i32) -> isize {
+    0
+}
+
+#[cfg(target_os = "windows")]
+pub fn position_video_child_hwnd(child_hwnd: isize, x: i32, y: i32, w: i32, h: i32, visible: bool) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        SetWindowPos, ShowWindow, SWP_NOACTIVATE, SWP_NOZORDER, SW_HIDE, SW_SHOWNA,
+    };
+    if child_hwnd == 0 {
+        return;
+    }
+    unsafe {
+        if visible {
+            SetWindowPos(
+                child_hwnd,
+                0,
+                x,
+                y,
+                w.max(16),
+                h.max(16),
+                SWP_NOACTIVATE | SWP_NOZORDER,
+            );
+            ShowWindow(child_hwnd, SW_SHOWNA);
+        } else {
+            ShowWindow(child_hwnd, SW_HIDE);
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn position_video_child_hwnd(
+    _child_hwnd: isize,
+    _x: i32,
+    _y: i32,
+    _w: i32,
+    _h: i32,
+    _visible: bool,
+) {
+}
+
+#[cfg(target_os = "windows")]
+pub fn destroy_video_child_hwnd(child_hwnd: isize) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::DestroyWindow;
+    if child_hwnd != 0 {
+        unsafe {
+            DestroyWindow(child_hwnd);
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn destroy_video_child_hwnd(_child_hwnd: isize) {}
+
 #[cfg(target_os = "windows")]
 struct DynLib {
     handle: *mut c_void,
@@ -239,11 +356,7 @@ impl DynLib {
         }
         let cname = CString::new(name).ok()?;
         let ptr = GetProcAddress(self.handle, cname.as_ptr());
-        if ptr.is_null() {
-            None
-        } else {
-            Some(ptr)
-        }
+        if ptr.is_null() { None } else { Some(ptr) }
     }
 }
 
@@ -255,9 +368,7 @@ impl Drop for DynLib {
             fn FreeLibrary(h_lib_module: *mut c_void) -> c_int;
         }
         if !self.handle.is_null() {
-            unsafe {
-                FreeLibrary(self.handle);
-            }
+            unsafe { FreeLibrary(self.handle) };
             self.handle = ptr::null_mut();
         }
     }
@@ -300,11 +411,7 @@ impl DynLib {
         }
         let cname = CString::new(name).ok()?;
         let ptr = dlsym(self.handle, cname.as_ptr());
-        if ptr.is_null() {
-            None
-        } else {
-            Some(ptr)
-        }
+        if ptr.is_null() { None } else { Some(ptr) }
     }
 }
 
@@ -315,9 +422,7 @@ impl Drop for DynLib {
             fn dlclose(handle: *mut c_void) -> c_int;
         }
         if !self.handle.is_null() {
-            unsafe {
-                dlclose(self.handle);
-            }
+            unsafe { dlclose(self.handle) };
             self.handle = ptr::null_mut();
         }
     }

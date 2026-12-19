@@ -7,6 +7,7 @@ pub mod db_music;
 pub mod db_music_custom;
 pub mod db_music_playlists;
 pub mod db_music_sync;
+pub mod db_player;
 pub mod db_stage8;
 pub mod downloads;
 pub mod github_source_backup;

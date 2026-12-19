@@ -1,0 +1,140 @@
+import { Slider, ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { EmbeddedPlayerState } from "../embedded_player_state.slint";
+
+component SubChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+    height: 26px;
+    border-radius: Theme.radius-control;
+    background: active ? Theme.accent : (ta.has-hover ? #FFFFFF28 : #FFFFFF12);
+    border-width: active ? 0px : 1px;
+    border-color: #FFFFFF20;
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        Text {
+            text: root.label;
+            color: active ? Theme.text-on-accent : #E8EDF5;
+            font-size: Theme.font-badge;
+            font-weight: active ? 600 : 500;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+export component EmbeddedPlayerSubPanel inherits ScrollView {
+    VerticalLayout {
+        padding: 10px;
+        spacing: 8px;
+        alignment: start;
+
+        HorizontalLayout {
+            spacing: 6px;
+            Text { text: "Субтитры"; color: #FFFFFF; font-size: Theme.font-meta; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; }
+            SubChip { label: "+ Файл"; clicked => { EmbeddedPlayerState.pick-external-sub(); } }
+        }
+
+        SubChip { label: "Выключить субтитры"; clicked => { EmbeddedPlayerState.select-sub-track(0); } }
+        for tr in EmbeddedPlayerState.sub-tracks : HorizontalLayout {
+            spacing: 4px;
+            SubChip {
+                horizontal-stretch: 1;
+                label: tr.label;
+                active: tr.selected;
+                clicked => { EmbeddedPlayerState.select-sub-track(tr.id); }
+            }
+            SubChip {
+                width: 44px;
+                label: "2-е";
+                active: tr.secondary-selected;
+                clicked => { EmbeddedPlayerState.select-secondary-sub(tr.secondary-selected ? 0 : tr.id); }
+            }
+        }
+
+        Text { text: "Задержка (G/H): " + round(EmbeddedPlayerState.sub-delay-ms) + " мс"; color: #C8D1DC; font-size: Theme.font-badge; }
+        HorizontalLayout {
+            spacing: 6px;
+            SubChip { horizontal-stretch: 1; label: "-100 мс"; clicked => { EmbeddedPlayerState.set-sub-delay-ms(EmbeddedPlayerState.sub-delay-ms - 100); } }
+            SubChip { horizontal-stretch: 1; label: "0 мс"; clicked => { EmbeddedPlayerState.set-sub-delay-ms(0); } }
+            SubChip { horizontal-stretch: 1; label: "+100 мс"; clicked => { EmbeddedPlayerState.set-sub-delay-ms(EmbeddedPlayerState.sub-delay-ms + 100); } }
+        }
+
+        Text { text: "Масштаб: " + round(EmbeddedPlayerState.sub-scale * 100) + "%"; color: #C8D1DC; font-size: Theme.font-badge; }
+        Slider { minimum: 0.4; maximum: 2.5; value: EmbeddedPlayerState.sub-scale; changed(v) => { EmbeddedPlayerState.set-sub-scale(v); } }
+
+        Text { text: "Позиция по вертикали: " + round(EmbeddedPlayerState.sub-pos) + "%"; color: #C8D1DC; font-size: Theme.font-badge; }
+        Slider { minimum: 10; maximum: 100; value: EmbeddedPlayerState.sub-pos; changed(v) => { EmbeddedPlayerState.set-sub-pos(v); } }
+
+        SubChip {
+            label: EmbeddedPlayerState.sub-box ? "Фоновая подложка: ВКЛ" : "Обводка и тень";
+            active: EmbeddedPlayerState.sub-box;
+            clicked => { EmbeddedPlayerState.toggle-sub-box(); }
+        }
+    }
+}
+
+export component EmbeddedPlayerVideoPanel inherits ScrollView {
+    VerticalLayout {
+        padding: 10px;
+        spacing: 8px;
+        alignment: start;
+
+        Text { text: "Соотношение сторон"; color: #C8D1DC; font-size: Theme.font-badge; }
+        HorizontalLayout {
+            spacing: 4px;
+            SubChip { horizontal-stretch: 1; label: "Авто"; active: EmbeddedPlayerState.aspect-preset == 0; clicked => { EmbeddedPlayerState.set-aspect-preset(0); } }
+            SubChip { horizontal-stretch: 1; label: "16:9"; active: EmbeddedPlayerState.aspect-preset == 1; clicked => { EmbeddedPlayerState.set-aspect-preset(1); } }
+            SubChip { horizontal-stretch: 1; label: "4:3"; active: EmbeddedPlayerState.aspect-preset == 2; clicked => { EmbeddedPlayerState.set-aspect-preset(2); } }
+            SubChip { horizontal-stretch: 1; label: "21:9"; active: EmbeddedPlayerState.aspect-preset == 3; clicked => { EmbeddedPlayerState.set-aspect-preset(3); } }
+        }
+
+        Text { text: "Масштаб (Zoom): " + round(EmbeddedPlayerState.video-zoom * 100) + "%"; color: #C8D1DC; font-size: Theme.font-badge; }
+        Slider { minimum: -0.5; maximum: 1.5; value: EmbeddedPlayerState.video-zoom; changed(v) => { EmbeddedPlayerState.set-video-zoom(v); } }
+
+        Text { text: "Кадрирование (Panscan): " + round(EmbeddedPlayerState.video-panscan * 100) + "%"; color: #C8D1DC; font-size: Theme.font-badge; }
+        Slider { minimum: 0; maximum: 1; value: EmbeddedPlayerState.video-panscan; changed(v) => { EmbeddedPlayerState.set-video-panscan(v); } }
+
+        HorizontalLayout {
+            spacing: 6px;
+            SubChip { horizontal-stretch: 1; label: "Поворот " + EmbeddedPlayerState.video-rotate + "°"; clicked => { EmbeddedPlayerState.rotate-video-90(); } }
+            SubChip { horizontal-stretch: 1; label: "Зеркало"; active: EmbeddedPlayerState.video-hflip; clicked => { EmbeddedPlayerState.toggle-hflip(); } }
+        }
+
+        Text { text: "Яркость: " + round(EmbeddedPlayerState.brightness); color: #C8D1DC; font-size: Theme.font-badge; }
+        Slider { minimum: -50; maximum: 50; value: EmbeddedPlayerState.brightness; changed(v) => { EmbeddedPlayerState.set-color-eq(0, v); } }
+
+        Text { text: "Контраст: " + round(EmbeddedPlayerState.contrast); color: #C8D1DC; font-size: Theme.font-badge; }
+        Slider { minimum: -50; maximum: 50; value: EmbeddedPlayerState.contrast; changed(v) => { EmbeddedPlayerState.set-color-eq(1, v); } }
+
+        Text { text: "Насыщенность: " + round(EmbeddedPlayerState.saturation); color: #C8D1DC; font-size: Theme.font-badge; }
+        Slider { minimum: -50; maximum: 50; value: EmbeddedPlayerState.saturation; changed(v) => { EmbeddedPlayerState.set-color-eq(2, v); } }
+
+        Text { text: "Гамма: " + round(EmbeddedPlayerState.gamma); color: #C8D1DC; font-size: Theme.font-badge; }
+        Slider { minimum: -50; maximum: 50; value: EmbeddedPlayerState.gamma; changed(v) => { EmbeddedPlayerState.set-color-eq(3, v); } }
+
+        HorizontalLayout {
+            spacing: 4px;
+            SubChip { horizontal-stretch: 1; label: "Deint"; active: EmbeddedPlayerState.deinterlace; clicked => { EmbeddedPlayerState.toggle-deinterlace(); } }
+            SubChip { horizontal-stretch: 1; label: "Шумодав"; active: EmbeddedPlayerState.denoise; clicked => { EmbeddedPlayerState.toggle-denoise(); } }
+            SubChip { horizontal-stretch: 1; label: "Резкость"; active: EmbeddedPlayerState.sharpen; clicked => { EmbeddedPlayerState.toggle-sharpen(); } }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            SubChip {
+                horizontal-stretch: 1;
+                label: EmbeddedPlayerState.hwdec-enabled ? "HW-декодер: ВКЛ" : "SW-декодер";
+                active: EmbeddedPlayerState.hwdec-enabled;
+                clicked => { EmbeddedPlayerState.toggle-hwdec(); }
+            }
+            SubChip { label: "Скриншот"; clicked => { EmbeddedPlayerState.take-screenshot(); } }
+        }
+
+        SubChip { label: "Сбросить фильтры и геометрию"; clicked => { EmbeddedPlayerState.reset-video-filters(); } }
+    }
+}

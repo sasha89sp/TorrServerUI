@@ -69,6 +69,7 @@ impl AppDatabase {
         )?;
         run_migrations(&conn)?;
         crate::db_stage8::ensure_offline_downloads_columns(&conn);
+        crate::db_player::ensure_player_bookmarks_table(&conn);
 
         Ok(Self { conn: Some(Arc::new(Mutex::new(conn))), read_only: false, app_root })
     }

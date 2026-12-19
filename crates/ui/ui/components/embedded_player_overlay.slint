@@ -1,20 +1,23 @@
-import { Slider } from "std-widgets.slint";
+import { Slider, LineEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { EmbeddedPlayerState } from "../embedded_player_state.slint";
+import { EmbeddedPlayerDrawer } from "embedded_player_panels.slint";
+import { EmbeddedPlayerStatsHud } from "embedded_player_stats_hud.slint";
 
 component PlayerCtrlBtn inherits Rectangle {
     in property <string> label;
     in property <bool> accent: false;
+    in property <bool> active: false;
     callback clicked();
 
-    height: 32px;
-    min-width: 38px;
+    height: 28px;
+    min-width: 30px;
     border-radius: Theme.radius-control;
     background: accent
         ? (ta.has-hover ? Theme.accent.brighter(0.1) : Theme.accent)
-        : (ta.has-hover ? #FFFFFF28 : #FFFFFF14);
+        : (active ? Theme.accent.transparentize(0.68) : (ta.has-hover ? #FFFFFF28 : #FFFFFF14));
     border-width: accent ? 0px : 1px;
-    border-color: #FFFFFF22;
+    border-color: active ? Theme.accent.transparentize(0.25) : #FFFFFF20;
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -22,13 +25,13 @@ component PlayerCtrlBtn inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
+        padding-left: 7px;
+        padding-right: 7px;
         Text {
             text: root.label;
-            color: accent ? Theme.text-on-accent : #FFFFFF;
-            font-size: Theme.font-badge;
-            font-weight: 600;
+            color: accent ? Theme.text-on-accent : (active ? Theme.accent : #FFFFFF);
+            font-size: 11px;
+            font-weight: (accent || active) ? 600 : 500;
             vertical-alignment: center;
             horizontal-alignment: center;
         }
@@ -36,151 +39,320 @@ component PlayerCtrlBtn inherits Rectangle {
 }
 
 export component EmbeddedPlayerOverlay inherits Rectangle {
-    background: #000000F2;
+    background: EmbeddedPlayerState.is-gpu-mode ? #00000000 : #05070BF5;
+    property <length> top-bar-h: EmbeddedPlayerState.hud-visible ? 44px : 0px;
+    property <length> bot-bar-h: EmbeddedPlayerState.hud-visible ? 98px : 0px;
+    property <length> drawer-w: EmbeddedPlayerState.drawer-open ? 340px : 0px;
 
-    TouchArea { }
+    forward-focus: player-keys;
+
+    changed width => {
+        EmbeddedPlayerState.viewport-resized(
+            round((self.width - root.drawer-w) / 1px),
+            round((self.height - root.top-bar-h - root.bot-bar-h) / 1px)
+        );
+    }
+    changed height => {
+        EmbeddedPlayerState.viewport-resized(
+            round((self.width - root.drawer-w) / 1px),
+            round((self.height - root.top-bar-h - root.bot-bar-h) / 1px)
+        );
+    }
+    changed drawer-w => {
+        EmbeddedPlayerState.viewport-resized(
+            round((self.width - root.drawer-w) / 1px),
+            round((self.height - root.top-bar-h - root.bot-bar-h) / 1px)
+        );
+    }
+
+    player-keys := FocusScope {
+        width: parent.width;
+        height: parent.height;
+        key-pressed(ev) => {
+            EmbeddedPlayerState.hud-visible = true;
+            if ev.text == " " { EmbeddedPlayerState.toggle-play(); return EventResult.accept; }
+            if ev.text == Key.Escape {
+                if EmbeddedPlayerState.fullscreen { EmbeddedPlayerState.toggle-fullscreen(); }
+                else if EmbeddedPlayerState.drawer-open { EmbeddedPlayerState.drawer-open = false; }
+                else { EmbeddedPlayerState.close-player(); }
+                return EventResult.accept;
+            }
+            if ev.text == Key.LeftArrow { EmbeddedPlayerState.seek-rel(ev.modifiers.shift ? -60 : -5); return EventResult.accept; }
+            if ev.text == Key.RightArrow { EmbeddedPlayerState.seek-rel(ev.modifiers.shift ? 60 : 5); return EventResult.accept; }
+            if ev.text == Key.UpArrow { EmbeddedPlayerState.set-volume(min(EmbeddedPlayerState.volume-max, EmbeddedPlayerState.volume + 5)); return EventResult.accept; }
+            if ev.text == Key.DownArrow { EmbeddedPlayerState.set-volume(max(0, EmbeddedPlayerState.volume - 5)); return EventResult.accept; }
+            if ev.text == "m" || ev.text == "M" { EmbeddedPlayerState.toggle-mute(); return EventResult.accept; }
+            if ev.text == "f" || ev.text == "F" { EmbeddedPlayerState.toggle-fullscreen(); return EventResult.accept; }
+            if ev.text == "e" || ev.text == "E" { EmbeddedPlayerState.frame-step(1); return EventResult.accept; }
+            if ev.text == "i" || ev.text == "I" { EmbeddedPlayerState.stats-open = !EmbeddedPlayerState.stats-open; return EventResult.accept; }
+            if ev.text == "j" || ev.text == "J" { EmbeddedPlayerState.set-audio-delay-ms(EmbeddedPlayerState.audio-delay-ms - 100); return EventResult.accept; }
+            if ev.text == "k" || ev.text == "K" { EmbeddedPlayerState.set-audio-delay-ms(EmbeddedPlayerState.audio-delay-ms + 100); return EventResult.accept; }
+            if ev.text == "g" || ev.text == "G" { EmbeddedPlayerState.set-sub-delay-ms(EmbeddedPlayerState.sub-delay-ms - 100); return EventResult.accept; }
+            if ev.text == "h" || ev.text == "H" { EmbeddedPlayerState.set-sub-delay-ms(EmbeddedPlayerState.sub-delay-ms + 100); return EventResult.accept; }
+            if ev.text == "[" { EmbeddedPlayerState.set-speed(max(0.25, EmbeddedPlayerState.speed - 0.25)); return EventResult.accept; }
+            if ev.text == "]" { EmbeddedPlayerState.set-speed(min(4.0, EmbeddedPlayerState.speed + 0.25)); return EventResult.accept; }
+            if ev.text == Key.Backspace { EmbeddedPlayerState.set-speed(1.0); return EventResult.accept; }
+            return EventResult.reject;
+        }
+    }
 
     VerticalLayout {
-        padding: 12px;
-        spacing: 8px;
+        spacing: 0px;
 
         // Top bar
-        HorizontalLayout {
-            height: 36px;
-            spacing: 8px;
+        if EmbeddedPlayerState.hud-visible : Rectangle {
+            height: 44px;
+            background: #0D1117EB;
+            border-width: 1px;
+            border-color: #FFFFFF14;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 6px;
+                alignment: center;
 
-            Text {
-                text: EmbeddedPlayerState.title != "" ? EmbeddedPlayerState.title : "Встроенный плеер MPV";
-                color: #FFFFFF;
-                font-size: Theme.font-panel-title;
-                font-weight: 600;
-                vertical-alignment: center;
-                horizontal-stretch: 1;
-                overflow: elide;
-            }
+                Text {
+                    text: EmbeddedPlayerState.title != "" ? EmbeddedPlayerState.title : "Встроенный плеер MPV";
+                    color: #FFFFFF;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
 
-            PlayerCtrlBtn {
-                label: "Во внешнем плеере";
-                clicked => { EmbeddedPlayerState.open-external(); }
-            }
+                Rectangle {
+                    height: 22px;
+                    min-width: 40px;
+                    border-radius: 4px;
+                    background: EmbeddedPlayerState.is-gpu-mode ? Theme.status-success.transparentize(0.75) : Theme.status-warning.transparentize(0.75);
+                    border-width: 1px;
+                    border-color: EmbeddedPlayerState.is-gpu-mode ? Theme.status-success : Theme.status-warning;
+                    Text {
+                        text: EmbeddedPlayerState.render-backend-label;
+                        color: EmbeddedPlayerState.is-gpu-mode ? Theme.status-success : Theme.status-warning;
+                        font-size: 10px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
 
-            PlayerCtrlBtn {
-                label: "Закрыть";
-                clicked => { EmbeddedPlayerState.close-player(); }
+                PlayerCtrlBtn { label: "ℹ Инфо"; active: EmbeddedPlayerState.stats-open; clicked => { EmbeddedPlayerState.stats-open = !EmbeddedPlayerState.stats-open; } }
+                PlayerCtrlBtn { label: "★"; clicked => { EmbeddedPlayerState.add-bookmark(""); } }
+                PlayerCtrlBtn { label: "Панель"; active: EmbeddedPlayerState.drawer-open; clicked => { EmbeddedPlayerState.drawer-open = !EmbeddedPlayerState.drawer-open; } }
+                PlayerCtrlBtn { label: "Поверх"; active: EmbeddedPlayerState.ontop; clicked => { EmbeddedPlayerState.toggle-ontop(); } }
+                PlayerCtrlBtn { label: "Рамка"; active: EmbeddedPlayerState.borderless; clicked => { EmbeddedPlayerState.toggle-borderless(); } }
+                PlayerCtrlBtn { label: "PiP"; active: EmbeddedPlayerState.pip-mode; clicked => { EmbeddedPlayerState.toggle-pip(); } }
+                PlayerCtrlBtn { label: EmbeddedPlayerState.fullscreen ? "Окно" : "Экран"; active: EmbeddedPlayerState.fullscreen; clicked => { EmbeddedPlayerState.toggle-fullscreen(); } }
+                PlayerCtrlBtn { label: "Внешн."; clicked => { EmbeddedPlayerState.open-external(); } }
+                PlayerCtrlBtn { label: "×"; clicked => { EmbeddedPlayerState.close-player(); } }
             }
         }
 
-        // Video surface
-        Rectangle {
+        // Middle stage: video viewport + optional right drawer
+        HorizontalLayout {
             vertical-stretch: 1;
-            clip: true;
-            background: #05070B;
-            border-radius: Theme.radius-card;
-            border-width: 1px;
-            border-color: #FFFFFF1A;
+            spacing: 0px;
 
-            if EmbeddedPlayerState.has-frame : Image {
-                width: parent.width;
-                height: parent.height;
-                source: EmbeddedPlayerState.frame;
-                image-fit: contain;
-            }
+            Rectangle {
+                horizontal-stretch: 1;
+                clip: true;
+                background: EmbeddedPlayerState.is-gpu-mode ? transparent : #05070B;
 
-            if !EmbeddedPlayerState.has-frame : VerticalLayout {
-                alignment: center;
-                spacing: 8px;
-                Text {
-                    text: EmbeddedPlayerState.status-note != ""
-                        ? EmbeddedPlayerState.status-note
-                        : "Буферизация видеопотока (libmpv)...";
-                    color: #C8D1DC;
-                    font-size: Theme.font-body;
-                    horizontal-alignment: center;
+                if !EmbeddedPlayerState.is-gpu-mode && EmbeddedPlayerState.has-frame : Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: EmbeddedPlayerState.frame;
+                    image-fit: contain;
+                }
+
+                if !EmbeddedPlayerState.is-gpu-mode && !EmbeddedPlayerState.has-frame : VerticalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    Text {
+                        text: EmbeddedPlayerState.status-note != ""
+                            ? EmbeddedPlayerState.status-note
+                            : "Буферизация видеопотока (libmpv)...";
+                        color: #C8D1DC;
+                        font-size: Theme.font-body;
+                        horizontal-alignment: center;
+                    }
+                }
+
+                TouchArea {
+                    clicked => {
+                        EmbeddedPlayerState.hud-visible = true;
+                        EmbeddedPlayerState.toggle-play();
+                        player-keys.focus();
+                    }
+                    double-clicked => {
+                        EmbeddedPlayerState.toggle-fullscreen();
+                    }
+                }
+
+                if EmbeddedPlayerState.paused-for-cache || EmbeddedPlayerState.cache-badge != "" : Rectangle {
+                    x: 12px;
+                    y: 12px;
+                    width: 240px;
+                    height: 28px;
+                    border-radius: 6px;
+                    background: #0D1117D9;
+                    border-width: 1px;
+                    border-color: EmbeddedPlayerState.paused-for-cache ? Theme.status-warning : #FFFFFF26;
+                    Text {
+                        text: EmbeddedPlayerState.paused-for-cache
+                            ? "Буферизация MatriX: " + EmbeddedPlayerState.cache-pct + "%..."
+                            : EmbeddedPlayerState.cache-badge;
+                        color: EmbeddedPlayerState.paused-for-cache ? Theme.status-warning : #D8E0EB;
+                        font-size: 11px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                if EmbeddedPlayerState.stats-open : EmbeddedPlayerStatsHud {
+                    x: 12px;
+                    y: 48px;
                 }
             }
 
-            TouchArea {
-                clicked => { EmbeddedPlayerState.toggle-play(); }
+            if EmbeddedPlayerState.drawer-open : EmbeddedPlayerDrawer {
+                width: 332px;
+                height: parent.height;
             }
         }
 
         // Bottom OSD bar
-        Rectangle {
-            height: 76px;
-            border-radius: Theme.radius-card;
-            background: #10141CE0;
+        if EmbeddedPlayerState.hud-visible : Rectangle {
+            height: 98px;
+            background: #0D1117EB;
             border-width: 1px;
-            border-color: #FFFFFF1F;
+            border-color: #FFFFFF14;
 
             VerticalLayout {
-                padding-left: 14px;
-                padding-right: 14px;
+                padding-left: 12px;
+                padding-right: 12px;
                 padding-top: 8px;
                 padding-bottom: 8px;
                 spacing: 6px;
 
+                // Seek bar with MatriX cache availability overlay
                 HorizontalLayout {
-                    spacing: 10px;
-                    height: 22px;
+                    spacing: 8px;
+                    height: 26px;
 
                     Text {
                         text: EmbeddedPlayerState.position-text;
                         color: #FFFFFF;
-                        font-size: Theme.font-badge;
+                        font-size: 11px;
                         vertical-alignment: center;
-                        min-width: 44px;
+                        min-width: 52px;
                     }
 
-                    Slider {
+                    Rectangle {
                         horizontal-stretch: 1;
-                        minimum: 0;
-                        maximum: max(1, EmbeddedPlayerState.duration-secs);
-                        value: EmbeddedPlayerState.position-secs;
-                        released(val) => { EmbeddedPlayerState.seek-to(val); }
+                        height: 24px;
+                        // Cached/seekable MatriX segment indicator behind slider track
+                        Rectangle {
+                            y: 9px;
+                            height: 6px;
+                            width: parent.width;
+                            border-radius: 3px;
+                            background: #FFFFFF1A;
+                            Rectangle {
+                                x: parent.width * EmbeddedPlayerState.cache-bar-start;
+                                width: max(0px, parent.width * (EmbeddedPlayerState.cache-bar-end - EmbeddedPlayerState.cache-bar-start));
+                                height: parent.height;
+                                border-radius: 3px;
+                                background: Theme.status-success.transparentize(0.45);
+                            }
+                        }
+                        Slider {
+                            width: parent.width;
+                            height: parent.height;
+                            minimum: 0;
+                            maximum: max(1, EmbeddedPlayerState.duration-secs);
+                            value: EmbeddedPlayerState.position-secs;
+                            released(val) => { EmbeddedPlayerState.seek-to(val); }
+                        }
                     }
 
                     Text {
                         text: EmbeddedPlayerState.duration-text;
                         color: #AEB8C5;
-                        font-size: Theme.font-badge;
+                        font-size: 11px;
                         vertical-alignment: center;
                         horizontal-alignment: right;
-                        min-width: 44px;
+                        min-width: 52px;
+                    }
+
+                    LineEdit {
+                        width: 78px;
+                        text <=> EmbeddedPlayerState.timecode-input;
+                        placeholder-text: "MM:SS";
+                        accepted(tc) => { EmbeddedPlayerState.jump-timecode(tc); }
                     }
                 }
 
+                // Transport + Speed + Repeat + Volume (0..200% boost)
                 HorizontalLayout {
-                    spacing: 8px;
-                    height: 32px;
+                    spacing: 5px;
+                    height: 30px;
 
-                    PlayerCtrlBtn {
-                        label: "-10 с";
-                        clicked => { EmbeddedPlayerState.seek-rel(-10); }
-                    }
-
+                    PlayerCtrlBtn { label: "⏮"; clicked => { EmbeddedPlayerState.play-prev(); } }
+                    PlayerCtrlBtn { label: "-1м"; clicked => { EmbeddedPlayerState.seek-rel(-60); } }
+                    PlayerCtrlBtn { label: "-10с"; clicked => { EmbeddedPlayerState.seek-rel(-10); } }
+                    PlayerCtrlBtn { label: "-5с"; clicked => { EmbeddedPlayerState.seek-rel(-5); } }
                     PlayerCtrlBtn {
                         label: EmbeddedPlayerState.playing ? "Пауза" : "Пуск";
                         accent: true;
-                        min-width: 78px;
+                        min-width: 66px;
                         clicked => { EmbeddedPlayerState.toggle-play(); }
                     }
-
-                    PlayerCtrlBtn {
-                        label: "+10 с";
-                        clicked => { EmbeddedPlayerState.seek-rel(10); }
-                    }
+                    PlayerCtrlBtn { label: "E"; clicked => { EmbeddedPlayerState.frame-step(1); } }
+                    PlayerCtrlBtn { label: "+5с"; clicked => { EmbeddedPlayerState.seek-rel(5); } }
+                    PlayerCtrlBtn { label: "+10с"; clicked => { EmbeddedPlayerState.seek-rel(10); } }
+                    PlayerCtrlBtn { label: "+1м"; clicked => { EmbeddedPlayerState.seek-rel(60); } }
+                    PlayerCtrlBtn { label: "⏭"; clicked => { EmbeddedPlayerState.play-next(); } }
 
                     Rectangle { horizontal-stretch: 1; }
 
                     PlayerCtrlBtn {
-                        label: EmbeddedPlayerState.muted ? "Без звука" : "Звук";
+                        label: (round(EmbeddedPlayerState.speed * 100) / 100) + "×";
+                        active: EmbeddedPlayerState.speed != 1.0;
+                        clicked => {
+                            EmbeddedPlayerState.set-speed(
+                                EmbeddedPlayerState.speed >= 2.0 ? 0.5 : (EmbeddedPlayerState.speed + 0.25)
+                            );
+                        }
+                    }
+                    PlayerCtrlBtn {
+                        label: EmbeddedPlayerState.repeat-mode == 1 ? "Повтор 1" : (EmbeddedPlayerState.repeat-mode == 2 ? "Повтор ∀" : "Повтор");
+                        active: EmbeddedPlayerState.repeat-mode != 0;
+                        clicked => { EmbeddedPlayerState.set-repeat-mode(mod(EmbeddedPlayerState.repeat-mode + 1, 3)); }
+                    }
+                    PlayerCtrlBtn {
+                        label: "Shuffle";
+                        active: EmbeddedPlayerState.shuffle;
+                        clicked => { EmbeddedPlayerState.toggle-shuffle(); }
+                    }
+                    PlayerCtrlBtn {
+                        label: "Стоп→";
+                        active: EmbeddedPlayerState.stop-after-current;
+                        clicked => { EmbeddedPlayerState.toggle-stop-after(); }
+                    }
+                    PlayerCtrlBtn {
+                        label: EmbeddedPlayerState.muted ? "Без зв." : round(EmbeddedPlayerState.volume) + "%";
+                        active: EmbeddedPlayerState.muted;
                         clicked => { EmbeddedPlayerState.toggle-mute(); }
                     }
-
                     Slider {
-                        width: 110px;
+                        width: 96px;
                         minimum: 0;
-                        maximum: 100;
+                        maximum: EmbeddedPlayerState.volume-max;
                         value: EmbeddedPlayerState.volume;
                         changed(val) => { EmbeddedPlayerState.set-volume(val); }
                     }

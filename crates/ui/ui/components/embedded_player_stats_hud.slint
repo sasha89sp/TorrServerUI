@@ -1,0 +1,67 @@
+import { Theme } from "../theme.slint";
+import { EmbeddedPlayerState } from "../embedded_player_state.slint";
+
+component StatLine inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> val;
+    spacing: 8px;
+    Text {
+        text: root.label;
+        color: #9DA7B8;
+        font-size: Theme.font-badge;
+        width: 112px;
+    }
+    Text {
+        text: root.val;
+        color: #F3F5F8;
+        font-size: Theme.font-badge;
+        font-weight: 600;
+        overflow: elide;
+        horizontal-stretch: 1;
+    }
+}
+
+export component EmbeddedPlayerStatsHud inherits Rectangle {
+    width: 310px;
+    height: 196px;
+    border-radius: Theme.radius-card;
+    background: #0D1117D9;
+    border-width: 1px;
+    border-color: Theme.accent.transparentize(0.45);
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 5px;
+
+        HorizontalLayout {
+            Text {
+                text: "Статистика потока (" + EmbeddedPlayerState.render-backend-label + ")";
+                color: Theme.accent;
+                font-size: Theme.font-meta;
+                font-weight: 600;
+                horizontal-stretch: 1;
+            }
+            TouchArea {
+                width: 22px;
+                height: 20px;
+                mouse-cursor: pointer;
+                clicked => { EmbeddedPlayerState.stats-open = false; }
+                Text {
+                    text: "×";
+                    color: #C8D1DC;
+                    font-size: 14px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        StatLine { label: "Видео кодек:"; val: EmbeddedPlayerState.stat-video; }
+        StatLine { label: "Аудио кодек:"; val: EmbeddedPlayerState.stat-audio; }
+        StatLine { label: "Кадр / FPS:"; val: EmbeddedPlayerState.stat-res-fps; }
+        StatLine { label: "Битрейт V / A:"; val: EmbeddedPlayerState.stat-bitrate; }
+        StatLine { label: "Декодер HW:"; val: EmbeddedPlayerState.stat-hwdec; }
+        StatLine { label: "Буфер MatriX:"; val: EmbeddedPlayerState.stat-cache; }
+        StatLine { label: "Дропы VO / Dec:"; val: EmbeddedPlayerState.stat-drops; }
+    }
+}

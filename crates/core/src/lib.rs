@@ -20,6 +20,7 @@ pub mod music_match;
 pub mod music_playlists;
 pub mod music_query;
 pub mod p2p_settings;
+pub mod player_models;
 pub mod playlists;
 pub mod power;
 pub mod search;
@@ -95,6 +96,11 @@ pub use music_playlists::{
     parse_m3u_playlist, split_playlist_artist_title, CustomMusicPlaylist, M3uParsedEntry,
 };
 pub use music_query::pick_smart_wave_query_with_chart;
+pub use player_models::{
+    eq_preset_gains, format_player_time, parse_timecode_to_secs, PlayerAudioDevice, PlayerBookmark,
+    PlayerCacheRange, PlayerChapterInfo, PlayerPlaylistEntry, PlayerRenderMode,
+    PlayerStatsSnapshot, PlayerTrackInfo, PlayerTrackKind, EQ_BAND_FREQS,
+};
 pub use playlists::{
     export_playlist_json, export_playlist_m3u, extract_episode_code, select_next_unwatched_file,
     Playlist, PlaylistExportBundle, PlaylistExportItem, PlaylistSettings, SmartPlayTarget,

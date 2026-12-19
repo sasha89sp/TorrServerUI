@@ -89,6 +89,32 @@ export component PlayersSettingsCard inherits Rectangle {
                     clicked => { EmbeddedPlayerState.set-use-embedded-player(false); }
                 }
             }
+            HorizontalLayout {
+                spacing: 6px;
+                PlayerBtn {
+                    horizontal-stretch: 1;
+                    label: "Рендер: Авто";
+                    primary: EmbeddedPlayerState.render-mode == 0;
+                    clicked => { EmbeddedPlayerState.set-render-mode(0); }
+                }
+                PlayerBtn {
+                    horizontal-stretch: 1;
+                    label: "GPU (vo=gpu)";
+                    primary: EmbeddedPlayerState.render-mode == 1;
+                    clicked => { EmbeddedPlayerState.set-render-mode(1); }
+                }
+                PlayerBtn {
+                    horizontal-stretch: 1;
+                    label: "SW (RGBA)";
+                    primary: EmbeddedPlayerState.render-mode == 2;
+                    clicked => { EmbeddedPlayerState.set-render-mode(2); }
+                }
+                PlayerBtn {
+                    label: EmbeddedPlayerState.remember-position ? "Память поз.: ВКЛ" : "Память поз.: ВЫКЛ";
+                    primary: EmbeddedPlayerState.remember-position;
+                    clicked => { EmbeddedPlayerState.toggle-remember-position(); }
+                }
+            }
             Text {
                 text: EmbeddedPlayerState.library-label;
                 color: EmbeddedPlayerState.available ? Theme.status-success : Theme.text-muted;
