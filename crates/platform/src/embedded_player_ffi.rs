@@ -246,7 +246,7 @@ pub fn create_video_child_hwnd(parent_hwnd: isize, x: i32, y: i32, w: i32, h: i3
         .encode_wide()
         .chain(std::iter::once(0))
         .collect();
-    let title: Vec<u16> = [0];
+    let title: [u16; 1] = [0];
     let hwnd = unsafe {
         CreateWindowExW(
             0,
@@ -257,13 +257,13 @@ pub fn create_video_child_hwnd(parent_hwnd: isize, x: i32, y: i32, w: i32, h: i3
             y,
             w.max(16),
             h.max(16),
-            parent_hwnd,
-            0,
-            0,
+            parent_hwnd as *mut c_void,
+            ptr::null_mut(),
+            ptr::null_mut(),
             ptr::null(),
         )
     };
-    hwnd
+    hwnd as isize
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -279,20 +279,21 @@ pub fn position_video_child_hwnd(child_hwnd: isize, x: i32, y: i32, w: i32, h: i
     if child_hwnd == 0 {
         return;
     }
+    let hwnd = child_hwnd as *mut c_void;
     unsafe {
         if visible {
             SetWindowPos(
-                child_hwnd,
-                0,
+                hwnd,
+                ptr::null_mut(),
                 x,
                 y,
                 w.max(16),
                 h.max(16),
                 SWP_NOACTIVATE | SWP_NOZORDER,
             );
-            ShowWindow(child_hwnd, SW_SHOWNA);
+            ShowWindow(hwnd, SW_SHOWNA);
         } else {
-            ShowWindow(child_hwnd, SW_HIDE);
+            ShowWindow(hwnd, SW_HIDE);
         }
     }
 }
@@ -313,7 +314,7 @@ pub fn destroy_video_child_hwnd(child_hwnd: isize) {
     use windows_sys::Win32::UI::WindowsAndMessaging::DestroyWindow;
     if child_hwnd != 0 {
         unsafe {
-            DestroyWindow(child_hwnd);
+            DestroyWindow(child_hwnd as *mut c_void);
         }
     }
 }

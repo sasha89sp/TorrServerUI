@@ -82,9 +82,11 @@ impl AppDatabase {
                  ORDER BY played_at DESC LIMIT 400"
             );
             let mut stmt = conn.prepare(&sql)?;
-            stmt.query_map([], map_music_track_row)?
-                .collect::<Result<Vec<_>, _>>()?
-                .into_iter()
+            let rows = stmt.query_map([], map_music_track_row)?;
+            let list: Vec<MusicTrack> = rows.collect::<Result<Vec<_>, _>>()?;
+            drop(stmt);
+            drop(conn);
+            list.into_iter()
                 .map(|t| MusicSyncTrack {
                     id: t.id,
                     title: t.title,

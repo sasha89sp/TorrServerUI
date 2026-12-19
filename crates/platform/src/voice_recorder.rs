@@ -38,7 +38,7 @@ mod backend {
     const CHANNELS: u16 = 1;
     const BITS_PER_SAMPLE: u16 = 16;
     const BLOCK_ALIGN: u16 = CHANNELS * (BITS_PER_SAMPLE / 8);
-    const BYTE_RATE: u32 = SAMPLE_RATE * u32::from(BLOCK_ALIGN);
+    const BYTE_RATE: u32 = SAMPLE_RATE * (BLOCK_ALIGN as u32);
     const CHUNK_BYTES: usize = 6400; // 200 ms of 16 kHz mono 16-bit PCM
     const NUM_BUFFERS: usize = 4;
     const MAX_PCM_BYTES: usize = (BYTE_RATE as usize) * (MAX_VOICE_RECORD_SECS as usize);
