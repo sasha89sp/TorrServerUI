@@ -60,24 +60,24 @@ export component CommunityCatalogView inherits VerticalLayout {
                     height: 28px;
                     placeholder-text: "Поиск по каталогу...";
                     text <=> P2pState.catalog-query;
-                    edited(val) => { P2pState.load-catalog(P2pState.catalog-category-index, val); }
-                    accepted(val) => { P2pState.load-catalog(P2pState.catalog-category-index, val); }
+                    edited(val) => { P2pState.load-catalog(P2pState.active-room-id, P2pState.catalog-category-index, val); }
+                    accepted(val) => { P2pState.load-catalog(P2pState.active-room-id, P2pState.catalog-category-index, val); }
                 }
                 P2pBtn {
                     compact: true;
                     label: "Обновить";
-                    clicked => { P2pState.load-catalog(P2pState.catalog-category-index, P2pState.catalog-query); }
+                    clicked => { P2pState.load-catalog(P2pState.active-room-id, P2pState.catalog-category-index, P2pState.catalog-query); }
                 }
             }
 
             HorizontalLayout {
                 spacing: 5px;
-                CommChip { label: "Все"; active: P2pState.catalog-category-index == 0; clicked => { P2pState.catalog-category-index = 0; P2pState.load-catalog(0, P2pState.catalog-query); } }
-                CommChip { label: "Кино"; active: P2pState.catalog-category-index == 1; clicked => { P2pState.catalog-category-index = 1; P2pState.load-catalog(1, P2pState.catalog-query); } }
-                CommChip { label: "Музыка"; active: P2pState.catalog-category-index == 2; clicked => { P2pState.catalog-category-index = 2; P2pState.load-catalog(2, P2pState.catalog-query); } }
-                CommChip { label: "Софт"; active: P2pState.catalog-category-index == 3; clicked => { P2pState.catalog-category-index = 3; P2pState.load-catalog(3, P2pState.catalog-query); } }
-                if !compact : CommChip { label: "Игры"; active: P2pState.catalog-category-index == 4; clicked => { P2pState.catalog-category-index = 4; P2pState.load-catalog(4, P2pState.catalog-query); } }
-                if !compact : CommChip { label: "Книги"; active: P2pState.catalog-category-index == 5; clicked => { P2pState.catalog-category-index = 5; P2pState.load-catalog(5, P2pState.catalog-query); } }
+                CommChip { label: "Все"; active: P2pState.catalog-category-index == 0; clicked => { P2pState.catalog-category-index = 0; P2pState.load-catalog(P2pState.active-room-id, 0, P2pState.catalog-query); } }
+                CommChip { label: "Кино"; active: P2pState.catalog-category-index == 1; clicked => { P2pState.catalog-category-index = 1; P2pState.load-catalog(P2pState.active-room-id, 1, P2pState.catalog-query); } }
+                CommChip { label: "Музыка"; active: P2pState.catalog-category-index == 2; clicked => { P2pState.catalog-category-index = 2; P2pState.load-catalog(P2pState.active-room-id, 2, P2pState.catalog-query); } }
+                CommChip { label: "Софт"; active: P2pState.catalog-category-index == 3; clicked => { P2pState.catalog-category-index = 3; P2pState.load-catalog(P2pState.active-room-id, 3, P2pState.catalog-query); } }
+                if !compact : CommChip { label: "Игры"; active: P2pState.catalog-category-index == 4; clicked => { P2pState.catalog-category-index = 4; P2pState.load-catalog(P2pState.active-room-id, 4, P2pState.catalog-query); } }
+                if !compact : CommChip { label: "Книги"; active: P2pState.catalog-category-index == 5; clicked => { P2pState.catalog-category-index = 5; P2pState.load-catalog(P2pState.active-room-id, 5, P2pState.catalog-query); } }
                 Rectangle { horizontal-stretch: 1; }
                 if !compact : CommChip { label: "Рейтинг"; active: P2pState.catalog-sort-index == 0; clicked => { P2pState.set-catalog-sort(0); } }
                 if !compact : CommChip { label: "Новые"; active: P2pState.catalog-sort-index == 1; clicked => { P2pState.set-catalog-sort(1); } }

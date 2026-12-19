@@ -373,10 +373,16 @@ pub fn wire_p2p_prefs_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     ps.set_drawer_tab(2);
                     ps.set_drawer_open(true);
                 } else if kind == 1 {
-                    ps.set_active_room_id(SharedString::from("catalog:official"));
+                    let cat_room = if rid.is_empty() {
+                        "catalog:official".to_string()
+                    } else {
+                        rid
+                    };
+                    c.p2p.set_current_room(&cat_room);
+                    ps.set_active_room_id(SharedString::from(cat_room.as_str()));
                     ps.set_active_room_kind(0);
                     let _ = c.p2p.send_cmd(P2pUiCommand::LoadCatalog {
-                        room_id: None,
+                        room_id: Some(cat_room),
                         category: None,
                         query: String::new(),
                     });

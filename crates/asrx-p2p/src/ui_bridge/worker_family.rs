@@ -418,7 +418,7 @@ pub(crate) async fn subscribe_invite_room_with_peers(
     room_id: &str,
     net_type: NetRoomType,
     bootstrap_peers: Vec<iroh::EndpointId>,
-    pkt_tx: &tokio::sync::mpsc::Sender<(String, VersionedPacket)>,
+    pkt_tx: &tokio::sync::mpsc::Sender<(String, String, VersionedPacket)>,
 ) -> P2pResult<()> {
     subscribe_topic_and_spawn(st, room_id, net_type, bootstrap_peers, pkt_tx).await
 }

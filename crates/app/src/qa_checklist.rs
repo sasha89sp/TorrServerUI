@@ -1,0 +1,270 @@
+//! Built-in step-by-step QA verification scenarios rendered in About -> «Чек-лист (QA)».
+//! Rules in `AGENTS.md` require keeping these items synchronized on every feature/release update.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use torrserver_platform::set_clipboard_text;
+use torrserver_ui::slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use torrserver_ui::{DiagnosticsState, MainWindow, QaChecklistRow};
+
+use crate::stage8_helpers::show_toast;
+use crate::viewmodel::{AppController, APP_VERSION};
+
+const QA_SETTINGS_KEY: &str = "qa_checklist_statuses_v1";
+
+struct QaSpec {
+    id: &'static str,
+    module: &'static str,
+    title: &'static str,
+    steps: &'static str,
+    expected: &'static str,
+}
+
+const QA_SCENARIOS: &[QaSpec] = &[
+    QaSpec {
+        id: "p2p_community_write",
+        module: "P2P и Каталог",
+        title: "Общая комната «Русскоязычное сообщество» открыта для всех",
+        steps: "Включите P2P → откройте комнату «Русскоязычное сообщество» → напишите текст и нажмите Отправить.",
+        expected: "Поле ввода активно (не Read-Only), сообщение появляется сразу, без Internet-пиров висит в очереди, при появлении пира доставляется.",
+    },
+    QaSpec {
+        id: "p2p_family_dm",
+        module: "P2P и Каталог",
+        title: "Семейный чат 1-на-1 (ContactTicket, E2EE, фото и голосовые)",
+        steps: "«+ Новая» → «1-на-1» → скопируйте «Моя карточка» (asrx-contact://v1/...) и передайте второму устройству → отправьте текст, фото 🖼, голосовое 🎤 и реакцию 👍.",
+        expected: "Чат шифруется E2EE, отображается статус ✓ Доставл. / ✓✓ Прочит., «печатает…», открывается превью фото и проигрывается голосовое.",
+    },
+    QaSpec {
+        id: "p2p_custom_catalog",
+        module: "P2P и Каталог",
+        title: "Создание личного/клубного Каталога и изоляция раздач",
+        steps: "«+ Новая» → «Группа» → тип «Каталог» → добавьте раздачу (+ Предложить) с описанием → переключитесь на «Вечный каталог сообщества» и обратно.",
+        expected: "Новая запись остаётся только в своём каталоге и не смешивается с «Вечным каталогом сообщества». Шторка → «Комната» → выдает инвайт asrx-invite:// для друзей.",
+    },
+    QaSpec {
+        id: "p2p_catalog_votes_edit",
+        module: "P2P и Каталог",
+        title: "Живое обновление правок, удалений и оценок в каталоге",
+        steps: "Отредактируйте или удалите сообщение на первом устройстве; проголосуйте «+1 / Спам» в каталоге.",
+        expected: "У второго участника в открытой комнате правка/удаление и пересчёт рейтинга отображаются сразу без перезахода в комнату.",
+    },
+    QaSpec {
+        id: "p2p_file_ticket",
+        module: "P2P и Каталог",
+        title: "Передача файла по одноразовому билету (FileTicket / iroh)",
+        steps: "Откройте шторку → «Файлы» → «Создать билет» → выберите файл → отправьте полученный билет в чат и скачайте с другого устройства.",
+        expected: "Прогресс чанков и контрольная сумма BLAKE3 сходятся, файл сохраняется в UserData/downloads или blobs.",
+    },
+    QaSpec {
+        id: "movies_dual_engine",
+        module: "Фильмы и Плеер",
+        title: "MatriX-стриминг vs Офлайн-загрузки (librqbit/aria2c)",
+        steps: "Добавьте раздачу из Поиска или magnet: выберите «Смотреть (MatriX)» для онлайн-потока и «Скачать (Офлайн)» для сохранения на диск.",
+        expected: "MatriX отдаёт поток по 127.0.0.1:8090 / LAN; вкладка «Загрузки (Офлайн)» качает на диск с паузой, проверкой и очередью.",
+    },
+    QaSpec {
+        id: "movies_embedded_player",
+        module: "Фильмы и Плеер",
+        title: "Встроенный плеер (libmpv): дорожки, субтитры и авторизация",
+        steps: "Откройте фильм во встроенном плеере (в т.ч. при включённом Basic Auth на MatriX) → переключите аудиодорожку, субтитры и перемотку.",
+        expected: "Видео стартует без ошибки авторизации, переключаются звук/субтитры, сохраняется позиция просмотра серии.",
+    },
+    QaSpec {
+        id: "music_wave_charts",
+        module: "Музыка",
+        title: "«Моя волна», Топ-чарты и живой статус парсеров",
+        steps: "Откройте «Моя волна (музыка)» → проверьте вкладки «Моя волна», «Топ-чарты» и «Поиск» (введите артиста).",
+        expected: "Над поиском видна строка здоровья источников (N/M ок), треки запускаются с предзагрузкой следующего трека (включая Android).",
+    },
+    QaSpec {
+        id: "music_playlists_offline",
+        module: "Музыка",
+        title: "Пользовательские плейлисты и офлайн-кэш",
+        steps: "Создайте свой плейлист, добавьте 2 трека и нажмите сохранение трека офлайн.",
+        expected: "Плейлист сохраняется после перезапуска, синхронизируется в бэкапах, а закреплённый трек играет при отключённом интернете.",
+    },
+    QaSpec {
+        id: "browser_onion_intercept",
+        module: "Браузер и Tor",
+        title: "Внутренний браузер: произвольный URL, .onion, закладки и перехват",
+        steps: "Откройте «Браузер» → введите сайт или .onion-ссылку (при включённом Tor) → сохраните в закладки → нажмите на magnet: или .torrent-ссылку.",
+        expected: "Страница открывается во внутреннем окне, .onion идёт через прокси Tor/AWG, а magnet/.torrent перехватываются сразу в AsrX.",
+    },
+    QaSpec {
+        id: "backup_update_sync",
+        module: "Бэкапы",
+        title: "Полный бэкап (настройки + БД + p2p_chat.db) и самообновление",
+        steps: "«Настройки» → «Синхронизация и Бэкапы» → «Создать бэкап сейчас»; «О программе» → «Проверить обновления».",
+        expected: "Архив включает settings, db.sqlite и p2p_chat.db без ошибок; проверка GitHub Releases находит актуальную сборку и контрольные суммы.",
+    },
+];
+
+pub fn sync_qa_checklist_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
+    let statuses = load_qa_statuses(ctrl);
+    let ds = ui.global::<DiagnosticsState>();
+    let filter = ds.get_qa_filter_module().to_string();
+    let (rows, total, pass, bugs) = build_rows_and_counts(&statuses, &filter);
+    ds.set_qa_items(ModelRc::new(VecModel::from(rows)));
+    ds.set_qa_total_count(total);
+    ds.set_qa_pass_count(pass);
+    ds.set_qa_bug_count(bugs);
+}
+
+pub fn wire_qa_checklist_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
+    let ds = ui.global::<DiagnosticsState>();
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_set_qa_filter(move |module_name| {
+            if let Some(win) = w.upgrade() {
+                win.global::<DiagnosticsState>()
+                    .set_qa_filter_module(module_name);
+                sync_qa_checklist_to_ui(&c, &win);
+            }
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_set_qa_status(move |id, status| {
+            let id_str = id.to_string();
+            let clamped = status.clamp(0, 3);
+            c.mutate_settings(|s| {
+                let mut map = read_map_from_settings(s);
+                if clamped == 0 {
+                    map.remove(&id_str);
+                } else {
+                    map.insert(id_str, clamped);
+                }
+                if let Ok(val) = serde_json::to_value(map) {
+                    s.extra.insert(QA_SETTINGS_KEY.to_string(), val);
+                }
+            });
+            if let Some(win) = w.upgrade() {
+                sync_qa_checklist_to_ui(&c, &win);
+            }
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_reset_qa_checklist(move || {
+            c.mutate_settings(|s| {
+                s.extra.remove(QA_SETTINGS_KEY);
+            });
+            if let Some(win) = w.upgrade() {
+                sync_qa_checklist_to_ui(&c, &win);
+            }
+            show_toast(&c.runtime, &w, "Отметки чек-листа сброшены.");
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        ds.on_copy_qa_report(move || {
+            let report = format_qa_report(&c);
+            let c_bg = Arc::clone(&c);
+            let w_bg = w.clone();
+            c.runtime.spawn_blocking(move || {
+                let note = match set_clipboard_text(&report) {
+                    Ok(()) => "Отчёт проверки (QA) скопирован — вставьте его в чат.".to_string(),
+                    Err(e) => format!("Не удалось скопировать отчёт: {e}"),
+                };
+                show_toast(&c_bg.runtime, &w_bg, note);
+            });
+        });
+    }
+}
+
+fn load_qa_statuses(ctrl: &Arc<AppController>) -> HashMap<String, i32> {
+    ctrl.settings
+        .lock()
+        .map(|s| read_map_from_settings(&s))
+        .unwrap_or_default()
+}
+
+fn read_map_from_settings(s: &torrserver_core::AppSettings) -> HashMap<String, i32> {
+    s.extra
+        .get(QA_SETTINGS_KEY)
+        .and_then(|v| serde_json::from_value::<HashMap<String, i32>>(v.clone()).ok())
+        .unwrap_or_default()
+}
+
+fn build_rows_and_counts(
+    statuses: &HashMap<String, i32>,
+    filter_module: &str,
+) -> (Vec<QaChecklistRow>, i32, i32, i32) {
+    let mut rows = Vec::new();
+    let total = QA_SCENARIOS.len() as i32;
+    let mut pass = 0i32;
+    let mut bugs = 0i32;
+    let filter_all = filter_module.is_empty() || filter_module == "Все";
+
+    for spec in QA_SCENARIOS {
+        let st = *statuses.get(spec.id).unwrap_or(&0);
+        if st == 1 {
+            pass += 1;
+        } else if st == 2 {
+            bugs += 1;
+        }
+        if filter_all || spec.module == filter_module {
+            rows.push(QaChecklistRow {
+                id: SharedString::from(spec.id),
+                module: SharedString::from(spec.module),
+                title: SharedString::from(spec.title),
+                steps: SharedString::from(spec.steps),
+                expected: SharedString::from(spec.expected),
+                status: st,
+            });
+        }
+    }
+    (rows, total, pass, bugs)
+}
+
+fn format_qa_report(ctrl: &Arc<AppController>) -> String {
+    let statuses = load_qa_statuses(ctrl);
+    let mut out = format!(
+        "### Отчёт проверки AsrX v{} ({})\n",
+        APP_VERSION,
+        std::env::consts::OS
+    );
+    let mut bugs = Vec::new();
+    let mut ok = Vec::new();
+    let mut pending = Vec::new();
+
+    for spec in QA_SCENARIOS {
+        match *statuses.get(spec.id).unwrap_or(&0) {
+            2 => bugs.push(spec),
+            1 => ok.push(spec),
+            0 => pending.push(spec),
+            _ => {}
+        }
+    }
+
+    out.push_str(&format!(
+        "- Работает: {}/{}\n- Найдено багов: {}\n- Не проверено: {}\n",
+        ok.len(),
+        QA_SCENARIOS.len(),
+        bugs.len(),
+        pending.len()
+    ));
+
+    if !bugs.is_empty() {
+        out.push_str("\n#### Найденные баги:\n");
+        for b in bugs {
+            out.push_str(&format!(
+                "- **[{} · {}]** {}\n  - Шаги: {}\n  - Ожидалось: {}\n",
+                b.module, b.id, b.title, b.steps, b.expected
+            ));
+        }
+    }
+    if !ok.is_empty() {
+        out.push_str("\n#### Проверено и работает:\n");
+        for o in ok {
+            out.push_str(&format!("- [{}] {}\n", o.module, o.title));
+        }
+    }
+    out
+}

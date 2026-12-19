@@ -3,6 +3,7 @@ import {
     ExternalModuleRow,
     ModuleOrderRow,
     OpenSourceCreditRow,
+    QaChecklistRow,
     SelfCheckRow,
     WorkspacePresetRow
 } from "types.slint";
@@ -150,6 +151,14 @@ export global DiagnosticsState {
     in-out property <string> matrix-update-notes: "";
     in-out property <string> matrix-update-url: "";
 
+    // About sub-tabs & Interactive QA Checklist
+    in-out property <int> about-subtab: 0; // 0=Обзор, 1=Инструкция, 2=Проверка QA, 3=Open Source и История
+    in-out property <[QaChecklistRow]> qa-items;
+    in-out property <string> qa-filter-module: "Все";
+    in-out property <int> qa-total-count: 0;
+    in-out property <int> qa-pass-count: 0;
+    in-out property <int> qa-bug-count: 0;
+
     callback run-self-check();
     callback run-one-click-repair();
     callback copy-self-check();
@@ -170,9 +179,14 @@ export global DiagnosticsState {
     callback open-updates-folder();
     callback open-update-release();
     callback open-credit-url(string, string);
+
     callback check-matrix-updates(string);
     callback open-matrix-update-release();
     callback version-clicked();
     callback set-custom-title-mode(int);
     callback set-link-open-mode(int);
+    callback set-qa-filter(string);
+    callback set-qa-status(string, int);
+    callback reset-qa-checklist();
+    callback copy-qa-report();
 }

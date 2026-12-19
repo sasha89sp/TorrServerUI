@@ -1,0 +1,256 @@
+import { Theme } from "../theme.slint";
+import { DiagnosticsState } from "../stage67_state.slint";
+import { UpdateActionBtn } from "about_update_card.slint";
+
+component GuideTopicChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 28px;
+    border-radius: Theme.radius-control;
+    background: active ? Theme.accent : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+    border-width: active ? 0px : 1px;
+    border-color: Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text {
+            text: root.label;
+            color: active ? Theme.text-on-accent : Theme.text-primary;
+            font-size: Theme.font-badge;
+            font-weight: active ? 600 : 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component GuideStepCard inherits Rectangle {
+    in property <string> step-num;
+    in property <string> title;
+    in property <string> body;
+
+    border-radius: Theme.radius-card;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    HorizontalLayout {
+        padding: 12px;
+        spacing: 10px;
+        alignment: start;
+
+        Rectangle {
+            width: 24px;
+            height: 24px;
+            border-radius: Theme.radius-control;
+            background: Theme.accent-soft;
+            Text {
+                text: root.step-num;
+                color: Theme.accent;
+                font-size: Theme.font-badge;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 4px;
+            Text {
+                text: root.title;
+                color: Theme.text-primary;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+            Text {
+                text: root.body;
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+export component AboutGuideTab inherits VerticalLayout {
+    in property <bool> compact: false;
+    in property <string> app-version: "";
+    property <int> topic: 0; // 0=Старт, 1=Фильмы, 2=Музыка, 3=P2P, 4=Браузер, 5=Бэкапы
+
+    spacing: 10px;
+
+    Rectangle {
+        border-radius: Theme.radius-card;
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: Theme.border-default;
+
+        VerticalLayout {
+            padding: compact ? 10px : 12px;
+            spacing: 8px;
+
+            Text {
+                text: root.app-version != "" ? ("Руководство пользователя AsrX · " + root.app-version) : "Руководство пользователя AsrX";
+                color: Theme.text-primary;
+                font-size: Theme.font-panel-title;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+            Text {
+                text: "Краткая и понятная памятка: с чего начать новичку, как работают движки, музыка, P2P-чат с близкими, браузер и бэкапы.";
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+                GuideTopicChip { label: "1. Первый старт"; active: root.topic == 0; clicked => { root.topic = 0; } }
+                GuideTopicChip { label: "2. Фильмы и Плеер"; active: root.topic == 1; clicked => { root.topic = 1; } }
+                GuideTopicChip { label: "3. Музыка"; active: root.topic == 2; clicked => { root.topic = 2; } }
+                if !compact : GuideTopicChip { label: "4. P2P и Каталог"; active: root.topic == 3; clicked => { root.topic = 3; } }
+                if !compact : GuideTopicChip { label: "5. Браузер / Tor"; active: root.topic == 4; clicked => { root.topic = 4; } }
+                if !compact : GuideTopicChip { label: "6. Бэкапы"; active: root.topic == 5; clicked => { root.topic = 5; } }
+            }
+            if compact : HorizontalLayout {
+                spacing: 6px;
+                GuideTopicChip { label: "4. P2P"; active: root.topic == 3; clicked => { root.topic = 3; } }
+                GuideTopicChip { label: "5. Браузер"; active: root.topic == 4; clicked => { root.topic = 4; } }
+                GuideTopicChip { label: "6. Бэкапы"; active: root.topic == 5; clicked => { root.topic = 5; } }
+            }
+        }
+    }
+
+    if root.topic == 0 : VerticalLayout {
+        spacing: 8px;
+        GuideStepCard {
+            step-num: "1";
+            title: "Портативность и Eco-режим по умолчанию";
+            body: "Все данные, настройки, базы и загрузки хранятся в папке UserData рядом с программой (на Android — во внутренней памяти). При первом запуске тяжелые модули (P2P-сеть, Tor, AmneziaWG) выключены — включайте их только по кнопке в левом мини-пульте или разделе, когда они нужны.";
+        }
+        GuideStepCard {
+            step-num: "2";
+            title: "Режим «Лайт» vs Полный интерфейс";
+            body: "Внизу левой панели можно переключать профили интерфейса (ПК / Планшет / Android / ТВ / Лайт). В режиме «Лайт» остаются только поиск, раздачи и быстрый запуск просмотра без лишних настроек.";
+        }
+        GuideStepCard {
+            step-num: "3";
+            title: "Если что-то не открывается или тормозит";
+            body: "Откройте «Диагностика» → «Автопроверка»: программа сама проверит движки, порты, прокси, DNS и БД. Кнопкой «Починить» можно сбросить зависшие сессии или перезапустить фоновые сервисы.";
+        }
+    }
+
+    if root.topic == 1 : VerticalLayout {
+        spacing: 8px;
+        GuideStepCard {
+            step-num: "1";
+            title: "MatriX (онлайн) vs Загрузки (офлайн)";
+            body: "MatriX предназначен для мгновенного стриминга торрента в плеер, на Lampa или Smart TV по LAN без скачивания всего фильма на диск. Вкладка «Загрузки (Офлайн)» на базе встроенного librqbit/aria2c сохраняет файлы постоянно на диск с докачкой и проверкой хешей.";
+        }
+        GuideStepCard {
+            step-num: "2";
+            title: "Поиск и добавление раздач";
+            body: "Ищите через «Поиск и Топ» (RuTor, RuTracker, зеркала JacRed) или вставляйте любую magnet-ссылку / перетаскивайте .torrent-файл прямо в окно программы. Для RuTracker при защите Cloudflare нажмите кнопку «Войти через WebView» в настройках поиска.";
+        }
+        GuideStepCard {
+            step-num: "3";
+            title: "Встроенный видеоплеер (libmpv) и сериалы";
+            body: "При запуске видео внутри AsrX открывается встроенный плеер с горячими клавишами, переключением аудиодорожек, субтитров, масштаба и запоминанием позиции просмотра. Для сериалов работает автопереход на следующую серию и синхронизация прогресса с Lampa.";
+        }
+    }
+
+    if root.topic == 2 : VerticalLayout {
+        spacing: 8px;
+        GuideStepCard {
+            step-num: "1";
+            title: "«Моя волна» и Топ-чарты";
+            body: "Откройте «Моя волна (музыка)»: здесь доступны потоковая рекомендательная лента по настроению/жанру, вкладка «Топ-чарты» с актуальными подборками, прямой поиск по музыкальным парсерам и ваши собственные плейлисты.";
+        }
+        GuideStepCard {
+            step-num: "2";
+            title: "Индикатор здоровья источников и предзагрузка";
+            body: "Во вкладке поиска музыки сверху отображается статус парсеров (сколько источников ответило и время ответа). Следующий трек в очереди предзагружается заранее (в том числе на Android), чтобы музыка играла без пауз в дороге.";
+        }
+        GuideStepCard {
+            step-num: "3";
+            title: "Офлайн-сохранение треков и синхронизация";
+            body: "Любой трек можно закрепить кнопкой сохранения для прослушивания без интернета. Пользовательские плейлисты синхронизируются при резервном копировании (WebDAV / локальный бэкап).";
+        }
+    }
+
+    if root.topic == 3 : VerticalLayout {
+        spacing: 8px;
+        GuideStepCard {
+            step-num: "1";
+            title: "Как начать личный E2EE-чат с семьёй или другом";
+            body: "Включите P2P в шапке «Сообщество» или мини-пульте. Нажмите «+ Новая» → вкладка «1-на-1» → «Моя карточка» (скопируется билет asrx-contact://v1/...). Отправьте его близкому; он вставляет билет в это же поле. Личные чаты защищены сквозным шифрованием (E2EE), поддерживают фото 🖼, голосовые 🎤, реакции и статусы доставки ✓ / ✓✓.";
+        }
+        GuideStepCard {
+            step-num: "2";
+            title: "Закрытые группы, каналы (RO) и собственные каталоги";
+            body: "Нажмите «+ Новая» → вкладка «Группа»: выберите «Группа» (общий закрытый чат), «Канал (RO)» (пишут только админы) или «Каталог» (отдельный приватный/клубный каталог раздач). После создания откройте правую шторку → «Комната» → «Пригласить» и передайте билет asrx-invite://.";
+        }
+        GuideStepCard {
+            step-num: "3";
+            title: "Публичный чат и «Вечный каталог сообщества»";
+            body: "Комната «Русскоязычное сообщество» открыта для общения всех участников. В любой каталог можно предложить релиз кнопкой «+ Предложить» (для «Софт» обязателен BLAKE3-хеш). Встроенная защита от спама (PoW) и голосование доверия (+1 / Спам / Вирус) скрывают недобросовестные раздачи.";
+        }
+        GuideStepCard {
+            step-num: "4";
+            title: "Передача файлов без торрентов (FileTicket) и автошардинг";
+            body: "В шторке «Файлы» можно выбрать любой файл и создать одноразовый P2P-билет (iroh) для передачи напрямую другу. В больших открытых гео-комнатах (geo:RU) при росте аудитории автоматически включается шардирование (до 10 000+ участников) и дозагрузка пропущенных сообщений.";
+        }
+    }
+
+    if root.topic == 4 : VerticalLayout {
+        spacing: 8px;
+        GuideStepCard {
+            step-num: "1";
+            title: "Внутренний браузер, ввод любой ссылки и закладки";
+            body: "Нажмите «Браузер» в мини-пульте: можно ввести любой URL (включая http/https и .onion), открывать сайты внутри окна программы (Edge WebView2 / WKWebView / Android WebView) и сохранять нужные ссылки в закладки для быстрого запуска.";
+        }
+        GuideStepCard {
+            step-num: "2";
+            title: "Поддержка .onion через Tor и AmneziaWG (AWG)";
+            body: "При открытии .onion-адресов браузер автоматически использует локальный SOCKS-прокси Tor (или предупреждает, если Tor ещё не запущен). AmneziaWG позволяет поднимать туннель прямо внутри программы без системного VPN на уровне всей ОС (или через локальный прокси).";
+        }
+        GuideStepCard {
+            step-num: "3";
+            title: "Автоперехват magnet-ссылок и .torrent-файлов";
+            body: "При клике по magnet:? или скачивании .torrent (включая dl.php?t=...) внутри встроенного браузера ссылка автоматически перехватывается в AsrX — с выбором: сразу смотреть через MatriX или поставить в офлайн-загрузку.";
+        }
+    }
+
+    if root.topic == 5 : VerticalLayout {
+        spacing: 8px;
+        GuideStepCard {
+            step-num: "1";
+            title: "Что попадает в полный локальный бэкап и WebDAV";
+            body: "В «Настройки» → «Синхронизация и Бэкапы» архивируются настройки (settings.json), база торрентов/истории/музыки (db.sqlite), база P2P-чатов и контактов (p2p_chat.db), закладки и опционально зашифрованные секреты (secrets.enc).";
+        }
+        GuideStepCard {
+            step-num: "2";
+            title: "Автообновление и откат";
+            body: "Во вкладке «Обзор и обновления» программа проверяет релизы на GitHub (sasha89sp/TorrServerUI), сверяет SHA-256 и при установке сохраняет резервную копию предыдущей версии. Список изменений всегда встроен внутри сборки (CHANGELOG.md).";
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        UpdateActionBtn {
+            accent: true;
+            label: "Открыть пошаговый Чек-лист проверки (QA)";
+            clicked => { DiagnosticsState.about-subtab = 2; }
+        }
+    }
+}

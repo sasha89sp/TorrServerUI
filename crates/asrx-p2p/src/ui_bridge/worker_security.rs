@@ -64,7 +64,7 @@ pub(crate) fn persist_room_security_state(
 /// Sends a lightweight `SyncRequest` for missed messages when opening or joining a room.
 /// Uses the latest local message HLC and up to 50 recent message IDs as `known_hashes`.
 pub(crate) fn send_room_sync_request(st: &WorkerState, room_id: &str) {
-    if room_id.is_empty() || room_id.starts_with("catalog:") {
+    if room_id.is_empty() {
         return;
     }
     let Some(net) = &st.net else {
@@ -439,14 +439,26 @@ pub(crate) fn handle_sync_response(
     from_peer: &str,
     resp: SyncResponsePacket,
 ) -> P2pResult<()> {
+    let mut refreshed_catalog = false;
     for pkt in resp.missing_packets {
-        if matches!(pkt.body, PacketBody::Message(_)) {
-            let _ = handle_incoming_packet(st, from_peer.to_string(), pkt);
+        match pkt.body {
+            PacketBody::Message(_) => {
+                let _ = handle_incoming_packet(st, resp.room_id.clone(), from_peer.to_string(), pkt);
+            }
+            PacketBody::CatalogItem(_) => {
+                refreshed_catalog = true;
+                let _ = handle_incoming_packet(st, resp.room_id.clone(), from_peer.to_string(), pkt);
+            }
+            _ => {}
         }
     }
     if st.active_chat_id == resp.room_id {
         if let Ok(db) = st.ensure_chat_db() {
-            if let Ok(items) = db.list_messages(&resp.room_id, 80, None) {
+            if refreshed_catalog {
+                if let Ok(items) = db.search_catalog_fts(Some(&resp.room_id), None, "", 150) {
+                    st.sink.emit(P2pUiEvent::CatalogUpdated { items });
+                }
+            } else if let Ok(items) = db.list_messages(&resp.room_id, 80, None) {
                 st.sink.emit(P2pUiEvent::MessagesUpdated {
                     chat_id: resp.room_id,
                     items,

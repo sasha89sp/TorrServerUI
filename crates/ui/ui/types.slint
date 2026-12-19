@@ -298,4 +298,13 @@ export struct P2pGlobalSearchRow {
     subtitle: string,
 }
 
+export struct QaChecklistRow {
+    id: string,
+    module: string,
+    title: string,
+    steps: string,
+    expected: string,
+    status: int, // 0=Не проверено, 1=Работает, 2=Баг, 3=Пропуск
+}
+
 

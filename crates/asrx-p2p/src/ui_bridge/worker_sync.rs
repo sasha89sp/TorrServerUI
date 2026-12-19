@@ -19,7 +19,7 @@ use crate::ui_bridge::worker_state::{parse_endpoint_id, WorkerState};
 /// and `catalog:official`) and warms `SyncStore` with recent local messages for Anti-Entropy catch-up.
 pub(crate) async fn subscribe_all_db_rooms(
     st: &mut WorkerState,
-    pkt_tx: &mpsc::Sender<(String, VersionedPacket)>,
+    pkt_tx: &mpsc::Sender<(String, String, VersionedPacket)>,
 ) {
     let Ok(db) = st.ensure_chat_db() else {
         return;
@@ -261,7 +261,7 @@ pub(crate) async fn sync_peer_and_topics(st: &mut WorkerState) {
         .await
         {
             for pkt in packets {
-                let _ = handle_incoming_packet(st, "sync".to_string(), pkt);
+                let _ = handle_incoming_packet(st, room_id.clone(), "sync".to_string(), pkt);
             }
         }
     }

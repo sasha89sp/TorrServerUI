@@ -76,6 +76,7 @@ mod playlists_bridge;
 mod playlists_export;
 mod poster_sync;
 mod power_bridge;
+mod qa_checklist;
 mod search_add;
 mod search_bridge;
 mod search_config_bridge;

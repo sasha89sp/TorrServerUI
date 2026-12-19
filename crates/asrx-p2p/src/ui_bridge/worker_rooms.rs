@@ -27,7 +27,7 @@ pub(crate) async fn subscribe_topic_and_spawn(
     room_id: &str,
     net_type: NetRoomType,
     bootstrap_peers: Vec<EndpointId>,
-    pkt_tx: &mpsc::Sender<(String, VersionedPacket)>,
+    pkt_tx: &mpsc::Sender<(String, String, VersionedPacket)>,
 ) -> P2pResult<()> {
     let peer_tx = st.peer_evt_tx.clone();
     let Some(net) = st.net.as_mut() else {
@@ -42,12 +42,13 @@ pub(crate) async fn subscribe_topic_and_spawn(
         .subscribe(topic_id, room_id, net_type, bootstrap_peers)
         .await?;
     let tx_clone = pkt_tx.clone();
+    let room_id_owned = room_id.to_string();
     let task = tokio::spawn(async move {
         while let Ok(Some(evt)) = next_gossip_event(&mut receiver).await {
             match evt {
                 GossipFeedItem::Received(pkt) => {
                     let _ = tx_clone
-                        .send((pkt.delivered_from.to_string(), pkt.packet))
+                        .send((room_id_owned.clone(), pkt.delivered_from.to_string(), pkt.packet))
                         .await;
                 }
                 GossipFeedItem::NeighborUp(peer) => {
@@ -72,7 +73,7 @@ pub(crate) async fn join_geo_room(
     st: &mut WorkerState,
     country_code: &str,
     city_slug: Option<&str>,
-    pkt_tx: &mpsc::Sender<(String, VersionedPacket)>,
+    pkt_tx: &mpsc::Sender<(String, String, VersionedPacket)>,
 ) -> P2pResult<()> {
     let city_opt = city_slug.map(str::trim).filter(|s| !s.is_empty());
     let db = st.ensure_chat_db()?;
@@ -136,7 +137,7 @@ pub(crate) async fn join_geo_room(
 pub(crate) async fn join_invite_room(
     st: &mut WorkerState,
     raw_ticket: &str,
-    pkt_tx: &mpsc::Sender<(String, VersionedPacket)>,
+    pkt_tx: &mpsc::Sender<(String, String, VersionedPacket)>,
 ) -> P2pResult<()> {
     let ticket = InviteTicketV2::decode_any(raw_ticket)?;
     let rtype = RoomType::from(ticket.room_type);
@@ -175,7 +176,7 @@ pub(crate) async fn create_room(
     st: &mut WorkerState,
     room_id: &str,
     room_type: RoomType,
-    pkt_tx: &mpsc::Sender<(String, VersionedPacket)>,
+    pkt_tx: &mpsc::Sender<(String, String, VersionedPacket)>,
 ) -> P2pResult<()> {
     let id = st.ensure_identity()?;
     let mk = st.ensure_master_key()?;

@@ -224,17 +224,19 @@ impl P2pUiSink for SlintP2pSink {
                     p.set_catalog_items(ModelRc::new(VecModel::from(rows)));
                 }
                 P2pUiEvent::CatalogItemUpdated(item) => {
-                    let rows = if let Ok(mut cache) = ctrl.p2p.ui_cache.lock() {
-                        if let Some(pos) = cache.catalog_items.iter().position(|x| x.id == item.id) {
-                            cache.catalog_items[pos] = item;
+                    if item.room_id == p.get_active_room_id().as_str() {
+                        let rows = if let Ok(mut cache) = ctrl.p2p.ui_cache.lock() {
+                            if let Some(pos) = cache.catalog_items.iter().position(|x| x.id == item.id) {
+                                cache.catalog_items[pos] = item;
+                            } else {
+                                cache.catalog_items.insert(0, item);
+                            }
+                            cache.sorted_catalog_rows()
                         } else {
-                            cache.catalog_items.insert(0, item);
-                        }
-                        cache.sorted_catalog_rows()
-                    } else {
-                        Vec::new()
-                    };
-                    p.set_catalog_items(ModelRc::new(VecModel::from(rows)));
+                            Vec::new()
+                        };
+                        p.set_catalog_items(ModelRc::new(VecModel::from(rows)));
+                    }
                 }
                 P2pUiEvent::BookmarksUpdated(items) => {
                     let rows: Vec<P2pBookmarkRow> =

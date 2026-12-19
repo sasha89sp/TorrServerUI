@@ -228,31 +228,71 @@ impl WorkerState {
     }
 
     fn seed_default_rooms(&self, db: &ChatDb) {
-        let community = RoomRecord {
-            room_id: "community-ru".to_string(),
-            room_type: RoomType::PublicChannel,
-            ttl_days: 90,
-            slow_mode_sec: 0,
-            max_msg_chars: 4000,
-            current_epoch: 1,
-            encrypted_room_key: Vec::new(),
-            admin_ids: Vec::new(),
-            ban_list: Vec::new(),
-        };
-        let _ = db.upsert_room(&community);
+        let should_seed_community = db
+            .lock_conn()
+            .ok()
+            .and_then(|conn| {
+                let existing: Option<(String, usize)> = conn
+                    .query_row(
+                        "SELECT room_type, length(encrypted_room_key) FROM rooms WHERE room_id = 'community-ru'",
+                        [],
+                        |r| Ok((r.get::<_, String>(0)?, r.get::<_, usize>(1).unwrap_or(0))),
+                    )
+                    .ok();
+                match existing {
+                    Some((rt, key_len)) if rt == "public_channel" && key_len == 0 => {
+                        let _ = conn.execute(
+                            "UPDATE rooms SET room_type = 'private_group' WHERE room_id = 'community-ru'",
+                            [],
+                        );
+                        Some(false)
+                    }
+                    Some(_) => Some(false),
+                    None => Some(true),
+                }
+            })
+            .unwrap_or(true);
+        if should_seed_community {
+            let community = RoomRecord {
+                room_id: "community-ru".to_string(),
+                room_type: RoomType::PrivateGroup,
+                ttl_days: 90,
+                slow_mode_sec: 0,
+                max_msg_chars: 4000,
+                current_epoch: 1,
+                encrypted_room_key: Vec::new(),
+                admin_ids: Vec::new(),
+                ban_list: Vec::new(),
+            };
+            let _ = db.upsert_room(&community);
+        }
 
-        let catalog = RoomRecord {
-            room_id: "catalog:official".to_string(),
-            room_type: RoomType::CatalogRoom,
-            ttl_days: 0,
-            slow_mode_sec: 0,
-            max_msg_chars: 4000,
-            current_epoch: 1,
-            encrypted_room_key: Vec::new(),
-            admin_ids: Vec::new(),
-            ban_list: Vec::new(),
-        };
-        let _ = db.upsert_room(&catalog);
+        let catalog_exists = db
+            .lock_conn()
+            .ok()
+            .map(|conn| {
+                conn.query_row(
+                    "SELECT 1 FROM rooms WHERE room_id = 'catalog:official'",
+                    [],
+                    |_| Ok(()),
+                )
+                .is_ok()
+            })
+            .unwrap_or(false);
+        if !catalog_exists {
+            let catalog = RoomRecord {
+                room_id: "catalog:official".to_string(),
+                room_type: RoomType::CatalogRoom,
+                ttl_days: 0,
+                slow_mode_sec: 0,
+                max_msg_chars: 4000,
+                current_epoch: 1,
+                encrypted_room_key: Vec::new(),
+                admin_ids: Vec::new(),
+                ban_list: Vec::new(),
+            };
+            let _ = db.upsert_room(&catalog);
+        }
     }
 
     pub fn emit_status(&mut self) {

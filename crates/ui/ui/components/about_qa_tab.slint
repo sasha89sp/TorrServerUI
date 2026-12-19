@@ -1,0 +1,202 @@
+import { Theme } from "../theme.slint";
+import { QaChecklistRow } from "../types.slint";
+import { DiagnosticsState } from "../stage67_state.slint";
+import { UpdateActionBtn } from "about_update_card.slint";
+
+component QaFilterChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 26px;
+    border-radius: Theme.radius-control;
+    background: active ? Theme.accent : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+    border-width: active ? 0px : 1px;
+    border-color: Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        Text {
+            text: root.label;
+            color: active ? Theme.text-on-accent : Theme.text-primary;
+            font-size: Theme.font-badge;
+            font-weight: active ? 600 : 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component QaStatusBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <int> tone: 0; // 0=neutral, 1=success, 2=danger, 3=muted
+    callback clicked();
+
+    height: 24px;
+    min-width: 58px;
+    border-radius: Theme.radius-control;
+    background: active
+        ? (tone == 1 ? Theme.status-success : (tone == 2 ? Theme.status-danger : (tone == 3 ? Theme.text-muted : Theme.accent)))
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+    border-width: active ? 0px : 1px;
+    border-color: Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        Text {
+            text: root.label;
+            color: active ? Theme.text-on-accent : Theme.text-secondary;
+            font-size: 11px;
+            font-weight: active ? 600 : 500;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component AboutQaTab inherits VerticalLayout {
+    in property <bool> compact: false;
+
+    spacing: 10px;
+
+    Rectangle {
+        border-radius: Theme.radius-card;
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: Theme.border-default;
+
+        VerticalLayout {
+            padding: compact ? 10px : 12px;
+            spacing: 8px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: "Чек-лист живой проверки (QA)";
+                    color: Theme.text-primary;
+                    font-size: Theme.font-panel-title;
+                    font-weight: 600;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: "OK: " + DiagnosticsState.qa-pass-count + " / " + DiagnosticsState.qa-total-count + "   Баги: " + DiagnosticsState.qa-bug-count;
+                    color: DiagnosticsState.qa-bug-count > 0 ? Theme.status-danger : Theme.status-success;
+                    font-size: Theme.font-badge;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+            }
+
+            Text {
+                text: "Проходите сценарии по порядку. Отмечайте «Работает» или «Баг» — прогресс сохраняется автоматически. Нажмите «Копировать отчёт», чтобы сразу отправить список найденных багов в чат.";
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+                QaFilterChip { label: "Все"; active: DiagnosticsState.qa-filter-module == "Все"; clicked => { DiagnosticsState.set-qa-filter("Все"); } }
+                QaFilterChip { label: "P2P и Каталог"; active: DiagnosticsState.qa-filter-module == "P2P и Каталог"; clicked => { DiagnosticsState.set-qa-filter("P2P и Каталог"); } }
+                QaFilterChip { label: "Фильмы и Плеер"; active: DiagnosticsState.qa-filter-module == "Фильмы и Плеер"; clicked => { DiagnosticsState.set-qa-filter("Фильмы и Плеер"); } }
+                QaFilterChip { label: "Музыка"; active: DiagnosticsState.qa-filter-module == "Музыка"; clicked => { DiagnosticsState.set-qa-filter("Музыка"); } }
+                if !compact : QaFilterChip { label: "Браузер и Tor"; active: DiagnosticsState.qa-filter-module == "Браузер и Tor"; clicked => { DiagnosticsState.set-qa-filter("Браузер и Tor"); } }
+                if !compact : QaFilterChip { label: "Бэкапы"; active: DiagnosticsState.qa-filter-module == "Бэкапы"; clicked => { DiagnosticsState.set-qa-filter("Бэкапы"); } }
+            }
+            if compact : HorizontalLayout {
+                spacing: 6px;
+                QaFilterChip { label: "Браузер и Tor"; active: DiagnosticsState.qa-filter-module == "Браузер и Tor"; clicked => { DiagnosticsState.set-qa-filter("Браузер и Tor"); } }
+                QaFilterChip { label: "Бэкапы"; active: DiagnosticsState.qa-filter-module == "Бэкапы"; clicked => { DiagnosticsState.set-qa-filter("Бэкапы"); } }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                UpdateActionBtn {
+                    accent: true;
+                    label: "Копировать отчёт (для чата)";
+                    clicked => { DiagnosticsState.copy-qa-report(); }
+                }
+                UpdateActionBtn {
+                    label: "Сбросить отметки";
+                    clicked => { DiagnosticsState.reset-qa-checklist(); }
+                }
+            }
+        }
+    }
+
+    for item in DiagnosticsState.qa-items : Rectangle {
+        border-radius: Theme.radius-card;
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: item.status == 2 ? Theme.status-danger : (item.status == 1 ? Theme.status-success : Theme.border-default);
+
+        VerticalLayout {
+            padding: 10px;
+            spacing: 5px;
+
+            HorizontalLayout {
+                spacing: 6px;
+                Rectangle {
+                    height: 20px;
+                    border-radius: 4px;
+                    background: Theme.accent-soft;
+                    HorizontalLayout {
+                        padding-left: 6px;
+                        padding-right: 6px;
+                        Text {
+                            text: item.module;
+                            color: Theme.accent;
+                            font-size: 11px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+                Text {
+                    text: item.title;
+                    color: Theme.text-primary;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    horizontal-stretch: 1;
+                    wrap: word-wrap;
+                }
+            }
+
+            Text {
+                text: "Шаги: " + item.steps;
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                wrap: word-wrap;
+            }
+            Text {
+                text: "Должно быть: " + item.expected;
+                color: Theme.text-muted;
+                font-size: Theme.font-meta;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                QaStatusBtn { label: "Сброс"; active: item.status == 0; tone: 0; clicked => { DiagnosticsState.set-qa-status(item.id, 0); } }
+                QaStatusBtn { label: "Работает"; active: item.status == 1; tone: 1; clicked => { DiagnosticsState.set-qa-status(item.id, 1); } }
+                QaStatusBtn { label: "Баг"; active: item.status == 2; tone: 2; clicked => { DiagnosticsState.set-qa-status(item.id, 2); } }
+                QaStatusBtn { label: "Пропуск"; active: item.status == 3; tone: 3; clicked => { DiagnosticsState.set-qa-status(item.id, 3); } }
+            }
+        }
+    }
+}

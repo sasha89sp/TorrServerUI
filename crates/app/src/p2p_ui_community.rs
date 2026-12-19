@@ -18,13 +18,23 @@ pub fn wire_p2p_community_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) 
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         p.on_select_subtab(move |tab| {
-            if let Some(win) = w.upgrade() {
-                win.global::<P2pState>().set_active_subtab(tab);
-            }
+            let active_rid = w
+                .upgrade()
+                .map(|win| {
+                    let ps = win.global::<P2pState>();
+                    ps.set_active_subtab(tab);
+                    ps.get_active_room_id().to_string()
+                })
+                .unwrap_or_else(|| "catalog:official".to_string());
             match tab {
                 2 => {
+                    let target = if active_rid.is_empty() {
+                        "catalog:official".to_string()
+                    } else {
+                        active_rid
+                    };
                     let _ = c.p2p.send_cmd(P2pUiCommand::LoadCatalog {
-                        room_id: None,
+                        room_id: Some(target),
                         category: None,
                         query: String::new(),
                     });
@@ -74,7 +84,7 @@ pub fn wire_p2p_community_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) 
             }
             if kind == 0 {
                 let _ = c.p2p.send_cmd(P2pUiCommand::LoadCatalog {
-                    room_id: None,
+                    room_id: Some(id),
                     category: None,
                     query: String::new(),
                 });
@@ -209,6 +219,7 @@ pub fn wire_p2p_community_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) 
 
     {
         let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
         p.on_create_room(move |name, kind_idx| {
             let rid = name.trim().to_string();
             if rid.is_empty() {
@@ -223,20 +234,35 @@ pub fn wire_p2p_community_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) 
                 return;
             }
             if rid.starts_with("dm:") || rid.starts_with("direct:") {
+                c.p2p.set_current_room(&rid);
                 let _ = c.p2p.send_cmd(P2pUiCommand::CreateRoom {
-                    room_id: rid,
+                    room_id: rid.clone(),
                     room_type: RoomType::Direct1to1,
                 });
+                if let Some(win) = w.upgrade() {
+                    let ps = win.global::<P2pState>();
+                    ps.set_active_room_id(SharedString::from(rid.as_str()));
+                    ps.set_active_room_kind(2);
+                    ps.set_mobile_show_content(true);
+                }
                 return;
             }
             let looks_like_peer_id = rid.len() >= 52
                 && rid.len() <= 68
                 && rid.chars().all(|ch| ch.is_ascii_alphanumeric());
             if looks_like_peer_id {
+                let dm_id = format!("dm:{rid}");
+                c.p2p.set_current_room(&dm_id);
                 let _ = c.p2p.send_cmd(P2pUiCommand::CreateRoom {
-                    room_id: format!("dm:{rid}"),
+                    room_id: dm_id.clone(),
                     room_type: RoomType::Direct1to1,
                 });
+                if let Some(win) = w.upgrade() {
+                    let ps = win.global::<P2pState>();
+                    ps.set_active_room_id(SharedString::from(dm_id.as_str()));
+                    ps.set_active_room_kind(2);
+                    ps.set_mobile_show_content(true);
+                }
                 return;
             }
             let rt = match kind_idx {
@@ -244,6 +270,19 @@ pub fn wire_p2p_community_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) 
                 2 => RoomType::CatalogRoom,
                 _ => RoomType::PrivateGroup,
             };
+            let ui_kind = match kind_idx {
+                1 => 3,
+                2 => 0,
+                _ => 2,
+            };
+            c.p2p.set_current_room(&rid);
+            if let Some(win) = w.upgrade() {
+                let ps = win.global::<P2pState>();
+                ps.set_active_room_id(SharedString::from(rid.as_str()));
+                ps.set_active_room_title(SharedString::from(rid.as_str()));
+                ps.set_active_room_kind(ui_kind);
+                ps.set_mobile_show_content(true);
+            }
             let _ = c.p2p.send_cmd(P2pUiCommand::CreateRoom {
                 room_id: rid,
                 room_type: rt,
@@ -272,9 +311,15 @@ pub fn wire_p2p_community_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) 
 
     {
         let c = Arc::clone(ctrl);
-        p.on_load_catalog(move |cat_idx, query| {
+        p.on_load_catalog(move |room_id, cat_idx, query| {
+            let rid = room_id.trim().to_string();
+            let scope = if rid.is_empty() {
+                Some("catalog:official".to_string())
+            } else {
+                Some(rid)
+            };
             let _ = c.p2p.send_cmd(P2pUiCommand::LoadCatalog {
-                room_id: None,
+                room_id: scope,
                 category: map_cat_idx(cat_idx),
                 query: query.to_string(),
             });
@@ -283,7 +328,7 @@ pub fn wire_p2p_community_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) 
 
     {
         let c = Arc::clone(ctrl);
-        p.on_publish_catalog_item(move |room_id, cat_idx, title, year, tags_raw, magnet, blake3| {
+        p.on_publish_catalog_item(move |room_id, cat_idx, title, year, tags_raw, desc, magnet, blake3| {
             let tags: Vec<String> = tags_raw
                 .split([',', ';'])
                 .map(|t| t.trim().to_string())
@@ -299,7 +344,7 @@ pub fn wire_p2p_community_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) 
                 title: title.to_string(),
                 version_or_year: year.to_string(),
                 tags,
-                description: String::new(),
+                description: desc.trim().to_string(),
                 magnet_uri: non_empty_opt(&magnet),
                 file_ticket: None,
                 content_blake3: blake3.trim().to_string(),

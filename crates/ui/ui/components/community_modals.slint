@@ -16,6 +16,7 @@ export component CommunityModals inherits Rectangle {
     property <string> pub-title: "";
     property <string> pub-year: "";
     property <string> pub-tags: "";
+    property <string> pub-desc: "";
     property <string> pub-magnet: "";
     property <string> pub-blake3: "";
 
@@ -215,7 +216,7 @@ export component CommunityModals inherits Rectangle {
 
         Rectangle {
             width: min(460px, parent.width - 28px);
-            height: 360px;
+            height: 400px;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             border-radius: Theme.radius-modal;
@@ -228,7 +229,7 @@ export component CommunityModals inherits Rectangle {
                 padding: 14px;
                 spacing: 8px;
                 HorizontalLayout {
-                    Text { text: "Предложить в вечный каталог"; color: Theme.text-primary; font-size: Theme.font-panel-title; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; }
+                    Text { text: "Предложить в каталог"; color: Theme.text-primary; font-size: Theme.font-panel-title; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; }
                     CommIconBtn { icon: @image-url("../icons/close.svg"); clicked => { P2pState.publish-modal-open = false; } }
                 }
                 HorizontalLayout {
@@ -245,6 +246,7 @@ export component CommunityModals inherits Rectangle {
                     LineEdit { width: 110px; height: 30px; placeholder-text: "Год / Версия"; text <=> root.pub-year; }
                     LineEdit { horizontal-stretch: 1; height: 30px; placeholder-text: "Теги через запятую..."; text <=> root.pub-tags; }
                 }
+                LineEdit { height: 30px; placeholder-text: "Описание: озвучка, качество, примечания (необяз.)..."; text <=> root.pub-desc; }
                 LineEdit { height: 30px; placeholder-text: "magnet:?xt=urn:btih:..."; text <=> root.pub-magnet; }
                 LineEdit { height: 30px; placeholder-text: "BLAKE3-хеш (обяз. для категории «Софт»)"; text <=> root.pub-blake3; }
                 HorizontalLayout {
@@ -259,12 +261,14 @@ export component CommunityModals inherits Rectangle {
                                     root.pub-title,
                                     root.pub-year,
                                     root.pub-tags,
+                                    root.pub-desc,
                                     root.pub-magnet,
                                     root.pub-blake3
                                 );
                                 root.pub-title = "";
                                 root.pub-year = "";
                                 root.pub-tags = "";
+                                root.pub-desc = "";
                                 root.pub-magnet = "";
                                 root.pub-blake3 = "";
                                 P2pState.publish-modal-open = false;

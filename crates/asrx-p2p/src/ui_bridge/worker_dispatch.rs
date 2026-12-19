@@ -14,9 +14,12 @@ use crate::ui_bridge::worker_ops::{
     handle_edit_or_delete, handle_message_and_catalog_ops, handle_pin_message,
     handle_publish_catalog, handle_send_message, handle_vote_catalog,
 };
+use crate::ui_bridge::worker_identity::{
+    handle_identity_export, handle_identity_import, handle_search_and_bookmarks,
+    handle_search_offline_index,
+};
 use crate::ui_bridge::worker_ops_extra::{
-    handle_identity_export, handle_identity_import, handle_important_backup,
-    handle_maintenance_and_exports, handle_search_and_bookmarks, handle_search_offline_index,
+    handle_important_backup, handle_maintenance_and_exports,
 };
 use crate::ui_bridge::worker_prefs::{
     handle_global_search, handle_mark_room_read, handle_set_peer_pref, handle_set_room_muted,
@@ -30,7 +33,7 @@ use crate::ui_bridge::worker_state::WorkerState;
 
 pub(crate) async fn sync_network_policy(
     st: &mut WorkerState,
-    pkt_tx: &mpsc::Sender<(String, VersionedPacket)>,
+    pkt_tx: &mpsc::Sender<(String, String, VersionedPacket)>,
 ) -> P2pResult<()> {
     let allow = matches!(st.cfg.runtime_policy.evaluate(st.power), PolicyDecision::Allow);
     if allow && st.net.is_none() {
@@ -49,7 +52,7 @@ pub(crate) async fn sync_network_policy(
 pub(crate) async fn dispatch_command(
     st: &mut WorkerState,
     cmd: P2pUiCommand,
-    pkt_tx: &mpsc::Sender<(String, VersionedPacket)>,
+    pkt_tx: &mpsc::Sender<(String, String, VersionedPacket)>,
 ) -> P2pResult<()> {
     match cmd {
         P2pUiCommand::SetEnabled(enabled) => {
@@ -161,6 +164,12 @@ pub(crate) async fn dispatch_command(
             category,
             query,
         } => {
+            if let Some(rid) = room_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                st.active_chat_id = rid.to_string();
+                if category.is_none() && query.trim().is_empty() {
+                    crate::ui_bridge::worker_security::send_room_sync_request(st, rid);
+                }
+            }
             let db = st.ensure_chat_db()?;
             let items = db.search_catalog_fts(room_id.as_deref(), category, &query, 150)?;
             st.sink.emit(P2pUiEvent::CatalogUpdated { items });

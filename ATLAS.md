@@ -307,7 +307,9 @@
 - `crates/ui/ui/components/search_filter_bar.slint` — горизонтально прокручиваемая панель фильтров Топов, качества, провайдеров, сортировки и жанров (без обрезания на узких мобильных экранах `412×860`).
 - `crates/ui/ui/components/about_update_card.slint` — карточка 2-шагового безопасного самообновления `AsrX` (Шаг 1 «Скачать обновление» с `SHA-256`, баннер готовности с «Обновление готово — применить» и «Открыть папку», настройка репозитория и 5-кликовый триггер скрытого заголовка).
 - `crates/ui/ui/components/about_credits_card.slint` — карточка «Благодарности и Open Source» в «О программе» (13 ключевых Open Source проектов, авторы, лицензии, роли и кликабельные ссылки).
-- `crates/ui/ui/components/secondary_views.slint` — прокручиваемый экран «О программе» (`AboutUpdateCard`, `AboutCreditsCard`, выделяемые блоки описания релиза и встроенного `CHANGELOG.md` с кнопками копирования).
+- `crates/ui/ui/components/about_guide_tab.slint` — подвкладка «Инструкция» в «О программе» (понятное руководство для новичков по 6 темам: Первый старт/Eco, Фильмы и Плеер, Музыка, P2P-чат и Каталоги, Браузер/Tor, Бэкапы; обязательно обновляется на каждом релизе по правилу 7 `AGENTS.md`).
+- `crates/ui/ui/components/about_qa_tab.slint` — интерактивная подвкладка «Чек-лист (QA)» с фильтром по модулям, отметками `Работает / Баг / Пропуск / Сброс` и кнопкой «Копировать отчёт (для чата)».
+- `crates/ui/ui/components/secondary_views.slint` — экран «О программе» с 4 подвкладками (`Обзор и обновления`, `Инструкция`, `Чек-лист (QA)`, `Open Source и История`).
 - `crates/ui/ui/icons/*.svg` — векторные Fluent-иконки (`asrx_logo`, `heart`, `heart_outline`, `check`, `music`, `prev`, `next`, `stop`, `volume`, `volume_mute`, `tv`, `thumb_down`, `plus`, `menu`, `torrents`, `download`, `search`, `history`, `layout`, `activity`, `settings`, `info`, `external`, `refresh`, `globe`, `copy`, `cloud`, `shield`, `swap`, `more`, `chevron_down`, `close`, `pause`, `play`, `folder`, `star`, `star_outline`, `arrow_up`, `arrow_down`, `film`, `link`, `share`).
 
 ## Слой `asrx-p2p` (`crates/asrx-p2p` — P2P-сообщество и изолированный офлайн-индекс, фича `p2p-community`)
@@ -358,7 +360,8 @@
 - `crates/asrx-p2p/src/ui_bridge/worker_dispatch.rs` — маршрутизация команд `P2pUiCommand` и синхронизация политики сети `iroh`.
 - `crates/asrx-p2p/src/ui_bridge/worker_state.rs` — `P2pWorkerConfig` и состояние `WorkerState` (ключи, `ChatDb`, `IndexDb`, `UntouchableSet`, `QuorumVerifier`).
 - `crates/asrx-p2p/src/ui_bridge/worker_ops.rs` — обработчики сообщений, правок/удалений, пинов, публикации в каталог и PoW-голосования.
-- `crates/asrx-p2p/src/ui_bridge/worker_ops_extra.rs` — обработчики FTS5-поиска, экспорта/импорта идентичности (BIP39 / `.axid`), retention-обслуживания, авто-бэкапа и входящих пакетов (включая `ProfileUpdatePacket`, игнор пиров и счётчики непрочитанных).
+- `crates/asrx-p2p/src/ui_bridge/worker_identity.rs` — обработчики FTS5-поиска сообщений/офлайн-индекса и экспорта/импорта идентичности (24 слова BIP39 / `.axid`).
+- `crates/asrx-p2p/src/ui_bridge/worker_ops_extra.rs` — обработчики retention-обслуживания, авто-бэкапа и входящих пакетов (`ProfileUpdatePacket`, `EditEvent`, `DeleteTombstone`, `VoteEvent`, `CatalogItem`, игнор пиров и счётчики непрочитанных).
 - `crates/asrx-p2p/src/ui_bridge/worker_prefs.rs` — обработчики обновления/рассылки никнейма, `peer_prefs` + WoT-доверия, `room_prefs` (mute/read) и глобального FTS5-поиска по каталогу, сообщениям и закладкам.
 - `crates/asrx-p2p/src/ui_bridge/worker_family.rs` — семейные и приватные функции P2P (`ContactTicket`, `InviteTicketV2`, `TypingPacket`, голосовые заметки `VoiceNotePacket` до `28 КБ` inline / `12 МБ` через `FileTicket` строго для личных чатов `<= 12` пиров и отметка `AckKind::Read`).
 - `crates/asrx-p2p/src/ui_bridge/worker_media.rs` — обратно совместимые маркеры P2P-чата для реакций (`asrx-react:v1:`) и inline E2EE изображений до `160 КБ` (`asrx-img:v1:`, сохранение в `blobs_dir/p2p_images/`).
@@ -479,7 +482,8 @@
 - `crates/app/src/webdav_sync.rs` — расширенная WebDAV-синхронизация (`.sync.lock`, `revision` merge, `app_data.db`, автодобавление облачных раздач, `vpn_secrets.enc` только при Мастер-пароле) и планировщик бэкапов.
 - `crates/app/src/workspace_bridge.rs` — управление сетками 1/3–3/3, SQLite-пресетами, порядком модулей и запуском внешних `.exe` из `UserData/modules/`.
 - `crates/app/src/detached_window.rs` — создание и обновление нативных открепляемых окон `DetachedWindow`.
-- `crates/app/src/diagnostics_bridge.rs` — привязка `DiagnosticsState` (фильтры логов, AI Markdown, профайлер, `crash.log`, обновления движка `MatriX`).
+- `crates/app/src/diagnostics_bridge.rs` — привязка `DiagnosticsState` (фильтры логов, AI Markdown, профайлер, `crash.log`, обновления движка `MatriX` и подключение QA-чеклиста).
+- `crates/app/src/qa_checklist.rs` — встроенные сценарии живой проверки (`QA_SCENARIOS`), сохранение статусов в `settings.extra["qa_checklist_statuses_v1"]` и генератор Markdown-отчёта для чата (обязательно обновляется на каждом релизе).
 - `crates/app/src/diagnostics_tasks.rs` — фоновые задачи диагностики: автопроверка (7 подсистем), 2-секундный Live-профайлер и Markdown-снимок без секретов.
 - `crates/app/src/diagnostics_autofix.rs` — сценарий «Починить в 1 клик» в Диагностике (сброс кэша сбоев VPN/Tor, перезапуск офлайн-MatriX, проверка AWG и трекеров, сжатие кэша) и диспетчер нативных уведомлений ОС `notify_os_if_enabled`.
 - `crates/app/src/torrents_ui.rs` — рендер списка раздач со структурным fingerprint-диффингом (`LAST_TORRENTS_FP`), исключающим лишние пересборки `VecModel` при простое.

@@ -23,6 +23,15 @@ pub(crate) async fn handle_message_and_catalog_ops(
 ) -> P2pResult<()> {
     st.active_chat_id = chat_id.to_string();
     let db = st.ensure_chat_db()?;
+    let rtype = crate::ui_bridge::worker_family::room_type_for(st, chat_id);
+    if rtype == crate::types::RoomType::CatalogRoom || chat_id.starts_with("catalog:") {
+        let items = db.search_catalog_fts(Some(chat_id), None, "", 150)?;
+        st.sink.emit(P2pUiEvent::CatalogUpdated { items });
+        if before_hlc.is_none() {
+            crate::ui_bridge::worker_security::send_room_sync_request(st, chat_id);
+        }
+        return Ok(());
+    }
     let items = db.list_messages(chat_id, limit.max(20), before_hlc.as_deref())?;
     st.sink.emit(P2pUiEvent::MessagesUpdated {
         chat_id: chat_id.to_string(),
@@ -234,7 +243,11 @@ pub(crate) async fn handle_edit_or_delete(
     };
 
     if let Some(net) = &st.net {
-        if let Some(sender) = net.topic_senders.get(&chat_id) {
+        if let Some(direct_peer) = resolve_direct_peer(&chat_id, None) {
+            if let Some(eid) = parse_endpoint_id(&direct_peer) {
+                let _ = crate::network::send_direct_packet(&net.endpoint, eid, &pkt).await;
+            }
+        } else if let Some(sender) = net.topic_senders.get(&chat_id) {
             let _ = net.gossip.broadcast_packet(sender, &pkt).await;
         }
     }
@@ -351,8 +364,11 @@ pub(crate) async fn handle_publish_catalog(
     st.sink.emit(P2pUiEvent::CatalogItemUpdated(item));
 
     if let Some(net) = &st.net {
+        let wire = VersionedPacket::new(net.session_nonce, PacketBody::CatalogItem(pkt));
+        let _ = net
+            .sync_store
+            .record_packet(&room_id, &item.id, hlc, wire.clone());
         if let Some(sender) = net.topic_senders.get(&room_id) {
-            let wire = VersionedPacket::new(net.session_nonce, PacketBody::CatalogItem(pkt));
             let _ = net.gossip.broadcast_packet(sender, &wire).await;
         }
     }

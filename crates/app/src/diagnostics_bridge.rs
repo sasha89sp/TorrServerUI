@@ -168,6 +168,8 @@ pub fn wire_diagnostics_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         })
         .unwrap_or_else(|| "YouROK/TorrServer".to_string());
     ds.set_matrix_update_repo(SharedString::from(matrix_repo));
+    crate::qa_checklist::sync_qa_checklist_to_ui(ctrl, ui);
+    crate::qa_checklist::wire_qa_checklist_callbacks(ctrl, ui);
 
     {
         let c = Arc::clone(ctrl);

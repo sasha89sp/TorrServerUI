@@ -68,7 +68,7 @@ async fn run_worker_loop(
     mut cmd_rx: mpsc::Receiver<P2pUiCommand>,
     self_handle: P2pBridgeHandle,
 ) {
-    let (pkt_tx, mut pkt_rx) = mpsc::channel::<(String, VersionedPacket)>(256);
+    let (pkt_tx, mut pkt_rx) = mpsc::channel::<(String, String, VersionedPacket)>(256);
     let (peer_evt_tx, mut peer_evt_rx) = mpsc::channel::<(bool, iroh::EndpointId)>(64);
     let mut st = WorkerState::new(config, initial_power, sink);
     st.peer_evt_tx = Some(peer_evt_tx);
@@ -110,8 +110,8 @@ async fn run_worker_loop(
                     });
                 }
             }
-            Some((from, pkt)) = pkt_rx.recv() => {
-                if let Err(err) = handle_incoming_packet(&mut st, from, pkt) {
+            Some((source_room, from, pkt)) = pkt_rx.recv() => {
+                if let Err(err) = handle_incoming_packet(&mut st, source_room, from, pkt) {
                     st.sink.emit(P2pUiEvent::Toast {
                         message: format!("Пакет отклонён: {err}"),
                         is_error: true,
@@ -155,7 +155,7 @@ async fn run_worker_loop(
 
 pub(crate) async fn start_network(
     st: &mut WorkerState,
-    pkt_tx: &mpsc::Sender<(String, VersionedPacket)>,
+    pkt_tx: &mpsc::Sender<(String, String, VersionedPacket)>,
 ) -> P2pResult<()> {
     if st.net.is_some() {
         return Ok(());
@@ -216,7 +216,7 @@ pub(crate) async fn start_network(
     tokio::spawn(async move {
         while let Some(incoming) = direct_rx.recv().await {
             let _ = fwd_tx
-                .send((incoming.remote_peer.to_string(), incoming.packet))
+                .send((String::new(), incoming.remote_peer.to_string(), incoming.packet))
                 .await;
         }
     });

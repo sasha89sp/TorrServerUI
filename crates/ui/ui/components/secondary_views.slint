@@ -4,6 +4,37 @@ import { Strings } from "../strings.slint";
 import { DiagnosticsState } from "../stage67_state.slint";
 import { AboutUpdateCard, UpdateActionBtn } from "about_update_card.slint";
 import { AboutCreditsCard } from "about_credits_card.slint";
+import { AboutGuideTab } from "about_guide_tab.slint";
+import { AboutQaTab } from "about_qa_tab.slint";
+
+component AboutSubTabChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 30px;
+    border-radius: Theme.radius-control;
+    background: active ? Theme.accent : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
+    border-width: active ? 0px : 1px;
+    border-color: Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 11px;
+        Text {
+            text: root.label;
+            color: active ? Theme.text-on-accent : Theme.text-primary;
+            font-size: Theme.font-badge;
+            font-weight: active ? 600 : 500;
+            vertical-alignment: center;
+        }
+    }
+}
 
 export component AboutView inherits Rectangle {
     in property <length> pane-width: 800px;
@@ -86,49 +117,136 @@ export component AboutView inherits Rectangle {
                 }
             }
 
-            AboutUpdateCard {
-                compact: root.pane-width < 560px;
-            }
-
-            AboutCreditsCard {
-                compact: root.pane-width < 560px;
-            }
-
             HorizontalLayout {
-                spacing: 8px;
-                Text {
-                    text: Strings.about-changelog;
-                    color: Theme.text-secondary;
-                    font-size: Theme.font-meta;
-                    horizontal-stretch: 1;
-                    vertical-alignment: center;
+                spacing: 6px;
+                alignment: start;
+                AboutSubTabChip {
+                    label: compact ? "Обзор" : "Обзор и обновления";
+                    active: DiagnosticsState.about-subtab == 0;
+                    clicked => { DiagnosticsState.about-subtab = 0; }
                 }
-                UpdateActionBtn {
-                    label: "Копировать всё";
-                    clicked => {
-                        DiagnosticsState.copy-plain-text(root.changelog-text, "История изменений");
+                AboutSubTabChip {
+                    label: "Инструкция";
+                    active: DiagnosticsState.about-subtab == 1;
+                    clicked => { DiagnosticsState.about-subtab = 1; }
+                }
+                AboutSubTabChip {
+                    label: DiagnosticsState.qa-bug-count > 0
+                        ? ("Чек-лист (" + DiagnosticsState.qa-bug-count + " баг)")
+                        : "Чек-лист (QA)";
+                    active: DiagnosticsState.about-subtab == 2;
+                    clicked => { DiagnosticsState.about-subtab = 2; }
+                }
+                if !compact : AboutSubTabChip {
+                    label: "Open Source и История";
+                    active: DiagnosticsState.about-subtab == 3;
+                    clicked => { DiagnosticsState.about-subtab = 3; }
+                }
+            }
+            if compact : HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                AboutSubTabChip {
+                    label: "Open Source и История";
+                    active: DiagnosticsState.about-subtab == 3;
+                    clicked => { DiagnosticsState.about-subtab = 3; }
+                }
+            }
+
+            if DiagnosticsState.about-subtab == 0 : VerticalLayout {
+                spacing: 12px;
+                AboutUpdateCard {
+                    compact: root.compact;
+                }
+                Rectangle {
+                    border-radius: Theme.radius-card;
+                    background: Theme.bg-surface;
+                    border-width: 1px;
+                    border-color: Theme.border-default;
+
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 8px;
+                        Text {
+                            text: "Инструкция для новичков и проверка работы";
+                            color: Theme.text-primary;
+                            font-size: Theme.font-body;
+                            font-weight: 600;
+                        }
+                        Text {
+                            text: "Откройте «Инструкция», чтобы разобраться со всеми возможностями AsrX (фильмы, музыка, P2P-чат, браузер и бэкапы), или «Чек-лист (QA)» для пошаговой проверки и выгрузки отчёта по багам.";
+                            color: Theme.text-secondary;
+                            font-size: Theme.font-meta;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            UpdateActionBtn {
+                                accent: true;
+                                label: "Открыть инструкцию";
+                                clicked => { DiagnosticsState.about-subtab = 1; }
+                            }
+                            UpdateActionBtn {
+                                label: "Чек-лист проверки (QA)";
+                                clicked => { DiagnosticsState.about-subtab = 2; }
+                            }
+                        }
                     }
                 }
             }
 
-            Rectangle {
-                border-radius: Theme.radius-card;
-                background: Theme.bg-surface;
-                border-width: 1px;
-                border-color: Theme.border-default;
+            if DiagnosticsState.about-subtab == 1 : AboutGuideTab {
+                compact: root.compact;
+                app-version: root.app-version;
+            }
 
-                VerticalLayout {
-                    padding: 12px;
-                    alignment: start;
-                    TextInput {
-                        text: changelog-text;
-                        color: Theme.text-primary;
+            if DiagnosticsState.about-subtab == 2 : AboutQaTab {
+                compact: root.compact;
+            }
+
+            if DiagnosticsState.about-subtab == 3 : VerticalLayout {
+                spacing: 12px;
+                AboutCreditsCard {
+                    compact: root.compact;
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: Strings.about-changelog;
+                        color: Theme.text-secondary;
                         font-size: Theme.font-meta;
-                        read-only: true;
-                        single-line: false;
-                        wrap: word-wrap;
-                        selection-background-color: Theme.accent;
-                        selection-foreground-color: Theme.text-on-accent;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+                    UpdateActionBtn {
+                        label: "Копировать всё";
+                        clicked => {
+                            DiagnosticsState.copy-plain-text(root.changelog-text, "История изменений");
+                        }
+                    }
+                }
+
+                Rectangle {
+                    border-radius: Theme.radius-card;
+                    background: Theme.bg-surface;
+                    border-width: 1px;
+                    border-color: Theme.border-default;
+
+                    VerticalLayout {
+                        padding: 12px;
+                        alignment: start;
+                        TextInput {
+                            text: changelog-text;
+                            color: Theme.text-primary;
+                            font-size: Theme.font-meta;
+                            read-only: true;
+                            single-line: false;
+                            wrap: word-wrap;
+                            selection-background-color: Theme.accent;
+                            selection-foreground-color: Theme.text-on-accent;
+                        }
                     }
                 }
             }

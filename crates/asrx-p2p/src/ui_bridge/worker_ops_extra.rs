@@ -1,6 +1,3 @@
-use std::fs;
-use std::path::PathBuf;
-
 use chrono::Utc;
 use rusqlite::params;
 
@@ -8,136 +5,16 @@ use crate::crypto::MasterStorageKey;
 use crate::error::P2pResult;
 use crate::hlc::current_wall_ms;
 use crate::network::{
-    decode_packet, decrypt_text_envelope, validate_hlc_not_future, verify_catalog_item_admission,
-    verify_vote_packet_pow, AckKind, IdentityVault, PacketBody, VersionedPacket,
-    E2EE_ENVELOPE_PREFIX,
+    decode_packet, decrypt_text_envelope, evaluate_catalog_votes, validate_hlc_not_future,
+    verify_catalog_item_admission, verify_vote_packet_pow, AckKind, CatalogCategory,
+    CatalogModerationStatus, PacketBody, VersionedPacket, E2EE_ENVELOPE_PREFIX,
 };
-use crate::storage::{
-    default_ttl_days_for_room, run_full_maintenance, ChatDb, ExportService, HistoryStore,
-    IndexSearchQuery, TorrentIndexStorage,
-};
+use crate::storage::{default_ttl_days_for_room, run_full_maintenance, ChatDb, ExportService, HistoryStore};
 use crate::types::{
     CatalogItem, ChatMessage, MessageStatus, RoomRecord, RoomType, TorrentCategory,
 };
-use crate::ui_bridge::commands::{IdentityExportMode, IdentityImportSource, P2pUiEvent};
+use crate::ui_bridge::commands::P2pUiEvent;
 use crate::ui_bridge::worker_state::WorkerState;
-
-pub(crate) fn handle_search_and_bookmarks(
-    st: &mut WorkerState,
-    request_id: u64,
-    chat_id: Option<String>,
-    query: String,
-) -> P2pResult<()> {
-    let db = st.ensure_chat_db()?;
-    let items = db.search_messages_fts(chat_id.as_deref(), &query, 100)?;
-    st.sink
-        .emit(P2pUiEvent::SearchResults { request_id, items });
-    Ok(())
-}
-
-pub(crate) fn handle_search_offline_index(
-    st: &mut WorkerState,
-    request_id: u64,
-    query: IndexSearchQuery,
-) -> P2pResult<()> {
-    let Some(idx) = st.ensure_index_db_if_present() else {
-        st.sink.emit(P2pUiEvent::OfflineSearchResults {
-            request_id,
-            items: Vec::new(),
-        });
-        return Ok(());
-    };
-    let items = idx.search_fts(&query)?;
-    st.sink.emit(P2pUiEvent::OfflineSearchResults {
-        request_id,
-        items,
-    });
-    Ok(())
-}
-
-pub(crate) fn handle_identity_export(
-    st: &mut WorkerState,
-    mode: IdentityExportMode,
-    out_path: Option<PathBuf>,
-    passphrase: Option<String>,
-) -> P2pResult<()> {
-    let id = st.ensure_identity()?;
-    match mode {
-        IdentityExportMode::Bip39Words24 => {
-            let phrase = id.export_bip39_24_words()?;
-            if let Some(p) = out_path {
-                if let Some(parent) = p.parent() {
-                    let _ = fs::create_dir_all(parent);
-                }
-                fs::write(&p, &phrase)?;
-                st.sink.emit(P2pUiEvent::IdentityExported {
-                    summary: "Seed-фраза (24 слова BIP39) сохранена".into(),
-                    path: Some(p.display().to_string()),
-                });
-            } else {
-                st.sink.emit(P2pUiEvent::IdentityExported {
-                    summary: phrase,
-                    path: None,
-                });
-            }
-        }
-        IdentityExportMode::EncryptedFile => {
-            let p = out_path.unwrap_or_else(|| {
-                st.cfg
-                    .paths
-                    .exports_dir
-                    .join("asrx_identity_backup.axid")
-            });
-            let pass = passphrase.unwrap_or_else(|| "asrx-portable-backup".into());
-            id.export_encrypted_backup_file(&p, &pass)?;
-            st.sink.emit(P2pUiEvent::IdentityExported {
-                summary: "Зашифрованный бэкап ключа создан (Argon2id + XChaCha20Poly1305)".into(),
-                path: Some(p.display().to_string()),
-            });
-        }
-    }
-    Ok(())
-}
-
-pub(crate) fn handle_identity_import(
-    st: &mut WorkerState,
-    source: IdentityImportSource,
-    passphrase: Option<String>,
-) -> P2pResult<()> {
-    let now_ts = Utc::now().timestamp();
-    let restored = match source {
-        IdentityImportSource::Bip39Phrase(phrase) => {
-            IdentityVault::restore_from_bip39(&phrase, now_ts)?
-        }
-        IdentityImportSource::EncryptedFile(path) => {
-            let pass = passphrase.unwrap_or_default();
-            IdentityVault::import_encrypted_backup_file(&path, &pass)?
-        }
-    };
-    let mk = st.ensure_master_key()?;
-    restored
-        .vault
-        .save_to_disk(&st.cfg.paths.device_identity, None, Some(&mk))?;
-    let ep_short = restored
-        .vault
-        .endpoint_id()
-        .to_string()
-        .chars()
-        .take(12)
-        .collect();
-    let warning = restored.warnings.first().map(|w| match w {
-        crate::network::IdentityWarning::MultiDeviceEndpointConflict { message, .. } => {
-            message.clone()
-        }
-    });
-    st.identity = Some(restored.vault);
-    st.sink.emit(P2pUiEvent::IdentityImported {
-        endpoint_id_short: ep_short,
-        conflict_warning: warning,
-    });
-    st.emit_status();
-    Ok(())
-}
 
 pub(crate) fn handle_maintenance_and_exports(st: &mut WorkerState, now_ts: i64) -> P2pResult<()> {
     let db = st.ensure_chat_db()?;
@@ -177,6 +54,7 @@ pub(crate) fn handle_important_backup(st: &mut WorkerState) -> P2pResult<()> {
 
 pub(crate) fn handle_incoming_packet(
     st: &mut WorkerState,
+    source_room_id: String,
     from_peer: String,
     pkt: VersionedPacket,
 ) -> P2pResult<()> {
@@ -302,16 +180,51 @@ pub(crate) fn handle_incoming_packet(
             }
         }
         PacketBody::EditEvent(e) => {
-            let _ = db.edit_message(&e.target_message_id, &e.new_content, Utc::now().timestamp());
+            if let Some((chat_id, author_id)) = lookup_message_owner(&db, &e.target_message_id) {
+                if author_id == e.sender_id {
+                    let now = Utc::now().timestamp();
+                    if db.edit_message(&e.target_message_id, &e.new_content, now).is_ok() {
+                        st.sink.emit(P2pUiEvent::MessageEdited {
+                            chat_id,
+                            msg_id: e.target_message_id,
+                            new_content: e.new_content,
+                            edited_at: now,
+                        });
+                    }
+                }
+            }
         }
         PacketBody::DeleteTombstone(d) => {
-            let _ = db.delete_message_tombstone(&d.target_message_id, Utc::now().timestamp());
+            if let Some((chat_id, author_id)) = lookup_message_owner(&db, &d.target_message_id) {
+                if author_id == d.sender_id {
+                    let now = Utc::now().timestamp();
+                    if db.delete_message_tombstone(&d.target_message_id, now).is_ok() {
+                        st.sink.emit(P2pUiEvent::MessageDeleted {
+                            chat_id,
+                            msg_id: d.target_message_id,
+                        });
+                    }
+                }
+            }
         }
         PacketBody::CatalogItem(cat) => {
             verify_catalog_item_admission(&cat, &st.voting_cfg)?;
+            let target_room = if !source_room_id.trim().is_empty() {
+                source_room_id
+            } else {
+                "catalog:official".to_string()
+            };
+            if let Some(net) = &st.net {
+                let _ = net.sync_store.record_packet(
+                    &target_room,
+                    &cat.id,
+                    cat.hlc_timestamp.clone(),
+                    VersionedPacket::new(pkt.session_nonce, PacketBody::CatalogItem(cat.clone())),
+                );
+            }
             let item = CatalogItem {
                 id: cat.id,
-                room_id: "catalog:official".to_string(),
+                room_id: target_room,
                 category: TorrentCategory::from(cat.category),
                 title: cat.title,
                 version_or_year: cat.version_or_year,
@@ -331,10 +244,12 @@ pub(crate) fn handle_incoming_packet(
         }
         PacketBody::VoteEvent(v) => {
             verify_vote_packet_pow(&v, &st.voting_cfg)?;
+            let item_id = v.item_id.clone();
             st.votes_by_item
-                .entry(v.item_id.clone())
+                .entry(item_id.clone())
                 .or_default()
                 .push(v);
+            apply_remote_catalog_vote(st, &db, &item_id);
         }
         PacketBody::Ack(ack) => match ack.kind {
             AckKind::Delivered => {
@@ -456,4 +371,46 @@ pub(crate) fn resolve_direct_peer(chat_id: &str, explicit: Option<&str>) -> Opti
         .or_else(|| chat_id.strip_prefix("direct:"))
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
+}
+
+fn lookup_message_owner(db: &ChatDb, msg_id: &str) -> Option<(String, String)> {
+    let conn = db.lock_conn().ok()?;
+    conn.query_row(
+        "SELECT chat_id, sender_id FROM messages WHERE id = ?1",
+        params![msg_id],
+        |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+    )
+    .ok()
+}
+
+fn apply_remote_catalog_vote(st: &WorkerState, db: &ChatDb, item_id: &str) {
+    let Some(votes) = st.votes_by_item.get(item_id) else {
+        return;
+    };
+    let Ok(mut items) = db.search_catalog_fts(None, None, "", 200) else {
+        return;
+    };
+    if let Some(item) = items.iter_mut().find(|c| c.id == item_id) {
+        if let Ok(summary) = evaluate_catalog_votes(
+            &item.id,
+            CatalogCategory::from(item.category),
+            &item.content_blake3,
+            votes,
+            &st.trust_graph,
+            Utc::now().timestamp(),
+            &st.voting_cfg,
+        ) {
+            item.approve_score = summary.approve_score;
+            item.spam_score = summary.spam_score;
+            item.malware_score = summary.malware_score;
+            item.is_hidden = matches!(
+                summary.status,
+                CatalogModerationStatus::HiddenSpam
+                    | CatalogModerationStatus::EmergencyBlockedMalware
+            );
+            if db.upsert_catalog_item(item).is_ok() {
+                st.sink.emit(P2pUiEvent::CatalogItemUpdated(item.clone()));
+            }
+        }
+    }
 }

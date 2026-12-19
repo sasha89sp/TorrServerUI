@@ -3,12 +3,10 @@ version: "1.5.0"
 current_stage: 8
 last_updated: "2026-12-19"
 next_action: >
-  Завершена Волна 12 ветки v1.5.0 (4 приоритетных блока по результатам аудита браузера, плеера, P2P и музыки):
-  (1) Блок 1 (браузер и `libmpv`): macOS `webview_macos.rs` применяет `wry::ProxyConfig` (`ASRX_WEBVIEW_PROXY` для `.onion`/Tor/AWG) и перехватывает `.torrent`/`dl.php?t=`; Android `MainActivity.kt` + `WebViewActivity.kt` пробрасывают `EXTRA_PROXY` (reflection `ProxyController`) с предупреждением для `.onion` без прокси; `embedded_player.rs` + `embedded_player_bridge.rs` передают HTTP Basic Auth в `libmpv` через `http-header-fields`;
-  (2) Блок 2 (P2P 10k, автодогонка и бэкапы): `join_geo_room` подключён к `resolve_sharded_geo_room`/`ShardPolicy`; открытие комнаты шлёт `send_room_sync_request`; `p2p_chat.db` добавлена в `local_backup.rs` (бэкап/откат/восстановление) и нефатальную синхронизацию `webdav_sync.rs`;
-  (3) Блок 3 (музыка Android и парсеры): `spawn_prefetch_next_track` включена на Android (до 25 МБ для торрентов); `db_music_sync.rs` синхронизирует `custom_playlists` по `updated_at`; `music_search_direct.rs` + `music_search_tab.slint` показывают живой статус парсеров;
-  (4) Блок 4 (семейный P2P и Android ForegroundService): добавлены E2EE-фотографии до 160 КБ с превью-лайтбоксом (`worker_media.rs`, `community_message_bubble.slint`, `community_chat_view.slint`), реакции `👍 ❤️ 😂 🔥` и удержание `TorrServerForegroundService` на Android при активном P2P. QR-коды сознательно опущены без нового крейта.
-  Аудит: 31/31 изменённый и новый файл — строго `≤ 500` строк (макс. `494L`), 0 TODO/заглушек, баланс `{}` сходится, UI-состояния/колбэки Slint синхронизированы с Rust. Новые крейты не добавлялись (ADR-065).
+  Завершена Волна 13 ветки v1.5.0:
+  (1) Исправлены 4 проблемы P2P: комната `community-ru` открыта для записи (`PrivateGroup` + миграция БД); кастомные комнаты `CatalogRoom` изолированы по `source_room_id`, поддерживают синхронизацию (`SyncRequest` + `SyncStore`) и описание в форме публикации, сразу выбираются при создании и корректно открываются из глобального поиска; входящие `EditEvent`/`DeleteTombstone`/`VoteEvent` обновляют открытый UI в реальном времени (`MessageEdited`/`MessageDeleted`/`CatalogItemUpdated`).
+  (2) Экран «О программе» (`secondary_views.slint`) разделён на 4 подвкладки («Обзор и обновления», «Инструкция» `about_guide_tab.slint`, «Чек-лист (QA)» `about_qa_tab.slint` + `qa_checklist.rs`, «Open Source и История») с 6-темным руководством для новичков, 11 интерактивными сценариями проверки (персистятся в `settings.extra["qa_checklist_statuses_v1"]`) и кнопкой «Копировать отчёт (для чата)».
+  (3) В `AGENTS.md` (Правило 7), `.github/workflows/release.yml` и `SPEC.md` зафиксировано обязательное обновление `about_guide_tab.slint`, `qa_checklist.rs` и `CHANGELOG.md` при каждом выпуске новой версии (ADR-066).
   Примечание: в контейнере превью AI Studio установлен только Node/Vite (без `cargo`/Android SDK); полную нативную сборку Windows/macOS/Android и прогон `cargo test` необходимо запустить в GitHub Actions CI.
 stages:
   - id: 0

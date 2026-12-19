@@ -151,6 +151,13 @@ jobs:
           parts = text.split("\n## ")
           body = ("## " + parts[1]).strip() if len(parts) > 1 else text.strip()
 
+          guide_path = "crates/ui/ui/components/about_guide_tab.slint"
+          qa_path = "crates/app/src/qa_checklist.rs"
+          for req_doc in (guide_path, qa_path):
+              if not os.path.isfile(req_doc):
+                  raise SystemExit(f"Release docs gate failed: missing {req_doc} (see AGENTS.md rule 7)")
+          print(f"::notice::Built-in Guide ({guide_path}), QA checklist ({qa_path}), and CHANGELOG.md verified for {tag_name}")
+
           built = []
           for label, res in [
               ("Windows x64", os.environ.get("WIN_RESULT", "")),

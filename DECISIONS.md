@@ -875,5 +875,19 @@
     - На Android активный P2P-воркер удерживает `TorrServerForegroundService` («AsrX P2P — семейный чат») и отключает его только при простое всех фоновых задач (P2P, музыка, загрузки).
 - **Причина:** Закрывает обнаруженные пробелы при обсуждении внутреннего браузера, `.onion`/`.torrent`, 10k-чатов, бэкапов P2P, Android-музыки и семейного общения, удерживая все 31 файл строго ≤ 500 строк (макс. `494L`) и 0 заглушек.
 
+## ADR-066: Исправления P2P (открытая `community-ru`, изоляция кастомных каталогов и live-обновление Edit/Delete/Vote), вкладки «Инструкция» + «Чек-лист (QA)» в «О программе» и регламент обновления инструкций к каждому релизу (`v1.5.0`)
+- **Дата:** 2026-12-19
+- **Решение:**
+  - **Новые крейты в `Cargo.toml` не добавлялись.** Все улучшения выполнены поверх существующих слоёв `asrx-p2p`, `ui` и `app`, а все файлы `.rs`/`.slint` строго `≤ 500` строк.
+  - **Исправление 4 пробелов P2P (`worker_state.rs`, `worker_rooms.rs`, `worker_family.rs`, `worker.rs`, `worker_dispatch.rs`, `worker_sync.rs`, `worker_ops.rs`, `worker_ops_extra.rs`, `worker_security.rs`, `p2p_ui_community.rs`, `p2p_ui_prefs.rs`, `p2p_ui_sink.rs`, `p2p_state.slint`, `community_catalog_view.slint`, `community_modals.slint`):**
+    - Комната `community-ru` («Русскоязычное сообщество») переведена из `PublicChannel` (RO) в `PrivateGroup` (открытая запись для всех участников) с автомиграцией существующих `p2p_chat.db` (без зашифрованного ключа).
+    - Канал пакетов `pkt_tx` расширен до `(source_room_id, from_peer, pkt)`, чтобы входящие `CatalogItem` сохранялись строго в свой `room_id` без смешивания с `catalog:official`; `SyncRequest` и `SyncStore::record_packet` подключены к `catalog:*` комнатам; в модалку публикации добавлено поле описания раздачи (`desc`), при создании комнаты UI сразу переключается на неё, а глобальный поиск по каталогам переводит пользователя в `hit.room_id`.
+    - Входящие `EditEvent`, `DeleteTombstone` и `VoteEvent` теперь эмитируют live-события `MessageEdited`, `MessageDeleted` и `CatalogItemUpdated` сразу в открытую комнату.
+  - **Экран «О программе» — 4 подвкладки с Руководством и Чек-листом (`about_guide_tab.slint`, `about_qa_tab.slint`, `secondary_views.slint`, `stage67_state.slint`, `types.slint`, `qa_checklist.rs`, `diagnostics_bridge.rs`):**
+    - Добавлена подвкладка **«Инструкция»** (`AboutGuideTab`) с 6 тематическими блоками для новичков и описанием правильной работы модулей (Первый старт/Eco, Фильмы и Плеер, Музыка, P2P и Каталоги, Браузер/Tor/`.onion`, Бэкапы).
+    - Добавлена интерактивная подвкладка **«Чек-лист (QA)»** (`AboutQaTab` + `qa_checklist.rs`) с фильтром по модулям, отметками `Работает / Баг / Пропуск / Сброс` (сохраняются в `settings.extra["qa_checklist_statuses_v1"]`) и кнопкой **«Копировать отчёт (для чата)»**.
+  - **Фиксация регламента обновления (`AGENTS.md` правило 7, `.github/workflows/release.yml`, `SPEC.md`):**
+    - Правило 7 в `AGENTS.md` обязывает обновлять `about_guide_tab.slint`, `qa_checklist.rs`, `SPEC.md` и `CHANGELOG.md` при каждом выпуске новой версии или изменении функций; релизный workflow `.github/workflows/release.yml` проверяет наличие встроенной инструкции и QA-чеклиста при публикации.
+- **Причина:** Убирает последние баги изоляции каталогов и live-обновлений P2P, делает AsrX понятным для новых пользователей и даёт единый, всегда актуальный инструмент совместного поиска и репортинга багов.
 
 

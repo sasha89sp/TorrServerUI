@@ -147,10 +147,10 @@ export global P2pState {
     callback leave-room(string);
 
     // Catalog & Trust Graph
-    callback load-catalog(int, string); // cat-idx, query
+    callback load-catalog(string, int, string); // room-id, cat-idx, query
     callback set-catalog-sort(int);
     callback reveal-malware-item(string);
-    callback publish-catalog-item(string, int, string, string, string, string, string); // room-id, cat-idx, title, year, tags, magnet, blake3
+    callback publish-catalog-item(string, int, string, string, string, string, string, string); // room-id, cat-idx, title, year, tags, desc, magnet, blake3
     callback vote-catalog-item(string, string, int); // room-id, item-id, vote-kind (0=Approve, 1=Spam, 2=Malware)
 
     // File tickets & direct AsrX DownloadBackend / TorrServer MatriX hooks
