@@ -4,7 +4,9 @@ use std::sync::Arc;
 use torrserver_core::{audio_extension, format_bytes, is_lossless_audio_filename};
 use torrserver_core::{audio_mime_for_filename, percent_encode_basic, EngineMode, MusicTrack};
 #[cfg(not(target_os = "android"))]
-use torrserver_infra::{download_audio_to_file_with_progress, sanitize_fs_segment};
+use torrserver_infra::{
+    download_audio_to_file_proxied, download_audio_to_file_with_progress, sanitize_fs_segment,
+};
 use torrserver_infra::{
     apply_probe_to_track, cast_audio_to_renderer, decode_cover_bytes_to_rgba,
     detect_network_endpoints, extract_dominant_ambient_rgb, fetch_itunes_track_cover,
@@ -232,20 +234,14 @@ pub fn spawn_prefetch_next_track(ctrl: &Arc<AppController>, gen: u64) {
                 return;
             };
             let real_dest = dest.with_extension(ext);
-            let c_chk = Arc::clone(&c);
-            if download_audio_to_file_with_progress(
-                &url,
-                &real_dest,
-                next.file_size,
-                30,
-                move || c_chk.music.current_generation() != gen,
-                |_, _, _| {},
-            )
-            .await
-            .is_ok()
+            if download_audio_to_file_proxied(&url, &real_dest, proxy.as_deref())
+                .await
+                .is_ok()
             {
-                if let Ok(mut pf) = c.music.prefetched_file.lock() {
-                    *pf = Some((next.id, real_dest));
+                if c.music.current_generation() == gen {
+                    if let Ok(mut pf) = c.music.prefetched_file.lock() {
+                        *pf = Some((next.id, real_dest));
+                    }
                 }
             }
         });

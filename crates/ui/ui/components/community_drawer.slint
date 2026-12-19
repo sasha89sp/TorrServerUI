@@ -100,6 +100,30 @@ export component CommunityDrawer inherits Rectangle {
                                 clicked => { P2pState.copy-p2p-text(P2pState.active-room-id, "ID комнаты"); }
                             }
                         }
+                        P2pBtn {
+                            primary: true;
+                            label: "Создать приглашение (asrx-invite://)";
+                            clicked => { P2pState.create-room-invite(P2pState.active-room-id); }
+                        }
+                        if P2pState.last-room-invite != "" : VerticalLayout {
+                            spacing: 4px;
+                            Text {
+                                text: "Отправьте эту ссылку другу (вкладка «Инвайт»):";
+                                color: Theme.text-muted;
+                                font-size: 11px;
+                                wrap: word-wrap;
+                            }
+                            LineEdit {
+                                text: P2pState.last-room-invite;
+                                read-only: true;
+                                height: 28px;
+                            }
+                            P2pBtn {
+                                compact: true;
+                                label: "Копировать приглашение";
+                                clicked => { P2pState.copy-p2p-text(P2pState.last-room-invite, "Приглашение"); }
+                            }
+                        }
                         if P2pState.active-room-id != "community-ru" && P2pState.active-room-id != "catalog:official" : P2pBtn {
                             danger: true;
                             label: "Покинуть комнату";

@@ -2,7 +2,24 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
-## [1.5.0] - 2026-12-18
+## [1.5.0] - 2026-12-19
+### Добавлено и обновлено (Волна 8 — Встроенный плеер `libmpv`, перехват `.torrent`/`magnet:`, фиксы Tor `.onion` 502 и YouTube Music, P2P-инвайты, быстрые папки Windows)
+- **Встроенный кроссплатформенный видеоплеер `libmpv` (`embedded_player_ffi.rs`, `embedded_player.rs`, `embedded_player_bridge.rs`, `embedded_player_state.slint`, `embedded_player_overlay.slint`, `players_settings_card.slint`):**
+  - Добавлена интеграция `libmpv` через динамическую загрузку (`LoadLibraryW`/`dlopen`) с программным RGBA-рендером прямо внутри окна Slint и оверлеем управления (пауза, перемотка, громкость, `±10 с`, переход во внешний плеер с текущего таймкода).
+  - В **Настройки → Плееры** добавлен переключатель **«Встроенный плеер MPV (рекомендуется) / Внешний плеер»** со статусом найденной библиотеки и автоматическим fallback на внешний плеер при отсутствии `libmpv`.
+  - Автоматическая синхронизация позиции просмотра с SQLite `playback_positions`, карточками и Lampa timeline.
+  - Обновлены GitHub Actions (`build-windows.yml`, `build-macos.yml`, `build-android.yml`) для автоматического бандлинга `libmpv-2.dll`, `libmpv.2.dylib` и `libmpv.so` (`arm64-v8a`) с безопасным предупреждением при недоступности внешнего зеркала.
+- **Перехват `.torrent` и `magnet:` во встроенном браузере (`browser_choice_modal.slint`, `browser_bridge.rs`, `search_webview.rs`, `webview_win.rs`, `webview_macos.rs`, `WebViewActivity.kt`):**
+  - Перехваченные `.torrent` сохраняются в `UserData/Downloads/torrents_tmp/`; для `.torrent` и `magnet:` открывается общее окно выбора («В MatriX» / «Скачать офлайн» / «В оба» / «Сохранить файл»).
+- **Исправления Tor `.onion` HTTP 502 (`embedded_tor.rs`, `http_proxy.rs`, `webview_win.rs`):**
+  - Увеличен таймаут `.onion` до 60 с + повторная попытка, добавлена проброска тел POST-запросов (до 16 МБ), русскоязычная HTML-страница диагностики 502 и изолированный профиль WebView2 при работе через прокси.
+- **YouTube Music (`music_search_youtube.rs`, `music_download.rs`, `music_actions.rs`, `music_media.rs`):**
+  - Обновлены клиенты InnerTube (`ANDROID_VR`, `ANDROID_MUSIC`, `IOS`, `VISIONOS`), резервные `Piped`/`Invidious` и вынесена проксируемая загрузка потоков с браузерными заголовками (`Referer`/`Origin`) против HTTP 403.
+- **P2P-приглашения, быстрые папки Windows и читаемый `CHANGELOG.md`:**
+  - В панели «Комната» добавлена генерация и копирование `asrx-invite://v1/...`, кнопка `+` подписана как «Новая».
+  - В Windows открытие/показ файлов переведены на нативный Win32 Shell API (`SHOpenFolderAndSelectItems` / `ShellExecuteW`).
+  - Добавлено форматирование `CHANGELOG.md` без сырой Markdown-разметки для экрана «О программе».
+
 ### Добавлено и обновлено (Волна 7 — Единое 4-зонное рабочее пространство «Загрузки (Офлайн)», инспектор файлов, карантин безопасности, BLAKE3-верификация и интеграция поиска)
 - **Единое 4-зонное пространство «Загрузки (Офлайн)» (`downloads_{topbar,filterbar,view,inspector,inspector_tabs,inspector_engine_tabs,modals}.slint`):**
   - **Зона 1 (~44px TopBar):** чип активного движка и живой скорости, индикатор свободного места `Free`, Эко-чип питания/батареи, умная строка ввода `magnet:`, `infohash` или `.torrent` URL (кнопка `+`) и переключатели выдвижного инспектора.

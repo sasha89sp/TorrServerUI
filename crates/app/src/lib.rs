@@ -2,6 +2,7 @@ mod app_updater_apply;
 mod app_updater_bridge;
 mod bootstrap;
 mod browser_bridge;
+mod changelog_fmt;
 mod detached_window;
 mod details_bridge;
 mod details_state;
@@ -25,6 +26,7 @@ mod downloads_state;
 mod downloads_ui;
 mod downloads_worker;
 mod downloads_workspace_wire;
+mod embedded_player_bridge;
 mod engine_actions;
 mod engine_bridge;
 mod engine_callbacks;
@@ -424,6 +426,7 @@ fn run_torrserver_ui_inner(
         logger.error(format!("Slint event loop exited with error: {err}"));
     }
 
+    embedded_player_bridge::stop_embedded_player_if_running();
     music_wave::drop_active_radio_torrent_sync(&controller);
     controller.music.shutdown();
     controller.p2p.shutdown();

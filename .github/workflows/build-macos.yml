@@ -245,6 +245,15 @@ jobs:
             --brew-prefix "$(brew --prefix)"
           verify_self_contained_aria2 "$APP_ARM"
           "$APP_ARM/Contents/MacOS/aria2c" --version | head -n 2
+          if brew list mpv >/dev/null 2>&1 || brew install mpv >/dev/null 2>&1; then
+            MPV_LIB="$(brew --prefix mpv)/lib/libmpv.2.dylib"
+            if [ -f "$MPV_LIB" ]; then
+              cp -L "$MPV_LIB" "$APP_ARM/Contents/Frameworks/libmpv.2.dylib"
+              echo "Bundled libmpv.2.dylib into $APP_ARM/Contents/Frameworks"
+            fi
+          else
+            echo "::warning::Homebrew mpv install skipped; embedded player will fall back to external player when libmpv is absent"
+          fi
           codesign --force --deep --sign - "$APP_ARM"
           cp "$GUIDE_SRC" "$STAGE_ARM/Прочитай меня — Запуск на macOS.txt"
           (cd "$STAGE_ARM" && ditto -c -k --sequesterRsrc . "../../AsrX-macos-arm64.zip")
@@ -283,6 +292,9 @@ jobs:
           fi
           verify_self_contained_aria2 "$APP_UNI"
           "$APP_UNI/Contents/MacOS/aria2c" --version | head -n 2
+          if [ -f "$APP_ARM/Contents/Frameworks/libmpv.2.dylib" ]; then
+            cp -L "$APP_ARM/Contents/Frameworks/libmpv.2.dylib" "$APP_UNI/Contents/Frameworks/libmpv.2.dylib"
+          fi
           codesign --force --deep --sign - "$APP_UNI"
 
           DMG_DIR="$STAGE/dmg_root"

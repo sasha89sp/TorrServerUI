@@ -317,7 +317,7 @@ pub fn free_disk_space_bytes(path: &Path) -> u64 {
     }
 }
 
-/// Reveals a downloaded file or directory in the native OS file manager (`open -R` on macOS, `explorer /select,` on Windows).
+/// Reveals a downloaded file or directory in the native OS file manager (`open -R` on macOS, `SHOpenFolderAndSelectItems` on Windows).
 pub fn reveal_in_file_manager(path: &Path) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
@@ -330,12 +330,49 @@ pub fn reveal_in_file_manager(path: &Path) -> Result<(), String> {
     }
     #[cfg(target_os = "windows")]
     {
-        let arg = format!("/select,{}", path.display());
-        std::process::Command::new("explorer.exe")
-            .arg(arg)
-            .spawn()
-            .map_err(|e| format!("Не удалось открыть Проводник: {e}"))?;
-        Ok(())
+        use std::ffi::c_void;
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::System::Com::{
+            CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED,
+        };
+
+        #[link(name = "shell32")]
+        extern "system" {
+            fn ILCreateFromPathW(psz_path: *const u16) -> *mut c_void;
+            fn ILFree(pidl: *mut c_void);
+            fn SHOpenFolderAndSelectItems(
+                pidl_folder: *const c_void,
+                cidl: u32,
+                apidl: *const *const c_void,
+                dw_flags: u32,
+            ) -> i32;
+        }
+
+        let wide: Vec<u16> = path
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        let hr = unsafe {
+            let co_hr = CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32);
+            let pidl = ILCreateFromPathW(wide.as_ptr());
+            let res = if !pidl.is_null() {
+                let r = SHOpenFolderAndSelectItems(pidl, 0, std::ptr::null(), 0);
+                ILFree(pidl);
+                r
+            } else {
+                -1
+            };
+            if co_hr >= 0 {
+                CoUninitialize();
+            }
+            res
+        };
+        if hr >= 0 {
+            return Ok(());
+        }
+        let fallback_dir = path.parent().unwrap_or(path);
+        open_directory_in_file_manager(fallback_dir)
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
@@ -363,11 +400,34 @@ pub fn open_directory_in_file_manager(dir: &Path) -> Result<(), String> {
     }
     #[cfg(target_os = "windows")]
     {
-        std::process::Command::new("explorer.exe")
-            .arg(dir)
-            .spawn()
-            .map_err(|e| format!("Не удалось открыть Проводник: {e}"))?;
-        Ok(())
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::UI::Shell::ShellExecuteW;
+        use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+        let verb: Vec<u16> = "open\0".encode_utf16().collect();
+        let target: Vec<u16> = dir
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        let res = unsafe {
+            ShellExecuteW(
+                std::ptr::null_mut(),
+                verb.as_ptr(),
+                target.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                SW_SHOWNORMAL,
+            )
+        };
+        if (res as isize) > 32 {
+            Ok(())
+        } else {
+            Err(format!(
+                "Не удалось открыть Проводник (код {})",
+                res as isize
+            ))
+        }
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {

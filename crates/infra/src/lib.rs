@@ -16,6 +16,7 @@ pub mod logging;
 pub mod metadata;
 pub mod music_charts;
 pub mod music_charts_yandex;
+pub mod music_download;
 pub mod music_radio;
 pub mod music_search_direct;
 pub mod music_search_soundcloud;
@@ -78,6 +79,7 @@ pub use metadata::{
 pub use music_charts::{
     fetch_music_chart, fetch_similar_artists, lookup_music_track_context, MusicTrackContext,
 };
+pub use music_download::download_audio_to_file_proxied;
 pub use music_radio::{
     cleanup_music_temp_cache, download_audio_to_file, download_audio_to_file_with_progress,
     extract_playable_tracks_from_torrent, extract_playable_tracks_with_options,

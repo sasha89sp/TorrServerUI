@@ -154,6 +154,84 @@ pub fn wire_browser_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             }
         });
     }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        bs.on_resolve_choice(move |action| {
+            let (is_file, target) = if let Some(win) = w.upgrade() {
+                let g = win.global::<BrowserState>();
+                let res = (g.get_choice_is_torrent_file(), g.get_choice_target().to_string());
+                g.set_choice_open(false);
+                g.set_choice_target(SharedString::from(""));
+                res
+            } else {
+                return;
+            };
+            if target.trim().is_empty() || action == 3 {
+                if is_file && action == 3 {
+                    show_toast(&c.runtime, &w, format!("Файл сохранён: {target}"));
+                }
+                return;
+            }
+            if is_file {
+                let path = std::path::PathBuf::from(&target);
+                if action == 0 || action == 2 {
+                    let eng = c.settings.lock().map(|s| s.engine.clone()).unwrap_or_default();
+                    let client = c.engine.build_client(&eng);
+                    let p_up = path.clone();
+                    let c_up = Arc::clone(&c);
+                    let w_up = w.clone();
+                    c.runtime.spawn(async move {
+                        match client.upload_torrent_file(&p_up).await {
+                            Ok(_) => show_toast(&c_up.runtime, &w_up, "Торрент добавлен в MatriX."),
+                            Err(e) => show_toast(&c_up.runtime, &w_up, format!("Ошибка MatriX: {e}")),
+                        }
+                    });
+                }
+                if action == 1 || action == 2 {
+                    crate::downloads_intake::handle_dropped_torrent_files(&c, w.clone(), vec![path]);
+                }
+            } else {
+                if action == 0 || action == 2 {
+                    add_magnet_action(&c, w.clone(), target.clone());
+                }
+                if action == 1 || action == 2 {
+                    crate::downloads_intake::submit_add_magnet_or_url(&c, w.clone(), target);
+                }
+            }
+        });
+    }
+}
+
+pub fn open_browser_choice_modal(
+    weak: &SendWeakMainWindow,
+    is_torrent_file: bool,
+    target: String,
+) {
+    let label = if is_torrent_file {
+        let name = std::path::Path::new(&target)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("download.torrent");
+        format!("Сохранено в AsrX (UserData/Downloads/torrents_tmp):\n{name}")
+    } else {
+        let preview: String = target.chars().take(90).collect();
+        if target.chars().count() > 90 {
+            format!("{preview}…")
+        } else {
+            preview
+        }
+    };
+    let w_ui = weak.clone();
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(win) = w_ui.upgrade() {
+            let bs = win.global::<BrowserState>();
+            bs.set_choice_is_torrent_file(is_torrent_file);
+            bs.set_choice_label(SharedString::from(label));
+            bs.set_choice_target(SharedString::from(target));
+            bs.set_choice_open(true);
+        }
+    });
 }
 
 pub fn launch_browser_url_action(
@@ -272,8 +350,10 @@ pub fn launch_browser_url_action(
 
         let res = open_rutracker_webview(url, data_dir, proxy, is_dark, move |ev| match ev {
             WebViewEvent::MagnetClicked(magnet) => {
-                add_magnet_action(&ctrl_cb, weak_cb.clone_weak(), magnet);
-                show_toast(&ctrl_cb.runtime, &weak_cb, "Magnet из браузера отправлен в MatriX.");
+                open_browser_choice_modal(&weak_cb, false, magnet);
+            }
+            WebViewEvent::TorrentDownloaded { path, .. } => {
+                open_browser_choice_modal(&weak_cb, true, path.display().to_string());
             }
             WebViewEvent::CookiesHarvested(cookie_header) => {
                 if let Ok(mut g) = ctrl_cb.search.rutracker_cookie.lock() {

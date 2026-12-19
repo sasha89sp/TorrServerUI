@@ -791,3 +791,13 @@
     - Эвристический карантин потенциально опасных исполняемых файлов/скриптов с диалогом снятия карантина `QuarantineModal`.
   - **Декомпозиция слоёв:** для соблюдения лимита 500 строк контроллер инспектора разделен на `downloads_inspector.rs` и `downloads_intake.rs`, а вкладки инспектора Slint — на `downloads_inspector_tabs.slint` и `downloads_inspector_engine_tabs.slint`.
 - **Причина:** Превращает раздел «Загрузки» в современный, цельный центр управления офлайн-медиатекой и поиском в одном окне без необходимости переключаться между вкладками, повышает безопасность загружаемых файлов и даёт детальный контроль над отдельными файлами раздачи.
+
+## ADR-061: Встроенный кроссплатформенный `libmpv` (динамическая загрузка без новых крейтов), перехват `.torrent`/`magnet:`, фиксы Tor `.onion` 502, YouTube Music, P2P-инвайты и Win32 Shell API (`v1.5.0`)
+- **Дата:** 2026-12-19
+- **Решение:**
+  - **Новые крейты в `Cargo.toml` не добавлялись:** для встроенного видеоплеера `libmpv` реализована динамическая загрузка (`LoadLibraryW`/`GetProcAddress` на Windows и `dlopen`/`dlsym` на macOS/Linux/Android) в `crates/platform/src/embedded_player_ffi.rs`, что гарантирует успешную компиляцию на всех CI-раннерах без C-заголовков и `mpv.lib`.
+  - **Программный рендер `MPV_RENDER_API_TYPE_SW` → RGBA (`embedded_player.rs`, `embedded_player_bridge.rs`, `embedded_player_overlay.slint`):** поскольку Slint работает через software-рендерер, видео отображается в Slint `Image` с полноценным альфа-оверлеем элементов управления, автосохранением позиции в SQLite `playback_positions` и Lampa timeline и кнопкой перехода во внешний плеер с текущего таймкода. Если `libmpv` отсутствует или пользователь выбрал **«Внешний плеер»** в **Настройки → Плееры**, приложение автоматически запускает внешний плеер.
+  - **CI-бандлинг `libmpv` (`build-windows.yml`, `build-macos.yml`, `build-android.yml`):** добавлена автоматическая попытка включить `libmpv-2.dll`, `libmpv.2.dylib` и `jniLibs/arm64-v8a/libmpv.so` в релизные артефакты с безопасным fallback-предупреждением при недоступности внешнего зеркала (с сохранением `CARGO_BUILD_JOBS: "1"` на Android).
+  - **Ускорение папок Windows (`capabilities.rs`), читаемый `CHANGELOG.md` (`changelog_fmt.rs`), P2P-инвайты (`worker_rooms.rs`, `community_drawer.slint`), перехват `.torrent`/`magnet:` (`browser_choice_modal.slint`, `webview_win.rs`, `webview_macos.rs`, `WebViewActivity.kt`), фиксы Tor `.onion` 502 (`embedded_tor.rs`, `http_proxy.rs`) и YouTube Music (`music_search_youtube.rs`, `music_download.rs`).**
+- **Причина:** Закрывает все 7 запрошенных улучшений одновременно без раздувания зависимостей, с полным соблюдением лимита 500 строк и плавным fallback на всех платформах.
+

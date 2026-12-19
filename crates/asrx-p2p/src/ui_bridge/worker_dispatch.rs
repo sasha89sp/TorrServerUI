@@ -19,7 +19,8 @@ use crate::ui_bridge::worker_prefs::{
     handle_update_display_name,
 };
 use crate::ui_bridge::worker_rooms::{
-    create_room, download_by_ticket, join_geo_room, join_invite_room, kick_peer, leave_room,
+    create_room, create_room_invite, download_by_ticket, join_geo_room, join_invite_room,
+    kick_peer, leave_room,
 };
 use crate::ui_bridge::worker_state::WorkerState;
 
@@ -178,6 +179,9 @@ pub(crate) async fn dispatch_command(
         }
         P2pUiCommand::CreateRoom { room_id, room_type } => {
             create_room(st, &room_id, room_type, pkt_tx).await?;
+        }
+        P2pUiCommand::CreateRoomInvite { room_id } => {
+            create_room_invite(st, &room_id)?;
         }
         P2pUiCommand::LeaveRoom { room_id } => {
             leave_room(st, &room_id);

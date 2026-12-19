@@ -1,0 +1,191 @@
+import { Slider } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { EmbeddedPlayerState } from "../embedded_player_state.slint";
+
+component PlayerCtrlBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> accent: false;
+    callback clicked();
+
+    height: 32px;
+    min-width: 38px;
+    border-radius: Theme.radius-control;
+    background: accent
+        ? (ta.has-hover ? Theme.accent.brighter(0.1) : Theme.accent)
+        : (ta.has-hover ? #FFFFFF28 : #FFFFFF14);
+    border-width: accent ? 0px : 1px;
+    border-color: #FFFFFF22;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text {
+            text: root.label;
+            color: accent ? Theme.text-on-accent : #FFFFFF;
+            font-size: Theme.font-badge;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component EmbeddedPlayerOverlay inherits Rectangle {
+    background: #000000F2;
+
+    TouchArea { }
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+
+        // Top bar
+        HorizontalLayout {
+            height: 36px;
+            spacing: 8px;
+
+            Text {
+                text: EmbeddedPlayerState.title != "" ? EmbeddedPlayerState.title : "Встроенный плеер MPV";
+                color: #FFFFFF;
+                font-size: Theme.font-panel-title;
+                font-weight: 600;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+
+            PlayerCtrlBtn {
+                label: "Во внешнем плеере";
+                clicked => { EmbeddedPlayerState.open-external(); }
+            }
+
+            PlayerCtrlBtn {
+                label: "Закрыть";
+                clicked => { EmbeddedPlayerState.close-player(); }
+            }
+        }
+
+        // Video surface
+        Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+            background: #05070B;
+            border-radius: Theme.radius-card;
+            border-width: 1px;
+            border-color: #FFFFFF1A;
+
+            if EmbeddedPlayerState.has-frame : Image {
+                width: parent.width;
+                height: parent.height;
+                source: EmbeddedPlayerState.frame;
+                image-fit: contain;
+            }
+
+            if !EmbeddedPlayerState.has-frame : VerticalLayout {
+                alignment: center;
+                spacing: 8px;
+                Text {
+                    text: EmbeddedPlayerState.status-note != ""
+                        ? EmbeddedPlayerState.status-note
+                        : "Буферизация видеопотока (libmpv)...";
+                    color: #C8D1DC;
+                    font-size: Theme.font-body;
+                    horizontal-alignment: center;
+                }
+            }
+
+            TouchArea {
+                clicked => { EmbeddedPlayerState.toggle-play(); }
+            }
+        }
+
+        // Bottom OSD bar
+        Rectangle {
+            height: 76px;
+            border-radius: Theme.radius-card;
+            background: #10141CE0;
+            border-width: 1px;
+            border-color: #FFFFFF1F;
+
+            VerticalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                padding-top: 8px;
+                padding-bottom: 8px;
+                spacing: 6px;
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    height: 22px;
+
+                    Text {
+                        text: EmbeddedPlayerState.position-text;
+                        color: #FFFFFF;
+                        font-size: Theme.font-badge;
+                        vertical-alignment: center;
+                        min-width: 44px;
+                    }
+
+                    Slider {
+                        horizontal-stretch: 1;
+                        minimum: 0;
+                        maximum: max(1, EmbeddedPlayerState.duration-secs);
+                        value: EmbeddedPlayerState.position-secs;
+                        released(val) => { EmbeddedPlayerState.seek-to(val); }
+                    }
+
+                    Text {
+                        text: EmbeddedPlayerState.duration-text;
+                        color: #AEB8C5;
+                        font-size: Theme.font-badge;
+                        vertical-alignment: center;
+                        horizontal-alignment: right;
+                        min-width: 44px;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    height: 32px;
+
+                    PlayerCtrlBtn {
+                        label: "-10 с";
+                        clicked => { EmbeddedPlayerState.seek-rel(-10); }
+                    }
+
+                    PlayerCtrlBtn {
+                        label: EmbeddedPlayerState.playing ? "Пауза" : "Пуск";
+                        accent: true;
+                        min-width: 78px;
+                        clicked => { EmbeddedPlayerState.toggle-play(); }
+                    }
+
+                    PlayerCtrlBtn {
+                        label: "+10 с";
+                        clicked => { EmbeddedPlayerState.seek-rel(10); }
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    PlayerCtrlBtn {
+                        label: EmbeddedPlayerState.muted ? "Без звука" : "Звук";
+                        clicked => { EmbeddedPlayerState.toggle-mute(); }
+                    }
+
+                    Slider {
+                        width: 110px;
+                        minimum: 0;
+                        maximum: 100;
+                        value: EmbeddedPlayerState.volume;
+                        changed(val) => { EmbeddedPlayerState.set-volume(val); }
+                    }
+                }
+            }
+        }
+    }
+}

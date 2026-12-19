@@ -94,7 +94,9 @@ impl AppController {
         let endpoints = detect_network_endpoints(settings.engine.port);
 
         ui.set_app_version(SharedString::from(effective_app_version()));
-        ui.set_changelog_text(SharedString::from(EMBEDDED_CHANGELOG));
+        ui.set_changelog_text(SharedString::from(
+            crate::changelog_fmt::format_changelog_for_ui(EMBEDDED_CHANGELOG),
+        ));
         ui.set_read_only_mode(self.storage.read_only);
         ui.set_data_dir_path(SharedString::from(
             self.storage.paths.root.display().to_string(),
@@ -181,6 +183,7 @@ impl AppController {
         wire_mobile_ui_callbacks(self, ui);
         crate::sidebar_power::wire_sidebar_power_callbacks(self, ui);
         crate::simple_mode_bridge::wire_simple_mode_callbacks(self, ui);
+        crate::embedded_player_bridge::sync_and_wire_embedded_player(self, ui);
         #[cfg(feature = "p2p-community")]
         crate::p2p_ui_bridge::sync_and_wire_p2p(self, ui);
         is_dark

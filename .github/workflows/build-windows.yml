@@ -95,6 +95,36 @@ jobs:
       - name: Build AsrX.exe (portable release)
         run: cargo build --release --package torrserver-app --bin AsrX --target x86_64-pc-windows-msvc
 
+      - name: Bundle libmpv-2.dll for embedded video player
+        shell: pwsh
+        run: |
+          $stage = "dist-win-x64"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          try {
+            $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest" -Headers @{ "User-Agent" = "AsrX-CI/1.0" } -TimeoutSec 30
+            $asset = $rel.assets | Where-Object { $_.name -match '^mpv-dev-x86_64-\d+\.7z$' -and $_.name -notmatch 'v3' } | Select-Object -First 1
+            if (-not $asset) {
+              $asset = $rel.assets | Where-Object { $_.name -match 'mpv-dev-x86_64.*\.7z$' } | Select-Object -First 1
+            }
+            if ($asset) {
+              $archive = "mpv-dev.7z"
+              Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $archive -TimeoutSec 120
+              New-Item -ItemType Directory -Force -Path "mpv-extract" | Out-Null
+              & 7z x $archive -o"mpv-extract" -y | Out-Null
+              $dll = Get-ChildItem -Path "mpv-extract" -Recurse -Include "libmpv-2.dll","mpv-2.dll","mpv-1.dll" | Select-Object -First 1
+              if ($dll) {
+                Copy-Item $dll.FullName "$stage/$($dll.Name)" -Force
+                Write-Host "Bundled $($dll.Name) ($($dll.Length) bytes) into $stage"
+              } else {
+                Write-Warning "libmpv DLL not found inside $($asset.name)"
+              }
+            } else {
+              Write-Warning "No matching mpv-dev-x86_64 asset found in latest shinchiro release"
+            }
+          } catch {
+            Write-Warning "Skipping libmpv-2.dll bundling: $($_.Exception.Message). App will fall back to external player if DLL is absent."
+          }
+
       - name: Package portable executable and ZIP archive
         shell: pwsh
         run: |

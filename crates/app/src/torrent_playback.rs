@@ -311,17 +311,64 @@ pub fn play_torrent_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
         ));
         crate::music_bridge::pause_music_for_video_if_enabled(&ctrl_cl, &weak);
 
-        let title_for_player = play_title.clone();
-        let launch_res = tokio::task::spawn_blocking(move || {
-            launch_video_player_with_ipc(PlayerLaunchRequest {
-                player_exe: player_exe.as_deref(),
-                custom_args: &custom_args,
-                target: &target,
-                media_title: Some(&title_for_player),
-                start_secs: resume_secs,
+        let embedded_ok = if settings.player.use_embedded_player {
+            let c_ep = Arc::clone(&ctrl_cl);
+            let w_ep = weak.clone();
+            let t_ep = target.clone();
+            let title_ep = play_title.clone();
+            let h_ep = hash.clone();
+            match tokio::task::spawn_blocking(move || {
+                crate::embedded_player_bridge::play_in_embedded_player(
+                    &c_ep,
+                    &w_ep,
+                    t_ep,
+                    title_ep,
+                    h_ep,
+                    active_file_id,
+                    is_series_hint,
+                    resume_secs,
+                )
             })
-        })
-        .await;
+            .await
+            {
+                Ok(Ok(())) => {
+                    ctrl_cl.logger.info(format!(
+                        "Started embedded libmpv player -> {logged_target}"
+                    ));
+                    true
+                }
+                Ok(Err(err)) => {
+                    ctrl_cl.logger.warn(format!(
+                        "Embedded libmpv unavailable, falling back to external player: {err}"
+                    ));
+                    false
+                }
+                Err(err) => {
+                    ctrl_cl.logger.warn(format!(
+                        "Embedded libmpv spawn_blocking failed, falling back: {err}"
+                    ));
+                    false
+                }
+            }
+        } else {
+            false
+        };
+
+        let title_for_player = play_title.clone();
+        let launch_res = if embedded_ok {
+            Ok(Ok(None))
+        } else {
+            tokio::task::spawn_blocking(move || {
+                launch_video_player_with_ipc(PlayerLaunchRequest {
+                    player_exe: player_exe.as_deref(),
+                    custom_args: &custom_args,
+                    target: &target,
+                    media_title: Some(&title_for_player),
+                    start_secs: resume_secs,
+                })
+            })
+            .await
+        };
 
         match launch_res {
             Ok(Ok(ipc_handle_opt)) => {

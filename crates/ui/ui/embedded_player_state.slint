@@ -1,0 +1,28 @@
+export global EmbeddedPlayerState {
+    in-out property <bool> use-embedded-player: true;
+    in-out property <bool> available: false;
+    in-out property <string> library-label: "libmpv не найден — автозапуск внешнего плеера";
+    in-out property <string> status-note: "";
+
+    in-out property <bool> open: false;
+    in-out property <bool> playing: false;
+    in-out property <bool> muted: false;
+    in-out property <string> title: "";
+    in-out property <string> source-url: "";
+    in-out property <float> position-secs: 0;
+    in-out property <float> duration-secs: 0;
+    in-out property <string> position-text: "00:00";
+    in-out property <string> duration-text: "00:00";
+    in-out property <float> volume: 100;
+    in-out property <bool> has-frame: false;
+    in-out property <image> frame;
+
+    callback set-use-embedded-player(bool);
+    callback toggle-play();
+    callback seek-to(float);
+    callback seek-rel(float);
+    callback set-volume(float);
+    callback toggle-mute();
+    callback close-player();
+    callback open-external();
+}

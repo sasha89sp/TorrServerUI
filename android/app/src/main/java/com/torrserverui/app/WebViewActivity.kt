@@ -159,6 +159,29 @@ class WebViewActivity : Activity() {
                 }
             }
 
+            setDownloadListener { dlUrl, _, contentDisposition, mimeType, _ ->
+                val lowerUrl = dlUrl.orEmpty().lowercase()
+                val lowerMime = mimeType.orEmpty().lowercase()
+                val lowerDisp = contentDisposition.orEmpty().lowercase()
+                val isTorrent = lowerUrl.contains(".torrent")
+                    || lowerMime == "application/x-bittorrent"
+                    || lowerDisp.contains(".torrent")
+                    || lowerUrl.starts_with("magnet:")
+                if (dlUrl.isNullOrBlank()) return@setDownloadListener
+                try {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(dlUrl))
+                    if (isTorrent) {
+                        intent.setPackage(packageName)
+                    }
+                    startActivity(intent)
+                } catch (_: Throwable) {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(dlUrl)))
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
                     progressBar?.let { pb ->

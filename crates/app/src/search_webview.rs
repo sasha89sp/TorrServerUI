@@ -4,7 +4,6 @@ use torrserver_ui::slint::{self, ComponentHandle, SharedString};
 use torrserver_ui::{MainWindow, SearchState, Theme};
 
 use crate::sync_security_bridge::persist_secret_mutation;
-use crate::torrent_actions::add_magnet_action;
 use crate::stage8_helpers::SendWeakMainWindow;
 use crate::viewmodel::AppController;
 use crate::vpn_bridge::resolve_active_vpn_socks5h;
@@ -60,10 +59,21 @@ pub fn launch_rutracker_webview_action(ctrl: &Arc<AppController>, weak: slint::W
             ctrl_cb
                 .logger
                 .info("Intercepted magnet link from RuTracker WebView2");
-            add_magnet_action(&ctrl_cb, weak_cb.clone_weak(), magnet);
+            crate::browser_bridge::open_browser_choice_modal(&weak_cb, false, magnet);
             set_webview_note(
                 &weak_cb,
-                "Magnet link sent from RuTracker WebView2 to TorrServer.",
+                "Magnet перехвачен — выберите действие в диалоге AsrX.",
+            );
+        }
+        WebViewEvent::TorrentDownloaded { path, .. } => {
+            let p_str = path.display().to_string();
+            ctrl_cb
+                .logger
+                .info(format!("Intercepted .torrent download in WebView2: {p_str}"));
+            crate::browser_bridge::open_browser_choice_modal(&weak_cb, true, p_str);
+            set_webview_note(
+                &weak_cb,
+                "Файл .torrent сохранён в AsrX — выберите действие в диалоге.",
             );
         }
         WebViewEvent::CookiesHarvested(cookie_header) => {

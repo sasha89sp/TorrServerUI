@@ -245,6 +245,16 @@ pub fn wire_p2p_community_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) 
 
     {
         let c = Arc::clone(ctrl);
+        p.on_create_room_invite(move |room_id| {
+            let rid = room_id.trim().to_string();
+            if !rid.is_empty() {
+                let _ = c.p2p.send_cmd(P2pUiCommand::CreateRoomInvite { room_id: rid });
+            }
+        });
+    }
+
+    {
+        let c = Arc::clone(ctrl);
         p.on_leave_room(move |room_id| {
             let _ = c.p2p.send_cmd(P2pUiCommand::LeaveRoom {
                 room_id: room_id.to_string(),

@@ -35,15 +35,17 @@ fn yt_http(proxy_url: Option<&str>) -> Client {
 }
 
 const PIPED_INSTANCES: &[&str] = &[
+    "https://api.piped.private.coffee",
+    "https://pipedapi.adminforge.de",
     "https://pipedapi.kavin.rocks",
-    "https://pipedapi.tokhmi.xyz",
-    "https://pipedapi.moomoo.me",
+    "https://pipedapi.ducks.party",
 ];
 
 const INVIDIOUS_INSTANCES: &[&str] = &[
     "https://inv.nadeko.net",
+    "https://yewtu.be",
+    "https://invidious.fdn.fr",
     "https://invidious.nerdvpn.de",
-    "https://yt.artemislena.eu",
 ];
 
 /// Keyless YouTube Music search via InnerTube `WEB_REMIX` (zero API key, zero login) + Piped fallback.
@@ -69,7 +71,7 @@ async fn search_innertube_web_remix(client: &Client, query: &str, limit: usize) 
         "context": {
             "client": {
                 "clientName": "WEB_REMIX",
-                "clientVersion": "1.20241120.01.00",
+                "clientVersion": "1.20250317.01.00",
                 "hl": "ru",
                 "gl": "RU"
             }
@@ -82,7 +84,7 @@ async fn search_innertube_web_remix(client: &Client, query: &str, limit: usize) 
         .header("Origin", "https://music.youtube.com")
         .header("Referer", "https://music.youtube.com/")
         .header("X-YouTube-Client-Name", "67")
-        .header("X-YouTube-Client-Version", "1.20241120.01.00")
+        .header("X-YouTube-Client-Version", "1.20250317.01.00")
         .json(&body)
         .send()
         .await
@@ -308,18 +310,46 @@ pub async fn resolve_youtube_audio_stream(
     }
 
     let client = yt_http(proxy_url);
-    // Try keyless InnerTube Android/iOS player clients first (often return unencrypted direct M4A URLs)
-    for (name, ver, ua) in [
-        ("ANDROID_MUSIC", "7.02.52", "com.google.android.apps.youtube.music/7.02.52 (Linux; U; Android 14) gzip"),
-        ("IOS", "19.29.1", "com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)"),
-    ] {
+    // Try keyless InnerTube clients ordered by current reliability for direct unencrypted audio URLs.
+    let clients = [
+        (
+            "ANDROID_VR",
+            "1.61.48",
+            "28",
+            "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+            "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+        ),
+        (
+            "ANDROID_MUSIC",
+            "8.10.52",
+            "21",
+            "https://music.youtube.com/youtubei/v1/player?prettyPrint=false",
+            "com.google.android.apps.youtube.music/8.10.52 (Linux; U; Android 14) gzip",
+        ),
+        (
+            "IOS",
+            "20.10.4",
+            "5",
+            "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+            "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+        ),
+        (
+            "VISIONOS",
+            "0.1",
+            "101",
+            "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
+        ),
+    ];
+    for (name, ver, cid, endpoint, ua) in clients {
         let body = json!({
             "context": {
                 "client": {
                     "clientName": name,
                     "clientVersion": ver,
                     "hl": "ru",
-                    "gl": "RU"
+                    "gl": "RU",
+                    "androidSdkVersion": 34
                 }
             },
             "videoId": vid,
@@ -327,8 +357,12 @@ pub async fn resolve_youtube_audio_stream(
             "racyCheckOk": true
         });
         if let Ok(resp) = client
-            .post("https://music.youtube.com/youtubei/v1/player?prettyPrint=false")
+            .post(endpoint)
             .header("User-Agent", ua)
+            .header("X-YouTube-Client-Name", cid)
+            .header("X-YouTube-Client-Version", ver)
+            .header("Origin", "https://www.youtube.com")
+            .header("Referer", "https://www.youtube.com/")
             .json(&body)
             .send()
             .await

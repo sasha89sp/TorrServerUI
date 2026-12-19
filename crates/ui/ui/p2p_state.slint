@@ -76,6 +76,7 @@ export global P2pState {
     in-out property <string> global-search-query: "";
     in-out property <bool> global-search-open: false;
     in-out property <string> invite-ticket-input: "";
+    in-out property <string> last-room-invite: "";
     in-out property <string> download-ticket-input: "";
     in-out property <string> file-transfer-status: "";
     in-out property <string> last-created-ticket: "";
@@ -131,6 +132,7 @@ export global P2pState {
     callback join-geo-room(string, string); // country, city
     callback join-room-ticket(string);
     callback create-room(string, int); // name, room-type (0=Group, 1=Channel, 2=Catalog)
+    callback create-room-invite(string); // room-id -> asrx-invite://v1/...
     callback leave-room(string);
 
     // Catalog & Trust Graph

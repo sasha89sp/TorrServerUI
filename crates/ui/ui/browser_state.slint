@@ -17,10 +17,18 @@ export global BrowserState {
     in-out property <string> status-note: "";
     in-out property <[BrowserBookmarkRow]> bookmarks;
 
+    // Choice prompt when user clicks magnet: or downloads .torrent in Built-in Browser
+    in-out property <bool> choice-open: false;
+    in-out property <bool> choice-is-torrent-file: false;
+    in-out property <string> choice-label: "";
+    in-out property <string> choice-target: ""; // magnet URI or local .torrent path inside UserData
+
     callback open-modal();
     callback close-modal();
     callback set-proxy-mode(int);
     callback launch-url(string, int);
     callback add-bookmark(string, string, int);
     callback delete-bookmark(string);
+    // action: 0 = MatriX (stream), 1 = Offline Downloads, 2 = Both, 3 = Keep file / Dismiss
+    callback resolve-choice(int);
 }

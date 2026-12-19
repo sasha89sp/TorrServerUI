@@ -212,6 +212,18 @@ impl P2pUiSink for SlintP2pSink {
                         "Создан P2P FileTicket для {file_name}"
                     )));
                 }
+                P2pUiEvent::RoomInviteCreated { room_id, ticket } => {
+                    let _ = torrserver_platform::set_clipboard_text(&ticket);
+                    p.set_last_room_invite(SharedString::from(ticket));
+                    p.set_status_note(SharedString::from(format!(
+                        "Приглашение для «{room_id}» скопировано в буфер"
+                    )));
+                    show_toast(
+                        &ctrl.runtime,
+                        &weak,
+                        format!("Ссылка-приглашение для «{room_id}» скопирована"),
+                    );
+                }
                 P2pUiEvent::StorageStatsUpdated { chat_db_bytes, index_db_bytes, blobs_bytes } => {
                     p.set_chat_bytes_text(SharedString::from(format_bytes(chat_db_bytes)));
                     p.set_index_bytes_text(SharedString::from(format_bytes(index_db_bytes)));

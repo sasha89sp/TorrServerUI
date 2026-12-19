@@ -126,6 +126,7 @@ async fn handle_http_client(client: TcpStream, upstream_socks_port: u16) -> Resu
 
     let mut headers = Vec::new();
     let mut host_header = String::new();
+    let mut content_length: usize = 0;
     loop {
         let mut line = String::new();
         let len = reader
@@ -135,13 +136,31 @@ async fn handle_http_client(client: TcpStream, upstream_socks_port: u16) -> Resu
         if len == 0 || line == "\r\n" || line == "\n" {
             break;
         }
-        if line.to_ascii_lowercase().starts_with("host:") {
+        let lower = line.to_ascii_lowercase();
+        if lower.starts_with("host:") {
             host_header = line[5..].trim().to_string();
+        } else if lower.starts_with("content-length:") {
+            if let Ok(cl) = line[15..].trim().parse::<usize>() {
+                content_length = cl.min(16 * 1024 * 1024);
+            }
         }
-        if !line.to_ascii_lowercase().starts_with("proxy-connection:")
-            && !line.to_ascii_lowercase().starts_with("connection:")
-        {
+        if !lower.starts_with("proxy-connection:") && !lower.starts_with("connection:") {
             headers.push(line);
+        }
+    }
+
+    let mut body_prefix = Vec::new();
+    if content_length > 0 && !method.eq_ignore_ascii_case("CONNECT") {
+        body_prefix.resize(content_length, 0);
+        let read_res = tokio::time::timeout(
+            std::time::Duration::from_secs(20),
+            reader.read_exact(&mut body_prefix),
+        )
+        .await;
+        if read_res.is_err() {
+            body_prefix.clear();
+        } else if let Ok(Err(_)) = read_res {
+            body_prefix.clear();
         }
     }
 
@@ -152,9 +171,7 @@ async fn handle_http_client(client: TcpStream, upstream_socks_port: u16) -> Resu
         let mut upstream = match connect_socks5_domain(upstream_socks_port, &host, port).await {
             Ok(s) => s,
             Err(err) => {
-                let _ = client_stream
-                    .write_all(b"HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n")
-                    .await;
+                send_502_html(&mut client_stream, &host, port, &err).await;
                 return Err(err);
             }
         };
@@ -166,14 +183,12 @@ async fn handle_http_client(client: TcpStream, upstream_socks_port: u16) -> Resu
         return Ok(());
     }
 
-    // Plain HTTP request (e.g. GET http://example.com/path HTTP/1.1)
+    // Plain HTTP request (e.g. GET/POST http://example.onion/path HTTP/1.1)
     let (host, port, path) = parse_plain_http_target(&target, &host_header);
     let mut upstream = match connect_socks5_domain(upstream_socks_port, &host, port).await {
         Ok(s) => s,
         Err(err) => {
-            let _ = client_stream
-                .write_all(b"HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n")
-                .await;
+            send_502_html(&mut client_stream, &host, port, &err).await;
             return Err(err);
         }
     };
@@ -187,9 +202,58 @@ async fn handle_http_client(client: TcpStream, upstream_socks_port: u16) -> Resu
         .write_all(head_buf.as_bytes())
         .await
         .map_err(|e| format!("Upstream HTTP write failed: {e}"))?;
+    if !body_prefix.is_empty() {
+        upstream
+            .write_all(&body_prefix)
+            .await
+            .map_err(|e| format!("Upstream HTTP body write failed: {e}"))?;
+    }
 
     let _ = tokio::io::copy_bidirectional(&mut client_stream, &mut upstream).await;
     Ok(())
+}
+
+fn escape_html(raw: &str) -> String {
+    raw.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
+async fn send_502_html(stream: &mut TcpStream, host: &str, port: u16, reason: &str) {
+    let is_onion = host.to_ascii_lowercase().ends_with(".onion");
+    let safe_host = escape_html(host);
+    let safe_reason = escape_html(reason);
+    let hint = if is_onion {
+        "Соединение с .onion-сервисом через встроенный Tor занимает до 60 сек. \
+         Если ошибка повторяется, попробуйте обновить страницу, сменить цепочку Tor \
+         или добавить рабочие мосты (obfs4/Snowflake) в настройках VPN/Tor."
+    } else {
+        "Проверьте соединение с локальным прокси (Tor / AmneziaWG) и повторите попытку."
+    };
+    let body = format!(
+        "<!DOCTYPE html><html lang=\"ru\"><head><meta charset=\"utf-8\">\
+         <title>502 — Ошибка прокси AsrX</title>\
+         <style>body{{font-family:system-ui,sans-serif;background:#11151d;color:#e5e7eb;\
+         max-width:620px;margin:48px auto;padding:0 20px;line-height:1.5}}\
+         .card{{background:#1a202c;border:1px solid #2d3748;border-radius:10px;padding:20px}}\
+         code{{background:#0d1117;padding:2px 6px;border-radius:4px;color:#93c5fd}}\
+         .hint{{color:#9ca3af;font-size:14px;margin-top:14px}}</style></head>\
+         <body><div class=\"card\"><h2>502 Bad Gateway — Не удалось подключиться</h2>\
+         <p>Хост: <code>{safe_host}:{port}</code></p>\
+         <p>Причина: <code>{safe_reason}</code></p>\
+         <p class=\"hint\">{hint}</p></div></body></html>"
+    );
+    let resp = format!(
+        "HTTP/1.1 502 Bad Gateway\r\n\
+         Content-Type: text/html; charset=utf-8\r\n\
+         Content-Length: {}\r\n\
+         Connection: close\r\n\r\n{}",
+        body.len(),
+        body
+    );
+    let _ = stream.write_all(resp.as_bytes()).await;
 }
 
 async fn connect_socks5_domain(

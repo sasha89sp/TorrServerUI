@@ -82,7 +82,9 @@
 - `crates/platform/src/audio_seek_fallback.rs` — надёжная перемотка и открытие аудиофайлов на `rodio`/`symphonia` (`open_sink_with_seek_fallback` с прозрачным fallback `Decoder::skip_duration` для FLAC/VBR при отказе `try_seek`).
 - `crates/platform/src/audio_player_desktop.rs` — десктопный аудиопоток `"asrx-audio"` на `rodio` 0.20 (`symphonia-all`) для Windows/macOS/Linux с `ReplayGain`, двухпоточным плавным `Crossfade` (~2.8 с), точным учётом `seek_base_ms` и горячим переподключением при смене системного аудиовыхода (`cpal`).
 - `crates/platform/src/media_controls.rs` — интеграция системных мультимедийных клавиш и шторки ОС (`souvlaki` 0.8: Windows SMTC по `HWND`, macOS Now Playing, Linux MPRIS).
-- `crates/platform/src/webview_win.rs` — изолированное опциональное окно Windows Edge WebView2 (`wry` на STA COM-потоке с поддержкой `--proxy-server` для AmneziaWG и `open_url_webview`), перехват `magnet:` и сбор cookies (`cookies_for_url`).
+- `crates/platform/src/embedded_player_ffi.rs` — zero-crate динамический загрузчик `libmpv` (`LoadLibraryW`/`dlopen`) с поиском бандл-библиотек Windows/macOS/Linux/Android и API программного рендера `sw`.
+- `crates/platform/src/embedded_player.rs` — безопасная сессия встроенного плеера `EmbeddedPlayerSession` (рендер RGBA-кадров, пауза, перемотка, громкость, EOF, `probe_libmpv_library`).
+- `crates/platform/src/webview_win.rs` — изолированное опциональное окно Windows Edge WebView2 (`wry` на STA COM-потоке с изолированным профилем прокси для AmneziaWG/Tor), перехват `magnet:` / `.torrent` (в `UserData/Downloads/torrents_tmp/`) и сбор cookies (`cookies_for_url`).
 - `crates/platform/src/webview_macos.rs` — нативное окно macOS `WKWebView` (`tao` + `wry`) для открытия ссылок внутри приложения в изолированном подпроцессе (`--internal-webview`).
 - `crates/platform/src/win_proxy.rs` — управление системным прокси Windows (WinINET `HKCU\...\Internet Settings` + `InternetSetOptionW`) без прав администратора/UAC, с сохранением/восстановлением исходных настроек и очисткой при запуске.
 - `crates/platform/src/dpapi.rs` — системная защита секретов: Windows DPAPI (`CryptProtectData`/`CryptUnprotectData`), macOS Keychain (`security`) и Android Keystore (AES-256-GCM через JNI).
@@ -105,6 +107,7 @@
 - `crates/infra/src/db_browser.rs` — SQLite-таблица закладок встроенного браузера (`browser_bookmarks`) и CRUD-методы `AppDatabase` для сохранения ссылок и режима маршрутизации (`Авто`/`AWG`/`Tor`/`Напрямую`).
 - `crates/infra/src/music_tags.rs` — чтение аудиотегов, реальной длительности, альбома, битрейта, `ReplayGain`, встроенных обложек через `lofty` 0.22, автоисправление `Windows-1251 → UTF-8` и расчёт доминирующего ambient-цвета обложки (`extract_dominant_ambient_rgb`).
 - `crates/infra/src/music_charts.rs` — бесключевой каскад обложек (`Deezer → Apple iTunes → MusicBrainz`), загрузка чартов «Топ» (`Яндекс Музыка / Deezer / Apple Music RSS`) и подбор похожих исполнителей (`Deezer Related` / `MusicBrainz`).
+- `crates/infra/src/music_download.rs` — проксируемая загрузка удалённых аудиопотоков (`download_audio_to_file_proxied`) с браузерными заголовками (`User-Agent`, `Referer`, `Origin`) против HTTP 403.
 - `crates/infra/src/music_radio.rs` — извлечение треков из торрент-сборников и прямых потоков, декодер обложек в RGBA, отменяемая HTTP-буферизация аудиофайлов, очистка `music_cache/` и сохранение в `UserData/Downloads/Music/`.
 - `crates/infra/src/music_search_direct.rs` — параллельный агрегатор бесключевого прямого музыкального поиска (0 API-ключей и 0 логина: `Hitmotop`, `Sefon`, `SoundCloud`, `YouTube Music` + опциональный `yt-dlp`) со строгим ранжированием релевантности.
 - `crates/infra/src/music_search_web.rs` — HTML-парсер прямых MP3-каталогов `Hitmotop` и `Sefon` с защитой UTF-8 границ.
@@ -264,7 +267,9 @@
 - `crates/ui/ui/components/engine_tuning_section.slint` — подсекция тонкой настройки MatriX (`/settings`, кэш/предзагрузка, экономия ОЗУ `GOGC=50`/динамический `GOMEMLIMIT`, предупреждение об индексе RuTor, интервал сидов и «Сбросить кэш RAM»).
 - `crates/ui/ui/components/matrix_update_card.slint` — карточка проверки обновлений движка TorrServer MatriX (`YouROK/TorrServer`) внизу вкладки «Настройки → Движок» с выделяемым описанием релиза и кнопкой «Копировать описание».
 - `crates/ui/ui/components/metadata_settings_card.slint` — выделенная карточка вкладки «Метаданные» в Настройках (описание каскада, ключи Kinopoisk/TMDB API в `SecretStore`, 8 переключателей провайдеров, настройки отображения оценок/трейлера/источника и управление кешем постеров).
-- `crates/ui/ui/components/players_settings_card.slint` — карточка видеоплееров (автопоиск, свой `.exe`, CLI-аргументы).
+- `crates/ui/ui/embedded_player_state.slint` — глобальное состояние Slint `EmbeddedPlayerState` для встроенного видеоплеера `libmpv` и переключателя режима в настройках.
+- `crates/ui/ui/components/embedded_player_overlay.slint` — полноэкранный оверлей встроенного плеера `libmpv` с RGBA-видеоповерхностью и OSD-контролами на токенах `Theme.*`.
+- `crates/ui/ui/components/players_settings_card.slint` — карточка видеоплееров (переключатель `Встроенный MPV / Внешний плеер`, статус `libmpv`, автопоиск, свой `.exe`, CLI-аргументы).
 - `crates/ui/ui/components/simple_mode_card.slint` — карточка переключения «Простого режима (Для дома)» в **Настройки → Основные** с подсказкой для macOS о плеере `IINA`.
 - `crates/ui/ui/components/mac_player_modal.slint` — дружелюбное модальное окно предложения установки `IINA` (`iina.io` + «Проверить снова») при отсутствии MKV-плеера на macOS.
 - `crates/ui/ui/components/settings_view.slint` — экран настроек с 10 компактными вкладками с горизонтальной прокруткой (*Основные*, *Движок* + `MatrixUpdateCard`, *Поиск*, *Метаданные*, *Загрузки*, *VPN*, *Плейлисты*, *Хранилище*, *Музыка*, *P2P / Сообщество*).
@@ -276,6 +281,7 @@
 - `crates/ui/ui/components/community_catalog_view.slint` — единый экран вечного каталога (фильтры категорий/сортировки, поиск, `+ Предложить`, карточки с `BLAKE3 ✓`, trust %, голосованием и свёрнутым предупреждением malware с ручным раскрытием).
 - `crates/ui/ui/components/community_drawer.slint` — правая выдвижная панель (320px: `Файлы`, `Комната`, `Закладки`, `P2P` с подвкладками `Сеть / Контакты / Диагн.` и переподключением bootstrap через VPN).
 - `crates/ui/ui/components/community_modals.slint` — модальные окна создания/входа/гео-комнаты, мини-карточки пира (`Petname`, `WoT 1.0`, `Игнор`, `Написать 1-на-1`) и публикации в каталог.
+- `crates/ui/ui/components/browser_choice_modal.slint` — модалка выбора действия для перехваченных `.torrent`/`magnet:` ссылок (`В MatriX` / `Скачать офлайн` / `В оба` / `Сохранить файл`).
 - `crates/ui/ui/components/browser_modal.slint` — модальное окно встроенного браузера с выбором маршрута (`Авто`, `AmneziaWG`, `Tor (.onion)`, `Напрямую`), защитой от DNS-утечек и списком SQLite-закладок.
 - `crates/ui/ui/components/p2p_settings_card.slint` — карточка **Настройки → P2P / Сообщество** (Эко-режим, `relay-only`, редактируемые relay/bootstrap адреса, политика хранения 90д / кэш 1..50 ГБ / сохранение `magnet:`, экспорт/импорт `24 слов BIP39` и зашифрованного бэкапа `.axid`).
 - `crates/ui/ui/components/music_view.slint` — основной экран «Моя волна (музыка)» с единым верхним плеером `MusicPlayerDeck`, лентой вкладок `MusicPlaylistTabs`, модалками звука/действий и прокручиваемыми фильтрами/очередью.
@@ -373,6 +379,8 @@
 - `crates/app/src/app_updater_bridge.rs` — контроллер проверки обновлений `AsrX`, настройки `update_repo`, привязки 2-шагового апдейтера, «Благодарностей Open Source» и скрытого селектора заголовка (`custom_title_mode`).
 - `crates/app/src/app_updater_apply.rs` — реализация 2-шагового безопасного апдейтера (Шаг 1 скачивания + `SHA-256` в `UserData/Updates/`, Шаг 2: превентивный бэкап + чистая остановка радио/музыки/VPN+Tor/`librqbit`/`aria2c`/LAN/`asrx-p2p`/MatriX + `checkpoint_truncate` + безопасная замена), «Открыть папку» и публикация `OPEN_SOURCE_CREDITS` в UI.
 - `crates/app/src/link_opener.rs` — единый маршрутизатор открытия ссылок (КП, IMDb, Трейлер, тема трекера, Open Source проекты) в системный браузер или встроенное окно (`Edge WebView2` / `macOS WKWebView` / `Android WebViewActivity`).
+- `crates/app/src/changelog_fmt.rs` — очистка Markdown-разметки `CHANGELOG.md` для читаемого отображения на экране «О программе».
+- `crates/app/src/embedded_player_bridge.rs` — мост встроенного `libmpv` плеера: фоновый рендер-поток, обновление `EmbeddedPlayerState`, синхронизация позиции в SQLite `playback_positions` и Lampa timeline, переход во внешний плеер с текущего таймкода.
 - `crates/app/src/playback_ipc.rs` — фоновый монитор точной позиции просмотра MPV/VLC IPC с записью в SQLite `playback_positions`, обновлением бейджей карточек и синхронизацией в `lampa_timeline` LAN-моста.
 - `crates/app/src/series_tracker_bridge.rs` — контроллер опционального трекера новых серий (колбэки `SeriesTrackerState`, периодический цикл, исключение сериалов и 1-кликовая автозамена раздачи в MatriX с миграцией просмотренных серий по `SxxExx`, позиций, заметок, плейлистов и постера).
 - `crates/app/src/os_bridge.rs` — мост Win32 `HWND`: геометрия окна, DWM dark titlebar, `WM_DROPFILES`, системный трей и фокус окна.

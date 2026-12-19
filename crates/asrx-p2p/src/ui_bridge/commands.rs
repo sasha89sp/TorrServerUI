@@ -148,6 +148,9 @@ pub enum P2pUiCommand {
         room_id: String,
         room_type: RoomType,
     },
+    CreateRoomInvite {
+        room_id: String,
+    },
     LeaveRoom {
         room_id: String,
     },
@@ -280,6 +283,10 @@ pub enum P2pUiEvent {
         ticket: String,
         file_blake3: String,
         file_name: String,
+    },
+    RoomInviteCreated {
+        room_id: String,
+        ticket: String,
     },
     StorageStatsUpdated {
         chat_db_bytes: u64,

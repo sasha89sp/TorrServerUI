@@ -57,10 +57,8 @@ pub fn spawn_macos_webview_child(
     cmd.arg("--internal-webview").arg(url).arg("--title").arg(title);
     if harvest_cookies {
         cmd.arg("--harvest-cookies");
-        cmd.stdout(Stdio::piped());
-    } else {
-        cmd.stdout(Stdio::null());
     }
+    cmd.stdout(Stdio::piped());
     cmd.stderr(Stdio::null());
     cmd.spawn()
         .map_err(|e| format!("Failed to spawn macOS WKWebView helper: {e}"))
@@ -140,10 +138,8 @@ pub fn run_macos_webview_subprocess(
             .with_navigation_handler(move |nav_url| {
                 let lower = nav_url.to_ascii_lowercase();
                 if lower.starts_with("magnet:") {
-                    if harvest_cookies {
-                        println!("ASRX_WV_MAGNET:{nav_url}");
-                        let _ = io::stdout().flush();
-                    }
+                    println!("ASRX_WV_MAGNET:{nav_url}");
+                    let _ = io::stdout().flush();
                     return false;
                 }
                 lower.starts_with("http://")

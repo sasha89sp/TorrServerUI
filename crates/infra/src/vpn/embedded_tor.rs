@@ -416,21 +416,20 @@ impl EmbeddedTorBackend {
                             return;
                         };
                         let (host, port) = target.host_and_port();
-                        let tor_stream = match tokio::time::timeout(
-                            Duration::from_secs(25),
-                            client.connect((host.as_str(), port)),
-                        )
-                        .await
-                        {
-                            Ok(Ok(s)) => s,
-                            _ => {
-                                let _ = send_socks5_reply(&mut stream, 0x04).await;
-                                return;
+                        let is_onion = host.to_ascii_lowercase().ends_with(".onion");
+                        let timeout_dur = Duration::from_secs(if is_onion { 60 } else { 25 });
+                        let attempts = if is_onion { 2 } else { 1 };
+                        let mut connected = None;
+                        for i in 0..attempts {
+                            if let Ok(Ok(s)) = tokio::time::timeout(timeout_dur, client.connect((host.as_str(), port))).await {
+                                connected = Some(s);
+                                break;
                             }
-                        };
+                            if i + 1 < attempts { tokio::time::sleep(Duration::from_millis(1500)).await; }
+                        }
+                        let Some(tor_stream) = connected else { let _ = send_socks5_reply(&mut stream, 0x04).await; return; };
                         if send_socks5_reply(&mut stream, 0x00).await.is_ok() {
-                            super::traffic::copy_bidirectional_counted(stream, tor_stream, cnt)
-                                .await;
+                            super::traffic::copy_bidirectional_counted(stream, tor_stream, cnt).await;
                         }
                     });
                 }

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use torrserver_core::{parse_track_metadata, percent_encode_basic, EngineMode, MusicTrack};
 use torrserver_infra::{
     detect_network_endpoints, discover_tv_renderers, download_audio_to_file,
-    resolve_direct_track_playback_url, resolve_music_save_path,
+    download_audio_to_file_proxied, resolve_direct_track_playback_url, resolve_music_save_path,
 };
 use torrserver_platform::{resolve_portable_path, reveal_in_file_manager, set_clipboard_text};
 use torrserver_ui::slint;
@@ -279,7 +279,7 @@ pub fn save_track_to_disk_async(
             let ytdlp_en = c.settings.lock().map(|s| s.music.ytdlp_enabled).unwrap_or(true);
             let ytdlp = c.music.active_ytdlp_path(ytdlp_en);
             match resolve_direct_track_playback_url(&track, ytdlp.as_deref(), proxy.as_deref()).await {
-                Ok((url, _ext)) => download_audio_to_file(&url, &dest, || false)
+                Ok((url, _ext)) => download_audio_to_file_proxied(&url, &dest, proxy.as_deref())
                     .await
                     .map(|_| dest.clone()),
                 Err(err) => Err(err),

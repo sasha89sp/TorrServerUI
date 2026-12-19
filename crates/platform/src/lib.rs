@@ -13,6 +13,8 @@ pub mod capabilities;
 pub mod clipboard;
 pub mod dialogs;
 pub mod dpapi;
+pub mod embedded_player;
+mod embedded_player_ffi;
 pub mod media_controls;
 pub mod notify;
 pub mod paths;
@@ -49,6 +51,7 @@ pub use dialogs::{
     pick_json_file, pick_torrent_file, pick_vpn_conf_file,
 };
 pub use dpapi::{dpapi_protect, dpapi_unprotect};
+pub use embedded_player::{probe_libmpv_library, EmbeddedPlayerSession};
 pub use media_controls::{poll_android_media_action, OsMediaControls, OsMediaEvent};
 pub use notify::send_os_notification;
 pub use paths::{

@@ -4,6 +4,7 @@ import { SyncSecurityState } from "../stage67_state.slint";
 import { MiniConsoleState, DownloadsState, PlatformCapsState } from "../stage8_state.slint";
 import { ShareState } from "../share_state.slint";
 import { BrowserState } from "../browser_state.slint";
+import { EmbeddedPlayerState } from "../embedded_player_state.slint";
 import { PowerState } from "../power_state.slint";
 import { FrameLightbox } from "frame_lightbox.slint";
 import { DbConflictModal } from "db_conflict_modal.slint";
@@ -12,6 +13,8 @@ import { DeleteDownloadModal } from "delete_download_modal.slint";
 import { MacPlayerModal } from "mac_player_modal.slint";
 import { ShareModal } from "share_modal.slint";
 import { BrowserModal } from "browser_modal.slint";
+import { BrowserChoiceModal } from "browser_choice_modal.slint";
+import { EmbeddedPlayerOverlay } from "embedded_player_overlay.slint";
 import { PowerTimerModal, PowerCountdownModal } from "power_modal.slint";
 import { TvHomeOverlay } from "tv_home_grid.slint";
 import { TorrentSummaryRow } from "../types.slint";
@@ -130,6 +133,7 @@ export component MainOverlays inherits Rectangle {
     if PlatformCapsState.player-prompt-open : MacPlayerModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
     if ShareState.modal-open : ShareModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
     if BrowserState.modal-open : BrowserModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
+    if BrowserState.choice-open : BrowserChoiceModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
     if PowerState.modal-open : PowerTimerModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
     if PowerState.countdown-open : PowerCountdownModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
     if DownloadsState.add-magnet-open : AddMagnetModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
@@ -141,5 +145,8 @@ export component MainOverlays inherits Rectangle {
         torrents: root.tv-torrents;
         open-tab(idx) => { root.tv-open-tab(idx); }
         play-torrent(h) => { root.tv-play-torrent(h); }
+    }
+    if EmbeddedPlayerState.open : EmbeddedPlayerOverlay {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
     }
 }

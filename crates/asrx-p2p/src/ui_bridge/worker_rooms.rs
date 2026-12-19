@@ -171,6 +171,63 @@ pub(crate) fn leave_room(st: &mut WorkerState, room_id: &str) {
     }
 }
 
+pub(crate) fn create_room_invite(st: &mut WorkerState, room_id: &str) -> P2pResult<()> {
+    let clean = room_id.trim();
+    if clean.is_empty() {
+        return Err(P2pError::InvalidInput("Пустой ID комнаты".into()));
+    }
+    let id = st.ensure_identity()?;
+    let my_id = id.endpoint_id_hex();
+    let (mut room_type, mut key_epoch, mut admin_ids) = (
+        NetRoomType::Group,
+        1u64,
+        vec![my_id.clone()],
+    );
+    if let Some(sec) = st.room_security.get(clean) {
+        room_type = sec.room_type;
+        key_epoch = sec.current_epoch.max(1);
+        if !sec.admin_ids.is_empty() {
+            admin_ids = sec.admin_ids.clone();
+        }
+    } else if let Ok(db) = st.ensure_chat_db() {
+        if let Ok(conn) = db.lock_conn() {
+            let row = conn.query_row(
+                "SELECT room_type, current_epoch, admin_ids FROM rooms WHERE room_id = ?1",
+                rusqlite::params![clean],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, String>(2).unwrap_or_default(),
+                    ))
+                },
+            );
+            if let Ok((rt_s, epoch, admins_json)) = row {
+                room_type = NetRoomType::from(RoomType::from_str_lossy(&rt_s));
+                key_epoch = epoch.max(1) as u64;
+                if let Ok(parsed) = serde_json::from_str::<Vec<String>>(&admins_json) {
+                    if !parsed.is_empty() {
+                        admin_ids = parsed;
+                    }
+                }
+            }
+        }
+    }
+    let mut bootstrap_peers = vec![my_id];
+    for p in st.connected_peers.iter().take(4) {
+        if !bootstrap_peers.contains(p) {
+            bootstrap_peers.push(p.clone());
+        }
+    }
+    let ticket = InviteTicket::generate(clean, room_type, bootstrap_peers, key_epoch, admin_ids)?;
+    let encoded = ticket.encode_string()?;
+    st.sink.emit(P2pUiEvent::RoomInviteCreated {
+        room_id: clean.to_string(),
+        ticket: encoded,
+    });
+    Ok(())
+}
+
 pub(crate) async fn kick_peer(
     st: &mut WorkerState,
     room_id: &str,

@@ -3,6 +3,7 @@ import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { PlayerRow } from "../types.slint";
 import { PlatformCapsState } from "../stage8_state.slint";
+import { EmbeddedPlayerState } from "../embedded_player_state.slint";
 import { SelectDropdown } from "ui_controls.slint";
 
 component PlayerBtn inherits Rectangle {
@@ -69,6 +70,31 @@ export component PlayersSettingsCard inherits Rectangle {
             color: Theme.text-primary;
             font-size: Theme.font-panel-title;
             font-weight: 600;
+        }
+
+        VerticalLayout {
+            spacing: 6px;
+            HorizontalLayout {
+                spacing: 8px;
+                PlayerBtn {
+                    horizontal-stretch: 1;
+                    label: "Встроенный плеер MPV (рекомендуется)";
+                    primary: EmbeddedPlayerState.use-embedded-player;
+                    clicked => { EmbeddedPlayerState.set-use-embedded-player(true); }
+                }
+                PlayerBtn {
+                    horizontal-stretch: 1;
+                    label: "Внешний плеер";
+                    primary: !EmbeddedPlayerState.use-embedded-player;
+                    clicked => { EmbeddedPlayerState.set-use-embedded-player(false); }
+                }
+            }
+            Text {
+                text: EmbeddedPlayerState.library-label;
+                color: EmbeddedPlayerState.available ? Theme.status-success : Theme.text-muted;
+                font-size: Theme.font-badge;
+                wrap: word-wrap;
+            }
         }
 
         if !compact : HorizontalLayout {

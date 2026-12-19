@@ -282,9 +282,15 @@ impl EngineSettings {
     }
 }
 
+fn default_use_embedded_player() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PlayerSettings {
+    #[serde(default = "default_use_embedded_player")]
+    pub use_embedded_player: bool,
     pub selected_player: String,
     pub custom_exe_path: String,
     pub custom_args: String,
@@ -293,6 +299,7 @@ pub struct PlayerSettings {
 impl Default for PlayerSettings {
     fn default() -> Self {
         Self {
+            use_embedded_player: true,
             selected_player: String::new(),
             custom_exe_path: String::new(),
             custom_args: String::new(),

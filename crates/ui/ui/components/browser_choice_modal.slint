@@ -1,0 +1,110 @@
+import { Theme } from "../theme.slint";
+import { BrowserState } from "../browser_state.slint";
+
+component ChoiceBtn inherits Rectangle {
+    in property <string> label;
+    in property <string> sublabel: "";
+    in property <bool> primary: false;
+    callback clicked();
+
+    height: root.sublabel == "" ? 34px : 46px;
+    border-radius: Theme.radius-control;
+    background: root.primary
+        ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-base);
+    border-width: root.primary ? 0px : 1px;
+    border-color: ta.has-hover ? Theme.accent.transparentize(0.4) : Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    VerticalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        alignment: center;
+        spacing: 1px;
+        Text {
+            text: root.label;
+            color: root.primary ? Theme.text-on-accent : Theme.text-primary;
+            font-size: Theme.font-meta;
+            font-weight: 600;
+            horizontal-alignment: center;
+        }
+        if root.sublabel != "" : Text {
+            text: root.sublabel;
+            color: root.primary ? Theme.text-on-accent.transparentize(0.2) : Theme.text-muted;
+            font-size: 10px;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component BrowserChoiceModal inherits Rectangle {
+    background: #00000088;
+
+    TouchArea {
+        clicked => { BrowserState.resolve-choice(3); }
+    }
+
+    Rectangle {
+        width: min(parent.width - 28px, 440px);
+        height: min(parent.height - 40px, 340px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: Theme.radius-modal;
+        background: Theme.bg-surface;
+        border-width: 1px;
+        border-color: Theme.border-default;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000070;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 18px;
+            spacing: 10px;
+            alignment: center;
+
+            Text {
+                text: BrowserState.choice-is-torrent-file
+                    ? "Скачан .torrent из браузера"
+                    : "Получена magnet-ссылка";
+                color: Theme.text-primary;
+                font-size: Theme.font-panel-title;
+                font-weight: 700;
+            }
+
+            Text {
+                text: BrowserState.choice-label;
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                wrap: word-wrap;
+            }
+
+            ChoiceBtn {
+                primary: true;
+                label: "В TorrServer MatriX";
+                sublabel: "Добавить для мгновенного онлайн-просмотра";
+                clicked => { BrowserState.resolve-choice(0); }
+            }
+            ChoiceBtn {
+                label: "Скачать офлайн";
+                sublabel: "Добавить в Загрузки (librqbit / aria2c)";
+                clicked => { BrowserState.resolve-choice(1); }
+            }
+            ChoiceBtn {
+                label: "В оба (MatriX + Офлайн)";
+                sublabel: "Можно смотреть сразу и сохранить на диск";
+                clicked => { BrowserState.resolve-choice(2); }
+            }
+            ChoiceBtn {
+                label: BrowserState.choice-is-torrent-file
+                    ? "Только сохранить файл в AsrX"
+                    : "Отмена";
+                clicked => { BrowserState.resolve-choice(3); }
+            }
+        }
+    }
+}

@@ -137,6 +137,7 @@ export component CommunitySidebar inherits Rectangle {
                 }
                 CommIconBtn {
                     icon: @image-url("../icons/plus.svg");
+                    label: "Новая";
                     active: P2pState.create-room-modal-open;
                     clicked => {
                         P2pState.create-room-tab = 0;

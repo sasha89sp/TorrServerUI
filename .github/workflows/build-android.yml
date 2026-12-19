@@ -297,6 +297,27 @@ jobs:
           "${LLVM_BIN}/llvm-readelf" -h "${MATRIX_SO}" | grep -q "AArch64"
           echo "Verified AArch64 ELF binary bundled at ${MATRIX_SO} (${SIZE_BYTES} bytes)"
 
+      - name: Bundle optional libmpv.so (arm64-v8a) for embedded player
+        run: |
+          set +e
+          MPV_SO="android/app/src/main/jniLibs/arm64-v8a/libmpv.so"
+          mkdir -p "$(dirname "${MPV_SO}")"
+          MPV_URL="$(curl -fsSL -H 'User-Agent: AsrX-CI/1.0' 'https://api.github.com/repos/mpv-android/mpv-android/releases/latest' | python3 -c 'import sys,json; d=json.load(sys.stdin); print(next((a["browser_download_url"] for a in d.get("assets",[]) if "arm64-v8a" in a["name"] and a["name"].endswith(".apk")), ""))' 2>/dev/null)"
+          if [ -n "${MPV_URL}" ]; then
+            curl -fsSL --retry 2 --retry-delay 2 "${MPV_URL}" -o /tmp/mpv-android.apk
+            if [ -f /tmp/mpv-android.apk ]; then
+              unzip -jo /tmp/mpv-android.apk "lib/arm64-v8a/libmpv.so" -d "$(dirname "${MPV_SO}")" >/dev/null 2>&1 || true
+              rm -f /tmp/mpv-android.apk
+            fi
+          fi
+          if [ -f "${MPV_SO}" ]; then
+            ls -lh "${MPV_SO}"
+            echo "Bundled libmpv.so (arm64-v8a) into jniLibs"
+          else
+            echo "::warning::Prebuilt libmpv.so (arm64-v8a) not fetched; embedded player will gracefully fall back to external Android player"
+          fi
+          exit 0
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:

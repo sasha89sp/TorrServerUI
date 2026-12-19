@@ -3,6 +3,7 @@ use std::path::PathBuf;
 #[derive(Debug, Clone)]
 pub enum WebViewEvent {
     MagnetClicked(String),
+    TorrentDownloaded { path: PathBuf, url: String },
     CookiesHarvested(String),
     Closed,
     Error(String),
@@ -232,8 +233,34 @@ fn run_win32_webview2_window(
             return;
         };
         let host = Win32HostHandle(nz_hwnd);
-        let mut web_context = WebContext::new(Some(data_dir));
+        let torrents_tmp_dir = data_dir
+            .parent()
+            .unwrap_or(&data_dir)
+            .join("Downloads")
+            .join("torrents_tmp");
+        let _ = std::fs::create_dir_all(&torrents_tmp_dir);
+
+        let effective_profile_dir = if let Some(ref p) = proxy_url {
+            if !p.trim().is_empty() {
+                let sub = if url.to_ascii_lowercase().contains(".onion") {
+                    "tor_onion"
+                } else {
+                    "proxied"
+                };
+                let isolated = data_dir.join(sub);
+                let _ = std::fs::create_dir_all(&isolated);
+                isolated
+            } else {
+                data_dir
+            }
+        } else {
+            data_dir
+        };
+
+        let mut web_context = WebContext::new(Some(effective_profile_dir));
         let cb_nav = cb.clone();
+        let cb_dl = cb.clone();
+        let dl_dir = torrents_tmp_dir.clone();
         let mut builder = WebViewBuilder::with_web_context(&mut web_context)
             .with_url(&url)
             .with_navigation_handler(move |target| {
@@ -247,6 +274,59 @@ fn run_win32_webview2_window(
                 lower.starts_with("http://")
                     || lower.starts_with("https://")
                     || lower == "about:blank"
+            })
+            .with_download_started_handler(move |dl_uri, dest| {
+                let lower_uri = dl_uri.to_ascii_lowercase();
+                let is_torrent_ext = dest
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(|e| e.eq_ignore_ascii_case("torrent"))
+                    .unwrap_or(false);
+                let is_tracker_dl = lower_uri.contains(".torrent")
+                    || lower_uri.contains("/dl.php")
+                    || lower_uri.contains("/download.php");
+                if is_torrent_ext || is_tracker_dl {
+                    let _ = std::fs::create_dir_all(&dl_dir);
+                    let raw_name = dest
+                        .file_name()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("download.torrent");
+                    let mut clean: String = raw_name
+                        .chars()
+                        .map(|c| {
+                            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ' ') {
+                                c
+                            } else {
+                                '_'
+                            }
+                        })
+                        .collect();
+                    if !clean.to_ascii_lowercase().ends_with(".torrent") {
+                        clean.push_str(".torrent");
+                    }
+                    *dest = dl_dir.join(clean);
+                }
+                true
+            })
+            .with_download_completed_handler(move |dl_uri, path_opt, success| {
+                if !success {
+                    return;
+                }
+                if let Some(path) = path_opt {
+                    let is_torrent = path
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .map(|e| e.eq_ignore_ascii_case("torrent"))
+                        .unwrap_or(false);
+                    if is_torrent {
+                        if let Some(ref f) = cb_dl {
+                            f(WebViewEvent::TorrentDownloaded {
+                                path,
+                                url: dl_uri,
+                            });
+                        }
+                    }
+                }
             });
 
         if let Some(proxy) = proxy_url.as_deref().and_then(sanitize_proxy_arg) {
