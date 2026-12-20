@@ -11,8 +11,9 @@
 
 ## 2. Интеграция с Windows OS (Этап 2)
 - Single Instance (`CreateMutexW` по SHA-256 пути `UserData/` + IPC-команда `SHOW`).
-- Системный трей (`tray-icon` в отдельном Win32 message-loop): ЛКМ скрыть/показать, двойной клик на передний план, меню (*Открыть окно*, *Перезапустить TorrServer*, *Открыть веб-панель*, *Выход*).
-- Автозапуск (выключен по умолчанию): *Выкл* / *Ярлык `.lnk`* / *Реестр `HKCU\...\Run`*; поддержка `--minimized`, детектор переноса `.exe` (`needs_repair`) + кнопка «Исправить».
+- Системный трей (`tray-icon` в отдельном Win32 message-loop): ЛКМ скрыть/показать, двойной клик на передний план, меню (*Открыть окно*, *Перезапустить TorrServer*, *Открыть веб-панель*, *Выход*). Нативное скрытие окна через Win32 `SW_HIDE` (`hide_native_window`) и возврат `KeepWindowShown` в Slint, предотвращающие завершение цикла событий при работе в фоне.
+- Автозапуск (выключен по умолчанию): *Выкл* / *Ярлык `.lnk`* / *Реестр `HKCU\...\Run`*; поддержка `--minimized` и `minimize_to_tray_on_start`, детектор переноса `.exe` (`needs_repair`) + кнопка «Исправить».
+
 - Сохранение геометрии окна `(x, y, width, height, maximized)` с проверкой видимости мониторов.
 - Drag-and-Drop `.torrent` (`WM_DROPFILES`), чтение `AppsUseLightTheme` и `AccentColor`, `DWMWA_USE_IMMERSIVE_DARK_MODE`, переключение приоритета (`NORMAL` / `ABOVE_NORMAL`).
 

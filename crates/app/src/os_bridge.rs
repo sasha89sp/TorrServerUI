@@ -11,8 +11,8 @@ use torrserver_platform::{
     install_torrent_drop_handler,
 };
 use torrserver_platform::{
-    capture_window_geometry, open_url_in_browser, restore_and_focus_window, TrayAction, TrayHandle,
-    TrayLabels,
+    capture_window_geometry, hide_native_window, open_url_in_browser, restore_and_focus_window,
+    TrayAction, TrayHandle, TrayLabels,
 };
 use torrserver_ui::slint::{self, ComponentHandle};
 use torrserver_ui::MainWindow;
@@ -67,16 +67,21 @@ impl WindowOsContext {
 
 pub fn show_and_focus(ui: &MainWindow, os_ctx: &WindowOsContext) {
     let _ = ui.show();
-    os_ctx.set_visible(true);
     let hwnd = os_ctx.hwnd();
     if hwnd != 0 {
         restore_and_focus_window(hwnd);
     }
+    os_ctx.set_visible(true);
 }
 
 pub fn hide_to_tray(ui: &MainWindow, ctrl: &Arc<AppController>) {
     persist_current_geometry(ctrl);
-    let _ = ui.hide();
+    let hwnd = ctrl.os_ctx.hwnd();
+    if hwnd != 0 {
+        hide_native_window(hwnd);
+    } else {
+        let _ = ui.hide();
+    }
     ctrl.os_ctx.set_visible(false);
 }
 

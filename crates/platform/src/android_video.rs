@@ -94,6 +94,7 @@ pub fn poll_builtin_video_status(expected_url: &str) -> Option<(bool, Option<(u6
     }
 }
 
+#[cfg(any(target_os = "android", test))]
 fn parse_builtin_status_line(line: &str, expected_url: &str) -> Option<(bool, Option<(u64, u64)>)> {
     let mut parts = line.splitn(4, '|');
     let active = parts.next()?.trim() == "1";

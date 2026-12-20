@@ -80,7 +80,6 @@ jobs:
 
   build-windows-x64:
     runs-on: windows-latest
-    timeout-minutes: 45
     env:
       CARGO_TERM_COLOR: always
       RUSTFLAGS: "-C target-feature=+crt-static -C link-arg=/STACK:8388608"

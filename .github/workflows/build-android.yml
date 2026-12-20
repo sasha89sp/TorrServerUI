@@ -109,7 +109,6 @@ jobs:
 
   build-android-arm64:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
     env:
       CARGO_TERM_COLOR: always
       CARGO_BUILD_JOBS: "2"

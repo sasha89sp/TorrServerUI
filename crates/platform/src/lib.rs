@@ -102,9 +102,10 @@ pub use win_proxy::{
 };
 pub use window_win::{
     apply_window_dark_titlebar, apply_window_geometry, apply_window_icon, capture_window_geometry,
-    clamp_geometry_dimensions, install_torrent_drop_handler, open_url_in_browser,
+    clamp_geometry_dimensions, hide_native_window, install_torrent_drop_handler, open_url_in_browser,
     restore_and_focus_window, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH,
 };
+
 
 pub fn os_summary() -> String {
     format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH)

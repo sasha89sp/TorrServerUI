@@ -244,30 +244,41 @@ pub fn capture_window_geometry(hwnd: isize) -> Option<WindowGeometry> {
     }
 }
 
+/// Natively hides the window at the Win32 level without destroying or unmapping it in Slint.
+pub fn hide_native_window(hwnd: isize) {
+    #[cfg(target_os = "windows")]
+    if hwnd != 0 {
+        unsafe {
+            use windows_sys::Win32::Foundation::HWND;
+            use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE};
+            let _ = ShowWindow(hwnd as HWND, SW_HIDE);
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = hwnd;
+}
+
 /// Restores a minimized/hidden window and brings it to the foreground.
 pub fn restore_and_focus_window(hwnd: isize) {
     #[cfg(target_os = "windows")]
-    unsafe {
-        use windows_sys::Win32::Foundation::HWND;
-        use windows_sys::Win32::UI::WindowsAndMessaging::{
-            IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW,
-        };
-
-        if hwnd == 0 {
-            return;
+    if hwnd != 0 {
+        unsafe {
+            use windows_sys::Win32::Foundation::HWND;
+            use windows_sys::Win32::UI::WindowsAndMessaging::{
+                IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW,
+            };
+            if IsIconic(hwnd as HWND) != 0 {
+                let _ = ShowWindow(hwnd as HWND, SW_RESTORE);
+            } else {
+                let _ = ShowWindow(hwnd as HWND, SW_SHOW);
+            }
+            let _ = SetForegroundWindow(hwnd as HWND);
         }
-        if IsIconic(hwnd as HWND) != 0 {
-            let _ = ShowWindow(hwnd as HWND, SW_RESTORE);
-        } else {
-            let _ = ShowWindow(hwnd as HWND, SW_SHOW);
-        }
-        let _ = SetForegroundWindow(hwnd as HWND);
     }
     #[cfg(not(target_os = "windows"))]
-    {
-        let _ = hwnd;
-    }
+    let _ = hwnd;
 }
+
 
 /// Opens an HTTP/HTTPS URL safely in the user's default browser.
 pub fn open_url_in_browser(url: &str) -> Result<(), String> {

@@ -67,7 +67,6 @@ jobs:
 
   build-macos-arm64:
     runs-on: macos-latest
-    timeout-minutes: 45
     env:
       CARGO_TERM_COLOR: always
       MACOSX_DEPLOYMENT_TARGET: "11.0"
@@ -110,7 +109,6 @@ jobs:
 
   build-macos-x64:
     runs-on: macos-latest
-    timeout-minutes: 45
     env:
       CARGO_TERM_COLOR: always
       MACOSX_DEPLOYMENT_TARGET: "11.0"

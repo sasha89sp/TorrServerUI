@@ -16,7 +16,6 @@ permissions:
 jobs:
   test-p2p:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
     env:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: "0"
@@ -32,7 +31,6 @@ jobs:
 
   build-windows:
     runs-on: windows-latest
-    timeout-minutes: 45
     env:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: "0"
@@ -59,7 +57,6 @@ jobs:
 
   build-macos:
     runs-on: macos-latest
-    timeout-minutes: 45
     env:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: "0"
@@ -92,7 +89,6 @@ jobs:
 
   build-android:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
     env:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: "0"

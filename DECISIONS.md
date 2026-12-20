@@ -993,3 +993,16 @@
   - **Отключение `p2p-community` из сборок по умолчанию (`crates/app/Cargo.toml`):** `default = ["p2p-community"]` заменён на `default = []`. Основная сборка `AsrX` больше не компилирует `asrx-p2p` (`iroh`, `quic`, криптография, SQLite) при каждом коммите; фича `p2p-community = ["dep:asrx-p2p"]` сохранена как opt-in монолитный резерв.
   - **Умный CI (`.github/workflows/build-asrx-p2p.yml`) и автобандлинг (`bundle_sidecars_{win.ps1,macos.py,android.sh}`):** отдельный workflow запускается только при изменениях в `crates/asrx-p2p/**` (или вручную через `workflow_dispatch`), собирает Windows x64, macOS universal и Android `arm64-v8a` (`max-page-size=16384`), считает `checksums.txt` и публикует скользящий релиз `asrx-p2p-latest` (`make_latest: "false"`). Скрипты бандлинга подтягивают готовый бинарник в штатную сборку `AsrX` (с предупреждением до первого запуска workflow).
 - **Причина:** Полностью снимает самое тяжёлое бутылочное горлышко компиляции CI для всех обычных коммитов, изолирует P2P-сеть и криптографию в отдельный процесс с нулевым расходом памяти в Eco-режиме и позволяет обновлять `asrx-p2p` независимо от оболочки.
+
+## ADR-077: Нативное скрытие окна Win32 (`SW_HIDE`) вместо `ui.hide()` в Slint 1.9 для корректной работы трея (`v1.5.0`)
+- **Дата:** 2026-12-20
+- **Решение:**
+  - **Новые крейты не добавлялись.** Использованы существующие Win32 API функции `ShowWindow` (`SW_HIDE`, `SW_SHOW`, `SW_RESTORE`) из `windows-sys`.
+  - **Корневая причина бага:** в Slint 1.9 вызов `ui.hide()` на единственном окне приложения уничтожает/отвязывает внутренний winit-дескриптор. Когда в `slint::run_event_loop_until_quit()` количество открытых окон становится 0, цикл обработки событий Slint немедленно завершается штатным возвратом `Ok(())`. В результате процесс переходил к блоку выгрузки (`controller.music.shutdown()`, `controller.engine.manager.shutdown_on_exit()`) и немедленно завершал работу `AsrX.exe`.
+  - **Реализация:**
+    - В `crates/platform/src/window_win.rs` добавлена функция `hide_native_window(hwnd: isize)`. На Windows она вызывает `ShowWindow(hwnd as HWND, SW_HIDE)`.
+    - Окно полностью скрывается из проводника Windows, панели задач и Alt-Tab, однако Slint-окно остаётся живым, поэтому `slint::run_event_loop_until_quit()` продолжает бесконечно работать в фоне.
+    - В `on_close_requested` при активном сворачивании в трей вызывается `hide_native_window(hwnd)` и возвращается `CloseRequestResponse::KeepWindowShown`, чтобы Slint не закрывал и не уничтожал окно.
+    - При клике по иконке в трее или получении сигнала от второго запущенного экземпляра (Single Instance IPC) вызывается `show_and_focus`, который через `restore_and_focus_window(hwnd)` выполняет `ShowWindow(hwnd, SW_SHOW / SW_RESTORE)` и `SetForegroundWindow(hwnd)`.
+- **Причина:** Устраняет критический дефект, из-за которого приложение вылетало сразу при запуске с включённой опцией «Запускать свёрнутым в трей» или при клике на крестик окна.
+

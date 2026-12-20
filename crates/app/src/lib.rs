@@ -394,9 +394,12 @@ fn run_torrserver_ui_inner(
             torrserver_platform::PlatformCapabilities::current().supports_tray && tray.is_some();
 
         if start_minimized && tray_available {
-            let _ = ui.hide();
+            let hwnd = os_ctx.hwnd();
+            if hwnd != 0 {
+                torrserver_platform::hide_native_window(hwnd);
+            }
             os_ctx.set_visible(false);
-            logger.info("Started minimized to system tray (--minimized)");
+            logger.info("Started minimized to system tray");
         }
 
         let ctrl_close = Arc::clone(&controller);
@@ -409,8 +412,12 @@ fn run_torrserver_ui_inner(
 
             persist_current_geometry(&ctrl_close);
             if min_to_tray && tray_available {
+                let hwnd = ctrl_close.os_ctx.hwnd();
+                if hwnd != 0 {
+                    torrserver_platform::hide_native_window(hwnd);
+                }
                 ctrl_close.os_ctx.set_visible(false);
-                CloseRequestResponse::HideWindow
+                CloseRequestResponse::KeepWindowShown
             } else {
                 let _ = slint::quit_event_loop();
                 CloseRequestResponse::HideWindow
@@ -452,19 +459,13 @@ fn run_torrserver_ui_inner(
     set_android_foreground_service(false, "App exit");
     controller.engine.manager.shutdown_on_exit();
 
-    let traffic_persisted = controller
-        .vpn
-        .manager
-        .traffic_snapshot()
-        .to_persisted_stats(chrono::Utc::now().timestamp());
-    let final_settings = controller.settings.lock().map(|mut s| {
+    let traffic_persisted = controller.vpn.manager.traffic_snapshot().to_persisted_stats(chrono::Utc::now().timestamp());
+    if let Ok(mut s) = controller.settings.lock() {
         s.amnezia.traffic = traffic_persisted;
-        s.clone()
-    }).ok();
-    if let Some(snapshot) = final_settings {
         let ro = controller.storage.read_only || controller.settings_write_locked;
-        let _ = save_settings_atomic(&controller.storage.paths.settings_json, &snapshot, ro);
+        let _ = save_settings_atomic(&controller.storage.paths.settings_json, &s, ro);
     }
+
 
     if let Err(err) = db.checkpoint_truncate() {
         logger.warn(format!("SQLite wal_checkpoint(TRUNCATE) warning: {err}"));

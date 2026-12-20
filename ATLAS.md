@@ -85,7 +85,8 @@
 - `crates/platform/src/single_instance.rs` — Single Instance (`CreateMutexW` по SHA-256 пути `UserData/` + IPC `interprocess` `SHOW`).
 - `crates/platform/src/tray.rs` — системный трей Windows (`tray-icon` в выделенном Win32 message-loop потоке + RGBA-иконка).
 - `crates/platform/src/autostart.rs` — автозапуск (Windows: Выкл / `.lnk` / `HKCU\...\Run` + `needs_repair`; macOS: `~/Library/LaunchAgents/*.plist`).
-- `crates/platform/src/window_win.rs` — геометрия окна и мультимонитор, `DWMWA_USE_IMMERSIVE_DARK_MODE`, перехват `WM_DROPFILES`, фокус окна и запуск браузера.
+- `crates/platform/src/window_win.rs` — геометрия окна и мультимонитор, `DWMWA_USE_IMMERSIVE_DARK_MODE`, перехват `WM_DROPFILES`, нативное скрытие (`SW_HIDE`), фокус окна и запуск браузера.
+
 - `crates/platform/src/priority.rs` — переключение приоритета процесса (`NORMAL` / `ABOVE_NORMAL`) для оболочки и PID движка.
 - `crates/platform/src/clipboard.rs` — нативный буфер обмена (Win32 `CF_UNICODETEXT` / macOS `pbcopy`/`pbpaste`).
 - `crates/platform/src/dialogs.rs` — нативные системные файловые диалоги (`rfd`) для `.torrent`, `.exe`, `.json`, `.conf` и выбора директории.
