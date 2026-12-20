@@ -17,10 +17,10 @@ use crate::sidecar::{
 impl RqbitManager {
     #[cfg(not(feature = "engine"))]
     pub(crate) fn sidecar_port(&self) -> Option<u16> {
-        self.inner
-            .lock()
-            .ok()
-            .and_then(|mut g| g.sidecar.as_mut().filter(|s| s.is_alive()).map(|s| s.port))
+        let mut g = self.inner.lock().ok()?;
+        g.sidecar
+            .as_mut()
+            .and_then(|sc| if sc.is_alive() { Some(sc.port) } else { None })
     }
 
     pub async fn pause_task(&self, torrent_id: usize) -> Result<(), String> {
@@ -207,8 +207,10 @@ impl RqbitManager {
             let (port_opt, ids) = match self.inner.lock() {
                 Ok(mut g) => {
                     g.paused_for_stream = false;
-                    let ids = std::mem::take(&mut g.paused_ids_by_stream);
-                    let port = g.sidecar.as_mut().filter(|s| s.is_alive()).map(|s| s.port);
+                    let port = g
+                        .sidecar
+                        .as_mut()
+                        .and_then(|sc| if sc.is_alive() { Some(sc.port) } else { None });
                     (port, ids)
                 }
                 Err(_) => return,

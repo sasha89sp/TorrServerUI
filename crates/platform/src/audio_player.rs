@@ -65,6 +65,7 @@ pub(crate) enum AudioCmd {
     Stop,
     SetVolume(f32),
     SetGainMultiplier(f32),
+    #[allow(dead_code)]
     SetPauseOnDeviceChange(bool),
     Seek(Duration),
     Shutdown,

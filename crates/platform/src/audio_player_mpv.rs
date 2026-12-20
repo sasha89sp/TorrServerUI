@@ -316,7 +316,7 @@ pub(crate) fn desktop_audio_loop(rx: Receiver<AudioCmd>, shared: Arc<SharedDeskt
                 }
                 AudioCmd::Shutdown => {
                     stop_crossfade(&mut crossfade_prev, &mut fade_in_started);
-                    active = None;
+                    drop(active.take());
                     break;
                 }
             }

@@ -1,11 +1,15 @@
 use crate::{
-    load_torrent_meta_bytes, match_file_index, save_torrent_meta_bytes, RqbitConfig,
-    RqbitStartRequest, RqbitStartedTask, RqbitTorrentSnapshot,
+    RqbitConfig, RqbitStartRequest, RqbitStartedTask, RqbitTorrentSnapshot,
 };
+#[cfg(feature = "engine")]
+use crate::{load_torrent_meta_bytes, match_file_index, save_torrent_meta_bytes};
 use std::collections::{HashMap, HashSet};
+#[cfg(feature = "engine")]
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+#[cfg(feature = "engine")]
+use std::time::Duration;
+use std::time::Instant;
 
 #[cfg(feature = "engine")]
 use librqbit::api::TorrentIdOrHash;

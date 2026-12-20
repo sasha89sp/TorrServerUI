@@ -329,26 +329,29 @@ pub(crate) async fn ensure_external_tor_started(
     let socks_url = format!("socks5h://127.0.0.1:{port}");
 
     // Fast path: reuse running sidecar (or send SIGNAL NEWNYM for instant circuit rotation).
-    let neonym_target = {
+    let (should_return_fast, neonym_target) = {
         let mut g = state.lock().unwrap_or_else(|e| e.into_inner());
+        let running = g.running;
+        let mut fast = false;
+        let mut target = None;
         if let Some(ref mut proc_h) = g.ext_proc {
             if proc_h.is_alive() && proc_h.socks_port == port && proc_h.bridges_fingerprint == bridges_fp {
-                if !force_rebuild && g.running {
-                    g.last_activity = Some(Instant::now());
-                    return Ok(socks_url);
+                if !force_rebuild && running {
+                    fast = true;
+                } else if force_rebuild && running {
+                    target = Some((proc_h.control_port, proc_h.cookie_path.clone()));
                 }
-                if force_rebuild && g.running {
-                    Some((proc_h.control_port, proc_h.cookie_path.clone()))
-                } else {
-                    None
-                }
-            } else {
-                None
             }
-        } else {
-            None
         }
+        if fast {
+            g.last_activity = Some(Instant::now());
+        }
+        (fast, target)
     };
+
+    if should_return_fast {
+        return Ok(socks_url);
+    }
 
     if let Some((ctrl_port, cookie_path)) = neonym_target {
         if send_newnym_signal(ctrl_port, &cookie_path).await.is_ok() {
