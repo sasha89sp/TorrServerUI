@@ -1,0 +1,313 @@
+import { LineEdit } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { AppearanceState } from "../appearance_state.slint";
+import { MobileUiState } from "../stage8_state.slint";
+import { DiagnosticsState } from "../stage67_state.slint";
+import { SelectDropdown } from "ui_controls.slint";
+import {
+    SettingRowCard,
+    SegmentedControl,
+    FluentToggleSwitch,
+    NumericUnitControl,
+    ResetActionBtn,
+} from "fluent_controls.slint";
+
+component AccentDot inherits Rectangle {
+    in property <color> swatch-color;
+    in property <bool> selected: false;
+    callback clicked();
+
+    width: 24px;
+    height: 24px;
+    border-radius: 12px;
+    background: root.swatch-color;
+    border-width: root.selected ? 2px : 1px;
+    border-color: root.selected ? Theme.text-primary : Theme.border-default;
+    animate border-color { duration: Theme.anim-fast; }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    if root.selected : Rectangle {
+        width: 7px;
+        height: 7px;
+        border-radius: 3.5px;
+        background: #FFFFFF;
+    }
+}
+
+/// Argus-inspired "Язык и внешний вид" vertical strip layout.
+/// Every visual chrome option is toggleable and persisted in settings.json.
+export component SettingsAppearanceTab inherits VerticalLayout {
+    in property <int> theme-mode: 0; // 0=Dark, 1=Light, 2=System
+    in property <bool> use-system-accent: false;
+    in-out property <string> accent-color: "#4CC2FF";
+    in property <int> language-index: 0;
+    in property <bool> compact: false;
+
+    callback set-theme-mode(int);
+    callback toggle-system-accent();
+    callback set-accent-color(string);
+    callback set-language(int);
+
+    spacing: 6px;
+    alignment: start;
+
+    Text {
+        text: "Язык и внешний вид";
+        color: Theme.text-primary;
+        font-size: Theme.font-screen-title;
+        font-weight: 600;
+    }
+
+    Rectangle { height: 4px; background: transparent; }
+
+    // Language
+    SettingRowCard {
+        icon: @image-url("../icons/globe.svg");
+        title: Strings.settings-language;
+        description: "Язык подписей, подсказок и уведомлений интерфейса.";
+
+        SelectDropdown {
+            options: ["Русский (RU)", "English (EN)"];
+            selected-index: root.language-index;
+            control-height: 30px;
+            popup-min-width: 170px;
+            align-right: true;
+            selected(idx, _) => { root.set-language(idx); }
+        }
+    }
+
+    // Theme segmented control: [Система | Светлая | Тёмная] mapped to 2 | 1 | 0
+    SettingRowCard {
+        icon: @image-url("../icons/sun_moon.svg");
+        title: Strings.settings-theme;
+        description: "По умолчанию используется нейтральная графитовая тёмная тема.";
+
+        SegmentedControl {
+            options: ["Система", "Светлая", "Тёмная"];
+            selected-index: root.theme-mode == 2 ? 0 : (root.theme-mode == 1 ? 1 : 2);
+            selected(idx) => {
+                root.set-theme-mode(idx == 0 ? 2 : (idx == 1 ? 1 : 0));
+            }
+        }
+    }
+
+    // Navigation position: [Сбоку | Сверху]
+    SettingRowCard {
+        icon: AppearanceState.nav-position == 1 ? @image-url("../icons/nav_top.svg") : @image-url("../icons/nav_side.svg");
+        title: "Положение навигации";
+        description: "Горизонтальная верхняя панель вкладок или классическая боковая панель.";
+
+        SegmentedControl {
+            options: ["Сбоку", "Сверху"];
+            selected-index: AppearanceState.nav-position;
+            selected(idx) => { AppearanceState.set-nav-position(idx); }
+        }
+    }
+
+    // Optional centered top search bar
+    if AppearanceState.nav-position == 1 : SettingRowCard {
+        icon: @image-url("../icons/search.svg");
+        title: "Строка поиска в верхней панели";
+        description: "Быстрый переход к поиску раздач и фильтрации по нажатию Enter.";
+
+        FluentToggleSwitch {
+            checked: AppearanceState.show-top-search-bar;
+            toggled => { AppearanceState.toggle-top-search-bar(); }
+        }
+    }
+
+    // Accent color
+    SettingRowCard {
+        icon: @image-url("../icons/sliders.svg");
+        title: "Акцентный цвет интерфейса";
+        description: "Используется для активной вкладки, переключателей и основных кнопок.";
+
+        FluentToggleSwitch {
+            label-on: "Системный";
+            label-off: "Свой";
+            width: 112px;
+            checked: root.use-system-accent;
+            toggled => { root.toggle-system-accent(); }
+        }
+    }
+
+    if !root.use-system-accent : Rectangle {
+        border-radius: Theme.radius-card;
+        background: Theme.bg-card;
+        border-width: 1px;
+        border-color: Theme.border-subtle;
+        vertical-stretch: 0;
+
+        HorizontalLayout {
+            padding-left: 48px;
+            padding-right: 14px;
+            padding-top: 10px;
+            padding-bottom: 10px;
+            spacing: 8px;
+            alignment: start;
+
+            AccentDot { swatch-color: #4CC2FF; selected: root.accent-color == "#4CC2FF" || root.accent-color == "#4cc2ff"; clicked => { root.set-accent-color("#4CC2FF"); } }
+            AccentDot { swatch-color: #3B82F6; selected: root.accent-color == "#3B82F6" || root.accent-color == "#3b82f6"; clicked => { root.set-accent-color("#3B82F6"); } }
+            AccentDot { swatch-color: #34D399; selected: root.accent-color == "#34D399" || root.accent-color == "#34d399"; clicked => { root.set-accent-color("#34D399"); } }
+            AccentDot { swatch-color: #9B8AFB; selected: root.accent-color == "#9B8AFB" || root.accent-color == "#9b8afb"; clicked => { root.set-accent-color("#9B8AFB"); } }
+            AccentDot { swatch-color: #F5A623; selected: root.accent-color == "#F5A623" || root.accent-color == "#f5a623"; clicked => { root.set-accent-color("#F5A623"); } }
+            AccentDot { swatch-color: #F472B6; selected: root.accent-color == "#F472B6" || root.accent-color == "#f472b6"; clicked => { root.set-accent-color("#F472B6"); } }
+
+            Rectangle { horizontal-stretch: 1; background: transparent; }
+
+            if !root.compact : LineEdit {
+                width: 98px;
+                height: 28px;
+                placeholder-text: "#4CC2FF";
+                text <=> root.accent-color;
+                accepted(val) => { root.set-accent-color(val); }
+            }
+
+            ResetActionBtn {
+                label: "Применить";
+                clicked => { root.set-accent-color(root.accent-color); }
+            }
+        }
+    }
+
+    // Font size stepper (11–20 px)
+    SettingRowCard {
+        icon: @image-url("../icons/type_aa.svg");
+        title: "Размер шрифта";
+        description: "Базовый размер текста: 11–20 пикселей. Заголовки и метки масштабируются пропорционально.";
+
+        NumericUnitControl {
+            value: AppearanceState.base-font-size;
+            min-val: 11;
+            max-val: 20;
+            unit: "px";
+            value-changed(v) => { AppearanceState.set-base-font-size(v); }
+            reset-clicked => { AppearanceState.set-base-font-size(13); }
+        }
+    }
+
+    // Density toggle
+    SettingRowCard {
+        icon: @image-url("../icons/layout.svg");
+        title: "Плотность списков";
+        description: "Уменьшает отступы в настройках и таблицах, чтобы на экране помещалось больше строк.";
+
+        SegmentedControl {
+            options: ["Стандарт", "Компакт"];
+            selected-index: AppearanceState.compact-density ? 1 : 0;
+            selected(idx) => {
+                if (idx == 1) != AppearanceState.compact-density {
+                    AppearanceState.toggle-compact-density();
+                }
+            }
+        }
+    }
+
+    // UI Font preset
+    SettingRowCard {
+        icon: @image-url("../icons/type_aa.svg");
+        title: "Шрифт интерфейса";
+        description: "Используется для основного текста интерфейса. Отсутствующие глифы берутся из системы.";
+
+        SelectDropdown {
+            options: ["По умолчанию", "Segoe UI Variable", "Inter", "Roboto"];
+            selected-index: AppearanceState.ui-font-preset;
+            popup-min-width: 190px;
+            align-right: true;
+            selected(idx, _) => { AppearanceState.set-ui-font-preset(idx); }
+        }
+        ResetActionBtn {
+            clicked => { AppearanceState.set-ui-font-preset(0); }
+        }
+    }
+
+    // Mono Font preset
+    SettingRowCard {
+        icon: @image-url("../icons/terminal_code.svg");
+        title: "Моноширинный шрифт";
+        description: "Используется для скоростей, размеров, хешей, портов и строк телеметрии.";
+
+        SelectDropdown {
+            options: ["По умолчанию", "Cascadia Mono", "Consolas", "JetBrains Mono"];
+            selected-index: AppearanceState.mono-font-preset;
+            popup-min-width: 180px;
+            align-right: true;
+            selected(idx, _) => { AppearanceState.set-mono-font-preset(idx); }
+        }
+        ResetActionBtn {
+            clicked => { AppearanceState.set-mono-font-preset(0); }
+        }
+    }
+
+    // Link open mode
+    SettingRowCard {
+        icon: @image-url("../icons/external.svg");
+        title: "Открытие ссылок";
+        description: "Куда открывать страницы КП, IMDb, трекера и трейлеры.";
+
+        SelectDropdown {
+            popup-min-width: 210px;
+            align-right: true;
+            options: ["Системный браузер", "Встроенный просмотрщик"];
+            selected-index: DiagnosticsState.link-open-mode;
+            selected(idx, _) => { DiagnosticsState.set-link-open-mode(idx); }
+        }
+    }
+
+    // Mobile & narrow layout options
+    SettingRowCard {
+        icon: @image-url("../icons/menu.svg");
+        title: "Скрывать нижнюю панель на мобильных";
+        description: "На экранах < 640 px навигация останется доступна по кнопке ≡ и свайпом слева.";
+
+        FluentToggleSwitch {
+            checked: MobileUiState.hide-bottom-nav;
+            toggled => { MobileUiState.toggle-hide-bottom-nav(); }
+        }
+    }
+
+    SettingRowCard {
+        icon: @image-url("../icons/layout.svg");
+        title: "Позиция статус-бара на мобильных";
+        description: "Отдельный выбор расположения полосы состояния для узких экранов и Android.";
+
+        SelectDropdown {
+            options: ["Сверху", "Снизу", "Скрыт"];
+            selected-index: MobileUiState.status-bar-pos;
+            popup-min-width: 150px;
+            align-right: true;
+            selected(idx, _) => { MobileUiState.set-status-bar-pos(idx); }
+        }
+    }
+
+    if DiagnosticsState.title-switcher-unlocked : SettingRowCard {
+        icon: @image-url("../icons/heart.svg");
+        title: "Заголовок приложения";
+        description: "Персональный режим названия окна.";
+
+        SelectDropdown {
+            popup-min-width: 240px;
+            align-right: true;
+            options: ["AsrX (по умолчанию)", "Special for Elena Vasilievna Е.", "Special for Masha"];
+            selected-index: DiagnosticsState.custom-title-mode;
+            selected(idx, _) => { DiagnosticsState.set-custom-title-mode(idx); }
+        }
+    }
+
+    // Reset appearance row
+    SettingRowCard {
+        icon: @image-url("../icons/refresh.svg");
+        title: "Сбросить оформление по умолчанию";
+        description: "Вернёт тёмную графитовую тему, верхнюю навигацию, 13 px, все графики и плавные анимации.";
+
+        ResetActionBtn {
+            label: "Сбросить всё";
+            clicked => { AppearanceState.reset-appearance(); }
+        }
+    }
+}

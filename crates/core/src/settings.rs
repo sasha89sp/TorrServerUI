@@ -11,6 +11,7 @@ use crate::series_tracker::SeriesTrackerSettings;
 pub use crate::settings_merge::{merge_settings, SettingsMergeResult};
 use crate::settings_merge::generate_device_id;
 use crate::sync::{WebDavSettings, WorkspaceSettings};
+use crate::ui_appearance::UiAppearanceSettings;
 use crate::vpn::AmneziaSettings;
 
 pub const SETTINGS_SCHEMA_VERSION: u32 = 2;
@@ -40,9 +41,7 @@ pub enum ThemeMode {
 }
 
 impl Default for ThemeMode {
-    fn default() -> Self {
-        Self::Auto
-    }
+    fn default() -> Self { Self::Dark }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -424,6 +423,7 @@ pub struct AppSettings {
     pub metadata: MetadataSettings,
     pub series_tracker: SeriesTrackerSettings,
     pub p2p: P2pSettings,
+    pub ui: UiAppearanceSettings,
     pub update_repo: String,
     pub update_include_prereleases: Option<bool>,
     #[serde(flatten)]
@@ -437,9 +437,9 @@ impl Default for AppSettings {
             revision: 1,
             device_id: generate_device_id(),
             updated_at: Utc::now().timestamp(),
-            theme: ThemeMode::Auto,
+            theme: ThemeMode::Dark,
             use_system_accent: false,
-            accent_color: "#60CDFF".to_string(),
+            accent_color: "#4CC2FF".to_string(),
             language: Language::Ru,
             custom_title_mode: 0,
             link_open_mode: LinkOpenMode::DefaultBrowser,
@@ -466,6 +466,7 @@ impl Default for AppSettings {
             metadata: MetadataSettings::default(),
             series_tracker: SeriesTrackerSettings::default(),
             p2p: P2pSettings::default(),
+            ui: UiAppearanceSettings::default(),
             update_repo: "sasha89sp/TorrServerUI".to_string(),
             update_include_prereleases: None,
             extra: BTreeMap::new(),
@@ -479,6 +480,7 @@ impl AppSettings {
         self.revision = self.revision.saturating_add(1);
         self.updated_at = Utc::now().timestamp();
         self.engine = self.engine.clone().normalized();
+        self.ui = self.ui.clone().normalized();
     }
 
     pub fn effective_app_title(&self) -> &'static str {
@@ -489,11 +491,8 @@ impl AppSettings {
         }
     }
 
-    pub fn has_custom_heart(&self) -> bool {
-        matches!(self.custom_title_mode, 1 | 2)
-    }
+    pub fn has_custom_heart(&self) -> bool { matches!(self.custom_title_mode, 1 | 2) }
 }
-
 #[cfg(test)]
 #[path = "settings_tests.rs"]
 mod tests;

@@ -204,7 +204,9 @@
 - `crates/ui/build.rs` — компиляция `ui/main.slint` в стиле Fluent (`slint-build`).
 - `crates/ui/src/lib.rs` — экспорт сгенерированных Slint-компонентов.
 - `crates/ui/ui/main.slint` — корневое `MainWindow` с адаптивностью Desktop / Compact / Mobile, десктопным предпросмотром `ПК` / `Планшет` / `Android` (`DevicePreviewBar` + рамка `app-viewport` + `Ctrl+Shift+M`), горячими клавишами (`Ctrl/Cmd+V/F/,`, `Esc`), `MobileHeader`, Read-Only баннером и пробросом всех глобальных синглтонов.
-- `crates/ui/ui/theme.slint` — глобальный синглтон `Theme` (Dark / Light + системный акцент + адаптивные радиусы macOS).
+- `crates/core/src/ui_appearance.rs` — модель 14 переключаемых параметров оформления, навигации (`Top`/`Side`), шрифтов, плотности и анимаций (`Full`/`Minimal`/`Off`) с нормализацией и unit-тестами.
+- `crates/ui/ui/theme.slint` — глобальный синглтон `Theme` (по умолчанию графитовая тёмная тема Argus `#191919`/`#202020`/`#2B2B2B` + акцент `#4CC2FF`, Light, системный акцент, плотность, шрифты, анимации `0–240 мс`, палитра спарклайнов).
+- `crates/ui/ui/appearance_state.slint` — глобальный `AppearanceState` с 14 переключателями UI, 24-точечными массивами спарклайнов, фильтром категорий настроек и колбэками.
 - `crates/ui/ui/strings.slint` — глобальный синглтон `Strings` (`ru`/`en`).
 - `crates/ui/ui/types.slint` — структуры моделей Slint (включая `rating-kp`/`rating-imdb` в `TorrentSummaryRow`, `PlaylistRow`, `DownloadItemRow`, `StorageCategoryRow`, `AmneziaConfigRow`).
 - `crates/ui/ui/details_state.slint` — глобальный синглтон `DetailsState` (состояние панели деталей, раздельные рейтинги КП/IMDb, подзаголовок, трейлер, источник трекера, умный `smart-play-label`, офлайн-статус, лайтбокс).
@@ -284,7 +286,14 @@
 - `crates/ui/ui/components/players_settings_card.slint` — карточка видеоплееров (переключатель `Встроенный MPV / Внешний плеер`, режим рендера `Авто / GPU / SW`, `Память поз.`, статус `libmpv`, автопоиск, свой `.exe`, CLI-аргументы).
 - `crates/ui/ui/components/simple_mode_card.slint` — карточка переключения «Простого режима (Для дома)» в **Настройки → Основные** с подсказкой для macOS о плеере `IINA`.
 - `crates/ui/ui/components/mac_player_modal.slint` — дружелюбное модальное окно предложения установки `IINA` (`iina.io` + «Проверить снова») при отсутствии MKV-плеера на macOS.
-- `crates/ui/ui/components/settings_view.slint` — экран настроек с 10 компактными вкладками с горизонтальной прокруткой (*Основные*, *Движок* + `MatrixUpdateCard`, *Поиск*, *Метаданные*, *Загрузки*, *VPN*, *Плейлисты*, *Хранилище*, *Музыка*, *P2P / Сообщество*).
+- `crates/ui/ui/components/fluent_controls.slint` — кроссплатформенные Argus/Fluent 2 контролы (`FluentToggleSwitch`, `SegmentedControl`, `ResetActionBtn`, `SettingRowCard`, `NumericUnitControl`, `SparklineStripCard`).
+- `crates/ui/ui/components/top_nav_bar.slint` — двухстрочная верхняя панель навигации (`TopNavBar`) с опциональным центрированным поиском (`Ctrl+F`), быстрыми иконками и `2px` подчёркиванием вкладок.
+- `crates/ui/ui/components/sparkline_strip.slint` — полоса из 5 живых мини-графиков (`CPU`, `Память UI`, `Кэш / Диск`, `Сеть`, `MatriX`) с кнопкой скрытия `×`.
+- `crates/ui/ui/components/settings_appearance_tab.slint` — вкладка «Язык и внешний вид» (язык, тема, навигация, акцент, шрифт 11–20 px, плотность, пресеты шрифтов, сброс).
+- `crates/ui/ui/components/settings_motion_tab.slint` — вкладка «Анимации и графики» (анимации `Полные/Минимум/Выкл`, спарклайны, тепловая подсветка, бейджи, статус-бар, телеметрия, переключатель режимов).
+- `crates/ui/ui/components/settings_category_rail.slint` — левая колонка из 12 категорий настроек с поиском и акцентной полосой `3px`.
+- `crates/ui/ui/components/settings_view.slint` — двухколоночные «Параметры» с живым поиском по 12 категориям (`0..9` + `10` Система и автозапуск, `11` Анимации и графики).
+- `crates/ui/ui/icons/{sun_moon,sparkles,type_aa,terminal_code,nav_top,nav_side,gauge,database}.svg` — 8 монолинейных SVG-иконок (`24×24`, `stroke-width="1.6"`).
 - `crates/ui/ui/components/community_view.slint` — единый 4-зонный экран «Сообщество» (`tab-index = 9`) без верхних вкладок: адаптивная раскладка ПК/Планшет/Android, док-/оверлей-панель инспектора и полоса Эко-режима.
 - `crates/ui/ui/components/community_widgets.slint` — переиспользуемые примитивы сообщества (`P2pBtn`, `CommChip`, `CommIconBtn`, `CommBadge`) строго на существующих токенах `Theme.*`.
 - `crates/ui/ui/components/community_top_bar.slint` — единая верхняя статус-панель (~44px: `Ник #xxxx` + копирование ID, режим `Direct`/`Relay-only`/`Eco`, тумблер `Relay-only`, глобальный FTS5-поиск, кнопки инспектора и кнопка питания Eco) + баннер первого входа и уведомления обновлений/конфликтов.
@@ -494,6 +503,7 @@
 - `crates/app/src/torrents_ui.rs` — рендер списка раздач со структурным fingerprint-диффингом (`LAST_TORRENTS_FP`), исключающим лишние пересборки `VecModel` при простое.
 - `crates/app/src/ui_strings_stage67.rs` — синхронизация строк локализации `ru`/`en` для экранов Этапов 6–7.
 - `crates/app/src/ui_sync.rs` — синхронизация темы, локализации, мини-пульта, логов, настроек движка и плееров со Slint UI (с реэкспортом `torrents_ui`).
+- `crates/app/src/appearance_bridge.rs` — мост `UiAppearanceSettings` → `Theme`/`AppearanceState`, 24-точечные кольцевые буферы спарклайнов (нулевая работа при отключении), Rust-фильтрация категорий настроек и все 17 колбэков.
 - `crates/app/src/viewmodel.rs` — контроллер `AppController`, связывающий `core`/`infra`/`platform` со Slint UI (`include_str!("../../../CHANGELOG.md")`).
 
 ## Android-оболочка (`android/` — сборка `.apk` с `libtorrserver_app.so`)

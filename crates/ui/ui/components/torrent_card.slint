@@ -3,6 +3,7 @@ import { Strings } from "../strings.slint";
 import { DetailsState } from "../details_state.slint";
 import { PlaylistsState, SeriesTrackerState, PlatformCapsState } from "../stage8_state.slint";
 import { ShareState } from "../share_state.slint";
+import { AppearanceState } from "../appearance_state.slint";
 import { TorrentSummaryRow } from "../types.slint";
 
 component CardActionBtn inherits Rectangle {
@@ -23,6 +24,7 @@ component CardActionBtn inherits Rectangle {
     border-width: primary ? 0px : 1px;
     border-color: success ? Theme.status-success
         : (active ? Theme.accent : (danger && ta.has-hover ? Theme.status-danger : Theme.border-default));
+    animate background, border-color { duration: Theme.anim-fast; }
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -59,6 +61,7 @@ component CardIconBtn inherits Rectangle {
         : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
     border-width: 1px;
     border-color: success ? Theme.status-success : (active ? Theme.accent : Theme.border-default);
+    animate background, border-color { duration: Theme.anim-fast; }
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -129,6 +132,7 @@ export component TorrentCard inherits Rectangle {
     border-width: 1px;
     border-color: selected ? Theme.accent
         : (row-ta.has-hover ? Theme.accent.transparentize(0.55) : Theme.border-default);
+    animate background, border-color { duration: Theme.anim-fast; }
 
     row-ta := TouchArea {
         mouse-cursor: pointer;
@@ -196,23 +200,23 @@ export component TorrentCard inherits Rectangle {
                         alignment: start;
                         if !PlatformCapsState.simple-mode && item.tracker != "" : MetaBadge {
                             label: item.tracker;
-                            fg: Theme.status-info;
-                            bg: Theme.status-info.transparentize(0.84);
+                            fg: AppearanceState.heat-tint-metrics ? Theme.status-info : Theme.text-secondary;
+                            bg: AppearanceState.heat-tint-metrics ? Theme.status-info.transparentize(0.84) : Theme.bg-subtle;
                         }
                         if item.rating-kp != "" : MetaBadge {
                             label: item.rating-kp;
-                            fg: Theme.status-warning;
-                            bg: Theme.status-warning.transparentize(0.84);
+                            fg: AppearanceState.heat-tint-metrics ? Theme.status-warning : Theme.text-primary;
+                            bg: AppearanceState.heat-tint-metrics ? Theme.status-warning.transparentize(0.84) : Theme.bg-subtle;
                         }
                         if !compact && item.rating-imdb != "" : MetaBadge {
                             label: item.rating-imdb;
-                            fg: Theme.status-info;
-                            bg: Theme.status-info.transparentize(0.84);
+                            fg: AppearanceState.heat-tint-metrics ? Theme.status-info : Theme.text-primary;
+                            bg: AppearanceState.heat-tint-metrics ? Theme.status-info.transparentize(0.84) : Theme.bg-subtle;
                         }
                         if item.quality-badge != "" : MetaBadge {
                             label: item.quality-badge;
-                            fg: Theme.accent;
-                            bg: Theme.accent-soft;
+                            fg: AppearanceState.heat-tint-metrics ? Theme.accent : Theme.text-secondary;
+                            bg: AppearanceState.heat-tint-metrics ? Theme.accent-soft : Theme.bg-subtle;
                         }
                         if !compact && !PlatformCapsState.simple-mode && item.playlists-label != "" : MetaBadge {
                             label: item.playlists-label;

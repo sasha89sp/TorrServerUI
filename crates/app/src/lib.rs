@@ -1,5 +1,6 @@
 mod app_updater_apply;
 mod app_updater_bridge;
+mod appearance_bridge;
 mod bootstrap;
 mod browser_bridge;
 mod changelog_fmt;

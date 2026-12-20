@@ -1,0 +1,137 @@
+import { Theme } from "../theme.slint";
+import { AppearanceState } from "../appearance_state.slint";
+import { PlatformCapsState } from "../stage8_state.slint";
+import {
+    SettingRowCard,
+    SegmentedControl,
+    FluentToggleSwitch,
+} from "fluent_controls.slint";
+
+/// Argus-inspired "Анимации и производительность" settings tab.
+/// Gives the user full toggle control over sparklines, heat-tint, badges, status bar, and motion.
+export component SettingsMotionTab inherits VerticalLayout {
+    in property <bool> compact: false;
+
+    spacing: 6px;
+    alignment: start;
+
+    Text {
+        text: "Анимации и производительность";
+        color: Theme.text-primary;
+        font-size: Theme.font-screen-title;
+        font-weight: 600;
+    }
+
+    Rectangle { height: 4px; background: transparent; }
+
+    SettingRowCard {
+        icon: @image-url("../icons/sparkles.svg");
+        title: "Плавные анимации интерфейса";
+        description: "В режиме «Выкл» все переходы становятся мгновенными (0 мс) — идеально для слабых ПК и ТВ.";
+
+        SegmentedControl {
+            options: ["Полные", "Минимум", "Выкл"];
+            selected-index: AppearanceState.animation-mode;
+            selected(idx) => { AppearanceState.set-animation-mode(idx); }
+        }
+    }
+
+    SettingRowCard {
+        icon: @image-url("../icons/gauge.svg");
+        title: "Живые графики в разделе «Диагностика»";
+        description: "Полоса из 5 мини-графиков (MatriX, ОЗУ UI, Кэш/Диск, Сеть ↓/↑, CPU).";
+
+        FluentToggleSwitch {
+            checked: AppearanceState.show-sparklines-diag;
+            toggled => { AppearanceState.toggle-sparklines-diag(); }
+        }
+    }
+
+    SettingRowCard {
+        icon: @image-url("../icons/activity.svg");
+        title: "Компактные графики в разделе «Раздачи»";
+        description: "Сводка нагрузки и скорости прямо над списком торрентов (скрывается автоматически в Лайт-режиме).";
+
+        FluentToggleSwitch {
+            checked: AppearanceState.show-sparklines-torrents;
+            toggled => { AppearanceState.toggle-sparklines-torrents(); }
+        }
+    }
+
+    SettingRowCard {
+        icon: @image-url("../icons/sliders.svg");
+        title: "Тепловая подсветка показателей";
+        description: "Лёгкая семантическая тонировка рейтингов, высокой скорости и размера кэша на карточках раздач.";
+
+        FluentToggleSwitch {
+            checked: AppearanceState.heat-tint-metrics;
+            toggled => { AppearanceState.toggle-heat-tint(); }
+        }
+    }
+
+    SettingRowCard {
+        icon: @image-url("../icons/layout.svg");
+        title: "Счётчики (бейджи) на вкладках навигации";
+        description: "Отображать количество раздач, загрузок и новых серий рядом с названиями вкладок.";
+
+        FluentToggleSwitch {
+            checked: AppearanceState.show-sidebar-badges;
+            toggled => { AppearanceState.toggle-sidebar-badges(); }
+        }
+    }
+
+    SettingRowCard {
+        icon: @image-url("../icons/nav_top.svg");
+        title: "Строка поиска в верхней панели";
+        description: "Отображать поле быстрого поиска по центру верхней панели навигации.";
+
+        FluentToggleSwitch {
+            checked: AppearanceState.show-top-search-bar;
+            toggled => { AppearanceState.toggle-top-search-bar(); }
+        }
+    }
+
+    SettingRowCard {
+        icon: @image-url("../icons/database.svg");
+        title: "Нижний статус-бар (десктоп)";
+        description: "Узкая строка состояния с адресом сервера, статусом AWG/Tor и версией.";
+
+        FluentToggleSwitch {
+            checked: AppearanceState.show-status-bar;
+            toggled => { AppearanceState.toggle-status-bar(); }
+        }
+    }
+
+    if AppearanceState.show-status-bar : SettingRowCard {
+        icon: @image-url("../icons/gauge.svg");
+        title: "Телеметрия в статус-баре (CPU / RAM / Ping)";
+        description: "Показывать живые цифры ресурсов и задержки справа в нижней строке.";
+
+        FluentToggleSwitch {
+            checked: AppearanceState.show-status-telemetry;
+            toggled => { AppearanceState.toggle-status-telemetry(); }
+        }
+    }
+
+    if AppearanceState.show-status-bar : SettingRowCard {
+        icon: @image-url("../icons/layout.svg");
+        title: "Переключатель режимов в статус-баре";
+        description: "Кнопки ПК / Планш. / Android / ТВ / Лайт в правой части нижней строки.";
+
+        FluentToggleSwitch {
+            checked: AppearanceState.show-status-mode-switcher;
+            toggled => { AppearanceState.toggle-status-mode-switcher(); }
+        }
+    }
+
+    SettingRowCard {
+        icon: @image-url("../icons/shield.svg");
+        title: "Простой (Лайт) режим";
+        description: "Скрывает диагностику, графики и технические карточки, оставляя только просмотр и поиск.";
+
+        FluentToggleSwitch {
+            checked: PlatformCapsState.simple-mode;
+            toggled => { PlatformCapsState.toggle-simple-mode(); }
+        }
+    }
+}

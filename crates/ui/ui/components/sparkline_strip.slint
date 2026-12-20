@@ -1,0 +1,103 @@
+import { Theme } from "../theme.slint";
+import { AppearanceState } from "../appearance_state.slint";
+import { MiniConsoleState } from "../stage8_state.slint";
+import { SparklineStripCard } from "fluent_controls.slint";
+
+/// Five-card Argus-inspired live metric sparkline strip (CPU, ОЗУ UI, Диск/Кэш, Сеть, MatriX).
+/// Includes a tiny × hide button bound directly to the user's Settings toggle.
+export component SparklineStrip inherits Rectangle {
+    in property <bool> compact: false;
+    in property <bool> for-torrents: false;
+
+    vertical-stretch: 0;
+    background: transparent;
+
+    HorizontalLayout {
+        spacing: root.compact ? 6px : 8px;
+
+        SparklineStripCard {
+            label: "CPU";
+            value: AppearanceState.spark-cpu-value;
+            sub-text: AppearanceState.spark-cpu-sub;
+            max-text: AppearanceState.spark-cpu-max;
+            series-color: Theme.metric-cpu;
+            points: AppearanceState.spark-cpu;
+            compact: root.compact;
+        }
+
+        SparklineStripCard {
+            label: "Память UI";
+            value: AppearanceState.spark-ram-value;
+            sub-text: AppearanceState.spark-ram-sub;
+            max-text: AppearanceState.spark-ram-max;
+            series-color: Theme.metric-ram;
+            points: AppearanceState.spark-ram;
+            compact: root.compact;
+        }
+
+        SparklineStripCard {
+            label: "Кэш / Диск";
+            value: AppearanceState.spark-disk-value;
+            sub-text: AppearanceState.spark-disk-sub;
+            max-text: AppearanceState.spark-disk-max;
+            series-color: Theme.metric-disk;
+            points: AppearanceState.spark-disk;
+            compact: root.compact;
+        }
+
+        SparklineStripCard {
+            label: "Сеть";
+            value: AppearanceState.spark-net-value;
+            sub-text: AppearanceState.spark-net-sub;
+            max-text: AppearanceState.spark-net-max;
+            series-color: Theme.metric-net;
+            points: AppearanceState.spark-net;
+            compact: root.compact;
+        }
+
+        if !root.compact : SparklineStripCard {
+            label: "MatriX";
+            value: AppearanceState.spark-matrix-value;
+            sub-text: AppearanceState.spark-matrix-sub;
+            max-text: AppearanceState.spark-matrix-max;
+            series-color: Theme.metric-gpu;
+            points: AppearanceState.spark-matrix;
+            compact: root.compact;
+        }
+
+        // Subtle dismiss control to hide the strip immediately (re-enable in Settings -> Анимации и графики)
+        VerticalLayout {
+            alignment: start;
+            width: 18px;
+            horizontal-stretch: 0;
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                border-radius: 4px;
+                background: hide-ta.has-hover ? Theme.bg-elevated : transparent;
+                hide-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        if root.for-torrents {
+                            AppearanceState.toggle-sparklines-torrents();
+                        } else {
+                            AppearanceState.toggle-sparklines-diag();
+                        }
+                    }
+                    changed has-hover => {
+                        MiniConsoleState.hover-tooltip = self.has-hover
+                            ? "Скрыть полосу графиков (можно вернуть в Параметрах → Анимации и графики)"
+                            : "";
+                    }
+                }
+                Text {
+                    text: "×";
+                    color: hide-ta.has-hover ? Theme.text-primary : Theme.text-muted;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

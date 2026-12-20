@@ -187,8 +187,9 @@ pub fn apply_theme(
             theme.set_use_custom_accent(false);
         }
     } else if let Some((r, g, b)) = parse_hex_rgb(settings.accent_color.trim()) {
-        // Apply user-selected custom accent color (default #60CDFF in Dark / #0067C0 in Light).
-        let is_default_dark_hex = settings.accent_color.trim().eq_ignore_ascii_case("#60CDFF");
+        // Apply user-selected custom accent color (default #4CC2FF in Dark / #0067C0 in Light).
+        let is_default_dark_hex = settings.accent_color.trim().eq_ignore_ascii_case("#4CC2FF")
+            || settings.accent_color.trim().eq_ignore_ascii_case("#60CDFF");
         if !is_dark && is_default_dark_hex {
             theme.set_use_custom_accent(false);
         } else {
@@ -198,6 +199,7 @@ pub fn apply_theme(
     } else {
         theme.set_use_custom_accent(false);
     }
+    crate::appearance_bridge::sync_appearance_state_to_ui(ui, settings);
     is_dark
 }
 

@@ -1,0 +1,67 @@
+export global AppearanceState {
+    // Layout & chrome toggles (all persisted in AppSettings.ui)
+    in-out property <int> nav-position: 1; // 0 = Side, 1 = Top
+    in-out property <int> animation-mode: 0; // 0 = Full, 1 = Minimal, 2 = Off
+    in-out property <int> base-font-size: 13;
+    in-out property <string> base-font-size-text: "13";
+    in-out property <bool> compact-density: false;
+    in-out property <int> ui-font-preset: 0;
+    in-out property <int> mono-font-preset: 0;
+    in-out property <bool> show-sparklines-diag: true;
+    in-out property <bool> show-sparklines-torrents: true;
+    in-out property <bool> show-top-search-bar: true;
+    in-out property <bool> show-status-bar: true;
+    in-out property <bool> show-status-telemetry: true;
+    in-out property <bool> show-status-mode-switcher: true;
+    in-out property <bool> heat-tint-metrics: true;
+    in-out property <bool> show-sidebar-badges: true;
+
+    // Live 24-point sparkline metrics (updated by background profiler loop)
+    in-out property <[float]> spark-cpu;
+    in-out property <[float]> spark-ram;
+    in-out property <[float]> spark-disk;
+    in-out property <[float]> spark-net;
+    in-out property <[float]> spark-matrix;
+
+    in-out property <string> spark-cpu-value: "0.0%";
+    in-out property <string> spark-cpu-sub: "—";
+    in-out property <string> spark-cpu-max: "100%";
+
+    in-out property <string> spark-ram-value: "0 MB";
+    in-out property <string> spark-ram-sub: "MatriX: —";
+    in-out property <string> spark-ram-max: "RAM";
+
+    in-out property <string> spark-disk-value: "0 B";
+    in-out property <string> spark-disk-sub: "Кэш MatriX";
+    in-out property <string> spark-disk-max: "Кэш";
+
+    in-out property <string> spark-net-value: "0 B/s";
+    in-out property <string> spark-net-sub: "↓ 0  ↑ 0";
+    in-out property <string> spark-net-max: "Сеть";
+
+    in-out property <string> spark-matrix-value: "—";
+    in-out property <string> spark-matrix-sub: "MatriX";
+    in-out property <string> spark-matrix-max: "Ping";
+
+    // Optional top search bar query & settings category search visibility (12 categories 0..11)
+    in-out property <string> top-search-query: "";
+    in-out property <[bool]> settings-cat-visible: [true, true, true, true, true, true, true, true, true, true, true, true];
+
+    callback set-nav-position(int);
+    callback set-animation-mode(int);
+    callback set-base-font-size(int);
+    callback toggle-compact-density();
+    callback set-ui-font-preset(int);
+    callback set-mono-font-preset(int);
+    callback toggle-sparklines-diag();
+    callback toggle-sparklines-torrents();
+    callback toggle-top-search-bar();
+    callback toggle-status-bar();
+    callback toggle-status-telemetry();
+    callback toggle-status-mode-switcher();
+    callback toggle-heat-tint();
+    callback toggle-sidebar-badges();
+    callback reset-appearance();
+    callback top-search-submitted(string);
+    callback filter-settings-changed(string);
+}

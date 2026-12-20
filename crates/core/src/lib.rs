@@ -33,6 +33,7 @@ pub mod storage_stats;
 pub mod sync;
 pub mod title_clean;
 pub mod torrents_logic;
+pub mod ui_appearance;
 pub mod updates;
 pub mod vpn;
 pub mod vpn_traffic;
@@ -139,6 +140,9 @@ pub use torrents_logic::{
     build_magnet_with_trackers, count_filters, detect_is_series, extract_magnet_from_clipboard,
     filter_and_sort_torrents, format_bytes, format_speed, normalize_magnet_or_hash,
     percent_encode_basic, FilterCounts,
+};
+pub use ui_appearance::{
+    AnimationMode, MonoFontPreset, NavPosition, UiAppearanceSettings, UiFontPreset,
 };
 pub use updates::{
     expected_os_asset_keywords, normalize_update_repo, parse_sha256_checksums, releases_page_url,

@@ -1,41 +1,66 @@
 export global Theme {
     in-out property <bool> dark-mode: true;
     in-out property <bool> use-custom-accent: false;
-    in-out property <color> custom-accent: #60CDFF;
+    in-out property <color> custom-accent: #4CC2FF;
     in-out property <bool> is-macos: false;
 
-    // Exact slate-dark Fluent palette matched to TorrServerUI simulator
-    out property <color> bg-base: dark-mode ? #17191E : #F3F4F6;
-    out property <color> bg-surface: dark-mode ? #1F2229 : #FFFFFF;
-    out property <color> bg-elevated: dark-mode ? #272B34 : #F9FAFB;
-    out property <color> bg-subtle: dark-mode ? #2B303B : #EAECEF;
-    out property <color> border-default: dark-mode ? #343946 : #DCE0E6;
-    out property <color> border-subtle: border-default;
+    // Appearance & motion tokens (cross-platform Argus-inspired graphite Fluent 2)
+    in-out property <length> font-base: 13px;
+    in-out property <string> font-family-ui: "";
+    in-out property <string> font-family-mono: "Cascadia Mono";
+    in-out property <int> anim-mode: 0; // 0=Full, 1=Minimal, 2=Off
+    in-out property <bool> compact-density: false;
+
+    // Neutral Windows 11 graphite dark palette (matched to Argus v0.9.1) + clean light palette
+    out property <color> bg-base: dark-mode ? #191919 : #F3F3F3;
+    out property <color> bg-surface: dark-mode ? #202020 : #F9F9F9;
+    out property <color> bg-card: dark-mode ? #2B2B2B : #FFFFFF;
+    out property <color> bg-elevated: dark-mode ? #323232 : #EFEFEF;
+    out property <color> bg-subtle: dark-mode ? #383838 : #E8E8E8;
+    out property <color> border-default: dark-mode ? #3A3A3A : #DEDEDE;
+    out property <color> border-subtle: dark-mode ? #2E2E2E : #EAEAEA;
 
     // Typography colors
-    out property <color> text-primary: dark-mode ? #F3F5F8 : #181A1F;
-    out property <color> text-secondary: dark-mode ? #A7B0C0 : #525B6B;
-    out property <color> text-muted: dark-mode ? #737D8F : #848E9F;
-    out property <color> text-on-accent: dark-mode ? #07131A : #FFFFFF;
+    out property <color> text-primary: dark-mode ? #F3F3F3 : #1A1A1A;
+    out property <color> text-secondary: dark-mode ? #A6A6A6 : #5C5C5C;
+    out property <color> text-muted: dark-mode ? #787878 : #8A8A8A;
+    out property <color> text-on-accent: dark-mode ? #07151E : #FFFFFF;
     out property <color> accent-fg: text-on-accent;
 
-    // Accent & Semantic colors (Fluent Dark #60CDFF / Light #0067C0)
-    out property <color> accent: use-custom-accent ? custom-accent : (dark-mode ? #60CDFF : #0067C0);
+    // Accent & Semantic colors
+    out property <color> accent: use-custom-accent ? custom-accent : (dark-mode ? #4CC2FF : #0067C0);
     out property <color> accent-soft: accent.transparentize(0.84);
     out property <color> status-success: dark-mode ? #34D399 : #0F7B0F;
-    out property <color> status-info: dark-mode ? #38BDF8 : #0284C7;
-    out property <color> status-warning: dark-mode ? #FBBF24 : #B45309;
+    out property <color> status-info: dark-mode ? #3EC8F6 : #0284C7;
+    out property <color> status-warning: dark-mode ? #F5A623 : #B45309;
     out property <color> status-danger: dark-mode ? #FB7185 : #C42B1C;
     out property <color> status-error: status-danger;
 
-    // Consistent simulator radii (6px controls/chips, 8px cards, 10px modals)
+    // Argus semantic telemetry & sparkline palette
+    out property <color> metric-cpu: dark-mode ? #3EC8F6 : #0284C7;
+    out property <color> metric-ram: dark-mode ? #9B8AFB : #6D28D9;
+    out property <color> metric-disk: dark-mode ? #F5A623 : #B45309;
+    out property <color> metric-net: dark-mode ? #34D399 : #0F7B0F;
+    out property <color> metric-gpu: dark-mode ? #F472B6 : #BE185D;
+
+    // Radii
     out property <length> radius-modal: is-macos ? 12px : 10px;
-    out property <length> radius-card: is-macos ? 10px : 8px;
+    out property <length> radius-card: is-macos ? 10px : 7px;
     out property <length> radius-control: 6px;
 
-    out property <length> font-screen-title: 18px;
-    out property <length> font-panel-title: 14px;
-    out property <length> font-body: 13px;
-    out property <length> font-meta: 12px;
-    out property <length> font-badge: 11px;
+    // Scalable typography
+    out property <length> font-screen-title: font-base + 5px;
+    out property <length> font-panel-title: font-base + 1px;
+    out property <length> font-body: font-base;
+    out property <length> font-meta: max(10px, font-base - 1px);
+    out property <length> font-badge: max(9px, font-base - 2px);
+
+    // Motion durations (0ms when animations are disabled)
+    out property <duration> anim-fast: anim-mode == 2 ? 0ms : (anim-mode == 1 ? 60ms : 120ms);
+    out property <duration> anim-normal: anim-mode == 2 ? 0ms : (anim-mode == 1 ? 90ms : 180ms);
+    out property <duration> anim-slow: anim-mode == 2 ? 0ms : (anim-mode == 1 ? 120ms : 240ms);
+
+    // Density helpers
+    out property <length> row-pad-y: compact-density ? 8px : 12px;
+    out property <length> row-gap: compact-density ? 3px : 4px;
 }

@@ -1,6 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
+import { AppearanceState } from "../appearance_state.slint";
 import { DownloadsState, MiniConsoleState, PlatformCapsState, PlaylistsState } from "../stage8_state.slint";
 import { WorkspaceState, DiagnosticsState } from "../stage67_state.slint";
 import { MusicState } from "../music_state.slint";
@@ -23,6 +24,16 @@ component NavItem inherits Rectangle {
     height: 36px;
     border-radius: Theme.radius-control;
     background: active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : transparent);
+    animate background { duration: Theme.anim-fast; }
+
+    if active : Rectangle {
+        x: 0px;
+        y: 8px;
+        width: 3px;
+        height: parent.height - 16px;
+        border-radius: 1.5px;
+        background: Theme.accent;
+    }
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -55,7 +66,7 @@ component NavItem inherits Rectangle {
             horizontal-stretch: 1;
         }
 
-        if !icons-only && (badge-count > 0 || (badge-always && badge-count >= 0)) : VerticalLayout {
+        if !icons-only && AppearanceState.show-sidebar-badges && (badge-count > 0 || (badge-always && badge-count >= 0)) : VerticalLayout {
             alignment: center;
             Rectangle {
                 height: 19px;

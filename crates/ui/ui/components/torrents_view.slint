@@ -8,6 +8,8 @@ import { DetailsInspector } from "details_inspector.slint";
 import { PlaylistsBar } from "playlists_bar.slint";
 import { TorrentCard } from "torrent_card.slint";
 import { SelectDropdown } from "ui_controls.slint";
+import { AppearanceState } from "../appearance_state.slint";
+import { SparklineStrip } from "sparkline_strip.slint";
 
 component FilterPill inherits Rectangle {
     in property <string> label;
@@ -174,7 +176,12 @@ export component TorrentsView inherits Rectangle {
                     padding-right: narrow-pane ? 10px : 14px;
                     padding-top: 6px;
                     padding-bottom: 6px;
-                    spacing: 5px;
+                    spacing: 6px;
+
+                    if AppearanceState.show-sparklines-torrents && layout-mode != 2 : SparklineStrip {
+                        compact: true;
+                        for-torrents: true;
+                    }
 
                     HorizontalLayout {
                         spacing: narrow-pane ? 8px : 12px;

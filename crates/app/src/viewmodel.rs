@@ -183,6 +183,7 @@ impl AppController {
         wire_mobile_ui_callbacks(self, ui);
         crate::sidebar_power::wire_sidebar_power_callbacks(self, ui);
         crate::simple_mode_bridge::wire_simple_mode_callbacks(self, ui);
+        crate::appearance_bridge::wire_appearance_callbacks(self, ui);
         crate::embedded_player_bridge::sync_and_wire_embedded_player(self, ui);
         #[cfg(feature = "p2p-community")]
         crate::p2p_ui_bridge::sync_and_wire_p2p(self, ui);
@@ -247,7 +248,7 @@ impl AppController {
                     crate::stage8_helpers::show_toast(
                         &ctrl.runtime,
                         &weak,
-                        "Некорректный HEX-цвет (пример: #60CDFF)",
+                        "Некорректный HEX-цвет (пример: #4CC2FF)",
                     );
                     return;
                 }

@@ -3,6 +3,8 @@ import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DiagnosticsState } from "../stage67_state.slint";
 import { MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
+import { AppearanceState } from "../appearance_state.slint";
+import { SparklineStrip } from "sparkline_strip.slint";
 import {
     DiagBtn, MetricTile, DiagBottleneckCard, DiagSelfCheckCard, DiagLogViewerCard
 } from "diagnostics_cards.slint";
@@ -136,6 +138,11 @@ export component DiagnosticsView inherits Rectangle {
                 color: Theme.accent;
                 font-size: Theme.font-meta;
                 wrap: word-wrap;
+            }
+
+            if AppearanceState.show-sparklines-diag : SparklineStrip {
+                compact: root.compact;
+                for-torrents: false;
             }
 
             // Live Profiler Card (2s telemetry)

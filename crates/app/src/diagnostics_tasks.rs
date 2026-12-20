@@ -315,6 +315,17 @@ pub fn start_live_profiler_loop(ctrl: &Arc<AppController>, weak: slint::Weak<Mai
             } else {
                 "Внешний / выкл".to_string()
             };
+            let spark_enabled = c
+                .settings
+                .lock()
+                .map(|s| s.ui.show_sparklines_diag || s.ui.show_sparklines_torrents)
+                .unwrap_or(false);
+            let tel = c
+                .engine
+                .telemetry
+                .lock()
+                .map(|t| t.clone())
+                .unwrap_or_default();
             let w = weak.clone();
             let c_ui = Arc::clone(&c);
             let _ = slint::invoke_from_event_loop(move || {
@@ -333,6 +344,18 @@ pub fn start_live_profiler_loop(ctrl: &Arc<AppController>, weak: slint::Weak<Mai
                     ds.set_bottleneck_details(SharedString::from(details_text));
                     ds.set_slow_ops_count(slow_cnt);
                     crate::vpn_bridge::sync_vpn_traffic_ui(&c_ui, &win);
+                    crate::appearance_bridge::push_sparkline_tick(
+                        &win,
+                        spark_enabled,
+                        sample.cpu_percent,
+                        sample.working_set_bytes,
+                        sample.matrix_rss_bytes,
+                        tel.cache_bytes,
+                        tel.down_bps,
+                        tel.up_bps,
+                        tel.ping_ms,
+                        tel.online,
+                    );
                 }
             });
         }
