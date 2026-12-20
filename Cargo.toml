@@ -88,5 +88,9 @@ codegen-units = 1
 strip = "debuginfo"
 panic = "unwind"
 
+[profile.release.package.torrserver-ui]
+codegen-units = 1
+opt-level = 2
+
 [profile.release.package."*"]
-codegen-units = 16
+codegen-units = 4

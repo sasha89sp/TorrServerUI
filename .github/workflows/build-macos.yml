@@ -62,7 +62,7 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
       ASRX_RC_NUMBER: ${{ inputs.rc_number }}
       CARGO_PROFILE_RELEASE_LTO: ${{ inputs.use_lto && 'thin' || 'false' }}
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.use_lto && '1' || '16' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.use_lto && '1' || '2' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -95,7 +95,7 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
       ASRX_RC_NUMBER: ${{ inputs.rc_number }}
       CARGO_PROFILE_RELEASE_LTO: ${{ inputs.use_lto && 'thin' || 'false' }}
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.use_lto && '1' || '16' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.use_lto && '1' || '2' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

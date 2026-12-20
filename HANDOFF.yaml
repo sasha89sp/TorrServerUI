@@ -9,7 +9,8 @@ next_action: >
   (3) Двухколоночные «Параметры» с живым RU/EN поиском (`settings_view.slint`, `settings_appearance_tab.slint`, `settings_motion_tab.slint`): сохранены индексы `0..9`, добавлены `10` («Система и автозапуск») и `11` («Анимации и графики»).
   (4) Навигация, графики и мост Rust (`top_nav_bar.slint`, `sparkline_strip.slint`, `main.slint`, `sidebar.slint`, `statusbar.slint`, `torrent_card.slint`, `diagnostics_view.slint`, `torrents_view.slint`, `appearance_bridge.rs`, `diagnostics_tasks.rs`, `ui_sync.rs`, `viewmodel.rs`).
   (5) Исправлен синтаксис Slint 1.9 (`clipboard_line_edit.slint` через `root.clip-cache`, удалены висячие запятые импортов) и устранены дублирующиеся импорты в `embedded_player.rs`.
-  (6) Обновлены `DESIGN_SYSTEM.md`, `SPEC.md`, `CHANGELOG.md`, `ATLAS.md`, `DECISIONS.md` (ADR-068), `about_guide_tab.slint` и `qa_checklist.rs`. Готово для запуска CI в GitHub Actions.
+  (6) Устранён LLVM OOM при сборке `torrserver-ui`: `codegen-units = 1` для Slint UI, файл подкачки 16 ГБ в Windows CI и безопасные лимиты параллелизма.
+  (7) Обновлены `DESIGN_SYSTEM.md`, `SPEC.md`, `CHANGELOG.md`, `ATLAS.md`, `DECISIONS.md` (ADR-068, ADR-069), `about_guide_tab.slint` и `qa_checklist.rs`. Готово для запуска CI в GitHub Actions.
 stages:
   - id: 0
     name: "Каркас, документация и CI"

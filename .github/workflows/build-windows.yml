@@ -75,11 +75,19 @@ jobs:
       RUSTFLAGS: "-C target-feature=+crt-static -C link-arg=/STACK:8388608"
       ASRX_RC_NUMBER: ${{ inputs.rc_number }}
       CARGO_PROFILE_RELEASE_LTO: ${{ inputs.use_lto && 'thin' || 'false' }}
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.use_lto && '1' || '16' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.use_lto && '1' || '2' }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Configure Windows pagefile (prevent LLVM OOM)
+        shell: pwsh
+        run: |
+          Set-CimInstance -Query "Select * from Win32_ComputerSystem" -Property @{ AutomaticManagedPagefile = $False } -ErrorAction SilentlyContinue
+          $drive = if (Test-Path "D:\") { "D" } else { "C" }
+          New-CimInstance -ClassName Win32_PageFileSetting -Property @{ Name = "$($drive):\pagefile.sys"; InitialSize = 8192; MaximumSize = 16384 } -ErrorAction SilentlyContinue
+          Get-CimInstance Win32_PageFileSetting | Select-Object Name, InitialSize, MaximumSize
 
       - name: Install Rust stable MSVC toolchain
         uses: dtolnay/rust-toolchain@stable
