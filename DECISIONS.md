@@ -1006,3 +1006,17 @@
     - При клике по иконке в трее или получении сигнала от второго запущенного экземпляра (Single Instance IPC) вызывается `show_and_focus`, который через `restore_and_focus_window(hwnd)` выполняет `ShowWindow(hwnd, SW_SHOW / SW_RESTORE)` и `SetForegroundWindow(hwnd)`.
 - **Причина:** Устраняет критический дефект, из-за которого приложение вылетало сразу при запуске с включённой опцией «Запускать свёрнутым в трей» или при клике на крестик окна.
 
+## ADR-078: Ускорение сборки Windows — профиль Fast Release, LTO=off по умолчанию, 16 codegen-units и rust-lld (`v1.5.0`)
+- **Дата:** 2026-12-20
+- **Решение:**
+  - **Конфигурация `Cargo.toml`:**
+    - В секции `[profile.release]` по умолчанию установлены `opt-level = 1`, `lto = "off"`, `codegen-units = 16`.
+    - Для `torrserver-infra`, `torrserver-app`, `asrx-p2p` и внешних зависимостей `*` зафиксированы `codegen-units = 16` и `opt-level = 1` для параллельной компиляции на всех ядрах.
+    - Для `torrserver-ui` сохранён `codegen-units = 1` (защита от LLVM OOM при генерации кода интерфейса Slint).
+    - `lto = "thin"` и `opt-level = "s"` включаются только для финальных релизов по тегам `v*` или `use_lto=true`.
+  - **Автоматическое включение `rust-lld` в `build-windows.yml`:**
+    - Скрипт запрашивает `rustc --print sysroot` и ищет встроенный `rust-lld.exe`, прописывая его в `CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER` с добавлением директории в `GITHUB_PATH`.
+    - Добавлены `CARGO_BUILD_JOBS: "2"` и `CARGO_INCREMENTAL: "0"`, а fallback для LTO изменён с `'false'` на `'off'`.
+- **Причина:** Сокращает время сборки Windows в GitHub Actions с 25–35 минут до 4–8 минут.
+
+

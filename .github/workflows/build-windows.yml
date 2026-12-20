@@ -62,9 +62,18 @@ jobs:
         with:
           tool: cargo-nextest
 
-      - name: Enable lld-link for faster test linking if available
+      - name: Enable fast lld linker for test linking if available
         shell: pwsh
         run: |
+          $sysroot = (rustc --print sysroot).Trim()
+          $rustLld = Get-ChildItem -Path $sysroot -Filter "rust-lld.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($rustLld) {
+            $binDir = $rustLld.DirectoryName
+            "$binDir" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+            "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=$($rustLld.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            Write-Host "Using rust-lld from sysroot for test linking"
+            exit 0
+          }
           $lld = Get-Command lld-link.exe -ErrorAction SilentlyContinue
           if (-not $lld -and (Test-Path "C:\Program Files\LLVM\bin\lld-link.exe")) {
             "C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
@@ -72,8 +81,9 @@ jobs:
           }
           if ($lld) {
             "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=lld-link.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-            Write-Host "Using lld-link.exe for test linking"
+            Write-Host "Using system lld-link.exe for test linking"
           }
+
 
       - name: Run workspace unit and integration tests
         run: cargo nextest run --workspace --exclude torrserver-ui --exclude torrserver-app --exclude asrx-p2p --lib --tests --target x86_64-pc-windows-msvc
@@ -82,11 +92,14 @@ jobs:
     runs-on: windows-latest
     env:
       CARGO_TERM_COLOR: always
+      CARGO_BUILD_JOBS: "2"
+      CARGO_INCREMENTAL: "0"
       RUSTFLAGS: "-C target-feature=+crt-static -C link-arg=/STACK:8388608"
       ASRX_RC_NUMBER: ${{ inputs.rc_number }}
-      CARGO_PROFILE_RELEASE_LTO: ${{ inputs.use_lto && 'thin' || 'false' }}
+      CARGO_PROFILE_RELEASE_LTO: ${{ inputs.use_lto && 'thin' || 'off' }}
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.use_lto && '1' || '16' }}
       CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ inputs.use_lto && 's' || '1' }}
+
 
     steps:
       - name: Checkout repository
@@ -108,9 +121,18 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
 
-      - name: Enable lld-link for faster release linking if available
+      - name: Enable fast lld linker for release linking if available
         shell: pwsh
         run: |
+          $sysroot = (rustc --print sysroot).Trim()
+          $rustLld = Get-ChildItem -Path $sysroot -Filter "rust-lld.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($rustLld) {
+            $binDir = $rustLld.DirectoryName
+            "$binDir" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+            "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=$($rustLld.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            Write-Host "Using rust-lld from sysroot for release linking"
+            exit 0
+          }
           $lld = Get-Command lld-link.exe -ErrorAction SilentlyContinue
           if (-not $lld -and (Test-Path "C:\Program Files\LLVM\bin\lld-link.exe")) {
             "C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
@@ -118,8 +140,9 @@ jobs:
           }
           if ($lld) {
             "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=lld-link.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-            Write-Host "Using lld-link.exe for release linking"
+            Write-Host "Using system lld-link.exe for release linking"
           }
+
 
       - name: Cache Cargo registry and target
         uses: Swatinem/rust-cache@v2

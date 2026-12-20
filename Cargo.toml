@@ -82,14 +82,22 @@ windows-sys = { version = "0.59", features = [
 ] }
 
 [profile.release]
-opt-level = "s"
-lto = "thin"
-codegen-units = 1
+opt-level = 1
+lto = "off"
+codegen-units = 16
 strip = "debuginfo"
 panic = "unwind"
 
 [profile.release.package.torrserver-ui]
 codegen-units = 1
+opt-level = 1
+
+[profile.release.package.torrserver-infra]
+codegen-units = 16
+opt-level = 1
+
+[profile.release.package.torrserver-app]
+codegen-units = 16
 opt-level = 1
 
 [profile.release.package.asrx-p2p]
@@ -98,3 +106,5 @@ opt-level = 1
 
 [profile.release.package."*"]
 codegen-units = 16
+opt-level = 1
+
