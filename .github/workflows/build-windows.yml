@@ -92,8 +92,8 @@ jobs:
     runs-on: windows-latest
     env:
       CARGO_TERM_COLOR: always
-      CARGO_BUILD_JOBS: "2"
-      CARGO_INCREMENTAL: "0"
+      CARGO_BUILD_JOBS: "4"
+      CARGO_INCREMENTAL: "1"
       RUSTFLAGS: "-C target-feature=+crt-static -C link-arg=/STACK:8388608"
       ASRX_RC_NUMBER: ${{ inputs.rc_number }}
       CARGO_PROFILE_RELEASE_LTO: ${{ inputs.use_lto && 'thin' || 'off' }}
