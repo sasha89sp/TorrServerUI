@@ -13,6 +13,8 @@
 - **Верхняя навигация, спарклайны и мост телеметрии (`top_nav_bar.slint`, `sparkline_strip.slint`, `main.slint`, `sidebar.slint`, `statusbar.slint`, `torrent_card.slint`, `diagnostics_view.slint`, `torrents_view.slint`, `appearance_bridge.rs`):**
   - Реализована двухстрочная верхняя панель `TopNavBar` с центрируемым полем поиска (`Ctrl+F`), быстрыми кнопками (Браузер AWG/Tor, смена навигации, тема, отдельное окно, параметры) и вкладками с `2px` подчёркиванием.
   - Внедрена полоса из 5 живых графиков `SparklineStrip` (`CPU`, `Память UI`, `Кэш / Диск`, `Сеть`, `MatriX`) с мгновенным скрытием кнопкой `×` и нулевыми накладными расходами при отключении.
+- **Исправления синтаксиса Slint 1.9 и компиляции платформы (`clipboard_line_edit.slint`, `settings_appearance_tab.slint`, `settings_motion_tab.slint`, `embedded_player.rs`, `embedded_player_ffi.rs`, `voice_recorder.rs`):**
+  - Устранены объявления `let` в Slint-колбэках вставки (`clip-cache` свойство), удалены висячие запятые в списках импортов, устранены повторные импорты в `embedded_player.rs` и предупреждения неиспользуемых символов Android.
 
 ### Добавлено и обновлено (Волна 14 — Исправление буфера обмена и шторки «Сообщества», UI-поток GPU-плеера `libmpv`, фильтр музыки, цепочка 9 музыкальных источников + свой URL, диагностика P2P/Tor)
 - **Буфер обмена и правая шторка «Сообщества» (`clipboard_line_edit.slint`, `community_drawer.slint`, `community_chat_view.slint`, `community_message_bubble.slint`, `community_modals.slint`, `community_top_bar.slint`, `community_catalog_view.slint`, `p2p_ui_community.rs`):**

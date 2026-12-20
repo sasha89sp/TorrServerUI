@@ -164,6 +164,7 @@ pub fn probe_libmpv_library() -> Option<String> {
 
 fn candidate_library_paths() -> Vec<String> {
     let mut out = Vec::new();
+    #[cfg(not(target_os = "android"))]
     let exe_dir: Option<PathBuf> = std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(PathBuf::from));

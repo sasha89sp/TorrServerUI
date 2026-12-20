@@ -38,6 +38,7 @@ export component ClipboardLineEdit inherits Rectangle {
     in property <bool> read-only: false;
     in property <bool> show-paste-btn: false;
     in property <bool> compact: false;
+    property <string> clip-cache: "";
     callback edited(string);
     callback accepted(string);
 
@@ -65,9 +66,9 @@ export component ClipboardLineEdit inherits Rectangle {
                 if !root.read-only : CtxMenuItem {
                     label: "Вставить (заменить)";
                     clicked => {
-                        let clip = P2pState.read-clipboard-text();
-                        if (clip != "") {
-                            root.text = clip;
+                        root.clip-cache = P2pState.read-clipboard-text();
+                        if (root.clip-cache != "") {
+                            root.text = root.clip-cache;
                             root.edited(root.text);
                         }
                         ctx-menu.close();
@@ -76,9 +77,9 @@ export component ClipboardLineEdit inherits Rectangle {
                 if !root.read-only : CtxMenuItem {
                     label: "Добавить из буфера";
                     clicked => {
-                        let clip = P2pState.read-clipboard-text();
-                        if (clip != "") {
-                            root.text = root.text + clip;
+                        root.clip-cache = P2pState.read-clipboard-text();
+                        if (root.clip-cache != "") {
+                            root.text = root.text + root.clip-cache;
                             root.edited(root.text);
                         }
                         ctx-menu.close();
@@ -126,9 +127,9 @@ export component ClipboardLineEdit inherits Rectangle {
                 if (ev.modifiers.control) {
                     if (ev.text == "v" || ev.text == "V" || ev.text == "м" || ev.text == "М") {
                         if (!root.read-only) {
-                            let clip = P2pState.read-clipboard-text();
-                            if (clip != "") {
-                                root.text = root.text + clip;
+                            root.clip-cache = P2pState.read-clipboard-text();
+                            if (root.clip-cache != "") {
+                                root.text = root.text + root.clip-cache;
                                 root.edited(root.text);
                             }
                         }
@@ -172,9 +173,9 @@ export component ClipboardLineEdit inherits Rectangle {
             paste-ta := TouchArea {
                 mouse-cursor: pointer;
                 clicked => {
-                    let clip = P2pState.read-clipboard-text();
-                    if (clip != "") {
-                        root.text = root.text == "" ? clip : (root.text + " " + clip);
+                    root.clip-cache = P2pState.read-clipboard-text();
+                    if (root.clip-cache != "") {
+                        root.text = root.text == "" ? root.clip-cache : (root.text + " " + root.clip-cache);
                         root.edited(root.text);
                     }
                 }

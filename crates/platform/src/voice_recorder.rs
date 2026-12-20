@@ -6,6 +6,7 @@
 
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
+#[cfg(not(target_os = "android"))]
 use std::time::Instant;
 
 pub const MAX_VOICE_RECORD_SECS: u32 = 60;

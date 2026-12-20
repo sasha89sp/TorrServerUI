@@ -10,8 +10,7 @@ use torrserver_core::{
 };
 
 use crate::embedded_player_ffi::{
-    create_video_child_hwnd, destroy_video_child_hwnd, position_video_child_hwnd, LibMpvApi,
-    MpvHandle, MpvRenderContext, MpvRenderParam, MPV_FORMAT_DOUBLE, MPV_FORMAT_FLAG,
+    LibMpvApi, MpvHandle, MpvRenderContext, MpvRenderParam, MPV_FORMAT_DOUBLE, MPV_FORMAT_FLAG,
     MPV_FORMAT_INT64, MPV_RENDER_PARAM_API_TYPE, MPV_RENDER_PARAM_SW_FORMAT,
     MPV_RENDER_PARAM_SW_POINTER, MPV_RENDER_PARAM_SW_SIZE, MPV_RENDER_PARAM_SW_STRIDE,
     MPV_RENDER_UPDATE_FRAME,
