@@ -4,6 +4,7 @@
 //! Android `nativeLibraryDir`) and falls back to system library paths when available.
 
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
+#[cfg(not(target_os = "android"))]
 use std::path::PathBuf;
 use std::ptr;
 

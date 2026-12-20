@@ -410,6 +410,7 @@ impl EmbeddedTorBackend {
                     }
                     let client = Arc::clone(&tor_client);
                     let cnt = Arc::clone(&traffic_srv);
+                    let conn_state = Arc::clone(&state_srv);
                     tokio::spawn(async move {
                         use super::socks5::{accept_socks5_connect, send_socks5_reply};
                         let Ok(target) = accept_socks5_connect(&mut stream).await else {
@@ -432,7 +433,7 @@ impl EmbeddedTorBackend {
                         let Some(tor_stream) = connected else {
                             let note = format!("Tor SOCKS5 connect {host}:{port} -> {last_err}");
                             eprintln!("[embedded-tor] {note}");
-                            if let Ok(mut g) = state_srv.lock() { g.last_error = note; }
+                            if let Ok(mut g) = conn_state.lock() { g.last_error = note; }
                             let _ = send_socks5_reply(&mut stream, 0x04).await;
                             return;
                         };
