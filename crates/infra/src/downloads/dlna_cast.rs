@@ -8,9 +8,12 @@ use tokio::net::UdpSocket;
 use super::dlna_server::{extract_xml_tag_ci, xml_escape};
 
 const SSDP_MCAST: Ipv4Addr = Ipv4Addr::new(239, 255, 255, 250);
-const DLNA_FLAGS: &str = "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000";
+const DLNA_FLAGS_SEEKABLE: &str =
+    "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000";
+const DLNA_FLAGS_LIVE_TS: &str =
+    "DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000";
 
-fn tv_http_client() -> &'static Client {
+pub(super) fn tv_http_client() -> &'static Client {
     static CLIENT: OnceLock<Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
         Client::builder()
@@ -29,6 +32,7 @@ pub struct DlnaRendererDevice {
     pub host_ip: String,
     pub location_url: String,
     pub av_transport_control_url: String,
+    pub rendering_control_url: String,
 }
 
 impl DlnaRendererDevice {
@@ -131,10 +135,13 @@ fn is_samsung_or_tv(d: &DlnaRendererDevice) -> bool {
 }
 
 fn parse_renderer_xml(location_url: &str, peer_ip: &str, xml: &str) -> Option<DlnaRendererDevice> {
-    let avt_ctrl_rel = find_av_transport_control_url(xml)?;
+    let avt_ctrl_rel = find_service_control_url(xml, "avtransport")?;
     let url_base = extract_xml_tag_ci(xml, "URLBase").filter(|u| u.starts_with("http"));
     let base_ref = url_base.as_deref().unwrap_or(location_url);
     let control_url = resolve_http_url(base_ref, &avt_ctrl_rel)?;
+    let rendering_control_url = find_service_control_url(xml, "renderingcontrol")
+        .and_then(|rel| resolve_http_url(base_ref, &rel))
+        .unwrap_or_default();
 
     let friendly_name = extract_xml_tag_ci(xml, "friendlyName").unwrap_or_else(|| format!("TV ({peer_ip})"));
     let model_name = extract_xml_tag_ci(xml, "modelName").unwrap_or_default();
@@ -148,17 +155,19 @@ fn parse_renderer_xml(location_url: &str, peer_ip: &str, xml: &str) -> Option<Dl
         host_ip,
         location_url: location_url.to_string(),
         av_transport_control_url: control_url,
+        rendering_control_url,
     })
 }
 
-fn find_av_transport_control_url(xml: &str) -> Option<String> {
+fn find_service_control_url(xml: &str, service_token: &str) -> Option<String> {
     let low = xml.to_ascii_lowercase();
+    let needle = service_token.to_ascii_lowercase();
     let mut offset = 0usize;
     while let Some(rel_start) = low[offset..].find("<service>") {
         let start = offset + rel_start;
         let Some(rel_end) = low[start..].find("</service>") else { break; };
         let block = &xml[start..start + rel_end + 10];
-        if block.to_ascii_lowercase().contains("avtransport") {
+        if block.to_ascii_lowercase().contains(&needle) {
             if let Some(ctrl) = extract_xml_tag_ci(block, "controlURL") {
                 if !ctrl.trim().is_empty() {
                     return Some(ctrl.trim().to_string());
@@ -209,7 +218,19 @@ pub async fn cast_media_to_renderer(
     mime: &str,
     poster_url: Option<&str>,
 ) -> Result<(), String> {
-    cast_media_with_artist(device, media_url, title, None, mime, poster_url).await
+    cast_media_internal(device, media_url, title, None, mime, poster_url, false).await
+}
+
+/// Sends either a seekable VOD stream or a live FFmpeg remux stream to Smart TV.
+pub async fn cast_stream_to_renderer(
+    device: &DlnaRendererDevice,
+    media_url: &str,
+    title: &str,
+    mime: &str,
+    poster_url: Option<&str>,
+    live_remux: bool,
+) -> Result<(), String> {
+    cast_media_internal(device, media_url, title, None, mime, poster_url, live_remux).await
 }
 
 /// Sends an audio track with optional artist metadata to a Smart TV / DLNA speaker via UPnP AVTransport.
@@ -221,16 +242,17 @@ pub async fn cast_audio_to_renderer(
     mime: &str,
     cover_url: Option<&str>,
 ) -> Result<(), String> {
-    cast_media_with_artist(device, media_url, title, artist, mime, cover_url).await
+    cast_media_internal(device, media_url, title, artist, mime, cover_url, false).await
 }
 
-async fn cast_media_with_artist(
+async fn cast_media_internal(
     device: &DlnaRendererDevice,
     media_url: &str,
     title: &str,
     artist: Option<&str>,
     mime: &str,
     poster_url: Option<&str>,
+    live_remux: bool,
 ) -> Result<(), String> {
     let http = tv_http_client();
     if device.av_transport_control_url.trim().is_empty() {
@@ -253,31 +275,32 @@ async fn cast_media_with_artist(
     } else {
         "object.item.videoItem"
     };
+    let dlna_flags = if live_remux {
+        DLNA_FLAGS_LIVE_TS
+    } else {
+        DLNA_FLAGS_SEEKABLE
+    };
     let didl = format!(
         "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" xmlns:dlna=\"urn:schemas-dlna-org:metadata-1-0/\">\
          <item id=\"0\" parentID=\"-1\" restricted=\"1\">\
          <dc:title>{}</dc:title>{artist_xml}<upnp:class>{upnp_class}</upnp:class>{art}\
-         <res protocolInfo=\"http-get:*:{mime}:{DLNA_FLAGS}\">{}</res>\
+         <res protocolInfo=\"http-get:*:{mime}:{dlna_flags}\">{}</res>\
          </item></DIDL-Lite>",
         xml_escape(title),
         xml_escape(media_url),
     );
 
-    let set_uri_body = soap_avt(
-        "SetAVTransportURI",
-        &format!(
-            "<u:SetAVTransportURI xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\">\
-             <InstanceID>0</InstanceID><CurrentURI>{}</CurrentURI>\
-             <CurrentURIMetaData>{}</CurrentURIMetaData></u:SetAVTransportURI>",
-            xml_escape(media_url),
-            xml_escape(&didl),
-        ),
-    );
+    let set_uri_body = soap_envelope(&format!(
+        "<u:SetAVTransportURI xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\">\
+         <InstanceID>0</InstanceID><CurrentURI>{}</CurrentURI>\
+         <CurrentURIMetaData>{}</CurrentURIMetaData></u:SetAVTransportURI>",
+        xml_escape(media_url),
+        xml_escape(&didl),
+    ));
     send_avt_soap(http, &device.av_transport_control_url, "SetAVTransportURI", set_uri_body, 5500)
         .await?;
 
-    let play_body = soap_avt(
-        "Play",
+    let play_body = soap_envelope(
         "<u:Play xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID><Speed>1</Speed></u:Play>",
     );
     send_avt_soap(http, &device.av_transport_control_url, "Play", play_body, 5500).await?;
@@ -290,8 +313,7 @@ pub async fn stop_renderer(device: &DlnaRendererDevice) -> Result<(), String> {
         return Ok(());
     }
     let http = tv_http_client();
-    let stop_body = soap_avt(
-        "Stop",
+    let stop_body = soap_envelope(
         "<u:Stop xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID></u:Stop>",
     );
     send_avt_soap(http, &device.av_transport_control_url, "Stop", stop_body, 1800)
@@ -305,8 +327,7 @@ pub async fn get_renderer_transport_state(device: &DlnaRendererDevice) -> Result
         return Err("Нет адреса AVTransport".to_string());
     }
     let http = tv_http_client();
-    let body = soap_avt(
-        "GetTransportInfo",
+    let body = soap_envelope(
         "<u:GetTransportInfo xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID></u:GetTransportInfo>",
     );
     let xml = send_avt_soap(http, &device.av_transport_control_url, "GetTransportInfo", body, 2200).await?;
@@ -315,7 +336,7 @@ pub async fn get_renderer_transport_state(device: &DlnaRendererDevice) -> Result
         .ok_or_else(|| "Не удалось прочитать статус ТВ".to_string())
 }
 
-fn soap_avt(_action: &str, inner: &str) -> String {
+pub(super) fn soap_envelope(inner: &str) -> String {
     format!(
         "<?xml version=\"1.0\" encoding=\"utf-8\"?>\
          <s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">\
@@ -323,14 +344,33 @@ fn soap_avt(_action: &str, inner: &str) -> String {
     )
 }
 
-async fn send_avt_soap(
+pub(super) async fn send_avt_soap(
     http: &Client,
     control_url: &str,
     action: &str,
     body: String,
     timeout_ms: u64,
 ) -> Result<String, String> {
-    let soap_action = format!("\"urn:schemas-upnp-org:service:AVTransport:1#{action}\"");
+    send_upnp_soap(
+        http,
+        control_url,
+        "urn:schemas-upnp-org:service:AVTransport:1",
+        action,
+        body,
+        timeout_ms,
+    )
+    .await
+}
+
+pub(super) async fn send_upnp_soap(
+    http: &Client,
+    control_url: &str,
+    service_urn: &str,
+    action: &str,
+    body: String,
+    timeout_ms: u64,
+) -> Result<String, String> {
+    let soap_action = format!("\"{service_urn}#{action}\"");
     let resp = http
         .post(control_url)
         .timeout(Duration::from_millis(timeout_ms))

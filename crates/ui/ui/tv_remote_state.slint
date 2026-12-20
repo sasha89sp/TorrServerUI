@@ -1,0 +1,39 @@
+import { TvAudioTrackRow } from "types.slint";
+
+export global TvRemoteState {
+    in-out property <bool> active: false;
+    in-out property <bool> expanded: false;
+    in-out property <string> device-name: "";
+    in-out property <string> title: "";
+    in-out property <string> transport-state: "PLAYING";
+    in-out property <bool> is-playing: false;
+    in-out property <bool> is-paused: false;
+    in-out property <bool> is-buffering: false;
+    in-out property <int> position-secs: 0;
+    in-out property <int> duration-secs: 0;
+    in-out property <string> position-text: "00:00:00";
+    in-out property <string> duration-text: "00:00:00";
+    in-out property <int> volume: 25;
+    in-out property <bool> muted: false;
+    in-out property <bool> legacy-compat-mode: false;
+    in-out property <bool> remux-active: false;
+    in-out property <bool> ffmpeg-available: false;
+    in-out property <bool> ffmpeg-installing: false;
+    in-out property <bool> probing-tracks: false;
+    in-out property <int> selected-audio-index: 0;
+    in-out property <string> selected-audio-label: "По умолчанию";
+    in-out property <[TvAudioTrackRow]> audio-tracks;
+    in-out property <string> status-hint: "";
+
+    callback toggle-play-pause();
+    callback stop-cast();
+    callback seek-to-secs(int);
+    callback seek-relative(int);
+    callback set-volume(int);
+    callback toggle-mute();
+    callback select-audio-track(int);
+    callback toggle-legacy-compat();
+    callback rescan-audio-tracks();
+    callback install-ffmpeg();
+    callback toggle-expanded();
+}

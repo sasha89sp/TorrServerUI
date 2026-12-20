@@ -2,6 +2,7 @@ pub mod aria2;
 pub mod aria2_installer;
 pub mod aria2_rpc;
 pub mod dlna_cast;
+pub mod dlna_cast_ctrl;
 pub mod dlna_server;
 pub mod lan_bridge;
 mod lan_bridge_conn;
@@ -13,6 +14,7 @@ pub mod lan_bridge_proxy;
 pub mod lan_bridge_telemetry;
 pub mod matrix_dl;
 pub mod security;
+pub mod tv_remux;
 
 pub use aria2::{Aria2Manager, Aria2RuntimeState};
 pub use aria2_installer::download_aria2_binary_with_proxy;
@@ -20,8 +22,13 @@ pub use aria2_rpc::{
     match_aria2_file_index, merge_magnet_trackers, Aria2FileEntry, Aria2TaskStatus,
 };
 pub use dlna_cast::{
-    cast_audio_to_renderer, cast_media_to_renderer, discover_tv_renderers,
+    cast_audio_to_renderer, cast_media_to_renderer, cast_stream_to_renderer, discover_tv_renderers,
     get_renderer_transport_state, stop_renderer, DlnaRendererDevice,
+};
+pub use dlna_cast_ctrl::{
+    format_dlna_hms, get_renderer_position_info, get_renderer_volume, parse_dlna_hms,
+    pause_renderer, resume_renderer, seek_renderer, set_renderer_mute, set_renderer_volume,
+    DlnaPositionInfo,
 };
 pub use lan_bridge::{LanBridgeManager, LanBridgeState, LanMusicEntry, LanOfflineEntry};
 pub use lan_bridge_http::LanViewedEvent;
@@ -33,6 +40,7 @@ pub use matrix_dl::{
 pub use security::{
     compute_file_blake3_hex, effective_download_limit_mbps, resolve_category_download_dir,
 };
+pub use tv_remux::{TvRemuxRegistry, TvRemuxSpec};
 
 use std::fs;
 use std::path::{Path, PathBuf};

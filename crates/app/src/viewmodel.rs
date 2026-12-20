@@ -179,6 +179,7 @@ impl AppController {
         crate::music_bridge::wire_music_callbacks(self, ui);
         crate::music_playlists_bridge::wire_music_playlists_callbacks(self, ui);
         crate::tv_cast_app::wire_tv_cast_callbacks(self, ui);
+        crate::tv_remote_app::wire_tv_remote_callbacks(self, ui);
         crate::series_tracker_bridge::wire_series_tracker_callbacks(self, ui);
         wire_mobile_ui_callbacks(self, ui);
         crate::sidebar_power::wire_sidebar_power_callbacks(self, ui);

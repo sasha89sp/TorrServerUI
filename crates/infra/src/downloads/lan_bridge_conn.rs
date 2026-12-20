@@ -19,6 +19,7 @@ use super::lan_bridge_proxy::{
     handle_viewed_get, handle_viewed_post, match_local_offline_entry, send_upstream,
 };
 use super::lan_bridge_telemetry::LanBridgeTelemetry;
+use super::tv_remux::{handle_tv_remux_request, TvRemuxRegistry};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn handle_connection(
@@ -30,6 +31,7 @@ pub(super) async fn handle_connection(
     pending_viewed: Arc<Mutex<Vec<LanViewedEvent>>>,
     lampa_store: Arc<Mutex<LampaSyncStore>>,
     telemetry: Arc<LanBridgeTelemetry>,
+    tv_remux: Arc<TvRemuxRegistry>,
 ) {
     let Some(req) = read_http_request(&mut stream).await else {
         return;
@@ -47,7 +49,10 @@ pub(super) async fn handle_connection(
     let snap = state_arc.lock().map(|g| g.clone()).unwrap_or_default();
     let range = req.headers.get("range").map(String::as_str);
 
-    // 1. `/all.m3u`, MSX, `/`, DLNA, Lampa sync plugin, and `/offline.m3u`
+    // 1. `/all.m3u`, MSX, `/`, DLNA, Lampa sync plugin, `/tv-remux/`, and `/offline.m3u`
+    if handle_tv_remux_request(&mut stream, &req, &tv_remux, &telemetry, head_only).await {
+        return;
+    }
     if handle_lampa_request(&mut stream, &snap, &lampa_store, &req, norm_path, head_only).await {
         return;
     }

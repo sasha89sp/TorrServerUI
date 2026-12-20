@@ -1,0 +1,413 @@
+import { Theme } from "../theme.slint";
+import { TvRemoteState } from "../tv_remote_state.slint";
+
+component TvIconBtn inherits Rectangle {
+    in property <image> icon;
+    in property <bool> accent: false;
+    in property <bool> danger: false;
+    in property <bool> active: false;
+    callback clicked();
+
+    width: 28px;
+    height: 26px;
+    border-radius: Theme.radius-control;
+    background: active
+        ? Theme.accent-soft
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+    border-width: active ? 1px : 0px;
+    border-color: Theme.accent;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    Image {
+        source: root.icon;
+        width: 13px;
+        height: 13px;
+        colorize: danger
+            ? Theme.status-danger
+            : (accent || active ? Theme.accent : Theme.text-primary);
+    }
+}
+
+component TvTextBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> warning: false;
+    callback clicked();
+
+    height: 26px;
+    border-radius: Theme.radius-control;
+    background: active
+        ? (warning ? Theme.status-warning.transparentize(0.8) : Theme.accent-soft)
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+    border-width: 1px;
+    border-color: active
+        ? (warning ? Theme.status-warning : Theme.accent)
+        : Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: active
+                ? (warning ? Theme.status-warning : Theme.accent)
+                : Theme.text-primary;
+            font-size: Theme.font-badge;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component TvRemoteBar inherits Rectangle {
+    in property <bool> compact: false;
+
+    vertical-stretch: 0;
+    background: Theme.bg-surface;
+
+    VerticalLayout {
+        spacing: 0px;
+
+        Rectangle {
+            height: 1px;
+            background: TvRemoteState.legacy-compat-mode
+                ? Theme.status-warning.transparentize(0.45)
+                : Theme.status-success.transparentize(0.45);
+        }
+
+        // Row 1: Title, transport, skips, volume, audio tracks & legacy TV toggle
+        HorizontalLayout {
+            padding-left: compact ? 8px : 12px;
+            padding-right: compact ? 8px : 12px;
+            padding-top: 6px;
+            padding-bottom: 4px;
+            spacing: compact ? 6px : 10px;
+            alignment: space-between;
+
+            // Left: TV name + Movie title + Stream mode pill
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                spacing: 7px;
+                alignment: start;
+
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: @image-url("../icons/tv.svg");
+                        width: 16px;
+                        height: 16px;
+                        colorize: TvRemoteState.is-playing ? Theme.status-success : Theme.status-warning;
+                    }
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 1px;
+                    alignment: center;
+                    Text {
+                        text: TvRemoteState.device-name + " • " + TvRemoteState.title;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-meta;
+                        font-weight: 700;
+                        overflow: elide;
+                    }
+                    if TvRemoteState.status-hint != "" : Text {
+                        text: TvRemoteState.status-hint;
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-badge;
+                        overflow: elide;
+                    }
+                }
+
+                if !compact : Rectangle {
+                    height: 22px;
+                    border-radius: 5px;
+                    background: TvRemoteState.legacy-compat-mode
+                        ? Theme.status-warning.transparentize(0.84)
+                        : (TvRemoteState.remux-active ? Theme.accent-soft : Theme.bg-subtle);
+                    border-width: 1px;
+                    border-color: TvRemoteState.legacy-compat-mode
+                        ? Theme.status-warning
+                        : (TvRemoteState.remux-active ? Theme.accent : Theme.border-default);
+                    HorizontalLayout {
+                        padding-left: 7px;
+                        padding-right: 7px;
+                        Text {
+                            text: TvRemoteState.legacy-compat-mode
+                                ? "Старый ТВ · TS/AAC"
+                                : (TvRemoteState.remux-active ? "FFmpeg Поток" : "Прямой DLNA");
+                            color: TvRemoteState.legacy-compat-mode
+                                ? Theme.status-warning
+                                : (TvRemoteState.remux-active ? Theme.accent : Theme.text-secondary);
+                            font-size: Theme.font-badge;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+
+            // Center: Skip & transport buttons
+            HorizontalLayout {
+                spacing: 4px;
+                alignment: center;
+
+                if !compact : TvTextBtn {
+                    label: "-1м";
+                    clicked => { TvRemoteState.seek-relative(-60); }
+                }
+                TvTextBtn {
+                    label: "-15с";
+                    clicked => { TvRemoteState.seek-relative(-15); }
+                }
+                TvIconBtn {
+                    icon: TvRemoteState.is-playing
+                        ? @image-url("../icons/pause.svg")
+                        : @image-url("../icons/play.svg");
+                    accent: true;
+                    clicked => { TvRemoteState.toggle-play-pause(); }
+                }
+                TvTextBtn {
+                    label: "+30с";
+                    clicked => { TvRemoteState.seek-relative(30); }
+                }
+                if !compact : TvTextBtn {
+                    label: "+1м";
+                    clicked => { TvRemoteState.seek-relative(60); }
+                }
+                TvIconBtn {
+                    icon: @image-url("../icons/stop.svg");
+                    danger: true;
+                    clicked => { TvRemoteState.stop-cast(); }
+                }
+            }
+
+            // Right: Volume, Audio track selector, Legacy mode & Drawer toggle
+            HorizontalLayout {
+                spacing: 5px;
+                alignment: end;
+
+                if !compact : HorizontalLayout {
+                    spacing: 2px;
+                    TvIconBtn {
+                        icon: TvRemoteState.muted
+                            ? @image-url("../icons/volume_mute.svg")
+                            : @image-url("../icons/volume.svg");
+                        active: TvRemoteState.muted;
+                        clicked => { TvRemoteState.toggle-mute(); }
+                    }
+                    TvTextBtn {
+                        label: "−";
+                        clicked => { TvRemoteState.set-volume(max(0, TvRemoteState.volume - 5)); }
+                    }
+                    Text {
+                        text: TvRemoteState.muted ? "0%" : "\{TvRemoteState.volume}%";
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-badge;
+                        font-weight: 600;
+                        width: 30px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TvTextBtn {
+                        label: "+";
+                        clicked => { TvRemoteState.set-volume(min(100, TvRemoteState.volume + 5)); }
+                    }
+                }
+
+                TvTextBtn {
+                    label: TvRemoteState.probing-tracks
+                        ? "Дорожки..."
+                        : (TvRemoteState.audio-tracks.length > 0
+                            ? "Дорожки (\{TvRemoteState.audio-tracks.length}) ▾"
+                            : "Дорожки / ТВ ▾");
+                    active: TvRemoteState.expanded;
+                    clicked => { TvRemoteState.toggle-expanded(); }
+                }
+
+                TvTextBtn {
+                    label: TvRemoteState.legacy-compat-mode ? "Старый ТВ: ВКЛ" : "Старый ТВ";
+                    active: TvRemoteState.legacy-compat-mode;
+                    warning: true;
+                    clicked => { TvRemoteState.toggle-legacy-compat(); }
+                }
+            }
+        }
+
+        // Row 2: Seek bar + timestamps
+        HorizontalLayout {
+            padding-left: compact ? 8px : 12px;
+            padding-right: compact ? 8px : 12px;
+            padding-bottom: 6px;
+            spacing: 8px;
+
+            Text {
+                text: TvRemoteState.position-text;
+                color: Theme.text-secondary;
+                font-size: Theme.font-badge;
+                font-weight: 600;
+                vertical-alignment: center;
+                width: 54px;
+            }
+
+            seek-wrap := Rectangle {
+                horizontal-stretch: 1;
+                height: 18px;
+                background: transparent;
+
+                seek-track := Rectangle {
+                    x: 0px;
+                    y: (parent.height - self.height) / 2;
+                    width: parent.width;
+                    height: seek-ta.has-hover ? 7px : 5px;
+                    border-radius: 3px;
+                    background: Theme.bg-subtle;
+
+                    Rectangle {
+                        x: 0px;
+                        y: 0px;
+                        height: parent.height;
+                        border-radius: 3px;
+                        width: TvRemoteState.duration-secs > 0
+                            ? parent.width * max(0.0, min(1.0, TvRemoteState.position-secs / max(1, TvRemoteState.duration-secs)))
+                            : 0px;
+                        background: TvRemoteState.legacy-compat-mode ? Theme.status-warning : Theme.accent;
+                    }
+                }
+
+                seek-ta := TouchArea {
+                    mouse-cursor: TvRemoteState.duration-secs > 0 ? pointer : default;
+                    clicked => {
+                        if (TvRemoteState.duration-secs > 0) {
+                            TvRemoteState.seek-to-secs(
+                                round(max(0.0, min(1.0, self.mouse-x / max(1px, seek-track.width))) * TvRemoteState.duration-secs)
+                            );
+                        }
+                    }
+                }
+            }
+
+            Text {
+                text: TvRemoteState.duration-text;
+                color: Theme.text-secondary;
+                font-size: Theme.font-badge;
+                font-weight: 600;
+                vertical-alignment: center;
+                horizontal-alignment: right;
+                width: 54px;
+            }
+        }
+
+        // Expandable Audio Tracks & Legacy TV helper drawer
+        if TvRemoteState.expanded : Rectangle {
+            background: Theme.bg-elevated;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            VerticalLayout {
+                padding: 10px;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: space-between;
+
+                    Text {
+                        text: "Аудиодорожки и совместимость со старыми Smart TV (~10 лет)";
+                        color: Theme.text-primary;
+                        font-size: Theme.font-meta;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        if compact : TvTextBtn {
+                            label: TvRemoteState.muted ? "Звук: 0%" : "Громк. \{TvRemoteState.volume}%";
+                            clicked => { TvRemoteState.toggle-mute(); }
+                        }
+                        if TvRemoteState.ffmpeg-available : TvTextBtn {
+                            label: "Обновить дорожки";
+                            clicked => { TvRemoteState.rescan-audio-tracks(); }
+                        }
+                        if !TvRemoteState.ffmpeg-available : TvTextBtn {
+                            label: TvRemoteState.ffmpeg-installing
+                                ? "Установка FFmpeg..."
+                                : "Установить FFmpeg (дорожки + TS/AAC)";
+                            active: true;
+                            clicked => { TvRemoteState.install-ffmpeg(); }
+                        }
+                    }
+                }
+
+                if !TvRemoteState.ffmpeg-available : Text {
+                    text: "Без FFmpeg работает базовая DLNA-перемотка и громкость. Установите FFmpeg в 1 клик, чтобы переключать аудиодорожки на ТВ и включить режим «Старый ТВ (TS/AAC)» для моделей ~2013–2016 гг.";
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-badge;
+                    wrap: word-wrap;
+                }
+
+                if TvRemoteState.ffmpeg-available && TvRemoteState.audio-tracks.length == 0 : Text {
+                    text: TvRemoteState.probing-tracks
+                        ? "Определяем доступные аудиодорожки..."
+                        : "Дорожки ещё не определены или поток запускается. Нажмите «Обновить дорожки».";
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-badge;
+                    wrap: word-wrap;
+                }
+
+                if TvRemoteState.audio-tracks.length > 0 : VerticalLayout {
+                    spacing: 4px;
+                    for tr in TvRemoteState.audio-tracks : Rectangle {
+                        height: 28px;
+                        border-radius: Theme.radius-control;
+                        background: tr.selected
+                            ? Theme.accent-soft
+                            : (tr-ta.has-hover ? Theme.bg-card : Theme.bg-surface);
+                        border-width: 1px;
+                        border-color: tr.selected ? Theme.accent : Theme.border-default;
+
+                        tr-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { TvRemoteState.select-audio-track(tr.index); }
+                        }
+
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 8px;
+                            Text {
+                                text: tr.label;
+                                color: tr.selected ? Theme.accent : Theme.text-primary;
+                                font-size: Theme.font-meta;
+                                font-weight: tr.selected ? 700 : 500;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                            }
+                            if tr.selected : Text {
+                                text: "Выбрана";
+                                color: Theme.accent;
+                                font-size: Theme.font-badge;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

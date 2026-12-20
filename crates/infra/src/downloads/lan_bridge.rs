@@ -12,6 +12,7 @@ use super::lan_bridge_conn::handle_connection;
 use super::lan_bridge_http::LanViewedEvent;
 use super::lan_bridge_lampa::LampaSyncStore;
 use super::lan_bridge_telemetry::LanBridgeTelemetry;
+use super::tv_remux::{TvRemuxRegistry, TvRemuxSpec};
 
 #[derive(Debug, Clone, Default)]
 pub struct LanOfflineEntry {
@@ -95,6 +96,7 @@ pub struct LanBridgeManager {
     pending_viewed: Arc<Mutex<Vec<LanViewedEvent>>>,
     lampa_store: Arc<Mutex<LampaSyncStore>>,
     telemetry: Arc<LanBridgeTelemetry>,
+    tv_remux: Arc<TvRemuxRegistry>,
 }
 
 impl Default for LanBridgeManager {
@@ -113,7 +115,23 @@ impl LanBridgeManager {
             pending_viewed: Arc::new(Mutex::new(Vec::new())),
             lampa_store: Arc::new(Mutex::new(LampaSyncStore::default())),
             telemetry: Arc::new(LanBridgeTelemetry::default()),
+            tv_remux: Arc::new(TvRemuxRegistry::default()),
         }
+    }
+
+    pub fn set_tv_remux_session(&self, spec: TvRemuxSpec) -> String {
+        let sid = spec.session_id.clone();
+        let gen_id = spec.generation;
+        self.tv_remux.set_session(spec);
+        format!("{}/tv-remux/{sid}/{gen_id}/stream.ts", self.build_base_url())
+    }
+
+    pub fn clear_tv_remux_sync(&self) {
+        self.tv_remux.clear_session_sync();
+    }
+
+    pub async fn stop_tv_remux(&self) {
+        self.tv_remux.stop_all().await;
     }
 
     pub fn telemetry(&self) -> &Arc<LanBridgeTelemetry> {
@@ -248,6 +266,7 @@ impl LanBridgeManager {
         let pending_arc = Arc::clone(&self.pending_viewed);
         let lampa_arc = Arc::clone(&self.lampa_store);
         let telemetry_arc = Arc::clone(&self.telemetry);
+        let remux_arc = Arc::clone(&self.tv_remux);
         let handle = tokio::spawn(async move {
             loop {
                 let Ok((socket, peer)) = listener.accept().await else {
@@ -262,8 +281,9 @@ impl LanBridgeManager {
                 let pv = Arc::clone(&pending_arc);
                 let ls = Arc::clone(&lampa_arc);
                 let tm = Arc::clone(&telemetry_arc);
+                let rx = Arc::clone(&remux_arc);
                 tokio::spawn(async move {
-                    handle_connection(socket, peer_ip, st, cl, dd, pv, ls, tm).await;
+                    handle_connection(socket, peer_ip, st, cl, dd, pv, ls, tm, rx).await;
                 });
             }
         });
@@ -290,6 +310,7 @@ impl LanBridgeManager {
     }
 
     pub fn stop(&self) {
+        self.tv_remux.clear_session_sync();
         if let Ok(mut guard) = self.server.lock() {
             if let Some((_, handle)) = guard.take() {
                 handle.abort();

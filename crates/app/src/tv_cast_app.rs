@@ -5,9 +5,7 @@ use std::sync::Arc;
 use torrserver_core::{
     percent_encode_basic, select_next_unwatched_file, DownloadSettings, TorrentNote,
 };
-use torrserver_infra::{
-    cast_media_to_renderer, discover_tv_renderers, DlnaRendererDevice,
-};
+use torrserver_infra::{discover_tv_renderers, DlnaRendererDevice, LanBridgeState};
 use torrserver_platform::set_clipboard_text;
 use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecModel};
 use torrserver_ui::{DetailsState, DownloadsState, MainWindow};
@@ -19,6 +17,7 @@ use crate::lan_bridge_app::{
 };
 use crate::stage8_helpers::show_toast;
 use crate::torrent_playback::ensure_torrent_in_matrix;
+use crate::tv_remote_app::{start_tv_cast_session, TvCastStartParams};
 use crate::viewmodel::AppController;
 
 fn guess_cast_mime(name: &str) -> &'static str {
@@ -237,15 +236,19 @@ pub fn cast_offline_to_tv_action(
                 .and_then(|r| r.poster.clone())
         });
 
-        match cast_media_to_renderer(&tv, &url, &title, mime, poster.as_deref()).await {
+        let params = TvCastStartParams {
+            device: tv.clone(),
+            title: title.clone(),
+            direct_url: url.clone(),
+            direct_mime: mime.to_string(),
+            poster_url: poster,
+            remux_source_input: rec.save_path.clone(),
+            remux_auth_header: None,
+        };
+        match start_tv_cast_session(&c, &weak, params).await {
             Ok(()) => {
-                c.logger
-                    .info(format!("DLNA Cast -> {} ({url})", tv.friendly_name));
-                show_toast(
-                    &c.runtime,
-                    &weak,
-                    format!("Отправлено на «{}»: {title}", tv.friendly_name),
-                );
+                c.logger.info(format!("DLNA Cast -> {} ({url})", tv.friendly_name));
+                show_toast(&c.runtime, &weak, format!("Отправлено на «{}»: {title}", tv.friendly_name));
             }
             Err(err) => {
                 c.logger.warn(format!("DLNA Cast error: {err}"));
@@ -310,10 +313,11 @@ pub fn cast_torrent_to_tv_action(
                 .as_ref()
                 .and_then(|d| select_next_unwatched_file(&d.files, &watched_vec))
             {
-                let lbl = match target.episode_tag {
-                    Some(ref ep) => format!("{title} ({ep})"),
-                    None => target.file_name.clone(),
-                };
+                let lbl = target
+                    .episode_tag
+                    .as_ref()
+                    .map(|ep| format!("{title} ({ep})"))
+                    .unwrap_or_else(|| target.file_name.clone());
                 (target.file_id.max(1), target.file_name, lbl)
             } else if let Some(first) = details_opt.as_ref().and_then(|d| d.files.first()) {
                 (first.id.max(1), first.path.clone(), title.clone())
@@ -338,21 +342,36 @@ pub fn cast_torrent_to_tv_action(
             .and_then(|s| s.to_str())
             .filter(|s| !s.trim().is_empty())
             .unwrap_or("video.mkv");
-        let (url, mime) = if let Some(rec) = offline_hit {
+        let (url, mime, remux_src, remux_auth) = if let Some(rec) = offline_hit {
             (
                 c.downloads.lan_bridge.build_item_url(&rec.id, &rec.save_path),
                 guess_cast_mime(&rec.save_path),
+                rec.save_path.clone(),
+                None,
             )
         } else {
             let base = c.downloads.lan_bridge.build_base_url();
             let enc = percent_encode_basic(short_name);
+            let up_base = eng_cfg.effective_base_url().trim_end_matches('/').to_string();
+            let auth = LanBridgeState::basic_auth_header(&eng_cfg.auth_user, &eng_cfg.auth_pass);
             (
                 format!("{base}/stream/{enc}?link={h}&index={file_id}&play"),
                 guess_cast_mime(short_name),
+                format!("{up_base}/stream/{enc}?link={h}&index={file_id}&play"),
+                auth,
             )
         };
 
-        match cast_media_to_renderer(&tv, &url, &media_title, mime, poster.as_deref()).await {
+        let params = TvCastStartParams {
+            device: tv.clone(),
+            title: media_title.clone(),
+            direct_url: url.clone(),
+            direct_mime: mime.to_string(),
+            poster_url: poster,
+            remux_source_input: remux_src,
+            remux_auth_header: remux_auth,
+        };
+        match start_tv_cast_session(&c, &weak, params).await {
             Ok(()) => {
                 watched_set.insert(file_id);
                 let rec = TorrentNote {
@@ -368,13 +387,8 @@ pub fn cast_torrent_to_tv_action(
                     sync_lan_bridge_state(&c_lan);
                 });
                 let _ = client.mark_file_viewed(&h, file_id).await;
-                c.logger
-                    .info(format!("DLNA Cast -> {} ({url})", tv.friendly_name));
-                show_toast(
-                    &c.runtime,
-                    &weak,
-                    format!("Отправлено на «{}»: {media_title}", tv.friendly_name),
-                );
+                c.logger.info(format!("DLNA Cast -> {} ({url})", tv.friendly_name));
+                show_toast(&c.runtime, &weak, format!("Отправлено на «{}»: {media_title}", tv.friendly_name));
             }
             Err(err) => {
                 c.logger.warn(format!("DLNA Cast error: {err}"));
@@ -389,12 +403,9 @@ pub fn wire_tv_cast_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let det = ui.global::<DetailsState>();
 
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ds.on_toggle_dlna_server(move || {
-            let next = c.mutate_settings(|s| {
-                s.downloads.dlna_server_enabled = !s.downloads.dlna_server_enabled;
-            });
+            let next = c.mutate_settings(|s| s.downloads.dlna_server_enabled = !s.downloads.dlna_server_enabled);
             let msg = if next.downloads.dlna_server_enabled {
                 "Встроенный DLNA-сервер для ТВ включён."
             } else {
@@ -405,8 +416,7 @@ pub fn wire_tv_cast_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         });
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ds.on_copy_lan_all_m3u_url(move || {
             let url = format!("{}/all.m3u", c.downloads.lan_bridge.build_base_url());
             let _ = set_clipboard_text(&url);
@@ -414,39 +424,22 @@ pub fn wire_tv_cast_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         });
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ds.on_copy_lan_msx_url(move || {
             let base = c.downloads.lan_bridge.build_base_url();
-            let host = base
-                .trim_start_matches("http://")
-                .trim_start_matches("https://")
-                .trim_end_matches('/')
-                .to_string();
+            let host = base.trim_start_matches("http://").trim_start_matches("https://").trim_end_matches('/').to_string();
             let _ = set_clipboard_text(&host);
-            show_toast(
-                &c.runtime,
-                &w,
-                format!("Адрес для Media Station X скопирован: {host}"),
-            );
+            show_toast(&c.runtime, &w, format!("Адрес для Media Station X скопирован: {host}"));
         });
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        ds.on_scan_tv_devices(move || {
-            scan_tv_devices_async(&c, w.clone(), true);
-        });
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ds.on_scan_tv_devices(move || scan_tv_devices_async(&c, w.clone(), true));
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ds.on_select_tv_device(move |idx| {
-            let udn = c
-                .downloads
-                .tv_devices
-                .lock()
-                .ok()
+            let udn = c.downloads.tv_devices.lock().ok()
                 .and_then(|l| l.get(idx.max(0) as usize).map(|d| d.udn.clone()))
                 .unwrap_or_default();
             if !udn.is_empty() {
@@ -458,29 +451,17 @@ pub fn wire_tv_cast_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         });
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        ds.on_cast_offline_to_tv(move |id| {
-            cast_offline_to_tv_action(&c, w.clone(), id.to_string());
-        });
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ds.on_cast_offline_to_tv(move |id| cast_offline_to_tv_action(&c, w.clone(), id.to_string()));
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        det.on_cast_torrent_to_tv(move |hash| {
-            cast_torrent_to_tv_action(&c, w.clone(), hash.to_string(), None);
-        });
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        det.on_cast_torrent_to_tv(move |hash| cast_torrent_to_tv_action(&c, w.clone(), hash.to_string(), None));
     }
     {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         det.on_cast_file_to_tv(move |hash, fid, fname| {
-            cast_torrent_to_tv_action(
-                &c,
-                w.clone(),
-                hash.to_string(),
-                Some((fid, fname.to_string())),
-            );
+            cast_torrent_to_tv_action(&c, w.clone(), hash.to_string(), Some((fid, fname.to_string())));
         });
     }
 }

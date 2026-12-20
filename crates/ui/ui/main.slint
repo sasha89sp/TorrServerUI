@@ -17,12 +17,12 @@ import { EmbeddedPlayerState, PlayerTrackRow, PlayerChapterRow, PlayerDeviceRow,
 import { PowerState } from "power_state.slint";
 import { MusicPlaylistsState, CustomPlaylistRow, CustomPlaylistTrackRow } from "music_playlists_state.slint";
 import { DownloadsSearchState, DlSearchRow } from "downloads_search_state.slint";
-import { P2pState } from "p2p_state.slint"; import { SidecarHubState, SidecarRow } from "sidecar_hub_state.slint";
+import { P2pState } from "p2p_state.slint"; import { SidecarHubState, SidecarRow } from "sidecar_hub_state.slint"; import { TvRemoteState } from "tv_remote_state.slint";
 import {
     DiagnosticLogRow, TorrentSummaryRow, PlayerRow, TorrentFileRow, FrameThumbRow, PeerRow, SpeedPoint,
     SearchResultRow, HistoryItemRow, WorkspacePresetRow, ModuleOrderRow, ExternalModuleRow, SelfCheckRow,
     DetachedItemRow, PlaylistRow, DownloadItemRow, AmneziaConfigRow, StorageCategoryRow, OpenSourceCreditRow,
-    P2pRoomRow, P2pMessageRow, P2pCatalogRow, P2pBookmarkRow, P2pPeerRow, P2pGlobalSearchRow
+    P2pRoomRow, P2pMessageRow, P2pCatalogRow, P2pBookmarkRow, P2pPeerRow, P2pGlobalSearchRow, TvAudioTrackRow
 } from "types.slint";
 import { Sidebar } from "components/sidebar.slint";
 import { TopNavBar } from "components/top_nav_bar.slint";
@@ -35,7 +35,7 @@ import { SearchView } from "components/search_view.slint";
 import { DownloadsView } from "components/downloads_view.slint";
 import { MusicView } from "components/music_view.slint";
 import { CommunityView } from "components/community_view.slint";
-import { MusicMiniPlayer } from "components/music_mini_player.slint";
+import { MusicMiniPlayer } from "components/music_mini_player.slint"; import { TvRemoteBar } from "components/tv_remote_bar.slint";
 import { HistoryView } from "components/history_view.slint";
 import { WorkspaceView } from "components/workspace_view.slint";
 import { DiagnosticsView } from "components/diagnostics_view.slint";
@@ -52,7 +52,7 @@ export {
     SyncSecurityState, WorkspaceState, DiagnosticsState,
     PlatformCapsState, MiniConsoleState, MobileUiState, PlaylistsState, DownloadsState, VpnState, SeriesTrackerState,
     ShareState, BrowserState, BrowserBookmarkRow, EmbeddedPlayerState, PlayerTrackRow, PlayerChapterRow, PlayerDeviceRow, PlayerBookmarkRow, PlayerPlaylistRow, PowerState, MusicPlaylistsState, CustomPlaylistRow, CustomPlaylistTrackRow, DownloadsSearchState, DlSearchRow,
-    P2pState, P2pRoomRow, P2pMessageRow, P2pCatalogRow, P2pBookmarkRow, P2pPeerRow, P2pGlobalSearchRow, SidecarHubState, SidecarRow,
+    P2pState, P2pRoomRow, P2pMessageRow, P2pCatalogRow, P2pBookmarkRow, P2pPeerRow, P2pGlobalSearchRow, SidecarHubState, SidecarRow, TvRemoteState, TvAudioTrackRow,
     DetachedWindow, DiagnosticLogRow, TorrentSummaryRow, PlayerRow, TorrentFileRow,
     FrameThumbRow, PeerRow, SpeedPoint, SearchResultRow, HistoryItemRow,
     WorkspacePresetRow, ModuleOrderRow, ExternalModuleRow, SelfCheckRow, DetachedItemRow,
@@ -468,6 +468,7 @@ export component MainWindow inherits Window {
             }
         }
 
+        if TvRemoteState.active : TvRemoteBar { compact: layout-mode == 2; }
         if MusicState.show-bottom-player && (MusicState.has-track || MusicState.is-loading) && active-tab != 8 : MusicMiniPlayer {
             compact: layout-mode == 2;
             open-music => { root.active-tab = 8; MusicState.select-subtab(0); }

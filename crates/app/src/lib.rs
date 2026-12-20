@@ -96,7 +96,7 @@ mod torrent_actions;
 mod torrent_import;
 mod torrent_playback;
 mod torrents_ui;
-mod tv_cast_app;
+mod tv_cast_app; mod tv_remote_app;
 mod ui_strings_stage67;
 mod ui_sync;
 mod viewmodel;
@@ -286,9 +286,8 @@ fn spawn_all_background_services(
         }
     }
     #[cfg(not(target_os = "android"))]
-    {
-        tv_cast_app::scan_tv_devices_async(controller, weak, false);
-    }
+    tv_cast_app::scan_tv_devices_async(controller, weak.clone(), false);
+    tv_remote_app::start_tv_remote_poller(controller, weak);
 }
 
 /// Shared cross-platform startup lifecycle for Desktop and Android builds.
@@ -454,6 +453,7 @@ fn run_torrserver_ui_inner(
     controller.music.shutdown();
     controller.p2p.shutdown();
     controller.vpn.shutdown();
+    runtime.block_on(controller.downloads.lan_bridge.stop_tv_remux());
     runtime.block_on(controller.downloads.rqbit.shutdown_now());
     controller.downloads.shutdown_all();
     set_android_foreground_service(false, "App exit");
@@ -465,8 +465,6 @@ fn run_torrserver_ui_inner(
         let ro = controller.storage.read_only || controller.settings_write_locked;
         let _ = save_settings_atomic(&controller.storage.paths.settings_json, &s, ro);
     }
-
-
     if let Err(err) = db.checkpoint_truncate() {
         logger.warn(format!("SQLite wal_checkpoint(TRUNCATE) warning: {err}"));
     } else {

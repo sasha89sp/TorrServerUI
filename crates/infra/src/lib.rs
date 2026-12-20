@@ -10,6 +10,7 @@ pub mod db_music_sync;
 pub mod db_player;
 pub mod db_stage8;
 pub mod downloads;
+pub mod ffmpeg_probe;
 pub mod ffmpeg_tool;
 pub mod github_source_backup;
 pub mod history_store;
@@ -55,15 +56,18 @@ pub use db_browser::BrowserBookmark;
 pub use db_music::{MusicSyncBundle, MusicSyncTrack};
 pub use db_stage8::peek_recorded_app_version;
 pub use downloads::{
-    cast_audio_to_renderer, cast_media_to_renderer, clear_poster_cache, compute_file_blake3_hex,
-    compute_storage_usage, delete_watched_downloads, directory_size_bytes, discover_tv_renderers,
-    download_aria2_binary_with_proxy, download_via_matrix_http, effective_download_limit_mbps,
-    get_renderer_transport_state, match_aria2_file_index, merge_magnet_trackers,
-    resolve_category_download_dir, resolve_download_target_path, sanitize_fs_segment,
-    stop_renderer, Aria2FileEntry, Aria2Manager, Aria2RuntimeState, Aria2TaskStatus,
+    cast_audio_to_renderer, cast_media_to_renderer, cast_stream_to_renderer, clear_poster_cache,
+    compute_file_blake3_hex, compute_storage_usage, delete_watched_downloads,
+    directory_size_bytes, discover_tv_renderers, download_aria2_binary_with_proxy,
+    download_via_matrix_http, effective_download_limit_mbps, format_dlna_hms,
+    get_renderer_position_info, get_renderer_transport_state, get_renderer_volume,
+    match_aria2_file_index, merge_magnet_trackers, parse_dlna_hms, pause_renderer,
+    resolve_category_download_dir, resolve_download_target_path, resume_renderer,
+    sanitize_fs_segment, seek_renderer, set_renderer_mute, set_renderer_volume, stop_renderer,
+    Aria2FileEntry, Aria2Manager, Aria2RuntimeState, Aria2TaskStatus, DlnaPositionInfo,
     DlnaRendererDevice, LanBridgeManager, LanBridgeState, LanBridgeTelemetry, LanMusicEntry,
     LanOfflineEntry, LanViewedEvent, MatrixDownloadOutcome, MatrixDownloadRequest,
-    MatrixProgressUpdate, StreamWakeGuard,
+    MatrixProgressUpdate, StreamWakeGuard, TvRemuxRegistry, TvRemuxSpec,
 };
 pub use storage_providers::{clear_music_temp_cache_all, compute_unified_storage_usage};
 pub use github_source_backup::download_github_source_into_backup;
@@ -99,6 +103,10 @@ pub use music_search_direct::{
 pub use music_tags::{
     apply_probe_to_track, decode_cover_bytes_to_rgba, extract_dominant_ambient_rgb,
     fix_mojibake_cp1251, probe_audio_file_metadata, replay_gain_multiplier, AudioFileProbeInfo,
+};
+pub use ffmpeg_probe::{
+    needs_aac_transcode_for_tv, parse_ffmpeg_probe_stderr, probe_media_tracks,
+    MediaAudioTrackInfo, MediaProbeResult,
 };
 pub use ffmpeg_tool::{
     audio_transcode_args_for_tv, download_ffmpeg_binary, extract_video_preview_frame,

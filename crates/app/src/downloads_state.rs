@@ -6,7 +6,9 @@ use torrserver_core::{
     DownloadBackendKind, DownloadSettings, DownloadStatus, OfflineDownloadRecord, SearchResult,
     SeedingMode, StorageUsageSummary,
 };
-use torrserver_infra::{AppDatabase, Aria2Manager, DlnaRendererDevice, LanBridgeManager};
+use torrserver_infra::{
+    AppDatabase, Aria2Manager, DlnaRendererDevice, LanBridgeManager, MediaAudioTrackInfo,
+};
 use torrserver_platform::{
     resolve_portable_path, set_android_foreground_service, WakeLockGuard,
 };
@@ -39,6 +41,34 @@ pub struct SharePayload {
     pub web_url: String,
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct TvCastSessionState {
+    pub active: bool,
+    pub expanded: bool,
+    pub session_id: String,
+    pub generation: u64,
+    pub device: DlnaRendererDevice,
+    pub title: String,
+    pub direct_url: String,
+    pub direct_mime: String,
+    pub poster_url: Option<String>,
+    pub remux_source_input: String,
+    pub remux_auth_header: Option<String>,
+    pub using_remux: bool,
+    pub legacy_compat_mode: bool,
+    pub remux_offset_secs: u64,
+    pub position_secs: u64,
+    pub duration_secs: u64,
+    pub transport_state: String,
+    pub volume: u8,
+    pub muted: bool,
+    pub selected_audio_index: usize,
+    pub tracks: Vec<MediaAudioTrackInfo>,
+    pub probing_tracks: bool,
+    pub ffmpeg_installing: bool,
+    pub status_hint: String,
+}
+
 pub fn record_path_exists(rec: &OfflineDownloadRecord) -> bool {
     let p = Path::new(&rec.save_path);
     p.is_file() || (rec.file_id == 0 && p.is_dir())
@@ -64,6 +94,7 @@ pub struct DownloadsContext {
     pub storage_usage: Mutex<StorageUsageSummary>,
     pub tv_devices: Mutex<Vec<DlnaRendererDevice>>,
     pub tv_scanning: Arc<AtomicBool>,
+    pub tv_remote: Mutex<TvCastSessionState>,
     pub pending_series_prompt: Mutex<Option<PendingSeriesDownload>>,
     pub active_filter: AtomicI32,
     pub pending_delete_id: Mutex<Option<String>>,
@@ -160,6 +191,7 @@ impl DownloadsContext {
             storage_usage: Mutex::new(StorageUsageSummary::default()),
             tv_devices: Mutex::new(Vec::new()),
             tv_scanning: Arc::new(AtomicBool::new(false)),
+            tv_remote: Mutex::new(TvCastSessionState::default()),
             pending_series_prompt: Mutex::new(None),
             active_filter: AtomicI32::new(0),
             pending_delete_id: Mutex::new(None),
