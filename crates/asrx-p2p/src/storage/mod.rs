@@ -15,7 +15,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use torrserver_core::{StorageCategoryStats, StorageStatsProvider};
 
 use crate::crypto::MasterStorageKey;
 use crate::error::P2pResult;
@@ -245,95 +244,7 @@ pub fn build_fts5_match_query(raw: &str) -> Option<String> {
     }
 }
 
-/// Storage provider for `chat.db` plugged into AsrX's unified `StorageStatsRegistry`.
-pub struct ChatDbStorageProvider {
-    pub chat_db_path: PathBuf,
-}
-
-impl StorageStatsProvider for ChatDbStorageProvider {
-    fn id(&self) -> &'static str {
-        "p2p_chat_db"
-    }
-
-    fn collect(&self) -> StorageCategoryStats {
-        let bytes = sqlite_family_size(&self.chat_db_path);
-        StorageCategoryStats {
-            id: self.id().to_string(),
-            title: "P2P-чаты и закладки (chat.db)".to_string(),
-            description: if bytes > 0 {
-                "Локальная история чатов, комнат и закладок".to_string()
-            } else {
-                "Ещё не используется".to_string()
-            },
-            bytes,
-            item_count: u64::from(bytes > 0),
-            can_clear: false,
-            clear_label: String::new(),
-            tone: 0,
-        }
-    }
-}
-
-/// Storage provider for `torrents_index.db` plugged into AsrX's unified `StorageStatsRegistry`.
-pub struct TorrentIndexStorageProvider {
-    pub index_db_path: PathBuf,
-    pub record_count: u64,
-}
-
-impl StorageStatsProvider for TorrentIndexStorageProvider {
-    fn id(&self) -> &'static str {
-        "p2p_torrent_index"
-    }
-
-    fn collect(&self) -> StorageCategoryStats {
-        let bytes = sqlite_family_size(&self.index_db_path);
-        StorageCategoryStats {
-            id: self.id().to_string(),
-            title: "Офлайн-индекс торрентов (torrents_index.db)".to_string(),
-            description: if self.record_count > 0 {
-                format!("Записей в офлайн-поиске: {}", self.record_count)
-            } else {
-                "Локальный офлайн-индекс (RuTor + музыка)".to_string()
-            },
-            bytes,
-            item_count: self.record_count,
-            can_clear: false,
-            clear_label: String::new(),
-            tone: 1,
-        }
-    }
-}
-
-/// Storage provider for `UserData/p2p/blobs/` plugged into AsrX's unified `StorageStatsRegistry`.
-pub struct P2pBlobsStorageProvider {
-    pub blobs_dir: PathBuf,
-}
-
-impl StorageStatsProvider for P2pBlobsStorageProvider {
-    fn id(&self) -> &'static str {
-        "p2p_blobs"
-    }
-
-    fn collect(&self) -> StorageCategoryStats {
-        let (bytes, count) = dir_size_and_count(&self.blobs_dir);
-        StorageCategoryStats {
-            id: self.id().to_string(),
-            title: "Кэш вложений P2P (blobs)".to_string(),
-            description: format!("Файлов в кэше: {count} (закреплённое и каталог защищены)"),
-            bytes,
-            item_count: count,
-            can_clear: bytes > 0,
-            clear_label: if bytes > 0 {
-                "Очистить кэш P2P".to_string()
-            } else {
-                String::new()
-            },
-            tone: 0,
-        }
-    }
-}
-
-fn sqlite_family_size(db_path: &Path) -> u64 {
+pub fn sqlite_family_size(db_path: &Path) -> u64 {
     let mut total = fs::metadata(db_path).map(|m| m.len()).unwrap_or(0);
     for suffix in ["-wal", "-shm"] {
         let mut s = db_path.as_os_str().to_os_string();
@@ -344,7 +255,7 @@ fn sqlite_family_size(db_path: &Path) -> u64 {
     total
 }
 
-fn dir_size_and_count(dir: &Path) -> (u64, u64) {
+pub fn dir_size_and_count(dir: &Path) -> (u64, u64) {
     let Ok(entries) = fs::read_dir(dir) else {
         return (0, 0);
     };

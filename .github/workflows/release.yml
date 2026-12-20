@@ -47,21 +47,21 @@ jobs:
     with:
       rc_number: ${{ (github.ref_type != 'tag' && inputs.final_release != true) && format('{0}', github.run_number) || '' }}
       use_lto: ${{ github.ref_type == 'tag' || inputs.final_release == true || inputs.use_lto == true }}
-      run_tests: ${{ github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.run_tests == true) }}
+      run_tests: ${{ github.ref_type == 'tag' || github.event_name != 'workflow_dispatch' || inputs.run_tests == true }}
 
   build-macos:
     uses: ./.github/workflows/build-macos.yml
     with:
       rc_number: ${{ (github.ref_type != 'tag' && inputs.final_release != true) && format('{0}', github.run_number) || '' }}
       use_lto: ${{ github.ref_type == 'tag' || inputs.final_release == true || inputs.use_lto == true }}
-      run_tests: ${{ github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.run_tests == true) }}
+      run_tests: ${{ github.ref_type == 'tag' || github.event_name != 'workflow_dispatch' || inputs.run_tests == true }}
 
   build-android:
     uses: ./.github/workflows/build-android.yml
     with:
       rc_number: ${{ (github.ref_type != 'tag' && inputs.final_release != true) && format('{0}', github.run_number) || '' }}
       use_lto: ${{ github.ref_type == 'tag' || inputs.final_release == true || inputs.use_lto == true }}
-      run_tests: ${{ github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.run_tests == true) }}
+      run_tests: ${{ github.ref_type == 'tag' || github.event_name != 'workflow_dispatch' || inputs.run_tests == true }}
     secrets: inherit
 
   publish-release:

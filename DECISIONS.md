@@ -928,4 +928,12 @@
   - **Параллельные пуши и ручные тесты (`.github/workflows/release.yml`, `build-*.yml`):** убран верхнеуровневый `concurrency`/`cancel-in-progress` (очередь `cancel-in-progress: false` оставлена только на `publish-release` против гонки публикаций); автотесты вынесены под флаг `run_tests` (`false` на `push` в `main`, `true` на `workflow_dispatch` и тегах `v*`).
 - **Причина:** Убирает аномальные 1ч 29м+ сборки на Windows/macOS и обрыв по таймауту 60 мин на Android, сохраняет кеш между пушами, даёт прозрачную аналитику `--timings` и разделяет быстрые пуш-сборки от полного тестового прогона.
 
+## ADR-071: Отвязка `asrx-p2p` от `torrserver-core` и возврат параллельных тестов на `push` (`v1.5.0`)
+- **Дата:** 2026-12-20
+- **Решение:**
+  - **Новые крейты не добавлялись:** наоборот, зависимость `torrserver-core` полностью удалена из `crates/asrx-p2p/Cargo.toml`.
+  - **Разрыв лишней связи `asrx-p2p → torrserver-core` (`crates/asrx-p2p/src/{lib,storage/mod}.rs`, `crates/app/src/p2p_bridge.rs`):** единственной причиной зависимости 15 350-строчного крейта `asrx-p2p` от `torrserver-core` были 3 реализации `StorageStatsProvider`. Теперь `asrx-p2p` экспортирует только чистые хелперы `sqlite_family_size` и `dir_size_and_count`, а сборка `StorageCategoryStats` перенесена в адаптер `torrserver-app::p2p_bridge`.
+  - **Тесты снова на каждом `push` (`.github/workflows/release.yml`):** так как в публичном репозитории тестовые джобы идут параллельно на отдельных раннерах и не замедляют сборку, `run_tests` снова включён по умолчанию на `push` в `main` (и при желании снимается вручную в `workflow_dispatch`). Профиль `Cargo.toml` и ключи `rust-cache` не менялись для сохранения прогретого кеша.
+- **Причина:** Исключает полную перекомпиляцию `asrx-p2p` (`iroh`, `iroh-gossip`, `argon2`, `rusqlite`) при любых правках в `torrserver-core`, ускоряя инкрементальные сборки всех платформ без потери тестового покрытия.
+
 

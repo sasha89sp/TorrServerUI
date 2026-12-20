@@ -37,12 +37,12 @@ pub use storage::{
     checkpoint_truncate_both, clear_evictable_blobs_safe, contains_magnet_or_ticket,
     default_ttl_days_for_room, enforce_attachment_lru_cache, prune_blobs_to_limit,
     run_chat_retention, run_daily_vacuum_if_due, run_full_maintenance, CachePruneReport,
-    ChatDb, ChatDbStorageProvider, ChatRetentionReport, ExportService, FullMaintenanceReport,
+    ChatDb, ChatRetentionReport, dir_size_and_count, ExportService, FullMaintenanceReport,
     HistoryStore, ImportantAutoBackup, IndexBuildReport, IndexDb, IndexDeltaBatch,
-    IndexSearchQuery, OutgoingQueueEntry, OutgoingQueueStore, P2pBlobsStorageProvider,
-    PeerPrefRecord, QuarantinePolicy, RetentionPolicy, RoomPrefRecord, StoragePaths,
-    TorrentIndexStorage, TorrentIndexStorageProvider, UntouchableSet, DEFAULT_ATTACHMENT_CACHE_BYTES,
-    DEFAULT_GROUP_TTL_DAYS, DEFAULT_VACUUM_INTERVAL_SECS, MIN_ATTACHMENT_CACHE_BYTES,
+    IndexSearchQuery, OutgoingQueueEntry, OutgoingQueueStore, PeerPrefRecord, QuarantinePolicy,
+    RetentionPolicy, RoomPrefRecord, sqlite_family_size, StoragePaths, TorrentIndexStorage,
+    UntouchableSet, DEFAULT_ATTACHMENT_CACHE_BYTES, DEFAULT_GROUP_TTL_DAYS,
+    DEFAULT_VACUUM_INTERVAL_SECS, MIN_ATTACHMENT_CACHE_BYTES,
 };
 pub use types::{
     extract_infohash_lossy, AttachmentRecord, BookmarkRecord, CatalogItem, ChatMessage,

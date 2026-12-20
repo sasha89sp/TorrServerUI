@@ -6,16 +6,13 @@ use torrserver_core::{AppSettings, SearchResult, StorageCategoryStats};
 
 #[cfg(feature = "p2p-community")]
 use asrx_p2p::{
-    clear_evictable_blobs_safe, default_maintainer_keyset, spawn_p2p_worker_thread, BootstrapConfig,
-    ChatDb, ChatDbStorageProvider, DevicePowerSnapshot, FallbackSearchBridge, IndexDb,
-    IndexedTorrent, P2pBlobsStorageProvider, P2pBridgeHandle, P2pRuntimePolicy, P2pUiCommand,
-    P2pUiSink, P2pWorkerConfig, QuorumKeySet, RetentionPolicy, StoragePaths,
-    TorrentIndexStorageProvider, UntouchableSet,
+    clear_evictable_blobs_safe, default_maintainer_keyset, dir_size_and_count,
+    spawn_p2p_worker_thread, sqlite_family_size, BootstrapConfig, ChatDb, DevicePowerSnapshot,
+    FallbackSearchBridge, IndexDb, IndexedTorrent, P2pBridgeHandle, P2pRuntimePolicy, P2pUiCommand,
+    P2pUiSink, P2pWorkerConfig, QuorumKeySet, RetentionPolicy, StoragePaths, UntouchableSet,
 };
 #[cfg(feature = "p2p-community")]
-use torrserver_core::{
-    build_magnet_with_trackers, parse_quality_tags, SearchProvider, StorageStatsProvider,
-};
+use torrserver_core::{build_magnet_with_trackers, parse_quality_tags, SearchProvider};
 
 /// Host context bridging `asrx-p2p` into `AppController`.
 /// Respects Eco-mode (`enabled = false` by default): starts zero `iroh` sockets until enabled.
@@ -247,29 +244,52 @@ impl P2pContext {
                 .map(|s| s.verified_count)
                 .unwrap_or(0);
 
-            let idx_cat = TorrentIndexStorageProvider {
-                index_db_path: self.paths.torrents_index_db.clone(),
-                record_count: index_count,
-            }
-            .collect();
-            if idx_cat.bytes > 0 || idx_cat.item_count > 0 {
-                out.push(idx_cat);
+            let idx_bytes = sqlite_family_size(&self.paths.torrents_index_db);
+            if idx_bytes > 0 || index_count > 0 {
+                out.push(StorageCategoryStats {
+                    id: "p2p_torrent_index".to_string(),
+                    title: "Офлайн-индекс торрентов (torrents_index.db)".to_string(),
+                    description: if index_count > 0 {
+                        format!("Записей в офлайн-поиске: {index_count}")
+                    } else {
+                        "Локальный офлайн-индекс (RuTor + музыка)".to_string()
+                    },
+                    bytes: idx_bytes,
+                    item_count: index_count,
+                    can_clear: false,
+                    clear_label: String::new(),
+                    tone: 1,
+                });
             }
 
-            let chat_cat = ChatDbStorageProvider {
-                chat_db_path: self.paths.chat_db.clone(),
-            }
-            .collect();
-            if chat_cat.bytes > 0 {
-                out.push(chat_cat);
+            let chat_bytes = sqlite_family_size(&self.paths.chat_db);
+            if chat_bytes > 0 {
+                out.push(StorageCategoryStats {
+                    id: "p2p_chat_db".to_string(),
+                    title: "P2P-чаты и закладки (chat.db)".to_string(),
+                    description: "Локальная история чатов, комнат и закладок".to_string(),
+                    bytes: chat_bytes,
+                    item_count: 1,
+                    can_clear: false,
+                    clear_label: String::new(),
+                    tone: 0,
+                });
             }
 
-            let blobs_cat = P2pBlobsStorageProvider {
-                blobs_dir: self.paths.blobs_dir.clone(),
-            }
-            .collect();
-            if blobs_cat.bytes > 0 {
-                out.push(blobs_cat);
+            let (blobs_bytes, blobs_count) = dir_size_and_count(&self.paths.blobs_dir);
+            if blobs_bytes > 0 {
+                out.push(StorageCategoryStats {
+                    id: "p2p_blobs".to_string(),
+                    title: "Кэш вложений P2P (blobs)".to_string(),
+                    description: format!(
+                        "Файлов в кэше: {blobs_count} (закреплённое и каталог защищены)"
+                    ),
+                    bytes: blobs_bytes,
+                    item_count: blobs_count,
+                    can_clear: true,
+                    clear_label: "Очистить кэш P2P".to_string(),
+                    tone: 0,
+                });
             }
             out
         }
