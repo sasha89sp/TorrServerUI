@@ -168,6 +168,16 @@ impl P2pContext {
     #[cfg(not(feature = "p2p-community"))]
     pub fn set_current_room(&self, room_id: &str) { self.sidecar.set_current_room(room_id); }
 
+    #[cfg(not(feature = "p2p-community"))]
+    pub(crate) fn ui_cache(&self) -> &std::sync::Mutex<crate::p2p_sidecar_cache::SidecarUiCache> {
+        &self.sidecar.ui_cache
+    }
+
+    #[cfg(not(feature = "p2p-community"))]
+    pub(crate) fn p2p_root(&self) -> &std::path::Path {
+        self.sidecar.p2p_root()
+    }
+
     #[cfg(feature = "p2p-community")]
     pub fn send_cmd(&self, cmd: P2pUiCommand) -> bool {
         let handle = self.worker_handle.lock().ok().and_then(|g| g.clone());

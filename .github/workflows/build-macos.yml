@@ -277,7 +277,7 @@ jobs:
             MPV_LIB="$(brew --prefix mpv)/lib/libmpv.2.dylib"
             MPV_BIN="$(brew --prefix mpv)/bin/mpv"
             if [ -f "$MPV_LIB" ]; then
-              python3 .github/scripts/bundle_macos_mpv.py \
+              python3 .github/scripts/bundle_macos_mpv.py bundle-arm64 \
                 --src "$MPV_LIB" \
                 --bin-src "$MPV_BIN" \
                 --app "$APP_ARM" \
@@ -306,6 +306,9 @@ jobs:
           else
             echo "::warning::x86_64 aria2c bottle bundling skipped; x64 bundle will use MatriX fallback or system brew aria2"
           fi
+          if ! python3 .github/scripts/bundle_macos_mpv.py bundle-x64 --app "$APP_X64"; then
+            echo "::warning::x86_64 mpv/libmpv bottle bundling skipped; x64 bundle will fall back to external player when libmpv is absent"
+          fi
           python3 .github/scripts/bundle_sidecars_macos.py bundle --arch x64 --app "$APP_X64"
           codesign --force --deep --sign - "$APP_X64"
           cp "$GUIDE_SRC" "$STAGE_X64/Прочитай меня — Запуск на macOS.txt"
@@ -326,20 +329,10 @@ jobs:
             cp "$APP_ARM/Contents/MacOS/aria2c" "$APP_UNI/Contents/MacOS/aria2c"
             cp -R "$APP_ARM/Contents/Frameworks/." "$APP_UNI/Contents/Frameworks/"
           fi
-          # Keep arm64 libmpv, mpv binary, and relocated deps in universal bundle without overwriting fat dylibs.
-          if [ -f "$APP_ARM/Contents/Frameworks/libmpv.2.dylib" ]; then
-            for dylib in "$APP_ARM/Contents/Frameworks/"*.dylib; do
-              [ -f "$dylib" ] || continue
-              base="$(basename "$dylib")"
-              if [ ! -f "$APP_UNI/Contents/Frameworks/$base" ]; then
-                cp -L "$dylib" "$APP_UNI/Contents/Frameworks/$base"
-              fi
-            done
-          fi
-          if [ -f "$APP_ARM/Contents/MacOS/mpv" ]; then
-            cp "$APP_ARM/Contents/MacOS/mpv" "$APP_UNI/Contents/MacOS/mpv"
-            chmod +x "$APP_UNI/Contents/MacOS/mpv"
-          fi
+          python3 .github/scripts/bundle_macos_mpv.py merge-universal \
+            --arm-app "$APP_ARM" \
+            --x64-app "$APP_X64" \
+            --uni-app "$APP_UNI"
           python3 .github/scripts/bundle_sidecars_macos.py merge-universal \
             --arm-app "$APP_ARM" \
             --x64-app "$APP_X64" \

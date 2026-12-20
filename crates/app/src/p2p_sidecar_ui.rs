@@ -16,6 +16,8 @@ use torrserver_ui::{MainWindow, MiniConsoleState, P2pState};
 mod events;
 #[path = "p2p_sidecar_family.rs"]
 mod family;
+#[path = "p2p_sidecar_prefs.rs"]
+mod prefs;
 
 use self::events::apply_sidecar_event;
 use crate::stage8_helpers::show_toast;
@@ -115,6 +117,7 @@ pub fn sync_and_wire_p2p_sidecar(ctrl: &Arc<AppController>, ui: &MainWindow) {
     wire_room_and_message_callbacks(ctrl, ui);
     wire_catalog_and_transfer_callbacks(ctrl, ui);
     family::wire_family_and_history_callbacks(ctrl, ui);
+    prefs::wire_sidecar_prefs_callbacks(ctrl, ui);
 }
 
 fn sync_initial_p2p_state(ctrl: &AppController, ui: &MainWindow) {
@@ -158,6 +161,7 @@ fn wire_lifecycle_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         }
         if next.p2p.enabled {
             ensure_sidecar_and_poll(&c, w.clone(), true, next.p2p.relay_only);
+            crate::p2p_updater_host::check_cold_start_bootstrap_async(&c, w.clone());
         } else if c.p2p.is_running() {
             let c_bg = Arc::clone(&c);
             std::thread::spawn(move || {
@@ -258,12 +262,15 @@ fn wire_lifecycle_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             win.global::<P2pState>().set_first_run_banner_dismissed(true);
         }
     });
-    let w = ui.as_weak();
+    let (c, w) = (Arc::clone(ctrl), ui.as_weak());
     p.on_open_drawer(move |tab| {
         if let Some(win) = w.upgrade() {
             let ps = win.global::<P2pState>();
             ps.set_drawer_tab(tab);
             ps.set_drawer_open(true);
+        }
+        if tab == 3 {
+            dispatch_cmd_async(&c, &w, json!({ "cmd": "list_peer_prefs" }));
         }
     });
     let w = ui.as_weak();
@@ -278,21 +285,23 @@ fn wire_room_and_message_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let p = ui.global::<P2pState>();
     let (c, w) = (Arc::clone(ctrl), ui.as_weak());
     p.on_select_room(move |room_id| {
-        let rid = room_id.to_string();
-        c.p2p.set_current_room(&rid);
-        if let Some(win) = w.upgrade() {
-            let ps = win.global::<P2pState>();
-            ps.set_active_room_id(SharedString::from(rid.as_str()));
-            ps.set_mobile_show_content(true);
-        }
-        dispatch_cmd_async(&c, &w, json!({ "cmd": "select_chat", "data": { "chat_id": rid, "limit": 80, "before_hlc": null } }));
-        dispatch_cmd_async(&c, &w, json!({ "cmd": "mark_room_read", "data": { "room_id": rid } }));
+        prefs::handle_select_room_sidecar(&c, &w, room_id.as_str());
     });
     let (c, w) = (Arc::clone(ctrl), ui.as_weak());
     p.on_send_message(move |chat_id, text| {
         let t = text.trim().to_string();
         if !t.is_empty() {
-            dispatch_cmd_async(&c, &w, json!({ "cmd": "send_message", "data": { "chat_id": chat_id.to_string(), "text": t, "recipient_peer_id": null } }));
+            let cid = chat_id.to_string();
+            let recipient_peer_id = cid
+                .strip_prefix("dm:")
+                .or_else(|| cid.strip_prefix("direct:"))
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            dispatch_cmd_async(
+                &c,
+                &w,
+                json!({ "cmd": "send_message", "data": { "chat_id": cid, "text": t, "recipient_peer_id": recipient_peer_id } }),
+            );
         }
     });
     let (c, w) = (Arc::clone(ctrl), ui.as_weak());
@@ -324,7 +333,19 @@ fn wire_room_and_message_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let (c, w) = (Arc::clone(ctrl), ui.as_weak());
     p.on_leave_room(move |rid| dispatch_cmd_async(&c, &w, json!({ "cmd": "leave_room", "data": { "room_id": rid.to_string() } })));
     let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-    p.on_set_room_muted(move |rid, muted| dispatch_cmd_async(&c, &w, json!({ "cmd": "set_room_muted", "data": { "room_id": rid.to_string(), "muted": muted } })));
+    p.on_set_room_muted(move |rid, muted| {
+        let clean = rid.trim().to_string();
+        if clean.is_empty() {
+            return;
+        }
+        if let Some(win) = w.upgrade() {
+            let ps = win.global::<P2pState>();
+            if ps.get_active_room_id().as_str() == clean {
+                ps.set_active_room_muted(muted);
+            }
+        }
+        dispatch_cmd_async(&c, &w, json!({ "cmd": "set_room_muted", "data": { "room_id": clean, "muted": muted } }));
+    });
     let (c, w) = (Arc::clone(ctrl), ui.as_weak());
     p.on_save_peer_pref(move |pid, pet, wot, ign| {
         dispatch_cmd_async(&c, &w, json!({ "cmd": "set_peer_pref", "data": { "peer_id": pid.to_string(), "petname": pet.to_string(), "wot_trusted": wot, "ignored": ign } }));
@@ -334,7 +355,13 @@ fn wire_room_and_message_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let (c, w) = (Arc::clone(ctrl), ui.as_weak());
     p.on_add_contact_ticket(move |t| dispatch_cmd_async(&c, &w, json!({ "cmd": "add_contact_ticket", "data": { "ticket": t.trim().to_string() } })));
     let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-    p.on_global_search(move |q| dispatch_cmd_async(&c, &w, json!({ "cmd": "global_search", "data": { "request_id": 1, "query": q.to_string() } })));
+    p.on_global_search(move |q| {
+        let clean = q.trim().to_string();
+        if let Some(win) = w.upgrade() {
+            win.global::<P2pState>().set_global_search_open(!clean.is_empty());
+        }
+        dispatch_cmd_async(&c, &w, json!({ "cmd": "global_search", "data": { "request_id": 1, "query": clean } }));
+    });
 }
 
 fn wire_catalog_and_transfer_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {

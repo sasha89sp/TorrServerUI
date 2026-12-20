@@ -39,6 +39,7 @@ pub struct P2pSidecarClient {
     poll_loop_active: AtomicBool,
     last_seq: AtomicU64,
     current_room: Mutex<String>,
+    pub(crate) ui_cache: Mutex<crate::p2p_sidecar_cache::SidecarUiCache>,
 }
 
 impl P2pSidecarClient {
@@ -50,6 +51,7 @@ impl P2pSidecarClient {
             poll_loop_active: AtomicBool::new(false),
             last_seq: AtomicU64::new(0),
             current_room: Mutex::new("community-ru".to_string()),
+            ui_cache: Mutex::new(crate::p2p_sidecar_cache::SidecarUiCache::default()),
         }
     }
 
@@ -321,27 +323,39 @@ impl P2pSidecarClient {
         include_unverified: bool,
         limit: usize,
     ) -> Vec<SearchResult> {
-        let Some((port, token)) = self.endpoint() else {
-            return Vec::new();
-        };
-        let path = format!(
-            "/api/search?q={}&music={}&unverified={}&limit={}",
-            percent_encode(query.trim()),
-            u8::from(music),
-            u8::from(include_unverified),
-            limit.clamp(1, 120)
-        );
-        let Ok((200, body)) = http_request_loopback(port, &token, "GET", &path, None) else {
-            return Vec::new();
-        };
-        serde_json::from_str::<Value>(&body)
-            .ok()
-            .and_then(|v| v.get("items").and_then(Value::as_array).cloned())
-            .map(|arr| arr.iter().filter_map(value_to_search_result).collect())
-            .unwrap_or_default()
+        if let Some((port, token)) = self.endpoint() {
+            let path = format!(
+                "/api/search?q={}&music={}&unverified={}&limit={}",
+                percent_encode(query.trim()),
+                u8::from(music),
+                u8::from(include_unverified),
+                limit.clamp(1, 120)
+            );
+            if let Ok((200, body)) = http_request_loopback(port, &token, "GET", &path, None) {
+                if let Some(arr) = serde_json::from_str::<Value>(&body)
+                    .ok()
+                    .and_then(|v| v.get("items").and_then(Value::as_array).cloned())
+                {
+                    return arr.iter().filter_map(value_to_search_result).collect();
+                }
+            }
+        }
+        torrserver_infra::search_p2p_index_offline(
+            &self.p2p_root.join("torrents_index.db"),
+            query,
+            music,
+            include_unverified,
+            limit,
+        )
     }
 
     pub fn collect_storage_categories(&self) -> Vec<StorageCategoryStats> {
+        let disk_fallback = || {
+            let (_, idx, chat, blobs, count) = disk_storage_sizes(&self.p2p_root);
+            let verified =
+                torrserver_infra::read_p2p_index_verified_count(&self.p2p_root.join("torrents_index.db"));
+            (verified, idx, chat, blobs, count)
+        };
         let (idx_count, idx_bytes, chat_bytes, blobs_bytes, blobs_count) =
             if let Some((port, token)) = self.endpoint() {
                 http_request_loopback(port, &token, "GET", "/api/storage", None)
@@ -357,9 +371,9 @@ impl P2pSidecarClient {
                             v.get("blobs_count").and_then(Value::as_u64).unwrap_or(0),
                         )
                     })
-                    .unwrap_or_else(|| disk_storage_sizes(&self.p2p_root))
+                    .unwrap_or_else(disk_fallback)
             } else {
-                disk_storage_sizes(&self.p2p_root)
+                disk_fallback()
             };
 
         let mut out = Vec::new();

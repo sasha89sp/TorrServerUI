@@ -27,6 +27,7 @@ pub mod music_search_web;
 pub mod music_search_youtube;
 pub mod music_tags;
 pub mod music_ytdlp;
+pub mod p2p_index_ro;
 pub mod search;
 pub mod secrets;
 pub mod series_check;
@@ -104,6 +105,7 @@ pub use ffmpeg_tool::{
     ffmpeg_binary_filename, find_ffmpeg_binary, probe_ffmpeg_version,
 };
 pub use music_ytdlp::{download_ytdlp_binary, find_ytdlp_binary, ytdlp_ffmpeg_args};
+pub use p2p_index_ro::{read_p2p_index_verified_count, search_p2p_index_offline};
 pub use sidecar_hub::{
     inspect_all_sidecars, rollback_sidecar_override, update_sidecar_with_sha256,
     user_override_dir, SidecarEntryInfo, SidecarId, SidecarLiveSnapshot, SidecarSource,

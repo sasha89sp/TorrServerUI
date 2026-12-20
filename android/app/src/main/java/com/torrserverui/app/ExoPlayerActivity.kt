@@ -9,7 +9,10 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.TextUtils
+import android.util.Base64
 import android.util.Log
 import android.util.TypedValue
 import android.view.GestureDetector
@@ -32,8 +35,11 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -49,6 +55,19 @@ class ExoPlayerActivity : Activity() {
         const val EXTRA_URL = "extra_url"
         const val EXTRA_TITLE = "extra_title"
         const val EXTRA_START_SECS = "extra_start_secs"
+
+        private val playbackSnapshot = AtomicReference("0|0|0|")
+
+        fun markLaunched(url: String, startSecs: Long) {
+            val ms = startSecs.coerceAtLeast(0L) * 1000L
+            playbackSnapshot.set("1|$ms|0|$url")
+        }
+
+        fun markInactive() {
+            playbackSnapshot.set("0|0|0|")
+        }
+
+        fun getPlaybackStatusLine(): String = playbackSnapshot.get()
     }
 
     private var player: ExoPlayer? = null
@@ -65,9 +84,19 @@ class ExoPlayerActivity : Activity() {
     private var startBrightness = 0.5f
     private var startVolume = 0
     private var maxVolume = 15
+    private val statusHandler = Handler(Looper.getMainLooper())
 
     private val hideBadgeRunnable = Runnable {
         gestureBadge?.visibility = View.GONE
+    }
+
+    private val statusTickRunnable = object : Runnable {
+        override fun run() {
+            if (!isFinishing && !isDestroyed) {
+                updatePlaybackSnapshot(active = true)
+                statusHandler.postDelayed(this, 1000L)
+            }
+        }
     }
 
     @OptIn(UnstableApi::class)
@@ -80,6 +109,7 @@ class ExoPlayerActivity : Activity() {
         resumeMs = (intent?.getLongExtra(EXTRA_START_SECS, 0L) ?: 0L).coerceAtLeast(0L) * 1000L
 
         if (streamUrl.isBlank()) {
+            markInactive()
             finish()
             return
         }
@@ -140,6 +170,9 @@ class ExoPlayerActivity : Activity() {
         setContentView(root)
         enterImmersiveMode()
         initPlayer()
+        playbackSnapshot.set("1|$resumeMs|0|$streamUrl")
+        statusHandler.removeCallbacks(statusTickRunnable)
+        statusHandler.postDelayed(statusTickRunnable, 1000L)
     }
 
     private fun buildTopBar(dp: Float): LinearLayout {
@@ -225,8 +258,39 @@ class ExoPlayerActivity : Activity() {
         }
     }
 
+    private fun parseAuthAndCleanUri(rawUrl: String): Pair<Uri, Map<String, String>> {
+        val uri = Uri.parse(rawUrl)
+        val rawUserInfo = uri.encodedUserInfo
+        if (rawUserInfo.isNullOrEmpty()) {
+            return uri to emptyMap()
+        }
+        val colon = rawUserInfo.indexOf(':')
+        val user = Uri.decode(if (colon >= 0) rawUserInfo.substring(0, colon) else rawUserInfo)
+        val pass = Uri.decode(if (colon >= 0) rawUserInfo.substring(colon + 1) else "")
+        val b64 = Base64.encodeToString("$user:$pass".toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        val cleanAuthority = uri.encodedAuthority?.let { auth ->
+            val at = auth.lastIndexOf('@')
+            if (at >= 0) auth.substring(at + 1) else auth
+        }
+        val cleanUri = if (cleanAuthority != null) {
+            uri.buildUpon().encodedAuthority(cleanAuthority).build()
+        } else {
+            uri
+        }
+        return cleanUri to mapOf("Authorization" to "Basic $b64")
+    }
+
+    @OptIn(UnstableApi::class)
     private fun initPlayer() {
-        val exo = ExoPlayer.Builder(this).build().apply {
+        val (cleanUri, authHeaders) = parseAuthAndCleanUri(streamUrl)
+        val builder = ExoPlayer.Builder(this)
+        if (authHeaders.isNotEmpty()) {
+            val httpFactory = DefaultHttpDataSource.Factory()
+                .setAllowCrossProtocolRedirects(true)
+                .setDefaultRequestProperties(authHeaders)
+            builder.setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
+        }
+        val exo = builder.build().apply {
             val attrs = AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
@@ -238,7 +302,7 @@ class ExoPlayerActivity : Activity() {
                 .setTitle(mediaTitle)
                 .build()
             val item = MediaItem.Builder()
-                .setUri(Uri.parse(streamUrl))
+                .setUri(cleanUri)
                 .setMediaMetadata(meta)
                 .build()
             setMediaItem(item)
@@ -263,6 +327,15 @@ class ExoPlayerActivity : Activity() {
         }
         player = exo
         playerView?.player = exo
+    }
+
+    private fun updatePlaybackSnapshot(active: Boolean) {
+        if (streamUrl.isBlank()) return
+        val exo = player
+        val posMs = (exo?.currentPosition ?: 0L).coerceAtLeast(0L)
+        val rawDur = exo?.duration ?: 0L
+        val durMs = if (rawDur == C.TIME_UNSET || rawDur < 0L) 0L else rawDur
+        playbackSnapshot.set("${if (active) 1 else 0}|$posMs|$durMs|$streamUrl")
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -406,10 +479,13 @@ class ExoPlayerActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        updatePlaybackSnapshot(active = true)
         player?.pause()
     }
 
     override fun onDestroy() {
+        statusHandler.removeCallbacks(statusTickRunnable)
+        updatePlaybackSnapshot(active = false)
         gestureBadge?.removeCallbacks(hideBadgeRunnable)
         playerView?.player = null
         player?.release()

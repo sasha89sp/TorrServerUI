@@ -263,6 +263,7 @@ class MainActivity : NativeActivity() {
     /** Launches the built-in AndroidX Media3 (ExoPlayer) fullscreen player activity. */
     fun openBuiltinVideoPlayer(url: String, title: String, startSecs: Long): Boolean {
         return try {
+            ExoPlayerActivity.markLaunched(url, startSecs)
             val intent = Intent(this, ExoPlayerActivity::class.java).apply {
                 putExtra(ExoPlayerActivity.EXTRA_URL, url)
                 putExtra(ExoPlayerActivity.EXTRA_TITLE, title)
@@ -272,10 +273,14 @@ class MainActivity : NativeActivity() {
             startActivity(intent)
             true
         } catch (t: Throwable) {
+            ExoPlayerActivity.markInactive()
             Log.w(TAG, "ExoPlayerActivity launch failed, falling back to external intent", t)
             openVideoIntent(url, title)
         }
     }
+
+    /** Returns "active|posMs|durMs|streamUrl" from ExoPlayerActivity for Rust playback position persistence. */
+    fun videoGetStatus(): String = ExoPlayerActivity.getPlaybackStatusLine()
 
     /** Launches installed Android video players (Vimu, MX Player, VLC, Nova, Just Player) via ACTION_VIEW. */
     fun openVideoIntent(url: String, title: String): Boolean {

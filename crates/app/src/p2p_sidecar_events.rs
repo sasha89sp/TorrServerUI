@@ -1,16 +1,21 @@
 //! JSON event mappers converting `asrx-p2p` sidecar events into Slint `P2pState` updates.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::Value;
 use torrserver_core::format_bytes;
-use torrserver_ui::slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
+use torrserver_platform::set_clipboard_text;
+use torrserver_ui::slint::{self, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use torrserver_ui::{
-    MainWindow, MiniConsoleState, P2pBookmarkRow, P2pCatalogRow, P2pGlobalSearchRow,
-    P2pMessageRow, P2pPeerRow, P2pRoomRow, P2pState,
+    MainWindow, MiniConsoleState, P2pBookmarkRow, P2pGlobalSearchRow, P2pMessageRow, P2pState,
 };
 
-use crate::stage8_helpers::show_toast;
+#[path = "p2p_sidecar_events_extra.rs"]
+mod extra;
+
+use crate::p2p_sidecar_cache::status_label_str;
+use crate::stage8_helpers::{show_toast, SendWeakMainWindow};
 use crate::viewmodel::AppController;
 
 pub(crate) fn apply_sidecar_event(ctrl: &Arc<AppController>, ui: &MainWindow, ev: &Value) {
@@ -23,11 +28,16 @@ pub(crate) fn apply_sidecar_event(ctrl: &Arc<AppController>, ui: &MainWindow, ev
             let running = data.get("running").and_then(Value::as_bool).unwrap_or(false);
             let enabled = data.get("enabled").and_then(Value::as_bool).unwrap_or(false);
             let relay_only = data.get("relay_only").and_then(Value::as_bool).unwrap_or(false);
-            p.set_running(running);
+            let peers = data.get("connected_peers").and_then(Value::as_u64).unwrap_or(0) as i32;
+            let disp = data.get("display_name").and_then(Value::as_str).unwrap_or("");
+            let base_idx = data.get("base_index_records").and_then(Value::as_u64).unwrap_or(0);
+            let pend_idx = data.get("pending_index_records").and_then(Value::as_u64).unwrap_or(0);
+
             p.set_enabled(enabled);
-            p.set_connected_peers(
-                data.get("connected_peers").and_then(Value::as_u64).unwrap_or(0) as i32,
-            );
+            ui.global::<MiniConsoleState>().set_p2p_enabled(enabled);
+            p.set_running(running);
+            p.set_relay_only(relay_only);
+            p.set_connected_peers(peers);
             p.set_endpoint_id_short(SharedString::from(
                 data.get("endpoint_id_short").and_then(Value::as_str).unwrap_or("—"),
             ));
@@ -37,16 +47,20 @@ pub(crate) fn apply_sidecar_event(ctrl: &Arc<AppController>, ui: &MainWindow, ev
             p.set_paused_reason(SharedString::from(
                 data.get("paused_reason").and_then(Value::as_str).unwrap_or(""),
             ));
-            p.set_connection_mode_label(SharedString::from(if !running {
-                "Eco"
-            } else if relay_only {
-                "Relay"
+            p.set_connection_mode_label(SharedString::from(if running {
+                if relay_only { "Relay-only" } else { "Direct" }
+            } else if enabled {
+                "Офлайн"
             } else {
-                "Direct"
+                "Eco"
             }));
-            p.set_index_records(
-                data.get("base_index_records").and_then(Value::as_u64).unwrap_or(0) as i32,
-            );
+            if cfg!(target_os = "android") {
+                update_android_fg_service(ctrl, enabled, running);
+            }
+            if !disp.is_empty() {
+                p.set_display_name(SharedString::from(disp));
+            }
+            p.set_index_records((base_idx + pend_idx) as i32);
             p.set_index_epoch(data.get("index_epoch").and_then(Value::as_u64).unwrap_or(0) as i32);
             p.set_chat_bytes_text(SharedString::from(format_bytes(
                 data.get("chat_db_bytes").and_then(Value::as_u64).unwrap_or(0),
@@ -57,63 +71,88 @@ pub(crate) fn apply_sidecar_event(ctrl: &Arc<AppController>, ui: &MainWindow, ev
             p.set_blobs_bytes_text(SharedString::from(format_bytes(
                 data.get("blobs_bytes").and_then(Value::as_u64).unwrap_or(0),
             )));
-            ui.global::<MiniConsoleState>().set_p2p_enabled(enabled);
+
+            if let Ok(mut cache) = ctrl.p2p.ui_cache().lock() {
+                cache.online_peers_count = peers;
+            }
+            let pending_lbl = status_label_str("pending", running, peers);
+            let mut list = collect_messages_vec(&p);
+            let mut touched = false;
+            for row in &mut list {
+                let cur = row.status_label.as_str();
+                if matches!(cur, "Ожидает" | "Ожидает пиров" | "В очереди (Eco)") && cur != pending_lbl {
+                    row.status_label = SharedString::from(pending_lbl);
+                    touched = true;
+                }
+            }
+            if touched {
+                p.set_messages(ModelRc::new(VecModel::from(list)));
+            }
         }
         "rooms_updated" => {
             let active = ctrl.p2p.current_room();
-            let rows: Vec<P2pRoomRow> = data
-                .as_array()
-                .map(|arr| {
-                    arr.iter()
-                        .map(|r| {
-                            let rid = r.get("room_id").and_then(Value::as_str).unwrap_or("");
-                            let rt = r
-                                .get("room_type")
-                                .and_then(Value::as_str)
-                                .unwrap_or("private_group");
-                            let rt_label = match rt {
-                                "direct_1to1" => "ЛС",
-                                "public_channel" => "Канал",
-                                "catalog_room" => "Каталог",
-                                _ => "Группа",
-                            };
-                            P2pRoomRow {
-                                room_id: SharedString::from(rid),
-                                display_name: SharedString::from(
-                                    r.get("display_name").and_then(Value::as_str).unwrap_or(rid),
-                                ),
-                                room_type_label: SharedString::from(rt_label),
-                                member_hint: SharedString::from(
-                                    r.get("member_hint").and_then(Value::as_str).unwrap_or(""),
-                                ),
-                                active: rid == active,
-                                unread_count: r
-                                    .get("unread_count")
-                                    .and_then(Value::as_u64)
-                                    .unwrap_or(0) as i32,
-                                muted: r.get("muted").and_then(Value::as_bool).unwrap_or(false),
-                                online: true,
-                                group_kind: r
-                                    .get("group_kind")
-                                    .and_then(Value::as_u64)
-                                    .unwrap_or(2) as i32,
-                                read_only: rt == "public_channel" && rid != "community-ru",
-                            }
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
+            let (rows, kind_i, muted, title, small_priv) =
+                if let Ok(mut cache) = ctrl.p2p.ui_cache().lock() {
+                    cache.rooms = data.as_array().cloned().unwrap_or_default();
+                    let rows = cache.filtered_room_rows(&active);
+                    let (k, m, t) = cache.room_kind_for(&active);
+                    let sp = cache.is_room_small_private(&active);
+                    (rows, k, m, t, sp)
+                } else {
+                    (Vec::new(), 2, false, active, false)
+                };
             p.set_rooms(ModelRc::new(VecModel::from(rows)));
+            p.set_active_room_title(SharedString::from(title));
+            p.set_active_room_kind(kind_i);
+            p.set_active_room_muted(muted);
+            p.set_active_room_is_small_private(small_priv);
         }
         "messages_updated" => {
+            let chat_id = data.get("chat_id").and_then(Value::as_str).unwrap_or("");
+            if !chat_id.is_empty() {
+                ctrl.p2p.set_current_room(chat_id);
+                p.set_active_room_id(SharedString::from(chat_id));
+            }
             if let Some(arr) = data.get("items").and_then(Value::as_array) {
-                let rows: Vec<P2pMessageRow> = arr.iter().map(json_to_message_row).collect();
-                p.set_messages(ModelRc::new(VecModel::from(rows)));
+                let self_short = p.get_endpoint_id_short().to_string();
+                let (running, peers) = (p.get_running(), p.get_connected_peers());
+                let pinned = arr
+                    .iter()
+                    .rev()
+                    .find(|m| m.get("is_pinned").and_then(Value::as_bool).unwrap_or(false));
+                if let Ok(cache) = ctrl.p2p.ui_cache().lock() {
+                    let rows: Vec<P2pMessageRow> = arr
+                        .iter()
+                        .map(|m| cache.map_message_row(m, &self_short, running, peers))
+                        .collect();
+                    p.set_messages(ModelRc::new(VecModel::from(rows)));
+                }
+                if let Some(pm) = pinned {
+                    p.set_pinned_message_id(SharedString::from(
+                        pm.get("id").and_then(Value::as_str).unwrap_or(""),
+                    ));
+                    let prev: String = pm
+                        .get("content")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .chars()
+                        .take(90)
+                        .collect();
+                    p.set_pinned_message_preview(SharedString::from(prev));
+                } else {
+                    p.set_pinned_message_id(SharedString::from(""));
+                    p.set_pinned_message_preview(SharedString::from(""));
+                }
             }
         }
         "catalog_updated" => {
             if let Some(arr) = data.get("items").and_then(Value::as_array) {
-                let rows: Vec<P2pCatalogRow> = arr.iter().map(json_to_catalog_row).collect();
+                let rows = if let Ok(mut cache) = ctrl.p2p.ui_cache().lock() {
+                    cache.catalog_items = arr.clone();
+                    cache.sorted_catalog_rows()
+                } else {
+                    Vec::new()
+                };
                 p.set_catalog_items(ModelRc::new(VecModel::from(rows)));
             }
         }
@@ -130,13 +169,9 @@ pub(crate) fn apply_sidecar_event(ctrl: &Arc<AppController>, ui: &MainWindow, ev
                             .unwrap_or("");
                         P2pBookmarkRow {
                             id: SharedString::from(b.get("id").and_then(Value::as_str).unwrap_or("")),
-                            title: SharedString::from(
-                                b.get("title").and_then(Value::as_str).unwrap_or(""),
-                            ),
+                            title: SharedString::from(b.get("title").and_then(Value::as_str).unwrap_or("")),
                             uri_or_ticket: SharedString::from(uri),
-                            notes: SharedString::from(
-                                b.get("source_chat_id").and_then(Value::as_str).unwrap_or(""),
-                            ),
+                            notes: SharedString::from(b.get("source_chat_id").and_then(Value::as_str).unwrap_or("")),
                         }
                     })
                     .collect();
@@ -145,34 +180,17 @@ pub(crate) fn apply_sidecar_event(ctrl: &Arc<AppController>, ui: &MainWindow, ev
         }
         "peer_prefs_updated" => {
             if let Some(arr) = data.as_array() {
-                let rows: Vec<P2pPeerRow> = arr
-                    .iter()
-                    .map(|pr| {
-                        let pid = pr.get("peer_id").and_then(Value::as_str).unwrap_or("");
-                        let disp = pr.get("display_name").and_then(Value::as_str).unwrap_or("");
-                        let pet = pr.get("petname").and_then(Value::as_str).unwrap_or("");
-                        let label = if !pet.trim().is_empty() {
-                            pet
-                        } else if !disp.trim().is_empty() {
-                            disp
-                        } else {
-                            pid
-                        };
-                        P2pPeerRow {
-                            peer_id: SharedString::from(pid),
-                            short_id: SharedString::from(pid.chars().take(10).collect::<String>()),
-                            display_name: SharedString::from(disp),
-                            petname: SharedString::from(pet),
-                            label: SharedString::from(label),
-                            wot_trusted: pr
-                                .get("wot_trusted")
-                                .and_then(Value::as_bool)
-                                .unwrap_or(false),
-                            ignored: pr.get("ignored").and_then(Value::as_bool).unwrap_or(false),
-                            online: false,
+                let rows = if let Ok(mut cache) = ctrl.p2p.ui_cache().lock() {
+                    cache.peer_prefs.clear();
+                    for pr in arr {
+                        if let Some(pid) = pr.get("peer_id").and_then(Value::as_str) {
+                            cache.peer_prefs.insert(pid.to_string(), pr.clone());
                         }
-                    })
-                    .collect();
+                    }
+                    cache.peer_rows()
+                } else {
+                    Vec::new()
+                };
                 p.set_peers(ModelRc::new(VecModel::from(rows)));
             }
         }
@@ -180,45 +198,52 @@ pub(crate) fn apply_sidecar_event(ctrl: &Arc<AppController>, ui: &MainWindow, ev
             if let Some(arr) = data.get("items").and_then(Value::as_array) {
                 let rows: Vec<P2pGlobalSearchRow> = arr
                     .iter()
-                    .map(|h| {
-                        let k = match h.get("kind").and_then(Value::as_str).unwrap_or("message") {
+                    .map(|h| P2pGlobalSearchRow {
+                        kind: match h.get("kind").and_then(Value::as_str).unwrap_or("message") {
                             "catalog" => 1,
                             "bookmark" => 2,
                             _ => 0,
-                        };
-                        P2pGlobalSearchRow {
-                            kind: k,
-                            room_id: SharedString::from(
-                                h.get("room_id").and_then(Value::as_str).unwrap_or(""),
-                            ),
-                            item_id: SharedString::from(
-                                h.get("item_id").and_then(Value::as_str).unwrap_or(""),
-                            ),
-                            title: SharedString::from(
-                                h.get("title").and_then(Value::as_str).unwrap_or(""),
-                            ),
-                            subtitle: SharedString::from(
-                                h.get("subtitle").and_then(Value::as_str).unwrap_or(""),
-                            ),
-                        }
+                        },
+                        room_id: SharedString::from(h.get("room_id").and_then(Value::as_str).unwrap_or("")),
+                        item_id: SharedString::from(h.get("item_id").and_then(Value::as_str).unwrap_or("")),
+                        title: SharedString::from(h.get("title").and_then(Value::as_str).unwrap_or("")),
+                        subtitle: SharedString::from(h.get("subtitle").and_then(Value::as_str).unwrap_or("")),
                     })
                     .collect();
                 p.set_global_search_results(ModelRc::new(VecModel::from(rows)));
             }
         }
         "total_unread_updated" => p.set_total_unread_count(data.as_u64().unwrap_or(0) as i32),
-        "room_invite_created" => p.set_last_room_invite(SharedString::from(
-            data.get("ticket").and_then(Value::as_str).unwrap_or(""),
-        )),
-        "contact_ticket_created" => p.set_my_contact_ticket(SharedString::from(
-            data.get("ticket").and_then(Value::as_str).unwrap_or(""),
-        )),
-        "file_ticket_created" => p.set_last_created_ticket(SharedString::from(
-            data.get("ticket").and_then(Value::as_str).unwrap_or(""),
-        )),
-        "identity_exported" => p.set_exported_seed_text(SharedString::from(
-            data.get("summary").and_then(Value::as_str).unwrap_or(""),
-        )),
+        "room_invite_created" => {
+            let rid = data.get("room_id").and_then(Value::as_str).unwrap_or("");
+            let ticket = data.get("ticket").and_then(Value::as_str).unwrap_or("");
+            let _ = set_clipboard_text(ticket);
+            p.set_last_room_invite(SharedString::from(ticket));
+            p.set_status_note(SharedString::from(format!("Приглашение для «{rid}» скопировано в буфер")));
+            let w = ui.as_weak();
+            show_toast(&ctrl.runtime, &w, format!("Ссылка-приглашение для «{rid}» скопирована"));
+        }
+        "contact_ticket_created" => {
+            let ticket = data.get("ticket").and_then(Value::as_str).unwrap_or("");
+            let _ = set_clipboard_text(ticket);
+            p.set_my_contact_ticket(SharedString::from(ticket));
+            let w = ui.as_weak();
+            show_toast(&ctrl.runtime, &w, "Карточка контакта (E2EE) скопирована — отправьте её близкому.");
+        }
+        "file_ticket_created" => {
+            let ticket = data.get("ticket").and_then(Value::as_str).unwrap_or("");
+            let fname = data.get("file_name").and_then(Value::as_str).unwrap_or("");
+            p.set_last_created_ticket(SharedString::from(ticket));
+            p.set_file_transfer_status(SharedString::from(format!("Создан P2P FileTicket для {fname}")));
+        }
+        "identity_exported" => {
+            p.set_exported_seed_text(SharedString::from(
+                data.get("summary").and_then(Value::as_str).unwrap_or(""),
+            ));
+            if let Some(fp) = data.get("path").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+                p.set_status_note(SharedString::from(format!("Бэкап ключа: {fp}")));
+            }
+        }
         "profile_updated" => p.set_display_name(SharedString::from(
             data.get("display_name").and_then(Value::as_str).unwrap_or(""),
         )),
@@ -232,20 +257,27 @@ pub(crate) fn apply_sidecar_event(ctrl: &Arc<AppController>, ui: &MainWindow, ev
             p.set_blobs_bytes_text(SharedString::from(format_bytes(
                 data.get("blobs_bytes").and_then(Value::as_u64).unwrap_or(0),
             )));
+            crate::downloads_worker::refresh_storage_usage_async(ctrl, ui.as_weak().clone());
         }
         "search_results" => {
             if let Some(arr) = data.get("items").and_then(Value::as_array) {
-                let rows: Vec<P2pMessageRow> = arr.iter().map(json_to_message_row).collect();
-                p.set_messages(ModelRc::new(VecModel::from(rows)));
+                let self_short = p.get_endpoint_id_short().to_string();
+                let (running, peers) = (p.get_running(), p.get_connected_peers());
+                if let Ok(cache) = ctrl.p2p.ui_cache().lock() {
+                    let rows: Vec<P2pMessageRow> = arr
+                        .iter()
+                        .map(|m| cache.map_message_row(m, &self_short, running, peers))
+                        .collect();
+                    p.set_messages(ModelRc::new(VecModel::from(rows)));
+                }
             }
         }
         "message_edited" => {
             let cid = data.get("chat_id").and_then(Value::as_str).unwrap_or("");
             let mid = data.get("msg_id").and_then(Value::as_str).unwrap_or("");
             let txt = data.get("new_content").and_then(Value::as_str).unwrap_or("");
-            if cid == ctrl.p2p.current_room() && !mid.is_empty() {
-                let m = p.get_messages();
-                let mut list: Vec<_> = (0..m.row_count()).filter_map(|i| m.row_data(i)).collect();
+            if cid == p.get_active_room_id().as_str() && !mid.is_empty() {
+                let mut list = collect_messages_vec(&p);
                 for row in &mut list {
                     if row.msg_id.as_str() == mid {
                         row.content = SharedString::from(txt);
@@ -258,23 +290,31 @@ pub(crate) fn apply_sidecar_event(ctrl: &Arc<AppController>, ui: &MainWindow, ev
         "message_deleted" => {
             let cid = data.get("chat_id").and_then(Value::as_str).unwrap_or("");
             let mid = data.get("msg_id").and_then(Value::as_str).unwrap_or("");
-            if cid == ctrl.p2p.current_room() && !mid.is_empty() {
-                let m = p.get_messages();
-                let list: Vec<_> = (0..m.row_count())
-                    .filter_map(|i| m.row_data(i))
+            if cid == p.get_active_room_id().as_str() && !mid.is_empty() {
+                let list: Vec<_> = collect_messages_vec(&p)
+                    .into_iter()
                     .filter(|r| r.msg_id.as_str() != mid)
                     .collect();
                 p.set_messages(ModelRc::new(VecModel::from(list)));
             }
         }
         "typing_changed" => {
-            let cid = data.get("chat_id").and_then(Value::as_str).unwrap_or("");
-            let pid = data.get("peer_id").and_then(Value::as_str).unwrap_or("");
+            let cid = data.get("chat_id").and_then(Value::as_str).unwrap_or("").to_string();
+            let pid = data.get("peer_id").and_then(Value::as_str).unwrap_or("").to_string();
             let is_typing = data.get("is_typing").and_then(Value::as_bool).unwrap_or(false);
-            if cid == ctrl.p2p.current_room() {
+            if p.get_typing_enabled()
+                && p.get_active_room_is_small_private()
+                && cid == p.get_active_room_id().as_str()
+            {
                 if is_typing {
-                    let short: String = pid.chars().take(10).collect();
-                    p.set_typing_banner(SharedString::from(format!("{short} печатает…")));
+                    let author = ctrl
+                        .p2p
+                        .ui_cache()
+                        .lock()
+                        .map(|cache| cache.author_label(&pid))
+                        .unwrap_or_else(|_| pid.chars().take(10).collect());
+                    p.set_typing_banner(SharedString::from(format!("{author} печатает…")));
+                    schedule_typing_clear(ctrl, ui.as_weak(), cid);
                 } else {
                     p.set_typing_banner(SharedString::from(""));
                 }
@@ -283,20 +323,27 @@ pub(crate) fn apply_sidecar_event(ctrl: &Arc<AppController>, ui: &MainWindow, ev
         "reaction_received" => {
             let cid = data.get("chat_id").and_then(Value::as_str).unwrap_or("");
             let mid = data.get("target_msg_id").and_then(Value::as_str).unwrap_or("");
+            let sid = data.get("sender_id").and_then(Value::as_str).unwrap_or("");
             let em = data.get("emoji").and_then(Value::as_str).unwrap_or("");
-            if cid == ctrl.p2p.current_room() && !mid.is_empty() && !em.is_empty() {
-                let m = p.get_messages();
-                let mut list: Vec<_> = (0..m.row_count()).filter_map(|i| m.row_data(i)).collect();
-                for row in &mut list {
-                    if row.msg_id.as_str() == mid {
-                        let cur = row.reactions_text.to_string();
-                        if !cur.contains(em) {
-                            let next = if cur.is_empty() { format!("{em} 1") } else { format!("{cur}  {em} 1") };
-                            row.reactions_text = SharedString::from(next);
+            if !mid.is_empty() && !em.is_empty() {
+                let reactions_text = ctrl
+                    .p2p
+                    .ui_cache()
+                    .lock()
+                    .map(|mut cache| {
+                        cache.record_reaction(mid, sid, em);
+                        cache.format_reactions(mid)
+                    })
+                    .unwrap_or_default();
+                if cid == p.get_active_room_id().as_str() {
+                    let mut list = collect_messages_vec(&p);
+                    for row in &mut list {
+                        if row.msg_id.as_str() == mid {
+                            row.reactions_text = SharedString::from(reactions_text.as_str());
                         }
                     }
+                    p.set_messages(ModelRc::new(VecModel::from(list)));
                 }
-                p.set_messages(ModelRc::new(VecModel::from(list)));
             }
         }
         "voice_note_received" => {
@@ -304,9 +351,9 @@ pub(crate) fn apply_sidecar_event(ctrl: &Arc<AppController>, ui: &MainWindow, ev
             let mid = data.get("msg_id").and_then(Value::as_str).unwrap_or("");
             let path = data.get("local_path").and_then(Value::as_str).unwrap_or("");
             let secs = data.get("duration_secs").and_then(Value::as_u64).unwrap_or(0) as i32;
-            if cid == ctrl.p2p.current_room() && !mid.is_empty() {
-                let m = p.get_messages();
-                let mut list: Vec<_> = (0..m.row_count()).filter_map(|i| m.row_data(i)).collect();
+            p.set_status_note(SharedString::from(format!("Получено голосовое сообщение ({secs} с)")));
+            if cid == p.get_active_room_id().as_str() && !mid.is_empty() {
+                let mut list = collect_messages_vec(&p);
                 for row in &mut list {
                     if row.msg_id.as_str() == mid {
                         row.is_voice = true;
@@ -321,140 +368,54 @@ pub(crate) fn apply_sidecar_event(ctrl: &Arc<AppController>, ui: &MainWindow, ev
         }
         "toast" => {
             let msg = data.get("message").and_then(Value::as_str).unwrap_or("");
+            let is_err = data.get("is_error").and_then(Value::as_bool).unwrap_or(false);
             if !msg.is_empty() {
                 p.set_status_note(SharedString::from(msg));
+                if is_err {
+                    ctrl.logger.warn(format!("P2P: {msg}"));
+                }
                 let w = ui.as_weak();
                 show_toast(&ctrl.runtime, &w, msg.to_string());
             }
         }
-        _ => {}
+        _ => extra::apply_sidecar_event_extra(ctrl, ui, kind, data),
     }
 }
 
-fn json_to_message_row(m: &Value) -> P2pMessageRow {
-    let sender = m.get("sender_id").and_then(Value::as_str).unwrap_or("");
-    let short: String = sender.chars().take(10).collect();
-    let raw_content = m.get("content").and_then(Value::as_str).unwrap_or("");
-    let (is_voice, voice_secs, voice_path, display_raw) = parse_voice_note_sidecar(raw_content);
-    let (has_image, image_path, image_preview, content) = parse_image_display_sidecar(&display_raw);
-    let magnet = raw_content
-        .split_whitespace()
-        .find(|t| t.to_ascii_lowercase().starts_with("magnet:?"))
-        .unwrap_or("");
-    let ticket = raw_content
-        .split_whitespace()
-        .find(|t| t.to_ascii_lowercase().starts_with("iroh://"))
-        .unwrap_or("");
-    P2pMessageRow {
-        msg_id: SharedString::from(m.get("id").and_then(Value::as_str).unwrap_or("")),
-        chat_id: SharedString::from(m.get("chat_id").and_then(Value::as_str).unwrap_or("")),
-        sender_id: SharedString::from(sender),
-        sender_short: SharedString::from(short.clone()),
-        author_label: SharedString::from(short),
-        content: SharedString::from(content),
-        status_label: SharedString::from(m.get("status").and_then(Value::as_str).unwrap_or("")),
-        pinned: m.get("is_pinned").and_then(Value::as_bool).unwrap_or(false),
-        edited: m.get("edited_at").is_some_and(|v| !v.is_null()),
-        has_magnet: !magnet.is_empty(),
-        magnet_uri: SharedString::from(magnet),
-        has_ticket: !ticket.is_empty(),
-        file_ticket: SharedString::from(ticket),
-        is_voice,
-        voice_secs,
-        voice_path: SharedString::from(voice_path),
-        has_image,
-        image_path: SharedString::from(image_path),
-        image_preview,
-        ..Default::default()
-    }
+fn collect_messages_vec(p: &P2pState<'_>) -> Vec<P2pMessageRow> {
+    let m = p.get_messages();
+    (0..m.row_count()).filter_map(|i| m.row_data(i)).collect()
 }
 
-fn parse_voice_note_sidecar(body: &str) -> (bool, i32, String, String) {
-    const PREFIX: &str = "🎤 Голосовое сообщение";
-    if let Some(rest) = body.strip_prefix(PREFIX) {
-        let secs = rest
-            .split_once('(')
-            .and_then(|(_, r)| r.split_once('с'))
-            .and_then(|(num, _)| num.trim().parse::<i32>().ok())
-            .unwrap_or(0);
-        let (label_part, path_part) = body
-            .split_once(" | ")
-            .map(|(a, b)| (a.trim(), b.trim()))
-            .unwrap_or((body.trim(), ""));
-        let clean_path = if path_part.starts_with("ticket:") { String::new() } else { path_part.to_string() };
-        return (true, secs, clean_path, label_part.to_string());
-    }
-    (false, 0, String::new(), body.to_string())
-}
-
-fn parse_image_display_sidecar(body: &str) -> (bool, String, Image, String) {
-    const PREFIX: &str = "🖼 Фото: ";
-    if let Some(rest) = body.trim().strip_prefix(PREFIX) {
-        if let Some((name, path)) = rest.split_once(" | ") {
-            let clean_name = name.trim();
-            let clean_path = path.trim();
-            if !clean_name.is_empty() && !clean_path.is_empty() {
-                let loaded = Image::load_from_path(std::path::Path::new(clean_path));
-                let ok = loaded.is_ok();
-                return (ok, clean_path.to_string(), loaded.unwrap_or_default(), format!("🖼 {clean_name}"));
+fn schedule_typing_clear(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>, chat_id: String) {
+    let weak_cb = SendWeakMainWindow(weak);
+    ctrl.runtime.spawn(async move {
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(win) = weak_cb.upgrade() {
+                let p = win.global::<P2pState>();
+                if p.get_active_room_id().as_str() == chat_id {
+                    p.set_typing_banner(SharedString::from(""));
+                }
             }
-        }
-    }
-    (false, String::new(), Image::default(), body.to_string())
+        });
+    });
 }
 
-fn json_to_catalog_row(c: &Value) -> P2pCatalogRow {
-    let app = c.get("approve_score").and_then(Value::as_f64).unwrap_or(0.0);
-    let spam = c.get("spam_score").and_then(Value::as_f64).unwrap_or(0.0);
-    let mal = c.get("malware_score").and_then(Value::as_f64).unwrap_or(0.0);
-    let score = (app - spam - mal).round() as i32;
-    let total = app + spam + mal;
-    let pct = if total > 0.0 {
-        ((app / total) * 100.0).round().clamp(0.0, 100.0) as i32
+fn update_android_fg_service(ctrl: &Arc<AppController>, enabled: bool, running: bool) {
+    if enabled && running {
+        torrserver_platform::set_android_foreground_service(true, "AsrX P2P — семейный чат");
     } else {
-        50
-    };
-    let magnet = c.get("magnet_uri").and_then(Value::as_str).unwrap_or("");
-    let ticket = c.get("file_ticket").and_then(Value::as_str).unwrap_or("");
-    let malware_blocked = mal > 1.5;
-    let quarantined = c.get("is_hidden").and_then(Value::as_bool).unwrap_or(false) || malware_blocked;
-    let trust_label = if malware_blocked {
-        "Опасно"
-    } else if quarantined {
-        "Карантин"
-    } else if score >= 3 {
-        "Проверено"
-    } else {
-        "Новое"
-    };
-    let tags = c
-        .get("tags")
-        .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "))
-        .unwrap_or_default();
-    P2pCatalogRow {
-        item_id: SharedString::from(c.get("id").and_then(Value::as_str).unwrap_or("")),
-        room_id: SharedString::from(c.get("room_id").and_then(Value::as_str).unwrap_or("")),
-        title: SharedString::from(c.get("title").and_then(Value::as_str).unwrap_or("")),
-        category_label: SharedString::from(c.get("category").and_then(Value::as_str).unwrap_or("")),
-        version_or_year: SharedString::from(
-            c.get("version_or_year").and_then(Value::as_str).unwrap_or(""),
-        ),
-        tags_text: SharedString::from(tags),
-        description: SharedString::from(c.get("description").and_then(Value::as_str).unwrap_or("")),
-        trust_label: SharedString::from(trust_label),
-        trust_score: score,
-        trust_pct: pct,
-        blake3_ok: c
-            .get("content_blake3")
-            .and_then(Value::as_str)
-            .is_some_and(|s| s.len() == 64),
-        quarantined,
-        malware_blocked,
-        has_magnet: !magnet.is_empty(),
-        magnet_uri: SharedString::from(magnet),
-        has_ticket: !ticket.is_empty(),
-        file_ticket: SharedString::from(ticket),
-        ..Default::default()
+        let music_active = ctrl.music.is_loading.load(std::sync::atomic::Ordering::SeqCst)
+            || ctrl.music.player.snapshot().state == torrserver_platform::AudioPlaybackState::Playing;
+        let dl_active = ctrl
+            .downloads
+            .records
+            .lock()
+            .map(|l| l.iter().any(|r| r.status == torrserver_core::DownloadStatus::Downloading))
+            .unwrap_or(false);
+        if !music_active && !dl_active {
+            torrserver_platform::set_android_foreground_service(false, "AsrX P2P (Eco)");
+        }
     }
 }

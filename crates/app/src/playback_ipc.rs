@@ -34,10 +34,13 @@ pub fn spawn_player_position_monitor(
 
         for _ in 0..4320 {
             let h_check = Arc::clone(&handle_arc);
-            let (alive, vlc_ep, mpv_sample) = tokio::task::spawn_blocking(move || {
+            let (alive, vlc_ep, direct_sample) = tokio::task::spawn_blocking(move || {
                 let Ok(mut guard) = h_check.lock() else {
                     return (false, None, None);
                 };
+                if let Some((builtin_alive, sample)) = guard.poll_builtin_position() {
+                    return (builtin_alive, None, sample);
+                }
                 if !guard.is_alive() {
                     return (false, None, None);
                 }
@@ -52,20 +55,20 @@ pub fn spawn_player_position_monitor(
             .await
             .unwrap_or((false, None, None));
 
-            if !alive {
-                break;
-            }
-
-            let sample = if let Some(s) = mpv_sample {
+            let sample = if let Some(s) = direct_sample {
                 Some(s)
-            } else if let Some((port, password)) = vlc_ep {
-                poll_vlc_http_position(port, &password).await
+            } else if alive {
+                if let Some((port, password)) = vlc_ep {
+                    poll_vlc_http_position(port, &password).await
+                } else {
+                    None
+                }
             } else {
                 None
             };
 
             if let Some((pos_secs, dur_secs)) = sample {
-                if pos_secs >= 5 && pos_secs.abs_diff(last_saved_pos) >= 4 {
+                if pos_secs >= 5 && (pos_secs.abs_diff(last_saved_pos) >= 4 || !alive) {
                     last_saved_pos = pos_secs;
                     let rec = PlaybackPosition {
                         hash: h.clone(),
@@ -97,6 +100,10 @@ pub fn spawn_player_position_monitor(
                         });
                     }
                 }
+            }
+
+            if !alive {
+                break;
             }
 
             tokio::time::sleep(Duration::from_secs(5)).await;

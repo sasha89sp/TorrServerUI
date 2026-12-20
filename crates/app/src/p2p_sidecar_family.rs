@@ -318,15 +318,27 @@ fn wire_image_and_reaction_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow)
         if cid.is_empty() || mid.is_empty() || em.is_empty() {
             return;
         }
+        let self_id = w
+            .upgrade()
+            .map(|win| win.global::<P2pState>().get_endpoint_id_full().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "local".to_string());
+        let reactions_text = c
+            .p2p
+            .ui_cache()
+            .lock()
+            .map(|mut cache| {
+                cache.record_reaction(&mid, &self_id, &em);
+                cache.format_reactions(&mid)
+            })
+            .unwrap_or_default();
         if let Some(win) = w.upgrade() {
             let ps = win.global::<P2pState>();
             let m = ps.get_messages();
             let mut list: Vec<_> = (0..m.row_count()).filter_map(|i| m.row_data(i)).collect();
             for row in &mut list {
                 if row.msg_id.as_str() == mid {
-                    let cur = row.reactions_text.to_string();
-                    let next = if cur.contains(&em) { cur } else if cur.is_empty() { format!("{em} 1") } else { format!("{cur}  {em} 1") };
-                    row.reactions_text = SharedString::from(next);
+                    row.reactions_text = SharedString::from(reactions_text.as_str());
                 }
             }
             ps.set_messages(ModelRc::new(VecModel::from(list)));

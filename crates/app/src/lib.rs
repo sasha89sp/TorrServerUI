@@ -60,24 +60,16 @@ mod music_state;
 mod music_wave;
 mod os_bridge;
 mod p2p_bridge;
-#[cfg(feature = "p2p-community")]
-mod p2p_ui_bridge;
-#[cfg(feature = "p2p-community")]
-mod p2p_ui_community;
-#[cfg(feature = "p2p-community")]
-mod p2p_ui_family;
-#[cfg(feature = "p2p-community")]
-mod p2p_ui_mappers;
-#[cfg(feature = "p2p-community")]
-mod p2p_ui_prefs;
-#[cfg(feature = "p2p-community")]
-mod p2p_ui_sink;
-#[cfg(feature = "p2p-community")]
+#[cfg(feature = "p2p-community")] mod p2p_ui_bridge;
+#[cfg(feature = "p2p-community")] mod p2p_ui_community;
+#[cfg(feature = "p2p-community")] mod p2p_ui_family;
+#[cfg(feature = "p2p-community")] mod p2p_ui_mappers;
+#[cfg(feature = "p2p-community")] mod p2p_ui_prefs;
+#[cfg(feature = "p2p-community")] mod p2p_ui_sink;
 mod p2p_updater_host;
-#[cfg(not(feature = "p2p-community"))]
-mod p2p_sidecar;
-#[cfg(not(feature = "p2p-community"))]
-mod p2p_sidecar_ui;
+#[cfg(not(feature = "p2p-community"))] mod p2p_sidecar;
+#[cfg(not(feature = "p2p-community"))] mod p2p_sidecar_cache;
+#[cfg(not(feature = "p2p-community"))] mod p2p_sidecar_ui;
 mod playback_ipc;
 mod playlists_bridge;
 mod playlists_export;
@@ -288,7 +280,10 @@ fn spawn_all_background_services(
     #[cfg(not(feature = "p2p-community"))]
     {
         let (on, ro) = controller.settings.lock().map(|s| (s.p2p.enabled, s.p2p.relay_only)).unwrap_or((false, false));
-        if on { p2p_sidecar_ui::ensure_sidecar_and_poll(controller, weak.clone(), true, ro); }
+        if on {
+            p2p_sidecar_ui::ensure_sidecar_and_poll(controller, weak.clone(), true, ro);
+            p2p_updater_host::check_cold_start_bootstrap_async(controller, weak.clone());
+        }
     }
     #[cfg(not(target_os = "android"))]
     {
@@ -381,13 +376,15 @@ fn run_torrserver_ui_inner(
     #[cfg(not(target_os = "android"))]
     let _tray_guard = {
         let os_ctx_ipc = Arc::clone(&os_ctx);
+        let weak_ipc = crate::stage8_helpers::SendWeakMainWindow(ui.as_weak());
         if let Err(err) = single_instance_guard.start_ipc_listener(move || {
             let ctx = Arc::clone(&os_ctx_ipc);
-            let hwnd = ctx.hwnd();
-            if hwnd != 0 {
-                ctx.set_visible(true);
-                torrserver_platform::restore_and_focus_window(hwnd);
-            }
+            let w = weak_ipc.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(win) = w.upgrade() {
+                    os_bridge::show_and_focus(&win, &ctx);
+                }
+            });
         }) {
             logger.warn(format!("Single Instance IPC listener warning: {err}"));
         }

@@ -18,7 +18,7 @@ pub struct PlayerLaunchRequest<'a> {
     pub start_secs: Option<u64>,
 }
 
-/// Active IPC control handle for a launched desktop video player (MPV or VLC).
+/// Active IPC control handle for a launched video player (MPV, VLC, or built-in Android ExoPlayer).
 pub enum PlayerIpcHandle {
     Mpv {
         child: Child,
@@ -29,21 +29,29 @@ pub enum PlayerIpcHandle {
         port: u16,
         password: String,
     },
+    AndroidBuiltin {
+        target_url: String,
+    },
 }
 
 impl PlayerIpcHandle {
     pub fn is_alive(&mut self) -> bool {
-        let child = match self {
-            Self::Mpv { child, .. } => child,
-            Self::Vlc { child, .. } => child,
-        };
-        matches!(child.try_wait(), Ok(None))
+        match self {
+            Self::Mpv { child, .. } | Self::Vlc { child, .. } => {
+                matches!(child.try_wait(), Ok(None))
+            }
+            Self::AndroidBuiltin { target_url } => {
+                crate::android_video::poll_builtin_video_status(target_url)
+                    .map(|(active, _)| active)
+                    .unwrap_or(false)
+            }
+        }
     }
 
     pub fn vlc_http_endpoint(&self) -> Option<(u16, String)> {
         match self {
             Self::Vlc { port, password, .. } => Some((*port, password.clone())),
-            Self::Mpv { .. } => None,
+            Self::Mpv { .. } | Self::AndroidBuiltin { .. } => None,
         }
     }
 
@@ -53,6 +61,17 @@ impl PlayerIpcHandle {
             return None;
         };
         query_mpv_ipc_position(ipc_endpoint)
+    }
+
+    /// Polls `(active, Option<(position_secs, duration_secs)>)` from built-in Android ExoPlayer.
+    pub fn poll_builtin_position(&self) -> Option<(bool, Option<(u64, u64)>)> {
+        let Self::AndroidBuiltin { target_url } = self else {
+            return None;
+        };
+        Some(
+            crate::android_video::poll_builtin_video_status(target_url)
+                .unwrap_or((false, None)),
+        )
     }
 }
 
@@ -74,12 +93,18 @@ pub fn launch_video_player_with_ipc(
     let Some(exe) = req.player_exe.filter(|p| p.is_file()) else {
         #[cfg(target_os = "android")]
         if crate::android_video::prefer_builtin_android_player() {
-            crate::android_video::open_builtin_video_player(
+            let tracked = crate::android_video::open_builtin_video_player_tracked(
                 req.target,
                 req.media_title.unwrap_or(""),
                 req.start_secs.unwrap_or(0),
             )?;
-            return Ok(None);
+            return Ok(if tracked {
+                Some(PlayerIpcHandle::AndroidBuiltin {
+                    target_url: req.target.to_string(),
+                })
+            } else {
+                None
+            });
         }
         launch_video_player_with_title(
             req.player_exe,
