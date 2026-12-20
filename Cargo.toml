@@ -92,5 +92,9 @@ panic = "unwind"
 codegen-units = 1
 opt-level = 1
 
+[profile.release.package.asrx-p2p]
+codegen-units = 16
+opt-level = 1
+
 [profile.release.package."*"]
 codegen-units = 16
