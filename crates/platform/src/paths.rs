@@ -82,6 +82,22 @@ impl DataPaths {
             .unwrap_or_else(|| self.root.clone())
     }
 
+    pub fn pids_dir(&self) -> PathBuf {
+        self.root.join("pids")
+    }
+
+    pub fn ffmpeg_dir(&self) -> PathBuf {
+        self.modules_dir.join("ffmpeg")
+    }
+
+    pub fn rqbit_bin_dir(&self) -> PathBuf {
+        self.root.join("rqbit")
+    }
+
+    pub fn ytdlp_dir(&self) -> PathBuf {
+        self.modules_dir.join("ytdlp")
+    }
+
     pub fn required_directories(&self) -> [&Path; 16] {
         [
             self.root.as_path(),

@@ -65,7 +65,10 @@ fn run_hidden_command(exe: &Path, args: &[&str], _timeout_hint_ms: u64) -> Optio
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
-    let output = cmd.output().ok()?;
+    let child = cmd.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn().ok()?;
+    torrserver_platform::register_sidecar_child("yt-dlp", &child, true);
+    let output = child.wait_with_output().ok()?;
+    torrserver_platform::unregister_sidecar_pid("yt-dlp");
     if !output.status.success() {
         return None;
     }
@@ -89,51 +92,46 @@ pub async fn download_ytdlp_binary(
     }
     #[cfg(not(target_os = "android"))]
     {
-        let url = if cfg!(target_os = "windows") {
-            "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe"
+        let asset_name = if cfg!(target_os = "windows") {
+            "yt-dlp.exe"
         } else if cfg!(target_os = "macos") {
-            "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos"
+            "yt-dlp_macos"
         } else {
-            "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
+            "yt-dlp"
         };
-
-        let resp = ytdlp_client(proxy_url)
-            .get(url)
-            .send()
-            .await
-            .map_err(|e| format!("Не удалось скачать yt-dlp: {e}"))?;
-        if !resp.status().is_success() {
-            return Err(format!("GitHub вернул HTTP {} для yt-dlp", resp.status().as_u16()));
-        }
-        let bytes = resp
-            .bytes()
-            .await
-            .map_err(|e| format!("Ошибка загрузки yt-dlp: {e}"))?;
-        if bytes.len() < 1_000_000 {
-            return Err("Скачанный файл yt-dlp слишком мал или повреждён".to_string());
-        }
+        let url = format!("https://github.com/yt-dlp/yt-dlp/releases/latest/download/{asset_name}");
+        let sums_url = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS";
+        let client = ytdlp_client(proxy_url);
+        let expected_sha = crate::sidecar_verify::fetch_checksum_for_asset(&client, sums_url, asset_name).await;
+        let (bytes, _hash) = crate::sidecar_verify::download_bytes_verified(
+            &client,
+            &url,
+            "yt-dlp",
+            expected_sha.as_deref(),
+            1_000_000,
+            |_, _, _| {},
+        )
+        .await?;
 
         let dir_owned = ytdlp_dir.to_path_buf();
         let target = dir_owned.join(ytdlp_binary_filename());
         tokio::task::spawn_blocking(move || {
-            fs::create_dir_all(&dir_owned)
-                .map_err(|e| format!("Не удалось создать папку yt-dlp: {e}"))?;
-            let tmp = target.with_extension("tmp");
-            fs::write(&tmp, &bytes).map_err(|e| format!("Ошибка записи yt-dlp: {e}"))?;
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o755));
-            }
-            let _ = fs::remove_file(&target);
-            fs::rename(&tmp, &target).map_err(|e| format!("Ошибка сохранения yt-dlp: {e}"))?;
-            #[cfg(target_os = "windows")]
-            crate::torrserver::validate_pe_binary(&target, 1_000_000)?;
+            crate::sidecar_verify::write_binary_atomic(&target, &bytes, 1_000_000)?;
             Ok(target)
         })
         .await
         .map_err(|e| format!("Ошибка задачи установки yt-dlp: {e}"))?
     }
+}
+
+/// Builds `--ffmpeg-location <dir>` arguments when an optional `ffmpeg` binary is available.
+pub fn ytdlp_ffmpeg_args(ffmpeg_dir: &Path) -> Vec<String> {
+    if let Some(ff) = crate::ffmpeg_tool::find_ffmpeg_binary(ffmpeg_dir) {
+        if let Some(parent) = ff.parent().filter(|p| !p.as_os_str().is_empty()) {
+            return vec!["--ffmpeg-location".to_string(), parent.display().to_string()];
+        }
+    }
+    Vec::new()
 }
 
 /// Resolves direct playable audio stream URL + format (`M4A` / `OPUS`) via `yt-dlp` without console flicker.

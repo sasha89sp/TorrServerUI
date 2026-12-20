@@ -71,38 +71,27 @@ pub async fn download_vpn_proxy_binary(
     proxy_url: Option<&str>,
 ) -> Result<(PathBuf, String), String> {
     let client = build_client(proxy_url)?;
-    let (asset_url, source_label) = resolve_best_release_asset(&client).await?;
-
-    let resp = client
-        .get(&asset_url)
-        .send()
-        .await
-        .map_err(|e| format!("Ошибка загрузки прокси-модуля ({source_label}): {e}"))?;
-    if !resp.status().is_success() {
-        return Err(format!(
-            "GitHub вернул HTTP {} при загрузке {source_label} ({asset_url})",
-            resp.status().as_u16()
-        ));
-    }
-    let bytes = resp
-        .bytes()
-        .await
-        .map_err(|e| format!("Ошибка чтения архива прокси-модуля ({source_label}): {e}"))?;
-    if bytes.len() < MIN_PROXY_BINARY_BYTES {
-        return Err(format!(
-            "Скачанный файл прокси-модуля ({source_label}) слишком мал ({} байт).",
-            bytes.len()
-        ));
-    }
+    let (asset_url, source_label, expected_sha, checksum_url) = resolve_best_release_asset(&client).await?;
+    let asset_name = asset_url.rsplit('/').next().unwrap_or(&asset_url).to_string();
+    let sha_final = match expected_sha {
+        Some(s) => Some(s),
+        None => match checksum_url {
+            Some(cu) => crate::sidecar_verify::fetch_checksum_for_asset(&client, &cu, &asset_name).await,
+            None => None,
+        },
+    };
+    let (payload, _hash) = crate::sidecar_verify::download_bytes_verified(
+        &client,
+        &asset_url,
+        &source_label,
+        sha_final.as_deref(),
+        MIN_PROXY_BINARY_BYTES,
+        |_, _, _| {},
+    )
+    .await?;
 
     let dir_owned = vpn_dir.to_path_buf();
-    let payload = bytes.to_vec();
     let label_owned = source_label.clone();
-    let asset_name = asset_url
-        .rsplit('/')
-        .next()
-        .unwrap_or(&asset_url)
-        .to_string();
     let installed = tokio::task::spawn_blocking(move || {
         extract_and_install_in_memory(&dir_owned, &payload, &label_owned, &asset_name)
     })
@@ -136,96 +125,62 @@ fn build_client(proxy_url: Option<&str>) -> Result<Client, String> {
     b.build().map_err(|e| format!("HTTP client error: {e}"))
 }
 
-async fn resolve_best_release_asset(client: &Client) -> Result<(String, String), String> {
+async fn resolve_best_release_asset(
+    client: &Client,
+) -> Result<(String, String, Option<String>, Option<String>), String> {
     for (repo, label) in VPN_PROXY_REPOS {
-        // Query `/releases?per_page=5` instead of `/releases/latest` so pre-releases are also found.
         let api_url = format!("https://api.github.com/repos/{repo}/releases?per_page=5");
         let Ok(resp) = client
             .get(&api_url)
             .header("Accept", "application/vnd.github+json")
             .send()
             .await
-        else {
-            continue;
-        };
-        if !resp.status().is_success() {
-            continue;
-        }
-        let Ok(val) = resp.json::<Value>().await else {
-            continue;
-        };
-        let Some(releases) = val.as_array() else {
-            continue;
-        };
+        else { continue; };
+        if !resp.status().is_success() { continue; }
+        let Ok(val) = resp.json::<Value>().await else { continue; };
+        let Some(releases) = val.as_array() else { continue; };
         for rel in releases {
-            if rel.get("draft").and_then(Value::as_bool).unwrap_or(false) {
-                continue;
-            }
-            let tag = rel
-                .get("tag_name")
-                .and_then(Value::as_str)
-                .unwrap_or("latest");
-            if let Some(url) = pick_matching_platform_asset(rel) {
-                return Ok((url, format!("{label} {tag}")));
+            if rel.get("draft").and_then(Value::as_bool).unwrap_or(false) { continue; }
+            let tag = rel.get("tag_name").and_then(Value::as_str).unwrap_or("latest");
+            if let Some((url, digest, sum_url)) = pick_matching_platform_asset(rel) {
+                return Ok((url, format!("{label} {tag}"), digest, sum_url));
             }
         }
     }
 
     #[cfg(target_os = "windows")]
-    {
-        Ok((
-            FALLBACK_WIN64_ARCHIVE.to_string(),
-            "wireproxy (fallback)".to_string(),
-        ))
-    }
+    { Ok((FALLBACK_WIN64_ARCHIVE.to_string(), "wireproxy (fallback)".to_string(), None, None)) }
     #[cfg(not(target_os = "windows"))]
-    {
-        Err(
-            "Не удалось найти готовый релиз awg-proxy/wireproxy для этой ОС. Выберите бинарник вручную."
-                .to_string(),
-        )
-    }
+    { Err("Не удалось найти готовый релиз awg-proxy/wireproxy для этой ОС. Выберите бинарник вручную.".to_string()) }
 }
 
-fn pick_matching_platform_asset(release_json: &Value) -> Option<String> {
+fn pick_matching_platform_asset(release_json: &Value) -> Option<(String, Option<String>, Option<String>)> {
     let assets = release_json.get("assets")?.as_array()?;
     let (os_ok_tokens, os_deny_tokens, arch_ok_tokens, arch_deny_tokens) = platform_asset_rules();
+    let sum_url = assets
+        .iter()
+        .find(|a| {
+            let n = a.get("name").and_then(Value::as_str).unwrap_or("").to_ascii_lowercase();
+            n.contains("sha256") || n.contains("checksum")
+        })
+        .and_then(|a| a.get("browser_download_url").and_then(Value::as_str))
+        .filter(|u| u.starts_with("https://"))
+        .map(String::from);
 
-    let mut best: Option<(u8, String)> = None;
+    let mut best: Option<(u8, String, Option<String>)> = None;
     for asset in assets {
-        let name = asset
-            .get("name")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        let url = asset
-            .get("browser_download_url")
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        if !url.starts_with("https://") || is_non_binary_asset_name(&name) {
-            continue;
-        }
-        if !asset_matches_rules(
-            &name,
-            os_ok_tokens,
-            os_deny_tokens,
-            arch_ok_tokens,
-            arch_deny_tokens,
-        ) {
-            continue;
-        }
-        let score = if name.ends_with(".exe") {
-            3
-        } else if name.ends_with(".zip") || name.ends_with(".tar.gz") || name.ends_with(".tgz") {
-            2
-        } else {
-            1
-        };
-        if best.as_ref().map(|(s, _)| score > *s).unwrap_or(true) {
-            best = Some((score, url.to_string()));
+        let name = asset.get("name").and_then(Value::as_str).unwrap_or("").to_ascii_lowercase();
+        let url = asset.get("browser_download_url").and_then(Value::as_str).unwrap_or("");
+        if !url.starts_with("https://") || is_non_binary_asset_name(&name) { continue; }
+        if !asset_matches_rules(&name, os_ok_tokens, os_deny_tokens, arch_ok_tokens, arch_deny_tokens) { continue; }
+        let score = if name.ends_with(".exe") { 3 }
+            else if name.ends_with(".zip") || name.ends_with(".tar.gz") || name.ends_with(".tgz") { 2 }
+            else { 1 };
+        if best.as_ref().map(|(s, _, _)| score > *s).unwrap_or(true) {
+            best = Some((score, url.to_string(), crate::sidecar_verify::extract_github_asset_digest(asset)));
         }
     }
-    best.map(|(_, u)| u)
+    best.map(|(_, u, d)| (u, d, sum_url))
 }
 
 fn is_non_binary_asset_name(name: &str) -> bool {

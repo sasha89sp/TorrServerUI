@@ -364,6 +364,34 @@ impl RqbitManager {
     }
 
     #[cfg(not(feature = "engine"))]
+    pub async fn warm_sidecar_if_idle(&self, cfg: &RqbitConfig) -> Result<(), String> {
+        if locate_rqbit_binary(&cfg.state_dir).is_none() {
+            return Ok(());
+        }
+        let _ = self.ensure_sidecar(cfg).await?;
+        Ok(())
+    }
+
+    #[cfg(feature = "engine")]
+    pub async fn warm_sidecar_if_idle(&self, _cfg: &RqbitConfig) -> Result<(), String> {
+        Ok(())
+    }
+
+    pub fn active_api_port(&self) -> Option<u16> {
+        #[cfg(not(feature = "engine"))]
+        {
+            let mut g = self.inner.lock().ok()?;
+            g.sidecar
+                .as_mut()
+                .and_then(|sc| if sc.is_alive() { Some(sc.port) } else { None })
+        }
+        #[cfg(feature = "engine")]
+        {
+            None
+        }
+    }
+
+    #[cfg(not(feature = "engine"))]
     pub async fn start_or_attach(
         &self,
         cfg: &RqbitConfig,

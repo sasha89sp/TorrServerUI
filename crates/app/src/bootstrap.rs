@@ -100,6 +100,9 @@ fn bootstrap_app_inner(
     );
 
     let logger = AppLogger::new(storage.paths.log_file.clone(), storage.read_only);
+    for note in torrserver_platform::init_process_guard(&storage.paths.pids_dir()) {
+        logger.info(note);
+    }
     logger.info(format!(
         "AsrX {APP_VERSION} starting (data_dir={}, read_only={}, minimized={})",
         storage.paths.root.display(),

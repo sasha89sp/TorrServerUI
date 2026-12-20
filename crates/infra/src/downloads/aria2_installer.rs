@@ -35,28 +35,19 @@ pub async fn download_aria2_binary_with_proxy(
     #[cfg(target_os = "windows")]
     {
         let client = build_installer_client(vpn_socks5h_proxy)?;
-        let zip_url = resolve_latest_win64_zip_url(&client)
+        let (zip_url, expected_sha) = resolve_latest_win64_zip_url(&client)
             .await
-            .unwrap_or_else(|| ARIA2_FALLBACK_WIN_ZIP.to_string());
+            .unwrap_or_else(|| (ARIA2_FALLBACK_WIN_ZIP.to_string(), None));
 
-        let resp = client
-            .get(&zip_url)
-            .send()
-            .await
-            .map_err(|e| format!("Не удалось скачать архив aria2c: {e}"))?;
-        if !resp.status().is_success() {
-            return Err(format!(
-                "GitHub вернул HTTP {} при загрузке aria2c",
-                resp.status().as_u16()
-            ));
-        }
-        let bytes = resp
-            .bytes()
-            .await
-            .map_err(|e| format!("Ошибка чтения архива aria2c: {e}"))?;
-        if bytes.len() < 100_000 {
-            return Err("Скачанный архив aria2c повреждён или слишком мал".to_string());
-        }
+        let (bytes, _hash) = crate::sidecar_verify::download_bytes_verified(
+            &client,
+            &zip_url,
+            "aria2c",
+            expected_sha.as_deref(),
+            100_000,
+            |_, _, _| {},
+        )
+        .await?;
 
         let dir_owned = aria2_dir.to_path_buf();
         let payload = bytes.to_vec();
@@ -81,7 +72,7 @@ fn build_installer_client(vpn_socks5h_proxy: Option<&str>) -> Result<Client, Str
 }
 
 #[cfg(target_os = "windows")]
-async fn resolve_latest_win64_zip_url(client: &Client) -> Option<String> {
+async fn resolve_latest_win64_zip_url(client: &Client) -> Option<(String, Option<String>)> {
     let resp = client
         .get("https://api.github.com/repos/aria2/aria2/releases/latest")
         .header("Accept", "application/vnd.github+json")
@@ -102,7 +93,8 @@ async fn resolve_latest_win64_zip_url(client: &Client) -> Option<String> {
         if name.contains("win-64bit") && name.ends_with(".zip") {
             if let Some(url) = asset.get("browser_download_url").and_then(Value::as_str) {
                 if url.starts_with("https://") {
-                    return Some(url.to_string());
+                    let digest = crate::sidecar_verify::extract_github_asset_digest(asset);
+                    return Some((url.to_string(), digest));
                 }
             }
         }

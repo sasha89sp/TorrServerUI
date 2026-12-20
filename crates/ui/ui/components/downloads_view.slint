@@ -1,6 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { DownloadsState, PlatformCapsState } from "../stage8_state.slint";
+import { SidecarHubState } from "../sidecar_hub_state.slint";
 import { DownloadItemCard } from "download_item_card.slint";
 import { DownloadsSearchPanel } from "downloads_search_panel.slint";
 import { DownloadsTopBar } from "downloads_topbar.slint";
@@ -12,6 +13,7 @@ export component DownloadsView inherits Rectangle {
     in property <bool> narrow-pane: false;
 
     background: Theme.bg-base;
+    init => { SidecarHubState.wake-downloads-engine(); }
 
     property <bool> is-mobile: layout-mode == 2 || root.narrow-pane;
     property <bool> show-inspector-docked: DownloadsState.inspector-open && layout-mode == 0 && !root.narrow-pane;

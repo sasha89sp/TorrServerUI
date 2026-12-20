@@ -18,6 +18,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 static EXTRA_SEARCH_DIRS: OnceLock<Mutex<Vec<PathBuf>>> = OnceLock::new();
+static ON_CHILD_SPAWN: OnceLock<fn(&Child)> = OnceLock::new();
+static ON_CHILD_STOP: OnceLock<fn()> = OnceLock::new();
 
 /// Registers extra search directories (e.g. Android `nativeLibraryDir` or `UserData/rqbit`).
 pub fn register_rqbit_search_dirs(dirs: Vec<PathBuf>) {
@@ -25,6 +27,12 @@ pub fn register_rqbit_search_dirs(dirs: Vec<PathBuf>) {
     if let Ok(mut g) = cell.lock() {
         *g = dirs;
     }
+}
+
+/// Registers host hooks for OS Job Object binding and PID-file cleanup without adding platform deps.
+pub fn register_rqbit_process_hooks(on_spawn: fn(&Child), on_stop: fn()) {
+    let _ = ON_CHILD_SPAWN.set(on_spawn);
+    let _ = ON_CHILD_STOP.set(on_stop);
 }
 
 pub fn locate_rqbit_binary(state_dir: &Path) -> Option<PathBuf> {
@@ -131,6 +139,9 @@ impl SidecarSession {
             let _ = child.kill();
             let _ = child.wait();
         }
+        if let Some(cb) = ON_CHILD_STOP.get() {
+            cb();
+        }
     }
 }
 
@@ -180,6 +191,9 @@ pub(crate) async fn spawn_sidecar(
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("Не удалось запустить rqbit ({}): {e}", bin.display()))?;
+    if let Some(cb) = ON_CHILD_SPAWN.get() {
+        cb(&child);
+    }
 
     // Wait up to 8s for the local HTTP API to come online.
     let deadline = Instant::now() + Duration::from_secs(8);

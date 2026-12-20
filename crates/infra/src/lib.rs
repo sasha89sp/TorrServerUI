@@ -10,6 +10,7 @@ pub mod db_music_sync;
 pub mod db_player;
 pub mod db_stage8;
 pub mod downloads;
+pub mod ffmpeg_tool;
 pub mod github_source_backup;
 pub mod history_store;
 pub mod local_backup;
@@ -30,6 +31,8 @@ pub mod search;
 pub mod secrets;
 pub mod series_check;
 pub mod settings_store;
+pub mod sidecar_hub;
+pub mod sidecar_verify;
 pub mod storage;
 pub mod storage_providers;
 pub mod torrents_backup;
@@ -96,7 +99,19 @@ pub use music_tags::{
     apply_probe_to_track, decode_cover_bytes_to_rgba, extract_dominant_ambient_rgb,
     fix_mojibake_cp1251, probe_audio_file_metadata, replay_gain_multiplier, AudioFileProbeInfo,
 };
-pub use music_ytdlp::{download_ytdlp_binary, find_ytdlp_binary};
+pub use ffmpeg_tool::{
+    audio_transcode_args_for_tv, download_ffmpeg_binary, extract_video_preview_frame,
+    ffmpeg_binary_filename, find_ffmpeg_binary, probe_ffmpeg_version,
+};
+pub use music_ytdlp::{download_ytdlp_binary, find_ytdlp_binary, ytdlp_ffmpeg_args};
+pub use sidecar_hub::{
+    inspect_all_sidecars, rollback_sidecar_override, update_sidecar_with_sha256,
+    user_override_dir, SidecarEntryInfo, SidecarId, SidecarLiveSnapshot, SidecarSource,
+};
+pub use sidecar_verify::{
+    download_bytes_verified, extract_github_asset_digest, fetch_checksum_for_asset,
+    sha256_bytes_hex, verify_sha256_bytes, write_binary_atomic,
+};
 pub use search::{
     build_search_client, fetch_rutracker_topic_magnet, run_aggregated_search,
     run_aggregated_search_with_proxies, run_aggregated_search_with_proxy,

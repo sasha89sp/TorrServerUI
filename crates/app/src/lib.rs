@@ -89,6 +89,7 @@ mod search_state;
 mod search_webview;
 mod series_tracker_bridge;
 mod share_bridge;
+mod sidecar_hub_bridge;
 mod sidebar_power;
 mod simple_mode_bridge;
 mod stage8_helpers;

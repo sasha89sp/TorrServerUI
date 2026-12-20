@@ -20,6 +20,12 @@
 - `crates/rqbit/src/sidecar.rs`, `crates/rqbit/src/sidecar_http.rs` — менеджер процесса внешнего бинарника `rqbit` (default) и минимальный HTTP/1.1 loopback-клиент REST API.
 - `crates/infra/src/vpn/external_tor.rs` — менеджер внешнего процесса `tor` (+ `lyrebird`) с `torrc`, парсингом `Bootstrapped N%` и `SIGNAL NEWNYM` через `ControlPort`.
 - `crates/platform/src/audio_player_mpv.rs` — десктопный аудиоплеер поверх бандлированного `libmpv` (`vid=no`, `vo=null`, crossfade), заменяющий `rodio`/`symphonia-all` по умолчанию.
+- `crates/platform/src/process_guard.rs` — защита от зомби-процессов: Windows Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) и Unix `UserData/pids/<name>.pid` очистка по маркеру командной строки.
+- `crates/infra/src/sidecar_verify.rs` — общие HTTPS-загрузчики с проверкой SHA-256 (`digest` GitHub API / файлы контрольных сумм) и атомарной заменой `.asrx_part`.
+- `crates/infra/src/ffmpeg_tool.rs` — локатор, проба версии, извлечение превью-кадра, аргументы транскода аудио ТВ и SHA-256 установщик опционального статического `ffmpeg`.
+- `crates/infra/src/sidecar_hub.rs` — бэкенд единого Sidecar Hub для 8 модулей (статус/порт/источник/версия, обновление с SHA-256 и безопасный откат внутри `UserData/`).
+- `crates/ui/ui/sidecar_hub_state.slint`, `crates/ui/ui/components/sidecar_hub_card.slint` — состояние и карточка Sidecar Hub в «Параметры → Система и автозапуск».
+- `crates/app/src/sidecar_hub_bridge.rs` — мост `SidecarHubState` (неблокирующий опрос, остановка процессов перед заменой/откатом, прокси, прогресс и пробуждение `rqbit`).
 - `.github/workflows/build-windows.yml` — параллельные тесты (`cargo-nextest` + `lld-link`, `debug=0`) и релизная сборка Windows x64 portable (`AsrX-windows-x64.exe` и `AsrX-windows-x64-portable.zip`) с переключателем `use_lto` (`fast` на тестах / `thin` по тегу) и раздельным кешем.
 - `.github/workflows/build-macos.yml` — параллельные тесты (`cargo-nextest`), параллельные релизные сборки `arm64`/`x64` (`use_lto`: `fast`/`thin`) и упаковка `AsrX-macos-arm64.zip`, `AsrX-macos-x64.zip`, `AsrX-macos-universal.dmg`.
 - `.github/workflows/build-android.yml` — параллельные тесты (`cargo-nextest` на Linux + `cargo ndk --no-run` для `arm64-v8a`) и релизная сборка Android arm64 APK → `AsrX-android.apk` (`use_lto`: `fast`/`thin`).

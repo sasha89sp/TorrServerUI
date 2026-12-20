@@ -63,11 +63,24 @@ pub fn wire_downloads_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let det = ui.global::<DetailsState>();
 
     {
+        let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         mc.on_open_downloads_tab(move || {
             if let Some(win) = w.upgrade() {
                 win.set_active_tab(2);
             }
+            let c_bg = Arc::clone(&c);
+            c.runtime.spawn(async move {
+                let dl_cfg = c_bg.settings.lock().map(|s| s.downloads.clone()).unwrap_or_default();
+                if matches!(
+                    dl_cfg.backend,
+                    torrserver_core::DownloadBackendKind::Rqbit
+                        | torrserver_core::DownloadBackendKind::Hybrid
+                ) {
+                    let rq_cfg = crate::downloads_rqbit::build_rqbit_config(&c_bg, &dl_cfg);
+                    let _ = c_bg.downloads.rqbit.warm_sidecar_if_idle(&rq_cfg).await;
+                }
+            });
         });
     }
     {

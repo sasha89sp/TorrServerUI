@@ -1,0 +1,27 @@
+export struct SidecarRow {
+    id: string,
+    name: string,
+    role: string,
+    status-kind: int, // 0 = sleeping/ready, 1 = active on port, 2 = not found
+    status-label: string,
+    source-label: string,
+    version: string,
+    binary-path: string,
+    folder-path: string,
+    can-update: bool,
+    can-rollback: bool,
+}
+
+export global SidecarHubState {
+    in-out property <[SidecarRow]> rows: [];
+    in-out property <bool> busy: false;
+    in-out property <string> busy-id: "";
+    in-out property <float> progress: 0.0;
+    in-out property <string> status-note: "Все движки запускаются по требованию и засыпают при простое 10–15 мин.";
+
+    callback refresh();
+    callback update-sidecar(string);
+    callback rollback-sidecar(string);
+    callback open-folder(string);
+    callback wake-downloads-engine();
+}

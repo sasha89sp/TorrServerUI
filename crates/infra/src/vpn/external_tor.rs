@@ -33,6 +33,7 @@ impl ExternalTorProcess {
     pub fn stop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
+        torrserver_platform::unregister_sidecar_pid("tor");
     }
 }
 
@@ -209,6 +210,7 @@ pub(crate) fn spawn_tor_process(
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("Не удалось запустить tor ({}): {e}", bin.display()))?;
+    torrserver_platform::register_sidecar_child("tor", &child, true);
 
     if let Some(stdout) = child.stdout.take() {
         std::thread::Builder::new()

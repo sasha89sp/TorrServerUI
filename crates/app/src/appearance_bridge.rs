@@ -230,7 +230,7 @@ fn category_visible_mask(query: &str) -> Vec<bool> {
         "хранилище и бэкапы база sqlite резервная копия диск storage backup",
         "музыка моя волна audius archive drivemusic youtube music audio",
         "сообщество p2p чат комната asrx-p2p relay community chat",
-        "система и автозапуск трей плеер mpv vlc приоритет os system tray player",
+        "система и автозапуск трей плеер mpv vlc приоритет бинарники модули sidecar ffmpeg rqbit sha256 откат os system tray player",
         "анимации и производительность графики спарклайны бейджи статус-бар тепловая fps sparkline motion",
     ];
     defs.iter().map(|hay| hay.contains(&q)).collect()

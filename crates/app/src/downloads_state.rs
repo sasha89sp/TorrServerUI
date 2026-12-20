@@ -134,6 +134,13 @@ impl DownloadsContext {
             rq_dirs.push(native_dir);
         }
         torrserver_rqbit::register_rqbit_search_dirs(rq_dirs);
+        fn on_rqbit_spawn(child: &std::process::Child) {
+            torrserver_platform::register_sidecar_child("rqbit", child, true);
+        }
+        fn on_rqbit_stop() {
+            torrserver_platform::unregister_sidecar_pid("rqbit");
+        }
+        torrserver_rqbit::register_rqbit_process_hooks(on_rqbit_spawn, on_rqbit_stop);
 
         Self {
             rqbit: RqbitManager::new(),

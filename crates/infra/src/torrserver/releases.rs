@@ -266,9 +266,19 @@ where
             }
         };
 
+        let checksum_hint = fetch_matrix_expected_sha256(&client, &release.tag, &release.asset_name).await;
         match download_once(&client, &release.download_url, &part_path, &mut on_progress).await {
             Ok(_) => match validate_pe_binary(&part_path, MIN_MATRIX_BINARY_BYTES) {
                 Ok(size) => {
+                    if let Some(ref exp) = checksum_hint {
+                        let bytes = fs::read(&part_path)
+                            .map_err(|e| format!("Ошибка чтения файла для SHA-256: {e}"))?;
+                        if let Err(err) = crate::sidecar_verify::verify_sha256_bytes(&bytes, exp, "TorrServer MatriX") {
+                            let _ = fs::remove_file(&part_path);
+                            last_err = format!("Попытка {attempt}/{DOWNLOAD_ATTEMPTS}: {err}");
+                            continue;
+                        }
+                    }
                     if dest_path.exists() {
                         let _ = fs::remove_file(dest_path);
                     }
@@ -291,6 +301,48 @@ where
     }
 
     Err(last_err)
+}
+
+async fn fetch_matrix_expected_sha256(
+    client: &Client,
+    tag: &str,
+    asset_name: &str,
+) -> Option<String> {
+    let api_url = if tag == "latest" {
+        "https://api.github.com/repos/YouROK/TorrServer/releases/latest".to_string()
+    } else {
+        format!("https://api.github.com/repos/YouROK/TorrServer/releases/tags/{tag}")
+    };
+    let resp = client
+        .get(&api_url)
+        .header("Accept", "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28")
+        .timeout(Duration::from_secs(12))
+        .send()
+        .await
+        .ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let val: serde_json::Value = resp.json().await.ok()?;
+    let assets = val.get("assets")?.as_array()?;
+    let mut sum_url = None;
+    for a in assets {
+        let name = a.get("name").and_then(serde_json::Value::as_str).unwrap_or("");
+        if name.eq_ignore_ascii_case(asset_name) {
+            if let Some(d) = crate::sidecar_verify::extract_github_asset_digest(a) {
+                return Some(d);
+            }
+        }
+        let low = name.to_ascii_lowercase();
+        if low.contains("sha256") || low.contains("checksum") {
+            sum_url = a.get("browser_download_url").and_then(serde_json::Value::as_str).map(String::from);
+        }
+    }
+    if let Some(url) = sum_url {
+        return crate::sidecar_verify::fetch_checksum_for_asset(client, &url, asset_name).await;
+    }
+    None
 }
 
 /// Backwards-compatible wrapper without explicit proxy or speed argument.

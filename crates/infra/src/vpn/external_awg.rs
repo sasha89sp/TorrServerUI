@@ -177,6 +177,7 @@ impl VpnBackend for ExternalAwgBackend {
             }
             match cmd.spawn() {
                 Ok(mut child) => {
+                    torrserver_platform::register_sidecar_child("wireproxy", &child, true);
                     for _ in 0..15 {
                         if is_loopback_port_open(bind_target_port) {
                             break;
@@ -259,6 +260,7 @@ impl VpnBackend for ExternalAwgBackend {
     fn shutdown(&self) {
         let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         Self::stop_child_locked(&mut guard);
+        torrserver_platform::unregister_sidecar_pid("wireproxy");
         let conf_path = guard.vpn_dir.join("active_awg.conf");
         let _ = fs::remove_file(conf_path);
         guard.active_config_id = None;

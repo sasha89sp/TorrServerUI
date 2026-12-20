@@ -20,6 +20,7 @@ import { AboutUpdateCard } from "about_update_card.slint";
 import { MusicSettingsCard } from "music_settings_card.slint";
 import { P2pSettingsCard } from "p2p_settings_card.slint";
 import { OsSystemSettingsCard } from "os_system_settings_card.slint";
+import { SidecarHubCard } from "sidecar_hub_card.slint";
 import { SettingsAppearanceTab } from "settings_appearance_tab.slint";
 import { SettingsMotionTab } from "settings_motion_tab.slint";
 import { SettingsCategoryRail } from "settings_category_rail.slint";
@@ -285,6 +286,7 @@ export component SettingsView inherits Rectangle {
                             pick-custom-player-exe => { root.pick-custom-player-exe(); }
                             save-player-args(args) => { root.save-player-args(args); }
                         }
+                        SidecarHubCard { compact: root.compact; }
                     }
 
                     if settings-tab == 11 : SettingsMotionTab { compact: root.compact; }

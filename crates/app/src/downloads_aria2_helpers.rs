@@ -208,7 +208,7 @@ pub fn refresh_storage_usage_async(ctrl: &Arc<AppController>, weak: slint::Weak<
 /// Periodic 5-second maintenance loop:
 /// - Flushes LAN TV `/viewed` events into SQLite.
 /// - Sweeps manually deleted seeding files so librqbit/aria2c never re-download them.
-/// - Shuts down On-Demand `librqbit` & `aria2c` after 45s idle (kept alive while downloading or seeding).
+/// - Shuts down On-Demand `rqbit` & `aria2c` after 10 min idle (kept alive while downloading or seeding).
 /// - Refreshes unified storage usage, LAN bridge snapshot, and mini-console status.
 pub fn start_downloads_maintenance_loop(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
     refresh_storage_usage_async(ctrl, weak.clone());

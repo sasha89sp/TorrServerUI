@@ -15,7 +15,7 @@ use super::aria2_rpc::{
     parse_tell_status_value, read_last_nonempty_line, Aria2TaskStatus,
 };
 
-pub const ARIA2_IDLE_SHUTDOWN_SECS: u64 = 45;
+pub const ARIA2_IDLE_SHUTDOWN_SECS: u64 = 600;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Aria2RuntimeState {
@@ -78,19 +78,15 @@ impl Aria2Manager {
     }
 
     pub fn runtime_state(&self, custom_path: &str) -> Aria2RuntimeState {
-        if self.locate_binary(custom_path).is_none() {
-            return Aria2RuntimeState::NotInstalled;
-        }
+        if self.locate_binary(custom_path).is_none() { return Aria2RuntimeState::NotInstalled; }
         let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        if Self::is_running_locked(&mut guard) {
-            if guard.paused_for_stream {
-                Aria2RuntimeState::PausedStream
-            } else {
-                Aria2RuntimeState::Active
-            }
-        } else {
-            Aria2RuntimeState::Sleeping
-        }
+        if !Self::is_running_locked(&mut guard) { return Aria2RuntimeState::Sleeping; }
+        if guard.paused_for_stream { Aria2RuntimeState::PausedStream } else { Aria2RuntimeState::Active }
+    }
+
+    pub fn active_rpc_port(&self) -> Option<u16> {
+        let mut guard = self.inner.lock().ok()?;
+        Self::is_running_locked(&mut guard).then_some(guard.rpc_port)
     }
 
     /// Starts `aria2c` on demand strictly on `127.0.0.1` with random per-session token.
@@ -149,6 +145,7 @@ impl Aria2Manager {
         let child = cmd
             .spawn()
             .map_err(|e| format!("Не удалось запустить aria2c ({}): {e}", bin.display()))?;
+        torrserver_platform::register_sidecar_child("aria2c", &child, true);
 
         {
             let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
@@ -445,6 +442,7 @@ impl Aria2Manager {
             let _ = child.kill();
             let _ = child.wait();
         }
+        torrserver_platform::unregister_sidecar_pid("aria2c");
         guard.paused_for_stream = false;
     }
 

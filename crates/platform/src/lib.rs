@@ -26,6 +26,7 @@ pub mod player;
 pub mod player_ipc;
 pub mod power;
 pub mod priority;
+pub mod process_guard;
 pub mod profiler;
 pub mod single_instance;
 pub mod theme;
@@ -73,6 +74,7 @@ pub use player::{
 pub use player_ipc::{launch_video_player_with_ipc, PlayerIpcHandle, PlayerLaunchRequest};
 pub use power::{execute_power_action, supports_os_power_actions};
 pub use priority::{set_current_process_high_priority, set_process_priority_by_pid};
+pub use process_guard::{init_process_guard, register_sidecar_child, unregister_sidecar_pid};
 pub use profiler::{launch_external_module, sample_pid_memory_bytes, ProcessProfiler};
 pub use single_instance::{
     acquire_single_instance, acquire_single_instance_with_wait, data_dir_fingerprint,

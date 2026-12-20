@@ -8,9 +8,17 @@ mod sidecar_http;
 
 pub use manager::RqbitManager;
 #[cfg(not(feature = "engine"))]
-pub use sidecar::{locate_rqbit_binary, register_rqbit_search_dirs};
+pub use sidecar::{
+    locate_rqbit_binary, register_rqbit_process_hooks, register_rqbit_search_dirs,
+};
 #[cfg(feature = "engine")]
 pub fn register_rqbit_search_dirs(_dirs: Vec<std::path::PathBuf>) {}
+#[cfg(feature = "engine")]
+pub fn register_rqbit_process_hooks(
+    _on_spawn: fn(&std::process::Child),
+    _on_stop: fn(),
+) {
+}
 #[cfg(feature = "engine")]
 pub fn locate_rqbit_binary(_state_dir: &std::path::Path) -> Option<std::path::PathBuf> {
     None
@@ -19,8 +27,8 @@ pub fn locate_rqbit_binary(_state_dir: &std::path::Path) -> Option<std::path::Pa
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Idle duration after which the On-Demand `rqbit` session shuts down cleanly (RAM -> 0 MB).
-pub const IDLE_SHUTDOWN_SECS: u64 = 45;
+/// Idle duration after which the On-Demand `rqbit` session shuts down cleanly (10 min, RAM -> 0 MB).
+pub const IDLE_SHUTDOWN_SECS: u64 = 600;
 
 #[derive(Debug, Clone)]
 pub struct RqbitConfig {

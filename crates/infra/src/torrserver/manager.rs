@@ -195,6 +195,8 @@ impl LocalEngineManager {
         })?;
 
         let high = self.high_priority.load(Ordering::Relaxed);
+        let attach_job = !self.keep_alive_on_exit.load(Ordering::Relaxed);
+        torrserver_platform::register_sidecar_child("matrix", &spawned, attach_job);
         let _ = set_process_priority_by_pid(spawned.id(), high);
         *guard = Some(spawned);
         Ok(())
@@ -207,6 +209,7 @@ impl LocalEngineManager {
                 let _ = child.wait();
             }
         }
+        torrserver_platform::unregister_sidecar_pid("matrix");
     }
 
     /// Stops managed TorrServer on application exit only if `keep_alive_on_exit` is false.
