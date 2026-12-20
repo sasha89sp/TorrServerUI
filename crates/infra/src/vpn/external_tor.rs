@@ -283,7 +283,7 @@ pub async fn send_newnym_signal(control_port: u16, cookie_path: &Path) -> Result
         .map_err(|_| "Таймаут Tor ControlPort (5 с)".to_string())?
 }
 
-pub fn check_bootstrap_complete(state: &Arc<Mutex<TorInner>>, started: Instant, timeout_secs: u64) -> Option<Result<(), String>> {
+pub(crate) fn check_bootstrap_complete(state: &Arc<Mutex<TorInner>>, started: Instant, timeout_secs: u64) -> Option<Result<(), String>> {
     let pct = state.lock().map(|g| g.bootstrap_pct).unwrap_or(0);
     if pct >= 100 {
         return Some(Ok(()));

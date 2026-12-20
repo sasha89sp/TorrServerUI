@@ -91,7 +91,7 @@ impl VpnBackend for EmbeddedRustAwgBackend {
         }
         #[cfg(not(feature = "embedded-awg"))]
         {
-            let _ = guard;
+            drop(guard);
             false
         }
     }

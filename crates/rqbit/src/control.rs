@@ -207,6 +207,7 @@ impl RqbitManager {
             let (port_opt, ids) = match self.inner.lock() {
                 Ok(mut g) => {
                     g.paused_for_stream = false;
+                    let ids = std::mem::take(&mut g.paused_ids_by_stream);
                     let port = g
                         .sidecar
                         .as_mut()

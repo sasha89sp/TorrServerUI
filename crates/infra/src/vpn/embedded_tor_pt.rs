@@ -28,6 +28,7 @@ pub fn extract_requested_transports(bridge_lines: &[String]) -> Vec<String> {
     found
 }
 
+#[allow(dead_code)]
 fn candidate_binaries_for_transport(proto: &str) -> &'static [&'static str] {
     match proto {
         "obfs4" => &["lyrebird", "obfs4proxy"],
@@ -38,6 +39,7 @@ fn candidate_binaries_for_transport(proto: &str) -> &'static [&'static str] {
     }
 }
 
+#[allow(dead_code)]
 fn find_pt_executable(tor_dir: &Path, names: &[&str]) -> Option<PathBuf> {
     let exe_dir = std::env::current_exe()
         .ok()

@@ -66,6 +66,7 @@ pub fn format_tor_status_note(
 }
 
 /// Maps elapsed seconds during Tor bootstrap to a human-readable progress percent and stage label.
+#[allow(dead_code)]
 pub fn bootstrap_stage_for_elapsed(elapsed_secs: u64, has_bridges: bool) -> (u8, &'static str) {
     if elapsed_secs < 2 {
         (10, "Инициализация кэша UserData/tor/...")
