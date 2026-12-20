@@ -386,6 +386,12 @@ export component SearchInspector inherits Rectangle {
                             }
                         }
                     }
+                    InspSqIconBtn {
+                        icon: @image-url("../icons/tv.svg");
+                        tint: Theme.accent;
+                        tooltip-text: "Добавить раздачу в TorrServer и сразу отправить на Smart TV (DLNA)";
+                        clicked => { SearchState.cast-result-to-tv(SearchState.selected-id); }
+                    }
                     InspActionBtn {
                         label: "+";
                         tooltip-text: "Добавить торрент в TorrServer без запуска плеера";

@@ -245,31 +245,32 @@ fn find_cached_search_meta_for_item(
     None
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum SearchAddAfterAction {
+    None,
+    Play,
+    DownloadOffline,
+    CastToTv,
+}
+
 pub fn add_search_result_action(
     ctrl: &Arc<AppController>,
     weak: slint::Weak<MainWindow>,
     id: String,
-    play_after: bool,
-    offline_after: bool,
+    after: SearchAddAfterAction,
 ) {
     let Some(item) = ctrl.search.find_result(&id) else {
         return;
     };
+    if after == SearchAddAfterAction::CastToTv {
+        set_search_note(&weak, format!("Отправляем на Smart TV: {}...", item.title));
+    }
     let ctrl_bg = Arc::clone(ctrl);
     ctrl.runtime.spawn(async move {
         let mut magnet = item.magnet.clone();
         if magnet.trim().is_empty() && item.provider == SearchProvider::RuTracker {
-            let manual_proxy = ctrl_bg
-                .settings
-                .lock()
-                .map(|s| s.search.rutracker_proxy.clone())
-                .unwrap_or_default();
-            let proxy = crate::vpn_bridge::resolve_proxy_for_url(
-                &ctrl_bg,
-                &item.topic_url,
-                manual_proxy,
-            )
-            .await;
+            let manual_proxy = ctrl_bg.settings.lock().map(|s| s.search.rutracker_proxy.clone()).unwrap_or_default();
+            let proxy = crate::vpn_bridge::resolve_proxy_for_url(&ctrl_bg, &item.topic_url, manual_proxy).await;
             let cookie = ctrl_bg.search.current_cookie();
             match fetch_rutracker_topic_magnet(&proxy, &cookie, &item.topic_url).await {
                 Ok(m) => magnet = m,
@@ -293,20 +294,16 @@ pub fn add_search_result_action(
             .lock()
             .map(|s| (s.engine.clone(), s.playlists.clone(), s.metadata.clone()))
             .unwrap_or_default();
-        let publish_target = ctrl_bg
-            .playlists
-            .is_playlist_published(&pl_cfg.target_add_playlist_id, &pl_cfg);
+        let publish_target = ctrl_bg.playlists.is_playlist_published(&pl_cfg.target_add_playlist_id, &pl_cfg);
 
         let pre_hash = if !item.infohash.is_empty() {
             item.infohash.trim().to_ascii_lowercase()
         } else {
             extract_infohash_from_magnet(&magnet).unwrap_or_default()
         };
-        let cloned_meta = if !pre_hash.is_empty() {
-            find_cached_search_meta_for_item(&ctrl_bg, &item, &pre_hash)
-        } else {
-            None
-        };
+        let cloned_meta = (!pre_hash.is_empty())
+            .then(|| find_cached_search_meta_for_item(&ctrl_bg, &item, &pre_hash))
+            .flatten();
         let initial_poster: Option<String> = cloned_meta
             .as_ref()
             .and_then(|m| m.poster_url.clone())
@@ -316,19 +313,11 @@ pub fn add_search_result_action(
                 torrserver_core::is_valid_poster_url(p).then(|| p.to_string())
             });
 
-        if !play_after && !offline_after && !publish_target && !pre_hash.is_empty() {
+        if after == SearchAddAfterAction::None && !publish_target && !pre_hash.is_empty() {
             apply_item_card_ratings(&ctrl_bg, &pre_hash, &cloned_meta, &item);
             save_local_unpublished_torrent(
-                &ctrl_bg,
-                &weak,
-                &pre_hash,
-                &item.title,
-                &magnet,
-                item.provider.label(),
-                initial_poster.clone(),
-                item.size_bytes,
-                item.seeds,
-                item.seeds.saturating_add(item.leeches),
+                &ctrl_bg, &weak, &pre_hash, &item.title, &magnet, item.provider.label(),
+                initial_poster.clone(), item.size_bytes, item.seeds, item.seeds.saturating_add(item.leeches),
             );
             if let Ok(mut b) = ctrl_bg.engine.backup.lock() {
                 if b.update_topic_url(&pre_hash, &item.topic_url) {
@@ -345,16 +334,9 @@ pub fn add_search_result_action(
         }
 
         let client = ctrl_bg.engine.build_client(&eng);
-        match client
-            .add_magnet(&magnet, Some(&item.title), initial_poster.as_deref())
-            .await
-        {
+        match client.add_magnet(&magnet, Some(&item.title), initial_poster.as_deref()).await {
             Ok(hash) => {
-                let effective_hash = if hash.is_empty() {
-                    pre_hash.clone()
-                } else {
-                    hash.trim().to_ascii_lowercase()
-                };
+                let effective_hash = if hash.is_empty() { pre_hash.clone() } else { hash.trim().to_ascii_lowercase() };
                 let final_meta = if effective_hash != pre_hash && !effective_hash.is_empty() {
                     find_cached_search_meta_for_item(&ctrl_bg, &item, &effective_hash)
                 } else {
@@ -362,42 +344,28 @@ pub fn add_search_result_action(
                 };
                 apply_item_card_ratings(&ctrl_bg, &effective_hash, &final_meta, &item);
                 let merged = {
-                    let mut backup = ctrl_bg
-                        .engine
-                        .backup
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner());
+                    let mut backup = ctrl_bg.engine.backup.lock().unwrap_or_else(|e| e.into_inner());
                     backup.record_added_full(
-                        &effective_hash,
-                        &item.title,
-                        &magnet,
-                        item.provider.label(),
-                        None,
-                        initial_poster.clone(),
-                        item.size_bytes,
-                        item.seeds,
+                        &effective_hash, &item.title, &magnet, item.provider.label(),
+                        None, initial_poster.clone(), item.size_bytes, item.seeds,
                         item.seeds.saturating_add(item.leeches),
                     );
                     backup.update_topic_url(&effective_hash, &item.topic_url);
                     let _ = backup.persist(&ctrl_bg.storage.paths.torrserver_dir, ctrl_bg.storage.read_only);
-                    let cur = ctrl_bg
-                        .engine
-                        .live_torrents
-                        .lock()
-                        .map(|g| g.clone())
-                        .unwrap_or_default();
+                    let cur = ctrl_bg.engine.live_torrents.lock().map(|g| g.clone()).unwrap_or_default();
                     merge_live_with_backup(&cur, &backup.records)
                 };
                 if let Ok(mut live) = ctrl_bg.engine.live_torrents.lock() {
                     *live = merged;
                 }
                 assign_torrent_to_target_playlist(&ctrl_bg, &weak, &effective_hash);
-                ctrl_bg.logger.info(format!(
-                    "Added search result from {}: {} ({effective_hash})",
-                    item.provider.label(),
-                    item.title
-                ));
-                set_search_note(&weak, format!("Добавлено: {}", item.title));
+                ctrl_bg.logger.info(format!("Added search result from {}: {} ({effective_hash})", item.provider.label(), item.title));
+                let note = if after == SearchAddAfterAction::CastToTv {
+                    format!("Добавлено, отправляем на Smart TV: {}", item.title)
+                } else {
+                    format!("Добавлено: {}", item.title)
+                };
+                set_search_note(&weak, note);
                 trigger_library_ui_refresh(&ctrl_bg, &weak, &effective_hash);
 
                 if let Some(ref m) = final_meta {
@@ -414,10 +382,13 @@ pub fn add_search_result_action(
                     });
                 }
 
-                if play_after && !effective_hash.is_empty() {
-                    crate::torrent_actions::play_torrent_action(&ctrl_bg, weak.clone(), effective_hash);
-                } else if offline_after && !effective_hash.is_empty() {
-                    crate::downloads_series::handle_save_torrent_offline(&ctrl_bg, weak.clone(), effective_hash);
+                if !effective_hash.is_empty() {
+                    match after {
+                        SearchAddAfterAction::Play => crate::torrent_actions::play_torrent_action(&ctrl_bg, weak.clone(), effective_hash),
+                        SearchAddAfterAction::DownloadOffline => crate::downloads_series::handle_save_torrent_offline(&ctrl_bg, weak.clone(), effective_hash),
+                        SearchAddAfterAction::CastToTv => crate::tv_cast_app::cast_torrent_to_tv_action(&ctrl_bg, weak.clone(), effective_hash, None),
+                        SearchAddAfterAction::None => {}
+                    }
                 }
             }
             Err(err) => {

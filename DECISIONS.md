@@ -1019,4 +1019,15 @@
     - Добавлены `CARGO_BUILD_JOBS: "2"` и `CARGO_INCREMENTAL: "0"`, а fallback для LTO изменён с `'false'` на `'off'`.
 - **Причина:** Сокращает время сборки Windows в GitHub Actions с 25–35 минут до 4–8 минут.
 
+## ADR-079: Окончательное устранение LLVM OOM в `torrserver-ui` (`opt-level = 0`) и быстрая отправка фильмов «На ТВ» из Поиска (`v1.5.0`)
+- **Дата:** 2026-12-20
+- **Решение:**
+  - **Новые крейты в `Cargo.toml` не добавлялись.**
+  - **Снятие пика ОЗУ LLVM при сборке Slint UI (`Cargo.toml`):** для пакета `torrserver-ui` выставлен `opt-level = 0` при `codegen-units = 1`. Монолитный код, генерируемый макросом `slint::include_modules!()` из 111+ `.slint`-файлов, на `opt-level = 1` потреблял ~5 ГБ ОЗУ в LLVM, что при параллельной сборке `torrserver-infra` (`CARGO_BUILD_JOBS = 2`) приводило к `rustc-LLVM ERROR: out of memory` на стандартном 7 ГБ Windows-раннере GitHub Actions. При `opt-level = 0` пик ОЗУ падает до ~500 МБ, а рендеринг не замедляется, так как все зависимости (`slint`, `i-slint-core`, `femtovg`, `resvg`, `tiny-skia`) остаются на `opt-level = 1`.
+  - **Кнопка «На ТВ» в Поиске и Инспекторе (`search_history_state.slint`, `search_result_card.slint`, `search_inspector.slint`, `search_view.slint`, `search_add.rs`, `search_bridge.rs`, `tv_cast_app.rs`):**
+    - В `SearchState` добавлен колбэк `cast-result-to-tv(string)`, в `search_result_card.slint` добавлен компонент `SrTvBtn` с `icons/tv.svg` (подпись «На ТВ» в простом режиме, «ТВ» на десктопе, только иконка в узком режиме), а в нижнюю панель `SearchInspector` — квадратная кнопка `InspSqIconBtn` с тем же действием.
+    - В `search_add.rs` параметры заменены на `SearchAddAfterAction { None, Play, DownloadOffline, CastToTv }`: после добавления magnet-ссылки в MatriX сразу вызывается `cast_torrent_to_tv_action`.
+    - `ensure_tv_and_lan_bridge` переведена с `Option` на `Result<DlnaRendererDevice, String>`, чтобы отсутствие Smart TV в сети или сбой LAN-моста показывали понятный тост вместо молчаливого возврата.
+- **Причина:** Предотвращает вылеты компилятора по памяти в CI и даёт пользователю запуск фильма на Smart TV из Поиска в 1 клик с явной обратной связью.
+
 

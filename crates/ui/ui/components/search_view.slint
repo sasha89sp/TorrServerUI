@@ -417,6 +417,7 @@ export component SearchView inherits Rectangle {
                             }
                         }
                         play-clicked => { SearchState.add-and-play-result(item.id); }
+                        cast-tv-clicked => { SearchState.cast-result-to-tv(item.id); }
                         download-clicked => { SearchState.download-result-offline(item.id); }
                         add-clicked => { SearchState.add-result(item.id); }
                         find-versions-clicked => { SearchState.find-all-versions(item.id, false); }

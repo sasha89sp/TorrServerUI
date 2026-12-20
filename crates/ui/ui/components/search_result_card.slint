@@ -86,10 +86,53 @@ component SrBadge inherits Rectangle {
     }
 }
 
+component SrTvBtn inherits Rectangle {
+    in property <string> label: "";
+    in property <string> tooltip-text: "";
+    callback clicked();
+
+    height: 26px;
+    min-width: 28px;
+    border-radius: Theme.radius-control;
+    background: ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+    border-width: 1px;
+    border-color: ta.has-hover ? Theme.accent.transparentize(0.45) : Theme.border-default;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        changed has-hover => { if root.tooltip-text != "" { MiniConsoleState.hover-tooltip = self.has-hover ? root.tooltip-text : ""; } }
+    }
+
+    HorizontalLayout {
+        padding-left: label != "" ? 7px : 7px;
+        padding-right: label != "" ? 7px : 7px;
+        spacing: 4px;
+        alignment: center;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: @image-url("../icons/tv.svg");
+                width: 13px;
+                height: 13px;
+                colorize: Theme.accent;
+            }
+        }
+        if label != "" : Text {
+            text: root.label;
+            color: Theme.text-primary;
+            font-size: Theme.font-badge;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
 component SrActionStrip inherits HorizontalLayout {
     in property <SearchResultRow> item;
     in property <bool> compact: false;
     callback play-clicked();
+    callback cast-tv-clicked();
     callback download-clicked();
     callback add-clicked();
     callback find-versions-clicked();
@@ -104,6 +147,16 @@ component SrActionStrip inherits HorizontalLayout {
         tooltip-text: "Добавить раздачу в TorrServer и сразу запустить в плеере";
         primary: true;
         clicked => { root.play-clicked(); }
+    }
+    if PlatformCapsState.simple-mode : SrTvBtn {
+        label: "На ТВ";
+        tooltip-text: "Добавить фильм в TorrServer и сразу отправить на Smart TV (DLNA)";
+        clicked => { root.cast-tv-clicked(); }
+    }
+    if !PlatformCapsState.simple-mode : SrTvBtn {
+        label: compact ? "" : "ТВ";
+        tooltip-text: "Добавить раздачу в TorrServer и сразу отправить на Smart TV (DLNA)";
+        clicked => { root.cast-tv-clicked(); }
     }
     if PlatformCapsState.simple-mode : SrIconBtn {
         label: "⬇ Скачать";
@@ -153,6 +206,7 @@ export component SearchResultCard inherits Rectangle {
 
     callback select-clicked();
     callback play-clicked();
+    callback cast-tv-clicked();
     callback download-clicked();
     callback add-clicked();
     callback find-versions-clicked();
@@ -294,6 +348,7 @@ export component SearchResultCard inherits Rectangle {
                     item: root.item;
                     compact: false;
                     play-clicked => { root.play-clicked(); }
+                    cast-tv-clicked => { root.cast-tv-clicked(); }
                     download-clicked => { root.download-clicked(); }
                     add-clicked => { root.add-clicked(); }
                     find-versions-clicked => { root.find-versions-clicked(); }
@@ -307,6 +362,7 @@ export component SearchResultCard inherits Rectangle {
             item: root.item;
             compact: true;
             play-clicked => { root.play-clicked(); }
+            cast-tv-clicked => { root.cast-tv-clicked(); }
             download-clicked => { root.download-clicked(); }
             add-clicked => { root.add-clicked(); }
             find-versions-clicked => { root.find-versions-clicked(); }

@@ -16,6 +16,7 @@ use crate::history_bridge::{persist_history_async, push_history_to_ui};
 use crate::link_opener::open_configured_url;
 use crate::search_add::{
     add_search_result_action, seed_search_results_metadata, spawn_search_batch_enrichment,
+    SearchAddAfterAction,
 };
 use crate::search_preview_bridge::resolve_search_cache_key;
 use crate::search_row_builder::{apply_genre_filter_by_name, clear_genre_filters_in_ui};
@@ -333,15 +334,19 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     }
     {
         let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        ss.on_add_result(move |id| add_search_result_action(&c, w.clone(), id.to_string(), false, false));
+        ss.on_add_result(move |id| add_search_result_action(&c, w.clone(), id.to_string(), SearchAddAfterAction::None));
     }
     {
         let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        ss.on_add_and_play_result(move |id| add_search_result_action(&c, w.clone(), id.to_string(), true, false));
+        ss.on_add_and_play_result(move |id| add_search_result_action(&c, w.clone(), id.to_string(), SearchAddAfterAction::Play));
     }
     {
         let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        ss.on_download_result_offline(move |id| add_search_result_action(&c, w.clone(), id.to_string(), false, true));
+        ss.on_cast_result_to_tv(move |id| add_search_result_action(&c, w.clone(), id.to_string(), SearchAddAfterAction::CastToTv));
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ss.on_download_result_offline(move |id| add_search_result_action(&c, w.clone(), id.to_string(), SearchAddAfterAction::DownloadOffline));
     }
     {
         let (c, w) = (Arc::clone(ctrl), ui.as_weak());
