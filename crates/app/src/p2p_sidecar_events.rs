@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 use torrserver_core::format_bytes;
-use torrserver_ui::slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use torrserver_ui::slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 use torrserver_ui::{
     MainWindow, MiniConsoleState, P2pBookmarkRow, P2pCatalogRow, P2pGlobalSearchRow,
     P2pMessageRow, P2pPeerRow, P2pRoomRow, P2pState,
@@ -97,7 +97,7 @@ pub(crate) fn apply_sidecar_event(ctrl: &Arc<AppController>, ui: &MainWindow, ev
                                     .get("group_kind")
                                     .and_then(Value::as_u64)
                                     .unwrap_or(2) as i32,
-                                read_only: rt == "public_channel",
+                                read_only: rt == "public_channel" && rid != "community-ru",
                             }
                         })
                         .collect()
@@ -233,6 +233,92 @@ pub(crate) fn apply_sidecar_event(ctrl: &Arc<AppController>, ui: &MainWindow, ev
                 data.get("blobs_bytes").and_then(Value::as_u64).unwrap_or(0),
             )));
         }
+        "search_results" => {
+            if let Some(arr) = data.get("items").and_then(Value::as_array) {
+                let rows: Vec<P2pMessageRow> = arr.iter().map(json_to_message_row).collect();
+                p.set_messages(ModelRc::new(VecModel::from(rows)));
+            }
+        }
+        "message_edited" => {
+            let cid = data.get("chat_id").and_then(Value::as_str).unwrap_or("");
+            let mid = data.get("msg_id").and_then(Value::as_str).unwrap_or("");
+            let txt = data.get("new_content").and_then(Value::as_str).unwrap_or("");
+            if cid == ctrl.p2p.current_room() && !mid.is_empty() {
+                let m = p.get_messages();
+                let mut list: Vec<_> = (0..m.row_count()).filter_map(|i| m.row_data(i)).collect();
+                for row in &mut list {
+                    if row.msg_id.as_str() == mid {
+                        row.content = SharedString::from(txt);
+                        row.edited = true;
+                    }
+                }
+                p.set_messages(ModelRc::new(VecModel::from(list)));
+            }
+        }
+        "message_deleted" => {
+            let cid = data.get("chat_id").and_then(Value::as_str).unwrap_or("");
+            let mid = data.get("msg_id").and_then(Value::as_str).unwrap_or("");
+            if cid == ctrl.p2p.current_room() && !mid.is_empty() {
+                let m = p.get_messages();
+                let list: Vec<_> = (0..m.row_count())
+                    .filter_map(|i| m.row_data(i))
+                    .filter(|r| r.msg_id.as_str() != mid)
+                    .collect();
+                p.set_messages(ModelRc::new(VecModel::from(list)));
+            }
+        }
+        "typing_changed" => {
+            let cid = data.get("chat_id").and_then(Value::as_str).unwrap_or("");
+            let pid = data.get("peer_id").and_then(Value::as_str).unwrap_or("");
+            let is_typing = data.get("is_typing").and_then(Value::as_bool).unwrap_or(false);
+            if cid == ctrl.p2p.current_room() {
+                if is_typing {
+                    let short: String = pid.chars().take(10).collect();
+                    p.set_typing_banner(SharedString::from(format!("{short} печатает…")));
+                } else {
+                    p.set_typing_banner(SharedString::from(""));
+                }
+            }
+        }
+        "reaction_received" => {
+            let cid = data.get("chat_id").and_then(Value::as_str).unwrap_or("");
+            let mid = data.get("target_msg_id").and_then(Value::as_str).unwrap_or("");
+            let em = data.get("emoji").and_then(Value::as_str).unwrap_or("");
+            if cid == ctrl.p2p.current_room() && !mid.is_empty() && !em.is_empty() {
+                let m = p.get_messages();
+                let mut list: Vec<_> = (0..m.row_count()).filter_map(|i| m.row_data(i)).collect();
+                for row in &mut list {
+                    if row.msg_id.as_str() == mid {
+                        let cur = row.reactions_text.to_string();
+                        if !cur.contains(em) {
+                            let next = if cur.is_empty() { format!("{em} 1") } else { format!("{cur}  {em} 1") };
+                            row.reactions_text = SharedString::from(next);
+                        }
+                    }
+                }
+                p.set_messages(ModelRc::new(VecModel::from(list)));
+            }
+        }
+        "voice_note_received" => {
+            let cid = data.get("chat_id").and_then(Value::as_str).unwrap_or("");
+            let mid = data.get("msg_id").and_then(Value::as_str).unwrap_or("");
+            let path = data.get("local_path").and_then(Value::as_str).unwrap_or("");
+            let secs = data.get("duration_secs").and_then(Value::as_u64).unwrap_or(0) as i32;
+            if cid == ctrl.p2p.current_room() && !mid.is_empty() {
+                let m = p.get_messages();
+                let mut list: Vec<_> = (0..m.row_count()).filter_map(|i| m.row_data(i)).collect();
+                for row in &mut list {
+                    if row.msg_id.as_str() == mid {
+                        row.is_voice = true;
+                        row.voice_path = SharedString::from(path);
+                        if secs > 0 {
+                            row.voice_secs = secs;
+                        }
+                    }
+                }
+                p.set_messages(ModelRc::new(VecModel::from(list)));
+            }
+        }
         "toast" => {
             let msg = data.get("message").and_then(Value::as_str).unwrap_or("");
             if !msg.is_empty() {
@@ -248,12 +334,14 @@ pub(crate) fn apply_sidecar_event(ctrl: &Arc<AppController>, ui: &MainWindow, ev
 fn json_to_message_row(m: &Value) -> P2pMessageRow {
     let sender = m.get("sender_id").and_then(Value::as_str).unwrap_or("");
     let short: String = sender.chars().take(10).collect();
-    let content = m.get("content").and_then(Value::as_str).unwrap_or("");
-    let magnet = content
+    let raw_content = m.get("content").and_then(Value::as_str).unwrap_or("");
+    let (is_voice, voice_secs, voice_path, display_raw) = parse_voice_note_sidecar(raw_content);
+    let (has_image, image_path, image_preview, content) = parse_image_display_sidecar(&display_raw);
+    let magnet = raw_content
         .split_whitespace()
         .find(|t| t.to_ascii_lowercase().starts_with("magnet:?"))
         .unwrap_or("");
-    let ticket = content
+    let ticket = raw_content
         .split_whitespace()
         .find(|t| t.to_ascii_lowercase().starts_with("iroh://"))
         .unwrap_or("");
@@ -271,8 +359,48 @@ fn json_to_message_row(m: &Value) -> P2pMessageRow {
         magnet_uri: SharedString::from(magnet),
         has_ticket: !ticket.is_empty(),
         file_ticket: SharedString::from(ticket),
+        is_voice,
+        voice_secs,
+        voice_path: SharedString::from(voice_path),
+        has_image,
+        image_path: SharedString::from(image_path),
+        image_preview,
         ..Default::default()
     }
+}
+
+fn parse_voice_note_sidecar(body: &str) -> (bool, i32, String, String) {
+    const PREFIX: &str = "🎤 Голосовое сообщение";
+    if let Some(rest) = body.strip_prefix(PREFIX) {
+        let secs = rest
+            .split_once('(')
+            .and_then(|(_, r)| r.split_once('с'))
+            .and_then(|(num, _)| num.trim().parse::<i32>().ok())
+            .unwrap_or(0);
+        let (label_part, path_part) = body
+            .split_once(" | ")
+            .map(|(a, b)| (a.trim(), b.trim()))
+            .unwrap_or((body.trim(), ""));
+        let clean_path = if path_part.starts_with("ticket:") { String::new() } else { path_part.to_string() };
+        return (true, secs, clean_path, label_part.to_string());
+    }
+    (false, 0, String::new(), body.to_string())
+}
+
+fn parse_image_display_sidecar(body: &str) -> (bool, String, Image, String) {
+    const PREFIX: &str = "🖼 Фото: ";
+    if let Some(rest) = body.trim().strip_prefix(PREFIX) {
+        if let Some((name, path)) = rest.split_once(" | ") {
+            let clean_name = name.trim();
+            let clean_path = path.trim();
+            if !clean_name.is_empty() && !clean_path.is_empty() {
+                let loaded = Image::load_from_path(std::path::Path::new(clean_path));
+                let ok = loaded.is_ok();
+                return (ok, clean_path.to_string(), loaded.unwrap_or_default(), format!("🖼 {clean_name}"));
+            }
+        }
+    }
+    (false, String::new(), Image::default(), body.to_string())
 }
 
 fn json_to_catalog_row(c: &Value) -> P2pCatalogRow {

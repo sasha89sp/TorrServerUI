@@ -14,6 +14,8 @@ use torrserver_ui::{MainWindow, MiniConsoleState, P2pState};
 
 #[path = "p2p_sidecar_events.rs"]
 mod events;
+#[path = "p2p_sidecar_family.rs"]
+mod family;
 
 use self::events::apply_sidecar_event;
 use crate::stage8_helpers::show_toast;
@@ -45,6 +47,7 @@ pub fn ensure_sidecar_and_poll(
                 });
                 return;
             }
+            family::sync_settings_to_sidecar(&c);
             let _ = c.p2p.send_set_enabled(enabled);
             if !c.p2p.claim_poll_loop() {
                 return;
@@ -111,6 +114,7 @@ pub fn sync_and_wire_p2p_sidecar(ctrl: &Arc<AppController>, ui: &MainWindow) {
     wire_lifecycle_callbacks(ctrl, ui);
     wire_room_and_message_callbacks(ctrl, ui);
     wire_catalog_and_transfer_callbacks(ctrl, ui);
+    family::wire_family_and_history_callbacks(ctrl, ui);
 }
 
 fn sync_initial_p2p_state(ctrl: &AppController, ui: &MainWindow) {
@@ -404,27 +408,6 @@ fn wire_catalog_and_transfer_callbacks(ctrl: &Arc<AppController>, ui: &MainWindo
                 win.set_active_tab(0);
             }
             show_toast(&c.runtime, &w, "Magnet отправлен в TorrServer MatriX.");
-        }
-    });
-    let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-    p.on_toggle_typing_enabled(move || {
-        let next = c.mutate_settings(|s| s.p2p.typing_enabled = !s.p2p.typing_enabled);
-        if let Some(win) = w.upgrade() {
-            win.global::<P2pState>().set_typing_enabled(next.p2p.typing_enabled);
-        }
-    });
-    let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-    p.on_toggle_voice_enabled(move || {
-        let next = c.mutate_settings(|s| s.p2p.voice_enabled = !s.p2p.voice_enabled);
-        if let Some(win) = w.upgrade() {
-            win.global::<P2pState>().set_voice_enabled(next.p2p.voice_enabled);
-        }
-    });
-    let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-    p.on_toggle_os_notifications(move || {
-        let next = c.mutate_settings(|s| s.p2p.os_notifications_enabled = !s.p2p.os_notifications_enabled);
-        if let Some(win) = w.upgrade() {
-            win.global::<P2pState>().set_os_notifications_enabled(next.p2p.os_notifications_enabled);
         }
     });
 }

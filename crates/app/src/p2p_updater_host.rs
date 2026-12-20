@@ -1,4 +1,3 @@
-#[cfg(feature = "p2p-community")]
 use std::sync::Arc;
 
 #[cfg(feature = "p2p-community")]
@@ -12,9 +11,7 @@ use asrx_p2p::{P2pError, P2pUiCommand, QuorumKeySet};
 use torrserver_core::{AmneziaConfigEntry, AmneziaSettings};
 #[cfg(feature = "p2p-community")]
 use torrserver_infra::{build_search_http_client, fetch_text_via_vpn_fallback, HybridVpnManager};
-#[cfg(feature = "p2p-community")]
 use torrserver_ui::slint::{self, ComponentHandle, SharedString};
-#[cfg(feature = "p2p-community")]
 use torrserver_ui::{MainWindow, P2pState};
 
 #[cfg(feature = "p2p-community")]
@@ -180,6 +177,17 @@ pub fn check_cold_start_bootstrap_async(
     }
     #[cfg(not(feature = "p2p-community"))]
     {
-        let _ = (ctrl, weak);
+        let cache_path = ctrl.storage.paths.p2p_dir.join("bootstrap_cache.json");
+        let note = if cache_path.is_file() {
+            "Локальный кэш bootstrap P2P готов".to_string()
+        } else {
+            "Bootstrap P2P обновится при первом включении модуля asrx-p2p".to_string()
+        };
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(win) = weak.upgrade() {
+                win.global::<P2pState>()
+                    .set_status_note(SharedString::from(note));
+            }
+        });
     }
 }

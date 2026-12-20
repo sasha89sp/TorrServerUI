@@ -21,7 +21,7 @@ pub(crate) fn map_room_row(r: RoomViewItem, active_id: &str, online: bool) -> P2
     };
     P2pRoomRow {
         active: r.room_id == active_id,
-        read_only: r.room_type == RoomType::PublicChannel,
+        read_only: r.room_type == RoomType::PublicChannel && r.room_id != "community-ru",
         unread_count: r.unread_count as i32,
         muted: r.muted,
         online,

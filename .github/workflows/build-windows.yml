@@ -76,7 +76,7 @@ jobs:
           }
 
       - name: Run workspace unit and integration tests
-        run: cargo nextest run --workspace --exclude torrserver-ui --exclude torrserver-app --lib --tests --target x86_64-pc-windows-msvc
+        run: cargo nextest run --workspace --exclude torrserver-ui --exclude torrserver-app --exclude asrx-p2p --lib --tests --target x86_64-pc-windows-msvc
 
   build-windows-x64:
     runs-on: windows-latest

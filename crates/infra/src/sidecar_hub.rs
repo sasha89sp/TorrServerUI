@@ -268,6 +268,11 @@ fn compact_version_hint(id: SidecarId, bin_path: Option<&Path>, snap: &SidecarLi
     if id == SidecarId::Ffmpeg {
         return crate::ffmpeg_tool::probe_ffmpeg_version(p).unwrap_or_else(|| "установлен".to_string());
     }
+    if id == SidecarId::AsrxP2p {
+        if let Some(ver) = probe_asrx_p2p_version(p) {
+            return ver;
+        }
+    }
     let size_mb = fs::metadata(p)
         .map(|m| (m.len() as f64) / (1024.0 * 1024.0))
         .unwrap_or(0.0);
@@ -275,6 +280,33 @@ fn compact_version_hint(id: SidecarId, bin_path: Option<&Path>, snap: &SidecarLi
         format!("{size_mb:.1} МБ")
     } else {
         "готов".to_string()
+    }
+}
+
+fn probe_asrx_p2p_version(bin: &Path) -> Option<String> {
+    #[cfg(target_os = "android")]
+    {
+        let _ = bin;
+        None
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let mut cmd = std::process::Command::new(bin);
+        cmd.arg("--version")
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        let out = cmd.output().ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        let txt = String::from_utf8_lossy(&out.stdout);
+        let ver = txt.split_whitespace().nth(1).unwrap_or(txt.trim()).trim();
+        (!ver.is_empty()).then(|| format!("v{ver}"))
     }
 }
 

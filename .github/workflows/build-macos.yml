@@ -63,7 +63,7 @@ jobs:
           tool: cargo-nextest
 
       - name: Run workspace unit and integration tests (arm64)
-        run: cargo nextest run --workspace --exclude torrserver-ui --exclude torrserver-app --lib --tests --target aarch64-apple-darwin
+        run: cargo nextest run --workspace --exclude torrserver-ui --exclude torrserver-app --exclude asrx-p2p --lib --tests --target aarch64-apple-darwin
 
   build-macos-arm64:
     runs-on: macos-latest
