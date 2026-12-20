@@ -23,7 +23,8 @@
 - `crates/platform/src/process_guard.rs` — защита от зомби-процессов: Windows Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) и Unix `UserData/pids/<name>.pid` очистка по маркеру командной строки.
 - `crates/infra/src/sidecar_verify.rs` — общие HTTPS-загрузчики с проверкой SHA-256 (`digest` GitHub API / файлы контрольных сумм) и атомарной заменой `.asrx_part`.
 - `crates/infra/src/ffmpeg_tool.rs` — локатор, проба версии, извлечение превью-кадра, аргументы транскода аудио ТВ и SHA-256 установщик опционального статического `ffmpeg`.
-- `crates/infra/src/sidecar_hub.rs` — бэкенд единого Sidecar Hub для 8 модулей (статус/порт/источник/версия, обновление с SHA-256 и безопасный откат внутри `UserData/`).
+- `crates/infra/src/sidecar_hub.rs` — бэкенд единого Sidecar Hub для 9 модулей (включая `asrx-p2p`: статус/порт/источник/версия, обновление с SHA-256 и безопасный откат внутри `UserData/`).
+- `crates/infra/src/sidecar_hub_extra.rs` — GitHub-обновители `rqbit` и автономного `asrx-p2p` (`asrx-p2p-latest` + `checksums.txt` / SHA-256) для Sidecar Hub (подключён через `#[path]` внутри `sidecar_hub.rs`).
 - `crates/ui/ui/sidecar_hub_state.slint`, `crates/ui/ui/components/sidecar_hub_card.slint` — состояние и карточка Sidecar Hub в «Параметры → Система и автозапуск».
 - `crates/app/src/sidecar_hub_bridge.rs` — мост `SidecarHubState` (неблокирующий опрос, остановка процессов перед заменой/откатом, прокси, прогресс и пробуждение `rqbit`).
 - `.github/workflows/build-windows.yml` — параллельные тесты (`cargo-nextest` + `lld-link`, `debug=0`) и релизная сборка Windows x64 portable (`AsrX-windows-x64.exe` и `AsrX-windows-x64-portable.zip`) с переключателем `use_lto` (`fast` на тестах / `thin` по тегу) и раздельным кешем.

@@ -95,6 +95,19 @@ impl P2pSidecarClient {
         }
     }
 
+    pub fn active_port(&self) -> Option<u16> {
+        let mut guard = self.proc_state.lock().ok()?;
+        let proc = guard.as_mut()?;
+        match proc.child.try_wait() {
+            Ok(None) => Some(proc.port),
+            _ => {
+                unregister_sidecar_pid(SIDECAR_NAME);
+                *guard = None;
+                None
+            }
+        }
+    }
+
     pub fn find_binary(&self) -> Option<PathBuf> {
         let bin_name = sidecar_binary_name();
         let mut candidates: Vec<PathBuf> = Vec::new();

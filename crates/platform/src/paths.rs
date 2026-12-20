@@ -98,6 +98,10 @@ impl DataPaths {
         self.modules_dir.join("ytdlp")
     }
 
+    pub fn asrx_p2p_bin_dir(&self) -> PathBuf {
+        self.modules_dir.join("asrx-p2p")
+    }
+
     pub fn required_directories(&self) -> [&Path; 16] {
         [
             self.root.as_path(),

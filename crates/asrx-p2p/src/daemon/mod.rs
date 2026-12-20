@@ -19,7 +19,8 @@ use crate::ui_bridge::{
     spawn_p2p_worker_thread, FallbackSearchBridge, P2pBridgeHandle, P2pStatusView, P2pUiCommand,
     P2pUiEvent, P2pUiSink, P2pWorkerConfig,
 };
-use crate::updater::{default_maintainer_keyset, QuorumKeySet};
+use crate::crypto::QuorumKeySet;
+use crate::updater::default_maintainer_keyset;
 use crate::PROTOCOL_VERSION;
 
 use self::http::{constant_time_eq, query_param, read_http_request, write_json_response};

@@ -55,6 +55,8 @@ fn collect_live_snapshot(ctrl: &AppController) -> SidecarLiveSnapshot {
         aria2_port: ctrl.downloads.aria2.active_rpc_port(),
         libmpv_loaded: libmpv_opt.is_some(),
         libmpv_path: libmpv_opt.unwrap_or_default(),
+        p2p_port: ctrl.p2p.active_sidecar_port(),
+        p2p_embedded: ctrl.p2p.is_embedded_compiled(),
     }
 }
 
@@ -89,13 +91,17 @@ pub fn refresh_sidecar_hub_async(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
     });
 }
 
-async fn stop_sidecar_for_replace(ctrl: &AppController, id: SidecarId) {
+async fn stop_sidecar_for_replace(ctrl: &Arc<AppController>, id: SidecarId) {
     match id {
         SidecarId::Matrix => ctrl.engine.manager.stop_managed_process(),
         SidecarId::Rqbit => ctrl.downloads.rqbit.shutdown_now().await,
         SidecarId::Aria2 => ctrl.downloads.aria2.force_kill_sync(),
         SidecarId::Tor => ctrl.vpn.manager.shutdown_tor(),
         SidecarId::AmneziaWg => ctrl.vpn.manager.shutdown(),
+        SidecarId::AsrxP2p => {
+            let c = Arc::clone(ctrl);
+            let _ = tokio::task::spawn_blocking(move || c.p2p.shutdown()).await;
+        }
         SidecarId::YtDlp | SidecarId::Ffmpeg | SidecarId::Libmpv => {}
     }
 }

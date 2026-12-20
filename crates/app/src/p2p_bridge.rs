@@ -196,6 +196,21 @@ impl P2pContext {
         }
     }
 
+    pub fn active_sidecar_port(&self) -> Option<u16> {
+        #[cfg(feature = "p2p-community")]
+        {
+            None
+        }
+        #[cfg(not(feature = "p2p-community"))]
+        {
+            self.sidecar.active_port()
+        }
+    }
+
+    pub fn is_embedded_compiled(&self) -> bool {
+        cfg!(feature = "p2p-community")
+    }
+
     #[cfg(feature = "p2p-community")]
     fn open_index_if_present(&self) -> Option<Arc<IndexDb>> {
         if let Ok(guard) = self.index_db.lock() {

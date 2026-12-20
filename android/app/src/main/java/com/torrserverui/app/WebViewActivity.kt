@@ -208,7 +208,7 @@ class WebViewActivity : Activity() {
                 val isTorrent = lowerUrl.contains(".torrent")
                     || lowerMime == "application/x-bittorrent"
                     || lowerDisp.contains(".torrent")
-                    || lowerUrl.starts_with("magnet:")
+                    || lowerUrl.startsWith("magnet:")
                 if (dlUrl.isNullOrBlank()) return@setDownloadListener
                 try {
                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(dlUrl))
