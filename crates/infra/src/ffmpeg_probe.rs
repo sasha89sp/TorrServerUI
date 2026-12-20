@@ -137,7 +137,7 @@ pub fn parse_ffmpeg_probe_stderr(stderr: &str) -> MediaProbeResult {
                     let is_default = trimmed.to_ascii_lowercase().contains("(default)");
                     let (codec, channels) = parse_audio_desc(rest);
                     cur_audio = Some(MediaAudioTrackInfo {
-                        stream_index,
+                        stream_index: stream_idx,
                         audio_index,
                         lang,
                         codec,
