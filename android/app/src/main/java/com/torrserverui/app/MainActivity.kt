@@ -260,6 +260,23 @@ class MainActivity : NativeActivity() {
         }
     }
 
+    /** Launches the built-in AndroidX Media3 (ExoPlayer) fullscreen player activity. */
+    fun openBuiltinVideoPlayer(url: String, title: String, startSecs: Long): Boolean {
+        return try {
+            val intent = Intent(this, ExoPlayerActivity::class.java).apply {
+                putExtra(ExoPlayerActivity.EXTRA_URL, url)
+                putExtra(ExoPlayerActivity.EXTRA_TITLE, title)
+                putExtra(ExoPlayerActivity.EXTRA_START_SECS, startSecs.coerceAtLeast(0L))
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            true
+        } catch (t: Throwable) {
+            Log.w(TAG, "ExoPlayerActivity launch failed, falling back to external intent", t)
+            openVideoIntent(url, title)
+        }
+    }
+
     /** Launches installed Android video players (Vimu, MX Player, VLC, Nova, Just Player) via ACTION_VIEW. */
     fun openVideoIntent(url: String, title: String): Boolean {
         return try {

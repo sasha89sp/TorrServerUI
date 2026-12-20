@@ -112,6 +112,16 @@ pub fn discover_video_players() -> Vec<DetectedPlayer> {
     let mut found = Vec::new();
     let mut seen_ids: HashSet<String> = HashSet::new();
 
+    if let Some(bundled) = crate::bundled_player::find_bundled_mpv_exe() {
+        seen_ids.insert(crate::bundled_player::BUNDLED_MPV_ID.to_string());
+        found.push(DetectedPlayer {
+            id: crate::bundled_player::BUNDLED_MPV_ID.to_string(),
+            name: "MPV (встроенный)".to_string(),
+            exe_path: bundled,
+            source: "bundled",
+        });
+    }
+
     let search_roots = collect_install_roots();
     for spec in KNOWN_PLAYERS {
         if let Some((path, source)) = locate_spec_player(spec, &search_roots) {
@@ -427,7 +437,15 @@ pub fn launch_video_player_with_title(
     #[cfg(target_os = "android")]
     {
         let _ = custom_args;
-        crate::android_bridge::open_video_intent(stream_url_or_m3u, media_title.unwrap_or(""))
+        if crate::android_video::prefer_builtin_android_player() {
+            crate::android_video::open_builtin_video_player(
+                stream_url_or_m3u,
+                media_title.unwrap_or(""),
+                0,
+            )
+        } else {
+            crate::android_bridge::open_video_intent(stream_url_or_m3u, media_title.unwrap_or(""))
+        }
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "android")))]
     {

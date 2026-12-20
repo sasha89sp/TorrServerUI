@@ -971,4 +971,18 @@
     ```
   - **Причина:** `crates/asrx-p2p` содержит 15 260 строк собственного Rust-кода и объёмные асинхронные зависимости (`iroh`, `quic`, криптография, C-компиляция SQLite). Из-за наследования глобального `codegen-units = 1` для внутренних крейтов workspace компилятор `rustc`/LLVM монолитно компилировал и оптимизировал весь граф вызовов в один поток, что создавало узкое место (4–7 минут) на 2-ядерных раннерах Windows в GitHub Actions. Параллельная кодогенерация в 16 потоков со сбалансированным `opt-level = 1` ускоряет компиляцию крейта в 2–3 раза без потери функциональности P2P-сети.
 
+## ADR-075: Готовые встроенные видео-/аудиоплееры из коробки — портативный MPV (Windows/macOS) и AndroidX Media3 ExoPlayer (Android) (`v1.5.0`)
+- **Дата:** 2026-12-20
+- **Решение:**
+  - **Новые Rust-крейты не добавлялись.** На Android в `android/app/build.gradle.kts` подключены официальные зависимости Google **AndroidX Media3 (`1.4.1`)**: `media3-exoplayer`, `media3-ui`, `media3-exoplayer-hls` (~3–4 МБ к APK, без Compose).
+  - **Windows и macOS (портативный MPV):**
+    - `.github/workflows/build-windows.yml` скачивает и распаковывает `mpv.exe` (из `mpv-x86_64-*.7z` `shinchiro/mpv-winbuild-cmake`) рядом с `libmpv-2.dll`.
+    - `.github/scripts/bundle_macos_mpv.py` расширен опцией `--bin-src`: копирует `mpv` в `Contents/MacOS/mpv`, переписывает его не-системные dylib-зависимости на `@executable_path/../Frameworks/<base>` и подписывает ad-hoc; `build-macos.yml` включает его и в Universal `.app`.
+    - Добавлен локатор `crates/platform/src/bundled_player.rs` (`UserData/modules/mpv/` → рядом с бинарником → macOS `Contents/Resources/`). В `player.rs`, `engine_state.rs` и `torrent_playback.rs` встроенный портативный MPV используется по умолчанию при `use_embedded_player = true` (с сохранением IPC-позиции и автопродолжением); при отсутствии бинарника сохраняется откат к `libmpv`/внешнему плееру.
+  - **Android (`ExoPlayerActivity.kt` + `android_video.rs`):**
+    - Создана полноэкранная `ExoPlayerActivity` на базе Media3 `PlayerView` (контроллер, выбор дорожек/субтитров, свайп-жесты яркости/громкости, двойной тап `±10 с`, поддержка Android TV пульта, позиция старта `EXTRA_START_SECS`, панель ошибки и кнопка **«Внешний ↗»**).
+    - В `MainActivity.kt` добавлен метод `openBuiltinVideoPlayer(url, title, startSecs)`; в `crates/platform/src/android_video.rs` добавлен JNI-мост и флаг `PREFER_BUILTIN_ANDROID_PLAYER`, синхронизируемый с `use_embedded_player`.
+- **Причина:** Избавляет от необходимости разрабатывать и поддерживать собственный UI видеоплеера и гарантирует мгновенный запуск любого видео/аудио сразу после скачивания программы на всех платформах без установки VLC/PotPlayer/IINA/Vimu.
+
+
 

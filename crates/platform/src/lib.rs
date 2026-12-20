@@ -3,6 +3,7 @@ pub mod android_audio;
 pub mod android_bridge;
 pub mod android_logcat;
 pub mod android_share;
+pub mod android_video;
 pub mod audio_player;
 #[cfg(all(not(target_os = "android"), feature = "rodio-audio"))]
 mod audio_player_desktop;
@@ -11,6 +12,7 @@ mod audio_player_mpv;
 #[cfg(all(not(target_os = "android"), feature = "rodio-audio"))]
 mod audio_seek_fallback;
 pub mod autostart;
+pub mod bundled_player;
 pub mod capabilities;
 pub mod clipboard;
 pub mod dialogs;
@@ -44,8 +46,14 @@ pub use android_bridge::{
     ApkInstallPrompt,
 };
 pub use android_share::try_native_share;
+pub use android_video::{
+    open_builtin_video_player, prefer_builtin_android_player, set_prefer_builtin_android_player,
+};
 pub use audio_player::{AudioPlaybackState, AudioSnapshot, AudioSource, NativeAudioPlayer};
 pub use autostart::{apply_autostart, inspect_autostart, AutostartStatus};
+pub use bundled_player::{
+    bundled_mpv_filename, find_bundled_mpv_exe, find_bundled_mpv_exe_with_root, BUNDLED_MPV_ID,
+};
 pub use capabilities::{
     free_disk_space_bytes, is_android_foreground_service_active, is_unmetered_wifi_network,
     open_directory_in_file_manager, reveal_in_file_manager, set_android_foreground_service,

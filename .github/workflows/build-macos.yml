@@ -275,9 +275,11 @@ jobs:
             --brew-prefix "$(brew --prefix)"
           if brew list mpv >/dev/null 2>&1 || brew install mpv >/dev/null 2>&1; then
             MPV_LIB="$(brew --prefix mpv)/lib/libmpv.2.dylib"
+            MPV_BIN="$(brew --prefix mpv)/bin/mpv"
             if [ -f "$MPV_LIB" ]; then
               python3 .github/scripts/bundle_macos_mpv.py \
                 --src "$MPV_LIB" \
+                --bin-src "$MPV_BIN" \
                 --app "$APP_ARM" \
                 --brew-prefix "$(brew --prefix)"
             fi
@@ -324,7 +326,7 @@ jobs:
             cp "$APP_ARM/Contents/MacOS/aria2c" "$APP_UNI/Contents/MacOS/aria2c"
             cp -R "$APP_ARM/Contents/Frameworks/." "$APP_UNI/Contents/Frameworks/"
           fi
-          # Keep arm64 libmpv and its relocated deps in universal bundle without overwriting fat dylibs.
+          # Keep arm64 libmpv, mpv binary, and relocated deps in universal bundle without overwriting fat dylibs.
           if [ -f "$APP_ARM/Contents/Frameworks/libmpv.2.dylib" ]; then
             for dylib in "$APP_ARM/Contents/Frameworks/"*.dylib; do
               [ -f "$dylib" ] || continue
@@ -333,6 +335,10 @@ jobs:
                 cp -L "$dylib" "$APP_UNI/Contents/Frameworks/$base"
               fi
             done
+          fi
+          if [ -f "$APP_ARM/Contents/MacOS/mpv" ]; then
+            cp "$APP_ARM/Contents/MacOS/mpv" "$APP_UNI/Contents/MacOS/mpv"
+            chmod +x "$APP_UNI/Contents/MacOS/mpv"
           fi
           python3 .github/scripts/bundle_sidecars_macos.py merge-universal \
             --arm-app "$APP_ARM" \

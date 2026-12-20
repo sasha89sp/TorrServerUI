@@ -139,20 +139,21 @@ jobs:
           path: target/cargo-timings/cargo-timing.html
           if-no-files-found: ignore
 
-      - name: Bundle libmpv-2.dll for embedded video player
+      - name: Bundle libmpv-2.dll and portable mpv.exe for built-in video/audio playback
         shell: pwsh
         run: |
           $stage = "dist-win-x64"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           try {
             $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest" -Headers @{ "User-Agent" = "AsrX-CI/1.0" } -TimeoutSec 30
-            $asset = $rel.assets | Where-Object { $_.name -match '^mpv-dev-x86_64-\d+\.7z$' -and $_.name -notmatch 'v3' } | Select-Object -First 1
-            if (-not $asset) {
-              $asset = $rel.assets | Where-Object { $_.name -match 'mpv-dev-x86_64.*\.7z$' } | Select-Object -First 1
+            # 1) libmpv-2.dll (for in-process audio radio & embedded video)
+            $devAsset = $rel.assets | Where-Object { $_.name -match '^mpv-dev-x86_64-\d+.*\.7z$' -and $_.name -notmatch 'v3' } | Select-Object -First 1
+            if (-not $devAsset) {
+              $devAsset = $rel.assets | Where-Object { $_.name -match 'mpv-dev-x86_64.*\.7z$' } | Select-Object -First 1
             }
-            if ($asset) {
+            if ($devAsset) {
               $archive = "mpv-dev.7z"
-              Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $archive -TimeoutSec 120
+              Invoke-WebRequest -Uri $devAsset.browser_download_url -OutFile $archive -TimeoutSec 120
               New-Item -ItemType Directory -Force -Path "mpv-extract" | Out-Null
               & 7z x $archive -o"mpv-extract" -y | Out-Null
               $dll = Get-ChildItem -Path "mpv-extract" -Recurse -Include "libmpv-2.dll","mpv-2.dll","mpv-1.dll" | Select-Object -First 1
@@ -160,13 +161,34 @@ jobs:
                 Copy-Item $dll.FullName "$stage/$($dll.Name)" -Force
                 Write-Host "Bundled $($dll.Name) ($($dll.Length) bytes) into $stage"
               } else {
-                Write-Warning "libmpv DLL not found inside $($asset.name)"
+                Write-Warning "libmpv DLL not found inside $($devAsset.name)"
               }
             } else {
               Write-Warning "No matching mpv-dev-x86_64 asset found in latest shinchiro release"
             }
+
+            # 2) Standalone portable mpv.exe (ready-made OSD video/audio player)
+            $exeAsset = $rel.assets | Where-Object { $_.name -match '^mpv-x86_64-\d+.*\.7z$' -and $_.name -notmatch 'v3|dev|debug' } | Select-Object -First 1
+            if (-not $exeAsset) {
+              $exeAsset = $rel.assets | Where-Object { $_.name -match '^mpv-x86_64.*\.7z$' -and $_.name -notmatch 'dev|debug' } | Select-Object -First 1
+            }
+            if ($exeAsset) {
+              $exeArchive = "mpv-exe.7z"
+              Invoke-WebRequest -Uri $exeAsset.browser_download_url -OutFile $exeArchive -TimeoutSec 120
+              New-Item -ItemType Directory -Force -Path "mpv-exe-extract" | Out-Null
+              & 7z x $exeArchive -o"mpv-exe-extract" -y | Out-Null
+              $exe = Get-ChildItem -Path "mpv-exe-extract" -Recurse -Filter "mpv.exe" | Select-Object -First 1
+              if ($exe) {
+                Copy-Item $exe.FullName "$stage/mpv.exe" -Force
+                Write-Host "Bundled portable mpv.exe ($($exe.Length) bytes) into $stage"
+              } else {
+                Write-Warning "mpv.exe not found inside $($exeAsset.name)"
+              }
+            } else {
+              Write-Warning "No matching mpv-x86_64 asset found in latest shinchiro release"
+            }
           } catch {
-            Write-Warning "Skipping libmpv-2.dll bundling: $($_.Exception.Message). App will fall back to external player if DLL is absent."
+            Write-Warning "Skipping MPV bundling: $($_.Exception.Message). App will fall back to external player if MPV is absent."
           }
 
       - name: Bundle ready-made sidecar binaries (MatriX, aria2c, rqbit, wireproxy, tor, lyrebird, yt-dlp)

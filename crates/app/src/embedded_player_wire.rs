@@ -21,11 +21,18 @@ use crate::viewmodel::AppController;
 
 pub fn sync_and_wire_embedded_player(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let p_cfg = ctrl.settings.lock().map(|s| s.player.clone()).unwrap_or_default();
+    torrserver_platform::set_prefer_builtin_android_player(p_cfg.use_embedded_player);
+    let bundled_mpv = torrserver_platform::find_bundled_mpv_exe_with_root(Some(&ctrl.storage.paths.root));
     let lib_opt = probe_libmpv_library();
-    let available = lib_opt.is_some();
-    let lib_label = match lib_opt {
-        Some(path) => format!("libmpv подключён: {path}"),
-        None => "libmpv не найден — при запуске автоматически используется внешний плеер".to_string(),
+    let available = cfg!(target_os = "android") || bundled_mpv.is_some() || lib_opt.is_some();
+    let lib_label = if cfg!(target_os = "android") {
+        "Встроенный плеер: AndroidX Media3 (ExoPlayer) — готов из коробки".to_string()
+    } else if let Some(path) = bundled_mpv {
+        format!("Встроенный плеер MPV (готовый OSD): {}", path.display())
+    } else if let Some(path) = lib_opt {
+        format!("libmpv подключён: {path}")
+    } else {
+        "Встроенный плеер не найден — используется внешний плеер".to_string()
     };
 
     let ep = ui.global::<EmbeddedPlayerState>();
@@ -47,11 +54,21 @@ fn wire_settings_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow, ep: &Embe
     let c = Arc::clone(ctrl);
     let w = ui.as_weak();
     ep.on_set_use_embedded_player(move |enabled| {
+        torrserver_platform::set_prefer_builtin_android_player(enabled);
         c.mutate_settings(|s| s.player.use_embedded_player = enabled);
         if let Some(win) = w.upgrade() {
             win.global::<EmbeddedPlayerState>().set_use_embedded_player(enabled);
         }
-        show_toast(&c.runtime, &w, if enabled { "Выбран встроенный плеер MPV" } else { "Выбран внешний плеер" });
+        let msg = if enabled {
+            if cfg!(target_os = "android") {
+                "Выбран встроенный плеер ExoPlayer (Media3)"
+            } else {
+                "Выбран встроенный плеер MPV"
+            }
+        } else {
+            "Выбран внешний плеер"
+        };
+        show_toast(&c.runtime, &w, msg);
     });
 
     let c2 = Arc::clone(ctrl);

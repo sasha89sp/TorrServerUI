@@ -311,7 +311,17 @@ pub fn play_torrent_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
         ));
         crate::music_bridge::pause_music_for_video_if_enabled(&ctrl_cl, &weak);
 
-        let embedded_ok = if settings.player.use_embedded_player {
+        let has_bundled_mpv_exe = !cfg!(target_os = "android")
+            && player_exe
+                .as_deref()
+                .and_then(|p| p.file_name())
+                .and_then(|n| n.to_str())
+                .map(|n| n.eq_ignore_ascii_case("mpv.exe") || n.eq_ignore_ascii_case("mpv"))
+                .unwrap_or(false);
+        let embedded_ok = if settings.player.use_embedded_player
+            && !cfg!(target_os = "android")
+            && !has_bundled_mpv_exe
+        {
             let mut playlist_entries: Vec<torrserver_core::PlayerPlaylistEntry> = Vec::new();
             let mut initial_url = target.clone();
             if let Some(ref d) = details_opt {

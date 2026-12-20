@@ -72,6 +72,15 @@ pub fn launch_video_player_with_ipc(
     req: PlayerLaunchRequest<'_>,
 ) -> Result<Option<PlayerIpcHandle>, String> {
     let Some(exe) = req.player_exe.filter(|p| p.is_file()) else {
+        #[cfg(target_os = "android")]
+        if crate::android_video::prefer_builtin_android_player() {
+            crate::android_video::open_builtin_video_player(
+                req.target,
+                req.media_title.unwrap_or(""),
+                req.start_secs.unwrap_or(0),
+            )?;
+            return Ok(None);
+        }
         launch_video_player_with_title(
             req.player_exe,
             req.custom_args,

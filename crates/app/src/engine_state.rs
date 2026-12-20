@@ -103,6 +103,14 @@ impl EngineContext {
             }
         }
         let selected_id = player.selected_player.trim();
+        if selected_id == torrserver_platform::BUNDLED_MPV_ID
+            || (selected_id.is_empty() && player.use_embedded_player)
+        {
+            let user_data = self.app_root.join("UserData");
+            if let Some(bundled) = torrserver_platform::find_bundled_mpv_exe_with_root(Some(&user_data)) {
+                return Some(bundled);
+            }
+        }
         if let Ok(list) = self.players.lock() {
             if !selected_id.is_empty() {
                 if let Some(found) = list.iter().find(|p| p.id == selected_id && p.exe_path.is_file()) {

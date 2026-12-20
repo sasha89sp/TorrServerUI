@@ -66,9 +66,11 @@ def resolve_dep_file(dep, dylib_index, origin_dir):
     return None
 
 
-def bundle_mpv(src_dylib, app_dir, brew_prefix):
+def bundle_mpv(src_dylib, app_dir, brew_prefix, bin_src=None):
     fw_dir = os.path.join(app_dir, "Contents", "Frameworks")
+    macos_dir = os.path.join(app_dir, "Contents", "MacOS")
     os.makedirs(fw_dir, exist_ok=True)
+    os.makedirs(macos_dir, exist_ok=True)
 
     search_roots = [
         os.path.join(brew_prefix, "opt"),
@@ -90,6 +92,14 @@ def bundle_mpv(src_dylib, app_dir, brew_prefix):
         if os.path.isfile(os.path.join(fw_dir, name))
     }
     queue = collections.deque([(root_dst, os.path.dirname(src_real))])
+
+    mpv_bin_dst = None
+    if bin_src and os.path.isfile(bin_src):
+        mpv_bin_real = os.path.realpath(bin_src)
+        mpv_bin_dst = os.path.join(macos_dir, "mpv")
+        shutil.copy2(mpv_bin_real, mpv_bin_dst)
+        os.chmod(mpv_bin_dst, 0o755)
+        queue.append((mpv_bin_dst, os.path.dirname(mpv_bin_real)))
 
     while queue:
         macho_path, orig_dir = queue.popleft()
@@ -132,6 +142,22 @@ def bundle_mpv(src_dylib, app_dir, brew_prefix):
     for dylib_path in copied.values():
         run_quiet(["codesign", "--force", "--sign", "-", dylib_path])
 
+    if mpv_bin_dst:
+        for dep in get_macho_deps(mpv_bin_dst):
+            if is_system_lib(dep):
+                continue
+            dep_base = os.path.basename(dep)
+            if dep_base in known:
+                run_quiet([
+                    "install_name_tool",
+                    "-change",
+                    dep,
+                    f"@executable_path/../Frameworks/{dep_base}",
+                    mpv_bin_dst,
+                ])
+        run_quiet(["codesign", "--force", "--sign", "-", mpv_bin_dst])
+        print(f"Bundled standalone mpv executable into {mpv_bin_dst}")
+
     print(f"Bundled {root_base} with {len(copied) - 1} relocated dependency dylibs into {fw_dir}")
 
 
@@ -140,8 +166,9 @@ def main():
     parser.add_argument("--src", required=True)
     parser.add_argument("--app", required=True)
     parser.add_argument("--brew-prefix", required=True)
+    parser.add_argument("--bin-src", required=False, default=None)
     args = parser.parse_args()
-    bundle_mpv(args.src, args.app, args.brew_prefix)
+    bundle_mpv(args.src, args.app, args.brew_prefix, args.bin_src)
 
 
 if __name__ == "__main__":
