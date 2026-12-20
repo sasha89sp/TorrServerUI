@@ -268,16 +268,64 @@ impl VpnBackend for ExternalAwgBackend {
 
 pub fn find_local_proxy_binary(vpn_dir: &Path) -> Option<PathBuf> {
     #[cfg(target_os = "windows")]
-    let names = ["awg-proxy.exe", "wireproxy.exe", "amneziawg-proxy.exe"];
-    #[cfg(not(target_os = "windows"))]
-    let names = ["awg-proxy", "wireproxy", "amneziawg-proxy"];
+    let names: &[&str] = &["awg-proxy.exe", "wireproxy.exe", "amneziawg-proxy.exe"];
+    #[cfg(target_os = "android")]
+    let names: &[&str] = &["libawgproxy.so", "libwireproxy.so", "awg-proxy", "wireproxy"];
+    #[cfg(all(not(target_os = "windows"), not(target_os = "android")))]
+    let names: &[&str] = &["awg-proxy", "wireproxy", "amneziawg-proxy"];
 
+    // 1. User-updated binary inside UserData/vpn takes precedence.
     for name in names {
         let p = vpn_dir.join(name);
         if p.is_file() {
             return Some(p);
         }
     }
+
+    // 2. Android W^X nativeLibraryDir.
+    #[cfg(target_os = "android")]
+    if let Some(native_dir) = torrserver_platform::android_native_library_dir() {
+        for name in names {
+            let p = native_dir.join(name);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+
+    // 3. Bundled next to current executable or macOS Contents/Resources.
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            for name in names {
+                let p = dir.join(name);
+                if p.is_file() {
+                    return Some(p);
+                }
+            }
+            #[cfg(target_os = "macos")]
+            if let Some(contents) = dir.parent() {
+                for name in names {
+                    let res = contents.join("Resources").join(name);
+                    if res.is_file() {
+                        return Some(res);
+                    }
+                }
+            }
+        }
+    }
+
+    // 4. System PATH fallback.
+    if let Some(path_env) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_env) {
+            for name in names {
+                let p = dir.join(name);
+                if p.is_file() {
+                    return Some(p);
+                }
+            }
+        }
+    }
+
     None
 }
 

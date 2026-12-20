@@ -13,10 +13,11 @@ mod embedded_awg_stack;
 pub mod embedded_tor;
 mod embedded_tor_pt;
 pub mod external_awg;
+#[cfg(not(feature = "embedded-tor"))]
+pub mod external_tor;
 pub mod http_proxy;
 pub mod socks5;
 pub mod tor_bridges;
-#[cfg(feature = "embedded-tor")]
 mod tor_diag;
 pub mod tor_pt_installer;
 pub mod traffic;

@@ -129,6 +129,12 @@ impl DownloadsContext {
             }
         }
 
+        let mut rq_dirs = vec![app_root.join("UserData").join("rqbit")];
+        if let Some(native_dir) = torrserver_platform::android_native_library_dir() {
+            rq_dirs.push(native_dir);
+        }
+        torrserver_rqbit::register_rqbit_search_dirs(rq_dirs);
+
         Self {
             rqbit: RqbitManager::new(),
             aria2: Aria2Manager::new(aria2_dir, cfg.aria2_rpc_port, cfg.aria2_bt_port),

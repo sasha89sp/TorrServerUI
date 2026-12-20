@@ -1,13 +1,28 @@
 use crate::manager::RqbitManager;
-use crate::{mbps_to_bps, RqbitRuntimeSnapshot, RqbitRuntimeState, IDLE_SHUTDOWN_SECS};
+use crate::IDLE_SHUTDOWN_SECS;
+#[cfg(feature = "engine")]
+use crate::mbps_to_bps;
 use std::time::{Duration, Instant};
 
 #[cfg(feature = "engine")]
 use librqbit::api::TorrentIdOrHash;
 #[cfg(feature = "engine")]
 use librqbit::TorrentStatsState;
+#[cfg(not(feature = "engine"))]
+use crate::sidecar::{
+    sidecar_forget, sidecar_list_live_ids, sidecar_pause, sidecar_start,
+    sidecar_update_only_files,
+};
 
 impl RqbitManager {
+    #[cfg(not(feature = "engine"))]
+    pub(crate) fn sidecar_port(&self) -> Option<u16> {
+        self.inner
+            .lock()
+            .ok()
+            .and_then(|mut g| g.sidecar.as_mut().filter(|s| s.is_alive()).map(|s| s.port))
+    }
+
     pub async fn pause_task(&self, torrent_id: usize) -> Result<(), String> {
         #[cfg(feature = "engine")]
         {
@@ -24,8 +39,10 @@ impl RqbitManager {
         }
         #[cfg(not(feature = "engine"))]
         {
-            let _ = torrent_id;
-            Ok(())
+            let Some(port) = self.sidecar_port() else {
+                return Ok(());
+            };
+            sidecar_pause(port, torrent_id).await
         }
     }
 
@@ -48,20 +65,36 @@ impl RqbitManager {
         }
         #[cfg(not(feature = "engine"))]
         {
-            let _ = torrent_id;
+            let Some(port) = self.sidecar_port() else {
+                return Ok(());
+            };
+            sidecar_start(port, torrent_id).await?;
+            if let Ok(mut g) = self.inner.lock() {
+                g.last_activity_at = Some(Instant::now());
+            }
             Ok(())
         }
     }
 
     /// Removes torrent from active session while strictly keeping downloaded files on disk.
     pub async fn remove_task_keep_files(&self, torrent_id: usize) -> Result<(), String> {
+        if let Ok(mut g) = self.inner.lock() {
+            g.active_file_selection.remove(&torrent_id);
+            if let Ok(mut s) = g.seeding_ids.lock() {
+                s.remove(&torrent_id);
+            }
+            g.paused_ids_by_stream.retain(|&id| id != torrent_id);
+            #[cfg(not(feature = "engine"))]
+            if let Some(ref sc) = g.sidecar {
+                if let Ok(mut c) = sc.cache.lock() {
+                    c.snapshots.remove(&torrent_id);
+                    c.files.remove(&torrent_id);
+                    c.selected_files.remove(&torrent_id);
+                }
+            }
+        }
         #[cfg(feature = "engine")]
         {
-            if let Ok(mut g) = self.inner.lock() {
-                g.active_file_selection.remove(&torrent_id);
-                g.seeding_ids.remove(&torrent_id);
-                g.paused_ids_by_stream.retain(|&id| id != torrent_id);
-            }
             let Some(session) = self.inner.lock().ok().and_then(|g| g.session.clone()) else {
                 return Ok(());
             };
@@ -70,7 +103,9 @@ impl RqbitManager {
         }
         #[cfg(not(feature = "engine"))]
         {
-            let _ = torrent_id;
+            if let Some(port) = self.sidecar_port() {
+                let _ = sidecar_forget(port, torrent_id).await;
+            }
             Ok(())
         }
     }
@@ -121,6 +156,27 @@ impl RqbitManager {
                 }
             }
         }
+        #[cfg(not(feature = "engine"))]
+        {
+            let Some(port) = self.sidecar_port() else {
+                return;
+            };
+            let ids = sidecar_list_live_ids(port).await;
+            let mut paused_ids = Vec::new();
+            for id in ids {
+                if sidecar_pause(port, id).await.is_ok() {
+                    paused_ids.push(id);
+                }
+            }
+            if let Ok(mut g) = self.inner.lock() {
+                g.paused_for_stream = true;
+                for id in paused_ids {
+                    if !g.paused_ids_by_stream.contains(&id) {
+                        g.paused_ids_by_stream.push(id);
+                    }
+                }
+            }
+        }
     }
 
     pub async fn resume_after_playback(&self) {
@@ -146,14 +202,37 @@ impl RqbitManager {
                 g.last_activity_at = Some(Instant::now());
             }
         }
+        #[cfg(not(feature = "engine"))]
+        {
+            let (port_opt, ids) = match self.inner.lock() {
+                Ok(mut g) => {
+                    g.paused_for_stream = false;
+                    let ids = std::mem::take(&mut g.paused_ids_by_stream);
+                    let port = g.sidecar.as_mut().filter(|s| s.is_alive()).map(|s| s.port);
+                    (port, ids)
+                }
+                Err(_) => return,
+            };
+            let Some(port) = port_opt else {
+                return;
+            };
+            for id in ids {
+                let _ = sidecar_start(port, id).await;
+            }
+            if let Ok(mut g) = self.inner.lock() {
+                g.last_activity_at = Some(Instant::now());
+            }
+        }
     }
 
     pub fn mark_seeding(&self, torrent_id: usize, seeding: bool) {
-        if let Ok(mut g) = self.inner.lock() {
-            if seeding {
-                g.seeding_ids.insert(torrent_id);
-            } else {
-                g.seeding_ids.remove(&torrent_id);
+        if let Ok(g) = self.inner.lock() {
+            if let Ok(mut s) = g.seeding_ids.lock() {
+                if seeding {
+                    s.insert(torrent_id);
+                } else {
+                    s.remove(&torrent_id);
+                }
             }
         }
     }
@@ -190,8 +269,27 @@ impl RqbitManager {
         }
         #[cfg(not(feature = "engine"))]
         {
-            let _ = torrent_id;
-            Vec::new()
+            let Ok(g) = self.inner.lock() else {
+                return Vec::new();
+            };
+            let Some(ref sc) = g.sidecar else {
+                return Vec::new();
+            };
+            let Ok(c) = sc.cache.lock() else {
+                return Vec::new();
+            };
+            let selected = c.selected_files.get(&torrent_id);
+            c.files
+                .get(&torrent_id)
+                .map(|list| {
+                    list.iter()
+                        .map(|(idx, p, len)| {
+                            let is_sel = selected.map(|s| s.contains(idx)).unwrap_or(true);
+                            (*idx, p.clone(), *len, is_sel)
+                        })
+                        .collect()
+                })
+                .unwrap_or_default()
         }
     }
 
@@ -200,6 +298,10 @@ impl RqbitManager {
         torrent_id: usize,
         indices: &[usize],
     ) -> Result<(), String> {
+        let set: std::collections::HashSet<usize> = indices.iter().copied().collect();
+        if set.is_empty() {
+            return Err("Необходимо выбрать хотя бы один файл".to_string());
+        }
         #[cfg(feature = "engine")]
         {
             let Some(session) = self.inner.lock().ok().and_then(|g| g.session.clone()) else {
@@ -208,10 +310,6 @@ impl RqbitManager {
             let Some(handle) = session.get(TorrentIdOrHash::Id(torrent_id)) else {
                 return Ok(());
             };
-            let set: std::collections::HashSet<usize> = indices.iter().copied().collect();
-            if set.is_empty() {
-                return Err("Необходимо выбрать хотя бы один файл".to_string());
-            }
             session
                 .update_only_files(&handle, &set)
                 .await
@@ -223,46 +321,53 @@ impl RqbitManager {
         }
         #[cfg(not(feature = "engine"))]
         {
-            let _ = (torrent_id, indices);
+            let Some(port) = self.sidecar_port() else {
+                return Ok(());
+            };
+            sidecar_update_only_files(port, torrent_id, indices).await?;
+            if let Ok(mut g) = self.inner.lock() {
+                g.active_file_selection.insert(torrent_id, set.clone());
+                if let Some(ref sc) = g.sidecar {
+                    if let Ok(mut c) = sc.cache.lock() {
+                        c.selected_files.insert(torrent_id, set);
+                    }
+                }
+            }
             Ok(())
         }
     }
 
     /// Shuts down the On-Demand session after `IDLE_SHUTDOWN_SECS` when nothing is downloading or seeding.
     pub async fn maybe_shutdown_if_idle(&self, has_active_or_seeding: bool) -> bool {
-        #[cfg(feature = "engine")]
-        {
-            if has_active_or_seeding {
-                if let Ok(mut g) = self.inner.lock() {
-                    g.last_activity_at = Some(Instant::now());
+        if has_active_or_seeding {
+            if let Ok(mut g) = self.inner.lock() {
+                g.last_activity_at = Some(Instant::now());
+            }
+            return false;
+        }
+        let should_stop = self
+            .inner
+            .lock()
+            .ok()
+            .map(|g| {
+                #[cfg(feature = "engine")]
+                let active = g.session.is_some();
+                #[cfg(not(feature = "engine"))]
+                let active = g.sidecar.is_some();
+                if !active || g.paused_for_stream {
+                    return false;
                 }
-                return false;
-            }
-            let should_stop = self
-                .inner
-                .lock()
-                .ok()
-                .map(|g| {
-                    if g.session.is_none() || g.paused_for_stream {
-                        return false;
-                    }
-                    g.last_activity_at
-                        .map(|t| t.elapsed() >= Duration::from_secs(IDLE_SHUTDOWN_SECS))
-                        .unwrap_or(true)
-                })
-                .unwrap_or(false);
+                g.last_activity_at
+                    .map(|t| t.elapsed() >= Duration::from_secs(IDLE_SHUTDOWN_SECS))
+                    .unwrap_or(true)
+            })
+            .unwrap_or(false);
 
-            if !should_stop {
-                return false;
-            }
-            self.shutdown_now().await;
-            true
+        if !should_stop {
+            return false;
         }
-        #[cfg(not(feature = "engine"))]
-        {
-            let _ = has_active_or_seeding;
-            false
-        }
+        self.shutdown_now().await;
+        true
     }
 
     pub async fn shutdown_now(&self) {
@@ -272,7 +377,9 @@ impl RqbitManager {
                 g.paused_for_stream = false;
                 g.paused_ids_by_stream.clear();
                 g.active_file_selection.clear();
-                g.seeding_ids.clear();
+                if let Ok(mut s) = g.seeding_ids.lock() {
+                    s.clear();
+                }
                 g.last_activity_at = None;
                 g.session.take()
             });
@@ -280,80 +387,21 @@ impl RqbitManager {
                 session.stop().await;
             }
         }
-    }
-
-    pub fn runtime_snapshot(&self) -> RqbitRuntimeSnapshot {
-        #[cfg(feature = "engine")]
-        {
-            let Ok(g) = self.inner.lock() else {
-                return RqbitRuntimeSnapshot::default();
-            };
-            if g.starting {
-                return RqbitRuntimeSnapshot {
-                    state: RqbitRuntimeState::Starting,
-                    last_error: g.last_error.clone(),
-                    ..Default::default()
-                };
-            }
-            let Some(session) = g.session.as_ref() else {
-                return RqbitRuntimeSnapshot {
-                    state: RqbitRuntimeState::Sleeping,
-                    last_error: g.last_error.clone(),
-                    ..Default::default()
-                };
-            };
-            let paused_for_stream = g.paused_for_stream;
-            let seeding_set = g.seeding_ids.clone();
-            let last_error = g.last_error.clone();
-            let session_cloned = session.clone();
-            drop(g);
-
-            let active_downloads = std::sync::atomic::AtomicU32::new(0);
-            let active_seeding = std::sync::atomic::AtomicU32::new(0);
-            let live_down_bps = std::sync::atomic::AtomicU64::new(0);
-            let live_up_bps = std::sync::atomic::AtomicU64::new(0);
-
-            session_cloned.with_torrents(|iter| {
-                for (id, handle) in iter {
-                    let st = handle.stats();
-                    if matches!(st.state, TorrentStatsState::Live) {
-                        if let Some(live) = st.live.as_ref() {
-                            live_down_bps.fetch_add(live.download_speed.as_bytes(), std::sync::atomic::Ordering::Relaxed);
-                            live_up_bps.fetch_add(live.upload_speed.as_bytes(), std::sync::atomic::Ordering::Relaxed);
-                        }
-                        if st.finished || seeding_set.contains(&id) {
-                            active_seeding.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        } else {
-                            active_downloads.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        }
-                    }
-                }
-            });
-
-            let active_downloads = active_downloads.load(std::sync::atomic::Ordering::Relaxed);
-            let active_seeding = active_seeding.load(std::sync::atomic::Ordering::Relaxed);
-            let live_down_bps = live_down_bps.load(std::sync::atomic::Ordering::Relaxed);
-            let live_up_bps = live_up_bps.load(std::sync::atomic::Ordering::Relaxed);
-
-            let state = if paused_for_stream {
-                RqbitRuntimeState::PausedForStream
-            } else {
-                RqbitRuntimeState::Active
-            };
-
-            RqbitRuntimeSnapshot {
-                state,
-                active_downloads,
-                active_seeding,
-                live_down_bps,
-                live_up_bps,
-                paused_for_stream,
-                last_error,
-            }
-        }
         #[cfg(not(feature = "engine"))]
         {
-            RqbitRuntimeSnapshot::default()
+            let sc_opt = self.inner.lock().ok().and_then(|mut g| {
+                g.paused_for_stream = false;
+                g.paused_ids_by_stream.clear();
+                g.active_file_selection.clear();
+                if let Ok(mut s) = g.seeding_ids.lock() {
+                    s.clear();
+                }
+                g.last_activity_at = None;
+                g.sidecar.take()
+            });
+            if let Some(mut sc) = sc_opt {
+                sc.stop();
+            }
         }
     }
 }

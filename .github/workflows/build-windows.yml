@@ -169,6 +169,10 @@ jobs:
             Write-Warning "Skipping libmpv-2.dll bundling: $($_.Exception.Message). App will fall back to external player if DLL is absent."
           }
 
+      - name: Bundle ready-made sidecar binaries (MatriX, aria2c, rqbit, wireproxy, tor, lyrebird, yt-dlp)
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/bundle_sidecars_win.ps1 -Stage "dist-win-x64"
+
       - name: Package portable executable and ZIP archive
         shell: pwsh
         run: |

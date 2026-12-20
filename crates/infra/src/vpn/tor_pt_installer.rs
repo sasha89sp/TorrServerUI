@@ -37,11 +37,25 @@ pub fn find_lyrebird_binary(tor_dir: &Path) -> Option<PathBuf> {
     if local.is_file() {
         return Some(local);
     }
+    #[cfg(target_os = "android")]
+    if let Some(native_dir) = torrserver_platform::android_native_library_dir() {
+        let bundled = native_dir.join("liblyrebird.so");
+        if bundled.is_file() {
+            return Some(bundled);
+        }
+    }
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
             let beside = dir.join(fname);
             if beside.is_file() {
                 return Some(beside);
+            }
+            #[cfg(target_os = "macos")]
+            if let Some(contents) = dir.parent() {
+                let res = contents.join("Resources").join(fname);
+                if res.is_file() {
+                    return Some(res);
+                }
             }
         }
     }

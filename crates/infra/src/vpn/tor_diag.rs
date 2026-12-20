@@ -32,7 +32,7 @@ pub fn format_tor_status_note(
     bridges_count: usize,
 ) -> String {
     if !compiled_in {
-        return "Встроенный Tor отключён в сборке (фича embedded-tor).".to_string();
+        return "Бинарник tor не найден рядом с приложением или в UserData/tor/.".to_string();
     }
     if !cfg.enabled {
         return "Tor выключен в настройках".to_string();

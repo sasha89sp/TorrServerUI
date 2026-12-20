@@ -126,7 +126,12 @@ impl NativeAudioPlayer {
             let shared_bg = Arc::clone(&shared);
             let _ = std::thread::Builder::new()
                 .name("asrx-audio".to_string())
-                .spawn(move || crate::audio_player_desktop::desktop_audio_loop(rx, shared_bg));
+                .spawn(move || {
+                    #[cfg(feature = "rodio-audio")]
+                    crate::audio_player_desktop::desktop_audio_loop(rx, shared_bg);
+                    #[cfg(not(feature = "rodio-audio"))]
+                    crate::audio_player_mpv::desktop_audio_loop(rx, shared_bg);
+                });
             Self { tx, shared }
         }
         #[cfg(target_os = "android")]

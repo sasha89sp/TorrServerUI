@@ -7,6 +7,7 @@
   - `--minimized` / `-m` — запуск свёрнутым в системный трей.
 - Автомиграция при первом запуске из устаревших `data/` и `config.json` в `UserData/`.
 - Read-Only Fallback: при отсутствии прав записи в `UserData/` приложение переходит в режим «только чтение» с баннером в UI, открывает SQLite с `?immutable=1` и не падает при попытке записи.
+- Предустановленные модули (sidecar-архитектура, ADR-072): готовые бинарники (`MatriX`/`TorrServer`, `libmpv`, `aria2c`, `rqbit`, `wireproxy`/`awg-proxy`, `tor`+`lyrebird`, `yt-dlp`) поставляются сразу в архиве/пакете платформы (на Android — W^X `jniLibs/arm64-v8a/lib*.so`). При обновлении из «Настроек» приоритет всегда имеет пользовательская копия в `UserData/`.
 
 ## 2. Интеграция с Windows OS (Этап 2)
 - Single Instance (`CreateMutexW` по SHA-256 пути `UserData/` + IPC-команда `SHOW`).

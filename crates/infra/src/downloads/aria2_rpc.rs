@@ -311,6 +311,22 @@ pub fn locate_aria2_binary(aria2_dir: &Path, custom_path: &str) -> Option<std::p
     #[cfg(not(target_os = "windows"))]
     let bin_name = "aria2c";
 
+    // 1. User-updated binary in UserData/modules/aria2 takes precedence over bundled copy.
+    let local_bin = aria2_dir.join(bin_name);
+    if local_bin.is_file() {
+        return Some(local_bin);
+    }
+
+    // 2. Android W^X nativeLibraryDir (`libaria2c.so`).
+    #[cfg(target_os = "android")]
+    if let Some(native_dir) = torrserver_platform::android_native_library_dir() {
+        let bundled = native_dir.join("libaria2c.so");
+        if bundled.is_file() {
+            return Some(bundled);
+        }
+    }
+
+    // 3. Bundled next to executable or inside macOS .app/Contents/Resources.
     if let Ok(exe_path) = std::env::current_exe() {
         if let Some(exe_dir) = exe_path.parent() {
             let sibling = exe_dir.join(bin_name);
@@ -325,11 +341,6 @@ pub fn locate_aria2_binary(aria2_dir: &Path, custom_path: &str) -> Option<std::p
                 }
             }
         }
-    }
-
-    let local_bin = aria2_dir.join(bin_name);
-    if local_bin.is_file() {
-        return Some(local_bin);
     }
 
     #[cfg(target_os = "macos")]

@@ -17,16 +17,23 @@ use librqbit::{
     ListenerOptions, Session, SessionOptions, SessionPersistenceConfig, TorrentStatsState,
 };
 
+#[cfg(not(feature = "engine"))]
+use crate::sidecar::{
+    locate_rqbit_binary, sidecar_add_torrent, spawn_sidecar, SidecarSession,
+};
+
 pub(crate) struct RuntimeInner {
     #[cfg(feature = "engine")]
     pub(crate) session: Option<Arc<Session>>,
+    #[cfg(not(feature = "engine"))]
+    pub(crate) sidecar: Option<SidecarSession>,
     pub(crate) starting: bool,
     pub(crate) paused_for_stream: bool,
     pub(crate) paused_ids_by_stream: Vec<usize>,
     pub(crate) last_activity_at: Option<Instant>,
     pub(crate) last_error: String,
     pub(crate) active_file_selection: HashMap<usize, HashSet<usize>>,
-    pub(crate) seeding_ids: HashSet<usize>,
+    pub(crate) seeding_ids: Arc<Mutex<HashSet<usize>>>,
 }
 
 impl Default for RuntimeInner {
@@ -34,18 +41,20 @@ impl Default for RuntimeInner {
         Self {
             #[cfg(feature = "engine")]
             session: None,
+            #[cfg(not(feature = "engine"))]
+            sidecar: None,
             starting: false,
             paused_for_stream: false,
             paused_ids_by_stream: Vec::new(),
             last_activity_at: None,
             last_error: String::new(),
             active_file_selection: HashMap::new(),
-            seeding_ids: HashSet::new(),
+            seeding_ids: Arc::new(Mutex::new(HashSet::new())),
         }
     }
 }
 
-/// On-Demand wrapper around `librqbit` (`v9.1.0`) with lazy startup and automatic idle shutdown.
+/// On-Demand wrapper around `rqbit` (external sidecar binary by default, or embedded `librqbit` with `feature = "engine"`).
 pub struct RqbitManager {
     pub(crate) inner: Mutex<RuntimeInner>,
     init_lock: tokio::sync::Mutex<()>,
@@ -66,7 +75,14 @@ impl RqbitManager {
     }
 
     pub fn is_available(&self) -> bool {
-        cfg!(feature = "engine")
+        #[cfg(feature = "engine")]
+        {
+            true
+        }
+        #[cfg(not(feature = "engine"))]
+        {
+            locate_rqbit_binary(std::path::Path::new("")).is_some()
+        }
     }
 
     pub fn is_running(&self) -> bool {
@@ -79,7 +95,11 @@ impl RqbitManager {
         }
         #[cfg(not(feature = "engine"))]
         {
-            false
+            self.inner
+                .lock()
+                .ok()
+                .and_then(|mut g| g.sidecar.as_mut().map(SidecarSession::is_alive))
+                .unwrap_or(false)
         }
     }
 
@@ -276,7 +296,9 @@ impl RqbitManager {
         if let Ok(mut g) = self.inner.lock() {
             g.last_activity_at = Some(Instant::now());
             if req.seeding_only {
-                g.seeding_ids.insert(torrent_id);
+                if let Ok(mut s) = g.seeding_ids.lock() {
+                    s.insert(torrent_id);
+                }
             }
         }
 
@@ -289,12 +311,83 @@ impl RqbitManager {
     }
 
     #[cfg(not(feature = "engine"))]
+    async fn ensure_sidecar(&self, cfg: &RqbitConfig) -> Result<(u16, Arc<Mutex<crate::sidecar::SidecarCache>>), String> {
+        {
+            if let Ok(mut g) = self.inner.lock() {
+                if let Some(ref mut sc) = g.sidecar {
+                    if sc.is_alive() {
+                        return Ok((sc.port, Arc::clone(&sc.cache)));
+                    }
+                    g.sidecar = None;
+                }
+            }
+        }
+
+        let _guard = self.init_lock.lock().await;
+        let seeding_ids = {
+            let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(ref mut sc) = g.sidecar {
+                if sc.is_alive() {
+                    return Ok((sc.port, Arc::clone(&sc.cache)));
+                }
+                g.sidecar = None;
+            }
+            g.starting = true;
+            g.last_error.clear();
+            Arc::clone(&g.seeding_ids)
+        };
+
+        match spawn_sidecar(cfg, seeding_ids).await {
+            Ok(session) => {
+                let port = session.port;
+                let cache = Arc::clone(&session.cache);
+                if let Ok(mut g) = self.inner.lock() {
+                    g.sidecar = Some(session);
+                    g.starting = false;
+                    g.last_activity_at = Some(Instant::now());
+                    g.last_error.clear();
+                }
+                Ok((port, cache))
+            }
+            Err(err) => {
+                if let Ok(mut g) = self.inner.lock() {
+                    g.starting = false;
+                    g.last_error = err.clone();
+                }
+                Err(err)
+            }
+        }
+    }
+
+    #[cfg(not(feature = "engine"))]
     pub async fn start_or_attach(
         &self,
-        _cfg: &RqbitConfig,
-        _req: RqbitStartRequest,
+        cfg: &RqbitConfig,
+        req: RqbitStartRequest,
     ) -> Result<RqbitStartedTask, String> {
-        Err("Движок librqbit отключён при сборке (feature engine = off)".to_string())
+        let (port, cache) = self.ensure_sidecar(cfg).await?;
+        let started = sidecar_add_torrent(port, cfg, &req, &cache).await?;
+
+        let paused_for_stream = self.is_paused_for_stream();
+        if paused_for_stream {
+            let _ = crate::sidecar::sidecar_pause(port, started.torrent_id).await;
+            if let Ok(mut g) = self.inner.lock() {
+                if !g.paused_ids_by_stream.contains(&started.torrent_id) {
+                    g.paused_ids_by_stream.push(started.torrent_id);
+                }
+            }
+        }
+
+        if let Ok(mut g) = self.inner.lock() {
+            g.last_activity_at = Some(Instant::now());
+            if req.seeding_only {
+                if let Ok(mut s) = g.seeding_ids.lock() {
+                    s.insert(started.torrent_id);
+                }
+            }
+        }
+
+        Ok(started)
     }
 
     pub fn poll_task(
@@ -345,8 +438,11 @@ impl RqbitManager {
         }
         #[cfg(not(feature = "engine"))]
         {
-            let _ = (torrent_id, selected_file_index);
-            None
+            let _ = selected_file_index;
+            let g = self.inner.lock().ok()?;
+            let sc = g.sidecar.as_ref()?;
+            let c = sc.cache.lock().ok()?;
+            c.snapshots.get(&torrent_id).cloned()
         }
     }
 }

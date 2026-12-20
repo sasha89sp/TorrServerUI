@@ -4,9 +4,11 @@ pub mod android_bridge;
 pub mod android_logcat;
 pub mod android_share;
 pub mod audio_player;
-#[cfg(not(target_os = "android"))]
+#[cfg(all(not(target_os = "android"), feature = "rodio-audio"))]
 mod audio_player_desktop;
-#[cfg(not(target_os = "android"))]
+#[cfg(all(not(target_os = "android"), not(feature = "rodio-audio")))]
+mod audio_player_mpv;
+#[cfg(all(not(target_os = "android"), feature = "rodio-audio"))]
 mod audio_seek_fallback;
 pub mod autostart;
 pub mod capabilities;

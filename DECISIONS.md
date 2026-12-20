@@ -936,4 +936,15 @@
   - **Тесты снова на каждом `push` (`.github/workflows/release.yml`):** так как в публичном репозитории тестовые джобы идут параллельно на отдельных раннерах и не замедляют сборку, `run_tests` снова включён по умолчанию на `push` в `main` (и при желании снимается вручную в `workflow_dispatch`). Профиль `Cargo.toml` и ключи `rust-cache` не менялись для сохранения прогретого кеша.
 - **Причина:** Исключает полную перекомпиляцию `asrx-p2p` (`iroh`, `iroh-gossip`, `argon2`, `rusqlite`) при любых правках в `torrserver-core`, ускоряя инкрементальные сборки всех платформ без потери тестового покрытия.
 
-
+## ADR-072: Переход на лёгкую оболочку Rust + Slint и предустановленные sidecar-бинарники на всех платформах (`v1.5.0`)
+- **Дата:** 2026-12-20
+- **Решение:**
+  - **Новые внешние крейты в `Cargo.lock` не добавлялись.** В `crates/rqbit/Cargo.toml` переиспользован уже существующий в workspace крейт `serde_json` (для REST API внешнего `rqbit`).
+  - **Вынос тяжёлых сторонних движков из компиляции по умолчанию:**
+    - `crates/rqbit`: `default = []` (опциональная фича `engine = ["dep:librqbit"]`). По умолчанию работает новый `sidecar.rs` + `sidecar_http.rs` поверх официального бинарника `rqbit` (`--http-api-listen-addr 127.0.0.1:<free_port> server start`, фоновый поллер кэширует снапшоты без блокировки UI, `POST /torrents/{id}/forget` сохраняет файлы на диске).
+    - `crates/infra`: `default = []` (опциональные фичи `embedded-tor`, `embedded-awg`). По умолчанию для Tor работает `external_tor.rs` (генерация `torrc`, запуск `tor` + `lyrebird`, парсинг `Bootstrapped N%`, `SIGNAL NEWNYM` через `ControlPort` + `CookieAuthentication`), для AmneziaWG — `ExternalAwgBackend` (`awg-proxy` / `wireproxy`).
+    - `crates/app`: `default = ["p2p-community"]` (остаётся только наш собственный E2EE-протокол `asrx-p2p`, для которого не существует готового бинарника).
+    - `crates/platform`: `default = []` (опциональная фича `rodio-audio = ["dep:rodio"]`). Десктопный аудиоплеер по умолчанию переключён на `audio_player_mpv.rs` поверх уже бандлируемого `libmpv` (`vid=no`, `vo=null`, crossfade).
+  - **Приоритет поиска бинарников:** сначала `UserData/` (чтобы пользовательские обновления из «Настроек» перекрывали бандл), затем Android `nativeLibraryDir` (W^X `lib*.so`), затем каталог рядом с исполняемым файлом / macOS `Contents/Resources`, затем `PATH`.
+  - **Полная предупаковка в CI (`.github/scripts/bundle_sidecars_{win.ps1,macos.py,android.sh}`, `build-*.yml`):** все платформы получают готовые бинарники из коробки (**MatriX / TorrServer**, **libmpv**, **aria2c**, **rqbit**, **wireproxy**, **tor + lyrebird**, **yt-dlp** на Windows/macOS; на Android arm64 — W^X `.so` с проверкой ELF AArch64 и минимального размера). Загрузки выполнены в безопасном режиме с предупреждениями (`::warning::`), чтобы переименование стороннего релиза не срывало всю сборку.
+- **Причина:** Убирает сотни тяжёлых Rust-крейтов (`librqbit`, `arti-client`, `boringtun`, `smoltcp`, `rodio`, `symphonia-all`) из каждого прогона CI, радикально снижает время сборки и риск ошибок/OOM на Windows/macOS/Android, при этом программа сразу готова к работе без обязательной докачки модулей при первом запуске.

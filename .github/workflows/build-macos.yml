@@ -284,6 +284,7 @@ jobs:
           else
             echo "::warning::Homebrew mpv install skipped; embedded player will fall back to external player when libmpv is absent"
           fi
+          python3 .github/scripts/bundle_sidecars_macos.py bundle --arch arm64 --app "$APP_ARM"
           verify_self_contained_aria2 "$APP_ARM"
           "$APP_ARM/Contents/MacOS/aria2c" --version | head -n 2
           codesign --force --deep --sign - "$APP_ARM"
@@ -303,6 +304,7 @@ jobs:
           else
             echo "::warning::x86_64 aria2c bottle bundling skipped; x64 bundle will use MatriX fallback or system brew aria2"
           fi
+          python3 .github/scripts/bundle_sidecars_macos.py bundle --arch x64 --app "$APP_X64"
           codesign --force --deep --sign - "$APP_X64"
           cp "$GUIDE_SRC" "$STAGE_X64/Прочитай меня — Запуск на macOS.txt"
           (cd "$STAGE_X64" && ditto -c -k --sequesterRsrc . "../../AsrX-macos-x64.zip")
@@ -332,6 +334,10 @@ jobs:
               fi
             done
           fi
+          python3 .github/scripts/bundle_sidecars_macos.py merge-universal \
+            --arm-app "$APP_ARM" \
+            --x64-app "$APP_X64" \
+            --uni-app "$APP_UNI"
           verify_self_contained_aria2 "$APP_UNI"
           "$APP_UNI/Contents/MacOS/aria2c" --version | head -n 2
           codesign --force --deep --sign - "$APP_UNI"

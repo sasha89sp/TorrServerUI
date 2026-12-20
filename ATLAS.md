@@ -14,6 +14,12 @@
 - `docs/Прочитай меня — Запуск на macOS.txt` — русская инструкция для пользователей macOS (снятие карантина Gatekeeper `xattr -cr` и встроенный `aria2c`).
 - `.github/scripts/bundle_macos_aria2.py` — скрипт упаковки `aria2c` и всех не-системных Homebrew `.dylib` в `AsrX.app/Contents/MacOS/` + `Contents/Frameworks/` (arm64 / x64 / universal).
 - `.github/scripts/bundle_macos_mpv.py` — рекурсивная упаковка `libmpv.2.dylib` и всех зависимых Homebrew `.dylib` в `AsrX.app/Contents/Frameworks/` с переписыванием путей через `install_name_tool` (`@loader_path/...`) и подписью `codesign`.
+- `.github/scripts/bundle_sidecars_win.ps1` — предупаковка готовых sidecar-бинарников Windows x64 (`TorrServer`, `aria2c`, `rqbit`, `wireproxy`, `tor`, `lyrebird`, `yt-dlp`).
+- `.github/scripts/bundle_sidecars_macos.py` — предупаковка готовых sidecar-бинарников macOS (`arm64` / `x64` / `universal` с `lipo`).
+- `.github/scripts/bundle_sidecars_android.sh` — предупаковка Android W^X AArch64 sidecar-бинарников (`libtor.so`, `liblyrebird.so`, опц. `librqbit_bin.so`, `libwireproxy.so`, `libaria2c.so`) в `jniLibs/arm64-v8a/`.
+- `crates/rqbit/src/sidecar.rs`, `crates/rqbit/src/sidecar_http.rs` — менеджер процесса внешнего бинарника `rqbit` (default) и минимальный HTTP/1.1 loopback-клиент REST API.
+- `crates/infra/src/vpn/external_tor.rs` — менеджер внешнего процесса `tor` (+ `lyrebird`) с `torrc`, парсингом `Bootstrapped N%` и `SIGNAL NEWNYM` через `ControlPort`.
+- `crates/platform/src/audio_player_mpv.rs` — десктопный аудиоплеер поверх бандлированного `libmpv` (`vid=no`, `vo=null`, crossfade), заменяющий `rodio`/`symphonia-all` по умолчанию.
 - `.github/workflows/build-windows.yml` — параллельные тесты (`cargo-nextest` + `lld-link`, `debug=0`) и релизная сборка Windows x64 portable (`AsrX-windows-x64.exe` и `AsrX-windows-x64-portable.zip`) с переключателем `use_lto` (`fast` на тестах / `thin` по тегу) и раздельным кешем.
 - `.github/workflows/build-macos.yml` — параллельные тесты (`cargo-nextest`), параллельные релизные сборки `arm64`/`x64` (`use_lto`: `fast`/`thin`) и упаковка `AsrX-macos-arm64.zip`, `AsrX-macos-x64.zip`, `AsrX-macos-universal.dmg`.
 - `.github/workflows/build-android.yml` — параллельные тесты (`cargo-nextest` на Linux + `cargo ndk --no-run` для `arm64-v8a`) и релизная сборка Android arm64 APK → `AsrX-android.apk` (`use_lto`: `fast`/`thin`).

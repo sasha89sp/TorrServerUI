@@ -1,12 +1,25 @@
 mod control;
 mod manager;
+mod snapshot;
+#[cfg(not(feature = "engine"))]
+mod sidecar;
+#[cfg(not(feature = "engine"))]
+mod sidecar_http;
 
 pub use manager::RqbitManager;
+#[cfg(not(feature = "engine"))]
+pub use sidecar::{locate_rqbit_binary, register_rqbit_search_dirs};
+#[cfg(feature = "engine")]
+pub fn register_rqbit_search_dirs(_dirs: Vec<std::path::PathBuf>) {}
+#[cfg(feature = "engine")]
+pub fn locate_rqbit_binary(_state_dir: &std::path::Path) -> Option<std::path::PathBuf> {
+    None
+}
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Idle duration after which the On-Demand `librqbit` session shuts down cleanly (RAM -> 0 MB).
+/// Idle duration after which the On-Demand `rqbit` session shuts down cleanly (RAM -> 0 MB).
 pub const IDLE_SHUTDOWN_SECS: u64 = 45;
 
 #[derive(Debug, Clone)]
@@ -62,11 +75,7 @@ pub struct RqbitRuntimeSnapshot {
 impl Default for RqbitRuntimeSnapshot {
     fn default() -> Self {
         Self {
-            state: if cfg!(feature = "engine") {
-                RqbitRuntimeState::Sleeping
-            } else {
-                RqbitRuntimeState::Disabled
-            },
+            state: RqbitRuntimeState::Sleeping,
             active_downloads: 0,
             active_seeding: 0,
             live_down_bps: 0,
@@ -203,7 +212,7 @@ pub fn match_file_index(
 }
 
 pub fn is_engine_compiled() -> bool {
-    cfg!(feature = "engine")
+    cfg!(feature = "engine") || locate_rqbit_binary(Path::new("")).is_some()
 }
 
 #[cfg(test)]

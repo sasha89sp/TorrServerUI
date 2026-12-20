@@ -24,7 +24,7 @@ use arti_client::TorClient;
 #[cfg(feature = "embedded-tor")]
 use tokio::net::TcpListener;
 
-const BG_FAIL_COOLDOWN_SECS: u64 = 90;
+pub(crate) const BG_FAIL_COOLDOWN_SECS: u64 = 90;
 
 pub struct EmbeddedTorBackend {
     tor_dir: PathBuf,
@@ -32,26 +32,26 @@ pub struct EmbeddedTorBackend {
     traffic: Arc<VpnTrafficCounter>,
     state: Arc<Mutex<TorInner>>,
     generation: Arc<AtomicU64>,
-    #[cfg(feature = "embedded-tor")]
     boot_lock: Arc<tokio::sync::Mutex<()>>,
-    #[cfg(feature = "embedded-tor")]
     cancel_notify: Arc<tokio::sync::Notify>,
 }
 
-struct TorInner {
-    running: bool,
-    bootstrapping: bool,
-    bootstrap_pct: u8,
-    bootstrap_stage: String,
-    socks_port: u16,
+pub(crate) struct TorInner {
+    pub(crate) running: bool,
+    pub(crate) bootstrapping: bool,
+    pub(crate) bootstrap_pct: u8,
+    pub(crate) bootstrap_stage: String,
+    pub(crate) socks_port: u16,
     #[allow(dead_code)]
-    bridges_fingerprint: String,
-    last_error: String,
-    cooldown_until: Option<Instant>,
-    last_activity: Option<Instant>,
-    circuit_epoch: u64,
+    pub(crate) bridges_fingerprint: String,
+    pub(crate) last_error: String,
+    pub(crate) cooldown_until: Option<Instant>,
+    pub(crate) last_activity: Option<Instant>,
+    pub(crate) circuit_epoch: u64,
     #[cfg(feature = "embedded-tor")]
-    server_abort: Option<tokio::task::AbortHandle>,
+    pub(crate) server_abort: Option<tokio::task::AbortHandle>,
+    #[cfg(not(feature = "embedded-tor"))]
+    pub(crate) ext_proc: Option<super::external_tor::ExternalTorProcess>,
 }
 
 impl EmbeddedTorBackend {
@@ -77,17 +77,24 @@ impl EmbeddedTorBackend {
                 circuit_epoch: 0,
                 #[cfg(feature = "embedded-tor")]
                 server_abort: None,
+                #[cfg(not(feature = "embedded-tor"))]
+                ext_proc: None,
             })),
             generation: Arc::new(AtomicU64::new(0)),
-            #[cfg(feature = "embedded-tor")]
             boot_lock: Arc::new(tokio::sync::Mutex::new(())),
-            #[cfg(feature = "embedded-tor")]
             cancel_notify: Arc::new(tokio::sync::Notify::new()),
         }
     }
 
     pub fn is_compiled_in() -> bool {
-        cfg!(feature = "embedded-tor")
+        #[cfg(feature = "embedded-tor")]
+        {
+            true
+        }
+        #[cfg(not(feature = "embedded-tor"))]
+        {
+            super::external_tor::find_tor_binary(std::path::Path::new("")).is_some()
+        }
     }
 
     pub fn tor_dir(&self) -> PathBuf {
@@ -138,8 +145,13 @@ impl EmbeddedTorBackend {
             .last_activity
             .map(|t| t.elapsed().as_secs())
             .unwrap_or(0);
+        #[cfg(feature = "embedded-tor")]
+        let available = true;
+        #[cfg(not(feature = "embedded-tor"))]
+        let available = super::external_tor::find_tor_binary(&self.tor_dir).is_some();
+
         let status_note = format_tor_status_note(
-            Self::is_compiled_in(),
+            available,
             cfg,
             guard.bootstrapping,
             guard.bootstrap_pct,
@@ -152,7 +164,7 @@ impl EmbeddedTorBackend {
         );
 
         TorRuntimeStatus {
-            compiled_in: Self::is_compiled_in(),
+            compiled_in: available,
             enabled: cfg.enabled,
             running: guard.running,
             bootstrapping: guard.bootstrapping,
@@ -178,7 +190,6 @@ impl EmbeddedTorBackend {
                 guard.last_error = "Подключение к Tor отменено.".to_string();
             }
         }
-        #[cfg(feature = "embedded-tor")]
         self.cancel_notify.notify_waiters();
     }
 
@@ -225,49 +236,40 @@ impl EmbeddedTorBackend {
 
         #[cfg(not(feature = "embedded-tor"))]
         {
-            let _ = (honor_cooldown, force_rebuild);
-            return Err(
-                "Встроенный Tor отключён при сборке (фича embedded-tor).".to_string(),
-            );
+            return super::external_tor::ensure_external_tor_started(
+                &self.tor_dir,
+                cfg,
+                &self.state,
+                &self.generation,
+                &self.boot_lock,
+                &self.cancel_notify,
+                honor_cooldown,
+                force_rebuild,
+            )
+            .await;
         }
 
         #[cfg(feature = "embedded-tor")]
         {
             if honor_cooldown {
-                let guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
-                if let Some(until) = guard.cooldown_until {
-                    if Instant::now() < until {
-                        let msg = if guard.last_error.is_empty() {
-                            "Tor временно недоступен (пауза перед повтором).".to_string()
-                        } else {
-                            guard.last_error.clone()
-                        };
-                        return Err(msg);
-                    }
+                let g = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                if g.cooldown_until.map(|u| Instant::now() < u).unwrap_or(false) {
+                    let msg = if g.last_error.is_empty() { "Tor временно недоступен (пауза перед повтором).".to_string() } else { g.last_error.clone() };
+                    return Err(msg);
                 }
             }
-
             let _boot_guard = self.boot_lock.lock().await;
             let port = cfg.effective_port();
             let bridges_fp = cfg.bridges_text.trim().to_string();
             let socks_url = format!("socks5h://127.0.0.1:{port}");
-
             {
-                let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
-                if !force_rebuild
-                    && guard.running
-                    && guard.socks_port == port
-                    && guard.bridges_fingerprint == bridges_fp
-                {
-                    guard.last_activity = Some(Instant::now());
+                let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                if !force_rebuild && g.running && g.socks_port == port && g.bridges_fingerprint == bridges_fp {
+                    g.last_activity = Some(Instant::now());
                     return Ok(socks_url);
                 }
-                if honor_cooldown {
-                    if let Some(until) = guard.cooldown_until {
-                        if Instant::now() < until {
-                            return Err(guard.last_error.clone());
-                        }
-                    }
+                if honor_cooldown && g.cooldown_until.map(|u| Instant::now() < u).unwrap_or(false) {
+                    return Err(g.last_error.clone());
                 }
             }
 
@@ -484,6 +486,10 @@ impl EmbeddedTorBackend {
         #[cfg(feature = "embedded-tor")]
         if let Some(h) = guard.server_abort.take() {
             h.abort();
+        }
+        #[cfg(not(feature = "embedded-tor"))]
+        if let Some(mut proc_h) = guard.ext_proc.take() {
+            proc_h.stop();
         }
         guard.running = false;
         guard.bootstrapping = false;
