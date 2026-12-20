@@ -21,7 +21,10 @@ use crate::embedded_player_queries::{
     apply_demuxer_cache_json, parse_audio_devices, parse_chapter_list, parse_track_list,
 };
 
-pub use crate::embedded_player_ffi::probe_libmpv_library;
+pub use crate::embedded_player_ffi::{
+    create_video_child_hwnd, destroy_video_child_hwnd, get_parent_client_size,
+    position_video_child_hwnd, probe_libmpv_library,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EmbeddedRenderBackend {
@@ -47,6 +50,8 @@ pub struct EmbeddedOpenOptions<'a> {
     pub render_mode: PlayerRenderMode,
     /// Optional parent `HWND` (Windows) for embedding zero-copy `vo=gpu` child surface.
     pub parent_hwnd: isize,
+    /// Optional child `HWND` pre-created on the UI thread (avoids cross-thread Win32 deadlock).
+    pub precreated_child_hwnd: isize,
     pub volume_boost_max: u32,
     pub auth_header: Option<&'a str>,
 }
@@ -63,6 +68,7 @@ pub struct EmbeddedPlayerSession {
     handle: *mut MpvHandle,
     render_ctx: *mut MpvRenderContext,
     child_hwnd: isize,
+    owns_child_hwnd: bool,
     backend: EmbeddedRenderBackend,
     dirty_flag: Box<AtomicBool>,
     pub af_state: AudioFilterState,
@@ -92,10 +98,17 @@ impl EmbeddedPlayerSession {
         };
 
         let mut child_hwnd = 0;
-        if backend == EmbeddedRenderBackend::HardwareGpu && opts.parent_hwnd != 0 {
-            child_hwnd = create_video_child_hwnd(opts.parent_hwnd, 0, 56, 800, 450);
-            if child_hwnd == 0 {
-                backend = EmbeddedRenderBackend::Software;
+        let mut owns_child_hwnd = false;
+        if backend == EmbeddedRenderBackend::HardwareGpu {
+            if opts.precreated_child_hwnd != 0 {
+                child_hwnd = opts.precreated_child_hwnd;
+                owns_child_hwnd = false;
+            } else if opts.parent_hwnd != 0 {
+                child_hwnd = create_video_child_hwnd(opts.parent_hwnd, 0, 44, 800, 450);
+                owns_child_hwnd = child_hwnd != 0;
+                if child_hwnd == 0 {
+                    backend = EmbeddedRenderBackend::Software;
+                }
             }
         }
 
@@ -104,6 +117,7 @@ impl EmbeddedPlayerSession {
             handle,
             render_ctx: ptr::null_mut(),
             child_hwnd,
+            owns_child_hwnd,
             backend,
             dirty_flag: Box::new(AtomicBool::new(true)),
             af_state: AudioFilterState::default(),
@@ -120,6 +134,8 @@ impl EmbeddedPlayerSession {
             session.set_option("gpu-context", "auto");
             session.set_option("osc", "no");
             session.set_option("osd-level", "1");
+            session.set_option("keepaspect", "yes");
+            session.set_option("video-unscaled", "no");
             session.set_option("input-default-bindings", "no");
             session.set_option("input-vo-keyboard", "no");
             if session.child_hwnd != 0 {
@@ -218,6 +234,17 @@ impl EmbeddedPlayerSession {
 
     pub fn loaded_library(&self) -> &str {
         &self.api.loaded_from
+    }
+
+    pub fn child_hwnd(&self) -> isize {
+        self.child_hwnd
+    }
+
+    /// Transfers ownership of the child `HWND` so the caller can destroy it on the UI thread.
+    pub fn take_child_hwnd(&mut self) -> isize {
+        let h = self.child_hwnd;
+        self.child_hwnd = 0;
+        h
     }
 
     pub fn update_gpu_viewport(&self, x: i32, y: i32, w: i32, h: i32, visible: bool) {
@@ -416,7 +443,7 @@ impl Drop for EmbeddedPlayerSession {
             unsafe { (self.api.mpv_terminate_destroy)(self.handle) };
             self.handle = ptr::null_mut();
         }
-        if self.child_hwnd != 0 {
+        if self.owns_child_hwnd && self.child_hwnd != 0 {
             destroy_video_child_hwnd(self.child_hwnd);
             self.child_hwnd = 0;
         }

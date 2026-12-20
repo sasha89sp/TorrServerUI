@@ -1,8 +1,9 @@
-import { LineEdit, ListView } from "std-widgets.slint";
+import { ListView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { P2pState } from "../p2p_state.slint";
 import { P2pCatalogRow } from "../types.slint";
 import { P2pBtn, CommChip, CommIconBtn, CommBadge } from "community_widgets.slint";
+import { ClipboardLineEdit } from "clipboard_line_edit.slint";
 
 export component CommunityCatalogView inherits VerticalLayout {
     in property <bool> compact: false;
@@ -55,9 +56,9 @@ export component CommunityCatalogView inherits VerticalLayout {
 
             HorizontalLayout {
                 spacing: 6px;
-                LineEdit {
+                ClipboardLineEdit {
                     horizontal-stretch: 1;
-                    height: 28px;
+                    compact: true;
                     placeholder-text: "Поиск по каталогу...";
                     text <=> P2pState.catalog-query;
                     edited(val) => { P2pState.load-catalog(P2pState.active-room-id, P2pState.catalog-category-index, val); }
@@ -224,6 +225,11 @@ export component CommunityCatalogView inherits VerticalLayout {
                                     compact: true;
                                     label: "Скачать";
                                     clicked => { P2pState.open-magnet-in-downloader(item.magnet-uri); }
+                                }
+                                if item.has-magnet : P2pBtn {
+                                    compact: true;
+                                    label: "Коп. magnet";
+                                    clicked => { P2pState.copy-p2p-text(item.magnet-uri, "Magnet-ссылка"); }
                                 }
                                 if item.has-ticket : P2pBtn {
                                     compact: true;

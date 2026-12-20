@@ -18,6 +18,7 @@ pub mod music_ext;
 pub mod music_filter;
 pub mod music_match;
 pub mod music_playlists;
+pub mod music_providers;
 pub mod music_query;
 pub mod p2p_settings;
 pub mod player_models;
@@ -95,6 +96,7 @@ pub use music_match::{
 pub use music_playlists::{
     parse_m3u_playlist, split_playlist_artist_title, CustomMusicPlaylist, M3uParsedEntry,
 };
+pub use music_providers::{MusicProviderId, MusicProviderSettings};
 pub use music_query::pick_smart_wave_query_with_chart;
 pub use player_models::{
     eq_preset_gains, format_player_time, parse_timecode_to_secs, PlayerAudioDevice, PlayerBookmark,

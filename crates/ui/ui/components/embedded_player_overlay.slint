@@ -39,31 +39,26 @@ component PlayerCtrlBtn inherits Rectangle {
 }
 
 export component EmbeddedPlayerOverlay inherits Rectangle {
-    background: EmbeddedPlayerState.is-gpu-mode ? #00000000 : #05070BF5;
+    background: #05070B;
     property <length> top-bar-h: EmbeddedPlayerState.hud-visible ? 44px : 0px;
     property <length> bot-bar-h: EmbeddedPlayerState.hud-visible ? 98px : 0px;
-    property <length> drawer-w: EmbeddedPlayerState.drawer-open ? 340px : 0px;
+    property <length> drawer-w: EmbeddedPlayerState.drawer-open ? 332px : 0px;
 
     forward-focus: player-keys;
 
-    changed width => {
+    function notify-resize() {
         EmbeddedPlayerState.viewport-resized(
             round((self.width - root.drawer-w) / 1px),
             round((self.height - root.top-bar-h - root.bot-bar-h) / 1px)
         );
     }
-    changed height => {
-        EmbeddedPlayerState.viewport-resized(
-            round((self.width - root.drawer-w) / 1px),
-            round((self.height - root.top-bar-h - root.bot-bar-h) / 1px)
-        );
-    }
-    changed drawer-w => {
-        EmbeddedPlayerState.viewport-resized(
-            round((self.width - root.drawer-w) / 1px),
-            round((self.height - root.top-bar-h - root.bot-bar-h) / 1px)
-        );
-    }
+
+    init => { root.notify-resize(); }
+    changed width => { root.notify-resize(); }
+    changed height => { root.notify-resize(); }
+    changed drawer-w => { root.notify-resize(); }
+    changed top-bar-h => { root.notify-resize(); }
+    changed bot-bar-h => { root.notify-resize(); }
 
     player-keys := FocusScope {
         width: parent.width;
@@ -164,7 +159,7 @@ export component EmbeddedPlayerOverlay inherits Rectangle {
             Rectangle {
                 horizontal-stretch: 1;
                 clip: true;
-                background: EmbeddedPlayerState.is-gpu-mode ? transparent : #05070B;
+                background: #05070B;
 
                 if !EmbeddedPlayerState.is-gpu-mode && EmbeddedPlayerState.has-frame : Image {
                     width: parent.width;

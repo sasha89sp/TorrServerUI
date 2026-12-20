@@ -1,7 +1,7 @@
-import { LineEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { P2pState } from "../p2p_state.slint";
 import { P2pBtn, CommChip, CommIconBtn, CommBadge } from "community_widgets.slint";
+import { ClipboardLineEdit } from "clipboard_line_edit.slint";
 
 export component CommunityModals inherits Rectangle {
     // Local form buffers for create-room & publish-catalog modals
@@ -56,7 +56,7 @@ export component CommunityModals inherits Rectangle {
 
                 if P2pState.create-room-tab == 0 : VerticalLayout {
                     spacing: 8px;
-                    LineEdit { height: 32px; placeholder-text: "Название группы или канала..."; text <=> root.new-room-name; }
+                    ClipboardLineEdit { placeholder-text: "Название группы или канала..."; text <=> root.new-room-name; }
                     HorizontalLayout {
                         spacing: 5px;
                         CommChip { label: "Группа"; active: root.new-room-kind == 0; clicked => { root.new-room-kind = 0; } }
@@ -78,7 +78,7 @@ export component CommunityModals inherits Rectangle {
                 if P2pState.create-room-tab == 1 : VerticalLayout {
                     spacing: 8px;
                     Text { text: "Вставьте EndpointId или карточку asrx-contact://v1/ близкого:"; color: Theme.text-secondary; font-size: Theme.font-meta; wrap: word-wrap; }
-                    LineEdit { height: 32px; placeholder-text: "EndpointId или asrx-contact://v1/..."; text <=> root.dm-peer-input; }
+                    ClipboardLineEdit { show-paste-btn: true; placeholder-text: "EndpointId или asrx-contact://v1/..."; text <=> root.dm-peer-input; }
                     HorizontalLayout {
                         spacing: 6px;
                         P2pBtn {
@@ -101,7 +101,7 @@ export component CommunityModals inherits Rectangle {
                 if P2pState.create-room-tab == 2 : VerticalLayout {
                     spacing: 8px;
                     Text { text: "Вставьте пригласительный билет комнаты:"; color: Theme.text-secondary; font-size: Theme.font-meta; }
-                    LineEdit { height: 32px; placeholder-text: "asrx-invite://..."; text <=> root.inv-input; }
+                    ClipboardLineEdit { show-paste-btn: true; placeholder-text: "asrx-invite://..."; text <=> root.inv-input; }
                     P2pBtn {
                         primary: true; label: "Войти по билету";
                         clicked => {
@@ -119,8 +119,8 @@ export component CommunityModals inherits Rectangle {
                     Text { text: "Код страны (ISO: RU, DE, KZ, US) и необязательный город:"; color: Theme.text-secondary; font-size: Theme.font-meta; wrap: word-wrap; }
                     HorizontalLayout {
                         spacing: 6px;
-                        LineEdit { width: 88px; height: 32px; placeholder-text: "RU"; text <=> root.geo-cc; }
-                        LineEdit { horizontal-stretch: 1; height: 32px; placeholder-text: "Город (напр. moscow)"; text <=> root.geo-city; }
+                        ClipboardLineEdit { width: 112px; compact: true; placeholder-text: "RU"; text <=> root.geo-cc; }
+                        ClipboardLineEdit { horizontal-stretch: 1; compact: true; placeholder-text: "Город (напр. moscow)"; text <=> root.geo-city; }
                     }
                     P2pBtn {
                         primary: true; label: "Подключиться к гео-комнате";
@@ -165,8 +165,8 @@ export component CommunityModals inherits Rectangle {
                     P2pBtn { compact: true; label: "Копировать ID"; clicked => { P2pState.copy-p2p-text(P2pState.peer-card-id, "EndpointId"); } }
                 }
                 Text { text: "Локальное имя (Petname):"; color: Theme.text-secondary; font-size: 11px; font-weight: 600; }
-                LineEdit {
-                    height: 30px; placeholder-text: "Напр. Дима (Москва)";
+                ClipboardLineEdit {
+                    placeholder-text: "Напр. Дима (Москва)";
                     text <=> P2pState.peer-card-petname;
                 }
                 HorizontalLayout {
@@ -240,15 +240,15 @@ export component CommunityModals inherits Rectangle {
                     CommChip { label: "Игры"; active: root.pub-cat == 4; clicked => { root.pub-cat = 4; } }
                     CommChip { label: "Книги"; active: root.pub-cat == 5; clicked => { root.pub-cat = 5; } }
                 }
-                LineEdit { height: 30px; placeholder-text: "Название фильма, альбома или программы..."; text <=> root.pub-title; }
+                ClipboardLineEdit { placeholder-text: "Название фильма, альбома или программы..."; text <=> root.pub-title; }
                 HorizontalLayout {
                     spacing: 6px;
-                    LineEdit { width: 110px; height: 30px; placeholder-text: "Год / Версия"; text <=> root.pub-year; }
-                    LineEdit { horizontal-stretch: 1; height: 30px; placeholder-text: "Теги через запятую..."; text <=> root.pub-tags; }
+                    ClipboardLineEdit { width: 132px; compact: true; placeholder-text: "Год / Версия"; text <=> root.pub-year; }
+                    ClipboardLineEdit { horizontal-stretch: 1; compact: true; placeholder-text: "Теги через запятую..."; text <=> root.pub-tags; }
                 }
-                LineEdit { height: 30px; placeholder-text: "Описание: озвучка, качество, примечания (необяз.)..."; text <=> root.pub-desc; }
-                LineEdit { height: 30px; placeholder-text: "magnet:?xt=urn:btih:..."; text <=> root.pub-magnet; }
-                LineEdit { height: 30px; placeholder-text: "BLAKE3-хеш (обяз. для категории «Софт»)"; text <=> root.pub-blake3; }
+                ClipboardLineEdit { placeholder-text: "Описание: озвучка, качество, примечания (необяз.)..."; text <=> root.pub-desc; }
+                ClipboardLineEdit { show-paste-btn: true; placeholder-text: "magnet:?xt=urn:btih:..."; text <=> root.pub-magnet; }
+                ClipboardLineEdit { show-paste-btn: true; placeholder-text: "BLAKE3-хеш (обяз. для категории «Софт»)"; text <=> root.pub-blake3; }
                 HorizontalLayout {
                     spacing: 8px;
                     P2pBtn {

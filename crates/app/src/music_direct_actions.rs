@@ -1,8 +1,8 @@
 use chrono::Utc;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use torrserver_core::{MusicSearchFormat, MusicTrack, PinnedMusicPlaylist};
-use torrserver_infra::search_direct_music_tracks;
+use torrserver_core::{music_track_match_score, MusicSearchFormat, MusicTrack, PinnedMusicPlaylist};
+use torrserver_infra::search_direct_music_tracks_with_settings;
 use torrserver_ui::slint;
 use torrserver_ui::MainWindow;
 
@@ -209,20 +209,36 @@ pub fn handle_chart_track_extra_action(
     let c = Arc::clone(ctrl);
     ctrl.runtime.spawn(async move {
         let proxy = resolve_active_vpn_socks5h(&c);
-        let ytdlp_en = c.settings.lock().map(|s| s.music.ytdlp_enabled).unwrap_or(true);
-        let ytdlp = c.music.active_ytdlp_path(ytdlp_en);
-        let direct = search_direct_music_tracks(
+        let music_cfg = c.settings.lock().map(|s| s.music.clone()).unwrap_or_default();
+        let ytdlp = c.music.active_ytdlp_path(music_cfg.ytdlp_enabled);
+        let direct = search_direct_music_tracks_with_settings(
             &q,
             MusicSearchFormat::Any,
             proxy.as_deref(),
             ytdlp.as_deref(),
-            4,
+            8,
+            &music_cfg.providers,
         )
         .await;
-        if let Some(track) = direct.tracks.into_iter().next() {
+        let matched = direct
+            .tracks
+            .into_iter()
+            .filter_map(|t| {
+                let s = music_track_match_score(&t.title, &t.artist, &t.file_name, &item.title, &item.artist);
+                (s > 0).then_some((s, t))
+            })
+            .max_by_key(|(s, _)| *s)
+            .map(|(_, t)| t);
+        if let Some(track) = matched {
             dispatch_track_action(&c, weak, track, action, false);
         } else {
-            show_toast(&c.runtime, &weak, format!("Не удалось найти трек «{q}»"));
+            let msg = crate::music_fallback::format_provider_error_summary(
+                &item.artist,
+                &item.title,
+                &direct.failed_providers,
+                None,
+            );
+            show_toast(&c.runtime, &weak, msg);
         }
     });
 }

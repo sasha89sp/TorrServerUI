@@ -166,8 +166,8 @@ pub fn check_cold_start_bootstrap_async(
                     });
                 }
                 Err(err) => {
-                    let msg = format!("Bootstrap P2P недоступен: {err}");
-                    c.logger.warn(msg.clone());
+                    let msg = format!("{err}");
+                    c.logger.warn(format!("Bootstrap P2P unavailable: {msg}"));
                     let _ = slint::invoke_from_event_loop(move || {
                         if let Some(win) = weak.upgrade() {
                             win.global::<P2pState>()

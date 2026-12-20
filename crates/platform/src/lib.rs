@@ -55,7 +55,9 @@ pub use dialogs::{
 };
 pub use dpapi::{dpapi_protect, dpapi_unprotect};
 pub use embedded_player::{
-    probe_libmpv_library, EmbeddedOpenOptions, EmbeddedPlayerSession, EmbeddedRenderBackend,
+    create_video_child_hwnd, destroy_video_child_hwnd, get_parent_client_size,
+    position_video_child_hwnd, probe_libmpv_library, EmbeddedOpenOptions, EmbeddedPlayerSession,
+    EmbeddedRenderBackend,
 };
 pub use media_controls::{poll_android_media_action, OsMediaControls, OsMediaEvent};
 pub use notify::send_os_notification;

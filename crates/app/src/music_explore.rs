@@ -9,7 +9,7 @@ use torrserver_core::{
 };
 use torrserver_infra::{
     extract_playable_tracks_with_options, fetch_music_chart, fetch_torrent_details,
-    find_cover_file_in_torrent, search_direct_music_tracks,
+    find_cover_file_in_torrent, search_direct_music_tracks_with_settings,
 };
 use torrserver_ui::slint;
 use torrserver_ui::MainWindow;
@@ -124,17 +124,19 @@ pub fn play_chart_track_action(
             .unwrap_or_default();
         let query = format!("{} {}", item.artist, item.title);
 
-        // Step 1: Fast keyless direct match (Hitmotop / Sefon / SoundCloud / YouTube Music)
+        // Step 1: Fast keyless direct match honoring user-enabled providers & priority order.
         let proxy = resolve_active_vpn_socks5h(&c);
         let ytdlp = c.music.active_ytdlp_path(music_cfg.ytdlp_enabled);
-        let direct = search_direct_music_tracks(
+        let direct = search_direct_music_tracks_with_settings(
             &query,
             MusicSearchFormat::Any,
             proxy.as_deref(),
             ytdlp.as_deref(),
-            6,
+            12,
+            &music_cfg.providers,
         )
         .await;
+        let direct_failed = direct.failed_providers.clone();
         if let Some(mut best_direct) = direct
             .tracks
             .into_iter()
@@ -265,7 +267,12 @@ pub fn play_chart_track_action(
         }
 
         c.music.mark_loading(false);
-        let msg = format!("Не удалось найти «{} — {}» на трекерах", item.artist, item.title);
+        let msg = crate::music_fallback::format_provider_error_summary(
+            &item.artist,
+            &item.title,
+            &direct_failed,
+            Some("на трекерах совпадений нет"),
+        );
         c.music.set_status(msg.clone());
         push_music_ui_async(&c, &weak);
         show_toast(&c.runtime, &weak, msg);

@@ -2,11 +2,11 @@ use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use torrserver_core::{
-    format_music_duration, MusicDiscoveryLevel, MusicLanguageFilter, MusicSettings,
-    MusicTrack, MusicWaveFilter,
+    format_music_duration, MusicDiscoveryLevel, MusicLanguageFilter, MusicProviderId,
+    MusicSettings, MusicTrack, MusicWaveFilter,
 };
 use torrserver_ui::slint::{Color, ComponentHandle, ModelRc, SharedString, VecModel};
-use torrserver_ui::{MainWindow, MusicPinnedTabRow, MusicState, MusicWaveTrackRow};
+use torrserver_ui::{MainWindow, MusicPinnedTabRow, MusicProviderRow, MusicState, MusicWaveTrackRow};
 
 use crate::music_bridge::push_music_ui_async;
 use crate::music_direct_actions::{
@@ -70,6 +70,30 @@ pub fn sync_extra_music_ui(
     m.set_ytdlp_enabled(cfg.ytdlp_enabled);
     m.set_ytdlp_installed(ctrl.music.ytdlp_installed.load(Ordering::SeqCst));
     m.set_ytdlp_installing(ctrl.music.ytdlp_installing.load(Ordering::SeqCst));
+    let prov_rows: Vec<MusicProviderRow> = cfg
+        .providers
+        .normalized_order()
+        .into_iter()
+        .enumerate()
+        .map(|(idx, id)| MusicProviderRow {
+            key: SharedString::from(id.key()),
+            label: SharedString::from(if id == MusicProviderId::Custom && !cfg.providers.custom_name.trim().is_empty() {
+                cfg.providers.custom_name.trim()
+            } else {
+                id.label_ru()
+            }),
+            enabled: cfg.providers.is_enabled(id),
+            position: (idx + 1) as i32,
+        })
+        .collect();
+    m.set_provider_rows(ModelRc::new(VecModel::from(prov_rows)));
+    m.set_provider_order_summary(SharedString::from(cfg.providers.priority_summary_ru()));
+    m.set_custom_provider_name(SharedString::from(cfg.providers.custom_name.as_str()));
+    m.set_custom_provider_url(SharedString::from(cfg.providers.custom_url_template.as_str()));
+    let health = torrserver_infra::music_provider_health_summary();
+    if !health.is_empty() {
+        m.set_provider_health_text(SharedString::from(health));
+    }
 
     let q_count = ctrl.music.queue.lock().map(|q| q.len()).unwrap_or(0);
     m.set_queue_count(q_count as i32);
@@ -348,5 +372,53 @@ pub fn wire_extra_music_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         m.on_install_ytdlp(move || install_ytdlp_action(&c, w.clone()));
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        m.on_toggle_music_provider(move |key| {
+            if let Some(id) = MusicProviderId::from_key(key.as_str()) {
+                c.mutate_settings(|s| {
+                    let next = !s.music.providers.is_enabled(id);
+                    s.music.providers.set_enabled(id, next);
+                    if id == MusicProviderId::YtDlp { s.music.ytdlp_enabled = next; }
+                });
+                push_music_ui_async(&c, &w);
+            }
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        m.on_move_music_provider(move |key, delta| {
+            if let Some(id) = MusicProviderId::from_key(key.as_str()) {
+                c.mutate_settings(|s| s.music.providers.move_priority(id, delta as isize));
+                push_music_ui_async(&c, &w);
+            }
+        });
+    }
+    {
+        let c = Arc::clone(ctrl);
+        let w = ui.as_weak();
+        m.on_save_custom_music_provider(move |name, url| {
+            let tpl = url.trim().to_string();
+            let valid = tpl.is_empty()
+                || ((tpl.starts_with("http://") || tpl.starts_with("https://")) && tpl.contains("{query}"));
+            if !valid {
+                show_toast(&c.runtime, &w, "URL должен начинаться с http(s):// и содержать {query}");
+                return;
+            }
+            c.mutate_settings(|s| {
+                s.music.providers.custom_name = name.trim().to_string();
+                s.music.providers.custom_url_template = tpl.clone();
+                s.music.providers.enable_custom = !tpl.is_empty();
+            });
+            show_toast(
+                &c.runtime,
+                &w,
+                if tpl.is_empty() { "Свой источник очищен" } else { "Свой музыкальный источник сохранён" },
+            );
+            push_music_ui_async(&c, &w);
+        });
     }
 }

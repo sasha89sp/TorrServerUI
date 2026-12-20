@@ -160,6 +160,7 @@ export global P2pState {
     callback open-magnet-in-downloader(string);
     callback watch-magnet-in-matrix(string);
     callback copy-p2p-text(string, string);
+    callback read-clipboard-text() -> string;
 
     // Family contact tickets (asrx-contact://v1/), typing, voice notes & OS notifications
     in-out property <bool> voice-recording: false;

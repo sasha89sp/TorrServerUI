@@ -1,13 +1,15 @@
 project: AsrX
 version: "1.5.0"
 current_stage: 8
-last_updated: "2026-12-19"
+last_updated: "2026-12-20"
 next_action: >
-  Завершена Волна 13 ветки v1.5.0:
-  (1) Исправлены 4 проблемы P2P: комната `community-ru` открыта для записи (`PrivateGroup` + миграция БД); кастомные комнаты `CatalogRoom` изолированы по `source_room_id`, поддерживают синхронизацию (`SyncRequest` + `SyncStore`) и описание в форме публикации, сразу выбираются при создании и корректно открываются из глобального поиска; входящие `EditEvent`/`DeleteTombstone`/`VoteEvent` обновляют открытый UI в реальном времени (`MessageEdited`/`MessageDeleted`/`CatalogItemUpdated`).
-  (2) Экран «О программе» (`secondary_views.slint`) разделён на 4 подвкладки («Обзор и обновления», «Инструкция» `about_guide_tab.slint`, «Чек-лист (QA)» `about_qa_tab.slint` + `qa_checklist.rs`, «Open Source и История») с 6-темным руководством для новичков, 11 интерактивными сценариями проверки (персистятся в `settings.extra["qa_checklist_statuses_v1"]`) и кнопкой «Копировать отчёт (для чата)».
-  (3) В `AGENTS.md` (Правило 7), `.github/workflows/release.yml` и `SPEC.md` зафиксировано обязательное обновление `about_guide_tab.slint`, `qa_checklist.rs` и `CHANGELOG.md` при каждом выпуске новой версии (ADR-066).
-  Примечание: в контейнере превью AI Studio установлен только Node/Vite (без `cargo`/Android SDK); полную нативную сборку Windows/macOS/Android и прогон `cargo test` необходимо запустить в GitHub Actions CI.
+  Завершена Волна 14 ветки v1.5.0:
+  (1) Буфер обмена и шторка «Сообщества»: внедрён `ClipboardLineEdit` (`Ctrl+V/C/X` на EN и RU раскладке, кнопка вставки, меню `⋮`), ПКМ-меню на сообщениях и быстрые кнопки копирования, устранены вертикальные разрывы в `CommunityDrawer` и добавлена подсказка про `Relay-only`.
+  (2) Встроенный GPU-плеер `libmpv` (Windows): создание/позиционирование/удаление Win32 дочернего `HWND` (`SS_BLACKRECT`, `GetClientRect` + кэш геометрии) вынесены строго на UI-поток в `embedded_player_gpu.rs`, фон оверлея непрозрачный `#05070B`, добавлен `notify-resize()`.
+  (3) Музыка: добавлены `MusicProviderId`/`MusicProviderSettings` (9 источников, вкл. Audius API, Internet Archive, Drivemusic и свой URL-шаблон `{query}`), приоритет `↑`/`↓` в «Настройки → Музыка», строгий `music_fallback.rs` (`match_score > 0`, без молчаливого перехода на случайную песню); исправлен фильтр музыки в «Раздачах» (`genres.rs` + `music_radio_hashes.json`).
+  (4) Диагностика P2P и Tor: локализованная ошибка вместо `os error 2` при отсутствии `bootstrap_cache.json` и логирование/сохранение реальной ошибки `arti_client` при `.onion`-подключении.
+  (5) Обновлены документация, `about_guide_tab.slint`, `qa_checklist.rs`, `SPEC.md`, `CHANGELOG.md`, `ATLAS.md`, `DECISIONS.md` (ADR-067).
+  Примечание: в контейнере превью AI Studio нет `cargo`/`rustc`/Android SDK; полную компиляцию и прогон `cargo test` необходимо выполнить в GitHub Actions CI.
 stages:
   - id: 0
     name: "Каркас, документация и CI"

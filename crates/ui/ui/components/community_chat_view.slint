@@ -1,9 +1,10 @@
-import { LineEdit, ListView } from "std-widgets.slint";
+import { ListView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { P2pState } from "../p2p_state.slint";
 import { P2pMessageRow } from "../types.slint";
 import { P2pBtn, CommIconBtn, CommBadge } from "community_widgets.slint";
 import { CommunityMessageBubble } from "community_message_bubble.slint";
+import { ClipboardLineEdit } from "clipboard_line_edit.slint";
 
 export component CommunityChatView inherits Rectangle {
     in property <bool> compact: false;
@@ -94,9 +95,9 @@ export component CommunityChatView inherits Rectangle {
             padding-right: 12px;
             spacing: 6px;
             alignment: center;
-            LineEdit {
+            ClipboardLineEdit {
                 horizontal-stretch: 1;
-                height: 26px;
+                compact: true;
                 placeholder-text: "Поиск по сообщениям комнаты...";
                 text <=> root.room-search-text;
                 edited(val) => { P2pState.search-messages(val); }
@@ -263,9 +264,9 @@ export component CommunityChatView inherits Rectangle {
                     label: P2pState.voice-recording ? (P2pState.voice-recording-label != "" ? P2pState.voice-recording-label : "■ Стоп") : "🎤";
                     clicked => { P2pState.send-voice-note(P2pState.active-room-id); }
                 }
-                LineEdit {
+                ClipboardLineEdit {
                     horizontal-stretch: 1;
-                    height: 32px;
+                    show-paste-btn: true;
                     placeholder-text: "Сообщение или magnet:?xt=... (Enter — отправить)";
                     text <=> root.draft-text;
                     edited(val) => {

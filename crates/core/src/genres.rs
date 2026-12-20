@@ -149,9 +149,9 @@ pub fn is_likely_non_video_release(title: &str) -> bool {
     const VIDEO_MARKERS: &[&str] = &[
         "2160p", "1080p", "1080i", "720p", "480p", "4k", "uhd", "web-dl", "webdl", "webrip",
         "bdrip", "bdremux", "bluray", "blu-ray", "hdrip", "dvdrip", "hdtv", "satrip", "iptvrip",
-        "ts ", "camrip", "hevc", "h.265", "x265", "x264", "av1", "dolby vision", "hdr10",
-        "сезон", "серии", "серия", "s01", "s02", "s03", "s04", "s05", "s06", "s07", "s08",
-        "дубляж", "озвучк", "субтитр",
+        " ts ", "[ts]", "(ts)", "telesync", "camrip", "hevc", "h.265", "x265", "x264", "av1",
+        "dolby vision", "hdr10", "сезон", "серии", "серия", "s01", "s02", "s03", "s04", "s05",
+        "s06", "s07", "s08", "дубляж", "озвучк", "субтитр",
     ];
     if VIDEO_MARKERS.iter().any(|m| low.contains(m)) {
         return false;
@@ -169,9 +169,12 @@ pub fn is_likely_non_video_release(title: &str) -> bool {
         "adobe ", "photoshop", "autocad", "office 20", "crack", "keygen", "activator", "kms",
         "android apk", "[apk]", ".apk", "macos", "linux x64", "driverpack",
         // Music & pure audio
-        "[flac]", "(flac)", " flac", "[mp3]", "(mp3)", "320 kbps", "320kbps", "lossless",
+        "[flac]", "(flac)", " flac", "[mp3]", "(mp3)", " mp3", "320 kbps", "320kbps", "lossless",
         "discography", "дискография", "ost]", "soundtrack", "hi-res", "24bit", "24-bit",
-        "vinyl rip", "cd-rip",
+        "vinyl rip", "cd-rip", "vinyl", "сборник", "альбом", "музык", "шансон", "хиты",
+        "сингл", " aac", "[aac]", " ogg", " wav", "alac", " ape", " wv ", "+ cue", "cue]",
+        "kbps", "кбит", "vbr", "cbr", "itunes", "beatport", "deezer", "spotify", "soundcloud",
+        "greatest hits", "best of ", "radio edit", "mixtape", "va -", "va –",
         // Books & audiobooks
         "аудиокниг", "audiobook", "[fb2", "(fb2", "fb2,", "epub", "mobi", "djvu", "pdf]",
         "комикс", "манга ", "журнал ",
@@ -267,7 +270,11 @@ mod tests {
             "Hollow Knight: Silksong & Soundtrack Bundle [v 1.1.33339 + DLC] (2025) PC | RePack от FitGirl"
         ));
         assert!(is_likely_non_video_release("Hans Zimmer - Discography (1988-2024) [FLAC] Lossless"));
+        assert!(is_likely_non_video_release("Лучшие Hits 2025 (MP3) 320 kbps"));
+        assert!(is_likely_non_video_release("Сборник Шансон 2025"));
+        assert!(is_likely_non_video_release("VA - Greatest Hits Vol. 2"));
         assert!(is_likely_non_video_release("Adobe Photoshop 2026 v27.0 x64 Multilingual + Crack"));
+        assert!(!is_likely_non_video_release("Титаник [TS] 1997"));
         assert!(!is_likely_non_video_release("Битва моторов (2026) WEB-DL 1080p от ExKinoRay"));
         assert!(!is_likely_non_video_release("Сталин [S01] (2026) WEBRip 1080p"));
         assert!(!is_likely_non_video_release("Кино про геймеров PC (2025) BDRip 1080p Дубляж"));

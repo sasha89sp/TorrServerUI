@@ -4,7 +4,7 @@ use asrx_p2p::{
     extract_infohash_lossy, P2pUiCommand, RoomType, TorrentCategory, VoteKind,
 };
 use torrserver_core::extract_infohash_from_magnet;
-use torrserver_platform::{pick_any_file, set_clipboard_text};
+use torrserver_platform::{get_clipboard_text, pick_any_file, set_clipboard_text};
 use torrserver_ui::slint::{ComponentHandle, Model, SharedString};
 use torrserver_ui::{MainWindow, P2pState};
 
@@ -447,6 +447,12 @@ pub fn wire_p2p_community_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) 
         p.on_copy_p2p_text(move |txt, label| {
             let _ = set_clipboard_text(txt.as_str());
             show_toast(&c.runtime, &w, format!("Скопировано: {label}"));
+        });
+    }
+
+    {
+        p.on_read_clipboard_text(move || {
+            SharedString::from(get_clipboard_text().unwrap_or_default())
         });
     }
 }

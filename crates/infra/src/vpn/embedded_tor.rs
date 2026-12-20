@@ -420,14 +420,22 @@ impl EmbeddedTorBackend {
                         let timeout_dur = Duration::from_secs(if is_onion { 60 } else { 25 });
                         let attempts = if is_onion { 2 } else { 1 };
                         let mut connected = None;
+                        let mut last_err = String::new();
                         for i in 0..attempts {
-                            if let Ok(Ok(s)) = tokio::time::timeout(timeout_dur, client.connect((host.as_str(), port))).await {
-                                connected = Some(s);
-                                break;
+                            match tokio::time::timeout(timeout_dur, client.connect((host.as_str(), port))).await {
+                                Ok(Ok(s)) => { connected = Some(s); break; }
+                                Ok(Err(e)) => last_err = format!("{e}"),
+                                Err(_) => last_err = format!("timeout {}s", timeout_dur.as_secs()),
                             }
                             if i + 1 < attempts { tokio::time::sleep(Duration::from_millis(1500)).await; }
                         }
-                        let Some(tor_stream) = connected else { let _ = send_socks5_reply(&mut stream, 0x04).await; return; };
+                        let Some(tor_stream) = connected else {
+                            let note = format!("Tor SOCKS5 connect {host}:{port} -> {last_err}");
+                            eprintln!("[embedded-tor] {note}");
+                            if let Ok(mut g) = state_srv.lock() { g.last_error = note; }
+                            let _ = send_socks5_reply(&mut stream, 0x04).await;
+                            return;
+                        };
                         if send_socks5_reply(&mut stream, 0x00).await.is_ok() {
                             super::traffic::copy_bidirectional_counted(stream, tor_stream, cnt).await;
                         }
@@ -456,24 +464,17 @@ impl EmbeddedTorBackend {
 
     #[cfg(feature = "embedded-tor")]
     fn record_boot_error(&self, msg: &str, with_cooldown: bool) {
-        let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        guard.bootstrapping = false;
-        guard.running = false;
-        guard.bootstrap_pct = 0;
-        guard.bootstrap_stage.clear();
-        guard.last_error = msg.to_string();
-        if with_cooldown {
-            guard.cooldown_until = Some(Instant::now() + Duration::from_secs(BG_FAIL_COOLDOWN_SECS));
-        }
+        let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        g.bootstrapping = false; g.running = false; g.bootstrap_pct = 0; g.bootstrap_stage.clear();
+        g.last_error = msg.to_string();
+        if with_cooldown { g.cooldown_until = Some(Instant::now() + Duration::from_secs(BG_FAIL_COOLDOWN_SECS)); }
     }
 
     #[cfg(feature = "embedded-tor")]
     fn stop_running_server(&self) {
-        let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(h) = guard.server_abort.take() {
-            h.abort();
-        }
-        guard.running = false;
+        let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(h) = g.server_abort.take() { h.abort(); }
+        g.running = false;
     }
 
     pub fn shutdown(&self) {

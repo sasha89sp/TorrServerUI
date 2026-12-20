@@ -1,6 +1,7 @@
 import { Theme } from "../theme.slint";
 import { MusicState } from "../music_state.slint";
 import { CheckRow, SelectDropdown } from "ui_controls.slint";
+import { ClipboardLineEdit } from "clipboard_line_edit.slint";
 
 component MusicSetBtn inherits Rectangle {
     in property <string> label;
@@ -129,6 +130,80 @@ export component MusicSettingsCard inherits Rectangle {
                 vertical-alignment: center;
                 wrap: word-wrap;
                 horizontal-stretch: 1;
+            }
+        }
+
+        Rectangle { height: 1px; background: Theme.border-default; }
+
+        VerticalLayout {
+            spacing: 7px;
+            Text {
+                text: "Источники и цепочка перебора треков";
+                color: Theme.text-primary;
+                font-size: Theme.font-body;
+                font-weight: 600;
+            }
+            if MusicState.provider-order-summary != "" : Text {
+                text: "Порядок: " + MusicState.provider-order-summary;
+                color: Theme.text-secondary;
+                font-size: Theme.font-badge;
+                wrap: word-wrap;
+            }
+            if MusicState.provider-health-text != "" : Text {
+                text: "Статус: " + MusicState.provider-health-text;
+                color: Theme.accent;
+                font-size: Theme.font-badge;
+                wrap: word-wrap;
+            }
+            for prov in MusicState.provider-rows : HorizontalLayout {
+                spacing: 6px;
+                CheckRow {
+                    horizontal-stretch: 1;
+                    label: prov.position + ". " + prov.label;
+                    checked: prov.enabled;
+                    toggled => { MusicState.toggle-music-provider(prov.key); }
+                }
+                MusicSetBtn {
+                    min-width: 32px;
+                    label: "↑";
+                    clicked => { MusicState.move-music-provider(prov.key, -1); }
+                }
+                MusicSetBtn {
+                    min-width: 32px;
+                    label: "↓";
+                    clicked => { MusicState.move-music-provider(prov.key, 1); }
+                }
+            }
+            Text {
+                text: "Свой источник (JSON или HTML со ссылками .mp3, плейсхолдер {query}):";
+                color: Theme.text-secondary;
+                font-size: Theme.font-meta;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                ClipboardLineEdit {
+                    width: compact ? 110px : 150px;
+                    compact: true;
+                    placeholder-text: "Название";
+                    text <=> MusicState.custom-provider-name;
+                }
+                ClipboardLineEdit {
+                    horizontal-stretch: 1;
+                    compact: true;
+                    show-paste-btn: true;
+                    placeholder-text: "https://example.com/search?q={query}";
+                    text <=> MusicState.custom-provider-url;
+                }
+                MusicSetBtn {
+                    label: "Сохранить";
+                    clicked => {
+                        MusicState.save-custom-music-provider(
+                            MusicState.custom-provider-name,
+                            MusicState.custom-provider-url
+                        );
+                    }
+                }
             }
         }
 

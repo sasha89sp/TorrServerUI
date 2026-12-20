@@ -233,12 +233,14 @@ fn candidate_library_paths() -> Vec<String> {
 }
 
 /// Creates a native child HWND on Windows for zero-copy hardware GPU `libmpv` (`vo=gpu`) rendering.
+/// MUST be invoked on the UI thread that owns `parent_hwnd` to prevent cross-thread Win32 deadlocks.
 #[cfg(target_os = "windows")]
 pub fn create_video_child_hwnd(parent_hwnd: isize, x: i32, y: i32, w: i32, h: i32) -> isize {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, WS_CHILD, WS_CLIPSIBLINGS, WS_VISIBLE,
     };
+    const SS_BLACKRECT: u32 = 0x0000_0004;
     if parent_hwnd == 0 {
         return 0;
     }
@@ -252,7 +254,7 @@ pub fn create_video_child_hwnd(parent_hwnd: isize, x: i32, y: i32, w: i32, h: i3
             0,
             class.as_ptr(),
             title.as_ptr(),
-            WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
+            WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | SS_BLACKRECT,
             x,
             y,
             w.max(16),
@@ -269,6 +271,30 @@ pub fn create_video_child_hwnd(parent_hwnd: isize, x: i32, y: i32, w: i32, h: i3
 #[cfg(not(target_os = "windows"))]
 pub fn create_video_child_hwnd(_parent_hwnd: isize, _x: i32, _y: i32, _w: i32, _h: i32) -> isize {
     0
+}
+
+/// Returns the physical client-area dimensions `(width, height)` of `parent_hwnd` on Windows.
+#[cfg(target_os = "windows")]
+pub fn get_parent_client_size(parent_hwnd: isize) -> Option<(i32, i32)> {
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetClientRect;
+    if parent_hwnd == 0 {
+        return None;
+    }
+    let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+    let ok = unsafe { GetClientRect(parent_hwnd as *mut c_void, &mut rect) };
+    if ok != 0 {
+        let w = (rect.right - rect.left).max(0);
+        let h = (rect.bottom - rect.top).max(0);
+        (w > 0 && h > 0).then_some((w, h))
+    } else {
+        None
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn get_parent_client_size(_parent_hwnd: isize) -> Option<(i32, i32)> {
+    None
 }
 
 #[cfg(target_os = "windows")]

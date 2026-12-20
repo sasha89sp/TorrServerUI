@@ -20,6 +20,7 @@ pub mod music_charts_yandex;
 pub mod music_download;
 pub mod music_radio;
 pub mod music_search_direct;
+pub mod music_search_extra;
 pub mod music_search_soundcloud;
 pub mod music_search_web;
 pub mod music_search_youtube;
@@ -89,7 +90,7 @@ pub use music_radio::{
 };
 pub use music_search_direct::{
     music_provider_health_summary, resolve_direct_track_playback_url, search_direct_music_tracks,
-    DirectMusicSearchOutcome,
+    search_direct_music_tracks_with_settings, DirectMusicSearchOutcome,
 };
 pub use music_tags::{
     apply_probe_to_track, decode_cover_bytes_to_rgba, extract_dominant_ambient_rgb,

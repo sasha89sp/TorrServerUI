@@ -1,0 +1,222 @@
+import { LineEdit } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { P2pState } from "../p2p_state.slint";
+
+component CtxMenuItem inherits Rectangle {
+    in property <string> label;
+    in property <bool> danger: false;
+    callback clicked();
+
+    height: 28px;
+    border-radius: 4px;
+    background: ta.has-hover ? (danger ? Theme.status-danger.transparentize(0.82) : Theme.bg-elevated) : transparent;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text {
+            text: root.label;
+            color: danger ? Theme.status-danger : Theme.text-primary;
+            font-size: Theme.font-meta;
+            vertical-alignment: center;
+        }
+    }
+}
+
+/// Drop-in `LineEdit` wrapper for Slint 1.9 adding:
+/// - Clipboard fallback for Russian keyboard layout shortcuts (`Ctrl+М`/`Ctrl+С`/`Ctrl+Ч`)
+/// - Compact `⋮` context-menu button (`PopupWindow`: Вставить / Добавить / Копировать / Вырезать / Очистить)
+/// - Optional direct Paste button on key inputs (chat composer, magnet, invite, ticket).
+export component ClipboardLineEdit inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder-text: "";
+    in property <bool> read-only: false;
+    in property <bool> show-paste-btn: false;
+    in property <bool> compact: false;
+    callback edited(string);
+    callback accepted(string);
+
+    height: compact ? 26px : 30px;
+    background: transparent;
+
+    ctx-menu := PopupWindow {
+        x: max(0px, root.width - 178px);
+        y: root.height + 2px;
+        width: 176px;
+
+        Rectangle {
+            background: Theme.bg-surface;
+            border-radius: Theme.radius-control;
+            border-width: 1px;
+            border-color: Theme.border-default;
+            drop-shadow-blur: 10px;
+            drop-shadow-color: #00000066;
+
+            VerticalLayout {
+                padding: 4px;
+                spacing: 2px;
+                alignment: start;
+
+                if !root.read-only : CtxMenuItem {
+                    label: "Вставить (заменить)";
+                    clicked => {
+                        let clip = P2pState.read-clipboard-text();
+                        if (clip != "") {
+                            root.text = clip;
+                            root.edited(root.text);
+                        }
+                        ctx-menu.close();
+                    }
+                }
+                if !root.read-only : CtxMenuItem {
+                    label: "Добавить из буфера";
+                    clicked => {
+                        let clip = P2pState.read-clipboard-text();
+                        if (clip != "") {
+                            root.text = root.text + clip;
+                            root.edited(root.text);
+                        }
+                        ctx-menu.close();
+                    }
+                }
+                CtxMenuItem {
+                    label: "Копировать всё";
+                    clicked => {
+                        if (root.text != "") {
+                            P2pState.copy-p2p-text(root.text, "Текст");
+                        }
+                        ctx-menu.close();
+                    }
+                }
+                if !root.read-only : CtxMenuItem {
+                    label: "Вырезать всё";
+                    clicked => {
+                        if (root.text != "") {
+                            P2pState.copy-p2p-text(root.text, "Текст");
+                            root.text = "";
+                            root.edited("");
+                        }
+                        ctx-menu.close();
+                    }
+                }
+                if !root.read-only : CtxMenuItem {
+                    label: "Очистить";
+                    danger: true;
+                    clicked => {
+                        root.text = "";
+                        root.edited("");
+                        ctx-menu.close();
+                    }
+                }
+            }
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 4px;
+
+        FocusScope {
+            horizontal-stretch: 1;
+            key-pressed(ev) => {
+                if (ev.modifiers.control) {
+                    if (ev.text == "v" || ev.text == "V" || ev.text == "м" || ev.text == "М") {
+                        if (!root.read-only) {
+                            let clip = P2pState.read-clipboard-text();
+                            if (clip != "") {
+                                root.text = root.text + clip;
+                                root.edited(root.text);
+                            }
+                        }
+                        return EventResult.accept;
+                    }
+                    if (ev.text == "c" || ev.text == "C" || ev.text == "с" || ev.text == "С") {
+                        if (root.text != "") {
+                            P2pState.copy-p2p-text(root.text, "Текст");
+                        }
+                        return EventResult.accept;
+                    }
+                    if (ev.text == "x" || ev.text == "X" || ev.text == "ч" || ev.text == "Ч") {
+                        if (!root.read-only && root.text != "") {
+                            P2pState.copy-p2p-text(root.text, "Текст");
+                            root.text = "";
+                            root.edited("");
+                        }
+                        return EventResult.accept;
+                    }
+                }
+                return EventResult.reject;
+            }
+
+            le := LineEdit {
+                width: 100%;
+                height: 100%;
+                placeholder-text: root.placeholder-text;
+                read-only: root.read-only;
+                text <=> root.text;
+                edited(val) => { root.edited(val); }
+                accepted(val) => { root.accepted(val); }
+            }
+        }
+
+        if root.show-paste-btn && !root.read-only : Rectangle {
+            width: root.compact ? 26px : 32px;
+            border-radius: Theme.radius-control;
+            background: paste-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+            border-width: 1px;
+            border-color: Theme.border-default;
+            paste-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    let clip = P2pState.read-clipboard-text();
+                    if (clip != "") {
+                        root.text = root.text == "" ? clip : (root.text + " " + clip);
+                        root.edited(root.text);
+                    }
+                }
+                pointer-event(ev) => {
+                    if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                        ctx-menu.show();
+                    }
+                }
+            }
+            Image {
+                source: @image-url("../icons/copy.svg");
+                width: 13px;
+                height: 13px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                colorize: Theme.text-secondary;
+            }
+        }
+
+        Rectangle {
+            width: 22px;
+            border-radius: Theme.radius-control;
+            background: menu-ta.has-hover ? Theme.bg-elevated : transparent;
+            border-width: menu-ta.has-hover ? 1px : 0px;
+            border-color: Theme.border-default;
+            menu-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { ctx-menu.show(); }
+                pointer-event(ev) => {
+                    if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                        ctx-menu.show();
+                    }
+                }
+            }
+            Text {
+                text: "⋮";
+                color: Theme.text-secondary;
+                font-size: 13px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+}

@@ -33,6 +33,8 @@ pub struct MusicContext {
     pub tried_torrent_hashes: Mutex<HashSet<String>>,
     pub session_blacklist_hashes: Mutex<HashSet<String>>,
     pub active_radio_hashes: RwLock<HashSet<String>>,
+    pub radio_hashes_path: PathBuf,
+    pub is_wave_auto: AtomicBool,
     pub active_torrent_hashes: Mutex<Vec<String>>,
     pub similar_artists_cache: Mutex<Vec<String>>,
     pub similar_artists_loaded_at: Mutex<Option<Instant>>,
@@ -95,6 +97,18 @@ impl MusicContext {
         let vol = initial_volume.clamp(0.0, 1.0);
         player.set_volume(vol);
 
+        let radio_hashes_path = torrserver_dir.join("music_radio_hashes.json");
+        let mut initial_radio: HashSet<String> = fs::read_to_string(&radio_hashes_path)
+            .ok()
+            .and_then(|raw| serde_json::from_str::<Vec<String>>(&raw).ok())
+            .map(|list| list.into_iter().map(|s| s.trim().to_ascii_lowercase()).filter(|s| !s.is_empty()).collect())
+            .unwrap_or_default();
+        for t in &library {
+            let h = t.torrent_hash.trim().to_ascii_lowercase();
+            if !h.is_empty() {
+                initial_radio.insert(h);
+            }
+        }
         Self {
             player,
             media_controls: Mutex::new(None),
@@ -116,7 +130,9 @@ impl MusicContext {
             session_history: Mutex::new(Vec::new()),
             tried_torrent_hashes: Mutex::new(HashSet::new()),
             session_blacklist_hashes: Mutex::new(HashSet::new()),
-            active_radio_hashes: RwLock::new(HashSet::new()),
+            active_radio_hashes: RwLock::new(initial_radio),
+            radio_hashes_path,
+            is_wave_auto: AtomicBool::new(false),
             active_torrent_hashes: Mutex::new(Vec::new()),
             similar_artists_cache: Mutex::new(Vec::new()),
             similar_artists_loaded_at: Mutex::new(None),
@@ -207,8 +223,27 @@ impl MusicContext {
         if h.is_empty() {
             return;
         }
-        if let Ok(mut g) = self.active_radio_hashes.write() {
-            g.insert(h);
+        let snapshot = if let Ok(mut g) = self.active_radio_hashes.write() {
+            if g.insert(h) {
+                if g.len() > 300 {
+                    let drop_n = g.len() - 300;
+                    let to_drop: Vec<String> = g.iter().take(drop_n).cloned().collect();
+                    for k in to_drop { g.remove(&k); }
+                }
+                Some(g.iter().cloned().collect::<Vec<_>>())
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if let Some(list) = snapshot {
+            if let Ok(json) = serde_json::to_string(&list) {
+                if let Some(parent) = self.radio_hashes_path.parent() {
+                    let _ = fs::create_dir_all(parent);
+                }
+                let _ = fs::write(&self.radio_hashes_path, json);
+            }
         }
     }
 

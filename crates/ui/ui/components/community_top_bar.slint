@@ -1,8 +1,8 @@
-import { LineEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { P2pState } from "../p2p_state.slint";
 import { P2pGlobalSearchRow } from "../types.slint";
 import { P2pBtn, CommIconBtn, CommBadge } from "community_widgets.slint";
+import { ClipboardLineEdit } from "clipboard_line_edit.slint";
 
 export component CommunityTopBar inherits VerticalLayout {
     in property <bool> compact: false;
@@ -116,9 +116,9 @@ export component CommunityTopBar inherits VerticalLayout {
             }
 
             // Global FTS5 search bar
-            if !compact : LineEdit {
+            if !compact : ClipboardLineEdit {
                 horizontal-stretch: 1;
-                height: 28px;
+                compact: true;
                 placeholder-text: "Поиск по чатам и офлайн-индексу (FTS5)...";
                 text <=> P2pState.global-search-query;
                 edited(val) => { P2pState.global-search(val); }
@@ -272,9 +272,9 @@ export component CommunityTopBar inherits VerticalLayout {
                     font-weight: 500;
                     vertical-alignment: center;
                 }
-                LineEdit {
+                ClipboardLineEdit {
                     horizontal-stretch: 1;
-                    height: 26px;
+                    compact: true;
                     placeholder-text: "Ваш ник...";
                     text <=> root.nick-input;
                     accepted(val) => { P2pState.update-display-name(val); }

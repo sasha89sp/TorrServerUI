@@ -12,10 +12,8 @@ pub use crate::music_ext::{
     SleepTimerPreset,
 };
 pub use crate::music_query::{pick_next_wave_query, pick_smart_wave_query};
-
-fn default_true() -> bool {
-    true
-}
+use crate::music_providers::MusicProviderSettings;
+fn default_true() -> bool { true }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -109,26 +107,18 @@ pub struct MusicSettings {
     pub repeat_mode: MusicRepeatMode,
     #[serde(default = "default_true")]
     pub ytdlp_enabled: bool,
+    #[serde(default)]
+    pub providers: MusicProviderSettings,
 }
-
 impl Default for MusicSettings {
     fn default() -> Self {
         Self {
-            auto_download_liked: false,
-            music_dir: String::new(),
-            quality_pref: MusicQualityPref::PreferMp3,
-            discovery_level: MusicDiscoveryLevel::Balanced75,
-            auto_pause_on_video: true,
-            volume: 0.85,
-            show_bottom_player: true,
-            show_sidebar_player: true,
-            pause_on_headphone_unplug: true,
-            replay_gain_enabled: true,
-            auto_seed_saved_tracks: false,
-            crossfade_enabled: false,
-            shuffle_enabled: false,
-            repeat_mode: MusicRepeatMode::Off,
-            ytdlp_enabled: true,
+            auto_download_liked: false, music_dir: String::new(),
+            quality_pref: MusicQualityPref::PreferMp3, discovery_level: MusicDiscoveryLevel::Balanced75,
+            auto_pause_on_video: true, volume: 0.85, show_bottom_player: true, show_sidebar_player: true,
+            pause_on_headphone_unplug: true, replay_gain_enabled: true, auto_seed_saved_tracks: false,
+            crossfade_enabled: false, shuffle_enabled: false, repeat_mode: MusicRepeatMode::Off,
+            ytdlp_enabled: true, providers: MusicProviderSettings::default(),
         }
     }
 }

@@ -17,27 +17,17 @@ use crate::embedded_player_cmds::{
     apply_player_cmd, push_bookmarks_to_ui, push_playlist_to_ui, push_stats_and_cache,
     push_tracks_chapters_devices, LocalUiToggles, PlayerCmd,
 };
+use crate::embedded_player_gpu::{create_gpu_child_on_ui_thread, destroy_gpu_child_on_ui_thread, sync_gpu_viewport_on_ui_thread};
 use crate::episode_sync::recompute_card_play_label;
 use crate::stage8_helpers::show_toast;
 use crate::viewmodel::AppController;
 
 pub(crate) struct ActiveMeta {
-    pub target: String,
-    pub title: String,
-    pub hash: String,
-    pub file_id: i32,
-    pub is_series_hint: bool,
-    pub last_pos_secs: u64,
-    pub playlist: Vec<PlayerPlaylistEntry>,
-    pub repeat_mode: i32, // 0=Off, 1=One, 2=All
-    pub shuffle: bool,
-    pub stop_after_current: bool,
-    pub viewport_w: i32,
-    pub viewport_h: i32,
-    pub scale_factor: f32,
-    pub auto_hide_osd_secs: u32,
-    pub last_activity: Instant,
-    pub hud_visible: bool,
+    pub target: String, pub title: String, pub hash: String, pub file_id: i32,
+    pub is_series_hint: bool, pub last_pos_secs: u64, pub playlist: Vec<PlayerPlaylistEntry>,
+    pub repeat_mode: i32, pub shuffle: bool, pub stop_after_current: bool,
+    pub viewport_w: i32, pub viewport_h: i32, pub scale_factor: f32,
+    pub auto_hide_osd_secs: u32, pub last_activity: Instant, pub hud_visible: bool,
 }
 
 pub(crate) struct ActiveSessionHandle {
@@ -47,6 +37,7 @@ pub(crate) struct ActiveSessionHandle {
 }
 
 static ACTIVE_PLAYER: OnceLock<Mutex<Option<ActiveSessionHandle>>> = OnceLock::new();
+static SHUFFLE_SEED: AtomicUsize = AtomicUsize::new(0x9E37_79B9);
 
 pub(crate) fn active_slot() -> &'static Mutex<Option<ActiveSessionHandle>> {
     ACTIVE_PLAYER.get_or_init(|| Mutex::new(None))
@@ -67,21 +58,14 @@ pub fn stop_embedded_player_if_running() {
 
 pub(crate) fn send_cmd(cmd: PlayerCmd) {
     if let Ok(guard) = active_slot().lock() {
-        if let Some(handle) = guard.as_ref() {
-            let _ = handle.tx.send(cmd);
-        }
+        if let Some(handle) = guard.as_ref() { let _ = handle.tx.send(cmd); }
     }
 }
-
-static SHUFFLE_SEED: AtomicUsize = AtomicUsize::new(0x9E37_79B9);
 
 pub(crate) fn note_osd_activity() {
     if let Ok(guard) = active_slot().lock() {
         if let Some(handle) = guard.as_ref() {
-            if let Ok(mut m) = handle.meta.lock() {
-                m.last_activity = Instant::now();
-                m.hud_visible = true;
-            }
+            if let Ok(mut m) = handle.meta.lock() { m.last_activity = Instant::now(); m.hud_visible = true; }
         }
     }
 }
@@ -89,10 +73,7 @@ pub(crate) fn note_osd_activity() {
 pub(crate) fn update_viewport_size(w: i32, h: i32) {
     if let Ok(guard) = active_slot().lock() {
         if let Some(handle) = guard.as_ref() {
-            if let Ok(mut m) = handle.meta.lock() {
-                m.viewport_w = w.clamp(320, 3840);
-                m.viewport_h = h.clamp(180, 2160);
-            }
+            if let Ok(mut m) = handle.meta.lock() { m.viewport_w = w.clamp(320, 3840); m.viewport_h = h.clamp(180, 2160); }
         }
     }
 }
@@ -207,22 +188,38 @@ pub fn play_in_embedded_player(
     let eff_start = if remember_pos { start_secs } else { None };
     let parent_hwnd = ctrl.os_ctx.hwnd();
 
+    let want_gpu = match render_mode {
+        PlayerRenderMode::HardwareGpu => true,
+        PlayerRenderMode::Software => false,
+        PlayerRenderMode::Auto => !cfg!(target_os = "android"),
+    };
+    let precreated_child_hwnd = if want_gpu && cfg!(target_os = "windows") && parent_hwnd != 0 {
+        create_gpu_child_on_ui_thread(weak, parent_hwnd)
+    } else {
+        0
+    };
     let auth_header = ctrl.settings.lock().ok().and_then(|s| {
         let pass = ctrl.engine.basic_auth_pass.lock().ok().map(|p| p.clone()).unwrap_or_default();
         torrserver_infra::LanBridgeState::basic_auth_header(&s.engine.basic_auth_user, &pass)
     });
-    let session = EmbeddedPlayerSession::open(EmbeddedOpenOptions {
+    let session = match EmbeddedPlayerSession::open(EmbeddedOpenOptions {
         target: &target,
         media_title: Some(&title),
         start_secs: eff_start,
         render_mode,
         parent_hwnd,
+        precreated_child_hwnd,
         volume_boost_max: p_cfg.volume_boost_max,
         auth_header: auth_header.as_deref(),
-    })?;
+    }) {
+        Ok(s) => s,
+        Err(e) => {
+            destroy_gpu_child_on_ui_thread(precreated_child_hwnd);
+            return Err(e);
+        }
+    };
     let backend = session.backend();
     let is_gpu = backend == EmbeddedRenderBackend::HardwareGpu;
-
     stop_embedded_player_if_running();
 
     let (tx, rx) = mpsc::channel::<PlayerCmd>();
@@ -276,6 +273,7 @@ pub fn play_in_embedded_player(
             } else {
                 "Буферизация видеопотока (libmpv SW)..."
             }));
+            sync_gpu_viewport_on_ui_thread(&win);
         }
     });
 
@@ -348,13 +346,6 @@ fn spawn_render_loop(
                     (m.file_id, m.is_series_hint, m.viewport_w, m.viewport_h, m.scale_factor.max(1.0), m.auto_hide_osd_secs, m.hud_visible)
                 }).unwrap_or((1, false, 960, 540, 1.0, 0, true));
 
-                if is_gpu {
-                    let top_y = if hud_now { (44.0 * scale_factor).round() as i32 } else { 0 };
-                    let phys_w = (vw.max(320) as f32 * scale_factor).round() as i32;
-                    let phys_h = (vh.max(180) as f32 * scale_factor).round() as i32;
-                    session.update_gpu_viewport(0, top_y, phys_w, phys_h, true);
-                }
-
                 let frame_opt = if !is_gpu && session.has_new_sw_frame() {
                     let rw = (vw.clamp(320, 1280) & !1) as u32;
                     let rh = (vh.clamp(180, 720) & !1) as u32;
@@ -387,6 +378,7 @@ fn spawn_render_loop(
                         if auto_hide_secs > 0 && st.get_hud_visible() != hud_now && !st.get_drawer_open() && !st.get_playback_error() {
                             st.set_hud_visible(hud_now);
                         }
+                        if is_gpu { sync_gpu_viewport_on_ui_thread(&win); }
                         if let Some(buf) = frame_opt {
                             st.set_frame(Image::from_rgba8(buf));
                             st.set_has_frame(true);
@@ -438,7 +430,9 @@ fn spawn_render_loop(
                 let (fid, is_series) = meta.lock().map(|m| (m.file_id, m.is_series_hint)).unwrap_or((1, false));
                 persist_position(&ctrl, &weak, &h_norm, fid, is_series, pos_f as u64, dur_f as u64);
             }
+            let child_to_destroy = session.take_child_hwnd();
             drop(session);
+            destroy_gpu_child_on_ui_thread(child_to_destroy);
             if let Ok(mut guard) = active_slot().lock() {
                 if guard.as_ref().map(|h| Arc::ptr_eq(&h.stop, &stop)).unwrap_or(false) { guard.take(); }
             }
@@ -458,6 +452,7 @@ fn spawn_render_loop(
                         st.set_has_frame(false);
                         st.set_playback_error(false);
                     }
+                    sync_gpu_viewport_on_ui_thread(&win);
                 }
             });
         })

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="asrx-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1E6BC9"/>
+      <stop offset="100%" stop-color="#154FA3"/>
+    </linearGradient>
+    <mask id="play-cutout">
+      <rect width="1024" height="1024" fill="white"/>
+      <polygon points="442,412 442,612 612,512" fill="black"/>
+    </mask>
+  </defs>
+  <rect x="20" y="20" width="984" height="984" rx="220" ry="220" fill="url(#asrx-bg)"/>
+  <path d="M180 210 L390 210 L512 375 L634 210 L844 210 L626 512 L848 814 L634 814 L512 645 L390 814 L176 814 L398 512 Z" fill="#FFFFFF" mask="url(#play-cutout)"/>
+</svg>

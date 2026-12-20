@@ -66,6 +66,13 @@ export struct MusicReleaseRow {
     expanded: bool,
 }
 
+export struct MusicProviderRow {
+    key: string,
+    label: string,
+    enabled: bool,
+    position: int,
+}
+
 export global MusicState {
     in-out property <bool> has-track: false;
     in-out property <bool> is-playing: false;
@@ -162,6 +169,10 @@ export global MusicState {
     in-out property <bool> ytdlp-enabled: true;
     in-out property <bool> ytdlp-installed: false;
     in-out property <bool> ytdlp-installing: false;
+    in-out property <[MusicProviderRow]> provider-rows;
+    in-out property <string> provider-order-summary: "";
+    in-out property <string> custom-provider-name: "";
+    in-out property <string> custom-provider-url: "";
 
     callback toggle-play-pause();
     callback stop-music();
@@ -241,6 +252,9 @@ export global MusicState {
     callback toggle-auto-seed-saved();
     callback toggle-ytdlp-enabled();
     callback install-ytdlp();
+    callback toggle-music-provider(string);
+    callback move-music-provider(string, int);
+    callback save-custom-music-provider(string, string);
     callback seed-all-saved-tracks();
     callback pick-music-dir();
     callback open-music-dir();

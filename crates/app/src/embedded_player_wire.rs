@@ -185,6 +185,7 @@ fn wire_transport_and_playlist(ctrl: &Arc<AppController>, ui: &MainWindow, ep: &
             st.set_open(false);
             st.set_playing(false);
             st.set_has_frame(false);
+            crate::embedded_player_gpu::sync_gpu_viewport_on_ui_thread(&win);
         }
     });
 
@@ -200,6 +201,7 @@ fn wire_transport_and_playlist(ctrl: &Arc<AppController>, ui: &MainWindow, ep: &
         if let Some(win) = w_ext.upgrade() {
             let st = win.global::<EmbeddedPlayerState>();
             st.set_open(false); st.set_playing(false); st.set_has_frame(false);
+            crate::embedded_player_gpu::sync_gpu_viewport_on_ui_thread(&win);
         }
         if let Some((target, title, hash, fid, is_series, pos)) = meta_opt {
             let c_bg = Arc::clone(&c_ext);

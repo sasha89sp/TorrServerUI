@@ -116,11 +116,9 @@ pub fn start_music_monitor_loop(ctrl: &Arc<AppController>, weak: slint::Weak<Mai
                 let stalled = !is_offline && snap.state == AudioPlaybackState::Loading && c.music.track_started_at.lock().ok()
                     .and_then(|g| *g).map(|t| t.elapsed() >= Duration::from_secs(10)).unwrap_or(false);
                 if stalled {
-                    c.logger.warn(format!("Music stream stalled >10s, auto-skipping: {}", tr.title));
-                    abandon_dead_torrent_and_clear_queue(&c, &tr.torrent_hash).await;
-                    c.music.set_status("Медленная раздача — переключаю…");
-                    push_music_ui_async(&c, &weak);
-                    play_next_wave_track(&c, weak.clone(), false);
+                    c.logger.warn(format!("Music stream stalled >10s: {}", tr.title));
+                    if !tr.torrent_hash.is_empty() { abandon_dead_torrent_and_clear_queue(&c, &tr.torrent_hash).await; }
+                    crate::music_fallback::handle_track_playback_failure(&c, &weak, tr, "Медленный поток (>10 с)").await;
                     continue;
                 }
             }
@@ -186,13 +184,12 @@ pub fn start_music_monitor_loop(ctrl: &Arc<AppController>, weak: slint::Weak<Mai
             } else if has_track && !loading && snap.state == AudioPlaybackState::Error {
                 last_state = AudioPlaybackState::Idle;
                 let err_msg = snap.error.unwrap_or_else(|| "Ошибка воспроизведения трека".to_string());
-                c.logger.warn(format!("Music playback error, skipping: {err_msg}"));
-                let bad_hash = cur_track.as_ref().map(|t| t.torrent_hash.clone()).unwrap_or_default();
-                if !bad_hash.is_empty() { abandon_dead_torrent_and_clear_queue(&c, &bad_hash).await; }
-                c.music.set_status(format!("{err_msg} — переключаю…"));
-                push_music_ui_async(&c, &weak);
-                tokio::time::sleep(Duration::from_millis(500)).await;
-                play_next_wave_track(&c, weak.clone(), false);
+                c.logger.warn(format!("Music playback error: {err_msg}"));
+                if let Some(ref tr_err) = cur_track {
+                    if !tr_err.torrent_hash.is_empty() { abandon_dead_torrent_and_clear_queue(&c, &tr_err.torrent_hash).await; }
+                    tokio::time::sleep(Duration::from_millis(350)).await;
+                    crate::music_fallback::handle_track_playback_failure(&c, &weak, tr_err, &err_msg).await;
+                }
             }
         }
     });
@@ -207,6 +204,7 @@ pub fn play_next_wave_track(
     if user_skipped {
         apply_fast_skip_penalty_if_needed(ctrl);
     }
+    ctrl.music.is_wave_auto.store(true, Ordering::SeqCst);
     let gen = ctrl.music.bump_generation();
     ctrl.music.player.stop();
     ctrl.music.mark_loading(true);
@@ -266,6 +264,8 @@ pub fn play_specific_track(
     track: MusicTrack,
     push_history: bool,
 ) {
+    ctrl.music.is_wave_auto.store(false, Ordering::SeqCst);
+    crate::music_fallback::reset_fallback_attempts(&track);
     let gen = ctrl.music.bump_generation();
     ctrl.music.player.stop();
     ctrl.music.mark_loading(true);
@@ -376,10 +376,7 @@ pub(crate) async fn start_playing_track_inner(
             Err(err) => {
                 if ctrl.music.current_generation() != gen { return; }
                 ctrl.logger.warn(format!("Direct stream resolve failed ({}): {err}", track.title));
-                ctrl.music.mark_loading(false);
-                ctrl.music.set_status(format!("{err} — переключаю…"));
-                push_music_ui_async(ctrl, &weak);
-                play_next_wave_track(ctrl, weak, false);
+                crate::music_fallback::handle_track_playback_failure(ctrl, &weak, &track, &err).await;
                 return;
             }
         }
@@ -435,13 +432,8 @@ pub(crate) async fn start_playing_track_inner(
             Err(err) => {
                 if err == "cancelled" || ctrl.music.current_generation() != gen { return; }
                 ctrl.logger.warn(format!("Music buffer failed ({}): {err}", track.title));
-                if !track.torrent_hash.is_empty() {
-                    abandon_dead_torrent_and_clear_queue(ctrl, &track.torrent_hash).await;
-                }
-                ctrl.music.mark_loading(false);
-                ctrl.music.set_status("Медленный поток — ищу другой…");
-                push_music_ui_async(ctrl, &weak);
-                play_next_wave_track(ctrl, weak, false);
+                if !track.torrent_hash.is_empty() { abandon_dead_torrent_and_clear_queue(ctrl, &track.torrent_hash).await; }
+                crate::music_fallback::handle_track_playback_failure(ctrl, &weak, &track, &err).await;
                 return;
             }
         };

@@ -173,7 +173,13 @@ pub(crate) fn wire_window_and_bookmark_callbacks(
             send_cmd(PlayerCmd::SetOntop(n));
         }
     });
-    ep.on_viewport_resized(|w, h| update_viewport_size(w, h));
+    let w_vr = ui.as_weak();
+    ep.on_viewport_resized(move |w, h| {
+        update_viewport_size(w, h);
+        if let Some(win) = w_vr.upgrade() {
+            crate::embedded_player_gpu::sync_gpu_viewport_on_ui_thread(&win);
+        }
+    });
 
     let c_sc = Arc::clone(ctrl);
     ep.on_take_screenshot(move || {

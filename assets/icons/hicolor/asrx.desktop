@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=AsrX
+Comment=Portable TorrServer & P2P Media Client
+Exec=AsrX %u
+Icon=asrx
+Terminal=false
+Categories=AudioVideo;Network;Player;
+MimeType=x-scheme-handler/magnet;application/x-bittorrent;
+StartupWMClass=AsrX

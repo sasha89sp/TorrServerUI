@@ -7,7 +7,7 @@ use torrserver_core::{
     MusicReleaseItem, MusicSearchFormat, SearchResult, SearchSettings,
 };
 use torrserver_infra::{
-    lookup_music_track_context, music_provider_health_summary, search_direct_music_tracks,
+    lookup_music_track_context, music_provider_health_summary, search_direct_music_tracks_with_settings,
 };
 use torrserver_ui::slint::{self, ComponentHandle, SharedString};
 use torrserver_ui::{MainWindow, MusicState};
@@ -108,15 +108,17 @@ pub fn run_music_search_tab_action(
         let mut seen_hashes: HashSet<String> = HashSet::new();
 
         let proxy_d = resolve_active_vpn_socks5h(&c);
-        let ytdlp_en = c.settings.lock().map(|s| s.music.ytdlp_enabled).unwrap_or(true);
-        let ytdlp = c.music.active_ytdlp_path(ytdlp_en);
+        let music_cfg = c.settings.lock().map(|s| s.music.clone()).unwrap_or_default();
+        let ytdlp = c.music.active_ytdlp_path(music_cfg.ytdlp_enabled);
 
-        // Step 1: Run tracker search + keyless direct music search (YouTube Music / SoundCloud / Hitmotop / Sefon) in parallel.
+        // Step 1: Run tracker search + keyless direct music search (all enabled providers in priority order).
         let (primary, direct_outcome) = tokio::join!(
             run_music_search_with_vpn_failover(
                 &c, weak.clone(), &search_cfg, &cookie, &jacred_key, &q, rt_forums, rutor_cat,
             ),
-            search_direct_music_tracks(&q, fmt, proxy_d.as_deref(), ytdlp.as_deref(), 20),
+            search_direct_music_tracks_with_settings(
+                &q, fmt, proxy_d.as_deref(), ytdlp.as_deref(), 24, &music_cfg.providers,
+            ),
         );
         push_unique_music_results(&mut merged, &mut seen_hashes, primary.results);
         let direct_count = direct_outcome.tracks.len();

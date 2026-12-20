@@ -128,6 +128,11 @@ pub async fn resolve_cold_start_bootstrap(
         }
     }
 
+    if !cache_path.is_file() {
+        return Err(P2pError::NetworkUnavailable(
+            "bootstrap.json пока не опубликован на GitHub/DNS; локальный кэш отсутствует. Используется встроенный relay iroh (n0) и mDNS в LAN.".into(),
+        ));
+    }
     let cached = verifier.load_verified_bootstrap_cache(cache_path)?;
     Ok((cached, VerifiedSourceKind::LocalCache))
 }
