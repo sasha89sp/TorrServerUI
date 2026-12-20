@@ -238,11 +238,12 @@ pub fn wire_sidecar_hub_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 let mut last_tick = Instant::now();
                 let w_prog = w_bg.clone();
                 let bid = id.as_str().to_string();
+                let label_clone = label.clone();
                 let res = update_sidecar_with_sha256(
                     id,
                     &paths,
                     proxy.as_deref(),
-                    |done, total, speed| {
+                    move |done, total, speed| {
                         if last_tick.elapsed() < Duration::from_millis(200) && done > 0 {
                             return;
                         }
@@ -255,10 +256,10 @@ pub fn wire_sidecar_hub_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                         let sp_mb = speed as f64 / 1_048_576.0;
                         let note = match total {
                             Some(t) if t > 0 => format!(
-                                "{label}: {mb_done:.1} / {:.1} МБ ({sp_mb:.1} МБ/с)",
+                                "{label_clone}: {mb_done:.1} / {:.1} МБ ({sp_mb:.1} МБ/с)",
                                 t as f64 / 1_048_576.0
                             ),
-                            _ => format!("{label}: {mb_done:.1} МБ ({sp_mb:.1} МБ/с)"),
+                            _ => format!("{label_clone}: {mb_done:.1} МБ ({sp_mb:.1} МБ/с)"),
                         };
                         set_busy_ui(&w_prog, true, &bid, pct, &note);
                     },

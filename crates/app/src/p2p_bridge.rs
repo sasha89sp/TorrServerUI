@@ -2,7 +2,7 @@ use std::path::PathBuf;
 #[cfg(feature = "p2p-community")]
 use std::sync::{Arc, Mutex};
 
-use torrserver_core::{AppSettings, SearchResult, StorageCategoryStats};
+use torrserver_core::{SearchResult, StorageCategoryStats};
 
 #[cfg(feature = "p2p-community")]
 use asrx_p2p::{

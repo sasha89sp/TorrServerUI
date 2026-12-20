@@ -28,6 +28,8 @@ pub struct P2pSettings {
     pub voice_enabled: bool,
     /// Native OS notifications for incoming unmuted P2P messages when not viewing the room.
     pub os_notifications_enabled: bool,
+    pub display_name: String,
+    pub first_run_banner_dismissed: bool,
 }
 
 impl Default for P2pSettings {
@@ -44,6 +46,8 @@ impl Default for P2pSettings {
             typing_enabled: true,
             voice_enabled: true,
             os_notifications_enabled: true,
+            display_name: String::new(),
+            first_run_banner_dismissed: false,
         }
     }
 }

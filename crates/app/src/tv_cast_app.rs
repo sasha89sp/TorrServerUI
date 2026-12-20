@@ -269,8 +269,9 @@ pub fn cast_torrent_to_tv_action(
         return;
     }
     let c = Arc::clone(ctrl);
+    let weak_spawn = weak.clone();
     ctrl.runtime.spawn(async move {
-        let tv = match ensure_tv_and_lan_bridge(&c, &weak).await {
+        let tv = match ensure_tv_and_lan_bridge(&c, &weak_spawn).await {
             Ok(dev) => dev,
             Err(err) => {
                 c.logger.warn(format!("DLNA Cast: {err}"));
