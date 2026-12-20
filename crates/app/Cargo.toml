@@ -14,7 +14,7 @@ name = "AsrX"
 path = "src/main.rs"
 
 [features]
-default = ["p2p-community"]
+default = []
 embedded-awg = ["torrserver-infra/embedded-awg"]
 embedded-tor = ["torrserver-infra/embedded-tor"]
 p2p-community = ["dep:asrx-p2p"]

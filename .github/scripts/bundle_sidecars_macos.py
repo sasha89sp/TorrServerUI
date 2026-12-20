@@ -198,13 +198,24 @@ def bundle_arch(arch: str, app: Path) -> None:
         ):
             make_executable(yt_dst)
 
+        # 6. Standalone asrx-p2p sidecar (universal macOS binary from rolling release)
+        p2p_dst = macos_dir / "asrx-p2p"
+        if download_file(
+            "https://github.com/sasha89sp/TorrServerUI/releases/download/asrx-p2p-latest/asrx-p2p-macos-universal",
+            p2p_dst,
+            500_000,
+        ):
+            make_executable(p2p_dst)
+        else:
+            print("::warning::Prebuilt asrx-p2p-macos-universal not yet available in asrx-p2p-latest")
+
 
 def merge_universal(arm_app: Path, x64_app: Path, uni_app: Path) -> None:
     arm_m = arm_app / "Contents" / "MacOS"
     x64_m = x64_app / "Contents" / "MacOS"
     uni_m = uni_app / "Contents" / "MacOS"
     uni_m.mkdir(parents=True, exist_ok=True)
-    for name in ("rqbit", "wireproxy", "tor", "lyrebird", "yt-dlp"):
+    for name in ("rqbit", "wireproxy", "tor", "lyrebird", "yt-dlp", "asrx-p2p"):
         a = arm_m / name
         x = x64_m / name
         dst = uni_m / name

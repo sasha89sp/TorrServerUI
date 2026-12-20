@@ -14,9 +14,9 @@
 - `docs/Прочитай меня — Запуск на macOS.txt` — русская инструкция для пользователей macOS (снятие карантина Gatekeeper `xattr -cr` и встроенный `aria2c`).
 - `.github/scripts/bundle_macos_aria2.py` — скрипт упаковки `aria2c` и всех не-системных Homebrew `.dylib` в `AsrX.app/Contents/MacOS/` + `Contents/Frameworks/` (arm64 / x64 / universal).
 - `.github/scripts/bundle_macos_mpv.py` — рекурсивная упаковка `libmpv.2.dylib` и всех зависимых Homebrew `.dylib` в `AsrX.app/Contents/Frameworks/` с переписыванием путей через `install_name_tool` (`@loader_path/...`) и подписью `codesign`.
-- `.github/scripts/bundle_sidecars_win.ps1` — предупаковка готовых sidecar-бинарников Windows x64 (`TorrServer`, `aria2c`, `rqbit`, `wireproxy`, `tor`, `lyrebird`, `yt-dlp`).
-- `.github/scripts/bundle_sidecars_macos.py` — предупаковка готовых sidecar-бинарников macOS (`arm64` / `x64` / `universal` с `lipo`).
-- `.github/scripts/bundle_sidecars_android.sh` — предупаковка Android W^X AArch64 sidecar-бинарников (`libtor.so`, `liblyrebird.so`, опц. `librqbit_bin.so`, `libwireproxy.so`, `libaria2c.so`) в `jniLibs/arm64-v8a/`.
+- `.github/scripts/bundle_sidecars_win.ps1` — предупаковка готовых sidecar-бинарников Windows x64 (`TorrServer`, `aria2c`, `rqbit`, `wireproxy`, `tor`, `lyrebird`, `yt-dlp`, `asrx-p2p` из `asrx-p2p-latest`).
+- `.github/scripts/bundle_sidecars_macos.py` — предупаковка готовых sidecar-бинарников macOS (`arm64` / `x64` / `universal` с `lipo`, включая `asrx-p2p` из `asrx-p2p-latest`).
+- `.github/scripts/bundle_sidecars_android.sh` — предупаковка Android W^X AArch64 sidecar-бинарников (`libtor.so`, `liblyrebird.so`, опц. `librqbit_bin.so`, `libwireproxy.so`, `libaria2c.so`, `libasrx_p2p.so` из `asrx-p2p-latest`) в `jniLibs/arm64-v8a/`.
 - `crates/rqbit/src/sidecar.rs`, `crates/rqbit/src/sidecar_http.rs` — менеджер процесса внешнего бинарника `rqbit` (default) и минимальный HTTP/1.1 loopback-клиент REST API.
 - `crates/infra/src/vpn/external_tor.rs` — менеджер внешнего процесса `tor` (+ `lyrebird`) с `torrc`, парсингом `Bootstrapped N%` и `SIGNAL NEWNYM` через `ControlPort`.
 - `crates/platform/src/audio_player_mpv.rs` — десктопный аудиоплеер поверх бандлированного `libmpv` (`vid=no`, `vo=null`, crossfade), заменяющий `rodio`/`symphonia-all` по умолчанию.
@@ -29,6 +29,7 @@
 - `.github/workflows/build-windows.yml` — параллельные тесты (`cargo-nextest` + `lld-link`, `debug=0`) и релизная сборка Windows x64 portable (`AsrX-windows-x64.exe` и `AsrX-windows-x64-portable.zip`) с переключателем `use_lto` (`fast` на тестах / `thin` по тегу) и раздельным кешем.
 - `.github/workflows/build-macos.yml` — параллельные тесты (`cargo-nextest`), параллельные релизные сборки `arm64`/`x64` (`use_lto`: `fast`/`thin`) и упаковка `AsrX-macos-arm64.zip`, `AsrX-macos-x64.zip`, `AsrX-macos-universal.dmg`.
 - `.github/workflows/build-android.yml` — параллельные тесты (`cargo-nextest` на Linux + `cargo ndk --no-run` для `arm64-v8a`) и релизная сборка Android arm64 APK → `AsrX-android.apk` (`use_lto`: `fast`/`thin`).
+- `.github/workflows/build-asrx-p2p.yml` — отдельная сборка sidecar-бинарника `asrx-p2p` (`windows-x64`, `macos-universal`, Android `arm64-v8a` с `max-page-size=16384` и `checksums.txt`) по триггеру `crates/asrx-p2p/**` или вручную, публикация скользящего релиза `asrx-p2p-latest` (`make_latest: "false"`).
 - `.github/workflows/release.yml` — единый релизный workflow по тегу `v*` (автоматически включает `use_lto: true` с `ThinLTO`), ветке `main` (`-rc-*` без LTO для быстрой проверки) и ручному запуску: скачивает артефакты только от успешно прошедших платформ, генерирует `checksums.txt` (SHA-256) и публикует в GitHub Releases.
 
 ## Слой `core` (`crates/core` — 0% привязки к ОС)
@@ -392,6 +393,9 @@
 - `crates/asrx-p2p/src/ui_bridge/worker_security.rs` — обработка входящих `BanEvent`, `KeyRotation`, `KeyRequest`, `KeyGrant`, `AdminUpdate`, `RoomPin`, `SyncRequest`/`SyncResponse` и `send_room_sync_request` для автодогонки пропущенных сообщений.
 - `crates/asrx-p2p/src/ui_bridge/worker_rooms.rs` — создание/вход в комнаты и гео-комнаты с 10k-автошардингом (`resolve_sharded_geo_room` + `ShardPolicy`), инвайты (`v1`/`v2`), бан/ротация ключей (с сохранением в SQLite), передача файлов по `FileTicket` и сброс `outgoing_queue`.
 - `crates/asrx-p2p/src/ui_bridge/worker_sync.rs` — подписка на сохранённые комнаты (`community-ru`/`catalog:official`), LAN-подключение пиров, сброс групповой очереди и Group Anti-Entropy.
+- `crates/asrx-p2p/src/bin/asrx_p2p.rs` — точка входа автономного sidecar-бинарника `asrx-p2p` (печатает `ASRX_P2P_READY {"port":<p>}` в stdout, читает `ASRX_P2P_TOKEN` и `ASRX_P2P_DATA_DIR`).
+- `crates/asrx-p2p/src/daemon/mod.rs` — loopback-демон `asrx-p2p` (`GET /api/health`, `/api/status`, `/api/events?after=`, `POST /api/command`, `GET /api/search`, `GET /api/storage`, `POST /api/storage/clear-blobs`, `POST /api/shutdown`, кольцевой буфер 512 событий).
+- `crates/asrx-p2p/src/daemon/http.rs` — минимальный HTTP/1.1 сервер/парсер на `tokio::net::TcpListener` с проверкой Bearer-токена за постоянное время.
 - `crates/asrx-p2p/tests/storage_tests.rs` — юнит-тесты `ChatDb`, HLC, FTS5, дедупликации, автозакладок, `XChaCha20Poly1305` ключей комнат, `outgoing_queue` и экспорта/бэкапа.
 - `crates/asrx-p2p/tests/index_and_quorum_tests.rs` — юнит-тесты `IndexDb`, карантина `pending_torrents`, `zstd`-снапшотов/дельт, `index_builder`, кворума M-of-N Ed25519, `P2pRuntimePolicy` и `LocalDeviceIdentity`.
 - `crates/asrx-p2p/tests/storage_benchmarks.rs` — бенчмарки производительности (`10 000` сообщений в `chat.db` → последние 100 `< 10 мс`; `300 000` записей в `torrents_index.db` → FTS5 `< 50 мс`).
@@ -403,8 +407,12 @@
 - `crates/asrx-p2p/tests/part6_network_dod_tests.rs` — DoD-тесты `ui_bridge/` (Эко-режим 0 сокетов по умолчанию, переключение ON/OFF и `relay-only`, офлайн-очередь DM, PoW-валидация каталога `Software`, экспорт/импорт BIP39 и `.axid` с предупреждением конфликта и чистое завершение).
 
 ## Слой `app` (`crates/app` — `AsrX.exe` + `AsrX.app` + Android `libtorrserver_app.so`)
-- `crates/app/Cargo.toml` — манифест гибридного крейта (`[[bin]] AsrX` + `[lib] torrserver_app` `cdylib`/`rlib`, дефолтные фичи `embedded-awg`, `embedded-tor`, `p2p-community`, раздельные бэкенды Slint `backend-winit` и `backend-android-activity-06`).
-- `crates/app/src/p2p_bridge.rs` — адаптер `P2pContext` в `AppController` (запуск/чистая остановка `p2p-worker`, ленивое открытие `torrents_index.db`, автофолбэк Поиска и «Моей волны», безопасная очистка `clear_evictable_blobs_safe` и подключение `chat.db`/`torrents_index.db`/`p2p_blobs` в «Хранилище и очистка»).
+- `crates/app/Cargo.toml` — манифест гибридного крейта (`[[bin]] AsrX` + `[lib] torrserver_app` `cdylib`/`rlib`, `default = []`, opt-in фича `p2p-community` для монолитной сборки, раздельные бэкенды Slint `backend-winit` и `backend-android-activity-06`).
+- `crates/app/src/p2p_bridge.rs` — адаптер `P2pContext` в `AppController` (по умолчанию делегирует в автономный sidecar `P2pSidecarClient`; под opt-in фичей `p2p-community` работает встроенный `p2p-worker`).
+- `crates/app/src/p2p_sidecar.rs` — менеджер жизненного цикла внешнего бинарника `asrx-p2p` (поиск `UserData/modules/asrx-p2p/` → Android `nativeLibraryDir/libasrx_p2p.so` → рядом с exe / `sidecars/` / macOS `../MacOS/` → `PATH`, `CREATE_NO_WINDOW`, `register_sidecar_child`, ожидание `ASRX_P2P_READY`, REST-команды и `shutdown`).
+- `crates/app/src/p2p_sidecar_http.rs` — минимальный loopback HTTP/1.1 клиент на `std::net::TcpStream`, генератор одноразового токена (`4× RandomState`), `percent_encode` и разбор ответов/диска (подключён через `#[path]` внутри `p2p_sidecar.rs`).
+- `crates/app/src/p2p_sidecar_ui.rs` — привязка Slint UI и фонового поллера событий (`800 мс`) к `P2pSidecarClient` (команды комнат, сообщений, контактов, гео, поиска, каталога, голосований и билетов).
+- `crates/app/src/p2p_sidecar_events.rs` — маппинг JSON-событий `asrx-p2p` в модели `P2pState` и `MiniConsoleState` (подключён через `#[path]` внутри `p2p_sidecar_ui.rs`).
 - `crates/app/src/p2p_updater_host.rs` — `HostBootstrapFetcher` (цепочка `VpnBackend` + DoH DNS TXT) и асинхронный старт холодного `bootstrap.json` (`check_cold_start_bootstrap_async`).
 - `crates/app/src/p2p_ui_sink.rs` — `SlintP2pSink` (проекция всех `P2pUiEvent` в Slint через `invoke_from_event_loop` без блокировки UI) и `sync_p2p_settings_to_ui`.
 - `crates/app/src/p2p_ui_mappers.rs` — чистые функции преобразования моделей `asrx-p2p` в строки Slint (`map_room_row`, `map_message_row`, `map_catalog_row`, `map_bookmark_row`, разбор цитат ответов и токенов `magnet:`/`asrx-ticket:`/`iroh://`).

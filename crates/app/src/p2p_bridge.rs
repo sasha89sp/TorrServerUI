@@ -32,7 +32,7 @@ pub struct P2pContext {
     #[cfg(feature = "p2p-community")]
     pub(crate) ui_cache: Mutex<crate::p2p_ui_prefs::P2pUiCache>,
     #[cfg(not(feature = "p2p-community"))]
-    _p2p_root: PathBuf,
+    sidecar: crate::p2p_sidecar::P2pSidecarClient,
 }
 
 impl P2pContext {
@@ -52,7 +52,7 @@ impl P2pContext {
         #[cfg(not(feature = "p2p-community"))]
         {
             Self {
-                _p2p_root: p2p_root,
+                sidecar: crate::p2p_sidecar::P2pSidecarClient::new(p2p_root),
             }
         }
     }
@@ -137,7 +137,36 @@ impl P2pContext {
     }
 
     #[cfg(not(feature = "p2p-community"))]
-    pub fn start_worker_disabled(&self, _settings: &AppSettings) {}
+    pub fn ensure_started(&self, enabled: bool, relay_only: bool) -> Result<(), String> {
+        self.sidecar.ensure_started(enabled, relay_only)
+    }
+
+    #[cfg(not(feature = "p2p-community"))]
+    pub fn is_running(&self) -> bool { self.sidecar.is_running() }
+
+    #[cfg(not(feature = "p2p-community"))]
+    pub fn has_binary(&self) -> bool { self.sidecar.has_binary() }
+
+    #[cfg(not(feature = "p2p-community"))]
+    pub fn claim_poll_loop(&self) -> bool { self.sidecar.claim_poll_loop() }
+
+    #[cfg(not(feature = "p2p-community"))]
+    pub fn release_poll_loop(&self) { self.sidecar.release_poll_loop() }
+
+    #[cfg(not(feature = "p2p-community"))]
+    pub fn poll_events(&self) -> Result<Vec<(u64, serde_json::Value)>, String> { self.sidecar.poll_events() }
+
+    #[cfg(not(feature = "p2p-community"))]
+    pub fn send_command_json(&self, payload: &serde_json::Value) -> Result<bool, String> { self.sidecar.send_command_json(payload) }
+
+    #[cfg(not(feature = "p2p-community"))]
+    pub fn send_set_enabled(&self, enabled: bool) -> Result<bool, String> { self.sidecar.send_set_enabled(enabled) }
+
+    #[cfg(not(feature = "p2p-community"))]
+    pub fn current_room(&self) -> String { self.sidecar.current_room() }
+
+    #[cfg(not(feature = "p2p-community"))]
+    pub fn set_current_room(&self, room_id: &str) { self.sidecar.set_current_room(room_id); }
 
     #[cfg(feature = "p2p-community")]
     pub fn send_cmd(&self, cmd: P2pUiCommand) -> bool {
@@ -160,6 +189,10 @@ impl P2pContext {
             if let Some(j) = join {
                 let _ = j.join();
             }
+        }
+        #[cfg(not(feature = "p2p-community"))]
+        {
+            self.sidecar.shutdown();
         }
     }
 
@@ -202,8 +235,8 @@ impl P2pContext {
         }
         #[cfg(not(feature = "p2p-community"))]
         {
-            let _ = (query, include_unverified, limit);
-            Vec::new()
+            self.sidecar
+                .search_offline(query, false, include_unverified, limit)
         }
     }
 
@@ -228,8 +261,8 @@ impl P2pContext {
         }
         #[cfg(not(feature = "p2p-community"))]
         {
-            let _ = (query, include_unverified, limit);
-            Vec::new()
+            self.sidecar
+                .search_offline(query, true, include_unverified, limit)
         }
     }
 
@@ -295,7 +328,7 @@ impl P2pContext {
         }
         #[cfg(not(feature = "p2p-community"))]
         {
-            Vec::new()
+            self.sidecar.collect_storage_categories()
         }
     }
 
@@ -315,7 +348,7 @@ impl P2pContext {
         }
         #[cfg(not(feature = "p2p-community"))]
         {
-            0
+            self.sidecar.clear_p2p_blobs()
         }
     }
 }

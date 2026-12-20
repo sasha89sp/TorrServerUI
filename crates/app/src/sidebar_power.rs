@@ -211,6 +211,13 @@ pub fn wire_sidebar_power_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) 
             {
                 let _ = c.p2p.send_cmd(P2pUiCommand::SetEnabled(enabled));
             }
+            #[cfg(not(feature = "p2p-community"))]
+            if enabled {
+                crate::p2p_sidecar_ui::ensure_sidecar_and_poll(&c, w.clone(), true, next.p2p.relay_only);
+            } else if c.p2p.is_running() {
+                let c_bg = Arc::clone(&c);
+                std::thread::spawn(move || { let _ = c_bg.p2p.send_set_enabled(false); });
+            }
             if let Some(win) = w.upgrade() {
                 win.global::<P2pState>().set_enabled(enabled);
                 win.global::<MiniConsoleState>().set_p2p_enabled(enabled);

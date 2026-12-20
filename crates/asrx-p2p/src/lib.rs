@@ -7,6 +7,7 @@
 //! - `ui_bridge` communicates via `tokio::sync::mpsc` and typed DTOs without importing `torrserver-ui`.
 
 pub mod crypto;
+pub mod daemon;
 pub mod error;
 pub mod hlc;
 pub mod network;

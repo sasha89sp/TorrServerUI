@@ -12,6 +12,10 @@ path = "src/lib.rs"
 name = "index_builder"
 path = "src/bin/index_builder.rs"
 
+[[bin]]
+name = "asrx-p2p"
+path = "src/bin/asrx_p2p.rs"
+
 [features]
 default = []
 

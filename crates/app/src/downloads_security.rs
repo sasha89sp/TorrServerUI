@@ -474,6 +474,17 @@ pub fn send_download_to_community(ctrl: &Arc<AppController>, weak: &slint::Weak<
             return;
         }
     }
+    #[cfg(not(feature = "p2p-community"))]
+    {
+        let p2p_on = ctrl.settings.lock().map(|s| s.p2p.enabled).unwrap_or(false);
+        let p = Path::new(&rec.save_path);
+        if p2p_on && p.is_file() {
+            let payload = serde_json::json!({ "cmd": "create_file_ticket", "data": { "path": p, "mandatory_kind": null } });
+            crate::p2p_sidecar_ui::dispatch_cmd_async(ctrl, weak, payload);
+            show_toast(&ctrl.runtime, weak, "Создаётся FileTicket для отправки в Сообщество...");
+            return;
+        }
+    }
 
     let _ = set_clipboard_text(&magnet);
     show_toast(&ctrl.runtime, weak, "Magnet скопирован для отправки в Сообщество (вставьте в чат)");

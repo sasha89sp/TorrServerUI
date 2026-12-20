@@ -188,6 +188,8 @@ impl AppController {
         crate::embedded_player_bridge::sync_and_wire_embedded_player(self, ui);
         #[cfg(feature = "p2p-community")]
         crate::p2p_ui_bridge::sync_and_wire_p2p(self, ui);
+        #[cfg(not(feature = "p2p-community"))]
+        crate::p2p_sidecar_ui::sync_and_wire_p2p_sidecar(self, ui);
         is_dark
     }
 

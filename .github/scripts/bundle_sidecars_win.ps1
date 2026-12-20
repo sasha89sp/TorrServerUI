@@ -126,6 +126,11 @@ try {
     Write-Warning "Skipping Tor Expert Bundle bundling: $($_.Exception.Message)"
 }
 
+# 7. Standalone asrx-p2p sidecar (rebuilt only when crates/asrx-p2p/** changes)
+if (-not (Save-ValidatedFile "https://github.com/sasha89sp/TorrServerUI/releases/download/asrx-p2p-latest/asrx-p2p-windows-x64.exe" (Join-Path $Stage "asrx-p2p.exe") 500000)) {
+    Write-Warning "Prebuilt asrx-p2p.exe not yet available in release asrx-p2p-latest (run build-asrx-p2p.yml once)"
+}
+
 Remove-Item $tmpRoot -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host "Windows sidecar staging contents:"
 Get-ChildItem -Path $Stage | Select-Object Name, Length | Format-Table -AutoSize

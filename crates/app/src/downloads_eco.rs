@@ -58,6 +58,11 @@ pub fn toggle_eco_contract(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
         if p2p_was {
             let _ = ctrl.p2p.send_cmd(asrx_p2p::P2pUiCommand::SetEnabled(false));
         }
+        #[cfg(not(feature = "p2p-community"))]
+        if p2p_was && ctrl.p2p.is_running() {
+            let c_p2p = Arc::clone(ctrl);
+            std::thread::spawn(move || { let _ = c_p2p.p2p.send_set_enabled(false); });
+        }
 
         let c_bg = Arc::clone(ctrl);
         ctrl.runtime.spawn(async move {
@@ -96,6 +101,11 @@ pub fn toggle_eco_contract(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
         #[cfg(feature = "p2p-community")]
         if ECO_P2P_WAS_ENABLED.swap(false, Ordering::Relaxed) {
             let _ = ctrl.p2p.send_cmd(asrx_p2p::P2pUiCommand::SetEnabled(true));
+        }
+        #[cfg(not(feature = "p2p-community"))]
+        if ECO_P2P_WAS_ENABLED.swap(false, Ordering::Relaxed) && ctrl.p2p.is_running() {
+            let c_p2p = Arc::clone(ctrl);
+            std::thread::spawn(move || { let _ = c_p2p.p2p.send_set_enabled(true); });
         }
         if ECO_SEEDING_WAS_ENABLED.swap(false, Ordering::Relaxed) {
             crate::lan_bridge_app::auto_resume_seeding_on_startup(ctrl, weak.clone());

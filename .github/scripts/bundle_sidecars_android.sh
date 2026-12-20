@@ -90,6 +90,14 @@ if [ -n "${ARIA_URL}" ]; then
   fi
 fi
 
+# 5. Standalone asrx-p2p sidecar (Android arm64-v8a W^X binary from rolling release)
+P2P_URL="https://github.com/sasha89sp/TorrServerUI/releases/download/asrx-p2p-latest/libasrx_p2p.so"
+if curl -fsSL --retry 2 -H 'User-Agent: AsrX-CI/1.0' "${P2P_URL}" -o "${TMP}/libasrx_p2p.so"; then
+  verify_and_install "${TMP}/libasrx_p2p.so" "libasrx_p2p.so" 500000
+else
+  echo "::warning::Prebuilt libasrx_p2p.so not yet available in release asrx-p2p-latest (run build-asrx-p2p.yml once)"
+fi
+
 rm -rf "${TMP}"
 echo "Android jniLibs/arm64-v8a contents:"
 ls -lh "${JNI_DIR}"

@@ -91,7 +91,7 @@ impl Default for QuarantinePolicy {
 }
 
 /// Search parameters for the isolated FTS5 offline index (`torrents_index.db`).
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct IndexSearchQuery {
     pub text: String,
     pub category: Option<TorrentCategory>,

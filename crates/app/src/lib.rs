@@ -74,6 +74,10 @@ mod p2p_ui_prefs;
 mod p2p_ui_sink;
 #[cfg(feature = "p2p-community")]
 mod p2p_updater_host;
+#[cfg(not(feature = "p2p-community"))]
+mod p2p_sidecar;
+#[cfg(not(feature = "p2p-community"))]
+mod p2p_sidecar_ui;
 mod playback_ipc;
 mod playlists_bridge;
 mod playlists_export;
@@ -280,6 +284,11 @@ fn spawn_all_background_services(
         } else if p2p_cfg.p2p.enabled {
             p2p_updater_host::check_cold_start_bootstrap_async(controller, weak.clone());
         }
+    }
+    #[cfg(not(feature = "p2p-community"))]
+    {
+        let (on, ro) = controller.settings.lock().map(|s| (s.p2p.enabled, s.p2p.relay_only)).unwrap_or((false, false));
+        if on { p2p_sidecar_ui::ensure_sidecar_and_poll(controller, weak.clone(), true, ro); }
     }
     #[cfg(not(target_os = "android"))]
     {

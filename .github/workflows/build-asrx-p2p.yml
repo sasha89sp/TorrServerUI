@@ -1,0 +1,153 @@
+name: Build standalone asrx-p2p sidecar
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "crates/asrx-p2p/**"
+      - ".github/workflows/build-asrx-p2p.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_RELEASE_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: asrx-p2p-win-x64-v1
+          cache-on-failure: true
+      - name: Build asrx-p2p (Windows x64)
+        run: cargo build --release -p asrx-p2p --bin asrx-p2p
+      - name: Stage binary
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-p2p | Out-Null
+          Copy-Item target/release/asrx-p2p.exe dist-p2p/asrx-p2p-windows-x64.exe -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asrx-p2p-win
+          path: dist-p2p/asrx-p2p-windows-x64.exe
+          if-no-files-found: error
+
+  build-macos:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_RELEASE_DEBUG: "0"
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: asrx-p2p-macos-v1
+          cache-on-failure: true
+      - name: Build asrx-p2p (arm64 + x64)
+        run: |
+          cargo build --release -p asrx-p2p --bin asrx-p2p --target aarch64-apple-darwin
+          cargo build --release -p asrx-p2p --bin asrx-p2p --target x86_64-apple-darwin
+          mkdir -p dist-p2p
+          lipo -create \
+            target/aarch64-apple-darwin/release/asrx-p2p \
+            target/x86_64-apple-darwin/release/asrx-p2p \
+            -output dist-p2p/asrx-p2p-macos-universal
+          chmod +x dist-p2p/asrx-p2p-macos-universal
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asrx-p2p-macos
+          path: dist-p2p/asrx-p2p-macos-universal
+          if-no-files-found: error
+
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_RELEASE_DEBUG: "0"
+      RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Locate or install Android NDK
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          NDK_DIR=""
+          for cand in "${ANDROID_NDK_LATEST_HOME:-}" "${ANDROID_NDK_HOME:-}" $(find /usr/local/lib/android/sdk/ndk "${SDK_ROOT}/ndk" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort -Vr); do
+            [ -n "${cand}" ] && [ -d "${cand}" ] || continue
+            if [ -f "${cand}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" ]; then
+              NDK_DIR="${cand}"
+              break
+            fi
+          done
+          if [ -z "${NDK_DIR}" ]; then
+            echo "ERROR: Android NDK not found on runner" >&2
+            exit 1
+          fi
+          echo "ANDROID_NDK_HOME=${NDK_DIR}" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=${NDK_DIR}" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: asrx-p2p-android-arm64-v1
+          cache-on-failure: true
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+      - name: Build asrx-p2p (Android arm64-v8a)
+        run: |
+          set -euo pipefail
+          cargo ndk -t arm64-v8a --platform 26 build --release -p asrx-p2p --bin asrx-p2p
+          mkdir -p dist-p2p
+          cp target/aarch64-linux-android/release/asrx-p2p dist-p2p/libasrx_p2p.so
+          chmod +x dist-p2p/libasrx_p2p.so
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asrx-p2p-android
+          path: dist-p2p/libasrx_p2p.so
+          if-no-files-found: error
+
+  publish-release:
+    needs: [build-windows, build-macos, build-android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Generate SHA-256 checksums
+        run: |
+          cd release-assets
+          sha256sum asrx-p2p-windows-x64.exe asrx-p2p-macos-universal libasrx_p2p.so > checksums.txt
+          cat checksums.txt
+      - name: Publish rolling release asrx-p2p-latest
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: asrx-p2p-latest
+          name: "asrx-p2p sidecar (latest)"
+          body: "Standalone prebuilt `asrx-p2p` sidecar binaries (Windows x64, macOS universal, Android arm64-v8a) rebuilt only when `crates/asrx-p2p/**` changes."
+          prerelease: false
+          make_latest: "false"
+          files: |
+            release-assets/asrx-p2p-windows-x64.exe
+            release-assets/asrx-p2p-macos-universal
+            release-assets/libasrx_p2p.so
+            release-assets/checksums.txt

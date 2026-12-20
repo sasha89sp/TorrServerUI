@@ -37,7 +37,7 @@ impl Default for P2pRuntimePolicy {
 }
 
 /// Live platform state fed from `PlatformCapabilities` / Android JNI into `P2pRuntimePolicy`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DevicePowerSnapshot {
     pub is_android: bool,
     pub is_unmetered_wifi: bool,

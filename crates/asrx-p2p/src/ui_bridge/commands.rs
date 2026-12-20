@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 
 use crate::error::P2pResult;
@@ -16,14 +17,15 @@ use crate::types::{
 };
 use crate::updater::DynamicConfig;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum GlobalSearchKind {
     Message,
     Catalog,
     Bookmark,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GlobalSearchHit {
     pub kind: GlobalSearchKind,
     pub room_id: String,
@@ -33,7 +35,7 @@ pub struct GlobalSearchHit {
 }
 
 /// Compact status snapshot rendered in Settings & the single "Сообщество" sidebar view.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct P2pStatusView {
     pub enabled: bool,
     pub running: bool,
@@ -52,7 +54,7 @@ pub struct P2pStatusView {
     pub display_name: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoomViewItem {
     pub room_id: String,
     pub display_name: String,
@@ -64,19 +66,22 @@ pub struct RoomViewItem {
     pub group_kind: u8,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum IdentityExportMode {
     Bip39Words24,
     EncryptedFile,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
 pub enum IdentityImportSource {
     Bip39Phrase(String),
     EncryptedFile(PathBuf),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "cmd", content = "data", rename_all = "snake_case")]
 pub enum P2pUiCommand {
     SetEnabled(bool),
     SetRelayOnly(bool),
@@ -236,7 +241,8 @@ pub enum P2pUiCommand {
 
 pub type UiCommand = P2pUiCommand;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "event", content = "data", rename_all = "snake_case")]
 pub enum P2pUiEvent {
     StatusChanged(P2pStatusView),
     RoomsUpdated(Vec<RoomViewItem>),
