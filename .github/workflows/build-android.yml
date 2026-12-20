@@ -8,6 +8,11 @@ on:
         required: false
         type: boolean
         default: false
+      run_tests:
+        description: "Run workspace tests"
+        required: false
+        type: boolean
+        default: true
   workflow_call:
     inputs:
       rc_number:
@@ -18,12 +23,17 @@ on:
         required: false
         type: boolean
         default: false
+      run_tests:
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 jobs:
   test-android:
+    if: ${{ inputs.run_tests == true }}
     runs-on: ubuntu-latest
     env:
       CARGO_TERM_COLOR: always
@@ -99,15 +109,16 @@ jobs:
 
   build-android-arm64:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       CARGO_TERM_COLOR: always
-      CARGO_BUILD_JOBS: "1"
+      CARGO_BUILD_JOBS: "2"
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_RELEASE_DEBUG: "0"
       ASRX_RC_NUMBER: ${{ inputs.rc_number }}
       CARGO_PROFILE_RELEASE_LTO: ${{ inputs.use_lto && 'thin' || 'false' }}
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.use_lto && '1' || '4' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.use_lto && '1' || '16' }}
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ inputs.use_lto && 's' || '1' }}
 
     steps:
       - name: Checkout repository
@@ -215,7 +226,7 @@ jobs:
       - name: Cache Cargo registry and Android target
         uses: Swatinem/rust-cache@v2
         with:
-          key: android-arm64-ndk-latest-v5-${{ inputs.use_lto && 'lto' || 'fast' }}
+          key: android-arm64-ndk-latest-v6-${{ inputs.use_lto && 'lto' || 'fast' }}
           cache-on-failure: true
 
       - name: Install cargo-ndk
@@ -231,7 +242,15 @@ jobs:
             -t arm64-v8a \
             --platform 26 \
             -o android/app/src/main/jniLibs \
-            build --release --package torrserver-app --lib
+            build --release --timings --package torrserver-app --lib
+
+      - name: Upload Android build timings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: timings-android-arm64
+          path: target/cargo-timings/cargo-timing.html
+          if-no-files-found: ignore
 
       - name: Verify native library exports and shared dependencies
         run: |

@@ -8,6 +8,11 @@ on:
         required: false
         type: boolean
         default: false
+      run_tests:
+        description: "Run workspace tests"
+        required: false
+        type: boolean
+        default: true
   workflow_call:
     inputs:
       rc_number:
@@ -18,12 +23,17 @@ on:
         required: false
         type: boolean
         default: false
+      run_tests:
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 jobs:
   test-macos:
+    if: ${{ inputs.run_tests == true }}
     runs-on: macos-latest
     env:
       CARGO_TERM_COLOR: always
@@ -57,12 +67,14 @@ jobs:
 
   build-macos-arm64:
     runs-on: macos-latest
+    timeout-minutes: 45
     env:
       CARGO_TERM_COLOR: always
       MACOSX_DEPLOYMENT_TARGET: "11.0"
       ASRX_RC_NUMBER: ${{ inputs.rc_number }}
       CARGO_PROFILE_RELEASE_LTO: ${{ inputs.use_lto && 'thin' || 'false' }}
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.use_lto && '1' || '2' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.use_lto && '1' || '16' }}
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ inputs.use_lto && 's' || '1' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -75,11 +87,19 @@ jobs:
       - name: Cache Cargo registry and arm64 target
         uses: Swatinem/rust-cache@v2
         with:
-          key: macos-asrx-arm64-v2-${{ inputs.use_lto && 'lto' || 'fast' }}
+          key: macos-asrx-arm64-v3-${{ inputs.use_lto && 'lto' || 'fast' }}
           cache-on-failure: true
 
       - name: Build AsrX (Apple Silicon arm64)
-        run: cargo build --release --package torrserver-app --bin AsrX --target aarch64-apple-darwin
+        run: cargo build --release --timings --package torrserver-app --bin AsrX --target aarch64-apple-darwin
+
+      - name: Upload macOS arm64 build timings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: timings-macos-arm64
+          path: target/cargo-timings/cargo-timing.html
+          if-no-files-found: ignore
 
       - name: Upload arm64 binary
         uses: actions/upload-artifact@v4
@@ -90,12 +110,14 @@ jobs:
 
   build-macos-x64:
     runs-on: macos-latest
+    timeout-minutes: 45
     env:
       CARGO_TERM_COLOR: always
       MACOSX_DEPLOYMENT_TARGET: "11.0"
       ASRX_RC_NUMBER: ${{ inputs.rc_number }}
       CARGO_PROFILE_RELEASE_LTO: ${{ inputs.use_lto && 'thin' || 'false' }}
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.use_lto && '1' || '2' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.use_lto && '1' || '16' }}
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ inputs.use_lto && 's' || '1' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -108,11 +130,19 @@ jobs:
       - name: Cache Cargo registry and x64 target
         uses: Swatinem/rust-cache@v2
         with:
-          key: macos-asrx-x64-v2-${{ inputs.use_lto && 'lto' || 'fast' }}
+          key: macos-asrx-x64-v3-${{ inputs.use_lto && 'lto' || 'fast' }}
           cache-on-failure: true
 
       - name: Build AsrX (Intel x86_64)
-        run: cargo build --release --package torrserver-app --bin AsrX --target x86_64-apple-darwin
+        run: cargo build --release --timings --package torrserver-app --bin AsrX --target x86_64-apple-darwin
+
+      - name: Upload macOS x64 build timings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: timings-macos-x64
+          path: target/cargo-timings/cargo-timing.html
+          if-no-files-found: ignore
 
       - name: Upload x64 binary
         uses: actions/upload-artifact@v4

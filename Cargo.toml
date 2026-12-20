@@ -90,7 +90,7 @@ panic = "unwind"
 
 [profile.release.package.torrserver-ui]
 codegen-units = 1
-opt-level = 2
+opt-level = 1
 
 [profile.release.package."*"]
-codegen-units = 4
+codegen-units = 16

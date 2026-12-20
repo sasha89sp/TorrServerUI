@@ -919,4 +919,13 @@
   - **Настройка виртуальной памяти Windows Runner (`.github/workflows/build-windows.yml`):** добавлен шаг `Configure Windows pagefile`, выделяющий до 16 ГБ файла подкачки на раннере `windows-latest`, и снижено `CARGO_PROFILE_RELEASE_CODEGEN_UNITS` по умолчанию с `16` до `2` в `build-windows-x64` и `build-macos`.
 - **Причина:** Предотвращает аварийное завершение компилятора `rustc-LLVM ERROR: out of memory / Allocation failed` на стандартных 2-ядерных раннерах GitHub Actions при сборке релизного бинарника AsrX.exe.
 
+## ADR-070: Ускорение CI-сборок на всех платформах, параллельные пуши без автоотмены и запуск тестов по `Run workflow` (`v1.5.0`)
+- **Дата:** 2026-12-20
+- **Решение:**
+  - **Баланс скорости и ОЗУ (`Cargo.toml`):** для `torrserver-ui` оставлен `codegen-units = 1` (защита от LLVM OOM), а `opt-level` снижен с `2` до `1`; для внешних зависимостей `[profile.release.package."*"]` возвращён `codegen-units = 16`.
+  - **Быстрый профиль для `-rc-*` и полная оптимизация для `v*` (`.github/workflows/build-*.yml`):** на тестовых сборках передаются `CARGO_PROFILE_RELEASE_OPT_LEVEL=1`, `CODEGEN_UNITS=16`, `LTO=false`; на финальных тегах `v*` и `use_lto=true` сохраняются `opt-level=s`, `codegen-units=1`, `lto=thin`. Ключи `rust-cache` обновлены (`windows-x64-portable-v4-*`, `macos-asrx-*-v3-*`, `android-arm64-ndk-latest-v6-*`).
+  - **Диагностика и скорость раннеров:** на Windows убран неэффективный без перезагрузки шаг `pagefile`, добавлены исключения Windows Defender для рабочей папки/Cargo/rustup, `lld-link.exe` для релизной линковки и `timeout-minutes: 45`. На Android `CARGO_BUILD_JOBS` поднят с `1` до `2` и `timeout-minutes` до `90` против таймаута `The operation was canceled`. Во всех 4 сборочных джобах включён `--timings` с загрузкой `cargo-timing.html`.
+  - **Параллельные пуши и ручные тесты (`.github/workflows/release.yml`, `build-*.yml`):** убран верхнеуровневый `concurrency`/`cancel-in-progress` (очередь `cancel-in-progress: false` оставлена только на `publish-release` против гонки публикаций); автотесты вынесены под флаг `run_tests` (`false` на `push` в `main`, `true` на `workflow_dispatch` и тегах `v*`).
+- **Причина:** Убирает аномальные 1ч 29м+ сборки на Windows/macOS и обрыв по таймауту 60 мин на Android, сохраняет кеш между пушами, даёт прозрачную аналитику `--timings` и разделяет быстрые пуш-сборки от полного тестового прогона.
+
 

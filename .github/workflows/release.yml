@@ -32,10 +32,11 @@ on:
         required: false
         type: boolean
         default: false
-
-concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+      run_tests:
+        description: "Запустить все автотесты (Windows, macOS, Android)"
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -46,23 +47,29 @@ jobs:
     with:
       rc_number: ${{ (github.ref_type != 'tag' && inputs.final_release != true) && format('{0}', github.run_number) || '' }}
       use_lto: ${{ github.ref_type == 'tag' || inputs.final_release == true || inputs.use_lto == true }}
+      run_tests: ${{ github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.run_tests == true) }}
 
   build-macos:
     uses: ./.github/workflows/build-macos.yml
     with:
       rc_number: ${{ (github.ref_type != 'tag' && inputs.final_release != true) && format('{0}', github.run_number) || '' }}
       use_lto: ${{ github.ref_type == 'tag' || inputs.final_release == true || inputs.use_lto == true }}
+      run_tests: ${{ github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.run_tests == true) }}
 
   build-android:
     uses: ./.github/workflows/build-android.yml
     with:
       rc_number: ${{ (github.ref_type != 'tag' && inputs.final_release != true) && format('{0}', github.run_number) || '' }}
       use_lto: ${{ github.ref_type == 'tag' || inputs.final_release == true || inputs.use_lto == true }}
+      run_tests: ${{ github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.run_tests == true) }}
     secrets: inherit
 
   publish-release:
     needs: [build-windows, build-macos, build-android]
     if: always() && !cancelled() && (needs.build-windows.result == 'success' || needs.build-macos.result == 'success' || needs.build-android.result == 'success')
+    concurrency:
+      group: publish-release-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository

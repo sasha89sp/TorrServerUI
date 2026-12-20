@@ -8,6 +8,11 @@ on:
         required: false
         type: boolean
         default: false
+      run_tests:
+        description: "Run workspace tests"
+        required: false
+        type: boolean
+        default: true
   workflow_call:
     inputs:
       rc_number:
@@ -18,12 +23,17 @@ on:
         required: false
         type: boolean
         default: false
+      run_tests:
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 jobs:
   test-windows:
+    if: ${{ inputs.run_tests == true }}
     runs-on: windows-latest
     env:
       CARGO_TERM_COLOR: always
@@ -70,38 +80,64 @@ jobs:
 
   build-windows-x64:
     runs-on: windows-latest
+    timeout-minutes: 45
     env:
       CARGO_TERM_COLOR: always
       RUSTFLAGS: "-C target-feature=+crt-static -C link-arg=/STACK:8388608"
       ASRX_RC_NUMBER: ${{ inputs.rc_number }}
       CARGO_PROFILE_RELEASE_LTO: ${{ inputs.use_lto && 'thin' || 'false' }}
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.use_lto && '1' || '2' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.use_lto && '1' || '16' }}
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ inputs.use_lto && 's' || '1' }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Configure Windows pagefile (prevent LLVM OOM)
+      - name: Exclude Cargo and target from Windows Defender
         shell: pwsh
         run: |
-          Set-CimInstance -Query "Select * from Win32_ComputerSystem" -Property @{ AutomaticManagedPagefile = $False } -ErrorAction SilentlyContinue
-          $drive = if (Test-Path "D:\") { "D" } else { "C" }
-          New-CimInstance -ClassName Win32_PageFileSetting -Property @{ Name = "$($drive):\pagefile.sys"; InitialSize = 8192; MaximumSize = 16384 } -ErrorAction SilentlyContinue
-          Get-CimInstance Win32_PageFileSetting | Select-Object Name, InitialSize, MaximumSize
+          try {
+            $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE ".cargo" }
+            $rustupHome = if ($env:RUSTUP_HOME) { $env:RUSTUP_HOME } else { Join-Path $env:USERPROFILE ".rustup" }
+            Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, $cargoHome, $rustupHome -ErrorAction SilentlyContinue
+          } catch {
+            Write-Host "Defender exclusion skipped: $($_.Exception.Message)"
+          }
 
       - name: Install Rust stable MSVC toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
 
+      - name: Enable lld-link for faster release linking if available
+        shell: pwsh
+        run: |
+          $lld = Get-Command lld-link.exe -ErrorAction SilentlyContinue
+          if (-not $lld -and (Test-Path "C:\Program Files\LLVM\bin\lld-link.exe")) {
+            "C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+            $lld = Get-Item "C:\Program Files\LLVM\bin\lld-link.exe"
+          }
+          if ($lld) {
+            "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=lld-link.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            Write-Host "Using lld-link.exe for release linking"
+          }
+
       - name: Cache Cargo registry and target
         uses: Swatinem/rust-cache@v2
         with:
-          key: windows-x64-portable-v3-${{ inputs.use_lto && 'lto' || 'fast' }}
+          key: windows-x64-portable-v4-${{ inputs.use_lto && 'lto' || 'fast' }}
           cache-on-failure: true
 
       - name: Build AsrX.exe (portable release)
-        run: cargo build --release --package torrserver-app --bin AsrX --target x86_64-pc-windows-msvc
+        run: cargo build --release --timings --package torrserver-app --bin AsrX --target x86_64-pc-windows-msvc
+
+      - name: Upload Windows build timings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: timings-windows-x64
+          path: target/cargo-timings/cargo-timing.html
+          if-no-files-found: ignore
 
       - name: Bundle libmpv-2.dll for embedded video player
         shell: pwsh
