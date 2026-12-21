@@ -3,34 +3,34 @@ import { ActivityMonitorRow } from "../types.slint";
 import { ActivityState } from "../activity_state.slint";
 
 export component ActivityMonitorRowView inherits Rectangle {
-    in property <ActivityMonitorRow> row;
+    in property <ActivityMonitorRow> row-data;
     in property <length> table-width: 970px;
     callback row-clicked();
     callback group-clicked();
 
-    property <color> st-col: row.status == 0 ? #38bdf8
-        : (row.status == 1 ? #f59e0b
-        : (row.status == 2 ? #6e6e77
-        : (row.status == 3 ? #34d399 : #fb7185)));
-    property <string> st-glyph: row.status == 0 ? "● В работе"
-        : (row.status == 1 ? "↻ Перебор"
-        : (row.status == 2 ? "○ Пропуск"
-        : (row.status == 3 ? "✓ Успешно" : "✕ Ошибка")));
-    property <color> dur-col: row.slow-level == 2 ? #fb7185
-        : (row.slow-level == 1 ? #d97706 : Theme.text-muted);
+    property <color> st-col: row-data.status == 0 ? #38bdf8
+        : (row-data.status == 1 ? #f59e0b
+        : (row-data.status == 2 ? #6e6e77
+        : (row-data.status == 3 ? #34d399 : #fb7185)));
+    property <string> st-glyph: row-data.status == 0 ? "● В работе"
+        : (row-data.status == 1 ? "↻ Перебор"
+        : (row-data.status == 2 ? "○ Пропуск"
+        : (row-data.status == 3 ? "✓ Успешно" : "✕ Ошибка")));
+    property <color> dur-col: row-data.slow-level == 2 ? #fb7185
+        : (row-data.slow-level == 1 ? #d97706 : Theme.text-muted);
 
     width: root.table-width;
-    height: row.is-group-header ? 30px : 28px;
-    background: row.selected
+    height: row-data.is-group-header ? 30px : 28px;
+    background: row-data.selected
         ? Theme.accent-soft
-        : (row.is-group-header
+        : (row-data.is-group-header
             ? (ta.has-hover ? #28282f : (Theme.dark-mode ? #222227 : Theme.bg-elevated))
             : (ta.has-hover ? (Theme.dark-mode ? #25252a : Theme.bg-elevated) : transparent));
 
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => {
-            if (row.is-group-header) {
+            if (row-data.is-group-header) {
                 root.group-clicked();
             } else {
                 root.row-clicked();
@@ -38,13 +38,13 @@ export component ActivityMonitorRowView inherits Rectangle {
         }
     }
 
-    if row.is-group-header : HorizontalLayout {
+    if row-data.is-group-header : HorizontalLayout {
         padding-left: 10px;
         padding-right: 10px;
         spacing: 8px;
 
         Text {
-            text: row.group-collapsed ? "▸" : "▾";
+            text: row-data.group-collapsed ? "▸" : "▾";
             width: 14px;
             color: Theme.text-secondary;
             font-size: 11px;
@@ -52,7 +52,7 @@ export component ActivityMonitorRowView inherits Rectangle {
             vertical-alignment: center;
         }
         Text {
-            text: row.trace-id;
+            text: row-data.trace-id;
             width: 44px;
             color: #38bdf8;
             font-family: Theme.font-family-mono;
@@ -61,7 +61,7 @@ export component ActivityMonitorRowView inherits Rectangle {
             vertical-alignment: center;
         }
         Text {
-            text: row.module;
+            text: row-data.module;
             width: 78px;
             color: Theme.text-secondary;
             font-size: 11px;
@@ -70,7 +70,7 @@ export component ActivityMonitorRowView inherits Rectangle {
             vertical-alignment: center;
         }
         Text {
-            text: row.action;
+            text: row-data.action;
             color: Theme.text-primary;
             font-size: 12px;
             font-weight: 600;
@@ -79,7 +79,7 @@ export component ActivityMonitorRowView inherits Rectangle {
             vertical-alignment: center;
         }
         Text {
-            text: row.group-meta;
+            text: row-data.group-meta;
             color: Theme.text-muted;
             font-family: Theme.font-family-mono;
             font-size: 11px;
@@ -95,7 +95,7 @@ export component ActivityMonitorRowView inherits Rectangle {
             vertical-alignment: center;
         }
         Text {
-            text: row.duration-text;
+            text: row-data.duration-text;
             width: 76px;
             color: dur-col;
             font-family: Theme.font-family-mono;
@@ -105,7 +105,7 @@ export component ActivityMonitorRowView inherits Rectangle {
         }
     }
 
-    if !row.is-group-header : HorizontalLayout {
+    if !row-data.is-group-header : HorizontalLayout {
         spacing: 0px;
 
         // 0: Время
@@ -114,7 +114,7 @@ export component ActivityMonitorRowView inherits Rectangle {
             HorizontalLayout {
                 padding-left: 8px; padding-right: 6px;
                 Text {
-                    text: row.time;
+                    text: row-data.time;
                     color: Theme.text-muted;
                     font-family: Theme.font-family-mono;
                     font-size: 11px;
@@ -129,14 +129,14 @@ export component ActivityMonitorRowView inherits Rectangle {
             HorizontalLayout {
                 padding-left: 6px; padding-right: 6px; spacing: 4px;
                 Text {
-                    text: row.trace-id;
-                    color: row.raw-trace-id > 0 ? #38bdf8 : Theme.text-muted;
+                    text: row-data.trace-id;
+                    color: row-data.raw-trace-id > 0 ? #38bdf8 : Theme.text-muted;
                     font-family: Theme.font-family-mono;
                     font-size: 10px;
                     vertical-alignment: center;
                 }
                 Text {
-                    text: row.action;
+                    text: row-data.action;
                     color: Theme.text-secondary;
                     font-size: 11px;
                     vertical-alignment: center;
@@ -151,7 +151,7 @@ export component ActivityMonitorRowView inherits Rectangle {
             HorizontalLayout {
                 padding-left: 6px; padding-right: 6px;
                 Text {
-                    text: row.module;
+                    text: row-data.module;
                     color: Theme.text-secondary;
                     font-size: 11px;
                     font-weight: 600;
@@ -181,8 +181,8 @@ export component ActivityMonitorRowView inherits Rectangle {
             HorizontalLayout {
                 padding-left: 6px; padding-right: 6px;
                 Text {
-                    text: row.step;
-                    color: row.status == 4 ? #fb7185 : Theme.text-primary;
+                    text: row-data.step;
+                    color: row-data.status == 4 ? #fb7185 : Theme.text-primary;
                     font-size: 12px;
                     vertical-alignment: center;
                     overflow: elide;
@@ -195,7 +195,7 @@ export component ActivityMonitorRowView inherits Rectangle {
             HorizontalLayout {
                 padding-left: 6px; padding-right: 6px;
                 Text {
-                    text: row.source;
+                    text: row-data.source;
                     color: Theme.text-secondary;
                     font-family: Theme.font-family-mono;
                     font-size: 11px;
@@ -210,7 +210,7 @@ export component ActivityMonitorRowView inherits Rectangle {
             HorizontalLayout {
                 padding-left: 6px; padding-right: 8px;
                 Text {
-                    text: row.duration-text;
+                    text: row-data.duration-text;
                     color: dur-col;
                     font-family: Theme.font-family-mono;
                     font-size: 11px;

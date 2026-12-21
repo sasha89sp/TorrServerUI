@@ -229,7 +229,7 @@ export component ActivityMonitorPanel inherits Rectangle {
                         rows-col := VerticalLayout {
                             x: 0px; y: 0px; width: root.table-width; spacing: 0px; alignment: start;
                             for r in ActivityState.rows : ActivityMonitorRowView {
-                                row: r;
+                                row-data: r;
                                 table-width: root.table-width;
                                 row-clicked => { ActivityState.select-row(r.raw-id, r.raw-trace-id); }
                                 group-clicked => { ActivityState.toggle-trace-group(r.raw-trace-id); }
