@@ -472,10 +472,16 @@ export component CollapsibleSection inherits Rectangle {
             background: Theme.border-default;
         }
 
-        if root.expanded : VerticalLayout {
-            padding: root.compact ? 6px : 10px;
-            spacing: root.compact ? 5px : 8px;
-            @children
+        content-box := Rectangle {
+            height: root.expanded ? content-layout.preferred-height : 0px;
+            visible: root.expanded;
+            clip: true;
+
+            content-layout := VerticalLayout {
+                padding: root.compact ? 6px : 10px;
+                spacing: root.compact ? 5px : 8px;
+                @children
+            }
         }
     }
 }
