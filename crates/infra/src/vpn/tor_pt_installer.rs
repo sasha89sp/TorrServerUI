@@ -321,11 +321,12 @@ fn extract_tor_bundle_from_targz(
 
     for entry_res in entries {
         let mut entry = entry_res.map_err(|e| format!("Ошибка чтения записи архива: {e}"))?;
-        let Ok(path) = entry.path() else {
-            continue;
-        };
-        let Some(file_name) = path.file_name().and_then(|n| n.to_str()) else {
-            continue;
+        let file_name = match entry.path() {
+            Ok(p) => match p.file_name().and_then(|n| n.to_str()) {
+                Some(name) => name.to_string(),
+                None => continue,
+            },
+            Err(_) => continue,
         };
         let is_tor = include_tor && file_name.eq_ignore_ascii_case(tor_name);
         let is_lyre = file_name.eq_ignore_ascii_case(lyre_name);
@@ -363,7 +364,7 @@ fn extract_tor_bundle_from_targz(
             let _ = fs::write(data_dir.join(file_name.to_ascii_lowercase()), &bin);
             continue;
         }
-        validate_executable_magic(&bin, file_name)?;
+        validate_executable_magic(&bin, &file_name)?;
         let out_name = if is_tor { tor_name } else { lyre_name };
         let final_path = write_atomic_exec(tor_dir, out_name, &bin)?;
         if is_tor {
