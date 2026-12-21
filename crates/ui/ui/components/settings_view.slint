@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { PlayerRow } from "../types.slint";
@@ -180,10 +180,10 @@ export component SettingsView inherits Rectangle {
             vertical-stretch: 0;
             background: Theme.bg-base;
 
-            tabs-sv := ScrollView {
+            tabs-sv := LiteScrollView {
                 width: parent.width; height: parent.height;
-                vertical-scrollbar-policy: always-off;
-                horizontal-scrollbar-policy: as-needed;
+                v-scroll: false;
+                h-scroll: true;
 
                 HorizontalLayout {
                     padding-left: 10px; padding-right: 10px; spacing: 4px; alignment: start;
@@ -226,9 +226,9 @@ export component SettingsView inherits Rectangle {
             }
 
             // Right content scroll pane
-            set-sv := ScrollView {
+            set-sv := LiteScrollView {
                 horizontal-stretch: 1;
-                horizontal-scrollbar-policy: always-off;
+                h-scroll: false;
 
                 VerticalLayout {
                     width: set-sv.visible-width;

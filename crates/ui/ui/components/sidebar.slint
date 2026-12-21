@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { AppearanceState } from "../appearance_state.slint";
@@ -241,7 +241,7 @@ export component Sidebar inherits Rectangle {
             }
 
             // Internally scrollable nav so items never clip at 640x480 Compact
-            nav-sv := ScrollView {
+            nav-sv := LiteScrollView {
                 vertical-stretch: 1;
 
                 VerticalLayout {

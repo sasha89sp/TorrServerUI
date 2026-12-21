@@ -1,4 +1,5 @@
-import { LineEdit, ListView } from "std-widgets.slint";
+import { ListView } from "std-widgets.slint";
+import { LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { P2pState } from "../p2p_state.slint";
 import { P2pRoomRow } from "../types.slint";
@@ -128,7 +129,7 @@ export component CommunitySidebar inherits Rectangle {
             // Search rooms + New room (+) modal trigger
             HorizontalLayout {
                 spacing: 6px;
-                LineEdit {
+                LiteLineEdit {
                     horizontal-stretch: 1;
                     height: 28px;
                     placeholder-text: "Фильтр комнат...";

@@ -1,4 +1,4 @@
-import { LineEdit, ScrollView } from "std-widgets.slint";
+import { LiteLineEdit, LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { MusicPlaylistsState, CustomPlaylistRow, CustomPlaylistTrackRow } from "../music_playlists_state.slint";
 
@@ -136,7 +136,7 @@ export component MusicPlaylistsTab inherits VerticalLayout {
 
             HorizontalLayout {
                 spacing: 6px;
-                LineEdit {
+                LiteLineEdit {
                     horizontal-stretch: 1;
                     height: 30px;
                     placeholder-text: "Ссылка на .m3u / .m3u8 плейлист (https://...)";
@@ -168,10 +168,10 @@ export component MusicPlaylistsTab inherits VerticalLayout {
     }
 
     // Playlist pills row
-    if MusicPlaylistsState.playlists.length > 0 : ScrollView {
+    if MusicPlaylistsState.playlists.length > 0 : LiteScrollView {
         height: 42px;
-        vertical-scrollbar-policy: always-off;
-        horizontal-scrollbar-policy: as-needed;
+        v-scroll: false;
+        h-scroll: true;
         HorizontalLayout {
             spacing: 6px;
             alignment: start;
@@ -263,7 +263,7 @@ export component MusicPlaylistsTab inherits VerticalLayout {
 
             if root.rename-open : HorizontalLayout {
                 spacing: 6px;
-                LineEdit {
+                LiteLineEdit {
                     horizontal-stretch: 1;
                     height: 30px;
                     text <=> root.rename-input;

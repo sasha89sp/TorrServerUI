@@ -1,4 +1,4 @@
-import { LineEdit, ScrollView } from "std-widgets.slint";
+import { LiteLineEdit, LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { BrowserState } from "../browser_state.slint";
 import { VpnState } from "../stage8_state.slint";
@@ -52,8 +52,6 @@ export component BrowserModal inherits Rectangle {
         background: Theme.bg-surface;
         border-width: 1px;
         border-color: Theme.border-default;
-        drop-shadow-blur: 24px;
-        drop-shadow-color: #00000070;
 
         TouchArea {}
 
@@ -101,7 +99,7 @@ export component BrowserModal inherits Rectangle {
             // Address bar + Open button
             HorizontalLayout {
                 spacing: 8px;
-                LineEdit {
+                LiteLineEdit {
                     horizontal-stretch: 1;
                     height: 32px;
                     placeholder-text: "https://... или http://....onion";
@@ -217,9 +215,9 @@ export component BrowserModal inherits Rectangle {
                 font-weight: 600;
             }
 
-            bm-sv := ScrollView {
+            bm-sv := LiteScrollView {
                 vertical-stretch: 1;
-                horizontal-scrollbar-policy: always-off;
+                h-scroll: false;
 
                 VerticalLayout {
                     width: bm-sv.visible-width;
@@ -314,7 +312,7 @@ export component BrowserModal inherits Rectangle {
             // Quick add bookmark row
             HorizontalLayout {
                 spacing: 6px;
-                LineEdit {
+                LiteLineEdit {
                     width: 160px;
                     height: 30px;
                     placeholder-text: "Название закладки";

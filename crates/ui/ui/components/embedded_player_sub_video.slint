@@ -1,4 +1,5 @@
-import { Slider, ScrollView } from "std-widgets.slint";
+import { Slider } from "std-widgets.slint";
+import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { EmbeddedPlayerState } from "../embedded_player_state.slint";
 
@@ -27,7 +28,7 @@ component SubChip inherits Rectangle {
     }
 }
 
-export component EmbeddedPlayerSubPanel inherits ScrollView {
+export component EmbeddedPlayerSubPanel inherits LiteScrollView {
     VerticalLayout {
         padding: 10px;
         spacing: 8px;
@@ -78,7 +79,7 @@ export component EmbeddedPlayerSubPanel inherits ScrollView {
     }
 }
 
-export component EmbeddedPlayerVideoPanel inherits ScrollView {
+export component EmbeddedPlayerVideoPanel inherits LiteScrollView {
     VerticalLayout {
         padding: 10px;
         spacing: 8px;

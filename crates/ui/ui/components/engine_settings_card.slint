@@ -1,4 +1,4 @@
-import { LineEdit } from "std-widgets.slint";
+import { LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DownloadsState, MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
@@ -157,11 +157,11 @@ export component EngineSettingsCard inherits Rectangle {
         if !compact : HorizontalLayout {
             spacing: 8px;
             height: 32px;
-            if engine-mode == 0 : LineEdit { width: 110px; text <=> root.engine-port-text; placeholder-text: Strings.engine-port; }
-            if engine-mode == 1 : LineEdit { horizontal-stretch: 2; text <=> root.engine-remote-url; placeholder-text: Strings.engine-remote-url; }
+            if engine-mode == 0 : LiteLineEdit { width: 110px; text <=> root.engine-port-text; placeholder-text: Strings.engine-port; }
+            if engine-mode == 1 : LiteLineEdit { horizontal-stretch: 2; text <=> root.engine-remote-url; placeholder-text: Strings.engine-remote-url; }
             if engine-mode == 1 : EngineBtn { label: "Найти в сети"; clicked => { root.discover-lan-engine(); } }
-            LineEdit { horizontal-stretch: 1; text <=> root.engine-auth-user; placeholder-text: Strings.engine-auth-user; }
-            LineEdit { horizontal-stretch: 1; text <=> root.engine-auth-pass; input-type: password; placeholder-text: Strings.engine-auth-pass; }
+            LiteLineEdit { horizontal-stretch: 1; text <=> root.engine-auth-user; placeholder-text: Strings.engine-auth-user; }
+            LiteLineEdit { horizontal-stretch: 1; text <=> root.engine-auth-pass; input-type: password; placeholder-text: Strings.engine-auth-pass; }
             EngineBtn {
                 label: Strings.engine-btn-save-conn; primary: true;
                 clicked => { root.save-engine-connection(root.engine-port-text, root.engine-remote-url, root.engine-auth-user, root.engine-auth-pass); }
@@ -172,14 +172,14 @@ export component EngineSettingsCard inherits Rectangle {
             spacing: 8px;
             HorizontalLayout {
                 spacing: 6px; height: 36px;
-                if engine-mode == 0 : LineEdit { horizontal-stretch: 1; text <=> root.engine-port-text; placeholder-text: Strings.engine-port; }
-                if engine-mode == 1 : LineEdit { horizontal-stretch: 1; text <=> root.engine-remote-url; placeholder-text: Strings.engine-remote-url; }
+                if engine-mode == 0 : LiteLineEdit { horizontal-stretch: 1; text <=> root.engine-port-text; placeholder-text: Strings.engine-port; }
+                if engine-mode == 1 : LiteLineEdit { horizontal-stretch: 1; text <=> root.engine-remote-url; placeholder-text: Strings.engine-remote-url; }
                 if engine-mode == 1 : EngineBtn { height: 36px; label: "Найти в сети"; clicked => { root.discover-lan-engine(); } }
             }
             HorizontalLayout {
                 spacing: 6px; height: 36px;
-                LineEdit { horizontal-stretch: 1; text <=> root.engine-auth-user; placeholder-text: Strings.engine-auth-user; }
-                LineEdit { horizontal-stretch: 1; text <=> root.engine-auth-pass; input-type: password; placeholder-text: Strings.engine-auth-pass; }
+                LiteLineEdit { horizontal-stretch: 1; text <=> root.engine-auth-user; placeholder-text: Strings.engine-auth-user; }
+                LiteLineEdit { horizontal-stretch: 1; text <=> root.engine-auth-pass; input-type: password; placeholder-text: Strings.engine-auth-pass; }
                 EngineBtn {
                     height: 36px;
                     label: "Сохр."; primary: true;

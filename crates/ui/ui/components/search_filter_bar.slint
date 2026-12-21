@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { SearchState } from "../search_history_state.slint";
@@ -67,10 +67,10 @@ export component SearchFilterBar inherits VerticalLayout {
     spacing: 5px;
 
     // Top Period Selector (24h / Month / 3m / 6m / Year)
-    if SearchState.mode == 1 : ScrollView {
+    if SearchState.mode == 1 : LiteScrollView {
         height: 28px;
-        vertical-scrollbar-policy: always-off;
-        horizontal-scrollbar-policy: as-needed;
+        v-scroll: false;
+        h-scroll: true;
         HorizontalLayout {
             spacing: 4px;
             alignment: start;
@@ -85,10 +85,10 @@ export component SearchFilterBar inherits VerticalLayout {
     // Lite Mode ("Режим Лайт"): quality, video-only, genres & sort (Seeds default!)
     if PlatformCapsState.simple-mode : VerticalLayout {
         spacing: 5px;
-        ScrollView {
+        LiteScrollView {
             height: 28px;
-            vertical-scrollbar-policy: always-off;
-            horizontal-scrollbar-policy: as-needed;
+            v-scroll: false;
+            h-scroll: true;
             HorizontalLayout {
                 spacing: 10px;
                 alignment: start;
@@ -109,10 +109,10 @@ export component SearchFilterBar inherits VerticalLayout {
                 }
             }
         }
-        ScrollView {
+        LiteScrollView {
             height: 28px;
-            vertical-scrollbar-policy: always-off;
-            horizontal-scrollbar-policy: as-needed;
+            v-scroll: false;
+            h-scroll: true;
             GenreChipStrip {}
         }
     }
@@ -150,10 +150,10 @@ export component SearchFilterBar inherits VerticalLayout {
                 SearchChip { label: Strings.search-sort-title; tooltip-text: "Сортировать по алфавиту"; active: SearchState.sort-mode == 3; clicked => { SearchState.set-sort-mode(3); } }
             }
         }
-        ScrollView {
+        LiteScrollView {
             height: 28px;
-            vertical-scrollbar-policy: always-off;
-            horizontal-scrollbar-policy: as-needed;
+            v-scroll: false;
+            h-scroll: true;
             GenreChipStrip {}
         }
     }
@@ -161,10 +161,10 @@ export component SearchFilterBar inherits VerticalLayout {
     // Compact / Mobile Bar (horizontally scrollable strips -> zero clipping on 412px)
     if compact && !PlatformCapsState.simple-mode : VerticalLayout {
         spacing: 5px;
-        ScrollView {
+        LiteScrollView {
             height: 28px;
-            vertical-scrollbar-policy: always-off;
-            horizontal-scrollbar-policy: as-needed;
+            v-scroll: false;
+            h-scroll: true;
             HorizontalLayout {
                 spacing: 4px;
                 alignment: start;
@@ -177,10 +177,10 @@ export component SearchFilterBar inherits VerticalLayout {
                 SearchChip { label: "Сериалы"; active: SearchState.kind-filter == 2; clicked => { SearchState.set-kind-filter(SearchState.kind-filter == 2 ? 0 : 2); } }
             }
         }
-        ScrollView {
+        LiteScrollView {
             height: 28px;
-            vertical-scrollbar-policy: always-off;
-            horizontal-scrollbar-policy: as-needed;
+            v-scroll: false;
+            h-scroll: true;
             HorizontalLayout {
                 spacing: 8px;
                 alignment: start;
@@ -202,10 +202,10 @@ export component SearchFilterBar inherits VerticalLayout {
                 }
             }
         }
-        ScrollView {
+        LiteScrollView {
             height: 28px;
-            vertical-scrollbar-policy: always-off;
-            horizontal-scrollbar-policy: as-needed;
+            v-scroll: false;
+            h-scroll: true;
             GenreChipStrip {}
         }
     }

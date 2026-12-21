@@ -1,4 +1,4 @@
-import { LineEdit, ScrollView } from "std-widgets.slint";
+import { LiteLineEdit, LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { EmbeddedPlayerState } from "../embedded_player_state.slint";
 import { EmbeddedPlayerAudioPanel } from "embedded_player_audio_panel.slint";
@@ -70,7 +70,7 @@ export component EmbeddedPlayerDrawer inherits Rectangle {
             spacing: 6px;
             HorizontalLayout {
                 spacing: 6px;
-                LineEdit {
+                LiteLineEdit {
                     horizontal-stretch: 1;
                     text <=> EmbeddedPlayerState.playlist-filter;
                     placeholder-text: "Поиск по списку...";
@@ -83,7 +83,7 @@ export component EmbeddedPlayerDrawer inherits Rectangle {
                     clicked => { EmbeddedPlayerState.save-playlist-m3u(); }
                 }
             }
-            ScrollView {
+            LiteScrollView {
                 vertical-stretch: 1;
                 VerticalLayout {
                     spacing: 4px;
@@ -107,7 +107,7 @@ export component EmbeddedPlayerDrawer inherits Rectangle {
         if EmbeddedPlayerState.drawer-tab == 2 : EmbeddedPlayerSubPanel { vertical-stretch: 1; }
         if EmbeddedPlayerState.drawer-tab == 3 : EmbeddedPlayerVideoPanel { vertical-stretch: 1; }
 
-        if EmbeddedPlayerState.drawer-tab == 4 : ScrollView {
+        if EmbeddedPlayerState.drawer-tab == 4 : LiteScrollView {
             vertical-stretch: 1;
             VerticalLayout {
                 spacing: 4px;
@@ -130,7 +130,7 @@ export component EmbeddedPlayerDrawer inherits Rectangle {
             spacing: 6px;
             HorizontalLayout {
                 spacing: 6px;
-                LineEdit {
+                LiteLineEdit {
                     horizontal-stretch: 1;
                     text <=> EmbeddedPlayerState.bookmark-label-input;
                     placeholder-text: "Название закладки...";
@@ -143,7 +143,7 @@ export component EmbeddedPlayerDrawer inherits Rectangle {
                     clicked => { EmbeddedPlayerState.add-bookmark(EmbeddedPlayerState.bookmark-label-input); }
                 }
             }
-            ScrollView {
+            LiteScrollView {
                 vertical-stretch: 1;
                 VerticalLayout {
                     spacing: 4px;

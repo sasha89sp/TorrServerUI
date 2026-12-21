@@ -1,4 +1,5 @@
-import { Slider, ScrollView } from "std-widgets.slint";
+import { Slider } from "std-widgets.slint";
+import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { EmbeddedPlayerState } from "../embedded_player_state.slint";
 
@@ -44,7 +45,7 @@ component EqBandRow inherits HorizontalLayout {
     Text { text: round(root.gain) + " дБ"; color: #E8EDF5; font-size: 10px; width: 38px; horizontal-alignment: right; vertical-alignment: center; }
 }
 
-export component EmbeddedPlayerAudioPanel inherits ScrollView {
+export component EmbeddedPlayerAudioPanel inherits LiteScrollView {
     VerticalLayout {
         padding: 10px;
         spacing: 8px;

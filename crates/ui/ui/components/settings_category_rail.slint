@@ -1,4 +1,4 @@
-import { ScrollView, LineEdit } from "std-widgets.slint";
+import { LiteScrollView, LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { AppearanceState } from "../appearance_state.slint";
 
@@ -94,7 +94,7 @@ export component SettingsCategoryRail inherits Rectangle {
                         colorize: Theme.text-muted;
                     }
                 }
-                LineEdit {
+                LiteLineEdit {
                     horizontal-stretch: 1;
                     placeholder-text: "Поиск параметров";
                     text <=> root.search-query;
@@ -103,9 +103,9 @@ export component SettingsCategoryRail inherits Rectangle {
             }
         }
 
-        rail-sv := ScrollView {
+        rail-sv := LiteScrollView {
             vertical-stretch: 1;
-            horizontal-scrollbar-policy: always-off;
+            h-scroll: false;
 
             VerticalLayout {
                 width: rail-sv.visible-width;

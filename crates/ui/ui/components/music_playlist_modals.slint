@@ -1,4 +1,4 @@
-import { LineEdit, ScrollView } from "std-widgets.slint";
+import { LiteLineEdit, LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { MusicPlaylistsState } from "../music_playlists_state.slint";
 
@@ -48,8 +48,6 @@ export component MusicCreatePlaylistModal inherits Rectangle {
         background: Theme.bg-surface;
         border-width: 1px;
         border-color: Theme.border-default;
-        drop-shadow-blur: 24px;
-        drop-shadow-color: #00000088;
 
         TouchArea {}
 
@@ -64,7 +62,7 @@ export component MusicCreatePlaylistModal inherits Rectangle {
                 font-weight: 700;
             }
 
-            LineEdit {
+            LiteLineEdit {
                 height: 34px;
                 placeholder-text: "Например: В дорогу, Тренировка, Вечер";
                 text <=> root.name-text;
@@ -116,8 +114,6 @@ export component MusicAddToPlaylistModal inherits Rectangle {
         background: Theme.bg-surface;
         border-width: 1px;
         border-color: Theme.border-default;
-        drop-shadow-blur: 24px;
-        drop-shadow-color: #00000088;
 
         TouchArea {}
 
@@ -138,7 +134,7 @@ export component MusicAddToPlaylistModal inherits Rectangle {
                 overflow: elide;
             }
 
-            if MusicPlaylistsState.playlists.length > 0 : ScrollView {
+            if MusicPlaylistsState.playlists.length > 0 : LiteScrollView {
                 height: min(200px, MusicPlaylistsState.playlists.length * 42px);
                 VerticalLayout {
                     spacing: 4px;
@@ -181,7 +177,7 @@ export component MusicAddToPlaylistModal inherits Rectangle {
 
             HorizontalLayout {
                 spacing: 6px;
-                LineEdit {
+                LiteLineEdit {
                     horizontal-stretch: 1;
                     height: 34px;
                     placeholder-text: "Или создайте новый плейлист…";

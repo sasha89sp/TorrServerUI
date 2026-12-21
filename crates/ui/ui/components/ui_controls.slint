@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { SelectPickerState, ClipMenuState } from "../shared_popups_state.slint";
 
@@ -141,14 +141,14 @@ export component CheckRow inherits Rectangle {
 }
 
 /// Clickable compact genre badges used in Search Inspector and Torrent Overview panels.
-export component GenreBadgeStrip inherits ScrollView {
+export component GenreBadgeStrip inherits LiteScrollView {
     in property <[string]> genres;
     callback genre-clicked(string);
 
     height: 26px;
     vertical-stretch: 0;
-    vertical-scrollbar-policy: always-off;
-    horizontal-scrollbar-policy: as-needed;
+    v-scroll: false;
+    h-scroll: true;
 
     HorizontalLayout {
         spacing: 5px;

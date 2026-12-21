@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { MiniConsoleState, MobileUiState, PlatformCapsState } from "../stage8_state.slint";
@@ -205,7 +205,7 @@ export component MobileDrawer inherits Rectangle {
                 background: Theme.border-default;
             }
 
-            ScrollView {
+            LiteScrollView {
                 vertical-stretch: 1;
 
                 VerticalLayout {

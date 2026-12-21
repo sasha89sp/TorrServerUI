@@ -1,4 +1,4 @@
-import { ScrollView, LineEdit } from "std-widgets.slint";
+import { LiteScrollView, LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { HistoryState } from "../search_history_state.slint";
@@ -118,7 +118,7 @@ export component HistoryView inherits Rectangle {
                 clicked => { HistoryState.set-favorites-only(true); }
             }
 
-            LineEdit {
+            LiteLineEdit {
                 horizontal-stretch: 1;
                 text <=> HistoryState.filter-query;
                 placeholder-text: Strings.history-filter-placeholder;
@@ -153,7 +153,7 @@ export component HistoryView inherits Rectangle {
                 }
             }
 
-            LineEdit {
+            LiteLineEdit {
                 height: 34px;
                 text <=> HistoryState.filter-query;
                 placeholder-text: Strings.history-filter-placeholder;
@@ -198,9 +198,9 @@ export component HistoryView inherits Rectangle {
             }
         }
 
-        if HistoryState.entries.length > 0 : hist-sv := ScrollView {
+        if HistoryState.entries.length > 0 : hist-sv := LiteScrollView {
             vertical-stretch: 1;
-            horizontal-scrollbar-policy: always-off;
+            h-scroll: false;
             VerticalLayout {
                 width: hist-sv.visible-width;
                 padding-bottom: compact ? 28px : 8px;

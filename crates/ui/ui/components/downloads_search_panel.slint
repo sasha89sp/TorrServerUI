@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { DownloadsSearchState, DlSearchRow } from "../downloads_search_state.slint";
 import { ShareState } from "../share_state.slint";
@@ -137,10 +137,10 @@ export component DownloadsSearchPanel inherits Rectangle {
             }
         }
 
-        if DownloadsSearchState.results.length > 0 : dl-search-sv := ScrollView {
+        if DownloadsSearchState.results.length > 0 : dl-search-sv := LiteScrollView {
             vertical-stretch: 1;
             min-height: 180px;
-            horizontal-scrollbar-policy: always-off;
+            h-scroll: false;
 
             VerticalLayout {
                 width: dl-search-sv.visible-width;

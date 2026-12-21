@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { MusicState } from "../music_state.slint";
 import { MusicPlaylistsState } from "../music_playlists_state.slint";
@@ -76,10 +76,10 @@ export component MusicPlaylistTabs inherits Rectangle {
         spacing: 8px;
         alignment: stretch;
 
-        tabs-sv := ScrollView {
+        tabs-sv := LiteScrollView {
             horizontal-stretch: 1;
-            vertical-scrollbar-policy: always-off;
-            horizontal-scrollbar-policy: as-needed;
+            v-scroll: false;
+            h-scroll: true;
 
             HorizontalLayout {
                 spacing: 4px;

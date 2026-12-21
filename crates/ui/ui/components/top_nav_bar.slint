@@ -1,4 +1,4 @@
-import { ScrollView, LineEdit } from "std-widgets.slint";
+import { LiteScrollView, LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { AppearanceState } from "../appearance_state.slint";
@@ -133,7 +133,7 @@ export component TopNavBar inherits Rectangle {
                             }
                         }
 
-                        LineEdit {
+                        LiteLineEdit {
                             horizontal-stretch: 1;
                             placeholder-text: "Поиск фильмов, сериалов или раздач";
                             text <=> AppearanceState.top-search-query;
@@ -224,10 +224,10 @@ export component TopNavBar inherits Rectangle {
             padding-right: 12px;
             spacing: 8px;
 
-            nav-sv := ScrollView {
+            nav-sv := LiteScrollView {
                 horizontal-stretch: 1;
-                vertical-scrollbar-policy: always-off;
-                horizontal-scrollbar-policy: as-needed;
+                v-scroll: false;
+                h-scroll: true;
 
                 HorizontalLayout {
                     spacing: 2px;

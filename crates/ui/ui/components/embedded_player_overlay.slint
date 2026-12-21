@@ -1,4 +1,5 @@
-import { Slider, LineEdit } from "std-widgets.slint";
+import { Slider } from "std-widgets.slint";
+import { LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { EmbeddedPlayerState } from "../embedded_player_state.slint";
 import { EmbeddedPlayerDrawer } from "embedded_player_panels.slint";
@@ -340,7 +341,7 @@ export component EmbeddedPlayerOverlay inherits Rectangle {
                         min-width: 52px;
                     }
 
-                    tc-input := LineEdit {
+                    tc-input := LiteLineEdit {
                         width: 78px;
                         text <=> EmbeddedPlayerState.timecode-input;
                         placeholder-text: "MM:SS";

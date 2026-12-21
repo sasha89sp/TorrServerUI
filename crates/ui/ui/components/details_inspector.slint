@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DetailsState } from "../details_state.slint";
@@ -87,9 +87,9 @@ export component DetailsInspector inherits Rectangle {
         }
 
         // Tab content body (alignment: start + visible-width fixes stretched elements!)
-        det-sv := ScrollView {
+        det-sv := LiteScrollView {
             vertical-stretch: 1;
-            horizontal-scrollbar-policy: always-off;
+            h-scroll: false;
 
             VerticalLayout {
                 width: det-sv.visible-width;

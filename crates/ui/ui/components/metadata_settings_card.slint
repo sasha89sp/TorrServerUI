@@ -1,4 +1,4 @@
-import { LineEdit } from "std-widgets.slint";
+import { LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { MetadataSettingsState } from "../metadata_state.slint";
 import { DownloadsState } from "../stage8_state.slint";
@@ -244,7 +244,7 @@ export component MetadataSettingsCard inherits Rectangle {
                     font-size: Theme.font-meta;
                     vertical-alignment: center;
                 }
-                LineEdit {
+                LiteLineEdit {
                     horizontal-stretch: 1;
                     text <=> MetadataSettingsState.kinopoisk-api-key;
                     input-type: password;
@@ -268,7 +268,7 @@ export component MetadataSettingsCard inherits Rectangle {
                     font-size: Theme.font-meta;
                     vertical-alignment: center;
                 }
-                LineEdit {
+                LiteLineEdit {
                     horizontal-stretch: 1;
                     text <=> MetadataSettingsState.tmdb-api-key;
                     input-type: password;
@@ -300,7 +300,7 @@ export component MetadataSettingsCard inherits Rectangle {
                 color: Theme.text-secondary;
                 font-size: Theme.font-meta;
             }
-            LineEdit {
+            LiteLineEdit {
                 height: 36px;
                 text <=> MetadataSettingsState.kinopoisk-api-key;
                 input-type: password;
@@ -317,7 +317,7 @@ export component MetadataSettingsCard inherits Rectangle {
                 color: Theme.text-secondary;
                 font-size: Theme.font-meta;
             }
-            LineEdit {
+            LiteLineEdit {
                 height: 36px;
                 text <=> MetadataSettingsState.tmdb-api-key;
                 input-type: password;

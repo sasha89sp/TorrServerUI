@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { PlatformCapsState } from "../stage8_state.slint";
 import { TorrentSummaryRow } from "../types.slint";
@@ -15,8 +15,6 @@ component TvNavTile inherits Rectangle {
     background: root.focused ? Theme.accent : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
     border-width: root.focused ? 3px : 1px;
     border-color: root.focused ? Theme.text-on-accent : Theme.border-default;
-    drop-shadow-blur: root.focused ? 18px : 0px;
-    drop-shadow-color: root.focused ? Theme.accent.transparentize(0.45) : transparent;
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -55,8 +53,6 @@ component TvTorrentTile inherits Rectangle {
     background: root.focused ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
     border-width: root.focused ? 3px : 1px;
     border-color: root.focused ? Theme.accent : Theme.border-default;
-    drop-shadow-blur: root.focused ? 20px : 0px;
-    drop-shadow-color: root.focused ? Theme.accent.transparentize(0.55) : transparent;
     clip: true;
 
     ta := TouchArea {
@@ -334,9 +330,9 @@ export component TvHomeOverlay inherits Rectangle {
             font-weight: 700;
         }
 
-        ScrollView {
+        LiteScrollView {
             vertical-stretch: 1;
-            horizontal-scrollbar-policy: always-off;
+            h-scroll: false;
 
             VerticalLayout {
                 spacing: 14px;

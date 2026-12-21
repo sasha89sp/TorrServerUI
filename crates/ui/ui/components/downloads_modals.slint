@@ -1,4 +1,4 @@
-import { LineEdit } from "std-widgets.slint";
+import { LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { DownloadsState } from "../stage8_state.slint";
 import { DownloadsSearchState } from "../downloads_search_state.slint";
@@ -17,8 +17,6 @@ export component AddMagnetModal inherits Rectangle {
         border-radius: Theme.radius-card;
         border-width: 1px;
         border-color: Theme.border-default;
-        drop-shadow-blur: 24px;
-        drop-shadow-color: #00000066;
 
         TouchArea {}
 
@@ -49,7 +47,7 @@ export component AddMagnetModal inherits Rectangle {
                 HorizontalLayout {
                     padding-left: 8px;
                     padding-right: 8px;
-                    mag-input := LineEdit {
+                    mag-input := LiteLineEdit {
                         text: DownloadsState.add-magnet-input;
                         placeholder-text: "magnet:?xt=urn:btih:…";
                         font-size: Theme.font-meta;
@@ -100,8 +98,6 @@ export component DiskWarnModal inherits Rectangle {
         border-radius: Theme.radius-card;
         border-width: 1px;
         border-color: Theme.status-warning;
-        drop-shadow-blur: 24px;
-        drop-shadow-color: #00000066;
 
         TouchArea {}
 
@@ -171,8 +167,6 @@ export component QuarantineModal inherits Rectangle {
         border-radius: Theme.radius-card;
         border-width: 1px;
         border-color: Theme.status-danger;
-        drop-shadow-blur: 24px;
-        drop-shadow-color: #00000066;
 
         TouchArea {}
 
@@ -242,8 +236,6 @@ export component RutrackerDiagModal inherits Rectangle {
         border-radius: Theme.radius-card;
         border-width: 1px;
         border-color: Theme.border-default;
-        drop-shadow-blur: 24px;
-        drop-shadow-color: #00000066;
 
         TouchArea {}
 

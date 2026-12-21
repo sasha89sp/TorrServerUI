@@ -1,4 +1,4 @@
-import { LineEdit } from "std-widgets.slint";
+import { LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { SyncSecurityState } from "../stage67_state.slint";
@@ -131,7 +131,7 @@ export component SyncSecurityCard inherits VerticalLayout {
 
             if !compact : HorizontalLayout {
                 spacing: 8px;
-                LineEdit {
+                LiteLineEdit {
                     horizontal-stretch: 1;
                     height: 30px;
                     input-type: password;
@@ -165,7 +165,7 @@ export component SyncSecurityCard inherits VerticalLayout {
 
             if compact : VerticalLayout {
                 spacing: 6px;
-                LineEdit {
+                LiteLineEdit {
                     height: 36px;
                     input-type: password;
                     placeholder-text: "Мастер-пароль (мин. 6 симв.)";
@@ -275,7 +275,7 @@ export component SyncSecurityCard inherits VerticalLayout {
                 }
             }
 
-            if SyncSecurityState.webdav-provider == 2 : LineEdit {
+            if SyncSecurityState.webdav-provider == 2 : LiteLineEdit {
                 height: compact ? 36px : 30px;
                 placeholder-text: compact ? "https://webdav.example.com/dav" : "https://webdav.example.com/remote.php/dav/files/user";
                 text <=> SyncSecurityState.webdav-custom-url;
@@ -283,19 +283,19 @@ export component SyncSecurityCard inherits VerticalLayout {
 
             if !compact : HorizontalLayout {
                 spacing: 8px;
-                LineEdit {
+                LiteLineEdit {
                     horizontal-stretch: 1;
                     height: 30px;
                     placeholder-text: "Folder (TorrServerUI)";
                     text <=> SyncSecurityState.webdav-folder;
                 }
-                LineEdit {
+                LiteLineEdit {
                     horizontal-stretch: 1;
                     height: 30px;
                     placeholder-text: "WebDAV Login / Email";
                     text <=> SyncSecurityState.webdav-user;
                 }
-                LineEdit {
+                LiteLineEdit {
                     horizontal-stretch: 1;
                     height: 30px;
                     input-type: password;
@@ -306,17 +306,17 @@ export component SyncSecurityCard inherits VerticalLayout {
 
             if compact : VerticalLayout {
                 spacing: 6px;
-                LineEdit {
+                LiteLineEdit {
                     height: 36px;
                     placeholder-text: "Папка (TorrServerUI)";
                     text <=> SyncSecurityState.webdav-folder;
                 }
-                LineEdit {
+                LiteLineEdit {
                     height: 36px;
                     placeholder-text: "WebDAV Login / Email";
                     text <=> SyncSecurityState.webdav-user;
                 }
-                LineEdit {
+                LiteLineEdit {
                     height: 36px;
                     input-type: password;
                     placeholder-text: "Пароль приложения";

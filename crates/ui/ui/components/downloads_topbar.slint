@@ -1,4 +1,4 @@
-import { LineEdit } from "std-widgets.slint";
+import { LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { DownloadsState, MiniConsoleState } from "../stage8_state.slint";
 import { DlBtn, DlIconBtn } from "download_item_card.slint";
@@ -113,7 +113,7 @@ export component DownloadsTopBar inherits Rectangle {
                     padding-right: 6px;
                     spacing: 4px;
 
-                    smart-input := LineEdit {
+                    smart-input := LiteLineEdit {
                         horizontal-stretch: 1;
                         text: DownloadsState.smart-query;
                         placeholder-text: "Поиск раздач или вставьте magnet: / hash…";
@@ -272,7 +272,7 @@ export component DownloadsTopBar inherits Rectangle {
                     padding-right: 6px;
                     spacing: 4px;
 
-                    mob-smart := LineEdit {
+                    mob-smart := LiteLineEdit {
                         horizontal-stretch: 1;
                         text: DownloadsState.smart-query;
                         placeholder-text: "Поиск или magnet…";

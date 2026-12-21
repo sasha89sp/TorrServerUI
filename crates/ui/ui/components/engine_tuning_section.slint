@@ -1,4 +1,4 @@
-import { LineEdit } from "std-widgets.slint";
+import { LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DownloadsState, MiniConsoleState } from "../stage8_state.slint";
@@ -236,7 +236,7 @@ export component EngineTuningSection inherits VerticalLayout {
             font-size: Theme.font-meta;
             vertical-alignment: center;
         }
-        LineEdit {
+        LiteLineEdit {
             width: 76px;
             height: 30px;
             text <=> root.engine-seeds-interval-text;

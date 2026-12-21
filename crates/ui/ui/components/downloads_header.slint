@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { DownloadsState, PlatformCapsState } from "../stage8_state.slint";
 import { SelectDropdown } from "ui_controls.slint";
@@ -182,10 +182,10 @@ export component DlBackendControls inherits VerticalLayout {
     if narrow-pane : VerticalLayout {
         spacing: 6px;
 
-        ScrollView {
+        LiteScrollView {
             height: 32px;
-            vertical-scrollbar-policy: always-off;
-            horizontal-scrollbar-policy: as-needed;
+            v-scroll: false;
+            h-scroll: true;
             HorizontalLayout {
                 alignment: start;
                 Rectangle {
@@ -444,10 +444,10 @@ export component DlFilterBar inherits HorizontalLayout {
     in property <bool> narrow-pane: false;
     spacing: 8px;
 
-    ScrollView {
+    LiteScrollView {
         horizontal-stretch: 1;
         height: 30px;
-        vertical-scrollbar-policy: always-off;
+        v-scroll: false;
         HorizontalLayout {
             spacing: 6px;
             alignment: start;

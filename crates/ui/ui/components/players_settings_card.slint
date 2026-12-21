@@ -1,4 +1,4 @@
-import { LineEdit } from "std-widgets.slint";
+import { LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { PlayerRow } from "../types.slint";
@@ -214,7 +214,7 @@ export component PlayersSettingsCard inherits Rectangle {
             spacing: 8px;
             height: compact ? 36px : 32px;
 
-            LineEdit {
+            LiteLineEdit {
                 horizontal-stretch: 1;
                 text <=> root.custom-player-args;
                 placeholder-text: Strings.players-args-placeholder;

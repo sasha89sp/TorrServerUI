@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { P2pState } from "../p2p_state.slint";
 import { P2pBookmarkRow, P2pPeerRow } from "../types.slint";
@@ -46,7 +46,7 @@ export component CommunityDrawer inherits Rectangle {
             }
             Rectangle { height: 1px; background: Theme.border-default; }
 
-            dsv := ScrollView {
+            dsv := LiteScrollView {
                 vertical-stretch: 1;
                 VerticalLayout {
                     width: dsv.visible-width;

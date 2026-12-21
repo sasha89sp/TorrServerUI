@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { MusicState } from "../music_state.slint";
 
@@ -45,11 +45,11 @@ export component MusicWaveFilters inherits VerticalLayout {
         vertical-stretch: 0;
         background: transparent;
 
-        genre-sv := ScrollView {
+        genre-sv := LiteScrollView {
             width: parent.width;
             height: parent.height;
-            vertical-scrollbar-policy: always-off;
-            horizontal-scrollbar-policy: as-needed;
+            v-scroll: false;
+            h-scroll: true;
 
             HorizontalLayout {
                 spacing: 6px;
@@ -81,11 +81,11 @@ export component MusicWaveFilters inherits VerticalLayout {
         vertical-stretch: 0;
         background: transparent;
 
-        sub-sv := ScrollView {
+        sub-sv := LiteScrollView {
             width: parent.width;
             height: parent.height;
-            vertical-scrollbar-policy: always-off;
-            horizontal-scrollbar-policy: as-needed;
+            v-scroll: false;
+            h-scroll: true;
 
             HorizontalLayout {
                 spacing: 6px;
@@ -110,11 +110,11 @@ export component MusicWaveFilters inherits VerticalLayout {
         vertical-stretch: 0;
         background: transparent;
 
-        mini-sv := ScrollView {
+        mini-sv := LiteScrollView {
             width: parent.width;
             height: parent.height;
-            vertical-scrollbar-policy: always-off;
-            horizontal-scrollbar-policy: as-needed;
+            v-scroll: false;
+            h-scroll: true;
 
             HorizontalLayout {
                 spacing: 12px;
@@ -183,11 +183,11 @@ export component MusicWaveFilters inherits VerticalLayout {
         vertical-stretch: 0;
         background: transparent;
 
-        mob-lang-sv := ScrollView {
+        mob-lang-sv := LiteScrollView {
             width: parent.width;
             height: parent.height;
-            vertical-scrollbar-policy: always-off;
-            horizontal-scrollbar-policy: as-needed;
+            v-scroll: false;
+            h-scroll: true;
 
             HorizontalLayout {
                 spacing: 8px;
@@ -215,11 +215,11 @@ export component MusicWaveFilters inherits VerticalLayout {
         vertical-stretch: 0;
         background: transparent;
 
-        mob-vibe-sv := ScrollView {
+        mob-vibe-sv := LiteScrollView {
             width: parent.width;
             height: parent.height;
-            vertical-scrollbar-policy: always-off;
-            horizontal-scrollbar-policy: as-needed;
+            v-scroll: false;
+            h-scroll: true;
 
             HorizontalLayout {
                 spacing: 6px;

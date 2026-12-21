@@ -1,4 +1,4 @@
-import { LineEdit, ScrollView } from "std-widgets.slint";
+import { LiteLineEdit, LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { PlaylistsState, MiniConsoleState } from "../stage8_state.slint";
 
@@ -70,11 +70,11 @@ export component PlaylistsBar inherits Rectangle {
         HorizontalLayout {
             spacing: 5px;
 
-            ScrollView {
+            LiteScrollView {
                 horizontal-stretch: 1;
                 height: 30px;
-                vertical-scrollbar-policy: always-off;
-                horizontal-scrollbar-policy: as-needed;
+                v-scroll: false;
+                h-scroll: true;
 
                 HorizontalLayout {
                     spacing: 5px;
@@ -159,7 +159,7 @@ export component PlaylistsBar inherits Rectangle {
         if root.creating : HorizontalLayout {
             spacing: 6px;
             height: 30px;
-            LineEdit {
+            LiteLineEdit {
                 horizontal-stretch: 1;
                 text <=> PlaylistsState.new-playlist-name;
                 placeholder-text: "Название плейлиста (например: Для Оли)...";

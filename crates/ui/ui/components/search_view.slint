@@ -1,4 +1,4 @@
-import { ScrollView, LineEdit } from "std-widgets.slint";
+import { LiteScrollView, LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { SearchState } from "../search_history_state.slint";
@@ -224,7 +224,7 @@ export component SearchView inherits Rectangle {
                     clicked => { SearchState.load-top24(); }
                 }
 
-                LineEdit {
+                LiteLineEdit {
                     horizontal-stretch: 1;
                     min-width: 80px;
                     text <=> SearchState.query;
@@ -285,10 +285,10 @@ export component SearchView inherits Rectangle {
             }
 
             // Top Search Bar Row 2 when in Split View / narrow pane (horizontally scrollable on 412px phone)
-            if narrow-pane : ScrollView {
+            if narrow-pane : LiteScrollView {
                 height: 30px;
-                vertical-scrollbar-policy: always-off;
-                horizontal-scrollbar-policy: as-needed;
+                v-scroll: false;
+                h-scroll: true;
 
                 HorizontalLayout {
                     spacing: 5px;
@@ -397,9 +397,9 @@ export component SearchView inherits Rectangle {
                 }
             }
 
-            if SearchState.results.length > 0 : search-sv := ScrollView {
+            if SearchState.results.length > 0 : search-sv := LiteScrollView {
                 vertical-stretch: 1;
-                horizontal-scrollbar-policy: always-off;
+                h-scroll: false;
                 VerticalLayout {
                     width: search-sv.visible-width;
                     padding-bottom: compact-card ? 24px : 8px;

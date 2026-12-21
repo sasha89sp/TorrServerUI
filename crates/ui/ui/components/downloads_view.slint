@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { DownloadsState, PlatformCapsState } from "../stage8_state.slint";
 import { SidecarHubState } from "../sidecar_hub_state.slint";
@@ -44,9 +44,9 @@ export component DownloadsView inherits Rectangle {
                 full-screen: true;
             }
 
-            if !DownloadsState.search-mode : dl-items-sv := ScrollView {
+            if !DownloadsState.search-mode : dl-items-sv := LiteScrollView {
                 vertical-stretch: 1;
-                horizontal-scrollbar-policy: always-off;
+                h-scroll: false;
 
                 VerticalLayout {
                     width: dl-items-sv.visible-width;

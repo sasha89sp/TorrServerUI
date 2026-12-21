@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { LiteScrollView } from "components/lite_widgets.slint";
 import { Theme } from "theme.slint";
 import { DetachedItemRow } from "types.slint";
 
@@ -85,7 +85,7 @@ export component DetachedWindow inherits Window {
             border-width: 1px;
             border-color: Theme.border-default;
 
-            ScrollView {
+            LiteScrollView {
                 width: parent.width;
                 height: parent.height;
 

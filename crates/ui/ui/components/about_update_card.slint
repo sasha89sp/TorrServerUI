@@ -1,4 +1,4 @@
-import { LineEdit } from "std-widgets.slint";
+import { LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DiagnosticsState } from "../stage67_state.slint";
@@ -61,7 +61,7 @@ export component AboutUpdateCard inherits Rectangle {
 
         if !compact : HorizontalLayout {
             spacing: 8px;
-            LineEdit {
+            LiteLineEdit {
                 horizontal-stretch: 1;
                 height: 30px;
                 placeholder-text: "owner/repo или https://github.com/owner/repo (пусто = выкл)";
@@ -85,7 +85,7 @@ export component AboutUpdateCard inherits Rectangle {
 
         if compact : VerticalLayout {
             spacing: 6px;
-            LineEdit {
+            LiteLineEdit {
                 height: 36px;
                 placeholder-text: "sasha89sp/TorrServerUI (пусто = выкл)";
                 text <=> DiagnosticsState.update-repo;

@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DiagnosticsState } from "../stage67_state.slint";
@@ -66,10 +66,10 @@ export component DiagnosticsView inherits Rectangle {
     in property <bool> compact: false;
     background: Theme.bg-base;
 
-    diag-sv := ScrollView {
+    diag-sv := LiteScrollView {
         width: parent.width;
         height: parent.height;
-        horizontal-scrollbar-policy: always-off;
+        h-scroll: false;
 
         VerticalLayout {
             width: diag-sv.visible-width;
@@ -190,10 +190,10 @@ export component DiagnosticsView inherits Rectangle {
                             font-weight: 600;
                             wrap: word-wrap;
                         }
-                        ScrollView {
+                        LiteScrollView {
                             height: 30px;
-                            vertical-scrollbar-policy: always-off;
-                            horizontal-scrollbar-policy: as-needed;
+                            v-scroll: false;
+                            h-scroll: true;
                             HorizontalLayout {
                                 spacing: 6px;
                                 alignment: start;

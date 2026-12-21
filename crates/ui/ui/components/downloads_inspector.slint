@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { DownloadsState } from "../stage8_state.slint";
 import { DlBtn } from "download_item_card.slint";
@@ -97,9 +97,9 @@ export component DownloadsInspector inherits Rectangle {
 
             Rectangle { height: 1px; background: Theme.border-default; }
 
-            insp-sv := ScrollView {
+            insp-sv := LiteScrollView {
                 vertical-stretch: 1;
-                horizontal-scrollbar-policy: always-off;
+                h-scroll: false;
 
                 VerticalLayout {
                     width: insp-sv.visible-width;

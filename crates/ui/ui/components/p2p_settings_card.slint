@@ -1,4 +1,4 @@
-import { LineEdit } from "std-widgets.slint";
+import { LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { P2pState } from "../p2p_state.slint";
 import { CheckRow } from "ui_controls.slint";
@@ -172,12 +172,12 @@ export component P2pSettingsCard inherits Rectangle {
                     font-size: Theme.font-badge;
                     wrap: word-wrap;
                 }
-                LineEdit {
+                LiteLineEdit {
                     height: compact ? 36px : 30px;
                     placeholder-text: compact ? "Bootstrap репо (owner/repo)" : "GitHub-репозиторий bootstrap (owner/repo)";
                     text <=> root.repo-edit;
                 }
-                LineEdit {
+                LiteLineEdit {
                     height: compact ? 36px : 30px;
                     placeholder-text: compact ? "Relay URL через запятую" : "Кастомные Relay URL через запятую (https://relay1..., https://relay2...)";
                     text <=> root.relays-edit;
@@ -231,21 +231,21 @@ export component P2pSettingsCard inherits Rectangle {
                         horizontal-stretch: 1;
                         spacing: 4px;
                         Text { text: "TTL групповых чатов (дней, 0 = вечно):"; color: Theme.text-secondary; font-size: Theme.font-badge; }
-                        LineEdit { height: 28px; text <=> root.ttl-edit; }
+                        LiteLineEdit { height: 28px; text <=> root.ttl-edit; }
                     }
                     VerticalLayout {
                         horizontal-stretch: 1;
                         spacing: 4px;
                         Text { text: "LRU-кеш вложений (ГБ, мин. 1 ГБ):"; color: Theme.text-secondary; font-size: Theme.font-badge; }
-                        LineEdit { height: 28px; text <=> root.limit-edit; }
+                        LiteLineEdit { height: 28px; text <=> root.limit-edit; }
                     }
                 }
                 if compact : VerticalLayout {
                     spacing: 6px;
                     Text { text: "TTL групповых чатов (дней, 0 = вечно):"; color: Theme.text-secondary; font-size: Theme.font-badge; wrap: word-wrap; }
-                    LineEdit { height: 36px; text <=> root.ttl-edit; }
+                    LiteLineEdit { height: 36px; text <=> root.ttl-edit; }
                     Text { text: "LRU-кеш вложений (ГБ, мин. 1 ГБ):"; color: Theme.text-secondary; font-size: Theme.font-badge; wrap: word-wrap; }
-                    LineEdit { height: 36px; text <=> root.limit-edit; }
+                    LiteLineEdit { height: 36px; text <=> root.limit-edit; }
                 }
                 CheckRow {
                     label: "Никогда не удалять сообщения с magnet: ссылками и FileTicket при автоочистке";
@@ -314,7 +314,7 @@ export component P2pSettingsCard inherits Rectangle {
                     font-weight: 600;
                     wrap: word-wrap;
                 }
-                LineEdit {
+                LiteLineEdit {
                     height: compact ? 36px : 28px;
                     placeholder-text: compact ? "Мастер-пароль (опц.)" : "Мастер-пароль для шифрования/импорта (опционально)";
                     input-type: password;
@@ -372,7 +372,7 @@ export component P2pSettingsCard inherits Rectangle {
                 }
                 if !compact : HorizontalLayout {
                     spacing: 8px;
-                    LineEdit {
+                    LiteLineEdit {
                         horizontal-stretch: 1;
                         height: 28px;
                         placeholder-text: "Вставьте 12/24 слова для восстановления на новом ПК...";
@@ -385,7 +385,7 @@ export component P2pSettingsCard inherits Rectangle {
                 }
                 if compact : VerticalLayout {
                     spacing: 6px;
-                    LineEdit {
+                    LiteLineEdit {
                         height: 36px;
                         placeholder-text: "12/24 слова для восстановления...";
                         text <=> root.import-words-edit;

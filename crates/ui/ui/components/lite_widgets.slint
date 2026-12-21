@@ -1,0 +1,127 @@
+import { Theme } from "../theme.slint";
+
+/// Lightweight replacement for std-widgets Fluent `LineEdit`.
+/// Uses only primitive `Rectangle`, optional placeholder `Text`, and `TextInput`
+/// (removes Fluent focus rings, clear buttons, and state animations across ~81 instances).
+export component LiteLineEdit inherits Rectangle {
+    in-out property <string> text <=> ti.text;
+    in property <string> placeholder-text: "";
+    in property <bool> read-only: false;
+    in property <InputType> input-type: InputType.text;
+    in property <length> font-size: Theme.font-body;
+    out property <bool> has-focus: ti.has-focus;
+    callback edited(string);
+    callback accepted(string);
+
+    min-width: 48px;
+    min-height: 28px;
+    preferred-height: 30px;
+    border-radius: Theme.radius-control;
+    background: root.read-only ? Theme.bg-surface : Theme.bg-subtle;
+    border-width: 1px;
+    border-color: ti.has-focus ? Theme.accent : Theme.border-default;
+    clip: true;
+
+    if root.text == "" && root.placeholder-text != "" : Text {
+        x: 8px;
+        width: parent.width - 16px;
+        height: parent.height;
+        text: root.placeholder-text;
+        color: Theme.text-muted;
+        font-size: root.font-size;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    ti := TextInput {
+        x: 8px;
+        width: parent.width - 16px;
+        height: parent.height;
+        font-size: root.font-size;
+        color: root.read-only ? Theme.text-secondary : Theme.text-primary;
+        selection-background-color: Theme.accent;
+        selection-foreground-color: Theme.text-on-accent;
+        vertical-alignment: center;
+        single-line: true;
+        read-only: root.read-only;
+        input-type: root.input-type;
+        edited => { root.edited(self.text); }
+        accepted => { root.accepted(self.text); }
+    }
+}
+
+/// Lightweight replacement for std-widgets Fluent `ScrollView`.
+/// Wraps native `Flickable` with minimal 4px overlay bars (no Fluent tracks/arrows/animations
+/// and no subtraction from `visible-width`, preventing layout binding loops).
+export component LiteScrollView inherits Rectangle {
+    in property <bool> v-scroll: true;
+    in property <bool> h-scroll: true;
+    out property <length> visible-width: root.width;
+    out property <length> visible-height: root.height;
+
+    property <bool> show-vbar: root.v-scroll && fl.viewport-height > root.height + 1px;
+    property <bool> show-hbar: root.h-scroll && fl.viewport-width > root.width + 1px;
+    property <length> v-max: max(1px, fl.viewport-height - root.height);
+    property <length> h-max: max(1px, fl.viewport-width - root.width);
+    property <length> v-thumb-h: max(24px, min(root.height, root.height * (root.height / max(1px, fl.viewport-height))));
+    property <length> h-thumb-w: max(24px, min(root.width, root.width * (root.width / max(1px, fl.viewport-width))));
+    property <float> v-ratio: max(0.0, min(1.0, -fl.viewport-y / root.v-max));
+    property <float> h-ratio: max(0.0, min(1.0, -fl.viewport-x / root.h-max));
+
+    min-width: 0px;
+    min-height: 0px;
+    clip: true;
+
+    fl := Flickable {
+        width: 100%;
+        height: 100%;
+        interactive: true;
+        @children
+    }
+
+    if root.show-vbar : Rectangle {
+        x: parent.width - 6px;
+        y: 0px;
+        width: 6px;
+        height: parent.height;
+        background: transparent;
+
+        TouchArea {
+            mouse-cursor: pointer;
+            moved => {
+                if (self.pressed) {
+                    fl.viewport-y = -max(0.0, min(1.0, (self.mouse-y - root.v-thumb-h / 2) / max(1px, root.height - root.v-thumb-h))) * root.v-max;
+                }
+            }
+            clicked => {
+                fl.viewport-y = -max(0.0, min(1.0, (self.mouse-y - root.v-thumb-h / 2) / max(1px, root.height - root.v-thumb-h))) * root.v-max;
+            }
+        }
+
+        Rectangle {
+            x: 1px;
+            y: max(0px, root.height - root.v-thumb-h) * root.v-ratio;
+            width: 4px;
+            height: root.v-thumb-h;
+            border-radius: 2px;
+            background: Theme.text-muted.transparentize(0.45);
+        }
+    }
+
+    if root.show-hbar : Rectangle {
+        x: 0px;
+        y: parent.height - 5px;
+        width: parent.width;
+        height: 4px;
+        background: transparent;
+
+        Rectangle {
+            x: max(0px, root.width - root.h-thumb-w) * root.h-ratio;
+            y: 0px;
+            width: root.h-thumb-w;
+            height: 4px;
+            border-radius: 2px;
+            background: Theme.text-muted.transparentize(0.45);
+        }
+    }
+}

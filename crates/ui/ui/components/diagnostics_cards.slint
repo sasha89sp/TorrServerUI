@@ -1,4 +1,4 @@
-import { LineEdit, ScrollView } from "std-widgets.slint";
+import { LiteLineEdit, LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DiagnosticsState } from "../stage67_state.slint";
@@ -299,10 +299,10 @@ export component DiagLogViewerCard inherits Rectangle {
             wrap: word-wrap;
         }
 
-        ScrollView {
+        LiteScrollView {
             height: 30px;
-            vertical-scrollbar-policy: always-off;
-            horizontal-scrollbar-policy: as-needed;
+            v-scroll: false;
+            h-scroll: true;
             HorizontalLayout {
                 spacing: 6px;
                 alignment: start;
@@ -333,7 +333,7 @@ export component DiagLogViewerCard inherits Rectangle {
             }
         }
 
-        LineEdit {
+        LiteLineEdit {
             height: compact ? 34px : 28px;
             placeholder-text: Strings.diag-log-search-placeholder;
             text <=> DiagnosticsState.log-search-query;
@@ -347,10 +347,10 @@ export component DiagLogViewerCard inherits Rectangle {
             border-width: 1px;
             border-color: Theme.border-default;
 
-            log-sv := ScrollView {
+            log-sv := LiteScrollView {
                 width: parent.width;
                 height: parent.height;
-                horizontal-scrollbar-policy: always-off;
+                h-scroll: false;
                 VerticalLayout {
                     width: log-sv.visible-width;
                     padding: 10px;

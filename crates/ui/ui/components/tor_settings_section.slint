@@ -1,4 +1,4 @@
-import { LineEdit } from "std-widgets.slint";
+import { LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { MiniConsoleState, VpnState } from "../stage8_state.slint";
 import { CheckRow } from "ui_controls.slint";
@@ -244,7 +244,7 @@ export component TorSettingsSection inherits Rectangle {
             spacing: 6px;
             height: 30px;
 
-            LineEdit {
+            LiteLineEdit {
                 horizontal-stretch: 1;
                 text <=> VpnState.tor-bridges-text;
                 placeholder-text: "Мосты Tor (obfs4 / snowflake / webtunnel — опционально, через ; или новую строку)";
@@ -261,7 +261,7 @@ export component TorSettingsSection inherits Rectangle {
 
         if compact : VerticalLayout {
             spacing: 6px;
-            LineEdit {
+            LiteLineEdit {
                 height: 36px;
                 text <=> VpnState.tor-bridges-text;
                 placeholder-text: "Мосты Tor (obfs4 / snowflake / webtunnel)";

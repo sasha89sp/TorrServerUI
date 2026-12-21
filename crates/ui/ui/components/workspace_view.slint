@@ -1,4 +1,4 @@
-import { LineEdit, ScrollView } from "std-widgets.slint";
+import { LiteLineEdit, LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { WorkspaceState } from "../stage67_state.slint";
@@ -65,10 +65,10 @@ export component WorkspaceView inherits Rectangle {
     in property <bool> compact: false;
     background: Theme.bg-base;
 
-    ws-sv := ScrollView {
+    ws-sv := LiteScrollView {
         width: parent.width;
         height: parent.height;
-        horizontal-scrollbar-policy: always-off;
+        h-scroll: false;
 
         VerticalLayout {
             width: ws-sv.visible-width;
@@ -217,7 +217,7 @@ export component WorkspaceView inherits Rectangle {
 
                     HorizontalLayout {
                         spacing: 8px;
-                        LineEdit {
+                        LiteLineEdit {
                             horizontal-stretch: 1;
                             height: compact ? 34px : 30px;
                             placeholder-text: Strings.workspace-new-placeholder;

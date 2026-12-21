@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DiagnosticsState } from "../stage67_state.slint";
@@ -45,10 +45,10 @@ export component AboutView inherits Rectangle {
 
     property <bool> compact: root.pane-width < 560px;
 
-    about-page-sv := ScrollView {
+    about-page-sv := LiteScrollView {
         width: parent.width;
         height: parent.height;
-        horizontal-scrollbar-policy: always-off;
+        h-scroll: false;
 
         VerticalLayout {
             width: about-page-sv.visible-width;

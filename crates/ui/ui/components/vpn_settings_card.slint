@@ -1,4 +1,4 @@
-import { LineEdit } from "std-widgets.slint";
+import { LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { MiniConsoleState, PlatformCapsState, VpnState } from "../stage8_state.slint";
@@ -284,7 +284,7 @@ export component VpnSettingsCard inherits Rectangle {
             spacing: 6px;
             height: 30px;
 
-            LineEdit {
+            LiteLineEdit {
                 horizontal-stretch: 1;
                 text <=> VpnState.paste-input;
                 placeholder-text: "Вставьте vpn://... или текст WireGuard/AWG .conf…";
@@ -316,7 +316,7 @@ export component VpnSettingsCard inherits Rectangle {
             HorizontalLayout {
                 spacing: 6px;
                 height: 36px;
-                LineEdit {
+                LiteLineEdit {
                     horizontal-stretch: 1;
                     text <=> VpnState.paste-input;
                     placeholder-text: "Вставьте vpn:// или .conf";

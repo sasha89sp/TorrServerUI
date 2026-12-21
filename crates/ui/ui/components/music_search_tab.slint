@@ -1,4 +1,4 @@
-import { LineEdit } from "std-widgets.slint";
+import { LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { MusicState } from "../music_state.slint";
 import { WaveActionBtn } from "music_library_tab.slint";
@@ -19,7 +19,7 @@ export component MusicSearchTab inherits VerticalLayout {
             height: compact ? 36px : 34px;
             alignment: start;
 
-            search-input := LineEdit {
+            search-input := LiteLineEdit {
                 horizontal-stretch: 1;
                 placeholder-text: compact ? "Исполнитель, трек или альбом…" : "Исполнитель, трек или альбом (YouTube Music, SoundCloud, RuTracker)…";
                 text <=> MusicState.search-query;

@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { MusicState, MusicTrackRow } from "../music_state.slint";
 import { MusicPlaylistsState } from "../music_playlists_state.slint";
@@ -110,9 +110,9 @@ export component MusicView inherits Rectangle {
         Rectangle { height: 1px; background: Theme.border-default; }
 
         // Block C: Scrollable Playlist Content Area
-        sv := ScrollView {
+        sv := LiteScrollView {
             vertical-stretch: 1;
-            horizontal-scrollbar-policy: always-off;
+            h-scroll: false;
 
             VerticalLayout {
                 width: sv.visible-width;

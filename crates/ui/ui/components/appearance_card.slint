@@ -1,4 +1,4 @@
-import { LineEdit } from "std-widgets.slint";
+import { LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { SelectDropdown, CheckRow } from "ui_controls.slint";
@@ -138,7 +138,7 @@ export component AppearanceCard inherits Rectangle {
                 AccentSwatch { swatch-color: #F97316; selected: !root.use-system-accent && (root.accent-color == "#F97316" || root.accent-color == "#f97316"); clicked => { root.set-accent-color("#F97316"); } }
                 AccentSwatch { swatch-color: #EC4899; selected: !root.use-system-accent && (root.accent-color == "#EC4899" || root.accent-color == "#ec4899"); clicked => { root.set-accent-color("#EC4899"); } }
 
-                LineEdit {
+                LiteLineEdit {
                     width: 112px; height: 28px; placeholder-text: "#60CDFF"; text <=> root.accent-color;
                     accepted(val) => { root.set-accent-color(val); }
                 }
@@ -169,7 +169,7 @@ export component AppearanceCard inherits Rectangle {
                 }
                 HorizontalLayout {
                     spacing: 8px;
-                    LineEdit {
+                    LiteLineEdit {
                         horizontal-stretch: 1; height: 34px; placeholder-text: "#60CDFF"; text <=> root.accent-color;
                         accepted(val) => { root.set-accent-color(val); }
                     }

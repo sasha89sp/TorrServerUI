@@ -1,4 +1,4 @@
-import { LineEdit } from "std-widgets.slint";
+import { LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { P2pState } from "../p2p_state.slint";
 import { ClipMenuState, SelectPickerState } from "../shared_popups_state.slint";
@@ -93,7 +93,7 @@ export component ClipboardLineEdit inherits Rectangle {
                 return EventResult.reject;
             }
 
-            le := LineEdit {
+            le := LiteLineEdit {
                 width: 100%;
                 height: 100%;
                 placeholder-text: root.placeholder-text;

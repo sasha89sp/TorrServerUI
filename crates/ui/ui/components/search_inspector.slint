@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { SearchState } from "../search_history_state.slint";
@@ -78,9 +78,9 @@ export component SearchInspector inherits Rectangle {
             }
         }
 
-        if SearchState.selected-id != "" : sv := ScrollView {
+        if SearchState.selected-id != "" : sv := LiteScrollView {
             vertical-stretch: 1;
-            horizontal-scrollbar-policy: always-off;
+            h-scroll: false;
             VerticalLayout {
                 width: sv.visible-width;
                 padding: 14px;

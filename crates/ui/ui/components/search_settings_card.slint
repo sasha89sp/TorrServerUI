@@ -1,4 +1,4 @@
-import { LineEdit } from "std-widgets.slint";
+import { LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { SearchState } from "../search_history_state.slint";
@@ -221,12 +221,12 @@ export component SearchSettingsCard inherits Rectangle {
         if !compact : HorizontalLayout {
             spacing: 8px;
             height: 30px;
-            LineEdit {
+            LiteLineEdit {
                 horizontal-stretch: 2;
                 text <=> SearchState.jacred-url;
                 placeholder-text: "auto (все 12 зеркал) или URL через запятую";
             }
-            LineEdit {
+            LiteLineEdit {
                 horizontal-stretch: 1;
                 text <=> SearchState.jacred-api-key;
                 input-type: password;
@@ -243,14 +243,14 @@ export component SearchSettingsCard inherits Rectangle {
 
         if compact : VerticalLayout {
             spacing: 6px;
-            LineEdit {
+            LiteLineEdit {
                 height: 36px;
                 text <=> SearchState.jacred-url;
                 placeholder-text: "auto или URL JacRed";
             }
             HorizontalLayout {
                 spacing: 6px;
-                LineEdit {
+                LiteLineEdit {
                     horizontal-stretch: 1;
                     height: 36px;
                     text <=> SearchState.jacred-api-key;
@@ -286,12 +286,12 @@ export component SearchSettingsCard inherits Rectangle {
         if !compact : HorizontalLayout {
             spacing: 8px;
             height: 30px;
-            LineEdit {
+            LiteLineEdit {
                 horizontal-stretch: 1;
                 text <=> SearchState.rutor-url;
                 placeholder-text: "RuTor зеркала через запятую (https://rutor.info, ...)";
             }
-            LineEdit {
+            LiteLineEdit {
                 horizontal-stretch: 1;
                 text <=> SearchState.rutracker-url;
                 placeholder-text: "RuTracker зеркала через запятую (https://rutracker.org, ...)";
@@ -316,12 +316,12 @@ export component SearchSettingsCard inherits Rectangle {
 
         if compact : VerticalLayout {
             spacing: 6px;
-            LineEdit {
+            LiteLineEdit {
                 height: 36px;
                 text <=> SearchState.rutor-url;
                 placeholder-text: "RuTor зеркала (через запятую)";
             }
-            LineEdit {
+            LiteLineEdit {
                 height: 36px;
                 text <=> SearchState.rutracker-url;
                 placeholder-text: "RuTracker зеркала (через запятую)";
@@ -355,12 +355,12 @@ export component SearchSettingsCard inherits Rectangle {
         if !compact : HorizontalLayout {
             spacing: 8px;
             height: 30px;
-            LineEdit {
+            LiteLineEdit {
                 horizontal-stretch: 1;
                 text <=> SearchState.rutracker-proxy;
                 placeholder-text: Strings.search-proxy-placeholder;
             }
-            LineEdit {
+            LiteLineEdit {
                 horizontal-stretch: 1;
                 text <=> SearchState.rutracker-cookie;
                 input-type: password;
@@ -376,14 +376,14 @@ export component SearchSettingsCard inherits Rectangle {
 
         if compact : VerticalLayout {
             spacing: 6px;
-            LineEdit {
+            LiteLineEdit {
                 height: 36px;
                 text <=> SearchState.rutracker-proxy;
                 placeholder-text: "Прокси RuTracker (http:// / socks5://)";
             }
             HorizontalLayout {
                 spacing: 6px;
-                LineEdit {
+                LiteLineEdit {
                     horizontal-stretch: 1;
                     height: 36px;
                     text <=> SearchState.rutracker-cookie;

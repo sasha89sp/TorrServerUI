@@ -248,6 +248,7 @@
 - `crates/ui/ui/components/ui_controls.slint` — переиспользуемые Fluent-контролы: выпадающий список `SelectDropdown` (через общий `SharedPopupsOverlay` / `SelectPickerState`), адаптивная строка-чекбокс `CheckRow` и полоса кликабельных бейджей жанров `GenreBadgeStrip`.
 - `crates/ui/ui/shared_popups_state.slint` — глобальные синглтоны `SelectPickerState` и `ClipMenuState` для общих оверлеев списков и контекстного меню.
 - `crates/ui/ui/components/shared_popups_overlay.slint` — единый оверлей верхнего уровня в `MainWindow` для выпадающих списков `SelectDropdown` и меню `ClipboardLineEdit` (вместо ~109 встроенных `PopupWindow`).
+- `crates/ui/ui/components/lite_widgets.slint` — лёгкие замены `std-widgets` (`LiteLineEdit` на `TextInput` и `LiteScrollView` на `Flickable` с минимальными оверлей-ползунками), убирающие 81 Fluent `LineEdit` и 56 Fluent `ScrollView` из генерации `torrserver-ui`.
 - `crates/ui/ui/components/overlays.slint` — плавающие оверлеи и модальные окна поверх приложения (`MainOverlays`: ховер-тултипы, тост-уведомления, `FrameLightbox`, `DbConflictModal`, `SeriesDownloadModal`, `DeleteDownloadModal`, `AddMagnetModal`, `DiskWarnModal`, `QuarantineModal`, `RutrackerDiagModal`).
 - `crates/ui/ui/components/mobile_header.slint` — компактная верхняя шапка для Android/Mobile (AmneziaWG, MatriX `↻`, WebDAV `☁`).
 - `crates/ui/ui/components/device_preview_bar.slint` — верхняя панель десктопного предпросмотра (`ПК (Windows)` / `Планшет` / `Телефон Android`, подсказка `Ctrl+Shift+M`), отображаемая при активном режиме эмуляции устройства.

@@ -1,4 +1,4 @@
-import { ScrollView, LineEdit } from "std-widgets.slint";
+import { LiteScrollView, LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DetailsState } from "../details_state.slint";
@@ -219,10 +219,10 @@ export component TorrentsView inherits Rectangle {
                         }
                     }
 
-                    if layout-mode != 2 && narrow-pane : ScrollView {
+                    if layout-mode != 2 && narrow-pane : LiteScrollView {
                         height: 28px;
-                        vertical-scrollbar-policy: always-off;
-                        horizontal-scrollbar-policy: as-needed;
+                        v-scroll: false;
+                        h-scroll: true;
                         HorizontalLayout {
                             spacing: 5px;
                             alignment: start;
@@ -269,7 +269,7 @@ export component TorrentsView inherits Rectangle {
                         spacing: 6px;
                         height: narrow-pane ? 34px : 32px;
 
-                        LineEdit {
+                        LiteLineEdit {
                             horizontal-stretch: 1;
                             min-width: 80px;
                             text <=> root.magnet-input;
@@ -298,10 +298,10 @@ export component TorrentsView inherits Rectangle {
                         }
                     }
 
-                    if !PlatformCapsState.simple-mode && narrow-pane : ScrollView {
+                    if !PlatformCapsState.simple-mode && narrow-pane : LiteScrollView {
                         height: 34px;
-                        vertical-scrollbar-policy: always-off;
-                        horizontal-scrollbar-policy: as-needed;
+                        v-scroll: false;
+                        h-scroll: true;
                         HorizontalLayout {
                             spacing: 6px;
                             alignment: start;
@@ -319,7 +319,7 @@ export component TorrentsView inherits Rectangle {
                         spacing: 6px;
                         height: narrow-pane ? 34px : 30px;
 
-                        LineEdit {
+                        LiteLineEdit {
                             horizontal-stretch: 1;
                             min-width: 80px;
                             text <=> root.torrents-search-query;
@@ -346,10 +346,10 @@ export component TorrentsView inherits Rectangle {
 
                     HorizontalLayout {
                         spacing: 6px;
-                        ScrollView {
+                        LiteScrollView {
                             horizontal-stretch: 1;
                             height: 30px;
-                            vertical-scrollbar-policy: always-off;
+                            v-scroll: false;
                             HorizontalLayout {
                                 spacing: 5px;
                                 alignment: start;
@@ -384,9 +384,9 @@ export component TorrentsView inherits Rectangle {
             Rectangle { height: 1px; background: Theme.border-default; }
 
             // 4. Simulator-style Torrent Cards List
-            tor-sv := ScrollView {
+            tor-sv := LiteScrollView {
                 vertical-stretch: 1;
-                horizontal-scrollbar-policy: always-off;
+                h-scroll: false;
 
                 VerticalLayout {
                     width: tor-sv.visible-width;

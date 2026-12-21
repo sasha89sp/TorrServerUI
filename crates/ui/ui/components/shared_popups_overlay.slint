@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { SelectPickerState, ClipMenuState } from "../shared_popups_state.slint";
 
@@ -63,14 +63,11 @@ export component SharedPopupsOverlay inherits Rectangle {
             background: Theme.dark-mode ? #242424 : #FFFFFF;
             border-width: 1px;
             border-color: Theme.dark-mode ? #3A3A3A : #DEDEDE;
-            drop-shadow-blur: 14px;
-            drop-shadow-color: #00000060;
-            drop-shadow-offset-y: 4px;
             clip: true;
 
             TouchArea { width: parent.width; height: parent.height; }
 
-            pop-sv := ScrollView {
+            pop-sv := LiteScrollView {
                 width: parent.width;
                 height: parent.height;
 
@@ -142,8 +139,6 @@ export component SharedPopupsOverlay inherits Rectangle {
             background: Theme.bg-surface;
             border-width: 1px;
             border-color: Theme.border-default;
-            drop-shadow-blur: 10px;
-            drop-shadow-color: #00000066;
 
             TouchArea { width: parent.width; height: parent.height; }
 
