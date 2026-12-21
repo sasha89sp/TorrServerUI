@@ -57,7 +57,7 @@ export component TopNavBar inherits Rectangle {
 
     height: 76px;
     vertical-stretch: 0;
-    background: Theme.dark-mode ? #202020 : #F5F5F5;
+    background: Theme.bg-surface;
 
     VerticalLayout {
         width: parent.width;
@@ -98,7 +98,7 @@ export component TopNavBar inherits Rectangle {
                         source: @image-url("../icons/heart.svg");
                         width: 12px;
                         height: 12px;
-                        colorize: #EF4444;
+                        colorize: Theme.status-danger;
                     }
                 }
             }
@@ -114,13 +114,11 @@ export component TopNavBar inherits Rectangle {
                 Rectangle {
                     height: 28px;
                     border-radius: Theme.radius-control;
-                    background: Theme.dark-mode ? #2B2B2B : #FFFFFF;
-                    border-width: 1px;
-                    border-color: Theme.border-default;
+                    background: transparent;
 
                     HorizontalLayout {
-                        padding-left: 9px;
-                        padding-right: 6px;
+                        padding-left: 0px;
+                        padding-right: 0px;
                         spacing: 6px;
 
                         VerticalLayout {
@@ -145,9 +143,11 @@ export component TopNavBar inherits Rectangle {
                         VerticalLayout {
                             alignment: center;
                             Rectangle {
-                                height: 18px;
-                                border-radius: 4px;
-                                background: Theme.dark-mode ? #383838 : #EAEAEA;
+                                height: 20px;
+                                border-radius: Theme.radius-badge;
+                                background: Theme.bg-card;
+                                border-width: 1px;
+                                border-color: Theme.border-default;
                                 HorizontalLayout {
                                     padding-left: 5px;
                                     padding-right: 5px;
@@ -285,19 +285,19 @@ export component TopNavBar inherits Rectangle {
                                     Rectangle {
                                         height: 16px;
                                         min-width: 18px;
-                                        border-radius: 8px;
-                                        background: m.tab-index == 5
-                                            ? Theme.status-danger.transparentize(0.78)
-                                            : (is-active ? Theme.accent-soft : Theme.bg-subtle);
+                                        border-radius: Theme.radius-badge;
+                                        background: Theme.bg-card;
+                                        border-width: 1px;
+                                        border-color: Theme.border-default;
                                         HorizontalLayout {
                                             padding-left: 5px;
                                             padding-right: 5px;
                                             Text {
                                                 text: "\{bcount}";
-                                                color: m.tab-index == 5 ? Theme.status-danger : (is-active ? Theme.accent : Theme.text-secondary);
+                                                color: m.tab-index == 5 ? Theme.status-danger : Theme.text-secondary;
                                                 font-family: Theme.font-family-mono;
                                                 font-size: 9px;
-                                                font-weight: 600;
+                                                font-weight: 500;
                                                 vertical-alignment: center;
                                             }
                                         }
@@ -359,10 +359,10 @@ export component TopNavBar inherits Rectangle {
                     alignment: center;
                     Rectangle {
                         height: 22px;
-                        border-radius: 5px;
-                        background: root.engine-online ? Theme.status-success.transparentize(0.86) : Theme.bg-card;
+                        border-radius: Theme.radius-badge;
+                        background: Theme.bg-card;
                         border-width: 1px;
-                        border-color: root.engine-online ? Theme.status-success.transparentize(0.55) : Theme.border-subtle;
+                        border-color: Theme.border-default;
                         HorizontalLayout {
                             padding-left: 7px; padding-right: 7px; spacing: 5px;
                             VerticalLayout {

@@ -104,7 +104,7 @@ export component SidebarConsole inherits Rectangle {
         : (wd-pill.hovered ? "WebDAV " + MiniConsoleState.webdav-rev-label : "")))));
 
     border-radius: Theme.radius-card;
-    background: Theme.bg-base;
+    background: Theme.bg-card;
     border-width: 1px;
     border-color: Theme.border-default;
 
@@ -173,10 +173,10 @@ export component SidebarConsole inherits Rectangle {
             // 1. Download Engine badge (visible on Desktop & Android: librqbit / aria2c / MatriX)
             Rectangle {
                 height: 26px;
-                border-radius: Theme.radius-control;
-                background: dl-ta.has-hover ? Theme.bg-subtle : Theme.bg-surface;
-                border-width: 1px;
-                border-color: Theme.border-default;
+                border-radius: Theme.radius-badge;
+                background: dl-ta.has-hover ? Theme.bg-elevated : transparent;
+                border-width: 0px;
+                border-color: transparent;
 
                 HorizontalLayout {
                     padding-left: 7px;
@@ -267,7 +267,8 @@ export component SidebarConsole inherits Rectangle {
                     }
                     Text {
                         text: MiniConsoleState.lan-ip-short;
-                        color: Theme.accent;
+                        color: Theme.text-secondary;
+                        font-family: Theme.font-family-mono;
                         font-size: Theme.font-badge;
                         vertical-alignment: center;
                         overflow: elide;
@@ -312,7 +313,8 @@ export component SidebarConsole inherits Rectangle {
                     }
                     Text {
                         text: MiniConsoleState.matrix-lan-ip-short;
-                        color: Theme.text-secondary;
+                        color: Theme.text-muted;
+                        font-family: Theme.font-family-mono;
                         font-size: 10px;
                         vertical-alignment: center;
                         overflow: elide;
@@ -476,8 +478,9 @@ export component SidebarConsole inherits Rectangle {
                     Text {
                         text: MiniConsoleState.webdav-rev-label;
                         color: Theme.status-success;
+                        font-family: Theme.font-family-mono;
                         font-size: 10px;
-                        font-weight: 600;
+                        font-weight: 500;
                         vertical-alignment: center;
                     }
                 }

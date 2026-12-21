@@ -6,7 +6,7 @@ export component SimpleModeCard inherits Rectangle {
 
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
-    background: PlatformCapsState.simple-mode ? Theme.accent.transparentize(0.90) : Theme.bg-surface;
+    background: PlatformCapsState.simple-mode ? Theme.accent-soft : Theme.bg-card;
     border-width: 1px;
     border-color: PlatformCapsState.simple-mode ? Theme.accent : Theme.border-default;
 
@@ -43,10 +43,10 @@ export component SimpleModeCard inherits Rectangle {
                     height: 34px;
                     border-radius: Theme.radius-control;
                     background: PlatformCapsState.simple-mode
-                        ? (btn-ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
-                        : (btn-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
-                    border-width: PlatformCapsState.simple-mode ? 0px : 1px;
-                    border-color: Theme.border-default;
+                        ? (btn-ta.pressed ? Theme.bg-pressed : (btn-ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft))
+                        : (btn-ta.pressed ? Theme.bg-pressed : (btn-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface));
+                    border-width: 1px;
+                    border-color: PlatformCapsState.simple-mode ? Theme.accent : (btn-ta.has-hover ? Theme.border-strong : Theme.border-default);
 
                     btn-ta := TouchArea {
                         mouse-cursor: pointer;
@@ -58,9 +58,9 @@ export component SimpleModeCard inherits Rectangle {
                         padding-right: 12px;
                         Text {
                             text: PlatformCapsState.simple-mode ? "✓ Включён" : "Включить";
-                            color: PlatformCapsState.simple-mode ? Theme.text-on-accent : Theme.text-primary;
+                            color: PlatformCapsState.simple-mode ? Theme.accent : Theme.text-primary;
                             font-size: Theme.font-meta;
-                            font-weight: 700;
+                            font-weight: 600;
                             horizontal-alignment: center;
                             vertical-alignment: center;
                         }
@@ -89,10 +89,10 @@ export component SimpleModeCard inherits Rectangle {
                 height: 36px;
                 border-radius: Theme.radius-control;
                 background: PlatformCapsState.simple-mode
-                    ? (btn-c-ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
-                    : (btn-c-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
-                border-width: PlatformCapsState.simple-mode ? 0px : 1px;
-                border-color: Theme.border-default;
+                    ? (btn-c-ta.pressed ? Theme.bg-pressed : (btn-c-ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft))
+                    : (btn-c-ta.pressed ? Theme.bg-pressed : (btn-c-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface));
+                border-width: 1px;
+                border-color: PlatformCapsState.simple-mode ? Theme.accent : (btn-c-ta.has-hover ? Theme.border-strong : Theme.border-default);
 
                 btn-c-ta := TouchArea {
                     mouse-cursor: pointer;
@@ -104,9 +104,9 @@ export component SimpleModeCard inherits Rectangle {
                     padding-right: 12px;
                     Text {
                         text: PlatformCapsState.simple-mode ? "✓ Включён" : "Включить";
-                        color: PlatformCapsState.simple-mode ? Theme.text-on-accent : Theme.text-primary;
+                        color: PlatformCapsState.simple-mode ? Theme.accent : Theme.text-primary;
                         font-size: Theme.font-meta;
-                        font-weight: 700;
+                        font-weight: 600;
                         horizontal-alignment: center;
                         vertical-alignment: center;
                     }

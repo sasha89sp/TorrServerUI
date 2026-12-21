@@ -38,9 +38,9 @@ export component SelectDropdown inherits Rectangle {
     vertical-stretch: 0;
     min-width: 72px;
     border-radius: Theme.radius-control;
-    background: trigger-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+    background: trigger-ta.pressed ? Theme.bg-pressed : (trigger-ta.has-hover ? Theme.bg-elevated : Theme.bg-card);
     border-width: 1px;
-    border-color: trigger-ta.has-hover ? Theme.accent.transparentize(0.35) : Theme.border-default;
+    border-color: trigger-ta.has-hover ? Theme.accent : Theme.border-default;
 
     trigger-ta := TouchArea {
         mouse-cursor: pointer;
@@ -113,14 +113,14 @@ export component CheckRow inherits Rectangle {
             Rectangle {
                 width: 16px;
                 height: 16px;
-                border-radius: 4px;
-                background: root.checked ? Theme.accent : Theme.bg-subtle;
+                border-radius: Theme.radius-badge;
+                background: root.checked ? Theme.accent-soft : Theme.bg-card;
                 border-width: 1px;
                 border-color: root.checked ? Theme.accent : Theme.border-default;
                 animate background, border-color { duration: Theme.anim-fast; }
                 if root.checked : Text {
                     text: "✓";
-                    color: Theme.text-on-accent;
+                    color: Theme.accent;
                     font-size: 11px;
                     font-weight: 700;
                     horizontal-alignment: center;
@@ -156,8 +156,8 @@ export component GenreBadgeStrip inherits LiteScrollView {
 
         for genre in root.genres : Rectangle {
             height: 22px;
-            border-radius: 5px;
-            background: g-ta.has-hover ? Theme.accent-soft : Theme.bg-subtle;
+            border-radius: Theme.radius-badge;
+            background: g-ta.pressed ? Theme.bg-pressed : (g-ta.has-hover ? Theme.accent-soft : Theme.bg-card);
             border-width: 1px;
             border-color: g-ta.has-hover ? Theme.accent : Theme.border-default;
             animate background, border-color { duration: Theme.anim-fast; }
@@ -173,9 +173,9 @@ export component GenreBadgeStrip inherits LiteScrollView {
                 alignment: center;
                 Text {
                     text: genre;
-                    color: g-ta.has-hover ? Theme.accent : Theme.text-secondary;
+                    color: g-ta.has-hover ? Theme.text-primary : Theme.text-secondary;
                     font-size: Theme.font-badge;
-                    font-weight: g-ta.has-hover ? 600 : 500;
+                    font-weight: g-ta.has-hover ? 600 : 400;
                     vertical-alignment: center;
                 }
             }

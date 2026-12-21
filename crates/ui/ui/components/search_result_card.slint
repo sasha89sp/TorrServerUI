@@ -13,10 +13,11 @@ component SrIconBtn inherits Rectangle {
     height: 26px;
     min-width: 28px;
     border-radius: Theme.radius-control;
-    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
-              : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
-    border-width: primary ? 0px : 1px;
-    border-color: Theme.border-default;
+    background: ta.pressed ? Theme.bg-pressed
+              : (primary ? (ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft)
+                         : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface));
+    border-width: 1px;
+    border-color: primary ? Theme.accent : Theme.border-default;
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -30,9 +31,9 @@ component SrIconBtn inherits Rectangle {
         alignment: center;
         Text {
             text: root.label;
-            color: primary ? Theme.text-on-accent : Theme.text-primary;
+            color: primary ? Theme.accent : Theme.text-primary;
             font-size: Theme.font-badge;
-            font-weight: primary ? 700 : 500;
+            font-weight: primary ? 600 : 400;
             vertical-alignment: center;
         }
     }
@@ -41,13 +42,13 @@ component SrIconBtn inherits Rectangle {
 component SrSvgBtn inherits Rectangle {
     in property <image> icon;
     in property <string> tooltip-text: "";
-    in property <color> tint: Theme.text-primary;
+    in property <color> tint: Theme.text-secondary;
     callback clicked();
 
     width: 28px;
     height: 26px;
     border-radius: Theme.radius-control;
-    background: ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+    background: ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
     border-width: 1px;
     border-color: Theme.border-default;
 
@@ -61,17 +62,18 @@ component SrSvgBtn inherits Rectangle {
         source: root.icon;
         width: 13px;
         height: 13px;
-        colorize: root.tint;
+        colorize: ta.has-hover ? Theme.text-primary : root.tint;
     }
 }
 
 component SrBadge inherits Rectangle {
     in property <string> label;
-    in property <color> fg;
-    in property <color> bg;
+    in property <color> fg: Theme.text-secondary;
+    in property <color> bg: Theme.bg-surface;
+    in property <bool> mono: false;
 
     height: 18px;
-    border-radius: 4px;
+    border-radius: Theme.radius-badge;
     background: root.bg;
     HorizontalLayout {
         padding-left: 6px;
@@ -79,8 +81,9 @@ component SrBadge inherits Rectangle {
         Text {
             text: root.label;
             color: root.fg;
+            font-family: root.mono ? Theme.font-family-mono : Theme.font-family-ui;
             font-size: 10px;
-            font-weight: 600;
+            font-weight: 500;
             vertical-alignment: center;
         }
     }
@@ -94,9 +97,9 @@ component SrTvBtn inherits Rectangle {
     height: 26px;
     min-width: 28px;
     border-radius: Theme.radius-control;
-    background: ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+    background: ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
     border-width: 1px;
-    border-color: ta.has-hover ? Theme.accent.transparentize(0.45) : Theme.border-default;
+    border-color: Theme.border-default;
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -105,8 +108,8 @@ component SrTvBtn inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: label != "" ? 7px : 7px;
-        padding-right: label != "" ? 7px : 7px;
+        padding-left: 7px;
+        padding-right: 7px;
         spacing: 4px;
         alignment: center;
         VerticalLayout {
@@ -115,14 +118,14 @@ component SrTvBtn inherits Rectangle {
                 source: @image-url("../icons/tv.svg");
                 width: 13px;
                 height: 13px;
-                colorize: Theme.accent;
+                colorize: ta.has-hover ? Theme.text-primary : Theme.text-secondary;
             }
         }
         if label != "" : Text {
             text: root.label;
-            color: Theme.text-primary;
+            color: Theme.text-secondary;
             font-size: Theme.font-badge;
-            font-weight: 600;
+            font-weight: 400;
             vertical-alignment: center;
         }
     }
@@ -166,7 +169,7 @@ component SrActionStrip inherits HorizontalLayout {
     if !PlatformCapsState.simple-mode : SrSvgBtn {
         icon: @image-url("../icons/download.svg");
         tooltip-text: "Скачать раздачу офлайн на диск";
-        tint: Theme.accent;
+        tint: Theme.text-secondary;
         clicked => { root.download-clicked(); }
     }
     if !PlatformCapsState.simple-mode : SrIconBtn {
@@ -230,11 +233,11 @@ export component SearchResultCard inherits Rectangle {
     opacity: item.is-dead ? 0.52 : 1.0;
     clip: true;
     border-radius: Theme.radius-card;
-    background: selected ? Theme.accent.transparentize(0.9)
-              : (row-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
+    background: row-ta.pressed ? Theme.bg-pressed
+              : (selected ? Theme.accent-soft
+                          : (row-ta.has-hover ? Theme.bg-elevated : Theme.bg-card));
     border-width: 1px;
-    border-color: selected ? Theme.accent
-                : (row-ta.has-hover ? Theme.accent.transparentize(0.6) : Theme.border-default);
+    border-color: selected ? Theme.accent : Theme.border-default;
 
     row-ta := TouchArea {
         mouse-cursor: pointer;
@@ -306,39 +309,41 @@ export component SearchResultCard inherits Rectangle {
 
                     if !PlatformCapsState.simple-mode : SrBadge {
                         label: item.provider;
-                        fg: Theme.status-info;
-                        bg: Theme.status-info.transparentize(0.84);
+                        fg: Theme.text-secondary;
+                        bg: Theme.bg-surface;
                     }
                     if !compact && item.advice-badge != "" : SrBadge {
                         label: item.advice-badge;
                         fg: item.advice-kind == 1 ? Theme.status-success
                             : (item.advice-kind == 2 ? Theme.status-warning : Theme.status-danger);
-                        bg: item.advice-kind == 1 ? Theme.status-success.transparentize(0.84)
-                            : (item.advice-kind == 2 ? Theme.status-warning.transparentize(0.84) : Theme.status-danger.transparentize(0.84));
+                        bg: Theme.bg-surface;
                     }
                     if MetadataSettingsState.show-ratings-cards && item.rating-kp != "" : SrBadge {
                         label: item.rating-kp;
-                        fg: Theme.status-warning;
-                        bg: Theme.status-warning.transparentize(0.84);
+                        fg: Theme.heat-fg;
+                        bg: Theme.heat-bg;
+                        mono: true;
                     }
                     if !compact && MetadataSettingsState.show-ratings-cards && item.rating-imdb != "" : SrBadge {
                         label: item.rating-imdb;
-                        fg: Theme.status-info;
-                        bg: Theme.status-info.transparentize(0.84);
+                        fg: Theme.text-secondary;
+                        bg: Theme.bg-surface;
+                        mono: true;
                     }
                     if item.quality-badge != "" : SrBadge {
                         label: item.quality-badge;
-                        fg: Theme.accent;
-                        bg: Theme.accent-soft;
+                        fg: Theme.text-secondary;
+                        bg: Theme.bg-surface;
+                        mono: true;
                     }
                     if !compact && item.in-library : SrBadge {
                         label: "В библиотеке";
                         fg: Theme.status-success;
-                        bg: Theme.status-success.transparentize(0.84);
+                        bg: Theme.bg-surface;
                     }
-                    Text { text: item.size-text; color: Theme.text-secondary; font-size: Theme.font-badge; vertical-alignment: center; }
-                    Text { text: item.seeds-text; color: item.is-dead ? Theme.status-danger : Theme.status-success; font-size: Theme.font-badge; font-weight: 600; vertical-alignment: center; }
-                    if item.date-text != "" && !compact && !PlatformCapsState.simple-mode : Text { text: item.date-text; color: Theme.text-muted; font-size: Theme.font-badge; vertical-alignment: center; }
+                    Text { text: item.size-text; color: Theme.text-secondary; font-family: Theme.font-family-mono; font-size: Theme.font-badge; vertical-alignment: center; }
+                    Text { text: item.seeds-text; color: item.is-dead ? Theme.status-danger : Theme.status-success; font-family: Theme.font-family-mono; font-size: Theme.font-badge; font-weight: 500; vertical-alignment: center; }
+                    if item.date-text != "" && !compact && !PlatformCapsState.simple-mode : Text { text: item.date-text; color: Theme.text-muted; font-family: Theme.font-family-mono; font-size: Theme.font-badge; vertical-alignment: center; }
                 }
             }
 

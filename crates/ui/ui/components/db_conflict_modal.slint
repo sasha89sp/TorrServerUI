@@ -11,18 +11,20 @@ component ModalBtn inherits Rectangle {
     height: 32px;
     horizontal-stretch: 1;
     border-radius: Theme.radius-control;
-    background: accent ? Theme.accent : (warning ? Theme.status-warning.transparentize(0.8) : Theme.bg-subtle);
+    background: accent ? (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft))
+        : (warning ? (ta.pressed ? Theme.bg-pressed : Theme.status-warning.transparentize(0.86))
+        : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface)));
     border-width: 1px;
-    border-color: accent ? Theme.accent : (warning ? Theme.status-warning : Theme.border-default);
+    border-color: accent ? Theme.accent : (warning ? Theme.status-warning.transparentize(0.4) : Theme.border-default);
 
-    TouchArea {
+    ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
 
     Text {
         text: root.label;
-        color: accent ? Theme.text-on-accent : (warning ? Theme.status-warning : Theme.text-primary);
+        color: accent ? Theme.accent : (warning ? Theme.status-warning : Theme.text-primary);
         font-size: Theme.font-meta;
         font-weight: 600;
         horizontal-alignment: center;
@@ -41,10 +43,10 @@ export component DbConflictModal inherits Rectangle {
         height: 290px;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        border-radius: Theme.radius-card;
-        background: Theme.bg-surface;
+        border-radius: Theme.radius-modal;
+        background: Theme.bg-card;
         border-width: 1px;
-        border-color: Theme.status-warning;
+        border-color: Theme.status-warning.transparentize(0.4);
 
         VerticalLayout {
             padding: 18px;
@@ -67,7 +69,7 @@ export component DbConflictModal inherits Rectangle {
 
             Rectangle {
                 border-radius: Theme.radius-control;
-                background: Theme.bg-elevated;
+                background: Theme.bg-surface;
                 border-width: 1px;
                 border-color: Theme.border-default;
                 vertical-stretch: 1;

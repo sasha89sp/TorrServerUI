@@ -18,8 +18,9 @@ component FilterPill inherits Rectangle {
 
     height: 28px;
     min-width: 52px;
-    border-radius: 14px;
-    background: active ? Theme.accent : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+    border-radius: Theme.radius-badge;
+    background: ta.pressed ? Theme.bg-pressed
+        : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-card));
     border-width: 1px;
     border-color: active ? Theme.accent : Theme.border-default;
 
@@ -29,13 +30,13 @@ component FilterPill inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 11px;
-        padding-right: 11px;
+        padding-left: 10px;
+        padding-right: 10px;
         Text {
             text: root.label;
-            color: active ? Theme.text-on-accent : Theme.text-secondary;
+            color: active ? Theme.text-primary : Theme.text-secondary;
             font-size: Theme.font-badge;
-            font-weight: active ? 700 : 500;
+            font-weight: active ? 600 : 400;
             vertical-alignment: center;
         }
     }
@@ -48,13 +49,14 @@ component ActionBtn inherits Rectangle {
     in property <bool> active: false;
     callback clicked();
 
-    height: 32px;
-    min-width: 34px;
+    height: 30px;
+    min-width: 32px;
     border-radius: Theme.radius-control;
-    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
-        : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
-    border-width: primary ? 0px : 1px;
-    border-color: active ? Theme.accent : Theme.border-default;
+    background: ta.pressed ? Theme.bg-pressed
+        : (primary ? (ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft)
+        : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-card)));
+    border-width: 1px;
+    border-color: (primary || active) ? Theme.accent : Theme.border-default;
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -63,14 +65,13 @@ component ActionBtn inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 11px;
-        padding-right: 11px;
+        padding-left: 10px;
+        padding-right: 10px;
         Text {
             text: root.label;
-            color: primary ? Theme.text-on-accent
-                : (active ? Theme.accent : Theme.text-primary);
+            color: primary ? Theme.accent : Theme.text-primary;
             font-size: Theme.font-badge;
-            font-weight: (primary || active) ? 700 : 500;
+            font-weight: (primary || active) ? 600 : 400;
             vertical-alignment: center;
             horizontal-alignment: center;
         }
@@ -85,8 +86,9 @@ component CompactStripBtn inherits Rectangle {
 
     height: 24px;
     min-width: 44px;
-    border-radius: Theme.radius-control;
-    background: active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
+    border-radius: Theme.radius-badge;
+    background: ta.pressed ? Theme.bg-pressed
+        : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-card));
     border-width: 1px;
     border-color: active ? Theme.accent : Theme.border-default;
 
@@ -101,9 +103,9 @@ component CompactStripBtn inherits Rectangle {
         padding-right: 8px;
         Text {
             text: root.label;
-            color: active ? Theme.accent : Theme.text-secondary;
+            color: active ? Theme.text-primary : Theme.text-secondary;
             font-size: Theme.font-badge;
-            font-weight: active ? 600 : 500;
+            font-weight: active ? 600 : 400;
             vertical-alignment: center;
             horizontal-alignment: center;
         }
@@ -189,10 +191,10 @@ export component TorrentsView inherits Rectangle {
                         HorizontalLayout {
                             spacing: narrow-pane ? 8px : 14px;
                             alignment: start;
-                            Text { text: "↓ " + telemetry-down; color: Theme.status-success; font-size: Theme.font-badge; font-weight: 600; vertical-alignment: center; }
-                            Text { text: "↑ " + telemetry-up; color: Theme.status-info; font-size: Theme.font-badge; font-weight: 600; vertical-alignment: center; }
-                            Text { text: "Кеш: " + telemetry-cache; color: Theme.text-secondary; font-size: Theme.font-badge; vertical-alignment: center; }
-                            Text { text: "Ping: " + telemetry-ping; color: Theme.status-success; font-size: Theme.font-badge; vertical-alignment: center; }
+                            Text { text: "↓ " + telemetry-down; color: Theme.status-success; font-family: Theme.font-family-mono; font-size: Theme.font-badge; font-weight: 500; vertical-alignment: center; }
+                            Text { text: "↑ " + telemetry-up; color: Theme.text-secondary; font-family: Theme.font-family-mono; font-size: Theme.font-badge; font-weight: 500; vertical-alignment: center; }
+                            Text { text: "Кеш: " + telemetry-cache; color: Theme.text-secondary; font-family: Theme.font-family-mono; font-size: Theme.font-badge; vertical-alignment: center; }
+                            Text { text: "Ping: " + telemetry-ping; color: Theme.status-success; font-family: Theme.font-family-mono; font-size: Theme.font-badge; vertical-alignment: center; }
                         }
 
                         Rectangle { horizontal-stretch: 1; }

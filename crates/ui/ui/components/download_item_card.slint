@@ -17,13 +17,15 @@ export component DlBtn inherits Rectangle {
     height: 28px;
     min-width: custom-min-width > 0px ? custom-min-width : (icon-only ? 28px : 44px);
     border-radius: Theme.radius-control;
-    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
-        : (danger ? (ta.has-hover ? Theme.status-danger : Theme.bg-subtle)
-        : (active ? Theme.status-success.transparentize(0.84)
-        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle)));
-    border-width: primary ? 0px : 1px;
-    border-color: danger && ta.has-hover ? Theme.status-danger
-        : (active ? Theme.status-success.transparentize(0.5) : Theme.border-default);
+    background: ta.pressed ? Theme.bg-pressed
+        : (primary ? (ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft)
+        : (danger ? (ta.has-hover ? Theme.status-danger.transparentize(0.84) : Theme.bg-surface)
+        : (active ? Theme.bg-surface
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface))));
+    border-width: 1px;
+    border-color: primary ? Theme.accent
+        : (danger && ta.has-hover ? Theme.status-danger.transparentize(0.55)
+        : (active ? Theme.status-success.transparentize(0.55) : Theme.border-default));
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -42,11 +44,11 @@ export component DlBtn inherits Rectangle {
         padding-right: icon-only ? 6px : 10px;
         Text {
             text: root.label;
-            color: primary ? Theme.text-on-accent
-                : (danger ? (ta.has-hover ? Theme.text-on-accent : Theme.status-danger)
+            color: primary ? Theme.accent
+                : (danger ? Theme.status-danger
                 : (active ? Theme.status-success : Theme.text-primary));
             font-size: Theme.font-badge;
-            font-weight: (primary || active) ? 600 : 500;
+            font-weight: (primary || active) ? 600 : 400;
             vertical-alignment: center;
             horizontal-alignment: center;
         }
@@ -63,11 +65,13 @@ export component DlIconBtn inherits Rectangle {
     width: 28px;
     height: 28px;
     border-radius: Theme.radius-control;
-    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
-        : (danger ? (ta.has-hover ? Theme.status-danger : Theme.bg-subtle)
-        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
-    border-width: primary ? 0px : 1px;
-    border-color: danger && ta.has-hover ? Theme.status-danger : Theme.border-default;
+    background: ta.pressed ? Theme.bg-pressed
+        : (primary ? (ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft)
+        : (danger ? (ta.has-hover ? Theme.status-danger.transparentize(0.84) : Theme.bg-surface)
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface)));
+    border-width: 1px;
+    border-color: primary ? Theme.accent
+        : (danger && ta.has-hover ? Theme.status-danger.transparentize(0.55) : Theme.border-default);
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -85,8 +89,8 @@ export component DlIconBtn inherits Rectangle {
         source: root.icon;
         width: 13px;
         height: 13px;
-        colorize: primary ? Theme.text-on-accent
-            : (danger ? (ta.has-hover ? Theme.text-on-accent : Theme.status-danger) : Theme.text-primary);
+        colorize: primary ? Theme.accent
+            : (danger ? Theme.status-danger : Theme.text-secondary);
     }
 }
 
@@ -214,13 +218,12 @@ export component DownloadItemCard inherits Rectangle {
 
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
-    background: item.selected ? Theme.accent-soft
-        : (row-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
+    background: row-ta.pressed ? Theme.bg-pressed
+        : (item.selected ? Theme.accent-soft
+        : (row-ta.has-hover ? Theme.bg-elevated : Theme.bg-card));
     border-width: 1px;
-    border-color: item.selected ? Theme.accent.transparentize(0.35)
-        : (is-seeding ? Theme.accent.transparentize(0.45)
-        : (item.status == "completed" ? Theme.status-success.transparentize(0.55)
-        : (item.status == "error" ? Theme.status-danger : Theme.border-default)));
+    border-color: item.selected ? Theme.accent
+        : (item.status == "error" ? Theme.status-danger.transparentize(0.45) : Theme.border-default);
 
     row-ta := TouchArea {
         mouse-cursor: pointer;
@@ -238,8 +241,8 @@ export component DownloadItemCard inherits Rectangle {
             if !PlatformCapsState.simple-mode : VerticalLayout {
                 alignment: center;
                 Rectangle {
-                    width: 16px; height: 16px; border-radius: 4px;
-                    background: item.selected ? Theme.accent : Theme.bg-subtle;
+                    width: 16px; height: 16px; border-radius: Theme.radius-badge;
+                    background: item.selected ? Theme.accent-soft : Theme.bg-surface;
                     border-width: 1px;
                     border-color: item.selected ? Theme.accent : Theme.border-default;
                     TouchArea {
@@ -247,7 +250,7 @@ export component DownloadItemCard inherits Rectangle {
                         clicked => { DownloadsState.toggle-select-item(item.id); }
                     }
                     if item.selected : Text {
-                        text: "✓"; color: Theme.text-on-accent; font-size: 10px; font-weight: 700;
+                        text: "✓"; color: Theme.accent; font-size: 10px; font-weight: 700;
                         horizontal-alignment: center; vertical-alignment: center;
                     }
                 }
@@ -275,15 +278,17 @@ export component DownloadItemCard inherits Rectangle {
 
                     if !PlatformCapsState.simple-mode && item.priority-rank > 0 : Text {
                         text: "#" + item.priority-rank;
-                        color: Theme.accent;
+                        color: Theme.heat-fg;
+                        font-family: Theme.font-family-mono;
                         font-size: Theme.font-badge;
-                        font-weight: 700;
+                        font-weight: 600;
                         vertical-alignment: center;
                     }
 
                     Text {
                         text: item.size-text;
-                        color: Theme.text-muted;
+                        color: Theme.text-secondary;
+                        font-family: Theme.font-family-mono;
                         font-size: Theme.font-badge;
                         vertical-alignment: center;
                     }

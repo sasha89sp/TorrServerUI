@@ -13,8 +13,8 @@ export component AddMagnetModal inherits Rectangle {
 
     Rectangle {
         width: min(parent.width - 32px, 520px);
-        background: Theme.bg-surface;
-        border-radius: Theme.radius-card;
+        background: Theme.bg-card;
+        border-radius: Theme.radius-modal;
         border-width: 1px;
         border-color: Theme.border-default;
 
@@ -94,10 +94,10 @@ export component DiskWarnModal inherits Rectangle {
 
     Rectangle {
         width: min(parent.width - 32px, 480px);
-        background: Theme.bg-surface;
-        border-radius: Theme.radius-card;
+        background: Theme.bg-card;
+        border-radius: Theme.radius-modal;
         border-width: 1px;
-        border-color: Theme.status-warning;
+        border-color: Theme.status-warning.transparentize(0.35);
 
         TouchArea {}
 
@@ -124,12 +124,14 @@ export component DiskWarnModal inherits Rectangle {
                 Text {
                     text: "Требуется: " + DownloadsState.disk-warn-needed-text;
                     color: Theme.status-warning;
+                    font-family: Theme.font-family-mono;
                     font-size: Theme.font-badge;
                     font-weight: 600;
                 }
                 Text {
                     text: "Свободно: " + DownloadsState.disk-warn-free-text;
                     color: Theme.status-success;
+                    font-family: Theme.font-family-mono;
                     font-size: Theme.font-badge;
                     font-weight: 600;
                 }
@@ -163,10 +165,10 @@ export component QuarantineModal inherits Rectangle {
 
     Rectangle {
         width: min(parent.width - 32px, 480px);
-        background: Theme.bg-surface;
-        border-radius: Theme.radius-card;
+        background: Theme.bg-card;
+        border-radius: Theme.radius-modal;
         border-width: 1px;
-        border-color: Theme.status-danger;
+        border-color: Theme.status-danger.transparentize(0.35);
 
         TouchArea {}
 
@@ -198,6 +200,7 @@ export component QuarantineModal inherits Rectangle {
                     Text {
                         text: DownloadsState.quarantine-path;
                         color: Theme.text-primary;
+                        font-family: Theme.font-family-mono;
                         font-size: Theme.font-badge;
                         overflow: elide;
                     }
@@ -232,8 +235,8 @@ export component RutrackerDiagModal inherits Rectangle {
 
     Rectangle {
         width: min(parent.width - 32px, 480px);
-        background: Theme.bg-surface;
-        border-radius: Theme.radius-card;
+        background: Theme.bg-card;
+        border-radius: Theme.radius-modal;
         border-width: 1px;
         border-color: Theme.border-default;
 

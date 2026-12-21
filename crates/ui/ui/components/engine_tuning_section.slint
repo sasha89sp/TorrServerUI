@@ -12,10 +12,10 @@ component TuningBtn inherits Rectangle {
     height: 30px;
     min-width: 56px;
     border-radius: Theme.radius-control;
-    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
-        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
-    border-width: primary ? 0px : 1px;
-    border-color: Theme.border-default;
+    background: primary ? (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft))
+        : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface));
+    border-width: 1px;
+    border-color: primary ? Theme.accent : Theme.border-default;
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -27,7 +27,7 @@ component TuningBtn inherits Rectangle {
         padding-right: 10px;
         Text {
             text: root.label;
-            color: primary ? Theme.text-on-accent : Theme.text-primary;
+            color: primary ? Theme.accent : Theme.text-primary;
             font-size: Theme.font-badge;
             font-weight: primary ? 600 : 500;
             vertical-alignment: center;

@@ -11,14 +11,15 @@ export component P2pBtn inherits Rectangle {
 
     height: root.compact ? 24px : 28px;
     border-radius: Theme.radius-control;
-    background: !enabled-btn ? Theme.bg-subtle.transparentize(0.5)
-        : (danger ? (ta.has-hover ? Theme.status-danger.transparentize(0.72) : Theme.status-danger.transparentize(0.84))
-        : (primary ? (ta.has-hover ? Theme.accent.darker(0.08) : Theme.accent)
+    background: !enabled-btn ? Theme.bg-surface
+        : (danger ? (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.status-danger.transparentize(0.76) : Theme.status-danger.transparentize(0.86)))
+        : (primary ? (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft))
         : (active ? Theme.accent-soft
-        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle))));
-    border-width: (primary && enabled-btn) ? 0px : 1px;
-    border-color: danger ? Theme.status-danger.transparentize(0.45)
-        : (active ? Theme.accent.transparentize(0.35) : Theme.border-default);
+        : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-card)))));
+    border-width: 1px;
+    border-color: !enabled-btn ? Theme.border-subtle
+        : (danger ? Theme.status-danger.transparentize(0.45)
+        : ((primary || active) ? Theme.accent : Theme.border-default));
 
     ta := TouchArea {
         enabled: root.enabled-btn;
@@ -34,8 +35,7 @@ export component P2pBtn inherits Rectangle {
             text: root.label;
             color: !enabled-btn ? Theme.text-muted
                 : (danger ? Theme.status-danger
-                : (primary ? Theme.text-on-accent
-                : (active ? Theme.accent : Theme.text-primary)));
+                : ((primary || active) ? Theme.accent : Theme.text-primary));
             font-size: root.compact ? 11px : Theme.font-meta;
             font-weight: (primary || active) ? 600 : 500;
             vertical-alignment: center;
@@ -50,10 +50,10 @@ export component CommChip inherits Rectangle {
     callback clicked();
 
     height: 24px;
-    border-radius: Theme.radius-control;
-    background: active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : transparent);
+    border-radius: Theme.radius-badge;
+    background: active ? Theme.accent-soft : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-card));
     border-width: 1px;
-    border-color: active ? Theme.accent.transparentize(0.35) : Theme.border-default;
+    border-color: active ? Theme.accent : Theme.border-default;
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -119,10 +119,10 @@ export component CommIconBtn inherits Rectangle {
 export component CommBadge inherits Rectangle {
     in property <string> text;
     in property <color> fg: Theme.text-secondary;
-    in property <color> bg: Theme.bg-subtle;
+    in property <color> bg: Theme.bg-card;
 
     height: 18px;
-    border-radius: 4px;
+    border-radius: Theme.radius-badge;
     background: root.bg;
 
     HorizontalLayout {

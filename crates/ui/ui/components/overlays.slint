@@ -40,9 +40,9 @@ export component MainOverlays inherits Rectangle {
         width: min(parent.width - 24px, max(120px, tip-row.preferred-width));
         height: 28px;
         border-radius: Theme.radius-control;
-        background: Theme.dark-mode ? #11151D : #FFFFFF;
+        background: Theme.bg-card;
         border-width: 1px;
-        border-color: Theme.accent.transparentize(0.35);
+        border-color: Theme.border-default;
 
         tip-row := HorizontalLayout {
             padding-left: 10px;
@@ -64,10 +64,10 @@ export component MainOverlays inherits Rectangle {
         height: min(120px, max(38px, toast-row.preferred-height));
         x: parent.width - self.width - 14px;
         y: parent.height - self.height - (layout-mode == 2 ? 68px : 38px);
-        border-radius: 8px;
-        background: Theme.dark-mode ? #11151D : #FFFFFF;
+        border-radius: Theme.radius-card;
+        background: Theme.bg-card;
         border-width: 1px;
-        border-color: Theme.accent.transparentize(0.45);
+        border-color: Theme.border-default;
         clip: true;
 
         TouchArea {

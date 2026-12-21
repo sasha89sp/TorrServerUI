@@ -11,10 +11,10 @@ component PlaylistTabItem inherits Rectangle {
     callback clicked();
 
     height: 36px;
-    border-radius: 8px;
+    border-radius: Theme.radius-control;
     background: active
         ? Theme.accent-soft
-        : (ta.has-hover ? Theme.bg-elevated : transparent);
+        : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : transparent));
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -29,25 +29,28 @@ component PlaylistTabItem inherits Rectangle {
 
         Text {
             text: root.label;
-            color: root.active ? Theme.accent : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+            color: root.active ? Theme.text-primary : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
             font-size: Theme.font-meta;
-            font-weight: root.active ? 700 : 500;
+            font-weight: root.active ? 600 : 400;
             vertical-alignment: center;
         }
 
         if root.badge-count > 0 : Rectangle {
             height: 17px;
             min-width: 20px;
-            border-radius: 8px;
-            background: root.active ? Theme.accent : Theme.bg-subtle;
+            border-radius: Theme.radius-badge;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-default;
             HorizontalLayout {
                 padding-left: 5px;
                 padding-right: 5px;
                 Text {
                     text: "\{root.badge-count}";
-                    color: root.active ? Theme.text-on-accent : Theme.text-secondary;
+                    color: root.active ? Theme.accent : Theme.text-secondary;
+                    font-family: Theme.font-family-mono;
                     font-size: 10px;
-                    font-weight: 700;
+                    font-weight: 500;
                     vertical-alignment: center;
                     horizontal-alignment: center;
                 }
@@ -140,8 +143,8 @@ export component MusicPlaylistTabs inherits Rectangle {
             Rectangle {
                 width: 34px;
                 height: 34px;
-                border-radius: 8px;
-                background: set-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface;
+                border-radius: Theme.radius-control;
+                background: set-ta.pressed ? Theme.bg-pressed : (set-ta.has-hover ? Theme.bg-elevated : Theme.bg-card);
                 border-width: 1px;
                 border-color: Theme.border-default;
 

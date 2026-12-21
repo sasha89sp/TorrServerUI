@@ -30,17 +30,17 @@ export component CommunityMessageBubble inherits Rectangle {
     in property <P2pMessageRow> msg;
     callback request-edit(string, string);
 
-    background: msg.pinned ? Theme.accent-soft.transparentize(0.35) : Theme.bg-surface;
+    background: msg.pinned ? Theme.accent-soft.transparentize(0.35) : Theme.bg-card;
     border-radius: Theme.radius-card;
     border-width: 1px;
-    border-color: msg.pinned ? Theme.accent.transparentize(0.45) : Theme.border-default;
+    border-color: msg.pinned ? Theme.accent : Theme.border-default;
 
     bubble-ctx := PopupWindow {
         x: max(8px, root.width - 210px);
         y: 26px;
         width: 196px;
         Rectangle {
-            background: Theme.bg-surface;
+            background: Theme.bg-card;
             border-radius: Theme.radius-control;
             border-width: 1px;
             border-color: Theme.border-default;
@@ -144,6 +144,7 @@ export component CommunityMessageBubble inherits Rectangle {
             Text {
                 text: msg.time-text + (msg.edited ? " · изм." : "");
                 color: Theme.text-muted;
+                font-family: Theme.font-family-mono;
                 font-size: 11px;
                 vertical-alignment: center;
             }
@@ -233,7 +234,7 @@ export component CommunityMessageBubble inherits Rectangle {
         // Rich magnet: / file ticket card
         if msg.has-magnet || msg.has-ticket : Rectangle {
             border-radius: Theme.radius-control;
-            background: Theme.bg-elevated;
+            background: Theme.bg-surface;
             border-width: 1px;
             border-color: Theme.border-default;
             HorizontalLayout {
@@ -274,8 +275,8 @@ export component CommunityMessageBubble inherits Rectangle {
         if msg.reactions-text != "" : HorizontalLayout {
             Rectangle {
                 height: 22px;
-                border-radius: 6px;
-                background: Theme.bg-elevated;
+                border-radius: Theme.radius-badge;
+                background: Theme.bg-surface;
                 border-width: 1px;
                 border-color: Theme.border-default;
                 HorizontalLayout {

@@ -13,9 +13,11 @@ component WsBtn inherits Rectangle {
     height: 28px;
     min-width: 34px;
     border-radius: Theme.radius-control;
-    background: accent ? Theme.accent : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
+    background: (accent || active)
+        ? (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft))
+        : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface));
     border-width: 1px;
-    border-color: (accent || active) ? Theme.accent : Theme.border-default;
+    border-color: (accent || active) ? Theme.accent : (ta.has-hover ? Theme.border-strong : Theme.border-default);
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -27,7 +29,7 @@ component WsBtn inherits Rectangle {
         padding-right: 10px;
         Text {
             text: root.label;
-            color: accent ? Theme.text-on-accent : (active ? Theme.accent : Theme.text-primary);
+            color: (accent || active) ? Theme.accent : Theme.text-primary;
             font-size: Theme.font-badge;
             font-weight: (accent || active) ? 600 : 400;
             vertical-alignment: center;
@@ -43,9 +45,9 @@ component WsIconBtn inherits Rectangle {
     width: 28px;
     height: 28px;
     border-radius: Theme.radius-control;
-    background: ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+    background: ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
     border-width: 1px;
-    border-color: Theme.border-default;
+    border-color: ta.has-hover ? Theme.border-strong : Theme.border-default;
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -96,7 +98,7 @@ export component WorkspaceView inherits Rectangle {
             Rectangle {
                 vertical-stretch: 0;
                 border-radius: Theme.radius-card;
-                background: Theme.bg-surface;
+                background: Theme.bg-card;
                 border-width: 1px;
                 border-color: Theme.border-default;
 
@@ -241,7 +243,7 @@ export component WorkspaceView inherits Rectangle {
                         height: 38px;
                         vertical-stretch: 0;
                         border-radius: Theme.radius-control;
-                        background: preset.active ? Theme.accent-soft : Theme.bg-elevated;
+                        background: preset.active ? Theme.accent-soft : Theme.bg-surface;
                         border-width: 1px;
                         border-color: preset.active ? Theme.accent : Theme.border-default;
 
@@ -283,7 +285,7 @@ export component WorkspaceView inherits Rectangle {
             Rectangle {
                 vertical-stretch: 0;
                 border-radius: Theme.radius-card;
-                background: Theme.bg-surface;
+                background: Theme.bg-card;
                 border-width: 1px;
                 border-color: Theme.border-default;
 
@@ -310,7 +312,7 @@ export component WorkspaceView inherits Rectangle {
                         height: 36px;
                         vertical-stretch: 0;
                         border-radius: Theme.radius-control;
-                        background: m.visible ? Theme.bg-elevated : Theme.bg-base;
+                        background: m.visible ? Theme.bg-surface : Theme.bg-base;
                         border-width: 1px;
                         border-color: Theme.border-default;
 
@@ -359,7 +361,7 @@ export component WorkspaceView inherits Rectangle {
             Rectangle {
                 vertical-stretch: 0;
                 border-radius: Theme.radius-card;
-                background: Theme.bg-surface;
+                background: Theme.bg-card;
                 border-width: 1px;
                 border-color: Theme.border-default;
 
@@ -394,7 +396,7 @@ export component WorkspaceView inherits Rectangle {
                         height: 44px;
                         vertical-stretch: 0;
                         border-radius: Theme.radius-control;
-                        background: Theme.bg-elevated;
+                        background: Theme.bg-surface;
                         border-width: 1px;
                         border-color: Theme.border-default;
 

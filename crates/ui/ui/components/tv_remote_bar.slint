@@ -12,10 +12,10 @@ component TvIconBtn inherits Rectangle {
     height: 26px;
     border-radius: Theme.radius-control;
     background: active
-        ? Theme.accent-soft
-        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
-    border-width: active ? 1px : 0px;
-    border-color: Theme.accent;
+        ? (ta.pressed ? Theme.bg-pressed : Theme.accent-soft)
+        : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-card));
+    border-width: 1px;
+    border-color: active ? Theme.accent : (ta.has-hover ? Theme.border-strong : Theme.border-default);
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -41,12 +41,12 @@ component TvTextBtn inherits Rectangle {
     height: 26px;
     border-radius: Theme.radius-control;
     background: active
-        ? (warning ? Theme.status-warning.transparentize(0.8) : Theme.accent-soft)
-        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+        ? (warning ? Theme.status-warning.transparentize(0.84) : Theme.accent-soft)
+        : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-card));
     border-width: 1px;
     border-color: active
         ? (warning ? Theme.status-warning : Theme.accent)
-        : Theme.border-default;
+        : (ta.has-hover ? Theme.border-strong : Theme.border-default);
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -131,10 +131,10 @@ export component TvRemoteBar inherits Rectangle {
 
                 if !compact : Rectangle {
                     height: 22px;
-                    border-radius: 5px;
+                    border-radius: Theme.radius-badge;
                     background: TvRemoteState.legacy-compat-mode
                         ? Theme.status-warning.transparentize(0.84)
-                        : (TvRemoteState.remux-active ? Theme.accent-soft : Theme.bg-subtle);
+                        : (TvRemoteState.remux-active ? Theme.accent-soft : Theme.bg-card);
                     border-width: 1px;
                     border-color: TvRemoteState.legacy-compat-mode
                         ? Theme.status-warning
@@ -214,6 +214,7 @@ export component TvRemoteBar inherits Rectangle {
                         text: TvRemoteState.muted ? "0%" : "\{TvRemoteState.volume}%";
                         color: Theme.text-secondary;
                         font-size: Theme.font-badge;
+                        font-family: Theme.font-family-mono;
                         font-weight: 600;
                         width: 30px;
                         horizontal-alignment: center;
@@ -255,6 +256,7 @@ export component TvRemoteBar inherits Rectangle {
                 text: TvRemoteState.position-text;
                 color: Theme.text-secondary;
                 font-size: Theme.font-badge;
+                font-family: Theme.font-family-mono;
                 font-weight: 600;
                 vertical-alignment: center;
                 width: 54px;
@@ -301,6 +303,7 @@ export component TvRemoteBar inherits Rectangle {
                 text: TvRemoteState.duration-text;
                 color: Theme.text-secondary;
                 font-size: Theme.font-badge;
+                font-family: Theme.font-family-mono;
                 font-weight: 600;
                 vertical-alignment: center;
                 horizontal-alignment: right;
@@ -310,9 +313,9 @@ export component TvRemoteBar inherits Rectangle {
 
         // Expandable Audio Tracks & Legacy TV helper drawer
         if TvRemoteState.expanded : Rectangle {
-            background: Theme.bg-elevated;
+            background: Theme.bg-card;
             border-width: 1px;
-            border-color: Theme.border-subtle;
+            border-color: Theme.border-default;
 
             VerticalLayout {
                 padding: 10px;

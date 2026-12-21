@@ -41,7 +41,7 @@ export component DetailsFilesTab inherits VerticalLayout {
             if files.length > 1 && !root.compact : Rectangle {
                 height: 24px;
                 border-radius: Theme.radius-control;
-                background: clr-w-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                background: clr-w-ta.has-hover ? Theme.bg-elevated : Theme.bg-card;
                 border-width: 1px;
                 border-color: Theme.border-default;
                 clr-w-ta := TouchArea {
@@ -64,7 +64,7 @@ export component DetailsFilesTab inherits VerticalLayout {
             if files.length > 1 && !root.compact : Rectangle {
                 height: 24px;
                 border-radius: Theme.radius-control;
-                background: all-dl-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                background: all-dl-ta.has-hover ? Theme.bg-elevated : Theme.bg-card;
                 border-width: 1px;
                 border-color: Theme.border-default;
                 all-dl-ta := TouchArea {
@@ -100,7 +100,7 @@ export component DetailsFilesTab inherits VerticalLayout {
             Rectangle {
                 height: 24px;
                 border-radius: Theme.radius-control;
-                background: clr-w-m-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                background: clr-w-m-ta.has-hover ? Theme.bg-elevated : Theme.bg-card;
                 border-width: 1px;
                 border-color: Theme.border-default;
                 clr-w-m-ta := TouchArea {
@@ -123,7 +123,7 @@ export component DetailsFilesTab inherits VerticalLayout {
             Rectangle {
                 height: 24px;
                 border-radius: Theme.radius-control;
-                background: all-dl-m-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                background: all-dl-m-ta.has-hover ? Theme.bg-elevated : Theme.bg-card;
                 border-width: 1px;
                 border-color: Theme.border-default;
                 all-dl-m-ta := TouchArea {
@@ -163,10 +163,10 @@ export component DetailsFilesTab inherits VerticalLayout {
 
     for f in root.files : Rectangle {
         vertical-stretch: 0;
-        border-radius: 7px;
-        background: Theme.bg-base;
+        border-radius: Theme.radius-card;
+        background: Theme.bg-card;
         border-width: 1px;
-        border-color: f.watched ? Theme.accent.transparentize(0.6) : Theme.border-default;
+        border-color: f.watched ? Theme.accent.transparentize(0.55) : Theme.border-default;
 
         HorizontalLayout {
             padding-left: 9px;
@@ -175,14 +175,14 @@ export component DetailsFilesTab inherits VerticalLayout {
             padding-bottom: 8px;
             spacing: 8px;
 
-            // Simulator-style 16x16 watched checkbox
+            // Watched checkbox
             VerticalLayout {
                 alignment: center;
                 Rectangle {
                     width: 18px;
                     height: 18px;
-                    border-radius: 4px;
-                    background: f.watched ? Theme.accent : Theme.bg-subtle;
+                    border-radius: Theme.radius-badge;
+                    background: f.watched ? Theme.accent-soft : Theme.bg-surface;
                     border-width: 1px;
                     border-color: f.watched ? Theme.accent : Theme.border-default;
                     w-ta := TouchArea {
@@ -191,7 +191,7 @@ export component DetailsFilesTab inherits VerticalLayout {
                     }
                     if f.watched : Text {
                         text: "✓";
-                        color: Theme.text-on-accent;
+                        color: Theme.accent;
                         font-size: 11px;
                         font-weight: 700;
                         horizontal-alignment: center;
@@ -220,6 +220,7 @@ export component DetailsFilesTab inherits VerticalLayout {
                     Text {
                         text: f.size-text;
                         color: Theme.text-muted;
+                        font-family: Theme.font-family-mono;
                         font-size: 10px;
                     }
                     if f.codec != "" : Text {
@@ -238,7 +239,7 @@ export component DetailsFilesTab inherits VerticalLayout {
                 Rectangle {
                     height: 26px;
                     border-radius: Theme.radius-control;
-                    background: upto-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                    background: upto-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface;
                     border-width: 1px;
                     border-color: Theme.border-default;
                     upto-ta := TouchArea {
@@ -267,7 +268,7 @@ export component DetailsFilesTab inherits VerticalLayout {
                     height: 26px;
                     border-radius: Theme.radius-control;
                     background: f.is-downloaded ? Theme.status-success.transparentize(0.84)
-                        : (dl-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+                        : (dl-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
                     border-width: 1px;
                     border-color: f.is-downloaded ? Theme.status-success : Theme.border-default;
                     dl-ta := TouchArea {
@@ -298,7 +299,7 @@ export component DetailsFilesTab inherits VerticalLayout {
                     width: 28px;
                     height: 26px;
                     border-radius: Theme.radius-control;
-                    background: tvf-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                    background: tvf-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface;
                     border-width: 1px;
                     border-color: Theme.border-default;
                     tvf-ta := TouchArea {
@@ -323,14 +324,16 @@ export component DetailsFilesTab inherits VerticalLayout {
                     width: 28px;
                     height: 26px;
                     border-radius: Theme.radius-control;
-                    background: p-ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent;
+                    background: p-ta.pressed ? Theme.bg-pressed : (p-ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft);
+                    border-width: 1px;
+                    border-color: Theme.accent;
                     p-ta := TouchArea {
                         mouse-cursor: pointer;
                         clicked => { root.play-file(root.selected-hash, f.id, f.name); }
                     }
                     Text {
                         text: "▶";
-                        color: Theme.text-on-accent;
+                        color: Theme.accent;
                         font-size: 10px;
                         horizontal-alignment: center;
                         vertical-alignment: center;

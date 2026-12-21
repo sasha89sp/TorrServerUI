@@ -14,11 +14,12 @@ export component DiagBtn inherits Rectangle {
     height: 28px;
     min-width: 54px;
     border-radius: Theme.radius-control;
-    background: accent ? Theme.accent : (active ? Theme.accent-soft : Theme.bg-subtle);
+    background: ta.pressed ? Theme.bg-pressed
+        : ((accent || active) ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface));
     border-width: 1px;
     border-color: (accent || active) ? Theme.accent : Theme.border-default;
 
-    TouchArea {
+    ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
         changed has-hover => { if root.tooltip-text != "" { MiniConsoleState.hover-tooltip = self.has-hover ? root.tooltip-text : ""; } }
@@ -29,7 +30,7 @@ export component DiagBtn inherits Rectangle {
         padding-right: 10px;
         Text {
             text: root.label;
-            color: accent ? Theme.text-on-accent : (active ? Theme.accent : Theme.text-primary);
+            color: (accent || active) ? Theme.accent : Theme.text-primary;
             font-size: Theme.font-badge;
             font-weight: (accent || active) ? 600 : 400;
             vertical-alignment: center;
@@ -45,7 +46,7 @@ export component MetricTile inherits Rectangle {
     horizontal-stretch: 1;
     height: 54px;
     border-radius: Theme.radius-control;
-    background: Theme.bg-elevated;
+    background: Theme.bg-card;
     border-width: 1px;
     border-color: Theme.border-default;
 
@@ -62,6 +63,7 @@ export component MetricTile inherits Rectangle {
         Text {
             text: root.value;
             color: Theme.text-primary;
+            font-family: Theme.font-family-mono;
             font-size: Theme.font-panel-title;
             font-weight: 600;
             overflow: elide;
@@ -74,10 +76,10 @@ export component DiagBottleneckCard inherits Rectangle {
 
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
-    background: Theme.bg-surface;
+    background: Theme.bg-card;
     border-width: 1px;
-    border-color: DiagnosticsState.bottleneck-level == 2 ? Theme.status-danger
-                : (DiagnosticsState.bottleneck-level == 1 ? Theme.status-warning : Theme.border-default);
+    border-color: DiagnosticsState.bottleneck-level == 2 ? Theme.status-danger.transparentize(0.45)
+                : (DiagnosticsState.bottleneck-level == 1 ? Theme.status-warning.transparentize(0.45) : Theme.border-default);
 
     VerticalLayout {
         padding: compact ? 12px : 14px;
@@ -155,7 +157,7 @@ export component DiagBottleneckCard inherits Rectangle {
 
         Rectangle {
             border-radius: Theme.radius-control;
-            background: Theme.bg-elevated;
+            background: Theme.bg-surface;
             border-width: 1px;
             border-color: Theme.border-default;
             VerticalLayout {
@@ -165,12 +167,13 @@ export component DiagBottleneckCard inherits Rectangle {
                         ? DiagnosticsState.bottleneck-details
                         : "Идёт первичный сбор метрик профилировщика (обновление каждые 2 сек)...";
                     color: Theme.text-primary;
+                    font-family: Theme.font-family-mono;
                     font-size: Theme.font-badge;
                     read-only: true;
                     single-line: false;
                     wrap: word-wrap;
-                    selection-background-color: Theme.accent;
-                    selection-foreground-color: Theme.text-on-accent;
+                    selection-background-color: Theme.accent-soft;
+                    selection-foreground-color: Theme.text-primary;
                 }
             }
         }
@@ -182,7 +185,7 @@ export component DiagSelfCheckCard inherits Rectangle {
 
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
-    background: Theme.bg-surface;
+    background: Theme.bg-card;
     border-width: 1px;
     border-color: Theme.border-default;
 
@@ -255,7 +258,7 @@ export component DiagSelfCheckCard inherits Rectangle {
 
         Rectangle {
             border-radius: Theme.radius-control;
-            background: Theme.bg-elevated;
+            background: Theme.bg-surface;
             border-width: 1px;
             border-color: Theme.border-default;
 
@@ -266,12 +269,13 @@ export component DiagSelfCheckCard inherits Rectangle {
                         ? DiagnosticsState.checks-text
                         : "Нажмите «Проверить» для запуска автопроверки системы.";
                     color: Theme.text-primary;
+                    font-family: Theme.font-family-mono;
                     font-size: Theme.font-badge;
                     read-only: true;
                     single-line: false;
                     wrap: word-wrap;
-                    selection-background-color: Theme.accent;
-                    selection-foreground-color: Theme.text-on-accent;
+                    selection-background-color: Theme.accent-soft;
+                    selection-foreground-color: Theme.text-primary;
                 }
             }
         }
@@ -284,7 +288,7 @@ export component DiagLogViewerCard inherits Rectangle {
 
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
-    background: Theme.bg-surface;
+    background: Theme.bg-card;
     border-width: 1px;
     border-color: Theme.border-default;
 
@@ -343,7 +347,7 @@ export component DiagLogViewerCard inherits Rectangle {
         Rectangle {
             height: 300px;
             border-radius: Theme.radius-control;
-            background: Theme.bg-elevated;
+            background: Theme.bg-surface;
             border-width: 1px;
             border-color: Theme.border-default;
 
@@ -360,12 +364,13 @@ export component DiagLogViewerCard inherits Rectangle {
                             ? DiagnosticsState.filtered-logs-text
                             : "Событий по текущему фильтру нет.";
                         color: Theme.text-primary;
+                        font-family: Theme.font-family-mono;
                         font-size: Theme.font-badge;
                         read-only: true;
                         single-line: false;
                         wrap: word-wrap;
-                        selection-background-color: Theme.accent;
-                        selection-foreground-color: Theme.text-on-accent;
+                        selection-background-color: Theme.accent-soft;
+                        selection-foreground-color: Theme.text-primary;
                     }
                 }
             }
@@ -378,9 +383,9 @@ export component DiagOnlineMonitorCard inherits Rectangle {
 
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
-    background: Theme.bg-surface;
+    background: Theme.bg-card;
     border-width: 1px;
-    border-color: DiagnosticsState.monitor-active ? Theme.status-danger : Theme.border-default;
+    border-color: DiagnosticsState.monitor-active ? Theme.status-danger.transparentize(0.4) : Theme.border-default;
 
     VerticalLayout {
         padding: compact ? 12px : 14px;
@@ -460,7 +465,7 @@ export component DiagOnlineMonitorCard inherits Rectangle {
         Rectangle {
             height: 140px;
             border-radius: Theme.radius-control;
-            background: Theme.bg-elevated;
+            background: Theme.bg-surface;
             border-width: 1px;
             border-color: Theme.border-default;
 
@@ -477,12 +482,13 @@ export component DiagOnlineMonitorCard inherits Rectangle {
                             ? DiagnosticsState.monitor-log-text
                             : "Лента пуста. Нажмите «Включить запись», чтобы фиксировать переключения вкладок, горячие клавиши и скриншоты по F9 (UserData/Logs/session_monitor.log).";
                         color: Theme.text-primary;
+                        font-family: Theme.font-family-mono;
                         font-size: Theme.font-badge;
                         read-only: true;
                         single-line: false;
                         wrap: word-wrap;
-                        selection-background-color: Theme.accent;
-                        selection-foreground-color: Theme.text-on-accent;
+                        selection-background-color: Theme.accent-soft;
+                        selection-foreground-color: Theme.text-primary;
                     }
                 }
             }

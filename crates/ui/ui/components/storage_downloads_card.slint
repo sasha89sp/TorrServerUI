@@ -12,11 +12,13 @@ export component StBtn inherits Rectangle {
     height: 30px;
     min-width: 60px;
     border-radius: Theme.radius-control;
-    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
-        : (danger ? (ta.has-hover ? Theme.status-danger : Theme.bg-subtle)
-        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
-    border-width: primary ? 0px : 1px;
-    border-color: danger && ta.has-hover ? Theme.status-danger : Theme.border-default;
+    background: primary
+        ? (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft))
+        : (danger ? (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.status-danger.transparentize(0.82) : Theme.bg-surface))
+        : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface)));
+    border-width: 1px;
+    border-color: primary ? Theme.accent
+        : (danger && ta.has-hover ? Theme.status-danger : (ta.has-hover ? Theme.border-strong : Theme.border-default));
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -28,8 +30,8 @@ export component StBtn inherits Rectangle {
         padding-right: 11px;
         Text {
             text: root.label;
-            color: primary ? Theme.text-on-accent
-                : (danger ? (ta.has-hover ? Theme.text-on-accent : Theme.status-danger) : Theme.text-primary);
+            color: primary ? Theme.accent
+                : (danger ? Theme.status-danger : Theme.text-primary);
             font-size: Theme.font-badge;
             font-weight: primary ? 600 : 500;
             vertical-alignment: center;
@@ -43,7 +45,7 @@ export component DownloadsSettingsCard inherits Rectangle {
 
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
-    background: Theme.bg-surface;
+    background: Theme.bg-card;
     border-width: 1px;
     border-color: Theme.border-default;
 
@@ -261,7 +263,7 @@ export component DownloadsSettingsCard inherits Rectangle {
             Rectangle {
                 min-width: 220px;
                 horizontal-stretch: 1; height: 30px;
-                border-radius: Theme.radius-control; background: Theme.bg-base;
+                border-radius: Theme.radius-control; background: Theme.bg-surface;
                 border-width: 1px;
                 border-color: DownloadsState.lan-bridge-running ? Theme.status-success.transparentize(0.55) : Theme.border-default;
                 HorizontalLayout {
@@ -269,7 +271,7 @@ export component DownloadsSettingsCard inherits Rectangle {
                     VerticalLayout { alignment: center; Rectangle { width: 7px; height: 7px; border-radius: 4px; background: DownloadsState.lan-bridge-running ? Theme.status-success : Theme.status-warning; } }
                     Text {
                         text: compact ? DownloadsState.lan-bridge-url : (DownloadsState.lan-bridge-url + "   •   MSX: " + DownloadsState.lan-bridge-msx-url);
-                        color: Theme.text-primary; font-size: Theme.font-badge; vertical-alignment: center; overflow: elide; horizontal-stretch: 1;
+                        color: Theme.text-primary; font-size: Theme.font-badge; font-family: Theme.font-family-mono; vertical-alignment: center; overflow: elide; horizontal-stretch: 1;
                     }
                 }
             }

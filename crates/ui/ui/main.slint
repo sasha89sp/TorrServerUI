@@ -63,7 +63,7 @@ export component MainWindow inherits Window {
     title: DiagnosticsState.effective-app-title;
     icon: @image-url("icons/app_icon.png");
     preferred-width: 1280px; preferred-height: 800px; min-width: 360px; min-height: 480px;
-    background: preview-active ? #0b0e14 : Theme.bg-base;
+    background: preview-active ? Theme.bg-surface : Theme.bg-base;
     public function sync-palette(dark: bool) { Palette.color-scheme = dark ? ColorScheme.dark : ColorScheme.light; }
     init => { Palette.color-scheme = Theme.dark-mode ? ColorScheme.dark : ColorScheme.light; }
 
@@ -266,7 +266,7 @@ export component MainWindow inherits Window {
         height: root.viewport-height;
         clip: true;
         background: Theme.bg-base;
-        border-radius: root.preview-active ? 14px : 0px;
+        border-radius: root.preview-active ? Theme.radius-modal : 0px;
         border-width: root.preview-active ? 1px : 0px;
         border-color: Theme.accent.transparentize(0.45);
 
@@ -335,7 +335,7 @@ export component MainWindow inherits Window {
                             }
                             if DiagnosticsState.has-custom-heart : VerticalLayout {
                                 alignment: center;
-                                Image { source: @image-url("icons/heart.svg"); width: 14px; height: 14px; colorize: #EF4444; }
+                                Image { source: @image-url("icons/heart.svg"); width: 14px; height: 14px; colorize: Theme.status-danger; }
                             }
                         }
                     }

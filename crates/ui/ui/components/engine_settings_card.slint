@@ -14,10 +14,10 @@ component EngineBtn inherits Rectangle {
     height: 30px;
     min-width: 56px;
     border-radius: Theme.radius-control;
-    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
-        : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
-    border-width: primary ? 0px : 1px;
-    border-color: active ? Theme.accent : Theme.border-default;
+    background: (primary || active) ? (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft))
+        : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface));
+    border-width: 1px;
+    border-color: (primary || active) ? Theme.accent : Theme.border-default;
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -29,7 +29,7 @@ component EngineBtn inherits Rectangle {
         padding-right: 10px;
         Text {
             text: root.label;
-            color: primary ? Theme.text-on-accent : (active ? Theme.accent : Theme.text-primary);
+            color: (primary || active) ? Theme.accent : Theme.text-primary;
             font-size: Theme.font-badge;
             font-weight: (primary || active) ? 600 : 500;
             vertical-alignment: center;
@@ -91,7 +91,7 @@ export component EngineSettingsCard inherits Rectangle {
 
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
-    background: Theme.bg-surface;
+    background: Theme.bg-card;
     border-width: 1px;
     border-color: Theme.border-default;
 
@@ -205,7 +205,7 @@ export component EngineSettingsCard inherits Rectangle {
             EngineBtn { label: "Auto"; active: engine-selected-release == "auto"; clicked => { root.select-matrix-release("auto"); } }
             Rectangle {
                 width: 30px; height: 30px; border-radius: Theme.radius-control;
-                background: rel-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                background: rel-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface;
                 border-width: 1px; border-color: Theme.border-default;
                 rel-ta := TouchArea { mouse-cursor: pointer; clicked => { root.refresh-matrix-releases(); } }
                 Image { source: @image-url("../icons/refresh.svg"); width: 14px; height: 14px; colorize: Theme.text-primary; }
@@ -237,6 +237,7 @@ export component EngineSettingsCard inherits Rectangle {
                     if engine-download-speed != "" : Text {
                         text: engine-download-speed;
                         color: Theme.accent;
+                        font-family: Theme.font-family-mono;
                         font-size: Theme.font-badge;
                         font-weight: 600;
                     }
@@ -278,7 +279,7 @@ export component EngineSettingsCard inherits Rectangle {
             spacing: 8px;
             Text {
                 text: "Local: " + local-endpoint-url + (lan-endpoint-url != "" ? "   •   LAN MatriX: " + lan-endpoint-url : "");
-                color: Theme.text-primary; font-size: Theme.font-meta;
+                color: Theme.text-primary; font-family: Theme.font-family-mono; font-size: Theme.font-meta;
                 vertical-alignment: center; horizontal-stretch: 1; overflow: elide;
             }
             EngineBtn { label: Strings.engine-btn-copy + " Local"; clicked => { root.copy-text(root.local-endpoint-url); } }
@@ -289,7 +290,7 @@ export component EngineSettingsCard inherits Rectangle {
             spacing: 6px;
             Text {
                 text: "Local: " + local-endpoint-url + (lan-endpoint-url != "" ? "\nLAN MatriX: " + lan-endpoint-url : "");
-                color: Theme.text-primary; font-size: Theme.font-badge; wrap: word-wrap;
+                color: Theme.text-primary; font-family: Theme.font-family-mono; font-size: Theme.font-badge; wrap: word-wrap;
             }
             HorizontalLayout {
                 spacing: 6px;
@@ -302,19 +303,19 @@ export component EngineSettingsCard inherits Rectangle {
             spacing: 8px;
             Text {
                 text: "Lampa / Smart TV (LAN-мост + офлайн): " + DownloadsState.lan-bridge-url;
-                color: Theme.status-success; font-size: Theme.font-meta;
+                color: Theme.status-success; font-family: Theme.font-family-mono; font-size: Theme.font-meta;
                 vertical-alignment: center; horizontal-stretch: 1; overflow: elide;
             }
             EngineBtn { label: "Копировать Lampa"; clicked => { DownloadsState.copy-lan-bridge-url(); } }
         }
         if DownloadsState.lan-bridge-running && compact : VerticalLayout {
             spacing: 6px;
-            Text { text: "LAN-мост: " + DownloadsState.lan-bridge-url; color: Theme.status-success; font-size: Theme.font-badge; overflow: elide; }
+            Text { text: "LAN-мост: " + DownloadsState.lan-bridge-url; color: Theme.status-success; font-family: Theme.font-family-mono; font-size: Theme.font-badge; overflow: elide; }
             EngineBtn { label: "Копировать Lampa URL"; clicked => { DownloadsState.copy-lan-bridge-url(); } }
         }
         if lan-endpoint-url != "" : ip-guide-card := Rectangle {
             border-radius: Theme.radius-control;
-            background: Theme.bg-base;
+            background: Theme.bg-surface;
             border-width: 1px;
             border-color: Theme.border-default;
             property <bool> guide-open: false;

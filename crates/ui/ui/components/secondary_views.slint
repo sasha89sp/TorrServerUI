@@ -14,9 +14,11 @@ component AboutSubTabChip inherits Rectangle {
 
     height: 30px;
     border-radius: Theme.radius-control;
-    background: active ? Theme.accent : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
-    border-width: active ? 0px : 1px;
-    border-color: Theme.border-default;
+    background: active
+        ? (ta.pressed ? Theme.bg-pressed : Theme.accent-soft)
+        : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-card));
+    border-width: 1px;
+    border-color: active ? Theme.accent : (ta.has-hover ? Theme.border-strong : Theme.border-default);
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -28,7 +30,7 @@ component AboutSubTabChip inherits Rectangle {
         padding-right: 11px;
         Text {
             text: root.label;
-            color: active ? Theme.text-on-accent : Theme.text-primary;
+            color: active ? Theme.accent : Theme.text-primary;
             font-size: Theme.font-badge;
             font-weight: active ? 600 : 500;
             vertical-alignment: center;
@@ -86,7 +88,7 @@ export component AboutView inherits Rectangle {
                         source: @image-url("../icons/heart.svg");
                         width: 16px;
                         height: 16px;
-                        colorize: #EF4444;
+                        colorize: Theme.status-danger;
                     }
                 }
 
@@ -94,8 +96,8 @@ export component AboutView inherits Rectangle {
                     alignment: center;
                     Rectangle {
                         height: 24px;
-                        border-radius: 5px;
-                        background: ver-ta.has-hover ? Theme.accent-soft : Theme.bg-surface;
+                        border-radius: Theme.radius-badge;
+                        background: ver-ta.has-hover ? Theme.accent-soft : Theme.bg-card;
                         border-width: 1px;
                         border-color: ver-ta.has-hover ? Theme.accent : Theme.border-default;
                         ver-ta := TouchArea {
@@ -109,6 +111,7 @@ export component AboutView inherits Rectangle {
                                 text: app-version;
                                 color: ver-ta.has-hover ? Theme.accent : Theme.text-secondary;
                                 font-size: Theme.font-meta;
+                                font-family: Theme.font-family-mono;
                                 font-weight: 600;
                                 vertical-alignment: center;
                             }
@@ -160,7 +163,7 @@ export component AboutView inherits Rectangle {
                 }
                 Rectangle {
                     border-radius: Theme.radius-card;
-                    background: Theme.bg-surface;
+                    background: Theme.bg-card;
                     border-width: 1px;
                     border-color: Theme.border-default;
 
@@ -230,7 +233,7 @@ export component AboutView inherits Rectangle {
 
                 Rectangle {
                     border-radius: Theme.radius-card;
-                    background: Theme.bg-surface;
+                    background: Theme.bg-card;
                     border-width: 1px;
                     border-color: Theme.border-default;
 
@@ -241,11 +244,12 @@ export component AboutView inherits Rectangle {
                             text: changelog-text;
                             color: Theme.text-primary;
                             font-size: Theme.font-meta;
+                            font-family: Theme.font-family-mono;
                             read-only: true;
                             single-line: false;
                             wrap: word-wrap;
-                            selection-background-color: Theme.accent;
-                            selection-foreground-color: Theme.text-on-accent;
+                            selection-background-color: Theme.accent-soft;
+                            selection-foreground-color: Theme.text-primary;
                         }
                     }
                 }

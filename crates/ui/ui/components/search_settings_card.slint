@@ -14,10 +14,11 @@ component SrcBtn inherits Rectangle {
     height: 30px;
     min-width: 56px;
     border-radius: Theme.radius-control;
-    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
-        : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
-    border-width: primary ? 0px : 1px;
-    border-color: active ? Theme.accent : Theme.border-default;
+    background: (primary || active)
+        ? (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft))
+        : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface));
+    border-width: 1px;
+    border-color: (primary || active) ? Theme.accent : (ta.has-hover ? Theme.border-strong : Theme.border-default);
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -30,8 +31,7 @@ component SrcBtn inherits Rectangle {
         alignment: center;
         Text {
             text: root.label;
-            color: primary ? Theme.text-on-accent
-                : (active ? Theme.accent : Theme.text-primary);
+            color: (primary || active) ? Theme.accent : Theme.text-primary;
             font-size: Theme.font-badge;
             font-weight: (primary || active) ? 600 : 500;
             vertical-alignment: center;
@@ -45,7 +45,7 @@ export component SearchSettingsCard inherits Rectangle {
 
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
-    background: Theme.bg-surface;
+    background: Theme.bg-card;
     border-width: 1px;
     border-color: Theme.border-default;
 

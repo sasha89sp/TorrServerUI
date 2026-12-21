@@ -17,13 +17,14 @@ component MetaActionPill inherits Rectangle {
     height: 26px;
     min-width: 56px;
     border-radius: Theme.radius-control;
-    background: primary ? Theme.accent
-        : (active ? (ta.has-hover ? Theme.status-success.transparentize(0.75) : Theme.status-success.transparentize(0.84))
-        : (danger ? (ta.has-hover ? Theme.status-danger : Theme.bg-subtle)
-        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle)));
-    border-width: primary ? 0px : 1px;
-    border-color: active ? Theme.status-success
-        : (danger && ta.has-hover ? Theme.status-danger : Theme.border-default);
+    background: primary ? (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft))
+        : (active ? (ta.has-hover ? Theme.status-success.transparentize(0.76) : Theme.status-success.transparentize(0.84))
+        : (danger ? (ta.has-hover ? Theme.status-danger.transparentize(0.82) : Theme.bg-card)
+        : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-card))));
+    border-width: 1px;
+    border-color: primary ? Theme.accent
+        : (active ? Theme.status-success.transparentize(0.35)
+        : (danger ? (ta.has-hover ? Theme.status-danger : Theme.border-default) : Theme.border-default));
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -40,9 +41,9 @@ component MetaActionPill inherits Rectangle {
         padding-right: 9px;
         Text {
             text: root.label;
-            color: primary ? Theme.text-on-accent
+            color: primary ? Theme.accent
                 : (active ? Theme.status-success
-                : (danger ? (ta.has-hover ? Theme.text-on-accent : Theme.status-danger)
+                : (danger ? Theme.status-danger
                 : Theme.text-primary));
             font-size: Theme.font-badge;
             font-weight: (primary || active) ? 600 : 500;
@@ -60,12 +61,12 @@ component HeroIconButton inherits Rectangle {
 
     height: 28px;
     min-width: 72px;
-    border-radius: 7px;
+    border-radius: Theme.radius-control;
     background: clickable
-        ? (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle)
-        : Theme.bg-subtle.transparentize(0.35);
+        ? (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-card))
+        : Theme.bg-surface;
     border-width: 1px;
-    border-color: clickable && ta.has-hover ? Theme.accent.transparentize(0.45) : Theme.border-default;
+    border-color: clickable && ta.has-hover ? Theme.accent : Theme.border-default;
 
     ta := TouchArea {
         enabled: root.clickable;
@@ -107,7 +108,7 @@ component RatingBadge inherits Rectangle {
     callback clicked();
 
     height: 21px;
-    border-radius: 5px;
+    border-radius: Theme.radius-badge;
     background: ta.has-hover ? root.bg.brighter(0.15) : root.bg;
     border-width: 1px;
     border-color: ta.has-hover ? root.fg : root.border-col;
@@ -123,8 +124,9 @@ component RatingBadge inherits Rectangle {
         Text {
             text: root.label;
             color: root.fg;
+            font-family: Theme.font-family-mono;
             font-size: Theme.font-badge;
-            font-weight: 700;
+            font-weight: 600;
             vertical-alignment: center;
         }
     }
@@ -165,10 +167,10 @@ export component DetailsOverviewTab inherits VerticalLayout {
         Rectangle {
             width: 86px;
             height: 122px;
-            border-radius: 8px;
+            border-radius: Theme.radius-card;
             background: @linear-gradient(155deg, #A51D43 0%, #1F1836 100%);
             border-width: 1px;
-            border-color: #ffffff1f;
+            border-color: Theme.border-default;
             clip: true;
 
             if has-poster : Image {
@@ -234,17 +236,17 @@ export component DetailsOverviewTab inherits VerticalLayout {
 
                 RatingBadge {
                     label: root.meta-rating-kp != "" ? root.meta-rating-kp : "КП ↗";
-                    fg: Theme.status-warning;
-                    bg: Theme.status-warning.transparentize(0.84);
-                    border-col: Theme.status-warning.transparentize(0.62);
+                    fg: Theme.heat-fg;
+                    bg: Theme.heat-bg;
+                    border-col: Theme.heat-fg.transparentize(0.62);
                     clicked => { DetailsState.open-kinopoisk(root.selected-hash); }
                 }
 
                 RatingBadge {
                     label: root.meta-rating-imdb != "" ? root.meta-rating-imdb : "IMDb ↗";
-                    fg: Theme.status-info;
-                    bg: Theme.status-info.transparentize(0.84);
-                    border-col: Theme.status-info.transparentize(0.62);
+                    fg: Theme.text-secondary;
+                    bg: Theme.bg-card;
+                    border-col: Theme.border-default;
                     clicked => { DetailsState.open-imdb(root.selected-hash); }
                 }
             }
@@ -313,8 +315,8 @@ export component DetailsOverviewTab inherits VerticalLayout {
     // Playlists assignment section
     Rectangle {
         vertical-stretch: 0;
-        border-radius: 8px;
-        background: Theme.bg-base;
+        border-radius: Theme.radius-card;
+        background: Theme.bg-card;
         border-width: 1px;
         border-color: Theme.border-default;
 
@@ -342,8 +344,8 @@ export component DetailsOverviewTab inherits VerticalLayout {
                         visible: pl.id != "all";
                         height: pl.id != "all" ? 24px : 0px;
                         min-width: pl.id != "all" ? 42px : 0px;
-                        border-radius: Theme.radius-control;
-                        background: pl.in-selected || pl-ta.has-hover ? Theme.accent-soft : Theme.bg-subtle;
+                        border-radius: Theme.radius-badge;
+                        background: pl.in-selected || pl-ta.has-hover ? Theme.accent-soft : Theme.bg-surface;
                         border-width: pl.id != "all" ? 1px : 0px;
                         border-color: pl.in-selected || pl-ta.has-hover ? Theme.accent : Theme.border-default;
                         pl-ta := TouchArea {
@@ -370,8 +372,8 @@ export component DetailsOverviewTab inherits VerticalLayout {
     // Synopsis card
     if meta-synopsis != "" : Rectangle {
         vertical-stretch: 0;
-        border-radius: 8px;
-        background: Theme.bg-base;
+        border-radius: Theme.radius-card;
+        background: Theme.bg-card;
         border-width: 1px;
         border-color: Theme.border-default;
         VerticalLayout {
@@ -390,8 +392,8 @@ export component DetailsOverviewTab inherits VerticalLayout {
                 read-only: true;
                 single-line: false;
                 wrap: word-wrap;
-                selection-background-color: Theme.accent;
-                selection-foreground-color: Theme.text-on-accent;
+                selection-background-color: Theme.accent-soft;
+                selection-foreground-color: Theme.text-primary;
             }
         }
     }
@@ -444,6 +446,7 @@ export component DetailsOverviewTab inherits VerticalLayout {
                 Text {
                     text: hash-ta.has-hover ? ("InfoHash: " + selected-hash + "  •  Копировать") : ("InfoHash: " + selected-hash);
                     color: hash-ta.has-hover ? Theme.accent : Theme.text-muted;
+                    font-family: Theme.font-family-mono;
                     font-size: 10px;
                     vertical-alignment: center;
                     overflow: elide;

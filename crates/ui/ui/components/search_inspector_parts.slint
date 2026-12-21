@@ -11,7 +11,7 @@ export component InspTabBtn inherits Rectangle {
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
     Text {
         text: root.label;
-        color: active ? Theme.accent : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+        color: active ? Theme.text-primary : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
         font-size: Theme.font-meta; font-weight: active ? 600 : 500;
         horizontal-alignment: center; vertical-alignment: center;
     }
@@ -27,14 +27,14 @@ export component InspRatingPill inherits Rectangle {
     in property <color> bg;
     in property <color> border-col;
     callback clicked();
-    height: 21px; border-radius: 5px;
+    height: 21px; border-radius: Theme.radius-badge;
     background: ta.has-hover ? root.bg.brighter(0.15) : root.bg;
     border-width: 1px;
     border-color: ta.has-hover ? root.fg : root.border-col;
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
     HorizontalLayout {
         padding-left: 7px; padding-right: 7px;
-        Text { text: root.label; color: root.fg; font-size: Theme.font-badge; font-weight: 700; vertical-alignment: center; }
+        Text { text: root.label; color: root.fg; font-family: Theme.font-family-mono; font-size: Theme.font-badge; font-weight: 600; vertical-alignment: center; }
     }
 }
 
@@ -43,9 +43,9 @@ export component InspIconBtn inherits Rectangle {
     in property <image> icon;
     in property <bool> clickable: true;
     callback clicked();
-    height: 28px; min-width: 72px; border-radius: 7px;
-    background: clickable ? (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle) : Theme.bg-subtle.transparentize(0.35);
-    border-width: 1px; border-color: clickable && ta.has-hover ? Theme.accent.transparentize(0.45) : Theme.border-default;
+    height: 28px; min-width: 72px; border-radius: Theme.radius-control;
+    background: clickable ? (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-card)) : Theme.bg-surface;
+    border-width: 1px; border-color: clickable && ta.has-hover ? Theme.accent : Theme.border-default;
     ta := TouchArea { enabled: root.clickable; mouse-cursor: root.clickable ? pointer : default; clicked => { root.clicked(); } }
     HorizontalLayout {
         padding-left: 9px; padding-right: 10px; spacing: 5px; alignment: center;
@@ -65,7 +65,7 @@ export component InspActionBtn inherits Rectangle {
     in property <string> tooltip-text: "";
     callback clicked();
     height: 30px; min-width: 34px; border-radius: Theme.radius-control;
-    background: ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+    background: ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-card);
     border-width: 1px; border-color: Theme.border-default;
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -84,7 +84,7 @@ export component InspSqIconBtn inherits Rectangle {
     in property <string> tooltip-text: "";
     callback clicked();
     width: 34px; height: 32px; border-radius: Theme.radius-control;
-    background: ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+    background: ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-card);
     border-width: 1px; border-color: Theme.border-default;
     ta := TouchArea {
         mouse-cursor: pointer;

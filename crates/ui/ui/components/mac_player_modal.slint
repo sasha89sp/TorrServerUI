@@ -9,11 +9,12 @@ component ModalActionBtn inherits Rectangle {
 
     height: 34px;
     border-radius: Theme.radius-control;
-    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
-        : (success ? Theme.status-success.transparentize(0.84)
-        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
-    border-width: primary ? 0px : 1px;
-    border-color: success ? Theme.status-success : Theme.border-default;
+    background: primary ? (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft))
+        : (success ? (ta.pressed ? Theme.bg-pressed : Theme.status-success.transparentize(0.86))
+        : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface)));
+    border-width: 1px;
+    border-color: primary ? Theme.accent
+        : (success ? Theme.status-success.transparentize(0.35) : Theme.border-default);
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -25,10 +26,10 @@ component ModalActionBtn inherits Rectangle {
         padding-right: 12px;
         Text {
             text: root.label;
-            color: primary ? Theme.text-on-accent
+            color: primary ? Theme.accent
                 : (success ? Theme.status-success : Theme.text-primary);
             font-size: Theme.font-meta;
-            font-weight: (primary || success) ? 700 : 500;
+            font-weight: (primary || success) ? 600 : 500;
             horizontal-alignment: center;
             vertical-alignment: center;
         }
@@ -47,10 +48,10 @@ export component MacPlayerModal inherits Rectangle {
         height: box.preferred-height;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        border-radius: 10px;
-        background: Theme.bg-surface;
+        border-radius: Theme.radius-modal;
+        background: Theme.bg-card;
         border-width: 1px;
-        border-color: Theme.accent.transparentize(0.4);
+        border-color: Theme.border-default;
 
         TouchArea {}
 

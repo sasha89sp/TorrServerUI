@@ -13,11 +13,12 @@ component MetaBtn inherits Rectangle {
     height: 30px;
     min-width: 72px;
     border-radius: Theme.radius-control;
-    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
-        : (danger ? (ta.has-hover ? Theme.status-danger.transparentize(0.82) : Theme.bg-subtle)
-        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
-    border-width: primary ? 0px : 1px;
-    border-color: danger && ta.has-hover ? Theme.status-danger : Theme.border-default;
+    background: primary ? (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft))
+        : (danger ? (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.status-danger.transparentize(0.82) : Theme.bg-surface))
+        : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface)));
+    border-width: 1px;
+    border-color: primary ? Theme.accent
+        : (danger && ta.has-hover ? Theme.status-danger : Theme.border-default);
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -29,7 +30,7 @@ component MetaBtn inherits Rectangle {
         padding-right: 11px;
         Text {
             text: root.label;
-            color: primary ? Theme.text-on-accent
+            color: primary ? Theme.accent
                 : (danger ? Theme.status-danger : Theme.text-primary);
             font-size: Theme.font-badge;
             font-weight: primary ? 600 : 500;
@@ -50,7 +51,7 @@ export component MetadataSettingsCard inherits Rectangle {
 
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
-    background: Theme.bg-surface;
+    background: Theme.bg-card;
     border-width: 1px;
     border-color: Theme.border-default;
 
@@ -70,7 +71,7 @@ export component MetadataSettingsCard inherits Rectangle {
         // Clear visual explanation of the hybrid resolution cascade
         Rectangle {
             border-radius: Theme.radius-control;
-            background: Theme.bg-base;
+            background: Theme.bg-surface;
             border-width: 1px;
             border-color: Theme.border-default;
 

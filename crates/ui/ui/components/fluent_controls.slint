@@ -70,21 +70,21 @@ export component SegmentedControl inherits Rectangle {
     horizontal-stretch: 0;
     vertical-stretch: 0;
     border-radius: Theme.radius-control;
-    background: Theme.dark-mode ? #202020 : #EDEDED;
+    background: Theme.bg-surface;
     border-width: 1px;
-    border-color: Theme.border-subtle;
+    border-color: Theme.border-default;
 
     HorizontalLayout {
         padding: 2px;
         spacing: 2px;
 
         for opt[idx] in root.options : Rectangle {
-            border-radius: 5px;
+            border-radius: Theme.radius-badge;
             background: idx == root.selected-index
-                ? (Theme.dark-mode ? #383838 : #FFFFFF)
-                : (seg-ta.has-hover ? Theme.bg-elevated.transparentize(0.35) : transparent);
+                ? Theme.accent-soft
+                : (seg-ta.pressed ? Theme.bg-pressed : (seg-ta.has-hover ? Theme.bg-elevated : transparent));
             border-width: idx == root.selected-index ? 1px : 0px;
-            border-color: idx == root.selected-index ? Theme.border-default : transparent;
+            border-color: idx == root.selected-index ? Theme.accent : transparent;
             animate background, border-color { duration: Theme.anim-fast; }
 
             seg-ta := TouchArea {
@@ -93,8 +93,8 @@ export component SegmentedControl inherits Rectangle {
             }
 
             HorizontalLayout {
-                padding-left: 11px;
-                padding-right: 11px;
+                padding-left: 10px;
+                padding-right: 10px;
                 alignment: center;
 
                 Text {
@@ -109,7 +109,7 @@ export component SegmentedControl inherits Rectangle {
     }
 }
 
-/// Compact secondary reset/action button matching Argus neutral graphite style.
+/// Compact secondary reset/action button matching neutral matte graphite style.
 export component ResetActionBtn inherits Rectangle {
     in property <string> label: "Сбросить";
     in property <bool> enabled: true;
@@ -120,8 +120,8 @@ export component ResetActionBtn inherits Rectangle {
     vertical-stretch: 0;
     border-radius: Theme.radius-control;
     background: !root.enabled
-        ? Theme.bg-elevated.transparentize(0.5)
-        : (rb-ta.has-hover ? Theme.bg-subtle : Theme.bg-elevated);
+        ? Theme.bg-card.transparentize(0.5)
+        : (rb-ta.pressed ? Theme.bg-pressed : (rb-ta.has-hover ? Theme.bg-elevated : Theme.bg-card));
     border-width: 1px;
     border-color: Theme.border-default;
     opacity: root.enabled ? 1.0 : 0.55;
@@ -146,7 +146,7 @@ export component ResetActionBtn inherits Rectangle {
     }
 }
 
-/// Full-width horizontal Argus settings row strip: icon + title/description on left, control slot on right.
+/// Full-width horizontal settings row strip: icon + title/description on left, control slot on right.
 export component SettingRowCard inherits Rectangle {
     in property <image> icon;
     in property <bool> has-icon: true;
@@ -154,14 +154,12 @@ export component SettingRowCard inherits Rectangle {
     in property <string> description: "";
     in property <bool> danger-tint: false;
 
-    min-height: Theme.compact-density ? 46px : 54px;
+    min-height: Theme.compact-density ? 46px : 52px;
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
-    background: row-ta.has-hover
-        ? (Theme.dark-mode ? #2F2F2F : #FAFAFA)
-        : Theme.bg-card;
+    background: row-ta.has-hover ? Theme.bg-elevated : Theme.bg-card;
     border-width: 1px;
-    border-color: root.danger-tint ? Theme.status-danger.transparentize(0.55) : Theme.border-subtle;
+    border-color: root.danger-tint ? Theme.status-danger.transparentize(0.55) : Theme.border-default;
     animate background, border-color { duration: Theme.anim-fast; }
 
     row-ta := TouchArea {
@@ -237,7 +235,7 @@ export component NumericUnitControl inherits HorizontalLayout {
         width: 28px;
         height: 28px;
         border-radius: Theme.radius-control;
-        background: minus-ta.has-hover ? Theme.bg-subtle : Theme.bg-elevated;
+        background: minus-ta.pressed ? Theme.bg-pressed : (minus-ta.has-hover ? Theme.bg-elevated : Theme.bg-card);
         border-width: 1px;
         border-color: Theme.border-default;
         animate background { duration: Theme.anim-fast; }
@@ -256,7 +254,7 @@ export component NumericUnitControl inherits HorizontalLayout {
         width: 46px;
         height: 28px;
         border-radius: Theme.radius-control;
-        background: Theme.dark-mode ? #202020 : #F5F5F5;
+        background: Theme.bg-surface;
         border-width: 1px;
         border-color: Theme.border-default;
         Text {
@@ -274,7 +272,7 @@ export component NumericUnitControl inherits HorizontalLayout {
         width: 28px;
         height: 28px;
         border-radius: Theme.radius-control;
-        background: plus-ta.has-hover ? Theme.bg-subtle : Theme.bg-elevated;
+        background: plus-ta.pressed ? Theme.bg-pressed : (plus-ta.has-hover ? Theme.bg-elevated : Theme.bg-card);
         border-width: 1px;
         border-color: Theme.border-default;
         animate background { duration: Theme.anim-fast; }
@@ -315,9 +313,9 @@ export component SparklineStripCard inherits Rectangle {
     min-height: root.compact ? 64px : 82px;
     horizontal-stretch: 1;
     border-radius: Theme.radius-card;
-    background: Theme.dark-mode ? #242424 : #FFFFFF;
+    background: Theme.bg-card;
     border-width: 1px;
-    border-color: card-ta.has-hover ? root.series-color.transparentize(0.55) : Theme.border-subtle;
+    border-color: card-ta.has-hover ? root.series-color.transparentize(0.55) : Theme.border-default;
     clip: true;
     animate border-color { duration: Theme.anim-fast; }
 
@@ -405,6 +403,79 @@ export component SparklineStripCard inherits Rectangle {
             color: Theme.text-secondary;
             font-size: max(9px, Theme.font-badge - 1px);
             overflow: elide;
+        }
+    }
+}
+
+/// Compact collapsible accordion section displaying a brief current status in its header.
+export component CollapsibleSection inherits Rectangle {
+    in property <string> title;
+    in property <string> status-text: "";
+    in property <color> status-color: Theme.text-muted;
+    in-out property <bool> expanded: false;
+    in property <bool> compact: false;
+
+    vertical-stretch: 0;
+    border-radius: Theme.radius-card;
+    background: Theme.bg-card;
+    border-width: 1px;
+    border-color: Theme.border-default;
+    clip: true;
+
+    VerticalLayout {
+        spacing: 0px;
+
+        Rectangle {
+            height: root.compact ? 28px : 34px;
+            background: hdr-ta.pressed ? Theme.bg-pressed : (hdr-ta.has-hover ? Theme.bg-elevated : transparent);
+
+            hdr-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.expanded = !root.expanded; }
+            }
+
+            HorizontalLayout {
+                padding-left: root.compact ? 8px : 12px;
+                padding-right: root.compact ? 8px : 12px;
+                spacing: 6px;
+
+                Text {
+                    text: root.expanded ? "▾" : "▸";
+                    color: Theme.text-muted;
+                    font-size: root.compact ? 10px : 11px;
+                    vertical-alignment: center;
+                }
+
+                Text {
+                    text: root.title;
+                    color: Theme.text-primary;
+                    font-size: root.compact ? Theme.font-badge : Theme.font-meta;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+
+                if root.status-text != "" : Text {
+                    text: root.status-text;
+                    color: root.status-color;
+                    font-family: Theme.font-family-mono;
+                    font-size: max(9px, Theme.font-badge - 1px);
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+
+        if root.expanded : Rectangle {
+            height: 1px;
+            background: Theme.border-default;
+        }
+
+        if root.expanded : VerticalLayout {
+            padding: root.compact ? 6px : 10px;
+            spacing: root.compact ? 5px : 8px;
+            @children
         }
     }
 }

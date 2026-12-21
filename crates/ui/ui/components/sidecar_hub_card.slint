@@ -12,10 +12,10 @@ component HubActionBtn inherits Rectangle {
     border-radius: Theme.radius-control;
     opacity: root.enabled ? 1.0 : 0.55;
     background: root.primary
-        ? (ta.has-hover && root.enabled ? Theme.accent.brighter(0.08) : Theme.accent)
-        : (ta.has-hover && root.enabled ? Theme.bg-elevated : Theme.bg-subtle);
-    border-width: root.primary ? 0px : 1px;
-    border-color: Theme.border-default;
+        ? (ta.pressed && root.enabled ? Theme.bg-pressed : (ta.has-hover && root.enabled ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft))
+        : (ta.pressed && root.enabled ? Theme.bg-pressed : (ta.has-hover && root.enabled ? Theme.bg-elevated : Theme.bg-surface));
+    border-width: 1px;
+    border-color: root.primary ? Theme.accent : (ta.has-hover && root.enabled ? Theme.border-strong : Theme.border-default);
 
     ta := TouchArea {
         enabled: root.enabled;
@@ -28,7 +28,7 @@ component HubActionBtn inherits Rectangle {
         padding-right: 10px;
         Text {
             text: root.label;
-            color: root.primary ? Theme.text-on-accent : Theme.text-primary;
+            color: root.primary ? Theme.accent : Theme.text-primary;
             font-size: Theme.font-badge;
             font-weight: root.primary ? 600 : 500;
             vertical-alignment: center;
@@ -125,9 +125,9 @@ export component SidecarHubCard inherits Rectangle {
 
         for row in SidecarHubState.rows : Rectangle {
             border-radius: Theme.radius-control;
-            background: Theme.bg-elevated.transparentize(0.35);
+            background: Theme.bg-surface;
             border-width: 1px;
-            border-color: Theme.border-subtle;
+            border-color: Theme.border-default;
 
             VerticalLayout {
                 padding: root.compact ? 8px : 10px;

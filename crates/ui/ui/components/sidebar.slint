@@ -21,17 +21,17 @@ component NavItem inherits Rectangle {
     in property <bool> badge-danger: false;
     callback clicked();
 
-    height: 36px;
+    height: 34px;
     border-radius: Theme.radius-control;
-    background: active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : transparent);
+    background: active ? Theme.accent-soft : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : transparent));
     animate background { duration: Theme.anim-fast; }
 
     if active : Rectangle {
         x: 0px;
-        y: 8px;
-        width: 3px;
-        height: parent.height - 16px;
-        border-radius: 1.5px;
+        y: 7px;
+        width: 2px;
+        height: parent.height - 14px;
+        border-radius: 1px;
         background: Theme.accent;
     }
 
@@ -50,15 +50,15 @@ component NavItem inherits Rectangle {
             alignment: center;
             Image {
                 source: root.icon;
-                width: 17px;
-                height: 17px;
+                width: 16px;
+                height: 16px;
                 colorize: active ? Theme.accent : Theme.text-secondary;
             }
         }
 
         if !icons-only : Text {
             text: root.label;
-            color: active ? Theme.accent : Theme.text-primary;
+            color: active ? Theme.text-primary : Theme.text-secondary;
             font-size: Theme.font-body;
             font-weight: active ? 600 : 400;
             vertical-alignment: center;
@@ -69,23 +69,23 @@ component NavItem inherits Rectangle {
         if !icons-only && AppearanceState.show-sidebar-badges && (badge-count > 0 || (badge-always && badge-count >= 0)) : VerticalLayout {
             alignment: center;
             Rectangle {
-                height: 19px;
+                height: 18px;
                 min-width: 22px;
-                border-radius: 10px;
-                background: active ? Theme.accent
-                    : (badge-danger ? Theme.status-danger.transparentize(0.80)
-                        : (badge-green ? Theme.status-success.transparentize(0.82) : Theme.bg-subtle));
+                border-radius: Theme.radius-badge;
+                background: Theme.bg-card;
+                border-width: 1px;
+                border-color: Theme.border-default;
 
                 HorizontalLayout {
-                    padding-left: 6px;
-                    padding-right: 6px;
+                    padding-left: 5px;
+                    padding-right: 5px;
                     Text {
                         text: "\{badge-count}";
-                        color: active ? Theme.text-on-accent
-                            : (badge-danger ? Theme.status-danger
-                                : (badge-green ? Theme.status-success : Theme.text-secondary));
+                        color: badge-danger ? Theme.status-danger
+                            : (badge-green ? Theme.status-success : Theme.text-secondary);
+                        font-family: Theme.font-family-mono;
                         font-size: 10px;
-                        font-weight: 700;
+                        font-weight: 500;
                         horizontal-alignment: center;
                         vertical-alignment: center;
                     }
@@ -178,7 +178,7 @@ export component Sidebar inherits Rectangle {
                         source: @image-url("../icons/heart.svg");
                         width: 14px;
                         height: 14px;
-                        colorize: #EF4444;
+                        colorize: Theme.status-danger;
                     }
                 }
 
@@ -211,8 +211,10 @@ export component Sidebar inherits Rectangle {
                 alignment: start;
                 Rectangle {
                     height: 20px;
-                    border-radius: 4px;
-                    background: pl-badge-ta.has-hover ? Theme.accent.transparentize(0.75) : Theme.accent-soft;
+                    border-radius: Theme.radius-badge;
+                    background: pl-badge-ta.pressed ? Theme.bg-pressed : (pl-badge-ta.has-hover ? Theme.bg-elevated : Theme.bg-card);
+                    border-width: 1px;
+                    border-color: Theme.border-default;
                     pl-badge-ta := TouchArea {
                         mouse-cursor: pointer;
                         clicked => { MiniConsoleState.cycle-active-playlist(); }
@@ -226,9 +228,9 @@ export component Sidebar inherits Rectangle {
                         padding-right: 7px;
                         Text {
                             text: "Плейлист: " + PlaylistsState.active-playlist-name;
-                            color: Theme.accent;
+                            color: Theme.text-secondary;
                             font-size: 10px;
-                            font-weight: 600;
+                            font-weight: 500;
                             vertical-alignment: center;
                         }
                     }
@@ -304,11 +306,11 @@ export component Sidebar inherits Rectangle {
 
             // Built-in Browser launcher (AmneziaWG / Tor .onion / Direct)
             Rectangle {
-                height: 32px;
+                height: 30px;
                 border-radius: Theme.radius-control;
-                background: br-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle.transparentize(0.35);
+                background: br-ta.pressed ? Theme.bg-pressed : (br-ta.has-hover ? Theme.bg-elevated : Theme.bg-card);
                 border-width: 1px;
-                border-color: br-ta.has-hover ? Theme.accent.transparentize(0.45) : Theme.border-default;
+                border-color: br-ta.has-hover ? Theme.accent : Theme.border-default;
                 br-ta := TouchArea {
                     mouse-cursor: pointer;
                     clicked => { BrowserState.open-modal(); }
@@ -326,41 +328,32 @@ export component Sidebar inherits Rectangle {
                         alignment: center;
                         Image {
                             source: @image-url("../icons/globe.svg");
-                            width: 15px;
-                            height: 15px;
-                            colorize: br-ta.has-hover ? Theme.accent : Theme.text-secondary;
+                            width: 14px;
+                            height: 14px;
+                            colorize: br-ta.has-hover ? Theme.text-primary : Theme.text-secondary;
                         }
                     }
                     if !icons-only : Text {
                         text: "Браузер";
                         color: br-ta.has-hover ? Theme.text-primary : Theme.text-secondary;
                         font-size: Theme.font-meta;
-                        font-weight: 600;
+                        font-weight: 500;
                         vertical-alignment: center;
                         horizontal-stretch: 1;
                         overflow: elide;
                     }
                     if !icons-only : VerticalLayout {
                         alignment: center;
-                        Rectangle {
-                            height: 18px;
-                            border-radius: 4px;
-                            background: MiniConsoleState.tor-running
-                                ? Theme.status-success.transparentize(0.84)
-                                : (MiniConsoleState.tor-bootstrapping ? Theme.accent-soft : transparent);
-                            HorizontalLayout {
-                                padding-left: (MiniConsoleState.tor-running || MiniConsoleState.tor-bootstrapping) ? 5px : 0px;
-                                padding-right: (MiniConsoleState.tor-running || MiniConsoleState.tor-bootstrapping) ? 5px : 0px;
-                                Text {
-                                    text: MiniConsoleState.tor-bootstrapping
-                                        ? ("Tor " + MiniConsoleState.tor-bootstrap-pct + "%")
-                                        : (MiniConsoleState.tor-running ? "Tor ON" : "AWG/Tor");
-                                    color: MiniConsoleState.tor-running ? Theme.status-success : Theme.accent;
-                                    font-size: 9px;
-                                    font-weight: 700;
-                                    vertical-alignment: center;
-                                }
-                            }
+                        Text {
+                            text: MiniConsoleState.tor-bootstrapping
+                                ? ("Tor " + MiniConsoleState.tor-bootstrap-pct + "%")
+                                : (MiniConsoleState.tor-running ? "Tor ON" : "AWG/Tor");
+                            color: MiniConsoleState.tor-running ? Theme.status-success
+                                : (MiniConsoleState.tor-bootstrapping ? Theme.accent : Theme.text-muted);
+                            font-family: Theme.font-family-mono;
+                            font-size: 9px;
+                            font-weight: 500;
+                            vertical-alignment: center;
                         }
                     }
                 }

@@ -12,8 +12,10 @@ component ModeSegBtn inherits Rectangle {
     callback clicked();
 
     height: 19px;
-    border-radius: 3px;
-    background: active ? Theme.accent : (ta.has-hover ? Theme.bg-subtle : transparent);
+    border-radius: Theme.radius-badge;
+    background: active ? Theme.accent-soft : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : transparent));
+    border-width: active ? 1px : 0px;
+    border-color: active ? Theme.accent : transparent;
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -30,9 +32,9 @@ component ModeSegBtn inherits Rectangle {
         padding-right: 6px;
         Text {
             text: root.label;
-            color: active ? Theme.text-on-accent : Theme.text-secondary;
+            color: active ? Theme.text-primary : Theme.text-secondary;
             font-size: 10px;
-            font-weight: active ? 700 : 500;
+            font-weight: active ? 600 : 400;
             vertical-alignment: center;
         }
     }
@@ -55,12 +57,12 @@ export component StatusBar inherits Rectangle {
         : (MiniConsoleState.vpn-dot-state == 3 ? Theme.status-danger : Theme.text-muted));
 
     height: compact ? 22px : 26px;
-    background: Theme.dark-mode ? #191919 : #F3F3F3;
+    background: Theme.bg-surface;
 
     VerticalLayout {
         Rectangle {
             height: 1px;
-            background: Theme.border-subtle;
+            background: Theme.border-default;
         }
 
         HorizontalLayout {
@@ -118,11 +120,9 @@ export component StatusBar inherits Rectangle {
                     alignment: center;
                     Rectangle {
                         height: 19px;
-                        border-radius: 4px;
-                        background: root.vpn-active
-                            ? (MiniConsoleState.vpn-dot-state == 2 ? Theme.status-success.transparentize(0.84) : Theme.accent-soft)
-                            : (awg-ta.has-hover ? Theme.bg-subtle : Theme.bg-elevated);
-                        border-width: root.vpn-active ? 0px : 1px;
+                        border-radius: Theme.radius-badge;
+                        background: awg-ta.pressed ? Theme.bg-pressed : (awg-ta.has-hover ? Theme.bg-elevated : Theme.bg-card);
+                        border-width: 1px;
                         border-color: Theme.border-default;
 
                         awg-ta := TouchArea {
@@ -166,11 +166,9 @@ export component StatusBar inherits Rectangle {
                     alignment: center;
                     Rectangle {
                         height: 19px;
-                        border-radius: 4px;
-                        background: MiniConsoleState.tor-running
-                            ? Theme.status-success.transparentize(0.84)
-                            : (MiniConsoleState.tor-bootstrapping ? Theme.accent-soft : (tor-sb-ta.has-hover ? Theme.bg-subtle : Theme.bg-elevated));
-                        border-width: (MiniConsoleState.tor-running || MiniConsoleState.tor-bootstrapping) ? 0px : 1px;
+                        border-radius: Theme.radius-badge;
+                        background: tor-sb-ta.pressed ? Theme.bg-pressed : (tor-sb-ta.has-hover ? Theme.bg-elevated : Theme.bg-card);
+                        border-width: 1px;
                         border-color: Theme.border-default;
 
                         tor-sb-ta := TouchArea {
@@ -230,6 +228,7 @@ export component StatusBar inherits Rectangle {
                     Text {
                         text: MiniConsoleState.webdav-rev-label;
                         color: Theme.text-secondary;
+                        font-family: Theme.font-family-mono;
                         font-size: Theme.font-badge;
                         vertical-alignment: center;
                     }
@@ -326,13 +325,13 @@ export component StatusBar inherits Rectangle {
 
                         Rectangle {
                             height: 21px;
-                            border-radius: 4px;
+                            border-radius: Theme.radius-badge;
                             background: PlatformCapsState.simple-mode
-                                ? Theme.status-success
-                                : (simple-ta.has-hover ? Theme.bg-subtle : Theme.bg-base);
+                                ? Theme.bg-card
+                                : (simple-ta.pressed ? Theme.bg-pressed : (simple-ta.has-hover ? Theme.bg-elevated : Theme.bg-card));
                             border-width: 1px;
                             border-color: PlatformCapsState.simple-mode
-                                ? Theme.status-success
+                                ? Theme.status-success.transparentize(0.45)
                                 : Theme.border-default;
 
                             simple-ta := TouchArea {
@@ -352,9 +351,9 @@ export component StatusBar inherits Rectangle {
                                 padding-right: 7px;
                                 Text {
                                     text: PlatformCapsState.simple-mode ? "✓ Лайт" : "Лайт";
-                                    color: PlatformCapsState.simple-mode ? Theme.text-on-accent : Theme.text-secondary;
+                                    color: PlatformCapsState.simple-mode ? Theme.status-success : Theme.text-secondary;
                                     font-size: 10px;
-                                    font-weight: PlatformCapsState.simple-mode ? 700 : 500;
+                                    font-weight: PlatformCapsState.simple-mode ? 600 : 400;
                                     vertical-alignment: center;
                                 }
                             }
@@ -384,9 +383,10 @@ export component StatusBar inherits Rectangle {
                             padding-right: 6px;
                             Text {
                                 text: app-version;
-                                color: ver-ta.has-hover ? Theme.accent : Theme.text-muted;
+                                color: ver-ta.has-hover ? Theme.text-primary : Theme.text-muted;
+                                font-family: Theme.font-family-mono;
                                 font-size: 10px;
-                                font-weight: 600;
+                                font-weight: 500;
                                 vertical-alignment: center;
                             }
                         }

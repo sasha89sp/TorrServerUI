@@ -45,7 +45,7 @@ export component AppearanceCard inherits Rectangle {
 
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
-    background: Theme.bg-surface;
+    background: Theme.bg-card;
     border-width: 1px;
     border-color: Theme.border-default;
 
@@ -145,11 +145,12 @@ export component AppearanceCard inherits Rectangle {
 
                 Rectangle {
                     height: 28px; border-radius: Theme.radius-control;
-                    background: apply-ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent;
+                    background: apply-ta.pressed ? Theme.bg-pressed : (apply-ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft);
+                    border-width: 1px; border-color: Theme.accent;
                     apply-ta := TouchArea { mouse-cursor: pointer; clicked => { root.set-accent-color(root.accent-color); } }
                     HorizontalLayout {
                         padding-left: 10px; padding-right: 10px;
-                        Text { text: "Применить"; color: Theme.text-on-accent; font-size: Theme.font-badge; font-weight: 600; vertical-alignment: center; }
+                        Text { text: "Применить"; color: Theme.accent; font-size: Theme.font-badge; font-weight: 600; vertical-alignment: center; }
                     }
                 }
             }
@@ -175,11 +176,12 @@ export component AppearanceCard inherits Rectangle {
                     }
                     Rectangle {
                         height: 34px; border-radius: Theme.radius-control;
-                        background: apply-c-ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent;
+                        background: apply-c-ta.pressed ? Theme.bg-pressed : (apply-c-ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft);
+                        border-width: 1px; border-color: Theme.accent;
                         apply-c-ta := TouchArea { mouse-cursor: pointer; clicked => { root.set-accent-color(root.accent-color); } }
                         HorizontalLayout {
                             padding-left: 12px; padding-right: 12px;
-                            Text { text: "Применить"; color: Theme.text-on-accent; font-size: Theme.font-badge; font-weight: 600; vertical-alignment: center; }
+                            Text { text: "Применить"; color: Theme.accent; font-size: Theme.font-badge; font-weight: 600; vertical-alignment: center; }
                         }
                     }
                 }

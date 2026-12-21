@@ -11,7 +11,7 @@ component SbMiniBtn inherits Rectangle {
 
     width: 24px;
     height: 22px;
-    border-radius: 5px;
+    border-radius: Theme.radius-badge;
     background: ta.has-hover ? Theme.bg-elevated : transparent;
 
     ta := TouchArea {
@@ -28,7 +28,7 @@ component SbMiniBtn inherits Rectangle {
         source: root.icon;
         width: 12px;
         height: 12px;
-        colorize: liked ? #EF4444 : (accent-icon ? Theme.accent : Theme.text-primary);
+        colorize: liked ? Theme.status-danger : (accent-icon ? Theme.accent : Theme.text-primary);
     }
 }
 
@@ -41,7 +41,7 @@ export component MusicSidebarPlayer inherits Rectangle {
     height: icons-only ? 40px : 74px;
     vertical-stretch: 0;
     border-radius: Theme.radius-control;
-    background: Theme.bg-elevated.transparentize(0.2);
+    background: Theme.bg-card;
     border-width: 1px;
     border-color: MusicState.is-playing ? Theme.accent.transparentize(0.45) : Theme.border-default;
     clip: true;
@@ -81,7 +81,7 @@ export component MusicSidebarPlayer inherits Rectangle {
         // Top 2px progress bar
         Rectangle {
             height: 2px;
-            background: Theme.bg-subtle;
+            background: Theme.bg-surface;
             Rectangle {
                 x: 0px;
                 y: 0px;
@@ -107,7 +107,7 @@ export component MusicSidebarPlayer inherits Rectangle {
                 Rectangle {
                     width: 32px;
                     height: 32px;
-                    border-radius: 5px;
+                    border-radius: Theme.radius-badge;
                     clip: true;
                     background: Theme.bg-surface;
                     border-width: 1px;
@@ -162,16 +162,19 @@ export component MusicSidebarPlayer inherits Rectangle {
                             }
                             if MusicState.track-format-short != "" : Rectangle {
                                 height: 15px;
-                                border-radius: 4px;
-                                background: MusicState.track-is-hires ? Theme.accent-soft : Theme.bg-subtle;
+                                border-radius: Theme.radius-badge;
+                                background: MusicState.track-is-hires ? Theme.accent-soft : Theme.bg-surface;
+                                border-width: 1px;
+                                border-color: MusicState.track-is-hires ? Theme.accent.transparentize(0.45) : Theme.border-default;
                                 HorizontalLayout {
                                     padding-left: 4px;
                                     padding-right: 4px;
                                     Text {
                                         text: MusicState.track-format-short;
                                         color: MusicState.track-is-hires ? Theme.accent : Theme.text-muted;
+                                        font-family: Theme.font-family-mono;
                                         font-size: 9px;
-                                        font-weight: 700;
+                                        font-weight: 600;
                                         vertical-alignment: center;
                                     }
                                 }

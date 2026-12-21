@@ -11,10 +11,10 @@ component ModePill inherits Rectangle {
 
     height: 28px;
     horizontal-stretch: 1;
-    border-radius: Theme.radius-control;
+    border-radius: Theme.radius-badge;
     background: active
-        ? (tor-tone ? Theme.status-warning.transparentize(0.82) : Theme.accent-soft)
-        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-base);
+        ? (tor-tone ? Theme.status-warning.transparentize(0.84) : Theme.accent-soft)
+        : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-card));
     border-width: 1px;
     border-color: active
         ? (tor-tone ? Theme.status-warning : Theme.accent)
@@ -49,7 +49,7 @@ export component BrowserModal inherits Rectangle {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         border-radius: Theme.radius-modal;
-        background: Theme.bg-surface;
+        background: Theme.bg-card;
         border-width: 1px;
         border-color: Theme.border-default;
 
@@ -110,7 +110,9 @@ export component BrowserModal inherits Rectangle {
                     width: 100px;
                     height: 32px;
                     border-radius: Theme.radius-control;
-                    background: BrowserState.busy ? Theme.bg-subtle : (go-ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent);
+                    background: BrowserState.busy ? Theme.bg-surface : (go-ta.pressed ? Theme.bg-pressed : (go-ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft));
+                    border-width: 1px;
+                    border-color: BrowserState.busy ? Theme.border-subtle : Theme.accent;
                     go-ta := TouchArea {
                         enabled: !BrowserState.busy;
                         mouse-cursor: pointer;
@@ -118,7 +120,7 @@ export component BrowserModal inherits Rectangle {
                     }
                     Text {
                         text: BrowserState.busy ? "Запуск…" : "Открыть";
-                        color: BrowserState.busy ? Theme.text-muted : Theme.text-on-accent;
+                        color: BrowserState.busy ? Theme.text-muted : Theme.accent;
                         font-size: Theme.font-meta;
                         font-weight: 600;
                         horizontal-alignment: center;
@@ -227,9 +229,9 @@ export component BrowserModal inherits Rectangle {
                     for bm in BrowserState.bookmarks : Rectangle {
                         height: 44px;
                         border-radius: Theme.radius-control;
-                        background: bm-ta.has-hover ? Theme.bg-elevated : Theme.bg-base;
+                        background: bm-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface;
                         border-width: 1px;
-                        border-color: bm.is-onion ? Theme.status-warning.transparentize(0.5) : Theme.border-default;
+                        border-color: bm.is-onion ? Theme.status-warning.transparentize(0.55) : Theme.border-default;
 
                         bm-ta := TouchArea {
                             mouse-cursor: pointer;
@@ -258,6 +260,7 @@ export component BrowserModal inherits Rectangle {
                                 Text {
                                     text: bm.url;
                                     color: Theme.text-muted;
+                                    font-family: Theme.font-family-mono;
                                     font-size: 10px;
                                     overflow: elide;
                                 }
@@ -322,7 +325,7 @@ export component BrowserModal inherits Rectangle {
                     horizontal-stretch: 1;
                     height: 30px;
                     border-radius: Theme.radius-control;
-                    background: add-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                    background: add-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface;
                     border-width: 1px;
                     border-color: Theme.border-default;
                     add-ta := TouchArea {

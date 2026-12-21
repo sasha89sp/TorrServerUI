@@ -1,5 +1,6 @@
 import { Theme } from "../theme.slint";
 import { MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
+import { CollapsibleSection } from "fluent_controls.slint";
 
 component PowerPill inherits Rectangle {
     in property <string> label;
@@ -10,14 +11,12 @@ component PowerPill inherits Rectangle {
 
     height: 22px;
     horizontal-stretch: 1;
-    border-radius: Theme.radius-control;
-    background: active
-        ? active-color.transparentize(0.86)
-        : (ta.has-hover ? Theme.bg-subtle : Theme.bg-surface);
+    border-radius: Theme.radius-badge;
+    background: ta.pressed ? Theme.bg-pressed
+        : (active ? Theme.bg-elevated : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface));
     border-width: 1px;
-    border-color: active
-        ? active-color.transparentize(0.42)
-        : (ta.has-hover ? Theme.accent.transparentize(0.45) : Theme.border-default);
+    border-color: active ? active-color.transparentize(0.55)
+        : (ta.has-hover ? Theme.accent : Theme.border-default);
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -40,8 +39,8 @@ component PowerPill inherits Rectangle {
         VerticalLayout {
             alignment: center;
             Rectangle {
-                width: 6px;
-                height: 6px;
+                width: 5px;
+                height: 5px;
                 border-radius: 3px;
                 background: active ? active-color : Theme.text-muted;
             }
@@ -51,7 +50,7 @@ component PowerPill inherits Rectangle {
             text: root.label;
             color: active ? Theme.text-primary : Theme.text-secondary;
             font-size: 10px;
-            font-weight: active ? 600 : 500;
+            font-weight: active ? 500 : 400;
             vertical-alignment: center;
             overflow: elide;
         }
@@ -60,134 +59,122 @@ component PowerPill inherits Rectangle {
 
 export component SidebarConsoleToggles inherits VerticalLayout {
     in property <bool> engine-online: false;
+    property <int> active-count: (root.engine-online ? 1 : 0)
+        + (MiniConsoleState.dl-engine-active ? 1 : 0)
+        + (MiniConsoleState.tor-running ? 1 : 0)
+        + (MiniConsoleState.p2p-enabled ? 1 : 0)
+        + (MiniConsoleState.lan-bridge-enabled ? 1 : 0)
+        + (MiniConsoleState.vpn-dot-state != 0 ? 1 : 0);
 
     spacing: 4px;
 
-    Rectangle {
-        height: 1px;
-        background: Theme.border-default;
-    }
+    CollapsibleSection {
+        title: "Питание / ОЗУ";
+        status-text: "\{root.active-count}/6 вкл";
+        status-color: root.active-count > 0 ? Theme.status-success : Theme.text-muted;
+        compact: true;
+        expanded: false;
 
-    HorizontalLayout {
-        padding-left: 3px;
-        padding-right: 3px;
-        spacing: 4px;
+        HorizontalLayout {
+            spacing: 4px;
 
-        Text {
-            text: "Питание / ОЗУ";
-            color: Theme.text-muted;
-            font-size: 9px;
-            font-weight: 600;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-        }
-
-        Text {
-            text: "Выкл = 0 МБ";
-            color: Theme.text-muted;
-            font-size: 9px;
-            vertical-alignment: center;
-        }
-    }
-
-    HorizontalLayout {
-        spacing: 4px;
-
-        PowerPill {
-            label: "MatriX";
-            active: root.engine-online;
-            tooltip-text: root.engine-online
-                ? "Полностью остановить TorrServer MatriX для освобождения ОЗУ"
-                : "Запустить TorrServer MatriX";
-            clicked => { MiniConsoleState.toggle-matrix-power(); }
-        }
-
-        PowerPill {
-            label: "Загрузки";
-            active: MiniConsoleState.dl-engine-active;
-            tooltip-text: MiniConsoleState.dl-engine-active
-                ? "Остановить движки загрузок и раздачи (librqbit / aria2c) — 0 МБ ОЗУ"
-                : "Движок загрузок спит (нажмите для возобновления паузы)";
-            clicked => { MiniConsoleState.stop-download-engine(); }
-        }
-
-        PowerPill {
-            label: "Tor";
-            active: MiniConsoleState.tor-running;
-            tooltip-text: MiniConsoleState.tor-running
-                ? "Остановить локальный Tor (sidecar) и выгрузить из памяти"
-                : "Запустить локальный Tor (sidecar)";
-            clicked => { MiniConsoleState.toggle-tor-power(); }
-        }
-    }
-
-    HorizontalLayout {
-        spacing: 4px;
-
-        PowerPill {
-            label: "P2P";
-            active: MiniConsoleState.p2p-enabled;
-            tooltip-text: MiniConsoleState.p2p-enabled
-                ? "Отключить P2P-сообщество и чаты Iroh (освобождает ОЗУ и сеть)"
-                : "Включить P2P-сообщество и чаты Iroh";
-            clicked => { MiniConsoleState.toggle-p2p-power(); }
-        }
-
-        PowerPill {
-            label: "Lampa";
-            active: MiniConsoleState.lan-bridge-enabled;
-            tooltip-text: MiniConsoleState.lan-bridge-enabled
-                ? "Остановить Smart LAN Bridge (Lampa / DLNA)"
-                : "Включить Smart LAN Bridge (Lampa / DLNA)";
-            clicked => { MiniConsoleState.toggle-lan-bridge-power(); }
-        }
-
-        PowerPill {
-            label: "AWG";
-            active: MiniConsoleState.vpn-dot-state != 0;
-            active-color: MiniConsoleState.vpn-dot-state == 2 ? Theme.status-success
-                : (MiniConsoleState.vpn-dot-state == 3 ? Theme.status-danger : Theme.accent);
-            tooltip-text: "Переключить режим AmneziaWG (Выкл / Авто / Всегда)";
-            clicked => { MiniConsoleState.cycle-vpn-mode(); }
-        }
-    }
-
-    if PlatformCapsState.is-windows : HorizontalLayout {
-        spacing: 4px;
-
-        PowerPill {
-            horizontal-stretch: 1;
-            label: MiniConsoleState.sys-proxy-enabled ? "Win Прокси: ВКЛ" : "Win Прокси: Выкл";
-            active: MiniConsoleState.sys-proxy-enabled;
-            active-color: Theme.accent;
-            tooltip-text: "Раздавать AmneziaWG или Tor на всю Windows через системный прокси (без прав админа)";
-            clicked => { MiniConsoleState.toggle-sys-proxy(); }
-        }
-
-        Rectangle {
-            width: 48px;
-            height: 22px;
-            border-radius: Theme.radius-control;
-            background: sp-tgt-ta.has-hover ? Theme.bg-subtle : Theme.bg-surface;
-            border-width: 1px;
-            border-color: Theme.border-default;
-
-            sp-tgt-ta := TouchArea {
-                mouse-cursor: pointer;
-                clicked => { MiniConsoleState.cycle-sys-proxy-target(); }
-                changed has-hover => {
-                    MiniConsoleState.hover-tooltip = self.has-hover
-                        ? "Переключить источник системного прокси Windows: AmneziaWG ↔ Tor" : "";
-                }
+            PowerPill {
+                label: "MatriX";
+                active: root.engine-online;
+                tooltip-text: root.engine-online
+                    ? "Полностью остановить TorrServer MatriX для освобождения ОЗУ"
+                    : "Запустить TorrServer MatriX";
+                clicked => { MiniConsoleState.toggle-matrix-power(); }
             }
 
-            Text {
-                text: MiniConsoleState.sys-proxy-target-index == 1 ? "Tor" : "AWG";
-                color: Theme.accent;
-                font-size: 10px;
-                font-weight: 700;
-                horizontal-alignment: center;
-                vertical-alignment: center;
+            PowerPill {
+                label: "Загрузки";
+                active: MiniConsoleState.dl-engine-active;
+                tooltip-text: MiniConsoleState.dl-engine-active
+                    ? "Остановить движки загрузок и раздачи (librqbit / aria2c) — 0 МБ ОЗУ"
+                    : "Движок загрузок спит (нажмите для возобновления паузы)";
+                clicked => { MiniConsoleState.stop-download-engine(); }
+            }
+
+            PowerPill {
+                label: "Tor";
+                active: MiniConsoleState.tor-running;
+                tooltip-text: MiniConsoleState.tor-running
+                    ? "Остановить локальный Tor (sidecar) и выгрузить из памяти"
+                    : "Запустить локальный Tor (sidecar)";
+                clicked => { MiniConsoleState.toggle-tor-power(); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 4px;
+
+            PowerPill {
+                label: "P2P";
+                active: MiniConsoleState.p2p-enabled;
+                tooltip-text: MiniConsoleState.p2p-enabled
+                    ? "Отключить P2P-сообщество и чаты Iroh (освобождает ОЗУ и сеть)"
+                    : "Включить P2P-сообщество и чаты Iroh";
+                clicked => { MiniConsoleState.toggle-p2p-power(); }
+            }
+
+            PowerPill {
+                label: "Lampa";
+                active: MiniConsoleState.lan-bridge-enabled;
+                tooltip-text: MiniConsoleState.lan-bridge-enabled
+                    ? "Остановить Smart LAN Bridge (Lampa / DLNA)"
+                    : "Включить Smart LAN Bridge (Lampa / DLNA)";
+                clicked => { MiniConsoleState.toggle-lan-bridge-power(); }
+            }
+
+            PowerPill {
+                label: "AWG";
+                active: MiniConsoleState.vpn-dot-state != 0;
+                active-color: MiniConsoleState.vpn-dot-state == 2 ? Theme.status-success
+                    : (MiniConsoleState.vpn-dot-state == 3 ? Theme.status-danger : Theme.accent);
+                tooltip-text: "Переключить режим AmneziaWG (Выкл / Авто / Всегда)";
+                clicked => { MiniConsoleState.cycle-vpn-mode(); }
+            }
+        }
+
+        if PlatformCapsState.is-windows : HorizontalLayout {
+            spacing: 4px;
+
+            PowerPill {
+                horizontal-stretch: 1;
+                label: MiniConsoleState.sys-proxy-enabled ? "Win Прокси: ВКЛ" : "Win Прокси: Выкл";
+                active: MiniConsoleState.sys-proxy-enabled;
+                active-color: Theme.accent;
+                tooltip-text: "Раздавать AmneziaWG или Tor на всю Windows через системный прокси (без прав админа)";
+                clicked => { MiniConsoleState.toggle-sys-proxy(); }
+            }
+
+            Rectangle {
+                width: 46px;
+                height: 22px;
+                border-radius: Theme.radius-badge;
+                background: sp-tgt-ta.pressed ? Theme.bg-pressed : (sp-tgt-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
+                border-width: 1px;
+                border-color: Theme.border-default;
+
+                sp-tgt-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { MiniConsoleState.cycle-sys-proxy-target(); }
+                    changed has-hover => {
+                        MiniConsoleState.hover-tooltip = self.has-hover
+                            ? "Переключить источник системного прокси Windows: AmneziaWG ↔ Tor" : "";
+                    }
+                }
+
+                Text {
+                    text: MiniConsoleState.sys-proxy-target-index == 1 ? "Tor" : "AWG";
+                    color: Theme.text-secondary;
+                    font-family: Theme.font-family-mono;
+                    font-size: 10px;
+                    font-weight: 500;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
             }
         }
     }

@@ -21,7 +21,7 @@ component MiniBtn inherits Rectangle {
         source: root.icon;
         width: 14px;
         height: 14px;
-        colorize: liked ? #EF4444 : (accent-icon ? Theme.accent : Theme.text-primary);
+        colorize: liked ? Theme.status-danger : (accent-icon ? Theme.accent : Theme.text-primary);
     }
 }
 
@@ -38,7 +38,7 @@ export component MusicMiniPlayer inherits Rectangle {
 
         Rectangle {
             height: 1px;
-            background: Theme.accent.transparentize(0.55);
+            background: Theme.border-default;
         }
 
         HorizontalLayout {
@@ -82,8 +82,8 @@ export component MusicMiniPlayer inherits Rectangle {
 
                     if !compact && MusicState.track-format-short != "" : Rectangle {
                         height: 20px;
-                        border-radius: 5px;
-                        background: MusicState.track-is-hires ? Theme.accent-soft : Theme.bg-subtle;
+                        border-radius: Theme.radius-badge;
+                        background: MusicState.track-is-hires ? Theme.accent-soft : Theme.bg-card;
                         border-width: 1px;
                         border-color: MusicState.track-is-hires
                             ? Theme.accent.transparentize(0.45)
@@ -94,8 +94,9 @@ export component MusicMiniPlayer inherits Rectangle {
                             Text {
                                 text: MusicState.track-format-short;
                                 color: MusicState.track-is-hires ? Theme.accent : Theme.text-secondary;
+                                font-family: Theme.font-family-mono;
                                 font-size: Theme.font-badge;
-                                font-weight: 700;
+                                font-weight: 600;
                                 vertical-alignment: center;
                             }
                         }

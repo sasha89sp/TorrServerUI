@@ -8,10 +8,10 @@ component GuideTopicChip inherits Rectangle {
     callback clicked();
 
     height: 28px;
-    border-radius: Theme.radius-control;
-    background: active ? Theme.accent : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
-    border-width: active ? 0px : 1px;
-    border-color: Theme.border-default;
+    border-radius: Theme.radius-badge;
+    background: active ? Theme.accent-soft : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-card));
+    border-width: 1px;
+    border-color: active ? Theme.accent : Theme.border-default;
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -23,7 +23,7 @@ component GuideTopicChip inherits Rectangle {
         padding-right: 10px;
         Text {
             text: root.label;
-            color: active ? Theme.text-on-accent : Theme.text-primary;
+            color: active ? Theme.accent : Theme.text-secondary;
             font-size: Theme.font-badge;
             font-weight: active ? 600 : 500;
             vertical-alignment: center;
@@ -37,7 +37,7 @@ component GuideStepCard inherits Rectangle {
     in property <string> body;
 
     border-radius: Theme.radius-card;
-    background: Theme.bg-surface;
+    background: Theme.bg-card;
     border-width: 1px;
     border-color: Theme.border-default;
 
@@ -49,13 +49,16 @@ component GuideStepCard inherits Rectangle {
         Rectangle {
             width: 24px;
             height: 24px;
-            border-radius: Theme.radius-control;
+            border-radius: Theme.radius-badge;
             background: Theme.accent-soft;
+            border-width: 1px;
+            border-color: Theme.accent.transparentize(0.5);
             Text {
                 text: root.step-num;
                 color: Theme.accent;
+                font-family: Theme.font-family-mono;
                 font-size: Theme.font-badge;
-                font-weight: 700;
+                font-weight: 600;
                 horizontal-alignment: center;
                 vertical-alignment: center;
             }
@@ -90,7 +93,7 @@ export component AboutGuideTab inherits VerticalLayout {
 
     Rectangle {
         border-radius: Theme.radius-card;
-        background: Theme.bg-surface;
+        background: Theme.bg-card;
         border-width: 1px;
         border-color: Theme.border-default;
 

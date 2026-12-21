@@ -9,10 +9,10 @@ component GuideCopyBtn inherits Rectangle {
     height: 26px;
     min-width: 72px;
     border-radius: Theme.radius-control;
-    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
-        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
-    border-width: primary ? 0px : 1px;
-    border-color: Theme.border-default;
+    background: primary ? (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft))
+        : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface));
+    border-width: 1px;
+    border-color: primary ? Theme.accent : Theme.border-default;
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -24,7 +24,7 @@ component GuideCopyBtn inherits Rectangle {
         padding-right: 10px;
         Text {
             text: root.label;
-            color: primary ? Theme.text-on-accent : Theme.text-primary;
+            color: primary ? Theme.accent : Theme.text-primary;
             font-size: Theme.font-badge;
             font-weight: 600;
             vertical-alignment: center;
@@ -40,10 +40,10 @@ component GuideModeBox inherits Rectangle {
     in property <bool> highlighted: false;
 
     vertical-stretch: 0;
-    border-radius: 6px;
-    background: highlighted ? Theme.accent-soft : Theme.bg-base;
+    border-radius: Theme.radius-card;
+    background: highlighted ? Theme.accent-soft.transparentize(0.35) : Theme.bg-surface;
     border-width: 1px;
-    border-color: highlighted ? Theme.accent.transparentize(0.55) : Theme.border-default;
+    border-color: highlighted ? Theme.accent.transparentize(0.5) : Theme.border-default;
 
     VerticalLayout {
         padding: 12px;
@@ -56,16 +56,18 @@ component GuideModeBox inherits Rectangle {
 
             Rectangle {
                 height: 20px;
-                border-radius: 4px;
-                background: highlighted ? Theme.accent : Theme.bg-elevated;
+                border-radius: Theme.radius-badge;
+                background: highlighted ? Theme.accent-soft : Theme.bg-card;
+                border-width: 1px;
+                border-color: highlighted ? Theme.accent.transparentize(0.45) : Theme.border-default;
                 HorizontalLayout {
                     padding-left: 7px;
                     padding-right: 7px;
                     Text {
                         text: root.badge;
-                        color: highlighted ? Theme.text-on-accent : Theme.text-secondary;
+                        color: highlighted ? Theme.accent : Theme.text-secondary;
                         font-size: 11px;
-                        font-weight: 700;
+                        font-weight: 600;
                         vertical-alignment: center;
                     }
                 }
@@ -96,7 +98,7 @@ export component LampaSyncGuideCard inherits Rectangle {
 
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
-    background: Theme.bg-surface;
+    background: Theme.bg-card;
     border-width: 1px;
     border-color: Theme.border-default;
 
@@ -123,8 +125,8 @@ export component LampaSyncGuideCard inherits Rectangle {
         // Quick URLs bar with 1-click copy buttons
         Rectangle {
             vertical-stretch: 0;
-            border-radius: 6px;
-            background: Theme.bg-base;
+            border-radius: Theme.radius-card;
+            background: Theme.bg-surface;
             border-width: 1px;
             border-color: Theme.border-default;
 

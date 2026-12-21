@@ -12,10 +12,11 @@ component TorBtn inherits Rectangle {
     height: 30px;
     min-width: 72px;
     border-radius: Theme.radius-control;
-    background: accent ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
-        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
-    border-width: accent ? 0px : 1px;
-    border-color: Theme.border-default;
+    background: accent
+        ? (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft))
+        : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface));
+    border-width: 1px;
+    border-color: accent ? Theme.accent : (ta.has-hover ? Theme.border-strong : Theme.border-default);
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -32,7 +33,7 @@ component TorBtn inherits Rectangle {
         padding-right: 10px;
         Text {
             text: root.label;
-            color: accent ? Theme.text-on-accent : Theme.text-primary;
+            color: accent ? Theme.accent : Theme.text-primary;
             font-size: Theme.font-badge;
             font-weight: accent ? 600 : 500;
             vertical-alignment: center;
@@ -46,7 +47,7 @@ export component TorSettingsSection inherits Rectangle {
 
     vertical-stretch: 0;
     border-radius: Theme.radius-control;
-    background: Theme.bg-base;
+    background: Theme.bg-surface;
     border-width: 1px;
     border-color: VpnState.tor-running
         ? Theme.status-success.transparentize(0.45)
@@ -73,7 +74,7 @@ export component TorSettingsSection inherits Rectangle {
 
             Rectangle {
                 height: 26px;
-                border-radius: 5px;
+                border-radius: Theme.radius-badge;
                 background: VpnState.tor-running
                     ? Theme.status-success.transparentize(0.84)
                     : (VpnState.tor-bootstrapping ? Theme.accent-soft : Theme.bg-subtle);
@@ -131,7 +132,8 @@ export component TorSettingsSection inherits Rectangle {
                 text: VpnState.tor-bootstrap-pct + "%";
                 color: Theme.accent;
                 font-size: Theme.font-badge;
-                font-weight: 700;
+                font-family: Theme.font-family-mono;
+                font-weight: 600;
                 vertical-alignment: center;
             }
         }

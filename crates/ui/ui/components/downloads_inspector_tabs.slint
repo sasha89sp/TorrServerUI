@@ -7,7 +7,7 @@ import { DlBtn } from "download_item_card.slint";
 export component InspBox inherits Rectangle {
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
-    background: Theme.bg-elevated;
+    background: Theme.bg-card;
     border-width: 1px;
     border-color: Theme.border-default;
 }
@@ -18,7 +18,7 @@ export component StatKV inherits HorizontalLayout {
     in property <color> v-color: Theme.text-primary;
     alignment: space-between;
     Text { text: root.k; color: Theme.text-muted; font-size: Theme.font-badge; vertical-alignment: center; }
-    Text { text: root.v; color: root.v-color; font-size: Theme.font-badge; font-weight: 700; vertical-alignment: center; }
+    Text { text: root.v; color: root.v-color; font-family: Theme.font-family-mono; font-size: Theme.font-badge; font-weight: 600; vertical-alignment: center; }
 }
 
 export component InspectorFileTab inherits VerticalLayout {
@@ -75,6 +75,7 @@ export component InspectorFileTab inherits VerticalLayout {
                 Text {
                     text: DownloadsState.insp-files.length + " шт.";
                     color: Theme.text-secondary;
+                    font-family: Theme.font-family-mono;
                     font-size: Theme.font-badge;
                     vertical-alignment: center;
                 }
@@ -91,8 +92,8 @@ export component InspectorFileTab inherits VerticalLayout {
 
             for f in DownloadsState.insp-files : Rectangle {
                 height: 28px;
-                border-radius: 5px;
-                background: Theme.bg-base;
+                border-radius: Theme.radius-badge;
+                background: Theme.bg-surface;
                 border-width: 1px;
                 border-color: f.selected ? Theme.border-default : Theme.border-subtle;
 
@@ -104,8 +105,8 @@ export component InspectorFileTab inherits VerticalLayout {
                     if !DownloadsState.insp-is-search-preview : VerticalLayout {
                         alignment: center;
                         Rectangle {
-                            width: 15px; height: 15px; border-radius: 4px;
-                            background: f.selected ? Theme.accent : Theme.bg-subtle;
+                            width: 15px; height: 15px; border-radius: Theme.radius-badge;
+                            background: f.selected ? Theme.accent-soft : Theme.bg-card;
                             border-width: 1px;
                             border-color: f.selected ? Theme.accent : Theme.border-default;
                             TouchArea {
@@ -113,7 +114,7 @@ export component InspectorFileTab inherits VerticalLayout {
                                 clicked => { DownloadsState.toggle-insp-file-selected(f.index); }
                             }
                             if f.selected : Text {
-                                text: "✓"; color: Theme.text-on-accent; font-size: 10px; font-weight: 700;
+                                text: "✓"; color: Theme.accent; font-size: 10px; font-weight: 700;
                                 horizontal-alignment: center; vertical-alignment: center;
                             }
                         }
@@ -131,6 +132,7 @@ export component InspectorFileTab inherits VerticalLayout {
                     Text {
                         text: f.size-text;
                         color: Theme.text-muted;
+                        font-family: Theme.font-family-mono;
                         font-size: Theme.font-badge;
                         vertical-alignment: center;
                     }
@@ -138,8 +140,8 @@ export component InspectorFileTab inherits VerticalLayout {
                     if !DownloadsState.insp-is-search-preview : VerticalLayout {
                         alignment: center;
                         Rectangle {
-                            width: 22px; height: 20px; border-radius: 4px;
-                            background: f.watched ? Theme.status-success.transparentize(0.84) : Theme.bg-subtle;
+                            width: 22px; height: 20px; border-radius: Theme.radius-badge;
+                            background: f.watched ? Theme.status-success.transparentize(0.84) : Theme.bg-card;
                             TouchArea {
                                 mouse-cursor: pointer;
                                 clicked => { DownloadsState.toggle-insp-file-watched(f.index); }
@@ -308,15 +310,16 @@ export component InspectorTvTab inherits VerticalLayout {
             }
             if DownloadsState.lan-bridge-enabled : Rectangle {
                 height: 28px;
-                border-radius: 5px;
-                background: Theme.bg-base;
+                border-radius: Theme.radius-badge;
+                background: Theme.bg-surface;
                 border-width: 1px;
-                border-color: DownloadsState.lan-bridge-running ? Theme.status-success.transparentize(0.5) : Theme.border-default;
+                border-color: DownloadsState.lan-bridge-running ? Theme.status-success.transparentize(0.55) : Theme.border-default;
                 HorizontalLayout {
                     padding-left: 8px; padding-right: 8px;
                     Text {
                         text: DownloadsState.lan-bridge-url;
                         color: Theme.text-primary;
+                        font-family: Theme.font-family-mono;
                         font-size: Theme.font-badge;
                         vertical-alignment: center;
                         overflow: elide;

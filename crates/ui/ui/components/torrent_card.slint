@@ -14,16 +14,18 @@ component CardActionBtn inherits Rectangle {
     in property <bool> success: false;
     callback clicked();
 
-    height: 30px;
-    min-width: 34px;
+    height: 28px;
+    min-width: 32px;
     border-radius: Theme.radius-control;
-    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
-        : (success ? Theme.status-success.transparentize(0.8)
-        : (danger ? (ta.has-hover ? Theme.status-danger.transparentize(0.8) : Theme.bg-subtle)
-        : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle))));
-    border-width: primary ? 0px : 1px;
-    border-color: success ? Theme.status-success
-        : (active ? Theme.accent : (danger && ta.has-hover ? Theme.status-danger : Theme.border-default));
+    background: ta.pressed ? Theme.bg-pressed
+        : (primary ? (ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft)
+        : (success ? Theme.bg-surface
+        : (danger ? (ta.has-hover ? Theme.status-danger.transparentize(0.84) : Theme.bg-surface)
+        : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface)))));
+    border-width: 1px;
+    border-color: primary ? Theme.accent
+        : (success ? Theme.status-success.transparentize(0.55)
+        : (active ? Theme.accent : (danger && ta.has-hover ? Theme.status-danger.transparentize(0.55) : Theme.border-default)));
     animate background, border-color { duration: Theme.anim-fast; }
 
     ta := TouchArea {
@@ -36,12 +38,11 @@ component CardActionBtn inherits Rectangle {
         padding-right: 10px;
         Text {
             text: root.label;
-            color: primary ? Theme.text-on-accent
+            color: primary ? Theme.accent
                 : (success ? Theme.status-success
-                : (danger ? Theme.status-danger
-                : (active ? Theme.accent : Theme.text-primary)));
+                : (danger ? Theme.status-danger : Theme.text-primary));
             font-size: Theme.font-badge;
-            font-weight: (primary || active || success) ? 700 : 500;
+            font-weight: (primary || active || success) ? 600 : 400;
             vertical-alignment: center;
             horizontal-alignment: center;
         }
@@ -54,13 +55,14 @@ component CardIconBtn inherits Rectangle {
     in property <bool> success: false;
     callback clicked();
 
-    width: 30px;
-    height: 30px;
+    width: 28px;
+    height: 28px;
     border-radius: Theme.radius-control;
-    background: success ? Theme.status-success.transparentize(0.8)
-        : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
+    background: ta.pressed ? Theme.bg-pressed
+        : (success ? Theme.bg-surface
+        : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface)));
     border-width: 1px;
-    border-color: success ? Theme.status-success : (active ? Theme.accent : Theme.border-default);
+    border-color: success ? Theme.status-success.transparentize(0.55) : (active ? Theme.accent : Theme.border-default);
     animate background, border-color { duration: Theme.anim-fast; }
 
     ta := TouchArea {
@@ -78,11 +80,12 @@ component CardIconBtn inherits Rectangle {
 
 component MetaBadge inherits Rectangle {
     in property <string> label;
-    in property <color> fg;
-    in property <color> bg;
+    in property <color> fg: Theme.text-secondary;
+    in property <color> bg: Theme.bg-surface;
+    in property <bool> mono: false;
 
-    height: 19px;
-    border-radius: 4px;
+    height: 18px;
+    border-radius: Theme.radius-badge;
     background: root.bg;
 
     HorizontalLayout {
@@ -91,8 +94,9 @@ component MetaBadge inherits Rectangle {
         Text {
             text: root.label;
             color: root.fg;
+            font-family: root.mono ? Theme.font-family-mono : Theme.font-family-ui;
             font-size: 10px;
-            font-weight: 600;
+            font-weight: 500;
             vertical-alignment: center;
         }
     }
@@ -127,11 +131,11 @@ export component TorrentCard inherits Rectangle {
     vertical-stretch: 0;
     clip: true;
     border-radius: Theme.radius-card;
-    background: selected ? Theme.accent.transparentize(0.9)
-        : (row-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
+    background: row-ta.pressed ? Theme.bg-pressed
+        : (selected ? Theme.accent-soft
+        : (row-ta.has-hover ? Theme.bg-elevated : Theme.bg-card));
     border-width: 1px;
-    border-color: selected ? Theme.accent
-        : (row-ta.has-hover ? Theme.accent.transparentize(0.55) : Theme.border-default);
+    border-color: selected ? Theme.accent : Theme.border-default;
     animate background, border-color { duration: Theme.anim-fast; }
 
     row-ta := TouchArea {
@@ -200,38 +204,41 @@ export component TorrentCard inherits Rectangle {
                         alignment: start;
                         if !PlatformCapsState.simple-mode && item.tracker != "" : MetaBadge {
                             label: item.tracker;
-                            fg: AppearanceState.heat-tint-metrics ? Theme.status-info : Theme.text-secondary;
-                            bg: AppearanceState.heat-tint-metrics ? Theme.status-info.transparentize(0.84) : Theme.bg-subtle;
+                            fg: Theme.text-secondary;
+                            bg: Theme.bg-surface;
                         }
                         if item.rating-kp != "" : MetaBadge {
                             label: item.rating-kp;
-                            fg: AppearanceState.heat-tint-metrics ? Theme.status-warning : Theme.text-primary;
-                            bg: AppearanceState.heat-tint-metrics ? Theme.status-warning.transparentize(0.84) : Theme.bg-subtle;
+                            fg: AppearanceState.heat-tint-metrics ? Theme.heat-fg : Theme.text-primary;
+                            bg: AppearanceState.heat-tint-metrics ? Theme.heat-bg : Theme.bg-surface;
+                            mono: true;
                         }
                         if !compact && item.rating-imdb != "" : MetaBadge {
                             label: item.rating-imdb;
-                            fg: AppearanceState.heat-tint-metrics ? Theme.status-info : Theme.text-primary;
-                            bg: AppearanceState.heat-tint-metrics ? Theme.status-info.transparentize(0.84) : Theme.bg-subtle;
+                            fg: Theme.text-secondary;
+                            bg: Theme.bg-surface;
+                            mono: true;
                         }
                         if item.quality-badge != "" : MetaBadge {
                             label: item.quality-badge;
-                            fg: AppearanceState.heat-tint-metrics ? Theme.accent : Theme.text-secondary;
-                            bg: AppearanceState.heat-tint-metrics ? Theme.accent-soft : Theme.bg-subtle;
+                            fg: Theme.text-secondary;
+                            bg: Theme.bg-surface;
+                            mono: true;
                         }
                         if !compact && !PlatformCapsState.simple-mode && item.playlists-label != "" : MetaBadge {
                             label: item.playlists-label;
-                            fg: Theme.text-secondary;
-                            bg: Theme.bg-subtle;
+                            fg: Theme.text-muted;
+                            bg: Theme.bg-surface;
                         }
                         if item.is-watched : MetaBadge {
                             label: "✓ Просмотрено";
                             fg: Theme.status-success;
-                            bg: Theme.status-success.transparentize(0.82);
+                            bg: Theme.bg-surface;
                         }
                         if item.update-badge != "" : MetaBadge {
                             label: item.update-badge;
                             fg: Theme.status-success;
-                            bg: Theme.status-success.transparentize(0.82);
+                            bg: Theme.bg-surface;
                         }
                     }
                 }
@@ -279,22 +286,26 @@ export component TorrentCard inherits Rectangle {
                 Text {
                     text: "↓ " + item.speed-text;
                     color: Theme.status-success;
+                    font-family: Theme.font-family-mono;
                     font-size: Theme.font-badge;
-                    font-weight: item.is-active ? 600 : 500;
+                    font-weight: item.is-active ? 600 : 400;
                 }
                 Text {
                     text: "↑ " + item.up-speed-text;
-                    color: Theme.status-info;
+                    color: Theme.text-secondary;
+                    font-family: Theme.font-family-mono;
                     font-size: Theme.font-badge;
                 }
                 Text {
                     text: item.size-text;
                     color: Theme.text-secondary;
+                    font-family: Theme.font-family-mono;
                     font-size: Theme.font-badge;
                 }
                 Text {
                     text: item.cache-text;
                     color: Theme.text-muted;
+                    font-family: Theme.font-family-mono;
                     font-size: Theme.font-badge;
                 }
             }
@@ -304,6 +315,7 @@ export component TorrentCard inherits Rectangle {
             Text {
                 text: item.peers-text + "  •  " + item.pct-text;
                 color: item.is-active ? Theme.accent : Theme.text-secondary;
+                font-family: Theme.font-family-mono;
                 font-size: Theme.font-badge;
                 font-weight: 500;
             }
@@ -317,12 +329,14 @@ export component TorrentCard inherits Rectangle {
                 Text {
                     text: "↓ " + item.speed-text;
                     color: Theme.status-success;
+                    font-family: Theme.font-family-mono;
                     font-size: Theme.font-badge;
-                    font-weight: item.is-active ? 600 : 500;
+                    font-weight: item.is-active ? 600 : 400;
                 }
                 Text {
                     text: item.size-text;
                     color: Theme.text-secondary;
+                    font-family: Theme.font-family-mono;
                     font-size: Theme.font-badge;
                 }
             }
@@ -332,6 +346,7 @@ export component TorrentCard inherits Rectangle {
             Text {
                 text: item.peers-text + " • " + item.pct-text;
                 color: item.is-active ? Theme.accent : Theme.text-secondary;
+                font-family: Theme.font-family-mono;
                 font-size: Theme.font-badge;
                 font-weight: 500;
                 overflow: elide;
@@ -343,20 +358,23 @@ export component TorrentCard inherits Rectangle {
             Text {
                 text: item.peers-text;
                 color: Theme.status-success;
+                font-family: Theme.font-family-mono;
                 font-size: Theme.font-badge;
-                font-weight: 600;
+                font-weight: 500;
             }
             Text {
                 text: item.size-text;
                 color: Theme.text-secondary;
+                font-family: Theme.font-family-mono;
                 font-size: Theme.font-badge;
             }
             Rectangle { horizontal-stretch: 1; }
             if item.is-active : Text {
                 text: "↓ " + item.speed-text + "  •  " + item.pct-text;
                 color: Theme.accent;
+                font-family: Theme.font-family-mono;
                 font-size: Theme.font-badge;
-                font-weight: 600;
+                font-weight: 500;
             }
         }
 

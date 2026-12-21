@@ -9,11 +9,11 @@ component HistChip inherits Rectangle {
     callback clicked();
 
     height: 28px;
-    border-radius: Theme.radius-control;
-    background: active ? Theme.accent.transparentize(0.82)
-              : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
+    border-radius: Theme.radius-badge;
+    background: ta.pressed ? Theme.bg-pressed
+              : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-card));
     border-width: 1px;
-    border-color: active ? Theme.accent : Theme.border-subtle;
+    border-color: active ? Theme.accent : Theme.border-default;
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -26,7 +26,7 @@ component HistChip inherits Rectangle {
         alignment: center;
         Text {
             text: root.label;
-            color: active ? Theme.accent : Theme.text-secondary;
+            color: active ? Theme.text-primary : Theme.text-secondary;
             font-size: Theme.font-meta;
             font-weight: active ? 600 : 400;
             vertical-alignment: center;
@@ -43,10 +43,11 @@ component HistBtn inherits Rectangle {
     height: 26px;
     min-width: 28px;
     border-radius: Theme.radius-control;
-    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
-              : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
-    border-width: primary ? 0px : 1px;
-    border-color: Theme.border-subtle;
+    background: ta.pressed ? Theme.bg-pressed
+              : (primary ? (ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft)
+                         : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface));
+    border-width: 1px;
+    border-color: primary ? Theme.accent : Theme.border-default;
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -59,9 +60,9 @@ component HistBtn inherits Rectangle {
         alignment: center;
         Text {
             text: root.label;
-            color: primary ? Theme.accent-fg : (star ? Theme.status-warning : Theme.text-primary);
+            color: primary ? Theme.accent : (star ? Theme.status-warning : Theme.text-primary);
             font-size: Theme.font-meta;
-            font-weight: primary ? 700 : 500;
+            font-weight: primary ? 600 : 400;
             vertical-alignment: center;
         }
     }
@@ -70,16 +71,17 @@ component HistBtn inherits Rectangle {
 component HistIconBtn inherits Rectangle {
     in property <image> icon;
     in property <bool> primary: false;
-    in property <color> tint: Theme.text-primary;
+    in property <color> tint: Theme.text-secondary;
     callback clicked();
 
     width: 28px;
     height: 26px;
     border-radius: Theme.radius-control;
-    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
-              : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
-    border-width: primary ? 0px : 1px;
-    border-color: Theme.border-subtle;
+    background: ta.pressed ? Theme.bg-pressed
+              : (primary ? (ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft)
+                         : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface));
+    border-width: 1px;
+    border-color: primary ? Theme.accent : Theme.border-default;
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -90,7 +92,7 @@ component HistIconBtn inherits Rectangle {
         source: root.icon;
         width: 13px;
         height: 13px;
-        colorize: primary ? Theme.text-on-accent : root.tint;
+        colorize: primary ? Theme.accent : (ta.has-hover ? Theme.text-primary : root.tint);
     }
 }
 
@@ -211,9 +213,9 @@ export component HistoryView inherits Rectangle {
                     vertical-stretch: 0;
                     min-height: 54px;
                     border-radius: Theme.radius-card;
-                    background: hta.has-hover ? Theme.bg-elevated : Theme.bg-surface;
+                    background: hta.has-hover ? Theme.bg-elevated : Theme.bg-card;
                     border-width: 1px;
-                    border-color: Theme.border-subtle;
+                    border-color: Theme.border-default;
 
                     hta := TouchArea { }
 
@@ -243,18 +245,20 @@ export component HistoryView inherits Rectangle {
 
                                     if entry.tracker != "" : Text {
                                         text: entry.tracker;
-                                        color: Theme.accent;
+                                        color: Theme.text-secondary;
                                         font-size: Theme.font-meta;
-                                        font-weight: 600;
+                                        font-weight: 500;
                                     }
                                     if entry.size-text != "" : Text {
                                         text: entry.size-text;
                                         color: Theme.text-secondary;
+                                        font-family: Theme.font-family-mono;
                                         font-size: Theme.font-meta;
                                     }
                                     Text {
                                         text: entry.plays-text;
                                         color: Theme.text-muted;
+                                        font-family: Theme.font-family-mono;
                                         font-size: Theme.font-meta;
                                         overflow: elide;
                                     }

@@ -11,8 +11,10 @@ export component DlSegBtn inherits Rectangle {
     callback clicked();
     callback hover-changed(bool);
 
-    border-radius: 5px;
-    background: active ? Theme.bg-elevated : transparent;
+    border-radius: Theme.radius-badge;
+    background: active ? Theme.accent-soft : (ta.pressed ? Theme.bg-pressed : transparent);
+    border-width: active ? 1px : 0px;
+    border-color: Theme.accent;
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
@@ -53,33 +55,11 @@ export component TrafficMetricPill inherits Rectangle {
 
         if show-icon : VerticalLayout {
             alignment: center;
-            Image {
-                source: root.icon;
-                width: 12px;
-                height: 12px;
-                colorize: root.icon-color;
-            }
+            Image { source: root.icon; width: 12px; height: 12px; colorize: root.icon-color; }
         }
-        Text {
-            text: root.label + ":";
-            color: Theme.text-muted;
-            font-size: Theme.font-badge;
-            vertical-alignment: center;
-        }
-        Text {
-            text: root.value-text;
-            color: Theme.text-primary;
-            font-size: Theme.font-badge;
-            font-weight: 600;
-            vertical-alignment: center;
-        }
-        if live-text != "" : Text {
-            text: "(" + root.live-text + ")";
-            color: root.icon-color;
-            font-size: Theme.font-badge;
-            font-weight: 600;
-            vertical-alignment: center;
-        }
+        Text { text: root.label + ":"; color: Theme.text-muted; font-size: Theme.font-badge; vertical-alignment: center; }
+        Text { text: root.value-text; color: Theme.text-primary; font-family: Theme.font-family-mono; font-size: Theme.font-badge; font-weight: 600; vertical-alignment: center; }
+        if live-text != "" : Text { text: "(" + root.live-text + ")"; color: root.icon-color; font-family: Theme.font-family-mono; font-size: Theme.font-badge; font-weight: 500; vertical-alignment: center; }
     }
 }
 
@@ -96,8 +76,8 @@ export component DlBackendControls inherits VerticalLayout {
             alignment: center;
             Rectangle {
                 height: 30px;
-                border-radius: 7px;
-                background: Theme.bg-subtle;
+                border-radius: Theme.radius-control;
+                background: Theme.bg-surface;
                 border-width: 1px;
                 border-color: Theme.border-default;
 
@@ -190,8 +170,8 @@ export component DlBackendControls inherits VerticalLayout {
                 alignment: start;
                 Rectangle {
                     height: 30px;
-                    border-radius: 7px;
-                    background: Theme.bg-subtle;
+                    border-radius: Theme.radius-control;
+                    background: Theme.bg-surface;
                     border-width: 1px;
                     border-color: Theme.border-default;
 
@@ -277,7 +257,7 @@ export component DlStatsTvCard inherits Rectangle {
 
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
-    background: Theme.bg-surface;
+    background: Theme.bg-card;
     border-width: 1px;
     border-color: Theme.border-default;
 
@@ -351,6 +331,7 @@ export component DlStatsTvCard inherits Rectangle {
                                 ? ("LAN-мост: " + DownloadsState.lan-bridge-url)
                                 : "LAN-мост выкл.";
                             color: DownloadsState.lan-bridge-running ? Theme.text-primary : Theme.text-muted;
+                            font-family: Theme.font-family-mono;
                             font-size: Theme.font-badge;
                             font-weight: 500;
                             vertical-alignment: center;
@@ -416,8 +397,8 @@ component DlFilterPill inherits Rectangle {
     callback clicked();
 
     height: 26px;
-    border-radius: 6px;
-    background: active ? Theme.accent : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
+    border-radius: Theme.radius-badge;
+    background: active ? Theme.accent-soft : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-card));
     border-width: 1px;
     border-color: active ? Theme.accent : Theme.border-default;
 
@@ -427,16 +408,17 @@ component DlFilterPill inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
+        padding-left: 9px;
+        padding-right: 9px;
         spacing: 5px;
         Text {
-            text: root.label + " (" + root.count + ")";
-            color: active ? Theme.text-on-accent : Theme.text-primary;
+            text: root.label;
+            color: active ? Theme.accent : Theme.text-primary;
             font-size: Theme.font-badge;
-            font-weight: active ? 700 : 500;
+            font-weight: active ? 600 : 500;
             vertical-alignment: center;
         }
+        Text { text: "\{root.count}"; color: active ? Theme.accent : Theme.text-muted; font-family: Theme.font-family-mono; font-size: 10px; vertical-alignment: center; }
     }
 }
 

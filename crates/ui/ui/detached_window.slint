@@ -36,10 +36,10 @@ export component DetachedWindow inherits Window {
                 height: 28px;
                 min-width: 72px;
                 border-radius: Theme.radius-control;
-                background: Theme.bg-subtle;
+                background: ref-ta.pressed ? Theme.bg-pressed : (ref-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
                 border-width: 1px;
-                border-color: Theme.border-default;
-                TouchArea {
+                border-color: ref-ta.has-hover ? Theme.border-strong : Theme.border-default;
+                ref-ta := TouchArea {
                     mouse-cursor: pointer;
                     clicked => { root.refresh-requested(); }
                 }
@@ -55,14 +55,16 @@ export component DetachedWindow inherits Window {
                 height: 28px;
                 min-width: 96px;
                 border-radius: Theme.radius-control;
-                background: Theme.accent;
-                TouchArea {
+                background: main-ta.pressed ? Theme.bg-pressed : (main-ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft);
+                border-width: 1px;
+                border-color: Theme.accent;
+                main-ta := TouchArea {
                     mouse-cursor: pointer;
                     clicked => { root.focus-main-requested(); }
                 }
                 Text {
                     text: "Main Window";
-                    color: Theme.text-on-accent;
+                    color: Theme.accent;
                     font-size: Theme.font-badge;
                     font-weight: 600;
                     horizontal-alignment: center;
@@ -81,7 +83,7 @@ export component DetachedWindow inherits Window {
         Rectangle {
             vertical-stretch: 1;
             border-radius: Theme.radius-card;
-            background: Theme.bg-surface;
+            background: Theme.bg-card;
             border-width: 1px;
             border-color: Theme.border-default;
 
@@ -102,7 +104,7 @@ export component DetachedWindow inherits Window {
                     for item in root.items : Rectangle {
                         min-height: 40px;
                         border-radius: Theme.radius-control;
-                        background: Theme.bg-elevated;
+                        background: Theme.bg-surface;
                         border-width: 1px;
                         border-color: Theme.border-default;
 

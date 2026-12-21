@@ -10,10 +10,10 @@ component BackupBtn inherits Rectangle {
     height: 32px;
     min-width: 72px;
     border-radius: Theme.radius-control;
-    background: accent ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
-        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
-    border-width: accent ? 0px : 1px;
-    border-color: Theme.border-default;
+    background: accent ? (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft))
+        : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface));
+    border-width: 1px;
+    border-color: accent ? Theme.accent : Theme.border-default;
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -25,7 +25,7 @@ component BackupBtn inherits Rectangle {
         padding-right: 11px;
         Text {
             text: root.label;
-            color: accent ? Theme.text-on-accent : Theme.text-primary;
+            color: accent ? Theme.accent : Theme.text-primary;
             font-size: Theme.font-badge;
             font-weight: accent ? 600 : 500;
             vertical-alignment: center;
@@ -42,7 +42,7 @@ export component LocalBackupCard inherits Rectangle {
 
     vertical-stretch: 0;
     border-radius: Theme.radius-card;
-    background: Theme.bg-surface;
+    background: Theme.bg-card;
     border-width: 1px;
     border-color: Theme.border-default;
 

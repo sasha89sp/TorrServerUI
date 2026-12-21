@@ -12,11 +12,13 @@ export component VpnBtn inherits Rectangle {
     height: 30px;
     min-width: 36px;
     border-radius: Theme.radius-control;
-    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
-        : (danger ? (ta.has-hover ? Theme.status-danger : Theme.bg-subtle)
-        : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle)));
-    border-width: primary ? 0px : 1px;
-    border-color: active ? Theme.accent : (danger && ta.has-hover ? Theme.status-danger : Theme.border-default);
+    background: (primary || active)
+        ? (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft))
+        : (danger ? (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.status-danger.transparentize(0.82) : Theme.bg-surface))
+        : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface)));
+    border-width: 1px;
+    border-color: (primary || active) ? Theme.accent
+        : (danger && ta.has-hover ? Theme.status-danger : (ta.has-hover ? Theme.border-strong : Theme.border-default));
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -33,9 +35,8 @@ export component VpnBtn inherits Rectangle {
         padding-right: 10px;
         Text {
             text: root.label;
-            color: primary ? Theme.text-on-accent
-                : (danger ? (ta.has-hover ? Theme.text-on-accent : Theme.status-danger)
-                : (active ? Theme.accent : Theme.text-primary));
+            color: (primary || active) ? Theme.accent
+                : (danger ? Theme.status-danger : Theme.text-primary);
             font-size: Theme.font-badge;
             font-weight: (primary || active) ? 600 : 500;
             vertical-alignment: center;
@@ -52,7 +53,7 @@ export component VpnProfilesSection inherits VerticalLayout {
     for cfg in VpnState.configs : Rectangle {
         vertical-stretch: 0;
         border-radius: Theme.radius-control;
-        background: cfg.active ? Theme.accent-soft : Theme.bg-base;
+        background: cfg.active ? Theme.accent-soft : Theme.bg-surface;
         border-width: 1px;
         border-color: cfg.active ? Theme.accent : Theme.border-default;
 
@@ -70,7 +71,8 @@ export component VpnProfilesSection inherits VerticalLayout {
                     text: "#\{cfg.priority}";
                     color: Theme.accent;
                     font-size: Theme.font-badge;
-                    font-weight: 700;
+                    font-family: Theme.font-family-mono;
+                    font-weight: 600;
                     vertical-alignment: center;
                 }
                 Text {
@@ -112,7 +114,8 @@ export component VpnProfilesSection inherits VerticalLayout {
                         text: "#\{cfg.priority}";
                         color: Theme.accent;
                         font-size: Theme.font-badge;
-                        font-weight: 700;
+                        font-family: Theme.font-family-mono;
+                        font-weight: 600;
                         vertical-alignment: center;
                     }
                     Text {
@@ -160,7 +163,7 @@ export component VpnProfilesSection inherits VerticalLayout {
     // VPN/Tor search-only traffic counter
     Rectangle {
         border-radius: Theme.radius-control;
-        background: Theme.bg-base;
+        background: Theme.bg-surface;
         border-width: 1px;
         border-color: Theme.border-default;
 
@@ -192,19 +195,19 @@ export component VpnProfilesSection inherits VerticalLayout {
                     horizontal-stretch: 1;
                     spacing: 2px;
                     Text { text: "За сессию"; color: Theme.text-muted; font-size: Theme.font-badge; }
-                    Text { text: VpnState.traffic-session-text; color: Theme.accent; font-size: Theme.font-meta; font-weight: 700; overflow: elide; }
+                    Text { text: VpnState.traffic-session-text; color: Theme.accent; font-size: Theme.font-meta; font-family: Theme.font-family-mono; font-weight: 600; overflow: elide; }
                 }
                 VerticalLayout {
                     horizontal-stretch: 1;
                     spacing: 2px;
                     Text { text: "За месяц"; color: Theme.text-muted; font-size: Theme.font-badge; }
-                    Text { text: VpnState.traffic-month-text; color: Theme.text-primary; font-size: Theme.font-meta; font-weight: 600; overflow: elide; }
+                    Text { text: VpnState.traffic-month-text; color: Theme.text-primary; font-size: Theme.font-meta; font-family: Theme.font-family-mono; font-weight: 600; overflow: elide; }
                 }
                 VerticalLayout {
                     horizontal-stretch: 1;
                     spacing: 2px;
                     Text { text: "За всё время"; color: Theme.text-muted; font-size: Theme.font-badge; }
-                    Text { text: VpnState.traffic-total-text; color: Theme.text-primary; font-size: Theme.font-meta; font-weight: 600; overflow: elide; }
+                    Text { text: VpnState.traffic-total-text; color: Theme.text-primary; font-size: Theme.font-meta; font-family: Theme.font-family-mono; font-weight: 600; overflow: elide; }
                 }
             }
 

@@ -10,11 +10,13 @@ component TabPill inherits Rectangle {
     callback clicked();
     height: 28px;
     border-radius: Theme.radius-control;
-    background: active ? Theme.accent : (ta.has-hover ? #FFFFFF22 : transparent);
+    background: active ? Theme.accent-soft : (ta.has-hover ? #FFFFFF22 : transparent);
+    border-width: active ? 1px : 0px;
+    border-color: Theme.accent;
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
     Text {
         text: root.label;
-        color: active ? Theme.text-on-accent : #D4DCE8;
+        color: active ? Theme.accent : #D4DCE8;
         font-size: 10px;
         font-weight: active ? 600 : 500;
         horizontal-alignment: center;
@@ -29,9 +31,9 @@ component RowItem inherits Rectangle {
     callback clicked();
     min-height: 38px;
     border-radius: Theme.radius-control;
-    background: active ? Theme.accent.transparentize(0.75) : (ta.has-hover ? #FFFFFF18 : #FFFFFF0A);
+    background: active ? Theme.accent-soft : (ta.has-hover ? #FFFFFF18 : #FFFFFF0A);
     border-width: 1px;
-    border-color: active ? Theme.accent.transparentize(0.3) : #FFFFFF12;
+    border-color: active ? Theme.accent : #FFFFFF12;
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
     VerticalLayout {
         padding-left: 10px;

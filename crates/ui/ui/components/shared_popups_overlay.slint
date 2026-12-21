@@ -60,9 +60,9 @@ export component SharedPopupsOverlay inherits Rectangle {
             width: root.pick-w;
             height: root.pick-h;
             border-radius: Theme.radius-card;
-            background: Theme.dark-mode ? #242424 : #FFFFFF;
+            background: Theme.bg-card;
             border-width: 1px;
-            border-color: Theme.dark-mode ? #3A3A3A : #DEDEDE;
+            border-color: Theme.border-default;
             clip: true;
 
             TouchArea { width: parent.width; height: parent.height; }
@@ -79,10 +79,12 @@ export component SharedPopupsOverlay inherits Rectangle {
 
                     for opt[idx] in SelectPickerState.options : Rectangle {
                         height: 28px;
-                        border-radius: 5px;
+                        border-radius: Theme.radius-badge;
                         background: idx == SelectPickerState.selected-index
                             ? Theme.accent-soft
-                            : (opt-ta.has-hover ? Theme.bg-elevated : transparent);
+                            : (opt-ta.pressed ? Theme.bg-pressed : (opt-ta.has-hover ? Theme.bg-elevated : transparent));
+                        border-width: idx == SelectPickerState.selected-index ? 1px : 0px;
+                        border-color: idx == SelectPickerState.selected-index ? Theme.accent : transparent;
 
                         opt-ta := TouchArea {
                             mouse-cursor: pointer;
@@ -96,7 +98,7 @@ export component SharedPopupsOverlay inherits Rectangle {
 
                             Text {
                                 text: opt;
-                                color: idx == SelectPickerState.selected-index ? Theme.accent : Theme.text-primary;
+                                color: Theme.text-primary;
                                 font-size: Theme.font-meta;
                                 font-weight: idx == SelectPickerState.selected-index ? 600 : 400;
                                 vertical-alignment: center;
@@ -136,7 +138,7 @@ export component SharedPopupsOverlay inherits Rectangle {
             y: root.menu-flip ? (ClipMenuState.pos-y - root.menu-h - 32px) : ClipMenuState.pos-y;
             width: root.menu-w;
             border-radius: Theme.radius-control;
-            background: Theme.bg-surface;
+            background: Theme.bg-card;
             border-width: 1px;
             border-color: Theme.border-default;
 

@@ -12,12 +12,12 @@ export component MusicWaveTrackList inherits VerticalLayout {
 
     for row in root.rows : Rectangle {
         vertical-stretch: 0;
-        border-radius: 12px;
-        background: row.playing
-            ? Theme.accent-soft
-            : (row-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
+        border-radius: Theme.radius-card;
+        background: row-ta.pressed ? Theme.bg-pressed
+            : (row.playing ? Theme.accent-soft
+            : (row-ta.has-hover ? Theme.bg-elevated : Theme.bg-card));
         border-width: 1px;
-        border-color: row.playing ? Theme.accent.transparentize(0.3) : Theme.border-default;
+        border-color: row.playing ? Theme.accent : Theme.border-default;
         clip: true;
 
         row-ta := TouchArea {
@@ -85,14 +85,15 @@ export component MusicWaveTrackList inherits VerticalLayout {
                         horizontal-stretch: 1;
                     }
                     if row.format-badge != "" : Rectangle {
-                        height: 16px; border-radius: 4px;
-                        background: row.format-badge == "FLAC" ? Theme.accent-soft : Theme.bg-subtle;
+                        height: 16px; border-radius: Theme.radius-badge;
+                        background: row.format-badge == "FLAC" ? Theme.accent-soft : Theme.bg-surface;
                         HorizontalLayout {
                             padding-left: 5px; padding-right: 5px;
                             Text {
                                 text: row.format-badge;
                                 color: row.format-badge == "FLAC" ? Theme.accent : Theme.text-muted;
-                                font-size: 9px; font-weight: 700; vertical-alignment: center;
+                                font-family: Theme.font-family-mono;
+                                font-size: 9px; font-weight: 600; vertical-alignment: center;
                             }
                         }
                     }
@@ -215,8 +216,8 @@ export component MusicWaveTab inherits VerticalLayout {
     // Collapsible filter matrix card
     if MusicState.wave-filters-open : Rectangle {
         vertical-stretch: 0;
-        border-radius: 12px;
-        background: Theme.bg-surface;
+        border-radius: Theme.radius-card;
+        background: Theme.bg-card;
         border-width: 1px;
         border-color: Theme.border-default;
 
@@ -247,8 +248,8 @@ export component MusicWaveTab inherits VerticalLayout {
     // Wave tracklist or empty prompt
     if MusicState.wave-tracks.length == 0 : Rectangle {
         vertical-stretch: 0;
-        border-radius: 12px;
-        background: Theme.bg-surface;
+        border-radius: Theme.radius-card;
+        background: Theme.bg-card;
         border-width: 1px;
         border-color: Theme.border-default;
 

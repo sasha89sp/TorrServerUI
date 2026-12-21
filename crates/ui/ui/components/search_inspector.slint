@@ -99,7 +99,7 @@ export component SearchInspector inherits Rectangle {
                         Rectangle {
                             width: 86px;
                             height: 122px;
-                            border-radius: 8px;
+                            border-radius: Theme.radius-card;
                             background: @linear-gradient(155deg, #2B1F4A 0%, #161822 100%);
                             border-width: 1px;
                             border-color: Theme.border-default;
@@ -175,16 +175,16 @@ export component SearchInspector inherits Rectangle {
                                 alignment: start;
                                 InspRatingPill {
                                     label: SearchState.preview-rating-kp != "" ? SearchState.preview-rating-kp : "КП ↗";
-                                    fg: Theme.status-warning;
-                                    bg: Theme.status-warning.transparentize(0.82);
-                                    border-col: Theme.status-warning.transparentize(0.62);
+                                    fg: Theme.heat-fg;
+                                    bg: Theme.heat-bg;
+                                    border-col: Theme.heat-fg.transparentize(0.62);
                                     clicked => { SearchState.open-preview-kinopoisk(); }
                                 }
                                 InspRatingPill {
                                     label: SearchState.preview-rating-imdb != "" ? SearchState.preview-rating-imdb : "IMDb ↗";
-                                    fg: Theme.status-info;
-                                    bg: Theme.status-info.transparentize(0.82);
-                                    border-col: Theme.status-info.transparentize(0.62);
+                                    fg: Theme.text-secondary;
+                                    bg: Theme.bg-card;
+                                    border-col: Theme.border-default;
                                     clicked => { SearchState.open-preview-imdb(); }
                                 }
                             }
@@ -214,8 +214,8 @@ export component SearchInspector inherits Rectangle {
 
                     // Release Summary Strip (size, seeds, quality, in-library status)
                     Rectangle {
-                        border-radius: Theme.radius-control;
-                        background: Theme.bg-subtle;
+                        border-radius: Theme.radius-card;
+                        background: Theme.bg-card;
                         border-width: 1px;
                         border-color: Theme.border-default;
                         VerticalLayout {
@@ -231,10 +231,10 @@ export component SearchInspector inherits Rectangle {
                             HorizontalLayout {
                                 spacing: 8px;
                                 alignment: start;
-                                if SearchState.selected-quality != "" : Text { text: SearchState.selected-quality; color: Theme.accent; font-size: 11px; font-weight: 600; }
-                                Text { text: SearchState.selected-size; color: Theme.text-secondary; font-size: 11px; }
-                                Text { text: SearchState.selected-seeds; color: Theme.status-success; font-size: 11px; font-weight: 600; }
-                                if SearchState.selected-date != "" : Text { text: SearchState.selected-date; color: Theme.text-muted; font-size: 11px; }
+                                if SearchState.selected-quality != "" : Text { text: SearchState.selected-quality; color: Theme.accent; font-family: Theme.font-family-mono; font-size: 11px; font-weight: 600; }
+                                Text { text: SearchState.selected-size; color: Theme.text-secondary; font-family: Theme.font-family-mono; font-size: 11px; }
+                                Text { text: SearchState.selected-seeds; color: Theme.status-success; font-family: Theme.font-family-mono; font-size: 11px; font-weight: 600; }
+                                if SearchState.selected-date != "" : Text { text: SearchState.selected-date; color: Theme.text-muted; font-family: Theme.font-family-mono; font-size: 11px; }
                             }
                             if SearchState.selected-in-library : Text {
                                 text: "✓ Уже есть в вашей библиотеке TorrServer";
@@ -329,7 +329,7 @@ export component SearchInspector inherits Rectangle {
                     for frame in SearchState.preview-frames : Rectangle {
                         height: 144px;
                         border-radius: Theme.radius-control;
-                        background: Theme.bg-subtle;
+                        background: Theme.bg-card;
                         border-width: 1px;
                         border-color: frame-ta.has-hover ? Theme.accent : Theme.border-default;
                         clip: true;
@@ -365,7 +365,9 @@ export component SearchInspector inherits Rectangle {
                         height: 32px;
                         horizontal-stretch: 1;
                         border-radius: Theme.radius-control;
-                        background: watch-ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent;
+                        background: watch-ta.pressed ? Theme.bg-pressed : (watch-ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft);
+                        border-width: 1px;
+                        border-color: Theme.accent;
                         watch-ta := TouchArea {
                             mouse-cursor: pointer;
                             clicked => { SearchState.add-and-play-result(SearchState.selected-id); }
@@ -375,13 +377,13 @@ export component SearchInspector inherits Rectangle {
                             spacing: 6px;
                             VerticalLayout {
                                 alignment: center;
-                                Image { source: @image-url("../icons/play.svg"); width: 12px; height: 12px; colorize: Theme.text-on-accent; }
+                                Image { source: @image-url("../icons/play.svg"); width: 12px; height: 12px; colorize: Theme.accent; }
                             }
                             Text {
                                 text: "Смотреть";
-                                color: Theme.text-on-accent;
+                                color: Theme.accent;
                                 font-size: Theme.font-badge;
-                                font-weight: 700;
+                                font-weight: 600;
                                 vertical-alignment: center;
                             }
                         }

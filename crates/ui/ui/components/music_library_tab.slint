@@ -16,24 +16,26 @@ export component WaveActionBtn inherits Rectangle {
     callback clicked();
 
     property <color> fg-color: !enabled-btn ? Theme.text-muted
-        : (primary ? Theme.text-on-accent
-        : (liked-accent ? #EF4444
+        : (primary ? Theme.accent
+        : (liked-accent ? Theme.status-danger
         : (saved-accent ? Theme.status-success
         : (active ? Theme.accent : Theme.text-primary))));
 
     height: 32px;
     min-width: 32px;
-    border-radius: 8px;
-    background: !enabled-btn ? Theme.bg-subtle.transparentize(0.45)
-        : (primary ? (ta.has-hover ? Theme.accent.darker(0.1) : Theme.accent)
-        : (liked-accent ? #EF4444.transparentize(0.80)
-        : (saved-accent ? Theme.status-success.transparentize(0.80)
+    border-radius: Theme.radius-control;
+    background: !enabled-btn ? Theme.bg-surface
+        : (primary ? (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft))
+        : (liked-accent ? Theme.status-danger.transparentize(0.84)
+        : (saved-accent ? Theme.status-success.transparentize(0.84)
         : (active ? Theme.accent-soft
-        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle)))));
-    border-width: primary ? 0px : 1px;
-    border-color: liked-accent ? #EF4444
-        : (saved-accent ? Theme.status-success
-        : (active ? Theme.accent : Theme.border-default));
+        : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-card))))));
+    border-width: 1px;
+    border-color: !enabled-btn ? Theme.border-subtle
+        : (primary ? Theme.accent
+        : (liked-accent ? Theme.status-danger.transparentize(0.35)
+        : (saved-accent ? Theme.status-success.transparentize(0.35)
+        : (active ? Theme.accent : Theme.border-default))));
 
     ta := TouchArea {
         mouse-cursor: enabled-btn ? pointer : default;
@@ -139,8 +141,8 @@ export component MusicLibraryTab inherits VerticalLayout {
 
     if MusicState.library-tracks.length == 0 : Rectangle {
         vertical-stretch: 0;
-        border-radius: 12px;
-        background: Theme.bg-surface;
+        border-radius: Theme.radius-card;
+        background: Theme.bg-card;
         border-width: 1px;
         border-color: Theme.border-default;
 
@@ -169,16 +171,16 @@ export component MusicLibraryTab inherits VerticalLayout {
 
     for item in MusicState.library-tracks : Rectangle {
         vertical-stretch: 0;
-        border-radius: 12px;
-        background: item.playing ? Theme.accent-soft : Theme.bg-surface;
+        border-radius: Theme.radius-card;
+        background: item.playing ? Theme.accent-soft : Theme.bg-card;
         border-width: 1px;
-        border-color: item.playing ? Theme.accent.transparentize(0.3) : Theme.border-default;
+        border-color: item.playing ? Theme.accent : Theme.border-default;
         clip: true;
 
         if item.playing : Rectangle {
             x: 0px; y: 6px;
-            width: 3px; height: parent.height - 12px;
-            border-radius: 2px;
+            width: 2px; height: parent.height - 12px;
+            border-radius: 1px;
             background: Theme.accent;
         }
 
@@ -207,7 +209,7 @@ export component MusicLibraryTab inherits VerticalLayout {
 
                     Text {
                         text: item.title;
-                        color: item.playing ? Theme.accent : Theme.text-primary;
+                        color: Theme.text-primary;
                         font-size: Theme.font-body;
                         font-weight: 600;
                         overflow: elide;

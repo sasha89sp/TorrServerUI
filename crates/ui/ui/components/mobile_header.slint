@@ -14,9 +14,9 @@ component HeaderPill inherits Rectangle {
     height: 28px;
     min-width: 34px;
     border-radius: Theme.radius-control;
-    background: ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+    background: ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-card);
     border-width: 1px;
-    border-color: Theme.border-default;
+    border-color: ta.has-hover ? Theme.border-strong : Theme.border-default;
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -126,7 +126,7 @@ export component MobileHeader inherits Rectangle {
                     source: @image-url("../icons/heart.svg");
                     width: 14px;
                     height: 14px;
-                    colorize: #EF4444;
+                    colorize: Theme.status-danger;
                 }
             }
 

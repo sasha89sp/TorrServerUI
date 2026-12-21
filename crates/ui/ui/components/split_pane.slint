@@ -9,7 +9,7 @@ component SlotChip inherits Rectangle {
     callback clicked();
 
     height: 22px;
-    border-radius: 4px;
+    border-radius: Theme.radius-badge;
     background: active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : transparent);
     border-width: active ? 1px : 0px;
     border-color: Theme.accent;
@@ -128,7 +128,7 @@ export component SplitPane inherits Rectangle {
 
                 Rectangle {
                     border-radius: Theme.radius-card;
-                    background: Theme.bg-surface;
+                    background: Theme.bg-card;
                     border-width: 1px;
                     border-color: Theme.border-default;
 
@@ -154,7 +154,7 @@ export component SplitPane inherits Rectangle {
                             Rectangle {
                                 height: 30px;
                                 border-radius: Theme.radius-control;
-                                background: open-ta.has-hover ? Theme.accent : Theme.accent-soft;
+                                background: open-ta.pressed ? Theme.bg-pressed : (open-ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft);
                                 border-width: 1px;
                                 border-color: Theme.accent;
                                 open-ta := TouchArea {
@@ -166,7 +166,7 @@ export component SplitPane inherits Rectangle {
                                     padding-right: 12px;
                                     Text {
                                         text: "Открыть в основном окне";
-                                        color: open-ta.has-hover ? Theme.text-on-accent : Theme.accent;
+                                        color: Theme.accent;
                                         font-size: Theme.font-meta;
                                         font-weight: 600;
                                         vertical-alignment: center;

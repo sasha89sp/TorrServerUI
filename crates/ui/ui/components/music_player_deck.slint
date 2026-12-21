@@ -13,9 +13,9 @@ component DeckIconBtn inherits Rectangle {
     in property <string> badge: "";
     callback clicked();
 
-    width: 32px; height: 32px; border-radius: 8px;
-    background: !enabled-btn ? transparent : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : transparent));
-    border-width: active ? 1px : 0px; border-color: Theme.accent.transparentize(0.45);
+    width: 30px; height: 30px; border-radius: Theme.radius-control;
+    background: !enabled-btn ? transparent : (ta.pressed ? Theme.bg-pressed : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : transparent)));
+    border-width: active ? 1px : 0px; border-color: Theme.accent;
     ta := TouchArea {
         mouse-cursor: enabled-btn ? pointer : default;
         clicked => { if (root.enabled-btn) { root.clicked(); } }
@@ -23,9 +23,9 @@ component DeckIconBtn inherits Rectangle {
     }
     Image {
         source: root.icon; width: 15px; height: 15px;
-        colorize: !enabled-btn ? Theme.text-muted : (liked ? #EF4444 : (saved ? Theme.status-success : (active ? Theme.accent : Theme.text-primary)));
+        colorize: !enabled-btn ? Theme.text-muted : (liked ? Theme.status-danger : (saved ? Theme.status-success : (active ? Theme.accent : Theme.text-secondary)));
     }
-    if root.badge != "" : Text { x: parent.width - 11px; y: parent.height - 12px; text: root.badge; color: Theme.accent; font-size: 9px; font-weight: 800; }
+    if root.badge != "" : Text { x: parent.width - 11px; y: parent.height - 12px; text: root.badge; color: Theme.accent; font-family: Theme.font-family-mono; font-size: 9px; font-weight: 700; }
 }
 
 component DeckChipBtn inherits Rectangle {
@@ -39,13 +39,14 @@ component DeckChipBtn inherits Rectangle {
     in property <bool> enabled-btn: true;
     callback clicked();
 
-    property <color> fg: !enabled-btn ? Theme.text-muted : (liked ? #EF4444 : (saved ? Theme.status-success : (active ? Theme.accent : Theme.text-secondary)));
-    height: 28px; min-width: 30px; border-radius: 8px;
-    background: !enabled-btn ? Theme.bg-subtle.transparentize(0.55)
-        : (liked ? #EF4444.transparentize(0.84) : (saved ? Theme.status-success.transparentize(0.84)
-        : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle.transparentize(0.35)))));
+    property <color> fg: !enabled-btn ? Theme.text-muted : (liked ? Theme.status-danger : (saved ? Theme.status-success : (active ? Theme.accent : Theme.text-secondary)));
+    height: 28px; min-width: 30px; border-radius: Theme.radius-control;
+    background: !enabled-btn ? Theme.bg-surface
+        : (ta.pressed ? Theme.bg-pressed
+        : (active ? Theme.accent-soft
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface)));
     border-width: 1px;
-    border-color: liked ? #EF4444.transparentize(0.35) : (saved ? Theme.status-success.transparentize(0.35) : (active ? Theme.accent.transparentize(0.35) : Theme.border-default));
+    border-color: liked ? Theme.status-danger.transparentize(0.55) : (saved ? Theme.status-success.transparentize(0.55) : (active ? Theme.accent : Theme.border-default));
 
     ta := TouchArea {
         mouse-cursor: enabled-btn ? pointer : default;
@@ -56,7 +57,7 @@ component DeckChipBtn inherits Rectangle {
         padding-left: label != "" ? 9px : 7px; padding-right: label != "" ? 9px : 7px;
         spacing: has-icon && label != "" ? 5px : 0px; alignment: center;
         if root.has-icon : VerticalLayout { alignment: center; Image { source: root.icon; width: 13px; height: 13px; colorize: root.fg; } }
-        if root.label != "" : Text { text: root.label; color: root.fg; font-size: Theme.font-badge; font-weight: 600; vertical-alignment: center; overflow: elide; }
+        if root.label != "" : Text { text: root.label; color: root.fg; font-size: Theme.font-badge; font-weight: 500; vertical-alignment: center; overflow: elide; }
     }
 }
 
@@ -66,22 +67,13 @@ export component MusicPlayerDeck inherits Rectangle {
     property <float> eff-vol: MusicState.muted ? 0.0 : max(0.0, min(1.0, MusicState.volume));
     property <float> eff-prog: max(0.0, min(1.0, MusicState.progress));
     property <bool> can-seek: MusicState.has-track && !MusicState.is-loading && !MusicState.tv-cast-enabled;
-    property <color> amb-src: MusicState.has-cover-ambient ? MusicState.cover-ambient-color : Theme.accent;
-    property <color> top-tint: amb-src.transparentize(Theme.dark-mode ? 0.78 : 0.86);
 
     vertical-stretch: 0;
-    background: @linear-gradient(180deg, root.top-tint 0%, Theme.bg-surface 100%);
+    background: Theme.bg-card;
     border-width: 1px;
     border-color: Theme.border-default;
-    border-radius: 12px;
+    border-radius: Theme.radius-card;
     clip: true;
-
-    // Subtle top specular highlight
-    Rectangle {
-        x: 1px; y: 0px;
-        width: parent.width - 2px; height: 1px;
-        background: Theme.dark-mode ? #FFFFFF14 : #FFFFFFA0;
-    }
 
     VerticalLayout {
         padding-left: compact ? 10px : 16px;
@@ -104,11 +96,11 @@ export component MusicPlayerDeck inherits Rectangle {
                 Rectangle {
                     width: compact ? 48px : 60px;
                     height: compact ? 48px : 60px;
-                    border-radius: 12px;
+                    border-radius: Theme.radius-card;
                     clip: true;
-                    background: MusicState.is-playing ? Theme.accent-soft : Theme.bg-elevated;
+                    background: MusicState.is-playing ? Theme.accent-soft : Theme.bg-surface;
                     border-width: 1px;
-                    border-color: MusicState.is-playing ? Theme.accent.transparentize(0.35) : Theme.border-default;
+                    border-color: MusicState.is-playing ? Theme.accent : Theme.border-default;
 
                     if MusicState.has-cover : Image {
                         width: parent.width; height: parent.height;
@@ -213,7 +205,9 @@ export component MusicPlayerDeck inherits Rectangle {
                         width: compact ? 38px : 44px;
                         height: compact ? 38px : 44px;
                         border-radius: compact ? 19px : 22px;
-                        background: play-ta.has-hover ? Theme.accent.darker(0.08) : Theme.accent;
+                        background: play-ta.pressed ? Theme.bg-pressed : (play-ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft);
+                        border-width: 1px;
+                        border-color: Theme.accent;
                         play-ta := TouchArea {
                             mouse-cursor: pointer;
                             clicked => { MusicState.toggle-play-pause(); }
@@ -228,7 +222,7 @@ export component MusicPlayerDeck inherits Rectangle {
                                 : @image-url("../icons/play.svg"));
                             width: compact ? 16px : 18px;
                             height: compact ? 16px : 18px;
-                            colorize: Theme.text-on-accent;
+                            colorize: Theme.accent;
                         }
                     }
                 }
@@ -315,7 +309,8 @@ export component MusicPlayerDeck inherits Rectangle {
                             Text {
                                 text: MusicState.muted ? "0%" : "\{round(MusicState.volume * 100)}%";
                                 color: Theme.text-secondary;
-                                font-size: 10px; font-weight: 600;
+                                font-family: Theme.font-family-mono;
+                                font-size: 10px; font-weight: 500;
                                 min-width: 28px; vertical-alignment: center; horizontal-alignment: right;
                             }
                         }
@@ -341,14 +336,14 @@ export component MusicPlayerDeck inherits Rectangle {
 
             Text {
                 text: MusicState.position-text;
-                color: Theme.text-muted; font-size: 11px; font-weight: 600;
+                color: Theme.text-muted; font-family: Theme.font-family-mono; font-size: 11px; font-weight: 500;
                 min-width: 34px; vertical-alignment: center; horizontal-alignment: left;
             }
             prog-track := Rectangle {
                 horizontal-stretch: 1; height: 16px; background: transparent;
                 Rectangle {
                     y: 6px; width: parent.width; height: 4px; border-radius: 2px;
-                    background: Theme.bg-subtle; clip: true;
+                    background: Theme.bg-surface; clip: true;
                     Rectangle {
                         x: 0px; y: 0px; width: parent.width * root.eff-prog; height: parent.height;
                         border-radius: 2px;
@@ -358,7 +353,7 @@ export component MusicPlayerDeck inherits Rectangle {
                 if root.can-seek && (prog-ta.has-hover || MusicState.is-playing || MusicState.is-paused) : Rectangle {
                     x: max(0px, min(parent.width - 10px, parent.width * root.eff-prog - 5px));
                     y: 3px; width: 10px; height: 10px; border-radius: 5px;
-                    background: Theme.accent; border-width: 1.5px; border-color: Theme.bg-surface;
+                    background: Theme.accent; border-width: 1px; border-color: Theme.bg-card;
                 }
                 prog-ta := TouchArea {
                     mouse-cursor: root.can-seek ? pointer : default;
@@ -371,7 +366,7 @@ export component MusicPlayerDeck inherits Rectangle {
             }
             Text {
                 text: MusicState.duration-text;
-                color: Theme.text-muted; font-size: 11px; font-weight: 600;
+                color: Theme.text-muted; font-family: Theme.font-family-mono; font-size: 11px; font-weight: 500;
                 min-width: 34px; vertical-alignment: center; horizontal-alignment: right;
             }
         }

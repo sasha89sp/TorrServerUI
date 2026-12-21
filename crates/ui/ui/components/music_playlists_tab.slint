@@ -10,13 +10,15 @@ component PlActionBtn inherits Rectangle {
     callback clicked();
 
     height: 30px;
-    border-radius: 7px;
-    background: !enabled-btn ? Theme.bg-subtle
-        : (danger ? Theme.status-danger.transparentize(0.84)
-        : (primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
-        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface)));
-    border-width: primary ? 0px : 1px;
-    border-color: danger ? Theme.status-danger.transparentize(0.45) : Theme.border-default;
+    border-radius: Theme.radius-control;
+    background: !enabled-btn ? Theme.bg-surface
+        : (danger ? (ta.pressed ? Theme.bg-pressed : Theme.status-danger.transparentize(0.86))
+        : (primary ? (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft))
+        : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-card))));
+    border-width: 1px;
+    border-color: !enabled-btn ? Theme.border-subtle
+        : (danger ? Theme.status-danger.transparentize(0.45)
+        : (primary ? Theme.accent : Theme.border-default));
 
     ta := TouchArea {
         mouse-cursor: enabled-btn ? pointer : default;
@@ -31,7 +33,7 @@ component PlActionBtn inherits Rectangle {
             text: root.label;
             color: !enabled-btn ? Theme.text-muted
                 : (danger ? Theme.status-danger
-                : (primary ? Theme.text-on-accent : Theme.text-primary));
+                : (primary ? Theme.accent : Theme.text-primary));
             font-size: Theme.font-badge;
             font-weight: 600;
             vertical-alignment: center;
@@ -44,9 +46,9 @@ component PlaylistChip inherits Rectangle {
     in property <CustomPlaylistRow> item;
     callback clicked();
 
-    height: 34px;
-    border-radius: 8px;
-    background: item.active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
+    height: 32px;
+    border-radius: Theme.radius-control;
+    background: item.active ? Theme.accent-soft : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : Theme.bg-card));
     border-width: 1px;
     border-color: item.active ? Theme.accent : Theme.border-default;
 
@@ -62,24 +64,27 @@ component PlaylistChip inherits Rectangle {
         alignment: center;
         Text {
             text: item.name;
-            color: item.active ? Theme.accent : Theme.text-primary;
+            color: item.active ? Theme.text-primary : Theme.text-secondary;
             font-size: Theme.font-meta;
-            font-weight: item.active ? 700 : 500;
+            font-weight: item.active ? 600 : 500;
             vertical-alignment: center;
         }
         Rectangle {
-            height: 17px;
+            height: 18px;
             min-width: 20px;
-            border-radius: 8px;
-            background: item.active ? Theme.accent : Theme.bg-subtle;
+            border-radius: Theme.radius-badge;
+            background: Theme.bg-surface;
+            border-width: 1px;
+            border-color: item.active ? Theme.accent.transparentize(0.45) : Theme.border-default;
             HorizontalLayout {
                 padding-left: 5px;
                 padding-right: 5px;
                 Text {
                     text: "\{item.track-count}";
-                    color: item.active ? Theme.text-on-accent : Theme.text-secondary;
+                    color: item.active ? Theme.accent : Theme.text-secondary;
+                    font-family: Theme.font-family-mono;
                     font-size: 10px;
-                    font-weight: 700;
+                    font-weight: 600;
                     vertical-alignment: center;
                     horizontal-alignment: center;
                 }
@@ -98,8 +103,8 @@ export component MusicPlaylistsTab inherits VerticalLayout {
 
     // Top controls: create, import M3U file, import public M3U/URL
     Rectangle {
-        border-radius: 10px;
-        background: Theme.bg-surface;
+        border-radius: Theme.radius-card;
+        background: Theme.bg-card;
         border-width: 1px;
         border-color: Theme.border-default;
 
@@ -186,8 +191,8 @@ export component MusicPlaylistsTab inherits VerticalLayout {
     }
 
     if MusicPlaylistsState.playlists.length == 0 : Rectangle {
-        border-radius: 10px;
-        background: Theme.bg-surface;
+        border-radius: Theme.radius-card;
+        background: Theme.bg-card;
         border-width: 1px;
         border-color: Theme.border-default;
         VerticalLayout {
@@ -213,8 +218,8 @@ export component MusicPlaylistsTab inherits VerticalLayout {
 
     // Active playlist header + track list
     if MusicPlaylistsState.active-id != "" : Rectangle {
-        border-radius: 10px;
-        background: Theme.bg-surface;
+        border-radius: Theme.radius-card;
+        background: Theme.bg-card;
         border-width: 1px;
         border-color: Theme.border-default;
 
@@ -294,8 +299,10 @@ export component MusicPlaylistsTab inherits VerticalLayout {
 
             for tr in MusicPlaylistsState.active-tracks : Rectangle {
                 height: 46px;
-                border-radius: 7px;
+                border-radius: Theme.radius-control;
                 background: tr.playing ? Theme.accent-soft : (row-ta.has-hover ? Theme.bg-elevated : transparent);
+                border-width: tr.playing ? 1px : 0px;
+                border-color: Theme.accent;
 
                 row-ta := TouchArea {
                     mouse-cursor: pointer;
@@ -308,9 +315,9 @@ export component MusicPlaylistsTab inherits VerticalLayout {
                     spacing: 8px;
 
                     if tr.playing : Rectangle {
-                        width: 3px;
-                        height: 26px;
-                        border-radius: 2px;
+                        width: 2px;
+                        height: 24px;
+                        border-radius: 1px;
                         background: Theme.accent;
                     }
 
@@ -320,9 +327,9 @@ export component MusicPlaylistsTab inherits VerticalLayout {
                         spacing: 1px;
                         Text {
                             text: tr.title;
-                            color: tr.playing ? Theme.accent : Theme.text-primary;
+                            color: Theme.text-primary;
                             font-size: Theme.font-body;
-                            font-weight: tr.playing ? 700 : 500;
+                            font-weight: tr.playing ? 600 : 500;
                             overflow: elide;
                         }
                         Text {
@@ -336,6 +343,7 @@ export component MusicPlaylistsTab inherits VerticalLayout {
                     if tr.format-badge != "" : Text {
                         text: tr.format-badge;
                         color: Theme.text-muted;
+                        font-family: Theme.font-family-mono;
                         font-size: 10px;
                         font-weight: 600;
                         vertical-alignment: center;
@@ -343,6 +351,7 @@ export component MusicPlaylistsTab inherits VerticalLayout {
                     if tr.duration-text != "" : Text {
                         text: tr.duration-text;
                         color: Theme.text-muted;
+                        font-family: Theme.font-family-mono;
                         font-size: 11px;
                         vertical-alignment: center;
                     }

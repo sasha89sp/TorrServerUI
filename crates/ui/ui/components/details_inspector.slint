@@ -62,7 +62,7 @@ export component DetailsInspector inherits Rectangle {
 
                 Text {
                     text: tab-label;
-                    color: details-tab == idx ? Theme.accent : Theme.text-secondary;
+                    color: details-tab == idx ? Theme.text-primary : Theme.text-secondary;
                     font-size: Theme.font-meta;
                     font-weight: details-tab == idx ? 600 : 500;
                     vertical-alignment: center;
@@ -182,7 +182,9 @@ export component DetailsInspector inherits Rectangle {
                 horizontal-stretch: 1;
                 min-width: 84px;
                 border-radius: Theme.radius-control;
-                background: selected-hash != "" ? (watch-ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent) : Theme.bg-subtle;
+                background: selected-hash != "" ? (watch-ta.pressed ? Theme.bg-pressed : (watch-ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft)) : Theme.bg-card;
+                border-width: 1px;
+                border-color: selected-hash != "" ? Theme.accent : Theme.border-subtle;
                 watch-ta := TouchArea {
                     mouse-cursor: selected-hash != "" ? pointer : default;
                     clicked => {
@@ -193,9 +195,9 @@ export component DetailsInspector inherits Rectangle {
                 }
                 Text {
                     text: DetailsState.smart-play-label != "" ? DetailsState.smart-play-label : Strings.btn-watch;
-                    color: selected-hash != "" ? Theme.text-on-accent : Theme.text-muted;
+                    color: selected-hash != "" ? Theme.accent : Theme.text-muted;
                     font-size: Theme.font-meta;
-                    font-weight: 700;
+                    font-weight: 600;
                     horizontal-alignment: center;
                     vertical-alignment: center;
                     overflow: elide;
@@ -206,10 +208,10 @@ export component DetailsInspector inherits Rectangle {
                 min-width: root.compact ? 68px : 88px;
                 border-radius: Theme.radius-control;
                 opacity: selected-hash != "" ? 1.0 : 0.42;
-                background: DetailsState.is-downloaded && selected-hash != "" ? Theme.status-success.transparentize(0.82)
-                    : (selected-hash != "" && save-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+                background: DetailsState.is-downloaded && selected-hash != "" ? Theme.status-success.transparentize(0.84)
+                    : (selected-hash != "" && save-ta.has-hover ? Theme.bg-elevated : Theme.bg-card);
                 border-width: 1px;
-                border-color: DetailsState.is-downloaded && selected-hash != "" ? Theme.status-success : Theme.border-default;
+                border-color: DetailsState.is-downloaded && selected-hash != "" ? Theme.status-success.transparentize(0.35) : Theme.border-default;
                 save-ta := TouchArea {
                     mouse-cursor: selected-hash != "" ? pointer : default;
                     clicked => {
@@ -236,7 +238,7 @@ export component DetailsInspector inherits Rectangle {
                 width: 34px;
                 border-radius: Theme.radius-control;
                 opacity: selected-hash != "" ? 1.0 : 0.42;
-                background: selected-hash != "" && sh-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                background: selected-hash != "" && sh-ta.has-hover ? Theme.bg-elevated : Theme.bg-card;
                 border-width: 1px;
                 border-color: Theme.border-default;
                 sh-ta := TouchArea {
@@ -259,7 +261,7 @@ export component DetailsInspector inherits Rectangle {
                 width: 48px;
                 border-radius: Theme.radius-control;
                 opacity: selected-hash != "" ? 1.0 : 0.42;
-                background: selected-hash != "" && tv-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                background: selected-hash != "" && tv-ta.has-hover ? Theme.bg-elevated : Theme.bg-card;
                 border-width: 1px;
                 border-color: Theme.border-default;
                 tv-ta := TouchArea {
@@ -284,7 +286,7 @@ export component DetailsInspector inherits Rectangle {
                 width: 44px;
                 border-radius: Theme.radius-control;
                 opacity: selected-hash != "" ? 1.0 : 0.42;
-                background: selected-hash != "" && m3u-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                background: selected-hash != "" && m3u-ta.has-hover ? Theme.bg-elevated : Theme.bg-card;
                 border-width: 1px;
                 border-color: Theme.border-default;
                 m3u-ta := TouchArea {

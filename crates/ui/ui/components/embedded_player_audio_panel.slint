@@ -9,16 +9,16 @@ component PanelChip inherits Rectangle {
     callback clicked();
     height: 26px;
     border-radius: Theme.radius-control;
-    background: active ? Theme.accent : (ta.has-hover ? #FFFFFF28 : #FFFFFF12);
-    border-width: active ? 0px : 1px;
-    border-color: #FFFFFF20;
+    background: active ? Theme.accent-soft : (ta.has-hover ? #FFFFFF28 : #FFFFFF12);
+    border-width: 1px;
+    border-color: active ? Theme.accent : #FFFFFF20;
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
     HorizontalLayout {
         padding-left: 8px;
         padding-right: 8px;
         Text {
             text: root.label;
-            color: active ? Theme.text-on-accent : #E8EDF5;
+            color: active ? Theme.accent : #E8EDF5;
             font-size: Theme.font-badge;
             font-weight: active ? 600 : 500;
             vertical-alignment: center;

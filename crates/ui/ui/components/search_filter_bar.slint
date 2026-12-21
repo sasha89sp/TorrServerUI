@@ -1,4 +1,5 @@
 import { LiteScrollView } from "lite_widgets.slint";
+import { SelectDropdown } from "ui_controls.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { SearchState } from "../search_history_state.slint";
@@ -11,9 +12,9 @@ export component SearchChip inherits Rectangle {
     callback clicked();
 
     height: 26px;
-    border-radius: Theme.radius-control;
-    background: active ? Theme.accent
-              : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+    border-radius: Theme.radius-badge;
+    background: ta.pressed ? Theme.bg-pressed
+              : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-card));
     border-width: 1px;
     border-color: active ? Theme.accent : Theme.border-default;
 
@@ -29,184 +30,112 @@ export component SearchChip inherits Rectangle {
         alignment: center;
         Text {
             text: root.label;
-            color: active ? Theme.text-on-accent : Theme.text-secondary;
+            color: active ? Theme.text-primary : Theme.text-secondary;
             font-size: Theme.font-badge;
-            font-weight: active ? 600 : 500;
+            font-weight: active ? 600 : 400;
             vertical-alignment: center;
         }
-    }
-}
-
-component GenreChipStrip inherits HorizontalLayout {
-    spacing: 4px;
-    alignment: start;
-    SearchChip {
-        label: "Все жанры";
-        active: SearchState.genre-filter == 0 && SearchState.custom-genre-label == "";
-        clicked => { SearchState.set-genre-filter(0); }
-    }
-    if SearchState.custom-genre-label != "" : SearchChip {
-        label: SearchState.custom-genre-label + " ×";
-        tooltip-text: "Сбросить фильтр по жанру";
-        active: true;
-        clicked => { SearchState.set-genre-filter(0); }
-    }
-    for gname[idx] in [
-        "Боевик", "Комедия", "Триллер", "Драма",
-        "Фантастика", "Ужасы", "Мультфильм", "Детектив", "Документальный",
-    ] : SearchChip {
-        label: gname;
-        active: SearchState.genre-filter == (idx + 1) && SearchState.custom-genre-label == "";
-        clicked => { SearchState.set-genre-filter(idx + 1); }
     }
 }
 
 export component SearchFilterBar inherits VerticalLayout {
     in property <bool> compact: false;
 
-    spacing: 5px;
+    spacing: 4px;
 
-    // Top Period Selector (24h / Month / 3m / 6m / Year)
-    if SearchState.mode == 1 : LiteScrollView {
-        height: 28px;
+    LiteScrollView {
+        height: 30px;
         v-scroll: false;
         h-scroll: true;
-        HorizontalLayout {
-            spacing: 4px;
-            alignment: start;
-            SearchChip { label: "24ч"; active: SearchState.top-period == 0; clicked => { SearchState.load-top-period(0); } }
-            SearchChip { label: "Месяц"; active: SearchState.top-period == 1; clicked => { SearchState.load-top-period(1); } }
-            SearchChip { label: "3 мес"; active: SearchState.top-period == 2; clicked => { SearchState.load-top-period(2); } }
-            SearchChip { label: "6 мес"; active: SearchState.top-period == 3; clicked => { SearchState.load-top-period(3); } }
-            SearchChip { label: "Год"; active: SearchState.top-period == 4; clicked => { SearchState.load-top-period(4); } }
-        }
-    }
 
-    // Lite Mode ("Режим Лайт"): quality, video-only, genres & sort (Seeds default!)
-    if PlatformCapsState.simple-mode : VerticalLayout {
-        spacing: 5px;
-        LiteScrollView {
-            height: 28px;
-            v-scroll: false;
-            h-scroll: true;
-            HorizontalLayout {
-                spacing: 10px;
-                alignment: start;
-                HorizontalLayout {
-                    spacing: 4px;
-                    SearchChip { label: Strings.filter-all; active: SearchState.quality-filter == 0; clicked => { SearchState.set-quality-filter(0); } }
-                    SearchChip { label: "4K"; active: SearchState.quality-filter == 1; clicked => { SearchState.set-quality-filter(1); } }
-                    SearchChip { label: "1080p"; active: SearchState.quality-filter == 2; clicked => { SearchState.set-quality-filter(2); } }
-                    SearchChip { label: "Фильмы и сериалы"; active: SearchState.kind-filter == 0; clicked => { SearchState.set-kind-filter(0); } }
-                    SearchChip { label: "Фильмы"; active: SearchState.kind-filter == 1; clicked => { SearchState.set-kind-filter(1); } }
-                    SearchChip { label: "Сериалы"; active: SearchState.kind-filter == 2; clicked => { SearchState.set-kind-filter(2); } }
-                }
-                HorizontalLayout {
-                    spacing: 4px;
-                    SearchChip { label: Strings.search-sort-seeds; active: SearchState.sort-mode == 0; clicked => { SearchState.set-sort-mode(0); } }
-                    SearchChip { label: "КП"; active: SearchState.sort-mode == 4; clicked => { SearchState.set-sort-mode(4); } }
-                    SearchChip { label: "IMDb"; active: SearchState.sort-mode == 5; clicked => { SearchState.set-sort-mode(5); } }
-                }
-            }
-        }
-        LiteScrollView {
-            height: 28px;
-            v-scroll: false;
-            h-scroll: true;
-            GenreChipStrip {}
-        }
-    }
-
-    // Standard Desktop Wide Bar
-    if !compact && !PlatformCapsState.simple-mode : VerticalLayout {
-        spacing: 5px;
         HorizontalLayout {
             spacing: 6px;
-            alignment: space-between;
-            HorizontalLayout {
-                spacing: 4px;
-                SearchChip { label: Strings.filter-all; active: SearchState.quality-filter == 0; clicked => { SearchState.set-quality-filter(0); } }
-                SearchChip { label: "4K"; active: SearchState.quality-filter == 1; clicked => { SearchState.set-quality-filter(1); } }
-                SearchChip { label: "1080p"; active: SearchState.quality-filter == 2; clicked => { SearchState.set-quality-filter(2); } }
-                SearchChip { label: "HDR"; active: SearchState.quality-filter == 3; clicked => { SearchState.set-quality-filter(3); } }
-                SearchChip { label: "HEVC"; active: SearchState.quality-filter == 4; clicked => { SearchState.set-quality-filter(4); } }
-                SearchChip { label: "Фильмы"; tooltip-text: "Показать только фильмы"; active: SearchState.kind-filter == 1; clicked => { SearchState.set-kind-filter(SearchState.kind-filter == 1 ? 0 : 1); } }
-                SearchChip { label: "Сериалы"; tooltip-text: "Показать только сериалы"; active: SearchState.kind-filter == 2; clicked => { SearchState.set-kind-filter(SearchState.kind-filter == 2 ? 0 : 2); } }
-            }
-            HorizontalLayout {
-                spacing: 4px;
-                SearchChip { label: Strings.filter-all; active: SearchState.provider-filter == 0; clicked => { SearchState.set-provider-filter(0); } }
-                SearchChip { label: "RuTor"; active: SearchState.provider-filter == 1; clicked => { SearchState.set-provider-filter(1); } }
-                SearchChip { label: "RuTracker"; active: SearchState.provider-filter == 2; clicked => { SearchState.set-provider-filter(2); } }
-                SearchChip { label: "JacRed"; active: SearchState.provider-filter == 3; clicked => { SearchState.set-provider-filter(3); } }
-            }
-            HorizontalLayout {
-                spacing: 4px;
-                SearchChip { label: Strings.search-sort-seeds; tooltip-text: "Сортировать по числу сидов (самые быстрые сверху)"; active: SearchState.sort-mode == 0; clicked => { SearchState.set-sort-mode(0); } }
-                SearchChip { label: "КП"; tooltip-text: "Сортировать по рейтингу Кинопоиска"; active: SearchState.sort-mode == 4; clicked => { SearchState.set-sort-mode(4); } }
-                SearchChip { label: "IMDb"; tooltip-text: "Сортировать по рейтингу IMDb"; active: SearchState.sort-mode == 5; clicked => { SearchState.set-sort-mode(5); } }
-                SearchChip { label: Strings.search-sort-size; tooltip-text: "Сортировать по размеру раздачи"; active: SearchState.sort-mode == 1; clicked => { SearchState.set-sort-mode(1); } }
-                SearchChip { label: Strings.search-sort-date; tooltip-text: "Сортировать по дате публикации"; active: SearchState.sort-mode == 2; clicked => { SearchState.set-sort-mode(2); } }
-                SearchChip { label: Strings.search-sort-title; tooltip-text: "Сортировать по алфавиту"; active: SearchState.sort-mode == 3; clicked => { SearchState.set-sort-mode(3); } }
-            }
-        }
-        LiteScrollView {
-            height: 28px;
-            v-scroll: false;
-            h-scroll: true;
-            GenreChipStrip {}
-        }
-    }
+            alignment: start;
 
-    // Compact / Mobile Bar (horizontally scrollable strips -> zero clipping on 412px)
-    if compact && !PlatformCapsState.simple-mode : VerticalLayout {
-        spacing: 5px;
-        LiteScrollView {
-            height: 28px;
-            v-scroll: false;
-            h-scroll: true;
-            HorizontalLayout {
-                spacing: 4px;
-                alignment: start;
-                SearchChip { label: Strings.filter-all; active: SearchState.quality-filter == 0; clicked => { SearchState.set-quality-filter(0); } }
-                SearchChip { label: "4K"; active: SearchState.quality-filter == 1; clicked => { SearchState.set-quality-filter(1); } }
-                SearchChip { label: "1080p"; active: SearchState.quality-filter == 2; clicked => { SearchState.set-quality-filter(2); } }
-                SearchChip { label: "HDR"; active: SearchState.quality-filter == 3; clicked => { SearchState.set-quality-filter(3); } }
-                SearchChip { label: "HEVC"; active: SearchState.quality-filter == 4; clicked => { SearchState.set-quality-filter(4); } }
-                SearchChip { label: "Фильмы"; active: SearchState.kind-filter == 1; clicked => { SearchState.set-kind-filter(SearchState.kind-filter == 1 ? 0 : 1); } }
-                SearchChip { label: "Сериалы"; active: SearchState.kind-filter == 2; clicked => { SearchState.set-kind-filter(SearchState.kind-filter == 2 ? 0 : 2); } }
+            if SearchState.mode == 1 : SelectDropdown {
+                width: 96px;
+                control-height: 28px;
+                popup-min-width: 112px;
+                options: ["24ч", "Месяц", "3 мес", "6 мес", "Год"];
+                selected-index: SearchState.top-period;
+                selected(idx, _) => { SearchState.load-top-period(idx); }
             }
-        }
-        LiteScrollView {
-            height: 28px;
-            v-scroll: false;
-            h-scroll: true;
-            HorizontalLayout {
-                spacing: 8px;
-                alignment: start;
-                HorizontalLayout {
-                    spacing: 4px;
-                    SearchChip { label: Strings.filter-all; active: SearchState.provider-filter == 0; clicked => { SearchState.set-provider-filter(0); } }
-                    SearchChip { label: "RuTor"; active: SearchState.provider-filter == 1; clicked => { SearchState.set-provider-filter(1); } }
-                    SearchChip { label: "RuTracker"; active: SearchState.provider-filter == 2; clicked => { SearchState.set-provider-filter(2); } }
-                    SearchChip { label: "JacRed"; active: SearchState.provider-filter == 3; clicked => { SearchState.set-provider-filter(3); } }
-                }
-                HorizontalLayout {
-                    spacing: 4px;
-                    SearchChip { label: Strings.search-sort-seeds; active: SearchState.sort-mode == 0; clicked => { SearchState.set-sort-mode(0); } }
-                    SearchChip { label: "КП"; active: SearchState.sort-mode == 4; clicked => { SearchState.set-sort-mode(4); } }
-                    SearchChip { label: "IMDb"; active: SearchState.sort-mode == 5; clicked => { SearchState.set-sort-mode(5); } }
-                    SearchChip { label: Strings.search-sort-size; active: SearchState.sort-mode == 1; clicked => { SearchState.set-sort-mode(1); } }
-                    SearchChip { label: Strings.search-sort-date; active: SearchState.sort-mode == 2; clicked => { SearchState.set-sort-mode(2); } }
-                    SearchChip { label: Strings.search-sort-title; active: SearchState.sort-mode == 3; clicked => { SearchState.set-sort-mode(3); } }
-                }
+
+            SelectDropdown {
+                width: PlatformCapsState.simple-mode ? 98px : 104px;
+                control-height: 28px;
+                popup-min-width: 120px;
+                options: PlatformCapsState.simple-mode
+                    ? [Strings.filter-all, "4K", "1080p"]
+                    : [Strings.filter-all, "4K", "1080p", "HDR", "HEVC"];
+                selected-index: SearchState.quality-filter;
+                selected(idx, _) => { SearchState.set-quality-filter(idx); }
             }
-        }
-        LiteScrollView {
-            height: 28px;
-            v-scroll: false;
-            h-scroll: true;
-            GenreChipStrip {}
+
+            SelectDropdown {
+                width: 112px;
+                control-height: 28px;
+                popup-min-width: 132px;
+                options: ["Все типы", "Фильмы", "Сериалы"];
+                selected-index: SearchState.kind-filter;
+                selected(idx, _) => { SearchState.set-kind-filter(idx); }
+            }
+
+            if !PlatformCapsState.simple-mode : SelectDropdown {
+                width: 122px;
+                control-height: 28px;
+                popup-min-width: 140px;
+                options: ["Все трекеры", "RuTor", "RuTracker", "JacRed"];
+                selected-index: SearchState.provider-filter;
+                selected(idx, _) => { SearchState.set-provider-filter(idx); }
+            }
+
+            SelectDropdown {
+                width: 136px;
+                control-height: 28px;
+                popup-min-width: 164px;
+                current-text: SearchState.custom-genre-label != "" ? SearchState.custom-genre-label : "";
+                options: [
+                    "Все жанры", "Боевик", "Комедия", "Триллер", "Драма",
+                    "Фантастика", "Ужасы", "Мультфильм", "Детектив", "Документальный",
+                ];
+                selected-index: SearchState.custom-genre-label != "" ? -1 : SearchState.genre-filter;
+                selected(idx, _) => { SearchState.set-genre-filter(idx); }
+            }
+
+            if SearchState.custom-genre-label != "" : SearchChip {
+                label: "×";
+                tooltip-text: "Сбросить фильтр по жанру";
+                active: true;
+                clicked => { SearchState.set-genre-filter(0); }
+            }
+
+            if PlatformCapsState.simple-mode : SelectDropdown {
+                width: 116px;
+                control-height: 28px;
+                popup-min-width: 132px;
+                align-right: true;
+                options: [Strings.search-sort-seeds, "КП", "IMDb"];
+                selected-index: SearchState.sort-mode == 4 ? 1 : (SearchState.sort-mode == 5 ? 2 : 0);
+                selected(idx, _) => { SearchState.set-sort-mode(idx == 1 ? 4 : (idx == 2 ? 5 : 0)); }
+            }
+
+            if !PlatformCapsState.simple-mode : SelectDropdown {
+                width: 120px;
+                control-height: 28px;
+                popup-min-width: 142px;
+                align-right: true;
+                options: [
+                    Strings.search-sort-seeds,
+                    Strings.search-sort-size,
+                    Strings.search-sort-date,
+                    Strings.search-sort-title,
+                    "КП",
+                    "IMDb",
+                ];
+                selected-index: SearchState.sort-mode;
+                selected(idx, _) => { SearchState.set-sort-mode(idx); }
+            }
         }
     }
 }

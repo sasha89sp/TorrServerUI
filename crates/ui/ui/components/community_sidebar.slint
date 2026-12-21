@@ -22,9 +22,9 @@ component RoomItem inherits Rectangle {
     if room.active : Rectangle {
         x: 0px;
         y: 8px;
-        width: 3px;
+        width: 2px;
         height: 28px;
-        border-radius: 2px;
+        border-radius: 1px;
         background: Theme.accent;
     }
 
@@ -61,9 +61,9 @@ component RoomItem inherits Rectangle {
                 spacing: 4px;
                 Text {
                     text: room.display-name;
-                    color: room.active ? Theme.accent : Theme.text-primary;
+                    color: room.active ? Theme.text-primary : Theme.text-secondary;
                     font-size: Theme.font-meta;
-                    font-weight: room.active ? 700 : 500;
+                    font-weight: room.active ? 600 : 500;
                     overflow: elide;
                     horizontal-stretch: 1;
                 }
@@ -91,16 +91,19 @@ component RoomItem inherits Rectangle {
             Rectangle {
                 height: 18px;
                 min-width: 20px;
-                border-radius: 9px;
-                background: room.muted ? Theme.bg-subtle : Theme.accent;
+                border-radius: Theme.radius-badge;
+                background: room.muted ? Theme.bg-card : Theme.accent-soft;
+                border-width: 1px;
+                border-color: room.muted ? Theme.border-default : Theme.accent.transparentize(0.45);
                 HorizontalLayout {
                     padding-left: 5px;
                     padding-right: 5px;
                     Text {
                         text: "\{room.unread-count}";
-                        color: room.muted ? Theme.text-secondary : Theme.text-on-accent;
+                        color: room.muted ? Theme.text-secondary : Theme.accent;
+                        font-family: Theme.font-family-mono;
                         font-size: 10px;
-                        font-weight: 700;
+                        font-weight: 600;
                         horizontal-alignment: center;
                         vertical-alignment: center;
                     }

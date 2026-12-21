@@ -12,13 +12,14 @@ component PlChip inherits Rectangle {
 
     height: 28px;
     min-width: 44px;
-    border-radius: Theme.radius-control;
-    background: active ? Theme.accent
-        : (danger ? (ta.has-hover ? Theme.status-danger.transparentize(0.8) : Theme.bg-subtle)
-        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle));
+    border-radius: Theme.radius-badge;
+    background: ta.pressed ? Theme.bg-pressed
+        : (active ? Theme.accent-soft
+        : (danger ? (ta.has-hover ? Theme.status-danger.transparentize(0.84) : Theme.bg-card)
+        : (ta.has-hover ? Theme.bg-elevated : Theme.bg-card)));
     border-width: 1px;
     border-color: active ? Theme.accent
-        : (danger && ta.has-hover ? Theme.status-danger : Theme.border-default);
+        : (danger && ta.has-hover ? Theme.status-danger.transparentize(0.55) : Theme.border-default);
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -36,17 +37,18 @@ component PlChip inherits Rectangle {
         spacing: 5px;
         Text {
             text: root.label;
-            color: active ? Theme.text-on-accent
-                : (danger ? Theme.status-danger : Theme.text-primary);
+            color: active ? Theme.text-primary
+                : (danger ? Theme.status-danger : Theme.text-secondary);
             font-size: Theme.font-badge;
-            font-weight: active ? 700 : 500;
+            font-weight: active ? 600 : 400;
             vertical-alignment: center;
         }
         if root.count-text != "" : Text {
             text: root.count-text;
-            color: active ? Theme.text-on-accent : Theme.text-muted;
+            color: active ? Theme.accent : Theme.text-muted;
+            font-family: Theme.font-family-mono;
             font-size: 10px;
-            font-weight: 600;
+            font-weight: 500;
             vertical-alignment: center;
         }
     }

@@ -8,8 +8,8 @@ component FrameThumbCard inherits Rectangle {
 
     height: 92px;
     horizontal-stretch: 1;
-    border-radius: 7px;
-    background: Theme.bg-base;
+    border-radius: Theme.radius-card;
+    background: Theme.bg-card;
     border-width: 1px;
     border-color: ta.has-hover ? Theme.accent : Theme.border-default;
     clip: true;
@@ -80,7 +80,7 @@ export component DetailsFramesTab inherits VerticalLayout {
             Rectangle {
                 height: 30px;
                 border-radius: Theme.radius-control;
-                background: load-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
+                background: load-ta.has-hover ? Theme.bg-elevated : Theme.bg-card;
                 border-width: 1px;
                 border-color: Theme.border-default;
 
@@ -153,8 +153,8 @@ export component DetailsPeersTab inherits VerticalLayout {
     // Simulator-style 16-point live speed card
     Rectangle {
         vertical-stretch: 0;
-        border-radius: 8px;
-        background: Theme.bg-base;
+        border-radius: Theme.radius-card;
+        background: Theme.bg-card;
         border-width: 1px;
         border-color: Theme.border-default;
 
@@ -175,22 +175,24 @@ export component DetailsPeersTab inherits VerticalLayout {
                 Text {
                     text: speed-current-text;
                     color: Theme.status-success;
+                    font-family: Theme.font-family-mono;
                     font-size: Theme.font-badge;
                     font-weight: 600;
                     vertical-alignment: center;
                 }
                 Text {
                     text: "• Peak " + speed-peak-text;
-                    color: Theme.accent;
+                    color: Theme.text-secondary;
+                    font-family: Theme.font-family-mono;
                     font-size: 10px;
-                    font-weight: 600;
+                    font-weight: 500;
                     vertical-alignment: center;
                 }
             }
 
             Rectangle {
                 height: 64px;
-                border-radius: 6px;
+                border-radius: Theme.radius-control;
                 background: Theme.bg-surface;
                 border-width: 1px;
                 border-color: Theme.border-default;
@@ -227,8 +229,8 @@ export component DetailsPeersTab inherits VerticalLayout {
 
     if peers.length == 0 : Rectangle {
         vertical-stretch: 0;
-        border-radius: 7px;
-        background: Theme.bg-base;
+        border-radius: Theme.radius-card;
+        background: Theme.bg-card;
         border-width: 1px;
         border-color: Theme.border-default;
         VerticalLayout {
@@ -245,8 +247,8 @@ export component DetailsPeersTab inherits VerticalLayout {
     for peer in root.peers : Rectangle {
         height: 44px;
         vertical-stretch: 0;
-        border-radius: 7px;
-        background: Theme.bg-base;
+        border-radius: Theme.radius-card;
+        background: Theme.bg-card;
         border-width: 1px;
         border-color: Theme.border-default;
 
@@ -262,8 +264,9 @@ export component DetailsPeersTab inherits VerticalLayout {
                 Text {
                     text: peer.address;
                     color: Theme.text-primary;
+                    font-family: Theme.font-family-mono;
                     font-size: Theme.font-badge;
-                    font-weight: 600;
+                    font-weight: 500;
                     overflow: elide;
                 }
                 Text {
@@ -280,6 +283,7 @@ export component DetailsPeersTab inherits VerticalLayout {
                 Text {
                     text: peer.speed-text;
                     color: Theme.status-success;
+                    font-family: Theme.font-family-mono;
                     font-size: Theme.font-badge;
                     font-weight: 600;
                     horizontal-alignment: right;
@@ -287,6 +291,7 @@ export component DetailsPeersTab inherits VerticalLayout {
                 Text {
                     text: peer.progress-text;
                     color: Theme.text-secondary;
+                    font-family: Theme.font-family-mono;
                     font-size: 10px;
                     horizontal-alignment: right;
                 }

@@ -13,10 +13,10 @@ component SearchChip inherits Rectangle {
     in property <bool> active: false;
     callback clicked();
 
-    height: 26px;
+    height: 28px;
     border-radius: Theme.radius-control;
-    background: active ? Theme.accent
-              : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+    background: ta.pressed ? Theme.bg-pressed
+              : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-card));
     border-width: 1px;
     border-color: active ? Theme.accent : Theme.border-default;
 
@@ -32,9 +32,9 @@ component SearchChip inherits Rectangle {
         alignment: center;
         Text {
             text: root.label;
-            color: active ? Theme.text-on-accent : Theme.text-secondary;
+            color: active ? Theme.text-primary : Theme.text-secondary;
             font-size: Theme.font-badge;
-            font-weight: active ? 600 : 500;
+            font-weight: active ? 600 : 400;
             vertical-alignment: center;
         }
     }
@@ -50,8 +50,8 @@ component SearchIconChip inherits Rectangle {
     height: 28px;
     min-width: 30px;
     border-radius: Theme.radius-control;
-    background: active ? Theme.accent-soft
-              : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
+    background: ta.pressed ? Theme.bg-pressed
+              : (active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : Theme.bg-card));
     border-width: 1px;
     border-color: active ? Theme.accent : Theme.border-default;
 
@@ -77,9 +77,9 @@ component SearchIconChip inherits Rectangle {
         }
         if label != "" : Text {
             text: root.label;
-            color: active ? Theme.accent : Theme.text-secondary;
+            color: active ? Theme.text-primary : Theme.text-secondary;
             font-size: Theme.font-badge;
-            font-weight: active ? 600 : 500;
+            font-weight: active ? 600 : 400;
             vertical-alignment: center;
         }
     }
@@ -91,13 +91,14 @@ component RowIconBtn inherits Rectangle {
     in property <bool> primary: false;
     callback clicked();
 
-    height: 26px;
+    height: 28px;
     min-width: 28px;
     border-radius: Theme.radius-control;
-    background: primary ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
-              : (ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle);
-    border-width: primary ? 0px : 1px;
-    border-color: Theme.border-default;
+    background: ta.pressed ? Theme.bg-pressed
+              : (primary ? (ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft)
+                         : (ta.has-hover ? Theme.bg-elevated : Theme.bg-card));
+    border-width: 1px;
+    border-color: primary ? Theme.accent : Theme.border-default;
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -106,14 +107,14 @@ component RowIconBtn inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
+        padding-left: 9px;
+        padding-right: 9px;
         alignment: center;
         Text {
             text: root.label;
-            color: primary ? Theme.text-on-accent : Theme.text-primary;
+            color: Theme.text-primary;
             font-size: Theme.font-badge;
-            font-weight: primary ? 700 : 500;
+            font-weight: primary ? 600 : 400;
             vertical-alignment: center;
         }
     }
@@ -362,9 +363,10 @@ export component SearchView inherits Rectangle {
                 spacing: 8px;
                 if SearchState.provider-summary != "" : Text {
                     text: SearchState.provider-summary;
-                    color: Theme.status-info;
+                    color: Theme.text-secondary;
+                    font-family: Theme.font-family-mono;
                     font-size: Theme.font-badge;
-                    font-weight: 600;
+                    font-weight: 500;
                 }
                 if SearchState.provider-summary != "" && SearchState.status-note != "" : Text {
                     text: "•";
