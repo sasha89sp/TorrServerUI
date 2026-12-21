@@ -235,8 +235,11 @@ pub fn spawn_prefetch_next_track(ctrl: &Arc<AppController>, gen: u64) {
             let Ok((url, ext)) = resolve_direct_track_playback_url(&next, ytdlp.as_deref(), proxy.as_deref()).await else {
                 return;
             };
+            if url.contains(".m3u8") || ext.eq_ignore_ascii_case("m3u8") {
+                return;
+            }
             let real_dest = dest.with_extension(ext);
-            if download_audio_to_file_proxied(&url, &real_dest, proxy.as_deref())
+            if download_audio_to_file_proxied_fallback(&url, &real_dest, proxy.as_deref())
                 .await
                 .is_ok()
             {
