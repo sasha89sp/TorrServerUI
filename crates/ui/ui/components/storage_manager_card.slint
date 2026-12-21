@@ -92,14 +92,15 @@ export component StorageManagerCard inherits Rectangle {
                 border-width: 1px;
                 border-color: Theme.border-default;
 
-                VerticalLayout {
+                FlexboxLayout {
                     padding: 10px;
-
-                    if !compact : HorizontalLayout {
-                        spacing: 10px;
-                        alignment: space-between;
+                    spacing-horizontal: 10px;
+                    spacing-vertical: 6px;
+                    alignment: space-between;
+                    cross-axis-alignment: center;
 
                     VerticalLayout {
+                        min-width: 210px;
                         horizontal-stretch: 1;
                         spacing: 3px;
                         alignment: center;
@@ -108,7 +109,7 @@ export component StorageManagerCard inherits Rectangle {
                             color: Theme.text-primary;
                             font-size: Theme.font-body;
                             font-weight: 600;
-                            overflow: elide;
+                            wrap: word-wrap;
                         }
                         Text {
                             text: cat.detail;
@@ -127,118 +128,49 @@ export component StorageManagerCard inherits Rectangle {
                         vertical-alignment: center;
                     }
 
-                    if cat.can-clear && cat.clear-label != "" : VerticalLayout {
-                        alignment: center;
-                        StBtn {
-                            label: cat.clear-label;
-                            danger: cat.id == "videos";
-                            clicked => { DownloadsState.clear-storage-category(cat.id); }
-                        }
-                    }
-                }
-
-                    if compact : VerticalLayout {
-                        spacing: 6px;
-                        alignment: start;
-
-                    Text {
-                        text: cat.title;
-                        color: Theme.text-primary;
-                        font-size: Theme.font-body;
-                        font-weight: 600;
-                        wrap: word-wrap;
-                    }
-                    Text {
-                        text: cat.detail;
-                        color: Theme.text-muted;
-                        font-size: Theme.font-badge;
-                        wrap: word-wrap;
-                    }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        Text {
-                            horizontal-stretch: 1;
-                            text: cat.size-text;
-                            color: cat.tone == 1 ? Theme.accent
-                                : (cat.tone == 3 ? Theme.status-success : Theme.text-primary);
-                            font-size: 14px;
-                            font-weight: 700;
-                            vertical-alignment: center;
-                        }
-                        if cat.can-clear && cat.clear-label != "" : StBtn {
-                            label: cat.clear-label;
-                            danger: cat.id == "videos";
-                            clicked => { DownloadsState.clear-storage-category(cat.id); }
-                        }
-                    }
+                    if cat.can-clear && cat.clear-label != "" : StBtn {
+                        label: cat.clear-label;
+                        danger: cat.id == "videos";
+                        clicked => { DownloadsState.clear-storage-category(cat.id); }
                     }
                 }
             }
         }
 
-        if !compact : HorizontalLayout {
-            spacing: 8px;
+        FlexboxLayout {
+            spacing-horizontal: 8px;
+            spacing-vertical: 6px;
             alignment: start;
             StBtn {
+                horizontal-stretch: compact ? 1 : 0;
                 label: "Сжать кеш (убрать кадры)";
                 clicked => { MetadataSettingsState.compact-poster-cache(); }
             }
             StBtn {
+                horizontal-stretch: compact ? 1 : 0;
                 label: Strings.storage-clear-posters;
                 clicked => { DownloadsState.clear-poster-cache(); }
             }
             StBtn {
+                horizontal-stretch: compact ? 1 : 0;
                 label: Strings.storage-clear-watched;
                 danger: true;
                 clicked => { DownloadsState.clear-watched-downloads(); }
             }
         }
 
-        if compact : VerticalLayout {
-            spacing: 8px;
-            StBtn {
-                label: "Сжать кеш (убрать кадры)";
-                clicked => { MetadataSettingsState.compact-poster-cache(); }
-            }
-            HorizontalLayout {
-                spacing: 8px;
-                StBtn {
-                    horizontal-stretch: 1;
-                    label: Strings.storage-clear-posters;
-                    clicked => { DownloadsState.clear-poster-cache(); }
-                }
-                StBtn {
-                    horizontal-stretch: 1;
-                    label: Strings.storage-clear-watched;
-                    danger: true;
-                    clicked => { DownloadsState.clear-watched-downloads(); }
-                }
-            }
-        }
-
-        if !compact : HorizontalLayout {
-            spacing: 8px;
+        FlexboxLayout {
+            spacing-horizontal: 8px;
+            spacing-vertical: 6px;
             alignment: start;
             StBtn {
-                label: "Экспорт настроек (.json)";
+                horizontal-stretch: compact ? 1 : 0;
+                label: compact ? "Экспорт (.json)" : "Экспорт настроек (.json)";
                 clicked => { SyncSecurityState.export-settings-json(); }
             }
             StBtn {
-                label: "Импорт настроек (.json)";
-                clicked => { SyncSecurityState.import-settings-json(); }
-            }
-        }
-
-        if compact : HorizontalLayout {
-            spacing: 8px;
-            StBtn {
-                horizontal-stretch: 1;
-                label: "Экспорт (.json)";
-                clicked => { SyncSecurityState.export-settings-json(); }
-            }
-            StBtn {
-                horizontal-stretch: 1;
-                label: "Импорт (.json)";
+                horizontal-stretch: compact ? 1 : 0;
+                label: compact ? "Импорт (.json)" : "Импорт настроек (.json)";
                 clicked => { SyncSecurityState.import-settings-json(); }
             }
         }

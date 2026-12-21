@@ -200,7 +200,7 @@ export component BrowserModal inherits Rectangle {
             Text {
                 text: BrowserState.status-note != ""
                     ? BrowserState.status-note
-                    : "Любой .onion-адрес идёт через встроенный Tor (arti-client) без утечки DNS. Клики по magnet: и скачанные .torrent перехватываются в AsrX с выбором (MatriX / Офлайн / Оба).";
+                    : "Любой .onion-адрес идёт через локальный Tor (sidecar) без утечки DNS. Клики по magnet: и скачанные .torrent перехватываются в AsrX с выбором (MatriX / Офлайн / Оба).";
                 color: BrowserState.status-note != "" ? Theme.accent : Theme.text-muted;
                 font-size: Theme.font-badge;
                 wrap: word-wrap;

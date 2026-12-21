@@ -125,66 +125,36 @@ export component EngineSettingsCard inherits Rectangle {
         }
 
         // Mode dropdown + quick controls
-        if !compact : HorizontalLayout {
+        FlexboxLayout {
             spacing: 8px;
+            alignment: start;
+            cross-axis-alignment: center;
             SelectDropdown {
-                width: 210px; popup-min-width: 220px;
-                options: [Strings.engine-mode-local, Strings.engine-mode-remote];
-                selected-index: root.engine-mode;
-                selected(idx, _) => { root.set-engine-mode(idx); }
-            }
-            Rectangle { horizontal-stretch: 1; }
-            EngineBtn { label: Strings.engine-btn-restart; clicked => { root.restart-engine(); } }
-            EngineBtn { label: Strings.engine-btn-open-web; clicked => { root.open-web-ui(); } }
-        }
-
-        if compact : VerticalLayout {
-            spacing: 8px;
-            SelectDropdown {
+                min-width: 190px;
+                preferred-width: 210px;
                 popup-min-width: 220px;
                 options: [Strings.engine-mode-local, Strings.engine-mode-remote];
                 selected-index: root.engine-mode;
                 selected(idx, _) => { root.set-engine-mode(idx); }
             }
-            HorizontalLayout {
-                spacing: 8px;
-                EngineBtn { horizontal-stretch: 1; label: Strings.engine-btn-restart; clicked => { root.restart-engine(); } }
-                EngineBtn { horizontal-stretch: 1; label: Strings.engine-btn-open-web; clicked => { root.open-web-ui(); } }
-            }
+            EngineBtn { label: Strings.engine-btn-restart; clicked => { root.restart-engine(); } }
+            EngineBtn { label: Strings.engine-btn-open-web; clicked => { root.open-web-ui(); } }
         }
 
         // Connection inputs
-        if !compact : HorizontalLayout {
+        FlexboxLayout {
             spacing: 8px;
-            height: 32px;
-            if engine-mode == 0 : LiteLineEdit { width: 110px; text <=> root.engine-port-text; placeholder-text: Strings.engine-port; }
-            if engine-mode == 1 : LiteLineEdit { horizontal-stretch: 2; text <=> root.engine-remote-url; placeholder-text: Strings.engine-remote-url; }
-            if engine-mode == 1 : EngineBtn { label: "Найти в сети"; clicked => { root.discover-lan-engine(); } }
-            LiteLineEdit { horizontal-stretch: 1; text <=> root.engine-auth-user; placeholder-text: Strings.engine-auth-user; }
-            LiteLineEdit { horizontal-stretch: 1; text <=> root.engine-auth-pass; input-type: password; placeholder-text: Strings.engine-auth-pass; }
+            alignment: stretch;
+            cross-axis-alignment: center;
+            if engine-mode == 0 : LiteLineEdit { min-width: 100px; preferred-width: 110px; height: compact ? 36px : 32px; text <=> root.engine-port-text; placeholder-text: Strings.engine-port; }
+            if engine-mode == 1 : LiteLineEdit { min-width: 180px; horizontal-stretch: 2; height: compact ? 36px : 32px; text <=> root.engine-remote-url; placeholder-text: Strings.engine-remote-url; }
+            if engine-mode == 1 : EngineBtn { height: compact ? 36px : 32px; label: "Найти в сети"; clicked => { root.discover-lan-engine(); } }
+            LiteLineEdit { min-width: 110px; horizontal-stretch: 1; height: compact ? 36px : 32px; text <=> root.engine-auth-user; placeholder-text: Strings.engine-auth-user; }
+            LiteLineEdit { min-width: 110px; horizontal-stretch: 1; height: compact ? 36px : 32px; text <=> root.engine-auth-pass; input-type: password; placeholder-text: Strings.engine-auth-pass; }
             EngineBtn {
+                height: compact ? 36px : 32px;
                 label: Strings.engine-btn-save-conn; primary: true;
                 clicked => { root.save-engine-connection(root.engine-port-text, root.engine-remote-url, root.engine-auth-user, root.engine-auth-pass); }
-            }
-        }
-
-        if compact : VerticalLayout {
-            spacing: 8px;
-            HorizontalLayout {
-                spacing: 6px; height: 36px;
-                if engine-mode == 0 : LiteLineEdit { horizontal-stretch: 1; text <=> root.engine-port-text; placeholder-text: Strings.engine-port; }
-                if engine-mode == 1 : LiteLineEdit { horizontal-stretch: 1; text <=> root.engine-remote-url; placeholder-text: Strings.engine-remote-url; }
-                if engine-mode == 1 : EngineBtn { height: 36px; label: "Найти в сети"; clicked => { root.discover-lan-engine(); } }
-            }
-            HorizontalLayout {
-                spacing: 6px; height: 36px;
-                LiteLineEdit { horizontal-stretch: 1; text <=> root.engine-auth-user; placeholder-text: Strings.engine-auth-user; }
-                LiteLineEdit { horizontal-stretch: 1; text <=> root.engine-auth-pass; input-type: password; placeholder-text: Strings.engine-auth-pass; }
-                EngineBtn {
-                    height: 36px;
-                    label: "Сохр."; primary: true;
-                    clicked => { root.save-engine-connection(root.engine-port-text, root.engine-remote-url, root.engine-auth-user, root.engine-auth-pass); }
-                }
             }
         }
 
@@ -219,10 +189,16 @@ export component EngineSettingsCard inherits Rectangle {
             }
         }
 
-        if !PlatformCapsState.is-android && !compact : HorizontalLayout {
+        if !PlatformCapsState.is-android : FlexboxLayout {
             spacing: 8px;
+            alignment: start;
+            cross-axis-alignment: center;
             SelectDropdown {
-                horizontal-stretch: 1; popup-min-width: 220px; options: root.matrix-releases; selected-index: -1;
+                min-width: 180px;
+                horizontal-stretch: 1;
+                popup-min-width: 220px;
+                options: root.matrix-releases;
+                selected-index: -1;
                 current-text: engine-selected-release == "auto" ? (matrix-latest-tag != "" ? ("Последняя (" + matrix-latest-tag + ")") : "Последняя (auto)") : engine-selected-release;
                 selected(_, tag) => { root.select-matrix-release(tag); }
             }
@@ -236,31 +212,6 @@ export component EngineSettingsCard inherits Rectangle {
             }
             EngineBtn { label: engine-downloading ? "Скачивание…" : Strings.engine-btn-download; primary: true; clicked => { root.download-matrix-release(); } }
             EngineBtn { label: Strings.engine-btn-pick-exe; clicked => { root.pick-local-engine-exe(); } }
-        }
-
-        if !PlatformCapsState.is-android && compact : VerticalLayout {
-            spacing: 8px;
-            HorizontalLayout {
-                spacing: 6px;
-                SelectDropdown {
-                    horizontal-stretch: 1; popup-min-width: 220px; options: root.matrix-releases; selected-index: -1;
-                    current-text: engine-selected-release == "auto" ? (matrix-latest-tag != "" ? ("Последняя (" + matrix-latest-tag + ")") : "Последняя (auto)") : engine-selected-release;
-                    selected(_, tag) => { root.select-matrix-release(tag); }
-                }
-                EngineBtn { label: "Auto"; active: engine-selected-release == "auto"; clicked => { root.select-matrix-release("auto"); } }
-                Rectangle {
-                    width: 30px; height: 30px; border-radius: Theme.radius-control;
-                    background: rel-c-ta.has-hover ? Theme.bg-elevated : Theme.bg-subtle;
-                    border-width: 1px; border-color: Theme.border-default;
-                    rel-c-ta := TouchArea { mouse-cursor: pointer; clicked => { root.refresh-matrix-releases(); } }
-                    Image { source: @image-url("../icons/refresh.svg"); width: 14px; height: 14px; colorize: Theme.text-primary; }
-                }
-            }
-            HorizontalLayout {
-                spacing: 6px;
-                EngineBtn { horizontal-stretch: 1; label: engine-downloading ? "Скачивание…" : Strings.engine-btn-download; primary: true; clicked => { root.download-matrix-release(); } }
-                EngineBtn { horizontal-stretch: 1; label: Strings.engine-btn-pick-exe; clicked => { root.pick-local-engine-exe(); } }
-            }
         }
 
         if engine-downloading : Rectangle {

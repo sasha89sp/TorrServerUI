@@ -16,7 +16,6 @@ path = "src/main.rs"
 [features]
 default = []
 embedded-awg = ["torrserver-infra/embedded-awg"]
-embedded-tor = ["torrserver-infra/embedded-tor"]
 p2p-community = ["dep:asrx-p2p"]
 
 [dependencies]

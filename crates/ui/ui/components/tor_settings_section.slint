@@ -57,19 +57,22 @@ export component TorSettingsSection inherits Rectangle {
         spacing: 8px;
         alignment: start;
 
-        if !compact : HorizontalLayout {
+        FlexboxLayout {
             spacing: 8px;
+            alignment: start;
+            cross-axis-alignment: center;
 
             CheckRow {
                 horizontal-stretch: 1;
-                label: "Встроенный Tor (arti-client, On-Demand)";
+                min-width: 180px;
+                label: "Tor (On-Demand sidecar)";
                 checked: VpnState.tor-enabled;
                 font-size: Theme.font-meta;
                 toggled => { VpnState.toggle-tor-enabled(); }
             }
 
             Rectangle {
-                height: 24px;
+                height: 26px;
                 border-radius: 5px;
                 background: VpnState.tor-running
                     ? Theme.status-success.transparentize(0.84)
@@ -94,64 +97,15 @@ export component TorSettingsSection inherits Rectangle {
                         font-size: Theme.font-badge;
                         font-weight: 600;
                         vertical-alignment: center;
+                        overflow: elide;
                     }
                 }
             }
 
             TorBtn {
                 label: VpnState.tor-bootstrapping ? "Отменить Tor" : "Проверить Tor";
-                tooltip-text: "Поднять встроенный Tor (arti-client) и проверить соединение (при подключении — отменить)";
-                clicked => {
-                    VpnState.test-tor-connection();
-                }
-            }
-        }
-
-        if compact : VerticalLayout {
-            spacing: 6px;
-            CheckRow {
-                label: "Встроенный Tor (arti-client, On-Demand)";
-                checked: VpnState.tor-enabled;
-                font-size: Theme.font-meta;
-                toggled => { VpnState.toggle-tor-enabled(); }
-            }
-            HorizontalLayout {
-                spacing: 8px;
-                Rectangle {
-                    horizontal-stretch: 1;
-                    height: 30px;
-                    border-radius: 5px;
-                    background: VpnState.tor-running
-                        ? Theme.status-success.transparentize(0.84)
-                        : (VpnState.tor-bootstrapping ? Theme.accent-soft : Theme.bg-subtle);
-                    border-width: 1px;
-                    border-color: VpnState.tor-running
-                        ? Theme.status-success.transparentize(0.45)
-                        : Theme.border-default;
-
-                    HorizontalLayout {
-                        padding-left: 8px;
-                        padding-right: 8px;
-                        Text {
-                            text: VpnState.tor-bootstrapping
-                                ? "Подключение..."
-                                : (VpnState.tor-running
-                                    ? "Tor активен"
-                                    : (VpnState.tor-enabled ? "Спит (0 МБ)" : "Выкл"));
-                            color: VpnState.tor-running
-                                ? Theme.status-success
-                                : (VpnState.tor-bootstrapping ? Theme.accent : Theme.text-secondary);
-                            font-size: Theme.font-badge;
-                            font-weight: 600;
-                            vertical-alignment: center;
-                            overflow: elide;
-                        }
-                    }
-                }
-                TorBtn {
-                    label: VpnState.tor-bootstrapping ? "Отменить Tor" : "Проверить Tor";
-                    clicked => { VpnState.test-tor-connection(); }
-                }
+                tooltip-text: "Поднять Tor (sidecar) и проверить соединение (при подключении — отменить)";
+                clicked => { VpnState.test-tor-connection(); }
             }
         }
 
@@ -189,11 +143,11 @@ export component TorSettingsSection inherits Rectangle {
             wrap: word-wrap;
         }
 
-        HorizontalLayout {
+        FlexboxLayout {
             spacing: 6px;
             alignment: start;
 
-            if !compact : TorBtn {
+            TorBtn {
                 label: VpnState.tor-pt-installing ? "Установка..."
                     : (VpnState.tor-pt-installed ? "lyrebird ✓" : "Установить lyrebird");
                 tooltip-text: "Скачать официальный транспорт lyrebird (obfs4 / Snowflake / WebTunnel) из Tor Expert Bundle в UserData/tor/";
@@ -222,17 +176,6 @@ export component TorSettingsSection inherits Rectangle {
             }
         }
 
-        if compact : HorizontalLayout {
-            spacing: 6px;
-            alignment: start;
-            TorBtn {
-                label: VpnState.tor-pt-installing ? "Установка..."
-                    : (VpnState.tor-pt-installed ? "lyrebird ✓" : "lyrebird");
-                accent: !VpnState.tor-pt-installed;
-                clicked => { VpnState.install-tor-lyrebird(); }
-            }
-        }
-
         Text {
             text: "Запасной эшелон режима «Авто» (если AmneziaWG недоступен) и автоматический маршрут для .onion-зеркал. Кеш хранится в UserData/tor/. Стриминг TorrServer и загрузки librqbit/aria2c всегда идут напрямую.";
             color: Theme.text-secondary;
@@ -240,35 +183,23 @@ export component TorSettingsSection inherits Rectangle {
             wrap: word-wrap;
         }
 
-        if !compact : HorizontalLayout {
+        FlexboxLayout {
             spacing: 6px;
-            height: 30px;
+            alignment: stretch;
+            cross-axis-alignment: center;
 
             LiteLineEdit {
+                min-width: 180px;
                 horizontal-stretch: 1;
+                height: compact ? 36px : 30px;
                 text <=> VpnState.tor-bridges-text;
-                placeholder-text: "Мосты Tor (obfs4 / snowflake / webtunnel — опционально, через ; или новую строку)";
+                placeholder-text: "Мосты Tor (obfs4 / snowflake / webtunnel)";
                 accepted(val) => { VpnState.save-tor-bridges(val); }
             }
 
             TorBtn {
                 label: "Сохранить мосты";
                 tooltip-text: "Сохранить пользовательские мосты Tor (obfs4 / Snowflake / WebTunnel) и переподключить Tor";
-                accent: true;
-                clicked => { VpnState.save-tor-bridges(VpnState.tor-bridges-text); }
-            }
-        }
-
-        if compact : VerticalLayout {
-            spacing: 6px;
-            LiteLineEdit {
-                height: 36px;
-                text <=> VpnState.tor-bridges-text;
-                placeholder-text: "Мосты Tor (obfs4 / snowflake / webtunnel)";
-                accepted(val) => { VpnState.save-tor-bridges(val); }
-            }
-            TorBtn {
-                label: "Сохранить мосты";
                 accent: true;
                 clicked => { VpnState.save-tor-bridges(VpnState.tor-bridges-text); }
             }

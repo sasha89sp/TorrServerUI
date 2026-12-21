@@ -3,7 +3,6 @@ import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { SearchState } from "../search_history_state.slint";
 import { MiniConsoleState, PlatformCapsState, PlaylistsState } from "../stage8_state.slint";
-import { SearchSettingsCard } from "search_settings_card.slint";
 import { SearchResultCard } from "search_result_card.slint";
 import { SearchInspector } from "search_inspector.slint";
 import { SearchFilterBar } from "search_filter_bar.slint";
@@ -122,6 +121,7 @@ component RowIconBtn inherits Rectangle {
 
 export component SearchView inherits Rectangle {
     in property <length> pane-width: 1100px;
+    callback open-search-settings();
     property <bool> show-config: false;
     property <bool> drawer-open: false;
     property <int> tv-sel-idx: 0;
@@ -327,9 +327,30 @@ export component SearchView inherits Rectangle {
                 }
             }
 
-            if root.show-config && !PlatformCapsState.simple-mode : SearchSettingsCard {
-                show-title: false;
-                compact: root.compact-card;
+            if root.show-config && !PlatformCapsState.simple-mode : Rectangle {
+                height: 36px;
+                border-radius: Theme.radius-control;
+                background: Theme.bg-surface;
+                border-width: 1px;
+                border-color: Theme.border-default;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 8px;
+                    Text {
+                        text: "Настройки RuTor / RuTracker / JacRed вынесены в Параметры";
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-meta;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    RowIconBtn {
+                        label: "Открыть";
+                        primary: true;
+                        clicked => { root.open-search-settings(); }
+                    }
+                }
             }
 
             SearchFilterBar {
@@ -428,28 +449,28 @@ export component SearchView inherits Rectangle {
             }
         }
 
-        // Inline right SearchInspector when enabled and pane is wide enough
-        if inline-inspector : HorizontalLayout {
-            width: 356px;
-            Rectangle { width: 1px; background: Theme.border-default; }
-            SearchInspector {
-                horizontal-stretch: 1;
-                show-close-button: false;
-            }
-        }
+        // Reserve width for docked SearchInspector
+        if inline-inspector : Rectangle { width: 356px; background: transparent; }
     }
 
-    // Drawer overlay on narrow / Split View panes
+    // Backdrop only in overlay drawer mode
     if !inline-inspector && SearchState.show-inspector && root.drawer-open : Rectangle {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
         background: #00000080;
         TouchArea { clicked => { root.drawer-open = false; } }
+    }
+
+    // Single SearchInspector instance for both docked and drawer overlay modes
+    if inline-inspector || (SearchState.show-inspector && root.drawer-open) : Rectangle {
+        width: min(356px, parent.width);
+        x: parent.width - self.width;
+        y: 0px;
+        height: parent.height;
+        background: Theme.bg-surface;
+        Rectangle { x: 0px; y: 0px; width: 1px; height: parent.height; background: Theme.border-default; }
         SearchInspector {
-            width: min(356px, parent.width);
-            x: parent.width - self.width;
-            y: 0px;
-            height: parent.height;
-            show-close-button: true;
+            x: 1px; y: 0px; width: max(0px, parent.width - 1px); height: parent.height;
+            show-close-button: !inline-inspector;
             close-requested => { root.drawer-open = false; }
         }
     }

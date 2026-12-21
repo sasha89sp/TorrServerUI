@@ -271,11 +271,7 @@ export component MainWindow inherits Window {
             x: 0px; y: 0px; width: parent.width; height: parent.height; spacing: 0px;
 
             if layout-mode == 2 : MobileHeader { engine-online: root.engine-online; }
-        if layout-mode == 2 && MobileUiState.status-bar-pos == 0 : StatusBar {
-            compact: true; engine-online: root.engine-online; engine-endpoint: root.engine-endpoint;
-            webdav-status: root.webdav-status; cpu-text: DiagnosticsState.cpu-text;
-            ram-text: DiagnosticsState.ws-text; ping-text: root.telemetry-ping; app-version: root.app-version;
-        }
+        top-sb-slot := Rectangle { height: (layout-mode == 2 && MobileUiState.status-bar-pos == 0) ? 28px : 0px; background: transparent; }
 
         if read-only-mode : Rectangle {
             height: 30px; background: Theme.status-warning.transparentize(0.82);
@@ -374,7 +370,7 @@ export component MainWindow inherits Window {
                         import-torrents-json => { root.import-torrents-json(); }
                     }
 
-                    if active-tab == 1 : SearchView { vertical-stretch: 1; pane-width: root.pane-width; }
+                    if active-tab == 1 : SearchView { vertical-stretch: 1; pane-width: root.pane-width; open-search-settings => { root.active-tab = 6; } }
                     if active-tab == 2 : DownloadsView { vertical-stretch: 1; narrow-pane: root.pane-width < 880px; }
                     if active-tab == 8 : MusicView { vertical-stretch: 1; compact: root.pane-width < 620px; }
                     if active-tab == 9 : CommunityView {
@@ -475,16 +471,18 @@ export component MainWindow inherits Window {
             compact: layout-mode == 2;
             open-music => { root.active-tab = 8; MusicState.select-subtab(0); }
         }
-        if (layout-mode != 2 && AppearanceState.show-status-bar) || (layout-mode == 2 && MobileUiState.status-bar-pos == 1) : StatusBar {
-            compact: layout-mode == 2; engine-online: root.engine-online; engine-endpoint: root.engine-endpoint;
-            webdav-status: root.webdav-status; cpu-text: DiagnosticsState.cpu-text;
-            ram-text: DiagnosticsState.ws-text; ping-text: root.telemetry-ping; app-version: root.app-version;
-        }
+        bot-sb-slot := Rectangle { height: ((layout-mode != 2 && AppearanceState.show-status-bar) || (layout-mode == 2 && MobileUiState.status-bar-pos == 1)) ? 28px : 0px; background: transparent; }
         if layout-mode == 2 && (!MobileUiState.hide-bottom-nav || MobileUiState.safe-bottom-inset > 0px) : MobileBottomNav {
             show-buttons: !MobileUiState.hide-bottom-nav;
             active-tab: root.active-tab; select-tab(idx) => { root.active-tab = idx; MiniConsoleState.hover-tooltip = ""; }
         }
     }
+        if (layout-mode != 2 && AppearanceState.show-status-bar) || layout-mode == 2 : StatusBar {
+            x: 0px; y: (layout-mode == 2 && MobileUiState.status-bar-pos == 0) ? top-sb-slot.y : bot-sb-slot.y; width: parent.width;
+            compact: layout-mode == 2; engine-online: root.engine-online; engine-endpoint: root.engine-endpoint;
+            webdav-status: root.webdav-status; cpu-text: DiagnosticsState.cpu-text;
+            ram-text: DiagnosticsState.ws-text; ping-text: root.telemetry-ping; app-version: root.app-version;
+        }
 
         if layout-mode == 2 : MobileDrawer {
             x: 0px; y: 0px; width: parent.width; height: parent.height;

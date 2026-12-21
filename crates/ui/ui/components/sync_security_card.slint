@@ -56,32 +56,19 @@ export component SyncSecurityCard inherits VerticalLayout {
             spacing: 10px;
             alignment: start;
 
-            if !compact : HorizontalLayout {
-                spacing: 8px;
+            FlexboxLayout {
+                spacing-horizontal: 8px;
+                spacing-vertical: 4px;
+                alignment: start;
+                cross-axis-alignment: center;
                 Text {
                     text: Strings.security-title;
                     color: Theme.text-primary;
                     font-size: Theme.font-panel-title;
                     font-weight: 600;
                     horizontal-stretch: 1;
+                    min-width: 180px;
                     vertical-alignment: center;
-                }
-                Text {
-                    text: SyncSecurityState.secret-status-text;
-                    color: SyncSecurityState.secret-unlocked ? Theme.status-success : Theme.status-warning;
-                    font-size: Theme.font-badge;
-                    font-weight: 600;
-                    vertical-alignment: center;
-                }
-            }
-
-            if compact : VerticalLayout {
-                spacing: 4px;
-                Text {
-                    text: Strings.security-title;
-                    color: Theme.text-primary;
-                    font-size: Theme.font-panel-title;
-                    font-weight: 600;
                     wrap: word-wrap;
                 }
                 Text {
@@ -89,6 +76,7 @@ export component SyncSecurityCard inherits VerticalLayout {
                     color: SyncSecurityState.secret-unlocked ? Theme.status-success : Theme.status-warning;
                     font-size: Theme.font-badge;
                     font-weight: 600;
+                    vertical-alignment: center;
                 }
             }
 
@@ -129,13 +117,17 @@ export component SyncSecurityCard inherits VerticalLayout {
                 }
             }
 
-            if !compact : HorizontalLayout {
-                spacing: 8px;
+            FlexboxLayout {
+                spacing-horizontal: 8px;
+                spacing-vertical: 6px;
+                alignment: start;
+                cross-axis-alignment: center;
                 LiteLineEdit {
+                    min-width: 210px;
                     horizontal-stretch: 1;
-                    height: 30px;
+                    height: compact ? 36px : 30px;
                     input-type: password;
-                    placeholder-text: Strings.security-master-placeholder;
+                    placeholder-text: compact ? "Мастер-пароль (мин. 6 симв.)" : Strings.security-master-placeholder;
                     text <=> root.master-pass-input;
                     accepted(val) => {
                         if SyncSecurityState.master-unlock-required {
@@ -145,52 +137,16 @@ export component SyncSecurityCard inherits VerticalLayout {
                         }
                     }
                 }
-                if SyncSecurityState.master-unlock-required : SyncBtn {
-                    label: Strings.security-btn-unlock;
+                SyncBtn {
+                    horizontal-stretch: compact ? 1 : 0;
+                    label: SyncSecurityState.master-unlock-required ? Strings.security-btn-unlock : Strings.security-btn-apply;
                     accent: true;
                     clicked => {
-                        SyncSecurityState.unlock-secret-store(root.master-pass-input);
-                        root.master-pass-input = "";
-                    }
-                }
-                if !SyncSecurityState.master-unlock-required : SyncBtn {
-                    label: Strings.security-btn-apply;
-                    accent: true;
-                    clicked => {
-                        SyncSecurityState.set-secret-mode(1, root.master-pass-input);
-                        root.master-pass-input = "";
-                    }
-                }
-            }
-
-            if compact : VerticalLayout {
-                spacing: 6px;
-                LiteLineEdit {
-                    height: 36px;
-                    input-type: password;
-                    placeholder-text: "Мастер-пароль (мин. 6 симв.)";
-                    text <=> root.master-pass-input;
-                    accepted(val) => {
                         if SyncSecurityState.master-unlock-required {
-                            SyncSecurityState.unlock-secret-store(val);
+                            SyncSecurityState.unlock-secret-store(root.master-pass-input);
                         } else {
-                            SyncSecurityState.set-secret-mode(1, val);
+                            SyncSecurityState.set-secret-mode(1, root.master-pass-input);
                         }
-                    }
-                }
-                if SyncSecurityState.master-unlock-required : SyncBtn {
-                    label: Strings.security-btn-unlock;
-                    accent: true;
-                    clicked => {
-                        SyncSecurityState.unlock-secret-store(root.master-pass-input);
-                        root.master-pass-input = "";
-                    }
-                }
-                if !SyncSecurityState.master-unlock-required : SyncBtn {
-                    label: Strings.security-btn-apply;
-                    accent: true;
-                    clicked => {
-                        SyncSecurityState.set-secret-mode(1, root.master-pass-input);
                         root.master-pass-input = "";
                     }
                 }
@@ -226,10 +182,12 @@ export component SyncSecurityCard inherits VerticalLayout {
                 toggled => { SyncSecurityState.toggle-webdav-enabled(); }
             }
 
-            if !compact : HorizontalLayout {
-                spacing: 12px;
+            FlexboxLayout {
+                spacing-horizontal: 12px;
+                spacing-vertical: 8px;
 
                 VerticalLayout {
+                    min-width: 190px;
                     horizontal-stretch: 1;
                     spacing: 4px;
                     Text { text: "Провайдер WebDAV"; color: Theme.text-muted; font-size: Theme.font-badge; }
@@ -241,33 +199,12 @@ export component SyncSecurityCard inherits VerticalLayout {
                 }
 
                 VerticalLayout {
+                    min-width: 190px;
                     horizontal-stretch: 1;
                     spacing: 4px;
                     Text { text: "Автобэкап локально"; color: Theme.text-muted; font-size: Theme.font-badge; }
                     SelectDropdown {
-                        align-right: true;
-                        options: ["Выкл", "Ежедневно", "Раз в 3 дня", "Еженедельно"];
-                        selected-index: SyncSecurityState.backup-schedule;
-                        selected(idx, _) => { SyncSecurityState.set-backup-schedule(idx); }
-                    }
-                }
-            }
-
-            if compact : VerticalLayout {
-                spacing: 8px;
-                VerticalLayout {
-                    spacing: 4px;
-                    Text { text: "Провайдер WebDAV"; color: Theme.text-muted; font-size: Theme.font-badge; }
-                    SelectDropdown {
-                        options: ["Яндекс Диск", "Облако Mail.ru", "Свой сервер (Custom)"];
-                        selected-index: SyncSecurityState.webdav-provider;
-                        selected(idx, _) => { SyncSecurityState.set-webdav-provider(idx); }
-                    }
-                }
-                VerticalLayout {
-                    spacing: 4px;
-                    Text { text: "Автобэкап локально"; color: Theme.text-muted; font-size: Theme.font-badge; }
-                    SelectDropdown {
+                        align-right: !compact;
                         options: ["Выкл", "Ежедневно", "Раз в 3 дня", "Еженедельно"];
                         selected-index: SyncSecurityState.backup-schedule;
                         selected(idx, _) => { SyncSecurityState.set-backup-schedule(idx); }
@@ -281,45 +218,29 @@ export component SyncSecurityCard inherits VerticalLayout {
                 text <=> SyncSecurityState.webdav-custom-url;
             }
 
-            if !compact : HorizontalLayout {
-                spacing: 8px;
+            FlexboxLayout {
+                spacing-horizontal: 8px;
+                spacing-vertical: 6px;
                 LiteLineEdit {
+                    min-width: 160px;
                     horizontal-stretch: 1;
-                    height: 30px;
-                    placeholder-text: "Folder (TorrServerUI)";
+                    height: compact ? 36px : 30px;
+                    placeholder-text: compact ? "Папка (TorrServerUI)" : "Folder (TorrServerUI)";
                     text <=> SyncSecurityState.webdav-folder;
                 }
                 LiteLineEdit {
+                    min-width: 160px;
                     horizontal-stretch: 1;
-                    height: 30px;
+                    height: compact ? 36px : 30px;
                     placeholder-text: "WebDAV Login / Email";
                     text <=> SyncSecurityState.webdav-user;
                 }
                 LiteLineEdit {
+                    min-width: 170px;
                     horizontal-stretch: 1;
-                    height: 30px;
+                    height: compact ? 36px : 30px;
                     input-type: password;
-                    placeholder-text: "App Password (SecretStore)";
-                    text <=> SyncSecurityState.webdav-pass;
-                }
-            }
-
-            if compact : VerticalLayout {
-                spacing: 6px;
-                LiteLineEdit {
-                    height: 36px;
-                    placeholder-text: "Папка (TorrServerUI)";
-                    text <=> SyncSecurityState.webdav-folder;
-                }
-                LiteLineEdit {
-                    height: 36px;
-                    placeholder-text: "WebDAV Login / Email";
-                    text <=> SyncSecurityState.webdav-user;
-                }
-                LiteLineEdit {
-                    height: 36px;
-                    input-type: password;
-                    placeholder-text: "Пароль приложения";
+                    placeholder-text: compact ? "Пароль приложения" : "App Password (SecretStore)";
                     text <=> SyncSecurityState.webdav-pass;
                 }
             }

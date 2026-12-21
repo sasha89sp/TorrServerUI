@@ -57,43 +57,17 @@ export component P2pSettingsCard inherits Rectangle {
         spacing: 12px;
         alignment: start;
 
-        if !compact : HorizontalLayout {
+        FlexboxLayout {
             spacing: 8px;
+            alignment: start;
+            cross-axis-alignment: center;
             Text {
                 text: "Сообщество P2P (asrx-p2p)";
                 color: Theme.text-primary;
                 font-size: Theme.font-panel-title;
                 font-weight: 600;
                 horizontal-stretch: 1;
-                vertical-alignment: center;
-            }
-            Rectangle {
-                height: 22px;
-                border-radius: 6px;
-                background: P2pState.running ? Theme.status-success.transparentize(0.84) : Theme.bg-subtle;
-                border-width: 1px;
-                border-color: P2pState.running ? Theme.status-success : Theme.border-default;
-                HorizontalLayout {
-                    padding-left: 8px;
-                    padding-right: 8px;
-                    Text {
-                        text: P2pState.running ? "Онлайн • Пиров: \{P2pState.connected-peers}" : P2pState.paused-reason;
-                        color: P2pState.running ? Theme.status-success : Theme.text-secondary;
-                        font-size: 11px;
-                        font-weight: 600;
-                        vertical-alignment: center;
-                    }
-                }
-            }
-        }
-
-        if compact : VerticalLayout {
-            spacing: 6px;
-            Text {
-                text: "Сообщество P2P (asrx-p2p)";
-                color: Theme.text-primary;
-                font-size: Theme.font-panel-title;
-                font-weight: 600;
+                min-width: 180px;
                 wrap: word-wrap;
             }
             Rectangle {
@@ -174,29 +148,17 @@ export component P2pSettingsCard inherits Rectangle {
                 }
                 LiteLineEdit {
                     height: compact ? 36px : 30px;
-                    placeholder-text: compact ? "Bootstrap репо (owner/repo)" : "GitHub-репозиторий bootstrap (owner/repo)";
+                    placeholder-text: "GitHub-репозиторий bootstrap (owner/repo)";
                     text <=> root.repo-edit;
                 }
                 LiteLineEdit {
                     height: compact ? 36px : 30px;
-                    placeholder-text: compact ? "Relay URL через запятую" : "Кастомные Relay URL через запятую (https://relay1..., https://relay2...)";
+                    placeholder-text: "Кастомные Relay URL через запятую (https://relay1..., https://relay2...)";
                     text <=> root.relays-edit;
                 }
-                if !compact : HorizontalLayout {
+                FlexboxLayout {
                     spacing: 8px;
                     alignment: start;
-                    P2pSetBtn {
-                        label: "Сохранить релеи и bootstrap";
-                        accent: true;
-                        clicked => { P2pState.save-network-settings(root.relays-edit, root.repo-edit); }
-                    }
-                    P2pSetBtn {
-                        label: "Загрузить bootstrap.json";
-                        clicked => { P2pState.check-bootstrap-now(); }
-                    }
-                }
-                if compact : VerticalLayout {
-                    spacing: 6px;
                     P2pSetBtn {
                         label: "Сохранить релеи и bootstrap";
                         accent: true;
@@ -225,36 +187,30 @@ export component P2pSettingsCard inherits Rectangle {
                     font-weight: 600;
                     wrap: word-wrap;
                 }
-                if !compact : HorizontalLayout {
+                FlexboxLayout {
                     spacing: 8px;
+                    alignment: stretch;
                     VerticalLayout {
+                        min-width: 180px;
                         horizontal-stretch: 1;
                         spacing: 4px;
-                        Text { text: "TTL групповых чатов (дней, 0 = вечно):"; color: Theme.text-secondary; font-size: Theme.font-badge; }
-                        LiteLineEdit { height: 28px; text <=> root.ttl-edit; }
+                        Text { text: "TTL групповых чатов (дней, 0 = вечно):"; color: Theme.text-secondary; font-size: Theme.font-badge; wrap: word-wrap; }
+                        LiteLineEdit { height: compact ? 36px : 28px; text <=> root.ttl-edit; }
                     }
                     VerticalLayout {
+                        min-width: 180px;
                         horizontal-stretch: 1;
                         spacing: 4px;
-                        Text { text: "LRU-кеш вложений (ГБ, мин. 1 ГБ):"; color: Theme.text-secondary; font-size: Theme.font-badge; }
-                        LiteLineEdit { height: 28px; text <=> root.limit-edit; }
+                        Text { text: "LRU-кеш вложений (ГБ, мин. 1 ГБ):"; color: Theme.text-secondary; font-size: Theme.font-badge; wrap: word-wrap; }
+                        LiteLineEdit { height: compact ? 36px : 28px; text <=> root.limit-edit; }
                     }
-                }
-                if compact : VerticalLayout {
-                    spacing: 6px;
-                    Text { text: "TTL групповых чатов (дней, 0 = вечно):"; color: Theme.text-secondary; font-size: Theme.font-badge; wrap: word-wrap; }
-                    LiteLineEdit { height: 36px; text <=> root.ttl-edit; }
-                    Text { text: "LRU-кеш вложений (ГБ, мин. 1 ГБ):"; color: Theme.text-secondary; font-size: Theme.font-badge; wrap: word-wrap; }
-                    LiteLineEdit { height: 36px; text <=> root.limit-edit; }
                 }
                 CheckRow {
                     label: "Никогда не удалять сообщения с magnet: ссылками и FileTicket при автоочистке";
                     checked: P2pState.preserve-links;
-                    toggled => {
-                        P2pState.preserve-links = !P2pState.preserve-links;
-                    }
+                    toggled => { P2pState.preserve-links = !P2pState.preserve-links; }
                 }
-                if !compact : HorizontalLayout {
+                FlexboxLayout {
                     spacing: 8px;
                     alignment: start;
                     P2pSetBtn {
@@ -271,29 +227,6 @@ export component P2pSettingsCard inherits Rectangle {
                     P2pSetBtn {
                         label: "Бэкап ключей и ЛС";
                         clicked => { P2pState.run-important-backup(); }
-                    }
-                }
-                if compact : VerticalLayout {
-                    spacing: 6px;
-                    P2pSetBtn {
-                        label: "Применить лимиты";
-                        accent: true;
-                        clicked => {
-                            P2pState.save-retention-settings(root.ttl-edit.to-float(), root.limit-edit.to-float(), P2pState.preserve-links);
-                        }
-                    }
-                    HorizontalLayout {
-                        spacing: 6px;
-                        P2pSetBtn {
-                            horizontal-stretch: 1;
-                            label: "Сжать БД";
-                            clicked => { P2pState.run-maintenance-now(); }
-                        }
-                        P2pSetBtn {
-                            horizontal-stretch: 1;
-                            label: "Бэкап ключей";
-                            clicked => { P2pState.run-important-backup(); }
-                        }
                     }
                 }
             }
@@ -316,11 +249,11 @@ export component P2pSettingsCard inherits Rectangle {
                 }
                 LiteLineEdit {
                     height: compact ? 36px : 28px;
-                    placeholder-text: compact ? "Мастер-пароль (опц.)" : "Мастер-пароль для шифрования/импорта (опционально)";
+                    placeholder-text: "Мастер-пароль для шифрования/импорта (опционально)";
                     input-type: password;
                     text <=> root.pass-edit;
                 }
-                if !compact : HorizontalLayout {
+                FlexboxLayout {
                     spacing: 8px;
                     alignment: start;
                     P2pSetBtn {
@@ -334,26 +267,6 @@ export component P2pSettingsCard inherits Rectangle {
                     P2pSetBtn {
                         label: "Импорт из файла";
                         clicked => { P2pState.import-identity-file(root.pass-edit); }
-                    }
-                }
-                if compact : VerticalLayout {
-                    spacing: 6px;
-                    P2pSetBtn {
-                        label: "Показать 24 слова (BIP39)";
-                        clicked => { P2pState.export-identity-words(root.pass-edit); }
-                    }
-                    HorizontalLayout {
-                        spacing: 6px;
-                        P2pSetBtn {
-                            horizontal-stretch: 1;
-                            label: "Экспорт файла";
-                            clicked => { P2pState.export-identity-file(root.pass-edit); }
-                        }
-                        P2pSetBtn {
-                            horizontal-stretch: 1;
-                            label: "Импорт файла";
-                            clicked => { P2pState.import-identity-file(root.pass-edit); }
-                        }
                     }
                 }
                 if P2pState.exported-seed-text != "" : HorizontalLayout {
@@ -370,24 +283,15 @@ export component P2pSettingsCard inherits Rectangle {
                         clicked => { P2pState.copy-p2p-text(P2pState.exported-seed-text, "Seed-фраза"); }
                     }
                 }
-                if !compact : HorizontalLayout {
+                FlexboxLayout {
                     spacing: 8px;
+                    alignment: stretch;
+                    cross-axis-alignment: center;
                     LiteLineEdit {
+                        min-width: 180px;
                         horizontal-stretch: 1;
-                        height: 28px;
+                        height: compact ? 36px : 28px;
                         placeholder-text: "Вставьте 12/24 слова для восстановления на новом ПК...";
-                        text <=> root.import-words-edit;
-                    }
-                    P2pSetBtn {
-                        label: "Восстановить";
-                        clicked => { P2pState.import-identity-words(root.import-words-edit, root.pass-edit); }
-                    }
-                }
-                if compact : VerticalLayout {
-                    spacing: 6px;
-                    LiteLineEdit {
-                        height: 36px;
-                        placeholder-text: "12/24 слова для восстановления...";
                         text <=> root.import-words-edit;
                     }
                     P2pSetBtn {

@@ -7,11 +7,9 @@ license.workspace = true
 [features]
 default = []
 embedded-awg = ["dep:boringtun", "dep:smoltcp"]
-embedded-tor = ["dep:arti-client"]
 
 [dependencies]
 argon2.workspace = true
-arti-client = { workspace = true, optional = true }
 base64.workspace = true
 blake3.workspace = true
 boringtun = { workspace = true, optional = true }

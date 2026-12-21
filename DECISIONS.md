@@ -1082,3 +1082,18 @@
   - **Итог по зависимостям `std-widgets.slint`:** из 134 `.slint`-файлов импорт `std-widgets.slint` остался только в 7 (`ListView` в 3 файлах Сообщества, `Slider` в 3 файлах плеера, `Palette` в `main.slint`).
   - Разбиение вкладок на отдельные крейты `slint-build` не применялось: Slint `1.9` не поддерживает композицию сгенерированных компонентов из разных крейтов внутри одного `MainWindow`.
 - **Причина:** После снижения генерации со `136.4 МБ` до `87.1 МБ` (ADR-083) убирает оставшееся раздувание `std-widgets` и blur-фильтров в одном монолитном `.rs`-файле `torrserver-ui`, ускоряя сборку и снижая нагрузку на LLVM и программный рендер.
+
+## ADR-085: Удаление опционального `arti-client 0.26`, переход на Slint `1.19`, удаление 5 двойных вставок и `FlexboxLayout` (`v1.5.0`)
+- **Дата:** 2026-12-21
+- **Решение:**
+  - **Новые Rust-крейты в `Cargo.toml` не добавлялись.** Удалена неиспользуемая по умолчанию опциональная зависимость `arti-client 0.26` и фича `embedded-tor` (`Cargo.toml`, `crates/infra/Cargo.toml`, `crates/app/Cargo.toml`, `crates/infra/src/vpn/{mod,embedded_tor,embedded_tor_pt}.rs`): везде по умолчанию работает внешний `tor` sidecar (`external_tor.rs`), при этом совместимые типы `EmbeddedTorBackend`, `TorInner`, `TorRuntimeStatus`, `BG_FAIL_COOLDOWN_SECS` и `extract_requested_transports` сохранены без правки вызывающего кода.
+  - **Обновление Slint до `1.19`:** снятие конфликта `typed-index-collections` (`~3.1.0` из `tor-netdir 0.26` vs `^3.2` в `i-slint-compiler 1.19`) позволило поднять `slint` и `slint-build` с `"1.9"` до `"1.19"` — забираем более компактный кодоген `1.18+` и встроенный `FlexboxLayout`.
+  - **Удалены 5 двойных вставок тяжёлых компонентов:**
+    - `search_view.slint`: убрана встроенная `SearchSettingsCard` (заменена на компактную однострочную плашку с `open-search-settings()`, ведущую на вкладку настроек `6` в `main.slint`); двойной `SearchInspector` (док / оверлей) объединён в один экземпляр с правым позиционированием.
+    - `community_view.slint`: двойной `CommunityDrawer` (док / оверлей) объединён в один экземпляр.
+    - `mobile_drawer.slint`: убрана копия `SidebarConsole` — заменена на компактную 36px-строку статуса движка с кнопкой `MiniConsoleState.restart-matrix()`.
+    - `main.slint`: двойной `StatusBar` (сверху / снизу) объединён в один экземпляр, позиционируемый по `top-sb-slot.y` / `bot-sb-slot.y`.
+  - **Схлопывание веток `if compact / if !compact` на `FlexboxLayout`:** в 10 карточках и секциях настроек (`search_settings_card`, `tor_settings_section`, `p2p_settings_card`, `engine_settings_card`, `vpn_settings_card`, `sync_security_card`, `storage_downloads_card`, `metadata_settings_card`, `storage_manager_card`, `engine_tuning_section`) дублированные desktop/compact разметки заменены на 35 адаптивных блоков `FlexboxLayout` с `min-width` и `horizontal-stretch`; общее число условий `if compact / !compact / narrow-pane` снижено с `212` до `137`, а объём `.slint` сократился до `32 198` строк (`136` файлов).
+  - **Актуализация текстов Tor sidecar:** обновлены подсказки в `browser_modal.slint` и `sidebar_console_toggles.slint` (`arti-client` → `sidecar`).
+- **Причина:** После ADR-084 генерация `slint-build` снизилась лишь до `81.8 МБ` (`6.5s`) из-за дублированных тяжёлых экранов и веток `if compact`. Переход на Slint `1.19`, удаление 5 двойных вставок и `FlexboxLayout` напрямую уменьшают размер генерируемого `.rs`-файла и ускоряют однопоточный фронтенд `rustc` без переписывания Rust-мостов.
+

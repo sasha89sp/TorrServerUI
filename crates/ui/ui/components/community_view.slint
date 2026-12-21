@@ -48,58 +48,70 @@ export component CommunityView inherits Rectangle {
             }
         }
 
-        // Zones 2, 3, 4: Room Sidebar + Main Workspace + Optional Slide-out Inspector Drawer
-        HorizontalLayout {
-            vertical-stretch: 1;
-            spacing: 0px;
-
-            // Zone 2: Room sidebar (always visible on Desktop/Tablet, toggleable on Android/compact)
-            if !root.compact || !P2pState.mobile-show-content : CommunitySidebar {
-                full-width: root.compact;
-            }
-
-            // Zone 3: Active Chat or Eternal Catalog view
-            if !root.compact || P2pState.mobile-show-content : Rectangle {
-                horizontal-stretch: 1;
-                background: Theme.bg-base;
-
-                if P2pState.active-room-kind == 0 : CommunityCatalogView {
-                    width: parent.width;
-                    height: parent.height;
-                    compact: root.compact;
-                }
-
-                if P2pState.active-room-kind != 0 : CommunityChatView {
-                    width: parent.width;
-                    height: parent.height;
-                    compact: root.compact;
-                }
-            }
-
-            // Zone 4 (docked mode on wide Desktop): 320px right inspector drawer
-            if P2pState.drawer-open && !root.drawer-overlay : CommunityDrawer {}
-        }
-    }
-
-    // Zone 4 (overlay mode on narrow Desktop / Tablet / Android)
-    if P2pState.drawer-open && root.drawer-overlay : Rectangle {
-        x: 0px;
-        y: 44px;
-        width: parent.width;
-        height: max(0px, parent.height - 44px);
-        background: #00000066;
-        TouchArea { clicked => { P2pState.close-drawer(); } }
+        // Zones 2, 3, 4: Room Sidebar + Main Workspace + Single Slide-out/Docked Inspector Drawer
         Rectangle {
-            x: parent.width - min(320px, parent.width);
-            y: 0px;
-            width: min(320px, parent.width);
-            height: parent.height;
-            TouchArea {}
-            CommunityDrawer {
+            vertical-stretch: 1;
+
+            HorizontalLayout {
                 x: 0px;
                 y: 0px;
                 width: parent.width;
                 height: parent.height;
+                spacing: 0px;
+
+                // Zone 2: Room sidebar (always visible on Desktop/Tablet, toggleable on Android/compact)
+                if !root.compact || !P2pState.mobile-show-content : CommunitySidebar {
+                    full-width: root.compact;
+                }
+
+                // Zone 3: Active Chat or Eternal Catalog view
+                if !root.compact || P2pState.mobile-show-content : Rectangle {
+                    horizontal-stretch: 1;
+                    background: Theme.bg-base;
+
+                    if P2pState.active-room-kind == 0 : CommunityCatalogView {
+                        width: parent.width;
+                        height: parent.height;
+                        compact: root.compact;
+                    }
+
+                    if P2pState.active-room-kind != 0 : CommunityChatView {
+                        width: parent.width;
+                        height: parent.height;
+                        compact: root.compact;
+                    }
+                }
+
+                // Reserve width when docked on wide Desktop
+                if P2pState.drawer-open && !root.drawer-overlay : Rectangle {
+                    width: 320px;
+                    background: transparent;
+                }
+            }
+
+            // Backdrop only in overlay mode
+            if P2pState.drawer-open && root.drawer-overlay : Rectangle {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                background: #00000066;
+                TouchArea { clicked => { P2pState.close-drawer(); } }
+            }
+
+            // Single CommunityDrawer instance for both docked and overlay modes
+            if P2pState.drawer-open : Rectangle {
+                x: parent.width - min(320px, parent.width);
+                y: 0px;
+                width: min(320px, parent.width);
+                height: parent.height;
+                TouchArea {}
+                CommunityDrawer {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                }
             }
         }
     }

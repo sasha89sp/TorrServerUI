@@ -23,8 +23,8 @@ anyhow = "1.0"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 tokio = { version = "1.41", features = ["rt-multi-thread", "sync", "time", "macros", "fs", "io-util", "net", "process"] }
-slint = { version = "1.9", default-features = false, features = ["compat-1-2", "std", "renderer-software", "raw-window-handle-06"] }
-slint-build = "1.9"
+slint = { version = "1.19", default-features = false, features = ["compat-1-2", "std", "renderer-software", "raw-window-handle-06"] }
+slint-build = "1.19"
 winreg = "0.52"
 sha2 = "0.10"
 blake3 = "1.5"
@@ -57,7 +57,6 @@ souvlaki = "0.8"
 librqbit = { version = "=9.1.0", default-features = false, features = ["rust-tls"] }
 boringtun = { version = "0.7.1", default-features = false }
 smoltcp = { version = "0.12.0", default-features = false, features = ["std", "alloc", "medium-ip", "proto-ipv4", "socket-tcp", "socket-udp"] }
-arti-client = { version = "0.26.0", default-features = false, features = ["tokio", "rustls", "static-sqlite", "compression", "onion-service-client", "bridge-client", "pt-client"] }
 iroh = "1.0.3"
 iroh-gossip = "0.103"
 bip39 = "2.1"

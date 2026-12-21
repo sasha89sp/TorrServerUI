@@ -3,7 +3,6 @@ import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { MiniConsoleState, MobileUiState, PlatformCapsState } from "../stage8_state.slint";
 import { DiagnosticsState } from "../stage67_state.slint";
-import { SidebarConsole } from "sidebar_console.slint";
 
 component DrawerNavItem inherits Rectangle {
     in property <image> icon;
@@ -279,10 +278,43 @@ export component MobileDrawer inherits Rectangle {
                 }
             }
 
-            if !PlatformCapsState.simple-mode : SidebarConsole {
-                icons-only: false;
-                engine-online: root.engine-online;
-                engine-label: root.engine-label;
+            if !PlatformCapsState.simple-mode : Rectangle {
+                height: 36px;
+                background: Theme.bg-card;
+                Rectangle { y: 0px; height: 1px; background: Theme.border-default; }
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 8px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 8px;
+                            height: 8px;
+                            border-radius: 4px;
+                            background: root.engine-online ? Theme.status-success : Theme.status-warning;
+                        }
+                    }
+                    Text {
+                        text: root.engine-label;
+                        color: Theme.text-primary;
+                        font-size: Theme.font-meta;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    TouchArea {
+                        width: 28px;
+                        mouse-cursor: pointer;
+                        clicked => { MiniConsoleState.restart-matrix(); }
+                        Image {
+                            source: @image-url("../icons/refresh.svg");
+                            width: 14px;
+                            height: 14px;
+                            colorize: Theme.text-secondary;
+                        }
+                    }
+                }
             }
         }
     }

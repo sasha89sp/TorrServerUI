@@ -115,8 +115,8 @@ export component SidebarConsoleToggles inherits VerticalLayout {
             label: "Tor";
             active: MiniConsoleState.tor-running;
             tooltip-text: MiniConsoleState.tor-running
-                ? "Выгрузить встроенный Tor (arti-client) из памяти"
-                : "Запустить встроенный Tor (arti-client)";
+                ? "Остановить локальный Tor (sidecar) и выгрузить из памяти"
+                : "Запустить локальный Tor (sidecar)";
             clicked => { MiniConsoleState.toggle-tor-power(); }
         }
     }
