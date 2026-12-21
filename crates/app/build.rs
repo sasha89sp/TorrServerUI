@@ -4,8 +4,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn main() {
+    println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=app.manifest");
     println!("cargo:rerun-if-changed=assets/AsrX.ico");
+    println!("cargo:rerun-if-changed=assets/tray.ico");
     println!("cargo:rerun-if-changed=../../CHANGELOG.md");
     println!("cargo:rerun-if-changed=../../Cargo.toml");
     println!("cargo:rerun-if-env-changed=ASRX_RC_NUMBER");
@@ -46,10 +48,10 @@ fn compile_windows_icon_resource() -> Option<PathBuf> {
     let ico_bytes = include_bytes!("assets/AsrX.ico");
     fs::write(&ico_path, ico_bytes).ok()?;
 
-    let pkg_ver = env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "1.4.0".to_string());
+    let pkg_ver = env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "1.5.0".to_string());
     let mut parts = pkg_ver.split('.');
     let major: u16 = parts.next().and_then(|s| s.parse().ok()).unwrap_or(1);
-    let minor: u16 = parts.next().and_then(|s| s.parse().ok()).unwrap_or(4);
+    let minor: u16 = parts.next().and_then(|s| s.parse().ok()).unwrap_or(5);
     let patch: u16 = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
     let rc_raw = env::var("ASRX_RC_NUMBER").unwrap_or_default();
     let rc_trimmed = rc_raw.trim();
@@ -86,20 +88,90 @@ fn compile_windows_icon_resource() -> Option<PathBuf> {
            END\n\
          END\n"
     );
-    fs::write(&rc_path, rc_content).ok()?;
+    let _ = fs::write(&rc_path, rc_content);
 
-    let rc_exe = find_rc_exe()?;
-    let status = Command::new(rc_exe)
-        .current_dir(&out_dir)
-        .args(["/nologo", "/fo"])
-        .arg(&res_path)
-        .arg(&rc_path)
-        .status()
-        .ok()?;
-    if status.success() && res_path.is_file() {
-        Some(res_path)
-    } else {
-        None
+    if let Some(rc_exe) = find_rc_exe() {
+        if let Ok(status) = Command::new(rc_exe)
+            .current_dir(&out_dir)
+            .args(["/nologo", "/fo"])
+            .arg(&res_path)
+            .arg(&rc_path)
+            .status()
+        {
+            if status.success() && res_path.is_file() {
+                return Some(res_path);
+            }
+        }
+    }
+
+    println!(
+        "cargo:warning=rc.exe unavailable or failed; using built-in Rust Win32 .res icon emitter"
+    );
+    write_fallback_icon_res(ico_bytes, &res_path)
+}
+
+fn write_fallback_icon_res(ico: &[u8], res_path: &Path) -> Option<PathBuf> {
+    if ico.len() < 6 {
+        return None;
+    }
+    let reserved = u16::from_le_bytes([ico[0], ico[1]]);
+    let res_type = u16::from_le_bytes([ico[2], ico[3]]);
+    let count = u16::from_le_bytes([ico[4], ico[5]]) as usize;
+    if reserved != 0 || res_type != 1 || count == 0 || ico.len() < 6 + count * 16 {
+        return None;
+    }
+
+    let mut out = Vec::with_capacity(ico.len() + 512);
+    // Mandatory 32-byte empty Win32 .res preamble header.
+    out.extend_from_slice(&0u32.to_le_bytes());
+    out.extend_from_slice(&32u32.to_le_bytes());
+    out.extend_from_slice(&0xFFFFu16.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&0xFFFFu16.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&[0u8; 16]);
+
+    let mut grp = Vec::with_capacity(6 + count * 14);
+    grp.extend_from_slice(&0u16.to_le_bytes());
+    grp.extend_from_slice(&1u16.to_le_bytes());
+    grp.extend_from_slice(&(count as u16).to_le_bytes());
+
+    for i in 0..count {
+        let entry = &ico[6 + i * 16..6 + (i + 1) * 16];
+        let size = u32::from_le_bytes([entry[8], entry[9], entry[10], entry[11]]) as usize;
+        let offset = u32::from_le_bytes([entry[12], entry[13], entry[14], entry[15]]) as usize;
+        if size == 0 || offset.checked_add(size).map_or(true, |end| end > ico.len()) {
+            return None;
+        }
+        let icon_id = (i + 1) as u16;
+        push_win32_res_entry(&mut out, 3, icon_id, 0x1010, &ico[offset..offset + size]);
+        grp.extend_from_slice(&entry[0..12]);
+        grp.extend_from_slice(&icon_id.to_le_bytes());
+    }
+
+    push_win32_res_entry(&mut out, 14, 1, 0x1030, &grp);
+    fs::write(res_path, out).ok()?;
+    Some(res_path.to_path_buf())
+}
+
+fn push_win32_res_entry(buf: &mut Vec<u8>, res_type: u16, res_id: u16, flags: u16, data: &[u8]) {
+    while buf.len() % 4 != 0 {
+        buf.push(0);
+    }
+    buf.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    buf.extend_from_slice(&32u32.to_le_bytes());
+    buf.extend_from_slice(&0xFFFFu16.to_le_bytes());
+    buf.extend_from_slice(&res_type.to_le_bytes());
+    buf.extend_from_slice(&0xFFFFu16.to_le_bytes());
+    buf.extend_from_slice(&res_id.to_le_bytes());
+    buf.extend_from_slice(&0u32.to_le_bytes());
+    buf.extend_from_slice(&flags.to_le_bytes());
+    buf.extend_from_slice(&0x0409u16.to_le_bytes());
+    buf.extend_from_slice(&0u32.to_le_bytes());
+    buf.extend_from_slice(&0u32.to_le_bytes());
+    buf.extend_from_slice(data);
+    while buf.len() % 4 != 0 {
+        buf.push(0);
     }
 }
 

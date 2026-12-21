@@ -37,6 +37,7 @@ pub mod voice_recorder;
 pub mod webview_macos;
 pub mod webview_win;
 pub mod win_capture;
+pub mod win_icon;
 pub mod win_proxy;
 pub mod window_win;
 
@@ -83,7 +84,10 @@ pub use player::{
 pub use player_ipc::{launch_video_player_with_ipc, PlayerIpcHandle, PlayerLaunchRequest};
 pub use power::{execute_power_action, supports_os_power_actions};
 pub use priority::{set_current_process_high_priority, set_process_priority_by_pid};
-pub use process_guard::{init_process_guard, register_sidecar_child, unregister_sidecar_pid};
+pub use process_guard::{
+    init_process_guard, register_sidecar_child, register_sidecar_pid,
+    terminate_orphaned_process_by_exe, unregister_sidecar_pid,
+};
 pub use profiler::{launch_external_module, sample_pid_memory_bytes, ProcessProfiler};
 pub use single_instance::{
     acquire_single_instance, acquire_single_instance_with_wait, data_dir_fingerprint,
@@ -102,8 +106,9 @@ pub use win_proxy::{
     cleanup_stale_asrx_win_proxy, enable_windows_system_proxy, restore_windows_system_proxy,
     supports_windows_system_proxy, WinProxySnapshot,
 };
+pub use win_icon::{apply_window_icon, init_windows_app_identity};
 pub use window_win::{
-    apply_window_dark_titlebar, apply_window_geometry, apply_window_icon, capture_window_geometry,
+    apply_window_dark_titlebar, apply_window_geometry, capture_window_geometry,
     clamp_geometry_dimensions, hide_native_window, install_torrent_drop_handler, open_url_in_browser,
     restore_and_focus_window, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH,
 };

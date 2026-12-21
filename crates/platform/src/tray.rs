@@ -173,7 +173,7 @@ fn spawn_windows_tray(
 
 #[cfg(any(target_os = "windows", test))]
 fn load_tray_icon_rgba() -> Vec<u8> {
-    include_bytes!("../../app/assets/tray_32.rgba").to_vec()
+    include_bytes!("../../app/assets/icon_32.rgba").to_vec()
 }
 
 #[cfg(test)]

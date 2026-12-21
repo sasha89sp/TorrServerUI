@@ -173,6 +173,10 @@ pub(super) async fn handle_tv_remux_request(
         return true;
     };
 
+    if let Some(pid) = child.id() {
+        torrserver_platform::register_sidecar_pid("ffmpeg", pid, true);
+    }
+
     let Some(mut stdout) = child.stdout.take() else {
         let _ = child.kill().await;
         return true;

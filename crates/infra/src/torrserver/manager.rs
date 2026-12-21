@@ -26,6 +26,7 @@ pub struct LocalEngineManager {
     keep_alive_on_exit: Arc<AtomicBool>,
     high_priority: Arc<AtomicBool>,
     manually_stopped: Arc<AtomicBool>,
+    adopted_orphan_checked: Arc<AtomicBool>,
     consecutive_failures: Arc<Mutex<u32>>,
 }
 
@@ -37,6 +38,7 @@ impl LocalEngineManager {
             keep_alive_on_exit: Arc::new(AtomicBool::new(keep_alive_on_exit)),
             high_priority: Arc::new(AtomicBool::new(high_priority)),
             manually_stopped: Arc::new(AtomicBool::new(false)),
+            adopted_orphan_checked: Arc::new(AtomicBool::new(false)),
             consecutive_failures: Arc::new(Mutex::new(0)),
         }
     }
@@ -113,6 +115,20 @@ impl LocalEngineManager {
 
         let probe = client.probe_echo().await;
         if probe.health == EngineHealth::Online {
+            let keep_alive = self.keep_alive_on_exit.load(Ordering::Relaxed);
+            if !keep_alive
+                && self.managed_pid().is_none()
+                && !self.adopted_orphan_checked.swap(true, Ordering::Relaxed)
+            {
+                let bin = self.resolve_binary_path(&settings.custom_binary_path);
+                if bin == self.default_binary_path()
+                    && bin.is_file()
+                    && torrserver_platform::terminate_orphaned_process_by_exe(&bin)
+                {
+                    self.spawn_process(&bin, settings)?;
+                    return Ok(true);
+                }
+            }
             return Ok(false);
         }
 

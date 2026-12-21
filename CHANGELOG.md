@@ -3,6 +3,10 @@
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
 ## [1.5.0] - 2026-12-21
+- **Исправление сборки таблицы, единая иконка `AsrX` и группировка в Диспетчере задач Windows (ADR-093):**
+  - Исправлены ошибки сборки Rust (`clean_media_title` в `table_config.rs`) и Slint 1.19 (`col-meta`/`row-data` в `unified_table_row.slint` и `unified_table.slint`).
+  - В системном трее (`tray.rs`, `tray_32.rgba`, `tray.ico`), заголовке/классе окна (`win_icon.rs`: `WM_SETICON` + `SetClassLongPtrW` + `SetCurrentProcessExplicitAppUserModelID`) и PE-ресурсах (`build.rs` с встроенным Win32 `.res`-генератором и `app.manifest` `1.5.0.0`) везде используется единая синяя иконка `AsrX`.
+  - Все дочерние модули (`TorrServer`, `rqbit`, `aria2c`, `tor`/`lyrebird`, `wireproxy`, `asrx-p2p`, `ffmpeg`, `yt-dlp`, плеер) объединены в общий Windows `GROUP_JOB` (`process_guard.rs`); опция `keep_alive_on_exit` по умолчанию отключена с однократным переподключением осиротевшего `TorrServer` под процесс `AsrX` (`manager.rs`, `bootstrap.rs`), чтобы модули группировались в `> AsrX (N)`.
 - **Единая переиспользуемая таблица Argus в «Поиск и Топ» и «Раздачи» (ADR-092):**
   - Оба главных списка переведены на общий компонент `UnifiedTable` (`unified_table.slint`, `unified_table_row.slint`, `table_overlays.slint`, `table_config_panel.slint`, `table_config_state.slint`) с единой моделью `TableConfig` (`table_config.rs`, `table_types.rs`, сохранение в `AppSettings`) и мостом `table_bridge.rs` / `table_rows.rs` / `table_actions.rs`.
   - Единый каталог из 20 столбцов (`Название` закреплён слева с чистым однострочным заголовком без тегов, `Релиз / Студия`, `Трекер`, `Плейлист`, `Библ.`, `Просмотр`, `Реком.`, `КП`, `IMDb`, `Качество`, `↓ / ↑`, `Размер`, `RAM`, `Сиды`, `Личи / Пиры`, `%`, `Дата`, `Infohash`, `Заметка`, `Действия`) и 10 кнопок действий (`▶ Смотреть` + таймкод/серия, `ТВ`, `↓ Скачать`, `☆ Избранное`, `⋮`, `Все ▾`, `↗ Поделиться`, `Отметка «Просмотрено»`, `m3u`, `Удалить`); для отсутствующих полей отображается `«—»`.

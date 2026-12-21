@@ -203,7 +203,7 @@ pub fn split_clean_title_and_release(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(ToOwned::to_owned)
-        .unwrap_or_else(|| crate::title_clean::clean_torrent_title(raw_title));
+        .unwrap_or_else(|| crate::title_clean::clean_media_title(raw_title).0);
     let title_with_year = if let Some(y) = year {
         let ys = y.to_string();
         if base.contains(&ys) {

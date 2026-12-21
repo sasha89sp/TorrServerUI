@@ -21,13 +21,19 @@ fn pids_dir_cell() -> &'static Mutex<Option<PathBuf>> {
 
 #[cfg(target_os = "windows")]
 mod win_job {
+    use std::path::Path;
     use std::process::Child;
     use std::sync::OnceLock;
-    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::Foundation::{CloseHandle, FALSE, HANDLE};
     use windows_sys::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
         SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
         JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+    use windows_sys::Win32::System::ProcessStatus::K32EnumProcesses;
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentProcess, OpenProcess, QueryFullProcessImageNameW, TerminateProcess,
+        PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA, PROCESS_TERMINATE,
     };
 
     struct JobHandle(isize);
@@ -44,43 +50,151 @@ mod win_job {
         }
     }
 
-    static JOB: OnceLock<Option<JobHandle>> = OnceLock::new();
+    static GROUP_JOB: OnceLock<Option<JobHandle>> = OnceLock::new();
+    static KILL_JOB: OnceLock<Option<JobHandle>> = OnceLock::new();
 
-    fn get_or_init_job() -> Option<HANDLE> {
-        JOB.get_or_init(|| unsafe {
-            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
-            if job.is_null() {
-                return None;
-            }
-            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
-            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-            let ok = SetInformationJobObject(
-                job,
-                JobObjectExtendedLimitInformation,
-                &info as *const _ as *const _,
-                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-            );
-            if ok == 0 {
-                CloseHandle(job);
-                return None;
-            }
-            Some(JobHandle(job as isize))
-        })
-        .as_ref()
-        .map(|h| h.0 as HANDLE)
+    unsafe fn create_job(limit_flags: u32) -> Option<JobHandle> {
+        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+        if job.is_null() {
+            return None;
+        }
+        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+        info.BasicLimitInformation.LimitFlags = limit_flags;
+        let ok = SetInformationJobObject(
+            job,
+            JobObjectExtendedLimitInformation,
+            &info as *const _ as *const _,
+            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        );
+        if ok == 0 {
+            CloseHandle(job);
+            return None;
+        }
+        Some(JobHandle(job as isize))
     }
 
-    pub fn ensure_initialized() -> bool {
-        get_or_init_job().is_some()
+    fn get_or_init_group_job() -> Option<HANDLE> {
+        GROUP_JOB
+            .get_or_init(|| unsafe {
+                let handle = create_job(0)?;
+                let _ = AssignProcessToJobObject(handle.0 as HANDLE, GetCurrentProcess());
+                Some(handle)
+            })
+            .as_ref()
+            .map(|h| h.0 as HANDLE)
     }
 
-    pub fn assign_child(child: &Child) -> bool {
+    fn get_or_init_kill_job() -> Option<HANDLE> {
+        KILL_JOB
+            .get_or_init(|| unsafe { create_job(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE) })
+            .as_ref()
+            .map(|h| h.0 as HANDLE)
+    }
+
+    pub fn ensure_initialized() -> (bool, bool) {
+        let group_ok = get_or_init_group_job().is_some();
+        let kill_ok = get_or_init_kill_job().is_some();
+        (group_ok, kill_ok)
+    }
+
+    pub fn assign_handle(proc_handle: HANDLE, kill_on_close: bool) {
+        if let Some(group_job) = get_or_init_group_job() {
+            unsafe {
+                let _ = AssignProcessToJobObject(group_job, proc_handle);
+            }
+        }
+        if kill_on_close {
+            if let Some(kill_job) = get_or_init_kill_job() {
+                unsafe {
+                    let _ = AssignProcessToJobObject(kill_job, proc_handle);
+                }
+            }
+        }
+    }
+
+    pub fn assign_child(child: &Child, kill_on_close: bool) {
         use std::os::windows::io::AsRawHandle;
-        let Some(job) = get_or_init_job() else {
+        assign_handle(child.as_raw_handle() as HANDLE, kill_on_close);
+    }
+
+    pub fn assign_pid(pid: u32, kill_on_close: bool) {
+        if pid == 0 {
+            return;
+        }
+        unsafe {
+            let proc_handle = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, FALSE, pid);
+            if !proc_handle.is_null() {
+                assign_handle(proc_handle, kill_on_close);
+                CloseHandle(proc_handle);
+            }
+        }
+    }
+
+    fn normalize_win_path(raw: &str) -> String {
+        raw.trim()
+            .trim_start_matches(r"\\?\")
+            .replace('/', "\\")
+            .to_lowercase()
+    }
+
+    pub fn terminate_orphaned_by_exe(exe_path: &Path) -> bool {
+        let canonical = std::fs::canonicalize(exe_path).unwrap_or_else(|_| exe_path.to_path_buf());
+        let target_norm = normalize_win_path(&canonical.to_string_lossy());
+        if target_norm.is_empty() {
             return false;
+        }
+
+        let mut pids = vec![0u32; 2048];
+        let mut bytes_needed = 0u32;
+        let ok = unsafe {
+            K32EnumProcesses(
+                pids.as_mut_ptr(),
+                (pids.len() * std::mem::size_of::<u32>()) as u32,
+                &mut bytes_needed,
+            )
         };
-        let proc_handle = child.as_raw_handle() as HANDLE;
-        unsafe { AssignProcessToJobObject(job, proc_handle) != 0 }
+        if ok == 0 {
+            return false;
+        }
+
+        let count = (bytes_needed as usize / std::mem::size_of::<u32>()).min(pids.len());
+        let my_pid = std::process::id();
+        let mut terminated_any = false;
+        let mut path_buf = vec![0u16; 1024];
+
+        for &pid in &pids[..count] {
+            if pid == 0 || pid == my_pid {
+                continue;
+            }
+            unsafe {
+                let proc_handle = OpenProcess(
+                    PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE,
+                    FALSE,
+                    pid,
+                );
+                if proc_handle.is_null() {
+                    continue;
+                }
+                let mut len = path_buf.len() as u32;
+                let has_name =
+                    QueryFullProcessImageNameW(proc_handle, 0, path_buf.as_mut_ptr(), &mut len)
+                        != 0;
+                if has_name && len > 0 {
+                    let proc_path = String::from_utf16_lossy(&path_buf[..len as usize]);
+                    if normalize_win_path(&proc_path) == target_norm
+                        && TerminateProcess(proc_handle, 1) != 0
+                    {
+                        terminated_any = true;
+                    }
+                }
+                CloseHandle(proc_handle);
+            }
+        }
+
+        if terminated_any {
+            std::thread::sleep(std::time::Duration::from_millis(220));
+        }
+        terminated_any
     }
 }
 
@@ -94,10 +208,16 @@ pub fn init_process_guard(pids_dir: &Path) -> Vec<String> {
 
     #[cfg(target_os = "windows")]
     {
-        if win_job::ensure_initialized() {
-            notes.push("Windows Job Object (KILL_ON_JOB_CLOSE) initialized for sidecars".to_string());
+        let (group_ok, kill_ok) = win_job::ensure_initialized();
+        if group_ok && kill_ok {
+            notes.push(
+                "Windows Job Objects (GROUP_JOB + KILL_ON_JOB_CLOSE) initialized for sidecars"
+                    .to_string(),
+            );
         } else {
-            notes.push("Warning: failed to initialize Windows Job Object for sidecars".to_string());
+            notes.push(format!(
+                "Warning: Windows Job Objects partial init (group_job={group_ok}, kill_job={kill_ok})"
+            ));
         }
     }
 
@@ -112,21 +232,47 @@ pub fn init_process_guard(pids_dir: &Path) -> Vec<String> {
 }
 
 /// Registers a spawned sidecar process:
-/// - On Windows (when `attach_job` is true), binds it to the global Job Object.
+/// - On Windows, joins `GROUP_JOB` for unified Task Manager grouping and optionally `KILL_JOB` when `attach_job` is true.
 /// - On Unix, writes `UserData/pids/<name>.pid` for stale-process recovery on next launch.
 pub fn register_sidecar_child(name: &str, child: &Child, attach_job: bool) {
     let _ = (name, child, attach_job);
     #[cfg(target_os = "windows")]
     {
-        if attach_job {
-            let _ = win_job::assign_child(child);
-        }
+        win_job::assign_child(child, attach_job);
     }
     #[cfg(unix)]
     {
         if attach_job {
             write_pid_file(name, child.id());
         }
+    }
+}
+
+/// Registers a sidecar process by numeric PID (useful for `tokio::process::Child`).
+pub fn register_sidecar_pid(name: &str, pid: u32, attach_job: bool) {
+    let _ = (name, pid, attach_job);
+    #[cfg(target_os = "windows")]
+    {
+        win_job::assign_pid(pid, attach_job);
+    }
+    #[cfg(unix)]
+    {
+        if attach_job && pid > 0 {
+            write_pid_file(name, pid);
+        }
+    }
+}
+
+/// Terminates any orphaned Windows process whose executable matches `exe_path` (excluding self).
+pub fn terminate_orphaned_process_by_exe(exe_path: &Path) -> bool {
+    let _ = exe_path;
+    #[cfg(target_os = "windows")]
+    {
+        win_job::terminate_orphaned_by_exe(exe_path)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        false
     }
 }
 

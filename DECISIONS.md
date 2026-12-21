@@ -1165,5 +1165,17 @@
   - **Синхронизированный мост (`crates/app/src/{table_bridge,table_rows,table_actions}.rs`, `torrents_ui.rs`, `search_bridge.rs`, `engine_callbacks.rs`, `details_state.rs`, `details_bridge.rs`, `episode_sync.rs`):** заметок `notes_by_hash` кешируется в `DetailsContext` для O(1) чтения; `SearchState.results` и `MainWindow.torrents` продолжают обновляться параллельно для сохранения D-pad ТВ-навигации и `TvHomeOverlay`, а сортировки из выпадающих списков двусторонне синхронизируются с `TableConfig.sort_col`.
 - **Причина:** Убирает визуальный разнобой и дублирование карточек, выводит все 20 метрик в едином компактном виде Windows 11 / Argus и сохраняет лимит `<= 500` строк на файл.
 
-
-
+## ADR-093: Исправление сборки таблицы Argus, единая иконка AsrX (трей/окно/PE `.res`), AUMID и группировка в Диспетчере задач Windows (`v1.5.0`)
+- **Статус:** Принято
+- **Дата:** 2026-12-21
+- **Решение:**
+  - **Новые Rust-крейты в `Cargo.toml` не добавлялись.** Использованы существующие фичи `windows-sys 0.59` (`Win32_UI_Shell`, `Win32_UI_WindowsAndMessaging`, `Win32_System_JobObjects`, `Win32_System_ProcessStatus`, `Win32_System_Threading`).
+  - **Исправления компиляции Rust и Slint 1.19 (`table_config.rs`, `unified_table_row.slint`, `unified_table.slint`):** заменён несуществующий вызов `clean_torrent_title` на `clean_media_title(raw_title).0`; в табличных Slint-компонентах свойства `col`/`row` переименованы в `col-meta`/`row-data` во избежание конфликта с зарезервированными свойствами `GridLayout`.
+  - **Единая иконка `AsrX` в трее, окне, панели задач и `.exe` (`tray_32.rgba`, `tray.ico`, `tray.rs`, `win_icon.rs`, `bootstrap.rs`, `build.rs`, `app.manifest`):**
+    - Заменена устаревшая чёрно-белая иконка `tray_32.rgba` / `tray.ico` на синюю фирменную иконку `AsrX`; `load_tray_icon_rgba()` читает `icon_32.rgba`.
+    - Иконка окна вынесена из `window_win.rs` в `win_icon.rs` (`apply_window_icon` ставит и `WM_SETICON`, и `SetClassLongPtrW` `GCLP_HICON`/`GCLP_HICONSM`); перед созданием окна вызывается `SetCurrentProcessExplicitAppUserModelID("AsrX.Portable.App")`.
+    - В `crates/app/build.rs` добавлен чистый Rust-генератор Win32 `.res` (`RT_ICON` + `RT_GROUP_ICON`) на случай отсутствия или сбоя `rc.exe`; в `app.manifest` версия обновлена до `1.5.0.0`.
+  - **Группировка всех дочерних модулей под `AsrX` (`process_guard.rs`, `player_ipc.rs`, `player.rs`, `tv_remux.rs`, `settings.rs`, `bootstrap.rs`, `torrserver/manager.rs`):**
+    - В `process_guard.rs` добавлен `GROUP_JOB` (`LimitFlags = 0`, привязан к `AsrX.exe` и всем дочерним процессам, включая плееры и `ffmpeg` по PID) поверх вложенного `KILL_JOB` (`KILL_ON_JOB_CLOSE` при `attach_job = true`).
+    - `EngineSettings::default().keep_alive_on_exit` изменён на `false` (с однократной миграцией `torrserver_managed_child_v152`), а `LocalEngineManager::ensure_local_running` один раз при старте перехватывает и перезапускает осиротевший `TorrServer-windows-amd64.exe` как прямой дочерний процесс `AsrX`.
+- **Причина:** Устраняет ошибки сборки `torrserver-core` и `torrserver-ui`, убирает старый крестик из трея и «белый лист» в Диспетчере задач, а также удерживает все подпроцессы свёрнутыми в единый узел `> AsrX (N)` без осиротевшего `TorrServer`.

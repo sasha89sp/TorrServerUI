@@ -387,6 +387,7 @@ pub fn launch_video_player_with_title(
             let mut child = cmd
                 .spawn()
                 .map_err(|e| format!("Failed to launch {}: {e}", exe.display()))?;
+            crate::process_guard::register_sidecar_child("player", &child, false);
             std::thread::sleep(std::time::Duration::from_millis(160));
             if let Ok(Some(status)) = child.try_wait() {
                 if !status.success() {

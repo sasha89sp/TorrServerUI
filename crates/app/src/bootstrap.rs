@@ -92,6 +92,7 @@ fn bootstrap_app_inner(
     if after_update {
         torrserver_infra::cleanup_old_windows_exe();
     }
+    torrserver_platform::init_windows_app_identity();
 
     install_panic_hook(
         storage.paths.crash_log.clone(),
@@ -161,6 +162,18 @@ fn bootstrap_app_inner(
         );
         migrated_dl_default = true;
         logger.info("Applied one-time v1.5.1 migration: default download backend -> Hybrid (librqbit first)");
+    }
+
+    // One-time v1.5.2 migration: shut down managed local TorrServer cleanly on exit by default
+    // so it always stays grouped under AsrX in Task Manager instead of running as an orphan.
+    if !settings.extra.contains_key("torrserver_managed_child_v152") {
+        settings.engine.keep_alive_on_exit = false;
+        settings.extra.insert(
+            "torrserver_managed_child_v152".to_string(),
+            serde_json::Value::Bool(true),
+        );
+        migrated_dl_default = true;
+        logger.info("Applied one-time v1.5.2 migration: keep_alive_on_exit -> false (managed under AsrX)");
     }
 
     if !storage.read_only

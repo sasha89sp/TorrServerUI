@@ -20,7 +20,7 @@
 - `crates/rqbit/src/sidecar.rs`, `crates/rqbit/src/sidecar_http.rs` — менеджер процесса внешнего бинарника `rqbit` (default) и минимальный HTTP/1.1 loopback-клиент REST API.
 - `crates/infra/src/vpn/external_tor.rs` — менеджер внешнего процесса `tor` (+ `lyrebird`) с `torrc`, парсингом `Bootstrapped N%` и `SIGNAL NEWNYM` через `ControlPort`.
 - `crates/platform/src/audio_player_mpv.rs` — десктопный аудиоплеер поверх бандлированного `libmpv` (`vid=no`, `vo=null`, crossfade), заменяющий `rodio`/`symphonia-all` по умолчанию.
-- `crates/platform/src/process_guard.rs` — защита от зомби-процессов: Windows Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) и Unix `UserData/pids/<name>.pid` очистка по маркеру командной строки.
+- `crates/platform/src/process_guard.rs` — защита от зомби-процессов и группировка в Диспетчере задач: Windows `GROUP_JOB` (`LimitFlags = 0` для родителя и всех дочерних модулей/плеера) + `KILL_JOB` (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`), приём PID (`register_sidecar_pid`), перехват сиротского `TorrServer` и Unix `UserData/pids/<name>.pid`.
 - `crates/infra/src/sidecar_verify.rs` — общие HTTPS-загрузчики с проверкой SHA-256 (`digest` GitHub API / файлы контрольных сумм) и атомарной заменой `.asrx_part`.
 - `crates/infra/src/ffmpeg_tool.rs` — локатор, проба версии, извлечение превью-кадра, аргументы транскода аудио ТВ и SHA-256 установщик опционального статического `ffmpeg` (с потоковым `read_timeout` и приоритетом `gyan.dev`).
 - `crates/infra/src/ffmpeg_probe.rs` — разбор аудиодорожек (индекс, язык, кодек, каналы, название, default) и длительности из stderr единственного бинарника `ffmpeg -hide_banner -i ...` без `ffprobe`.
@@ -86,8 +86,9 @@
 - `crates/platform/src/paths.rs` — разрешение `UserData/` (Windows portable, macOS `~/Library/Application Support/TorrServerUI`, Android data dir), каталогов `Downloads/`, `rqbit_state/`, `torrserver/torrents_meta/`, `vpn/`, `tor/`, `p2p/`, `Updates/`, `modules/aria2/` и проверка прав записи.
 - `crates/platform/src/theme.rs` — чтение темы и акцентного цвета ОС (Windows реестр / macOS `defaults`).
 - `crates/platform/src/single_instance.rs` — Single Instance (`CreateMutexW` по SHA-256 пути `UserData/` + IPC `interprocess` `SHOW`).
-- `crates/platform/src/tray.rs` — системный трей Windows (`tray-icon` в выделенном Win32 message-loop потоке + RGBA-иконка).
+- `crates/platform/src/tray.rs` — системный трей Windows (`tray-icon` в выделенном Win32 message-loop потоке + единая RGBA-иконка `icon_32.rgba`).
 - `crates/platform/src/autostart.rs` — автозапуск (Windows: Выкл / `.lnk` / `HKCU\...\Run` + `needs_repair`; macOS: `~/Library/LaunchAgents/*.plist`).
+- `crates/platform/src/win_icon.rs` — иконка окна Win32 (`WM_SETICON` + `SetClassLongPtrW` `GCLP_HICON`/`GCLP_HICONSM`) и явный `AppUserModelID` (`AsrX.Portable.App`).
 - `crates/platform/src/window_win.rs` — геометрия окна и мультимонитор, `DWMWA_USE_IMMERSIVE_DARK_MODE`, перехват `WM_DROPFILES`, нативное скрытие (`SW_HIDE`), фокус окна и запуск браузера.
 - `crates/platform/src/win_capture.rs` — нативный захват снимка окна Windows (`PrintWindow` с `PW_RENDERFULLCONTENT` + `BitBlt` fallback) в буфер RGBA8 для скриншотов `F9`.
 

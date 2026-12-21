@@ -224,7 +224,7 @@ impl Default for EngineSettings {
             ipv6: false,
             dlna: true,
             rutor_search: false,
-            keep_alive_on_exit: true,
+            keep_alive_on_exit: false,
             low_memory_mode: true,
             seeds_refresh_interval_secs: 60,
         }

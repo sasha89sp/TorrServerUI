@@ -4,18 +4,18 @@ import { TableConfigState } from "../table_config_state.slint";
 import { UnifiedTableRow } from "unified_table_row.slint";
 
 component TableHeaderCell inherits Rectangle {
-    in property <TableColumnMeta> col;
+    in property <TableColumnMeta> col-meta;
     in property <int> mode: 0;
     in property <length> cell-width;
 
-    property <bool> is-sorted: TableConfigState.sort-col-id == col.id;
+    property <bool> is-sorted: TableConfigState.sort-col-id == col-meta.id;
     property <bool> resizing: false;
     property <length> drag-start-abs-x: 0px;
     property <int> drag-start-width: 0;
 
     width: root.cell-width;
     height: 32px;
-    background: TableConfigState.drag-col-id == col.id
+    background: TableConfigState.drag-col-id == col-meta.id
         ? Theme.accent-soft
         : (hdr-ta.has-hover ? (Theme.dark-mode ? #202025 : Theme.bg-elevated) : transparent);
 
@@ -27,38 +27,38 @@ component TableHeaderCell inherits Rectangle {
 
         clicked => {
             if (abs(self.mouse-x - self.pressed-x) <= 8px) {
-                TableConfigState.sort-by(col.id);
+                TableConfigState.sort-by(col-meta.id);
             }
         }
         moved => {
-            if (!col.pinned && self.pressed && abs(self.mouse-x - self.pressed-x) > 8px) {
-                TableConfigState.drag-col-id = col.id;
+            if (!col-meta.pinned && self.pressed && abs(self.mouse-x - self.pressed-x) > 8px) {
+                TableConfigState.drag-col-id = col-meta.id;
             }
         }
         pointer-event(ev) => {
             if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
                 TableConfigState.row-menu-mode = root.mode;
                 TableConfigState.open-header-menu(
-                    col.id, col.label, col.pinned,
+                    col-meta.id, col-meta.label, col-meta.pinned,
                     self.absolute-position.x + self.mouse-x,
                     self.absolute-position.y + self.mouse-y
                 );
             }
-            if ((ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) && TableConfigState.drag-col-id == col.id) {
+            if ((ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) && TableConfigState.drag-col-id == col-meta.id) {
                 TableConfigState.drag-col-id = "";
                 if (abs(self.mouse-x - self.pressed-x) > 10px) {
-                    TableConfigState.reorder-by-offset(col.id, round((self.mouse-x - self.pressed-x) / 1px));
+                    TableConfigState.reorder-by-offset(col-meta.id, round((self.mouse-x - self.pressed-x) / 1px));
                 }
             }
         }
     }
 
     HorizontalLayout {
-        padding-left: col.id == "title" ? 10px : 8px;
+        padding-left: col-meta.id == "title" ? 10px : 8px;
         padding-right: 10px;
         spacing: 4px;
 
-        if col.right-align && root.is-sorted : Text {
+        if col-meta.right-align && root.is-sorted : Text {
             text: TableConfigState.sort-desc ? "↓" : "↑";
             color: #38bdf8;
             font-size: 11px;
@@ -67,17 +67,17 @@ component TableHeaderCell inherits Rectangle {
         }
 
         Text {
-            text: col.label;
+            text: col-meta.label;
             color: root.is-sorted ? #38bdf8 : Theme.text-secondary;
             font-size: Theme.font-badge;
             font-weight: root.is-sorted ? 700 : 600;
             vertical-alignment: center;
-            horizontal-alignment: col.right-align ? right : ((col.id == "library" || col.id == "watched") ? center : left);
+            horizontal-alignment: col-meta.right-align ? right : ((col-meta.id == "library" || col-meta.id == "watched") ? center : left);
             horizontal-stretch: 1;
             overflow: elide;
         }
 
-        if !col.right-align && root.is-sorted : Text {
+        if !col-meta.right-align && root.is-sorted : Text {
             text: TableConfigState.sort-desc ? "↓" : "↑";
             color: #38bdf8;
             font-size: 11px;
@@ -100,13 +100,13 @@ component TableHeaderCell inherits Rectangle {
             double-clicked => {
                 root.resizing = false;
                 TableConfigState.resize-active = false;
-                TableConfigState.autofit-column(root.mode, col.id);
+                TableConfigState.autofit-column(root.mode, col-meta.id);
             }
             moved => {
                 if (root.resizing && self.pressed) {
                     TableConfigState.resize-guide-x = self.absolute-position.x + self.mouse-x;
                     TableConfigState.resize-column(
-                        col.id,
+                        col-meta.id,
                         root.drag-start-width + round((self.absolute-position.x + self.mouse-x - root.drag-start-abs-x) / 1px)
                     );
                 }
@@ -195,12 +195,12 @@ export component UnifiedTable inherits Rectangle {
                 height: 32px;
                 spacing: 0px;
 
-                for col in TableConfigState.visible-columns : TableHeaderCell {
-                    col: col;
+                for col-item in TableConfigState.visible-columns : TableHeaderCell {
+                    col-meta: col-item;
                     mode: root.mode;
-                    cell-width: (col.id == "title" && TableConfigState.width-mode == 0)
+                    cell-width: (col-item.id == "title" && TableConfigState.width-mode == 0)
                         ? root.auto-title-w
-                        : (col.width-px * 1px);
+                        : (col-item.width-px * 1px);
                 }
             }
 
@@ -225,8 +225,8 @@ export component UnifiedTable inherits Rectangle {
                     spacing: 0px;
                     alignment: start;
 
-                    for row in root.rows : UnifiedTableRow {
-                        row: row;
+                    for item in root.rows : UnifiedTableRow {
+                        row-data: item;
                         mode: root.mode;
                         viewport-width: root.width;
                         row-height: TableConfigState.row-height-px;
