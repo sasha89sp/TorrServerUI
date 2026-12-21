@@ -156,11 +156,8 @@ jobs:
           key: windows-x64-portable-v5-${{ inputs.use_lto && 'lto' || 'fast' }}
           cache-on-failure: true
 
-      - name: Pre-build torrserver-ui sequentially (prevents LLVM OOM)
-        env:
-          CARGO_PROFILE_RELEASE_OPT_LEVEL: "0"
-          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
-        run: cargo build --release -j 1 --package torrserver-ui --target x86_64-pc-windows-msvc
+      - name: Pre-build torrserver-ui (isolates UI from infra to prevent LLVM OOM)
+        run: cargo build --release --package torrserver-ui --target x86_64-pc-windows-msvc
 
       - name: Build AsrX.exe (portable release)
         run: cargo build --release --timings --package torrserver-app --bin AsrX --target x86_64-pc-windows-msvc
