@@ -44,7 +44,26 @@ pub(crate) fn reset_fallback_attempts(track: &MusicTrack) {
     }
 }
 
-/// Formats a detailed localized error listing every checked provider and reason.
+fn short_provider_reason(raw: &str) -> String {
+    let s = raw.trim();
+    let low = s.to_ascii_lowercase();
+    if low.contains("timed out") || low.contains("timeout") {
+        return "таймаут".to_string();
+    }
+    if low.contains("error sending request") || low.contains("dns") || low.contains("connect") {
+        return "нет связи".to_string();
+    }
+    if let Some(idx) = s.find("http") {
+        let head = s[..idx].trim().trim_end_matches(':').trim_end_matches('(').trim();
+        if !head.is_empty() {
+            return head.chars().take(48).collect();
+        }
+    }
+    let clean: String = s.chars().take(48).collect();
+    if s.chars().count() > 48 { format!("{clean}…") } else { clean }
+}
+
+/// Formats a concise localized error listing checked providers without dumping raw URLs.
 pub(crate) fn format_provider_error_summary(
     artist: &str,
     title: &str,
@@ -53,18 +72,18 @@ pub(crate) fn format_provider_error_summary(
 ) -> String {
     let mut parts: Vec<String> = failed
         .iter()
-        .take(6)
-        .map(|(p, r)| format!("{p}: {r}"))
+        .take(5)
+        .map(|(p, r)| format!("{p}: {}", short_provider_reason(r)))
         .collect();
     if let Some(ex) = extra_reason.filter(|s| !s.trim().is_empty()) {
-        parts.insert(0, ex.trim().to_string());
+        parts.insert(0, short_provider_reason(ex));
     }
     let detail = if parts.is_empty() {
-        "подходящий аудиопоток не найден ни на одной площадке".to_string()
+        "поток не найден".to_string()
     } else {
-        parts.join("; ")
+        parts.join(", ")
     };
-    format!("Не найден трек «{artist} — {title}». Проверено: {detail}")
+    format!("Не найден «{artist} — {title}» ({detail})")
 }
 
 /// Searches all enabled providers for an exact same-track alternative (score > 0),

@@ -299,7 +299,6 @@ pub fn wire_music_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         m.on_play_library_track(move |id| {
             let tid = id.to_string();
             if let Some(tr) = c.music.library.lock().ok().and_then(|l| l.iter().find(|t| t.id == tid).cloned()) {
-                c.music.subtab.store(0, Ordering::SeqCst);
                 play_specific_track(&c, w.clone(), tr, true);
             }
         });

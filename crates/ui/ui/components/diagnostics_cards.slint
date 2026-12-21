@@ -372,3 +372,120 @@ export component DiagLogViewerCard inherits Rectangle {
         }
     }
 }
+
+export component DiagOnlineMonitorCard inherits Rectangle {
+    in property <bool> compact: false;
+
+    vertical-stretch: 0;
+    border-radius: Theme.radius-card;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: DiagnosticsState.monitor-active ? Theme.status-danger : Theme.border-default;
+
+    VerticalLayout {
+        padding: compact ? 12px : 14px;
+        spacing: 8px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            Rectangle {
+                width: 10px;
+                height: 10px;
+                border-radius: 5px;
+                background: DiagnosticsState.monitor-active ? Theme.status-danger : Theme.text-muted;
+                y: (parent.height - self.height) / 2;
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                Text {
+                    text: "Онлайн-монитор и скриншоты (F9)";
+                    color: Theme.text-primary;
+                    font-size: Theme.font-panel-title;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                Text {
+                    text: DiagnosticsState.monitor-status;
+                    color: DiagnosticsState.monitor-active ? Theme.status-danger : Theme.text-secondary;
+                    font-size: Theme.font-badge;
+                    wrap: word-wrap;
+                }
+            }
+            if !compact : DiagBtn {
+                label: DiagnosticsState.monitor-active ? "Остановить" : "Включить запись";
+                accent: !DiagnosticsState.monitor-active;
+                active: DiagnosticsState.monitor-active;
+                clicked => { DiagnosticsState.toggle-monitor(); }
+            }
+            if !compact : DiagBtn {
+                label: "Скриншот (F9)";
+                tooltip-text: "Сохранить PNG-снимок окна в UserData/Screenshots и привязать к логу онлайн-монитора";
+                clicked => { DiagnosticsState.capture-monitor-screenshot(); }
+            }
+        }
+
+        LiteScrollView {
+            height: 30px;
+            v-scroll: false;
+            h-scroll: true;
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                if compact : DiagBtn {
+                    label: DiagnosticsState.monitor-active ? "Стоп" : "Запись";
+                    accent: !DiagnosticsState.monitor-active;
+                    active: DiagnosticsState.monitor-active;
+                    clicked => { DiagnosticsState.toggle-monitor(); }
+                }
+                if compact : DiagBtn {
+                    label: "F9";
+                    clicked => { DiagnosticsState.capture-monitor-screenshot(); }
+                }
+                DiagBtn {
+                    label: "Копировать лог";
+                    clicked => { DiagnosticsState.copy-monitor-log(); }
+                }
+                DiagBtn {
+                    label: "Папка снимков";
+                    clicked => { DiagnosticsState.open-screenshots-folder(); }
+                }
+                DiagBtn {
+                    label: "Очистить";
+                    clicked => { DiagnosticsState.clear-monitor-log(); }
+                }
+            }
+        }
+
+        Rectangle {
+            height: 140px;
+            border-radius: Theme.radius-control;
+            background: Theme.bg-elevated;
+            border-width: 1px;
+            border-color: Theme.border-default;
+
+            mon-sv := LiteScrollView {
+                width: parent.width;
+                height: parent.height;
+                h-scroll: false;
+                VerticalLayout {
+                    width: mon-sv.visible-width;
+                    padding: 10px;
+                    alignment: start;
+                    TextInput {
+                        text: DiagnosticsState.monitor-log-text != ""
+                            ? DiagnosticsState.monitor-log-text
+                            : "Лента пуста. Нажмите «Включить запись», чтобы фиксировать переключения вкладок, горячие клавиши и скриншоты по F9 (UserData/Logs/session_monitor.log).";
+                        color: Theme.text-primary;
+                        font-size: Theme.font-badge;
+                        read-only: true;
+                        single-line: false;
+                        wrap: word-wrap;
+                        selection-background-color: Theme.accent;
+                        selection-foreground-color: Theme.text-on-accent;
+                    }
+                }
+            }
+        }
+    }
+}

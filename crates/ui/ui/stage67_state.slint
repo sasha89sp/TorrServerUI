@@ -113,6 +113,12 @@ export global DiagnosticsState {
     in-out property <string> crash-summary: "No crash.log detected";
     in-out property <string> crash-preview: "";
 
+    // Online Monitor (live session recorder + F9 window screenshots)
+    in-out property <bool> monitor-active: false;
+    in-out property <string> monitor-status: "Выключен — включите запись для лога действий, клавиш и снимков по F9";
+    in-out property <string> monitor-log-text: "";
+    in-out property <int> monitor-shots-count: 0;
+
     // Filtered logs (0 = ALL, 1 = INFO, 2 = WARN, 3 = ERROR)
     in-out property <int> log-level-filter: 0;
     in-out property <string> log-search-query: "";
@@ -189,4 +195,10 @@ export global DiagnosticsState {
     callback set-qa-status(string, int);
     callback reset-qa-checklist();
     callback copy-qa-report();
+    callback toggle-monitor();
+    callback capture-monitor-screenshot();
+    callback clear-monitor-log();
+    callback copy-monitor-log();
+    callback open-screenshots-folder();
+    callback log-monitor-event(string, string);
 }

@@ -100,7 +100,7 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
 
     let (dl_state, dl_label) = match effective_backend {
         DownloadBackendKind::Rqbit => match rq_snap.state {
-            RqbitRuntimeState::Disabled => (3, "rqbit • Выкл".to_string()),
+            RqbitRuntimeState::Disabled => (3, "rqbit • Нет rqbit.exe".to_string()),
             RqbitRuntimeState::PausedForStream => (2, "rqbit • Пауза (стрим)".to_string()),
             RqbitRuntimeState::Starting => (1, "rqbit • Запуск…".to_string()),
             RqbitRuntimeState::Active => {
@@ -173,7 +173,7 @@ pub fn sync_downloads_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         RqbitRuntimeState::Sleeping => "Спит (0 МБ ОЗУ)".to_string(),
         RqbitRuntimeState::Starting => "Запуск сессии…".to_string(),
         RqbitRuntimeState::PausedForStream => "Пауза (идёт просмотр видео)".to_string(),
-        RqbitRuntimeState::Disabled => "Отключён при сборке".to_string(),
+        RqbitRuntimeState::Disabled => "rqbit.exe не найден (работает MatriX)".to_string(),
         RqbitRuntimeState::Active => format!(
             "Активен • загрузок: {}, раздач: {} (порт {})",
             rq_snap.active_downloads, rq_snap.active_seeding, cfg.rqbit_bt_port

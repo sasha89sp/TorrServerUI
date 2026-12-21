@@ -107,7 +107,7 @@ pub fn strings_ru() -> StringsBundle {
         tray_open_web: "Открыть веб-панель в браузере",
         tray_exit: "Выход",
         diagnostics_title: "Диагностика и Live-профайлер",
-        diagnostics_log_header: "Журнал torrserver-ui.log (ротация 1 МБ)",
+        diagnostics_log_header: "Журнал torrserver-ui.log (ротация 10 МБ × 5)",
         about_title: "О программе AsrX",
         about_changelog: "История версий (CHANGELOG.md)",
         empty_torrents_title: "Список раздач пуст",

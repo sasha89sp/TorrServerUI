@@ -107,7 +107,7 @@ pub fn strings_en() -> StringsBundle {
         tray_open_web: "Open Web UI in Browser",
         tray_exit: "Exit",
         diagnostics_title: "Diagnostics & Live Profiler",
-        diagnostics_log_header: "torrserver-ui.log (1 MB rolling)",
+        diagnostics_log_header: "torrserver-ui.log (10 MB × 5 rolling)",
         about_title: "About AsrX",
         about_changelog: "Release Notes (CHANGELOG.md)",
         empty_torrents_title: "No torrents yet",

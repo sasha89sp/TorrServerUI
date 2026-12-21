@@ -17,6 +17,7 @@ pub mod history_store;
 pub mod local_backup;
 pub mod logging;
 pub mod metadata;
+pub mod monitor_store;
 pub mod music_charts;
 pub mod music_charts_yandex;
 pub mod music_download;
@@ -86,6 +87,7 @@ pub use metadata::{
     try_reuse_cached_by_title, MetadataResolveOptions, METADATA_CACHE_TTL_SECS,
     METADATA_NEGATIVE_CACHE_TTL_SECS,
 };
+pub use monitor_store::{append_monitor_line, save_rgba_png};
 pub use music_charts::{
     fetch_music_chart, fetch_similar_artists, lookup_music_track_context, MusicTrackContext,
 };

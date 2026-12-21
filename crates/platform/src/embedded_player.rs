@@ -131,15 +131,18 @@ impl EmbeddedPlayerSession {
         if session.backend == EmbeddedRenderBackend::HardwareGpu {
             session.set_option("vo", "gpu");
             session.set_option("gpu-context", "auto");
-            session.set_option("osc", "no");
             session.set_option("osd-level", "1");
             session.set_option("keepaspect", "yes");
             session.set_option("video-unscaled", "no");
-            session.set_option("input-default-bindings", "no");
-            session.set_option("input-vo-keyboard", "no");
             if session.child_hwnd != 0 {
+                session.set_option("osc", "no");
+                session.set_option("input-default-bindings", "no");
+                session.set_option("input-vo-keyboard", "no");
                 session.set_option("wid", &session.child_hwnd.to_string());
             } else {
+                session.set_option("osc", "yes");
+                session.set_option("input-default-bindings", "yes");
+                session.set_option("input-vo-keyboard", "yes");
                 session.set_option("title", opts.media_title.unwrap_or("AsrX MPV"));
                 session.set_option("keep-open", "yes");
             }

@@ -177,23 +177,24 @@ jobs:
         uses: actions/cache@v4
         with:
           path: dist-win-x64
-          key: win-x64-bundle-v1-${{ hashFiles('.github/scripts/bundle_sidecars_win.ps1') }}
+          key: win-x64-bundle-v2-${{ hashFiles('.github/scripts/bundle_sidecars_win.ps1') }}
 
       - name: Bundle libmpv-2.dll and portable mpv.exe for built-in video/audio playback
         if: ${{ inputs.skip_bundle != true && steps.cache-win-sidecars.outputs.cache-hit != 'true' }}
         shell: pwsh
         run: |
           $stage = "dist-win-x64"
+          $headers = @{ "User-Agent" = "AsrX-CI/1.0" }
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           try {
-            $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest" -Headers @{ "User-Agent" = "AsrX-CI/1.0" } -TimeoutSec 30
+            $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest" -Headers $headers -TimeoutSec 30
             $devAsset = $rel.assets | Where-Object { $_.name -match '^mpv-dev-x86_64-\d+.*\.7z$' -and $_.name -notmatch 'v3' } | Select-Object -First 1
             if (-not $devAsset) {
               $devAsset = $rel.assets | Where-Object { $_.name -match 'mpv-dev-x86_64.*\.7z$' } | Select-Object -First 1
             }
             if ($devAsset) {
               $archive = "mpv-dev.7z"
-              Invoke-WebRequest -Uri $devAsset.browser_download_url -OutFile $archive -TimeoutSec 120
+              Invoke-WebRequest -Uri $devAsset.browser_download_url -Headers $headers -OutFile $archive -TimeoutSec 180
               New-Item -ItemType Directory -Force -Path "mpv-extract" | Out-Null
               & 7z x $archive -o"mpv-extract" -y | Out-Null
               $dll = Get-ChildItem -Path "mpv-extract" -Recurse -Include "libmpv-2.dll","mpv-2.dll","mpv-1.dll" | Select-Object -First 1
@@ -209,7 +210,7 @@ jobs:
             }
             if ($exeAsset) {
               $exeArchive = "mpv-exe.7z"
-              Invoke-WebRequest -Uri $exeAsset.browser_download_url -OutFile $exeArchive -TimeoutSec 120
+              Invoke-WebRequest -Uri $exeAsset.browser_download_url -Headers $headers -OutFile $exeArchive -TimeoutSec 180
               New-Item -ItemType Directory -Force -Path "mpv-exe-extract" | Out-Null
               & 7z x $exeArchive -o"mpv-exe-extract" -y | Out-Null
               $exe = Get-ChildItem -Path "mpv-exe-extract" -Recurse -Filter "mpv.exe" | Select-Object -First 1
@@ -222,10 +223,30 @@ jobs:
             Write-Warning "Skipping MPV bundling: $($_.Exception.Message). App will fall back to external player if MPV is absent."
           }
 
-      - name: Bundle ready-made sidecar binaries (MatriX, aria2c, rqbit, wireproxy, tor, lyrebird, yt-dlp)
+      - name: Bundle ready-made sidecar binaries (MatriX, aria2c, rqbit, wireproxy, tor, lyrebird, yt-dlp, asrx-p2p)
         if: ${{ inputs.skip_bundle != true && steps.cache-win-sidecars.outputs.cache-hit != 'true' }}
         shell: pwsh
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/bundle_sidecars_win.ps1 -Stage "dist-win-x64"
+
+      - name: Ensure asrx-p2p.exe is bundled (fallback build if release asset missing)
+        if: ${{ inputs.skip_bundle != true }}
+        shell: pwsh
+        run: |
+          $stage = "dist-win-x64"
+          $p2pExe = Join-Path $stage "asrx-p2p.exe"
+          if ((Test-Path $p2pExe) -and (Get-Item $p2pExe).Length -gt 500000) {
+            Write-Host "asrx-p2p.exe already present ($((Get-Item $p2pExe).Length) bytes)"
+            exit 0
+          }
+          Write-Host "asrx-p2p.exe missing from sidecar bundle; building from crates/asrx-p2p..."
+          cargo build --release --package asrx-p2p --bin asrx-p2p --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) {
+            Write-Warning "Fallback build of asrx-p2p.exe failed (exit $LASTEXITCODE)"
+            exit 0
+          }
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "target/x86_64-pc-windows-msvc/release/asrx-p2p.exe" $p2pExe -Force
+          Write-Host "Bundled freshly built asrx-p2p.exe ($((Get-Item $p2pExe).Length) bytes)"
 
       - name: Package portable executable and ZIP archive
         shell: pwsh
@@ -235,6 +256,16 @@ jobs:
           Copy-Item "target/x86_64-pc-windows-msvc/release/AsrX.exe" "$stage/AsrX.exe" -Force
           Copy-Item "target/x86_64-pc-windows-msvc/release/AsrX.exe" "AsrX-windows-x64.exe" -Force
           Copy-Item "CHANGELOG.md" "$stage/CHANGELOG.md" -Force
+          Write-Host "=== Portable bundle contents check ==="
+          foreach ($bin in @("AsrX.exe", "mpv.exe", "libmpv-2.dll", "tor.exe", "lyrebird.exe", "rqbit.exe", "aria2c.exe", "asrx-p2p.exe", "TorrServer-windows-amd64.exe", "wireproxy.exe", "yt-dlp.exe")) {
+            $p = Join-Path $stage $bin
+            if (Test-Path $p) {
+              $mb = [math]::Round((Get-Item $p).Length / 1MB, 2)
+              Write-Host "  [OK] $bin ($mb MB)"
+            } else {
+              Write-Warning "Missing in portable bundle: $bin"
+            }
+          }
           Compress-Archive -Path "$stage/*" -DestinationPath "AsrX-windows-x64-portable.zip" -Force
 
       - name: Upload Windows artifacts

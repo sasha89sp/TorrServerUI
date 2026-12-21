@@ -6,7 +6,7 @@ import { MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
 import { AppearanceState } from "../appearance_state.slint";
 import { SparklineStrip } from "sparkline_strip.slint";
 import {
-    DiagBtn, MetricTile, DiagBottleneckCard, DiagSelfCheckCard, DiagLogViewerCard
+    DiagBtn, MetricTile, DiagBottleneckCard, DiagOnlineMonitorCard, DiagSelfCheckCard, DiagLogViewerCard
 } from "diagnostics_cards.slint";
 
 component ErrorWarnTile inherits Rectangle {
@@ -282,6 +282,8 @@ export component DiagnosticsView inherits Rectangle {
                     }
                 }
             }
+
+            DiagOnlineMonitorCard { compact: root.compact; }
 
             DiagBottleneckCard { compact: root.compact; }
 

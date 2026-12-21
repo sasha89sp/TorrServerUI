@@ -22,10 +22,16 @@ export component InspectorEngineTab inherits VerticalLayout {
                 font-weight: 600;
             }
             Text {
-                text: DownloadsState.rqbit-status-hint + (PlatformCapsState.supports-aria2 && DownloadsState.aria2-path-hint != "" ? (" • aria2c: " + DownloadsState.aria2-path-hint) : "");
+                text: DownloadsState.rqbit-status-hint;
                 color: Theme.text-muted;
                 font-size: Theme.font-badge;
-                wrap: word-wrap;
+                overflow: elide;
+            }
+            if PlatformCapsState.supports-aria2 && DownloadsState.aria2-path-hint != "" : Text {
+                text: "aria2c: " + DownloadsState.aria2-path-hint;
+                color: Theme.text-muted;
+                font-size: Theme.font-badge;
+                overflow: elide;
             }
             if PlatformCapsState.supports-aria2 : HorizontalLayout {
                 spacing: 5px;

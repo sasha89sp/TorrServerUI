@@ -84,6 +84,7 @@ mod search_row_builder;
 mod search_state;
 mod search_webview;
 mod series_tracker_bridge;
+mod session_monitor;
 mod share_bridge;
 mod sidecar_hub_bridge;
 mod sidebar_power;

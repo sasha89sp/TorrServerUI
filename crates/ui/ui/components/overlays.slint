@@ -58,16 +58,17 @@ export component MainOverlays inherits Rectangle {
         }
     }
 
-    // Floating Toast Notification (explicit height so it never stretches to parent.height!)
+    // Floating Toast Notification (explicit height & clipping so long URLs never overflow off-screen!)
     if MiniConsoleState.toast-message != "" : Rectangle {
-        width: min(360px, max(200px, parent.width - 28px));
-        height: max(38px, toast-row.preferred-height);
+        width: min(380px, max(200px, parent.width - 28px));
+        height: min(120px, max(38px, toast-row.preferred-height));
         x: parent.width - self.width - 14px;
         y: parent.height - self.height - (layout-mode == 2 ? 68px : 38px);
         border-radius: 8px;
         background: Theme.dark-mode ? #11151D : #FFFFFF;
         border-width: 1px;
         border-color: Theme.accent.transparentize(0.45);
+        clip: true;
 
         TouchArea {
             mouse-cursor: pointer;
@@ -75,6 +76,7 @@ export component MainOverlays inherits Rectangle {
         }
 
         toast-row := HorizontalLayout {
+            width: parent.width;
             padding-left: 12px;
             padding-right: 10px;
             padding-top: 9px;
@@ -97,6 +99,7 @@ export component MainOverlays inherits Rectangle {
                 font-size: Theme.font-meta;
                 font-weight: 500;
                 wrap: word-wrap;
+                overflow: elide;
                 horizontal-stretch: 1;
                 vertical-alignment: center;
             }

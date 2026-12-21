@@ -35,7 +35,7 @@ on:
         description: "Супербыстро: без перепаковки mpv и сайдкаров (только бинарник AsrX)"
         required: false
         type: boolean
-        default: true
+        default: false
       use_lto:
         description: "Включить ThinLTO-оптимизацию (медленная сборка)"
         required: false
@@ -58,7 +58,7 @@ jobs:
       rc_number: ${{ (github.ref_type != 'tag' && inputs.final_release != true) && format('{0}', github.run_number) || '' }}
       use_lto: ${{ github.ref_type == 'tag' || inputs.final_release == true || inputs.use_lto == true }}
       run_tests: ${{ github.ref_type == 'tag' || inputs.final_release == true || (github.event_name == 'push' && github.ref_type == 'branch') || inputs.run_tests == true }}
-      skip_bundle: ${{ github.ref_type != 'tag' && inputs.final_release != true && ((github.event_name == 'push' && github.ref_type == 'branch') || inputs.skip_bundle == true) }}
+      skip_bundle: ${{ github.ref_type != 'tag' && inputs.final_release != true && inputs.skip_bundle == true }}
 
   build-macos:
     if: ${{ github.ref_type == 'tag' || inputs.final_release == true || inputs.build_macos == true }}

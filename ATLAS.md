@@ -87,6 +87,7 @@
 - `crates/platform/src/tray.rs` — системный трей Windows (`tray-icon` в выделенном Win32 message-loop потоке + RGBA-иконка).
 - `crates/platform/src/autostart.rs` — автозапуск (Windows: Выкл / `.lnk` / `HKCU\...\Run` + `needs_repair`; macOS: `~/Library/LaunchAgents/*.plist`).
 - `crates/platform/src/window_win.rs` — геометрия окна и мультимонитор, `DWMWA_USE_IMMERSIVE_DARK_MODE`, перехват `WM_DROPFILES`, нативное скрытие (`SW_HIDE`), фокус окна и запуск браузера.
+- `crates/platform/src/win_capture.rs` — нативный захват снимка окна Windows (`PrintWindow` с `PW_RENDERFULLCONTENT` + `BitBlt` fallback) в буфер RGBA8 для скриншотов `F9`.
 
 - `crates/platform/src/priority.rs` — переключение приоритета процесса (`NORMAL` / `ABOVE_NORMAL`) для оболочки и PID движка.
 - `crates/platform/src/clipboard.rs` — нативный буфер обмена (Win32 `CF_UNICODETEXT` / macOS `pbcopy`/`pbpaste`).
@@ -159,6 +160,7 @@
 - `crates/infra/src/downloads/dlna_cast_ctrl.rs` — UPnP-управление активной сессией Smart TV: `Pause`, `Play`, `Seek` (`REL_TIME`), опрос позиции/состояния `GetPositionInfo`, `GetVolume`/`SetVolume` и `SetMute`.
 - `crates/infra/src/downloads/lan_bridge_proxy.rs` — прозрачный HTTP-прокси Умного LAN-моста в MatriX с добавлением DLNA/PNA-заголовков на медиапотоки (включая Basic Auth, перехват `GET`/`POST /viewed`, фиксацию `added_at` при `POST /torrents` `action: "add"` и инъекцию авторитетных/монотонных `timestamp` в `POST /torrents` для точной сортировки Lampa).
 - `crates/infra/src/local_backup.rs` — полный портативный локальный бэкап (`app_data.db` через `VACUUM INTO`, `p2p_chat.db` для единых чатов P2P, `settings.json`, `torrents_saved.json`, `history.json`, опционально `secrets.enc`, ротация 5 копий) и восстановление с превентивной резервной копией.
+- `crates/infra/src/monitor_store.rs` — сохранение PNG-скриншотов `F9` (`image::RgbaImage`) и построчная запись в `UserData/Logs/session_monitor.log`.
 - `crates/infra/src/vpn_proxy.rs` — гибридный менеджер обхода блокировок (`HybridVpnManager` / `VpnProxyManager`): управление `ExternalAwgBackend`, `EmbeddedRustAwgBackend` (с AWG 2.0+ автофолбэком) и On-Demand `EmbeddedTorBackend`, failover-сортировка профилей, `TrackerFailCache` и гарантированная остановка `shutdown_all()`.
 - `crates/infra/src/vpn/mod.rs` — единый трейт `VpnBackend` и общие типы для всех трёх движков прокси.
 - `crates/infra/src/vpn/socks5.rs` — общий локальный TCP `socks5h://` прокси-сервер (`127.0.0.1`, удалённый DNS и IPv4/IPv6/domain маршрутизация).
@@ -534,7 +536,8 @@
 - `crates/app/src/webdav_sync.rs` — расширенная WebDAV-синхронизация (`.sync.lock`, `revision` merge, `app_data.db`, автодобавление облачных раздач, `vpn_secrets.enc` только при Мастер-пароле) и планировщик бэкапов.
 - `crates/app/src/workspace_bridge.rs` — управление сетками 1/3–3/3, SQLite-пресетами, порядком модулей и запуском внешних `.exe` из `UserData/modules/`.
 - `crates/app/src/detached_window.rs` — создание и обновление нативных открепляемых окон `DetachedWindow`.
-- `crates/app/src/diagnostics_bridge.rs` — привязка `DiagnosticsState` (фильтры логов, AI Markdown, профайлер, `crash.log`, обновления движка `MatriX` и подключение QA-чеклиста).
+- `crates/app/src/diagnostics_bridge.rs` — привязка `DiagnosticsState` (фильтры логов, AI Markdown, профайлер, `crash.log`, обновления движка `MatriX`, подключение QA-чеклиста и Онлайн-монитора).
+- `crates/app/src/session_monitor.rs` — интерактивный Онлайн-монитор сессии (лог переключения вкладок, горячих клавиш, привязанных скриншотов `F9` в `UserData/Screenshots/`).
 - `crates/app/src/qa_checklist.rs` — встроенные сценарии живой проверки (`QA_SCENARIOS`), сохранение статусов в `settings.extra["qa_checklist_statuses_v1"]` и генератор Markdown-отчёта для чата (обязательно обновляется на каждом релизе).
 - `crates/app/src/diagnostics_tasks.rs` — фоновые задачи диагностики: автопроверка (7 подсистем), 2-секундный Live-профайлер и Markdown-снимок без секретов.
 - `crates/app/src/diagnostics_autofix.rs` — сценарий «Починить в 1 клик» в Диагностике (сброс кэша сбоев VPN/Tor, перезапуск офлайн-MatriX, проверка AWG и трекеров, сжатие кэша) и диспетчер нативных уведомлений ОС `notify_os_if_enabled`.

@@ -170,6 +170,7 @@ pub fn wire_diagnostics_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     ds.set_matrix_update_repo(SharedString::from(matrix_repo));
     crate::qa_checklist::sync_qa_checklist_to_ui(ctrl, ui);
     crate::qa_checklist::wire_qa_checklist_callbacks(ctrl, ui);
+    crate::session_monitor::wire_session_monitor(ctrl, ui);
 
     {
         let c = Arc::clone(ctrl);

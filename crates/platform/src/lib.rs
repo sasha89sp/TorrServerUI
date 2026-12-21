@@ -36,6 +36,7 @@ pub mod tray;
 pub mod voice_recorder;
 pub mod webview_macos;
 pub mod webview_win;
+pub mod win_capture;
 pub mod win_proxy;
 pub mod window_win;
 
@@ -96,6 +97,7 @@ pub use voice_recorder::{
 };
 pub use webview_macos::{open_in_app_webview, run_macos_webview_subprocess};
 pub use webview_win::{open_rutracker_webview, open_url_webview, WebViewEvent};
+pub use win_capture::capture_window_rgba;
 pub use win_proxy::{
     cleanup_stale_asrx_win_proxy, enable_windows_system_proxy, restore_windows_system_proxy,
     supports_windows_system_proxy, WinProxySnapshot,

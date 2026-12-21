@@ -52,11 +52,11 @@ pub async fn search_audius_keyless(
         .get(&url)
         .send()
         .await
-        .map_err(|e| format!("Audius сеть: {e}"))?;
+        .map_err(|e| if e.is_timeout() { "таймаут".to_string() } else { "нет связи".to_string() })?;
     if !resp.status().is_success() {
-        return Err(format!("Audius HTTP {}", resp.status()));
+        return Err(format!("HTTP {}", resp.status()));
     }
-    let val: Value = resp.json().await.map_err(|e| format!("Audius JSON: {e}"))?;
+    let val: Value = resp.json().await.map_err(|_| "ошибка ответа JSON".to_string())?;
     let mut out = Vec::new();
     if let Some(arr) = val.get("data").and_then(Value::as_array) {
         for item in arr.iter().take(limit) {
@@ -122,11 +122,11 @@ pub async fn search_archive_keyless(
         .get(&url)
         .send()
         .await
-        .map_err(|e| format!("Archive сеть: {e}"))?;
+        .map_err(|e| if e.is_timeout() { "таймаут".to_string() } else { "нет связи".to_string() })?;
     if !resp.status().is_success() {
-        return Err(format!("Archive HTTP {}", resp.status()));
+        return Err(format!("HTTP {}", resp.status()));
     }
-    let val: Value = resp.json().await.map_err(|e| format!("Archive JSON: {e}"))?;
+    let val: Value = resp.json().await.map_err(|_| "ошибка ответа JSON".to_string())?;
     let mut out = Vec::new();
     if let Some(docs) = val
         .get("response")
@@ -218,11 +218,11 @@ pub async fn search_drivemusic_keyless(
         .header("Referer", "https://drivemusic.club/")
         .send()
         .await
-        .map_err(|e| format!("Drivemusic сеть: {e}"))?;
+        .map_err(|e| if e.is_timeout() { "таймаут".to_string() } else { "нет связи".to_string() })?;
     if !resp.status().is_success() {
-        return Err(format!("Drivemusic HTTP {}", resp.status()));
+        return Err(format!("HTTP {}", resp.status()));
     }
-    let html = resp.text().await.map_err(|e| format!("Drivemusic body: {e}"))?;
+    let html = resp.text().await.map_err(|_| "ошибка ответа".to_string())?;
     Ok(parse_generic_mp3_html(&html, "https://drivemusic.club", "Drivemusic", "dm", limit))
 }
 

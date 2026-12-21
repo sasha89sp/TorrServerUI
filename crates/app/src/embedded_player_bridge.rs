@@ -17,7 +17,7 @@ use crate::embedded_player_cmds::{
     apply_player_cmd, push_bookmarks_to_ui, push_playlist_to_ui, push_stats_and_cache,
     push_tracks_chapters_devices, LocalUiToggles, PlayerCmd,
 };
-use crate::embedded_player_gpu::{create_gpu_child_on_ui_thread, destroy_gpu_child_on_ui_thread, sync_gpu_viewport_on_ui_thread};
+use crate::embedded_player_gpu::{destroy_gpu_child_on_ui_thread, sync_gpu_viewport_on_ui_thread};
 use crate::episode_sync::recompute_card_play_label;
 use crate::stage8_helpers::show_toast;
 use crate::viewmodel::AppController;
@@ -193,11 +193,11 @@ pub fn play_in_embedded_player(
         PlayerRenderMode::Software => false,
         PlayerRenderMode::Auto => !cfg!(target_os = "android"),
     };
-    let precreated_child_hwnd = if want_gpu && cfg!(target_os = "windows") && parent_hwnd != 0 {
-        create_gpu_child_on_ui_thread(weak, parent_hwnd)
-    } else {
-        0
-    };
+    // Desktop GPU playback runs in its own standalone top-level window (wid = 0)
+    // to prevent Win32/DXGI child-HWND deadlocks from freezing the main Slint UI.
+    let is_standalone_desktop = !cfg!(target_os = "android") && want_gpu;
+    let effective_parent_hwnd = if is_standalone_desktop { 0 } else { parent_hwnd };
+    let precreated_child_hwnd = 0;
     let auth_header = ctrl.settings.lock().ok().and_then(|s| {
         let pass = ctrl.engine.basic_auth_pass.lock().ok().map(|p| p.clone()).unwrap_or_default();
         torrserver_infra::LanBridgeState::basic_auth_header(&s.engine.basic_auth_user, &pass)
@@ -207,7 +207,7 @@ pub fn play_in_embedded_player(
         media_title: Some(&title),
         start_secs: eff_start,
         render_mode,
-        parent_hwnd,
+        parent_hwnd: effective_parent_hwnd,
         precreated_child_hwnd,
         volume_boost_max: p_cfg.volume_boost_max,
         auth_header: auth_header.as_deref(),
@@ -247,35 +247,43 @@ pub fn play_in_embedded_player(
         *guard = Some(ActiveSessionHandle { tx, stop: Arc::clone(&stop), meta: Arc::clone(&meta) });
     }
 
-    let w_open = weak.clone();
-    let title_ui = title.clone();
-    let url_ui = target.clone();
-    let meta_scale = Arc::clone(&meta);
-    let _ = slint::invoke_from_event_loop(move || {
-        if let Some(win) = w_open.upgrade() {
-            let sf = win.window().scale_factor().max(1.0);
-            if let Ok(mut m) = meta_scale.lock() {
-                m.scale_factor = sf;
+    if is_standalone_desktop {
+        show_toast(
+            &ctrl.runtime,
+            weak,
+            format!("Плеер открыт в отдельном окне: {title}"),
+        );
+    } else {
+        let w_open = weak.clone();
+        let title_ui = title.clone();
+        let url_ui = target.clone();
+        let meta_scale = Arc::clone(&meta);
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(win) = w_open.upgrade() {
+                let sf = win.window().scale_factor().max(1.0);
+                if let Ok(mut m) = meta_scale.lock() {
+                    m.scale_factor = sf;
+                }
+                let st = win.global::<EmbeddedPlayerState>();
+                st.set_open(true); st.set_playing(true); st.set_muted(false);
+                st.set_playback_error(false);
+                st.set_is_gpu_mode(is_gpu);
+                st.set_render_backend_label(SharedString::from(backend.label()));
+                st.set_has_frame(false); st.set_hud_visible(true);
+                st.set_title(SharedString::from(title_ui));
+                st.set_source_url(SharedString::from(url_ui));
+                st.set_position_secs(eff_start.unwrap_or(0) as f32);
+                st.set_position_text(SharedString::from(format_player_time(eff_start.unwrap_or(0))));
+                st.set_duration_secs(0.0); st.set_duration_text(SharedString::from("00:00"));
+                st.set_status_note(SharedString::from(if is_gpu {
+                    "Аппаратный GPU-поток (vo=gpu) запущен..."
+                } else {
+                    "Буферизация видеопотока (libmpv SW)..."
+                }));
+                sync_gpu_viewport_on_ui_thread(&win);
             }
-            let st = win.global::<EmbeddedPlayerState>();
-            st.set_open(true); st.set_playing(true); st.set_muted(false);
-            st.set_playback_error(false);
-            st.set_is_gpu_mode(is_gpu);
-            st.set_render_backend_label(SharedString::from(backend.label()));
-            st.set_has_frame(false); st.set_hud_visible(true);
-            st.set_title(SharedString::from(title_ui));
-            st.set_source_url(SharedString::from(url_ui));
-            st.set_position_secs(eff_start.unwrap_or(0) as f32);
-            st.set_position_text(SharedString::from(format_player_time(eff_start.unwrap_or(0))));
-            st.set_duration_secs(0.0); st.set_duration_text(SharedString::from("00:00"));
-            st.set_status_note(SharedString::from(if is_gpu {
-                "Аппаратный GPU-поток (vo=gpu) запущен..."
-            } else {
-                "Буферизация видеопотока (libmpv SW)..."
-            }));
-            sync_gpu_viewport_on_ui_thread(&win);
-        }
-    });
+        });
+    }
 
     push_playlist_to_ui(weak, &playlist, file_id.max(1), "");
     refresh_bookmarks_async(ctrl, weak, &hash, file_id.max(1));
