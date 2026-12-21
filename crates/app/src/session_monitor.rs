@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use torrserver_core::{global_activity_store, ActivityDiskHook, ActivityStatus, LogLevel};
 use torrserver_infra::{append_monitor_line, save_rgba_png};
 use torrserver_platform::{capture_window_rgba, open_directory_in_file_manager, set_clipboard_text};
-use torrserver_ui::slint::{self, ComponentHandle, SharedString};
+use torrserver_ui::slint::{self, ComponentHandle};
 use torrserver_ui::{ActivityState, DiagnosticsState, MainWindow};
 
 use crate::stage8_helpers::show_toast;

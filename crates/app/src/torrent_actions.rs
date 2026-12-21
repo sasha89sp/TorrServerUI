@@ -109,7 +109,7 @@ pub fn add_magnet_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow
             Err(err) => {
                 ctrl_cl.logger.warn(format!("Add magnet failed: {err}"));
                 set_torrents_note(&weak, format!("Add failed: {err}"));
-                scope.finish(torrserver_core::ActivityStatus::Error, "Не удалось добавить magnet", "MatriX", err);
+                scope.finish(torrserver_core::ActivityStatus::Error, "Не удалось добавить magnet", "MatriX", err.to_string());
             }
         }
         push_recent_logs(&ctrl_cl, &weak);

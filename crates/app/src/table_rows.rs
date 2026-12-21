@@ -1,11 +1,12 @@
 use chrono::DateTime;
 use std::collections::HashSet;
+use std::sync::Arc;
 use torrserver_core::{
     clean_media_title, compute_seeds_heat, compute_size_heat, format_bytes, format_speed,
     split_clean_title_and_release, HistoryStore, SearchResult, TableColumnId, TorrentItem,
     TorrentStatus,
 };
-use torrserver_ui::slint::{Image, ModelRc, SharedString, VecModel};
+use torrserver_ui::slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 use torrserver_ui::{MainWindow, MediaTableRow, TableConfigState, TableSummaryData};
 
 use crate::poster_sync::load_card_poster_cached;
@@ -165,7 +166,7 @@ pub fn push_torrent_table_rows(
 }
 
 pub fn push_search_table_rows(
-    ctrl: &AppController,
+    ctrl: &Arc<AppController>,
     ui: &MainWindow,
     visible: &[SearchResult],
     history: &HistoryStore,

@@ -6,7 +6,7 @@ use torrserver_core::{
     format_duration_compact_ru, global_activity_store, ActivityEvent, ActivityFilter,
     ActivityStatus, ActivityTraceSummary,
 };
-use torrserver_ui::slint::{ModelRc, SharedString, VecModel};
+use torrserver_ui::slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use torrserver_ui::{
     ActivityMonitorRow, ActivityPopupRow, ActivityState, MainWindow, MiniConsoleState,
 };
