@@ -381,7 +381,8 @@ pub fn cast_torrent_to_tv_action(
             let base = c.downloads.lan_bridge.build_base_url();
             let enc = percent_encode_basic(short_name);
             let up_base = eng_cfg.effective_base_url().trim_end_matches('/').to_string();
-            let auth = LanBridgeState::basic_auth_header(&eng_cfg.auth_user, &eng_cfg.auth_pass);
+            let auth_pass = c.engine.basic_auth_pass.lock().map(|g| g.clone()).unwrap_or_default();
+            let auth = LanBridgeState::basic_auth_header(&eng_cfg.basic_auth_user, &auth_pass);
             (
                 format!("{base}/stream/{enc}?link={h}&index={file_id}&play"),
                 guess_cast_mime(short_name),

@@ -160,52 +160,59 @@ pub(crate) async fn find_same_track_alternative(
 
 /// Handles resolve/buffer/stall/playback errors: auto-skips ONLY in Wave auto-mode;
 /// for explicit user clicks tries same-track fallback providers and shows a detailed error on failure.
-pub(crate) async fn handle_track_playback_failure(
+pub(crate) fn handle_track_playback_failure(
     ctrl: &Arc<AppController>,
     weak: &torrserver_ui::slint::Weak<torrserver_ui::MainWindow>,
     track: &MusicTrack,
     reason: &str,
-) {
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'static>> {
     use std::sync::atomic::Ordering;
     use crate::music_bridge::push_music_ui_async;
     use crate::music_wave::{play_next_wave_track, start_playing_track_inner};
     use crate::stage8_helpers::show_toast;
 
-    if ctrl.music.is_wave_auto.load(Ordering::SeqCst) {
-        ctrl.music.mark_loading(false);
-        ctrl.music.set_status(format!("{reason} — переключаю…"));
-        push_music_ui_async(ctrl, weak);
-        play_next_wave_track(ctrl, weak.clone(), false);
-        return;
-    }
+    let ctrl = Arc::clone(ctrl);
+    let weak = weak.clone();
+    let track = track.clone();
+    let reason = reason.to_string();
 
-    ctrl.music.set_status(format!(
-        "Источник «{}» не ответил — ищем резерв для «{} — {}»…",
-        track.source_provider, track.artist, track.title
-    ));
-    push_music_ui_async(ctrl, weak);
-
-    match find_same_track_alternative(ctrl, track, reason).await {
-        Ok(alt) => {
-            let gen = ctrl.music.bump_generation();
-            ctrl.music.player.stop();
-            ctrl.music.mark_loading(true);
-            show_toast(
-                &ctrl.runtime,
-                weak,
-                format!("Резервный источник: {}", alt.source_provider),
-            );
-            let c_bg = Arc::clone(ctrl);
-            let w_bg = weak.clone();
-            ctrl.runtime.spawn(async move {
-                start_playing_track_inner(&c_bg, w_bg, alt, gen, false).await;
-            });
-        }
-        Err(detailed_err) => {
+    Box::pin(async move {
+        if ctrl.music.is_wave_auto.load(Ordering::SeqCst) {
             ctrl.music.mark_loading(false);
-            ctrl.music.set_status(detailed_err.clone());
-            push_music_ui_async(ctrl, weak);
-            show_toast(&ctrl.runtime, weak, detailed_err);
+            ctrl.music.set_status(format!("{reason} — переключаю…"));
+            push_music_ui_async(&ctrl, &weak);
+            play_next_wave_track(&ctrl, weak, false);
+            return;
         }
-    }
+
+        ctrl.music.set_status(format!(
+            "Источник «{}» не ответил — ищем резерв для «{} — {}»…",
+            track.source_provider, track.artist, track.title
+        ));
+        push_music_ui_async(&ctrl, &weak);
+
+        match find_same_track_alternative(&ctrl, &track, &reason).await {
+            Ok(alt) => {
+                let gen = ctrl.music.bump_generation();
+                ctrl.music.player.stop();
+                ctrl.music.mark_loading(true);
+                show_toast(
+                    &ctrl.runtime,
+                    &weak,
+                    format!("Резервный источник: {}", alt.source_provider),
+                );
+                let c_bg = Arc::clone(&ctrl);
+                let w_bg = weak.clone();
+                ctrl.runtime.spawn(async move {
+                    start_playing_track_inner(&c_bg, w_bg, alt, gen, false).await;
+                });
+            }
+            Err(detailed_err) => {
+                ctrl.music.mark_loading(false);
+                ctrl.music.set_status(detailed_err.clone());
+                push_music_ui_async(&ctrl, &weak);
+                show_toast(&ctrl.runtime, &weak, detailed_err);
+            }
+        }
+    })
 }
