@@ -59,14 +59,14 @@ export component LiteScrollView inherits Rectangle {
     out property <length> visible-width: root.width;
     out property <length> visible-height: root.height;
 
-    property <bool> show-vbar: root.v-scroll && fl.viewport-height > root.height + 1px;
-    property <bool> show-hbar: root.h-scroll && fl.viewport-width > root.width + 1px;
-    property <length> v-max: max(1px, fl.viewport-height - root.height);
-    property <length> h-max: max(1px, fl.viewport-width - root.width);
-    property <length> v-thumb-h: max(24px, min(root.height, root.height * (root.height / max(1px, fl.viewport-height))));
-    property <length> h-thumb-w: max(24px, min(root.width, root.width * (root.width / max(1px, fl.viewport-width))));
-    property <float> v-ratio: max(0.0, min(1.0, -fl.viewport-y / root.v-max));
-    property <float> h-ratio: max(0.0, min(1.0, -fl.viewport-x / root.h-max));
+    property <bool> show-vbar: root.v-scroll && fl.content-height > root.height + 1px;
+    property <bool> show-hbar: root.h-scroll && fl.content-width > root.width + 1px;
+    property <length> v-max: max(1px, fl.content-height - root.height);
+    property <length> h-max: max(1px, fl.content-width - root.width);
+    property <length> v-thumb-h: max(24px, min(root.height, root.height * (root.height / max(1px, fl.content-height))));
+    property <length> h-thumb-w: max(24px, min(root.width, root.width * (root.width / max(1px, fl.content-width))));
+    property <float> v-ratio: max(0.0, min(1.0, -fl.content-y / root.v-max));
+    property <float> h-ratio: max(0.0, min(1.0, -fl.content-x / root.h-max));
 
     min-width: 0px;
     min-height: 0px;
@@ -90,11 +90,11 @@ export component LiteScrollView inherits Rectangle {
             mouse-cursor: pointer;
             moved => {
                 if (self.pressed) {
-                    fl.viewport-y = -max(0.0, min(1.0, (self.mouse-y - root.v-thumb-h / 2) / max(1px, root.height - root.v-thumb-h))) * root.v-max;
+                    fl.content-y = -max(0.0, min(1.0, (self.mouse-y - root.v-thumb-h / 2) / max(1px, root.height - root.v-thumb-h))) * root.v-max;
                 }
             }
             clicked => {
-                fl.viewport-y = -max(0.0, min(1.0, (self.mouse-y - root.v-thumb-h / 2) / max(1px, root.height - root.v-thumb-h))) * root.v-max;
+                fl.content-y = -max(0.0, min(1.0, (self.mouse-y - root.v-thumb-h / 2) / max(1px, root.height - root.v-thumb-h))) * root.v-max;
             }
         }
 

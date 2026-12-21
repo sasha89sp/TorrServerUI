@@ -169,13 +169,21 @@ def bundle_arch(arch: str, app: Path) -> None:
         ):
             make_executable(matrix_dst)
 
-        # 2. rqbit
-        arch_pats = (
-            [r"aarch64.*apple-darwin", r"darwin.*arm64", r"macos.*arm64"]
-            if arch == "arm64"
-            else [r"x86_64.*apple-darwin", r"darwin.*amd64", r"macos.*x86_64"]
-        )
-        bundle_from_github("ikatson/rqbit", arch_pats, ["rqbit"], macos_dir / "rqbit", tmp, 1_000_000)
+        # 2. rqbit (upstream publishes universal macOS binary `rqbit-osx-universal`)
+        rqbit_dst = macos_dir / "rqbit"
+        if download_file(
+            "https://github.com/ikatson/rqbit/releases/latest/download/rqbit-osx-universal",
+            rqbit_dst,
+            1_000_000,
+        ):
+            make_executable(rqbit_dst)
+        else:
+            arch_pats = (
+                [r"osx.*universal", r"aarch64.*apple-darwin", r"darwin.*arm64", r"macos.*arm64"]
+                if arch == "arm64"
+                else [r"osx.*universal", r"x86_64.*apple-darwin", r"darwin.*amd64", r"macos.*x86_64"]
+            )
+            bundle_from_github("ikatson/rqbit", arch_pats, ["rqbit"], rqbit_dst, tmp, 1_000_000)
 
         # 3. AmneziaWG / wireproxy
         wp_pats = (
@@ -209,13 +217,23 @@ def bundle_arch(arch: str, app: Path) -> None:
         else:
             print("::warning::Prebuilt asrx-p2p-macos-universal not yet available in asrx-p2p-latest")
 
+        # 7. ffmpeg (static binary for Smart TV audio transcoding, preview frames, and yt-dlp)
+        ff_asset = "ffmpeg-darwin-arm64" if arch == "arm64" else "ffmpeg-darwin-x64"
+        ff_dst = macos_dir / "ffmpeg"
+        if download_file(
+            f"https://github.com/eugeneware/ffmpeg-static/releases/latest/download/{ff_asset}",
+            ff_dst,
+            10_000_000,
+        ):
+            make_executable(ff_dst)
+
 
 def merge_universal(arm_app: Path, x64_app: Path, uni_app: Path) -> None:
     arm_m = arm_app / "Contents" / "MacOS"
     x64_m = x64_app / "Contents" / "MacOS"
     uni_m = uni_app / "Contents" / "MacOS"
     uni_m.mkdir(parents=True, exist_ok=True)
-    for name in ("rqbit", "wireproxy", "tor", "lyrebird", "yt-dlp", "asrx-p2p"):
+    for name in ("rqbit", "wireproxy", "tor", "lyrebird", "yt-dlp", "asrx-p2p", "ffmpeg"):
         a = arm_m / name
         x = x64_m / name
         dst = uni_m / name

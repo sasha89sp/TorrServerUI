@@ -1120,3 +1120,17 @@
   - **Надёжная публикация `asrx-p2p.exe` (`build-asrx-p2p.yml`, `build-windows.yml`):** `publish-release` теперь публикует `asrx-p2p-latest` с успешно собранными платформами (сбой macOS/Android не блокирует Windows), а резервный `cargo build -p asrx-p2p` в `build-windows.yml` завершается с явной ошибкой при провале вместо тихого `exit 0`.
 - **Причина:** Делает Онлайн-монитор реальным инструментом отладки, устраняет незакрывающееся окно видеоплеера, убирает дубль обновлений и собирает Диагностику/О программе в Настройках с верхним меню, чинит переход #1→#2→… в «Моих треках», вскрывает реальные ошибки поиска треков (`VILLIAN — ДИНАСТИЯ`) и гарантирует включение `asrx-p2p.exe` в Windows-бандл.
 
+## ADR-088: Встраивание `ffmpeg` и исправление упаковки `rqbit` в сборках Windows и macOS
+- **Статус:** Принято
+- **Дата:** 2026-12-21
+- **Решение:**
+  - **Новые Rust-крейты в `Cargo.toml` не добавлялись.**
+  - **Windows (`.github/scripts/bundle_sidecars_win.ps1`, `.github/workflows/build-windows.yml`):**
+    - Для `rqbit.exe` добавлена прямая загрузка `https://github.com/ikatson/rqbit/releases/latest/download/rqbit.exe` с резервным шаблоном `^rqbit.*\.exe$` (ранее регулярное выражение `(windows|win).*(x86_64|...)` не совпадало с именем ассета `rqbit.exe` в релизах `ikatson/rqbit`).
+    - Добавлена упаковка статического `ffmpeg.exe` (из `BtbN/FFmpeg-Builds` `win64-gpl*.zip`, резервный прямой URL и `gyan.dev` `ffmpeg-release-essentials.zip`), который автоматически определяется `find_ffmpeg_binary` рядом с `AsrX.exe`.
+    - Ключ кэша `dist-win-x64` поднят до `win-x64-bundle-v3-${{ hashFiles('.github/scripts/bundle_sidecars_win.ps1') }}`, а `ffmpeg.exe` добавлен в контрольный список проверки портативного архива.
+  - **macOS (`.github/scripts/bundle_sidecars_macos.py`):**
+    - Для `rqbit` добавлена прямая загрузка универсального бинарника `rqbit-osx-universal` (прежний шаблон `darwin.*arm64`/`apple-darwin` не совпадал с именем ассета).
+    - Добавлена загрузка статического `ffmpeg` из `eugeneware/ffmpeg-static` (`ffmpeg-darwin-arm64` / `ffmpeg-darwin-x64`) в `Contents/MacOS/ffmpeg` и включение `"ffmpeg"` в `merge_universal`.
+- **Причина:** `ffmpeg` и `rqbit` сразу присутствуют рядом с исполняемым файлом как встроенные модули (`Source::Bundled`), поэтому торрент-загрузки `librqbit`, транскодирование звука для Smart TV, превью и `yt-dlp` работают из коробки без ручной докачки.
+

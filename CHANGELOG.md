@@ -38,6 +38,9 @@
     - Блок категорий Настроек перенесён наверх (`FlexboxLayout`), убран дубль карточки обновлений из «Язык и внешний вид», добавлены разделы **«Диагностика»** (`12`) и **«О программе»** (`13`) прямо внутри Настроек.
     - В «Моих треках» при запуске любого трека остаток списка ставится в очередь (автоматический переход #1 → #2 → … → #N); провайдеры Hitmotop, Sefon, SoundCloud и YouTube Music больше не скрывают сетевые/HTTP ошибки, а fallback повторяет запрос с перевёрнутым порядком и пишет подробную трассировку в Онлайн-монитор.
     - `build-asrx-p2p.yml` публикует `asrx-p2p-latest` для успешно собранных платформ без блокировки Windows; резервная сборка `asrx-p2p.exe` в `build-windows.yml` явно падает при ошибке вместо тихого пропуска.
+  - **Встраивание `ffmpeg` и исправление упаковки `rqbit` в сборках (ADR-088):**
+    - В Windows-сборку (`bundle_sidecars_win.ps1`, `build-windows.yml`) встроен статический `ffmpeg.exe` (`BtbN/FFmpeg-Builds` с резервами `latest` и `gyan.dev`), исправлена загрузка `rqbit.exe` по прямому URL `ikatson/rqbit/releases/latest/download/rqbit.exe`, ключ кэша поднят до `win-x64-bundle-v3-*`, `ffmpeg.exe` добавлен в проверку архива.
+    - В macOS-сборку (`bundle_sidecars_macos.py`) добавлена загрузка статического `ffmpeg` (`eugeneware/ffmpeg-static`) с включением в `merge_universal` и исправлена загрузка `rqbit-osx-universal`.
 
 
 

@@ -177,7 +177,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: dist-win-x64
-          key: win-x64-bundle-v2-${{ hashFiles('.github/scripts/bundle_sidecars_win.ps1') }}
+          key: win-x64-bundle-v3-${{ hashFiles('.github/scripts/bundle_sidecars_win.ps1') }}
 
       - name: Bundle libmpv-2.dll and portable mpv.exe for built-in video/audio playback
         if: ${{ inputs.skip_bundle != true && steps.cache-win-sidecars.outputs.cache-hit != 'true' }}
@@ -223,7 +223,7 @@ jobs:
             Write-Warning "Skipping MPV bundling: $($_.Exception.Message). App will fall back to external player if MPV is absent."
           }
 
-      - name: Bundle ready-made sidecar binaries (MatriX, aria2c, rqbit, wireproxy, tor, lyrebird, yt-dlp, asrx-p2p)
+      - name: Bundle ready-made sidecar binaries (MatriX, aria2c, rqbit, wireproxy, tor, lyrebird, yt-dlp, asrx-p2p, ffmpeg)
         if: ${{ inputs.skip_bundle != true && steps.cache-win-sidecars.outputs.cache-hit != 'true' }}
         shell: pwsh
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/bundle_sidecars_win.ps1 -Stage "dist-win-x64"
@@ -256,7 +256,7 @@ jobs:
           Copy-Item "target/x86_64-pc-windows-msvc/release/AsrX.exe" "AsrX-windows-x64.exe" -Force
           Copy-Item "CHANGELOG.md" "$stage/CHANGELOG.md" -Force
           Write-Host "=== Portable bundle contents check ==="
-          foreach ($bin in @("AsrX.exe", "mpv.exe", "libmpv-2.dll", "tor.exe", "lyrebird.exe", "rqbit.exe", "aria2c.exe", "asrx-p2p.exe", "TorrServer-windows-amd64.exe", "wireproxy.exe", "yt-dlp.exe")) {
+          foreach ($bin in @("AsrX.exe", "mpv.exe", "libmpv-2.dll", "tor.exe", "lyrebird.exe", "rqbit.exe", "aria2c.exe", "asrx-p2p.exe", "TorrServer-windows-amd64.exe", "wireproxy.exe", "yt-dlp.exe", "ffmpeg.exe")) {
             $p = Join-Path $stage $bin
             if (Test-Path $p) {
               $mb = [math]::Round((Get-Item $p).Length / 1MB, 2)

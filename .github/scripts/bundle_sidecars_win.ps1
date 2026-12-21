@@ -78,8 +78,10 @@ Save-ValidatedFile "https://github.com/YouROK/TorrServer/releases/latest/downloa
 Bundle-FromZipOrExe "aria2/aria2" "win-64bit.*\.zip$" "aria2c.exe" "aria2c.exe" 500000 | Out-Null
 
 # 3. rqbit
-if (-not (Bundle-FromZipOrExe "ikatson/rqbit" "(windows|win).*(x86_64|amd64|x64).*\.(zip|exe|tar\.gz)$" "rqbit.exe" "rqbit.exe" 1000000)) {
-    Bundle-FromZipOrExe "ikatson/rqbit" "x86_64-pc-windows.*\.(zip|exe|tar\.gz)$" "rqbit.exe" "rqbit.exe" 1000000 | Out-Null
+if (-not (Save-ValidatedFile "https://github.com/ikatson/rqbit/releases/latest/download/rqbit.exe" (Join-Path $Stage "rqbit.exe") 1000000)) {
+    if (-not (Bundle-FromZipOrExe "ikatson/rqbit" "^rqbit.*\.exe$" "rqbit.exe" "rqbit.exe" 1000000)) {
+        Bundle-FromZipOrExe "ikatson/rqbit" "(windows|win).*(x86_64|amd64|x64).*\.(zip|exe|tar\.gz)$" "rqbit.exe" "rqbit.exe" 1000000 | Out-Null
+    }
 }
 
 # 4. AmneziaWG / wireproxy
@@ -129,6 +131,72 @@ try {
 # 7. Standalone asrx-p2p sidecar (rebuilt only when crates/asrx-p2p/** changes)
 if (-not (Save-ValidatedFile "https://github.com/sasha89sp/TorrServerUI/releases/download/asrx-p2p-latest/asrx-p2p-windows-x64.exe" (Join-Path $Stage "asrx-p2p.exe") 500000)) {
     Write-Warning "Prebuilt asrx-p2p.exe not yet available in release asrx-p2p-latest (run build-asrx-p2p.yml once)"
+}
+
+# 8. ffmpeg (static ffmpeg.exe for Smart TV audio transcoding, video preview frames, and yt-dlp)
+if (-not (Test-Path (Join-Path $Stage "ffmpeg.exe"))) {
+    $ffTarget = Join-Path $Stage "ffmpeg.exe"
+    $ffBundled = $false
+    try {
+        $ffRel = Invoke-RestMethod -Uri "https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest" -Headers $headers -TimeoutSec 30
+        $ffAsset = $ffRel.assets | Where-Object { $_.name -match 'win64-gpl.*\.zip$' -and $_.name -notmatch 'shared' } | Select-Object -First 1
+        if ($ffAsset) {
+            $ffDl = Join-Path $tmpRoot "ffmpeg-btbn.zip"
+            if (Save-ValidatedFile $ffAsset.browser_download_url $ffDl 10000000) {
+                $ffExt = Join-Path $tmpRoot ("ff-ext-" + [guid]::NewGuid().ToString("N"))
+                New-Item -ItemType Directory -Force -Path $ffExt | Out-Null
+                if (Get-Command 7z -ErrorAction SilentlyContinue) {
+                    & 7z x $ffDl -o"$ffExt" -y | Out-Null
+                } else {
+                    Expand-Archive -Path $ffDl -DestinationPath $ffExt -Force
+                }
+                $found = Get-ChildItem -Path $ffExt -Recurse -File -Filter "ffmpeg.exe" | Select-Object -First 1
+                if ($found) {
+                    Copy-Item $found.FullName $ffTarget -Force
+                    Write-Host "Bundled ffmpeg.exe ($($found.Length) bytes) from BtbN release"
+                    $ffBundled = $true
+                }
+            }
+        }
+    } catch {
+        Write-Warning "Querying BtbN FFmpeg release failed: $($_.Exception.Message)"
+    }
+    if (-not $ffBundled) {
+        $ffDl = Join-Path $tmpRoot "ffmpeg-latest.zip"
+        if (Save-ValidatedFile "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip" $ffDl 10000000) {
+            $ffExt = Join-Path $tmpRoot ("ff-ext2-" + [guid]::NewGuid().ToString("N"))
+            New-Item -ItemType Directory -Force -Path $ffExt | Out-Null
+            if (Get-Command 7z -ErrorAction SilentlyContinue) {
+                & 7z x $ffDl -o"$ffExt" -y | Out-Null
+            } else {
+                Expand-Archive -Path $ffDl -DestinationPath $ffExt -Force
+            }
+            $found = Get-ChildItem -Path $ffExt -Recurse -File -Filter "ffmpeg.exe" | Select-Object -First 1
+            if ($found) {
+                Copy-Item $found.FullName $ffTarget -Force
+                Write-Host "Bundled ffmpeg.exe ($($found.Length) bytes) from fallback URL"
+                $ffBundled = $true
+            }
+        }
+    }
+    if (-not $ffBundled) {
+        $ffDl = Join-Path $tmpRoot "ffmpeg-gyan.zip"
+        if (Save-ValidatedFile "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" $ffDl 10000000) {
+            $ffExt = Join-Path $tmpRoot ("ff-gyan-" + [guid]::NewGuid().ToString("N"))
+            New-Item -ItemType Directory -Force -Path $ffExt | Out-Null
+            if (Get-Command 7z -ErrorAction SilentlyContinue) {
+                & 7z x $ffDl -o"$ffExt" -y | Out-Null
+            } else {
+                Expand-Archive -Path $ffDl -DestinationPath $ffExt -Force
+            }
+            $found = Get-ChildItem -Path $ffExt -Recurse -File -Filter "ffmpeg.exe" | Select-Object -First 1
+            if ($found) {
+                Copy-Item $found.FullName $ffTarget -Force
+                Write-Host "Bundled ffmpeg.exe ($($found.Length) bytes) from gyan.dev"
+                $ffBundled = $true
+            }
+        }
+    }
 }
 
 Remove-Item $tmpRoot -Recurse -Force -ErrorAction SilentlyContinue

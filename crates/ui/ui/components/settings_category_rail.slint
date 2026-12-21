@@ -108,8 +108,7 @@ export component SettingsCategoryRail inherits Rectangle {
 
         FlexboxLayout {
             spacing: 6px;
-            flex-wrap: wrap;
-            align-content: start;
+            alignment: start;
 
             if AppearanceState.settings-cat-visible[0] : CategoryChip {
                 label: "Язык и вид"; icon: @image-url("../icons/globe.svg");
