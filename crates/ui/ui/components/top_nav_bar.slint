@@ -234,7 +234,7 @@ export component TopNavBar inherits Rectangle {
                     alignment: start;
 
                     for m in WorkspaceState.modules : HorizontalLayout {
-                        if m.visible && (m.tab-index != 4 || PlatformCapsState.supports-workspace) && (!PlatformCapsState.simple-mode || (m.tab-index != 3 && m.tab-index != 4 && m.tab-index != 5)) : Rectangle {
+                        if m.visible && m.tab-index != 5 && m.tab-index != 7 && (m.tab-index != 4 || PlatformCapsState.supports-workspace) && (!PlatformCapsState.simple-mode || (m.tab-index != 3 && m.tab-index != 4)) : Rectangle {
                             property <bool> is-active: root.active-tab == m.tab-index;
                             property <int> bcount: m.tab-index == 0 ? root.torrents-count
                                 : (m.tab-index == 2 ? (DownloadsState.active-count > 0 ? DownloadsState.active-count : DownloadsState.total-count)

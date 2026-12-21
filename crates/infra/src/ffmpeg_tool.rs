@@ -207,26 +207,39 @@ where
         }
         let client = b.build().map_err(|e| format!("HTTP client error: {e}"))?;
 
-        let (asset_url, asset_name, expected_sha, checksum_url) = resolve_ffmpeg_asset(&client).await?;
-        let sha_final = match expected_sha {
-            Some(s) => Some(s),
-            None => match checksum_url {
-                Some(cu) => fetch_checksum_for_asset(&client, &cu, &asset_name).await,
-                None => None,
-            },
+        let candidates = resolve_ffmpeg_candidates(&client).await?;
+        let mut last_err = String::new();
+        let mut downloaded: Option<(Vec<u8>, String)> = None;
+        for (asset_url, asset_name, expected_sha, checksum_url) in candidates {
+            let sha_final = match expected_sha {
+                Some(s) => Some(s),
+                None => match checksum_url {
+                    Some(cu) => fetch_checksum_for_asset(&client, &cu, &asset_name).await,
+                    None => None,
+                },
+            };
+            match download_bytes_verified(
+                &client,
+                &asset_url,
+                "ffmpeg",
+                sha_final.as_deref(),
+                1_000_000,
+                &mut on_progress,
+            )
+            .await
+            {
+                Ok((payload, _hash)) => {
+                    downloaded = Some((payload, asset_name));
+                    break;
+                }
+                Err(e) => last_err = e,
+            }
+        }
+        let Some((payload, name_owned)) = downloaded else {
+            return Err(format!("Не удалось скачать ffmpeg: {last_err}"));
         };
-        let (payload, _hash) = download_bytes_verified(
-            &client,
-            &asset_url,
-            "ffmpeg",
-            sha_final.as_deref(),
-            1_000_000,
-            &mut on_progress,
-        )
-        .await?;
 
         let dir_owned = ffmpeg_dir.to_path_buf();
-        let name_owned = asset_name.clone();
         let installed = tokio::task::spawn_blocking(move || {
             extract_and_install_ffmpeg(&dir_owned, &name_owned, &payload)
         })
@@ -238,9 +251,10 @@ where
 }
 
 #[cfg(not(target_os = "android"))]
-async fn resolve_ffmpeg_asset(
-    client: &Client,
-) -> Result<(String, String, Option<String>, Option<String>), String> {
+type FfmpegCandidate = (String, String, Option<String>, Option<String>);
+
+#[cfg(not(target_os = "android"))]
+async fn resolve_ffmpeg_candidates(client: &Client) -> Result<Vec<FfmpegCandidate>, String> {
     if cfg!(target_os = "macos") || cfg!(target_os = "linux") {
         let wanted_name = if cfg!(target_os = "macos") {
             if cfg!(target_arch = "aarch64") {
@@ -259,6 +273,9 @@ async fn resolve_ffmpeg_asset(
             .send()
             .await
             .map_err(|e| format!("Ошибка запроса релиза ffmpeg: {e}"))?;
+        if !resp.status().is_success() {
+            return Err(format!("GitHub API ffmpeg-static вернул HTTP {}", resp.status().as_u16()));
+        }
         let val: Value = resp
             .json()
             .await
@@ -275,7 +292,7 @@ async fn resolve_ffmpeg_asset(
                 let n = a.get("name").and_then(Value::as_str).unwrap_or("");
                 if n == wanted_name {
                     if let Some(url) = a.get("browser_download_url").and_then(Value::as_str) {
-                        return Ok((url.to_string(), n.to_string(), extract_github_asset_digest(a), sum_url));
+                        return Ok(vec![(url.to_string(), n.to_string(), extract_github_asset_digest(a), sum_url)]);
                     }
                 }
             }
@@ -283,45 +300,58 @@ async fn resolve_ffmpeg_asset(
         return Err(format!("Не найден бинарник {wanted_name} в релизе ffmpeg-static"));
     }
 
-    let wanted = "win64-gpl.zip";
-    let resp = client
+    let mut candidates: Vec<FfmpegCandidate> = Vec::new();
+    if let Ok(resp) = client
         .get("https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest")
         .header("Accept", "application/vnd.github+json")
         .send()
         .await
-        .map_err(|e| format!("Ошибка запроса BtbN FFmpeg-Builds: {e}"))?;
-    let val: Value = resp
-        .json()
-        .await
-        .map_err(|e| format!("Ошибка JSON FFmpeg-Builds: {e}"))?;
-    let assets = val
-        .get("assets")
-        .and_then(Value::as_array)
-        .ok_or_else(|| "Пустой список ассетов FFmpeg-Builds".to_string())?;
-    let sum_url = assets
-        .iter()
-        .find(|a| {
-            a.get("name")
-                .and_then(Value::as_str)
-                .map(|n| n.eq_ignore_ascii_case("checksums.sha256"))
-                .unwrap_or(false)
-        })
-        .and_then(|a| a.get("browser_download_url").and_then(Value::as_str))
-        .map(String::from);
-    for a in assets {
-        let name = a.get("name").and_then(Value::as_str).unwrap_or("");
-        if name.ends_with(wanted) && !name.contains("shared") {
-            if let Some(url) = a.get("browser_download_url").and_then(Value::as_str) {
-                return Ok((
-                    url.to_string(),
-                    name.to_string(),
-                    extract_github_asset_digest(a),
-                    sum_url,
-                ));
+    {
+        if resp.status().is_success() {
+            if let Ok(val) = resp.json::<Value>().await {
+                if let Some(assets) = val.get("assets").and_then(Value::as_array) {
+                    let sum_url = assets
+                        .iter()
+                        .find(|a| {
+                            a.get("name")
+                                .and_then(Value::as_str)
+                                .map(|n| n.eq_ignore_ascii_case("checksums.sha256"))
+                                .unwrap_or(false)
+                        })
+                        .and_then(|a| a.get("browser_download_url").and_then(Value::as_str))
+                        .map(String::from);
+                    for a in assets {
+                        let name = a.get("name").and_then(Value::as_str).unwrap_or("");
+                        let lower = name.to_ascii_lowercase();
+                        if lower.contains("win64-gpl") && lower.ends_with(".zip") && !lower.contains("shared") {
+                            if let Some(url) = a.get("browser_download_url").and_then(Value::as_str) {
+                                candidates.push((
+                                    url.to_string(),
+                                    name.to_string(),
+                                    extract_github_asset_digest(a),
+                                    sum_url.clone(),
+                                ));
+                                break;
+                            }
+                        }
+                    }
+                }
             }
         }
     }
-    Err(format!("Не найден подходящий архив ffmpeg ({wanted})"))
+    candidates.push((
+        "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip".to_string(),
+        "ffmpeg-master-latest-win64-gpl.zip".to_string(),
+        None,
+        None,
+    ));
+    candidates.push((
+        "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip".to_string(),
+        "ffmpeg-release-essentials.zip".to_string(),
+        None,
+        Some("https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip.sha256".to_string()),
+    ));
+    Ok(candidates)
 }
 
 #[cfg(not(target_os = "android"))]

@@ -41,6 +41,11 @@
   - **Встраивание `ffmpeg` и исправление упаковки `rqbit` в сборках (ADR-088):**
     - В Windows-сборку (`bundle_sidecars_win.ps1`, `build-windows.yml`) встроен статический `ffmpeg.exe` (`BtbN/FFmpeg-Builds` с резервами `latest` и `gyan.dev`), исправлена загрузка `rqbit.exe` по прямому URL `ikatson/rqbit/releases/latest/download/rqbit.exe`, ключ кэша поднят до `win-x64-bundle-v3-*`, `ffmpeg.exe` добавлен в проверку архива.
     - В macOS-сборку (`bundle_sidecars_macos.py`) добавлена загрузка статического `ffmpeg` (`eugeneware/ffmpeg-static`) с включением в `merge_universal` и исправлена загрузка `rqbit-osx-universal`.
+  - **Устранение пропущенных сайдкаров (`rqbit`, `Tor + lyrebird`, `ffmpeg`, `asrx-p2p`), починка кнопки «Установить» и удаление дублей из меню (ADR-089):**
+    - В `build-windows.yml` ключ кэша поднят до `win-x64-bundle-v4-*`; шаги упаковки `libmpv`/`mpv.exe` и `bundle_sidecars_win.ps1` теперь проверяют наличие каждого файла даже при cache hit и докачивают только недостающие бинарники (устранён эффект «отравленного кэша»).
+    - В `bundle_sidecars_win.ps1` исправлен подбор `rqbit` (учёт Rust-трипла `x86_64-pc-windows-msvc`, сканирование последних 10 релизов, пропуск `.msi`) и добавлен многоступенчатый поиск версии Tor Expert Bundle (`aus1.torproject.org` → листинг `dist.torproject.org` → резерв `16.0.4`, с `archive.torproject.org`).
+    - Во встроенных установщиках (`sidecar_hub.rs`, `sidecar_hub_extra.rs`, `tor_pt_installer.rs`, `ffmpeg_tool.rs`): кнопка «Установить» для Tor теперь скачивает и распаковывает **весь** Tor Expert Bundle (`tor.exe` + `lyrebird.exe` + `geoip`/`geoip6`), для `rqbit` добавлены сканирование релизов и распаковка `.zip`/`.tar.gz`, для `ffmpeg` — проверка HTTP-статуса и резервы BtbN direct / `gyan.dev` (с `.sha256`), для `asrx-p2p` — прямой fallback при лимите GitHub API (HTTP 403/429).
+    - Из главного левого меню (`sidebar.slint`), верхней панели вкладок (`top_nav_bar.slint`) и мобильного меню (`mobile_drawer.slint`) убраны дублирующие пункты «Диагностика» и «О программе» (доступны внутри «Настроек»).
 
 
 

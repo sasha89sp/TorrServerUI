@@ -441,8 +441,8 @@ where
             Ok(format!("AmneziaWG прокси ({lbl}) обновлён: {}", p.display()))
         }
         SidecarId::Tor => {
-            let (p, lbl) = crate::vpn::tor_pt_installer::download_lyrebird_binary(&paths.tor_dir, proxy_url).await?;
-            Ok(format!("Модуль Tor ({lbl}) обновлён: {}", p.display()))
+            let (_p, lbl) = crate::vpn::tor_pt_installer::download_tor_bundle_binaries(&paths.tor_dir, proxy_url).await?;
+            Ok(format!("Модуль Tor ({lbl}) установлен в UserData/tor/"))
         }
         SidecarId::YtDlp => {
             let p = crate::music_ytdlp::download_ytdlp_binary(&paths.ytdlp_dir(), proxy_url).await?;

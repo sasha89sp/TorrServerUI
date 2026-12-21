@@ -260,23 +260,11 @@ export component MobileDrawer inherits Rectangle {
                         active: root.active-tab == 4;
                         clicked => { root.select-tab(4); MobileUiState.drawer-open = false; }
                     }
-                    if !PlatformCapsState.simple-mode : DrawerNavItem {
-                        icon: @image-url("../icons/activity.svg");
-                        label: Strings.nav-diagnostics;
-                        active: root.active-tab == 5;
-                        clicked => { root.select-tab(5); MobileUiState.drawer-open = false; }
-                    }
                     DrawerNavItem {
                         icon: @image-url("../icons/settings.svg");
                         label: Strings.nav-settings;
                         active: root.active-tab == 6;
                         clicked => { root.select-tab(6); MobileUiState.drawer-open = false; }
-                    }
-                    DrawerNavItem {
-                        icon: @image-url("../icons/info.svg");
-                        label: Strings.nav-about;
-                        active: root.active-tab == 7;
-                        clicked => { root.select-tab(7); MobileUiState.drawer-open = false; }
                     }
                 }
             }

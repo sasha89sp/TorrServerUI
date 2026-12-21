@@ -177,13 +177,17 @@ jobs:
         uses: actions/cache@v4
         with:
           path: dist-win-x64
-          key: win-x64-bundle-v3-${{ hashFiles('.github/scripts/bundle_sidecars_win.ps1') }}
+          key: win-x64-bundle-v4-${{ hashFiles('.github/scripts/bundle_sidecars_win.ps1') }}
 
       - name: Bundle libmpv-2.dll and portable mpv.exe for built-in video/audio playback
-        if: ${{ inputs.skip_bundle != true && steps.cache-win-sidecars.outputs.cache-hit != 'true' }}
+        if: ${{ inputs.skip_bundle != true }}
         shell: pwsh
         run: |
           $stage = "dist-win-x64"
+          if ((Test-Path "$stage/libmpv-2.dll") -and (Test-Path "$stage/mpv.exe")) {
+            Write-Host "libmpv-2.dll and mpv.exe already present in $stage"
+            exit 0
+          }
           $headers = @{ "User-Agent" = "AsrX-CI/1.0" }
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           try {
@@ -224,7 +228,7 @@ jobs:
           }
 
       - name: Bundle ready-made sidecar binaries (MatriX, aria2c, rqbit, wireproxy, tor, lyrebird, yt-dlp, asrx-p2p, ffmpeg)
-        if: ${{ inputs.skip_bundle != true && steps.cache-win-sidecars.outputs.cache-hit != 'true' }}
+        if: ${{ inputs.skip_bundle != true }}
         shell: pwsh
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/bundle_sidecars_win.ps1 -Stage "dist-win-x64"
 

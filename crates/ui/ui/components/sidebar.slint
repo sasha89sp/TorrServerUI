@@ -253,7 +253,7 @@ export component Sidebar inherits Rectangle {
 
                     for m in WorkspaceState.modules : VerticalLayout {
                         vertical-stretch: 0;
-                        if m.visible && (m.tab-index != 4 || PlatformCapsState.supports-workspace) && (!PlatformCapsState.simple-mode || (m.tab-index != 3 && m.tab-index != 4 && m.tab-index != 5)) : NavItem {
+                        if m.visible && m.tab-index != 5 && m.tab-index != 7 && (m.tab-index != 4 || PlatformCapsState.supports-workspace) && (!PlatformCapsState.simple-mode || (m.tab-index != 3 && m.tab-index != 4)) : NavItem {
                             icon: m.tab-index == 0 ? @image-url("../icons/torrents.svg")
                                 : (m.tab-index == 1 ? @image-url("../icons/search.svg")
                                 : (m.tab-index == 2 ? @image-url("../icons/download.svg")
