@@ -79,6 +79,7 @@ pub fn sync_appearance_state_to_ui(ui: &MainWindow, settings: &AppSettings) {
     ap.set_show_sparklines_torrents(u.show_sparklines_torrents);
     ap.set_show_top_search_bar(u.show_top_search_bar);
     ap.set_show_status_bar(u.show_status_bar);
+    ap.set_show_status_activity(u.show_status_activity);
     ap.set_show_status_telemetry(u.show_status_telemetry);
     ap.set_show_status_mode_switcher(u.show_status_mode_switcher);
     ap.set_heat_tint_metrics(u.heat_tint_metrics);
@@ -231,7 +232,7 @@ fn category_visible_mask(query: &str) -> Vec<bool> {
         "музыка моя волна audius archive drivemusic youtube music audio",
         "сообщество p2p чат комната asrx-p2p relay community chat",
         "система и автозапуск трей плеер mpv vlc приоритет бинарники модули sidecar ffmpeg rqbit sha256 откат os system tray player",
-        "анимации и производительность графики спарклайны бейджи статус-бар тепловая fps sparkline motion",
+        "анимации и производительность графики спарклайны бейджи статус-бар индикатор действий тепловая fps sparkline motion",
         "диагностика онлайн монитор лог f9 скриншот профайлер crash ошибка автопроверка diagnostics monitor log",
         "о программе обновление версия инструкция чек-лист qa лицензия changelog about update",
     ];
@@ -290,6 +291,10 @@ pub fn wire_appearance_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     {
         let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ap.on_toggle_status_bar(move || apply_ui_update(&c, &w, |u| u.show_status_bar = !u.show_status_bar));
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ap.on_toggle_status_activity(move || apply_ui_update(&c, &w, |u| u.show_status_activity = !u.show_status_activity));
     }
     {
         let (c, w) = (Arc::clone(ctrl), ui.as_weak());

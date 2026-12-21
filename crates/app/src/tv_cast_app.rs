@@ -111,28 +111,25 @@ pub fn scan_tv_devices_async(
     });
 
     let c = Arc::clone(ctrl);
-    ctrl.runtime.spawn(async move {
+    crate::activity_traces::spawn_traced(ctrl, "Smart TV", "Поиск Smart TV (DLNA/SSDP)", "SSDP", move |scope| async move {
         let found = discover_tv_renderers(2300).await;
         let count = found.len();
-        if let Ok(mut guard) = c.downloads.tv_devices.lock() {
-            *guard = found;
-        }
+        if let Ok(mut guard) = c.downloads.tv_devices.lock() { *guard = found; }
         c.downloads.tv_scanning.store(false, Ordering::SeqCst);
 
         if announce_toast {
             let msg = if count == 0 {
-                "Smart TV с DLNA не найдены в сети. Проверьте Wi-Fi и что ТВ включён."
-                    .to_string()
+                "Smart TV с DLNA не найдены в сети. Проверьте Wi-Fi и что ТВ включён.".to_string()
             } else {
                 format!("Найдено Smart TV (DLNA): {count}")
             };
             show_toast(&c.runtime, &weak, msg);
         }
+        let st = if count > 0 { torrserver_core::ActivityStatus::Success } else { torrserver_core::ActivityStatus::Skipped };
+        scope.finish(st, format!("Найдено ТВ: {count}"), "DLNA", "");
         let c_ui = Arc::clone(&c);
         let _ = slint::invoke_from_event_loop(move || {
-            if let Some(win) = weak.upgrade() {
-                sync_downloads_ui(&c_ui, &win);
-            }
+            if let Some(win) = weak.upgrade() { sync_downloads_ui(&c_ui, &win); }
         });
     });
 }
@@ -241,15 +238,17 @@ pub fn cast_offline_to_tv_action(
     }
 
     let c = Arc::clone(ctrl);
-    ctrl.runtime.spawn(async move {
+    crate::activity_traces::spawn_traced(ctrl, "Smart TV", format!("Отправка на ТВ: {}", rec.file_name), "DLNA", move |scope| async move {
         let tv = match ensure_tv_and_lan_bridge(&c, &weak).await {
             Ok(dev) => dev,
             Err(err) => {
                 c.logger.warn(format!("DLNA Cast: {err}"));
-                show_toast(&c.runtime, &weak, err);
+                show_toast(&c.runtime, &weak, err.clone());
+                scope.finish(torrserver_core::ActivityStatus::Error, "Smart TV недоступен", "DLNA", err);
                 return;
             }
         };
+        let _ = &scope;
         let url = c.downloads.lan_bridge.build_item_url(&rec.id, &rec.save_path);
         let mime = guess_cast_mime(&rec.save_path);
         let title = if rec.file_name.trim().is_empty() {

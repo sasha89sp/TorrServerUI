@@ -4,6 +4,7 @@ import { MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
 import { AppearanceState } from "../appearance_state.slint";
 import { DiagnosticsState } from "../stage67_state.slint";
 import { PowerState } from "../power_state.slint";
+import { ActivityState } from "../activity_state.slint";
 
 component ModeSegBtn inherits Rectangle {
     in property <string> label;
@@ -231,6 +232,97 @@ export component StatusBar inherits Rectangle {
                         font-family: Theme.font-family-mono;
                         font-size: Theme.font-badge;
                         vertical-alignment: center;
+                    }
+                }
+            }
+
+            if AppearanceState.show-status-activity && !compact : VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    min-width: 130px;
+                    max-width: 290px;
+                    height: 19px;
+                    border-radius: 4px;
+                    background: ActivityState.popup-open
+                        ? Theme.accent-soft
+                        : (act-ta.pressed ? Theme.bg-pressed : (act-ta.has-hover ? Theme.bg-elevated : Theme.bg-card));
+                    border-width: 1px;
+                    border-color: ActivityState.popup-open
+                        ? #38bdf8
+                        : (ActivityState.sb-status == 4 ? #fb7185.transparentize(0.4)
+                        : (ActivityState.sb-status == 0 ? #38bdf8.transparentize(0.45) : Theme.border-default));
+                    clip: true;
+
+                    act-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { ActivityState.toggle-popup(); }
+                        changed has-hover => {
+                            MiniConsoleState.hover-tooltip = self.has-hover
+                                ? "Монитор активности в реальном времени (клик — шаги и перебор)" : "";
+                        }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 7px;
+                        padding-right: 7px;
+                        spacing: 5px;
+
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 7px;
+                                height: 7px;
+                                border-radius: 3.5px;
+                                background: ActivityState.sb-status == 0 ? #38bdf8
+                                    : (ActivityState.sb-status == 1 ? #f59e0b
+                                    : (ActivityState.sb-status == 2 ? #6e6e77
+                                    : (ActivityState.sb-status == 3 ? #34d399 : #fb7185)));
+                            }
+                        }
+
+                        Text {
+                            text: ActivityState.sb-label;
+                            color: ActivityState.sb-status == 4 ? #fb7185
+                                : (ActivityState.sb-status == 0 ? Theme.text-primary : Theme.text-secondary);
+                            font-size: 10px;
+                            font-weight: ActivityState.sb-status == 0 ? 600 : 500;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+
+                        if ActivityState.sb-step-counter != "" : Text {
+                            text: ActivityState.sb-step-counter;
+                            color: Theme.text-muted;
+                            font-family: Theme.font-family-mono;
+                            font-size: 9px;
+                            vertical-alignment: center;
+                        }
+
+                        if ActivityState.sb-elapsed != "" : Text {
+                            text: ActivityState.sb-elapsed;
+                            color: ActivityState.sb-status == 0 ? #38bdf8 : Theme.text-muted;
+                            font-family: Theme.font-family-mono;
+                            font-size: 9px;
+                            vertical-alignment: center;
+                        }
+
+                        if ActivityState.sb-active-count > 1 : Rectangle {
+                            height: 14px;
+                            border-radius: 3px;
+                            background: #38bdf8.transparentize(0.8);
+                            HorizontalLayout {
+                                padding-left: 4px; padding-right: 4px;
+                                Text {
+                                    text: "+" + (ActivityState.sb-active-count - 1);
+                                    color: #38bdf8;
+                                    font-family: Theme.font-family-mono;
+                                    font-size: 9px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
                     }
                 }
             }

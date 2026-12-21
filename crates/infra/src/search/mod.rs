@@ -6,8 +6,11 @@ pub mod rutracker;
 pub mod smart;
 
 use reqwest::Client;
+use std::time::Instant;
 use tokio::task::JoinSet;
-use torrserver_core::{deduplicate_search_results, SearchResult, SearchSettings};
+use torrserver_core::{deduplicate_search_results, ActivityStatus, SearchResult, SearchSettings};
+
+use crate::activity_trace::{trace_step, trace_step_timed};
 
 pub use jacred::{test_jacred_connection, test_jacred_detailed, JacRedTestReport};
 pub use rutor_top::{run_top_period_fetch_with_proxies, run_top_period_fetch_with_proxy};
@@ -92,7 +95,9 @@ async fn run_provider_pass(
         }
     };
 
+    let t0 = Instant::now();
     let (rutor_res, rutracker_res, jacred_res) = tokio::join!(rutor_fut, rutracker_fut, jacred_fut);
+    let pass_ms = t0.elapsed().as_millis() as u64;
 
     let mut combined = Vec::new();
     let mut warnings = Vec::new();
@@ -100,10 +105,13 @@ async fn run_provider_pass(
     for (name, res) in [rutor_res, rutracker_res].into_iter().flatten() {
         match res {
             Ok(mut items) => {
+                let st = if items.is_empty() { ActivityStatus::Skipped } else { ActivityStatus::Success };
+                trace_step_timed("Поиск", st, format!("Найдено раздач: {}", items.len()), name, pass_ms, q);
                 provider_statuses.push(format!("{name}: {}", items.len()));
                 combined.append(&mut items);
             }
             Err(err) => {
+                trace_step_timed("Поиск", ActivityStatus::Retry, "Ошибка трекера", name, pass_ms, &err);
                 provider_statuses.push(format!("{name}: ошибка"));
                 warnings.push(err);
             }
@@ -117,10 +125,13 @@ async fn run_provider_pass(
                 } else {
                     format!("JacRed: {}", jr.items.len())
                 };
+                let st = if jr.items.is_empty() { ActivityStatus::Skipped } else { ActivityStatus::Success };
+                trace_step_timed("Поиск", st, format!("Найдено: {} ({}/{})", jr.items.len(), jr.responded, jr.total), "JacRed", pass_ms, q);
                 provider_statuses.push(status);
                 combined.append(&mut jr.items);
             }
             Err(err) => {
+                trace_step_timed("Поиск", ActivityStatus::Retry, "Ошибка индексатора JacRed", "JacRed", pass_ms, &err);
                 provider_statuses.push("JacRed: ошибка".to_string());
                 warnings.push(err);
             }
@@ -189,6 +200,7 @@ pub async fn run_aggregated_search_with_proxies(
     // Level 2: Smart sub-queries + local fuzzy token filter (fixes missing prepositions like "и"
     // on JacRed substring indexes and minor punctuation differences).
     if results.len() < 3 && cfg.enable_jacred {
+        trace_step("Поиск", ActivityStatus::Retry, "Мало результатов — запуск умных подзапросов", "SmartSearch", q);
         let subqueries = smart::build_smart_subqueries(q);
         if !subqueries.is_empty() {
             let mut set = JoinSet::new();
@@ -225,6 +237,7 @@ pub async fn run_aggregated_search_with_proxies(
     // when typos or phrasing prevented trackers from finding enough results.
     if results.len() < 3 {
         if let Some(canonical) = smart::resolve_canonical_title(&client, q).await {
+            trace_step("Поиск", ActivityStatus::Retry, format!("Автокоррекция запроса → «{canonical}»"), "CanonicalTitle", q);
             let (mut c_items, c_warns, c_statuses) = run_provider_pass(
                 &client,
                 cfg,

@@ -1,0 +1,229 @@
+import { Theme } from "../theme.slint";
+import { ActivityMonitorRow } from "../types.slint";
+import { ActivityState } from "../activity_state.slint";
+
+export component ActivityMonitorRowView inherits Rectangle {
+    in property <ActivityMonitorRow> row;
+    in property <length> table-width: 970px;
+    callback row-clicked();
+    callback group-clicked();
+
+    property <color> st-col: row.status == 0 ? #38bdf8
+        : (row.status == 1 ? #f59e0b
+        : (row.status == 2 ? #6e6e77
+        : (row.status == 3 ? #34d399 : #fb7185)));
+    property <string> st-glyph: row.status == 0 ? "● В работе"
+        : (row.status == 1 ? "↻ Перебор"
+        : (row.status == 2 ? "○ Пропуск"
+        : (row.status == 3 ? "✓ Успешно" : "✕ Ошибка")));
+    property <color> dur-col: row.slow-level == 2 ? #fb7185
+        : (row.slow-level == 1 ? #d97706 : Theme.text-muted);
+
+    width: root.table-width;
+    height: row.is-group-header ? 30px : 28px;
+    background: row.selected
+        ? Theme.accent-soft
+        : (row.is-group-header
+            ? (ta.has-hover ? #28282f : (Theme.dark-mode ? #222227 : Theme.bg-elevated))
+            : (ta.has-hover ? (Theme.dark-mode ? #25252a : Theme.bg-elevated) : transparent));
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            if (row.is-group-header) {
+                root.group-clicked();
+            } else {
+                root.row-clicked();
+            }
+        }
+    }
+
+    if row.is-group-header : HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+
+        Text {
+            text: row.group-collapsed ? "▸" : "▾";
+            width: 14px;
+            color: Theme.text-secondary;
+            font-size: 11px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        Text {
+            text: row.trace-id;
+            width: 44px;
+            color: #38bdf8;
+            font-family: Theme.font-family-mono;
+            font-size: 11px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        Text {
+            text: row.module;
+            width: 78px;
+            color: Theme.text-secondary;
+            font-size: 11px;
+            font-weight: 600;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+        Text {
+            text: row.action;
+            color: Theme.text-primary;
+            font-size: 12px;
+            font-weight: 600;
+            overflow: elide;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+        }
+        Text {
+            text: row.group-meta;
+            color: Theme.text-muted;
+            font-family: Theme.font-family-mono;
+            font-size: 11px;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.st-glyph;
+            width: 90px;
+            color: st-col;
+            font-size: 11px;
+            font-weight: 600;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+        Text {
+            text: row.duration-text;
+            width: 76px;
+            color: dur-col;
+            font-family: Theme.font-family-mono;
+            font-size: 11px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+
+    if !row.is-group-header : HorizontalLayout {
+        spacing: 0px;
+
+        // 0: Время
+        Rectangle {
+            width: ActivityState.col-widths[0] * 1px;
+            HorizontalLayout {
+                padding-left: 8px; padding-right: 6px;
+                Text {
+                    text: row.time;
+                    color: Theme.text-muted;
+                    font-family: Theme.font-family-mono;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+        // 1: Цепочка / Действие
+        Rectangle {
+            width: ActivityState.col-widths[1] * 1px;
+            HorizontalLayout {
+                padding-left: 6px; padding-right: 6px; spacing: 4px;
+                Text {
+                    text: row.trace-id;
+                    color: row.raw-trace-id > 0 ? #38bdf8 : Theme.text-muted;
+                    font-family: Theme.font-family-mono;
+                    font-size: 10px;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: row.action;
+                    color: Theme.text-secondary;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+        // 2: Модуль
+        Rectangle {
+            width: ActivityState.col-widths[2] * 1px;
+            HorizontalLayout {
+                padding-left: 6px; padding-right: 6px;
+                Text {
+                    text: row.module;
+                    color: Theme.text-secondary;
+                    font-size: 11px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+        // 3: Статус
+        Rectangle {
+            width: ActivityState.col-widths[3] * 1px;
+            HorizontalLayout {
+                padding-left: 6px; padding-right: 6px;
+                Text {
+                    text: st-glyph;
+                    color: st-col;
+                    font-size: 11px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+        // 4: Шаг / Сообщение
+        Rectangle {
+            width: ActivityState.col-widths[4] * 1px;
+            HorizontalLayout {
+                padding-left: 6px; padding-right: 6px;
+                Text {
+                    text: row.step;
+                    color: row.status == 4 ? #fb7185 : Theme.text-primary;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+        // 5: Источник / Сервер
+        Rectangle {
+            width: ActivityState.col-widths[5] * 1px;
+            HorizontalLayout {
+                padding-left: 6px; padding-right: 6px;
+                Text {
+                    text: row.source;
+                    color: Theme.text-secondary;
+                    font-family: Theme.font-family-mono;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+        // 6: Время шага
+        Rectangle {
+            width: ActivityState.col-widths[6] * 1px;
+            HorizontalLayout {
+                padding-left: 6px; padding-right: 8px;
+                Text {
+                    text: row.duration-text;
+                    color: dur-col;
+                    font-family: Theme.font-family-mono;
+                    font-size: 11px;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        x: 0px; y: parent.height - 1px; width: parent.width; height: 1px;
+        background: Theme.dark-mode ? rgba(255, 255, 255, 0.06) : Theme.border-subtle;
+    }
+}

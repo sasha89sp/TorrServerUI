@@ -42,20 +42,20 @@ pub fn load_music_top_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWi
     let mode = ctrl.music.top_mode.lock().map(|g| *g).unwrap_or(MusicTopMode::Chart);
     let period = ctrl.music.top_period.lock().map(|g| *g).unwrap_or(MusicTopPeriod::Week);
     let c = Arc::clone(ctrl);
-
-    ctrl.runtime.spawn(async move {
+    crate::activity_traces::spawn_traced(ctrl, "Музыка", "Загрузка чарта / топа музыки", "Чарты", move |scope| async move {
         match mode {
             MusicTopMode::Chart => {
                 let proxy = resolve_active_vpn_socks5h(&c);
                 match fetch_music_chart(period, proxy.as_deref()).await {
                     Ok(items) => {
-                        if let Ok(mut g) = c.music.top_chart.lock() {
-                            *g = items;
-                        }
+                        let cnt = items.len();
+                        if let Ok(mut g) = c.music.top_chart.lock() { *g = items; }
+                        scope.finish(torrserver_core::ActivityStatus::Success, format!("Загружено треков чарта: {cnt}"), "Чарты", "");
                     }
                     Err(err) => {
                         c.logger.warn(format!("Music chart load failed: {err}"));
-                        show_toast(&c.runtime, &weak, err);
+                        show_toast(&c.runtime, &weak, err.clone());
+                        scope.finish(torrserver_core::ActivityStatus::Error, "Чарт недоступен", "Чарты", err);
                     }
                 }
             }
@@ -118,7 +118,8 @@ pub fn play_chart_track_action(
     );
 
     let c = Arc::clone(ctrl);
-    ctrl.runtime.spawn(async move {
+    let chart_act = format!("Чарт-трек: {} — {}", item.artist, item.title);
+    crate::activity_traces::spawn_traced(ctrl, "Музыка", chart_act, "Чарты", move |_scope| async move {
         let (search_cfg, cookie, jacred_key) = read_music_search_creds(&c);
         let (music_cfg, eng_cfg) = c
             .settings

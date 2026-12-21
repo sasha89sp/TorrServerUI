@@ -138,25 +138,20 @@ fn build_series_m3u_playlist(
 pub fn play_torrent_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>, hash: String) {
     notify_playback_started(ctrl, &weak);
     let ctrl_cl = Arc::clone(ctrl);
-    ctrl.runtime.spawn(async move {
-        let settings = ctrl_cl
-            .settings
-            .lock()
-            .map(|s| s.clone())
-            .unwrap_or_default();
+    let init_t = ctrl_cl.engine.find_torrent(&hash).map(|t| t.title).unwrap_or_else(|| "Видео".to_string());
+    crate::activity_traces::spawn_traced(ctrl, "Плеер", format!("Запуск: {init_t}"), "Видеоплеер", move |scope| async move {
+        let settings = ctrl_cl.settings.lock().map(|s| s.clone()).unwrap_or_default();
         let client = ctrl_cl.engine.build_client(&settings.engine);
         let player_exe = ctrl_cl.engine.resolve_selected_player_exe(&settings.player);
         let custom_args = settings.player.custom_args.clone();
-        let title = ctrl_cl
-            .engine
-            .find_torrent(&hash)
-            .map(|t| t.title)
-            .unwrap_or_else(|| "video.mkv".to_string());
+        let title = init_t;
         if player_exe.is_none()
             && crate::simple_mode_bridge::maybe_prompt_macos_player(&ctrl_cl, &weak, &title)
         {
+            scope.finish(torrserver_core::ActivityStatus::Skipped, "Выбор внешнего плеера", "Плеер", "");
             return;
         }
+        scope.step(torrserver_core::ActivityStatus::Running, "Подготовка потока MatriX", "MatriX", &title);
 
         let db = ctrl_cl.db.clone();
         let h_db = hash.to_ascii_lowercase();
@@ -373,25 +368,22 @@ pub fn play_torrent_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWind
             .await
             {
                 Ok(Ok(())) => {
-                    ctrl_cl.logger.info(format!(
-                        "Started embedded libmpv player -> {logged_target}"
-                    ));
+                    ctrl_cl.logger.info(format!("Started embedded libmpv player -> {logged_target}"));
+                    scope.finish(torrserver_core::ActivityStatus::Success, format!("Запущен встроенный libmpv: {play_title}"), "libmpv", "");
                     true
                 }
                 Ok(Err(err)) => {
-                    ctrl_cl.logger.warn(format!(
-                        "Embedded libmpv unavailable, falling back to external player: {err}"
-                    ));
+                    ctrl_cl.logger.warn(format!("Embedded libmpv unavailable, falling back to external player: {err}"));
+                    scope.step(torrserver_core::ActivityStatus::Retry, "Встроенный libmpv недоступен — внешний плеер", "libmpv", &err);
                     false
                 }
                 Err(err) => {
-                    ctrl_cl.logger.warn(format!(
-                        "Embedded libmpv spawn_blocking failed, falling back: {err}"
-                    ));
+                    ctrl_cl.logger.warn(format!("Embedded libmpv spawn_blocking failed, falling back: {err}"));
                     false
                 }
             }
         } else {
+            let _ = &scope;
             false
         };
 

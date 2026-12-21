@@ -67,26 +67,19 @@ pub fn add_magnet_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow
         return;
     };
     let ctrl_cl = Arc::clone(ctrl);
-    ctrl.runtime.spawn(async move {
-        let (eng, pl_cfg) = ctrl_cl
-            .settings
-            .lock()
-            .map(|s| (s.engine.clone(), s.playlists.clone()))
-            .unwrap_or_default();
-        let publish_target = ctrl_cl
-            .playlists
-            .is_playlist_published(&pl_cfg.target_add_playlist_id, &pl_cfg);
+    crate::activity_traces::spawn_traced(ctrl, "Раздачи", "Добавление magnet", "MatriX", move |scope| async move {
+        let (eng, pl_cfg) = ctrl_cl.settings.lock().map(|s| (s.engine.clone(), s.playlists.clone())).unwrap_or_default();
+        let publish_target = ctrl_cl.playlists.is_playlist_published(&pl_cfg.target_add_playlist_id, &pl_cfg);
 
         let dn_title = extract_magnet_dn(&magnet);
         if !publish_target {
             if let Some(hash) = extract_infohash_from_magnet(&magnet) {
                 let init_title = dn_title.unwrap_or_else(|| hash.clone());
-                save_local_unpublished_torrent(
-                    &ctrl_cl, &weak, &hash, &init_title, &magnet, "Magnet", None, 0, 0, 0,
-                );
+                save_local_unpublished_torrent(&ctrl_cl, &weak, &hash, &init_title, &magnet, "Magnet", None, 0, 0, 0);
                 trigger_swarm_scrape(&ctrl_cl, weak.clone());
                 ctrl_cl.logger.info(format!("Added magnet locally (unpublished playlist): {hash}"));
                 set_torrents_note(&weak, format!("Добавлено локально (скрыто от Lampa): {hash}"));
+                scope.finish(torrserver_core::ActivityStatus::Success, format!("Добавлено локально: {init_title}"), "Локальная БД", "");
                 push_recent_logs(&ctrl_cl, &weak);
                 return;
             }
@@ -97,35 +90,26 @@ pub fn add_magnet_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow
             Ok(hash) => {
                 let init_title = dn_title.unwrap_or_else(|| hash.clone());
                 let merged = {
-                    let mut backup = ctrl_cl
-                        .engine
-                        .backup
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner());
+                    let mut backup = ctrl_cl.engine.backup.lock().unwrap_or_else(|e| e.into_inner());
                     backup.record_added(&hash, &init_title, &magnet, "Magnet", None);
-                    let _ = backup.persist(
-                        &ctrl_cl.storage.paths.torrserver_dir,
-                        ctrl_cl.storage.read_only,
-                    );
+                    let _ = backup.persist(&ctrl_cl.storage.paths.torrserver_dir, ctrl_cl.storage.read_only);
                     let cur = ctrl_cl.engine.live_torrents.lock().map(|g| g.clone()).unwrap_or_default();
                     merge_live_with_backup(&cur, &backup.records)
                 };
-                if let Ok(mut live) = ctrl_cl.engine.live_torrents.lock() {
-                    *live = merged;
-                }
+                if let Ok(mut live) = ctrl_cl.engine.live_torrents.lock() { *live = merged; }
                 assign_torrent_to_target_playlist(&ctrl_cl, &weak, &hash);
                 let c_lan = Arc::clone(&ctrl_cl);
-                let _ = tokio::task::spawn_blocking(move || {
-                    crate::lan_bridge_app::sync_lan_bridge_state(&c_lan);
-                });
+                let _ = tokio::task::spawn_blocking(move || crate::lan_bridge_app::sync_lan_bridge_state(&c_lan));
                 ctrl_cl.details.wake_poster_fetcher();
                 trigger_swarm_scrape(&ctrl_cl, weak.clone());
                 ctrl_cl.logger.info(format!("Added magnet torrent: {hash}"));
                 set_torrents_note(&weak, format!("Added torrent ({hash})"));
+                scope.finish(torrserver_core::ActivityStatus::Success, format!("Раздача добавлена: {init_title}"), "MatriX", hash);
             }
             Err(err) => {
                 ctrl_cl.logger.warn(format!("Add magnet failed: {err}"));
                 set_torrents_note(&weak, format!("Add failed: {err}"));
+                scope.finish(torrserver_core::ActivityStatus::Error, "Не удалось добавить magnet", "MatriX", err);
             }
         }
         push_recent_logs(&ctrl_cl, &weak);

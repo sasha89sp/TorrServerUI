@@ -31,12 +31,13 @@ pub fn run_webdav_sync_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainW
         true,
     );
     let c = Arc::clone(ctrl);
-    ctrl.runtime.spawn(async move {
+    crate::activity_traces::spawn_traced(ctrl, "WebDAV", "Синхронизация настроек и БД", "WebDAV", move |scope| async move {
         let local_settings = c.settings.lock().map(|s| s.clone()).unwrap_or_default();
         let pw = c.sync_sec.snapshot_secrets().webdav_password;
         let client = match WebDavClient::from_settings(&local_settings.webdav, &pw) {
             Ok(cl) => cl,
             Err(err) => {
+                scope.finish(torrserver_core::ActivityStatus::Error, "Ошибка конфигурации WebDAV", "WebDAV", &err);
                 update_webdav_ui(&c, &weak, Some("WebDAV: Error".into()), Some(err), false);
                 return;
             }
@@ -44,9 +45,11 @@ pub fn run_webdav_sync_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainW
 
         if let Err(err) = client.acquire_lock(&local_settings.device_id).await {
             c.logger.warn(err.clone());
+            scope.finish(torrserver_core::ActivityStatus::Retry, "Блокировка WebDAV занята", "WebDAV", &err);
             update_webdav_ui(&c, &weak, Some("WebDAV: Locked".into()), Some(err), false);
             return;
         }
+        let _ = &scope;
 
         // 1. Settings merge strictly by monotonic revision + device_id.
         let mut merged_note = String::new();

@@ -1,0 +1,312 @@
+import { Theme } from "../theme.slint";
+import { ActivityState } from "../activity_state.slint";
+import { DiagnosticsState } from "../stage67_state.slint";
+import { LiteLineEdit, LiteScrollView } from "lite_widgets.slint";
+import { SelectDropdown } from "ui_controls.slint";
+import { DiagBtn } from "diagnostics_cards.slint";
+import { ActivityMonitorRowView } from "activity_monitor_row.slint";
+
+component ActHeaderCell inherits Rectangle {
+    in property <string> label;
+    in property <int> col-idx;
+    in property <int> col-w-px;
+    in property <bool> right-align: false;
+    callback open-rmb(length, length);
+
+    property <bool> resizing: false;
+    property <length> drag-start-abs-x: 0px;
+    property <int> drag-start-width: 80;
+
+    width: col-w-px * 1px;
+    height: 30px;
+    background: ta.has-hover ? (Theme.dark-mode ? #202025 : Theme.bg-elevated) : transparent;
+
+    ta := TouchArea {
+        x: 0px; y: 0px; width: max(0px, parent.width - 5px); height: parent.height;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                root.open-rmb(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 8px; padding-right: 8px;
+        Text {
+            text: root.label;
+            color: Theme.text-secondary;
+            font-size: 11px;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-alignment: root.right-align ? right : left;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+    }
+
+    Rectangle {
+        x: parent.width - 5px; y: 0px; width: 6px; height: parent.height;
+        res-ta := TouchArea {
+            mouse-cursor: col-resize;
+            double-clicked => { ActivityState.reset-cols(); }
+            moved => {
+                if (root.resizing && self.pressed) {
+                    ActivityState.resize-col(
+                        root.col-idx,
+                        root.drag-start-width + round((self.absolute-position.x + self.mouse-x - root.drag-start-abs-x) / 1px)
+                    );
+                }
+            }
+            pointer-event(ev) => {
+                if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                    root.resizing = true;
+                    root.drag-start-abs-x = self.absolute-position.x + self.mouse-x;
+                    root.drag-start-width = root.col-w-px;
+                }
+                if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
+                    root.resizing = false;
+                }
+            }
+        }
+        Rectangle {
+            x: 4px; y: 5px; width: 1px; height: parent.height - 10px;
+            background: (res-ta.has-hover || root.resizing) ? #38bdf8 : (Theme.dark-mode ? #2c2c30 : Theme.border-default);
+        }
+    }
+}
+
+export component ActivityMonitorPanel inherits Rectangle {
+    in property <bool> compact: false;
+
+    property <color> tbl-bg: Theme.dark-mode ? #1c1c1e : Theme.bg-card;
+    property <color> hdr-bg: Theme.dark-mode ? #17171a : Theme.bg-surface;
+    property <color> sep-col: Theme.dark-mode ? #2c2c30 : Theme.border-default;
+    property <length> raw-tbl-w: (ActivityState.col-widths[0] + ActivityState.col-widths[1]
+        + ActivityState.col-widths[2] + ActivityState.col-widths[3] + ActivityState.col-widths[4]
+        + ActivityState.col-widths[5] + ActivityState.col-widths[6]) * 1px;
+    property <length> table-width: max(tbl-box.width, raw-tbl-w);
+
+    vertical-stretch: 0;
+    border-radius: Theme.radius-card;
+    background: Theme.bg-card;
+    border-width: 1px;
+    border-color: ActivityState.disk-active ? #fb7185.transparentize(0.45) : Theme.border-default;
+
+    VerticalLayout {
+        padding: compact ? 10px : 14px;
+        spacing: 8px;
+
+        // Top Header + File / Screenshot Actions
+        HorizontalLayout {
+            spacing: 8px;
+            Rectangle {
+                width: 9px; height: 9px; border-radius: 4.5px;
+                y: (parent.height - self.height) / 2;
+                background: ActivityState.active-traces-count > 0 ? #38bdf8
+                    : (ActivityState.disk-active ? #fb7185 : #34d399);
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 1px;
+                Text {
+                    text: "Реальный монитор • действия, перебор и логи (F9 — снимок)";
+                    color: Theme.text-primary;
+                    font-size: Theme.font-panel-title;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                Text {
+                    text: "Активных цепочек: " + ActivityState.active-traces-count
+                        + " • Событий в ленте: " + ActivityState.total-events-count
+                        + (ActivityState.disk-active ? " • Запись в session_monitor.log ✓" : " • Память 1000 строк")
+                        + (ActivityState.shots-count > 0 ? (" • Скриншоты F9: " + ActivityState.shots-count) : "");
+                    color: ActivityState.disk-active ? #fb7185 : Theme.text-secondary;
+                    font-size: Theme.font-badge;
+                    overflow: elide;
+                }
+            }
+            if !compact : DiagBtn {
+                label: ActivityState.disk-active ? "Файл: ВКЛ" : "Запись в файл";
+                active: ActivityState.disk-active;
+                tooltip-text: "Дублировать все события в UserData/Logs/session_monitor.log";
+                clicked => { DiagnosticsState.toggle-monitor(); }
+            }
+            if !compact : DiagBtn {
+                label: "Скриншот F9";
+                tooltip-text: "Снять PNG-снимок окна в UserData/Screenshots и добавить в ленту";
+                clicked => { DiagnosticsState.capture-monitor-screenshot(); }
+            }
+        }
+
+        // Toolbar: Search + Status filter + Module + Grouping/Pause/AutoScroll/Copy/Clear
+        HorizontalLayout {
+            spacing: 6px;
+            LiteLineEdit {
+                horizontal-stretch: 1;
+                height: 28px;
+                placeholder-text: "Поиск по шагу, ошибке, источнику или #trace_id...";
+                text <=> ActivityState.search-query;
+                edited(q) => { ActivityState.set-search(q); }
+            }
+            SelectDropdown {
+                width: 124px;
+                control-height: 28px;
+                popup-min-width: 150px;
+                options: ActivityState.module-options;
+                selected-index: ActivityState.module-filter-index;
+                selected(idx, _) => { ActivityState.set-module-filter(idx); }
+            }
+        }
+
+        LiteScrollView {
+            height: 30px; v-scroll: false; h-scroll: true;
+            HorizontalLayout {
+                spacing: 5px; alignment: start;
+                DiagBtn { label: "Все"; active: ActivityState.status-filter == 0; clicked => { ActivityState.set-status-filter(0); } }
+                DiagBtn { label: "В работе"; active: ActivityState.status-filter == 1; clicked => { ActivityState.set-status-filter(1); } }
+                DiagBtn { label: "Перебор"; active: ActivityState.status-filter == 2; clicked => { ActivityState.set-status-filter(2); } }
+                DiagBtn { label: "Ошибки"; active: ActivityState.status-filter == 3; clicked => { ActivityState.set-status-filter(3); } }
+                DiagBtn { label: "Успех"; active: ActivityState.status-filter == 4; clicked => { ActivityState.set-status-filter(4); } }
+                if ActivityState.trace-focus-id > 0 : DiagBtn {
+                    label: "Цепочка #" + ActivityState.trace-focus-id + " ✕";
+                    accent: true;
+                    clicked => { ActivityState.clear-trace-focus(); }
+                }
+                DiagBtn { label: "Группировать"; active: ActivityState.grouped; clicked => { ActivityState.toggle-grouped(); } }
+                DiagBtn { label: ActivityState.paused ? "Пауза ✓" : "Пауза"; active: ActivityState.paused; clicked => { ActivityState.toggle-paused(); } }
+                DiagBtn { label: "Автоскролл"; active: ActivityState.auto-scroll; clicked => { ActivityState.toggle-auto-scroll(); } }
+                if compact : DiagBtn { label: ActivityState.disk-active ? "Файл✓" : "Файл"; active: ActivityState.disk-active; clicked => { DiagnosticsState.toggle-monitor(); } }
+                if compact : DiagBtn { label: "F9"; clicked => { DiagnosticsState.capture-monitor-screenshot(); } }
+                DiagBtn { label: "Папка снимков"; clicked => { DiagnosticsState.open-screenshots-folder(); } }
+                DiagBtn { label: "Копировать лог"; clicked => { ActivityState.copy-all(); } }
+                DiagBtn { label: "Очистить"; clicked => { ActivityState.clear-all(); } }
+            }
+        }
+
+        // Argus Data Table (#1c1c1e body, #17171a sticky header)
+        tbl-box := Rectangle {
+            height: 310px;
+            border-radius: 6px;
+            background: root.tbl-bg;
+            border-width: 1px;
+            border-color: Theme.border-default;
+            clip: true;
+
+            VerticalLayout {
+                spacing: 0px;
+
+                // Sticky 7-column Header
+                Rectangle {
+                    height: 30px; vertical-stretch: 0; background: root.hdr-bg; clip: true;
+                    HorizontalLayout {
+                        x: mon-fl.content-x; y: 0px; width: root.table-width; height: 30px; spacing: 0px;
+                        ActHeaderCell { label: "Время"; col-idx: 0; col-w-px: ActivityState.col-widths[0]; open-rmb(x, y) => { ActivityState.hdr-menu-x = x - tbl-box.absolute-position.x; ActivityState.hdr-menu-y = y - tbl-box.absolute-position.y; ActivityState.hdr-menu-open = true; } }
+                        ActHeaderCell { label: "Цепочка / Действие"; col-idx: 1; col-w-px: ActivityState.col-widths[1]; open-rmb(x, y) => { ActivityState.hdr-menu-x = x - tbl-box.absolute-position.x; ActivityState.hdr-menu-y = y - tbl-box.absolute-position.y; ActivityState.hdr-menu-open = true; } }
+                        ActHeaderCell { label: "Модуль"; col-idx: 2; col-w-px: ActivityState.col-widths[2]; open-rmb(x, y) => { ActivityState.hdr-menu-x = x - tbl-box.absolute-position.x; ActivityState.hdr-menu-y = y - tbl-box.absolute-position.y; ActivityState.hdr-menu-open = true; } }
+                        ActHeaderCell { label: "Статус"; col-idx: 3; col-w-px: ActivityState.col-widths[3]; open-rmb(x, y) => { ActivityState.hdr-menu-x = x - tbl-box.absolute-position.x; ActivityState.hdr-menu-y = y - tbl-box.absolute-position.y; ActivityState.hdr-menu-open = true; } }
+                        ActHeaderCell { label: "Шаг / Сообщение"; col-idx: 4; col-w-px: ActivityState.col-widths[4]; open-rmb(x, y) => { ActivityState.hdr-menu-x = x - tbl-box.absolute-position.x; ActivityState.hdr-menu-y = y - tbl-box.absolute-position.y; ActivityState.hdr-menu-open = true; } }
+                        ActHeaderCell { label: "Источник"; col-idx: 5; col-w-px: ActivityState.col-widths[5]; open-rmb(x, y) => { ActivityState.hdr-menu-x = x - tbl-box.absolute-position.x; ActivityState.hdr-menu-y = y - tbl-box.absolute-position.y; ActivityState.hdr-menu-open = true; } }
+                        ActHeaderCell { label: "Время шага"; col-idx: 6; col-w-px: ActivityState.col-widths[6]; right-align: true; open-rmb(x, y) => { ActivityState.hdr-menu-x = x - tbl-box.absolute-position.x; ActivityState.hdr-menu-y = y - tbl-box.absolute-position.y; ActivityState.hdr-menu-open = true; } }
+                    }
+                    Rectangle { x: 0px; y: parent.height - 1px; width: parent.width; height: 1px; background: root.sep-col; }
+                }
+
+                // Body Flickable
+                Rectangle {
+                    vertical-stretch: 1; clip: true;
+                    mon-fl := Flickable {
+                        width: parent.width; height: parent.height;
+                        interactive: true;
+                        content-width: root.table-width;
+                        content-height: max(parent.height, rows-col.preferred-height);
+
+                        changed content-height => {
+                            if (ActivityState.auto-scroll && !ActivityState.paused && self.content-height > self.height) {
+                                self.content-y = -(self.content-height - self.height);
+                            }
+                        }
+
+                        rows-col := VerticalLayout {
+                            x: 0px; y: 0px; width: root.table-width; spacing: 0px; alignment: start;
+                            for r in ActivityState.rows : ActivityMonitorRowView {
+                                row: r;
+                                table-width: root.table-width;
+                                row-clicked => { ActivityState.select-row(r.raw-id, r.raw-trace-id); }
+                                group-clicked => { ActivityState.toggle-trace-group(r.raw-trace-id); }
+                            }
+                        }
+                    }
+
+                    if ActivityState.rows.length == 0 : Text {
+                        text: "Событий по выбранному фильтру пока нет.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-meta;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            // Header RMB Context Menu (Reset widths)
+            if ActivityState.hdr-menu-open : Rectangle {
+                x: 0px; y: 0px; width: parent.width; height: parent.height; background: transparent;
+                TouchArea { clicked => { ActivityState.hdr-menu-open = false; } }
+                Rectangle {
+                    x: max(6px, min(parent.width - 210px, ActivityState.hdr-menu-x));
+                    y: max(6px, min(parent.height - 44px, ActivityState.hdr-menu-y));
+                    width: 204px; height: 34px; border-radius: 6px;
+                    background: Theme.dark-mode ? #232327 : Theme.bg-card;
+                    border-width: 1px; border-color: #38383d;
+                    hdr-rst-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { ActivityState.reset-cols(); ActivityState.hdr-menu-open = false; }
+                    }
+                    HorizontalLayout {
+                        padding-left: 10px; padding-right: 10px;
+                        Text { text: "Сбросить ширины столбцов"; color: Theme.text-primary; font-size: 11px; vertical-alignment: center; }
+                    }
+                }
+            }
+        }
+
+        // Selected Row Details Pane
+        if ActivityState.selected-header != "" : Rectangle {
+            border-radius: 6px;
+            background: Theme.bg-surface;
+            border-width: 1px;
+            border-color: Theme.border-default;
+            VerticalLayout {
+                padding: 8px;
+                spacing: 6px;
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: ActivityState.selected-header;
+                        color: Theme.text-primary;
+                        font-size: 11px;
+                        font-weight: 600;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                    DiagBtn { label: "Копировать запись"; clicked => { ActivityState.copy-selected-row(); } }
+                    if ActivityState.selected-trace-id > 0 : DiagBtn {
+                        label: "Копировать цепочку #" + ActivityState.selected-trace-id;
+                        clicked => { ActivityState.copy-selected-trace(); }
+                    }
+                }
+                TextInput {
+                    text: ActivityState.selected-detail;
+                    color: Theme.text-secondary;
+                    font-family: Theme.font-family-mono;
+                    font-size: Theme.font-badge;
+                    read-only: true;
+                    single-line: false;
+                    wrap: word-wrap;
+                    selection-background-color: Theme.accent-soft;
+                    selection-foreground-color: Theme.text-primary;
+                }
+            }
+        }
+    }
+}

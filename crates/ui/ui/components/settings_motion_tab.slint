@@ -103,6 +103,17 @@ export component SettingsMotionTab inherits VerticalLayout {
     }
 
     if AppearanceState.show-status-bar : SettingRowCard {
+        icon: @image-url("../icons/activity.svg");
+        title: "Индикатор действий в статус-баре";
+        description: "Живой трекер шагов и перебора источников с всплывающим окном в нижней строке.";
+
+        FluentToggleSwitch {
+            checked: AppearanceState.show-status-activity;
+            toggled => { AppearanceState.toggle-status-activity(); }
+        }
+    }
+
+    if AppearanceState.show-status-bar : SettingRowCard {
         icon: @image-url("../icons/gauge.svg");
         title: "Телеметрия в статус-баре (CPU / RAM / Ping)";
         description: "Показывать живые цифры ресурсов и задержки справа в нижней строке.";

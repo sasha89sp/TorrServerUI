@@ -75,6 +75,13 @@ pub fn submit_add_magnet_or_url(
         ds.set_add_magnet_open(false);
         ds.set_add_magnet_input(SharedString::from(""));
     }
+    crate::activity_traces::record_quick_action(
+        "Загрузчик",
+        torrserver_core::ActivityStatus::Running,
+        format!("В очередь загрузки: {title}"),
+        "Magnet",
+        &hash,
+    );
     enqueue_with_preflight_checks(
         ctrl,
         weak,

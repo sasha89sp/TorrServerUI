@@ -1,0 +1,301 @@
+import { Theme } from "../theme.slint";
+import { ActivityState } from "../activity_state.slint";
+import { LiteScrollView } from "lite_widgets.slint";
+
+component PopChipBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> accent: false;
+    callback clicked();
+
+    height: 22px;
+    border-radius: 4px;
+    background: active || accent
+        ? (ta.pressed ? Theme.bg-pressed : Theme.accent-soft)
+        : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? #2c2c32 : #1e1e22));
+    border-width: 1px;
+    border-color: (active || accent) ? #38bdf8 : #38383d;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        Text {
+            text: root.label;
+            color: (active || accent) ? #38bdf8 : Theme.text-primary;
+            font-size: 11px;
+            font-weight: (active || accent) ? 600 : 400;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component ActivityPopup inherits Rectangle {
+    property <color> pop-bg: Theme.dark-mode ? #232327 : Theme.bg-card;
+    property <color> pop-hdr: Theme.dark-mode ? #1c1c1e : Theme.bg-surface;
+    property <color> pop-bdr: Theme.dark-mode ? #38383d : Theme.border-strong;
+    property <color> div-col: Theme.dark-mode ? #2c2c30 : Theme.border-default;
+
+    background: transparent;
+
+    // Click outside backdrop closes popover unless pinned
+    TouchArea {
+        clicked => {
+            if (!ActivityState.popup-pinned) {
+                ActivityState.close-popup();
+            }
+        }
+    }
+
+    Rectangle {
+        x: max(12px, min(parent.width - self.width - 12px, (parent.width - self.width) * 0.42));
+        y: max(12px, parent.height - self.height - 34px);
+        width: min(parent.width - 24px, 470px);
+        height: min(parent.height - 46px, 326px);
+        border-radius: 8px;
+        background: root.pop-bg;
+        border-width: 1px;
+        border-color: root.pop-bdr;
+        clip: true;
+
+        // Swallow inner clicks so backdrop does not close popover
+        TouchArea {}
+
+        VerticalLayout {
+            spacing: 0px;
+
+            // Header bar: Tabs (Текущее | Недавнее), Pin, Clear
+            Rectangle {
+                height: 36px;
+                background: root.pop-hdr;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 8px;
+                    spacing: 6px;
+                    alignment: space-between;
+
+                    HorizontalLayout {
+                        spacing: 4px;
+                        alignment: start;
+                        VerticalLayout {
+                            alignment: center;
+                            PopChipBtn {
+                                label: "Текущее";
+                                active: !ActivityState.popup-recent-tab;
+                                clicked => { ActivityState.set-popup-tab(false); }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            PopChipBtn {
+                                label: "Недавнее";
+                                active: ActivityState.popup-recent-tab;
+                                clicked => { ActivityState.set-popup-tab(true); }
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 4px;
+                        alignment: end;
+                        VerticalLayout {
+                            alignment: center;
+                            PopChipBtn {
+                                label: ActivityState.popup-pinned ? "Закреплено" : "Закрепить";
+                                active: ActivityState.popup-pinned;
+                                clicked => { ActivityState.toggle-popup-pin(); }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            PopChipBtn {
+                                label: "Очистить";
+                                clicked => { ActivityState.clear-all(); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle { height: 1px; background: root.div-col; }
+
+            // Active Trace Sub-header
+            Rectangle {
+                height: 28px;
+                background: root.pop-bg;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 8px;
+                    Text {
+                        text: ActivityState.popup-title;
+                        color: Theme.text-primary;
+                        font-size: 11px;
+                        font-weight: 600;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+                    if ActivityState.popup-elapsed != "" : Text {
+                        text: ActivityState.popup-elapsed;
+                        color: Theme.text-secondary;
+                        font-family: Theme.font-family-mono;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            Rectangle { height: 1px; background: root.div-col; }
+
+            // Chronological step feed
+            pop-sv := LiteScrollView {
+                vertical-stretch: 1;
+                h-scroll: false;
+
+                VerticalLayout {
+                    width: pop-sv.visible-width;
+                    padding: 4px;
+                    spacing: 2px;
+                    alignment: start;
+
+                    if ActivityState.popup-rows.length == 0 : VerticalLayout {
+                        padding: 20px;
+                        Text {
+                            text: "Пока нет активных действий. Нажмите любую кнопку (Поиск, Волна, Загрузка, Плеер) — здесь появится пошаговый перебор.";
+                            color: Theme.text-muted;
+                            font-size: 11px;
+                            wrap: word-wrap;
+                            horizontal-alignment: center;
+                        }
+                    }
+
+                    for row in ActivityState.popup-rows : Rectangle {
+                        property <bool> has-det: row.detail != "";
+                        property <bool> expanded: has-det && ActivityState.popup-expanded-id == row.raw-id;
+                        property <color> st-col: row.status == 0 ? #38bdf8
+                            : (row.status == 1 ? #f59e0b
+                            : (row.status == 2 ? #6e6e77
+                            : (row.status == 3 ? #34d399 : #fb7185)));
+                        border-radius: 4px;
+                        background: row-ta.has-hover ? #2b2b31 : transparent;
+
+                        row-ta := TouchArea {
+                            mouse-cursor: has-det ? pointer : default;
+                            clicked => {
+                                if (has-det) {
+                                    ActivityState.toggle-popup-expand(row.raw-id);
+                                }
+                            }
+                        }
+
+                        VerticalLayout {
+                            padding-left: 6px;
+                            padding-right: 6px;
+                            padding-top: 4px;
+                            padding-bottom: 4px;
+                            spacing: 2px;
+
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Text {
+                                    text: row.time;
+                                    width: 66px;
+                                    color: Theme.text-muted;
+                                    font-family: Theme.font-family-mono;
+                                    font-size: 10px;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: row.status == 0 ? "●"
+                                        : (row.status == 1 ? "↻"
+                                        : (row.status == 2 ? "○"
+                                        : (row.status == 3 ? "✓" : "✕")));
+                                    width: 12px;
+                                    color: st-col;
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                    horizontal-alignment: center;
+                                }
+                                Text {
+                                    text: row.module;
+                                    width: 58px;
+                                    color: Theme.text-secondary;
+                                    font-size: 10px;
+                                    font-weight: 600;
+                                    overflow: elide;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: row.source != "" ? (row.step + " [" + row.source + "]") : row.step;
+                                    color: row.status == 4 ? #fb7185 : Theme.text-primary;
+                                    font-size: 11px;
+                                    overflow: elide;
+                                    horizontal-stretch: 1;
+                                    vertical-alignment: center;
+                                }
+                                if row.duration-text != "" : Text {
+                                    text: row.duration-text;
+                                    color: Theme.text-muted;
+                                    font-family: Theme.font-family-mono;
+                                    font-size: 10px;
+                                    vertical-alignment: center;
+                                }
+                                if has-det : Text {
+                                    text: expanded ? "▾" : "▸";
+                                    color: Theme.text-muted;
+                                    font-size: 10px;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            if expanded : Text {
+                                text: row.detail;
+                                color: row.status == 4 ? #fda4af : Theme.text-secondary;
+                                font-family: Theme.font-family-mono;
+                                font-size: 10px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle { height: 1px; background: root.div-col; }
+
+            // Footer: Open in Diagnostics
+            Rectangle {
+                height: 32px;
+                background: root.pop-hdr;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 8px;
+                    spacing: 8px;
+                    alignment: space-between;
+                    Text {
+                        text: ActivityState.sb-active-count > 1
+                            ? ("Активных потоков: " + ActivityState.sb-active-count)
+                            : "Нажмите на строку с ▸ для деталей";
+                        color: Theme.text-muted;
+                        font-size: 10px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        PopChipBtn {
+                            label: "Открыть в Диагностике ↗";
+                            accent: true;
+                            clicked => { ActivityState.open-in-diagnostics(ActivityState.popup-trace-id); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

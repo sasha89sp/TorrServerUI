@@ -186,6 +186,7 @@ impl AppController {
         crate::sidebar_power::wire_sidebar_power_callbacks(self, ui);
         crate::simple_mode_bridge::wire_simple_mode_callbacks(self, ui);
         crate::appearance_bridge::wire_appearance_callbacks(self, ui);
+        crate::activity_bridge::wire_activity_monitor(self, ui);
         crate::sidecar_hub_bridge::wire_sidecar_hub_callbacks(self, ui);
         crate::table_bridge::wire_table_callbacks(self, ui);
         crate::embedded_player_bridge::sync_and_wire_embedded_player(self, ui);

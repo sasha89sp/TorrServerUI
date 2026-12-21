@@ -1,0 +1,74 @@
+import { ActivityPopupRow, ActivityMonitorRow } from "types.slint";
+
+export global ActivityState {
+    // StatusBar compact indicator
+    in-out property <bool> sb-has-activity: false;
+    in-out property <int> sb-status: 2; // 0=Running, 1=Retry, 2=Skipped, 3=Success, 4=Error
+    in-out property <int> sb-active-count: 0;
+    in-out property <string> sb-label: "Готово • Ожидание";
+    in-out property <string> sb-step-counter: "";
+    in-out property <string> sb-elapsed: "";
+    in-out property <bool> sb-pulse: false;
+
+    // Compact Argus Popover in StatusBar (~460x320)
+    in-out property <bool> popup-open: false;
+    in-out property <bool> popup-pinned: false;
+    in-out property <bool> popup-recent-tab: false;
+    in-out property <string> popup-title: "Активность отсутствует";
+    in-out property <string> popup-elapsed: "";
+    in-out property <int> popup-trace-id: 0;
+    in-out property <int> popup-expanded-id: 0;
+    in-out property <[ActivityPopupRow]> popup-rows;
+
+    // Full Real Monitor table (Diagnostics -> «Реальный монитор»)
+    in-out property <string> search-query: "";
+    in-out property <int> status-filter: 0; // 0=Все, 1=В работе, 2=Перебор, 3=Ошибки, 4=Успех
+    in-out property <int> module-filter-index: 0;
+    in-out property <[string]> module-options: [
+        "Все", "Музыка", "Поиск", "Раздачи", "Загрузчик", "Плеер", "Smart TV", "Сеть", "Сервер", "WebDAV", "Система"
+    ];
+    in-out property <int> trace-focus-id: 0;
+    in-out property <bool> grouped: true;
+    in-out property <bool> paused: false;
+    in-out property <bool> auto-scroll: true;
+    in-out property <int> total-events-count: 0;
+    in-out property <int> active-traces-count: 0;
+    in-out property <bool> disk-active: false;
+    in-out property <int> shots-count: 0;
+    in-out property <[ActivityMonitorRow]> rows;
+
+    // Selected event detail pane
+    in-out property <int> selected-id: 0;
+    in-out property <int> selected-trace-id: 0;
+    in-out property <string> selected-header: "";
+    in-out property <string> selected-detail: "";
+
+    // Resizable 7 columns: [Время, Цепочка/Действие, Модуль, Статус, Шаг/Сообщение, Источник, Время шага]
+    in-out property <[int]> col-widths: [86, 172, 92, 96, 300, 144, 84];
+    in-out property <bool> hdr-menu-open: false;
+    in-out property <length> hdr-menu-x: 0px;
+    in-out property <length> hdr-menu-y: 0px;
+
+    callback toggle-popup();
+    callback close-popup();
+    callback toggle-popup-pin();
+    callback set-popup-tab(bool);
+    callback toggle-popup-expand(int);
+    callback clear-all();
+    callback open-in-diagnostics(int);
+
+    callback set-search(string);
+    callback set-status-filter(int);
+    callback set-module-filter(int);
+    callback clear-trace-focus();
+    callback toggle-grouped();
+    callback toggle-paused();
+    callback toggle-auto-scroll();
+    callback select-row(int, int);
+    callback toggle-trace-group(int);
+    callback copy-all();
+    callback copy-selected-row();
+    callback copy-selected-trace();
+    callback resize-col(int, int);
+    callback reset-cols();
+}

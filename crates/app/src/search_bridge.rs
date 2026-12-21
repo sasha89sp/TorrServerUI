@@ -149,42 +149,33 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             }
             let c_bg = Arc::clone(&c);
             let w_bg = w.clone();
-            c.runtime.spawn(async move {
-                let cfg = c_bg
-                    .settings
-                    .lock()
-                    .map(|s| s.search.clone())
-                    .unwrap_or_default();
+            let q_tr = q.clone();
+            crate::activity_traces::spawn_traced(&c, "Поиск", format!("Поиск: {q_tr}"), "Агрегатор", move |scope| async move {
+                let cfg = c_bg.settings.lock().map(|s| s.search.clone()).unwrap_or_default();
                 let cookie = c_bg.search.current_cookie();
                 let jacred_key = c_bg.search.current_jacred_api_key();
                 let t0 = Instant::now();
-                let mut outcome =
-                    run_search_with_vpn_failover(&c_bg, w_bg.clone(), &cfg, &cookie, &jacred_key, &q)
-                        .await;
+                let mut outcome = run_search_with_vpn_failover(&c_bg, w_bg.clone(), &cfg, &cookie, &jacred_key, &q).await;
                 if outcome.results.is_empty() {
+                    scope.step(torrserver_core::ActivityStatus::Retry, "Поиск в локальном офлайн-индексе", "P2P Индекс", "");
                     let c_idx = Arc::clone(&c_bg);
                     let q_idx = q.clone();
-                    let offline = tokio::task::spawn_blocking(move || {
-                        c_idx.p2p.search_general_fallback(&q_idx, true, 60)
-                    })
-                    .await
-                    .unwrap_or_default();
+                    let offline = tokio::task::spawn_blocking(move || c_idx.p2p.search_general_fallback(&q_idx, true, 60))
+                        .await.unwrap_or_default();
                     if !offline.is_empty() {
                         outcome.provider_statuses.push(format!("Офлайн-индекс: {}", offline.len()));
                         outcome.results = offline;
                     }
                 }
+                let total_found = outcome.results.len();
+                let summary_det = outcome.provider_statuses.join(" • ");
                 c_bg.diag.record_slow_op(format!("Поиск «{q}»"), t0.elapsed().as_millis() as u64);
                 finish_search_update(
-                    &c_bg,
-                    &w_bg,
-                    outcome.results,
-                    outcome.warnings,
-                    outcome.provider_statuses,
-                    outcome.corrected_query,
-                    outcome.smart_fallback_used,
-                    "Поиск",
+                    &c_bg, &w_bg, outcome.results, outcome.warnings, outcome.provider_statuses,
+                    outcome.corrected_query, outcome.smart_fallback_used, "Поиск",
                 );
+                let fin_st = if total_found > 0 { torrserver_core::ActivityStatus::Success } else { torrserver_core::ActivityStatus::Skipped };
+                scope.finish(fin_st, format!("Найдено результатов: {total_found}"), "Поиск", summary_det);
             });
         });
     }

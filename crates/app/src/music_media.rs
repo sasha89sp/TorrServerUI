@@ -342,49 +342,28 @@ pub async fn buffer_remote_track_desktop(
             }
         });
         download_audio_to_file_proxied_fallback(stream_url, &dest, proxy_opt.as_deref()).await?;
+        torrserver_infra::trace_step("Музыка", torrserver_core::ActivityStatus::Success, "Аудиопоток загружен (CDN)", &track.source_provider, "");
         return Ok(dest);
     }
 
-    let c_chk = Arc::clone(ctrl);
-    let c_prog = Arc::clone(ctrl);
-    let w_prog = weak.clone();
+    let (c_chk, c_prog, w_prog, prov_lbl) = (Arc::clone(ctrl), Arc::clone(ctrl), weak.clone(), track.source_provider.clone());
     download_audio_to_file_with_progress(
-        stream_url,
-        &dest,
-        track.file_size,
-        total_timeout,
+        stream_url, &dest, track.file_size, total_timeout,
         move || c_chk.music.current_generation() != gen,
         move |written, total, speed_bps| {
-            if c_prog.music.current_generation() != gen {
-                return;
-            }
-            let frac = if total > 0 {
-                (written as f32 / total as f32).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
+            if c_prog.music.current_generation() != gen { return; }
+            let frac = if total > 0 { (written as f32 / total as f32).clamp(0.0, 1.0) } else { 0.0 };
             let status = if written == 0 {
                 "Буферизация трека…".to_string()
             } else if total > 0 {
                 let pct = (frac * 100.0).round() as u32;
-                let spd = if speed_bps > 0 {
-                    format!(" • {}/с", format_bytes(speed_bps))
-                } else {
-                    String::new()
-                };
-                format!(
-                    "Буферизация: {pct}% • {} / {}{spd}",
-                    format_bytes(written),
-                    format_bytes(total)
-                )
+                let spd = if speed_bps > 0 { format!(" • {}/с", format_bytes(speed_bps)) } else { String::new() };
+                format!("Буферизация: {pct}% • {} / {}{spd}", format_bytes(written), format_bytes(total))
             } else {
-                format!(
-                    "Буферизация: {} • {}/с",
-                    format_bytes(written),
-                    format_bytes(speed_bps)
-                )
+                format!("Буферизация: {} • {}/с", format_bytes(written), format_bytes(speed_bps))
             };
             c_prog.music.set_status(status.clone());
+            torrserver_infra::trace_upsert("music_buf", "Музыка", torrserver_core::ActivityStatus::Running, &status, &prov_lbl, "");
             let w_ui = w_prog.clone();
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(win) = w_ui.upgrade() {

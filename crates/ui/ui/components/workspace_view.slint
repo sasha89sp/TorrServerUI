@@ -2,6 +2,8 @@ import { LiteLineEdit, LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { WorkspaceState } from "../stage67_state.slint";
+import { AppearanceState } from "../appearance_state.slint";
+import { FluentToggleSwitch } from "fluent_controls.slint";
 import { SelectDropdown } from "ui_controls.slint";
 import { TableConfigPanel } from "table_config_panel.slint";
 
@@ -434,6 +436,41 @@ export component WorkspaceView inherits Rectangle {
             }
 
             TableConfigPanel { compact: root.compact; }
+
+            Rectangle {
+                vertical-stretch: 0;
+                border-radius: Theme.radius-card;
+                background: Theme.bg-card;
+                border-width: 1px;
+                border-color: Theme.border-default;
+                HorizontalLayout {
+                    padding: 14px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            text: "Индикатор действий в статус-баре";
+                            color: Theme.text-primary;
+                            font-size: Theme.font-body;
+                            font-weight: 600;
+                        }
+                        Text {
+                            text: "Компактный живой статус-трекер и пошаговое окно в нижней панели (дублируется в «Настройки → Анимации»).";
+                            color: Theme.text-secondary;
+                            font-size: Theme.font-meta;
+                            wrap: word-wrap;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        FluentToggleSwitch {
+                            checked: AppearanceState.show-status-activity;
+                            toggled => { AppearanceState.toggle-status-activity(); }
+                        }
+                    }
+                }
+            }
         }
     }
 }

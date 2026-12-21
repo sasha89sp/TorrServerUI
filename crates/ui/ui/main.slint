@@ -17,13 +17,13 @@ import { EmbeddedPlayerState, PlayerTrackRow, PlayerChapterRow, PlayerDeviceRow,
 import { PowerState } from "power_state.slint";
 import { MusicPlaylistsState, CustomPlaylistRow, CustomPlaylistTrackRow } from "music_playlists_state.slint";
 import { DownloadsSearchState, DlSearchRow } from "downloads_search_state.slint";
-import { P2pState } from "p2p_state.slint"; import { SidecarHubState, SidecarRow } from "sidecar_hub_state.slint"; import { TvRemoteState } from "tv_remote_state.slint"; import { SelectPickerState, ClipMenuState } from "shared_popups_state.slint"; import { TableConfigState } from "table_config_state.slint";
+import { P2pState } from "p2p_state.slint"; import { SidecarHubState, SidecarRow } from "sidecar_hub_state.slint"; import { TvRemoteState } from "tv_remote_state.slint"; import { SelectPickerState, ClipMenuState } from "shared_popups_state.slint"; import { TableConfigState } from "table_config_state.slint"; import { ActivityState } from "activity_state.slint";
 import {
     DiagnosticLogRow, TorrentSummaryRow, PlayerRow, TorrentFileRow, FrameThumbRow, PeerRow, SpeedPoint,
     SearchResultRow, HistoryItemRow, WorkspacePresetRow, ModuleOrderRow, ExternalModuleRow, SelfCheckRow,
     DetachedItemRow, PlaylistRow, DownloadItemRow, AmneziaConfigRow, StorageCategoryRow, OpenSourceCreditRow,
     P2pRoomRow, P2pMessageRow, P2pCatalogRow, P2pBookmarkRow, P2pPeerRow, P2pGlobalSearchRow, TvAudioTrackRow,
-    TableColumnMeta, TableActionMeta, TableSummaryData, MediaTableRow
+    TableColumnMeta, TableActionMeta, TableSummaryData, MediaTableRow, ActivityPopupRow, ActivityMonitorRow
 } from "types.slint";
 import { Sidebar } from "components/sidebar.slint";
 import { TopNavBar } from "components/top_nav_bar.slint";
@@ -58,7 +58,7 @@ export {
     FrameThumbRow, PeerRow, SpeedPoint, SearchResultRow, HistoryItemRow,
     WorkspacePresetRow, ModuleOrderRow, ExternalModuleRow, SelfCheckRow, DetachedItemRow,
     PlaylistRow, DownloadItemRow, AmneziaConfigRow, StorageCategoryRow, OpenSourceCreditRow,
-    TableColumnMeta, TableActionMeta, TableSummaryData, MediaTableRow
+    TableColumnMeta, TableActionMeta, TableSummaryData, MediaTableRow, ActivityState, ActivityPopupRow, ActivityMonitorRow
 }
 
 export component MainWindow inherits Window {
@@ -223,8 +223,9 @@ export component MainWindow inherits Window {
 
         key-pressed(event) => {
             if (event.text == Key.F9) { DiagnosticsState.capture-monitor-screenshot(); return EventResult.accept; }
-            if (DiagnosticsState.monitor-active && event.text != "") { DiagnosticsState.log-monitor-event("key", event.text); }
+            if ((DiagnosticsState.monitor-active || event.modifiers.control || event.modifiers.alt) && event.text != "") { DiagnosticsState.log-monitor-event("key", event.text); }
             if (event.text == Key.Escape) {
+                if (ActivityState.popup-open) { ActivityState.close-popup(); return EventResult.accept; }
                 if (TableConfigState.header-menu-open || TableConfigState.row-menu-open) { TableConfigState.close-menus(); return EventResult.accept; }
                 if (TableConfigState.config-modal-open) { TableConfigState.config-modal-open = false; return EventResult.accept; }
                 if (SelectPickerState.open) { SelectPickerState.close-picker(); return EventResult.accept; }

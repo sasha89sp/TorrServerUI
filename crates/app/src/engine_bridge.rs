@@ -259,22 +259,19 @@ pub fn start_background_services(ctrl: &Arc<AppController>, weak: slint::Weak<Ma
                 ctrl_wd.diag.record_slow_op("Watchdog /torrents", wd_start.elapsed().as_millis() as u64);
 
                 if snap.restarted_engine {
-                    ctrl_wd.logger.warn(
-                        "Watchdog restarted local TorrServer after 3 consecutive failed pings",
-                    );
+                    ctrl_wd.logger.warn("Watchdog restarted local TorrServer after 3 consecutive failed pings");
+                    crate::activity_traces::record_quick_action("Сервер", torrserver_core::ActivityStatus::Retry, "Автоперезапуск MatriX после 3 таймаутов", "Watchdog", "");
                 }
 
                 let online = snap.probe.health == EngineHealth::Online;
                 if online && !was_online {
+                    crate::activity_traces::record_quick_action("Сервер", torrserver_core::ActivityStatus::Success, "Движок MatriX подключён", &engine_cfg.effective_base_url(), &snap.probe.version);
                     match client.push_settings(&engine_cfg).await {
-                        Ok(()) => ctrl_wd.logger.info(format!(
-                            "Synced local MatriX /settings (CacheSize={} MB) on connect",
-                            engine_cfg.cache_size_mb
-                        )),
-                        Err(err) => ctrl_wd
-                            .logger
-                            .warn(format!("Initial MatriX /settings sync failed: {err}")),
+                        Ok(()) => ctrl_wd.logger.info(format!("Synced local MatriX /settings (CacheSize={} MB) on connect", engine_cfg.cache_size_mb)),
+                        Err(err) => ctrl_wd.logger.warn(format!("Initial MatriX /settings sync failed: {err}")),
                     }
+                } else if !online && was_online {
+                    crate::activity_traces::record_quick_action("Сервер", torrserver_core::ActivityStatus::Error, "Потеряна связь с MatriX", &engine_cfg.effective_base_url(), snap.probe.hint.as_deref().unwrap_or(""));
                 }
                 was_online = online;
                 let silo_warning = snap.probe.hint.clone().unwrap_or_default();

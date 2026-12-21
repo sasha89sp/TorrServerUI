@@ -1179,3 +1179,16 @@
     - В `process_guard.rs` добавлен `GROUP_JOB` (`LimitFlags = 0`, привязан к `AsrX.exe` и всем дочерним процессам, включая плееры и `ffmpeg` по PID) поверх вложенного `KILL_JOB` (`KILL_ON_JOB_CLOSE` при `attach_job = true`).
     - `EngineSettings::default().keep_alive_on_exit` изменён на `false` (с однократной миграцией `torrserver_managed_child_v152`), а `LocalEngineManager::ensure_local_running` один раз при старте перехватывает и перезапускает осиротевший `TorrServer-windows-amd64.exe` как прямой дочерний процесс `AsrX`.
 - **Причина:** Устраняет ошибки сборки `torrserver-core` и `torrserver-ui`, убирает старый крестик из трея и «белый лист» в Диспетчере задач, а также удерживает все подпроцессы свёрнутыми в единый узел `> AsrX (N)` без осиротевшего `TorrServer`.
+
+## ADR-094: Единая система отслеживания действий и фоновых процессов в стиле Argus (`v1.5.0`)
+- **Статус:** Принято
+- **Дата:** 2026-12-21
+- **Решение:**
+  - **Новые Rust-крейты в `Cargo.toml` не добавлялись.** Использованы существующие `chrono`, `tokio`, `slint`, `VecDeque`, `AtomicU64`.
+  - **Единый кольцевой буфер `ActivityStore` (`crates/core/src/activity_{log,types,query}.rs`):** единое потокобезопасное хранилище в памяти на `1000` событий и `200` цепочек (`#trace_id`) питает и индикатор статус-бара, и таблицу «Реальный монитор»; обновление прогресса в одной операции работает на месте через `update_key`.
+  - **Захват всех событий с раннего старта (`bootstrap.rs`, `activity_trace.rs`, `session_monitor.rs`, `engine_bridge.rs`):** `attach_logger_to_activity_store()` подключает единственный `set_log_mirror_hook` при старте (фиксируя стартовые `INFO`/`WARN`/`ERROR` как в release, так и в dev), дополняется `session_monitor.log` (опциональная дисковая запись без перезатирания хука), сменами вкладок/хоткеями, переходами жизненного цикла `MatriX` (без спама тиков 1.5 с) и инструментацией ключевых пользовательских сценариев (`search_bridge`, `music_*`, `torrent_*`, `tv_cast_app`, `downloads_intake`, `webdav_sync`, `vpn_bridge`).
+  - **UI статус-бара, поп-овер и «Реальный монитор» (`activity_state.slint`, `activity_popup.slint`, `statusbar.slint`, `overlays.slint`, `activity_monitor*.slint`, `workspace_view.slint`, `settings_motion_tab.slint`, `activity_{bridge,rows}.rs`):**
+    - В статус-баре добавлена отключаемая пилюля (130–290 px) с открытием поп-овера `470×326 px` (`#232327`, рамка `1px #38383d` без `drop-shadow-*` по ADR-084) и переключением видимости через `UiAppearanceSettings::show_status_activity` в «Конструкторе» и «Анимациях и графиках».
+    - В «Диагностике» карточка `DiagOnlineMonitorCard` заменена 7-колоночной интерактивной таблицей Argus `ActivityMonitorPanel` с группировкой цепочек, изменением ширины столбцов и адаптивным `120 мс` циклом обновления (`start_activity_ui_loop`) по изменению `revision`.
+    - Крупные модули `activity_log.rs` и `activity_bridge.rs` заранее разделены с `activity_{types,query}.rs` и `activity_rows.rs` под строгий лимит `<= 500` строк.
+- **Причина:** Позволяет в реальном времени видеть пошаговый перебор источников, фоновые этапы и ошибки как из статус-бара, так и в полной ленте «Диагностики» без дублирующих логгеров, без роста ОЗУ и с соблюдением регламента размера файлов.

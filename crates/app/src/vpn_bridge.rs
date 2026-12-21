@@ -201,9 +201,8 @@ pub fn wire_vpn_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 Language::En => next.amnezia.mode.label_en(),
             };
             show_toast(&c.runtime, &w, format!("AmneziaWG: {lbl}"));
-            if let Some(win) = w.upgrade() {
-                sync_vpn_ui(&c, &win);
-            }
+            crate::activity_traces::record_quick_action("Сеть", torrserver_core::ActivityStatus::Success, format!("Режим AmneziaWG: {lbl}"), "AmneziaWG", "");
+            if let Some(win) = w.upgrade() { sync_vpn_ui(&c, &win); }
         });
     }
 

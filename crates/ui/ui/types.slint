@@ -383,3 +383,36 @@ export struct MediaTableRow {
     has-topic: bool,
     selected: bool,
 }
+
+export struct ActivityPopupRow {
+    raw-id: int,
+    raw-trace-id: int,
+    trace-id: string,
+    time: string,
+    status: int,
+    module: string,
+    step: string,
+    source: string,
+    duration-text: string,
+    detail: string,
+}
+
+export struct ActivityMonitorRow {
+    raw-id: int,
+    raw-trace-id: int,
+    trace-id: string,
+    time: string,
+    action: string,
+    module: string,
+    status: int,
+    step: string,
+    source: string,
+    duration-text: string,
+    slow-level: int,
+    detail: string,
+    is-group-header: bool,
+    group-collapsed: bool,
+    group-meta: string,
+    selected: bool,
+}
+

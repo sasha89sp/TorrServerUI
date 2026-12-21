@@ -4,10 +4,10 @@
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, OnceLock};
 use torrserver_core::{
-    clean_music_search_query, music_track_match_score, strip_track_noise, MusicSearchFormat,
-    MusicTrack,
+    clean_music_search_query, music_track_match_score, strip_track_noise, ActivityStatus,
+    MusicSearchFormat, MusicTrack,
 };
-use torrserver_infra::search_direct_music_tracks_with_settings;
+use torrserver_infra::{search_direct_music_tracks_with_settings, trace_step};
 
 use crate::viewmodel::AppController;
 use crate::vpn_failover::ensure_music_vpn_or_tor_proxy;
@@ -137,6 +137,13 @@ pub(crate) async fn find_same_track_alternative(
         queries.push(alt_q);
     }
 
+    trace_step(
+        "Музыка",
+        ActivityStatus::Retry,
+        format!("Резервный поиск «{} — {}»", failed_track.artist, failed_track.title),
+        &failed_track.source_provider,
+        reason,
+    );
     ctrl.logger.info(format!(
         "Music fallback start: «{} — {}» (failed_provider={}, reason={reason}, proxy={}, ytdlp={})",
         failed_track.artist,
@@ -215,6 +222,7 @@ pub(crate) async fn find_same_track_alternative(
             "Music fallback match: «{} — {}» via {}",
             alt.artist, alt.title, alt.source_provider
         ));
+        trace_step("Музыка", ActivityStatus::Success, format!("Найден резервный источник: {}", alt.source_provider), &alt.source_provider, "");
         alt.reason_label = format!("Резерв • {}", alt.source_provider);
         Ok(alt)
     } else {
@@ -224,6 +232,7 @@ pub(crate) async fn find_same_track_alternative(
             &last_failed,
             Some(reason),
         );
+        trace_step("Музыка", ActivityStatus::Error, "Все резервные источники перебраны", "Fallback", &summary);
         ctrl.logger.warn(format!("Music fallback exhausted: {summary}"));
         Err(summary)
     }

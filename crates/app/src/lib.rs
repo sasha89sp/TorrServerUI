@@ -1,4 +1,4 @@
-mod app_updater_apply;
+mod activity_bridge; mod activity_rows; mod activity_traces; mod app_updater_apply;
 mod app_updater_bridge;
 mod appearance_bridge;
 mod bootstrap;
@@ -259,7 +259,7 @@ fn spawn_all_background_services(
     episode_sync::bootstrap_episode_sync(controller, weak.clone());
     series_tracker_bridge::start_series_tracker_loop(controller, weak.clone());
     music_wave::start_music_monitor_loop(controller, weak.clone());
-    power_bridge::start_power_timer_loop(controller, weak.clone());
+    activity_bridge::start_activity_ui_loop(controller, weak.clone()); power_bridge::start_power_timer_loop(controller, weak.clone());
     app_updater_bridge::start_silent_startup_update_check(controller, weak.clone());
     lan_bridge_app::ensure_lan_bridge_listener(controller, weak.clone());
     lan_bridge_app::auto_resume_seeding_on_startup(controller, weak.clone());

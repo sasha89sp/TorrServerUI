@@ -1,3 +1,4 @@
+pub mod activity_trace;
 pub mod app_updater;
 pub mod crash;
 pub mod db;
@@ -48,6 +49,10 @@ pub mod vpn_installer;
 pub mod vpn_proxy;
 pub mod webdav;
 
+pub use activity_trace::{
+    attach_logger_to_activity_store, current_trace_id, trace_step, trace_step_timed,
+    trace_upsert, with_trace, TraceHandle, TraceScope,
+};
 pub use app_updater::{
     apply_downloaded_update_and_relaunch, cleanup_old_windows_exe,
     download_and_verify_release_asset, UpdateApplyOutcome,

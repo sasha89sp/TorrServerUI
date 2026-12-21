@@ -1,12 +1,14 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::task::JoinSet;
 use torrserver_core::{
-    music_query_track_relevance, track_dedup_key, MusicProviderId, MusicProviderSettings,
-    MusicSearchFormat, MusicTrack,
+    music_query_track_relevance, track_dedup_key, ActivityStatus, MusicProviderId,
+    MusicProviderSettings, MusicSearchFormat, MusicTrack,
 };
+
+use crate::activity_trace::{trace_step, trace_step_timed};
 
 use crate::music_search_extra::{
     resolve_archive_stream_url, search_archive_keyless, search_audius_keyless,
@@ -126,6 +128,9 @@ pub async fn search_direct_music_tracks_with_settings(
         };
     }
 
+    let enabled_len = enabled.len();
+    trace_step("Музыка", ActivityStatus::Running, format!("Перебор источников для «{clean}» ({enabled_len})"), "DirectSearch", "");
+    let t_search = Instant::now();
     let mut set: JoinSet<(&'static str, Result<Vec<MusicTrack>, String>)> = JoinSet::new();
     let p_owned = proxy_url.map(|s| s.to_string());
     let mut ytdlp_pending = false;
@@ -232,9 +237,12 @@ pub async fn search_direct_music_tracks_with_settings(
                             ytdlp_pending = false;
                         }
                         record_provider_health(prov, !list.is_empty(), list.len());
+                        let step_ms = t_search.elapsed().as_millis() as u64;
                         if list.is_empty() {
+                            trace_step_timed("Музыка", ActivityStatus::Skipped, "Совпадений не найдено", prov, step_ms, &clean);
                             failed.push((prov, "нет совпадений".to_string()));
                         } else {
+                            trace_step_timed("Музыка", ActivityStatus::Success, format!("Найдено треков: {}", list.len()), prov, step_ms, &clean);
                             notes.push(format!("{prov}: {}", list.len()));
                             for t in list {
                                 let rel = music_query_track_relevance(&t.title, &t.artist, &t.file_name, &clean);
@@ -248,6 +256,8 @@ pub async fn search_direct_music_tracks_with_settings(
                             ytdlp_pending = false;
                         }
                         record_provider_health(prov, false, 0);
+                        let step_ms = t_search.elapsed().as_millis() as u64;
+                        trace_step_timed("Музыка", ActivityStatus::Retry, "Источник не ответил — перебор", prov, step_ms, &err);
                         failed.push((prov, err));
                     }
                     Some(Err(_)) => {}
@@ -287,27 +297,35 @@ pub async fn resolve_direct_track_playback_url(
     proxy_url: Option<&str>,
 ) -> Result<(String, String), String> {
     let raw = track.stream_url.trim();
+    let t0 = Instant::now();
     if let Some(vid) = raw.strip_prefix("ytm://").or_else(|| track.id.strip_prefix("ytm:")) {
         if !vid.is_empty() {
+            trace_step("Музыка", ActivityStatus::Running, "Запрос потока YouTube / зеркал", "YouTube Music", vid);
             if let Some((url, fmt)) = resolve_youtube_audio_stream(vid, ytdlp_path, proxy_url).await {
                 let ext = if fmt.eq_ignore_ascii_case("OGG") { "ogg" } else { "m4a" };
+                trace_step_timed("Музыка", ActivityStatus::Success, format!("Поток получен ({fmt})"), "YouTube Music", t0.elapsed().as_millis() as u64, "");
                 return Ok((url, ext.to_string()));
             }
+            trace_step_timed("Музыка", ActivityStatus::Retry, "Поток YouTube недоступен", "YouTube Music", t0.elapsed().as_millis() as u64, vid);
             return Err("Не удалось получить аудиопоток с YouTube Music".to_string());
         }
     }
     if raw.starts_with("sc-resolve://") || raw.starts_with("sc-resolve-hls://") {
+        trace_step("Музыка", ActivityStatus::Running, "Запрос потока SoundCloud", "SoundCloud", "");
         if let Some(url) = resolve_soundcloud_stream_url(raw, proxy_url).await {
             let ext = if raw.starts_with("sc-resolve-hls://") || url.contains(".m3u8") {
                 "m3u8"
             } else {
                 "mp3"
             };
+            trace_step_timed("Музыка", ActivityStatus::Success, format!("Поток SoundCloud ({ext})"), "SoundCloud", t0.elapsed().as_millis() as u64, "");
             return Ok((url, ext.to_string()));
         }
+        trace_step_timed("Музыка", ActivityStatus::Retry, "Поток SoundCloud недоступен", "SoundCloud", t0.elapsed().as_millis() as u64, "");
         return Err("Не удалось получить аудиопоток SoundCloud".to_string());
     }
     if raw.starts_with("archive-resolve://") {
+        trace_step("Музыка", ActivityStatus::Running, "Запрос файла Archive.org", "Archive", "");
         return resolve_archive_stream_url(raw, proxy_url).await;
     }
     if raw.starts_with("http://") || raw.starts_with("https://") {

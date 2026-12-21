@@ -1,3 +1,6 @@
+pub mod activity_log;
+pub mod activity_query;
+pub mod activity_types;
 pub mod cli;
 pub mod credits;
 pub mod diagnostics;
@@ -41,6 +44,12 @@ pub mod vpn;
 pub mod vpn_traffic;
 pub mod vpn_types;
 
+pub use activity_log::{
+    classify_logger_message, format_duration_compact_ru, format_event_disk_line,
+    global_activity_store, ActivityDiskHook, ActivityEvent, ActivityFilter, ActivityStatus,
+    ActivityStatusBarSummary, ActivityStore, ActivityTraceSummary, MAX_ACTIVITY_EVENTS,
+    MAX_ACTIVITY_TRACES,
+};
 pub use diagnostics::{
     analyze_bottlenecks, build_ai_markdown_snapshot, filter_diagnostic_logs, AppUpdateInfo,
     BottleneckLevel, BottleneckReport, CrashLogStatus, DiagnosticSnapshotInput, ProfilerSample,

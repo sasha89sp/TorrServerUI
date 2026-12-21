@@ -220,16 +220,14 @@ pub fn play_next_wave_track(
     push_music_ui_async(ctrl, &weak);
 
     let c = Arc::clone(ctrl);
-    ctrl.runtime.spawn(async move {
+    crate::activity_traces::spawn_traced(ctrl, "Музыка", "Моя волна: подбор и запуск трека", "Волна", move |scope| async move {
         let shuffle = c.settings.lock().map(|s| s.music.shuffle_enabled).unwrap_or(false);
         let pop_from_queue = |ctrl_ref: &AppController| -> Option<(MusicTrack, usize)> {
             ctrl_ref.music.queue.lock().ok().and_then(|mut q| {
                 let tr = if shuffle && q.len() > 1 {
                     let idx = (ctrl_ref.music.next_seed() as usize) % q.len();
                     q.remove(idx)
-                } else {
-                    q.pop_front()
-                }?;
+                } else { q.pop_front() }?;
                 Some((tr, q.len()))
             })
         };
@@ -238,17 +236,15 @@ pub fn play_next_wave_track(
         if next_opt.is_none() {
             from_wave_discovery = true;
             c.music.is_wave_auto.store(true, Ordering::SeqCst);
+            scope.step(torrserver_core::ActivityStatus::Running, "Очередь пуста — подбор новой волны", "Волна", "");
             c.logger.info("Music queue empty — discovering next Wave tracks");
             match discover_and_fill_wave_queue(&c, weak.clone(), gen).await {
-                Ok(()) => {
-                    next_opt = pop_from_queue(&c);
-                }
+                Ok(()) => { next_opt = pop_from_queue(&c); }
                 Err(err) => {
                     if c.music.current_generation() == gen {
-                        c.music.mark_loading(false);
-                        c.music.set_status(err.clone());
-                        push_music_ui_async(&c, &weak);
-                        show_toast(&c.runtime, &weak, err);
+                        c.music.mark_loading(false); c.music.set_status(err.clone());
+                        push_music_ui_async(&c, &weak); show_toast(&c.runtime, &weak, err.clone());
+                        scope.finish(torrserver_core::ActivityStatus::Error, "Не удалось подобрать волну", "Волна", err);
                     }
                     return;
                 }
@@ -265,6 +261,7 @@ pub fn play_next_wave_track(
             push_music_ui_async(&c, &weak);
             return;
         };
+        let _ = &scope;
         c.logger.info(format!(
             "Music advance: playing «{} — {}» (provider={}, remaining_queue={remaining}, wave_discovery={from_wave_discovery})",
             track.artist, track.title, track.source_provider
@@ -290,7 +287,9 @@ pub fn play_specific_track(
     push_music_ui_async(ctrl, &weak);
 
     let c = Arc::clone(ctrl);
-    ctrl.runtime.spawn(async move {
+    let act = format!("Трек: {} — {}", track.artist, track.title);
+    let src = track.source_provider.clone();
+    crate::activity_traces::spawn_traced(ctrl, "Музыка", act, src, move |_scope| async move {
         start_playing_track_inner(&c, weak, track, gen, push_history).await;
     });
 }
@@ -480,11 +479,13 @@ fn finish_audio_start(
             ctrl.music.mark_loading(false);
             if let Ok(mut ts) = ctrl.music.track_started_at.lock() { *ts = Some(Instant::now()); }
             ctrl.music.set_status(ok_status);
+            torrserver_infra::trace_step("Музыка", torrserver_core::ActivityStatus::Success, format!("{ok_status}: {} — {}", track.artist, track.title), &track.source_provider, "");
             push_os_media_metadata(ctrl, track);
             push_music_ui_async(ctrl, weak);
         }
         Err(err) => {
             ctrl.music.mark_loading(false);
+            torrserver_infra::trace_step("Музыка", torrserver_core::ActivityStatus::Error, "Ошибка воспроизведения", &track.source_provider, &err);
             ctrl.music.set_status(err);
             push_music_ui_async(ctrl, weak);
         }
