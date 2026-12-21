@@ -36,31 +36,28 @@ pub async fn search_hitmotop_keyless(
     query: &str,
     limit: usize,
     proxy_url: Option<&str>,
-) -> Vec<MusicTrack> {
+) -> Result<Vec<MusicTrack>, String> {
     let clean = query.trim();
     if clean.is_empty() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     let url = format!(
         "https://rus.hitmotop.com/search?q={}",
         percent_encode_basic(clean)
     );
     let client = web_music_http(proxy_url);
-    let Ok(resp) = client
+    let resp = client
         .get(&url)
         .header("Referer", "https://rus.hitmotop.com/")
+        .header("Accept-Language", "ru-RU,ru;q=0.9,en;q=0.8")
         .send()
         .await
-    else {
-        return Vec::new();
-    };
+        .map_err(|e| if e.is_timeout() { "таймаут".to_string() } else { "нет связи".to_string() })?;
     if !resp.status().is_success() {
-        return Vec::new();
+        return Err(format!("HTTP {}", resp.status().as_u16()));
     }
-    let Ok(html) = resp.text().await else {
-        return Vec::new();
-    };
-    parse_hitmotop_html(&html, limit)
+    let html = resp.text().await.map_err(|_| "ошибка ответа".to_string())?;
+    Ok(parse_hitmotop_html(&html, limit))
 }
 
 fn parse_hitmotop_html(html: &str, limit: usize) -> Vec<MusicTrack> {
@@ -141,28 +138,25 @@ pub async fn search_sefon_keyless(
     query: &str,
     limit: usize,
     proxy_url: Option<&str>,
-) -> Vec<MusicTrack> {
+) -> Result<Vec<MusicTrack>, String> {
     let clean = query.trim();
     if clean.is_empty() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     let url = format!("https://sefon.pro/search/{}/", percent_encode_basic(clean));
     let client = web_music_http(proxy_url);
-    let Ok(resp) = client
+    let resp = client
         .get(&url)
         .header("Referer", "https://sefon.pro/")
+        .header("Accept-Language", "ru-RU,ru;q=0.9,en;q=0.8")
         .send()
         .await
-    else {
-        return Vec::new();
-    };
+        .map_err(|e| if e.is_timeout() { "таймаут".to_string() } else { "нет связи".to_string() })?;
     if !resp.status().is_success() {
-        return Vec::new();
+        return Err(format!("HTTP {}", resp.status().as_u16()));
     }
-    let Ok(html) = resp.text().await else {
-        return Vec::new();
-    };
-    parse_sefon_html(&html, limit)
+    let html = resp.text().await.map_err(|_| "ошибка ответа".to_string())?;
+    Ok(parse_sefon_html(&html, limit))
 }
 
 fn parse_sefon_html(html: &str, limit: usize) -> Vec<MusicTrack> {

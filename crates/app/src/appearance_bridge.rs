@@ -217,9 +217,9 @@ pub fn push_sparkline_tick(
 fn category_visible_mask(query: &str) -> Vec<bool> {
     let q = query.trim().to_lowercase();
     if q.is_empty() {
-        return vec![true; 12];
+        return vec![true; 14];
     }
-    let defs: [&str; 12] = [
+    let defs: [&str; 14] = [
         "язык и внешний вид тема шрифт размер цвет акцент навигация theme font accent dark light top side",
         "движок matrix torrserver порт кэш адрес обновление engine cache port",
         "поиск и трекер jacred rutor rutracker серии search tracker",
@@ -232,6 +232,8 @@ fn category_visible_mask(query: &str) -> Vec<bool> {
         "сообщество p2p чат комната asrx-p2p relay community chat",
         "система и автозапуск трей плеер mpv vlc приоритет бинарники модули sidecar ffmpeg rqbit sha256 откат os system tray player",
         "анимации и производительность графики спарклайны бейджи статус-бар тепловая fps sparkline motion",
+        "диагностика онлайн монитор лог f9 скриншот профайлер crash ошибка автопроверка diagnostics monitor log",
+        "о программе обновление версия инструкция чек-лист qa лицензия changelog about update",
     ];
     defs.iter().map(|hay| hay.contains(&q)).collect()
 }

@@ -10,6 +10,19 @@ const MAX_LOG_FILE_BYTES: u64 = 10 * 1_048_576; // 10 MB rotation threshold
 const MAX_LOG_ARCHIVES: usize = 5;
 const MAX_MEMORY_EVENTS: usize = 300;
 
+pub type LogMirrorHook = Arc<dyn Fn(LogLevel, &str) + Send + Sync>;
+
+static LOG_MIRROR_HOOK: std::sync::OnceLock<Mutex<Option<LogMirrorHook>>> =
+    std::sync::OnceLock::new();
+
+/// Registers a process-wide observer called for every `AppLogger` entry (outside the logger lock).
+pub fn set_log_mirror_hook(hook: LogMirrorHook) {
+    let slot = LOG_MIRROR_HOOK.get_or_init(|| Mutex::new(None));
+    if let Ok(mut guard) = slot.lock() {
+        *guard = Some(hook);
+    }
+}
+
 struct LoggerInner {
     log_path: PathBuf,
     read_only: bool,
@@ -52,36 +65,41 @@ impl AppLogger {
             message: message.clone(),
         };
 
-        let Ok(mut inner) = self.inner.lock() else {
-            return;
-        };
+        if let Ok(mut inner) = self.inner.lock() {
+            if inner.recent.len() >= MAX_MEMORY_EVENTS {
+                inner.recent.pop_back();
+            }
+            inner.recent.push_front(event);
 
-        if inner.recent.len() >= MAX_MEMORY_EVENTS {
-            inner.recent.pop_back();
-        }
-        inner.recent.push_front(event);
+            if !inner.read_only {
+                if let Some(parent) = inner.log_path.parent() {
+                    let _ = fs::create_dir_all(parent);
+                }
 
-        if inner.read_only {
-            return;
-        }
+                if let Ok(meta) = fs::metadata(&inner.log_path) {
+                    if meta.len() >= MAX_LOG_FILE_BYTES {
+                        rotate_log_files(&inner.log_path);
+                    }
+                }
 
-        if let Some(parent) = inner.log_path.parent() {
-            let _ = fs::create_dir_all(parent);
-        }
-
-        if let Ok(meta) = fs::metadata(&inner.log_path) {
-            if meta.len() >= MAX_LOG_FILE_BYTES {
-                rotate_log_files(&inner.log_path);
+                if let Ok(mut file) = OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(&inner.log_path)
+                {
+                    let full_ts = Local::now().format("%Y-%m-%d %H:%M:%S");
+                    let _ = writeln!(file, "{full_ts} [{}] {message}", level.as_str());
+                }
             }
         }
 
-        if let Ok(mut file) = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&inner.log_path)
-        {
-            let full_ts = Local::now().format("%Y-%m-%d %H:%M:%S");
-            let _ = writeln!(file, "{full_ts} [{}] {message}", level.as_str());
+        // Mirror every log entry to any attached observer (e.g. Online Monitor) outside our lock.
+        if let Some(slot) = LOG_MIRROR_HOOK.get() {
+            if let Ok(guard) = slot.lock() {
+                if let Some(hook) = guard.as_ref() {
+                    hook(level, &message);
+                }
+            }
         }
     }
 

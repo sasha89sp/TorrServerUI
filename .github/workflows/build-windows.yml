@@ -241,8 +241,7 @@ jobs:
           Write-Host "asrx-p2p.exe missing from sidecar bundle; building from crates/asrx-p2p..."
           cargo build --release --package asrx-p2p --bin asrx-p2p --target x86_64-pc-windows-msvc
           if ($LASTEXITCODE -ne 0) {
-            Write-Warning "Fallback build of asrx-p2p.exe failed (exit $LASTEXITCODE)"
-            exit 0
+            throw "Fallback build of asrx-p2p.exe failed (exit $LASTEXITCODE)"
           }
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item "target/x86_64-pc-windows-msvc/release/asrx-p2p.exe" $p2pExe -Force

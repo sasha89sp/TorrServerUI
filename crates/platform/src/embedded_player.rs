@@ -144,7 +144,8 @@ impl EmbeddedPlayerSession {
                 session.set_option("input-default-bindings", "yes");
                 session.set_option("input-vo-keyboard", "yes");
                 session.set_option("title", opts.media_title.unwrap_or("AsrX MPV"));
-                session.set_option("keep-open", "yes");
+                session.set_option("keep-open", "no");
+                session.set_option("force-window", "yes");
             }
         } else {
             session.set_option("vo", "libmpv");
@@ -429,6 +430,33 @@ impl EmbeddedPlayerSession {
         let mut out: c_int = 0;
         let rc = unsafe { (self.api.mpv_get_property)(self.handle, k.as_ptr(), MPV_FORMAT_FLAG, (&mut out as *mut c_int) as *mut c_void) };
         (rc >= 0).then_some(out != 0)
+    }
+
+    /// Drains pending libmpv events without blocking; returns `true` when the user closed
+    /// the standalone window (OS `×`, `q`, Alt+F4) or libmpv requested shutdown.
+    pub fn poll_shutdown_requested(&self) -> bool {
+        if self.handle.is_null() {
+            return true;
+        }
+        let Some(wait_ev) = self.api.mpv_wait_event else {
+            return false;
+        };
+        let mut shutdown = false;
+        for _ in 0..32 {
+            let ev_ptr = unsafe { wait_ev(self.handle, 0.0) };
+            if ev_ptr.is_null() {
+                break;
+            }
+            let event_id = unsafe { (*ev_ptr).event_id };
+            if event_id == crate::embedded_player_ffi::MPV_EVENT_NONE {
+                break;
+            }
+            if event_id == crate::embedded_player_ffi::MPV_EVENT_SHUTDOWN {
+                shutdown = true;
+                break;
+            }
+        }
+        shutdown
     }
 }
 

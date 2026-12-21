@@ -16,7 +16,8 @@ import { LampaSyncGuideCard } from "lampa_sync_guide_card.slint";
 import { StorageManagerCard } from "storage_manager_card.slint";
 import { MatrixUpdateCard } from "matrix_update_card.slint";
 import { SimpleModeCard } from "simple_mode_card.slint";
-import { AboutUpdateCard } from "about_update_card.slint";
+import { DiagnosticsView } from "diagnostics_view.slint";
+import { AboutView } from "secondary_views.slint";
 import { MusicSettingsCard } from "music_settings_card.slint";
 import { P2pSettingsCard } from "p2p_settings_card.slint";
 import { OsSystemSettingsCard } from "os_system_settings_card.slint";
@@ -29,10 +30,13 @@ import { MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
 export component SettingsView inherits Rectangle {
     // Existing indices preserved: 0=Внешний вид, 1=Движок, 2=Поиск, 3=Метаданные,
     // 4=Загрузки, 5=AmneziaWG, 6=Плейлисты/WebDAV, 7=Хранилище, 8=Музыка, 9=P2P
-    // New Argus categories: 10=Система и автозапуск, 11=Анимации и производительность
+    // Extended categories: 10=Система, 11=Анимации, 12=Диагностика, 13=О программе
     property <int> settings-tab: MiniConsoleState.settings-subtab;
     property <string> search-query: "";
     in property <bool> compact: false;
+    in property <length> pane-width: 800px;
+    in property <string> app-version: "v1.5.0";
+    in property <string> changelog-text: "";
 
     // Engine properties
     in property <int> engine-mode: 0;
@@ -147,7 +151,7 @@ export component SettingsView inherits Rectangle {
                 return EventResult.accept;
             }
             if event.text == Key.RightArrow {
-                MiniConsoleState.settings-subtab = min(11, MiniConsoleState.settings-subtab + 1);
+                MiniConsoleState.settings-subtab = min(13, MiniConsoleState.settings-subtab + 1);
                 return EventResult.accept;
             }
             return EventResult.reject;
@@ -174,87 +178,57 @@ export component SettingsView inherits Rectangle {
             }
         }
 
-        // Compact mobile/narrow horizontal tab bar
-        if root.compact : Rectangle {
-            height: 44px;
-            vertical-stretch: 0;
-            background: Theme.bg-base;
-
-            tabs-sv := LiteScrollView {
-                width: parent.width; height: parent.height;
-                v-scroll: false;
-                h-scroll: true;
-
-                HorizontalLayout {
-                    padding-left: 10px; padding-right: 10px; spacing: 4px; alignment: start;
-                    for tab-name[idx] in [
-                        "Вид", "Движок", "Поиск", "Мета", "Загрузки", "VPN",
-                        "WebDAV", "Хранилище", "Музыка", "P2P", "Система", "Анимации",
-                    ] : Rectangle {
-                        height: 44px;
-                        background: transparent;
-                        TouchArea { mouse-cursor: pointer; clicked => { MiniConsoleState.settings-subtab = idx; } }
-                        HorizontalLayout {
-                            padding-left: 8px; padding-right: 8px;
-                            Text {
-                                text: tab-name;
-                                color: settings-tab == idx ? Theme.accent : Theme.text-secondary;
-                                font-size: Theme.font-meta;
-                                font-weight: settings-tab == idx ? 600 : 400;
-                                vertical-alignment: center;
-                            }
-                        }
-                        if settings-tab == idx : Rectangle {
-                            x: 6px; y: parent.height - 2px; width: parent.width - 12px; height: 2px;
-                            border-radius: 1px; background: Theme.accent;
-                        }
-                    }
-                }
-            }
+        // Unified top searchable category bar (categories 0..13) on desktop and compact
+        SettingsCategoryRail {
+            compact: root.compact;
+            active-tab: settings-tab;
+            search-query <=> root.search-query;
+            select-tab(idx) => { MiniConsoleState.settings-subtab = idx; }
         }
-        if root.compact : Rectangle { height: 1px; background: Theme.border-subtle; }
+        Rectangle { height: 1px; background: Theme.border-subtle; }
 
-        // Main 2-column Argus layout (desktop) or full-width scroll (compact)
-        HorizontalLayout {
+        if settings-tab == 12 : DiagnosticsView {
             vertical-stretch: 1;
-            spacing: 0px;
+            compact: root.compact;
+            data-dir-path: root.data-dir-path;
+        }
 
-            if !root.compact : SettingsCategoryRail {
-                active-tab: settings-tab;
-                search-query <=> root.search-query;
-                select-tab(idx) => { MiniConsoleState.settings-subtab = idx; }
-            }
+        if settings-tab == 13 : AboutView {
+            vertical-stretch: 1;
+            pane-width: root.pane-width;
+            app-version: root.app-version;
+            changelog-text: root.changelog-text;
+        }
 
-            // Right content scroll pane
-            set-sv := LiteScrollView {
-                horizontal-stretch: 1;
-                h-scroll: false;
+        // Scrollable content pane for categories 0..11
+        if settings-tab != 12 && settings-tab != 13 : set-sv := LiteScrollView {
+            vertical-stretch: 1;
+            h-scroll: false;
 
-                VerticalLayout {
-                    width: set-sv.visible-width;
-                    padding-left: root.compact ? 10px : 20px;
-                    padding-right: root.compact ? 10px : 28px;
-                    padding-top: root.compact ? 12px : 18px;
-                    padding-bottom: root.compact ? 28px : 28px;
-                    spacing: 14px;
-                    alignment: start;
+            VerticalLayout {
+                width: set-sv.visible-width;
+                padding-left: root.compact ? 10px : 20px;
+                padding-right: root.compact ? 10px : 28px;
+                padding-top: root.compact ? 12px : 18px;
+                padding-bottom: 28px;
+                spacing: 14px;
+                alignment: start;
 
-                    if settings-tab == 0 : VerticalLayout {
-                        spacing: 14px; alignment: start;
-                        SettingsAppearanceTab {
-                            compact: root.compact;
-                            theme-mode: root.theme-mode;
-                            use-system-accent: root.use-system-accent;
-                            accent-color <=> root.accent-color;
-                            language-index: root.language-index;
-                            set-theme-mode(m) => { root.set-theme-mode(m); }
-                            toggle-system-accent => { root.toggle-system-accent(); }
-                            set-accent-color(hex) => { root.set-accent-color(hex); }
-                            set-language(l) => { root.set-language(l); }
-                        }
-                        SimpleModeCard { compact: root.compact; }
-                        AboutUpdateCard { compact: root.compact; }
+                if settings-tab == 0 : VerticalLayout {
+                    spacing: 14px; alignment: start;
+                    SettingsAppearanceTab {
+                        compact: root.compact;
+                        theme-mode: root.theme-mode;
+                        use-system-accent: root.use-system-accent;
+                        accent-color <=> root.accent-color;
+                        language-index: root.language-index;
+                        set-theme-mode(m) => { root.set-theme-mode(m); }
+                        toggle-system-accent => { root.toggle-system-accent(); }
+                        set-accent-color(hex) => { root.set-accent-color(hex); }
+                        set-language(l) => { root.set-language(l); }
                     }
+                    SimpleModeCard { compact: root.compact; }
+                }
 
                     if settings-tab == 10 : VerticalLayout {
                         spacing: 14px; alignment: start;
@@ -395,7 +369,6 @@ export component SettingsView inherits Rectangle {
 
                     if settings-tab == 8 : MusicSettingsCard { compact: root.compact; }
                     if settings-tab == 9 : P2pSettingsCard { compact: root.compact; }
-                }
             }
         }
     }

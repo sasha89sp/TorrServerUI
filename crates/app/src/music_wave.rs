@@ -173,6 +173,10 @@ pub fn start_music_monitor_loop(ctrl: &Arc<AppController>, weak: slint::Weak<Mai
             if has_track && !loading && snap.state == AudioPlaybackState::Ended {
                 last_state = AudioPlaybackState::Idle;
                 let repeat_mode = c.settings.lock().map(|s| s.music.repeat_mode).unwrap_or_default();
+                let q_len = c.music.queue.lock().map(|q| q.len()).unwrap_or(0);
+                if let Some(ref tr_end) = cur_track {
+                    c.logger.info(format!("Music track ended: «{} — {}» (repeat={repeat_mode:?}, queue_remaining={q_len})", tr_end.artist, tr_end.title));
+                }
                 if repeat_mode == MusicRepeatMode::One {
                     if let Some(tr_rep) = cur_track.clone() { play_specific_track(&c, weak.clone(), tr_rep, false); continue; }
                 } else if repeat_mode == MusicRepeatMode::Queue {
@@ -204,7 +208,11 @@ pub fn play_next_wave_track(
     if user_skipped {
         apply_fast_skip_penalty_if_needed(ctrl);
     }
-    ctrl.music.is_wave_auto.store(true, Ordering::SeqCst);
+    let was_wave_auto = ctrl.music.is_wave_auto.load(Ordering::SeqCst);
+    let has_queued = ctrl.music.queue.lock().map(|q| !q.is_empty()).unwrap_or(false);
+    if !has_queued {
+        ctrl.music.is_wave_auto.store(true, Ordering::SeqCst);
+    }
     let gen = ctrl.music.bump_generation();
     ctrl.music.player.stop();
     ctrl.music.mark_loading(true);
@@ -214,18 +222,23 @@ pub fn play_next_wave_track(
     let c = Arc::clone(ctrl);
     ctrl.runtime.spawn(async move {
         let shuffle = c.settings.lock().map(|s| s.music.shuffle_enabled).unwrap_or(false);
-        let pop_from_queue = |ctrl_ref: &AppController| -> Option<MusicTrack> {
+        let pop_from_queue = |ctrl_ref: &AppController| -> Option<(MusicTrack, usize)> {
             ctrl_ref.music.queue.lock().ok().and_then(|mut q| {
-                if shuffle && q.len() > 1 {
+                let tr = if shuffle && q.len() > 1 {
                     let idx = (ctrl_ref.music.next_seed() as usize) % q.len();
                     q.remove(idx)
                 } else {
                     q.pop_front()
-                }
+                }?;
+                Some((tr, q.len()))
             })
         };
         let mut next_opt = pop_from_queue(&c);
+        let mut from_wave_discovery = false;
         if next_opt.is_none() {
+            from_wave_discovery = true;
+            c.music.is_wave_auto.store(true, Ordering::SeqCst);
+            c.logger.info("Music queue empty — discovering next Wave tracks");
             match discover_and_fill_wave_queue(&c, weak.clone(), gen).await {
                 Ok(()) => {
                     next_opt = pop_from_queue(&c);
@@ -245,15 +258,19 @@ pub fn play_next_wave_track(
         if c.music.current_generation() != gen {
             return;
         }
-        let Some(track) = next_opt else {
+        let Some((track, remaining)) = next_opt else {
             c.music.mark_loading(false);
             c.music
                 .set_status("Не удалось найти подходящие треки. Попробуйте другую волну.");
             push_music_ui_async(&c, &weak);
             return;
         };
-
-        start_playing_track_inner(&c, weak, track, gen, true).await;
+        c.logger.info(format!(
+            "Music advance: playing «{} — {}» (provider={}, remaining_queue={remaining}, wave_discovery={from_wave_discovery})",
+            track.artist, track.title, track.source_provider
+        ));
+        let push_history = from_wave_discovery || was_wave_auto || has_queued;
+        start_playing_track_inner(&c, weak, track, gen, push_history).await;
     });
 }
 

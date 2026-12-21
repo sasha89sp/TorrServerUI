@@ -411,7 +411,7 @@ export component MainWindow inherits Window {
                         autostart-needs-repair: root.autostart-needs-repair; minimize-on-start: root.minimize-on-start;
                         minimize-on-close: root.minimize-on-close; high-priority-mode: root.high-priority-mode;
                         data-dir-path: root.data-dir-path; read-only-mode: root.read-only-mode;
-                        storage-status-note: root.storage-status-note;
+                        storage-status-note: root.storage-status-note; pane-width: root.pane-width; app-version: root.app-version; changelog-text: root.changelog-text;
                         set-engine-mode(m) => { root.set-engine-mode(m); }
                         save-engine-connection(p, u, usr, pwd) => { root.save-engine-connection(p, u, usr, pwd); }
                         discover-lan-engine => { root.discover-lan-engine(); }

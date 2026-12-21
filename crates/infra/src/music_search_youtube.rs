@@ -53,20 +53,32 @@ pub async fn search_youtube_music_keyless(
     query: &str,
     limit: usize,
     proxy_url: Option<&str>,
-) -> Vec<MusicTrack> {
+) -> Result<Vec<MusicTrack>, String> {
     let clean = query.trim();
     if clean.is_empty() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     let client = yt_http(proxy_url);
-    let ytm = search_innertube_web_remix(&client, clean, limit).await;
-    if !ytm.is_empty() {
-        return ytm;
+    let ytm_err = match search_innertube_web_remix(&client, clean, limit).await {
+        Ok(list) if !list.is_empty() => return Ok(list),
+        Ok(_) => None,
+        Err(e) => Some(e),
+    };
+    let piped = search_piped_music(&client, clean, limit).await;
+    if !piped.is_empty() {
+        return Ok(piped);
     }
-    search_piped_music(&client, clean, limit).await
+    match ytm_err {
+        Some(e) => Err(e),
+        None => Ok(Vec::new()),
+    }
 }
 
-async fn search_innertube_web_remix(client: &Client, query: &str, limit: usize) -> Vec<MusicTrack> {
+async fn search_innertube_web_remix(
+    client: &Client,
+    query: &str,
+    limit: usize,
+) -> Result<Vec<MusicTrack>, String> {
     let body = json!({
         "context": {
             "client": {
@@ -79,7 +91,7 @@ async fn search_innertube_web_remix(client: &Client, query: &str, limit: usize) 
         "query": query,
         "params": "EgWKAQIIAWoMEAMQBBAJEAoQBRAV"
     });
-    let Ok(resp) = client
+    let resp = client
         .post("https://music.youtube.com/youtubei/v1/search?prettyPrint=false")
         .header("Origin", "https://music.youtube.com")
         .header("Referer", "https://music.youtube.com/")
@@ -88,18 +100,14 @@ async fn search_innertube_web_remix(client: &Client, query: &str, limit: usize) 
         .json(&body)
         .send()
         .await
-    else {
-        return Vec::new();
-    };
+        .map_err(|e| if e.is_timeout() { "таймаут".to_string() } else { "нет связи".to_string() })?;
     if !resp.status().is_success() {
-        return Vec::new();
+        return Err(format!("HTTP {}", resp.status().as_u16()));
     }
-    let Ok(val) = resp.json::<Value>().await else {
-        return Vec::new();
-    };
+    let val = resp.json::<Value>().await.map_err(|_| "ошибка ответа JSON".to_string())?;
     let mut out = Vec::new();
     collect_ytm_items(&val, &mut out, limit);
-    out
+    Ok(out)
 }
 
 fn collect_ytm_items(node: &Value, out: &mut Vec<MusicTrack>, limit: usize) {

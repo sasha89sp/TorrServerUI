@@ -18,6 +18,16 @@ pub const MPV_RENDER_PARAM_SW_FORMAT: c_int = 18;
 pub const MPV_RENDER_PARAM_SW_STRIDE: c_int = 19;
 pub const MPV_RENDER_PARAM_SW_POINTER: c_int = 20;
 pub const MPV_RENDER_UPDATE_FRAME: u64 = 1;
+pub const MPV_EVENT_NONE: c_int = 0;
+pub const MPV_EVENT_SHUTDOWN: c_int = 1;
+
+#[repr(C)]
+pub struct MpvEvent {
+    pub event_id: c_int,
+    pub error: c_int,
+    pub reply_userdata: u64,
+    pub data: *mut c_void,
+}
 
 #[repr(C)]
 pub struct MpvHandle {
@@ -59,6 +69,7 @@ pub type FnMpvRenderContextUpdate = unsafe extern "C" fn(*mut MpvRenderContext) 
 pub type FnMpvRenderContextRender =
     unsafe extern "C" fn(*mut MpvRenderContext, *mut MpvRenderParam) -> c_int;
 pub type FnMpvRenderContextFree = unsafe extern "C" fn(*mut MpvRenderContext);
+pub type FnMpvWaitEvent = unsafe extern "C" fn(*mut MpvHandle, f64) -> *mut MpvEvent;
 
 pub struct LibMpvApi {
     _lib: DynLib,
@@ -78,6 +89,7 @@ pub struct LibMpvApi {
     pub mpv_render_context_update: Option<FnMpvRenderContextUpdate>,
     pub mpv_render_context_render: FnMpvRenderContextRender,
     pub mpv_render_context_free: FnMpvRenderContextFree,
+    pub mpv_wait_event: Option<FnMpvWaitEvent>,
 }
 
 unsafe impl Send for LibMpvApi {}
@@ -153,6 +165,7 @@ impl LibMpvApi {
                 FnMpvRenderContextRender
             ),
             mpv_render_context_free: load_sym!("mpv_render_context_free", FnMpvRenderContextFree),
+            mpv_wait_event: load_opt_sym!("mpv_wait_event", FnMpvWaitEvent),
             _lib: lib,
         })
     }

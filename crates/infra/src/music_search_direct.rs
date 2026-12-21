@@ -115,31 +115,19 @@ pub async fn search_direct_music_tracks_with_settings(
         match id {
             MusicProviderId::Hitmotop => {
                 record_provider_health("Hitmotop", false, 0);
-                set.spawn(async move {
-                    let list = search_hitmotop_keyless(&q, 10, p.as_deref()).await;
-                    ("Hitmotop", Ok(list))
-                });
+                set.spawn(async move { ("Hitmotop", search_hitmotop_keyless(&q, 10, p.as_deref()).await) });
             }
             MusicProviderId::Sefon => {
                 record_provider_health("Sefon", false, 0);
-                set.spawn(async move {
-                    let list = search_sefon_keyless(&q, 8, p.as_deref()).await;
-                    ("Sefon", Ok(list))
-                });
+                set.spawn(async move { ("Sefon", search_sefon_keyless(&q, 8, p.as_deref()).await) });
             }
             MusicProviderId::SoundCloud => {
                 record_provider_health("SoundCloud", false, 0);
-                set.spawn(async move {
-                    let list = search_soundcloud_keyless(&q, 10, p.as_deref()).await;
-                    ("SoundCloud", Ok(list))
-                });
+                set.spawn(async move { ("SoundCloud", search_soundcloud_keyless(&q, 10, p.as_deref()).await) });
             }
             MusicProviderId::YouTubeMusic => {
                 record_provider_health("YouTube Music", false, 0);
-                set.spawn(async move {
-                    let list = search_youtube_music_keyless(&q, 10, p.as_deref()).await;
-                    ("YouTube Music", Ok(list))
-                });
+                set.spawn(async move { ("YouTube Music", search_youtube_music_keyless(&q, 10, p.as_deref()).await) });
             }
             MusicProviderId::Audius => {
                 record_provider_health("Audius", false, 0);

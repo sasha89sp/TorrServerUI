@@ -1,18 +1,20 @@
-import { LiteScrollView, LiteLineEdit } from "lite_widgets.slint";
+import { LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { AppearanceState } from "../appearance_state.slint";
 
-component CategoryRow inherits Rectangle {
+component CategoryChip inherits Rectangle {
     in property <string> label;
     in property <image> icon;
     in property <bool> active: false;
     callback clicked();
 
-    height: 34px;
+    height: 30px;
     border-radius: Theme.radius-control;
     background: root.active
-        ? (Theme.dark-mode ? #2C2C2C : #EAEAEA)
-        : (cat-ta.has-hover ? Theme.bg-elevated.transparentize(0.45) : transparent);
+        ? Theme.accent-soft
+        : (cat-ta.has-hover ? Theme.bg-elevated.transparentize(0.35) : Theme.bg-surface);
+    border-width: 1px;
+    border-color: root.active ? Theme.accent.transparentize(0.25) : Theme.border-subtle;
     animate background { duration: Theme.anim-fast; }
 
     cat-ta := TouchArea {
@@ -20,145 +22,150 @@ component CategoryRow inherits Rectangle {
         clicked => { root.clicked(); }
     }
 
-    if root.active : Rectangle {
-        x: 0px;
-        y: 8px;
-        width: 3px;
-        height: parent.height - 16px;
-        border-radius: 1.5px;
-        background: Theme.accent;
-    }
-
     HorizontalLayout {
-        padding-left: 12px;
+        padding-left: 9px;
         padding-right: 10px;
-        spacing: 10px;
+        spacing: 6px;
 
         VerticalLayout {
             alignment: center;
             Image {
                 source: root.icon;
-                width: 15px;
-                height: 15px;
-                colorize: root.active ? Theme.text-primary : Theme.text-secondary;
+                width: 13px;
+                height: 13px;
+                colorize: root.active ? Theme.accent : Theme.text-secondary;
             }
         }
 
         Text {
             text: root.label;
             color: root.active ? Theme.text-primary : Theme.text-secondary;
-            font-size: Theme.font-meta;
-            font-weight: root.active ? 600 : 400;
+            font-size: Theme.font-badge;
+            font-weight: root.active ? 600 : 500;
             vertical-alignment: center;
-            overflow: elide;
-            horizontal-stretch: 1;
         }
     }
 }
 
-/// Argus-inspired left searchable category rail for SettingsView (categories 0..11).
+/// Top searchable category navigation header for SettingsView (categories 0..13, incl. Diagnostics & About).
 export component SettingsCategoryRail inherits Rectangle {
     in property <int> active-tab: 0;
+    in property <bool> compact: false;
     in-out property <string> search-query: "";
     callback select-tab(int);
 
-    width: 242px;
-    horizontal-stretch: 0;
+    vertical-stretch: 0;
     background: Theme.bg-base;
 
     VerticalLayout {
-        padding-left: 16px;
-        padding-right: 10px;
-        padding-top: 18px;
-        padding-bottom: 16px;
-        spacing: 10px;
+        padding-left: root.compact ? 10px : 20px;
+        padding-right: root.compact ? 10px : 20px;
+        padding-top: root.compact ? 10px : 14px;
+        padding-bottom: 10px;
+        spacing: 8px;
 
-        Rectangle {
-            height: 34px;
-            border-radius: Theme.radius-control;
-            background: Theme.dark-mode ? #242424 : #FFFFFF;
-            border-width: 1px;
-            border-color: Theme.border-default;
+        HorizontalLayout {
+            spacing: 10px;
+            Text {
+                text: "Настройки";
+                color: Theme.text-primary;
+                font-size: Theme.font-screen-title;
+                font-weight: 600;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
 
-            HorizontalLayout {
-                padding-left: 10px;
-                padding-right: 8px;
-                spacing: 6px;
-                VerticalLayout {
-                    alignment: center;
-                    Image {
-                        source: @image-url("../icons/search.svg");
-                        width: 14px;
-                        height: 14px;
-                        colorize: Theme.text-muted;
+            Rectangle {
+                width: root.compact ? 168px : 240px;
+                height: 32px;
+                border-radius: Theme.radius-control;
+                background: Theme.dark-mode ? #242424 : #FFFFFF;
+                border-width: 1px;
+                border-color: Theme.border-default;
+
+                HorizontalLayout {
+                    padding-left: 9px;
+                    padding-right: 8px;
+                    spacing: 6px;
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            source: @image-url("../icons/search.svg");
+                            width: 13px;
+                            height: 13px;
+                            colorize: Theme.text-muted;
+                        }
                     }
-                }
-                LiteLineEdit {
-                    horizontal-stretch: 1;
-                    placeholder-text: "Поиск параметров";
-                    text <=> root.search-query;
-                    edited(txt) => { AppearanceState.filter-settings-changed(txt); }
+                    LiteLineEdit {
+                        horizontal-stretch: 1;
+                        placeholder-text: "Поиск параметров";
+                        text <=> root.search-query;
+                        edited(txt) => { AppearanceState.filter-settings-changed(txt); }
+                    }
                 }
             }
         }
 
-        rail-sv := LiteScrollView {
-            vertical-stretch: 1;
-            h-scroll: false;
+        FlexboxLayout {
+            spacing: 6px;
+            flex-wrap: wrap;
+            align-content: start;
 
-            VerticalLayout {
-                width: rail-sv.visible-width;
-                spacing: 2px;
-                alignment: start;
-
-                if AppearanceState.settings-cat-visible[0] : CategoryRow {
-                    label: "Язык и внешний вид"; icon: @image-url("../icons/globe.svg");
-                    active: root.active-tab == 0; clicked => { root.select-tab(0); }
-                }
-                if AppearanceState.settings-cat-visible[10] : CategoryRow {
-                    label: "Система и автозапуск"; icon: @image-url("../icons/sliders.svg");
-                    active: root.active-tab == 10; clicked => { root.select-tab(10); }
-                }
-                if AppearanceState.settings-cat-visible[11] : CategoryRow {
-                    label: "Анимации и графики"; icon: @image-url("../icons/sparkles.svg");
-                    active: root.active-tab == 11; clicked => { root.select-tab(11); }
-                }
-                if AppearanceState.settings-cat-visible[1] : CategoryRow {
-                    label: "Движок MatriX"; icon: @image-url("../icons/torrents.svg");
-                    active: root.active-tab == 1; clicked => { root.select-tab(1); }
-                }
-                if AppearanceState.settings-cat-visible[2] : CategoryRow {
-                    label: "Поиск и трекер"; icon: @image-url("../icons/search.svg");
-                    active: root.active-tab == 2; clicked => { root.select-tab(2); }
-                }
-                if AppearanceState.settings-cat-visible[3] : CategoryRow {
-                    label: "Метаданные"; icon: @image-url("../icons/film.svg");
-                    active: root.active-tab == 3; clicked => { root.select-tab(3); }
-                }
-                if AppearanceState.settings-cat-visible[4] : CategoryRow {
-                    label: "Загрузки и Lampa"; icon: @image-url("../icons/download.svg");
-                    active: root.active-tab == 4; clicked => { root.select-tab(4); }
-                }
-                if AppearanceState.settings-cat-visible[5] : CategoryRow {
-                    label: "VPN / Tor"; icon: @image-url("../icons/shield.svg");
-                    active: root.active-tab == 5; clicked => { root.select-tab(5); }
-                }
-                if AppearanceState.settings-cat-visible[6] : CategoryRow {
-                    label: "Плейлисты и WebDAV"; icon: @image-url("../icons/cloud.svg");
-                    active: root.active-tab == 6; clicked => { root.select-tab(6); }
-                }
-                if AppearanceState.settings-cat-visible[7] : CategoryRow {
-                    label: "Хранилище и бэкапы"; icon: @image-url("../icons/database.svg");
-                    active: root.active-tab == 7; clicked => { root.select-tab(7); }
-                }
-                if AppearanceState.settings-cat-visible[8] : CategoryRow {
-                    label: "Музыка"; icon: @image-url("../icons/music.svg");
-                    active: root.active-tab == 8; clicked => { root.select-tab(8); }
-                }
-                if AppearanceState.settings-cat-visible[9] : CategoryRow {
-                    label: "Сообщество P2P"; icon: @image-url("../icons/share.svg");
-                    active: root.active-tab == 9; clicked => { root.select-tab(9); }
-                }
+            if AppearanceState.settings-cat-visible[0] : CategoryChip {
+                label: "Язык и вид"; icon: @image-url("../icons/globe.svg");
+                active: root.active-tab == 0; clicked => { root.select-tab(0); }
+            }
+            if AppearanceState.settings-cat-visible[10] : CategoryChip {
+                label: "Система"; icon: @image-url("../icons/sliders.svg");
+                active: root.active-tab == 10; clicked => { root.select-tab(10); }
+            }
+            if AppearanceState.settings-cat-visible[11] : CategoryChip {
+                label: "Анимации"; icon: @image-url("../icons/sparkles.svg");
+                active: root.active-tab == 11; clicked => { root.select-tab(11); }
+            }
+            if AppearanceState.settings-cat-visible[1] : CategoryChip {
+                label: "Движок MatriX"; icon: @image-url("../icons/torrents.svg");
+                active: root.active-tab == 1; clicked => { root.select-tab(1); }
+            }
+            if AppearanceState.settings-cat-visible[2] : CategoryChip {
+                label: "Поиск и трекер"; icon: @image-url("../icons/search.svg");
+                active: root.active-tab == 2; clicked => { root.select-tab(2); }
+            }
+            if AppearanceState.settings-cat-visible[3] : CategoryChip {
+                label: "Метаданные"; icon: @image-url("../icons/film.svg");
+                active: root.active-tab == 3; clicked => { root.select-tab(3); }
+            }
+            if AppearanceState.settings-cat-visible[4] : CategoryChip {
+                label: "Загрузки и Lampa"; icon: @image-url("../icons/download.svg");
+                active: root.active-tab == 4; clicked => { root.select-tab(4); }
+            }
+            if AppearanceState.settings-cat-visible[5] : CategoryChip {
+                label: "VPN / Tor"; icon: @image-url("../icons/shield.svg");
+                active: root.active-tab == 5; clicked => { root.select-tab(5); }
+            }
+            if AppearanceState.settings-cat-visible[6] : CategoryChip {
+                label: "WebDAV"; icon: @image-url("../icons/cloud.svg");
+                active: root.active-tab == 6; clicked => { root.select-tab(6); }
+            }
+            if AppearanceState.settings-cat-visible[7] : CategoryChip {
+                label: "Хранилище"; icon: @image-url("../icons/database.svg");
+                active: root.active-tab == 7; clicked => { root.select-tab(7); }
+            }
+            if AppearanceState.settings-cat-visible[8] : CategoryChip {
+                label: "Музыка"; icon: @image-url("../icons/music.svg");
+                active: root.active-tab == 8; clicked => { root.select-tab(8); }
+            }
+            if AppearanceState.settings-cat-visible[9] : CategoryChip {
+                label: "Сообщество P2P"; icon: @image-url("../icons/share.svg");
+                active: root.active-tab == 9; clicked => { root.select-tab(9); }
+            }
+            if AppearanceState.settings-cat-visible[12] : CategoryChip {
+                label: "Диагностика"; icon: @image-url("../icons/activity.svg");
+                active: root.active-tab == 12; clicked => { root.select-tab(12); }
+            }
+            if AppearanceState.settings-cat-visible[13] : CategoryChip {
+                label: "О программе"; icon: @image-url("../icons/info.svg");
+                active: root.active-tab == 13; clicked => { root.select-tab(13); }
             }
         }
     }

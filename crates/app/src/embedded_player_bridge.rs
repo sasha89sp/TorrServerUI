@@ -318,13 +318,14 @@ fn spawn_render_loop(
             let mut got_sw_frame = false;
             let mut ended_with_error = false;
 
+            ctrl.logger.info(format!("Embedded player loop started (gpu={is_gpu}, hash={h_norm})"));
             loop {
-                if stop.load(Ordering::Relaxed) { break; }
+                if stop.load(Ordering::Relaxed) || session.poll_shutdown_requested() {
+                    ctrl.logger.info("Embedded player shutdown/close requested — terminating session");
+                    break;
+                }
                 while let Ok(cmd) = rx.try_recv() {
-                    if matches!(cmd, PlayerCmd::Close) {
-                        stop.store(true, Ordering::SeqCst);
-                        break;
-                    }
+                    if matches!(cmd, PlayerCmd::Close) { stop.store(true, Ordering::SeqCst); break; }
                     if let Ok(mut m) = meta.lock() {
                         m.last_activity = Instant::now();
                     }
@@ -438,6 +439,7 @@ fn spawn_render_loop(
                 let (fid, is_series) = meta.lock().map(|m| (m.file_id, m.is_series_hint)).unwrap_or((1, false));
                 persist_position(&ctrl, &weak, &h_norm, fid, is_series, pos_f as u64, dur_f as u64);
             }
+            if !ended_with_error { ctrl.logger.info("Embedded player session closed cleanly"); }
             let child_to_destroy = session.take_child_hwnd();
             drop(session);
             destroy_gpu_child_on_ui_thread(child_to_destroy);

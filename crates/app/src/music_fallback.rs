@@ -121,37 +121,74 @@ pub(crate) async fn find_same_track_alternative(
     let music_cfg = ctrl.settings.lock().map(|s| s.music.clone()).unwrap_or_default();
     let proxy = resolve_active_vpn_socks5h(ctrl);
     let ytdlp = ctrl.music.active_ytdlp_path(music_cfg.ytdlp_enabled);
-    let query = format!("{} {}", failed_track.artist, failed_track.title);
-    let outcome = search_direct_music_tracks_with_settings(
-        &query,
-        MusicSearchFormat::Any,
-        proxy.as_deref(),
-        ytdlp.as_deref(),
-        16,
-        &music_cfg.providers,
-    )
-    .await;
+    let primary_q = format!("{} {}", failed_track.artist.trim(), failed_track.title.trim());
+    let alt_q = format!("{} {}", failed_track.title.trim(), failed_track.artist.trim()).to_lowercase();
+    let mut queries = vec![primary_q.clone()];
+    if alt_q != primary_q.to_lowercase() {
+        queries.push(alt_q);
+    }
 
-    let best = outcome
-        .tracks
-        .into_iter()
-        .filter(|t| {
-            let prov_low = t.source_provider.trim().to_lowercase();
-            let same_url = !t.stream_url.trim().is_empty() && tried_urls.contains(t.stream_url.trim());
-            !same_url && (prov_low.is_empty() || !tried_provs.contains(&prov_low))
-        })
-        .filter_map(|t| {
-            let score = music_track_match_score(
-                &t.title,
-                &t.artist,
-                &t.file_name,
-                &failed_track.title,
-                &failed_track.artist,
-            );
-            (score > 0).then_some((score + music_cfg.providers.priority_bonus(&t.source_provider), t))
-        })
-        .max_by_key(|(s, _)| *s)
-        .map(|(_, t)| t);
+    ctrl.logger.info(format!(
+        "Music fallback start: «{} — {}» (failed_provider={}, reason={reason}, proxy={}, ytdlp={})",
+        failed_track.artist,
+        failed_track.title,
+        failed_track.source_provider,
+        proxy.as_deref().unwrap_or("none"),
+        ytdlp.is_some()
+    ));
+
+    let mut last_failed: Vec<(&'static str, String)> = Vec::new();
+    let mut best: Option<MusicTrack> = None;
+
+    for query in queries {
+        let outcome = search_direct_music_tracks_with_settings(
+            &query,
+            MusicSearchFormat::Any,
+            proxy.as_deref(),
+            ytdlp.as_deref(),
+            16,
+            &music_cfg.providers,
+        )
+        .await;
+        let ok_notes = outcome.provider_notes.join(", ");
+        let err_notes = outcome
+            .failed_providers
+            .iter()
+            .map(|(p, r)| format!("{p}={}", short_provider_reason(r)))
+            .collect::<Vec<_>>()
+            .join(", ");
+        ctrl.logger.info(format!(
+            "Music fallback query «{query}»: total={}, ok=[{ok_notes}], failed=[{err_notes}]",
+            outcome.tracks.len()
+        ));
+        last_failed = outcome.failed_providers;
+
+        let candidate = outcome
+            .tracks
+            .into_iter()
+            .filter(|t| {
+                let prov_low = t.source_provider.trim().to_lowercase();
+                let same_url = !t.stream_url.trim().is_empty() && tried_urls.contains(t.stream_url.trim());
+                !same_url && (prov_low.is_empty() || !tried_provs.contains(&prov_low))
+            })
+            .filter_map(|t| {
+                let score = music_track_match_score(
+                    &t.title,
+                    &t.artist,
+                    &t.file_name,
+                    &failed_track.title,
+                    &failed_track.artist,
+                );
+                (score > 0).then_some((score + music_cfg.providers.priority_bonus(&t.source_provider), t))
+            })
+            .max_by_key(|(s, _)| *s)
+            .map(|(_, t)| t);
+
+        if candidate.is_some() {
+            best = candidate;
+            break;
+        }
+    }
 
     if let Some(mut alt) = best {
         if alt.cover_url.is_empty() && !failed_track.cover_url.is_empty() {
@@ -165,15 +202,21 @@ pub(crate) async fn find_same_track_alternative(
                 st.tried_urls.insert(alt.stream_url.trim().to_string());
             }
         }
+        ctrl.logger.info(format!(
+            "Music fallback match: «{} — {}» via {}",
+            alt.artist, alt.title, alt.source_provider
+        ));
         alt.reason_label = format!("Резерв • {}", alt.source_provider);
         Ok(alt)
     } else {
-        Err(format_provider_error_summary(
+        let summary = format_provider_error_summary(
             &failed_track.artist,
             &failed_track.title,
-            &outcome.failed_providers,
+            &last_failed,
             Some(reason),
-        ))
+        );
+        ctrl.logger.warn(format!("Music fallback exhausted: {summary}"));
+        Err(summary)
     }
 }
 

@@ -78,7 +78,7 @@ pub use local_backup::{
     create_pre_upgrade_backup_if_needed, is_version_downgrade, restore_full_local_backup,
     FullBackupInfo,
 };
-pub use logging::AppLogger;
+pub use logging::{set_log_mirror_hook, AppLogger, LogMirrorHook};
 pub use metadata::{
     cached_metadata_missing_ratings, clone_cached_metadata_to_hash, compact_posters_cache,
     detect_image_extension, ensure_card_thumbnail, find_cached_card_thumb_path,

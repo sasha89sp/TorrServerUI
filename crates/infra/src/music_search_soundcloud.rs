@@ -113,14 +113,14 @@ pub async fn search_soundcloud_keyless(
     query: &str,
     limit: usize,
     proxy_url: Option<&str>,
-) -> Vec<MusicTrack> {
+) -> Result<Vec<MusicTrack>, String> {
     let clean = query.trim();
     if clean.is_empty() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     let client = sc_http(proxy_url);
     let Some(client_id) = resolve_soundcloud_client_id(&client).await else {
-        return Vec::new();
+        return Err("client_id не найден / нет связи".to_string());
     };
     let url = format!(
         "https://api-v2.soundcloud.com/search/tracks?q={}&client_id={}&limit={}&offset=0",
@@ -128,17 +128,17 @@ pub async fn search_soundcloud_keyless(
         client_id,
         limit.clamp(1, 20)
     );
-    let Ok(resp) = client.get(&url).send().await else {
-        return Vec::new();
-    };
+    let resp = client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|e| if e.is_timeout() { "таймаут".to_string() } else { "нет связи".to_string() })?;
     if !resp.status().is_success() {
-        return Vec::new();
+        return Err(format!("HTTP {}", resp.status().as_u16()));
     }
-    let Ok(val) = resp.json::<Value>().await else {
-        return Vec::new();
-    };
+    let val = resp.json::<Value>().await.map_err(|_| "ошибка ответа JSON".to_string())?;
     let Some(coll) = val.get("collection").and_then(Value::as_array) else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
     let mut tracks = Vec::new();
     for item in coll {
@@ -204,7 +204,7 @@ pub async fn search_soundcloud_keyless(
             ..Default::default()
         });
     }
-    tracks
+    Ok(tracks)
 }
 
 fn pick_progressive_transcoding(item: &Value) -> Option<String> {

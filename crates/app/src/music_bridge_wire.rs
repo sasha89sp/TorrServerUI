@@ -298,8 +298,30 @@ pub fn wire_music_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let w = ui.as_weak();
         m.on_play_library_track(move |id| {
             let tid = id.to_string();
-            if let Some(tr) = c.music.library.lock().ok().and_then(|l| l.iter().find(|t| t.id == tid).cloned()) {
+            let picked = c.music.library.lock().ok().and_then(|l| {
+                let idx = l.iter().position(|t| t.id == tid)?;
+                let current = l[idx].clone();
+                let next_tracks: Vec<_> = l[idx + 1..].iter().cloned().collect();
+                Some((idx, l.len(), current, next_tracks))
+            });
+            if let Some((idx, total, tr, next_tracks)) = picked {
+                let queued_cnt = next_tracks.len();
+                if let Ok(mut q) = c.music.queue.lock() {
+                    q.clear();
+                    for nt in next_tracks {
+                        q.push_back(nt);
+                    }
+                }
+                c.logger.info(format!(
+                    "Music library play #{}/{total}: «{} — {}» (source={}, queued next={queued_cnt})",
+                    idx + 1,
+                    tr.artist,
+                    tr.title,
+                    tr.source_provider
+                ));
                 play_specific_track(&c, w.clone(), tr, true);
+            } else {
+                c.logger.warn(format!("Music library play failed: track id={tid} not found"));
             }
         });
     }
