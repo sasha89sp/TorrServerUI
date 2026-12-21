@@ -1,36 +1,11 @@
 import { LineEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { P2pState } from "../p2p_state.slint";
+import { ClipMenuState, SelectPickerState } from "../shared_popups_state.slint";
 
-component CtxMenuItem inherits Rectangle {
-    in property <string> label;
-    in property <bool> danger: false;
-    callback clicked();
-
-    height: 28px;
-    border-radius: 4px;
-    background: ta.has-hover ? (danger ? Theme.status-danger.transparentize(0.82) : Theme.bg-elevated) : transparent;
-
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-
-    HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
-        Text {
-            text: root.label;
-            color: danger ? Theme.status-danger : Theme.text-primary;
-            font-size: Theme.font-meta;
-            vertical-alignment: center;
-        }
-    }
-}
-
-/// Drop-in `LineEdit` wrapper for Slint 1.9 adding:
+/// Drop-in `LineEdit` wrapper adding:
 /// - Clipboard fallback for Russian keyboard layout shortcuts (`Ctrl+М`/`Ctrl+С`/`Ctrl+Ч`)
-/// - Compact `⋮` context-menu button (`PopupWindow`: Вставить / Добавить / Копировать / Вырезать / Очистить)
+/// - Compact `⋮` button opening the single shared `SharedPopupsOverlay` context menu
 /// - Optional direct Paste button on key inputs (chat composer, magnet, invite, ticket).
 export component ClipboardLineEdit inherits Rectangle {
     in-out property <string> text;
@@ -39,81 +14,46 @@ export component ClipboardLineEdit inherits Rectangle {
     in property <bool> show-paste-btn: false;
     in property <bool> compact: false;
     property <string> clip-cache: "";
+    property <int> menu-id: 0;
+    property <int> cmd-seq: ClipMenuState.cmd-seq;
     callback edited(string);
     callback accepted(string);
 
     height: compact ? 26px : 30px;
     background: transparent;
 
-    ctx-menu := PopupWindow {
-        x: max(0px, root.width - 178px);
-        y: root.height + 2px;
-        width: 176px;
+    init => {
+        root.menu-id = ClipMenuState.next-id;
+        ClipMenuState.next-id = ClipMenuState.next-id + 1;
+    }
 
-        Rectangle {
-            background: Theme.bg-surface;
-            border-radius: Theme.radius-control;
-            border-width: 1px;
-            border-color: Theme.border-default;
-            drop-shadow-blur: 10px;
-            drop-shadow-color: #00000066;
-
-            VerticalLayout {
-                padding: 4px;
-                spacing: 2px;
-                alignment: start;
-
-                if !root.read-only : CtxMenuItem {
-                    label: "Вставить (заменить)";
-                    clicked => {
-                        root.clip-cache = P2pState.read-clipboard-text();
-                        if (root.clip-cache != "") {
-                            root.text = root.clip-cache;
-                            root.edited(root.text);
-                        }
-                        ctx-menu.close();
-                    }
+    changed cmd-seq => {
+        if (root.menu-id != 0 && ClipMenuState.cmd-owner == root.menu-id) {
+            if (ClipMenuState.cmd-id == 1 && !root.read-only) {
+                root.clip-cache = P2pState.read-clipboard-text();
+                if (root.clip-cache != "") {
+                    root.text = root.clip-cache;
+                    root.edited(root.text);
                 }
-                if !root.read-only : CtxMenuItem {
-                    label: "Добавить из буфера";
-                    clicked => {
-                        root.clip-cache = P2pState.read-clipboard-text();
-                        if (root.clip-cache != "") {
-                            root.text = root.text + root.clip-cache;
-                            root.edited(root.text);
-                        }
-                        ctx-menu.close();
-                    }
+            } else if (ClipMenuState.cmd-id == 2 && !root.read-only) {
+                root.clip-cache = P2pState.read-clipboard-text();
+                if (root.clip-cache != "") {
+                    root.text = root.text + root.clip-cache;
+                    root.edited(root.text);
                 }
-                CtxMenuItem {
-                    label: "Копировать всё";
-                    clicked => {
-                        if (root.text != "") {
-                            P2pState.copy-p2p-text(root.text, "Текст");
-                        }
-                        ctx-menu.close();
-                    }
+            } else if (ClipMenuState.cmd-id == 3) {
+                if (root.text != "") {
+                    P2pState.copy-p2p-text(root.text, "Текст");
                 }
-                if !root.read-only : CtxMenuItem {
-                    label: "Вырезать всё";
-                    clicked => {
-                        if (root.text != "") {
-                            P2pState.copy-p2p-text(root.text, "Текст");
-                            root.text = "";
-                            root.edited("");
-                        }
-                        ctx-menu.close();
-                    }
+            } else if (ClipMenuState.cmd-id == 4 && !root.read-only) {
+                if (root.text != "") {
+                    P2pState.copy-p2p-text(root.text, "Текст");
+                    root.text = "";
+                    root.edited("");
                 }
-                if !root.read-only : CtxMenuItem {
-                    label: "Очистить";
-                    danger: true;
-                    clicked => {
-                        root.text = "";
-                        root.edited("");
-                        ctx-menu.close();
-                    }
-                }
+            } else if (ClipMenuState.cmd-id == 5 && !root.read-only) {
+                root.text = "";
+                root.edited("");
             }
         }
     }
@@ -181,7 +121,8 @@ export component ClipboardLineEdit inherits Rectangle {
                 }
                 pointer-event(ev) => {
                     if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
-                        ctx-menu.show();
+                        SelectPickerState.close-picker();
+                        ClipMenuState.open-menu(root.menu-id, self.absolute-position.x, self.absolute-position.y + self.height + 2px, root.read-only);
                     }
                 }
             }
@@ -203,10 +144,14 @@ export component ClipboardLineEdit inherits Rectangle {
             border-color: Theme.border-default;
             menu-ta := TouchArea {
                 mouse-cursor: pointer;
-                clicked => { ctx-menu.show(); }
+                clicked => {
+                    SelectPickerState.close-picker();
+                    ClipMenuState.open-menu(root.menu-id, self.absolute-position.x, self.absolute-position.y + self.height + 2px, root.read-only);
+                }
                 pointer-event(ev) => {
                     if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
-                        ctx-menu.show();
+                        SelectPickerState.close-picker();
+                        ClipMenuState.open-menu(root.menu-id, self.absolute-position.x, self.absolute-position.y + self.height + 2px, root.read-only);
                     }
                 }
             }

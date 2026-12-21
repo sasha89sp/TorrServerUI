@@ -1,10 +1,7 @@
 import { Theme } from "../theme.slint";
-import { WorkspaceState } from "../stage67_state.slint";
-import { SearchView } from "search_view.slint";
-import { DownloadsView } from "downloads_view.slint";
-import { HistoryView } from "history_view.slint";
-import { DiagnosticsView } from "diagnostics_view.slint";
-import { AboutView } from "secondary_views.slint";
+import { WorkspaceState, DiagnosticsState } from "../stage67_state.slint";
+import { SearchState, HistoryState } from "../search_history_state.slint";
+import { DownloadsState } from "../stage8_state.slint";
 
 component SlotChip inherits Rectangle {
     in property <string> label;
@@ -35,14 +32,33 @@ component SlotChip inherits Rectangle {
     }
 }
 
-/// Secondary / tertiary workspace split pane rendered alongside the active tab in 2/3 and 3/3 modes.
+/// Lightweight secondary/tertiary workspace summary pane.
+/// Intentionally avoids instantiating duplicate heavy view trees inside MainWindow
+/// (which tripled Slint-generated Rust code size across 2 split slots).
 export component SplitPane inherits Rectangle {
     in property <int> slot-number: 2;
     in property <int> pane-tab: 1;
     in property <length> pane-width: 600px;
     in property <string> data-dir-path: "UserData";
-    in property <string> app-version: "v1.4.0";
+    in property <string> app-version: "v1.5.0";
     in property <string> changelog-text: "";
+    callback open-in-main(int);
+
+    property <string> tab-title: pane-tab == 1 ? "Поиск и Топ"
+        : (pane-tab == 2 ? "Офлайн-загрузки"
+        : (pane-tab == 3 ? "История и Избранное"
+        : (pane-tab == 5 ? "Диагностика"
+        : (pane-tab == 7 ? "О программе" : "Раздел"))));
+
+    property <string> tab-summary: pane-tab == 1
+        ? (SearchState.query != "" ? ("Запрос: " + SearchState.query) : (SearchState.provider-summary != "" ? SearchState.provider-summary : "Быстрый переход к поиску раздач"))
+        : (pane-tab == 2
+            ? (DownloadsState.queue-summary-text + " • всего: " + DownloadsState.total-count)
+            : (pane-tab == 3
+                ? ("Записей: " + HistoryState.total-count + " • в избранном: " + HistoryState.favorites-count)
+                : (pane-tab == 5
+                    ? ("CPU: " + DiagnosticsState.cpu-text + " • RAM: " + DiagnosticsState.ws-text + " • " + DiagnosticsState.bottleneck-summary)
+                    : ("AsrX " + root.app-version + " • " + root.data-dir-path))));
 
     background: Theme.bg-base;
     clip: true;
@@ -59,7 +75,6 @@ export component SplitPane inherits Rectangle {
             horizontal-stretch: 1;
             spacing: 0px;
 
-            // Compact pane switcher header
             Rectangle {
                 height: 32px;
                 vertical-stretch: 0;
@@ -75,26 +90,10 @@ export component SplitPane inherits Rectangle {
                         spacing: 3px;
                         alignment: start;
 
-                        SlotChip {
-                            label: "Поиск";
-                            active: pane-tab == 1;
-                            clicked => { WorkspaceState.set-slot-tab(root.slot-number, 1); }
-                        }
-                        SlotChip {
-                            label: "Загрузки";
-                            active: pane-tab == 2;
-                            clicked => { WorkspaceState.set-slot-tab(root.slot-number, 2); }
-                        }
-                        SlotChip {
-                            label: "История";
-                            active: pane-tab == 3;
-                            clicked => { WorkspaceState.set-slot-tab(root.slot-number, 3); }
-                        }
-                        SlotChip {
-                            label: "Диагностика";
-                            active: pane-tab == 5;
-                            clicked => { WorkspaceState.set-slot-tab(root.slot-number, 5); }
-                        }
+                        SlotChip { label: "Поиск"; active: pane-tab == 1; clicked => { WorkspaceState.set-slot-tab(root.slot-number, 1); } }
+                        SlotChip { label: "Загрузки"; active: pane-tab == 2; clicked => { WorkspaceState.set-slot-tab(root.slot-number, 2); } }
+                        SlotChip { label: "История"; active: pane-tab == 3; clicked => { WorkspaceState.set-slot-tab(root.slot-number, 3); } }
+                        SlotChip { label: "Диагностика"; active: pane-tab == 5; clicked => { WorkspaceState.set-slot-tab(root.slot-number, 5); } }
                     }
 
                     VerticalLayout {
@@ -106,9 +105,7 @@ export component SplitPane inherits Rectangle {
                             background: close-ta.has-hover ? Theme.bg-elevated : transparent;
                             close-ta := TouchArea {
                                 mouse-cursor: pointer;
-                                clicked => {
-                                    WorkspaceState.set-layout-slots(root.slot-number == 3 ? 2 : 1);
-                                }
+                                clicked => { WorkspaceState.set-layout-slots(root.slot-number == 3 ? 2 : 1); }
                             }
                             Image {
                                 source: @image-url("../icons/close.svg");
@@ -123,19 +120,62 @@ export component SplitPane inherits Rectangle {
 
             Rectangle { height: 1px; background: Theme.border-default; }
 
-            if pane-tab == 1 : SearchView { vertical-stretch: 1; pane-width: root.pane-width; }
-            if pane-tab == 2 : DownloadsView { vertical-stretch: 1; narrow-pane: root.pane-width < 880px; }
-            if pane-tab == 3 : HistoryView { vertical-stretch: 1; compact: root.pane-width < 560px; }
-            if pane-tab == 5 : DiagnosticsView {
+            VerticalLayout {
                 vertical-stretch: 1;
-                compact: root.pane-width < 600px;
-                data-dir-path: root.data-dir-path;
-            }
-            if pane-tab == 7 : AboutView {
-                vertical-stretch: 1;
-                pane-width: root.pane-width;
-                app-version: root.app-version;
-                changelog-text: root.changelog-text;
+                padding: 16px;
+                spacing: 12px;
+                alignment: start;
+
+                Rectangle {
+                    border-radius: Theme.radius-card;
+                    background: Theme.bg-surface;
+                    border-width: 1px;
+                    border-color: Theme.border-default;
+
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 8px;
+
+                        Text {
+                            text: root.tab-title;
+                            color: Theme.text-primary;
+                            font-size: Theme.font-panel-title;
+                            font-weight: 600;
+                        }
+                        Text {
+                            text: root.tab-summary;
+                            color: Theme.text-secondary;
+                            font-size: Theme.font-body;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            Rectangle {
+                                height: 30px;
+                                border-radius: Theme.radius-control;
+                                background: open-ta.has-hover ? Theme.accent : Theme.accent-soft;
+                                border-width: 1px;
+                                border-color: Theme.accent;
+                                open-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.open-in-main(root.pane-tab); }
+                                }
+                                HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 12px;
+                                    Text {
+                                        text: "Открыть в основном окне";
+                                        color: open-ta.has-hover ? Theme.text-on-accent : Theme.accent;
+                                        font-size: Theme.font-meta;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

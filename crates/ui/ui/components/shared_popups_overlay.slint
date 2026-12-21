@@ -1,0 +1,179 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { SelectPickerState, ClipMenuState } from "../shared_popups_state.slint";
+
+component SharedCtxItem inherits Rectangle {
+    in property <string> label;
+    in property <bool> danger: false;
+    callback clicked();
+
+    height: 28px;
+    border-radius: 4px;
+    background: ta.has-hover ? (danger ? Theme.status-danger.transparentize(0.82) : Theme.bg-elevated) : transparent;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text {
+            text: root.label;
+            color: danger ? Theme.status-danger : Theme.text-primary;
+            font-size: Theme.font-meta;
+            vertical-alignment: center;
+        }
+    }
+}
+
+/// Single window-level overlay rendering the active SelectDropdown list and
+/// ClipboardLineEdit context menu (replaces 109 duplicated PopupWindow trees).
+export component SharedPopupsOverlay inherits Rectangle {
+    background: transparent;
+
+    property <length> pick-w: max(120px, min(root.width - 12px, SelectPickerState.popup-w));
+    property <length> pick-h: min(260px, max(38px, SelectPickerState.options.length * 30px + 10px));
+    property <bool> pick-flip: SelectPickerState.pos-y + SelectPickerState.anchor-h + 4px + pick-h > root.height - 8px && SelectPickerState.pos-y > pick-h + 8px;
+
+    property <length> menu-w: 176px;
+    property <length> menu-h: ClipMenuState.read-only ? 40px : 156px;
+    property <bool> menu-flip: ClipMenuState.pos-y + menu-h > root.height - 8px && ClipMenuState.pos-y > menu-h + 8px;
+
+    if SelectPickerState.open && SelectPickerState.options.length > 0 : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        background: transparent;
+
+        TouchArea {
+            width: parent.width;
+            height: parent.height;
+            clicked => { SelectPickerState.close-picker(); }
+        }
+
+        Rectangle {
+            x: max(6px, min(root.width - root.pick-w - 6px, SelectPickerState.pos-x));
+            y: root.pick-flip ? (SelectPickerState.pos-y - root.pick-h - 4px) : (SelectPickerState.pos-y + SelectPickerState.anchor-h + 4px);
+            width: root.pick-w;
+            height: root.pick-h;
+            border-radius: Theme.radius-card;
+            background: Theme.dark-mode ? #242424 : #FFFFFF;
+            border-width: 1px;
+            border-color: Theme.dark-mode ? #3A3A3A : #DEDEDE;
+            drop-shadow-blur: 14px;
+            drop-shadow-color: #00000060;
+            drop-shadow-offset-y: 4px;
+            clip: true;
+
+            TouchArea { width: parent.width; height: parent.height; }
+
+            pop-sv := ScrollView {
+                width: parent.width;
+                height: parent.height;
+
+                VerticalLayout {
+                    width: pop-sv.visible-width;
+                    padding: 4px;
+                    spacing: 2px;
+                    alignment: start;
+
+                    for opt[idx] in SelectPickerState.options : Rectangle {
+                        height: 28px;
+                        border-radius: 5px;
+                        background: idx == SelectPickerState.selected-index
+                            ? Theme.accent-soft
+                            : (opt-ta.has-hover ? Theme.bg-elevated : transparent);
+
+                        opt-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { SelectPickerState.pick-item(idx, opt); }
+                        }
+
+                        HorizontalLayout {
+                            padding-left: 9px;
+                            padding-right: 9px;
+                            spacing: 6px;
+
+                            Text {
+                                text: opt;
+                                color: idx == SelectPickerState.selected-index ? Theme.accent : Theme.text-primary;
+                                font-size: Theme.font-meta;
+                                font-weight: idx == SelectPickerState.selected-index ? 600 : 400;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                            }
+
+                            if idx == SelectPickerState.selected-index : Text {
+                                text: "✓";
+                                color: Theme.accent;
+                                font-size: Theme.font-badge;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if ClipMenuState.open : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        background: transparent;
+
+        TouchArea {
+            width: parent.width;
+            height: parent.height;
+            clicked => { ClipMenuState.close-menu(); }
+        }
+
+        Rectangle {
+            x: max(6px, min(root.width - root.menu-w - 6px, ClipMenuState.pos-x - root.menu-w + 22px));
+            y: root.menu-flip ? (ClipMenuState.pos-y - root.menu-h - 32px) : ClipMenuState.pos-y;
+            width: root.menu-w;
+            border-radius: Theme.radius-control;
+            background: Theme.bg-surface;
+            border-width: 1px;
+            border-color: Theme.border-default;
+            drop-shadow-blur: 10px;
+            drop-shadow-color: #00000066;
+
+            TouchArea { width: parent.width; height: parent.height; }
+
+            VerticalLayout {
+                padding: 4px;
+                spacing: 2px;
+                alignment: start;
+
+                if !ClipMenuState.read-only : SharedCtxItem {
+                    label: "Вставить (заменить)";
+                    clicked => { ClipMenuState.send-cmd(1); }
+                }
+                if !ClipMenuState.read-only : SharedCtxItem {
+                    label: "Добавить из буфера";
+                    clicked => { ClipMenuState.send-cmd(2); }
+                }
+                SharedCtxItem {
+                    label: "Копировать всё";
+                    clicked => { ClipMenuState.send-cmd(3); }
+                }
+                if !ClipMenuState.read-only : SharedCtxItem {
+                    label: "Вырезать всё";
+                    clicked => { ClipMenuState.send-cmd(4); }
+                }
+                if !ClipMenuState.read-only : SharedCtxItem {
+                    label: "Очистить";
+                    danger: true;
+                    clicked => { ClipMenuState.send-cmd(5); }
+                }
+            }
+        }
+    }
+}

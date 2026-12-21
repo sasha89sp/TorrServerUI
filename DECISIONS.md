@@ -1061,3 +1061,13 @@
     - Ошибки чтения upstream-чанков в `forward_reqwest_response` больше не глотаются молча, а записываются в `LanBridgeTelemetry` и выводятся в статус (`• обрыв: ...`).
     - Обновление `WakeLockGuard` перенесено в глобальный фоновый цикл `start_tv_remote_poller`, чтобы macOS (`caffeinate`) / Windows / Android не засыпали во время DLNA-трансляции вне вкладки «Загрузки».
 - **Причина:** Убирает падения Windows CI по памяти, сокращает время итераций в GitHub Actions и устраняет обрывы через ~10 минут и сбой `SetAVTransportURI` на телевизорах Philips.
+
+## ADR-083: Сокращение генерации Slint (`136.4 МБ`) через общие оверлеи, лёгкий `SplitPane` и переход на Slint `1.19` (`v1.5.0`)
+- **Дата:** 2026-12-21
+- **Решение:**
+  - **Новые Rust-крейты в `Cargo.toml` не добавлялись.** Существующие `slint` и `slint-build` обновлены с `"1.9"` до `"1.19"` (без включения `edition = "1.19"`, чтобы сохранить обратную совместимость поведения разметки). Стиль `fluent` оставлен, так как `"native"` на Windows всё равно разворачивается в `fluent`, а на Linux/macOS/Android подтягивает лишние стили (`qt`/`cupertino`/`material`).
+  - **Корневая причина 20–50-минутных сборок:** замер в `crates/ui/build.rs` показал `slint-build finished in 8.7s (generated 136.4 MB)` — один гигантский `.rs`-файл (~90× раздувание из 1.5 МБ `.slint`).
+  - **Общие всплывающие оверлеи (`shared_popups_state.slint`, `shared_popups_overlay.slint`, `ui_controls.slint`, `clipboard_line_edit.slint`, `main.slint`):** вместо ~109 встроенных `PopupWindow` (`78× SelectDropdown` с `ScrollView` + `for` + `drop-shadow` + `animate` и `31× ClipboardLineEdit` с 5 `CtxMenuItem` + `drop-shadow`) создан один общий `SharedPopupsOverlay` на уровне `MainWindow` с автопозиционированием (`absolute-position`, флип у краёв экрана), закрытием по клику мимо и по `Escape`. Обмен с экземплярами работает чисто в Slint через глобальные синглтоны `SelectPickerState` / `ClipMenuState` и `changed` на локальной копии счётчика `pick-seq` / `cmd-seq`.
+  - **Устранение тройного дублирования экранов в `SplitPane` (`split_pane.slint`):** вторичная и третья панели больше не встраивают полные копии `SearchView`, `DownloadsView`, `HistoryView`, `DiagnosticsView` и `AboutView` внутри `MainWindow` (раньше было до 3 копий каждого экрана в одном `.rs`-файле). Вместо этого показывается лёгкая сводка раздела с живыми счётчиками из глобалов и кнопкой «Открыть в основном окне».
+- **Причина:** Кардинально уменьшает размер генерируемого Rust-файла (`torrserver-ui`), ускоряет компиляцию `rustc`/LLVM на всех 3 ОС и устраняет OOM на раннерах GitHub Actions.
+

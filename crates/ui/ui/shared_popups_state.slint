@@ -1,0 +1,73 @@
+// Shared singleton state for single-instance dropdown pickers and clipboard context menus.
+// Avoids instantiating 100+ inline PopupWindow/ScrollView subtrees inside MainWindow.
+
+export global SelectPickerState {
+    in-out property <bool> open: false;
+    in-out property <int> next-id: 1;
+    in-out property <int> owner-id: 0;
+    in-out property <length> pos-x: 0px;
+    in-out property <length> pos-y: 0px;
+    in-out property <length> anchor-h: 30px;
+    in-out property <length> popup-w: 180px;
+    in-out property <[string]> options: [];
+    in-out property <int> selected-index: 0;
+    in-out property <int> pick-seq: 0;
+    in-out property <int> picked-owner: 0;
+    in-out property <int> picked-index: -1;
+    in-out property <string> picked-text: "";
+
+    public function open-picker(owner: int, px: length, py: length, pw: length, ah: length, opts: [string], sel: int) {
+        root.owner-id = owner;
+        root.pos-x = px;
+        root.pos-y = py;
+        root.popup-w = pw;
+        root.anchor-h = ah;
+        root.options = opts;
+        root.selected-index = sel;
+        root.open = true;
+    }
+
+    public function pick-item(idx: int, txt: string) {
+        root.picked-owner = root.owner-id;
+        root.picked-index = idx;
+        root.picked-text = txt;
+        root.pick-seq = root.pick-seq + 1;
+        root.open = false;
+    }
+
+    public function close-picker() {
+        root.open = false;
+    }
+}
+
+export global ClipMenuState {
+    in-out property <bool> open: false;
+    in-out property <int> next-id: 1;
+    in-out property <int> owner-id: 0;
+    in-out property <length> pos-x: 0px;
+    in-out property <length> pos-y: 0px;
+    in-out property <bool> read-only: false;
+    in-out property <int> cmd-seq: 0;
+    in-out property <int> cmd-owner: 0;
+    // 1 = paste replace, 2 = paste append, 3 = copy all, 4 = cut all, 5 = clear
+    in-out property <int> cmd-id: 0;
+
+    public function open-menu(owner: int, px: length, py: length, ro: bool) {
+        root.owner-id = owner;
+        root.pos-x = px;
+        root.pos-y = py;
+        root.read-only = ro;
+        root.open = true;
+    }
+
+    public function send-cmd(cid: int) {
+        root.cmd-owner = root.owner-id;
+        root.cmd-id = cid;
+        root.cmd-seq = root.cmd-seq + 1;
+        root.open = false;
+    }
+
+    public function close-menu() {
+        root.open = false;
+    }
+}

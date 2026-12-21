@@ -17,7 +17,7 @@ import { EmbeddedPlayerState, PlayerTrackRow, PlayerChapterRow, PlayerDeviceRow,
 import { PowerState } from "power_state.slint";
 import { MusicPlaylistsState, CustomPlaylistRow, CustomPlaylistTrackRow } from "music_playlists_state.slint";
 import { DownloadsSearchState, DlSearchRow } from "downloads_search_state.slint";
-import { P2pState } from "p2p_state.slint"; import { SidecarHubState, SidecarRow } from "sidecar_hub_state.slint"; import { TvRemoteState } from "tv_remote_state.slint";
+import { P2pState } from "p2p_state.slint"; import { SidecarHubState, SidecarRow } from "sidecar_hub_state.slint"; import { TvRemoteState } from "tv_remote_state.slint"; import { SelectPickerState, ClipMenuState } from "shared_popups_state.slint";
 import {
     DiagnosticLogRow, TorrentSummaryRow, PlayerRow, TorrentFileRow, FrameThumbRow, PeerRow, SpeedPoint,
     SearchResultRow, HistoryItemRow, WorkspacePresetRow, ModuleOrderRow, ExternalModuleRow, SelfCheckRow,
@@ -35,7 +35,7 @@ import { SearchView } from "components/search_view.slint";
 import { DownloadsView } from "components/downloads_view.slint";
 import { MusicView } from "components/music_view.slint";
 import { CommunityView } from "components/community_view.slint";
-import { MusicMiniPlayer } from "components/music_mini_player.slint"; import { TvRemoteBar } from "components/tv_remote_bar.slint";
+import { MusicMiniPlayer } from "components/music_mini_player.slint"; import { TvRemoteBar } from "components/tv_remote_bar.slint"; import { SharedPopupsOverlay } from "components/shared_popups_overlay.slint";
 import { HistoryView } from "components/history_view.slint";
 import { WorkspaceView } from "components/workspace_view.slint";
 import { DiagnosticsView } from "components/diagnostics_view.slint";
@@ -52,7 +52,7 @@ export {
     SyncSecurityState, WorkspaceState, DiagnosticsState,
     PlatformCapsState, MiniConsoleState, MobileUiState, PlaylistsState, DownloadsState, VpnState, SeriesTrackerState,
     ShareState, BrowserState, BrowserBookmarkRow, EmbeddedPlayerState, PlayerTrackRow, PlayerChapterRow, PlayerDeviceRow, PlayerBookmarkRow, PlayerPlaylistRow, PowerState, MusicPlaylistsState, CustomPlaylistRow, CustomPlaylistTrackRow, DownloadsSearchState, DlSearchRow,
-    P2pState, P2pRoomRow, P2pMessageRow, P2pCatalogRow, P2pBookmarkRow, P2pPeerRow, P2pGlobalSearchRow, SidecarHubState, SidecarRow, TvRemoteState, TvAudioTrackRow,
+    P2pState, P2pRoomRow, P2pMessageRow, P2pCatalogRow, P2pBookmarkRow, P2pPeerRow, P2pGlobalSearchRow, SidecarHubState, SidecarRow, TvRemoteState, TvAudioTrackRow, SelectPickerState, ClipMenuState,
     DetachedWindow, DiagnosticLogRow, TorrentSummaryRow, PlayerRow, TorrentFileRow,
     FrameThumbRow, PeerRow, SpeedPoint, SearchResultRow, HistoryItemRow,
     WorkspacePresetRow, ModuleOrderRow, ExternalModuleRow, SelfCheckRow, DetachedItemRow,
@@ -223,6 +223,8 @@ export component MainWindow inherits Window {
 
         key-pressed(event) => {
             if (event.text == Key.Escape) {
+                if (SelectPickerState.open) { SelectPickerState.close-picker(); return EventResult.accept; }
+                if (ClipMenuState.open) { ClipMenuState.close-menu(); return EventResult.accept; }
                 if (EmbeddedPlayerState.open) { EmbeddedPlayerState.close-player(); return EventResult.accept; }
                 if (ShareState.modal-open) { ShareState.close-modal(); return EventResult.accept; }
                 if (PlatformCapsState.player-prompt-open) { PlatformCapsState.dismiss-player-prompt(); return EventResult.accept; }
@@ -455,13 +457,13 @@ export component MainWindow inherits Window {
                             x: ws-area.width / root.visible-pane-count; y: 0px;
                             width: ws-area.width / root.visible-pane-count; height: ws-area.height;
                             slot-number: 2; pane-tab: WorkspaceState.slot2-tab; pane-width: root.pane-width;
-                            data-dir-path: root.data-dir-path; app-version: root.app-version; changelog-text: root.changelog-text;
+                            data-dir-path: root.data-dir-path; app-version: root.app-version; changelog-text: root.changelog-text; open-in-main(t) => { root.active-tab = t; }
                         }
                         if root.show-slot3 : SplitPane {
                             x: (ws-area.width / root.visible-pane-count) * 2; y: 0px;
                             width: ws-area.width - (ws-area.width / root.visible-pane-count) * 2; height: ws-area.height;
                             slot-number: 3; pane-tab: WorkspaceState.slot3-tab; pane-width: root.pane-width;
-                            data-dir-path: root.data-dir-path; app-version: root.app-version; changelog-text: root.changelog-text;
+                            data-dir-path: root.data-dir-path; app-version: root.app-version; changelog-text: root.changelog-text; open-in-main(t) => { root.active-tab = t; }
                         }
                     }
                 }
@@ -490,10 +492,7 @@ export component MainWindow inherits Window {
             engine-online: root.engine-online; engine-label: root.engine-version-label;
             select-tab(idx) => { root.active-tab = idx; MiniConsoleState.hover-tooltip = ""; }
         }
-        MainOverlays {
-            x: 0px; y: 0px; width: parent.width; height: parent.height;
-            layout-mode: root.layout-mode; sidebar-tooltip: sidebar.active-tooltip;
-            tv-torrents: root.torrents; tv-open-tab(idx) => { root.active-tab = idx; } tv-play-torrent(h) => { root.play-torrent(h); }
-        }
+        MainOverlays { x: 0px; y: 0px; width: parent.width; height: parent.height; layout-mode: root.layout-mode; sidebar-tooltip: sidebar.active-tooltip; tv-torrents: root.torrents; tv-open-tab(idx) => { root.active-tab = idx; } tv-play-torrent(h) => { root.play-torrent(h); } }
     }
+    SharedPopupsOverlay { x: 0px; y: 0px; width: root.width; height: root.height; }
 }
