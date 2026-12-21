@@ -92,7 +92,8 @@ pub use music::{
 };
 pub use music_ext::{rgb_to_hex, MusicRepeatMode, PinnedMusicPlaylist, SleepTimerPreset};
 pub use music_match::{
-    music_query_track_relevance, music_track_match_score, transliterate_cyrillic_to_latin,
+    clean_music_search_query, music_query_track_relevance, music_track_match_score,
+    strip_track_noise, transliterate_cyrillic_to_latin,
 };
 pub use music_playlists::{
     parse_m3u_playlist, split_playlist_artist_title, CustomMusicPlaylist, M3uParsedEntry,

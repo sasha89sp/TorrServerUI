@@ -2,10 +2,11 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 use torrserver_core::{
-    build_magnet_with_trackers, extract_infohash_from_magnet, is_rejected_music_torrent,
-    music_query_track_relevance, music_track_match_score, rutor_music_category_id,
-    rutracker_forum_ids_for_genre, MusicGenre, MusicLanguageFilter, MusicReleaseItem,
-    MusicSearchFormat, MusicTopMode, MusicTopPeriod, MusicTrack,
+    build_magnet_with_trackers, clean_music_search_query, extract_infohash_from_magnet,
+    is_rejected_music_torrent, music_query_track_relevance, music_track_match_score,
+    rutor_music_category_id, rutracker_forum_ids_for_genre, strip_track_noise, MusicGenre,
+    MusicLanguageFilter, MusicReleaseItem, MusicSearchFormat, MusicTopMode, MusicTopPeriod,
+    MusicTrack,
 };
 use torrserver_infra::{
     extract_playable_tracks_with_options, fetch_music_chart, fetch_torrent_details,
@@ -21,7 +22,9 @@ pub use crate::music_search_helper::run_music_search_tab_action;
 use crate::music_wave::play_specific_track;
 use crate::stage8_helpers::show_toast;
 use crate::viewmodel::AppController;
-use crate::vpn_failover::{resolve_active_vpn_socks5h, run_music_search_with_vpn_failover};
+use crate::vpn_failover::{
+    ensure_music_vpn_or_tor_proxy, resolve_active_vpn_socks5h, run_music_search_with_vpn_failover,
+};
 
 /// Loads data for the «Топ» tab (either Deezer/Apple Chart or fresh seeded Tracker Releases).
 pub fn load_music_top_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
@@ -122,7 +125,14 @@ pub fn play_chart_track_action(
             .lock()
             .map(|s| (s.music.clone(), s.engine.clone()))
             .unwrap_or_default();
-        let query = format!("{} {}", item.artist, item.title);
+        let query = clean_music_search_query(&item.artist, &item.title);
+        let fallback_query = format!(
+            "{} {}",
+            strip_track_noise(&item.title),
+            strip_track_noise(&item.artist)
+        )
+        .trim()
+        .to_string();
 
         // Step 1: Fast keyless direct match honoring user-enabled providers & priority order.
         let proxy = resolve_active_vpn_socks5h(&c);
@@ -132,12 +142,12 @@ pub fn play_chart_track_action(
             MusicSearchFormat::Any,
             proxy.as_deref(),
             ytdlp.as_deref(),
-            12,
+            24,
             &music_cfg.providers,
         )
         .await;
-        let direct_failed = direct.failed_providers.clone();
-        if let Some(mut best_direct) = direct
+        let mut direct_failed = direct.failed_providers.clone();
+        let mut best_direct = direct
             .tracks
             .into_iter()
             .filter_map(|t| {
@@ -151,13 +161,56 @@ pub fn play_chart_track_action(
                 (s > 0).then_some((s, t))
             })
             .max_by_key(|(s, _)| *s)
-            .map(|(_, t)| t)
-        {
-            if best_direct.cover_url.is_empty() && !item.cover_url.is_empty() {
-                best_direct.cover_url = item.cover_url.clone();
+            .map(|(_, t)| t);
+
+        if best_direct.is_none() {
+            let proxy2 = if proxy.is_none() {
+                ensure_music_vpn_or_tor_proxy(&c).await
+            } else {
+                proxy.clone()
+            };
+            let retry_query = if !fallback_query.is_empty() && fallback_query != query {
+                fallback_query.as_str()
+            } else {
+                query.as_str()
+            };
+            if retry_query != query || proxy2 != proxy {
+                let direct2 = search_direct_music_tracks_with_settings(
+                    retry_query,
+                    MusicSearchFormat::Any,
+                    proxy2.as_deref(),
+                    ytdlp.as_deref(),
+                    24,
+                    &music_cfg.providers,
+                )
+                .await;
+                if !direct2.failed_providers.is_empty() {
+                    direct_failed = direct2.failed_providers;
+                }
+                best_direct = direct2
+                    .tracks
+                    .into_iter()
+                    .filter_map(|t| {
+                        let s = music_track_match_score(
+                            &t.title,
+                            &t.artist,
+                            &t.file_name,
+                            &item.title,
+                            &item.artist,
+                        );
+                        (s > 0).then_some((s, t))
+                    })
+                    .max_by_key(|(s, _)| *s)
+                    .map(|(_, t)| t);
             }
-            best_direct.reason_label = format!("Чарт • {}", best_direct.source_provider);
-            play_specific_track(&c, weak, best_direct, true);
+        }
+
+        if let Some(mut matched) = best_direct {
+            if matched.cover_url.is_empty() && !item.cover_url.is_empty() {
+                matched.cover_url = item.cover_url.clone();
+            }
+            matched.reason_label = format!("Чарт • {}", matched.source_provider);
+            play_specific_track(&c, weak, matched, true);
             return;
         }
 

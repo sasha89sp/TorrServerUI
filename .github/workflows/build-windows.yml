@@ -177,7 +177,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: dist-win-x64
-          key: win-x64-bundle-v4-${{ hashFiles('.github/scripts/bundle_sidecars_win.ps1') }}
+          key: win-x64-bundle-v5-${{ hashFiles('.github/scripts/bundle_sidecars_win.ps1') }}
 
       - name: Bundle libmpv-2.dll and portable mpv.exe for built-in video/audio playback
         if: ${{ inputs.skip_bundle != true }}
@@ -251,7 +251,28 @@ jobs:
           Copy-Item "target/x86_64-pc-windows-msvc/release/asrx-p2p.exe" $p2pExe -Force
           Write-Host "Bundled freshly built asrx-p2p.exe ($((Get-Item $p2pExe).Length) bytes)"
 
+      - name: Ensure rqbit.exe is bundled (fallback cargo install if release asset missing)
+        if: ${{ inputs.skip_bundle != true }}
+        shell: pwsh
+        run: |
+          $stage = "dist-win-x64"
+          $rqExe = Join-Path $stage "rqbit.exe"
+          if ((Test-Path $rqExe) -and (Get-Item $rqExe).Length -gt 1000000) {
+            Write-Host "rqbit.exe already present ($((Get-Item $rqExe).Length) bytes)"
+            exit 0
+          }
+          Write-Host "rqbit.exe missing from upstream release assets; building rqbit v9.1.0 via cargo install..."
+          cargo install rqbit --version 9.1.0 --locked --root "rqbit-build" --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path "rqbit-build/bin/rqbit.exe")) {
+            throw "Fallback build of rqbit.exe failed (exit $LASTEXITCODE)"
+          }
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "rqbit-build/bin/rqbit.exe" $rqExe -Force
+          Write-Host "Bundled freshly built rqbit.exe ($((Get-Item $rqExe).Length) bytes)"
+
       - name: Package portable executable and ZIP archive
+        env:
+          SKIP_BUNDLE: ${{ inputs.skip_bundle }}
         shell: pwsh
         run: |
           $stage = "dist-win-x64"
@@ -260,14 +281,19 @@ jobs:
           Copy-Item "target/x86_64-pc-windows-msvc/release/AsrX.exe" "AsrX-windows-x64.exe" -Force
           Copy-Item "CHANGELOG.md" "$stage/CHANGELOG.md" -Force
           Write-Host "=== Portable bundle contents check ==="
+          $missing = @()
           foreach ($bin in @("AsrX.exe", "mpv.exe", "libmpv-2.dll", "tor.exe", "lyrebird.exe", "rqbit.exe", "aria2c.exe", "asrx-p2p.exe", "TorrServer-windows-amd64.exe", "wireproxy.exe", "yt-dlp.exe", "ffmpeg.exe")) {
             $p = Join-Path $stage $bin
-            if (Test-Path $p) {
+            if ((Test-Path $p) -and (Get-Item $p).Length -gt 50000) {
               $mb = [math]::Round((Get-Item $p).Length / 1MB, 2)
               Write-Host "  [OK] $bin ($mb MB)"
             } else {
               Write-Warning "Missing in portable bundle: $bin"
+              $missing += $bin
             }
+          }
+          if ($env:SKIP_BUNDLE -ne "true" -and $missing.Count -gt 0) {
+            throw "Portable Windows bundle incomplete! Missing sidecars: $($missing -join ', ')"
           }
           Compress-Archive -Path "$stage/*" -DestinationPath "AsrX-windows-x64-portable.zip" -Force
 

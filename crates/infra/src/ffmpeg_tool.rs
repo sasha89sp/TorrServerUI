@@ -198,7 +198,7 @@ where
     {
         let mut b = Client::builder()
             .connect_timeout(Duration::from_secs(12))
-            .timeout(Duration::from_secs(300))
+            .read_timeout(Duration::from_secs(35))
             .user_agent("AsrX/1.5");
         if let Some(p) = proxy_url.filter(|s| !s.trim().is_empty()) {
             if let Ok(pr) = reqwest::Proxy::all(p) {
@@ -300,7 +300,12 @@ async fn resolve_ffmpeg_candidates(client: &Client) -> Result<Vec<FfmpegCandidat
         return Err(format!("Не найден бинарник {wanted_name} в релизе ffmpeg-static"));
     }
 
-    let mut candidates: Vec<FfmpegCandidate> = Vec::new();
+    let mut candidates: Vec<FfmpegCandidate> = vec![(
+        "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip".to_string(),
+        "ffmpeg-release-essentials.zip".to_string(),
+        None,
+        Some("https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip.sha256".to_string()),
+    )];
     if let Ok(resp) = client
         .get("https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest")
         .header("Accept", "application/vnd.github+json")
@@ -344,12 +349,6 @@ async fn resolve_ffmpeg_candidates(client: &Client) -> Result<Vec<FfmpegCandidat
         "ffmpeg-master-latest-win64-gpl.zip".to_string(),
         None,
         None,
-    ));
-    candidates.push((
-        "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip".to_string(),
-        "ffmpeg-release-essentials.zip".to_string(),
-        None,
-        Some("https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip.sha256".to_string()),
     ));
     Ok(candidates)
 }

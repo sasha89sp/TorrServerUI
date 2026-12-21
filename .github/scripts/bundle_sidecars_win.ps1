@@ -203,26 +203,28 @@ if (-not (Test-ValidBin $p2pPath 500000)) {
 $ffTarget = Join-Path $Stage "ffmpeg.exe"
 if (-not (Test-ValidBin $ffTarget 5000000)) {
     $ffBundled = $false
-    try {
-        $ffRel = Invoke-RestMethod -Uri "https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest" -Headers $headers -TimeoutSec 30
-        $ffAsset = $ffRel.assets | Where-Object { $_.name -match 'win64-gpl.*\.zip$' -and $_.name -notmatch 'shared' } | Select-Object -First 1
-        if ($ffAsset) {
-            $ffDl = Join-Path $tmpRoot "ffmpeg-btbn.zip"
-            if (Save-ValidatedFile $ffAsset.browser_download_url $ffDl 10000000) {
-                $ffBundled = Extract-BinaryFromArchive $ffDl "ffmpeg.exe" $ffTarget 5000000
-            }
-        }
-    } catch {
-        Write-Warning "Querying BtbN FFmpeg release failed: $($_.Exception.Message)"
-    }
-    foreach ($fallbackUrl in @(
-        "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip",
-        "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
+    foreach ($url in @(
+        "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip",
+        "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip"
     )) {
         if ($ffBundled) { break }
         $ffDl = Join-Path $tmpRoot ("ffmpeg-" + [guid]::NewGuid().ToString("N") + ".zip")
-        if (Save-ValidatedFile $fallbackUrl $ffDl 10000000) {
+        if (Save-ValidatedFile $url $ffDl 10000000) {
             $ffBundled = Extract-BinaryFromArchive $ffDl "ffmpeg.exe" $ffTarget 5000000
+        }
+    }
+    if (-not $ffBundled) {
+        try {
+            $ffRel = Invoke-RestMethod -Uri "https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest" -Headers $headers -TimeoutSec 30
+            $ffAsset = $ffRel.assets | Where-Object { $_.name -match 'win64-gpl.*\.zip$' -and $_.name -notmatch 'shared' } | Select-Object -First 1
+            if ($ffAsset) {
+                $ffDl = Join-Path $tmpRoot "ffmpeg-btbn.zip"
+                if (Save-ValidatedFile $ffAsset.browser_download_url $ffDl 10000000) {
+                    $ffBundled = Extract-BinaryFromArchive $ffDl "ffmpeg.exe" $ffTarget 5000000
+                }
+            }
+        } catch {
+            Write-Warning "Querying BtbN FFmpeg release failed: $($_.Exception.Message)"
         }
     }
 }

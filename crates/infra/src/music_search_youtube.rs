@@ -1,54 +1,14 @@
 use reqwest::Client;
 use serde_json::{json, Value};
 use std::path::Path;
-use std::sync::OnceLock;
-use std::time::Duration;
-use torrserver_core::{parse_track_metadata, percent_encode_basic, MusicTrack};
+use torrserver_core::{parse_track_metadata, MusicTrack};
 
+use crate::music_search_yt_mirrors::{
+    resolve_via_piped_and_invidious, search_piped_and_invidious_music, yt_http,
+};
 use crate::music_ytdlp::ytdlp_resolve_audio_url;
 
-fn yt_http(proxy_url: Option<&str>) -> Client {
-    if let Some(p) = proxy_url.filter(|s| !s.trim().is_empty()) {
-        if let Ok(pr) = reqwest::Proxy::all(p) {
-            if let Ok(c) = Client::builder()
-                .proxy(pr)
-                .connect_timeout(Duration::from_secs(5))
-                .timeout(Duration::from_secs(8))
-                .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36")
-                .build()
-            {
-                return c;
-            }
-        }
-    }
-    static CLIENT: OnceLock<Client> = OnceLock::new();
-    CLIENT
-        .get_or_init(|| {
-            Client::builder()
-                .connect_timeout(Duration::from_secs(5))
-                .timeout(Duration::from_secs(8))
-                .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36")
-                .build()
-                .unwrap_or_else(|_| Client::new())
-        })
-        .clone()
-}
-
-const PIPED_INSTANCES: &[&str] = &[
-    "https://api.piped.private.coffee",
-    "https://pipedapi.adminforge.de",
-    "https://pipedapi.kavin.rocks",
-    "https://pipedapi.ducks.party",
-];
-
-const INVIDIOUS_INSTANCES: &[&str] = &[
-    "https://inv.nadeko.net",
-    "https://yewtu.be",
-    "https://invidious.fdn.fr",
-    "https://invidious.nerdvpn.de",
-];
-
-/// Keyless YouTube Music search via InnerTube `WEB_REMIX` (zero API key, zero login) + Piped fallback.
+/// Races keyless YouTube Music (`WEB_REMIX`), regular YouTube (`WEB`), and Piped/Invidious mirrors concurrently.
 pub async fn search_youtube_music_keyless(
     query: &str,
     limit: usize,
@@ -59,18 +19,43 @@ pub async fn search_youtube_music_keyless(
         return Ok(Vec::new());
     }
     let client = yt_http(proxy_url);
-    let ytm_err = match search_innertube_web_remix(&client, clean, limit).await {
-        Ok(list) if !list.is_empty() => return Ok(list),
-        Ok(_) => None,
-        Err(e) => Some(e),
-    };
-    let piped = search_piped_music(&client, clean, limit).await;
-    if !piped.is_empty() {
-        return Ok(piped);
+    let (ytm_res, web_res, mirror_list) = tokio::join!(
+        search_innertube_web_remix(&client, clean, limit),
+        search_innertube_web_youtube(&client, clean, limit),
+        search_piped_and_invidious_music(&client, clean, limit),
+    );
+
+    let mut out = Vec::new();
+    let mut first_err: Option<String> = None;
+
+    match ytm_res {
+        Ok(list) => push_unique_yt_tracks(&mut out, list, limit),
+        Err(e) => first_err = Some(e),
     }
-    match ytm_err {
-        Some(e) => Err(e),
-        None => Ok(Vec::new()),
+    if let Ok(list) = web_res {
+        push_unique_yt_tracks(&mut out, list, limit);
+    } else if first_err.is_none() {
+        first_err = web_res.err();
+    }
+    push_unique_yt_tracks(&mut out, mirror_list, limit);
+
+    if !out.is_empty() {
+        Ok(out)
+    } else if let Some(e) = first_err {
+        Err(e)
+    } else {
+        Ok(Vec::new())
+    }
+}
+
+fn push_unique_yt_tracks(dst: &mut Vec<MusicTrack>, src: Vec<MusicTrack>, limit: usize) {
+    for t in src {
+        if dst.len() >= limit {
+            break;
+        }
+        if !dst.iter().any(|x| x.id == t.id) {
+            dst.push(t);
+        }
     }
 }
 
@@ -110,6 +95,41 @@ async fn search_innertube_web_remix(
     Ok(out)
 }
 
+async fn search_innertube_web_youtube(
+    client: &Client,
+    query: &str,
+    limit: usize,
+) -> Result<Vec<MusicTrack>, String> {
+    let body = json!({
+        "context": {
+            "client": {
+                "clientName": "WEB",
+                "clientVersion": "2.20250317.01.00",
+                "hl": "ru",
+                "gl": "RU"
+            }
+        },
+        "query": query
+    });
+    let resp = client
+        .post("https://www.youtube.com/youtubei/v1/search?prettyPrint=false")
+        .header("Origin", "https://www.youtube.com")
+        .header("Referer", "https://www.youtube.com/")
+        .header("X-YouTube-Client-Name", "1")
+        .header("X-YouTube-Client-Version", "2.20250317.01.00")
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| if e.is_timeout() { "таймаут".to_string() } else { "нет связи".to_string() })?;
+    if !resp.status().is_success() {
+        return Err(format!("HTTP {}", resp.status().as_u16()));
+    }
+    let val = resp.json::<Value>().await.map_err(|_| "ошибка ответа JSON".to_string())?;
+    let mut out = Vec::new();
+    collect_yt_web_videos(&val, &mut out, limit);
+    Ok(out)
+}
+
 fn collect_ytm_items(node: &Value, out: &mut Vec<MusicTrack>, limit: usize) {
     if out.len() >= limit {
         return;
@@ -140,6 +160,79 @@ fn collect_ytm_items(node: &Value, out: &mut Vec<MusicTrack>, limit: usize) {
         }
         _ => {}
     }
+}
+
+fn collect_yt_web_videos(node: &Value, out: &mut Vec<MusicTrack>, limit: usize) {
+    if out.len() >= limit {
+        return;
+    }
+    match node {
+        Value::Object(map) => {
+            if let Some(renderer) = map.get("videoRenderer") {
+                if let Some(track) = parse_yt_video_renderer(renderer) {
+                    if !out.iter().any(|t| t.id == track.id) {
+                        out.push(track);
+                    }
+                }
+            }
+            for v in map.values() {
+                if out.len() >= limit {
+                    break;
+                }
+                collect_yt_web_videos(v, out, limit);
+            }
+        }
+        Value::Array(arr) => {
+            for v in arr {
+                if out.len() >= limit {
+                    break;
+                }
+                collect_yt_web_videos(v, out, limit);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn parse_yt_video_renderer(r: &Value) -> Option<MusicTrack> {
+    let vid = r.get("videoId").and_then(Value::as_str)?.trim();
+    if vid.is_empty() {
+        return None;
+    }
+    let raw_title = extract_runs_text(r.get("title")?)
+        .or_else(|| r.pointer("/title/simpleText").and_then(Value::as_str).map(String::from))?;
+    let dur_str = r.pointer("/lengthText/simpleText").and_then(Value::as_str).unwrap_or("");
+    let duration_ms = parse_mmss_ms(dur_str).unwrap_or(0);
+    if duration_ms == 0 || duration_ms > 15 * 60 * 1000 || duration_ms < 25_000 {
+        return None;
+    }
+    let channel = extract_runs_text(r.get("ownerText")?)
+        .or_else(|| r.get("longBylineText").and_then(extract_runs_text))
+        .unwrap_or_else(|| "YouTube".to_string());
+    let clean_channel = channel.trim_end_matches(" - Topic").trim().to_string();
+    let (pa, pt, _) = parse_track_metadata(&raw_title, &clean_channel);
+    let artist = if pa != "Неизвестный исполнитель" && !pa.is_empty() {
+        pa
+    } else {
+        clean_channel
+    };
+    let title = if pt.is_empty() { raw_title } else { pt };
+    Some(MusicTrack {
+        id: format!("ytm:{vid}"),
+        title,
+        artist,
+        genre: "Поток".to_string(),
+        file_name: format!("{vid}.m4a"),
+        cover_url: format!("https://i.ytimg.com/vi/{vid}/hqdefault.jpg"),
+        duration_ms,
+        audio_format: "M4A".to_string(),
+        bitrate_kbps: 128,
+        sample_rate_hz: 44_100,
+        reason_label: "YouTube".to_string(),
+        stream_url: format!("ytm://{vid}"),
+        source_provider: "YouTube Music".to_string(),
+        ..Default::default()
+    })
 }
 
 fn parse_ytm_renderer(r: &Value) -> Option<MusicTrack> {
@@ -232,75 +325,7 @@ fn parse_mmss_ms(raw: &str) -> Option<u64> {
     }
 }
 
-async fn search_piped_music(client: &Client, query: &str, limit: usize) -> Vec<MusicTrack> {
-    let q = percent_encode_basic(query);
-    for base in PIPED_INSTANCES {
-        let url = format!("{base}/search?q={q}&filter=music_songs");
-        let Ok(resp) = client.get(&url).send().await else {
-            continue;
-        };
-        if !resp.status().is_success() {
-            continue;
-        }
-        let Ok(val) = resp.json::<Value>().await else {
-            continue;
-        };
-        let Some(items) = val.get("items").and_then(Value::as_array) else {
-            continue;
-        };
-        let mut out = Vec::new();
-        for item in items.iter().take(limit) {
-            let vid = item
-                .get("url")
-                .and_then(Value::as_str)
-                .and_then(|u| u.split("v=").nth(1))
-                .unwrap_or("")
-                .trim();
-            let title = item.get("title").and_then(Value::as_str).unwrap_or("").trim();
-            if vid.is_empty() || title.is_empty() {
-                continue;
-            }
-            let artist = item
-                .get("uploaderName")
-                .and_then(Value::as_str)
-                .unwrap_or("YouTube Music")
-                .trim()
-                .to_string();
-            let dur_secs = item.get("duration").and_then(Value::as_u64).unwrap_or(0);
-            if dur_secs > 15 * 60 {
-                continue;
-            }
-            let thumb = item
-                .get("thumbnail")
-                .and_then(Value::as_str)
-                .filter(|u| u.starts_with("http"))
-                .map(|s| s.to_string())
-                .unwrap_or_else(|| format!("https://i.ytimg.com/vi/{vid}/hqdefault.jpg"));
-            out.push(MusicTrack {
-                id: format!("ytm:{vid}"),
-                title: title.to_string(),
-                artist,
-                genre: "Поток".to_string(),
-                file_name: format!("{vid}.m4a"),
-                cover_url: thumb,
-                duration_ms: dur_secs * 1000,
-                audio_format: "M4A".to_string(),
-                bitrate_kbps: 128,
-                sample_rate_hz: 44_100,
-                reason_label: "YouTube Music".to_string(),
-                stream_url: format!("ytm://{vid}"),
-                source_provider: "YouTube Music".to_string(),
-                ..Default::default()
-            });
-        }
-        if !out.is_empty() {
-            return out;
-        }
-    }
-    Vec::new()
-}
-
-/// Resolves a YouTube/YouTube Music `video_id` into a direct playable HTTPS audio stream URL + extension (`M4A`/`OPUS`).
+/// Resolves a YouTube/YouTube Music `video_id` into a direct playable HTTPS audio stream URL + extension (`M4A`/`OGG`).
 pub async fn resolve_youtube_audio_stream(
     video_id: &str,
     ytdlp_path: Option<&Path>,
@@ -318,7 +343,6 @@ pub async fn resolve_youtube_audio_stream(
     }
 
     let client = yt_http(proxy_url);
-    // Try keyless InnerTube clients ordered by current reliability for direct unencrypted audio URLs.
     let clients = [
         (
             "ANDROID_VR",
@@ -385,34 +409,7 @@ pub async fn resolve_youtube_audio_stream(
         }
     }
 
-    // Fallback to public Piped & Invidious stream endpoints
-    for base in PIPED_INSTANCES {
-        if let Ok(resp) = client.get(format!("{base}/streams/{vid}")).send().await {
-            if resp.status().is_success() {
-                if let Ok(val) = resp.json::<Value>().await {
-                    if let Some(arr) = val.get("audioStreams").and_then(Value::as_array) {
-                        if let Some(best) = pick_piped_audio(arr) {
-                            return Some(best);
-                        }
-                    }
-                }
-            }
-        }
-    }
-    for base in INVIDIOUS_INSTANCES {
-        if let Ok(resp) = client.get(format!("{base}/api/v1/videos/{vid}")).send().await {
-            if resp.status().is_success() {
-                if let Ok(val) = resp.json::<Value>().await {
-                    if let Some(arr) = val.get("adaptiveFormats").and_then(Value::as_array) {
-                        if let Some(best) = pick_invidious_audio(arr) {
-                            return Some(best);
-                        }
-                    }
-                }
-            }
-        }
-    }
-    None
+    resolve_via_piped_and_invidious(&client, vid).await
 }
 
 fn pick_innertube_audio_format(val: &Value) -> Option<(String, String)> {
@@ -447,37 +444,4 @@ fn pick_innertube_audio_format(val: &Value) -> Option<(String, String)> {
     } else {
         best_other.map(|(_, u, ext)| (u, ext))
     }
-}
-
-fn pick_piped_audio(arr: &[Value]) -> Option<(String, String)> {
-    let mut best_m4a: Option<(u64, String)> = None;
-    for s in arr {
-        let url = s.get("url").and_then(Value::as_str).unwrap_or("");
-        let mime = s.get("mimeType").and_then(Value::as_str).unwrap_or("");
-        let bitrate = s.get("bitrate").and_then(Value::as_u64).unwrap_or(0);
-        if url.starts_with("http") && mime.contains("mp4") {
-            if best_m4a.as_ref().map(|(b, _)| bitrate > *b).unwrap_or(true) {
-                best_m4a = Some((bitrate, url.to_string()));
-            }
-        }
-    }
-    best_m4a.map(|(_, u)| (u, "M4A".to_string()))
-}
-
-fn pick_invidious_audio(arr: &[Value]) -> Option<(String, String)> {
-    let mut best_m4a: Option<(u64, String)> = None;
-    for f in arr {
-        let mime = f.get("type").and_then(Value::as_str).unwrap_or("");
-        let url = f.get("url").and_then(Value::as_str).unwrap_or("");
-        let bitrate = f
-            .get("bitrate")
-            .and_then(|b| b.as_str().and_then(|s| s.parse::<u64>().ok()).or_else(|| b.as_u64()))
-            .unwrap_or(0);
-        if url.starts_with("http") && mime.starts_with("audio/mp4") {
-            if best_m4a.as_ref().map(|(b, _)| bitrate > *b).unwrap_or(true) {
-                best_m4a = Some((bitrate, url.to_string()));
-            }
-        }
-    }
-    best_m4a.map(|(_, u)| (u, "M4A".to_string()))
 }

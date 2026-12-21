@@ -31,7 +31,13 @@ fn web_music_http(proxy_url: Option<&str>) -> Client {
         .clone()
 }
 
-/// Keyless public MP3 search via Hitmotop (`rus.hitmotop.com/search?q=...`) with `data-musmeta` JSON.
+const HITMOTOP_MIRRORS: &[&str] = &[
+    "https://rus.hitmotop.com",
+    "https://eu.hitmotop.com",
+    "https://hitmo.top",
+];
+
+/// Keyless public MP3 search via Hitmotop mirrors (`data-musmeta` JSON).
 pub async fn search_hitmotop_keyless(
     query: &str,
     limit: usize,
@@ -41,39 +47,73 @@ pub async fn search_hitmotop_keyless(
     if clean.is_empty() {
         return Ok(Vec::new());
     }
-    let url = format!(
-        "https://rus.hitmotop.com/search?q={}",
-        percent_encode_basic(clean)
-    );
     let client = web_music_http(proxy_url);
-    let resp = client
-        .get(&url)
-        .header("Referer", "https://rus.hitmotop.com/")
-        .header("Accept-Language", "ru-RU,ru;q=0.9,en;q=0.8")
-        .send()
-        .await
-        .map_err(|e| if e.is_timeout() { "таймаут".to_string() } else { "нет связи".to_string() })?;
-    if !resp.status().is_success() {
-        return Err(format!("HTTP {}", resp.status().as_u16()));
+    let q_enc = percent_encode_basic(clean);
+    let mut last_err = String::new();
+    for base in HITMOTOP_MIRRORS {
+        let url = format!("{base}/search?q={q_enc}");
+        let resp = match client
+            .get(&url)
+            .header("Referer", format!("{base}/"))
+            .header("Accept-Language", "ru-RU,ru;q=0.9,en;q=0.8")
+            .send()
+            .await
+        {
+            Ok(r) => r,
+            Err(e) => {
+                last_err = if e.is_timeout() { "таймаут".to_string() } else { "нет связи".to_string() };
+                continue;
+            }
+        };
+        if !resp.status().is_success() {
+            last_err = format!("HTTP {}", resp.status().as_u16());
+            continue;
+        }
+        let html = match resp.text().await {
+            Ok(h) => h,
+            Err(_) => {
+                last_err = "ошибка ответа".to_string();
+                continue;
+            }
+        };
+        let tracks = parse_hitmotop_html(&html, limit);
+        if !tracks.is_empty() {
+            return Ok(tracks);
+        }
     }
-    let html = resp.text().await.map_err(|_| "ошибка ответа".to_string())?;
-    Ok(parse_hitmotop_html(&html, limit))
+    if last_err.is_empty() {
+        Ok(Vec::new())
+    } else {
+        Err(last_err)
+    }
+}
+
+fn find_attr_value<'a>(haystack: &'a str, attr: &str) -> Option<(usize, &'a str, usize)> {
+    let single = format!("{attr}='");
+    let double = format!("{attr}=\"");
+    let pos_s = haystack.find(&single);
+    let pos_d = haystack.find(&double);
+    let (pos, q_char, prefix_len) = match (pos_s, pos_d) {
+        (Some(s), Some(d)) if s <= d => (s, '\'', single.len()),
+        (Some(_), Some(d)) => (d, '"', double.len()),
+        (Some(s), None) => (s, '\'', single.len()),
+        (None, Some(d)) => (d, '"', double.len()),
+        (None, None) => return None,
+    };
+    let after = &haystack[pos + prefix_len..];
+    let end = after.find(q_char)?;
+    Some((pos, &after[..end], pos + prefix_len + end + 1))
 }
 
 fn parse_hitmotop_html(html: &str, limit: usize) -> Vec<MusicTrack> {
     let mut out = Vec::new();
     let mut rest = html;
-    let marker = "data-musmeta='";
     while out.len() < limit {
-        let Some(pos) = rest.find(marker) else {
+        let Some((_pos, raw_attr, advance)) = find_attr_value(rest, "data-musmeta") else {
             break;
         };
-        let after = &rest[pos + marker.len()..];
-        let Some(end) = after.find('\'') else {
-            break;
-        };
-        let raw_json = decode_html_basic(&after[..end]);
-        rest = &after[end + 1..];
+        let raw_json = decode_html_basic(raw_attr);
+        rest = &rest[advance..];
 
         let Ok(val) = serde_json::from_str::<Value>(&raw_json) else {
             continue;
@@ -133,7 +173,9 @@ fn parse_hitmotop_html(html: &str, limit: usize) -> Vec<MusicTrack> {
     out
 }
 
-/// Keyless public MP3 search via Sefon (`sefon.pro`) HTML results.
+const SEFON_MIRRORS: &[&str] = &["https://sefon.pro", "https://sefon.me"];
+
+/// Keyless public MP3 search via Sefon mirrors (`sefon.pro`, `sefon.me`) HTML results.
 pub async fn search_sefon_keyless(
     query: &str,
     limit: usize,
@@ -143,27 +185,52 @@ pub async fn search_sefon_keyless(
     if clean.is_empty() {
         return Ok(Vec::new());
     }
-    let url = format!("https://sefon.pro/search/{}/", percent_encode_basic(clean));
     let client = web_music_http(proxy_url);
-    let resp = client
-        .get(&url)
-        .header("Referer", "https://sefon.pro/")
-        .header("Accept-Language", "ru-RU,ru;q=0.9,en;q=0.8")
-        .send()
-        .await
-        .map_err(|e| if e.is_timeout() { "таймаут".to_string() } else { "нет связи".to_string() })?;
-    if !resp.status().is_success() {
-        return Err(format!("HTTP {}", resp.status().as_u16()));
+    let q_enc = percent_encode_basic(clean);
+    let mut last_err = String::new();
+    for base in SEFON_MIRRORS {
+        let url = format!("{base}/search/{q_enc}/");
+        let resp = match client
+            .get(&url)
+            .header("Referer", format!("{base}/"))
+            .header("Accept-Language", "ru-RU,ru;q=0.9,en;q=0.8")
+            .send()
+            .await
+        {
+            Ok(r) => r,
+            Err(e) => {
+                last_err = if e.is_timeout() { "таймаут".to_string() } else { "нет связи".to_string() };
+                continue;
+            }
+        };
+        if !resp.status().is_success() {
+            last_err = format!("HTTP {}", resp.status().as_u16());
+            continue;
+        }
+        let html = match resp.text().await {
+            Ok(h) => h,
+            Err(_) => {
+                last_err = "ошибка ответа".to_string();
+                continue;
+            }
+        };
+        let tracks = parse_sefon_html(&html, base, limit);
+        if !tracks.is_empty() {
+            return Ok(tracks);
+        }
     }
-    let html = resp.text().await.map_err(|_| "ошибка ответа".to_string())?;
-    Ok(parse_sefon_html(&html, limit))
+    if last_err.is_empty() {
+        Ok(Vec::new())
+    } else {
+        Err(last_err)
+    }
 }
 
-fn parse_sefon_html(html: &str, limit: usize) -> Vec<MusicTrack> {
+fn parse_sefon_html(html: &str, base: &str, limit: usize) -> Vec<MusicTrack> {
     let mut out = Vec::new();
     let mut rest = html;
     while out.len() < limit {
-        let Some(pos) = rest.find("data-mp3=\"") else {
+        let Some((pos, raw_attr, advance)) = find_attr_value(rest, "data-mp3") else {
             break;
         };
         let mut block_start = pos.saturating_sub(240);
@@ -175,24 +242,20 @@ fn parse_sefon_html(html: &str, limit: usize) -> Vec<MusicTrack> {
             block_end += 1;
         }
         let block = &rest[block_start..block_end];
-        let after = &rest[pos + "data-mp3=\"".len()..];
-        let Some(url_end) = after.find('"') else {
-            break;
-        };
-        let mp3_raw = after[..url_end].trim();
+        let mp3_raw = raw_attr.trim();
         let stream_url = if mp3_raw.starts_with("http") {
             mp3_raw.to_string()
         } else if mp3_raw.starts_with('/') {
-            format!("https://sefon.pro{mp3_raw}")
+            format!("{base}{mp3_raw}")
         } else {
-            rest = &after[url_end + 1..];
+            rest = &rest[advance..];
             continue;
         };
 
         let artist = extract_between_class(block, "artist_name")
             .unwrap_or_else(|| "Неизвестный исполнитель".to_string());
         let title = extract_between_class(block, "song_name").unwrap_or_default();
-        rest = &after[url_end + 1..];
+        rest = &rest[advance..];
         if title.is_empty() {
             continue;
         }

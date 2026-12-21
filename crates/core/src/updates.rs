@@ -68,7 +68,13 @@ pub fn parse_sha256_checksums(text: &str) -> HashMap<String, String> {
 
 pub fn expected_os_asset_keywords(os: &str, arch: &str) -> &'static [&'static str] {
     match (os, arch) {
-        ("windows", _) => &["asrx-windows-x64.exe", "windows-x64.exe", "win-x64.exe"],
+        ("windows", _) => &[
+            "asrx-windows-x64-portable.zip",
+            "windows-x64-portable.zip",
+            "asrx-windows-x64.exe",
+            "windows-x64.exe",
+            "win-x64.exe",
+        ],
         ("macos", "aarch64") => &["asrx-macos-arm64.zip", "macos-arm64.zip"],
         ("macos", _) => &["asrx-macos-x64.zip", "macos-x64.zip"],
         ("android", _) => &["asrx-android.apk", ".apk"],

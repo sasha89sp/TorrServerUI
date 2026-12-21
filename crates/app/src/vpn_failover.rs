@@ -285,6 +285,22 @@ pub fn resolve_active_vpn_socks5h(ctrl: &Arc<AppController>) -> Option<String> {
     ctrl.vpn.manager.browser_proxy_url(&cfg, &configs)
 }
 
+/// Resolves an active AmneziaWG SOCKS5h proxy or wakes On-Demand Tor when in Auto/Always mode.
+pub async fn ensure_music_vpn_or_tor_proxy(ctrl: &Arc<AppController>) -> Option<String> {
+    if let Some(socks) = resolve_active_vpn_socks5h(ctrl) {
+        return Some(socks);
+    }
+    let cfg = ctrl
+        .settings
+        .lock()
+        .map(|s| s.amnezia.clone())
+        .unwrap_or_default();
+    if cfg.mode != AmneziaMode::Off && cfg.tor.enabled {
+        return ctrl.vpn.manager.ensure_tor_started(&cfg.tor).await.ok();
+    }
+    None
+}
+
 /// Resolves the best proxy for a specific URL: `.onion` targets always bootstrap Embedded Tor.
 pub async fn resolve_proxy_for_url(
     ctrl: &Arc<AppController>,

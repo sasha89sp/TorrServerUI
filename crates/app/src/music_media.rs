@@ -7,11 +7,11 @@ use torrserver_core::{
 use torrserver_core::{format_bytes, is_lossless_audio_filename};
 use torrserver_infra::{
     apply_probe_to_track, cast_audio_to_renderer, decode_cover_bytes_to_rgba,
-    detect_network_endpoints, download_audio_to_file_proxied,
+    detect_network_endpoints, download_audio_to_file_proxied_fallback,
     download_audio_to_file_with_progress, extract_dominant_ambient_rgb, fetch_itunes_track_cover,
-    fetch_track_cover_rgba, probe_audio_file_metadata, replay_gain_multiplier,
-    resolve_direct_track_playback_url, sanitize_fs_segment, stop_renderer, MusicSyncBundle,
-    WebDavClient,
+    fetch_track_cover_rgba, is_proxied_cdn_stream, probe_audio_file_metadata,
+    replay_gain_multiplier, resolve_direct_track_playback_url, sanitize_fs_segment, stop_renderer,
+    MusicSyncBundle, WebDavClient,
 };
 use torrserver_platform::{AudioPlaybackState, OsMediaEvent};
 #[cfg(not(target_os = "android"))]
@@ -327,6 +327,21 @@ pub async fn buffer_remote_track_desktop(
     } else {
         26
     };
+    if track.is_direct_provider() && is_proxied_cdn_stream(stream_url) {
+        let proxy_opt = resolve_active_vpn_socks5h(ctrl);
+        ctrl.music.set_status("Буферизация трека…");
+        let w_ui = weak.clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(win) = w_ui.upgrade() {
+                win.global::<MusicState>()
+                    .set_status_text(SharedString::from("Буферизация трека…"));
+                win.global::<MusicState>().set_progress(0.25);
+            }
+        });
+        download_audio_to_file_proxied_fallback(stream_url, &dest, proxy_opt.as_deref()).await?;
+        return Ok(dest);
+    }
+
     let c_chk = Arc::clone(ctrl);
     let c_prog = Arc::clone(ctrl);
     let w_prog = weak.clone();

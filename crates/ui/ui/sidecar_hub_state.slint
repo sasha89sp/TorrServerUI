@@ -22,6 +22,7 @@ export global SidecarHubState {
     callback refresh();
     callback update-sidecar(string);
     callback rollback-sidecar(string);
+    callback cancel-sidecar-op();
     callback open-folder(string);
     callback wake-downloads-engine();
 }

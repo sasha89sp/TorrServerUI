@@ -73,3 +73,35 @@ pub async fn download_audio_to_file_proxied(
     fs::rename(&tmp, dest).map_err(|e| format!("Не удалось сохранить аудиофайл: {e}"))?;
     Ok(written)
 }
+
+/// Returns true if a direct audio stream URL belongs to a global CDN that benefits from
+/// proxied transport + browser headers (e.g. YouTube `googlevideo.com`, SoundCloud `sndcdn.com`).
+pub fn is_proxied_cdn_stream(url: &str) -> bool {
+    url.contains("googlevideo.com")
+        || url.contains("youtube.com")
+        || url.contains("sndcdn.com")
+        || url.contains("soundcloud.com")
+        || url.contains("audius.co")
+        || url.contains("archive.org")
+}
+
+/// Downloads a global CDN stream using `proxy_url` first, falling back to direct connection
+/// for non-IP-locked hosts if the proxy fails.
+pub async fn download_audio_to_file_proxied_fallback(
+    url: &str,
+    dest: &Path,
+    proxy_url: Option<&str>,
+) -> Result<u64, String> {
+    match download_audio_to_file_proxied(url, dest, proxy_url).await {
+        Ok(n) => Ok(n),
+        Err(err) => {
+            if proxy_url.is_some() && !url.contains("googlevideo.com") {
+                if let Ok(n) = download_audio_to_file_proxied(url, dest, None).await {
+                    return Ok(n);
+                }
+            }
+            Err(err)
+        }
+    }
+}
+

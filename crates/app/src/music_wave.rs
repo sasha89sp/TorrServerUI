@@ -435,7 +435,11 @@ pub(crate) async fn start_playing_track_inner(
     }
 
     #[cfg(not(target_os = "android"))]
-    {
+    if ctrl.music.current_generation() != gen {
+        return;
+    } else if stream_url.contains(".m3u8") || track.effective_format().eq_ignore_ascii_case("M3U8") {
+        finish_audio_start(ctrl, &weak, AudioSource::Url(stream_url), vol, 1.0, track.duration_ms, &track, "Играет (HLS)");
+    } else {
         let mut buf_res = buffer_remote_track_desktop(ctrl, weak.clone(), &track, &stream_url, gen).await;
         if matches!(&buf_res, Err(e) if e != "cancelled")
             && track.is_direct_provider()

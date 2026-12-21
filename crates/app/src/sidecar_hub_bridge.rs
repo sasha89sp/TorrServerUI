@@ -3,9 +3,10 @@
 //! binaries inside `UserData/`, folder opening, and On-Demand downloads engine wake-up.
 
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
+use tokio::task::AbortHandle;
 use torrserver_infra::{
     inspect_all_sidecars, rollback_sidecar_override, update_sidecar_with_sha256, SidecarId,
     SidecarLiveSnapshot,
@@ -19,6 +20,40 @@ use crate::viewmodel::AppController;
 use crate::vpn_bridge::resolve_active_vpn_socks5h;
 
 static HUB_BUSY: AtomicBool = AtomicBool::new(false);
+static ACTIVE_OP_GEN: AtomicU64 = AtomicU64::new(0);
+static ACTIVE_ABORT: OnceLock<Mutex<Option<(u64, AbortHandle)>>> = OnceLock::new();
+
+fn store_active_abort(gen_id: u64, handle: AbortHandle) {
+    let lock = ACTIVE_ABORT.get_or_init(|| Mutex::new(None));
+    if let Ok(mut guard) = lock.lock() {
+        *guard = Some((gen_id, handle));
+    }
+}
+
+fn clear_active_abort_if_matches(gen_id: u64) {
+    if let Some(lock) = ACTIVE_ABORT.get() {
+        if let Ok(mut guard) = lock.lock() {
+            if guard.as_ref().map(|(g, _)| *g == gen_id).unwrap_or(false) {
+                *guard = None;
+            }
+        }
+    }
+    if ACTIVE_OP_GEN.load(Ordering::SeqCst) == gen_id {
+        HUB_BUSY.store(false, Ordering::SeqCst);
+    }
+}
+
+fn cancel_active_sidecar_op() -> bool {
+    let cancelled = ACTIVE_ABORT
+        .get()
+        .and_then(|m| m.lock().ok())
+        .and_then(|mut g| g.take())
+        .map(|(_, h)| h.abort())
+        .is_some();
+    ACTIVE_OP_GEN.fetch_add(1, Ordering::SeqCst);
+    HUB_BUSY.store(false, Ordering::SeqCst);
+    cancelled
+}
 
 fn collect_live_snapshot(ctrl: &AppController) -> SidecarLiveSnapshot {
     let (engine_port, amnezia_cfg) = ctrl
@@ -176,6 +211,16 @@ pub fn wire_sidecar_hub_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
 
     {
         let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        hub.on_cancel_sidecar_op(move || {
+            let _ = cancel_active_sidecar_op();
+            set_busy_ui(&w, false, "", 0.0, "Операция отменена пользователем.");
+            show_toast(&c.runtime, &w, "Операция с модулем отменена.".to_string());
+            refresh_sidecar_hub_async(&c, w.clone());
+        });
+    }
+
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         hub.on_rollback_sidecar(move |raw_id| {
             let Some(id) = SidecarId::from_id(raw_id.as_str()) else {
                 return;
@@ -184,16 +229,20 @@ pub fn wire_sidecar_hub_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 show_toast(&c.runtime, &w, "Подождите завершения текущей операции с модулем.");
                 return;
             }
+            let gen_id = ACTIVE_OP_GEN.fetch_add(1, Ordering::SeqCst) + 1;
             let c_bg = Arc::clone(&c);
             let w_bg = w.clone();
             set_busy_ui(&w_bg, true, id.as_str(), 0.25, "Остановка процесса и откат...");
-            c.runtime.spawn(async move {
+            let jh = c.runtime.spawn(async move {
                 stop_sidecar_for_replace(&c_bg, id).await;
                 let paths = c_bg.storage.paths.clone();
                 let res = tokio::task::spawn_blocking(move || rollback_sidecar_override(id, &paths))
                     .await
                     .unwrap_or_else(|e| Err(format!("Ошибка потока отката: {e}")));
-                HUB_BUSY.store(false, Ordering::SeqCst);
+                clear_active_abort_if_matches(gen_id);
+                if ACTIVE_OP_GEN.load(Ordering::SeqCst) != gen_id {
+                    return;
+                }
                 match res {
                     Ok(msg) => {
                         c_bg.logger.info(msg.clone());
@@ -208,6 +257,7 @@ pub fn wire_sidecar_hub_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 }
                 refresh_sidecar_hub_async(&c_bg, w_bg);
             });
+            store_active_abort(gen_id, jh.abort_handle());
         });
     }
 
@@ -221,6 +271,7 @@ pub fn wire_sidecar_hub_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 show_toast(&c.runtime, &w, "Уже выполняется обновление другого модуля.");
                 return;
             }
+            let gen_id = ACTIVE_OP_GEN.fetch_add(1, Ordering::SeqCst) + 1;
             let c_bg = Arc::clone(&c);
             let w_bg = w.clone();
             let paths = c.storage.paths.clone();
@@ -232,7 +283,7 @@ pub fn wire_sidecar_hub_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 0.04,
                 &format!("Загрузка {label} с проверкой SHA-256..."),
             );
-            c.runtime.spawn(async move {
+            let jh = c.runtime.spawn(async move {
                 let proxy = resolve_active_vpn_socks5h(&c_bg);
                 stop_sidecar_for_replace(&c_bg, id).await;
                 let mut last_tick = Instant::now();
@@ -244,6 +295,9 @@ pub fn wire_sidecar_hub_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     &paths,
                     proxy.as_deref(),
                     move |done, total, speed| {
+                        if ACTIVE_OP_GEN.load(Ordering::SeqCst) != gen_id {
+                            return;
+                        }
                         if last_tick.elapsed() < Duration::from_millis(200) && done > 0 {
                             return;
                         }
@@ -265,7 +319,10 @@ pub fn wire_sidecar_hub_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     },
                 )
                 .await;
-                HUB_BUSY.store(false, Ordering::SeqCst);
+                clear_active_abort_if_matches(gen_id);
+                if ACTIVE_OP_GEN.load(Ordering::SeqCst) != gen_id {
+                    return;
+                }
                 match res {
                     Ok(msg) => {
                         c_bg.logger.info(msg.clone());
@@ -280,6 +337,7 @@ pub fn wire_sidecar_hub_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 }
                 refresh_sidecar_hub_async(&c_bg, w_bg);
             });
+            store_active_abort(gen_id, jh.abort_handle());
         });
     }
 }

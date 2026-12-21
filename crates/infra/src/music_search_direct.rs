@@ -82,8 +82,28 @@ pub async fn search_direct_music_tracks(
         .await
 }
 
+async fn run_ru_direct_then_proxy<F, Fut>(proxy: Option<String>, f: F) -> Result<Vec<MusicTrack>, String>
+where
+    F: Fn(Option<String>) -> Fut,
+    Fut: std::future::Future<Output = Result<Vec<MusicTrack>, String>>,
+{
+    match f(None).await {
+        Ok(list) if !list.is_empty() => Ok(list),
+        direct_res => {
+            if let Some(p) = proxy {
+                if let Ok(list) = f(Some(p)).await {
+                    if !list.is_empty() {
+                        return Ok(list);
+                    }
+                }
+            }
+            direct_res
+        }
+    }
+}
+
 /// Searches enabled keyless direct music sources concurrently respecting user toggles,
-/// priority order, and custom URL template.
+/// priority order, smart RU-direct vs VPN routing, and custom URL template.
 pub async fn search_direct_music_tracks_with_settings(
     query: &str,
     format: MusicSearchFormat,
@@ -108,6 +128,7 @@ pub async fn search_direct_music_tracks_with_settings(
 
     let mut set: JoinSet<(&'static str, Result<Vec<MusicTrack>, String>)> = JoinSet::new();
     let p_owned = proxy_url.map(|s| s.to_string());
+    let mut ytdlp_pending = false;
 
     for id in enabled {
         let q = clean.clone();
@@ -115,11 +136,25 @@ pub async fn search_direct_music_tracks_with_settings(
         match id {
             MusicProviderId::Hitmotop => {
                 record_provider_health("Hitmotop", false, 0);
-                set.spawn(async move { ("Hitmotop", search_hitmotop_keyless(&q, 10, p.as_deref()).await) });
+                set.spawn(async move {
+                    let res = run_ru_direct_then_proxy(p, |pr| {
+                        let qq = q.clone();
+                        async move { search_hitmotop_keyless(&qq, 10, pr.as_deref()).await }
+                    })
+                    .await;
+                    ("Hitmotop", res)
+                });
             }
             MusicProviderId::Sefon => {
                 record_provider_health("Sefon", false, 0);
-                set.spawn(async move { ("Sefon", search_sefon_keyless(&q, 8, p.as_deref()).await) });
+                set.spawn(async move {
+                    let res = run_ru_direct_then_proxy(p, |pr| {
+                        let qq = q.clone();
+                        async move { search_sefon_keyless(&qq, 8, pr.as_deref()).await }
+                    })
+                    .await;
+                    ("Sefon", res)
+                });
             }
             MusicProviderId::SoundCloud => {
                 record_provider_health("SoundCloud", false, 0);
@@ -138,7 +173,12 @@ pub async fn search_direct_music_tracks_with_settings(
             MusicProviderId::Drivemusic => {
                 record_provider_health("Drivemusic", false, 0);
                 set.spawn(async move {
-                    ("Drivemusic", search_drivemusic_keyless(&q, 8, p.as_deref()).await)
+                    let res = run_ru_direct_then_proxy(p, |pr| {
+                        let qq = q.clone();
+                        async move { search_drivemusic_keyless(&qq, 8, pr.as_deref()).await }
+                    })
+                    .await;
+                    ("Drivemusic", res)
                 });
             }
             MusicProviderId::InternetArchive => {
@@ -158,6 +198,7 @@ pub async fn search_direct_music_tracks_with_settings(
             MusicProviderId::YtDlp => {
                 if let Some(bin) = ytdlp_path {
                     record_provider_health("yt-dlp", false, 0);
+                    ytdlp_pending = true;
                     let bin_owned = bin.to_path_buf();
                     set.spawn(async move {
                         let list = ytdlp_search_tracks(&bin_owned, &q, 6, p.as_deref()).await;
@@ -171,15 +212,25 @@ pub async fn search_direct_music_tracks_with_settings(
     let mut collected: Vec<(i32, MusicTrack)> = Vec::new();
     let mut notes = Vec::new();
     let mut failed = Vec::new();
-    let deadline = tokio::time::sleep(Duration::from_secs(9));
-    tokio::pin!(deadline);
+    let mut deadline = Box::pin(tokio::time::sleep(Duration::from_secs(9)));
+    let mut extended_for_ytdlp = false;
 
     loop {
         tokio::select! {
-            _ = &mut deadline => break,
+            _ = &mut deadline => {
+                if ytdlp_pending && collected.is_empty() && !extended_for_ytdlp {
+                    extended_for_ytdlp = true;
+                    deadline = Box::pin(tokio::time::sleep(Duration::from_secs(7)));
+                    continue;
+                }
+                break;
+            }
             joined = set.join_next() => {
                 match joined {
                     Some(Ok((prov, Ok(list)))) => {
+                        if prov == "yt-dlp" {
+                            ytdlp_pending = false;
+                        }
                         record_provider_health(prov, !list.is_empty(), list.len());
                         if list.is_empty() {
                             failed.push((prov, "нет совпадений".to_string()));
@@ -193,6 +244,9 @@ pub async fn search_direct_music_tracks_with_settings(
                         }
                     }
                     Some(Ok((prov, Err(err)))) => {
+                        if prov == "yt-dlp" {
+                            ytdlp_pending = false;
+                        }
                         record_provider_health(prov, false, 0);
                         failed.push((prov, err));
                     }
@@ -225,7 +279,7 @@ pub async fn search_direct_music_tracks_with_settings(
     }
 }
 
-/// Resolves a direct/lazy `MusicTrack` (`ytm://`, `sc-resolve://`, `archive-resolve://`, or `https://`)
+/// Resolves a direct/lazy `MusicTrack` (`ytm://`, `sc-resolve://`, `sc-resolve-hls://`, `archive-resolve://`, or `https://`)
 /// into a fresh CDN URL + lowercase file extension ready to stream or save offline.
 pub async fn resolve_direct_track_playback_url(
     track: &MusicTrack,
@@ -242,18 +296,23 @@ pub async fn resolve_direct_track_playback_url(
             return Err("Не удалось получить аудиопоток с YouTube Music".to_string());
         }
     }
-    if raw.starts_with("sc-resolve://") {
+    if raw.starts_with("sc-resolve://") || raw.starts_with("sc-resolve-hls://") {
         if let Some(url) = resolve_soundcloud_stream_url(raw, proxy_url).await {
-            return Ok((url, "mp3".to_string()));
+            let ext = if raw.starts_with("sc-resolve-hls://") || url.contains(".m3u8") {
+                "m3u8"
+            } else {
+                "mp3"
+            };
+            return Ok((url, ext.to_string()));
         }
-        return Err("Не удалось получить MP3-поток SoundCloud".to_string());
+        return Err("Не удалось получить аудиопоток SoundCloud".to_string());
     }
     if raw.starts_with("archive-resolve://") {
         return resolve_archive_stream_url(raw, proxy_url).await;
     }
     if raw.starts_with("http://") || raw.starts_with("https://") {
         let ext = track.effective_format().to_ascii_lowercase();
-        let clean_ext = if matches!(ext.as_str(), "mp3" | "m4a" | "ogg" | "flac" | "opus" | "wav") {
+        let clean_ext = if matches!(ext.as_str(), "mp3" | "m4a" | "ogg" | "flac" | "opus" | "wav" | "m3u8") {
             ext
         } else {
             "mp3".to_string()

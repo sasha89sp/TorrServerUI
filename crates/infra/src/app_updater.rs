@@ -15,7 +15,7 @@ pub enum UpdateApplyOutcome {
     NeedsManualInstall { path: PathBuf, reason: String },
 }
 
-/// Removes lingering `.old.exe` / legacy `.exe.old` binaries left behind after Windows self-replacement.
+/// Removes lingering `.old.exe` / `.asrx_old` binaries left behind after Windows self-replacement.
 pub fn cleanup_old_windows_exe() {
     #[cfg(target_os = "windows")]
     if let Ok(exe) = std::env::current_exe() {
@@ -30,6 +30,21 @@ pub fn cleanup_old_windows_exe() {
             ] {
                 if candidate.is_file() {
                     let _ = fs::remove_file(candidate);
+                }
+            }
+            if let Ok(entries) = fs::read_dir(dir) {
+                for entry in entries.flatten() {
+                    let p = entry.path();
+                    if p.is_file() {
+                        let name = p
+                            .file_name()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or("")
+                            .to_ascii_lowercase();
+                        if name.ends_with(".asrx_old") || name.ends_with(".old.dll") {
+                            let _ = fs::remove_file(p);
+                        }
+                    }
                 }
             }
         }
@@ -187,6 +202,14 @@ pub fn apply_downloaded_update_and_relaunch(
 ) -> Result<UpdateApplyOutcome, String> {
     #[cfg(target_os = "windows")]
     {
+        let is_zip = downloaded_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.eq_ignore_ascii_case("zip"))
+            .unwrap_or(false);
+        if is_zip {
+            return apply_windows_zip_update(downloaded_path);
+        }
         return apply_windows_exe_update(downloaded_path);
     }
     #[cfg(target_os = "macos")]
@@ -204,6 +227,127 @@ pub fn apply_downloaded_update_and_relaunch(
             reason: "Файл скачан; установите его вручную.".to_string(),
         })
     }
+}
+
+#[cfg(target_os = "windows")]
+fn apply_windows_zip_update(zip_path: &Path) -> Result<UpdateApplyOutcome, String> {
+    let staging_dir = zip_path
+        .parent()
+        .ok_or_else(|| "Неверный путь архива обновления".to_string())?;
+    let unpack_dir = staging_dir.join("_unpacked_win");
+    let _ = fs::remove_dir_all(&unpack_dir);
+    fs::create_dir_all(&unpack_dir)
+        .map_err(|e| format!("Не удалось создать папку распаковки: {e}"))?;
+
+    {
+        let file = File::open(zip_path)
+            .map_err(|e| format!("Не удалось открыть ZIP-архив обновления: {e}"))?;
+        let mut archive = zip::ZipArchive::new(file)
+            .map_err(|e| format!("Повреждённый ZIP-архив обновления: {e}"))?;
+        for i in 0..archive.len() {
+            let mut entry = archive
+                .by_index(i)
+                .map_err(|e| format!("Ошибка чтения элемента архива: {e}"))?;
+            let Some(rel) = entry.enclosed_name().map(|p| p.to_path_buf()) else {
+                continue;
+            };
+            let target = unpack_dir.join(&rel);
+            if entry.is_dir() {
+                let _ = fs::create_dir_all(&target);
+            } else {
+                if let Some(parent) = target.parent() {
+                    fs::create_dir_all(parent)
+                        .map_err(|e| format!("Ошибка создания папки распаковки: {e}"))?;
+                }
+                let mut out = File::create(&target)
+                    .map_err(|e| format!("Ошибка распаковки {}: {e}", rel.display()))?;
+                std::io::copy(&mut entry, &mut out)
+                    .map_err(|e| format!("Ошибка записи {}: {e}", rel.display()))?;
+            }
+        }
+    }
+
+    let direct_exe = unpack_dir.join("AsrX.exe");
+    let (bundle_root, new_exe) = if direct_exe.is_file() {
+        (unpack_dir.clone(), direct_exe)
+    } else {
+        let nested = fs::read_dir(&unpack_dir)
+            .ok()
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .find(|p| p.is_dir() && p.join("AsrX.exe").is_file())
+            .ok_or_else(|| "Внутри архива обновления не найден AsrX.exe".to_string())?;
+        let exe_p = nested.join("AsrX.exe");
+        (nested, exe_p)
+    };
+    crate::torrserver::validate_pe_binary(&new_exe, 500_000)?;
+
+    let current_exe = std::env::current_exe()
+        .map_err(|e| format!("Не удалось определить путь текущего .exe: {e}"))?;
+    let install_dir = current_exe
+        .parent()
+        .ok_or_else(|| "Не удалось определить каталог установки".to_string())?;
+
+    copy_bundle_sidecars_recursive(&bundle_root, &bundle_root, install_dir)?;
+
+    let outcome = apply_windows_exe_update(&new_exe);
+    let _ = fs::remove_dir_all(&unpack_dir);
+    if outcome.is_ok() {
+        let _ = fs::remove_file(zip_path);
+    }
+    outcome
+}
+
+#[cfg(target_os = "windows")]
+fn copy_bundle_sidecars_recursive(
+    root: &Path,
+    cur: &Path,
+    install_dir: &Path,
+) -> Result<(), String> {
+    let entries = fs::read_dir(cur)
+        .map_err(|e| format!("Ошибка чтения распакованного пакета: {e}"))?;
+    for entry in entries.flatten() {
+        let src = entry.path();
+        let Ok(rel) = src.strip_prefix(root) else {
+            continue;
+        };
+        let first_comp = rel
+            .components()
+            .next()
+            .and_then(|c| c.as_os_str().to_str())
+            .unwrap_or("");
+        if first_comp.eq_ignore_ascii_case("userdata") {
+            continue;
+        }
+        if src.is_dir() {
+            copy_bundle_sidecars_recursive(root, &src, install_dir)?;
+            continue;
+        }
+        if rel.components().count() == 1 && first_comp.eq_ignore_ascii_case("AsrX.exe") {
+            continue;
+        }
+        let dest = install_dir.join(rel);
+        if let Some(parent) = dest.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        if fs::copy(&src, &dest).is_err() && dest.is_file() {
+            let fname = dest
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("module");
+            let backup = dest.with_file_name(format!("{fname}.asrx_old"));
+            let _ = fs::remove_file(&backup);
+            if fs::rename(&dest, &backup).is_ok() {
+                if let Err(err) = fs::copy(&src, &dest) {
+                    let _ = fs::rename(&backup, &dest);
+                    return Err(format!("Не удалось обновить модуль {fname}: {err}"));
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 #[cfg(target_os = "windows")]

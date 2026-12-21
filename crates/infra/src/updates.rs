@@ -64,8 +64,10 @@ fn select_os_release_asset(assets: &[GithubReleaseAsset]) -> Option<&GithubRelea
     }
     #[cfg(target_os = "windows")]
     {
-        return pick(&|n| n.ends_with(".exe"))
-            .or_else(|| pick(&|n| n.ends_with(".zip") && (n.contains("win") || n.contains("x64"))));
+        return pick(&|n| {
+            n.ends_with(".zip") && (n.contains("portable") || n.contains("win") || n.contains("x64"))
+        })
+        .or_else(|| pick(&|n| n.ends_with(".exe")));
     }
     #[cfg(target_os = "macos")]
     {
@@ -86,7 +88,7 @@ fn select_os_release_asset(assets: &[GithubReleaseAsset]) -> Option<&GithubRelea
 fn is_asset_directly_installable(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     #[cfg(target_os = "windows")]
-    return lower.ends_with(".exe");
+    return lower.ends_with(".zip") || lower.ends_with(".exe");
     #[cfg(target_os = "macos")]
     return lower.ends_with(".zip");
     #[cfg(target_os = "android")]

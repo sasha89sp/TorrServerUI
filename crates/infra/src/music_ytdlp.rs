@@ -56,7 +56,7 @@ pub fn find_ytdlp_binary(ytdlp_dir: &Path) -> Option<PathBuf> {
 }
 
 #[cfg(not(target_os = "android"))]
-fn run_hidden_command(exe: &Path, args: &[&str], _timeout_hint_ms: u64) -> Option<String> {
+fn run_hidden_command(exe: &Path, args: &[&str], timeout_hint_ms: u64) -> Option<String> {
     let mut cmd = Command::new(exe);
     cmd.args(args);
     #[cfg(target_os = "windows")]
@@ -65,19 +65,54 @@ fn run_hidden_command(exe: &Path, args: &[&str], _timeout_hint_ms: u64) -> Optio
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
-    let child = cmd.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn().ok()?;
+    let mut child = cmd
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
     torrserver_platform::register_sidecar_child("yt-dlp", &child, true);
-    let output = child.wait_with_output().ok()?;
+
+    let stdout_pipe = child.stdout.take();
+    let reader = std::thread::spawn(move || -> Vec<u8> {
+        use std::io::Read;
+        let mut buf = Vec::new();
+        if let Some(mut out) = stdout_pipe {
+            let _ = out.read_to_end(&mut buf);
+        }
+        buf
+    });
+
+    let deadline = std::time::Instant::now() + Duration::from_millis(timeout_hint_ms.max(1500));
+    let mut exited_ok = false;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                exited_ok = status.success();
+                break;
+            }
+            Ok(None) => {
+                if std::time::Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(40));
+            }
+            Err(_) => {
+                let _ = child.kill();
+                break;
+            }
+        }
+    }
     torrserver_platform::unregister_sidecar_pid("yt-dlp");
-    if !output.status.success() {
+
+    if !exited_ok {
         return None;
     }
-    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if stdout.is_empty() {
-        None
-    } else {
-        Some(stdout)
-    }
+    let raw = reader.join().ok()?;
+    let stdout = String::from_utf8_lossy(&raw).trim().to_string();
+    if stdout.is_empty() { None } else { Some(stdout) }
 }
 
 /// Downloads official standalone `yt-dlp` from GitHub Releases into `ytdlp_dir`.
@@ -154,6 +189,10 @@ pub async fn ytdlp_resolve_audio_url(
             let mut args = vec![
                 "--no-warnings",
                 "--no-playlist",
+                "--socket-timeout",
+                "6",
+                "--extractor-retries",
+                "1",
                 "-f",
                 "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio",
                 "--print",
@@ -166,7 +205,7 @@ pub async fn ytdlp_resolve_audio_url(
                 args.push(&proxy_owned);
             }
             args.push(&url);
-            let out = run_hidden_command(&exe, &args, 12_000)?;
+            let out = run_hidden_command(&exe, &args, 14_000)?;
             let line = out.lines().next()?.trim();
             let (ext, direct) = line.split_once('\t')?;
             let direct_clean = direct.trim();
@@ -202,7 +241,12 @@ pub async fn ytdlp_search_tracks(
         tokio::task::spawn_blocking(move || {
             let mut args = vec![
                 "--no-warnings",
+                "--no-playlist",
                 "--ignore-errors",
+                "--socket-timeout",
+                "6",
+                "--extractor-retries",
+                "1",
                 "--flat-playlist",
                 "--dump-json",
             ];
@@ -213,7 +257,7 @@ pub async fn ytdlp_search_tracks(
                 args.push(&proxy_owned);
             }
             args.push(&search_arg);
-            let Some(out) = run_hidden_command(&exe, &args, 14_000) else {
+            let Some(out) = run_hidden_command(&exe, &args, 15_000) else {
                 return Vec::new();
             };
             let mut tracks = Vec::new();

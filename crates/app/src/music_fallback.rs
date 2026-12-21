@@ -3,11 +3,14 @@
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, OnceLock};
-use torrserver_core::{music_track_match_score, MusicSearchFormat, MusicTrack};
+use torrserver_core::{
+    clean_music_search_query, music_track_match_score, strip_track_noise, MusicSearchFormat,
+    MusicTrack,
+};
 use torrserver_infra::search_direct_music_tracks_with_settings;
 
 use crate::viewmodel::AppController;
-use crate::vpn_failover::resolve_active_vpn_socks5h;
+use crate::vpn_failover::ensure_music_vpn_or_tor_proxy;
 
 #[derive(Default)]
 struct FallbackAttemptState {
@@ -119,12 +122,18 @@ pub(crate) async fn find_same_track_alternative(
     };
 
     let music_cfg = ctrl.settings.lock().map(|s| s.music.clone()).unwrap_or_default();
-    let proxy = resolve_active_vpn_socks5h(ctrl);
+    let proxy = ensure_music_vpn_or_tor_proxy(ctrl).await;
     let ytdlp = ctrl.music.active_ytdlp_path(music_cfg.ytdlp_enabled);
-    let primary_q = format!("{} {}", failed_track.artist.trim(), failed_track.title.trim());
-    let alt_q = format!("{} {}", failed_track.title.trim(), failed_track.artist.trim()).to_lowercase();
+    let primary_q = clean_music_search_query(&failed_track.artist, &failed_track.title);
+    let alt_q = format!(
+        "{} {}",
+        strip_track_noise(&failed_track.title),
+        strip_track_noise(&failed_track.artist)
+    )
+    .trim()
+    .to_string();
     let mut queries = vec![primary_q.clone()];
-    if alt_q != primary_q.to_lowercase() {
+    if !alt_q.is_empty() && alt_q.to_lowercase() != primary_q.to_lowercase() {
         queries.push(alt_q);
     }
 

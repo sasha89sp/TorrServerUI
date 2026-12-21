@@ -13,7 +13,7 @@ use crate::sidecar_verify::{
 fn build_github_client(proxy_url: Option<&str>) -> Result<reqwest::Client, String> {
     let mut b = reqwest::Client::builder()
         .connect_timeout(std::time::Duration::from_secs(12))
-        .timeout(std::time::Duration::from_secs(240))
+        .read_timeout(std::time::Duration::from_secs(35))
         .user_agent("AsrX/1.5");
     if let Some(p) = proxy_url.filter(|s| !s.trim().is_empty()) {
         if let Ok(pr) = reqwest::Proxy::all(p) {

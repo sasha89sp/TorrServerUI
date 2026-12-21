@@ -99,20 +99,28 @@ export component SidecarHubCard inherits Rectangle {
             }
         }
 
-        if SidecarHubState.busy : VerticalLayout {
-            spacing: 4px;
-            Rectangle {
-                height: 6px;
-                border-radius: 3px;
-                background: Theme.bg-elevated;
+        if SidecarHubState.busy : HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
                 Rectangle {
-                    x: 0px;
-                    y: 0px;
-                    width: parent.width * max(0.04, min(1.0, SidecarHubState.progress));
-                    height: parent.height;
+                    height: 6px;
                     border-radius: 3px;
-                    background: Theme.accent;
+                    background: Theme.bg-elevated;
+                    Rectangle {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width * max(0.04, min(1.0, SidecarHubState.progress));
+                        height: parent.height;
+                        border-radius: 3px;
+                        background: Theme.accent;
+                    }
                 }
+            }
+            HubActionBtn {
+                label: "Отменить";
+                clicked => { SidecarHubState.cancel-sidecar-op(); }
             }
         }
 

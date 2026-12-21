@@ -1134,3 +1134,23 @@
     - Добавлена загрузка статического `ffmpeg` из `eugeneware/ffmpeg-static` (`ffmpeg-darwin-arm64` / `ffmpeg-darwin-x64`) в `Contents/MacOS/ffmpeg` и включение `"ffmpeg"` в `merge_universal`.
 - **Причина:** `ffmpeg` и `rqbit` сразу присутствуют рядом с исполняемым файлом как встроенные модули (`Source::Bundled`), поэтому торрент-загрузки `librqbit`, транскодирование звука для Smart TV, превью и `yt-dlp` работают из коробки без ручной докачки.
 
+## ADR-091: Полный бандл с жёстким контролем в CI, портативный ZIP-апдейтер, отмена в Sidecar Hub и надёжный поиск чартов музыки (`v1.5.0`)
+- **Статус:** Принято
+- **Дата:** 2026-12-21
+- **Решение:**
+  - **Новые Rust-крейты в `Cargo.toml` не добавлялись.** Использованы существующие `reqwest`, `tokio::task::JoinSet`, `zip`, `std::process::Command` и потоки стандартной библиотеки.
+  - **Строгий контроль бандла и портативный самоапдейтер (`build-windows.yml`, `bundle_sidecars_win.ps1`, `crates/core/src/updates.rs`, `crates/infra/src/{updates,app_updater}.rs`):**
+    - В Windows CI ключ кэша обновлён до `win-x64-bundle-v5-*`, для `rqbit.exe` добавлен резерв `cargo install rqbit --version 9.1.0 --locked`, а шаг упаковки `AsrX-windows-x64-portable.zip` завершается ошибкой при отсутствии любого из 12 бинарников.
+    - Самообновление на Windows переведено на `AsrX-windows-x64-portable.zip` (при наличии в релизе с проверкой `SHA-256`) с атомарной распаковкой и обновлением всех встроенных сайдкаров (кроме `UserData/`) через `.asrx_old` и очисткой при следующем старте.
+  - **Надёжность установок в Sidecar Hub (`ffmpeg_tool.rs`, `sidecar_hub_extra.rs`, `sidecar_hub_{state,card}.slint`, `sidecar_hub_bridge.rs`):**
+    - Фиксированный общий таймаут скачивания (`300s`/`240s`) заменён на потоковый `read_timeout(35s)`, а `gyan.dev` `ffmpeg-release-essentials.zip` (~85 МБ) поставлен первым источником.
+    - Добавлены колбэк `cancel-sidecar-op`, кнопка **«Отменить»** во время прогресса, `AbortHandle` и счётчик поколений `ACTIVE_OP_GEN`, исключающий сброс флага `HUB_BUSY` отменённой задачей.
+  - **Радикальное исправление чартов «Топ» и прямого поиска музыки (`music_match.rs`, `music_search_yt_mirrors.rs`, `music_search_{youtube,soundcloud,web,direct}.rs`, `music_ytdlp.rs`, `music_download.rs`, `music_media.rs`, `music_wave.rs`, `music_explore.rs`, `music_fallback.rs`, `vpn_failover.rs`):**
+    - Добавлены `strip_track_noise` и `clean_music_search_query`, а `music_track_match_score` очищает вход и сопоставляет токены артиста внутри заголовков YouTube-роликов.
+    - `music_search_youtube.rs` параллельно запускает `InnerTube WEB_REMIX`, обычный `YouTube WEB` и пул `Piped`/`Invidious` (`music_search_yt_mirrors.rs` с поддержкой `audio/mp4` и `audio/webm`/`opus`).
+    - `music_ytdlp.rs` использует чтение stdout в отдельном потоке и wall-clock цикл `try_wait()` с принудительным `child.kill()` при превышении бюджета (`--socket-timeout 6 --extractor-retries 1 --no-playlist`).
+    - `music_search_soundcloud.rs` сбрасывает и повторяет `client_id` при `HTTP 401/403` и возвращает `HLS (.m3u8)` (`sc-resolve-hls://...`) как рабочий резерв; `music_wave.rs` передаёт `.m3u8` напрямую в `libmpv` без попытки буферизовать текст плейлиста на диск.
+    - `music_search_web.rs` расширен зеркалами `Hitmotop`/`Sefon` и парсингом одинарных/двойных кавычек; `music_search_direct.rs` пускает RU-площадки напрямую с откатом через прокси; `vpn_failover.rs` (`ensure_music_vpn_or_tor_proxy`) пробуждает Tor/AWG в режиме `Auto`; `music_download.rs` и `music_media.rs` проксируют буферизацию `googlevideo.com`/`sndcdn.com`/`audius.co`/`archive.org`.
+- **Причина:** Устраняет повторяющийся дефект отсутствующих бинарников после сборки и автообновлений, зависания кнопки «Установить» для тяжёлого `ffmpeg` и частые промахи при запуске популярных треков из чарта «Топ».
+
+
