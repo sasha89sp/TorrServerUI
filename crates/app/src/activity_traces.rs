@@ -4,7 +4,7 @@
 use std::future::Future;
 use std::sync::Arc;
 use torrserver_core::{global_activity_store, ActivityStatus};
-use torrserver_infra::{with_trace, TraceHandle, TraceScope};
+use torrserver_infra::{with_trace, TraceScope};
 
 use crate::viewmodel::AppController;
 
@@ -40,32 +40,4 @@ pub fn record_quick_action(
         detail.as_ref(),
         None,
     );
-}
-
-pub fn current_or_new_trace(
-    module: &'static str,
-    action: impl AsRef<str>,
-    source: impl AsRef<str>,
-) -> TraceHandle {
-    if let Some(id) = torrserver_infra::current_trace_id() {
-        let _ = action.as_ref();
-        global_activity_store().record_step(
-            id,
-            module,
-            ActivityStatus::Running,
-            action.as_ref(),
-            source.as_ref(),
-            None,
-            "",
-            None,
-        );
-        // Reuse handle pointing to existing active trace
-        TraceHandle {
-            trace_id: id,
-            module,
-            started_at: std::time::Instant::now(),
-        }
-    } else {
-        TraceHandle::start(module, action, source)
-    }
 }

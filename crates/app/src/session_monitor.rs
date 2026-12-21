@@ -19,17 +19,15 @@ struct MonitorDiskState {
     shots_count: i32,
     last_shot_path: String,
     log_path: PathBuf,
-    shots_dir: PathBuf,
 }
 
 impl MonitorDiskState {
-    fn new(log_path: PathBuf, shots_dir: PathBuf) -> Self {
+    fn new(log_path: PathBuf) -> Self {
         Self {
             disk_active: false,
             shots_count: 0,
             last_shot_path: String::new(),
             log_path,
-            shots_dir,
         }
     }
 }
@@ -44,8 +42,8 @@ fn monitor_paths(ctrl: &Arc<AppController>) -> (PathBuf, PathBuf) {
 
 fn state_for(ctrl: &Arc<AppController>) -> &'static Mutex<MonitorDiskState> {
     DISK_STATE.get_or_init(|| {
-        let (log_path, shots_dir) = monitor_paths(ctrl);
-        Mutex::new(MonitorDiskState::new(log_path, shots_dir))
+        let (log_path, _) = monitor_paths(ctrl);
+        Mutex::new(MonitorDiskState::new(log_path))
     })
 }
 
