@@ -1153,4 +1153,17 @@
     - `music_search_web.rs` расширен зеркалами `Hitmotop`/`Sefon` и парсингом одинарных/двойных кавычек; `music_search_direct.rs` пускает RU-площадки напрямую с откатом через прокси; `vpn_failover.rs` (`ensure_music_vpn_or_tor_proxy`) пробуждает Tor/AWG в режиме `Auto`; `music_download.rs` и `music_media.rs` проксируют буферизацию `googlevideo.com`/`sndcdn.com`/`audius.co`/`archive.org`.
 - **Причина:** Устраняет повторяющийся дефект отсутствующих бинарников после сборки и автообновлений, зависания кнопки «Установить» для тяжёлого `ffmpeg` и частые промахи при запуске популярных треков из чарта «Топ».
 
+## ADR-092: Единая переиспользуемая таблица Argus в «Поиск и Топ» и «Раздачи» (`v1.5.0`)
+- **Статус:** Принято
+- **Дата:** 2026-12-21
+- **Решение:**
+  - **Новые Rust-крейты в `Cargo.toml` не добавлялись.** Всё реализовано на Slint 1.19 (`Flickable`, `TouchArea`, `TextInput`) и существующих структурах `crates/core` и `crates/app`.
+  - **Единый каталог без раздвоения схем (`crates/core/src/table_types.rs`, `table_config.rs`, `settings.rs`):** вместо отдельных конфигураций для Поиска и Раздач в `AppSettings::table_config` хранится общая схема из **20 столбцов** (`TableColumnId`) и **10 кнопок действий** (`TableActionId`), 3 пресета (*Минимализм* / *Базовый* / *Расширенный*), режим ширины (*Авто* / *Во всю ширину*), 3 плотности (`30 / 38 / 46 px`), флаги сводки и тепловых подсветок. Для отсутствующих у записи полей выводится `«—»`; все поля названия очищаются от тегов качества/студий с помощью `split_clean_title_and_release`.
+  - **Общий табличный UI и оверлеи на уровне `MainWindow` (`table_config_state.slint`, `unified_table.slint`, `unified_table_row.slint`, `table_overlays.slint`, `table_config_panel.slint`, `overlays.slint`, `torrents_view.slint`, `search_view.slint`, `workspace_view.slint`):**
+    - Строки однострочные с разделителем `#ffffff0f`, шапкой `#17171a`, выделением `#1e2f3d` + `2px #38bdf8` слева (и корректными светлыми токенами при `!Theme.dark-mode`), без `drop-shadow-*` и без `PopupWindow` в циклах `for` (ПКМ-меню шапки/строк, вертикальная линия ресайза `#38bdf8` и модалка «Настройка таблицы» вынесены в единый `TableOverlays` внутри `OverlaysLayer`).
+    - Поддержаны: сортировка кликом по шапке, перетягивание правой границы столбца (`col-resize`), автоподбор по двойному клику, перестановка перетаскиванием заголовка (`reorder-by-offset`), кнопка «Столбцы» на обоих экранах и встраивание `TableConfigPanel` в «Конструктор» (`workspace_view.slint`).
+  - **Синхронизированный мост (`crates/app/src/{table_bridge,table_rows,table_actions}.rs`, `torrents_ui.rs`, `search_bridge.rs`, `engine_callbacks.rs`, `details_state.rs`, `details_bridge.rs`, `episode_sync.rs`):** заметок `notes_by_hash` кешируется в `DetailsContext` для O(1) чтения; `SearchState.results` и `MainWindow.torrents` продолжают обновляться параллельно для сохранения D-pad ТВ-навигации и `TvHomeOverlay`, а сортировки из выпадающих списков двусторонне синхронизируются с `TableConfig.sort_col`.
+- **Причина:** Убирает визуальный разнобой и дублирование карточек, выводит все 20 метрик в едином компактном виде Windows 11 / Argus и сохраняет лимит `<= 500` строк на файл.
+
+
 

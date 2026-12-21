@@ -96,6 +96,8 @@ pub fn push_search_results_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         .map(|g| g.iter().map(|t| t.hash.to_ascii_lowercase()).collect())
         .unwrap_or_default();
 
+    crate::table_bridge::push_search_table_rows(ctrl, ui, &visible, &history, &live_hashes, simple_mode);
+
     let rows: Vec<SearchResultRow> = visible
         .iter()
         .enumerate()
@@ -297,7 +299,20 @@ pub fn wire_search_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ss.on_set_sort_mode(move |idx| {
             if let Ok(mut g) = c.search.sort_mode.lock() { *g = index_to_search_sort(idx); }
-            if let Some(win) = w.upgrade() { win.global::<SearchState>().set_sort_mode(idx); push_search_results_to_ui(&c, &win); }
+            let (col, desc) = match idx {
+                1 => (torrserver_core::TableColumnId::Size, true),
+                2 => (torrserver_core::TableColumnId::Date, true),
+                3 => (torrserver_core::TableColumnId::Title, false),
+                4 => (torrserver_core::TableColumnId::Kp, true),
+                5 => (torrserver_core::TableColumnId::Imdb, true),
+                _ => (torrserver_core::TableColumnId::Seeds, true),
+            };
+            c.mutate_settings(|s| { s.table_config.sort_col = col; s.table_config.sort_desc = desc; });
+            if let Some(win) = w.upgrade() {
+                win.global::<SearchState>().set_sort_mode(idx);
+                crate::table_bridge::sync_table_config_to_ui(&c, &win);
+                push_search_results_to_ui(&c, &win);
+            }
         });
     }
     {

@@ -20,6 +20,7 @@ import { TvHomeOverlay } from "tv_home_grid.slint";
 import { TorrentSummaryRow } from "../types.slint";
 import { DownloadsSearchState } from "../downloads_search_state.slint";
 import { AddMagnetModal, DiskWarnModal, QuarantineModal, RutrackerDiagModal } from "downloads_modals.slint";
+import { TableOverlays } from "table_overlays.slint";
 
 export component MainOverlays inherits Rectangle {
     in property <int> layout-mode: 0;
@@ -143,6 +144,7 @@ export component MainOverlays inherits Rectangle {
         open-tab(idx) => { root.tv-open-tab(idx); }
         play-torrent(h) => { root.tv-play-torrent(h); }
     }
+    TableOverlays { x: 0px; y: 0px; width: parent.width; height: parent.height; }
     if EmbeddedPlayerState.open : EmbeddedPlayerOverlay {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
     }

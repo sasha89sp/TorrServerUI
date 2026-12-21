@@ -79,8 +79,13 @@ pub fn wire_details_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             if let Ok(mut guard) = c.details.note_text.lock() {
                 *guard = note_str.clone();
             }
+            c.details.set_note_for_hash(&h, &note_str);
             let watched_json = format_watched_files_json(&c.details.snapshot_watched());
             persist_note_async(&c, w.clone(), h, note_str, watched_json, true);
+            if let Some(win) = w.upgrade() {
+                crate::engine_bridge::re_render_torrents_from_cache(&c, &win);
+                crate::search_bridge::push_search_results_to_ui(&c, &win);
+            }
         });
     }
     {
@@ -324,6 +329,7 @@ fn load_torrent_details_internal(
         if let Ok(mut n) = ctrl_bg.details.note_text.lock() {
             *n = note_text.clone();
         }
+        ctrl_bg.details.set_note_for_hash(&hash_norm, &note_text);
         if let Ok(mut w) = ctrl_bg.details.watched_ids.lock() {
             *w = watched_ids.clone();
         }

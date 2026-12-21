@@ -31,6 +31,8 @@ pub mod settings;
 pub mod settings_merge;
 pub mod storage_stats;
 pub mod sync;
+pub mod table_config;
+pub mod table_types;
 pub mod title_clean;
 pub mod torrents_logic;
 pub mod ui_appearance;
@@ -136,6 +138,11 @@ pub use sync::{
     default_module_order, default_workspace_presets, is_newer_version, BackupSchedule,
     DbConflictResolution, SecretBundle, WebDavProvider, WebDavSettings, WorkspaceLayoutPayload,
     WorkspaceSettings,
+};
+pub use table_config::{
+    compute_seeds_heat, compute_size_heat, split_clean_title_and_release, TableActionId,
+    TableActionState, TableColumnId, TableColumnState, TableConfig, TableDensity, TablePreset,
+    TableWidthMode,
 };
 pub use torrents_logic::{
     build_magnet_with_trackers, count_filters, detect_is_series, extract_magnet_from_clipboard,

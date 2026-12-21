@@ -26,6 +26,7 @@ pub struct DetailsContext {
     pub card_play_labels: Mutex<HashMap<String, String>>,
     pub positions_by_key: Mutex<HashMap<(String, i32), (u64, u64)>>,
     pub series_updates: Mutex<HashMap<String, SeriesUpdateNotice>>,
+    pub notes_by_hash: Mutex<HashMap<String, String>>,
     pub poster_rescan_gen: AtomicU64,
     pub poster_notify: tokio::sync::Notify,
 }
@@ -52,6 +53,7 @@ impl Default for DetailsContext {
             card_play_labels: Mutex::new(HashMap::new()),
             positions_by_key: Mutex::new(HashMap::new()),
             series_updates: Mutex::new(HashMap::new()),
+            notes_by_hash: Mutex::new(HashMap::new()),
             poster_rescan_gen: AtomicU64::new(0),
             poster_notify: tokio::sync::Notify::new(),
         }
@@ -301,6 +303,42 @@ impl DetailsContext {
 
     pub fn series_updates_count(&self) -> usize {
         self.series_updates.lock().map(|m| m.len()).unwrap_or(0)
+    }
+
+    pub fn seed_notes_map(&self, notes_map: HashMap<String, String>) {
+        if let Ok(mut map) = self.notes_by_hash.lock() {
+            for (h, note) in notes_map {
+                let k = h.trim().to_ascii_lowercase();
+                let v = note.trim().to_string();
+                if !k.is_empty() && !v.is_empty() {
+                    map.insert(k, v);
+                }
+            }
+        }
+    }
+
+    pub fn set_note_for_hash(&self, hash: &str, note: &str) {
+        let key = hash.trim().to_ascii_lowercase();
+        if key.is_empty() {
+            return;
+        }
+        let val = note.trim().to_string();
+        if let Ok(mut map) = self.notes_by_hash.lock() {
+            if val.is_empty() {
+                map.remove(&key);
+            } else {
+                map.insert(key, val);
+            }
+        }
+    }
+
+    pub fn get_note_for_hash(&self, hash: &str) -> String {
+        let key = hash.trim().to_ascii_lowercase();
+        self.notes_by_hash
+            .lock()
+            .ok()
+            .and_then(|m| m.get(&key).cloned())
+            .unwrap_or_default()
     }
 }
 

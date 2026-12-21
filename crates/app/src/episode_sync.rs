@@ -166,14 +166,19 @@ pub fn bootstrap_episode_sync(ctrl: &Arc<AppController>, weak: slint::Weak<MainW
             }
             if let Ok(notes) = c_db.db.list_all_torrent_notes() {
                 let mut map = HashMap::new();
+                let mut notes_map = HashMap::new();
                 for n in notes {
                     let h = n.hash.trim().to_ascii_lowercase();
                     let set = parse_watched_files_json(&n.watched_files_json);
+                    if !h.is_empty() && !n.note.trim().is_empty() {
+                        notes_map.insert(h.clone(), n.note);
+                    }
                     if !h.is_empty() && !set.is_empty() {
                         map.insert(h, set);
                     }
                 }
                 c_db.details.seed_watched_map(map);
+                c_db.details.seed_notes_map(notes_map);
             }
         })
         .await;

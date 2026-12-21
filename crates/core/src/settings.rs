@@ -11,6 +11,7 @@ use crate::series_tracker::SeriesTrackerSettings;
 pub use crate::settings_merge::{merge_settings, SettingsMergeResult};
 use crate::settings_merge::generate_device_id;
 use crate::sync::{WebDavSettings, WorkspaceSettings};
+use crate::table_config::TableConfig;
 use crate::ui_appearance::UiAppearanceSettings;
 use crate::vpn::AmneziaSettings;
 
@@ -51,11 +52,7 @@ pub enum Language {
     En,
 }
 
-impl Default for Language {
-    fn default() -> Self {
-        Self::Ru
-    }
-}
+impl Default for Language { fn default() -> Self { Self::Ru } }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -65,11 +62,7 @@ pub enum SidebarMode {
     Hidden,
 }
 
-impl Default for SidebarMode {
-    fn default() -> Self {
-        Self::Full
-    }
-}
+impl Default for SidebarMode { fn default() -> Self { Self::Full } }
 
 impl SidebarMode {
     pub fn cycle(self) -> Self {
@@ -424,6 +417,7 @@ pub struct AppSettings {
     pub series_tracker: SeriesTrackerSettings,
     pub p2p: P2pSettings,
     pub ui: UiAppearanceSettings,
+    pub table_config: TableConfig,
     pub update_repo: String,
     pub update_include_prereleases: Option<bool>,
     #[serde(flatten)]
@@ -467,6 +461,7 @@ impl Default for AppSettings {
             series_tracker: SeriesTrackerSettings::default(),
             p2p: P2pSettings::default(),
             ui: UiAppearanceSettings::default(),
+            table_config: TableConfig::default(),
             update_repo: "sasha89sp/TorrServerUI".to_string(),
             update_include_prereleases: None,
             extra: BTreeMap::new(),
@@ -481,6 +476,7 @@ impl AppSettings {
         self.updated_at = Utc::now().timestamp();
         self.engine = self.engine.clone().normalized();
         self.ui = self.ui.clone().normalized();
+        self.table_config = self.table_config.clone().normalized();
     }
 
     pub fn effective_app_title(&self) -> &'static str {

@@ -52,6 +52,7 @@
 - `crates/core/src/search_advice.rs` — классификатор результатов поиска (`analyze_search_result`, `SearchAdviceKind`: *«Оптимально»*, *«Большой файл»*, *«Нет источников»*).
 - `crates/core/src/history.rs` — доменная модель истории просмотров и избранного (`HistoryStore`, `HistoryEntry`, лимит 200 записей с сохранением избранных).
 - `crates/core/src/sync.rs` — модели WebDAV (`WebDavProvider`, `BackupSchedule`, `WebDavSettings`), Workspace (`WorkspaceSettings`, `WorkspaceLayoutPayload`, дефолтные пресеты), `SecretBundle` (включая `kinopoisk_api_key`, `tmdb_api_key`, `jacred_api_key` и `amnezia_configs_json`), `DbConflictResolution` и сравнение SemVer (`is_newer_version`).
+- `crates/core/src/table_types.rs`, `crates/core/src/table_config.rs` — доменная модель единой таблицы Argus (`TableColumnId` [20 столбцов], `TableActionId` [10 кнопок], `TableWidthMode`, `TableDensity`, `TablePreset`, `TableConfig`, `split_clean_title_and_release`, расчёт тепловой подсветки сидов и размера).
 - `crates/core/src/updates.rs` — нормализация `update_repo`, парсер `checksums.txt` (`parse_sha256_checksums`) и подбор релизного ассета ОС (`expected_os_asset_keywords`).
 - `crates/core/src/vpn.rs` — доменная логика AmneziaWG (`AmneziaMode`, `AmneziaConfigEntry`, парсер `.conf`/`vpn://...`, `TrackerFailCache` на 20 мин, прямые IPv4-адреса и помощники Cloudflare WARP `Endpoint`, реэкспорт `vpn_types`).
 - `crates/core/src/vpn_types.rs` — типы гибридного обхода блокировок (`VpnBackendKind::External`/`EmbeddedRust`/`Auto`, `TorSettings` с `bridge_lines()`, `VpnStatus`, детект параметров AWG 2.0+ `uses_awg_v2_extensions`).
@@ -231,6 +232,8 @@
 - `crates/core/src/ui_appearance.rs` — модель 14 переключаемых параметров оформления, навигации (`Top`/`Side`), шрифтов, плотности и анимаций (`Full`/`Minimal`/`Off`) с нормализацией и unit-тестами.
 - `crates/ui/ui/theme.slint` — глобальный синглтон `Theme` (по умолчанию графитовая тёмная тема Argus `#191919`/`#202020`/`#2B2B2B` + акцент `#4CC2FF`, Light, системный акцент, плотность, шрифты, анимации `0–240 мс`, палитра спарклайнов).
 - `crates/ui/ui/appearance_state.slint` — глобальный `AppearanceState` с 14 переключателями UI, 24-точечными массивами спарклайнов, фильтром категорий настроек и колбэками.
+- `crates/ui/ui/table_config_state.slint` — глобальный `TableConfigState` для единой таблицы Argus (видимость/ширина/порядок 20 столбцов, 10 кнопок действий, пресеты, плотность, режимы ширины, сводка, оверлеи контекстных меню и ресайза).
+- `crates/ui/ui/components/unified_table.slint`, `unified_table_row.slint`, `table_overlays.slint`, `table_config_panel.slint` — общий переиспользуемый компонент таблицы Argus для «Поиск и Топ» и «Раздачи», однострочные ячейки, перетягивание/автоподгон ширины, перетаскивание заголовков, ПКМ-меню шапки/строк и переиспользуемая панель настройки таблицы (также в «Конструкторе»).
 - `crates/ui/ui/strings.slint` — глобальный синглтон `Strings` (`ru`/`en`).
 - `crates/ui/ui/types.slint` — структуры моделей Slint (включая `rating-kp`/`rating-imdb` в `TorrentSummaryRow`, `PlaylistRow`, `DownloadItemRow`, `StorageCategoryRow`, `AmneziaConfigRow`).
 - `crates/ui/ui/details_state.slint` — глобальный синглтон `DetailsState` (состояние панели деталей, раздельные рейтинги КП/IMDb, подзаголовок, трейлер, источник трекера, умный `smart-play-label`, офлайн-статус, лайтбокс).
@@ -544,6 +547,7 @@
 - `crates/app/src/diagnostics_tasks.rs` — фоновые задачи диагностики: автопроверка (7 подсистем), 2-секундный Live-профайлер и Markdown-снимок без секретов.
 - `crates/app/src/diagnostics_autofix.rs` — сценарий «Починить в 1 клик» в Диагностике (сброс кэша сбоев VPN/Tor, перезапуск офлайн-MatriX, проверка AWG и трекеров, сжатие кэша) и диспетчер нативных уведомлений ОС `notify_os_if_enabled`.
 - `crates/app/src/torrents_ui.rs` — рендер списка раздач со структурным fingerprint-диффингом (`LAST_TORRENTS_FP`), исключающим лишние пересборки `VecModel` при простое.
+- `crates/app/src/table_bridge.rs`, `table_rows.rs`, `table_actions.rs` — мост единой таблицы Argus: синхронизация `TableConfigState`, построение и типозависимая сортировка 20 столбцов для Поиска/Раздач, расчёт сводки и автоширины, перестановка перетаскиванием и обработчики выбора/действий строк.
 - `crates/app/src/ui_strings_stage67.rs` — синхронизация строк локализации `ru`/`en` для экранов Этапов 6–7.
 - `crates/app/src/ui_sync.rs` — синхронизация темы, локализации, мини-пульта, логов, настроек движка и плееров со Slint UI (с реэкспортом `torrents_ui`).
 - `crates/app/src/appearance_bridge.rs` — мост `UiAppearanceSettings` → `Theme`/`AppearanceState`, 24-точечные кольцевые буферы спарклайнов (нулевая работа при отключении), Rust-фильтрация категорий настроек и все 17 колбэков.

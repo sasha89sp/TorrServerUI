@@ -50,7 +50,19 @@ pub fn wire_stage3_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             let next_sort = index_to_sort(idx);
             if let Ok(mut g) = c.engine.active_sort.lock() { *g = next_sort; }
             c.downloads.lan_bridge.set_sort(next_sort);
-            if let Some(win) = w.upgrade() { re_render_torrents_from_cache(&c, &win); }
+            let (col, desc) = match idx {
+                1 => (torrserver_core::TableColumnId::Date, false),
+                2 => (torrserver_core::TableColumnId::Title, false),
+                3 => (torrserver_core::TableColumnId::Size, true),
+                4 => (torrserver_core::TableColumnId::Speed, true),
+                _ => (torrserver_core::TableColumnId::Date, true),
+            };
+            c.mutate_settings(|s| { s.table_config.sort_col = col; s.table_config.sort_desc = desc; });
+            crate::torrents_ui::invalidate_torrents_ui_fingerprint();
+            if let Some(win) = w.upgrade() {
+                crate::table_bridge::sync_table_config_to_ui(&c, &win);
+                re_render_torrents_from_cache(&c, &win);
+            }
         });
     }
     {

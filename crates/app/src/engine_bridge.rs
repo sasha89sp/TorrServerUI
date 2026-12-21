@@ -126,6 +126,7 @@ pub fn re_render_torrents_from_cache(ctrl: &Arc<AppController>, ui: &MainWindow)
         .unwrap_or_default();
 
     push_torrents_view_to_ui(
+        ctrl,
         ui,
         &torrents,
         &ctrl.playlists,

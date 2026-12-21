@@ -3,6 +3,7 @@ import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { WorkspaceState } from "../stage67_state.slint";
 import { SelectDropdown } from "ui_controls.slint";
+import { TableConfigPanel } from "table_config_panel.slint";
 
 component WsBtn inherits Rectangle {
     in property <string> label;
@@ -431,6 +432,8 @@ export component WorkspaceView inherits Rectangle {
                     }
                 }
             }
+
+            TableConfigPanel { compact: root.compact; }
         }
     }
 }

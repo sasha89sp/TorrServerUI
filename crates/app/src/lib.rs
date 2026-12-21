@@ -92,6 +92,7 @@ mod simple_mode_bridge;
 mod stage8_helpers;
 mod sync_security_bridge;
 mod sync_security_state;
+mod table_actions; mod table_bridge; mod table_rows;
 mod tor_bridge;
 mod torrent_actions;
 mod torrent_import;

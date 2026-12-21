@@ -1,0 +1,120 @@
+import {
+    TableColumnMeta, TableActionMeta, TableSummaryData, MediaTableRow
+} from "types.slint";
+
+export global TableConfigState {
+    in-out property <[TableColumnMeta]> all-columns;
+    in-out property <[TableColumnMeta]> visible-columns;
+    in-out property <[TableActionMeta]> actions;
+    in-out property <[MediaTableRow]> torrents-rows;
+    in-out property <[MediaTableRow]> search-rows;
+    in-out property <TableSummaryData> torrents-summary: {
+        count-text: "0", size-text: "—", seeds-max-text: "—", speed-text: "—", ram-text: "—"
+    };
+    in-out property <TableSummaryData> search-summary: {
+        count-text: "0", size-text: "—", seeds-max-text: "—", speed-text: "—", ram-text: "—"
+    };
+
+    in-out property <string> sort-col-id: "seeds";
+    in-out property <bool> sort-desc: true;
+    in-out property <int> width-mode: 0; // 0=Auto, 1=Full
+    in-out property <int> density: 1; // 0=Compact(30px), 1=Normal(38px), 2=Spacious(46px)
+    in-out property <bool> show-summary: true;
+    in-out property <bool> heat-tints: true;
+    in-out property <int> preset: 1; // 0=Minimal, 1=Basic, 2=Extended
+    in-out property <int> other-visible-width-px: 1120;
+    in-out property <int> total-visible-width-px: 1460;
+
+    // Fast action visibility flags (synced by Rust)
+    in-out property <bool> act-play: true;
+    in-out property <bool> act-tv: true;
+    in-out property <bool> act-download: true;
+    in-out property <bool> act-favorite: true;
+    in-out property <bool> act-more: true;
+    in-out property <bool> act-versions: false;
+    in-out property <bool> act-share: false;
+    in-out property <bool> act-watched: false;
+    in-out property <bool> act-m3u: false;
+    in-out property <bool> act-delete: false;
+
+    // Overlays: Settings Modal, Header RMB Menu, Row RMB / ⋮ Menu, Resize Guide
+    in-out property <bool> config-modal-open: false;
+    in-out property <bool> header-menu-open: false;
+    in-out property <length> header-menu-x: 0px;
+    in-out property <length> header-menu-y: 0px;
+    in-out property <string> header-menu-col-id: "";
+    in-out property <string> header-menu-col-label: "";
+    in-out property <bool> header-menu-col-pinned: false;
+
+    in-out property <bool> row-menu-open: false;
+    in-out property <length> row-menu-x: 0px;
+    in-out property <length> row-menu-y: 0px;
+    in-out property <int> row-menu-mode: 0; // 0=search, 1=torrents
+    in-out property <string> row-menu-id: "";
+    in-out property <string> row-menu-title: "";
+    in-out property <bool> row-menu-can-versions: false;
+    in-out property <bool> row-menu-can-m3u: false;
+    in-out property <bool> row-menu-can-drop: false;
+    in-out property <bool> row-menu-has-topic: false;
+    in-out property <bool> row-menu-favorite: false;
+    in-out property <bool> row-menu-watched: false;
+
+    in-out property <bool> resize-active: false;
+    in-out property <length> resize-guide-x: 0px;
+    in-out property <string> drag-col-id: "";
+
+    out property <length> row-height-px: density == 0 ? 30px : (density == 2 ? 46px : 38px);
+
+    public function close-menus() {
+        header-menu-open = false;
+        row-menu-open = false;
+    }
+
+    public function open-header-menu(col-id: string, label: string, pinned: bool, px: length, py: length) {
+        row-menu-open = false;
+        header-menu-col-id = col-id;
+        header-menu-col-label = label;
+        header-menu-col-pinned = pinned;
+        header-menu-x = px;
+        header-menu-y = py;
+        header-menu-open = true;
+    }
+
+    public function open-row-menu(
+        mode: int, row-id: string, title: string,
+        can-versions: bool, can-m3u: bool, can-drop: bool, has-topic: bool,
+        fav: bool, watched: bool, px: length, py: length
+    ) {
+        header-menu-open = false;
+        row-menu-mode = mode;
+        row-menu-id = row-id;
+        row-menu-title = title;
+        row-menu-can-versions = can-versions;
+        row-menu-can-m3u = can-m3u;
+        row-menu-can-drop = can-drop;
+        row-menu-has-topic = has-topic;
+        row-menu-favorite = fav;
+        row-menu-watched = watched;
+        row-menu-x = px;
+        row-menu-y = py;
+        row-menu-open = true;
+    }
+
+    callback sort-by(string);
+    callback sort-dir(string, bool);
+    callback hide-column(string);
+    callback resize-column(string, int);
+    callback autofit-column(int, string);
+    callback move-column(string, int);
+    callback reorder-by-offset(string, int);
+    callback toggle-column(string);
+    callback toggle-action(string);
+    callback set-width-mode(int);
+    callback set-density(int);
+    callback set-preset(int);
+    callback toggle-show-summary();
+    callback toggle-heat-tints();
+    callback reset-defaults();
+    callback select-row(int, string);
+    callback row-action(int, string, string);
+}

@@ -17,12 +17,13 @@ import { EmbeddedPlayerState, PlayerTrackRow, PlayerChapterRow, PlayerDeviceRow,
 import { PowerState } from "power_state.slint";
 import { MusicPlaylistsState, CustomPlaylistRow, CustomPlaylistTrackRow } from "music_playlists_state.slint";
 import { DownloadsSearchState, DlSearchRow } from "downloads_search_state.slint";
-import { P2pState } from "p2p_state.slint"; import { SidecarHubState, SidecarRow } from "sidecar_hub_state.slint"; import { TvRemoteState } from "tv_remote_state.slint"; import { SelectPickerState, ClipMenuState } from "shared_popups_state.slint";
+import { P2pState } from "p2p_state.slint"; import { SidecarHubState, SidecarRow } from "sidecar_hub_state.slint"; import { TvRemoteState } from "tv_remote_state.slint"; import { SelectPickerState, ClipMenuState } from "shared_popups_state.slint"; import { TableConfigState } from "table_config_state.slint";
 import {
     DiagnosticLogRow, TorrentSummaryRow, PlayerRow, TorrentFileRow, FrameThumbRow, PeerRow, SpeedPoint,
     SearchResultRow, HistoryItemRow, WorkspacePresetRow, ModuleOrderRow, ExternalModuleRow, SelfCheckRow,
     DetachedItemRow, PlaylistRow, DownloadItemRow, AmneziaConfigRow, StorageCategoryRow, OpenSourceCreditRow,
-    P2pRoomRow, P2pMessageRow, P2pCatalogRow, P2pBookmarkRow, P2pPeerRow, P2pGlobalSearchRow, TvAudioTrackRow
+    P2pRoomRow, P2pMessageRow, P2pCatalogRow, P2pBookmarkRow, P2pPeerRow, P2pGlobalSearchRow, TvAudioTrackRow,
+    TableColumnMeta, TableActionMeta, TableSummaryData, MediaTableRow
 } from "types.slint";
 import { Sidebar } from "components/sidebar.slint";
 import { TopNavBar } from "components/top_nav_bar.slint";
@@ -52,11 +53,12 @@ export {
     SyncSecurityState, WorkspaceState, DiagnosticsState,
     PlatformCapsState, MiniConsoleState, MobileUiState, PlaylistsState, DownloadsState, VpnState, SeriesTrackerState,
     ShareState, BrowserState, BrowserBookmarkRow, EmbeddedPlayerState, PlayerTrackRow, PlayerChapterRow, PlayerDeviceRow, PlayerBookmarkRow, PlayerPlaylistRow, PowerState, MusicPlaylistsState, CustomPlaylistRow, CustomPlaylistTrackRow, DownloadsSearchState, DlSearchRow,
-    P2pState, P2pRoomRow, P2pMessageRow, P2pCatalogRow, P2pBookmarkRow, P2pPeerRow, P2pGlobalSearchRow, SidecarHubState, SidecarRow, TvRemoteState, TvAudioTrackRow, SelectPickerState, ClipMenuState,
+    P2pState, P2pRoomRow, P2pMessageRow, P2pCatalogRow, P2pBookmarkRow, P2pPeerRow, P2pGlobalSearchRow, SidecarHubState, SidecarRow, TvRemoteState, TvAudioTrackRow, SelectPickerState, ClipMenuState, TableConfigState,
     DetachedWindow, DiagnosticLogRow, TorrentSummaryRow, PlayerRow, TorrentFileRow,
     FrameThumbRow, PeerRow, SpeedPoint, SearchResultRow, HistoryItemRow,
     WorkspacePresetRow, ModuleOrderRow, ExternalModuleRow, SelfCheckRow, DetachedItemRow,
-    PlaylistRow, DownloadItemRow, AmneziaConfigRow, StorageCategoryRow, OpenSourceCreditRow
+    PlaylistRow, DownloadItemRow, AmneziaConfigRow, StorageCategoryRow, OpenSourceCreditRow,
+    TableColumnMeta, TableActionMeta, TableSummaryData, MediaTableRow
 }
 
 export component MainWindow inherits Window {
@@ -166,7 +168,6 @@ export component MainWindow inherits Window {
     callback toggle-high-priority();
     callback trigger-db-backup();
     callback detach-requested();
-
     // Stage 3: Torrents callbacks
     callback add-magnet(string);
     callback paste-and-add();
@@ -183,7 +184,6 @@ export component MainWindow inherits Window {
     callback download-all-m3u();
     callback export-torrents-json();
     callback import-torrents-json();
-
     // Stage 3: Engine & Players callbacks
     callback set-engine-mode(int);
     callback save-engine-connection(string, string, string, string);
@@ -215,7 +215,6 @@ export component MainWindow inherits Window {
     property <int> visible-pane-count: show-slot3 ? 3 : (show-slot2 ? 2 : 1);
     property <bool> top-nav-active: layout-mode != 2 && AppearanceState.nav-position == 1;
     property <length> pane-width: (root.viewport-width - ((layout-mode == 2 || top-nav-active) ? 0px : (effective-sidebar-mode == 0 ? 244px : (effective-sidebar-mode == 1 ? 56px : 0px)))) / root.visible-pane-count;
-
     forward-focus: hotkey-scope;
 
     hotkey-scope := FocusScope {
@@ -226,6 +225,8 @@ export component MainWindow inherits Window {
             if (event.text == Key.F9) { DiagnosticsState.capture-monitor-screenshot(); return EventResult.accept; }
             if (DiagnosticsState.monitor-active && event.text != "") { DiagnosticsState.log-monitor-event("key", event.text); }
             if (event.text == Key.Escape) {
+                if (TableConfigState.header-menu-open || TableConfigState.row-menu-open) { TableConfigState.close-menus(); return EventResult.accept; }
+                if (TableConfigState.config-modal-open) { TableConfigState.config-modal-open = false; return EventResult.accept; }
                 if (SelectPickerState.open) { SelectPickerState.close-picker(); return EventResult.accept; }
                 if (ClipMenuState.open) { ClipMenuState.close-menu(); return EventResult.accept; }
                 if (EmbeddedPlayerState.open) { EmbeddedPlayerState.close-player(); return EventResult.accept; }
@@ -346,7 +347,6 @@ export component MainWindow inherits Window {
                             x: 0px; y: 0px; width: ws-area.width / root.visible-pane-count; height: ws-area.height; clip: true;
                             VerticalLayout {
                                 width: parent.width; height: parent.height; spacing: 0px;
-
                     if active-tab == 0 : TorrentsView {
                         vertical-stretch: 1; layout-mode: root.layout-mode; pane-width: root.pane-width;
                         torrents: root.torrents; active-filter: root.active-filter; active-sort: root.active-sort;

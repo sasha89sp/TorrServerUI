@@ -158,6 +158,7 @@ impl AppController {
         sync_downloads_ui(self, ui);
         crate::music_bridge::sync_music_ui(self, ui);
         crate::series_tracker_bridge::sync_series_tracker_ui(self, ui);
+        crate::table_bridge::sync_table_config_to_ui(self, ui);
 
         self.wire_callbacks(ui);
         wire_stage3_callbacks(self, ui);
@@ -186,6 +187,7 @@ impl AppController {
         crate::simple_mode_bridge::wire_simple_mode_callbacks(self, ui);
         crate::appearance_bridge::wire_appearance_callbacks(self, ui);
         crate::sidecar_hub_bridge::wire_sidecar_hub_callbacks(self, ui);
+        crate::table_bridge::wire_table_callbacks(self, ui);
         crate::embedded_player_bridge::sync_and_wire_embedded_player(self, ui);
         #[cfg(feature = "p2p-community")]
         crate::p2p_ui_bridge::sync_and_wire_p2p(self, ui);

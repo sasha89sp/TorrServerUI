@@ -3,9 +3,10 @@ import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { SearchState } from "../search_history_state.slint";
 import { MiniConsoleState, PlatformCapsState, PlaylistsState } from "../stage8_state.slint";
-import { SearchResultCard } from "search_result_card.slint";
 import { SearchInspector } from "search_inspector.slint";
 import { SearchFilterBar } from "search_filter_bar.slint";
+import { TableConfigState } from "../table_config_state.slint";
+import { UnifiedTable } from "unified_table.slint";
 
 component SearchChip inherits Rectangle {
     in property <string> label;
@@ -276,6 +277,13 @@ export component SearchView inherits Rectangle {
                     clicked => { SearchState.toggle-inspector(); }
                 }
 
+                if !narrow-pane : SearchIconChip {
+                    icon: @image-url("../icons/sliders.svg");
+                    label: "Столбцы";
+                    tooltip-text: "Настройка столбцов, порядка, плотности и кнопок таблицы";
+                    clicked => { TableConfigState.config-modal-open = true; }
+                }
+
                 if !narrow-pane && !PlatformCapsState.simple-mode : SearchIconChip {
                     icon: @image-url("../icons/settings.svg");
                     label: "JacRed";
@@ -318,6 +326,11 @@ export component SearchView inherits Rectangle {
                             SearchState.toggle-inspector();
                             if !SearchState.show-inspector { root.drawer-open = false; }
                         }
+                    }
+                    SearchIconChip {
+                        icon: @image-url("../icons/sliders.svg");
+                        label: "Столбцы";
+                        clicked => { TableConfigState.config-modal-open = true; }
                     }
                     if !PlatformCapsState.simple-mode : SearchIconChip {
                         icon: @image-url("../icons/settings.svg");
@@ -382,72 +395,17 @@ export component SearchView inherits Rectangle {
                 }
             }
 
-            // Empty State or Results List
-            if SearchState.results.length == 0 : Rectangle {
+            // Shared Unified Argus Table
+            UnifiedTable {
                 vertical-stretch: 1;
-                border-radius: Theme.radius-card;
-                background: Theme.bg-surface;
-                border-width: 1px;
-                border-color: Theme.border-default;
-
-                VerticalLayout {
-                    alignment: center;
-                    spacing: 8px;
-                    padding: 24px;
-                    Text {
-                        text: SearchState.loading ? "Загружаем популярные фильмы и новинки..." : Strings.search-empty-title;
-                        color: Theme.text-primary;
-                        font-size: Theme.font-panel-title;
-                        font-weight: 600;
-                        horizontal-alignment: center;
-                    }
-                    Text {
-                        text: Strings.search-empty-hint;
-                        color: Theme.text-secondary;
-                        font-size: Theme.font-body;
-                        horizontal-alignment: center;
-                        wrap: word-wrap;
-                    }
-                    if !SearchState.loading : HorizontalLayout {
-                        alignment: center;
-                        padding-top: 4px;
-                        RowIconBtn {
-                            label: "Загрузить «Топ»";
-                            primary: true;
-                            clicked => { SearchState.load-top24(); }
-                        }
-                    }
-                }
-            }
-
-            if SearchState.results.length > 0 : search-sv := LiteScrollView {
-                vertical-stretch: 1;
-                h-scroll: false;
-                VerticalLayout {
-                    width: search-sv.visible-width;
-                    padding-bottom: compact-card ? 24px : 8px;
-                    spacing: 6px;
-                    alignment: start;
-
-                    for item in SearchState.results : SearchResultCard {
-                        item: item;
-                        selected: item.id == SearchState.selected-id;
-                        compact: root.compact-card;
-                        select-clicked => {
-                            SearchState.select-result(item.id);
-                            if !inline-inspector && SearchState.show-inspector {
-                                root.drawer-open = true;
-                            }
-                        }
-                        play-clicked => { SearchState.add-and-play-result(item.id); }
-                        cast-tv-clicked => { SearchState.cast-result-to-tv(item.id); }
-                        download-clicked => { SearchState.download-result-offline(item.id); }
-                        add-clicked => { SearchState.add-result(item.id); }
-                        find-versions-clicked => { SearchState.find-all-versions(item.id, false); }
-                        favorite-clicked => { SearchState.toggle-result-favorite(item.id); }
-                        open-topic-clicked => { SearchState.open-result-topic(item.topic-url); }
-                    }
-                }
+                mode: 0;
+                rows: TableConfigState.search-rows;
+                summary: TableConfigState.search-summary;
+                empty-title: SearchState.loading ? "Загружаем популярные фильмы и новинки..." : Strings.search-empty-title;
+                empty-hint: Strings.search-empty-hint;
+                empty-action-label: SearchState.loading ? "" : "Загрузить «Топ»";
+                empty-action => { SearchState.load-top24(); }
+                row-clicked(_) => { if !inline-inspector && SearchState.show-inspector { root.drawer-open = true; } }
             }
         }
 

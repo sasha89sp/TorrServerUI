@@ -13,6 +13,7 @@ use crate::downloads_bridge::DownloadsContext;
 use crate::music_state::MusicContext;
 use crate::playlists_bridge::PlaylistsContext;
 use crate::ui_sync::{filter_to_index, sort_to_index};
+use crate::viewmodel::AppController;
 
 thread_local! {
     static LAST_TORRENTS_FP: RefCell<Option<u64>> = const { RefCell::new(None) };
@@ -56,6 +57,7 @@ pub fn invalidate_torrents_ui_fingerprint() {
 
 #[allow(clippy::too_many_arguments)]
 pub fn push_torrents_view_to_ui(
+    ctrl: &AppController,
     ui: &MainWindow,
     all_torrents: &[TorrentItem],
     playlists: &PlaylistsContext,
@@ -117,6 +119,11 @@ pub fn push_torrents_view_to_ui(
     visible.len().hash(&mut hasher);
     needle.hash(&mut hasher);
     show_card_ratings.hash(&mut hasher);
+    ctrl.details.current_selected_hash().hash(&mut hasher);
+    if let Ok(s) = ctrl.settings.lock() {
+        (s.table_config.sort_col as u8).hash(&mut hasher);
+        s.table_config.sort_desc.hash(&mut hasher);
+    }
     for t in &visible {
         t.hash.hash(&mut hasher);
         t.title.hash(&mut hasher);
@@ -153,6 +160,8 @@ pub fn push_torrents_view_to_ui(
         return;
     }
     LAST_TORRENTS_FP.with(|c| *c.borrow_mut() = Some(fp));
+
+    crate::table_bridge::push_torrent_table_rows(ctrl, ui, &visible, show_card_ratings);
 
     let rows: Vec<TorrentSummaryRow> = visible
         .into_iter()
