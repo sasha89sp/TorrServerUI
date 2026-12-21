@@ -223,7 +223,7 @@ fn run_win32_webview2_window(
         }
 
         crate::window_win::apply_window_dark_titlebar(hwnd as isize, is_dark);
-        crate::window_win::apply_window_icon(hwnd as isize);
+        crate::win_icon::apply_window_icon(hwnd as isize);
         ShowWindow(hwnd, SW_SHOW);
         UpdateWindow(hwnd);
 
