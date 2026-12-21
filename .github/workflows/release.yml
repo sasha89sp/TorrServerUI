@@ -2,66 +2,81 @@ name: Publish GitHub Release (Windows + macOS + Android)
 
 on:
   push:
-    branches: [main]
     tags: ["v*"]
-    paths-ignore:
-      - 'src/**'
-      - 'public/**'
-      - 'index.html'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'tsconfig.json'
-      - 'vite.config.ts'
-      - 'README.md'
-      - 'BUGS.md'
-      - 'DECISIONS.md'
-      - 'ATLAS.md'
-      - 'SPEC.md'
-      - 'ARCHITECTURE.md'
-      - 'DESIGN_SYSTEM.md'
-      - 'AGENTS.md'
   workflow_dispatch:
     inputs:
       final_release:
-        description: "Финальный релиз v<версия> (снимает -rc- и включает ThinLTO)"
+        description: "Финальный релиз v<версия> (все 3 ОС + ThinLTO + тесты)"
+        required: false
+        type: boolean
+        default: false
+      build_windows:
+        description: "Собирать Windows x64"
+        required: false
+        type: boolean
+        default: true
+      build_macos:
+        description: "Собирать macOS"
+        required: false
+        type: boolean
+        default: true
+      build_android:
+        description: "Собирать Android ARM64 APK"
+        required: false
+        type: boolean
+        default: false
+      macos_universal:
+        description: "macOS: собрать x64 + Universal DMG (иначе только быстрый arm64)"
+        required: false
+        type: boolean
+        default: false
+      skip_bundle:
+        description: "Супербыстро: без перепаковки mpv и сайдкаров (только бинарник AsrX)"
         required: false
         type: boolean
         default: false
       use_lto:
-        description: "Включить ThinLTO-оптимизацию (для тестового прогона; при финальном включается сама)"
+        description: "Включить ThinLTO-оптимизацию (медленная сборка)"
         required: false
         type: boolean
         default: false
       run_tests:
-        description: "Запустить все автотесты (Windows, macOS, Android)"
+        description: "Запустить автотесты выбранных платформ"
         required: false
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: write
 
 jobs:
   build-windows:
+    if: ${{ github.ref_type == 'tag' || inputs.final_release == true || inputs.build_windows == true }}
     uses: ./.github/workflows/build-windows.yml
     with:
       rc_number: ${{ (github.ref_type != 'tag' && inputs.final_release != true) && format('{0}', github.run_number) || '' }}
       use_lto: ${{ github.ref_type == 'tag' || inputs.final_release == true || inputs.use_lto == true }}
-      run_tests: ${{ github.ref_type == 'tag' || github.event_name != 'workflow_dispatch' || inputs.run_tests == true }}
+      run_tests: ${{ github.ref_type == 'tag' || inputs.final_release == true || inputs.run_tests == true }}
+      skip_bundle: ${{ github.ref_type != 'tag' && inputs.final_release != true && inputs.skip_bundle == true }}
 
   build-macos:
+    if: ${{ github.ref_type == 'tag' || inputs.final_release == true || inputs.build_macos == true }}
     uses: ./.github/workflows/build-macos.yml
     with:
       rc_number: ${{ (github.ref_type != 'tag' && inputs.final_release != true) && format('{0}', github.run_number) || '' }}
       use_lto: ${{ github.ref_type == 'tag' || inputs.final_release == true || inputs.use_lto == true }}
-      run_tests: ${{ github.ref_type == 'tag' || github.event_name != 'workflow_dispatch' || inputs.run_tests == true }}
+      run_tests: ${{ github.ref_type == 'tag' || inputs.final_release == true || inputs.run_tests == true }}
+      macos_universal: ${{ github.ref_type == 'tag' || inputs.final_release == true || inputs.macos_universal == true }}
+      skip_bundle: ${{ github.ref_type != 'tag' && inputs.final_release != true && inputs.skip_bundle == true }}
 
   build-android:
+    if: ${{ github.ref_type == 'tag' || inputs.final_release == true || inputs.build_android == true }}
     uses: ./.github/workflows/build-android.yml
     with:
       rc_number: ${{ (github.ref_type != 'tag' && inputs.final_release != true) && format('{0}', github.run_number) || '' }}
       use_lto: ${{ github.ref_type == 'tag' || inputs.final_release == true || inputs.use_lto == true }}
-      run_tests: ${{ github.ref_type == 'tag' || github.event_name != 'workflow_dispatch' || inputs.run_tests == true }}
+      run_tests: ${{ github.ref_type == 'tag' || inputs.final_release == true || inputs.run_tests == true }}
+      skip_bundle: ${{ github.ref_type != 'tag' && inputs.final_release != true && inputs.skip_bundle == true }}
     secrets: inherit
 
   publish-release:
@@ -168,12 +183,12 @@ jobs:
           built = []
           for label, res in [
               ("Windows x64", os.environ.get("WIN_RESULT", "")),
-              ("macOS Universal", os.environ.get("MAC_RESULT", "")),
+              ("macOS", os.environ.get("MAC_RESULT", "")),
               ("Android ARM64", os.environ.get("AND_RESULT", "")),
           ]:
               if res == "success":
                   built.append(f"{label} ✅")
-              elif res:
+              elif res and res != "skipped":
                   built.append(f"{label} ⚠️ ({res})")
           platforms_note = "\n\n### Собранные платформы\n- " + "\n- ".join(built) if built else ""
 

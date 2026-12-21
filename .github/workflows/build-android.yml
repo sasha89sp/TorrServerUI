@@ -13,6 +13,11 @@ on:
         required: false
         type: boolean
         default: true
+      skip_bundle:
+        description: "Fast APK build (skip optional libmpv/sidecar downloads)"
+        required: false
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       rc_number:
@@ -27,6 +32,10 @@ on:
         required: false
         type: boolean
         default: true
+      skip_bundle:
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -115,7 +124,7 @@ jobs:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_RELEASE_DEBUG: "0"
       ASRX_RC_NUMBER: ${{ inputs.rc_number }}
-      CARGO_PROFILE_RELEASE_LTO: ${{ inputs.use_lto && 'thin' || 'false' }}
+      CARGO_PROFILE_RELEASE_LTO: ${{ inputs.use_lto && 'thin' || 'off' }}
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.use_lto && '1' || '16' }}
       CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ inputs.use_lto && 's' || '1' }}
 
@@ -319,6 +328,7 @@ jobs:
           echo "Verified AArch64 ELF binary bundled at ${MATRIX_SO} (${SIZE_BYTES} bytes)"
 
       - name: Bundle optional libmpv.so (arm64-v8a) and verify dependencies
+        if: ${{ inputs.skip_bundle != true }}
         run: |
           set +e
           JNI_DIR="android/app/src/main/jniLibs/arm64-v8a"
@@ -379,6 +389,7 @@ jobs:
           exit 0
 
       - name: Bundle Android W^X sidecars (Tor, lyrebird, rqbit, wireproxy, aria2c)
+        if: ${{ inputs.skip_bundle != true }}
         run: bash .github/scripts/bundle_sidecars_android.sh android/app/src/main/jniLibs/arm64-v8a
 
       - name: Set up Gradle

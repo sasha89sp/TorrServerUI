@@ -5,7 +5,7 @@ use std::sync::Arc;
 use torrserver_core::{
     percent_encode_basic, select_next_unwatched_file, DownloadSettings, TorrentNote,
 };
-use torrserver_infra::{discover_tv_renderers, DlnaRendererDevice, LanBridgeState};
+use torrserver_infra::{discover_tv_renderers, is_dlna_connection_error, DlnaRendererDevice, LanBridgeState};
 use torrserver_platform::set_clipboard_text;
 use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecModel};
 use torrserver_ui::{DetailsState, DownloadsState, MainWindow};
@@ -193,6 +193,33 @@ async fn ensure_tv_and_lan_bridge(
     })
 }
 
+async fn start_tv_cast_with_rediscover(
+    ctrl: &Arc<AppController>,
+    weak: &slint::Weak<MainWindow>,
+    params: TvCastStartParams,
+) -> Result<DlnaRendererDevice, String> {
+    let prev = params.device.clone();
+    match start_tv_cast_session(ctrl, weak, params.clone()).await {
+        Ok(()) => Ok(prev),
+        Err(err) if is_dlna_connection_error(&err) => {
+            ctrl.logger.warn(format!("DLNA Cast: retry after SSDP ({err})"));
+            let found = discover_tv_renderers(2300).await;
+            let matched = found.iter().find(|d| !prev.udn.is_empty() && d.udn == prev.udn)
+                .or_else(|| found.iter().find(|d| d.friendly_name == prev.friendly_name && d.model_name == prev.model_name))
+                .or_else(|| found.iter().find(|d| d.host_ip == prev.host_ip))
+                .or_else(|| found.first()).cloned();
+            if let Ok(mut guard) = ctrl.downloads.tv_devices.lock() { *guard = found; }
+            let (c_ui, w_ui) = (Arc::clone(ctrl), weak.clone());
+            let _ = slint::invoke_from_event_loop(move || { if let Some(win) = w_ui.upgrade() { sync_downloads_ui(&c_ui, &win); } });
+            let Some(fresh) = matched else { return Err(err); };
+            let mut retry_params = params;
+            retry_params.device = fresh.clone();
+            start_tv_cast_session(ctrl, weak, retry_params).await.map(|()| fresh)
+        }
+        Err(err) => Err(err),
+    }
+}
+
 pub fn cast_offline_to_tv_action(
     ctrl: &Arc<AppController>,
     weak: slint::Weak<MainWindow>,
@@ -245,10 +272,10 @@ pub fn cast_offline_to_tv_action(
             remux_source_input: rec.save_path.clone(),
             remux_auth_header: None,
         };
-        match start_tv_cast_session(&c, &weak, params).await {
-            Ok(()) => {
-                c.logger.info(format!("DLNA Cast -> {} ({url})", tv.friendly_name));
-                show_toast(&c.runtime, &weak, format!("Отправлено на «{}»: {title}", tv.friendly_name));
+        match start_tv_cast_with_rediscover(&c, &weak, params).await {
+            Ok(used_tv) => {
+                c.logger.info(format!("DLNA Cast -> {} ({url})", used_tv.friendly_name));
+                show_toast(&c.runtime, &weak, format!("Отправлено на «{}»: {title}", used_tv.friendly_name));
             }
             Err(err) => {
                 c.logger.warn(format!("DLNA Cast error: {err}"));
@@ -372,8 +399,8 @@ pub fn cast_torrent_to_tv_action(
             remux_source_input: remux_src,
             remux_auth_header: remux_auth,
         };
-        match start_tv_cast_session(&c, &weak, params).await {
-            Ok(()) => {
+        match start_tv_cast_with_rediscover(&c, &weak, params).await {
+            Ok(used_tv) => {
                 watched_set.insert(file_id);
                 let rec = TorrentNote {
                     hash: h.clone(),
@@ -388,8 +415,8 @@ pub fn cast_torrent_to_tv_action(
                     sync_lan_bridge_state(&c_lan);
                 });
                 let _ = client.mark_file_viewed(&h, file_id).await;
-                c.logger.info(format!("DLNA Cast -> {} ({url})", tv.friendly_name));
-                show_toast(&c.runtime, &weak, format!("Отправлено на «{}»: {media_title}", tv.friendly_name));
+                c.logger.info(format!("DLNA Cast -> {} ({url})", used_tv.friendly_name));
+                show_toast(&c.runtime, &weak, format!("Отправлено на «{}»: {media_title}", used_tv.friendly_name));
             }
             Err(err) => {
                 c.logger.warn(format!("DLNA Cast error: {err}"));

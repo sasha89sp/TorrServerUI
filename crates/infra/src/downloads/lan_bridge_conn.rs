@@ -234,7 +234,11 @@ pub(super) async fn handle_connection(
                 }
             }
             let _stream_guard = keep_stream_wake.then(|| telemetry.begin_stream());
-            forward_reqwest_response(&mut stream, resp, head_only).await;
+            if let Some(err) = forward_reqwest_response(&mut stream, resp, head_only).await {
+                if keep_stream_wake {
+                    telemetry.record_stream_error(&err);
+                }
+            }
         }
         Err(err) => {
             if let Some(ref entry) = offline_stat_fallback {

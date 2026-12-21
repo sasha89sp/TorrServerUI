@@ -13,6 +13,11 @@ on:
         required: false
         type: boolean
         default: true
+      skip_bundle:
+        description: "Fast binary-only build (skip downloading mpv & sidecars)"
+        required: false
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       rc_number:
@@ -27,6 +32,10 @@ on:
         required: false
         type: boolean
         default: true
+      skip_bundle:
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -54,7 +63,7 @@ jobs:
       - name: Cache Cargo registry and target
         uses: Swatinem/rust-cache@v2
         with:
-          key: windows-x64-test-v4
+          key: windows-x64-test-v5
           cache-on-failure: true
 
       - name: Install cargo-nextest
@@ -84,7 +93,6 @@ jobs:
             Write-Host "Using system lld-link.exe for test linking"
           }
 
-
       - name: Run workspace unit and integration tests
         run: cargo nextest run --workspace --exclude torrserver-ui --exclude torrserver-app --exclude asrx-p2p --lib --tests --target x86_64-pc-windows-msvc
 
@@ -93,13 +101,12 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       CARGO_BUILD_JOBS: "2"
-      CARGO_INCREMENTAL: "1"
+      CARGO_INCREMENTAL: "0"
       RUSTFLAGS: "-C target-feature=+crt-static -C link-arg=/STACK:8388608"
       ASRX_RC_NUMBER: ${{ inputs.rc_number }}
       CARGO_PROFILE_RELEASE_LTO: ${{ inputs.use_lto && 'thin' || 'off' }}
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.use_lto && '1' || '16' }}
       CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ inputs.use_lto && 's' || '1' }}
-
 
     steps:
       - name: Checkout repository
@@ -143,12 +150,17 @@ jobs:
             Write-Host "Using system lld-link.exe for release linking"
           }
 
-
       - name: Cache Cargo registry and target
         uses: Swatinem/rust-cache@v2
         with:
-          key: windows-x64-portable-v4-${{ inputs.use_lto && 'lto' || 'fast' }}
+          key: windows-x64-portable-v5-${{ inputs.use_lto && 'lto' || 'fast' }}
           cache-on-failure: true
+
+      - name: Pre-build torrserver-ui sequentially (prevents LLVM OOM)
+        env:
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: "0"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+        run: cargo build --release -j 1 --package torrserver-ui --target x86_64-pc-windows-msvc
 
       - name: Build AsrX.exe (portable release)
         run: cargo build --release --timings --package torrserver-app --bin AsrX --target x86_64-pc-windows-msvc
@@ -161,14 +173,22 @@ jobs:
           path: target/cargo-timings/cargo-timing.html
           if-no-files-found: ignore
 
+      - name: Cache bundled Windows sidecars and mpv
+        if: ${{ inputs.skip_bundle != true }}
+        id: cache-win-sidecars
+        uses: actions/cache@v4
+        with:
+          path: dist-win-x64
+          key: win-x64-bundle-v1-${{ hashFiles('.github/scripts/bundle_sidecars_win.ps1') }}
+
       - name: Bundle libmpv-2.dll and portable mpv.exe for built-in video/audio playback
+        if: ${{ inputs.skip_bundle != true && steps.cache-win-sidecars.outputs.cache-hit != 'true' }}
         shell: pwsh
         run: |
           $stage = "dist-win-x64"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           try {
             $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest" -Headers @{ "User-Agent" = "AsrX-CI/1.0" } -TimeoutSec 30
-            # 1) libmpv-2.dll (for in-process audio radio & embedded video)
             $devAsset = $rel.assets | Where-Object { $_.name -match '^mpv-dev-x86_64-\d+.*\.7z$' -and $_.name -notmatch 'v3' } | Select-Object -First 1
             if (-not $devAsset) {
               $devAsset = $rel.assets | Where-Object { $_.name -match 'mpv-dev-x86_64.*\.7z$' } | Select-Object -First 1
@@ -182,14 +202,9 @@ jobs:
               if ($dll) {
                 Copy-Item $dll.FullName "$stage/$($dll.Name)" -Force
                 Write-Host "Bundled $($dll.Name) ($($dll.Length) bytes) into $stage"
-              } else {
-                Write-Warning "libmpv DLL not found inside $($devAsset.name)"
               }
-            } else {
-              Write-Warning "No matching mpv-dev-x86_64 asset found in latest shinchiro release"
             }
 
-            # 2) Standalone portable mpv.exe (ready-made OSD video/audio player)
             $exeAsset = $rel.assets | Where-Object { $_.name -match '^mpv-x86_64-\d+.*\.7z$' -and $_.name -notmatch 'v3|dev|debug' } | Select-Object -First 1
             if (-not $exeAsset) {
               $exeAsset = $rel.assets | Where-Object { $_.name -match '^mpv-x86_64.*\.7z$' -and $_.name -notmatch 'dev|debug' } | Select-Object -First 1
@@ -203,17 +218,14 @@ jobs:
               if ($exe) {
                 Copy-Item $exe.FullName "$stage/mpv.exe" -Force
                 Write-Host "Bundled portable mpv.exe ($($exe.Length) bytes) into $stage"
-              } else {
-                Write-Warning "mpv.exe not found inside $($exeAsset.name)"
               }
-            } else {
-              Write-Warning "No matching mpv-x86_64 asset found in latest shinchiro release"
             }
           } catch {
             Write-Warning "Skipping MPV bundling: $($_.Exception.Message). App will fall back to external player if MPV is absent."
           }
 
       - name: Bundle ready-made sidecar binaries (MatriX, aria2c, rqbit, wireproxy, tor, lyrebird, yt-dlp)
+        if: ${{ inputs.skip_bundle != true && steps.cache-win-sidecars.outputs.cache-hit != 'true' }}
         shell: pwsh
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/bundle_sidecars_win.ps1 -Stage "dist-win-x64"
 
@@ -222,9 +234,9 @@ jobs:
         run: |
           $stage = "dist-win-x64"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
-          Copy-Item "target/x86_64-pc-windows-msvc/release/AsrX.exe" "$stage/AsrX.exe"
-          Copy-Item "target/x86_64-pc-windows-msvc/release/AsrX.exe" "AsrX-windows-x64.exe"
-          Copy-Item "CHANGELOG.md" "$stage/CHANGELOG.md"
+          Copy-Item "target/x86_64-pc-windows-msvc/release/AsrX.exe" "$stage/AsrX.exe" -Force
+          Copy-Item "target/x86_64-pc-windows-msvc/release/AsrX.exe" "AsrX-windows-x64.exe" -Force
+          Copy-Item "CHANGELOG.md" "$stage/CHANGELOG.md" -Force
           Compress-Archive -Path "$stage/*" -DestinationPath "AsrX-windows-x64-portable.zip" -Force
 
       - name: Upload Windows artifacts

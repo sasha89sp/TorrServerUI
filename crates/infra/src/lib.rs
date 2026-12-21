@@ -61,7 +61,7 @@ pub use downloads::{
     directory_size_bytes, discover_tv_renderers, download_aria2_binary_with_proxy,
     download_via_matrix_http, effective_download_limit_mbps, format_dlna_hms,
     get_renderer_position_info, get_renderer_transport_state, get_renderer_volume,
-    match_aria2_file_index, merge_magnet_trackers, parse_dlna_hms, pause_renderer,
+    is_dlna_connection_error, match_aria2_file_index, merge_magnet_trackers, parse_dlna_hms, pause_renderer,
     resolve_category_download_dir, resolve_download_target_path, resume_renderer,
     sanitize_fs_segment, seek_renderer, set_renderer_mute, set_renderer_volume, stop_renderer,
     Aria2FileEntry, Aria2Manager, Aria2RuntimeState, Aria2TaskStatus, DlnaPositionInfo,

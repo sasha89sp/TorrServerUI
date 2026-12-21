@@ -12,6 +12,7 @@ pub struct LanBridgeTelemetry {
     last_lampa_sync_unix: AtomicI64,
     last_client_ip: Mutex<String>,
     last_endpoint: Mutex<String>,
+    last_stream_error: Mutex<String>,
 }
 
 pub struct StreamWakeGuard<'a> {
@@ -51,7 +52,16 @@ impl LanBridgeTelemetry {
     pub fn begin_stream(&self) -> StreamWakeGuard<'_> {
         self.active_streams.fetch_add(1, Ordering::Relaxed);
         self.last_stream_unix.store(unix_now(), Ordering::Relaxed);
+        if let Ok(mut err) = self.last_stream_error.lock() {
+            err.clear();
+        }
         StreamWakeGuard { telemetry: self }
+    }
+
+    pub fn record_stream_error(&self, msg: &str) {
+        if let Ok(mut err) = self.last_stream_error.lock() {
+            *err = msg.trim().chars().take(120).collect();
+        }
     }
 
     pub fn touch_stream_activity(&self) {
@@ -107,6 +117,11 @@ impl LanBridgeTelemetry {
             let last_sync = self.last_lampa_sync_unix.load(Ordering::Relaxed);
             if last_sync > 0 && ep != "плагин Lampa" {
                 msg.push_str(&format!(" • плагин {}", format_ago_ru(now.saturating_sub(last_sync))));
+            }
+        }
+        if let Ok(err) = self.last_stream_error.lock() {
+            if !err.is_empty() {
+                msg.push_str(&format!(" • обрыв: {err}"));
             }
         }
         msg

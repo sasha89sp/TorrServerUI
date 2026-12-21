@@ -388,7 +388,7 @@ pub(super) async fn forward_reqwest_response(
     stream: &mut TcpStream,
     mut resp: reqwest::Response,
     head_only: bool,
-) {
+) -> Option<String> {
     let status = resp.status();
     let reason = status.canonical_reason().unwrap_or("OK");
     let mut hdr = format!("HTTP/1.1 {} {reason}\r\n", status.as_u16());
@@ -438,17 +438,20 @@ pub(super) async fn forward_reqwest_response(
     }
     hdr.push_str("Access-Control-Allow-Private-Network: true\r\n");
     hdr.push_str("Connection: close\r\n\r\n");
-
     if stream.write_all(hdr.as_bytes()).await.is_err() || head_only {
         let _ = stream.flush().await;
-        return;
+        return None;
     }
-    while let Ok(Some(chunk)) = resp.chunk().await {
-        if stream.write_all(&chunk).await.is_err() {
-            break;
+    let mut err_msg = None;
+    loop {
+        match resp.chunk().await {
+            Ok(Some(c)) if stream.write_all(&c).await.is_ok() => {}
+            Ok(_) => break,
+            Err(e) => { err_msg = Some(e.to_string()); break; }
         }
     }
     let _ = stream.flush().await;
+    err_msg
 }
 
 pub(super) fn extract_stream_hash_and_index(req: &ParsedHttpRequest) -> Option<(String, Option<i32>)> {

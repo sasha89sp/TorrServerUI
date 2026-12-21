@@ -19,6 +19,7 @@ pub use tv_remote_callbacks::wire_tv_remote_callbacks;
 
 pub(crate) const TV_LEGACY_COMPAT_KEY: &str = "tv_legacy_compat";
 
+#[derive(Clone)]
 pub struct TvCastStartParams {
     pub device: DlnaRendererDevice,
     pub title: String,
@@ -429,6 +430,8 @@ pub fn start_tv_remote_poller(ctrl: &Arc<AppController>, weak: slint::Weak<MainW
     ctrl.runtime.spawn(async move {
         loop {
             tokio::time::sleep(Duration::from_millis(1200)).await;
+            let wake_on = c.settings.lock().map(|s| s.downloads.wake_lock_enabled).unwrap_or(true);
+            c.downloads.update_wake_lock(wake_on);
             let snap = c.downloads.tv_remote.lock().ok().and_then(|g| {
                 if g.active {
                     Some((

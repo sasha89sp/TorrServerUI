@@ -18,10 +18,22 @@ pub(super) fn tv_http_client() -> &'static Client {
     CLIENT.get_or_init(|| {
         Client::builder()
             .no_proxy()
+            .pool_max_idle_per_host(0)
             .connect_timeout(Duration::from_secs(3))
             .build()
             .unwrap_or_else(|_| Client::new())
     })
+}
+
+/// Returns true if a DLNA error looks like a dead socket, changed TV port, or transient timeout.
+pub fn is_dlna_connection_error(err: &str) -> bool {
+    let low = err.to_ascii_lowercase();
+    low.contains("не отвечает")
+        || low.contains("error sending request")
+        || low.contains("connection")
+        || low.contains("timed out")
+        || low.contains("broken pipe")
+        || low.contains("reset")
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -258,7 +270,10 @@ async fn cast_media_internal(
     if device.av_transport_control_url.trim().is_empty() {
         return Err("У выбранного ТВ нет адреса управления AVTransport.".to_string());
     }
-    let _ = stop_renderer(device).await;
+    if stop_renderer(device).await.is_ok() {
+        // Older Philips/Saphi UPnP stacks often reset port 49153 right after Stop.
+        tokio::time::sleep(Duration::from_millis(150)).await;
+    }
 
     let art = poster_url
         .map(str::trim)
@@ -297,13 +312,13 @@ async fn cast_media_internal(
         xml_escape(media_url),
         xml_escape(&didl),
     ));
-    send_avt_soap(http, &device.av_transport_control_url, "SetAVTransportURI", set_uri_body, 5500)
+    send_avt_soap_retry(http, &device.av_transport_control_url, "SetAVTransportURI", set_uri_body, 5500)
         .await?;
 
     let play_body = soap_envelope(
         "<u:Play xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID><Speed>1</Speed></u:Play>",
     );
-    send_avt_soap(http, &device.av_transport_control_url, "Play", play_body, 5500).await?;
+    send_avt_soap_retry(http, &device.av_transport_control_url, "Play", play_body, 5500).await?;
     Ok(())
 }
 
@@ -362,6 +377,23 @@ pub(super) async fn send_avt_soap(
     .await
 }
 
+async fn send_avt_soap_retry(
+    http: &Client,
+    control_url: &str,
+    action: &str,
+    body: String,
+    timeout_ms: u64,
+) -> Result<String, String> {
+    match send_avt_soap(http, control_url, action, body.clone(), timeout_ms).await {
+        Ok(res) => Ok(res),
+        Err(err) if is_dlna_connection_error(&err) => {
+            tokio::time::sleep(Duration::from_millis(350)).await;
+            send_avt_soap(http, control_url, action, body, timeout_ms).await
+        }
+        Err(err) => Err(err),
+    }
+}
+
 pub(super) async fn send_upnp_soap(
     http: &Client,
     control_url: &str,
@@ -376,6 +408,7 @@ pub(super) async fn send_upnp_soap(
         .timeout(Duration::from_millis(timeout_ms))
         .header("Content-Type", "text/xml; charset=\"utf-8\"")
         .header("SOAPACTION", soap_action)
+        .header("Connection", "close")
         .body(body)
         .send()
         .await

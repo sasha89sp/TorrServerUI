@@ -23,7 +23,7 @@ pub use aria2_rpc::{
 };
 pub use dlna_cast::{
     cast_audio_to_renderer, cast_media_to_renderer, cast_stream_to_renderer, discover_tv_renderers,
-    get_renderer_transport_state, stop_renderer, DlnaRendererDevice,
+    get_renderer_transport_state, is_dlna_connection_error, stop_renderer, DlnaRendererDevice,
 };
 pub use dlna_cast_ctrl::{
     format_dlna_hms, get_renderer_position_info, get_renderer_volume, parse_dlna_hms,

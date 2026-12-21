@@ -1049,4 +1049,15 @@
   - **Скрипты быстрой сборки:** добавлены кроссплатформенные скрипты `scripts/fast_build.ps1` (для Windows PowerShell) и `scripts/fast_build.sh` (для macOS / Linux), автоматически настраивающие `CARGO_INCREMENTAL="1"` и доступные процессорные ядра `CARGO_BUILD_JOBS` для мгновенного локального тестирования изменений.
 - **Причина:** Решает проблему долгого ожидания сборок при разработке, позволяя разработчику вносить точечные изменения в модули и проверять их за считанные минуты вместо ожидания часовых релизных прогонов.
 
-
+## ADR-082: Оптимизация GitHub Actions (фикс LLVM OOM, флаги платформ, `skip_bundle`) и устойчивость DLNA для Philips (`v1.5.0`)
+- **Дата:** 2026-12-21
+- **Решение:**
+  - **Новые крейты в `Cargo.toml` не добавлялись. Локальные скрипты `scripts/fast_build.*` удалены** — вся сборка выполняется только через GitHub Actions.
+  - **Фикс `rustc-LLVM ERROR: out of memory` на Windows CI (`Cargo.toml`, `build-windows.yml`):** для `torrserver-ui` заданы `opt-level = 0` и `codegen-units = 16`, в `build-windows.yml` возвращён `CARGO_INCREMENTAL: "0"` и добавлен шаг последовательной предварительной сборки `torrserver-ui` с `-j 1` (чтобы монолитная компиляция 133 `.slint`-файлов не конкурировала за ОЗУ с `torrserver-infra`), а также добавлено кэширование `dist-win-x64` (`mpv`/сайдкары).
+  - **Управление сборками в GitHub Actions (`release.yml`, `build-{windows,macos,android}.yml`):** убран автоматический тяжёлый запуск на каждый `push` в `main` (оставлены `tags: ["v*"]` и ручной `workflow_dispatch`); добавлены переключатели `build_windows`, `build_macos`, `build_android` (по умолчанию выкл.), `macos_universal` (по умолчанию только быстрый `arm64`), `skip_bundle` (быстрый бинарник `AsrX` без скачивания/упаковки `mpv` и сайдкаров) и `run_tests`. В `build-macos.yml` и `build-android.yml` fallback для `LTO` исправлен на `'off'`.
+  - **Устойчивость DLNA/LAN-моста для Philips (`dlna_cast.rs`, `tv_cast_app.rs`, `tv_remote_app.rs`, `lan_bridge_telemetry.rs`, `lan_bridge_proxy.rs`, `lan_bridge_conn.rs`):**
+    - В `tv_http_client()` отключён пул keep-alive (`pool_max_idle_per_host(0)`), в `send_upnp_soap` передаётся `Connection: close`, добавлена пауза `150 мс` после `Stop` и 1 повтор через `350 мс` для `SetAVTransportURI`/`Play` при сетевом сбое.
+    - При ошибке подключения (например, устаревший порт `49153` на Philips) `start_tv_cast_with_rediscover` автоматически выполняет повторный SSDP-поиск, обновляет адрес/порт ТВ и повторяет запуск сессии.
+    - Ошибки чтения upstream-чанков в `forward_reqwest_response` больше не глотаются молча, а записываются в `LanBridgeTelemetry` и выводятся в статус (`• обрыв: ...`).
+    - Обновление `WakeLockGuard` перенесено в глобальный фоновый цикл `start_tv_remote_poller`, чтобы macOS (`caffeinate`) / Windows / Android не засыпали во время DLNA-трансляции вне вкладки «Загрузки».
+- **Причина:** Убирает падения Windows CI по памяти, сокращает время итераций в GitHub Actions и устраняет обрывы через ~10 минут и сбой `SetAVTransportURI` на телевизорах Philips.
