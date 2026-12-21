@@ -95,9 +95,14 @@ opt-level = 1
 codegen-units = 16
 
 
+[profile.release.build-override]
+opt-level = 2
+codegen-units = 16
+
 [profile.release.package.torrserver-ui]
 codegen-units = 16
 opt-level = 0
+debug = false
 
 
 

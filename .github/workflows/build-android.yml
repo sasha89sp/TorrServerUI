@@ -235,6 +235,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           key: android-arm64-ndk-latest-v6-${{ inputs.use_lto && 'lto' || 'fast' }}
+          cache-workspace-crates: true
           cache-on-failure: true
 
       - name: Install cargo-ndk
