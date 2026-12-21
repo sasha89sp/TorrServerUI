@@ -2,6 +2,7 @@ name: Publish GitHub Release (Windows + macOS + Android)
 
 on:
   push:
+    branches: ["main"]
     tags: ["v*"]
   workflow_dispatch:
     inputs:
@@ -19,7 +20,7 @@ on:
         description: "Собирать macOS"
         required: false
         type: boolean
-        default: true
+        default: false
       build_android:
         description: "Собирать Android ARM64 APK"
         required: false
@@ -34,7 +35,7 @@ on:
         description: "Супербыстро: без перепаковки mpv и сайдкаров (только бинарник AsrX)"
         required: false
         type: boolean
-        default: false
+        default: true
       use_lto:
         description: "Включить ThinLTO-оптимизацию (медленная сборка)"
         required: false
@@ -44,20 +45,20 @@ on:
         description: "Запустить автотесты выбранных платформ"
         required: false
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: write
 
 jobs:
   build-windows:
-    if: ${{ github.ref_type == 'tag' || inputs.final_release == true || inputs.build_windows == true }}
+    if: ${{ github.ref_type == 'tag' || inputs.final_release == true || (github.event_name == 'push' && github.ref_type == 'branch') || inputs.build_windows == true }}
     uses: ./.github/workflows/build-windows.yml
     with:
       rc_number: ${{ (github.ref_type != 'tag' && inputs.final_release != true) && format('{0}', github.run_number) || '' }}
       use_lto: ${{ github.ref_type == 'tag' || inputs.final_release == true || inputs.use_lto == true }}
-      run_tests: ${{ github.ref_type == 'tag' || inputs.final_release == true || inputs.run_tests == true }}
-      skip_bundle: ${{ github.ref_type != 'tag' && inputs.final_release != true && inputs.skip_bundle == true }}
+      run_tests: ${{ github.ref_type == 'tag' || inputs.final_release == true || (github.event_name == 'push' && github.ref_type == 'branch') || inputs.run_tests == true }}
+      skip_bundle: ${{ github.ref_type != 'tag' && inputs.final_release != true && ((github.event_name == 'push' && github.ref_type == 'branch') || inputs.skip_bundle == true) }}
 
   build-macos:
     if: ${{ github.ref_type == 'tag' || inputs.final_release == true || inputs.build_macos == true }}
