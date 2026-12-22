@@ -6,6 +6,7 @@ import { ShareState } from "../share_state.slint";
 import { DetailsOverviewTab } from "details_overview_tab.slint";
 import { DetailsFilesTab } from "details_files_tab.slint";
 import { DetailsFramesTab, DetailsPeersTab } from "details_frames_peers.slint";
+import { ZoneGearBtn } from "zone_gear_btn.slint";
 
 export component DetailsInspector inherits Rectangle {
     in property <string> selected-title;
@@ -48,6 +49,11 @@ export component DetailsInspector inherits Rectangle {
                         vertical-alignment: center;
                     }
                 }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                ZoneGearBtn { zone-index: 6; }
             }
 
             for tab-label[idx] in [Strings.tab-overview, Strings.tab-files, Strings.tab-frames, Strings.tab-peers] : Rectangle {

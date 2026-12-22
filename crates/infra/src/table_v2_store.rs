@@ -1,7 +1,7 @@
 //! Atomic persistence for Step 2 configs: `table_v2_config.json` and `header_config.json`.
 
 use std::path::{Path, PathBuf};
-use torrserver_core::{HeaderConfig, TableV2Config};
+use torrserver_core::{HeaderConfig, PerTabTableStore, TableV2Config, ZonesWorkspaceConfig};
 
 use crate::profile_store::ProfileStoreError;
 
@@ -11,6 +11,14 @@ pub fn table_v2_config_path(data_root: &Path) -> PathBuf {
 
 pub fn header_config_path(data_root: &Path) -> PathBuf {
     data_root.join("header_config.json")
+}
+
+pub fn table_v2_tabs_path(data_root: &Path) -> PathBuf {
+    data_root.join("table_v2_tabs.json")
+}
+
+pub fn zones_state_path(data_root: &Path) -> PathBuf {
+    data_root.join("zones_state.json")
 }
 
 pub fn load_table_v2_config(path: &Path) -> (TableV2Config, Option<String>) {
@@ -67,6 +75,60 @@ pub fn save_header_config_atomic(
     }
     let normalized = cfg.clone().normalized();
     write_json_atomic(path, &normalized)
+}
+
+pub fn load_per_tab_table_store(path: &Path) -> (PerTabTableStore, Option<String>) {
+    if !path.exists() {
+        return (PerTabTableStore::default(), None);
+    }
+    match std::fs::read_to_string(path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<PerTabTableStore>(&s).ok())
+    {
+        Some(store) => (store.normalized(), None),
+        None => (
+            PerTabTableStore::default(),
+            Some("Не удалось прочитать table_v2_tabs.json — применены пресеты по умолчанию.".into()),
+        ),
+    }
+}
+
+pub fn save_per_tab_table_store_atomic(
+    path: &Path,
+    store: &PerTabTableStore,
+    write_locked: bool,
+) -> Result<(), ProfileStoreError> {
+    if write_locked {
+        return Err(ProfileStoreError::ReadOnly);
+    }
+    write_json_atomic(path, &store.clone().normalized())
+}
+
+pub fn load_zones_workspace_config(path: &Path) -> (ZonesWorkspaceConfig, Option<String>) {
+    if !path.exists() {
+        return (ZonesWorkspaceConfig::default(), None);
+    }
+    match std::fs::read_to_string(path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<ZonesWorkspaceConfig>(&s).ok())
+    {
+        Some(cfg) => (cfg.normalized(), None),
+        None => (
+            ZonesWorkspaceConfig::default(),
+            Some("Не удалось прочитать zones_state.json — применена раскладка по умолчанию.".into()),
+        ),
+    }
+}
+
+pub fn save_zones_workspace_config_atomic(
+    path: &Path,
+    cfg: &ZonesWorkspaceConfig,
+    write_locked: bool,
+) -> Result<(), ProfileStoreError> {
+    if write_locked {
+        return Err(ProfileStoreError::ReadOnly);
+    }
+    write_json_atomic(path, &cfg.clone().normalized())
 }
 
 fn write_json_atomic<T: serde::Serialize>(path: &Path, value: &T) -> Result<(), ProfileStoreError> {

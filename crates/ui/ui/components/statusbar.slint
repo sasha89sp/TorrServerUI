@@ -4,7 +4,7 @@ import { MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
 import { AppearanceState } from "../appearance_state.slint";
 import { DiagnosticsState } from "../stage67_state.slint";
 import { PowerState } from "../power_state.slint";
-import { ActivityState } from "../activity_state.slint";
+import { ActivityState } from "../activity_state.slint"; import { ArgusZonesState } from "../argus_zones_state.slint"; import { ZoneGearBtn, ZoneEditMoveBtn } from "zone_gear_btn.slint";
 
 component ModeSegBtn inherits Rectangle {
     in property <string> label;
@@ -471,19 +471,16 @@ export component StatusBar inherits Rectangle {
                             }
                         }
                         HorizontalLayout {
-                            padding-left: 6px;
-                            padding-right: 6px;
+                            padding-left: 6px; padding-right: 6px;
                             Text {
-                                text: app-version;
-                                color: ver-ta.has-hover ? Theme.text-primary : Theme.text-muted;
-                                font-family: Theme.font-family-mono;
-                                font-size: 10px;
-                                font-weight: 500;
-                                vertical-alignment: center;
+                                text: app-version; color: ver-ta.has-hover ? Theme.text-primary : Theme.text-muted;
+                                font-family: Theme.font-family-mono; font-size: 10px; font-weight: 500; vertical-alignment: center;
                             }
                         }
                     }
                 }
+                VerticalLayout { alignment: center; ZoneEditMoveBtn { label: "↔ З4"; clicked => { ArgusZonesState.move-widget-z4-z7(7, "eco_mode"); } } }
+                VerticalLayout { alignment: center; ZoneGearBtn { zone-index: 7; } }
             }
         }
     }

@@ -356,6 +356,7 @@ fn bootstrap_app_inner(
         &storage.paths.root,
         &logger,
     ));
+    let zones = Arc::new(crate::zones_bridge::ZonesContext::bootstrap(&storage.paths.root, &logger));
 
     let controller = Arc::new(AppController {
         settings: Arc::new(Mutex::new(settings)),
@@ -381,6 +382,7 @@ fn bootstrap_app_inner(
         power,
         design,
         shell,
+        zones,
     });
 
     android_log_info("AppController bootstrap finished");

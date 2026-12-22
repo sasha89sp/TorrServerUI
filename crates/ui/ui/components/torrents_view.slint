@@ -11,6 +11,7 @@ import { AppearanceState } from "../appearance_state.slint";
 import { SparklineStrip } from "sparkline_strip.slint";
 import { TableConfigState } from "../table_config_state.slint";
 import { UnifiedTable } from "unified_table.slint";
+import { ArgusZonesState } from "../argus_zones_state.slint"; import { ZoneGearBtn } from "zone_gear_btn.slint"; import { TabArgusShell } from "tab_argus_shell.slint";
 
 component FilterPill inherits Rectangle {
     in property <string> label;
@@ -153,7 +154,7 @@ export component TorrentsView inherits Rectangle {
     callback import-torrents-json();
 
     in property <length> pane-width: 1100px;
-    property <bool> inline-details: layout-mode == 0 && root.pane-width >= 940px;
+    property <bool> inline-details: layout-mode == 0 && root.pane-width >= 940px && ArgusZonesState.breakpoint-mode == 0;
     property <bool> narrow-pane: root.pane-width < 740px;
 
     background: Theme.bg-base;
@@ -391,13 +392,21 @@ export component TorrentsView inherits Rectangle {
 
             Rectangle { height: 1px; background: Theme.border-default; }
 
-            // 4. Shared Unified Argus Table
+            // 4. Shared Unified Argus Table (V2 138-col shell OR Classic)
             Rectangle {
                 vertical-stretch: 1;
                 background: Theme.bg-base;
-                VerticalLayout {
+                if ArgusZonesState.use-v2-tables : TabArgusShell {
+                    width: parent.width; height: parent.height;
+                    tab-id: "releases"; context-line: ArgusZonesState.releases-context-line;
+                }
+                if !ArgusZonesState.use-v2-tables : VerticalLayout {
                     padding: narrow-pane ? 8px : 12px;
                     padding-bottom: narrow-pane ? 16px : 12px;
+                    HorizontalLayout {
+                        height: 22px; spacing: 6px; alignment: end;
+                        ZoneGearBtn { zone-index: 5; label-hint: "Таблица V2"; }
+                    }
                     UnifiedTable {
                         vertical-stretch: 1;
                         mode: 1;

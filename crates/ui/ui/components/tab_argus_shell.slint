@@ -1,0 +1,128 @@
+import { Theme } from "../theme.slint";
+import { ArgusZonesState } from "../argus_zones_state.slint";
+import { UnifiedHeader } from "unified_header.slint";
+import { HeaderStatusBar } from "header_status_bar.slint";
+import { UnifiedTableV2 } from "unified_table_v2.slint";
+import { ZoneGearBtn, ZoneEditMoveBtn } from "zone_gear_btn.slint";
+
+/// Reusable composition for Step 3 video/torrent/offline/history tabs:
+/// Zone 3 (`UnifiedHeader`), Zone 4 (`HeaderStatusBar`), and Zone 5 (`UnifiedTableV2`)
+/// with compact per-zone `⚙` buttons, context line, and clean edit-mode helpers.
+export component TabArgusShell inherits Rectangle {
+    in property <string> tab-id: "search_and_top";
+    in property <string> context-line: "";
+    in property <bool> show-classic-switch: true;
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 0px;
+
+        // Zone 3: UnifiedHeader + optional gear/row stepper
+        HorizontalLayout {
+            vertical-stretch: 0;
+            UnifiedHeader {
+                horizontal-stretch: 1;
+            }
+            if ArgusZonesState.edit-mode : VerticalLayout {
+                alignment: center;
+                padding-right: 4px;
+                spacing: 2px;
+                ZoneEditMoveBtn {
+                    label: "Р:" + ArgusZonesState.header-rows-count;
+                    clicked => {
+                        ArgusZonesState.set-header-rows(
+                            ArgusZonesState.header-rows-count >= 3 ? 1 : ArgusZonesState.header-rows-count + 1
+                        );
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                padding-right: 4px;
+                ZoneGearBtn { zone-index: 3; }
+            }
+        }
+
+        // Subtle tab context line (e.g. "RuTor: 100 · Топ 24ч: найдено N раздач(и)")
+        if root.context-line != "" : Rectangle {
+            height: 20px;
+            background: Theme.argus-header-bg;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 6px;
+                spacing: 8px;
+                Text {
+                    text: root.context-line;
+                    color: Theme.text-muted;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                if root.show-classic-switch : TouchArea {
+                    width: 68px;
+                    mouse-cursor: pointer;
+                    clicked => { ArgusZonesState.toggle-use-v2-tables(); }
+                    Text {
+                        text: "Классика";
+                        color: Theme.text-muted;
+                        font-size: 10px;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        // Zone 4: HeaderStatusBar + gear + edit-mode transfer chip
+        HorizontalLayout {
+            vertical-stretch: 0;
+            HeaderStatusBar {
+                horizontal-stretch: 1;
+            }
+            VerticalLayout {
+                alignment: center;
+                padding-right: 4px;
+                HorizontalLayout {
+                    spacing: 3px;
+                    ZoneEditMoveBtn {
+                        label: "↔ З7";
+                        clicked => { ArgusZonesState.move-widget-z4-z7(4, "eco_mode"); }
+                    }
+                    ZoneGearBtn { zone-index: 4; }
+                }
+            }
+        }
+
+        // Zone 5: UnifiedTableV2 (138 columns) + compact 2-line indicator when <640 px
+        Rectangle {
+            vertical-stretch: 1;
+            UnifiedTableV2 {
+                width: parent.width;
+                height: parent.height;
+            }
+            ZoneGearBtn {
+                zone-index: 5;
+                x: parent.width - self.width - 4px;
+                y: 3px;
+            }
+            if ArgusZonesState.breakpoint-mode == 3 && ArgusZonesState.two-line-compact : Rectangle {
+                x: 8px;
+                y: parent.height - 20px;
+                width: 112px;
+                height: 16px;
+                border-radius: 3px;
+                background: Theme.argus-popover-bg;
+                border-width: 1px;
+                border-color: Theme.argus-zone-border;
+                Text {
+                    text: "Компакт <640 px";
+                    color: Theme.text-muted;
+                    font-size: 9px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

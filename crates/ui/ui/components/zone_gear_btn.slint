@@ -1,0 +1,69 @@
+import { Theme } from "../theme.slint";
+import { ArgusDesignState } from "../argus_design_state.slint";
+import { ArgusZonesState } from "../argus_zones_state.slint";
+
+/// Compact `⚙` button mounted on every modular zone (Z1..=Z7).
+/// Hidden automatically in Clean Screen mode (`ArgusDesignState.hide-gear-buttons`).
+/// Highlighted with accent border when Layout Edit Mode is active.
+export component ZoneGearBtn inherits Rectangle {
+    in property <int> zone-index: 1;
+    in property <string> label-hint: "";
+    width: root.label-hint != "" ? max(22px, inner.preferred-width + 12px) : 22px;
+    height: 20px;
+    visible: !ArgusDesignState.hide-gear-buttons;
+    border-radius: 4px;
+    background: ta.has-hover
+        ? Theme.argus-selected-bg
+        : (ArgusZonesState.edit-mode ? Theme.accent.transparentize(0.84) : transparent);
+    border-width: (ArgusZonesState.edit-mode || ta.has-hover) ? 1px : 0px;
+    border-color: ArgusZonesState.edit-mode ? Theme.accent : Theme.argus-zone-border;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { ArgusZonesState.open-zone-config(root.zone-index); }
+    }
+
+    inner := HorizontalLayout {
+        alignment: center;
+        spacing: 3px;
+        Text {
+            text: "⚙";
+            color: (ArgusZonesState.edit-mode || ta.has-hover) ? Theme.accent : Theme.text-muted;
+            font-size: 11px;
+            vertical-alignment: center;
+        }
+        if root.label-hint != "" : Text {
+            text: root.label-hint;
+            color: (ArgusZonesState.edit-mode || ta.has-hover) ? Theme.text-primary : Theme.text-muted;
+            font-size: 10px;
+            vertical-alignment: center;
+        }
+    }
+}
+
+/// Compact edit-mode chip for quick actions like `↔ З7` / `↔ З4` or header row count.
+export component ZoneEditMoveBtn inherits Rectangle {
+    in property <string> label: "↔";
+    callback clicked();
+    height: 20px;
+    width: max(26px, lbl.preferred-width + 10px);
+    visible: ArgusZonesState.edit-mode;
+    border-radius: 4px;
+    background: ta.has-hover ? Theme.argus-selected-bg : Theme.accent.transparentize(0.88);
+    border-width: 1px;
+    border-color: Theme.accent.transparentize(0.45);
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    lbl := Text {
+        text: root.label;
+        color: Theme.accent;
+        font-size: 10px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}

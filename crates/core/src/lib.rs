@@ -47,6 +47,8 @@ pub mod table_catalog_types;
 pub mod table_config;
 pub mod table_types;
 pub mod table_v2_config;
+pub mod table_v2_presets;
+pub mod table_v2_registry;
 pub mod title_clean;
 pub mod torrents_logic;
 pub mod ui_appearance;
@@ -54,6 +56,7 @@ pub mod updates;
 pub mod vpn;
 pub mod vpn_traffic;
 pub mod vpn_types;
+pub mod zone_layout_state;
 
 pub use activity_log::{
     classify_logger_message, format_duration_compact_ru, format_event_disk_line,
@@ -91,6 +94,17 @@ pub use table_catalog_types::{
     DateFormatKind, HeatmapRule, SortKey, SummaryOp,
 };
 pub use table_v2_config::{TableV2Config, TableV2PresetSnapshot, TABLE_V2_SCHEMA_VERSION};
+pub use table_v2_presets::{
+    build_table_v2_preset, default_table_v2_for_tab, header_context_ru, normalize_managed_tab_id,
+    preset_id_for_tab, tab_preset_label_ru, MANAGED_VIDEO_TABS, TAB_ALL_PLAYLISTS, TAB_FAVORITES,
+    TAB_HISTORY, TAB_OFFLINE_DOWNLOADS, TAB_OFFLINE_DOWNLOADS_SEARCH, TAB_RELEASES, TAB_SEARCH,
+    TAB_SEARCH_AND_TOP, TAB_TOP,
+};
+pub use table_v2_registry::{PerTabTableStore, PER_TAB_STORE_VERSION};
+pub use zone_layout_state::{
+    default_zone_settings, BreakpointMode, ModularZoneItem, SingleZoneSettings,
+    ZonesWorkspaceConfig, ZONES_STATE_SCHEMA_VERSION,
+};
 pub use diagnostics::{
     analyze_bottlenecks, build_ai_markdown_snapshot, filter_diagnostic_logs, AppUpdateInfo,
     BottleneckLevel, BottleneckReport, CrashLogStatus, DiagnosticSnapshotInput, ProfilerSample,

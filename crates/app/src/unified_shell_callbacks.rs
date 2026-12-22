@@ -6,7 +6,7 @@ use torrserver_core::{
     find_column_spec, CheckboxShowMode, ColumnPin, DateFormatKind, HeaderConfig, HeaderPresetKind,
     TableV2Config, TableWidthMode, WidgetPlacement,
 };
-use torrserver_ui::slint::{self, ComponentHandle, ModelRc, SharedString, VecModel};
+use torrserver_ui::slint::{self, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use torrserver_ui::{HeaderStatusState, MainWindow, UnifiedHeaderState, UnifiedTableState};
 
 use crate::activity_traces::record_quick_action;
@@ -35,9 +35,11 @@ fn mutate_table<F>(
     if let Some(label) = undo_label {
         push_undo(ctrl, weak, label, prev);
     }
-    persist_table_v2_async(ctrl, next);
+    persist_table_v2_async(ctrl, next.clone());
+    crate::zones_bridge::save_active_tab_snapshot(ctrl, next);
     if let Some(win) = weak.upgrade() {
         sync_table_v2_to_ui(ctrl, &win);
+        crate::tab_table_rows::sync_tab_table_rows_to_ui(ctrl, &win);
         sync_summary_to_ui(ctrl, &win);
     }
 }
@@ -243,13 +245,33 @@ fn wire_table_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 if let Ok(mut t) = c.shell.table.lock() {
                     *t = e.table_snapshot.clone();
                 }
-                persist_table_v2_async(&c, e.table_snapshot);
+                persist_table_v2_async(&c, e.table_snapshot.clone());
+                crate::zones_bridge::save_active_tab_snapshot(&c, e.table_snapshot);
                 if let Some(win) = w.upgrade() {
                     win.global::<UnifiedTableState>().set_undo_visible(false);
                     sync_table_v2_to_ui(&c, &win);
+                    crate::tab_table_rows::sync_tab_table_rows_to_ui(&c, &win);
                     sync_summary_to_ui(&c, &win);
                 }
                 record_quick_action("Таблица", torrserver_core::ActivityStatus::Success, "Отмена (Undo)", "Undo", &e.label);
+            }
+        });
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ut.on_toggle_tree_expanded(move |rid| {
+            if let Some(win) = w.upgrade() {
+                let mut key = rid.to_string().to_lowercase();
+                let rows = win.global::<UnifiedTableState>().get_rows();
+                for i in 0..rows.row_count() {
+                    if let Some(r) = rows.row_data(i) {
+                        if r.row_id == rid { key = r.clean_title.to_lowercase(); break; }
+                    }
+                }
+                if let Ok(mut set) = c.zones.expanded_trees.lock() {
+                    if !set.remove(&key) { set.insert(key); }
+                }
+                crate::tab_table_rows::sync_tab_table_rows_to_ui(&c, &win);
             }
         });
     }

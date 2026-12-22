@@ -8,6 +8,7 @@ import { GenreBadgeStrip } from "ui_controls.slint";
 import {
     InspTabBtn, InspRatingPill, InspIconBtn, InspActionBtn, InspSqIconBtn
 } from "search_inspector_parts.slint";
+import { ZoneGearBtn } from "zone_gear_btn.slint";
 export component SearchInspector inherits Rectangle {
     in property <bool> show-close-button: false;
     callback close-requested();
@@ -52,6 +53,11 @@ export component SearchInspector inherits Rectangle {
                 label: Strings.tab-frames;
                 active: root.active-subtab == 1;
                 clicked => { root.active-subtab = 1; }
+            }
+            Rectangle { horizontal-stretch: 1; background: transparent; }
+            VerticalLayout {
+                alignment: center;
+                ZoneGearBtn { zone-index: 6; }
             }
         }
 

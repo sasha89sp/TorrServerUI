@@ -1,0 +1,276 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { ArgusDesignState } from "../argus_design_state.slint";
+import { ArgusZonesState } from "../argus_zones_state.slint";
+
+component ModalChip inherits Rectangle {
+    in property <string> text;
+    in property <bool> active: false;
+    callback clicked();
+    height: 24px;
+    width: max(42px, t.preferred-width + 14px);
+    border-radius: 4px;
+    background: root.active ? Theme.argus-selected-bg : (ta.has-hover ? Theme.bg-elevated : Theme.argus-table-alt-bg);
+    border-width: 1px;
+    border-color: root.active ? Theme.accent : Theme.argus-zone-border;
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    t := Text {
+        text: root.text;
+        color: root.active ? Theme.accent : Theme.text-secondary;
+        font-size: 11px;
+        font-weight: root.active ? 600 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component StepBtn inherits Rectangle {
+    in property <string> glyph;
+    callback clicked();
+    width: 24px;
+    height: 22px;
+    border-radius: 4px;
+    background: ta.has-hover ? Theme.bg-elevated : Theme.argus-table-alt-bg;
+    border-width: 1px;
+    border-color: Theme.argus-zone-border;
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    Text {
+        text: root.glyph;
+        color: Theme.text-primary;
+        font-size: 11px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+/// Modal opened by clicking `⚙` on ANY of the 7 Argus zones.
+export component ZoneConfigModal inherits Rectangle {
+    background: #000000.transparentize(0.45);
+    TouchArea {
+        clicked => { ArgusZonesState.close-zone-config(); }
+    }
+
+    Rectangle {
+        width: min(620px, parent.width - 24px);
+        height: min(640px, parent.height - 28px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 6px;
+        background: Theme.argus-popover-bg;
+        border-width: 1px;
+        border-color: Theme.argus-popover-border;
+        clip: true;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+
+            // Header
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: "⚙ " + ArgusZonesState.zone-modal-title;
+                    color: Theme.text-primary;
+                    font-size: 14px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                ModalChip {
+                    text: ArgusDesignState.hide-gear-buttons ? "Показать ⚙" : "Скрыть ⚙";
+                    active: ArgusDesignState.hide-gear-buttons;
+                    clicked => { ArgusDesignState.toggle-hide-gears(); }
+                }
+                ModalChip {
+                    text: "Сброс";
+                    clicked => { ArgusZonesState.reset-zone(ArgusZonesState.zone-modal-index); }
+                }
+                ModalChip {
+                    text: "✕";
+                    clicked => { ArgusZonesState.close-zone-config(); }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.argus-header-divider; }
+
+            ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    spacing: 10px;
+                    padding-right: 4px;
+
+                    // Quick zone switcher 1..7
+                    HorizontalLayout {
+                        spacing: 4px;
+                        Text {
+                            text: "Зона:";
+                            color: Theme.text-muted;
+                            font-size: 11px;
+                            vertical-alignment: center;
+                        }
+                        for zidx in [1, 2, 3, 4, 5, 6, 7] : ModalChip {
+                            text: "З" + zidx;
+                            active: ArgusZonesState.zone-modal-index == zidx;
+                            clicked => { ArgusZonesState.open-zone-config(zidx); }
+                        }
+                    }
+
+                    // Visibility & Scope
+                    HorizontalLayout {
+                        spacing: 8px;
+                        ModalChip {
+                            text: ArgusZonesState.zone-modal-visible ? "Видимость: Вкл" : "Видимость: Скрыта";
+                            active: ArgusZonesState.zone-modal-visible;
+                            clicked => { ArgusZonesState.toggle-zone-visible(ArgusZonesState.zone-modal-index); }
+                        }
+                        ModalChip {
+                            text: ArgusZonesState.zone-modal-custom-scope
+                                ? "Своя для «" + ArgusZonesState.active-tab-label + "»"
+                                : "Общая (как везде)";
+                            active: ArgusZonesState.zone-modal-custom-scope;
+                            clicked => { ArgusZonesState.toggle-zone-tab-scope(ArgusZonesState.zone-modal-index); }
+                        }
+                    }
+
+                    // Grid & Capsules
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Text { text: "Сетка:"; color: Theme.text-muted; font-size: 11px; vertical-alignment: center; }
+                        ModalChip { text: "Нет"; active: ArgusZonesState.zone-modal-grid == 0; clicked => { ArgusZonesState.set-zone-grid(ArgusZonesState.zone-modal-index, 0); } }
+                        ModalChip { text: "Строки"; active: ArgusZonesState.zone-modal-grid == 1; clicked => { ArgusZonesState.set-zone-grid(ArgusZonesState.zone-modal-index, 1); } }
+                        ModalChip { text: "Полная"; active: ArgusZonesState.zone-modal-grid == 2; clicked => { ArgusZonesState.set-zone-grid(ArgusZonesState.zone-modal-index, 2); } }
+                        ModalChip {
+                            text: ArgusZonesState.zone-modal-capsules ? "Капсулы: Вкл" : "Капсулы: Выкл";
+                            active: ArgusZonesState.zone-modal-capsules;
+                            clicked => { ArgusZonesState.toggle-zone-capsules(ArgusZonesState.zone-modal-index); }
+                        }
+                    }
+
+                    // Geometry controls (row height, width, header rows)
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: "Высота:"; color: Theme.text-muted; font-size: 11px; vertical-alignment: center; }
+                        StepBtn { glyph: "−"; clicked => { ArgusZonesState.set-zone-row-height(ArgusZonesState.zone-modal-index, ArgusZonesState.zone-modal-row-height - 2); } }
+                        Text { text: ArgusZonesState.zone-modal-row-height + " px"; color: Theme.text-primary; font-size: 11px; vertical-alignment: center; }
+                        StepBtn { glyph: "+"; clicked => { ArgusZonesState.set-zone-row-height(ArgusZonesState.zone-modal-index, ArgusZonesState.zone-modal-row-height + 2); } }
+
+                        if ArgusZonesState.zone-modal-index == 1 || ArgusZonesState.zone-modal-index == 2 || ArgusZonesState.zone-modal-index == 6 : HorizontalLayout {
+                            spacing: 6px;
+                            Text { text: "Ширина:"; color: Theme.text-muted; font-size: 11px; vertical-alignment: center; }
+                            StepBtn { glyph: "−"; clicked => { ArgusZonesState.set-zone-width(ArgusZonesState.zone-modal-index, ArgusZonesState.zone-modal-width - 12); } }
+                            Text { text: ArgusZonesState.zone-modal-width + " px"; color: Theme.text-primary; font-size: 11px; vertical-alignment: center; }
+                            StepBtn { glyph: "+"; clicked => { ArgusZonesState.set-zone-width(ArgusZonesState.zone-modal-index, ArgusZonesState.zone-modal-width + 12); } }
+                        }
+
+                        if ArgusZonesState.zone-modal-index == 3 : HorizontalLayout {
+                            spacing: 4px;
+                            Text { text: "Рядов:"; color: Theme.text-muted; font-size: 11px; vertical-alignment: center; }
+                            for rc in [1, 2, 3] : ModalChip {
+                                text: rc + "";
+                                active: ArgusZonesState.header-rows-count == rc;
+                                clicked => { ArgusZonesState.set-header-rows(rc); }
+                            }
+                        }
+                    }
+
+                    // Zone items list (visibility, reorder ↑/↓, Z4↔Z7 move)
+                    Text {
+                        text: "Элементы зоны (видимость и порядок)";
+                        color: Theme.text-secondary;
+                        font-size: 11px;
+                        font-weight: 600;
+                    }
+                    VerticalLayout {
+                        spacing: 4px;
+                        for it in ArgusZonesState.zone-modal-items : Rectangle {
+                            height: 28px;
+                            border-radius: 4px;
+                            background: Theme.argus-table-alt-bg;
+                            border-width: 1px;
+                            border-color: Theme.argus-zone-border;
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 6px;
+                                spacing: 6px;
+                                ModalChip {
+                                    text: it.visible ? "✓" : " ";
+                                    active: it.visible;
+                                    clicked => { ArgusZonesState.toggle-zone-item(ArgusZonesState.zone-modal-index, it.id); }
+                                }
+                                Text {
+                                    text: it.label;
+                                    color: it.visible ? Theme.text-primary : Theme.text-muted;
+                                    font-size: 11px;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+                                if ArgusZonesState.zone-modal-index == 4 : ModalChip {
+                                    text: "→ З7";
+                                    clicked => { ArgusZonesState.move-widget-z4-z7(4, it.id); }
+                                }
+                                if ArgusZonesState.zone-modal-index == 7 : ModalChip {
+                                    text: "→ З4";
+                                    clicked => { ArgusZonesState.move-widget-z4-z7(7, it.id); }
+                                }
+                                StepBtn { glyph: "↑"; clicked => { ArgusZonesState.move-zone-item(ArgusZonesState.zone-modal-index, it.id, -1); } }
+                                StepBtn { glyph: "↓"; clicked => { ArgusZonesState.move-zone-item(ArgusZonesState.zone-modal-index, it.id, 1); } }
+                            }
+                        }
+                    }
+
+                    // Table preset quick picker
+                    Rectangle { height: 1px; background: Theme.argus-header-divider; }
+                    Text {
+                        text: "Пресет таблицы для «" + ArgusZonesState.active-tab-label + "»";
+                        color: Theme.text-secondary;
+                        font-size: 11px;
+                        font-weight: 600;
+                    }
+                    HorizontalLayout {
+                        spacing: 4px;
+                        ModalChip { text: "Базовый"; active: ArgusZonesState.active-tab-preset == "basic_search_top"; clicked => { ArgusZonesState.apply-tab-preset("basic_search_top"); } }
+                        ModalChip { text: "Раздачи"; active: ArgusZonesState.active-tab-preset == "releases"; clicked => { ArgusZonesState.apply-tab-preset("releases"); } }
+                        ModalChip { text: "Загрузки"; active: ArgusZonesState.active-tab-preset == "offline_downloads"; clicked => { ArgusZonesState.apply-tab-preset("offline_downloads"); } }
+                        ModalChip { text: "История"; active: ArgusZonesState.active-tab-preset == "history_favorites"; clicked => { ArgusZonesState.apply-tab-preset("history_favorites"); } }
+                        ModalChip { text: "Минимум"; active: ArgusZonesState.active-tab-preset == "minimal"; clicked => { ArgusZonesState.apply-tab-preset("minimal"); } }
+                        ModalChip { text: "Расшир."; active: ArgusZonesState.active-tab-preset == "extended"; clicked => { ArgusZonesState.apply-tab-preset("extended"); } }
+                    }
+
+                    // Copy current tab view to other tabs
+                    Text {
+                        text: "Применить вид этой вкладки к…";
+                        color: Theme.text-secondary;
+                        font-size: 11px;
+                        font-weight: 600;
+                    }
+                    VerticalLayout {
+                        spacing: 4px;
+                        for tgt in ArgusZonesState.apply-target-tabs : HorizontalLayout {
+                            spacing: 6px;
+                            ModalChip {
+                                text: tgt.selected ? "✓ " + tgt.label : tgt.label;
+                                active: tgt.selected;
+                                clicked => { ArgusZonesState.toggle-apply-target-tab(tgt.tab-id); }
+                            }
+                        }
+                        ModalChip {
+                            text: "Применить к выбранным вкладкам";
+                            active: true;
+                            clicked => { ArgusZonesState.apply-view-to-selected-tabs(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

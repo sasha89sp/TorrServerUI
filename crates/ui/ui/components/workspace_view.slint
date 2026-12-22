@@ -6,6 +6,7 @@ import { AppearanceState } from "../appearance_state.slint";
 import { FluentToggleSwitch } from "fluent_controls.slint";
 import { SelectDropdown } from "ui_controls.slint";
 import { TableConfigPanel } from "table_config_panel.slint";
+import { ConstructorZonesCard } from "constructor_zones_card.slint";
 
 component WsBtn inherits Rectangle {
     in property <string> label;
@@ -434,6 +435,8 @@ export component WorkspaceView inherits Rectangle {
                     }
                 }
             }
+
+            ConstructorZonesCard {}
 
             TableConfigPanel { compact: root.compact; }
 

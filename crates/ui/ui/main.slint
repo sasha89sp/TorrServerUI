@@ -13,7 +13,7 @@ import { PlatformCapsState, MiniConsoleState, MobileUiState, PlaylistsState, Dow
 import { BrowserState, BrowserBookmarkRow } from "browser_state.slint"; import { PowerState } from "power_state.slint"; import { DownloadsSearchState, DlSearchRow } from "downloads_search_state.slint";
 import { EmbeddedPlayerState, PlayerTrackRow, PlayerChapterRow, PlayerDeviceRow, PlayerBookmarkRow, PlayerPlaylistRow } from "embedded_player_state.slint"; import { MusicPlaylistsState, CustomPlaylistRow, CustomPlaylistTrackRow } from "music_playlists_state.slint";
 import { P2pState } from "p2p_state.slint"; import { SidecarHubState, SidecarRow } from "sidecar_hub_state.slint"; import { TvRemoteState } from "tv_remote_state.slint"; import { SelectPickerState, ClipMenuState } from "shared_popups_state.slint"; import { TableConfigState } from "table_config_state.slint"; import { ActivityState } from "activity_state.slint"; import { ArgusDesignState } from "argus_design_state.slint";
-import { UiSurface } from "primitives/ui_surface.slint"; import { UiControl } from "primitives/ui_control.slint"; import { UiBadge } from "primitives/ui_badge.slint"; import { UiStatusWidget } from "primitives/ui_status_widget.slint"; import { UiTableRow, UiTableCell } from "primitives/ui_table_row.slint"; import { UiSettingsRow } from "primitives/ui_settings_row.slint"; import { ArgusColMeta, ArgusCellVal, ArgusTableRowData, ArgusSummaryItem, ArgusHeaderWidgetItem, ArgusBulkActionItem, ArgusMenuItem, UnifiedTableState, UnifiedHeaderState, HeaderStatusState } from "argus_shell_state.slint"; import { UnifiedTableV2 } from "components/unified_table_v2.slint"; import { UnifiedHeader } from "components/unified_header.slint"; import { HeaderStatusBar } from "components/header_status_bar.slint";
+import { UiSurface } from "primitives/ui_surface.slint"; import { UiControl } from "primitives/ui_control.slint"; import { UiBadge } from "primitives/ui_badge.slint"; import { UiStatusWidget } from "primitives/ui_status_widget.slint"; import { UiTableRow, UiTableCell } from "primitives/ui_table_row.slint"; import { UiSettingsRow } from "primitives/ui_settings_row.slint"; import { ArgusColMeta, ArgusCellVal, ArgusTableRowData, ArgusSummaryItem, ArgusHeaderWidgetItem, ArgusBulkActionItem, ArgusMenuItem, UnifiedTableState, UnifiedHeaderState, HeaderStatusState } from "argus_shell_state.slint"; import { ArgusZoneItem, ArgusZoneSummary, ArgusApplyTargetTab, ArgusZonesState } from "argus_zones_state.slint"; import { UnifiedTableV2 } from "components/unified_table_v2.slint"; import { UnifiedHeader } from "components/unified_header.slint"; import { HeaderStatusBar } from "components/header_status_bar.slint"; import { TabArgusShell } from "components/tab_argus_shell.slint";
 import {
     DiagnosticLogRow, TorrentSummaryRow, PlayerRow, TorrentFileRow, FrameThumbRow, PeerRow, SpeedPoint,
     SearchResultRow, HistoryItemRow, WorkspacePresetRow, ModuleOrderRow, ExternalModuleRow, SelfCheckRow,
@@ -21,12 +21,8 @@ import {
     P2pRoomRow, P2pMessageRow, P2pCatalogRow, P2pBookmarkRow, P2pPeerRow, P2pGlobalSearchRow, TvAudioTrackRow,
     TableColumnMeta, TableActionMeta, TableSummaryData, MediaTableRow, ActivityPopupRow, ActivityMonitorRow
 } from "types.slint";
-import { Sidebar } from "components/sidebar.slint";
-import { TopNavBar } from "components/top_nav_bar.slint";
-import { StatusBar } from "components/statusbar.slint";
-import { MobileHeader } from "components/mobile_header.slint";
-import { MobileBottomNav } from "components/mobile_nav.slint";
-import { MobileDrawer } from "components/mobile_drawer.slint";
+import { Sidebar } from "components/sidebar.slint"; import { TopNavBar } from "components/top_nav_bar.slint"; import { StatusBar } from "components/statusbar.slint";
+import { MobileHeader } from "components/mobile_header.slint"; import { MobileBottomNav } from "components/mobile_nav.slint"; import { MobileDrawer } from "components/mobile_drawer.slint";
 import { TorrentsView } from "components/torrents_view.slint";
 import { SearchView } from "components/search_view.slint";
 import { DownloadsView } from "components/downloads_view.slint";
@@ -54,7 +50,7 @@ export {
     FrameThumbRow, PeerRow, SpeedPoint, SearchResultRow, HistoryItemRow,
     WorkspacePresetRow, ModuleOrderRow, ExternalModuleRow, SelfCheckRow, DetachedItemRow,
     PlaylistRow, DownloadItemRow, AmneziaConfigRow, StorageCategoryRow, OpenSourceCreditRow,
-    TableColumnMeta, TableActionMeta, TableSummaryData, MediaTableRow, ActivityState, ActivityPopupRow, ActivityMonitorRow, ArgusDesignState, UiSurface, UiControl, UiBadge, UiStatusWidget, UiTableRow, UiTableCell, UiSettingsRow, ArgusColMeta, ArgusCellVal, ArgusTableRowData, ArgusSummaryItem, ArgusHeaderWidgetItem, ArgusBulkActionItem, ArgusMenuItem, UnifiedTableState, UnifiedHeaderState, HeaderStatusState, UnifiedTableV2, UnifiedHeader, HeaderStatusBar
+    TableColumnMeta, TableActionMeta, TableSummaryData, MediaTableRow, ActivityState, ActivityPopupRow, ActivityMonitorRow, ArgusDesignState, UiSurface, UiControl, UiBadge, UiStatusWidget, UiTableRow, UiTableCell, UiSettingsRow, ArgusColMeta, ArgusCellVal, ArgusTableRowData, ArgusSummaryItem, ArgusHeaderWidgetItem, ArgusBulkActionItem, ArgusMenuItem, UnifiedTableState, UnifiedHeaderState, HeaderStatusState, ArgusZoneItem, ArgusZoneSummary, ArgusApplyTargetTab, ArgusZonesState, UnifiedTableV2, UnifiedHeader, HeaderStatusBar, TabArgusShell
 }
 
 export component MainWindow inherits Window {
@@ -75,6 +71,7 @@ export component MainWindow inherits Window {
     out property <int> layout-mode: PlatformCapsState.preview-mode == 2 ? 2
         : (PlatformCapsState.preview-mode == 1 ? 1
         : (root.width >= 1024px ? 0 : (root.width >= 640px ? 1 : 2)));
+    property <int> argus-bp: root.viewport-width >= 1200px ? 0 : (root.viewport-width >= 900px ? 1 : (root.viewport-width >= 640px ? 2 : 3)); changed argus-bp => { ArgusZonesState.breakpoint-mode-changed(root.argus-bp); }
 
     in-out property <int> active-tab: 0;
     changed active-tab => { DiagnosticsState.log-monitor-event("tab", "\{root.active-tab}"); ArgusDesignState.active-tab-changed(root.active-tab); }
@@ -227,6 +224,7 @@ export component MainWindow inherits Window {
                 if (TableConfigState.config-modal-open) { TableConfigState.config-modal-open = false; return EventResult.accept; }
                 if (SelectPickerState.open) { SelectPickerState.close-picker(); return EventResult.accept; }
                 if (ClipMenuState.open) { ClipMenuState.close-menu(); return EventResult.accept; }
+                if (ArgusZonesState.zone-modal-open) { ArgusZonesState.close-zone-config(); return EventResult.accept; }
                 if (EmbeddedPlayerState.open) { EmbeddedPlayerState.close-player(); return EventResult.accept; }
                 if (ShareState.modal-open) { ShareState.close-modal(); return EventResult.accept; }
                 if (PlatformCapsState.player-prompt-open) { PlatformCapsState.dismiss-player-prompt(); return EventResult.accept; }

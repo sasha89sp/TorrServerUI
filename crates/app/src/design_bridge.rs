@@ -298,6 +298,7 @@ pub fn wire_design_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             if let Some(win) = w.upgrade() {
                 let g = win.global::<ArgusDesignState>();
                 apply_resolved_view_to_ui(&g, &view);
+                crate::zones_bridge::switch_active_tab(&c, &win, tab_idx);
                 crate::unified_shell_bridge::sync_header_to_ui(&c, &win);
             }
         });

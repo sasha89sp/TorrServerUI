@@ -9,6 +9,8 @@ import { BrowserState } from "../browser_state.slint";
 import { P2pState } from "../p2p_state.slint";
 import { MusicSidebarPlayer } from "music_sidebar_player.slint";
 import { SidebarConsole } from "sidebar_console.slint";
+import { ArgusZonesState } from "../argus_zones_state.slint";
+import { ZoneGearBtn } from "zone_gear_btn.slint";
 
 component NavItem inherits Rectangle {
     in property <image> icon;
@@ -107,9 +109,9 @@ export component Sidebar inherits Rectangle {
     callback cycle-mode();
     callback detach-requested();
 
-    property <bool> icons-only: mode == 1;
+    property <bool> icons-only: mode == 1 || ArgusZonesState.breakpoint-mode >= 2;
 
-    width: mode == 0 ? 244px : (mode == 1 ? 56px : 0px);
+    width: mode == 2 ? 0px : (icons-only ? 52px : 244px);
     horizontal-stretch: 0;
     clip: true;
     background: Theme.bg-surface;
@@ -202,6 +204,10 @@ export component Sidebar inherits Rectangle {
                             colorize: Theme.text-secondary;
                         }
                     }
+                }
+                if !icons-only : VerticalLayout {
+                    alignment: center;
+                    ZoneGearBtn { zone-index: 1; }
                 }
             }
 
@@ -359,10 +365,29 @@ export component Sidebar inherits Rectangle {
                 }
             }
 
-            // Sticky 5-row bottom mini-console (collapsed cleanly in simple-mode and icons-only mode)
+            if ArgusZonesState.breakpoint-mode >= 2 : Rectangle {
+                height: 28px;
+                border-radius: Theme.radius-control;
+                background: z2pop-ta.has-hover ? Theme.bg-elevated : Theme.bg-card;
+                border-width: 1px;
+                border-color: ArgusZonesState.zone2-popover-open ? Theme.accent : Theme.border-default;
+                z2pop-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { ArgusZonesState.toggle-zone2-popover(); }
+                }
+                Text {
+                    text: "⚡";
+                    color: ArgusZonesState.zone2-popover-open ? Theme.accent : Theme.text-secondary;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            // Sticky 5-row bottom mini-console (moves to Zone2Popover when <900 px)
             Rectangle {
-                height: PlatformCapsState.simple-mode ? 0px : mini-console.preferred-height;
-                visible: !PlatformCapsState.simple-mode;
+                height: (PlatformCapsState.simple-mode || ArgusZonesState.breakpoint-mode >= 2) ? 0px : mini-console.preferred-height;
+                visible: !PlatformCapsState.simple-mode && ArgusZonesState.breakpoint-mode < 2;
                 clip: true;
                 mini-console := SidebarConsole {
                     width: parent.width;

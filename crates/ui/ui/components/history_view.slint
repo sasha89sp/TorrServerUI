@@ -2,6 +2,7 @@ import { LiteScrollView, LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { HistoryState } from "../search_history_state.slint";
+import { ArgusZonesState } from "../argus_zones_state.slint"; import { TabArgusShell } from "tab_argus_shell.slint";
 
 component HistChip inherits Rectangle {
     in property <string> label;
@@ -200,7 +201,13 @@ export component HistoryView inherits Rectangle {
             }
         }
 
-        if HistoryState.entries.length > 0 : hist-sv := LiteScrollView {
+        if ArgusZonesState.use-v2-tables : TabArgusShell {
+            vertical-stretch: 1;
+            tab-id: HistoryState.favorites-only ? "favorites" : "history";
+            context-line: ArgusZonesState.history-context-line;
+        }
+
+        if !ArgusZonesState.use-v2-tables && HistoryState.entries.length > 0 : hist-sv := LiteScrollView {
             vertical-stretch: 1;
             h-scroll: false;
             VerticalLayout {

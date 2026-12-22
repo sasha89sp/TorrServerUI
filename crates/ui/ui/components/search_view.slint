@@ -7,6 +7,7 @@ import { SearchInspector } from "search_inspector.slint";
 import { SearchFilterBar } from "search_filter_bar.slint";
 import { TableConfigState } from "../table_config_state.slint";
 import { UnifiedTable } from "unified_table.slint";
+import { ArgusZonesState } from "../argus_zones_state.slint"; import { TabArgusShell } from "tab_argus_shell.slint";
 
 component SearchChip inherits Rectangle {
     in property <string> label;
@@ -129,7 +130,7 @@ export component SearchView inherits Rectangle {
     property <int> tv-sel-idx: 0;
     property <bool> narrow-pane: root.pane-width < 840px;
     property <bool> compact-card: root.pane-width < 560px;
-    property <bool> inline-inspector: SearchState.show-inspector && root.pane-width >= 940px;
+    property <bool> inline-inspector: SearchState.show-inspector && root.pane-width >= 940px && ArgusZonesState.breakpoint-mode == 0;
 
     background: Theme.bg-base;
     clip: true;
@@ -395,8 +396,12 @@ export component SearchView inherits Rectangle {
                 }
             }
 
-            // Shared Unified Argus Table
-            UnifiedTable {
+            // Shared Unified Argus Table (V2 138-col shell OR Classic)
+            if ArgusZonesState.use-v2-tables : TabArgusShell {
+                vertical-stretch: 1;
+                tab-id: "search_and_top"; context-line: ArgusZonesState.search-context-line;
+            }
+            if !ArgusZonesState.use-v2-tables : UnifiedTable {
                 vertical-stretch: 1;
                 mode: 0;
                 rows: TableConfigState.search-rows;

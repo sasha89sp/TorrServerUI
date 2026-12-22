@@ -1,0 +1,194 @@
+import { Theme } from "../theme.slint";
+import { ArgusDesignState } from "../argus_design_state.slint";
+import { ArgusZonesState } from "../argus_zones_state.slint";
+
+component CBtn inherits Rectangle {
+    in property <string> text;
+    in property <bool> active: false;
+    callback clicked();
+    height: 26px;
+    width: max(54px, lbl.preferred-width + 16px);
+    border-radius: 4px;
+    background: root.active ? Theme.argus-selected-bg : (ta.has-hover ? Theme.bg-elevated : Theme.argus-table-alt-bg);
+    border-width: 1px;
+    border-color: root.active ? Theme.accent : Theme.argus-zone-border;
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    lbl := Text {
+        text: root.text;
+        color: root.active ? Theme.accent : Theme.text-primary;
+        font-size: 11px;
+        font-weight: root.active ? 600 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component ZoneTile inherits Rectangle {
+    in property <int> zone-index;
+    in property <string> title;
+    in property <string> subtitle;
+    in property <bool> custom: false;
+    in property <bool> vis: true;
+    border-radius: 4px;
+    background: ta.has-hover ? Theme.argus-selected-bg : Theme.argus-table-alt-bg;
+    border-width: 1px;
+    border-color: root.custom ? Theme.accent : Theme.argus-zone-border;
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { ArgusZonesState.open-zone-config(root.zone-index); }
+    }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+        spacing: 6px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 1px;
+            Text {
+                text: "З" + root.zone-index + " · " + root.title;
+                color: root.vis ? Theme.text-primary : Theme.text-muted;
+                font-size: 11px;
+                font-weight: 600;
+                overflow: elide;
+            }
+            Text {
+                text: root.subtitle;
+                color: root.custom ? Theme.accent : Theme.text-muted;
+                font-size: 10px;
+                overflow: elide;
+            }
+        }
+        Text {
+            text: "⚙";
+            color: Theme.text-secondary;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+    }
+}
+
+/// Visual 7-zone Argus map card mounted inside «Конструктор» (`WorkspaceView`).
+export component ConstructorZonesCard inherits Rectangle {
+    vertical-stretch: 0;
+    border-radius: Theme.radius-card;
+    background: Theme.bg-card;
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                Text {
+                    text: "Модульная карта (7 зон Argus)";
+                    color: Theme.text-primary;
+                    font-size: Theme.font-panel-title;
+                    font-weight: 700;
+                }
+                Text {
+                    text: "Текущий режим: " + ArgusZonesState.breakpoint-label + " · Вкладка: " + ArgusZonesState.active-tab-label;
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-meta;
+                }
+            }
+            CBtn {
+                text: ArgusZonesState.edit-mode ? "🔒 Зафиксировать" : "🔓 Редактировать раскладку";
+                active: ArgusZonesState.edit-mode;
+                clicked => { ArgusZonesState.toggle-edit-mode(); }
+            }
+        }
+
+        // Visual map mimicking the real 7-zone geometry
+        HorizontalLayout {
+            spacing: 6px;
+            // Left stack: Z1 + Z2
+            VerticalLayout {
+                width: 168px;
+                spacing: 6px;
+                ZoneTile { zone-index: 1; title: "Навигация"; subtitle: "Секции · 52 px"; vis: ArgusDesignState.zone-left-nav-visible; }
+                ZoneTile { zone-index: 2; title: "Быстрые настройки"; subtitle: "AWG · IP · ОЗУ"; vis: ArgusDesignState.zone-quick-settings-visible; }
+            }
+            // Center stack: Z3 + Z4 + Z5
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 6px;
+                ZoneTile { zone-index: 3; title: "Верхняя шапка"; subtitle: "Рядов: " + ArgusZonesState.header-rows-count + " · Поиск / Ещё"; vis: ArgusDesignState.zone-header-visible; }
+                ZoneTile { zone-index: 4; title: "Строка итогов"; subtitle: "26 метрик · ↔ З7"; vis: ArgusDesignState.zone-header-status-visible; }
+                ZoneTile { zone-index: 5; title: "Таблица (138 кол.)"; subtitle: ArgusZonesState.active-tab-custom-scope ? "Своя для вкладки" : "Общая"; custom: ArgusZonesState.active-tab-custom-scope; vis: ArgusDesignState.zone-table-visible; }
+            }
+            // Right: Z6
+            ZoneTile {
+                width: 160px;
+                zone-index: 6;
+                title: "Инспектор";
+                subtitle: "6 блоков · оверлей <1200";
+                vis: ArgusDesignState.zone-inspector-visible;
+            }
+        }
+        // Bottom: Z7
+        ZoneTile {
+            zone-index: 7;
+            title: "Нижняя строка статуса";
+            subtitle: "URL · AWG · Tor · WebDAV · CPU/RAM · Профили · ↔ З4";
+            vis: ArgusDesignState.zone-bottom-status-visible;
+        }
+
+        // Quick global toggles
+        HorizontalLayout {
+            spacing: 6px;
+            CBtn {
+                text: ArgusDesignState.hide-gear-buttons ? "Показать кнопки ⚙" : "Скрыть кнопки ⚙";
+                active: ArgusDesignState.hide-gear-buttons;
+                clicked => { ArgusDesignState.toggle-hide-gears(); }
+            }
+            CBtn {
+                text: ArgusZonesState.use-v2-tables ? "Движок: UnifiedTable V2" : "Движок: Классический";
+                active: ArgusZonesState.use-v2-tables;
+                clicked => { ArgusZonesState.toggle-use-v2-tables(); }
+            }
+            CBtn {
+                text: ArgusZonesState.two-line-compact ? "2-строчн. <640: Вкл" : "2-строчн. <640: Выкл";
+                active: ArgusZonesState.two-line-compact;
+                clicked => { ArgusZonesState.toggle-two-line-compact(); }
+            }
+            CBtn {
+                text: ArgusZonesState.json-preview-open ? "Скрыть JSON" : "JSON раскладки";
+                active: ArgusZonesState.json-preview-open;
+                clicked => { ArgusZonesState.toggle-json-preview(); }
+            }
+            if ArgusZonesState.json-preview-open : CBtn {
+                text: "Копировать JSON";
+                clicked => { ArgusZonesState.copy-json-preview(); }
+            }
+        }
+
+        if ArgusZonesState.json-preview-open : Rectangle {
+            height: 150px;
+            border-radius: 4px;
+            background: Theme.argus-window-bg;
+            border-width: 1px;
+            border-color: Theme.argus-zone-border;
+            clip: true;
+            Text {
+                x: 10px;
+                y: 8px;
+                width: parent.width - 20px;
+                text: ArgusZonesState.json-preview-text;
+                color: Theme.text-secondary;
+                font-family: Theme.font-family-mono;
+                font-size: 10px;
+                wrap: word-wrap;
+            }
+        }
+    }
+}

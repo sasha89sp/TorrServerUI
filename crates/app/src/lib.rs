@@ -100,7 +100,7 @@ mod torrent_import;
 mod torrent_playback;
 mod torrents_ui;
 mod tv_cast_app; mod tv_remote_app;
-mod ui_strings_stage67; mod unified_shell_bridge; mod unified_shell_callbacks;
+mod ui_strings_stage67; mod unified_shell_bridge; mod unified_shell_callbacks; mod tab_table_rows; mod zones_bridge;
 mod ui_sync;
 mod viewmodel;
 mod vpn_bridge;

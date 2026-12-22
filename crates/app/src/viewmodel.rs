@@ -87,6 +87,7 @@ pub struct AppController {
     pub power: Arc<crate::power_bridge::PowerContext>,
     pub design: Arc<crate::design_bridge::DesignContext>,
     pub shell: Arc<crate::unified_shell_bridge::UnifiedShellContext>,
+    pub zones: Arc<crate::zones_bridge::ZonesContext>,
 }
 
 impl AppController {
@@ -189,7 +190,7 @@ impl AppController {
         crate::simple_mode_bridge::wire_simple_mode_callbacks(self, ui);
         crate::appearance_bridge::wire_appearance_callbacks(self, ui);
         crate::design_bridge::wire_design_callbacks(self, ui);
-        crate::unified_shell_callbacks::wire_unified_shell_callbacks(self, ui);
+        crate::unified_shell_callbacks::wire_unified_shell_callbacks(self, ui); crate::zones_bridge::wire_zones_callbacks(self, ui);
         crate::activity_bridge::wire_activity_monitor(self, ui);
         crate::sidecar_hub_bridge::wire_sidecar_hub_callbacks(self, ui);
         crate::table_bridge::wire_table_callbacks(self, ui);

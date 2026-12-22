@@ -599,6 +599,15 @@
 - `crates/ui/ui/components/table_v2_modal.slint`, `header_config_modal.slint` — модальные окна настройки 138 колонок / 26 сводок и виджетов шапки.
 - `crates/app/src/unified_shell_bridge.rs`, `unified_shell_callbacks.rs` — Rust-мост, синхронизация UI, Undo-таймер (6 с) и все обработчики колбэков.
 
+## Вкладки, 7 модульных зон и «Конструктор» (Шаг 3 из 5, ADR-097)
+- `crates/core/src/table_v2_presets.rs` — стартовые пресеты для `search_and_top`/`search`/`top`, `releases`, `offline_downloads`/`offline_downloads_search`, `history`/`favorites`, `all_playlists`, плюс `minimal`/`extended`.
+- `crates/core/src/table_v2_registry.rs` — `PerTabTableStore`: независимое хранение по `tab_id`, `Общая ↔ Своя`, копирование вида на выбранные вкладки.
+- `crates/core/src/zone_layout_state.rs` — состояние всех 7 модульных зон, брейкпоинты `1200 / 900 / 640`, перенос виджетов З4↔З7, экспорт JSON.
+- `crates/infra/src/table_v2_store.rs` — дополнено атомарное хранение `table_v2_tabs.json` и `zones_state.json`.
+- `crates/ui/ui/argus_zones_state.slint` — глобальное состояние `ArgusZonesState`.
+- `crates/ui/ui/components/zone_gear_btn.slint`, `zone_config_modal.slint`, `zone2_popover.slint`, `constructor_zones_card.slint`, `tab_argus_shell.slint` — кнопки `⚙`, модалка зоны, поповер З2 (`<900 px`), карта 7 зон в «Конструкторе» и переиспользуемая оболочка `TabArgusShell`.
+- `crates/app/src/tab_table_rows.rs`, `zones_bridge.rs` — маппер реальных данных (с подстроками дубликатов и 2 px прогрессом) и мост 7 зон/пресетов.
+
 ## Превью в Google AI Studio Build (не входит в бинарники)
 - `src/App.tsx`, `index.html`, `public/asrx-icon.png` — оболочка превью `AsrX` в AI Studio: интерактивный кроссплатформенный симулятор, обзор релиза `v1.4.0` и сводка по Cargo workspace.
 - `public/assets/aistudio/torrserverui_full_interactive_simulator_windows_macos_android_18b641dc.html` — интерактивный кроссплатформенный симулятор UI (Windows 11 / macOS / Android).

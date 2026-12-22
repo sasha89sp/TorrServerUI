@@ -1,6 +1,6 @@
 import { Theme } from "../theme.slint";
 import { MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
-import { SidebarConsoleToggles } from "sidebar_console_toggles.slint";
+import { SidebarConsoleToggles } from "sidebar_console_toggles.slint"; import { ZoneGearBtn } from "zone_gear_btn.slint";
 
 component MiniIconBtn inherits Rectangle {
     in property <image> icon;
@@ -212,6 +212,7 @@ export component SidebarConsole inherits Rectangle {
                         }
                     }
 
+                    VerticalLayout { alignment: center; ZoneGearBtn { zone-index: 2; } }
                     VerticalLayout {
                         alignment: center;
                         MiniIconBtn {

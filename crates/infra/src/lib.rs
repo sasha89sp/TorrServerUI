@@ -132,8 +132,10 @@ pub use profile_store::{
     save_layout_config_atomic, ArgusProfileFiles, LibraryPlaylistsRef, ProfileStoreError,
 };
 pub use table_v2_store::{
-    header_config_path, load_header_config, load_table_v2_config, save_header_config_atomic,
-    save_table_v2_config_atomic, table_v2_config_path,
+    header_config_path, load_header_config, load_per_tab_table_store, load_table_v2_config,
+    load_zones_workspace_config, save_header_config_atomic, save_per_tab_table_store_atomic,
+    save_table_v2_config_atomic, save_zones_workspace_config_atomic, table_v2_config_path,
+    table_v2_tabs_path, zones_state_path,
 };
 pub use sidecar_hub::{
     inspect_all_sidecars, rollback_sidecar_override, update_sidecar_with_sha256,

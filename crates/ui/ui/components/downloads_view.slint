@@ -8,6 +8,9 @@ import { DownloadsTopBar } from "downloads_topbar.slint";
 import { DownloadsFilterBar } from "downloads_filterbar.slint";
 import { DownloadsInspector } from "downloads_inspector.slint";
 
+import { ArgusZonesState } from "../argus_zones_state.slint";
+import { TabArgusShell } from "tab_argus_shell.slint";
+
 export component DownloadsView inherits Rectangle {
     in property <int> layout-mode: 0; // 0=Desktop, 1=Tablet, 2=Mobile
     in property <bool> narrow-pane: false;
@@ -16,8 +19,8 @@ export component DownloadsView inherits Rectangle {
     init => { SidecarHubState.wake-downloads-engine(); }
 
     property <bool> is-mobile: layout-mode == 2 || root.narrow-pane;
-    property <bool> show-inspector-docked: DownloadsState.inspector-open && layout-mode == 0 && !root.narrow-pane;
-    property <bool> show-inspector-overlay: DownloadsState.inspector-open && (layout-mode != 0 || root.narrow-pane);
+    property <bool> show-inspector-docked: DownloadsState.inspector-open && layout-mode == 0 && !root.narrow-pane && ArgusZonesState.breakpoint-mode == 0;
+    property <bool> show-inspector-overlay: DownloadsState.inspector-open && (layout-mode != 0 || root.narrow-pane || ArgusZonesState.breakpoint-mode >= 1);
 
     HorizontalLayout {
         spacing: 0px;
@@ -44,7 +47,13 @@ export component DownloadsView inherits Rectangle {
                 full-screen: true;
             }
 
-            if !DownloadsState.search-mode : dl-items-sv := LiteScrollView {
+            if !DownloadsState.search-mode && ArgusZonesState.use-v2-tables : TabArgusShell {
+                vertical-stretch: 1;
+                tab-id: "offline_downloads";
+                context-line: ArgusZonesState.downloads-context-line;
+            }
+
+            if !DownloadsState.search-mode && !ArgusZonesState.use-v2-tables : dl-items-sv := LiteScrollView {
                 vertical-stretch: 1;
                 h-scroll: false;
 

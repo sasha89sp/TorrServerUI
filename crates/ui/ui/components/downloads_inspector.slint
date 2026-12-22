@@ -4,6 +4,7 @@ import { DownloadsState } from "../stage8_state.slint";
 import { DlBtn } from "download_item_card.slint";
 import { InspectorFileTab, InspectorTvTab } from "downloads_inspector_tabs.slint";
 import { InspectorEngineTab, InspectorStatsTab } from "downloads_inspector_engine_tabs.slint";
+import { ZoneGearBtn } from "zone_gear_btn.slint";
 
 component DrawerTabPill inherits Rectangle {
     in property <string> label;
@@ -58,6 +59,10 @@ export component DownloadsInspector inherits Rectangle {
                     padding-right: 8px;
                     spacing: 4px;
                     alignment: space-between;
+                    VerticalLayout {
+                        alignment: center;
+                        ZoneGearBtn { zone-index: 6; }
+                    }
 
                     HorizontalLayout {
                         spacing: 3px;

@@ -1,0 +1,101 @@
+/// Global reactive state for Step 3:
+/// - All 7 modular Argus zones (Z1..=Z7) with individual `⚙` settings modal
+/// - Responsive breakpoints (`>=1200`, `900..1199`, `<900`, `<640`)
+/// - Layout edit mode («Редактировать раскладку» ↔ «Зафиксировать»)
+/// - Independent per-`tab_id` table scope & bulk «Применить вид к…»
+/// - Live JSON preview for «Конструктор»
+
+export struct ArgusZoneItem {
+    id: string,
+    label: string,
+    visible: bool,
+    order: int,
+}
+
+export struct ArgusZoneSummary {
+    index: int,
+    title: string,
+    visible: bool,
+    custom-for-tab: bool,
+    grid-mode: int,
+    uniform-capsules: bool,
+    row-height-px: int,
+    width-px: int,
+    item-count: int,
+}
+
+export struct ArgusApplyTargetTab {
+    tab-id: string,
+    label: string,
+    selected: bool,
+}
+
+export global ArgusZonesState {
+    in-out property <string> active-tab-id: "search_and_top";
+    in-out property <string> active-tab-label: "Поиск и Топ";
+    in-out property <string> active-tab-preset: "basic_search_top";
+    in-out property <string> active-tab-context: "";
+    in-out property <bool> active-tab-custom-scope: true;
+    in-out property <bool> use-v2-tables: true;
+
+    // 0 = >=1200 Full, 1 = 900..1199 Tablet (Z6 drawer), 2 = 640..899 Compact (Z1 icons + Z2 popover), 3 = <640 Phone
+    in-out property <int> breakpoint-mode: 0;
+    in-out property <string> breakpoint-label: "≥1200 px (Полный)";
+    in-out property <bool> two-line-compact: true;
+    in-out property <bool> edit-mode: false;
+    in-out property <int> header-rows-count: 2;
+
+    // Popover / drawer states for narrower breakpoints
+    in-out property <bool> zone2-popover-open: false;
+    in-out property <bool> zone6-drawer-open: false;
+
+    // Zone Config Modal (`⚙` on any of the 7 zones)
+    in-out property <bool> zone-modal-open: false;
+    in-out property <int> zone-modal-index: 1;
+    in-out property <string> zone-modal-title: "Навигация (Зона 1)";
+    in-out property <bool> zone-modal-visible: true;
+    in-out property <bool> zone-modal-custom-scope: false;
+    in-out property <int> zone-modal-grid: 1;
+    in-out property <bool> zone-modal-capsules: true;
+    in-out property <int> zone-modal-capsule-style: 2;
+    in-out property <int> zone-modal-row-height: 30;
+    in-out property <int> zone-modal-width: 210;
+    in-out property <[ArgusZoneItem]> zone-modal-items;
+    in-out property <[ArgusZoneSummary]> all-zones;
+    in-out property <[ArgusApplyTargetTab]> apply-target-tabs;
+    in-out property <string> json-preview-text: "{}";
+    in-out property <bool> json-preview-open: false;
+
+    // Per-tab quick action chips state (Z3 Row 2 & Z4 context)
+    in-out property <string> search-context-line: "RuTor: 0 · Топ 24ч: найдено 0 раздач(и)";
+    in-out property <string> releases-context-line: "Раздачи: 0";
+    in-out property <string> downloads-context-line: "Загрузки (Офлайн): 0";
+    in-out property <string> history-context-line: "История: 0 · Избранное: 0";
+
+    callback breakpoint-mode-changed(int);
+    callback toggle-edit-mode();
+    callback toggle-use-v2-tables();
+    callback toggle-two-line-compact();
+    callback toggle-zone2-popover();
+    callback toggle-zone6-drawer();
+    callback open-zone-config(int);
+    callback close-zone-config();
+    callback toggle-zone-visible(int);
+    callback toggle-zone-tab-scope(int);
+    callback set-zone-grid(int, int);
+    callback toggle-zone-capsules(int);
+    callback set-zone-capsule-style(int, int);
+    callback set-zone-row-height(int, int);
+    callback set-zone-width(int, int);
+    callback set-header-rows(int);
+    callback toggle-zone-item(int, string);
+    callback move-zone-item(int, string, int); // zone, item-id, -1 or +1
+    callback move-widget-z4-z7(int, string); // from_zone (4 or 7), item-id
+    callback reset-zone(int);
+    callback apply-tab-preset(string);
+    callback toggle-apply-target-tab(string);
+    callback apply-view-to-selected-tabs();
+    callback toggle-json-preview();
+    callback copy-json-preview();
+    callback header-row2-chip(string, string); // tab-id, chip-id
+}
