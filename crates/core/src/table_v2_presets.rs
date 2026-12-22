@@ -20,6 +20,17 @@ pub const TAB_OFFLINE_DOWNLOADS_SEARCH: &str = "offline_downloads_search";
 pub const TAB_HISTORY: &str = "history";
 pub const TAB_FAVORITES: &str = "favorites";
 pub const TAB_ALL_PLAYLISTS: &str = "all_playlists";
+pub const TAB_MUSIC: &str = "music";
+pub const TAB_MY_MUSIC: &str = "my_music";
+pub const TAB_MY_WAVE: &str = "my_wave";
+pub const TAB_MY_WAVE_SUB: &str = "my_wave_sub";
+pub const TAB_MUSIC_TOP_CHART: &str = "music_top_chart";
+pub const TAB_MUSIC_TOP_TRACKERS: &str = "music_top_trackers";
+pub const TAB_MUSIC_SEARCH: &str = "music_search";
+pub const TAB_MY_TRACKS: &str = "my_tracks";
+pub const TAB_QUEUE: &str = "queue";
+pub const TAB_MUSIC_PLAYLISTS: &str = "music_playlists";
+pub const TAB_MY_WAVE_ALL_PLAYLISTS: &str = "my_wave_all_playlists";
 
 pub const MANAGED_VIDEO_TABS: &[(&str, &str)] = &[
     (TAB_SEARCH_AND_TOP, "Поиск и Топ"),
@@ -31,7 +42,31 @@ pub const MANAGED_VIDEO_TABS: &[(&str, &str)] = &[
     (TAB_HISTORY, "История"),
     (TAB_FAVORITES, "Избранное"),
     (TAB_ALL_PLAYLISTS, "Плейлисты"),
+    (TAB_MY_WAVE, "Моя волна"),
+    (TAB_MUSIC_TOP_CHART, "Топ (Чарт)"),
+    (TAB_MUSIC_TOP_TRACKERS, "Топ раздач (Трекеры)"),
+    (TAB_MUSIC_SEARCH, "Поиск музыки"),
+    (TAB_MY_TRACKS, "Мои треки"),
+    (TAB_QUEUE, "Очередь"),
+    (TAB_MUSIC_PLAYLISTS, "Плейлисты музыки"),
 ];
+
+pub fn is_music_tab_id(tab_id: &str) -> bool {
+    matches!(
+        tab_id,
+        "music"
+            | "my_music"
+            | "my_wave"
+            | "my_wave_sub"
+            | "music_top_chart"
+            | "music_top_trackers"
+            | "music_search"
+            | "my_tracks"
+            | "queue"
+            | "music_playlists"
+            | "my_wave_all_playlists"
+    )
+}
 
 pub fn normalize_managed_tab_id(raw: &str) -> &'static str {
     match raw {
@@ -44,6 +79,17 @@ pub fn normalize_managed_tab_id(raw: &str) -> &'static str {
         "history" => TAB_HISTORY,
         "favorites" => TAB_FAVORITES,
         "playlists" | "all_playlists" => TAB_ALL_PLAYLISTS,
+        "music" => TAB_MUSIC,
+        "my_music" => TAB_MY_MUSIC,
+        "my_wave" => TAB_MY_WAVE,
+        "my_wave_sub" => TAB_MY_WAVE_SUB,
+        "music_top_chart" => TAB_MUSIC_TOP_CHART,
+        "music_top_trackers" => TAB_MUSIC_TOP_TRACKERS,
+        "music_search" => TAB_MUSIC_SEARCH,
+        "my_tracks" => TAB_MY_TRACKS,
+        "queue" => TAB_QUEUE,
+        "music_playlists" => TAB_MUSIC_PLAYLISTS,
+        "my_wave_all_playlists" => TAB_MY_WAVE_ALL_PLAYLISTS,
         _ => TAB_SEARCH_AND_TOP,
     }
 }
@@ -54,7 +100,12 @@ pub fn preset_id_for_tab(tab_id: &str) -> &'static str {
         TAB_RELEASES => "releases",
         TAB_OFFLINE_DOWNLOADS | TAB_OFFLINE_DOWNLOADS_SEARCH => "offline_downloads",
         TAB_HISTORY | TAB_FAVORITES => "history_favorites",
-        TAB_ALL_PLAYLISTS => "all_playlists",
+        TAB_ALL_PLAYLISTS | TAB_MUSIC_PLAYLISTS | TAB_MY_WAVE_ALL_PLAYLISTS => "all_playlists",
+        TAB_MUSIC | TAB_MY_MUSIC | TAB_MY_WAVE | TAB_MY_WAVE_SUB | TAB_MUSIC_TOP_CHART
+        | TAB_MUSIC_SEARCH => "music_wave_chart",
+        TAB_MUSIC_TOP_TRACKERS => "music_top_trackers",
+        TAB_MY_TRACKS => "my_tracks",
+        TAB_QUEUE => "music_queue",
         _ => "basic_search_top",
     }
 }
@@ -66,6 +117,10 @@ pub fn tab_preset_label_ru(preset_id: &str) -> &'static str {
         "offline_downloads" => "Загрузки (Офлайн)",
         "history_favorites" => "История и Избранное",
         "all_playlists" => "Плейлисты",
+        "music_wave_chart" => "Музыка / Моя волна / Чарт",
+        "music_top_trackers" => "Топ раздач (Трекеры музыки)",
+        "my_tracks" => "Мои треки (Офлайн + P2P)",
+        "music_queue" => "Очередь",
         "minimal" => "Минимализм",
         "extended" => "Расширенный",
         _ => "Пользовательский",
@@ -106,13 +161,8 @@ fn spec_for_preset(preset_id: &str) -> (&'static [&'static str], &'static str, b
             "progress",
             false,
             &[
-                "records",
-                "volume",
-                "watched_played",
-                "remaining_vs_disk",
-                "free_disk",
-                "active_tasks",
-                "eco_mode",
+                "records", "volume", "watched_played", "remaining_vs_disk",
+                "free_disk", "active_tasks", "eco_mode",
             ],
         ),
         "history_favorites" => (
@@ -125,6 +175,51 @@ fn spec_for_preset(preset_id: &str) -> (&'static [&'static str], &'static str, b
             true,
             &["records", "volume", "total_launches", "watched_played"],
         ),
+        "music_wave_chart" => (
+            &[
+                "position", "title", "artist", "album", "duration", "audio_source",
+                "audio_codec", "audio_bitrate", "replay_gain", "bpm", "mood", "reaction",
+                "audio_cache",
+                "act_play", "act_like", "act_dislike", "act_queue_add", "act_play_next",
+                "act_add_playlist", "act_download", "act_lyrics", "act_more",
+            ],
+            "position",
+            false,
+            &["records", "total_duration", "avg_bitrate_codecs"],
+        ),
+        "music_top_trackers" => (
+            &[
+                "title", "release", "audio_codec", "audio_bitrate", "seeds", "leechers",
+                "tracker", "date", "size",
+                "act_play", "act_download", "act_favorite", "act_copy_magnet", "act_more",
+            ],
+            "seeds",
+            true,
+            &["records", "volume", "max_seeds"],
+        ),
+        "my_tracks" => (
+            &[
+                "select_cb", "title", "artist", "album", "edition", "audio_codec",
+                "audio_bitrate", "size", "status", "audio_cache", "raw_filename",
+                "act_play", "act_seed", "act_reveal", "act_copy_magnet", "act_open_web",
+                "act_share", "act_like", "act_edit_tags", "act_remove_list",
+                "act_delete_disk", "act_more",
+            ],
+            "title",
+            false,
+            &["records", "volume", "total_duration", "avg_bitrate_codecs", "active_tasks"],
+        ),
+        "music_queue" => (
+            &[
+                "queue_pos", "title", "artist", "album", "duration", "audio_source",
+                "audio_codec", "audio_bitrate", "audio_cache",
+                "act_play", "act_move_queue", "act_like", "act_add_playlist",
+                "act_remove_list", "act_more",
+            ],
+            "queue_pos",
+            false,
+            &["records", "total_duration", "volume"],
+        ),
         "all_playlists" => (
             &[
                 "title", "media_type", "curator", "files_count", "duration", "size",
@@ -134,7 +229,7 @@ fn spec_for_preset(preset_id: &str) -> (&'static [&'static str], &'static str, b
             ],
             "updated_at",
             true,
-            &["records", "volume"],
+            &["records", "volume", "total_duration"],
         ),
         "minimal" => (
             &["select_cb", "title", "quality", "size", "seeds", "kp", "act_play", "act_more"],
@@ -161,7 +256,6 @@ pub fn build_table_v2_preset(preset_id: &str) -> TableV2Config {
     let (ordered_vis, sort_col, sort_desc, summaries) = spec_for_preset(preset_id);
     let catalog = master_column_catalog();
     let mut columns = Vec::with_capacity(catalog.len());
-    // Emit ordered visible columns first (preserving `title` left lock).
     for col_id in ordered_vis {
         if let Some(spec) = catalog.iter().find(|s| s.id == *col_id) {
             columns.push(ColumnRuntimeState {
@@ -176,7 +270,6 @@ pub fn build_table_v2_preset(preset_id: &str) -> TableV2Config {
             });
         }
     }
-    // Append remaining hidden catalog columns.
     for spec in catalog {
         if !ordered_vis.contains(&spec.id) {
             columns.push(ColumnRuntimeState {
@@ -199,7 +292,7 @@ pub fn build_table_v2_preset(preset_id: &str) -> TableV2Config {
         group_by: None,
         width_mode: TableWidthMode::Auto,
         date_format: DateFormatKind::DdMmYy,
-        checkbox_mode: if preset_id == "offline_downloads" {
+        checkbox_mode: if matches!(preset_id, "offline_downloads" | "my_tracks") {
             CheckboxShowMode::Always
         } else {
             CheckboxShowMode::Hover
@@ -235,7 +328,17 @@ pub fn header_context_ru(tab_id: &str, found_count: usize, extra: &str) -> Strin
         }
         TAB_HISTORY => format!("История: {found_count} записей"),
         TAB_FAVORITES => format!("Избранное ★: {found_count} записей"),
-        TAB_ALL_PLAYLISTS => format!("Плейлисты: {found_count}"),
+        TAB_ALL_PLAYLISTS | TAB_MUSIC_PLAYLISTS | TAB_MY_WAVE_ALL_PLAYLISTS => {
+            format!("Плейлисты: {found_count} {extra}").trim().to_string()
+        }
+        TAB_MUSIC | TAB_MY_MUSIC | TAB_MY_WAVE | TAB_MY_WAVE_SUB => {
+            format!("Моя волна: {found_count} трек(ов) {extra}").trim().to_string()
+        }
+        TAB_MUSIC_TOP_CHART => format!("Чарт: {found_count} трек(ов) {extra}").trim().to_string(),
+        TAB_MUSIC_TOP_TRACKERS => format!("Топ раздач (Трекеры): {found_count} {extra}").trim().to_string(),
+        TAB_MUSIC_SEARCH => format!("Поиск музыки: {found_count} {extra}").trim().to_string(),
+        TAB_MY_TRACKS => format!("Мои треки: {found_count} {extra}").trim().to_string(),
+        TAB_QUEUE => format!("Очередь: {found_count} трек(ов) {extra}").trim().to_string(),
         _ => format!("Записей: {found_count}"),
     }
 }
@@ -243,6 +346,7 @@ pub fn header_context_ru(tab_id: &str, found_count: usize, extra: &str) -> Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::summary_registry::summary_metric_by_key;
     use crate::table_catalog_actions::find_column_spec;
 
     #[test]
@@ -253,6 +357,10 @@ mod tests {
             "offline_downloads",
             "history_favorites",
             "all_playlists",
+            "music_wave_chart",
+            "music_top_trackers",
+            "my_tracks",
+            "music_queue",
             "minimal",
             "extended",
         ] {
@@ -262,6 +370,9 @@ mod tests {
             }
             assert!(find_column_spec(sort_col).is_some(), "bad sort '{sort_col}' in '{preset}'");
             assert!(!summaries.is_empty());
+            for sk in summaries {
+                assert!(summary_metric_by_key(sk).is_some(), "bad summary '{sk}' in '{preset}'");
+            }
             let cfg = build_table_v2_preset(preset);
             let title = cfg.columns.iter().find(|c| c.id == "title").unwrap();
             assert!(title.visible);

@@ -99,27 +99,58 @@ fn tab_label_ru(tab_id: &str) -> &'static str {
         .unwrap_or("Поиск и Топ")
 }
 
+pub fn refresh_active_table_rows(ctrl: &Arc<AppController>, ui: &MainWindow) {
+    if torrserver_core::is_music_tab_id(&ctrl.zones.current_tab_id()) {
+        crate::music_table_rows::sync_music_table_rows_to_ui(ctrl, ui);
+    } else {
+        crate::tab_table_rows::sync_tab_table_rows_to_ui(ctrl, ui);
+    }
+}
+
+pub fn music_tab_id_for_state(ctrl: &AppController) -> &'static str {
+    let sub = ctrl.music.subtab.load(std::sync::atomic::Ordering::SeqCst);
+    match sub {
+        0 => "my_wave",
+        1 => {
+            let mode = ctrl.music.top_mode.lock().map(|g| *g).unwrap_or_default();
+            if mode == torrserver_core::MusicTopMode::TrackerReleases {
+                "music_top_trackers"
+            } else {
+                "music_top_chart"
+            }
+        }
+        2 | 5 => "music_search",
+        3 => "my_tracks",
+        4 => "queue",
+        6 => "music_playlists",
+        _ => "my_wave",
+    }
+}
+
+pub fn switch_to_named_tab_id(ctrl: &Arc<AppController>, ui: &MainWindow, raw_id: &str) {
+    let norm = normalize_managed_tab_id(raw_id).to_string();
+    if let Ok(mut g) = ctrl.zones.active_tab_id.lock() {
+        *g = norm.clone();
+    }
+    let tab_cfg = ctrl.zones.config_for_tab(&norm);
+    if let Ok(mut sh) = ctrl.shell.table.lock() {
+        *sh = tab_cfg;
+    }
+    sync_zones_to_ui(ctrl, ui);
+    refresh_active_table_rows(ctrl, ui);
+    crate::unified_shell_bridge::sync_unified_shell_to_ui(ctrl, ui);
+}
+
 pub fn switch_active_tab(ctrl: &Arc<AppController>, ui: &MainWindow, raw_tab_idx: i32) {
     let mapped = match raw_tab_idx {
         0 => "releases",
         1 => "search_and_top",
         2 => "offline_downloads",
         3 => "history",
+        8 => music_tab_id_for_state(ctrl),
         _ => tab_index_to_id(raw_tab_idx),
     };
-    let norm = normalize_managed_tab_id(mapped).to_string();
-    if let Ok(mut g) = ctrl.zones.active_tab_id.lock() {
-        *g = norm.clone();
-    }
-    // Mirror active tab's independent TableV2Config into UnifiedShellContext.table
-    // so Step 2 callbacks immediately operate on this tab's config.
-    let tab_cfg = ctrl.zones.config_for_tab(&norm);
-    if let Ok(mut sh) = ctrl.shell.table.lock() {
-        *sh = tab_cfg;
-    }
-    sync_zones_to_ui(ctrl, ui);
-    crate::tab_table_rows::sync_tab_table_rows_to_ui(ctrl, ui);
-    crate::unified_shell_bridge::sync_unified_shell_to_ui(ctrl, ui);
+    switch_to_named_tab_id(ctrl, ui, mapped);
 }
 
 pub fn sync_zones_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
@@ -257,125 +288,105 @@ pub fn wire_zones_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             }
         });
     }
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        az.on_toggle_edit_mode(move || mutate_ws(&c, &w, |ws| ws.edit_layout_mode = !ws.edit_layout_mode));
-    }
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        az.on_toggle_use_v2_tables(move || {
-            mutate_ws(&c, &w, |ws| ws.use_v2_tables = !ws.use_v2_tables);
-            if let Some(win) = w.upgrade() {
-                crate::tab_table_rows::sync_tab_table_rows_to_ui(&c, &win);
-            }
+    let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+    az.on_toggle_edit_mode(move || mutate_ws(&c, &w, |ws| ws.edit_layout_mode = !ws.edit_layout_mode));
+    let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+    az.on_toggle_use_v2_tables(move || {
+        mutate_ws(&c, &w, |ws| ws.use_v2_tables = !ws.use_v2_tables);
+        if let Some(win) = w.upgrade() {
+            refresh_active_table_rows(&c, &win);
+        }
+    });
+    let w = ui.as_weak();
+    az.on_toggle_music_use_v2(move || {
+        if let Some(win) = w.upgrade() {
+            let g = win.global::<ArgusZonesState>();
+            g.set_music_use_v2(!g.get_music_use_v2());
+        }
+    });
+    let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+    az.on_set_music_filter_chip(move |chip| {
+        if let Some(win) = w.upgrade() {
+            win.global::<ArgusZonesState>().set_music_filter_chip(chip.clamp(0, 4));
+            crate::music_table_rows::sync_music_table_rows_to_ui(&c, &win);
+        }
+    });
+    let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+    az.on_move_queue_track(move |tid, delta| {
+        crate::music_table_actions::move_queue_track_action(&c, &w, tid.as_str(), delta);
+    });
+    let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+    az.on_toggle_two_line_compact(move || mutate_ws(&c, &w, |ws| ws.two_line_compact = !ws.two_line_compact));
+    let w = ui.as_weak();
+    az.on_toggle_zone2_popover(move || {
+        if let Some(win) = w.upgrade() {
+            let g = win.global::<ArgusZonesState>();
+            g.set_zone2_popover_open(!g.get_zone2_popover_open());
+        }
+    });
+    let w = ui.as_weak();
+    az.on_toggle_zone6_drawer(move || {
+        if let Some(win) = w.upgrade() {
+            let g = win.global::<ArgusZonesState>();
+            g.set_zone6_drawer_open(!g.get_zone6_drawer_open());
+        }
+    });
+    let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+    az.on_open_zone_config(move |idx| {
+        if let Some(win) = w.upgrade() {
+            let g = win.global::<ArgusZonesState>();
+            g.set_zone_modal_index(idx.clamp(1, 7));
+            g.set_zone_modal_open(true);
+            sync_zones_to_ui(&c, &win);
+        }
+    });
+    let w = ui.as_weak();
+    az.on_close_zone_config(move || {
+        if let Some(win) = w.upgrade() {
+            win.global::<ArgusZonesState>().set_zone_modal_open(false);
+        }
+    });
+    let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+    az.on_toggle_zone_visible(move |z| mutate_ws(&c, &w, |ws| ws.zone_mut(z as u8).visible = !ws.zone(z as u8).visible));
+    let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+    az.on_toggle_zone_tab_scope(move |z| {
+        mutate_ws(&c, &w, |ws| ws.zone_mut(z as u8).custom_for_tab = !ws.zone(z as u8).custom_for_tab);
+        let tab_id = c.zones.current_tab_id();
+        let next_store = {
+            let mut p = c.zones.per_tab.lock().unwrap_or_else(|e| e.into_inner());
+            let cur = p.is_custom_scope(&tab_id);
+            p.set_custom_scope(&tab_id, !cur);
+            p.clone()
+        };
+        persist_per_tab_async(&c, next_store);
+        if let Some(win) = w.upgrade() {
+            sync_zones_to_ui(&c, &win);
+        }
+    });
+    let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+    az.on_set_zone_grid(move |z, gm| mutate_ws(&c, &w, |ws| ws.zone_mut(z as u8).grid_mode = GridMode::from_index(gm)));
+    let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+    az.on_toggle_zone_capsules(move |z| mutate_ws(&c, &w, |ws| ws.zone_mut(z as u8).uniform_capsules = !ws.zone(z as u8).uniform_capsules));
+    let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+    az.on_set_zone_capsule_style(move |z, cs| mutate_ws(&c, &w, |ws| ws.zone_mut(z as u8).capsule_style = CapsuleStyle::from_index(cs)));
+    let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+    az.on_set_zone_row_height(move |z, px| mutate_ws(&c, &w, |ws| ws.zone_mut(z as u8).row_height_px = px.clamp(22, 64) as u16));
+    let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+    az.on_set_zone_width(move |z, px| mutate_ws(&c, &w, |ws| ws.zone_mut(z as u8).width_px = px.clamp(120, 520) as u16));
+    let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+    az.on_set_header_rows(move |rows| mutate_ws(&c, &w, |ws| ws.header_rows_count = rows.clamp(1, 3) as u8));
+    let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+    az.on_toggle_zone_item(move |z, item_id| mutate_ws(&c, &w, |ws| ws.toggle_zone_item(z as u8, &item_id)));
+    let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+    az.on_move_zone_item(move |z, item_id, delta| mutate_ws(&c, &w, |ws| ws.move_zone_item(z as u8, &item_id, delta)));
+    let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+    az.on_move_widget_z4_z7(move |from_z, item_id| {
+        mutate_ws(&c, &w, |ws| {
+            let _ = ws.move_widget_between_z4_and_z7(from_z as u8, &item_id);
         });
-    }
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        az.on_toggle_two_line_compact(move || mutate_ws(&c, &w, |ws| ws.two_line_compact = !ws.two_line_compact));
-    }
-    {
-        let w = ui.as_weak();
-        az.on_toggle_zone2_popover(move || {
-            if let Some(win) = w.upgrade() {
-                let g = win.global::<ArgusZonesState>();
-                g.set_zone2_popover_open(!g.get_zone2_popover_open());
-            }
-        });
-    }
-    {
-        let w = ui.as_weak();
-        az.on_toggle_zone6_drawer(move || {
-            if let Some(win) = w.upgrade() {
-                let g = win.global::<ArgusZonesState>();
-                g.set_zone6_drawer_open(!g.get_zone6_drawer_open());
-            }
-        });
-    }
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        az.on_open_zone_config(move |idx| {
-            if let Some(win) = w.upgrade() {
-                let g = win.global::<ArgusZonesState>();
-                g.set_zone_modal_index(idx.clamp(1, 7));
-                g.set_zone_modal_open(true);
-                sync_zones_to_ui(&c, &win);
-            }
-        });
-    }
-    {
-        let w = ui.as_weak();
-        az.on_close_zone_config(move || {
-            if let Some(win) = w.upgrade() {
-                win.global::<ArgusZonesState>().set_zone_modal_open(false);
-            }
-        });
-    }
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        az.on_toggle_zone_visible(move |z| mutate_ws(&c, &w, |ws| ws.zone_mut(z as u8).visible = !ws.zone(z as u8).visible));
-    }
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        az.on_toggle_zone_tab_scope(move |z| {
-            mutate_ws(&c, &w, |ws| ws.zone_mut(z as u8).custom_for_tab = !ws.zone(z as u8).custom_for_tab);
-            let tab_id = c.zones.current_tab_id();
-            let next_store = {
-                let mut p = c.zones.per_tab.lock().unwrap_or_else(|e| e.into_inner());
-                let cur = p.is_custom_scope(&tab_id);
-                p.set_custom_scope(&tab_id, !cur);
-                p.clone()
-            };
-            persist_per_tab_async(&c, next_store);
-            if let Some(win) = w.upgrade() {
-                sync_zones_to_ui(&c, &win);
-            }
-        });
-    }
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        az.on_set_zone_grid(move |z, gm| mutate_ws(&c, &w, |ws| ws.zone_mut(z as u8).grid_mode = GridMode::from_index(gm)));
-    }
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        az.on_toggle_zone_capsules(move |z| mutate_ws(&c, &w, |ws| ws.zone_mut(z as u8).uniform_capsules = !ws.zone(z as u8).uniform_capsules));
-    }
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        az.on_set_zone_capsule_style(move |z, cs| mutate_ws(&c, &w, |ws| ws.zone_mut(z as u8).capsule_style = CapsuleStyle::from_index(cs)));
-    }
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        az.on_set_zone_row_height(move |z, px| mutate_ws(&c, &w, |ws| ws.zone_mut(z as u8).row_height_px = px.clamp(22, 64) as u16));
-    }
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        az.on_set_zone_width(move |z, px| mutate_ws(&c, &w, |ws| ws.zone_mut(z as u8).width_px = px.clamp(120, 520) as u16));
-    }
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        az.on_set_header_rows(move |rows| mutate_ws(&c, &w, |ws| ws.header_rows_count = rows.clamp(1, 3) as u8));
-    }
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        az.on_toggle_zone_item(move |z, item_id| mutate_ws(&c, &w, |ws| ws.toggle_zone_item(z as u8, &item_id)));
-    }
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        az.on_move_zone_item(move |z, item_id, delta| mutate_ws(&c, &w, |ws| ws.move_zone_item(z as u8, &item_id, delta)));
-    }
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        az.on_move_widget_z4_z7(move |from_z, item_id| {
-            mutate_ws(&c, &w, |ws| {
-                let _ = ws.move_widget_between_z4_and_z7(from_z as u8, &item_id);
-            });
-        });
-    }
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        az.on_reset_zone(move |z| mutate_ws(&c, &w, |ws| ws.reset_zone(z as u8)));
-    }
+    });
+    let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+    az.on_reset_zone(move |z| mutate_ws(&c, &w, |ws| ws.reset_zone(z as u8)));
     {
         let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         az.on_apply_tab_preset(move |preset_id| {
@@ -391,7 +402,7 @@ pub fn wire_zones_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             persist_per_tab_async(&c, next_store);
             if let Some(win) = w.upgrade() {
                 sync_zones_to_ui(&c, &win);
-                crate::tab_table_rows::sync_tab_table_rows_to_ui(&c, &win);
+                refresh_active_table_rows(&c, &win);
                 crate::unified_shell_bridge::sync_unified_shell_to_ui(&c, &win);
             }
         });

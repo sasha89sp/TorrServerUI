@@ -1,0 +1,268 @@
+import { Theme } from "../theme.slint";
+import { MusicState } from "../music_state.slint";
+import { ArgusZonesState } from "../argus_zones_state.slint";
+import { MusicPlayerDeck } from "music_player_deck.slint";
+import { HeaderStatusBar } from "header_status_bar.slint";
+import { UnifiedTableV2 } from "unified_table_v2.slint";
+import { ZoneGearBtn } from "zone_gear_btn.slint";
+import { UiControl } from "../primitives/ui_control.slint";
+
+component MusicTabChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 26px;
+    border-radius: 5px;
+    background: active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-elevated : transparent);
+    border-width: active ? 1px : 0px;
+    border-color: Theme.accent.transparentize(0.4);
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        Text {
+            text: root.label;
+            color: root.active ? Theme.accent : Theme.text-secondary;
+            font-size: 11px;
+            font-weight: root.active ? 600 : 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+/// Step 4 Unified Music Argus Shell:
+/// - Надшапочный слот: compact sticky `MusicPlayerDeck` ABOVE Row 1 so search/table align strictly
+/// - Row 1 Unified Header: L (subtabs + Top Chart/Trackers switcher) | C (search field) | R (bulk + Ещё ▾)
+/// - Row 2: Filter chips (Все/Офлайн/Раздаются/FLAC/Понравившиеся) + period (День/Неделя/Месяц/↻)
+/// - Zone 4: `HeaderStatusBar` + Zone 5: `UnifiedTableV2` (with empty-right-gap-free layout)
+export component MusicArgusShell inherits Rectangle {
+    in property <bool> compact: false;
+    property <bool> more-open: false;
+    property <string> q-draft: MusicState.search-query;
+    background: Theme.argus-table-bg;
+
+    VerticalLayout {
+        spacing: 0px;
+
+        // Above-header slot: sticky compact mini-player
+        VerticalLayout {
+            vertical-stretch: 0;
+            padding-left: 8px;
+            padding-right: 8px;
+            padding-top: 6px;
+            padding-bottom: 4px;
+            MusicPlayerDeck { compact: true; }
+        }
+
+        Rectangle { height: 1px; background: Theme.argus-header-divider; }
+
+        // Row 1: Unified Music Header (L-slot | C-slot | R-slot)
+        Rectangle {
+            height: 40px;
+            background: Theme.argus-header-bg;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 6px;
+                spacing: 8px;
+                alignment: start;
+
+                // L-slot: Music subtabs + Chart/Trackers switcher on Top
+                HorizontalLayout {
+                    spacing: 2px;
+                    alignment: start;
+                    MusicTabChip {
+                        label: "Моя волна";
+                        active: MusicState.subtab == 0;
+                        clicked => { MusicState.select-subtab(0); }
+                    }
+                    MusicTabChip {
+                        label: "Топ";
+                        active: MusicState.subtab == 1;
+                        clicked => { MusicState.select-subtab(1); }
+                    }
+                    MusicTabChip {
+                        label: "Поиск";
+                        active: MusicState.subtab == 2 || MusicState.subtab == 5;
+                        clicked => { MusicState.select-subtab(2); }
+                    }
+                    MusicTabChip {
+                        label: "Мои треки (\{MusicState.library-count})";
+                        active: MusicState.subtab == 3;
+                        clicked => { MusicState.select-subtab(3); }
+                    }
+                    MusicTabChip {
+                        label: "Очередь (\{MusicState.queue-count})";
+                        active: MusicState.subtab == 4;
+                        clicked => { MusicState.select-subtab(4); }
+                    }
+                    MusicTabChip {
+                        label: "Плейлисты";
+                        active: MusicState.subtab == 6;
+                        clicked => { MusicState.select-subtab(6); }
+                    }
+                }
+
+                // C-slot: Unified search input aligned on the same horizontal axis
+                Rectangle {
+                    horizontal-stretch: 1;
+                    min-width: 140px;
+                    height: 28px;
+                    y: 6px;
+                    border-radius: 6px;
+                    background: Theme.bg-surface;
+                    border-width: 1px;
+                    border-color: Theme.argus-zone-border;
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 4px;
+                        spacing: 4px;
+                        TextInput {
+                            text <=> root.q-draft;
+                            font-size: 12px;
+                            color: Theme.text-primary;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            accepted => {
+                                MusicState.submit-music-search(root.q-draft);
+                                MusicState.select-subtab(2);
+                            }
+                        }
+                        UiControl {
+                            label: "Найти";
+                            quiet: true;
+                            clicked => {
+                                MusicState.submit-music-search(root.q-draft);
+                                MusicState.select-subtab(2);
+                            }
+                        }
+                    }
+                }
+
+                // R-slot: contextual bulk buttons + Ещё ▾ + gear
+                HorizontalLayout {
+                    spacing: 4px;
+                    alignment: end;
+                    if !root.compact : UiControl {
+                        label: "↑ Раздавать все";
+                        quiet: true;
+                        clicked => { MusicState.seed-all-saved-tracks(); }
+                    }
+                    if !root.compact : UiControl {
+                        label: "Папка музыки";
+                        quiet: true;
+                        clicked => { MusicState.open-music-dir(); }
+                    }
+                    UiControl {
+                        label: "Ещё ▾";
+                        quiet: true;
+                        clicked => { root.more-open = !root.more-open; }
+                    }
+                    ZoneGearBtn { zone-index: 3; }
+                }
+            }
+        }
+
+        // Row 2: Filter chips + Top Chart/Trackers switcher + period + context line
+        Rectangle {
+            height: 32px;
+            background: Theme.argus-header-bg;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 4px;
+                alignment: start;
+
+                // On «Топ»: instant Chart <-> Trackers preset switch
+                if MusicState.subtab == 1 : HorizontalLayout {
+                    spacing: 2px;
+                    MusicTabChip {
+                        label: "Чарт";
+                        active: MusicState.top-mode == 0;
+                        clicked => { MusicState.set-top-mode(0); }
+                    }
+                    MusicTabChip {
+                        label: "Трекеры";
+                        active: MusicState.top-mode == 1;
+                        clicked => { MusicState.set-top-mode(1); }
+                    }
+                    Rectangle { width: 8px; }
+                }
+
+                MusicTabChip { label: "Все"; active: ArgusZonesState.music-filter-chip == 0; clicked => { ArgusZonesState.set-music-filter-chip(0); } }
+                MusicTabChip { label: "Офлайн"; active: ArgusZonesState.music-filter-chip == 1; clicked => { ArgusZonesState.set-music-filter-chip(1); } }
+                MusicTabChip { label: "Раздаются"; active: ArgusZonesState.music-filter-chip == 2; clicked => { ArgusZonesState.set-music-filter-chip(2); } }
+                MusicTabChip { label: "FLAC"; active: ArgusZonesState.music-filter-chip == 3; clicked => { ArgusZonesState.set-music-filter-chip(3); } }
+                MusicTabChip { label: "Понравившиеся"; active: ArgusZonesState.music-filter-chip == 4; clicked => { ArgusZonesState.set-music-filter-chip(4); } }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                if MusicState.subtab == 1 : HorizontalLayout {
+                    spacing: 2px;
+                    MusicTabChip { label: "День"; active: MusicState.top-period == 0; clicked => { MusicState.set-top-period(0); } }
+                    MusicTabChip { label: "Неделя"; active: MusicState.top-period == 1; clicked => { MusicState.set-top-period(1); } }
+                    MusicTabChip { label: "Месяц"; active: MusicState.top-period == 2; clicked => { MusicState.set-top-period(2); } }
+                    MusicTabChip { label: "↻"; active: false; clicked => { MusicState.refresh-top(); } }
+                }
+
+                Text {
+                    text: ArgusZonesState.music-context-line;
+                    color: Theme.text-muted;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+
+        // Zone 4: HeaderStatusBar + gear
+        HorizontalLayout {
+            vertical-stretch: 0;
+            HeaderStatusBar { horizontal-stretch: 1; }
+            VerticalLayout {
+                alignment: center;
+                padding-right: 4px;
+                ZoneGearBtn { zone-index: 4; }
+            }
+        }
+
+        // Zone 5: UnifiedTableV2 (138 columns)
+        Rectangle {
+            vertical-stretch: 1;
+            UnifiedTableV2 {
+                width: parent.width;
+                height: parent.height;
+                empty-title: "Нет треков по выбранному фильтру";
+                empty-hint: "Переключите фильтр «Все», обновите «Мою волну» или выполните поиск музыки";
+            }
+            ZoneGearBtn {
+                zone-index: 5;
+                x: parent.width - self.width - 4px;
+                y: 3px;
+            }
+        }
+    }
+
+    // Overflow «Ещё ▾» popover for audio controls, wave filters, and classic view fallback
+    if root.more-open : Rectangle {
+        x: max(8px, parent.width - 216px);
+        y: 116px;
+        width: 204px;
+        border-radius: 8px;
+        background: Theme.argus-popover-bg;
+        border-width: 1px;
+        border-color: Theme.argus-zone-border;
+        VerticalLayout {
+            padding: 8px;
+            spacing: 4px;
+            UiControl { label: "Звук / ReplayGain / Таймер"; quiet: true; clicked => { root.more-open = false; MusicState.toggle-sound-modal(); } }
+            UiControl { label: "Пересобрать Мою волну"; quiet: true; clicked => { root.more-open = false; MusicState.rebuild-wave(); } }
+            UiControl { label: "Очистить очередь"; quiet: true; clicked => { root.more-open = false; MusicState.clear-queue(); } }
+            UiControl { label: "Настройки музыки"; quiet: true; clicked => { root.more-open = false; MusicState.open-music-settings(); } }
+            UiControl { label: "Классический вид"; quiet: true; clicked => { root.more-open = false; ArgusZonesState.toggle-music-use-v2(); } }
+        }
+    }
+}

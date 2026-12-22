@@ -250,7 +250,7 @@ fn wire_table_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 if let Some(win) = w.upgrade() {
                     win.global::<UnifiedTableState>().set_undo_visible(false);
                     sync_table_v2_to_ui(&c, &win);
-                    crate::tab_table_rows::sync_tab_table_rows_to_ui(&c, &win);
+                    crate::zones_bridge::refresh_active_table_rows(&c, &win);
                     sync_summary_to_ui(&c, &win);
                 }
                 record_quick_action("Таблица", torrserver_core::ActivityStatus::Success, "Отмена (Undo)", "Undo", &e.label);
@@ -271,7 +271,23 @@ fn wire_table_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 if let Ok(mut set) = c.zones.expanded_trees.lock() {
                     if !set.remove(&key) { set.insert(key); }
                 }
-                crate::tab_table_rows::sync_tab_table_rows_to_ui(&c, &win);
+                crate::zones_bridge::refresh_active_table_rows(&c, &win);
+            }
+        });
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ut.on_row_action_clicked(move |rid, col_id| {
+            if crate::music_table_actions::is_active_music_table(&c) {
+                crate::music_table_actions::handle_music_table_row_action(&c, &w, rid.as_str(), col_id.as_str());
+            }
+        });
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ut.on_row_double_clicked(move |rid| {
+            if crate::music_table_actions::is_active_music_table(&c) {
+                crate::music_table_actions::handle_music_table_double_click(&c, &w, rid.as_str());
             }
         });
     }

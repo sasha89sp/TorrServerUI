@@ -71,10 +71,16 @@ export global ArgusZonesState {
     in-out property <string> releases-context-line: "Раздачи: 0";
     in-out property <string> downloads-context-line: "Загрузки (Офлайн): 0";
     in-out property <string> history-context-line: "История: 0 · Избранное: 0";
+    in-out property <string> music-context-line: "Моя волна: 0 трек(ов)";
+    in-out property <int> music-filter-chip: 0; // 0=Все, 1=Офлайн, 2=Раздаются, 3=FLAC, 4=Понравившиеся
+    in-out property <bool> music-use-v2: true;
 
     callback breakpoint-mode-changed(int);
     callback toggle-edit-mode();
     callback toggle-use-v2-tables();
+    callback toggle-music-use-v2();
+    callback set-music-filter-chip(int);
+    callback move-queue-track(string, int);
     callback toggle-two-line-compact();
     callback toggle-zone2-popover();
     callback toggle-zone6-drawer();

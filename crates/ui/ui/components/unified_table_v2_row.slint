@@ -45,12 +45,25 @@ component DataCellV2 inherits Rectangle {
         background: Theme.argus-status-running;
     }
 
-    // Standalone compact action column (34-40 px)
-    if cell-data.is-action : Rectangle {
+    // Standalone compact action column (34-40 px) — hides button cleanly when action-glyph == ""
+    // (e.g. Stop / P2P link on autonomous offline tracks). Supports vertical drag reorder on act_move_queue.
+    if cell-data.is-action && cell-data.action-glyph != "" : act-box := Rectangle {
         width: parent.width;
         height: parent.height;
+        property <length> drag-start-y: 0px;
         act-ta := TouchArea {
-            mouse-cursor: pointer;
+            mouse-cursor: cell-data.col-id == "act_move_queue" ? row-resize : pointer;
+            pointer-event(ev) => {
+                if (cell-data.col-id == "act_move_queue" && ev.kind == PointerEventKind.down) {
+                    act-box.drag-start-y = self.mouse-y;
+                } else if (cell-data.col-id == "act_move_queue" && ev.kind == PointerEventKind.up) {
+                    if (self.mouse-y - act-box.drag-start-y > 18px) {
+                        UnifiedTableState.row-action-clicked(root.row-id, "act_move_queue_down");
+                    } else if (act-box.drag-start-y - self.mouse-y > 18px) {
+                        UnifiedTableState.row-action-clicked(root.row-id, "act_move_queue_up");
+                    }
+                }
+            }
             clicked => { UnifiedTableState.row-action-clicked(root.row-id, cell-data.col-id); }
         }
         Rectangle {
@@ -61,7 +74,7 @@ component DataCellV2 inherits Rectangle {
             border-color: Theme.border-strong;
             Text {
                 text: cell-data.action-glyph;
-                color: act-ta.has-hover ? Theme.accent : Theme.text-secondary;
+                color: act-ta.has-hover ? Theme.accent : (cell-data.semantic == 5 ? Theme.argus-status-error : (cell-data.semantic == 2 ? Theme.argus-status-running : (cell-data.semantic == 1 ? Theme.argus-status-ok : Theme.text-secondary)));
                 font-size: 11px;
                 font-weight: 600;
                 horizontal-alignment: center;
@@ -255,6 +268,12 @@ export component UnifiedTableV2Row inherits UiTableRow {
         Rectangle {
             x: 0px; y: 0px; width: root.left-width; height: parent.height;
             background: root.background;
+            // `active_row_pulse`: subtle playing-track left indicator bar
+            if row-data.progress-color-kind == 3 : Rectangle {
+                x: 0px; y: 3px; width: 3px; height: max(10px, parent.height - 6px);
+                border-radius: 2px;
+                background: #2dd4bf;
+            }
             HorizontalLayout {
                 spacing: 0px;
                 for cval in row-data.left-cells : Rectangle {

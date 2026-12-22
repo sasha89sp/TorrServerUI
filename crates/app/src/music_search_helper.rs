@@ -99,27 +99,22 @@ pub fn run_music_search_tab_action(
     push_music_ui_async(ctrl, &weak);
 
     let c = Arc::clone(ctrl);
-    ctrl.runtime.spawn(async move {
+    crate::activity_traces::spawn_traced(ctrl, "Музыка", format!("Поиск музыки: {q}"), "Поиск", move |scope| async move {
         let (search_cfg, cookie, jacred_key) = read_music_search_creds(&c);
         let rt_forums = rutracker_forum_ids_for_genre(MusicGenre::All, MusicLanguageFilter::Any);
         let rutor_cat = rutor_music_category_id();
-
         let mut merged: Vec<SearchResult> = Vec::new();
         let mut seen_hashes: HashSet<String> = HashSet::new();
-
         let proxy_d = resolve_active_vpn_socks5h(&c);
         let music_cfg = c.settings.lock().map(|s| s.music.clone()).unwrap_or_default();
         let ytdlp = c.music.active_ytdlp_path(music_cfg.ytdlp_enabled);
-
-        // Step 1: Run tracker search + keyless direct music search (all enabled providers in priority order).
         let (primary, direct_outcome) = tokio::join!(
-            run_music_search_with_vpn_failover(
-                &c, weak.clone(), &search_cfg, &cookie, &jacred_key, &q, rt_forums, rutor_cat,
-            ),
-            search_direct_music_tracks_with_settings(
-                &q, fmt, proxy_d.as_deref(), ytdlp.as_deref(), 24, &music_cfg.providers,
-            ),
+            run_music_search_with_vpn_failover(&c, weak.clone(), &search_cfg, &cookie, &jacred_key, &q, rt_forums, rutor_cat),
+            search_direct_music_tracks_with_settings(&q, fmt, proxy_d.as_deref(), ytdlp.as_deref(), 24, &music_cfg.providers),
         );
+        torrserver_infra::trace_step("Музыка", if primary.results.is_empty() { torrserver_core::ActivityStatus::Skip } else { torrserver_core::ActivityStatus::Success }, "Трекеры (поиск)", "Трекеры", format!("{} релизов", primary.results.len()));
+        torrserver_infra::trace_step("Музыка", if direct_outcome.tracks.is_empty() { torrserver_core::ActivityStatus::Skip } else { torrserver_core::ActivityStatus::Success }, "Прямые аудио-источники", "Аудио", format!("{} треков", direct_outcome.tracks.len()));
+        let _ = &scope;
         push_unique_music_results(&mut merged, &mut seen_hashes, primary.results);
         let direct_count = direct_outcome.tracks.len();
         if let Ok(mut d) = c.music.direct_search_tracks.lock() {

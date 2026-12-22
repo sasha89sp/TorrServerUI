@@ -290,6 +290,10 @@ pub fn wire_music_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             if clamped == 1 && !c.music.top_loaded_once.load(Ordering::SeqCst) {
                 load_music_top_action(&c, w.clone());
             }
+            if let Some(win) = w.upgrade() {
+                let tid = crate::zones_bridge::music_tab_id_for_state(&c);
+                crate::zones_bridge::switch_to_named_tab_id(&c, &win, tid);
+            }
         });
     }
     // Library actions
@@ -395,8 +399,17 @@ pub fn wire_music_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let c = Arc::clone(ctrl);
         let w = ui.as_weak();
         m.on_set_top_mode(move |idx| {
+            let next_mode = MusicTopMode::from_index(idx);
             if let Ok(mut g) = c.music.top_mode.lock() {
-                *g = MusicTopMode::from_index(idx);
+                *g = next_mode;
+            }
+            if let Some(win) = w.upgrade() {
+                let target = if next_mode == MusicTopMode::TrackerReleases {
+                    "music_top_trackers"
+                } else {
+                    "music_top_chart"
+                };
+                crate::zones_bridge::switch_to_named_tab_id(&c, &win, target);
             }
             load_music_top_action(&c, w.clone());
         });
@@ -445,43 +458,21 @@ pub fn wire_music_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             }
         });
     }
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        m.on_toggle_expand_release(move |rid| {
-            toggle_expand_music_release_action(&c, w.clone(), rid.to_string());
-        });
-    }
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        m.on_play_release_track(move |rid, tid| {
-            handle_release_track_action(&c, w.clone(), rid.to_string(), tid.to_string(), 0);
-        });
-    }
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        m.on_enqueue_release_track(move |rid, tid| {
-            handle_release_track_action(&c, w.clone(), rid.to_string(), tid.to_string(), 1);
-        });
-    }
-    {
-        let c = Arc::clone(ctrl);
-        let w = ui.as_weak();
-        m.on_save_release_track(move |rid, tid| {
-            handle_release_track_action(&c, w.clone(), rid.to_string(), tid.to_string(), 2);
-        });
-    }
-    {
-        let w = ui.as_weak();
-        m.on_open_music_settings(move || {
-            if let Some(win) = w.upgrade() {
-                win.global::<MiniConsoleState>().set_settings_subtab(8);
-                win.set_active_tab(6);
-            }
-        });
-    }
+    let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+    m.on_toggle_expand_release(move |rid| toggle_expand_music_release_action(&c, w.clone(), rid.to_string()));
+    let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+    m.on_play_release_track(move |rid, tid| handle_release_track_action(&c, w.clone(), rid.to_string(), tid.to_string(), 0));
+    let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+    m.on_enqueue_release_track(move |rid, tid| handle_release_track_action(&c, w.clone(), rid.to_string(), tid.to_string(), 1));
+    let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+    m.on_save_release_track(move |rid, tid| handle_release_track_action(&c, w.clone(), rid.to_string(), tid.to_string(), 2));
+    let w = ui.as_weak();
+    m.on_open_music_settings(move || {
+        if let Some(win) = w.upgrade() {
+            win.global::<MiniConsoleState>().set_settings_subtab(8);
+            win.set_active_tab(6);
+        }
+    });
 
     wire_music_settings_callbacks(ctrl, ui);
     crate::music_bridge_extra::wire_extra_music_callbacks(ctrl, ui);

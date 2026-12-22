@@ -290,6 +290,9 @@ pub fn push_music_ui_async(ctrl: &Arc<AppController>, weak: &slint::Weak<MainWin
     let _ = slint::invoke_from_event_loop(move || {
         if let Some(win) = w.upgrade() {
             sync_music_ui(&c, &win);
+            if torrserver_core::is_music_tab_id(&c.zones.current_tab_id()) {
+                crate::music_table_rows::sync_music_table_rows_to_ui(&c, &win);
+            }
         }
     });
 }

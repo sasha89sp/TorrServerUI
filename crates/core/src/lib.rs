@@ -21,6 +21,7 @@ pub mod mirrors;
 pub mod models;
 pub mod modules;
 pub mod music;
+pub mod music_clean;
 pub mod music_ext;
 pub mod music_filter;
 pub mod music_match;
@@ -95,10 +96,16 @@ pub use table_catalog_types::{
 };
 pub use table_v2_config::{TableV2Config, TableV2PresetSnapshot, TABLE_V2_SCHEMA_VERSION};
 pub use table_v2_presets::{
-    build_table_v2_preset, default_table_v2_for_tab, header_context_ru, normalize_managed_tab_id,
-    preset_id_for_tab, tab_preset_label_ru, MANAGED_VIDEO_TABS, TAB_ALL_PLAYLISTS, TAB_FAVORITES,
-    TAB_HISTORY, TAB_OFFLINE_DOWNLOADS, TAB_OFFLINE_DOWNLOADS_SEARCH, TAB_RELEASES, TAB_SEARCH,
-    TAB_SEARCH_AND_TOP, TAB_TOP,
+    build_table_v2_preset, default_table_v2_for_tab, header_context_ru, is_music_tab_id,
+    normalize_managed_tab_id, preset_id_for_tab, tab_preset_label_ru, MANAGED_VIDEO_TABS,
+    TAB_ALL_PLAYLISTS, TAB_FAVORITES, TAB_HISTORY, TAB_MUSIC, TAB_MUSIC_PLAYLISTS,
+    TAB_MUSIC_SEARCH, TAB_MUSIC_TOP_CHART, TAB_MUSIC_TOP_TRACKERS, TAB_MY_MUSIC, TAB_MY_TRACKS,
+    TAB_MY_WAVE, TAB_MY_WAVE_ALL_PLAYLISTS, TAB_MY_WAVE_SUB, TAB_OFFLINE_DOWNLOADS,
+    TAB_OFFLINE_DOWNLOADS_SEARCH, TAB_QUEUE, TAB_RELEASES, TAB_SEARCH, TAB_SEARCH_AND_TOP, TAB_TOP,
+};
+pub use music_clean::{
+    format_replay_gain, is_lossless_format_tag, music_audio_heat, music_cache_status_label,
+    music_track_group_key, split_music_clean_title_and_edition,
 };
 pub use table_v2_registry::{PerTabTableStore, PER_TAB_STORE_VERSION};
 pub use zone_layout_state::{

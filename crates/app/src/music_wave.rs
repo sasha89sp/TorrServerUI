@@ -364,6 +364,7 @@ pub(crate) async fn start_playing_track_inner(
     if is_offline {
         let path = Path::new(&track.saved_path).to_path_buf();
         let (known_dur, gain, has_cover) = probe_and_apply_local_audio_metadata(ctrl, weak.clone(), &mut track, path.clone(), gen).await;
+        torrserver_infra::trace_step("Музыка", torrserver_core::ActivityStatus::Success, "Анализ качества / ReplayGain (офлайн)", &track.source_provider, format!("{} · {} kbps · gain={gain:.2}", track.effective_format(), track.bitrate_kbps));
         if !has_cover { spawn_cover_art_loader(ctrl, weak.clone(), track.clone(), gen, true); }
         if let Ok(mut tf) = ctrl.music.current_temp_file.lock() { *tf = Some(path.clone()); }
         finish_audio_start(ctrl, &weak, AudioSource::File(path), vol, gain, known_dur, &track, "Играет (офлайн)");
@@ -384,13 +385,13 @@ pub(crate) async fn start_playing_track_inner(
         }
         match resolved {
             Ok((url, ext)) => {
-                if track.file_name.trim().is_empty() {
-                    track.file_name = format!("{}.{}", track.id, ext);
-                }
+                if track.file_name.trim().is_empty() { track.file_name = format!("{}.{}", track.id, ext); }
+                torrserver_infra::trace_step("Музыка", torrserver_core::ActivityStatus::Success, "Поток получен", &track.source_provider, ext);
                 url
             }
             Err(err) => {
                 if ctrl.music.current_generation() != gen { return; }
+                torrserver_infra::trace_step("Музыка", torrserver_core::ActivityStatus::Warn, "Поток недоступен — пробуем запасной источник", &track.source_provider, &err);
                 ctrl.logger.warn(format!("Direct stream resolve failed ({}): {err}", track.title));
                 crate::music_fallback::handle_track_playback_failure(ctrl, &weak, &track, &err).await;
                 return;
@@ -459,6 +460,7 @@ pub(crate) async fn start_playing_track_inner(
         };
         if ctrl.music.current_generation() != gen { return; }
         let (known_dur, gain, _) = probe_and_apply_local_audio_metadata(ctrl, weak.clone(), &mut track, play_path.clone(), gen).await;
+        torrserver_infra::trace_step("Музыка", torrserver_core::ActivityStatus::Success, "Анализ качества / ReplayGain", &track.source_provider, format!("{} · {} kbps · gain={gain:.2}", track.effective_format(), track.bitrate_kbps));
         if let Ok(mut tf) = ctrl.music.current_temp_file.lock() { *tf = Some(play_path.clone()); }
         let pref_keep = ctrl.music.prefetched_file.lock().ok().and_then(|g| g.as_ref().map(|(_, p)| p.clone()));
         let mut keep: Vec<&Path> = vec![play_path.as_path()];

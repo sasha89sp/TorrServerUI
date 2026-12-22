@@ -608,6 +608,12 @@
 - `crates/ui/ui/components/zone_gear_btn.slint`, `zone_config_modal.slint`, `zone2_popover.slint`, `constructor_zones_card.slint`, `tab_argus_shell.slint` — кнопки `⚙`, модалка зоны, поповер З2 (`<900 px`), карта 7 зон в «Конструкторе» и переиспользуемая оболочка `TabArgusShell`.
 - `crates/app/src/tab_table_rows.rs`, `zones_bridge.rs` — маппер реальных данных (с подстроками дубликатов и 2 px прогрессом) и мост 7 зон/пресетов.
 
+## Музыка, «Моя волна», «Мои треки», «Очередь» и «Плейлисты» (Шаг 4 из 5, ADR-098)
+- `crates/core/src/music_clean.rs` — очистка названий, выделение `edition`/`raw_filename`, ключи группировки дубликатов форматов, цветовые теплокарты `FLAC`/`MP3 128`, подписи статусов кэша/P2P и форматирование ReplayGain.
+- `crates/core/src/table_v2_presets.rs` — расширено независимыми `tab_id` и пресетами `music_wave_chart`, `music_top_trackers`, `my_tracks`, `music_queue`, обновлённым `all_playlists` и валидацией ключей сводок.
+- `crates/ui/ui/components/music_argus_shell.slint` — `MusicArgusShell` с закреплённым мини-плеером над Рядом 1 Единой Шапки, субвкладками, переключателем `Чарт | Трекеры`, чипами фильтров, периодом и поповером `Ещё ▾` («Классический вид»).
+- `crates/app/src/music_table_rows.rs`, `music_table_actions.rs` — маппер реальных данных (статусы кэша/офлайн/P2P, контекстное скрытие `■`/`🔗`, дубликаты форматов, `active_row_pulse`) и диспетчер действий (`act_remove_list` vs `act_delete_disk`, D&D/`↑↓` очереди, открытие ссылок, шаринг).
+
 ## Превью в Google AI Studio Build (не входит в бинарники)
 - `src/App.tsx`, `index.html`, `public/asrx-icon.png` — оболочка превью `AsrX` в AI Studio: интерактивный кроссплатформенный симулятор, обзор релиза `v1.4.0` и сводка по Cargo workspace.
 - `public/assets/aistudio/torrserverui_full_interactive_simulator_windows_macos_android_18b641dc.html` — интерактивный кроссплатформенный симулятор UI (Windows 11 / macOS / Android).
