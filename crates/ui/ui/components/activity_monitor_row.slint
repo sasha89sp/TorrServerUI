@@ -206,9 +206,11 @@ export component ActivityMonitorRowView inherits Rectangle {
                 }
             }
         }
-        // 6: Время шага
+        // 6: Время шага (с тепловой подсветкой >500 мс / >2000 мс)
         Rectangle {
             width: ActivityState.col-widths[6] * 1px;
+            background: row-data.slow-level == 2 ? #fb7185.transparentize(0.82)
+                : (row-data.slow-level == 1 ? #d97706.transparentize(0.82) : transparent);
             HorizontalLayout {
                 padding-left: 6px; padding-right: 8px;
                 Text {
@@ -216,6 +218,7 @@ export component ActivityMonitorRowView inherits Rectangle {
                     color: dur-col;
                     font-family: Theme.font-family-mono;
                     font-size: 11px;
+                    font-weight: row-data.slow-level > 0 ? 600 : 400;
                     horizontal-alignment: right;
                     vertical-alignment: center;
                     overflow: elide;

@@ -323,6 +323,7 @@ const SAMPLE_RELEASES: ReleaseItem[] = [
 
 export default function App() {
   const [tab, setTab] = useState<PreviewTab>('mockup');
+  const [simVariant, setSimVariant] = useState<'argus' | 'classic'>('argus');
   const [mockupSubTab, setMockupSubTab] = useState<MockupSubTab>('render');
   const [selectedRelease, setSelectedRelease] = useState<ReleaseItem>(SAMPLE_RELEASES[0]);
   const [isInspectorOpen, setIsInspectorOpen] = useState(true);
@@ -947,11 +948,45 @@ export default function App() {
           )}
         </main>
       ) : tab === 'simulator' ? (
-        <main className="flex-1 min-h-0 w-full">
+        <main className="flex-1 min-h-0 w-full flex flex-col">
+          <div className="h-9 shrink-0 bg-[#141519] border-b border-[#262830] px-3 flex items-center gap-2 text-xs">
+            <span className="text-[#8E95A5] mr-1">Симулятор:</span>
+            <button
+              type="button"
+              onClick={() => setSimVariant('argus')}
+              className={`px-2.5 py-1 rounded border transition-colors ${
+                simVariant === 'argus'
+                  ? 'bg-[#22d3ee]/15 border-[#22d3ee]/60 text-[#22d3ee]'
+                  : 'bg-[#1b1c22] border-[#2c2e38] text-[#B8BCC6] hover:text-white'
+              }`}
+            >
+              Argus Studio (asrx.simulator.html)
+            </button>
+            <button
+              type="button"
+              onClick={() => setSimVariant('classic')}
+              className={`px-2.5 py-1 rounded border transition-colors ${
+                simVariant === 'classic'
+                  ? 'bg-[#22d3ee]/15 border-[#22d3ee]/60 text-[#22d3ee]'
+                  : 'bg-[#1b1c22] border-[#2c2e38] text-[#B8BCC6] hover:text-white'
+              }`}
+            >
+              Классический (Windows / macOS / Android)
+            </button>
+          </div>
           <iframe
-            src="/assets/aistudio/torrserverui_full_interactive_simulator_windows_macos_android_18b641dc.html"
-            title="AsrX — Interactive Windows / macOS / Android Simulator"
-            className="w-full h-full border-0 block"
+            key={simVariant}
+            src={
+              simVariant === 'argus'
+                ? '/assets/aistudio/asrx.simulator_353a7dab.html'
+                : '/assets/aistudio/torrserverui_full_interactive_simulator_windows_macos_android_18b641dc.html'
+            }
+            title={
+              simVariant === 'argus'
+                ? 'AsrX — Argus Studio Standard Simulator'
+                : 'AsrX — Interactive Windows / macOS / Android Simulator'
+            }
+            className="flex-1 min-h-0 w-full border-0 block"
           />
         </main>
       ) : tab === 'release' ? (

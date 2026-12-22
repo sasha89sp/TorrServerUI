@@ -32,6 +32,7 @@ pub mod music_search_youtube;
 pub mod music_tags;
 pub mod music_ytdlp;
 pub mod p2p_index_ro;
+pub mod profile_archive;
 pub mod profile_store;
 pub mod search;
 pub mod secrets;
@@ -127,6 +128,11 @@ pub use ffmpeg_tool::{
 };
 pub use music_ytdlp::{download_ytdlp_binary, find_ytdlp_binary, ytdlp_ffmpeg_args};
 pub use p2p_index_ro::{read_p2p_index_verified_count, search_p2p_index_offline};
+pub use profile_archive::{
+    argus_snapshots_dir, export_design_layout_json, export_profile_zip,
+    import_design_layout_json, list_argus_snapshots, restore_argus_snapshot, save_argus_snapshot,
+    ArgusSnapshotInfo, ProfileZipOutcome,
+};
 pub use profile_store::{
     load_argus_profile_files, load_design_config, load_layout_config, save_design_config_atomic,
     save_layout_config_atomic, ArgusProfileFiles, LibraryPlaylistsRef, ProfileStoreError,

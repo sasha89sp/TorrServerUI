@@ -1,0 +1,195 @@
+import { Slider } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { ArgusDesignState } from "../argus_design_state.slint";
+import { ProfileArchiveState } from "../profile_archive_state.slint";
+import { SegmentedControl, FluentToggleSwitch, ResetActionBtn } from "fluent_controls.slint";
+
+component SliderLine inherits HorizontalLayout {
+    in property <string> label;
+    in property <int> value;
+    in property <int> min-val;
+    in property <int> max-val;
+    in property <string> unit: "px";
+    callback changed-val(int);
+
+    spacing: 10px;
+    height: 28px;
+
+    Text {
+        width: 190px;
+        text: root.label;
+        color: Theme.text-secondary;
+        font-size: 12px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    Slider {
+        horizontal-stretch: 1;
+        minimum: root.min-val;
+        maximum: root.max-val;
+        value: root.value;
+        changed(v) => { root.changed-val(Math.round(v)); }
+    }
+
+    Text {
+        width: 56px;
+        text: "\{root.value} " + root.unit;
+        color: Theme.text-primary;
+        font-family: Theme.font-family-mono;
+        font-size: 11px;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+}
+
+/// Modal opened by `⚙ Вид настроек` in the Settings top bar (Regime B geometry & capsules).
+export component SettingsViewConfigModal inherits Rectangle {
+    background: #000000.transparentize(0.48);
+    TouchArea {
+        clicked => { ProfileArchiveState.close-settings-view-modal(); }
+    }
+
+    Rectangle {
+        width: min(560px, parent.width - 24px);
+        height: min(470px, parent.height - 28px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 6px;
+        background: Theme.argus-popover-bg;
+        border-width: 1px;
+        border-color: Theme.argus-popover-border;
+        clip: true;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: @image-url("../icons/sliders.svg");
+                        width: 16px;
+                        height: 16px;
+                        colorize: Theme.accent;
+                    }
+                }
+                Text {
+                    text: "Вид настроек (Режим B)";
+                    color: Theme.text-primary;
+                    font-size: 14px;
+                    font-weight: 600;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                ResetActionBtn {
+                    label: "Закрыть";
+                    clicked => { ProfileArchiveState.close-settings-view-modal(); }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.border-subtle; }
+
+            HorizontalLayout {
+                spacing: 10px;
+                Text {
+                    text: "Сетка разделителей";
+                    color: Theme.text-primary;
+                    font-size: 12px;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                SegmentedControl {
+                    options: ["Нет", "Строки", "Полная"];
+                    selected-index: ArgusDesignState.settings-grid-mode;
+                    selected(idx) => { ArgusDesignState.set-settings-grid-mode(idx); }
+                }
+            }
+
+            SliderLine {
+                label: "Высота строки настроек";
+                value: Math.round(ArgusDesignState.settings-row-height / 1px);
+                min-val: 34; max-val: 64;
+                changed-val(v) => { ArgusDesignState.set-slider("settings_row_height_px", v); }
+            }
+            SliderLine {
+                label: "Ширина кол. 2 (статус)";
+                value: Math.round(ArgusDesignState.settings-col2-width / 1px);
+                min-val: 120; max-val: 260;
+                changed-val(v) => { ArgusDesignState.set-slider("settings_col2_width_px", v); }
+            }
+            SliderLine {
+                label: "Ширина кол. 3 (контрол)";
+                value: Math.round(ArgusDesignState.settings-col3-width / 1px);
+                min-val: 160; max-val: 320;
+                changed-val(v) => { ArgusDesignState.set-slider("settings_col3_width_px", v); }
+            }
+
+            Rectangle { height: 1px; background: Theme.border-subtle; }
+
+            HorizontalLayout {
+                spacing: 10px;
+                Text {
+                    text: "Единые капсулы выравнивания";
+                    color: Theme.text-primary;
+                    font-size: 12px;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                FluentToggleSwitch {
+                    checked: ArgusDesignState.capsules-enabled;
+                    toggled => { ArgusDesignState.toggle-capsules(); }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 10px;
+                Text {
+                    text: "Стиль капсул";
+                    color: Theme.text-secondary;
+                    font-size: 12px;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                SegmentedControl {
+                    options: ["Контур", "Мягкая", "Пилл"];
+                    selected-index: ArgusDesignState.capsule-style;
+                    selected(idx) => { ArgusDesignState.set-capsule-style(idx); }
+                }
+            }
+
+            SliderLine {
+                label: "Высота капсул";
+                value: Math.round(ArgusDesignState.capsule-height / 1px);
+                min-val: 24; max-val: 40;
+                changed-val(v) => { ArgusDesignState.set-slider("capsule_height_px", v); }
+            }
+            SliderLine {
+                label: "Ширина капсул";
+                value: Math.round(ArgusDesignState.capsule-width / 1px);
+                min-val: 140; max-val: 280;
+                changed-val(v) => { ArgusDesignState.set-slider("capsule_width_px", v); }
+            }
+
+            Rectangle { vertical-stretch: 1; }
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: "Все параметры сохраняются в design.json";
+                    color: Theme.text-muted;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                }
+                ResetActionBtn {
+                    label: "Сбросить размеры";
+                    clicked => { ArgusDesignState.reset-design-sliders(); }
+                }
+            }
+        }
+    }
+}

@@ -64,7 +64,7 @@ pub use capabilities::{
 pub use clipboard::{get_clipboard_text, set_clipboard_text};
 pub use dialogs::{
     pick_any_file, pick_directory, pick_executable_file, pick_identity_backup_file,
-    pick_json_file, pick_torrent_file, pick_vpn_conf_file,
+    pick_json_file, pick_torrent_file, pick_vpn_conf_file, save_json_file, save_zip_file,
 };
 pub use dpapi::{dpapi_protect, dpapi_unprotect};
 pub use embedded_player::{

@@ -1,0 +1,125 @@
+import { Theme } from "../theme.slint";
+import { ProfileArchiveState } from "../profile_archive_state.slint";
+import { UiSettingsRow } from "../primitives/ui_settings_row.slint";
+import { SelectDropdown } from "ui_controls.slint";
+import { ResetActionBtn } from "fluent_controls.slint";
+
+/// Shared Regime B profile archive & auto-backup card mounted in BOTH:
+/// 1) «Настройки → Хранилище» (tab 7)
+/// 2) «Конструктор» (`ConstructorZonesCard`)
+export component ProfileArchiveCard inherits VerticalLayout {
+    in property <bool> compact: false;
+    spacing: 0px;
+
+    HorizontalLayout {
+        padding-top: 4px;
+        padding-bottom: 6px;
+        spacing: 8px;
+        Text {
+            text: "Профиль Argus, архив (.zip) и автобэкапы";
+            color: Theme.text-primary;
+            font-size: 14px;
+            font-weight: 600;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+        }
+        if ProfileArchiveState.status-note != "" : Text {
+            text: ProfileArchiveState.status-note;
+            color: Theme.accent;
+            font-size: 11px;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+    }
+
+    Rectangle {
+        border-radius: 6px;
+        background: Theme.argus-table-bg;
+        border-width: 1px;
+        border-color: Theme.argus-zone-border;
+        clip: true;
+
+        VerticalLayout {
+            spacing: 0px;
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/download.svg");
+                title: "Сохранить всё в один архив профиля (.zip)";
+                description: "Упаковывает design.json, layout.json, переносимые settings.json, вкладки и метаданные медиатеки.";
+                value-label: "Portable ZIP";
+
+                ResetActionBtn {
+                    label: ProfileArchiveState.busy ? "Упаковка..." : "Сохранить .zip";
+                    enabled: !ProfileArchiveState.busy;
+                    clicked => { ProfileArchiveState.export-zip(); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/database.svg");
+                title: "Экспорт / Импорт только дизайна и раскладки";
+                description: "Обмен design.json + layout.json без персональных настроек и секретов.";
+                value-label: "JSON Bundle";
+
+                ResetActionBtn {
+                    label: "Экспорт";
+                    enabled: !ProfileArchiveState.busy;
+                    clicked => { ProfileArchiveState.export-design-layout(); }
+                }
+                ResetActionBtn {
+                    label: "Импорт";
+                    enabled: !ProfileArchiveState.busy;
+                    clicked => { ProfileArchiveState.import-design-layout(); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/history.svg");
+                title: "Откатиться к автобэкапу (до 5 снимков)";
+                description: "Автоснимки создаются перед импортом и сбросом. Хранятся в UserData/Backups/argus_snapshots/.";
+                value-label: ProfileArchiveState.snapshot-labels.length > 0
+                    ? "Снимков: \{ProfileArchiveState.snapshot-labels.length}"
+                    : "Нет снимков";
+
+                if ProfileArchiveState.snapshot-labels.length > 0 : SelectDropdown {
+                    options: ProfileArchiveState.snapshot-labels;
+                    selected-index: ProfileArchiveState.selected-snapshot-idx;
+                    control-height: 28px;
+                    popup-min-width: 220px;
+                    align-right: true;
+                    selected(idx, _) => { ProfileArchiveState.selected-snapshot-idx = idx; }
+                }
+                ResetActionBtn {
+                    label: "Откатить";
+                    enabled: !ProfileArchiveState.busy && ProfileArchiveState.snapshot-labels.length > 0;
+                    clicked => { ProfileArchiveState.restore-snapshot(ProfileArchiveState.selected-snapshot-idx); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/folder.svg");
+                title: "Управление снимками";
+                description: "Создайте ручную точку возврата или откройте папку резервных копий.";
+                value-label: "Ctrl+Shift+R — сброс UI";
+
+                ResetActionBtn {
+                    label: "Создать снимок";
+                    enabled: !ProfileArchiveState.busy;
+                    clicked => { ProfileArchiveState.create-snapshot(); }
+                }
+                ResetActionBtn {
+                    label: "Папка";
+                    clicked => { ProfileArchiveState.open-backups-dir(); }
+                }
+            }
+        }
+    }
+}

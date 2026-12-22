@@ -1,6 +1,6 @@
 import { LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
-import { AppearanceState } from "../appearance_state.slint";
+import { AppearanceState } from "../appearance_state.slint"; import { ProfileArchiveState } from "../profile_archive_state.slint"; import { ArgusDesignState } from "../argus_design_state.slint";
 
 component CategoryChip inherits Rectangle {
     in property <string> label;
@@ -52,6 +52,8 @@ export component SettingsCategoryRail inherits Rectangle {
     in property <int> active-tab: 0;
     in property <bool> compact: false;
     in-out property <string> search-query: "";
+    property <int> focus-rev: ProfileArchiveState.settings-search-focus-rev;
+    changed focus-rev => { search-input.focus-input(); }
     callback select-tab(int);
 
     vertical-stretch: 0;
@@ -75,8 +77,29 @@ export component SettingsCategoryRail inherits Rectangle {
                 horizontal-stretch: 1;
             }
 
+            if !ArgusDesignState.hide-gear-buttons : Rectangle {
+                height: 32px;
+                border-radius: Theme.radius-control;
+                background: ProfileArchiveState.settings-view-modal-open ? Theme.accent-soft : (view-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface);
+                border-width: 1px;
+                border-color: ProfileArchiveState.settings-view-modal-open ? Theme.accent : Theme.border-default;
+                view-ta := TouchArea { mouse-cursor: pointer; clicked => { ProfileArchiveState.toggle-settings-view-modal(); } }
+                HorizontalLayout {
+                    padding-left: 9px; padding-right: 10px; spacing: 5px;
+                    VerticalLayout {
+                        alignment: center;
+                        Image { source: @image-url("../icons/sliders.svg"); width: 13px; height: 13px; colorize: ProfileArchiveState.settings-view-modal-open ? Theme.accent : Theme.text-secondary; }
+                    }
+                    if !root.compact : Text {
+                        text: "Вид настроек";
+                        color: ProfileArchiveState.settings-view-modal-open ? Theme.accent : Theme.text-primary;
+                        font-size: Theme.font-badge; font-weight: 500; vertical-alignment: center;
+                    }
+                }
+            }
+
             Rectangle {
-                width: root.compact ? 168px : 240px;
+                width: root.compact ? 148px : 240px;
                 height: 32px;
                 border-radius: Theme.radius-control;
                 background: Theme.dark-mode ? #242424 : #FFFFFF;
@@ -96,9 +119,9 @@ export component SettingsCategoryRail inherits Rectangle {
                             colorize: Theme.text-muted;
                         }
                     }
-                    LiteLineEdit {
+                    search-input := LiteLineEdit {
                         horizontal-stretch: 1;
-                        placeholder-text: "Поиск параметров";
+                        placeholder-text: root.compact ? "Поиск..." : "Поиск параметров (Ctrl+F)";
                         text <=> root.search-query;
                         edited(txt) => { AppearanceState.filter-settings-changed(txt); }
                     }

@@ -65,6 +65,7 @@ export global ArgusDesignState {
 
     callback set-theme(int);
     callback set-grid-mode(int);
+    callback set-settings-grid-mode(int);
     callback set-capsule-style(int);
     callback toggle-capsules();
     callback set-slider(string, int);
@@ -72,6 +73,10 @@ export global ArgusDesignState {
     callback toggle-hide-gears();
     callback toggle-heatmaps();
     callback toggle-progress-underline();
+    callback toggle-ambient-poster-tint();
+    callback toggle-active-row-pulse();
+    callback toggle-cell-sparklines();
+    callback set-motion-level(int);
     callback reset-design-sliders();
     callback active-tab-changed(int);
     callback rescue-ui();

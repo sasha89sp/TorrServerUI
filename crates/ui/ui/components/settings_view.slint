@@ -25,6 +25,8 @@ import { SidecarHubCard } from "sidecar_hub_card.slint";
 import { SettingsAppearanceTab } from "settings_appearance_tab.slint";
 import { SettingsMotionTab } from "settings_motion_tab.slint";
 import { SettingsCategoryRail } from "settings_category_rail.slint";
+import { SettingsArgusStudioCard } from "settings_argus_studio_card.slint";
+import { ProfileArchiveCard } from "profile_archive_card.slint";
 import { MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
 
 export component SettingsView inherits Rectangle {
@@ -227,6 +229,7 @@ export component SettingsView inherits Rectangle {
                         set-accent-color(hex) => { root.set-accent-color(hex); }
                         set-language(l) => { root.set-language(l); }
                     }
+                    SettingsArgusStudioCard { compact: root.compact; }
                     SimpleModeCard { compact: root.compact; }
                 }
 
@@ -342,6 +345,7 @@ export component SettingsView inherits Rectangle {
                     if settings-tab == 7 : VerticalLayout {
                         spacing: 14px; alignment: start;
                         StorageManagerCard { compact: root.compact; }
+                        ProfileArchiveCard { compact: root.compact; }
                         LocalBackupCard {
                             compact: root.compact;
                             read-only-mode: root.read-only-mode;

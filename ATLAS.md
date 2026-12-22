@@ -614,6 +614,14 @@
 - `crates/ui/ui/components/music_argus_shell.slint` — `MusicArgusShell` с закреплённым мини-плеером над Рядом 1 Единой Шапки, субвкладками, переключателем `Чарт | Трекеры`, чипами фильтров, периодом и поповером `Ещё ▾` («Классический вид»).
 - `crates/app/src/music_table_rows.rs`, `music_table_actions.rs` — маппер реальных данных (статусы кэша/офлайн/P2P, контекстное скрытие `■`/`🔗`, дубликаты форматов, `active_row_pulse`) и диспетчер действий (`act_remove_list` vs `act_delete_disk`, D&D/`↑↓` очереди, открытие ссылок, шаринг).
 
+## Единые «Настройки» (Режим B), архив профиля (.zip) и автобэкапы (Шаг 5 из 5, ADR-099)
+- `crates/infra/src/profile_archive.rs` — переносимый `.zip`-экспорт профиля, JSON-экспорт/импорт `design.json` + `layout.json` и кольцевые снимки (`UserData/Backups/argus_snapshots/`, до 5 штук).
+- `crates/platform/src/dialogs.rs` — добавлены `save_zip_file` и `save_json_file`.
+- `crates/ui/ui/profile_archive_state.slint`, `crates/app/src/profile_archive_bridge.rs` — глобальное состояние и фоновый Rust-мост для архива профиля, снимков и модалки `⚙ Вид настроек`.
+- `crates/ui/ui/components/settings_view_modal.slint`, `settings_argus_studio_card.slint`, `profile_archive_card.slint` — модалка Режима B, карточка 6 тем/ползунков/капсул/декораторов и карточка архива/отката (смонтирована в «Хранилище» и «Конструкторе»).
+- `crates/ui/ui/primitives/ui_settings_row.slint`, `crates/ui/ui/components/fluent_controls.slint`, `settings_category_rail.slint`, `lite_widgets.slint`, `activity_monitor_row.slint` — строгая 3-колоночная сетка Режима B, фокус поиска `Ctrl+F` и тепловая подсветка длительности в «Реальном мониторе».
+
 ## Превью в Google AI Studio Build (не входит в бинарники)
-- `src/App.tsx`, `index.html`, `public/asrx-icon.png` — оболочка превью `AsrX` в AI Studio: интерактивный кроссплатформенный симулятор, обзор релиза `v1.4.0` и сводка по Cargo workspace.
+- `src/App.tsx`, `index.html`, `public/asrx-icon.png` — оболочка превью `AsrX` в AI Studio: переключатель симуляторов `Argus Studio` / классический, обзор релиза `v1.5.0` и сводка по Cargo workspace.
+- `public/assets/aistudio/asrx.simulator_353a7dab.html` — эталонный интерактивный симулятор Argus Studio Standard (Режимы A/B, 6 тем, диагностика).
 - `public/assets/aistudio/torrserverui_full_interactive_simulator_windows_macos_android_18b641dc.html` — интерактивный кроссплатформенный симулятор UI (Windows 11 / macOS / Android).

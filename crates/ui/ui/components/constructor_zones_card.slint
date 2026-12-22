@@ -1,6 +1,7 @@
 import { Theme } from "../theme.slint";
 import { ArgusDesignState } from "../argus_design_state.slint";
 import { ArgusZonesState } from "../argus_zones_state.slint";
+import { ProfileArchiveCard } from "profile_archive_card.slint";
 
 component CBtn inherits Rectangle {
     in property <string> text;
@@ -190,5 +191,7 @@ export component ConstructorZonesCard inherits Rectangle {
                 wrap: word-wrap;
             }
         }
+
+        ProfileArchiveCard {}
     }
 }

@@ -1,34 +1,41 @@
 import { Theme } from "../theme.slint";
 import { ArgusDesignState } from "../argus_design_state.slint";
 
-/// Atomic Primitive 6: `UiSettingsRow`
-/// Strict 3-column Argus settings row:
-/// Col 1 (stretch): monochrome SVG 16x16 inside 28x28 box + title + description
-/// Col 2 (`settings-col2-width`): compact status/value/secondary slot
+/// Atomic Primitive 6: `UiSettingsRow` (Regime B — strict 3-column Argus table row)
+/// Col 1 (stretch): monochrome SVG 16x16 inside 28x28 box + title + muted description
+/// Col 2 (`settings-col2-width`): uniform status/value capsule badge (hidden when compact)
 /// Col 3 (`settings-col3-width`): right-aligned action/control capsule slot (`@children`)
 export component UiSettingsRow inherits Rectangle {
     in property <string> title;
     in property <string> description: "";
     in property <string> value-label: "";
     in property <color> value-color: Theme.text-secondary;
+    in property <bool> show-value-dot: false;
+    in property <color> value-dot-color: Theme.accent;
     in property <image> icon;
     in property <bool> has-icon: false;
     in property <bool> is-new: false;
     in property <bool> compact: false;
 
+    property <color> grid-col: Theme.dark-mode
+        ? #ffffff.transparentize(1.0 - (ArgusDesignState.grid-opacity-pct / 100.0))
+        : Theme.argus-header-divider.transparentize(max(0.0, 1.0 - (ArgusDesignState.grid-opacity-pct / 100.0) * 3.0));
+
     min-height: ArgusDesignState.settings-row-height;
-    background: Theme.argus-table-bg;
+    background: row-ta.has-hover ? Theme.bg-elevated.transparentize(0.45) : Theme.argus-table-bg;
     clip: true;
+
+    row-ta := TouchArea { enabled: false; }
 
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 12px;
         padding-top: 6px;
         padding-bottom: 6px;
-        spacing: 12px;
+        spacing: 10px;
         alignment: start;
 
-        // Col 1: Icon + Title + Description
+        // Col 1: Monochrome 16x16 SVG inside 28x28 box + Title + Description
         HorizontalLayout {
             horizontal-stretch: 1;
             spacing: 10px;
@@ -40,7 +47,7 @@ export component UiSettingsRow inherits Rectangle {
                     width: 28px;
                     height: 28px;
                     border-radius: min(ArgusDesignState.corner-radius, 6px);
-                    background: Theme.argus-header-bg;
+                    background: Theme.dark-mode ? #202228 : Theme.argus-header-bg;
                     border-width: 1px;
                     border-color: Theme.argus-zone-border;
                     Image {
@@ -98,30 +105,70 @@ export component UiSettingsRow inherits Rectangle {
             }
         }
 
-        // Col 2: Status / current value (hidden in very compact width)
-        if !root.compact && root.value-label != "" : Rectangle {
+        if !root.compact && ArgusDesignState.settings-grid-mode == 2 : Rectangle {
+            width: 1px;
+            background: root.grid-col;
+        }
+
+        // Col 2: Fixed-width uniform status/value badge (hidden in compact <900px)
+        if !root.compact : Rectangle {
             width: ArgusDesignState.settings-col2-width;
             HorizontalLayout {
                 alignment: end;
                 padding-right: 4px;
-                Text {
-                    text: root.value-label;
-                    color: root.value-color;
-                    font-family: Theme.font-family-mono;
-                    font-size: max(10px, ArgusDesignState.base-font-size - 1px);
-                    horizontal-alignment: right;
-                    vertical-alignment: center;
-                    overflow: elide;
+                if root.value-label != "" : VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 22px;
+                        border-radius: ArgusDesignState.capsule-style == 2 ? 11px : min(ArgusDesignState.corner-radius, 5px);
+                        background: ArgusDesignState.capsules-enabled
+                            ? (ArgusDesignState.capsule-style == 1 ? root.value-color.transparentize(0.88) : Theme.argus-header-bg)
+                            : transparent;
+                        border-width: ArgusDesignState.capsules-enabled && ArgusDesignState.capsule-style != 1 ? 1px : 0px;
+                        border-color: Theme.argus-zone-border;
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            spacing: 5px;
+                            if root.show-value-dot : VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 6px;
+                                    height: 6px;
+                                    border-radius: 3px;
+                                    background: root.value-dot-color;
+                                }
+                            }
+                            Text {
+                                text: root.value-label;
+                                color: root.value-color;
+                                font-family: Theme.font-family-mono;
+                                font-size: max(10px, ArgusDesignState.base-font-size - 2px);
+                                font-weight: 500;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+                    }
                 }
             }
         }
 
+        if !root.compact && ArgusDesignState.settings-grid-mode == 2 : Rectangle {
+            width: 1px;
+            background: root.grid-col;
+        }
+
         // Col 3: Right-aligned uniform capsule control slot
-        HorizontalLayout {
-            min-width: root.compact ? 0px : ArgusDesignState.settings-col3-width;
-            alignment: end;
-            spacing: 6px;
-            @children
+        Rectangle {
+            min-width: root.compact ? 110px : ArgusDesignState.settings-col3-width;
+            max-width: root.compact ? 260px : ArgusDesignState.settings-col3-width;
+            horizontal-stretch: 0;
+            HorizontalLayout {
+                alignment: end;
+                spacing: 6px;
+                @children
+            }
         }
     }
 
@@ -130,8 +177,6 @@ export component UiSettingsRow inherits Rectangle {
         y: parent.height - 1px;
         width: parent.width;
         height: 1px;
-        background: Theme.dark-mode
-            ? #ffffff.transparentize(1.0 - (ArgusDesignState.grid-opacity-pct / 100.0))
-            : Theme.argus-header-divider.transparentize(max(0.0, 1.0 - (ArgusDesignState.grid-opacity-pct / 100.0) * 3.0));
+        background: root.grid-col;
     }
 }

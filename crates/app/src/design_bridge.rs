@@ -140,7 +140,7 @@ fn apply_resolved_view_to_ui(ad: &ArgusDesignState<'_>, view: &ResolvedView) {
     ad.set_zone_bottom_status_visible(vis(ZoneId::BottomStatus));
 }
 
-fn persist_design_async(ctrl: &Arc<AppController>, snapshot: DesignConfig) {
+pub(crate) fn persist_design_async(ctrl: &Arc<AppController>, snapshot: DesignConfig) {
     let path = ctrl.storage.paths.design_json.clone();
     let ro = ctrl.storage.read_only || ctrl.design.write_locked;
     let logger = ctrl.logger.clone();
@@ -153,7 +153,7 @@ fn persist_design_async(ctrl: &Arc<AppController>, snapshot: DesignConfig) {
     });
 }
 
-fn persist_layout_async(ctrl: &Arc<AppController>, snapshot: LayoutConfig) {
+pub(crate) fn persist_layout_async(ctrl: &Arc<AppController>, snapshot: LayoutConfig) {
     let path = ctrl.storage.paths.layout_json.clone();
     let ro = ctrl.storage.read_only || ctrl.design.write_locked;
     let logger = ctrl.logger.clone();
@@ -289,7 +289,40 @@ pub fn wire_design_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     }
     {
         let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        ad.on_reset_design_sliders(move || mutate_design(&c, &w, |d| d.reset_sliders()));
+        ad.on_set_settings_grid_mode(move |idx| {
+            mutate_design(&c, &w, |d| d.settings_grid_override = Some(GridMode::from_index(idx)));
+        });
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ad.on_toggle_ambient_poster_tint(move || {
+            mutate_design(&c, &w, |d| d.decorators.ambient_poster_tint = !d.decorators.ambient_poster_tint);
+        });
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ad.on_toggle_active_row_pulse(move || {
+            mutate_design(&c, &w, |d| d.decorators.active_row_pulse = !d.decorators.active_row_pulse);
+        });
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ad.on_toggle_cell_sparklines(move || {
+            mutate_design(&c, &w, |d| d.decorators.cell_sparklines = !d.decorators.cell_sparklines);
+        });
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ad.on_set_motion_level(move |idx| {
+            mutate_design(&c, &w, |d| d.decorators.motion_level = torrserver_core::MotionLevel::from_index(idx));
+        });
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ad.on_reset_design_sliders(move || {
+            crate::profile_archive_bridge::auto_snapshot_async(&c, "before_slider_reset");
+            mutate_design(&c, &w, |d| d.reset_sliders());
+        });
     }
     {
         let (c, w) = (Arc::clone(ctrl), ui.as_weak());

@@ -189,7 +189,7 @@ impl AppController {
         crate::sidebar_power::wire_sidebar_power_callbacks(self, ui);
         crate::simple_mode_bridge::wire_simple_mode_callbacks(self, ui);
         crate::appearance_bridge::wire_appearance_callbacks(self, ui);
-        crate::design_bridge::wire_design_callbacks(self, ui);
+        crate::design_bridge::wire_design_callbacks(self, ui); crate::profile_archive_bridge::wire_profile_archive_callbacks(self, ui);
         crate::unified_shell_callbacks::wire_unified_shell_callbacks(self, ui); crate::zones_bridge::wire_zones_callbacks(self, ui);
         crate::activity_bridge::wire_activity_monitor(self, ui);
         crate::sidecar_hub_bridge::wire_sidecar_hub_callbacks(self, ui);

@@ -23,7 +23,7 @@ import { AddMagnetModal, DiskWarnModal, QuarantineModal, RutrackerDiagModal } fr
 import { TableOverlays } from "table_overlays.slint";
 import { ActivityState } from "../activity_state.slint";
 import { ActivityPopup } from "activity_popup.slint"; import { UnifiedTableV2Overlays } from "unified_table_v2_overlays.slint";
-import { ArgusZonesState } from "../argus_zones_state.slint"; import { ZoneConfigModal } from "zone_config_modal.slint"; import { Zone2Popover } from "zone2_popover.slint";
+import { ArgusZonesState } from "../argus_zones_state.slint"; import { ZoneConfigModal } from "zone_config_modal.slint"; import { Zone2Popover } from "zone2_popover.slint"; import { ProfileArchiveState } from "../profile_archive_state.slint"; import { SettingsViewConfigModal } from "settings_view_modal.slint";
 
 export component MainOverlays inherits Rectangle {
     in property <int> layout-mode: 0;
@@ -151,6 +151,7 @@ export component MainOverlays inherits Rectangle {
     UnifiedTableV2Overlays { x: 0px; y: 0px; width: parent.width; height: parent.height; }
     if ArgusZonesState.zone2-popover-open : Zone2Popover { x: 0px; y: 0px; width: parent.width; height: parent.height; }
     if ArgusZonesState.zone-modal-open : ZoneConfigModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
+    if ProfileArchiveState.settings-view-modal-open : SettingsViewConfigModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
     if ActivityState.popup-open : ActivityPopup { x: 0px; y: 0px; width: parent.width; height: parent.height; }
     if EmbeddedPlayerState.open : EmbeddedPlayerOverlay {
         x: 0px; y: 0px; width: parent.width; height: parent.height;

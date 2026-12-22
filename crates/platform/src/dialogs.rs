@@ -90,3 +90,33 @@ pub fn pick_identity_backup_file() -> Option<PathBuf> {
         None
     }
 }
+
+pub fn save_zip_file(default_name: &str) -> Option<PathBuf> {
+    #[cfg(not(target_os = "android"))]
+    {
+        rfd::FileDialog::new()
+            .set_file_name(default_name)
+            .add_filter("ZIP Archive", &["zip"])
+            .save_file()
+    }
+    #[cfg(target_os = "android")]
+    {
+        let _ = default_name;
+        None
+    }
+}
+
+pub fn save_json_file(default_name: &str) -> Option<PathBuf> {
+    #[cfg(not(target_os = "android"))]
+    {
+        rfd::FileDialog::new()
+            .set_file_name(default_name)
+            .add_filter("JSON", &["json"])
+            .save_file()
+    }
+    #[cfg(target_os = "android")]
+    {
+        let _ = default_name;
+        None
+    }
+}

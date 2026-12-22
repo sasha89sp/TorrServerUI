@@ -1,4 +1,4 @@
-import { Theme } from "../theme.slint";
+import { Theme } from "../theme.slint"; import { ArgusDesignState } from "../argus_design_state.slint";
 
 /// Windows 11 Fluent 2 toggle switch with optional "Вкл." / "Выкл." readout.
 export component FluentToggleSwitch inherits Rectangle {
@@ -146,7 +146,7 @@ export component ResetActionBtn inherits Rectangle {
     }
 }
 
-/// Full-width horizontal settings row strip: icon + title/description on left, control slot on right.
+/// Full-width Regime B Argus settings row strip inherited by all 14 settings tabs.
 export component SettingRowCard inherits Rectangle {
     in property <image> icon;
     in property <bool> has-icon: true;
@@ -154,66 +154,45 @@ export component SettingRowCard inherits Rectangle {
     in property <string> description: "";
     in property <bool> danger-tint: false;
 
-    min-height: Theme.compact-density ? 46px : 52px;
+    min-height: ArgusDesignState.settings-row-height;
     vertical-stretch: 0;
-    border-radius: Theme.radius-card;
+    border-radius: ArgusDesignState.settings-grid-mode == 0 ? Theme.radius-card : 4px;
     background: row-ta.has-hover ? Theme.bg-elevated : Theme.bg-card;
-    border-width: 1px;
+    border-width: ArgusDesignState.settings-grid-mode == 0 ? 0px : 1px;
     border-color: root.danger-tint ? Theme.status-danger.transparentize(0.55) : Theme.border-default;
     animate background, border-color { duration: Theme.anim-fast; }
 
-    row-ta := TouchArea {
-        enabled: false;
-    }
+    row-ta := TouchArea { enabled: false; }
 
     HorizontalLayout {
-        padding-left: 14px;
-        padding-right: 14px;
-        padding-top: Theme.compact-density ? 8px : 10px;
-        padding-bottom: Theme.compact-density ? 8px : 10px;
+        padding-left: 12px; padding-right: 12px;
+        padding-top: Theme.compact-density ? 6px : 8px; padding-bottom: Theme.compact-density ? 6px : 8px;
         spacing: 12px;
 
         if root.has-icon : VerticalLayout {
-            alignment: center;
-            width: 22px;
-            horizontal-stretch: 0;
-            Image {
-                source: root.icon;
-                width: 17px;
-                height: 17px;
-                colorize: root.danger-tint ? Theme.status-danger : Theme.text-secondary;
+            alignment: center; width: 28px; horizontal-stretch: 0;
+            Rectangle {
+                width: 28px; height: 28px; border-radius: min(ArgusDesignState.corner-radius, 6px);
+                background: Theme.dark-mode ? #202228 : Theme.argus-header-bg;
+                border-width: 1px; border-color: root.danger-tint ? Theme.status-danger.transparentize(0.55) : Theme.argus-zone-border;
+                Image { source: root.icon; width: 16px; height: 16px; colorize: root.danger-tint ? Theme.status-danger : Theme.text-secondary; }
             }
         }
 
         VerticalLayout {
-            horizontal-stretch: 1;
-            alignment: center;
-            spacing: 2px;
+            horizontal-stretch: 1; alignment: center; spacing: 2px;
+            Text { text: root.title; color: Theme.text-primary; font-size: ArgusDesignState.base-font-size; font-weight: 500; wrap: word-wrap; }
+            if root.description != "" : Text { text: root.description; color: Theme.text-secondary; font-size: max(10px, ArgusDesignState.base-font-size - 2px); wrap: word-wrap; }
+        }
 
-            Text {
-                text: root.title;
-                color: Theme.text-primary;
-                font-size: Theme.font-body;
-                font-weight: 500;
-                wrap: word-wrap;
-            }
-
-            if root.description != "" : Text {
-                text: root.description;
-                color: Theme.text-secondary;
-                font-size: Theme.font-meta;
-                wrap: word-wrap;
-            }
+        if ArgusDesignState.settings-grid-mode == 2 : Rectangle {
+            width: 1px;
+            background: Theme.dark-mode ? #ffffff.transparentize(1.0 - (ArgusDesignState.grid-opacity-pct / 100.0)) : Theme.argus-header-divider;
         }
 
         VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 0;
-            HorizontalLayout {
-                spacing: 8px;
-                alignment: end;
-                @children
-            }
+            alignment: center; horizontal-stretch: 0; min-width: ArgusDesignState.settings-col3-width * 0.72;
+            HorizontalLayout { spacing: 8px; alignment: end; @children }
         }
     }
 }

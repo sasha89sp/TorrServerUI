@@ -1,0 +1,21 @@
+/// Global reactive state for Step 5: `⚙ Вид настроек` modal, ZIP profile export,
+/// design+layout JSON bundle export/import, and rolling auto-backup snapshots.
+export global ProfileArchiveState {
+    in-out property <bool> settings-view-modal-open: false;
+    in-out property <bool> busy: false;
+    in-out property <string> status-note: "";
+    in-out property <[string]> snapshot-labels: [];
+    in-out property <[string]> snapshot-files: [];
+    in-out property <int> selected-snapshot-idx: 0;
+    in-out property <int> settings-search-focus-rev: 0;
+
+    callback toggle-settings-view-modal();
+    callback close-settings-view-modal();
+    callback export-zip();
+    callback export-design-layout();
+    callback import-design-layout();
+    callback create-snapshot();
+    callback restore-snapshot(int);
+    callback refresh-snapshots();
+    callback open-backups-dir();
+}

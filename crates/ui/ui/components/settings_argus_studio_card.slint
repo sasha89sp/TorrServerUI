@@ -1,0 +1,290 @@
+import { Slider } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { ArgusDesignState } from "../argus_design_state.slint";
+import { UiSettingsRow } from "../primitives/ui_settings_row.slint";
+import { SelectDropdown } from "ui_controls.slint";
+import { SegmentedControl, FluentToggleSwitch, ResetActionBtn } from "fluent_controls.slint";
+
+component InlinePxSlider inherits HorizontalLayout {
+    in property <int> value;
+    in property <int> min-val;
+    in property <int> max-val;
+    in property <string> unit: "px";
+    callback changed-val(int);
+
+    spacing: 8px;
+    width: 196px;
+
+    Slider {
+        horizontal-stretch: 1;
+        minimum: root.min-val;
+        maximum: root.max-val;
+        value: root.value;
+        changed(v) => { root.changed-val(Math.round(v)); }
+    }
+    Text {
+        width: 46px;
+        text: "\{root.value}" + root.unit;
+        color: Theme.text-primary;
+        font-family: Theme.font-family-mono;
+        font-size: 11px;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+}
+
+/// Strict Regime B (`UiSettingsRow`) Argus Studio card inside «Язык и вид» (tab 0).
+/// Exposes all 6 built-in themes, continuous px sliders, Uniform Alignment Capsules,
+/// decorator slots, and clean-screen `hide-gear-buttons` toggle.
+export component SettingsArgusStudioCard inherits VerticalLayout {
+    in property <bool> compact: false;
+    spacing: 0px;
+
+    HorizontalLayout {
+        padding-top: 8px;
+        padding-bottom: 6px;
+        spacing: 8px;
+        Text {
+            text: "Дизайн-система Argus Studio (Режим B)";
+            color: Theme.text-primary;
+            font-size: 14px;
+            font-weight: 600;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+        }
+        ResetActionBtn {
+            label: "Сбросить ползунки";
+            clicked => { ArgusDesignState.reset-design-sliders(); }
+        }
+    }
+
+    Rectangle {
+        border-radius: 6px;
+        background: Theme.argus-table-bg;
+        border-width: 1px;
+        border-color: Theme.argus-zone-border;
+        clip: true;
+
+        VerticalLayout {
+            spacing: 0px;
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/sun_moon.svg");
+                title: "Встроенная тема Argus (6 тем)";
+                description: "Матовый графит, сланец, обсидиан, nord, чистый чёрный и светлая Mica.";
+                value-label: ArgusDesignState.theme-id == 0 ? "Graphite"
+                    : (ArgusDesignState.theme-id == 1 ? "Slate"
+                    : (ArgusDesignState.theme-id == 2 ? "Obsidian"
+                    : (ArgusDesignState.theme-id == 3 ? "Deep Nord"
+                    : (ArgusDesignState.theme-id == 4 ? "Pure Dark" : "Light Mica"))));
+                show-value-dot: true;
+                value-dot-color: Theme.accent;
+
+                SelectDropdown {
+                    options: ["Argus Graphite", "Midnight Slate", "Warm Obsidian", "Deep Nord", "Pure Dark", "Light Mica"];
+                    selected-index: ArgusDesignState.theme-id;
+                    control-height: 28px;
+                    popup-min-width: 180px;
+                    align-right: true;
+                    selected(idx, _) => { ArgusDesignState.set-theme(idx); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/layout.svg");
+                title: "Режим сетки таблиц";
+                description: "Разделители строк и столбцов в рабочих списках (Зона 5).";
+                value-label: ArgusDesignState.grid-mode == 0 ? "Нет" : (ArgusDesignState.grid-mode == 1 ? "Строки" : "Полная");
+
+                SegmentedControl {
+                    options: ["Нет", "Строки", "Полная"];
+                    control-height: 26px;
+                    selected-index: ArgusDesignState.grid-mode;
+                    selected(idx) => { ArgusDesignState.set-grid-mode(idx); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/sliders.svg");
+                title: "Единые капсулы выравнивания";
+                description: "Единая геометрия контролов и бейджей в таблицах и настройках.";
+                value-label: ArgusDesignState.capsules-enabled
+                    ? (ArgusDesignState.capsule-style == 0 ? "Контур" : (ArgusDesignState.capsule-style == 1 ? "Мягкая" : "Пилл"))
+                    : "Выкл.";
+
+                SegmentedControl {
+                    options: ["Контур", "Мягкая", "Пилл"];
+                    control-height: 26px;
+                    selected-index: ArgusDesignState.capsule-style;
+                    selected(idx) => { ArgusDesignState.set-capsule-style(idx); }
+                }
+                FluentToggleSwitch {
+                    show-label: false;
+                    checked: ArgusDesignState.capsules-enabled;
+                    toggled => { ArgusDesignState.toggle-capsules(); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/type_aa.svg");
+                title: "Базовый шрифт (Argus)";
+                description: "Плавная шкала от 10 до 22 px для таблиц и строк настроек.";
+                value-label: "\{Math.round(ArgusDesignState.base-font-size / 1px)} px";
+
+                InlinePxSlider {
+                    value: Math.round(ArgusDesignState.base-font-size / 1px);
+                    min-val: 10; max-val: 22;
+                    changed-val(v) => { ArgusDesignState.set-slider("base_font_size_px", v); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/layout.svg");
+                title: "Высота строк таблицы";
+                description: "От компактного списка (24 px) до просторного режима (64 px).";
+                value-label: "\{Math.round(ArgusDesignState.table-row-height / 1px)} px";
+
+                InlinePxSlider {
+                    value: Math.round(ArgusDesignState.table-row-height / 1px);
+                    min-val: 24; max-val: 64;
+                    changed-val(v) => { ArgusDesignState.set-slider("table_row_height_px", v); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/film.svg");
+                title: "Размер мини-постеров";
+                description: "Миниатюра в закреплённой колонке «Название» (18–48 px).";
+                value-label: "\{Math.round(ArgusDesignState.poster-size / 1px)} px";
+
+                InlinePxSlider {
+                    value: Math.round(ArgusDesignState.poster-size / 1px);
+                    min-val: 18; max-val: 48;
+                    changed-val(v) => { ArgusDesignState.set-slider("poster_size_px", v); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/sliders.svg");
+                title: "Скругление углов и прозрачность сетки";
+                description: "Базовый радиус карточек (0–14 px) и контраст линий сетки (0–30%).";
+                value-label: "\{Math.round(ArgusDesignState.corner-radius / 1px)} px · \{ArgusDesignState.grid-opacity-pct}%";
+
+                InlinePxSlider {
+                    value: ArgusDesignState.grid-opacity-pct;
+                    min-val: 0; max-val: 30; unit: "%";
+                    changed-val(v) => { ArgusDesignState.set-slider("grid_opacity_pct", v); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/sparkles.svg");
+                title: "Свечение Mica (Mica Glow)";
+                description: "Мягкая атмосферная подсветка заголовков и активных панелей.";
+                value-label: "\{ArgusDesignState.mica-glow-pct}%";
+
+                InlinePxSlider {
+                    value: ArgusDesignState.mica-glow-pct;
+                    min-val: 0; max-val: 100; unit: "%";
+                    changed-val(v) => { ArgusDesignState.set-slider("mica_glow_pct", v); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/activity.svg");
+                title: "Тепловая подсветка (Heatmaps)";
+                description: "Цветовые акценты для сидов, скорости, задержек (>500 / >2000 мс).";
+                value-label: ArgusDesignState.heatmaps-enabled ? "Вкл." : "Выкл.";
+                show-value-dot: true;
+                value-dot-color: ArgusDesignState.heatmaps-enabled ? #34d399 : Theme.text-muted;
+
+                FluentToggleSwitch {
+                    checked: ArgusDesignState.heatmaps-enabled;
+                    toggled => { ArgusDesignState.toggle-heatmaps(); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/gauge.svg");
+                title: "Линия прогресса 2 px под строкой";
+                description: "Тонкая полоса прогресса воспроизведения или загрузки прямо в таблице.";
+                value-label: ArgusDesignState.progress-underline ? "Вкл." : "Выкл.";
+
+                FluentToggleSwitch {
+                    checked: ArgusDesignState.progress-underline;
+                    toggled => { ArgusDesignState.toggle-progress-underline(); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/sparkles.svg");
+                title: "Ambient Poster Tint";
+                description: "Лёгкий оттенок обложки в инспекторе и активном треке.";
+                value-label: ArgusDesignState.ambient-poster-tint ? "Вкл." : "Выкл.";
+
+                FluentToggleSwitch {
+                    checked: ArgusDesignState.ambient-poster-tint;
+                    toggled => { ArgusDesignState.toggle-ambient-poster-tint(); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/activity.svg");
+                title: "Active Row Pulse и Cell Sparklines";
+                description: "Мягкая пульсация активной строки и мини-графики в ячейках.";
+                value-label: (ArgusDesignState.active-row-pulse ? "Pulse" : "—") + " · " + (ArgusDesignState.cell-sparklines ? "Spark" : "—");
+
+                FluentToggleSwitch {
+                    show-label: false;
+                    checked: ArgusDesignState.active-row-pulse;
+                    toggled => { ArgusDesignState.toggle-active-row-pulse(); }
+                }
+                FluentToggleSwitch {
+                    show-label: false;
+                    checked: ArgusDesignState.cell-sparklines;
+                    toggled => { ArgusDesignState.toggle-cell-sparklines(); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/settings.svg");
+                title: "Скрыть кнопки «⚙» (чистый экран)";
+                description: "Скрывает все кнопки настройки зон. Возврат: Ctrl+Shift+R или меню трея.";
+                value-label: ArgusDesignState.hide-gear-buttons ? "Скрыты" : "Видны";
+                show-value-dot: true;
+                value-dot-color: ArgusDesignState.hide-gear-buttons ? #f59e0b : #34d399;
+
+                FluentToggleSwitch {
+                    checked: ArgusDesignState.hide-gear-buttons;
+                    toggled => { ArgusDesignState.toggle-hide-gears(); }
+                }
+            }
+        }
+    }
+}

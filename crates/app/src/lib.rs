@@ -4,7 +4,7 @@ mod appearance_bridge;
 mod bootstrap;
 mod browser_bridge;
 mod changelog_fmt;
-mod design_bridge;
+mod design_bridge; mod profile_archive_bridge;
 mod detached_window;
 mod details_bridge;
 mod details_state;
