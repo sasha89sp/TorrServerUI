@@ -131,6 +131,7 @@ jobs:
         id: meta
         env:
           WIN_RESULT: ${{ needs.build-windows.result }}
+          WIN_SIZE_REPORT: ${{ needs.build-windows.outputs.size_report }}
           MAC_RESULT: ${{ needs.build-macos.result }}
           AND_RESULT: ${{ needs.build-android.result }}
           FINAL_RELEASE: ${{ inputs.final_release == true }}
@@ -201,8 +202,10 @@ jobs:
                   "- После переноса `AsrX.app` в «Программы», если macOS блокирует неподписанный билд, выполните в Терминале:\n"
                   "  `xattr -cr /Applications/AsrX.app`\n"
               )
+          win_size = os.environ.get("WIN_SIZE_REPORT", "").strip()
+          size_note = f"\n\n### Отчёт по размерам сборки (ADR-102)\n- {win_size}" if win_size else ""
           with open("release_notes.md", "w", encoding="utf-8") as out:
-              out.write(body + platforms_note + mac_note)
+              out.write(body + platforms_note + size_note + mac_note)
           PY
 
       - name: Publish GitHub Release

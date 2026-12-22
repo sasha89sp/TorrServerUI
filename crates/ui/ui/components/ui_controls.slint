@@ -1,6 +1,6 @@
 import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
-import { SelectPickerState, ClipMenuState } from "../shared_popups_state.slint";
+import { SelectPickerState, ClipMenuState, BubbleMenuState } from "../shared_popups_state.slint";
 
 /// Fluent-styled collapsible dropdown selector matching the simulator `<select>` controls.
 /// Delegates its menu rendering to the single shared `SharedPopupsOverlay` inside `MainWindow`
@@ -47,6 +47,7 @@ export component SelectDropdown inherits Rectangle {
         clicked => {
             if (root.options.length > 0) {
                 ClipMenuState.close-menu();
+                BubbleMenuState.close-menu();
                 SelectPickerState.open-picker(
                     root.picker-id,
                     root.align-right

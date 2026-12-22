@@ -326,3 +326,7 @@
 - **4 точки отображения и настройки:** заставка запуска (`~1.2 с`, по умолчанию `nobg_white_x` + `swarm`, клик закрывает), логотип Зоны 1 (`sidebar`, `top_nav_bar`, `mobile_header`, реакция на наведение/клик и активные задачи), индикатор ожидания музыки (`live` во время буферизации), экран «О программе» (`96×96 px`, сборка при открытии и клике). Настройка — в **Настройки → Анимации** (`SettingsIconSection`, живое превью `88×88` + `32×32`).
 - **Системные иконки ОС:** Windows (`WM_SETICON` + трей на лету + `AsrX.ico`/`tray.ico`), macOS (`NSApplication.setApplicationIconImage:`), Linux (safe no-op), Android (4 `<activity-alias>` + mipmaps `mdpi`..`xxxhdpi`).
 
+## 33. Золотой стандарт оптимизации Slint и контроль размеров (`v1.5.0`, ADR-102)
+- **Ноль локальных `PopupWindow` (`shared_popups_overlay.slint`, `shared_popups_state.slint`, `community_message_bubble.slint`):** контекстное меню сообщений чата P2P (`BubbleMenuState`) перенесено на единый оконный оверлей `SharedPopupsOverlay` вместе с `SelectPickerState` и `ClipMenuState` (`0` локальных `PopupWindow` во всём UI).
+- **Архитектурные инварианты и отчёт по размерам:** `UiTableRow` держит единый `TouchArea` и плоские альфа-теплокарты без теней; `torrserver-ui` собирается с `opt-level = 0`, `codegen-units = 16` и `renderer-software`; Windows CI (`build-windows.yml` → `release.yml`) автоматически публикует отчёт по размерам `slint-build` (МБ / время), `AsrX.exe` и внешних сайдкаров.
+

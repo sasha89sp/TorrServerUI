@@ -1,30 +1,8 @@
 import { Theme } from "../theme.slint";
 import { P2pState } from "../p2p_state.slint";
 import { P2pMessageRow } from "../types.slint";
+import { SelectPickerState, ClipMenuState, BubbleMenuState } from "../shared_popups_state.slint";
 import { P2pBtn, CommBadge } from "community_widgets.slint";
-
-component BubbleCtxItem inherits Rectangle {
-    in property <string> label;
-    in property <bool> danger: false;
-    callback clicked();
-    height: 28px;
-    border-radius: 4px;
-    background: ta.has-hover ? (danger ? Theme.status-danger.transparentize(0.82) : Theme.bg-elevated) : transparent;
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-    HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
-        Text {
-            text: root.label;
-            color: danger ? Theme.status-danger : Theme.text-primary;
-            font-size: Theme.font-meta;
-            vertical-alignment: center;
-        }
-    }
-}
 
 export component CommunityMessageBubble inherits Rectangle {
     in property <P2pMessageRow> msg;
@@ -35,71 +13,17 @@ export component CommunityMessageBubble inherits Rectangle {
     border-width: 1px;
     border-color: msg.pinned ? Theme.accent : Theme.border-default;
 
-    bubble-ctx := PopupWindow {
-        x: max(8px, root.width - 210px);
-        y: 26px;
-        width: 196px;
-        Rectangle {
-            background: Theme.bg-card;
-            border-radius: Theme.radius-control;
-            border-width: 1px;
-            border-color: Theme.border-default;
-            VerticalLayout {
-                padding: 4px;
-                spacing: 2px;
-                alignment: start;
-                BubbleCtxItem {
-                    label: "Копировать текст";
-                    clicked => {
-                        P2pState.copy-p2p-text(msg.content, "Сообщение");
-                        bubble-ctx.close();
-                    }
-                }
-                if msg.has-magnet : BubbleCtxItem {
-                    label: "Копировать magnet";
-                    clicked => {
-                        P2pState.copy-p2p-text(msg.magnet-uri, "Magnet-ссылка");
-                        bubble-ctx.close();
-                    }
-                }
-                if msg.has-ticket : BubbleCtxItem {
-                    label: "Копировать билет";
-                    clicked => {
-                        P2pState.copy-p2p-text(msg.file-ticket, "Билет файла");
-                        bubble-ctx.close();
-                    }
-                }
-                BubbleCtxItem {
-                    label: "Ответить";
-                    clicked => {
-                        P2pState.reply-to-id = msg.msg-id;
-                        P2pState.reply-preview = msg.author-label + ": " + msg.content;
-                        bubble-ctx.close();
-                    }
-                }
-                BubbleCtxItem {
-                    label: msg.pinned ? "Открепить" : "Закрепить";
-                    clicked => {
-                        P2pState.pin-message(msg.chat-id, msg.msg-id, !msg.pinned);
-                        bubble-ctx.close();
-                    }
-                }
-                if msg.can-edit : BubbleCtxItem {
-                    label: "Удалить";
-                    danger: true;
-                    clicked => {
-                        P2pState.delete-message(msg.chat-id, msg.msg-id);
-                        bubble-ctx.close();
-                    }
-                }
-            }
-        }
-    }
-
     TouchArea {
         pointer-event(ev) => {
             if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
-                bubble-ctx.show();
+                SelectPickerState.close-picker();
+                ClipMenuState.close-menu();
+                BubbleMenuState.open-menu(
+                    self.absolute-position.x + self.mouse-x,
+                    self.absolute-position.y + self.mouse-y,
+                    msg.chat-id, msg.msg-id, msg.author-label, msg.content,
+                    msg.magnet-uri, msg.file-ticket, msg.has-magnet, msg.has-ticket, msg.pinned, msg.can-edit
+                );
             }
         }
     }
@@ -330,10 +254,19 @@ export component CommunityMessageBubble inherits Rectangle {
                 label: "Удалить";
                 clicked => { P2pState.delete-message(msg.chat-id, msg.msg-id); }
             }
-            P2pBtn {
+            more-btn := P2pBtn {
                 compact: true;
                 label: "⋮";
-                clicked => { bubble-ctx.show(); }
+                clicked => {
+                    SelectPickerState.close-picker();
+                    ClipMenuState.close-menu();
+                    BubbleMenuState.open-menu(
+                        more-btn.absolute-position.x,
+                        more-btn.absolute-position.y + more-btn.height + 2px,
+                        msg.chat-id, msg.msg-id, msg.author-label, msg.content,
+                        msg.magnet-uri, msg.file-ticket, msg.has-magnet, msg.has-ticket, msg.pinned, msg.can-edit
+                    );
+                }
             }
             Rectangle { horizontal-stretch: 1; }
         }

@@ -1,6 +1,7 @@
 import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
-import { SelectPickerState, ClipMenuState } from "../shared_popups_state.slint";
+import { P2pState } from "../p2p_state.slint";
+import { SelectPickerState, ClipMenuState, BubbleMenuState } from "../shared_popups_state.slint";
 
 component SharedCtxItem inherits Rectangle {
     in property <string> label;
@@ -40,6 +41,10 @@ export component SharedPopupsOverlay inherits Rectangle {
     property <length> menu-w: 176px;
     property <length> menu-h: ClipMenuState.read-only ? 40px : 156px;
     property <bool> menu-flip: ClipMenuState.pos-y + menu-h > root.height - 8px && ClipMenuState.pos-y > menu-h + 8px;
+
+    property <length> bbl-w: 196px;
+    property <length> bbl-h: 112px + (BubbleMenuState.has-magnet ? 30px : 0px) + (BubbleMenuState.has-ticket ? 30px : 0px) + (BubbleMenuState.can-edit ? 30px : 0px);
+    property <bool> bbl-flip: BubbleMenuState.pos-y + bbl-h > root.height - 8px && BubbleMenuState.pos-y > bbl-h + 8px;
 
     if SelectPickerState.open && SelectPickerState.options.length > 0 : Rectangle {
         x: 0px;
@@ -169,6 +174,83 @@ export component SharedPopupsOverlay inherits Rectangle {
                     label: "Очистить";
                     danger: true;
                     clicked => { ClipMenuState.send-cmd(5); }
+                }
+            }
+        }
+    }
+
+    if BubbleMenuState.open : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        background: transparent;
+
+        TouchArea {
+            width: parent.width;
+            height: parent.height;
+            clicked => { BubbleMenuState.close-menu(); }
+        }
+
+        Rectangle {
+            x: max(6px, min(root.width - root.bbl-w - 6px, BubbleMenuState.pos-x));
+            y: root.bbl-flip ? max(6px, BubbleMenuState.pos-y - root.bbl-h - 6px) : max(6px, BubbleMenuState.pos-y);
+            width: root.bbl-w;
+            border-radius: Theme.radius-control;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-default;
+
+            TouchArea { width: parent.width; height: parent.height; }
+
+            VerticalLayout {
+                padding: 4px;
+                spacing: 2px;
+                alignment: start;
+
+                SharedCtxItem {
+                    label: "Копировать текст";
+                    clicked => {
+                        P2pState.copy-p2p-text(BubbleMenuState.content, "Сообщение");
+                        BubbleMenuState.close-menu();
+                    }
+                }
+                if BubbleMenuState.has-magnet : SharedCtxItem {
+                    label: "Копировать magnet";
+                    clicked => {
+                        P2pState.copy-p2p-text(BubbleMenuState.magnet-uri, "Magnet-ссылка");
+                        BubbleMenuState.close-menu();
+                    }
+                }
+                if BubbleMenuState.has-ticket : SharedCtxItem {
+                    label: "Копировать билет";
+                    clicked => {
+                        P2pState.copy-p2p-text(BubbleMenuState.file-ticket, "Билет файла");
+                        BubbleMenuState.close-menu();
+                    }
+                }
+                SharedCtxItem {
+                    label: "Ответить";
+                    clicked => {
+                        P2pState.reply-to-id = BubbleMenuState.msg-id;
+                        P2pState.reply-preview = BubbleMenuState.author-label + ": " + BubbleMenuState.content;
+                        BubbleMenuState.close-menu();
+                    }
+                }
+                SharedCtxItem {
+                    label: BubbleMenuState.pinned ? "Открепить" : "Закрепить";
+                    clicked => {
+                        P2pState.pin-message(BubbleMenuState.chat-id, BubbleMenuState.msg-id, !BubbleMenuState.pinned);
+                        BubbleMenuState.close-menu();
+                    }
+                }
+                if BubbleMenuState.can-edit : SharedCtxItem {
+                    label: "Удалить";
+                    danger: true;
+                    clicked => {
+                        P2pState.delete-message(BubbleMenuState.chat-id, BubbleMenuState.msg-id);
+                        BubbleMenuState.close-menu();
+                    }
                 }
             }
         }

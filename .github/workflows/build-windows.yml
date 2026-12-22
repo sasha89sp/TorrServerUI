@@ -36,6 +36,10 @@ on:
         required: false
         type: boolean
         default: false
+    outputs:
+      size_report:
+        description: "Windows x64 Release Size Report (ADR-102)"
+        value: ${{ jobs.build-windows-x64.outputs.size_report }}
 
 permissions:
   contents: read
@@ -98,6 +102,8 @@ jobs:
 
   build-windows-x64:
     runs-on: windows-latest
+    outputs:
+      size_report: ${{ steps.pkg_report.outputs.size_report }}
     env:
       CARGO_TERM_COLOR: always
       CARGO_BUILD_JOBS: "2"
@@ -158,7 +164,16 @@ jobs:
           cache-on-failure: true
 
       - name: Pre-build torrserver-ui (isolates UI from infra to prevent LLVM OOM)
-        run: cargo build --release --timings --package torrserver-ui --target x86_64-pc-windows-msvc
+        shell: pwsh
+        run: |
+          $uiOut = cargo build --release --timings --package torrserver-ui --target x86_64-pc-windows-msvc 2>&1
+          $uiOut | ForEach-Object { Write-Host $_ }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $match = ($uiOut | Select-String -Pattern 'slint-build finished in ([0-9.]+s) \(generated ([0-9.]+ MB)\)').Matches | Select-Object -First 1
+          if ($match) {
+            "SLINT_BUILD_TIME=$($match.Groups[1].Value)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            "SLINT_BUILD_SIZE=$($match.Groups[2].Value)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          }
 
       - name: Build AsrX.exe (portable release)
         run: cargo build --release --timings --package torrserver-app --bin AsrX --target x86_64-pc-windows-msvc
@@ -271,6 +286,7 @@ jobs:
           Write-Host "Bundled freshly built rqbit.exe ($((Get-Item $rqExe).Length) bytes)"
 
       - name: Package portable executable and ZIP archive
+        id: pkg_report
         env:
           SKIP_BUNDLE: ${{ inputs.skip_bundle }}
         shell: pwsh
@@ -282,11 +298,14 @@ jobs:
           Copy-Item "CHANGELOG.md" "$stage/CHANGELOG.md" -Force
           Write-Host "=== Portable bundle contents check ==="
           $missing = @()
+          $sidecarBytes = [int64]0
           foreach ($bin in @("AsrX.exe", "mpv.exe", "libmpv-2.dll", "tor.exe", "lyrebird.exe", "rqbit.exe", "aria2c.exe", "asrx-p2p.exe", "TorrServer-windows-amd64.exe", "wireproxy.exe", "yt-dlp.exe", "ffmpeg.exe")) {
             $p = Join-Path $stage $bin
             if ((Test-Path $p) -and (Get-Item $p).Length -gt 50000) {
-              $mb = [math]::Round((Get-Item $p).Length / 1MB, 2)
+              $len = (Get-Item $p).Length
+              $mb = [math]::Round($len / 1MB, 2)
               Write-Host "  [OK] $bin ($mb MB)"
+              if ($bin -ne "AsrX.exe") { $sidecarBytes += $len }
             } else {
               Write-Warning "Missing in portable bundle: $bin"
               $missing += $bin
@@ -296,6 +315,31 @@ jobs:
             throw "Portable Windows bundle incomplete! Missing sidecars: $($missing -join ', ')"
           }
           Compress-Archive -Path "$stage/*" -DestinationPath "AsrX-windows-x64-portable.zip" -Force
+
+          $slintSize = $env:SLINT_BUILD_SIZE
+          $slintTime = $env:SLINT_BUILD_TIME
+          if ([string]::IsNullOrWhiteSpace($slintSize)) {
+            $rsSum = (Get-ChildItem -Path "target/x86_64-pc-windows-msvc/release/build/torrserver-ui-*/out" -Filter "*.rs" -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum
+            $slintSize = if ($rsSum -gt 0) { "$([math]::Round($rsSum / 1MB, 1)) MB" } else { "cached" }
+          }
+          $slintInfo = if ([string]::IsNullOrWhiteSpace($slintTime)) { $slintSize } else { "$slintSize / $slintTime" }
+          $asrxMb = [math]::Round((Get-Item "$stage/AsrX.exe").Length / 1MB, 2)
+          $sidecarsMb = [math]::Round($sidecarBytes / 1MB, 2)
+          $zipMb = [math]::Round((Get-Item "AsrX-windows-x64-portable.zip").Length / 1MB, 2)
+
+          $bt = [char]96
+          $reportLine = "**Windows x64:** ${bt}slint-build${bt} $slintInfo | ${bt}AsrX.exe${bt} $asrxMb MB | Сайдкары $sidecarsMb MB | ${bt}portable.zip${bt} $zipMb MB"
+          Write-Host "=== Release Size Report (ADR-102) ==="
+          Write-Host "  slint-build: $slintInfo"
+          Write-Host "  AsrX.exe:    $asrxMb MB"
+          Write-Host "  Sidecars:    $sidecarsMb MB"
+          Write-Host "  Portable ZIP:$zipMb MB"
+          if ($env:GITHUB_STEP_SUMMARY) {
+            "### Release Size Report (ADR-102)`n- $reportLine" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          }
+          if ($env:GITHUB_OUTPUT) {
+            "size_report=$reportLine" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          }
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4

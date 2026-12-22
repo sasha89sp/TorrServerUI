@@ -12,7 +12,7 @@ import { SearchState, HistoryState } from "search_history_state.slint"; import {
 import { PlatformCapsState, MiniConsoleState, MobileUiState, PlaylistsState, DownloadsState, VpnState, SeriesTrackerState } from "stage8_state.slint"; import { ShareState } from "share_state.slint";
 import { BrowserState, BrowserBookmarkRow } from "browser_state.slint"; import { PowerState } from "power_state.slint"; import { DownloadsSearchState, DlSearchRow } from "downloads_search_state.slint";
 import { EmbeddedPlayerState, PlayerTrackRow, PlayerChapterRow, PlayerDeviceRow, PlayerBookmarkRow, PlayerPlaylistRow } from "embedded_player_state.slint"; import { MusicPlaylistsState, CustomPlaylistRow, CustomPlaylistTrackRow } from "music_playlists_state.slint";
-import { P2pState } from "p2p_state.slint"; import { SidecarHubState, SidecarRow } from "sidecar_hub_state.slint"; import { TvRemoteState } from "tv_remote_state.slint"; import { SelectPickerState, ClipMenuState } from "shared_popups_state.slint"; import { TableConfigState } from "table_config_state.slint"; import { ActivityState } from "activity_state.slint"; import { ArgusDesignState } from "argus_design_state.slint"; import { ProfileArchiveState } from "profile_archive_state.slint"; import { AsrXIconState } from "asrx_icon_state.slint";
+import { P2pState } from "p2p_state.slint"; import { SidecarHubState, SidecarRow } from "sidecar_hub_state.slint"; import { TvRemoteState } from "tv_remote_state.slint"; import { SelectPickerState, ClipMenuState, BubbleMenuState } from "shared_popups_state.slint"; import { TableConfigState } from "table_config_state.slint"; import { ActivityState } from "activity_state.slint"; import { ArgusDesignState } from "argus_design_state.slint"; import { ProfileArchiveState } from "profile_archive_state.slint"; import { AsrXIconState } from "asrx_icon_state.slint";
 import { UiSurface } from "primitives/ui_surface.slint"; import { UiControl } from "primitives/ui_control.slint"; import { UiBadge } from "primitives/ui_badge.slint"; import { UiStatusWidget } from "primitives/ui_status_widget.slint"; import { UiTableRow, UiTableCell } from "primitives/ui_table_row.slint"; import { UiSettingsRow } from "primitives/ui_settings_row.slint"; import { ArgusColMeta, ArgusCellVal, ArgusTableRowData, ArgusSummaryItem, ArgusHeaderWidgetItem, ArgusBulkActionItem, ArgusMenuItem, UnifiedTableState, UnifiedHeaderState, HeaderStatusState } from "argus_shell_state.slint"; import { ArgusZoneItem, ArgusZoneSummary, ArgusApplyTargetTab, ArgusZonesState } from "argus_zones_state.slint"; import { UnifiedTableV2 } from "components/unified_table_v2.slint"; import { UnifiedHeader } from "components/unified_header.slint"; import { HeaderStatusBar } from "components/header_status_bar.slint"; import { TabArgusShell } from "components/tab_argus_shell.slint";
 import {
     DiagnosticLogRow, TorrentSummaryRow, PlayerRow, TorrentFileRow, FrameThumbRow, PeerRow, SpeedPoint,
@@ -45,7 +45,7 @@ export {
     SyncSecurityState, WorkspaceState, DiagnosticsState,
     PlatformCapsState, MiniConsoleState, MobileUiState, PlaylistsState, DownloadsState, VpnState, SeriesTrackerState,
     ShareState, BrowserState, BrowserBookmarkRow, EmbeddedPlayerState, PlayerTrackRow, PlayerChapterRow, PlayerDeviceRow, PlayerBookmarkRow, PlayerPlaylistRow, PowerState, MusicPlaylistsState, CustomPlaylistRow, CustomPlaylistTrackRow, DownloadsSearchState, DlSearchRow,
-    P2pState, P2pRoomRow, P2pMessageRow, P2pCatalogRow, P2pBookmarkRow, P2pPeerRow, P2pGlobalSearchRow, SidecarHubState, SidecarRow, TvRemoteState, TvAudioTrackRow, SelectPickerState, ClipMenuState, TableConfigState,
+    P2pState, P2pRoomRow, P2pMessageRow, P2pCatalogRow, P2pBookmarkRow, P2pPeerRow, P2pGlobalSearchRow, SidecarHubState, SidecarRow, TvRemoteState, TvAudioTrackRow, SelectPickerState, ClipMenuState, BubbleMenuState, TableConfigState,
     DetachedWindow, DiagnosticLogRow, TorrentSummaryRow, PlayerRow, TorrentFileRow,
     FrameThumbRow, PeerRow, SpeedPoint, SearchResultRow, HistoryItemRow,
     WorkspacePresetRow, ModuleOrderRow, ExternalModuleRow, SelfCheckRow, DetachedItemRow,
@@ -225,6 +225,7 @@ export component MainWindow inherits Window {
                 if (TableConfigState.config-modal-open) { TableConfigState.config-modal-open = false; return EventResult.accept; }
                 if (SelectPickerState.open) { SelectPickerState.close-picker(); return EventResult.accept; }
                 if (ClipMenuState.open) { ClipMenuState.close-menu(); return EventResult.accept; }
+                if (BubbleMenuState.open) { BubbleMenuState.close-menu(); return EventResult.accept; }
                 if (ArgusZonesState.zone-modal-open) { ArgusZonesState.close-zone-config(); return EventResult.accept; }
                 if (EmbeddedPlayerState.open) { EmbeddedPlayerState.close-player(); return EventResult.accept; }
                 if (ShareState.modal-open) { ShareState.close-modal(); return EventResult.accept; }

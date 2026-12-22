@@ -1,7 +1,7 @@
 import { LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { P2pState } from "../p2p_state.slint";
-import { ClipMenuState, SelectPickerState } from "../shared_popups_state.slint";
+import { ClipMenuState, SelectPickerState, BubbleMenuState } from "../shared_popups_state.slint";
 
 /// Drop-in `LineEdit` wrapper adding:
 /// - Clipboard fallback for Russian keyboard layout shortcuts (`Ctrl+М`/`Ctrl+С`/`Ctrl+Ч`)
@@ -122,6 +122,7 @@ export component ClipboardLineEdit inherits Rectangle {
                 pointer-event(ev) => {
                     if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
                         SelectPickerState.close-picker();
+                        BubbleMenuState.close-menu();
                         ClipMenuState.open-menu(root.menu-id, self.absolute-position.x, self.absolute-position.y + self.height + 2px, root.read-only);
                     }
                 }
@@ -146,11 +147,13 @@ export component ClipboardLineEdit inherits Rectangle {
                 mouse-cursor: pointer;
                 clicked => {
                     SelectPickerState.close-picker();
+                    BubbleMenuState.close-menu();
                     ClipMenuState.open-menu(root.menu-id, self.absolute-position.x, self.absolute-position.y + self.height + 2px, root.read-only);
                 }
                 pointer-event(ev) => {
                     if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
                         SelectPickerState.close-picker();
+                        BubbleMenuState.close-menu();
                         ClipMenuState.open-menu(root.menu-id, self.absolute-position.x, self.absolute-position.y + self.height + 2px, root.read-only);
                     }
                 }

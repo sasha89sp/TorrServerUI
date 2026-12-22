@@ -71,3 +71,44 @@ export global ClipMenuState {
         root.open = false;
     }
 }
+
+export global BubbleMenuState {
+    in-out property <bool> open: false;
+    in-out property <length> pos-x: 0px;
+    in-out property <length> pos-y: 0px;
+    in-out property <string> chat-id: "";
+    in-out property <string> msg-id: "";
+    in-out property <string> author-label: "";
+    in-out property <string> content: "";
+    in-out property <string> magnet-uri: "";
+    in-out property <string> file-ticket: "";
+    in-out property <bool> has-magnet: false;
+    in-out property <bool> has-ticket: false;
+    in-out property <bool> pinned: false;
+    in-out property <bool> can-edit: false;
+
+    public function open-menu(
+        px: length, py: length,
+        cid: string, mid: string, author: string, text: string,
+        magnet: string, ticket: string, has-mag: bool, has-tkt: bool, is-pin: bool, editable: bool
+    ) {
+        root.pos-x = px;
+        root.pos-y = py;
+        root.chat-id = cid;
+        root.msg-id = mid;
+        root.author-label = author;
+        root.content = text;
+        root.magnet-uri = magnet;
+        root.file-ticket = ticket;
+        root.has-magnet = has-mag;
+        root.has-ticket = has-tkt;
+        root.pinned = is-pin;
+        root.can-edit = editable;
+        root.open = true;
+    }
+
+    public function close-menu() {
+        root.open = false;
+    }
+}
+

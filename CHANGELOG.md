@@ -3,6 +3,10 @@
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
 ## [1.5.0] - 2026-12-21
+- **Золотой стандарт оптимизации Slint и отчёт по размерам сборки (ADR-102):**
+  - Последний локальный `PopupWindow` в чате сообщества (`community_message_bubble.slint`) перенесён на общий оверлей `SharedPopupsOverlay` через `BubbleMenuState` (`0` локальных `PopupWindow` во всём проекте).
+  - В `AGENTS.md` и `DESIGN_SYSTEM.md` зафиксированы 5 жёстких правил оптимизации Slint (0 локальных `PopupWindow`, баланс `if`/`visible`, единый `types.slint`, ховер/теплокарты на уровне `UiTableRow`, профиль `torrserver-ui` + `renderer-software`).
+  - В релизный CI (`build-windows.yml`, `release.yml`) и QA-чеклист добавлен явный отчёт по размерам: объём/время `slint-build`, размер `AsrX.exe`, суммарный объём внешних сайдкаров и портативного ZIP.
 - **Кроссплатформенная система иконки AsrX и 5 режимов анимации кубиков (ADR-100):**
   - Добавлен чистый Rust RGBA-рендерер монолитного `X + Play` из микрокубиков (`asrx_icon_geom.rs`, `asrx_icon_render.rs`, `icon_config.rs`) с точными 4 стилями (`classic_blue`, `argus_dark`, `nobg_white_x`, `nobg_blue_x`), плотностью `14/18/24`, швами `0–100%`, 5 режимами (`swarm`, `tetris`, `vortex`, `live`, `scatter_hover`) + `random`/`off`, секцией `design.json -> icon_system` и кешем статических кадров (`0.0% CPU` в покое, в трее и в Режиме Лайт).
   - Внедрено обновление иконок ОС на лету (`os_icon.rs`, `tray.rs`, `LauncherIconHelper.kt`, 4 Android `<activity-alias>`) для Windows (`WM_SETICON` + трей), macOS (`libobjc` Dock), Linux (no-op) и Android; перегенерированы `AsrX.ico`, `tray.ico`, `.rgba`, `app_icon.png`, `public/asrx-icon.png` и mipmap-наборы `mdpi`..`xxxhdpi`.
