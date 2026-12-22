@@ -1,7 +1,7 @@
 import { Theme } from "../theme.slint";
 import { ArgusDesignState } from "../argus_design_state.slint";
 import { ArgusZonesState } from "../argus_zones_state.slint";
-import { HeaderStatusState, UnifiedHeaderState, UnifiedTableState } from "../argus_shell_state.slint";
+import { HeaderStatusState, UnifiedHeaderState } from "../argus_shell_state.slint";
 import { MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
 import { AppearanceState } from "../appearance_state.slint";
 import { DiagnosticsState } from "../stage67_state.slint";
@@ -21,7 +21,6 @@ import {
 /// - Auto-hides secondary metrics gracefully when table width shrinks
 export component HeaderStatusBar inherits UiSurface {
     in property <string> context-line: "";
-    in property <bool> show-classic-switch: false;
 
     visible: ArgusDesignState.zone-header-status-visible;
     height: ArgusDesignState.zone-header-status-visible ? max(28px, ArgusDesignState.header-status-height) : 0px;
@@ -57,54 +56,19 @@ export component HeaderStatusBar inherits UiSurface {
                 }
                 VerticalLayout {
                     alignment: center;
-                    UiControl {
-                        height: 22px;
-                        quiet: true;
-                        has-icon: true;
-                        icon: @image-url("../icons/sliders.svg");
-                        active: UnifiedTableState.config-modal-open;
-                        label: "Таблица";
-                        clicked => { HeaderStatusState.open-table-config(); }
-                    }
-                }
-                VerticalLayout {
-                    alignment: center;
                     Rectangle { width: 1px; height: 14px; background: Theme.argus-header-divider; }
                 }
             }
 
-            if zi.visible && zi.id == "context_line" && (root.context-line != "" || root.show-classic-switch) && root.width >= 500px : HorizontalLayout {
+            if zi.visible && zi.id == "context_line" && root.context-line != "" && root.width >= 500px : HorizontalLayout {
                 spacing: 6px;
-                if root.context-line != "" : Text {
+                Text {
                     text: root.context-line;
                     color: Theme.text-muted;
                     font-size: 11px;
                     vertical-alignment: center;
                     max-width: root.width >= 860px ? 320px : 180px;
                     overflow: elide;
-                }
-                if root.show-classic-switch && root.width >= 680px : VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        height: 18px;
-                        border-radius: 4px;
-                        background: cls-ta.has-hover ? Theme.bg-elevated : transparent;
-                        border-width: cls-ta.has-hover ? 1px : 0px;
-                        border-color: Theme.argus-zone-border;
-                        cls-ta := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { ArgusZonesState.toggle-use-v2-tables(); }
-                        }
-                        HorizontalLayout {
-                            padding-left: 6px; padding-right: 6px;
-                            Text {
-                                text: "Классика";
-                                color: cls-ta.has-hover ? Theme.text-primary : Theme.text-muted;
-                                font-size: 10px;
-                                vertical-alignment: center;
-                            }
-                        }
-                    }
                 }
             }
 

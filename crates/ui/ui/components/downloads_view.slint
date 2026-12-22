@@ -1,8 +1,6 @@
-import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
-import { DownloadsState, PlatformCapsState } from "../stage8_state.slint";
+import { DownloadsState } from "../stage8_state.slint";
 import { SidecarHubState } from "../sidecar_hub_state.slint";
-import { DownloadItemCard } from "download_item_card.slint";
 import { DownloadsSearchPanel } from "downloads_search_panel.slint";
 import { DownloadsTopBar } from "downloads_topbar.slint";
 import { DownloadsFilterBar } from "downloads_filterbar.slint";
@@ -50,56 +48,11 @@ export component DownloadsView inherits Rectangle {
                 full-screen: true;
             }
 
-            if !DownloadsState.search-mode && ArgusZonesState.use-v2-tables : TabArgusShell {
+            if !DownloadsState.search-mode : TabArgusShell {
                 vertical-stretch: 1;
                 tab-id: "offline_downloads";
                 show-unified-header: false;
                 context-line: ArgusZonesState.downloads-context-line;
-            }
-
-            if !DownloadsState.search-mode && !ArgusZonesState.use-v2-tables : dl-items-sv := LiteScrollView {
-                vertical-stretch: 1;
-                h-scroll: false;
-
-                VerticalLayout {
-                    width: dl-items-sv.visible-width;
-                    spacing: 6px;
-                    alignment: start;
-
-                    if DownloadsState.items.length == 0 : Rectangle {
-                        height: 220px;
-                        border-radius: Theme.radius-card;
-                        background: Theme.bg-surface;
-                        border-width: 1px;
-                        border-color: Theme.border-default;
-
-                        VerticalLayout {
-                            alignment: center;
-                            spacing: 8px;
-                            padding: 24px;
-
-                            Text {
-                                text: "Очередь загрузок пуста";
-                                color: Theme.text-primary;
-                                font-size: Theme.font-body;
-                                font-weight: 600;
-                                horizontal-alignment: center;
-                            }
-                            Text {
-                                text: "Введите запрос в строке поиска выше или нажмите «+ Magnet», чтобы добавить торрент.";
-                                color: Theme.text-muted;
-                                font-size: Theme.font-meta;
-                                horizontal-alignment: center;
-                                wrap: word-wrap;
-                            }
-                        }
-                    }
-
-                    for item in DownloadsState.items : DownloadItemCard {
-                        item: item;
-                        compact: is-mobile;
-                    }
-                }
             }
         }
 

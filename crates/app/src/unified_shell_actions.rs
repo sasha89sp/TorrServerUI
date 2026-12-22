@@ -3,14 +3,15 @@
 
 use std::sync::Arc;
 use torrserver_core::{
-    normalize_managed_tab_id, TAB_ALL_PLAYLISTS, TAB_FAVORITES, TAB_HISTORY,
-    TAB_OFFLINE_DOWNLOADS, TAB_OFFLINE_DOWNLOADS_SEARCH, TAB_RELEASES, TAB_SEARCH,
-    TAB_SEARCH_AND_TOP, TAB_TOP,
+    normalize_managed_tab_id, HeaderConfig, HeaderPresetKind, WidgetPlacement, TAB_ALL_PLAYLISTS,
+    TAB_FAVORITES, TAB_HISTORY, TAB_OFFLINE_DOWNLOADS, TAB_OFFLINE_DOWNLOADS_SEARCH,
+    TAB_RELEASES, TAB_SEARCH, TAB_SEARCH_AND_TOP, TAB_TOP,
 };
 use torrserver_platform::set_clipboard_text;
 use torrserver_ui::slint::{self, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use torrserver_ui::{
-    DownloadsState, HistoryState, MainWindow, PlaylistsState, SearchState, UnifiedTableState,
+    DownloadsState, HeaderStatusState, HistoryState, MainWindow, PlaylistsState, SearchState,
+    UnifiedHeaderState, UnifiedTableState,
 };
 
 use crate::music_table_actions::{
@@ -18,6 +19,8 @@ use crate::music_table_actions::{
 };
 use crate::stage8_helpers::show_toast;
 use crate::table_actions::{handle_row_action, handle_row_select};
+use crate::unified_shell_bridge::{persist_header_async, sync_header_to_ui};
+use crate::unified_shell_callbacks::mutate_table;
 use crate::viewmodel::AppController;
 
 fn map_action_col_to_legacy(col_id: &str) -> &str {
@@ -29,9 +32,9 @@ fn map_action_col_to_legacy(col_id: &str) -> &str {
         "act_versions" => "versions",
         "act_share" => "share",
         "act_watched" => "watched",
-        "act_m3u" => "m3u",
+        "act_m3u" | "act_export_m3u" => "m3u",
         "act_copy_magnet" => "copy_magnet",
-        "act_open_topic" => "open_topic",
+        "act_open_topic" | "act_open_web" => "open_topic",
         "act_remove_list" | "act_drop" => "drop",
         "act_delete_disk" | "act_delete" => "delete",
         other => other,
@@ -114,8 +117,9 @@ fn dispatch_non_music_action(
             let hs = win.global::<HistoryState>();
             match col_id {
                 "act_play" => hs.invoke_play_entry(rid),
+                "act_readd" => hs.invoke_readd_entry(rid),
                 "act_favorite" => hs.invoke_toggle_favorite(rid),
-                "act_open_topic" => hs.invoke_open_entry_topic(rid),
+                "act_open_topic" | "act_open_web" => hs.invoke_open_entry_topic(rid),
                 "act_remove_list" | "act_delete" | "act_delete_disk" => hs.invoke_remove_entry(rid),
                 _ => hs.invoke_play_entry(rid),
             }
@@ -310,6 +314,129 @@ pub fn wire_row_and_key_callbacks(
                     win.global::<UnifiedTableState>().invoke_clear_selection();
                 }
                 _ => {}
+            }
+        });
+    }
+}
+
+fn mutate_header<F>(ctrl: &Arc<AppController>, weak: &slint::Weak<MainWindow>, f: F)
+where
+    F: FnOnce(&mut HeaderConfig),
+{
+    let next = {
+        let mut g = ctrl.shell.header.lock().unwrap_or_else(|e| e.into_inner());
+        f(&mut g);
+        *g = g.clone().normalized();
+        g.clone()
+    };
+    persist_header_async(ctrl, next);
+    if let Some(win) = weak.upgrade() {
+        sync_header_to_ui(ctrl, &win);
+    }
+}
+
+pub(crate) fn wire_header_and_status_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
+    let uh = ui.global::<UnifiedHeaderState>();
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        uh.on_set_preset(move |idx| {
+            mutate_header(&c, &w, |h| *h = HeaderConfig::for_preset(HeaderPresetKind::from_index(idx)));
+        });
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        uh.on_set_search_width(move |px| {
+            mutate_header(&c, &w, |h| h.search_width_px = px.clamp(180, 760) as u16);
+        });
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        uh.on_toggle_sync_search(move || mutate_header(&c, &w, |h| h.sync_search_position = !h.sync_search_position));
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        uh.on_toggle_row3(move || mutate_header(&c, &w, |h| h.show_row3 = !h.show_row3));
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        uh.on_set_modal_filter(move |mode| {
+            if let Some(win) = w.upgrade() {
+                win.global::<UnifiedHeaderState>().set_modal_filter_mode(mode);
+                sync_header_to_ui(&c, &win);
+            }
+        });
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        uh.on_toggle_widget_visible(move |id| {
+            mutate_header(&c, &w, |h| {
+                let next_vis = !h.widgets.iter().find(|x| x.id == id.as_str()).is_some_and(|x| x.visible);
+                h.set_widget_visible(&id, next_vis);
+            });
+        });
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        uh.on_set_widget_placement(move |id, plc| {
+            mutate_header(&c, &w, |h| h.set_widget_placement(&id, WidgetPlacement::from_index(plc)));
+        });
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        uh.on_header_width_changed(move |px| {
+            if let Ok(mut hw) = c.shell.last_header_width.lock() {
+                if (*hw - px).abs() < 16 {
+                    return;
+                }
+                *hw = px.max(240);
+            }
+            if let Some(win) = w.upgrade() {
+                sync_header_to_ui(&c, &win);
+            }
+        });
+    }
+    let hs = ui.global::<HeaderStatusState>();
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        hs.on_toggle_show_summary(move || mutate_table(&c, &w, None, |t| t.show_summary = !t.show_summary));
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        hs.on_toggle_metric(move |key| mutate_table(&c, &w, None, |t| t.toggle_summary(&key)));
+    }
+    {
+        let w = ui.as_weak();
+        hs.on_open_header_config(move || {
+            if let Some(win) = w.upgrade() {
+                win.global::<UnifiedHeaderState>().set_config_modal_open(true);
+            }
+        });
+    }
+    {
+        let w = ui.as_weak();
+        hs.on_open_table_config(move || {
+            if let Some(win) = w.upgrade() {
+                win.global::<UnifiedTableState>().set_config_modal_open(true);
+            }
+        });
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        hs.on_live_status_clicked(move |x, y| {
+            let lines: Vec<SharedString> = c
+                .logger
+                .recent_events()
+                .into_iter()
+                .rev()
+                .take(40)
+                .map(|ev| SharedString::from(format!("[{}] {}", ev.timestamp, ev.message)))
+                .collect();
+            if let Some(win) = w.upgrade() {
+                let g = win.global::<HeaderStatusState>();
+                g.set_mini_log_x(x);
+                g.set_mini_log_y(y);
+                g.set_mini_log_lines(ModelRc::new(VecModel::from(lines)));
+                g.set_mini_log_open(!g.get_mini_log_open());
             }
         });
     }

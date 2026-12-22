@@ -192,6 +192,11 @@ pub fn sync_tab_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     "imdb" => make_cell(col, w, strip_prefix_trim(item.rating_imdb.as_str(), &["IMDb"]), 2, 0.0, 3, -1.0),
                     "quality" => make_cell(col, w, item.quality_badge.to_string(), 2, 0.0, 4, -1.0),
                     "size" => make_cell(col, w, item.size_text.to_string(), 0, 0.0, 0, -1.0),
+                    "act_favorite" => {
+                        let mut c = make_cell(col, w, String::new(), if item.favorite { 3 } else { 0 }, 0.0, 0, -1.0);
+                        c.action_glyph = SharedString::from(if item.favorite { "★" } else { "☆" });
+                        c
+                    }
                     _ => make_cell(col, w, String::new(), 0, 0.0, 0, -1.0),
                 });
                 out.push(make_row(id_s.clone(), i as i32, clean, "film", id_s == sel, checked, -1.0, false, false, 0, cells));
@@ -287,6 +292,19 @@ pub fn sync_tab_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                             c.action_glyph = SharedString::from(if finished { "▶" } else { "▷" });
                             c
                         }
+                        "act_pause" => {
+                            let paused = item.status.as_str() == "paused";
+                            let mut c = make_cell(col, w, String::new(), if paused { 3 } else { 0 }, 0.0, 0, -1.0);
+                            c.action_glyph = SharedString::from(if paused { "▶" } else { "||" });
+                            c
+                        }
+                        "act_seed" => {
+                            let seeding = item.status.as_str() == "seeding";
+                            let mut c = make_cell(col, w, String::new(), if seeding { 2 } else { 0 }, 0.0, 0, -1.0);
+                            c.action_glyph = SharedString::from(if seeding { "■" } else { "↑↓" });
+                            c
+                        }
+                        "act_watched" => make_cell(col, w, String::new(), if item.watched { 1 } else { 0 }, 0.0, 0, -1.0),
                         _ => make_cell(col, w, String::new(), 0, 0.0, 0, -1.0),
                     });
                     let row_prog = if finished { -1.0 } else { prog };
@@ -313,6 +331,7 @@ pub fn sync_tab_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     "tracker" => make_cell(col, w, item.tracker.to_string(), 0, 0.0, 0, -1.0),
                     "size" => make_cell(col, w, item.size_text.to_string(), 0, 0.0, 0, -1.0),
                     "launch_count" => make_cell(col, w, item.plays_text.to_string(), 0, 0.0, 0, -1.0),
+                    "date" => make_cell(col, w, item.plays_text.to_string(), 0, 0.0, 0, -1.0),
                     "act_favorite" => {
                         let mut c = make_cell(col, w, String::new(), if item.favorite { 3 } else { 0 }, 0.0, 0, -1.0);
                         c.action_glyph = SharedString::from(if item.favorite { "★" } else { "☆" });

@@ -1,34 +1,13 @@
-import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
-import { MusicState, MusicTrackRow } from "../music_state.slint";
+import { MusicState } from "../music_state.slint";
 import { MusicPlaylistsState } from "../music_playlists_state.slint";
 import { PlatformCapsState } from "../stage8_state.slint";
-import { MusicPlayerDeck } from "music_player_deck.slint";
-import { MusicPlaylistTabs } from "music_playlist_tabs.slint";
-import { MusicWaveTab } from "music_wave_tab.slint";
-import { MusicTopTab } from "music_top_tab.slint";
-import { MusicSearchTab } from "music_search_tab.slint";
-import { MusicLibraryTab } from "music_library_tab.slint";
-import { MusicQueueCard } from "music_queue_card.slint";
-import { MusicPlaylistsTab } from "music_playlists_tab.slint";
 import { MusicCreatePlaylistModal, MusicAddToPlaylistModal } from "music_playlist_modals.slint";
 import { MusicSoundModal } from "music_sound_modal.slint";
-import { MusicCtxModal } from "music_ctx_modal.slint";
-import { ArgusZonesState } from "../argus_zones_state.slint";
 import { MusicArgusShell } from "music_argus_shell.slint";
 
 export component MusicView inherits Rectangle {
     in property <bool> compact: false;
-
-    property <bool> ctx-open: false;
-    property <string> ctx-id: "";
-    property <string> ctx-title: "";
-    property <string> ctx-artist: "";
-    property <bool> ctx-saved: false;
-    property <bool> ctx-liked: false;
-    property <bool> ctx-has-magnet: false;
-    property <bool> ctx-seeding: false;
-    property <bool> ctx-can-seed: false;
 
     background: Theme.bg-base;
 
@@ -67,112 +46,16 @@ export component MusicView inherits Rectangle {
         }
     }
 
-    if ArgusZonesState.music-use-v2 : MusicArgusShell {
+    MusicArgusShell {
         width: parent.width;
         height: parent.height;
         compact: root.compact;
-    }
-
-    if !ArgusZonesState.music-use-v2 : VerticalLayout {
-        width: parent.width;
-        height: parent.height;
-        spacing: 0px;
-
-        if PlatformCapsState.tv-mode : Rectangle {
-            height: 26px;
-            background: Theme.accent-soft;
-            HorizontalLayout {
-                padding-left: 12px;
-                padding-right: 12px;
-                Text {
-                    text: "ТВ-пульт: ← → вкладки музыки • OK пауза/пуск • Назад в ТВ-меню";
-                    color: Theme.accent;
-                    font-size: Theme.font-badge;
-                    font-weight: 600;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
-            }
-        }
-
-        // Block A: Sticky Unified Top Audio Player Deck
-        VerticalLayout {
-            vertical-stretch: 0;
-            padding-left: compact ? 10px : 18px;
-            padding-right: compact ? 10px : 18px;
-            padding-top: compact ? 8px : 12px;
-            padding-bottom: 4px;
-
-            MusicPlayerDeck { compact: root.compact; }
-        }
-
-        // Block B: Scrollable Playlist Tabs Strip
-        VerticalLayout {
-            vertical-stretch: 0;
-            padding-left: compact ? 10px : 18px;
-            padding-right: compact ? 10px : 18px;
-
-            MusicPlaylistTabs { compact: root.compact; }
-        }
-
-        Rectangle { height: 1px; background: Theme.border-default; }
-
-        // Block C: Scrollable Playlist Content Area
-        sv := LiteScrollView {
-            vertical-stretch: 1;
-            h-scroll: false;
-
-            VerticalLayout {
-                width: sv.visible-width;
-                padding-left: compact ? 10px : 18px;
-                padding-right: compact ? 10px : 18px;
-                padding-top: compact ? 10px : 14px;
-                padding-bottom: compact ? 28px : 20px;
-                spacing: 12px;
-                alignment: start;
-
-                if MusicState.subtab == 0 : MusicWaveTab { compact: root.compact; }
-                if MusicState.subtab == 1 : MusicTopTab { compact: root.compact; }
-                if MusicState.subtab == 2 || MusicState.subtab == 5 : MusicSearchTab { compact: root.compact; }
-                if MusicState.subtab == 3 : MusicLibraryTab {
-                    compact: root.compact;
-                    open-ctx(item) => {
-                        root.ctx-id = item.id;
-                        root.ctx-title = item.title;
-                        root.ctx-artist = item.artist;
-                        root.ctx-saved = item.saved;
-                        root.ctx-liked = item.liked;
-                        root.ctx-has-magnet = item.has-magnet;
-                        root.ctx-seeding = item.seeding;
-                        root.ctx-can-seed = item.can-seed;
-                        root.ctx-open = true;
-                    }
-                }
-                if MusicState.subtab == 4 : MusicQueueCard { compact: root.compact; }
-                if MusicState.subtab == 6 : MusicPlaylistsTab { compact: root.compact; }
-            }
-        }
     }
 
     if MusicState.sound-modal-open : MusicSoundModal {
         x: 0px; y: 0px;
         width: parent.width;
         height: parent.height;
-    }
-
-    if root.ctx-open : MusicCtxModal {
-        x: 0px; y: 0px;
-        width: parent.width;
-        height: parent.height;
-        track-id: root.ctx-id;
-        track-title: root.ctx-title;
-        track-artist: root.ctx-artist;
-        saved: root.ctx-saved;
-        liked: root.ctx-liked;
-        has-magnet: root.ctx-has-magnet;
-        seeding: root.ctx-seeding;
-        can-seed: root.ctx-can-seed;
-        close => { root.ctx-open = false; }
     }
 
     if MusicPlaylistsState.create-modal-open : MusicCreatePlaylistModal {

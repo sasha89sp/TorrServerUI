@@ -173,7 +173,8 @@ pub fn sync_zones_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     az.set_active_tab_label(SharedString::from(tab_label_ru(&tab_id)));
     az.set_active_tab_preset(SharedString::from(tab_cfg.active_preset.as_str()));
     az.set_active_tab_custom_scope(per_tab.is_custom_scope(&tab_id));
-    az.set_use_v2_tables(ws.use_v2_tables);
+    az.set_use_v2_tables(true);
+    az.set_music_use_v2(true);
     az.set_two_line_compact(ws.two_line_compact);
     az.set_edit_mode(ws.edit_layout_mode);
     az.set_header_rows_count(ws.header_rows_count as i32);
@@ -300,7 +301,7 @@ pub fn wire_zones_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     az.on_toggle_edit_mode(move || mutate_ws(&c, &w, |ws| ws.edit_layout_mode = !ws.edit_layout_mode));
     let (c, w) = (Arc::clone(ctrl), ui.as_weak());
     az.on_toggle_use_v2_tables(move || {
-        mutate_ws(&c, &w, |ws| ws.use_v2_tables = !ws.use_v2_tables);
+        mutate_ws(&c, &w, |ws| ws.use_v2_tables = true);
         if let Some(win) = w.upgrade() {
             refresh_active_table_rows(&c, &win);
         }
@@ -308,8 +309,7 @@ pub fn wire_zones_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let w = ui.as_weak();
     az.on_toggle_music_use_v2(move || {
         if let Some(win) = w.upgrade() {
-            let g = win.global::<ArgusZonesState>();
-            g.set_music_use_v2(!g.get_music_use_v2());
+            win.global::<ArgusZonesState>().set_music_use_v2(true);
         }
     });
     let (c, w) = (Arc::clone(ctrl), ui.as_weak());
@@ -343,8 +343,13 @@ pub fn wire_zones_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     az.on_open_zone_config(move |idx| {
         if let Some(win) = w.upgrade() {
             let g = win.global::<ArgusZonesState>();
-            g.set_zone_modal_index(idx.clamp(1, 7));
-            g.set_zone_modal_open(true);
+            if idx == 5 {
+                g.set_zone_modal_open(false);
+                win.global::<torrserver_ui::UnifiedTableState>().set_config_modal_open(true);
+            } else {
+                g.set_zone_modal_index(idx.clamp(1, 7));
+                g.set_zone_modal_open(true);
+            }
             sync_zones_to_ui(&c, &win);
         }
     });
@@ -414,8 +419,9 @@ pub fn wire_zones_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 (p.clone(), p.config_for(&tab_id).clone())
             };
             if let Ok(mut sh) = c.shell.table.lock() {
-                *sh = next_tab_cfg;
+                *sh = next_tab_cfg.clone();
             }
+            crate::unified_shell_bridge::persist_table_v2_async(&c, next_tab_cfg);
             persist_per_tab_async(&c, next_store);
             if let Some(win) = w.upgrade() {
                 sync_zones_to_ui(&c, &win);

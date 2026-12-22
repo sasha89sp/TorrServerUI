@@ -1,4 +1,4 @@
-import { LiteScrollView, LiteLineEdit } from "lite_widgets.slint";
+import { LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { HistoryState } from "../search_history_state.slint";
@@ -66,34 +66,6 @@ component HistBtn inherits Rectangle {
             font-weight: primary ? 600 : 400;
             vertical-alignment: center;
         }
-    }
-}
-
-component HistIconBtn inherits Rectangle {
-    in property <image> icon;
-    in property <bool> primary: false;
-    in property <color> tint: Theme.text-secondary;
-    callback clicked();
-
-    width: 28px;
-    height: 26px;
-    border-radius: Theme.radius-control;
-    background: ta.pressed ? Theme.bg-pressed
-              : (primary ? (ta.has-hover ? Theme.accent-soft.brighter(0.12) : Theme.accent-soft)
-                         : (ta.has-hover ? Theme.bg-elevated : Theme.bg-surface));
-    border-width: 1px;
-    border-color: primary ? Theme.accent : Theme.border-default;
-
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-
-    Image {
-        source: root.icon;
-        width: 13px;
-        height: 13px;
-        colorize: primary ? Theme.accent : (ta.has-hover ? Theme.text-primary : root.tint);
     }
 }
 
@@ -171,175 +143,11 @@ export component HistoryView inherits Rectangle {
             wrap: word-wrap;
         }
 
-        if HistoryState.entries.length == 0 : Rectangle {
-            vertical-stretch: 1;
-            border-radius: Theme.radius-card;
-            background: Theme.bg-surface;
-            border-width: 1px;
-            border-color: Theme.border-subtle;
-
-            VerticalLayout {
-                alignment: center;
-                spacing: 6px;
-                padding: 24px;
-
-                Text {
-                    text: Strings.history-empty-title;
-                    color: Theme.text-primary;
-                    font-size: Theme.font-panel-title;
-                    font-weight: 600;
-                    horizontal-alignment: center;
-                    wrap: word-wrap;
-                }
-                Text {
-                    text: Strings.history-empty-hint;
-                    color: Theme.text-secondary;
-                    font-size: Theme.font-body;
-                    horizontal-alignment: center;
-                    wrap: word-wrap;
-                }
-            }
-        }
-
-        if ArgusZonesState.use-v2-tables : TabArgusShell {
+        TabArgusShell {
             vertical-stretch: 1;
             tab-id: HistoryState.favorites-only ? "favorites" : "history";
             show-unified-header: false;
             context-line: ArgusZonesState.history-context-line;
-        }
-
-        if !ArgusZonesState.use-v2-tables && HistoryState.entries.length > 0 : hist-sv := LiteScrollView {
-            vertical-stretch: 1;
-            h-scroll: false;
-            VerticalLayout {
-                width: hist-sv.visible-width;
-                padding-bottom: compact ? 28px : 8px;
-                spacing: 6px;
-                alignment: start;
-
-                for entry in HistoryState.entries : Rectangle {
-                    vertical-stretch: 0;
-                    min-height: 54px;
-                    border-radius: Theme.radius-card;
-                    background: hta.has-hover ? Theme.bg-elevated : Theme.bg-card;
-                    border-width: 1px;
-                    border-color: Theme.border-default;
-
-                    hta := TouchArea { }
-
-                    VerticalLayout {
-                        padding: 10px;
-                        spacing: 7px;
-
-                        HorizontalLayout {
-                            spacing: 10px;
-
-                            VerticalLayout {
-                                horizontal-stretch: 1;
-                                spacing: 3px;
-                                alignment: start;
-
-                                Text {
-                                    text: entry.title;
-                                    color: Theme.text-primary;
-                                    font-size: Theme.font-body;
-                                    font-weight: 600;
-                                    overflow: elide;
-                                }
-
-                                HorizontalLayout {
-                                    spacing: 8px;
-                                    alignment: start;
-
-                                    if entry.tracker != "" : Text {
-                                        text: entry.tracker;
-                                        color: Theme.text-secondary;
-                                        font-size: Theme.font-meta;
-                                        font-weight: 500;
-                                    }
-                                    if entry.size-text != "" : Text {
-                                        text: entry.size-text;
-                                        color: Theme.text-secondary;
-                                        font-family: Theme.font-family-mono;
-                                        font-size: Theme.font-meta;
-                                    }
-                                    Text {
-                                        text: entry.plays-text;
-                                        color: Theme.text-muted;
-                                        font-family: Theme.font-family-mono;
-                                        font-size: Theme.font-meta;
-                                        overflow: elide;
-                                    }
-                                }
-                            }
-
-                            if !compact : VerticalLayout {
-                                alignment: center;
-                                HorizontalLayout {
-                                    spacing: 4px;
-                                    alignment: end;
-
-                                    HistIconBtn {
-                                        icon: @image-url("../icons/play.svg");
-                                        primary: true;
-                                        clicked => { HistoryState.play-entry(entry.hash); }
-                                    }
-                                    HistBtn {
-                                        label: Strings.history-readd-btn;
-                                        clicked => { HistoryState.readd-entry(entry.hash); }
-                                    }
-                                    HistIconBtn {
-                                        icon: entry.favorite ? @image-url("../icons/star.svg") : @image-url("../icons/star_outline.svg");
-                                        tint: entry.favorite ? Theme.status-warning : Theme.text-secondary;
-                                        clicked => { HistoryState.toggle-favorite(entry.hash); }
-                                    }
-                                    if entry.topic-url != "" : HistIconBtn {
-                                        icon: @image-url("../icons/external.svg");
-                                        tint: Theme.text-secondary;
-                                        clicked => { HistoryState.open-entry-topic(entry.topic-url); }
-                                    }
-                                    HistIconBtn {
-                                        icon: @image-url("../icons/close.svg");
-                                        tint: Theme.text-secondary;
-                                        clicked => { HistoryState.remove-entry(entry.hash); }
-                                    }
-                                }
-                            }
-                        }
-
-                        if compact : HorizontalLayout {
-                            spacing: 6px;
-                            alignment: start;
-
-                            HistIconBtn {
-                                icon: @image-url("../icons/play.svg");
-                                primary: true;
-                                clicked => { HistoryState.play-entry(entry.hash); }
-                            }
-                            HistBtn {
-                                label: Strings.history-readd-btn;
-                                clicked => { HistoryState.readd-entry(entry.hash); }
-                            }
-                            HistIconBtn {
-                                icon: entry.favorite ? @image-url("../icons/star.svg") : @image-url("../icons/star_outline.svg");
-                                tint: entry.favorite ? Theme.status-warning : Theme.text-secondary;
-                                clicked => { HistoryState.toggle-favorite(entry.hash); }
-                            }
-                            if entry.topic-url != "" : HistIconBtn {
-                                icon: @image-url("../icons/external.svg");
-                                tint: Theme.text-secondary;
-                                clicked => { HistoryState.open-entry-topic(entry.topic-url); }
-                            }
-                            Rectangle { horizontal-stretch: 1; }
-                            HistIconBtn {
-                                icon: @image-url("../icons/close.svg");
-                                tint: Theme.text-secondary;
-                                clicked => { HistoryState.remove-entry(entry.hash); }
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }

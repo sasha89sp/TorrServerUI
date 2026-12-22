@@ -127,7 +127,6 @@ pub fn is_default_visible_column(id: &str) -> bool {
             | "act_tv"
             | "act_download"
             | "act_favorite"
-            | "act_more"
     )
 }
 

@@ -33,12 +33,17 @@ component DataCellV2 inherits Rectangle {
         || cell-data.col-id == "act_resume" || cell-data.col-id == "act_stop"
         || cell-data.col-id == "act_seed" || cell-data.col-id == "act_tv"
         || cell-data.col-id == "act_download" || cell-data.col-id == "act_copy_magnet"
-        || cell-data.col-id == "act_open_web" || cell-data.col-id == "act_share"
-        || cell-data.col-id == "act_reveal" || cell-data.col-id == "act_favorite"
-        || cell-data.col-id == "act_like" || cell-data.col-id == "act_dislike"
-        || cell-data.col-id == "act_watched" || cell-data.col-id == "act_readd"
-        || cell-data.col-id == "act_find_better" || cell-data.col-id == "act_edit_tags"
-        || cell-data.col-id == "act_refresh" || cell-data.col-id == "act_delete_disk"
+        || cell-data.col-id == "act_open_web" || cell-data.col-id == "act_open_topic"
+        || cell-data.col-id == "act_share" || cell-data.col-id == "act_reveal"
+        || cell-data.col-id == "act_favorite" || cell-data.col-id == "act_like"
+        || cell-data.col-id == "act_dislike" || cell-data.col-id == "act_watched"
+        || cell-data.col-id == "act_readd" || cell-data.col-id == "act_find_better"
+        || cell-data.col-id == "act_edit_tags" || cell-data.col-id == "act_refresh"
+        || cell-data.col-id == "act_versions" || cell-data.col-id == "act_export_m3u"
+        || cell-data.col-id == "act_m3u" || cell-data.col-id == "act_lan"
+        || cell-data.col-id == "act_queue_add" || cell-data.col-id == "act_add_playlist"
+        || cell-data.col-id == "act_play_next" || cell-data.col-id == "act_delete_disk"
+        || cell-data.col-id == "act_delete" || cell-data.col-id == "act_drop"
         || cell-data.col-id == "act_more" || cell-data.col-id == "act_remove_list";
 
     width: root.cell-width;
@@ -113,25 +118,28 @@ component DataCellV2 inherits Rectangle {
                         colorize: act-color;
                         source: (cell-data.col-id == "act_play" && cell-data.action-glyph == "||") ? @image-url("../icons/pause.svg")
                             : ((cell-data.col-id == "act_play" || cell-data.col-id == "act_resume") ? @image-url("../icons/play.svg")
+                            : (cell-data.col-id == "act_play_next" ? @image-url("../icons/next.svg")
                             : (cell-data.col-id == "act_pause" ? @image-url("../icons/pause.svg")
                             : ((cell-data.col-id == "act_stop" || (cell-data.col-id == "act_seed" && cell-data.action-glyph == "■")) ? @image-url("../icons/stop.svg")
                             : (cell-data.col-id == "act_seed" ? @image-url("../icons/swap.svg")
                             : (cell-data.col-id == "act_tv" ? @image-url("../icons/tv.svg")
-                            : (cell-data.col-id == "act_download" ? @image-url("../icons/download.svg")
+                            : (cell-data.col-id == "act_lan" ? @image-url("../icons/globe.svg")
+                            : ((cell-data.col-id == "act_download" || cell-data.col-id == "act_export_m3u" || cell-data.col-id == "act_m3u") ? @image-url("../icons/download.svg")
                             : (cell-data.col-id == "act_copy_magnet" ? @image-url("../icons/link.svg")
-                            : (cell-data.col-id == "act_open_web" ? @image-url("../icons/external.svg")
+                            : ((cell-data.col-id == "act_open_web" || cell-data.col-id == "act_open_topic") ? @image-url("../icons/external.svg")
                             : (cell-data.col-id == "act_share" ? @image-url("../icons/share.svg")
+                            : (cell-data.col-id == "act_versions" ? @image-url("../icons/copy.svg")
                             : (cell-data.col-id == "act_reveal" ? @image-url("../icons/folder.svg")
                             : (cell-data.col-id == "act_favorite" ? (cell-data.action-glyph == "★" ? @image-url("../icons/star.svg") : @image-url("../icons/star_outline.svg"))
                             : (cell-data.col-id == "act_like" ? (cell-data.action-glyph == "♥" ? @image-url("../icons/heart.svg") : @image-url("../icons/heart_outline.svg"))
                             : (cell-data.col-id == "act_dislike" ? @image-url("../icons/thumb_down.svg")
                             : (cell-data.col-id == "act_watched" ? @image-url("../icons/check.svg")
-                            : (cell-data.col-id == "act_readd" ? @image-url("../icons/plus.svg")
+                            : ((cell-data.col-id == "act_readd" || cell-data.col-id == "act_queue_add" || cell-data.col-id == "act_add_playlist") ? @image-url("../icons/plus.svg")
                             : (cell-data.col-id == "act_find_better" ? @image-url("../icons/search.svg")
                             : (cell-data.col-id == "act_refresh" ? @image-url("../icons/refresh.svg")
                             : (cell-data.col-id == "act_edit_tags" ? @image-url("../icons/sliders.svg")
-                            : ((cell-data.col-id == "act_delete_disk" || cell-data.col-id == "act_remove_list") ? @image-url("../icons/close.svg")
-                            : @image-url("../icons/more.svg"))))))))))))))))))));
+                            : ((cell-data.col-id == "act_delete_disk" || cell-data.col-id == "act_remove_list" || cell-data.col-id == "act_delete" || cell-data.col-id == "act_drop") ? @image-url("../icons/close.svg")
+                            : @image-url("../icons/more.svg")))))))))))))))))))))));
                     }
                 }
                 if !root.has-svg-act : Text {
@@ -265,9 +273,10 @@ component DataCellV2 inherits Rectangle {
 component TitleCellV2 inherits Rectangle {
     in property <ArgusTableRowData> row-data;
     in property <length> cell-width;
+    in property <length> cell-height: max(24px, ArgusDesignState.table-row-height);
 
     width: root.cell-width;
-    height: 38px;
+    height: root.cell-height;
     clip: true;
 
     HorizontalLayout {
@@ -343,6 +352,7 @@ export component UnifiedTableV2Row inherits UiTableRow {
     in property <length> title-width: 320px;
     in property <length> left-width: 354px;
     in property <length> right-width: 214px;
+    in property <length> right-edge-pad: 0px;
     in property <length> middle-width: 960px;
     in property <length> scroll-x: 0px;
     in property <bool> show-left-fade: false;
@@ -404,7 +414,7 @@ export component UnifiedTableV2Row inherits UiTableRow {
         // 1. Middle scrollable columns
         Rectangle {
             x: root.left-width; y: 0px;
-            width: max(0px, parent.width - root.left-width - root.right-width);
+            width: max(0px, parent.width - root.left-width - root.right-width - root.right-edge-pad);
             height: parent.height;
             clip: true;
 
@@ -449,9 +459,10 @@ export component UnifiedTableV2Row inherits UiTableRow {
                         cell-width: parent.width;
                     }
                     if cval.col-id == "title" : TitleCellV2 {
-                        x: 0px; y: 0px; width: parent.width; height: parent.height;
+                        x: 0px; y: 0px; width: parent.width;
                         row-data: root.row-data;
                         cell-width: parent.width;
+                        cell-height: max(24px, ArgusDesignState.table-row-height);
                     }
                 }
             }
@@ -460,7 +471,7 @@ export component UnifiedTableV2Row inherits UiTableRow {
 
         // 3. Right pinned columns (when user explicitly pins columns right)
         if root.right-width > 0px : Rectangle {
-            x: parent.width - root.right-width; y: 0px; width: root.right-width; height: parent.height;
+            x: parent.width - root.right-edge-pad - root.right-width; y: 0px; width: root.right-width; height: parent.height;
             background: root.background;
             Rectangle { x: 0px; y: 0px; width: 1px; height: parent.height; background: Theme.argus-header-divider; }
             HorizontalLayout {

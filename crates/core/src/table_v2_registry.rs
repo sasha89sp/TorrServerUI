@@ -9,7 +9,8 @@ use std::collections::BTreeMap;
 
 use crate::table_v2_config::TableV2Config;
 use crate::table_v2_presets::{
-    build_table_v2_preset, default_table_v2_for_tab, normalize_managed_tab_id, MANAGED_VIDEO_TABS,
+    build_table_v2_preset, default_table_v2_for_tab, is_builtin_table_v2_preset,
+    normalize_managed_tab_id, MANAGED_VIDEO_TABS,
 };
 
 pub const PER_TAB_STORE_VERSION: u32 = 1;
@@ -110,16 +111,7 @@ impl PerTabTableStore {
 
     pub fn apply_named_preset(&mut self, tab_id: &str, preset_id: &str) {
         let saved_custom = self.config_for(tab_id).custom_presets.clone();
-        let mut next = if matches!(
-            preset_id,
-            "basic_search_top"
-                | "releases"
-                | "offline_downloads"
-                | "history_favorites"
-                | "all_playlists"
-                | "minimal"
-                | "extended"
-        ) {
+        let mut next = if is_builtin_table_v2_preset(preset_id) {
             build_table_v2_preset(preset_id)
         } else {
             let mut cur = self.config_for(tab_id).clone();

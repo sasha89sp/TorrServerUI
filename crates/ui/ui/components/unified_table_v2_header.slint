@@ -20,12 +20,17 @@ export component UnifiedTableV2HeaderCell inherits Rectangle {
         || col-meta.id == "act_resume" || col-meta.id == "act_stop"
         || col-meta.id == "act_seed" || col-meta.id == "act_tv"
         || col-meta.id == "act_download" || col-meta.id == "act_copy_magnet"
-        || col-meta.id == "act_open_web" || col-meta.id == "act_share"
-        || col-meta.id == "act_reveal" || col-meta.id == "act_favorite"
-        || col-meta.id == "act_like" || col-meta.id == "act_dislike"
-        || col-meta.id == "act_watched" || col-meta.id == "act_readd"
-        || col-meta.id == "act_find_better" || col-meta.id == "act_edit_tags"
-        || col-meta.id == "act_refresh" || col-meta.id == "act_delete_disk"
+        || col-meta.id == "act_open_web" || col-meta.id == "act_open_topic"
+        || col-meta.id == "act_share" || col-meta.id == "act_reveal"
+        || col-meta.id == "act_favorite" || col-meta.id == "act_like"
+        || col-meta.id == "act_dislike" || col-meta.id == "act_watched"
+        || col-meta.id == "act_readd" || col-meta.id == "act_find_better"
+        || col-meta.id == "act_edit_tags" || col-meta.id == "act_refresh"
+        || col-meta.id == "act_versions" || col-meta.id == "act_export_m3u"
+        || col-meta.id == "act_m3u" || col-meta.id == "act_lan"
+        || col-meta.id == "act_queue_add" || col-meta.id == "act_add_playlist"
+        || col-meta.id == "act_play_next" || col-meta.id == "act_delete_disk"
+        || col-meta.id == "act_delete" || col-meta.id == "act_drop"
         || col-meta.id == "act_more" || col-meta.id == "act_remove_list";
 
     width: root.cell-width;
@@ -120,25 +125,28 @@ export component UnifiedTableV2HeaderCell inherits Rectangle {
                 height: 12px;
                 colorize: Theme.text-secondary;
                 source: (col-meta.id == "act_play" || col-meta.id == "act_resume") ? @image-url("../icons/play.svg")
+                    : (col-meta.id == "act_play_next" ? @image-url("../icons/next.svg")
                     : (col-meta.id == "act_pause" ? @image-url("../icons/pause.svg")
                     : (col-meta.id == "act_stop" ? @image-url("../icons/stop.svg")
                     : (col-meta.id == "act_seed" ? @image-url("../icons/swap.svg")
                     : (col-meta.id == "act_tv" ? @image-url("../icons/tv.svg")
-                    : (col-meta.id == "act_download" ? @image-url("../icons/download.svg")
+                    : (col-meta.id == "act_lan" ? @image-url("../icons/globe.svg")
+                    : ((col-meta.id == "act_download" || col-meta.id == "act_export_m3u" || col-meta.id == "act_m3u") ? @image-url("../icons/download.svg")
                     : (col-meta.id == "act_copy_magnet" ? @image-url("../icons/link.svg")
-                    : (col-meta.id == "act_open_web" ? @image-url("../icons/external.svg")
+                    : ((col-meta.id == "act_open_web" || col-meta.id == "act_open_topic") ? @image-url("../icons/external.svg")
                     : (col-meta.id == "act_share" ? @image-url("../icons/share.svg")
+                    : (col-meta.id == "act_versions" ? @image-url("../icons/copy.svg")
                     : (col-meta.id == "act_reveal" ? @image-url("../icons/folder.svg")
                     : (col-meta.id == "act_favorite" ? @image-url("../icons/star_outline.svg")
                     : (col-meta.id == "act_like" ? @image-url("../icons/heart_outline.svg")
                     : (col-meta.id == "act_dislike" ? @image-url("../icons/thumb_down.svg")
                     : (col-meta.id == "act_watched" ? @image-url("../icons/check.svg")
-                    : (col-meta.id == "act_readd" ? @image-url("../icons/plus.svg")
+                    : ((col-meta.id == "act_readd" || col-meta.id == "act_queue_add" || col-meta.id == "act_add_playlist") ? @image-url("../icons/plus.svg")
                     : (col-meta.id == "act_find_better" ? @image-url("../icons/search.svg")
                     : (col-meta.id == "act_refresh" ? @image-url("../icons/refresh.svg")
                     : (col-meta.id == "act_edit_tags" ? @image-url("../icons/sliders.svg")
-                    : ((col-meta.id == "act_delete_disk" || col-meta.id == "act_remove_list") ? @image-url("../icons/close.svg")
-                    : @image-url("../icons/more.svg")))))))))))))))))));
+                    : ((col-meta.id == "act_delete_disk" || col-meta.id == "act_remove_list" || col-meta.id == "act_delete" || col-meta.id == "act_drop") ? @image-url("../icons/close.svg")
+                    : @image-url("../icons/more.svg"))))))))))))))))))))));
             }
         }
 

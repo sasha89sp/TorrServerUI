@@ -126,7 +126,7 @@ export component ZoneConfigModal inherits Rectangle {
                             font-size: 11px;
                             vertical-alignment: center;
                         }
-                        for zidx in [1, 2, 3, 4, 5, 6, 7] : ModalChip {
+                        for zidx in [1, 2, 3, 4, 6, 7] : ModalChip {
                             text: "З" + zidx;
                             active: ArgusZonesState.zone-modal-index == zidx;
                             clicked => { ArgusZonesState.open-zone-config(zidx); }
@@ -237,47 +237,6 @@ export component ZoneConfigModal inherits Rectangle {
                         }
                     }
 
-                    // Table preset quick picker
-                    Rectangle { height: 1px; background: Theme.argus-header-divider; }
-                    Text {
-                        text: "Пресет таблицы для «" + ArgusZonesState.active-tab-label + "»";
-                        color: Theme.text-secondary;
-                        font-size: 11px;
-                        font-weight: 600;
-                    }
-                    HorizontalLayout {
-                        spacing: 4px;
-                        ModalChip { text: "Базовый"; active: ArgusZonesState.active-tab-preset == "basic_search_top"; clicked => { ArgusZonesState.apply-tab-preset("basic_search_top"); } }
-                        ModalChip { text: "Раздачи"; active: ArgusZonesState.active-tab-preset == "releases"; clicked => { ArgusZonesState.apply-tab-preset("releases"); } }
-                        ModalChip { text: "Загрузки"; active: ArgusZonesState.active-tab-preset == "offline_downloads"; clicked => { ArgusZonesState.apply-tab-preset("offline_downloads"); } }
-                        ModalChip { text: "История"; active: ArgusZonesState.active-tab-preset == "history_favorites"; clicked => { ArgusZonesState.apply-tab-preset("history_favorites"); } }
-                        ModalChip { text: "Минимум"; active: ArgusZonesState.active-tab-preset == "minimal"; clicked => { ArgusZonesState.apply-tab-preset("minimal"); } }
-                        ModalChip { text: "Расшир."; active: ArgusZonesState.active-tab-preset == "extended"; clicked => { ArgusZonesState.apply-tab-preset("extended"); } }
-                    }
-
-                    // Copy current tab view to other tabs
-                    Text {
-                        text: "Применить вид этой вкладки к…";
-                        color: Theme.text-secondary;
-                        font-size: 11px;
-                        font-weight: 600;
-                    }
-                    VerticalLayout {
-                        spacing: 4px;
-                        for tgt in ArgusZonesState.apply-target-tabs : HorizontalLayout {
-                            spacing: 6px;
-                            ModalChip {
-                                text: tgt.selected ? "✓ " + tgt.label : tgt.label;
-                                active: tgt.selected;
-                                clicked => { ArgusZonesState.toggle-apply-target-tab(tgt.tab-id); }
-                            }
-                        }
-                        ModalChip {
-                            text: "Применить к выбранным вкладкам";
-                            active: true;
-                            clicked => { ArgusZonesState.apply-view-to-selected-tabs(); }
-                        }
-                    }
                 }
             }
         }

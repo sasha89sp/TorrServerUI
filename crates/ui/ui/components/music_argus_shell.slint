@@ -230,7 +230,6 @@ export component MusicArgusShell inherits Rectangle {
         HeaderStatusBar {
             vertical-stretch: 0;
             context-line: ArgusZonesState.music-context-line;
-            show-classic-switch: false;
         }
 
         // Zone 5: UnifiedTableV2 (138 columns)
@@ -261,7 +260,6 @@ export component MusicArgusShell inherits Rectangle {
             UiControl { label: "Пересобрать Мою волну"; quiet: true; clicked => { root.more-open = false; MusicState.rebuild-wave(); } }
             UiControl { label: "Очистить очередь"; quiet: true; clicked => { root.more-open = false; MusicState.clear-queue(); } }
             UiControl { label: "Настройки музыки"; quiet: true; clicked => { root.more-open = false; MusicState.open-music-settings(); } }
-            UiControl { label: "Классический вид"; quiet: true; clicked => { root.more-open = false; ArgusZonesState.toggle-music-use-v2(); } }
         }
     }
 }

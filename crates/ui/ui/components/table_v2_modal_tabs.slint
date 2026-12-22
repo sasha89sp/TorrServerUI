@@ -1,0 +1,430 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { ArgusDesignState } from "../argus_design_state.slint";
+import { ArgusZonesState } from "../argus_zones_state.slint";
+import { UnifiedTableState, HeaderStatusState, ArgusColMeta } from "../argus_shell_state.slint";
+import { UiSurface } from "../primitives/ui_surface.slint";
+import { UiBadge } from "../primitives/ui_badge.slint";
+import { LiteLineEdit, LiteScrollView } from "lite_widgets.slint";
+
+component MChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> primary: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 24px;
+    width: max(46px, lbl.preferred-width + 16px);
+    border-radius: 4px;
+    background: root.primary ? (ta.has-hover ? Theme.accent.transparentize(0.75) : Theme.argus-primary-btn-bg)
+        : (root.active ? Theme.argus-selected-bg : (ta.has-hover ? Theme.bg-elevated : Theme.argus-table-alt-bg));
+    border-width: 1px;
+    border-color: (root.primary || root.active) ? Theme.accent : Theme.argus-zone-border;
+    opacity: root.enabled ? 1.0 : 0.45;
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+    lbl := Text {
+        text: root.label;
+        color: (root.primary || root.active) ? Theme.accent : Theme.text-primary;
+        font-size: 11px;
+        font-weight: (root.primary || root.active) ? 600 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component MIconBtn inherits Rectangle {
+    in property <image> icon;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    width: 22px;
+    height: 20px;
+    border-radius: 3px;
+    background: (root.enabled && ta.has-hover) ? Theme.bg-card : transparent;
+    border-width: 1px;
+    border-color: Theme.argus-popover-border;
+    opacity: root.enabled ? 1.0 : 0.3;
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+    Image {
+        x: 5px; y: 4px; width: 12px; height: 12px;
+        source: root.icon;
+        colorize: root.enabled ? Theme.text-secondary : Theme.text-muted;
+    }
+}
+
+component ColConfigItem inherits Rectangle {
+    in property <ArgusColMeta> item;
+    height: 30px;
+    background: item-ta.has-hover ? Theme.bg-elevated : transparent;
+
+    item-ta := TouchArea { }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 6px;
+
+        // Visibility toggle checkbox (disabled for locked-left Title)
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 16px; height: 16px; border-radius: 3px;
+                background: root.item.visible ? Theme.accent : Theme.bg-base;
+                border-width: 1px;
+                border-color: root.item.visible ? Theme.accent : Theme.border-strong;
+                opacity: root.item.locked-left ? 0.55 : 1.0;
+
+                TouchArea {
+                    enabled: !root.item.locked-left;
+                    mouse-cursor: root.item.locked-left ? default : pointer;
+                    clicked => { UnifiedTableState.toggle-column-visible(root.item.id); }
+                }
+                if root.item.visible : Text {
+                    text: "✓"; color: Theme.bg-base; font-size: 11px; font-weight: 700;
+                    horizontal-alignment: center; vertical-alignment: center;
+                }
+            }
+        }
+
+        Text {
+            text: root.item.label;
+            color: root.item.locked-left ? Theme.accent : Theme.text-primary;
+            font-size: max(11px, ArgusDesignState.base-font-size - 1px);
+            font-weight: root.item.locked-left ? 600 : 400;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+
+        VerticalLayout {
+            alignment: center;
+            UiBadge {
+                label: root.item.locked-left ? "Закрепл." : root.item.group-label;
+                semantic: root.item.is-action ? 2 : (root.item.locked-left ? 3 : 0);
+            }
+        }
+
+        Text {
+            width: 40px;
+            text: "\{root.item.width-px}px";
+            color: Theme.text-muted;
+            font-family: Theme.font-family-mono;
+            font-size: 11px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+
+        // Up / Down column reorder buttons (persisted per active tab)
+        HorizontalLayout {
+            spacing: 2px;
+            alignment: end;
+            VerticalLayout {
+                alignment: center;
+                MIconBtn {
+                    icon: @image-url("../icons/arrow_up.svg");
+                    enabled: !root.item.locked-left;
+                    clicked => { UnifiedTableState.reorder-column-by-offset(root.item.id, -1); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                MIconBtn {
+                    icon: @image-url("../icons/arrow_down.svg");
+                    enabled: !root.item.locked-left;
+                    clicked => { UnifiedTableState.reorder-column-by-offset(root.item.id, 1); }
+                }
+            }
+        }
+
+        // Pin L / • / R selector
+        HorizontalLayout {
+            spacing: 2px;
+            alignment: end;
+            for p-idx in [1, 0, 2] : VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 22px; height: 20px; border-radius: 3px;
+                    background: root.item.pin-mode == p-idx ? Theme.argus-selected-bg : (p-ta.has-hover ? Theme.bg-card : transparent);
+                    border-width: 1px;
+                    border-color: root.item.pin-mode == p-idx ? Theme.accent : Theme.argus-popover-border;
+                    opacity: root.item.locked-left && p-idx != 1 ? 0.3 : 1.0;
+
+                    p-ta := TouchArea {
+                        enabled: !root.item.locked-left;
+                        mouse-cursor: root.item.locked-left ? default : pointer;
+                        clicked => { UnifiedTableState.pin-column(root.item.id, p-idx); }
+                    }
+                    Text {
+                        text: p-idx == 1 ? "L" : (p-idx == 2 ? "R" : "•");
+                        color: root.item.pin-mode == p-idx ? Theme.accent : Theme.text-secondary;
+                        font-family: Theme.font-family-mono;
+                        font-size: 10px; font-weight: 600;
+                        horizontal-alignment: center; vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        x: 0px; y: parent.height - 1px; width: parent.width; height: 1px;
+        background: Theme.argus-header-divider.transparentize(0.65);
+    }
+}
+
+/// Tab 0: 138-column master catalog with group filter, live search, ↑/↓ reorder, visibility & pinning.
+export component TableColumnsTab inherits VerticalLayout {
+    spacing: 8px;
+
+    HorizontalLayout {
+        spacing: 4px;
+        alignment: start;
+        for cat[idx] in ["Все", "Общие", "Видео и кино", "Аудио и музыка", "Торренты и P2P", "Действия"] : MChip {
+            label: cat;
+            active: UnifiedTableState.modal-cat-filter == idx;
+            clicked => {
+                UnifiedTableState.modal-cat-filter = idx;
+                UnifiedTableState.set-modal-filter(idx, UnifiedTableState.modal-search-text);
+            }
+        }
+    }
+
+    LiteLineEdit {
+        height: 28px;
+        text <=> UnifiedTableState.modal-search-text;
+        placeholder-text: "Поиск колонки по названию или идентификатору…";
+        edited(txt) => { UnifiedTableState.set-modal-filter(UnifiedTableState.modal-cat-filter, txt); }
+    }
+
+    UiSurface {
+        vertical-stretch: 1;
+        surface-bg: Theme.bg-base;
+        border-tone: Theme.argus-zone-border;
+        ListView {
+            for col-item[i] in UnifiedTableState.modal-columns : ColConfigItem {
+                item: col-item;
+            }
+        }
+    }
+}
+
+/// Tab 1: Unified merged Table Appearance, Per-Tab Presets, Grid, Density, Decorators, and Copy-to-Tabs.
+export component TableAppearanceTab inherits LiteScrollView {
+    h-scroll: false;
+
+    VerticalLayout {
+        width: parent.width;
+        spacing: 10px;
+        padding-right: 8px;
+        alignment: start;
+
+        // 1. Per-tab scope & Presets
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: space-between;
+            Text {
+                text: "Область и пресеты для вкладки «" + ArgusZonesState.active-tab-label + "»";
+                color: Theme.text-secondary;
+                font-size: 11px; font-weight: 600; vertical-alignment: center;
+            }
+            MChip {
+                label: ArgusZonesState.active-tab-custom-scope ? "Своя для вкладки (независимо)" : "Общая (как везде)";
+                active: ArgusZonesState.active-tab-custom-scope;
+                clicked => { ArgusZonesState.toggle-zone-tab-scope(5); }
+            }
+        }
+
+        LiteScrollView {
+            height: 28px;
+            v-scroll: false;
+            h-scroll: true;
+            HorizontalLayout {
+                spacing: 5px;
+                alignment: start;
+                for pname in UnifiedTableState.preset-names : MChip {
+                    active: UnifiedTableState.active-preset == pname;
+                    label: pname == "minimal" ? "Минимум"
+                        : (pname == "basic" ? "Базовый"
+                        : (pname == "basic_search_top" ? "Поиск и Топ"
+                        : (pname == "releases" ? "Раздачи"
+                        : (pname == "offline_downloads" ? "Загрузки"
+                        : (pname == "history_favorites" ? "История"
+                        : (pname == "all_playlists" ? "Плейлисты"
+                        : (pname == "music_wave_chart" ? "Волна / Чарт"
+                        : (pname == "music_top_trackers" ? "Топ трекеры"
+                        : (pname == "my_tracks" ? "Мои треки"
+                        : (pname == "music_queue" ? "Очередь"
+                        : (pname == "extended" ? "Расширенный" : pname)))))))))));
+                    clicked => { UnifiedTableState.apply-preset(pname); }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            LiteLineEdit {
+                width: 210px;
+                height: 26px;
+                text <=> UnifiedTableState.custom-preset-name;
+                placeholder-text: "Имя своего пресета…";
+            }
+            MChip {
+                label: "Сохранить пресет";
+                primary: UnifiedTableState.custom-preset-name != "";
+                enabled: UnifiedTableState.custom-preset-name != "";
+                clicked => {
+                    if (UnifiedTableState.custom-preset-name != "") {
+                        UnifiedTableState.save-custom-preset(UnifiedTableState.custom-preset-name);
+                        UnifiedTableState.custom-preset-name = "";
+                    }
+                }
+            }
+        }
+
+        Rectangle { height: 1px; background: Theme.argus-header-divider.transparentize(0.5); }
+
+        // 2. Width, Density & Row Height
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Text { text: "Ширина:"; color: Theme.text-muted; font-size: 11px; vertical-alignment: center; }
+            MChip { label: "Авто-ширина"; active: UnifiedTableState.width-mode == 0; clicked => { UnifiedTableState.set-width-mode(0); } }
+            MChip { label: "Полная (скролл)"; active: UnifiedTableState.width-mode == 1; clicked => { UnifiedTableState.set-width-mode(1); } }
+            Rectangle { width: 10px; }
+            Text { text: "Чекбоксы:"; color: Theme.text-muted; font-size: 11px; vertical-alignment: center; }
+            MChip { label: "Наведение"; active: UnifiedTableState.checkbox-mode == 0; clicked => { UnifiedTableState.set-checkbox-mode(0); } }
+            MChip { label: "При выборе"; active: UnifiedTableState.checkbox-mode == 1; clicked => { UnifiedTableState.set-checkbox-mode(1); } }
+            MChip { label: "Всегда"; active: UnifiedTableState.checkbox-mode == 2; clicked => { UnifiedTableState.set-checkbox-mode(2); } }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Text { text: "Строки:"; color: Theme.text-muted; font-size: 11px; vertical-alignment: center; }
+            MChip { label: "Компакт (30px)"; active: ArgusDesignState.table-row-height <= 32px; clicked => { ArgusDesignState.set-slider("table_row_height_px", 30); } }
+            MChip { label: "Обычная (38px)"; active: ArgusDesignState.table-row-height > 32px && ArgusDesignState.table-row-height <= 42px; clicked => { ArgusDesignState.set-slider("table_row_height_px", 38); } }
+            MChip { label: "Свободная (46px)"; active: ArgusDesignState.table-row-height > 42px; clicked => { ArgusDesignState.set-slider("table_row_height_px", 46); } }
+            MChip { label: "−"; clicked => { ArgusDesignState.set-slider("table_row_height_px", max(24, Math.round(ArgusDesignState.table-row-height / 1px) - 2)); } }
+            Text { text: Math.round(ArgusDesignState.table-row-height / 1px) + "px"; color: Theme.text-primary; font-family: Theme.font-family-mono; font-size: 11px; vertical-alignment: center; }
+            MChip { label: "+"; clicked => { ArgusDesignState.set-slider("table_row_height_px", min(64, Math.round(ArgusDesignState.table-row-height / 1px) + 2)); } }
+        }
+
+        // 3. Grid, Date & Decorators
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Text { text: "Сетка:"; color: Theme.text-muted; font-size: 11px; vertical-alignment: center; }
+            MChip { label: "Нет"; active: ArgusDesignState.grid-mode == 0; clicked => { ArgusDesignState.set-grid-mode(0); } }
+            MChip { label: "Строки"; active: ArgusDesignState.grid-mode == 1; clicked => { ArgusDesignState.set-grid-mode(1); } }
+            MChip { label: "Полная"; active: ArgusDesignState.grid-mode == 2; clicked => { ArgusDesignState.set-grid-mode(2); } }
+            Rectangle { width: 10px; }
+            Text { text: "Даты:"; color: Theme.text-muted; font-size: 11px; vertical-alignment: center; }
+            MChip { label: "ДД.ММ.ГГ"; active: UnifiedTableState.date-format == 0; clicked => { UnifiedTableState.set-date-format(0); } }
+            MChip { label: "01 янв"; active: UnifiedTableState.date-format == 1; clicked => { UnifiedTableState.set-date-format(1); } }
+            MChip { label: "Относит."; active: UnifiedTableState.date-format == 2; clicked => { UnifiedTableState.set-date-format(2); } }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            MChip { label: "Тепловая подсветка"; active: UnifiedTableState.heat-tints; clicked => { UnifiedTableState.toggle-heat-tints(); } }
+            MChip { label: "Прогресс 2px"; active: UnifiedTableState.show-progress-bar; clicked => { UnifiedTableState.toggle-progress-bar(); } }
+            MChip { label: "Мини-графики"; active: UnifiedTableState.show-sparklines; clicked => { UnifiedTableState.toggle-sparklines(); } }
+            MChip { label: "Заморозка наведения"; active: UnifiedTableState.hover-freeze-enabled; clicked => { UnifiedTableState.toggle-hover-freeze(); } }
+            MChip { label: ArgusDesignState.capsules-enabled ? "Капсулы: Вкл" : "Капсулы: Выкл"; active: ArgusDesignState.capsules-enabled; clicked => { ArgusDesignState.toggle-capsules(); } }
+        }
+
+        Rectangle { height: 1px; background: Theme.argus-header-divider.transparentize(0.5); }
+
+        // 4. Copy current tab configuration to other tabs
+        Text {
+            text: "Скопировать настройки «" + ArgusZonesState.active-tab-label + "» на другие вкладки:";
+            color: Theme.text-secondary; font-size: 11px; font-weight: 600;
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            for tgt in ArgusZonesState.apply-target-tabs : MChip {
+                label: tgt.selected ? "✓ " + tgt.label : tgt.label;
+                active: tgt.selected;
+                clicked => { ArgusZonesState.toggle-apply-target-tab(tgt.tab-id); }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            MChip {
+                label: "Применить к выбранным вкладкам";
+                primary: true;
+                clicked => { ArgusZonesState.apply-view-to-selected-tabs(); }
+            }
+        }
+    }
+}
+
+/// Tab 2: 26 configurable upper-statusbar summary metrics.
+export component TableSummaryTab inherits VerticalLayout {
+    spacing: 8px;
+
+    HorizontalLayout {
+        alignment: space-between;
+        Text {
+            text: "Отображаемые метрики в верхнем статус-баре (Зона 4)";
+            color: Theme.text-secondary; font-size: 12px; vertical-alignment: center;
+        }
+        MChip {
+            active: HeaderStatusState.show-summary;
+            label: HeaderStatusState.show-summary ? "Полоса сводки: Вкл" : "Полоса сводки: Выкл";
+            clicked => { HeaderStatusState.toggle-show-summary(); }
+        }
+    }
+
+    UiSurface {
+        vertical-stretch: 1;
+        surface-bg: Theme.bg-base;
+        border-tone: Theme.argus-zone-border;
+        ListView {
+            for m[i] in HeaderStatusState.all-26-metrics : Rectangle {
+                height: 30px;
+                background: m-ta.has-hover ? Theme.bg-elevated : transparent;
+                m-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { HeaderStatusState.toggle-metric(m.key); }
+                }
+                HorizontalLayout {
+                    padding-left: 10px; padding-right: 10px; spacing: 8px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 16px; height: 16px; border-radius: 3px;
+                            background: m.enabled ? Theme.accent : Theme.bg-surface;
+                            border-width: 1px;
+                            border-color: m.enabled ? Theme.accent : Theme.border-strong;
+                            if m.enabled : Text {
+                                text: "✓"; color: Theme.bg-base; font-size: 11px; font-weight: 700;
+                                horizontal-alignment: center; vertical-alignment: center;
+                            }
+                        }
+                    }
+                    Text { text: m.label; color: Theme.text-primary; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
+                    Text {
+                        text: m.value;
+                        color: m.semantic == 5 ? Theme.argus-status-error : Theme.text-muted;
+                        font-family: Theme.font-family-mono;
+                        font-size: 11px; vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}

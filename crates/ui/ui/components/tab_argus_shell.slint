@@ -11,11 +11,11 @@ import { ZoneGearBtn, ZoneEditMoveBtn } from "zone_gear_btn.slint";
 export component TabArgusShell inherits Rectangle {
     in property <string> tab-id: "search_and_top";
     in property <string> context-line: "";
-    in property <bool> show-classic-switch: true;
     in property <bool> show-unified-header: true;
     background: transparent;
 
     VerticalLayout {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
         spacing: 0px;
 
         // Zone 3: UnifiedHeader + optional gear/row stepper
@@ -48,7 +48,6 @@ export component TabArgusShell inherits Rectangle {
         HeaderStatusBar {
             vertical-stretch: 0;
             context-line: root.context-line;
-            show-classic-switch: root.show-classic-switch;
         }
 
         // Zone 5: UnifiedTableV2 (138 columns) + compact 2-line indicator when <640 px

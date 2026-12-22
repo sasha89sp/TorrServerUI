@@ -5,7 +5,7 @@ import { WorkspaceState } from "../stage67_state.slint";
 import { AppearanceState } from "../appearance_state.slint";
 import { FluentToggleSwitch } from "fluent_controls.slint";
 import { SelectDropdown } from "ui_controls.slint";
-import { TableConfigPanel } from "table_config_panel.slint";
+import { HeaderStatusState } from "../argus_shell_state.slint";
 import { ConstructorZonesCard } from "constructor_zones_card.slint";
 
 component WsBtn inherits Rectangle {
@@ -63,6 +63,22 @@ component WsIconBtn inherits Rectangle {
         width: 13px;
         height: 13px;
         colorize: Theme.text-primary;
+    }
+}
+
+component WsSlotPicker inherits VerticalLayout {
+    in property <string> label;
+    in property <int> tab-val;
+    in property <bool> compact: false;
+    callback picked(int);
+    spacing: 4px;
+    Text { text: root.label; color: Theme.text-secondary; font-size: Theme.font-badge; }
+    SelectDropdown {
+        width: compact ? root.width : 190px;
+        popup-min-width: 190px;
+        options: ["Поиск и Топ", "Загрузки (Офлайн)", "История и Избранное", "Диагностика"];
+        selected-index: tab-val == 1 ? 0 : (tab-val == 2 ? 1 : (tab-val == 3 ? 2 : 3));
+        selected(idx, _) => { root.picked(idx == 0 ? 1 : (idx == 1 ? 2 : (idx == 2 ? 3 : 5))); }
     }
 }
 
@@ -142,82 +158,31 @@ export component WorkspaceView inherits Rectangle {
                     if WorkspaceState.layout-slots >= 2 && !compact : HorizontalLayout {
                         spacing: 12px;
                         alignment: start;
-
-                        VerticalLayout {
-                            spacing: 4px;
-                            Text {
-                                text: "Правая панель (Слот 2):";
-                                color: Theme.text-secondary;
-                                font-size: Theme.font-badge;
-                            }
-                            SelectDropdown {
-                                width: 190px;
-                                popup-min-width: 190px;
-                                options: ["Поиск и Топ", "Загрузки (Офлайн)", "История и Избранное", "Диагностика"];
-                                selected-index: WorkspaceState.slot2-tab == 1 ? 0 : (WorkspaceState.slot2-tab == 2 ? 1 : (WorkspaceState.slot2-tab == 3 ? 2 : 3));
-                                selected(idx, _) => {
-                                    WorkspaceState.set-slot-tab(2, idx == 0 ? 1 : (idx == 1 ? 2 : (idx == 2 ? 3 : 5)));
-                                }
-                            }
+                        WsSlotPicker {
+                            label: "Правая панель (Слот 2):";
+                            tab-val: WorkspaceState.slot2-tab;
+                            picked(t) => { WorkspaceState.set-slot-tab(2, t); }
                         }
-
-                        if WorkspaceState.layout-slots == 3 : VerticalLayout {
-                            spacing: 4px;
-                            Text {
-                                text: "Третья панель (Слот 3, >= 1340px):";
-                                color: Theme.text-secondary;
-                                font-size: Theme.font-badge;
-                            }
-                            SelectDropdown {
-                                width: 190px;
-                                popup-min-width: 190px;
-                                options: ["Поиск и Топ", "Загрузки (Офлайн)", "История и Избранное", "Диагностика"];
-                                selected-index: WorkspaceState.slot3-tab == 1 ? 0 : (WorkspaceState.slot3-tab == 2 ? 1 : (WorkspaceState.slot3-tab == 3 ? 2 : 3));
-                                selected(idx, _) => {
-                                    WorkspaceState.set-slot-tab(3, idx == 0 ? 1 : (idx == 1 ? 2 : (idx == 2 ? 3 : 5)));
-                                }
-                            }
+                        if WorkspaceState.layout-slots == 3 : WsSlotPicker {
+                            label: "Третья панель (Слот 3, >= 1340px):";
+                            tab-val: WorkspaceState.slot3-tab;
+                            picked(t) => { WorkspaceState.set-slot-tab(3, t); }
                         }
                     }
 
                     if WorkspaceState.layout-slots >= 2 && compact : VerticalLayout {
                         spacing: 8px;
-                        VerticalLayout {
-                            spacing: 4px;
-                            Text {
-                                text: "Правая панель (Слот 2):";
-                                color: Theme.text-secondary;
-                                font-size: Theme.font-badge;
-                            }
-                            SelectDropdown {
-                                height: 34px;
-                                control-height: 34px;
-                                popup-min-width: 190px;
-                                options: ["Поиск и Топ", "Загрузки (Офлайн)", "История и Избранное", "Диагностика"];
-                                selected-index: WorkspaceState.slot2-tab == 1 ? 0 : (WorkspaceState.slot2-tab == 2 ? 1 : (WorkspaceState.slot2-tab == 3 ? 2 : 3));
-                                selected(idx, _) => {
-                                    WorkspaceState.set-slot-tab(2, idx == 0 ? 1 : (idx == 1 ? 2 : (idx == 2 ? 3 : 5)));
-                                }
-                            }
+                        WsSlotPicker {
+                            label: "Правая панель (Слот 2):";
+                            tab-val: WorkspaceState.slot2-tab;
+                            compact: true;
+                            picked(t) => { WorkspaceState.set-slot-tab(2, t); }
                         }
-
-                        if WorkspaceState.layout-slots == 3 : VerticalLayout {
-                            spacing: 4px;
-                            Text {
-                                text: "Третья панель (Слот 3, >= 1340px):";
-                                color: Theme.text-secondary;
-                                font-size: Theme.font-badge;
-                            }
-                            SelectDropdown {
-                                height: 34px;
-                                control-height: 34px;
-                                popup-min-width: 190px;
-                                options: ["Поиск и Топ", "Загрузки (Офлайн)", "История и Избранное", "Диагностика"];
-                                selected-index: WorkspaceState.slot3-tab == 1 ? 0 : (WorkspaceState.slot3-tab == 2 ? 1 : (WorkspaceState.slot3-tab == 3 ? 2 : 3));
-                                selected(idx, _) => {
-                                    WorkspaceState.set-slot-tab(3, idx == 0 ? 1 : (idx == 1 ? 2 : (idx == 2 ? 3 : 5)));
-                                }
-                            }
+                        if WorkspaceState.layout-slots == 3 : WsSlotPicker {
+                            label: "Третья панель (Слот 3, >= 1340px):";
+                            tab-val: WorkspaceState.slot3-tab;
+                            compact: true;
+                            picked(t) => { WorkspaceState.set-slot-tab(3, t); }
                         }
                     }
 
@@ -438,7 +403,41 @@ export component WorkspaceView inherits Rectangle {
 
             ConstructorZonesCard {}
 
-            TableConfigPanel { compact: root.compact; }
+            Rectangle {
+                vertical-stretch: 0;
+                border-radius: Theme.radius-card;
+                background: Theme.bg-card;
+                border-width: 1px;
+                border-color: Theme.border-default;
+                HorizontalLayout {
+                    padding: 14px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            text: "Единая настройка таблицы (138 столбцов · 26 сводок)";
+                            color: Theme.text-primary;
+                            font-size: Theme.font-body;
+                            font-weight: 600;
+                        }
+                        Text {
+                            text: "Независимые пресеты, порядок, сортировка и внешний вид для активной вкладки. Также открывается кнопкой ⚙ в правом углу заголовков таблицы.";
+                            color: Theme.text-secondary;
+                            font-size: Theme.font-meta;
+                            wrap: word-wrap;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        WsBtn {
+                            label: "Настроить таблицу";
+                            accent: true;
+                            clicked => { HeaderStatusState.open-table-config(); }
+                        }
+                    }
+                }
+            }
 
             Rectangle {
                 vertical-stretch: 0;

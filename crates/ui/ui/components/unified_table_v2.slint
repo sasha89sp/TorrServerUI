@@ -1,7 +1,8 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { ArgusDesignState } from "../argus_design_state.slint";
-import { UnifiedTableState } from "../argus_shell_state.slint";
+import { UnifiedTableState, HeaderStatusState } from "../argus_shell_state.slint";
+import { MiniConsoleState } from "../stage8_state.slint";
 import { UiSurface } from "../primitives/ui_surface.slint";
 import { UiControl } from "../primitives/ui_control.slint";
 import { UnifiedTableV2HeaderCell } from "unified_table_v2_header.slint";
@@ -25,7 +26,7 @@ export component UnifiedTableV2 inherits UiSurface {
     property <bool> has-left-extra: UnifiedTableState.pinned-left-columns.length > 1;
     property <length> left-w: max(180px, UnifiedTableState.pinned-left-width-px * 1px);
     property <length> right-w: UnifiedTableState.pinned-right-width-px * 1px;
-    property <length> mid-viewport-w: max(0px, root.width - root.left-w - root.right-w);
+    property <length> mid-viewport-w: max(0px, root.width - root.left-w - root.right-w - 32px);
     property <length> mid-content-w: max(root.mid-viewport-w, UnifiedTableState.middle-total-width-px * 1px);
     property <length> title-w: root.has-left-extra ? max(180px, root.left-w - 34px) : root.left-w;
     property <bool> show-hb: root.mid-content-w > root.mid-viewport-w + 2px;
@@ -37,8 +38,12 @@ export component UnifiedTableV2 inherits UiSurface {
     border-tone: Theme.argus-zone-border;
     clip: true;
 
+    init => {
+        UnifiedTableState.viewport-width-changed(max(240, Math.round(root.width / 1px) - 34));
+    }
+
     changed width => {
-        UnifiedTableState.viewport-width-changed(Math.round(root.width / 1px));
+        UnifiedTableState.viewport-width-changed(max(240, Math.round(root.width / 1px) - 34));
     }
 
     FocusScope {
@@ -164,7 +169,7 @@ export component UnifiedTableV2 inherits UiSurface {
 
                 // Right pinned header
                 if root.right-w > 0px : Rectangle {
-                    x: parent.width - root.right-w; y: 0px; width: root.right-w; height: 32px; background: Theme.argus-header-bg;
+                    x: parent.width - 32px - root.right-w; y: 0px; width: root.right-w; height: 32px; background: Theme.argus-header-bg;
                     Rectangle { x: 0px; y: 0px; width: 1px; height: 32px; background: Theme.argus-header-divider; }
                     HorizontalLayout {
                         spacing: 0px;
@@ -172,6 +177,39 @@ export component UnifiedTableV2 inherits UiSurface {
                             col-meta: col-r;
                             cell-width: col-r.width-px * 1px;
                         }
+                    }
+                }
+
+                // Single fixed Table Settings button pinned in top-right corner on the header strip
+                Rectangle {
+                    x: parent.width - 32px;
+                    y: 0px;
+                    width: 32px;
+                    height: 32px;
+                    background: (tbl-cfg-ta.has-hover || UnifiedTableState.config-modal-open)
+                        ? Theme.argus-selected-bg
+                        : Theme.argus-header-bg;
+
+                    Rectangle { x: 0px; y: 4px; width: 1px; height: 24px; background: Theme.argus-header-divider; }
+
+                    tbl-cfg-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { HeaderStatusState.open-table-config(); }
+                        changed has-hover => {
+                            MiniConsoleState.hover-tooltip = self.has-hover
+                                ? "Настройки таблицы (столбцы, пресеты, сортировка, вид)" : "";
+                        }
+                    }
+
+                    Image {
+                        x: (parent.width - 14px) / 2;
+                        y: (parent.height - 14px) / 2;
+                        width: 14px;
+                        height: 14px;
+                        source: @image-url("../icons/settings.svg");
+                        colorize: (tbl-cfg-ta.has-hover || UnifiedTableState.config-modal-open)
+                            ? Theme.accent
+                            : Theme.text-secondary;
                     }
                 }
 
@@ -198,6 +236,7 @@ export component UnifiedTableV2 inherits UiSurface {
                         title-width: root.title-w;
                         left-width: root.left-w;
                         right-width: root.right-w;
+                        right-edge-pad: root.right-w > 0px ? 32px : 0px;
                         middle-width: root.mid-content-w;
                         scroll-x: h-scroll.content-x;
                         show-left-fade: h-scroll.content-x < -2px;
@@ -211,7 +250,7 @@ export component UnifiedTableV2 inherits UiSurface {
                     background: @linear-gradient(90deg, Theme.argus-table-bg 0%, transparent 100%);
                 }
                 if root.show-hb && (-h-scroll.content-x < root.h-max - 2px) : Rectangle {
-                    x: parent.width - root.right-w - 18px; y: 0px; width: 18px; height: parent.height;
+                    x: parent.width - root.right-w - (root.right-w > 0px ? 32px : 0px) - 18px; y: 0px; width: 18px; height: parent.height;
                     background: @linear-gradient(270deg, Theme.argus-table-bg 0%, transparent 100%);
                 }
 

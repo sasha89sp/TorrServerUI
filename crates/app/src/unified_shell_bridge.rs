@@ -7,9 +7,9 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use torrserver_core::{
-    compute_summary_chips, find_column_spec, master_column_catalog, ColumnGroup, ColumnPin,
-    HeaderConfig, SummaryComputeInput, TableV2Config, WidgetPlacement, HEADER_WIDGET_CATALOG,
-    MASTER_COLUMN_COUNT, SUMMARY_METRICS,
+    compute_summary_chips, find_column_spec, master_column_catalog, preset_id_for_tab,
+    ColumnGroup, ColumnPin, HeaderConfig, SummaryComputeInput, TableV2Config, WidgetPlacement,
+    HEADER_WIDGET_CATALOG, MASTER_COLUMN_COUNT, SUMMARY_METRICS,
 };
 use torrserver_infra::{
     header_config_path, load_header_config, load_table_v2_config, save_header_config_atomic,
@@ -215,13 +215,33 @@ pub fn sync_table_v2_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     ut.set_active_preset(SharedString::from(cfg.active_preset.as_str()));
     ut.set_group_by_col(SharedString::from(cfg.group_by.as_deref().unwrap_or("")));
 
-    let mut presets: Vec<SharedString> = vec![
-        SharedString::from("minimal"),
-        SharedString::from("basic"),
-        SharedString::from("extended"),
+    let cur_tab = ctrl.zones.current_tab_id();
+    let tab_def = preset_id_for_tab(&cur_tab);
+    let mut preset_ids = vec![
+        tab_def,
+        "minimal",
+        "basic_search_top",
+        "releases",
+        "offline_downloads",
+        "history_favorites",
+        "all_playlists",
+        "music_wave_chart",
+        "music_top_trackers",
+        "my_tracks",
+        "music_queue",
+        "extended",
     ];
+    let mut seen_p = HashSet::new();
+    let mut presets: Vec<SharedString> = Vec::new();
+    for id in preset_ids.drain(..) {
+        if seen_p.insert(id.to_string()) {
+            presets.push(SharedString::from(id));
+        }
+    }
     for name in cfg.custom_presets.keys() {
-        presets.push(SharedString::from(name.as_str()));
+        if seen_p.insert(name.clone()) {
+            presets.push(SharedString::from(name.as_str()));
+        }
     }
     ut.set_preset_names(ModelRc::new(VecModel::from(presets)));
 

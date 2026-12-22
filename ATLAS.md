@@ -242,8 +242,7 @@
 - `crates/ui/ui/appearance_state.slint` — глобальный `AppearanceState` с 14 переключателями UI, 24-точечными массивами спарклайнов, фильтром категорий настроек и колбэками.
 - `crates/ui/ui/argus_design_state.slint` — глобальный `ArgusDesignState` (тема Argus, 18 px-ползунков, `GridMode`, капсулы, декораторы, `hide-gear-buttons`, кешированный `ResolvedView` и колбэк спасения `rescue-ui`).
 - `crates/ui/ui/primitives/ui_{surface,control,badge,status_widget,table_row,settings_row}.slint` — 6 атомарных Slint-примитивов Argus Studio (`UiSurface`, `UiControl`, `UiBadge`, `UiStatusWidget`, `UiTableRow`/`UiTableCell`, `UiSettingsRow`) без `drop-shadow-*` и `-1px`.
-- `crates/ui/ui/table_config_state.slint` — глобальный `TableConfigState` для единой таблицы Argus (видимость/ширина/порядок 20 столбцов, 10 кнопок действий, пресеты, плотность, режимы ширины, сводка, оверлеи контекстных меню и ресайза).
-- `crates/ui/ui/components/unified_table.slint`, `unified_table_row.slint`, `table_overlays.slint`, `table_config_panel.slint` — общий переиспользуемый компонент таблицы Argus для «Поиск и Топ» и «Раздачи», однострочные ячейки, перетягивание/автоподгон ширины, перетаскивание заголовков, ПКМ-меню шапки/строк и переиспользуемая панель настройки таблицы (также в «Конструкторе»).
+- `crates/ui/ui/table_config_state.slint` — устаревший синглтон `TableConfigState` (сохранён для обратной совместимости глобалов; все экраны переведены строго на `UnifiedTableState` и `UnifiedTableV2`).
 - `crates/ui/ui/activity_state.slint`, `crates/ui/ui/components/activity_popup.slint`, `crates/ui/ui/components/activity_monitor.slint`, `crates/ui/ui/components/activity_monitor_row.slint` — глобальный `ActivityState`, поп-овер статус-бара `470×326 px` в стиле Argus (*Текущее | Недавнее*, «Закрепить», раскрытие деталей) и 7-колоночная интерактивная таблица «Диагностика → Реальный монитор» с ресайзом столбцов и сворачиванием цепочек.
 - `crates/ui/ui/strings.slint` — глобальный синглтон `Strings` (`ru`/`en`).
 - `crates/ui/ui/types.slint` — структуры моделей Slint (включая `rating-kp`/`rating-imdb` в `TorrentSummaryRow`, `PlaylistRow`, `DownloadItemRow`, `StorageCategoryRow`, `AmneziaConfigRow`).
@@ -595,16 +594,16 @@
 - `crates/core/src/header_registry.rs` — реестр 15 виджетов шапки, 8 слотов размещения, пресеты и расчёт переполнения `Ещё ▾`.
 - `crates/infra/src/table_v2_store.rs` — атомарное чтение/запись `table_v2_config.json` и `header_config.json`.
 - `crates/ui/ui/argus_shell_state.slint` — структуры и глобалы `UnifiedTableState`, `UnifiedHeaderState`, `HeaderStatusState`.
-- `crates/ui/ui/components/unified_table_v2{,_header,_row,_overlays}.slint` — единый табличный движок Зоны 5 (виртуализация `ListView`, `TitleCellV2` + единый клик/ховер `UiTableRow`, отдельные ресайзимые столбцы действий «1 функция = 1 столбец», локальная `#22d3ee` направляющая внутри таблицы, Undo, bulk bar, RMB-меню).
+- `crates/ui/ui/components/unified_table_v2{,_header,_row,_overlays}.slint` — единый табличный движок Зоны 5 во всех 5 разделах (виртуализация `ListView`, `TitleCellV2` + единый клик/ховер `UiTableRow`, отдельные ресайзимые столбцы действий «1 функция = 1 столбец», единая кнопка настройки в правом углу полосы заголовков, локальная `#22d3ee` направляющая внутри таблицы, Undo, bulk bar, RMB-меню).
 - `crates/ui/ui/components/unified_header.slint` — единая шапка Зоны 3 с фиксированной осью поиска и `Ещё ▾`.
-- `crates/ui/ui/components/header_status_bar.slint` — верхний статус-бар Зоны 4 строго по ширине таблицы (`⚙ Шапка`, `▦ Таблица`, контекст + 26 сводок, живой статус и виджеты `З4 ↔ З7` с автоскрытием).
-- `crates/ui/ui/components/table_v2_modal.slint`, `header_config_modal.slint` — модальные окна настройки 138 колонок / 26 сводок и виджетов шапки.
+- `crates/ui/ui/components/header_status_bar.slint` — верхний статус-бар Зоны 4 строго по ширине таблицы (`⚙ Шапка`, контекст + 26 сводок, живой статус и виджеты `З4 ↔ З7` с автоскрытием).
+- `crates/ui/ui/components/table_v2_modal.slint`, `table_v2_modal_tabs.slint`, `header_config_modal.slint` — объединённая 3-вкладочная модалка настройки таблицы (`Колонки (138)` с `↑/↓`, `Вид и пресеты` с независимой областью/сортировкой по вкладкам, `Сводка (26)`) и модалка виджетов шапки.
 - `crates/app/src/unified_shell_bridge.rs`, `unified_shell_callbacks.rs`, `unified_shell_actions.rs` — Rust-мост, синхронизация UI, Undo-таймер (6 с), обработчики колбэков, действий строк, меню, клавиш (`↑/↓/Enter/Space/Del/Ctrl+A/Ctrl+C TSV/Esc`).
 
 ## Вкладки, 7 модульных зон и «Конструктор» (Шаг 3 из 5, ADR-097)
-- `crates/core/src/table_v2_presets.rs` — стартовые пресеты для `search_and_top`/`search`/`top`, `releases`, `offline_downloads`/`offline_downloads_search`, `history`/`favorites`, `all_playlists`, плюс `minimal`/`extended`.
-- `crates/core/src/table_v2_registry.rs` — `PerTabTableStore`: независимое хранение по `tab_id`, `Общая ↔ Своя`, копирование вида на выбранные вкладки.
-- `crates/core/src/zone_layout_state.rs` — состояние всех 7 модульных зон, брейкпоинты `1200 / 900 / 640`, перенос виджетов З4↔З7, экспорт JSON.
+- `crates/core/src/table_v2_presets.rs` — стартовые пресеты для `search_and_top`/`search`/`top`, `releases`, `offline_downloads`/`offline_downloads_search`, `history`/`favorites`, `all_playlists`, плюс `minimal`/`extended` (все строго 1 функция = 1 столбец без `act_more`).
+- `crates/core/src/table_v2_registry.rs` — `PerTabTableStore`: независимое хранение по `tab_id` (пресет, порядок колонок, сортировка), `Общая ↔ Своя`, копирование вида на выбранные вкладки.
+- `crates/core/src/zone_layout_state.rs` — состояние всех 7 модульных зон (принудительный `use_v2_tables = true`), брейкпоинты `1200 / 900 / 640`, перенос виджетов З4↔З7, экспорт JSON.
 - `crates/infra/src/table_v2_store.rs` — дополнено атомарное хранение `table_v2_tabs.json` и `zones_state.json`.
 - `crates/ui/ui/argus_zones_state.slint` — глобальное состояние `ArgusZonesState`.
 - `crates/ui/ui/components/zone_gear_btn.slint`, `zone_config_modal.slint`, `zone2_popover.slint`, `constructor_zones_card.slint`, `tab_argus_shell.slint` — кнопки `⚙`, модалка зоны, поповер З2 (`<900 px`), карта 7 зон в «Конструкторе» и переиспользуемая оболочка `TabArgusShell`.
@@ -613,7 +612,7 @@
 ## Музыка, «Моя волна», «Мои треки», «Очередь» и «Плейлисты» (Шаг 4 из 5, ADR-098)
 - `crates/core/src/music_clean.rs` — очистка названий, выделение `edition`/`raw_filename`, ключи группировки дубликатов форматов, цветовые теплокарты `FLAC`/`MP3 128`, подписи статусов кэша/P2P и форматирование ReplayGain.
 - `crates/core/src/table_v2_presets.rs` — расширено независимыми `tab_id` и пресетами `music_wave_chart`, `music_top_trackers`, `my_tracks`, `music_queue`, обновлённым `all_playlists` и валидацией ключей сводок.
-- `crates/ui/ui/components/music_argus_shell.slint` — `MusicArgusShell` с закреплённым мини-плеером над Рядом 1 Единой Шапки, субвкладками, переключателем `Чарт | Трекеры`, чипами фильтров, периодом и поповером `Ещё ▾` («Классический вид»).
+- `crates/ui/ui/components/music_argus_shell.slint` — `MusicArgusShell` с закреплённым мини-плеером над Рядом 1 Единой Шапки, субвкладками, переключателем `Чарт | Трекеры`, чипами фильтров и периодом (строго на `UnifiedTableV2`).
 - `crates/app/src/music_table_rows.rs`, `music_table_actions.rs` — маппер реальных данных (статусы кэша/офлайн/P2P, контекстное скрытие `■`/`🔗`, дубликаты форматов, `active_row_pulse`) и диспетчер действий (`act_remove_list` vs `act_delete_disk`, D&D/`↑↓` очереди, открытие ссылок, шаринг).
 
 ## Единые «Настройки» (Режим B), архив профиля (.zip) и автобэкапы (Шаг 5 из 5, ADR-099)

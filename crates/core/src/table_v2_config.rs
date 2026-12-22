@@ -91,7 +91,8 @@ impl TableV2Config {
                             | "seeds"
                             | "kp"
                             | "act_play"
-                            | "act_more"
+                            | "act_download"
+                            | "act_favorite"
                     ),
                     "extended" => {
                         !spec.is_action()
@@ -102,10 +103,11 @@ impl TableV2Config {
                                     | "act_tv"
                                     | "act_download"
                                     | "act_favorite"
+                                    | "act_versions"
                                     | "act_share"
                                     | "act_watched"
+                                    | "act_export_m3u"
                                     | "act_delete_disk"
-                                    | "act_more"
                             )
                     }
                     _ => is_default_visible_column(spec.id),
@@ -295,13 +297,12 @@ impl TableV2Config {
         let Some(s_idx) = self.columns.iter().position(|c| c.id == src) else {
             return;
         };
-        let item = self.columns.remove(s_idx);
-        let Some(d_idx) = self.columns.iter().position(|c| c.id == dst) else {
-            self.columns.push(item);
+        let Some(orig_d_idx) = self.columns.iter().position(|c| c.id == dst) else {
             return;
         };
-        let insert_at = if s_idx < d_idx { d_idx + 1 } else { d_idx };
-        self.columns.insert(insert_at.min(self.columns.len()), item);
+        let item = self.columns.remove(s_idx);
+        let insert_at = orig_d_idx.min(self.columns.len());
+        self.columns.insert(insert_at, item);
         self.bump();
     }
 
@@ -387,8 +388,7 @@ impl TableV2Config {
             while sum_w(&vis) > available_px {
                 let drop_idx = vis.iter().rposition(|c| {
                     let prio = find_column_spec(&c.id).map(|s| s.priority).unwrap_or(4);
-                    prio >= max_prio
-                        && !matches!(c.id.as_str(), "title" | "act_play" | "act_more")
+                    prio >= max_prio && !matches!(c.id.as_str(), "title" | "act_play")
                 });
                 match drop_idx {
                     Some(idx) => {
@@ -439,5 +439,20 @@ mod tests {
         let narrow = cfg.effective_visible_columns(560);
         assert!(narrow.len() < wide.len());
         assert!(narrow.iter().any(|c| c.id == "title"));
+    }
+
+    #[test]
+    fn reorder_column_moves_forward_and_backward_cleanly() {
+        let mut cfg = TableV2Config::for_preset("basic");
+        let idx_of = |c: &TableV2Config, id: &str| c.columns.iter().position(|x| x.id == id).unwrap();
+        let a_idx = idx_of(&cfg, "quality");
+        let b_id = cfg.columns[a_idx + 1].id.clone();
+        cfg.reorder_column("quality", &b_id);
+        assert_eq!(idx_of(&cfg, "quality"), a_idx + 1);
+        assert_eq!(idx_of(&cfg, &b_id), a_idx);
+
+        cfg.reorder_column("quality", &b_id);
+        assert_eq!(idx_of(&cfg, "quality"), a_idx);
+        assert_eq!(idx_of(&cfg, &b_id), a_idx + 1);
     }
 }

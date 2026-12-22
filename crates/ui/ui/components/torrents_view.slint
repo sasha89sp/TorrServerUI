@@ -9,10 +9,9 @@ import { PlaylistsBar } from "playlists_bar.slint";
 import { SelectDropdown } from "ui_controls.slint";
 import { AppearanceState } from "../appearance_state.slint";
 import { SparklineStrip } from "sparkline_strip.slint";
-import { TableConfigState } from "../table_config_state.slint";
-import { UnifiedTable } from "unified_table.slint";
 import { ArgusDesignState } from "../argus_design_state.slint";
-import { ArgusZonesState } from "../argus_zones_state.slint"; import { ZoneGearBtn } from "zone_gear_btn.slint"; import { TabArgusShell } from "tab_argus_shell.slint";
+import { ArgusZonesState } from "../argus_zones_state.slint";
+import { TabArgusShell } from "tab_argus_shell.slint";
 import { PanelSplitter } from "panel_splitter.slint";
 
 component FilterPill inherits Rectangle {
@@ -376,11 +375,6 @@ export component TorrentsView inherits Rectangle {
                             selected-index: root.active-sort;
                             selected(idx, _) => { root.set-torrent-sort(idx); }
                         }
-                        ActionBtn {
-                            label: "Столбцы";
-                            tooltip-text: "Настройка столбцов, порядка, плотности и кнопок таблицы";
-                            clicked => { TableConfigState.config-modal-open = true; }
-                        }
                     }
 
                     if torrents-status-note != "" : Text {
@@ -394,35 +388,12 @@ export component TorrentsView inherits Rectangle {
 
             Rectangle { height: 1px; background: Theme.border-default; }
 
-            // 4. Shared Unified Argus Table (V2 138-col shell OR Classic)
-            Rectangle {
+            // 4. Shared Unified Argus Table (V2 138-column engine)
+            TabArgusShell {
                 vertical-stretch: 1;
-                background: Theme.bg-base;
-                if ArgusZonesState.use-v2-tables : TabArgusShell {
-                    width: parent.width; height: parent.height;
-                    tab-id: "releases";
-                    show-unified-header: false;
-                    context-line: ArgusZonesState.releases-context-line;
-                }
-                if !ArgusZonesState.use-v2-tables : VerticalLayout {
-                    padding: narrow-pane ? 8px : 12px;
-                    padding-bottom: narrow-pane ? 16px : 12px;
-                    HorizontalLayout {
-                        height: 22px; spacing: 6px; alignment: end;
-                        ZoneGearBtn { zone-index: 5; label-hint: "Таблица V2"; }
-                    }
-                    UnifiedTable {
-                        vertical-stretch: 1;
-                        mode: 1;
-                        rows: TableConfigState.torrents-rows;
-                        summary: TableConfigState.torrents-summary;
-                        empty-title: Strings.empty-torrents-title;
-                        empty-hint: Strings.empty-torrents-hint;
-                        empty-action-label: Strings.btn-import-json;
-                        empty-action => { root.import-torrents-json(); }
-                        row-clicked(_) => { if !inline-details { root.drawer-open = true; } }
-                    }
-                }
+                tab-id: "releases";
+                show-unified-header: false;
+                context-line: ArgusZonesState.releases-context-line;
             }
         }
 

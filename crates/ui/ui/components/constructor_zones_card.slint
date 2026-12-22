@@ -156,11 +156,6 @@ export component ConstructorZonesCard inherits Rectangle {
                 clicked => { ArgusDesignState.toggle-hide-gears(); }
             }
             CBtn {
-                text: ArgusZonesState.use-v2-tables ? "Движок: UnifiedTable V2" : "Движок: Классический";
-                active: ArgusZonesState.use-v2-tables;
-                clicked => { ArgusZonesState.toggle-use-v2-tables(); }
-            }
-            CBtn {
                 text: ArgusZonesState.two-line-compact ? "2-строчн. <640: Вкл" : "2-строчн. <640: Выкл";
                 active: ArgusZonesState.two-line-compact;
                 clicked => { ArgusZonesState.toggle-two-line-compact(); }

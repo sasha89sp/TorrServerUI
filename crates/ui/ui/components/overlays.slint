@@ -20,7 +20,6 @@ import { TvHomeOverlay } from "tv_home_grid.slint";
 import { TorrentSummaryRow } from "../types.slint";
 import { DownloadsSearchState } from "../downloads_search_state.slint";
 import { AddMagnetModal, DiskWarnModal, QuarantineModal, RutrackerDiagModal } from "downloads_modals.slint";
-import { TableOverlays } from "table_overlays.slint";
 import { ActivityState } from "../activity_state.slint";
 import { ActivityPopup } from "activity_popup.slint"; import { UnifiedTableV2Overlays } from "unified_table_v2_overlays.slint";
 import { ArgusZonesState } from "../argus_zones_state.slint"; import { ZoneConfigModal } from "zone_config_modal.slint"; import { Zone2Popover } from "zone2_popover.slint"; import { ProfileArchiveState } from "../profile_archive_state.slint"; import { SettingsViewConfigModal } from "settings_view_modal.slint";
@@ -148,7 +147,6 @@ export component MainOverlays inherits Rectangle {
         open-tab(idx) => { root.tv-open-tab(idx); }
         play-torrent(h) => { root.tv-play-torrent(h); }
     }
-    TableOverlays { x: 0px; y: 0px; width: parent.width; height: parent.height; }
     UnifiedTableV2Overlays { x: 0px; y: 0px; width: parent.width; height: parent.height; }
     if ArgusZonesState.zone2-popover-open : Zone2Popover { x: 0px; y: 0px; width: parent.width; height: parent.height; }
     if ArgusZonesState.zone-modal-open : ZoneConfigModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }

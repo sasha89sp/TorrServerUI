@@ -3,21 +3,21 @@
 
 use std::sync::Arc;
 use torrserver_core::{
-    find_column_spec, CheckboxShowMode, ColumnPin, DateFormatKind, HeaderConfig, HeaderPresetKind,
-    TableV2Config, TableWidthMode, WidgetPlacement,
+    build_table_v2_preset, default_table_v2_for_tab, find_column_spec,
+    is_builtin_table_v2_preset, CheckboxShowMode, ColumnGroup, ColumnPin, DateFormatKind,
+    TableV2Config, TableWidthMode,
 };
 use torrserver_ui::slint::{self, ComponentHandle, Model, ModelRc, SharedString, VecModel};
-use torrserver_ui::{HeaderStatusState, MainWindow, UnifiedHeaderState, UnifiedTableState};
+use torrserver_ui::{MainWindow, UnifiedTableState};
 
 use crate::activity_traces::record_quick_action;
 use crate::unified_shell_bridge::{
-    build_row_menu_items_from_catalog, persist_header_async, persist_table_v2_async, push_undo,
-    sync_header_to_ui, sync_summary_to_ui, sync_table_modal_columns, sync_table_v2_to_ui,
-    sync_unified_shell_to_ui,
+    build_row_menu_items_from_catalog, persist_table_v2_async, push_undo, sync_summary_to_ui,
+    sync_table_modal_columns, sync_table_v2_to_ui, sync_unified_shell_to_ui,
 };
 use crate::viewmodel::AppController;
 
-fn mutate_table<F>(
+pub(crate) fn mutate_table<F>(
     ctrl: &Arc<AppController>,
     weak: &slint::Weak<MainWindow>,
     undo_label: Option<&str>,
@@ -39,32 +39,16 @@ fn mutate_table<F>(
     crate::zones_bridge::save_active_tab_snapshot(ctrl, next);
     if let Some(win) = weak.upgrade() {
         sync_table_v2_to_ui(ctrl, &win);
-        crate::tab_table_rows::sync_tab_table_rows_to_ui(ctrl, &win);
+        crate::zones_bridge::sync_zones_to_ui(ctrl, &win);
+        crate::zones_bridge::refresh_active_table_rows(ctrl, &win);
         sync_summary_to_ui(ctrl, &win);
-    }
-}
-
-fn mutate_header<F>(ctrl: &Arc<AppController>, weak: &slint::Weak<MainWindow>, f: F)
-where
-    F: FnOnce(&mut HeaderConfig),
-{
-    let next = {
-        let mut g = ctrl.shell.header.lock().unwrap_or_else(|e| e.into_inner());
-        f(&mut g);
-        *g = g.clone().normalized();
-        g.clone()
-    };
-    persist_header_async(ctrl, next);
-    if let Some(win) = weak.upgrade() {
-        sync_header_to_ui(ctrl, &win);
     }
 }
 
 pub fn wire_unified_shell_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     sync_unified_shell_to_ui(ctrl, ui);
     wire_table_callbacks(ctrl, ui);
-    wire_header_callbacks(ctrl, ui);
-    wire_status_callbacks(ctrl, ui);
+    crate::unified_shell_actions::wire_header_and_status_callbacks(ctrl, ui);
 }
 
 fn wire_table_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
@@ -125,11 +109,62 @@ fn wire_table_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     {
         let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ut.on_reorder_column_by_offset(move |id, offset| {
+            let (cat_idx, query_txt) = w
+                .upgrade()
+                .map(|win| {
+                    let g = win.global::<UnifiedTableState>();
+                    (g.get_modal_cat_filter(), g.get_modal_search_text().trim().to_lowercase())
+                })
+                .unwrap_or((0, String::new()));
             mutate_table(&c, &w, None, |t| {
-                if let Some(idx) = t.columns.iter().position(|col| col.id == id.as_str()) {
-                    let target = (idx as isize + offset as isize).clamp(0, (t.columns.len() - 1) as isize) as usize;
-                    let dst_id = t.columns[target].id.clone();
-                    t.reorder_column(&id, &dst_id);
+                if offset.abs() <= 2 {
+                    let cat_filter = ColumnGroup::from_filter_index(cat_idx);
+                    let matching: Vec<String> = t
+                        .columns
+                        .iter()
+                        .filter(|col| {
+                            col.id != "title"
+                                && find_column_spec(&col.id).is_some_and(|spec| {
+                                    cat_filter.is_none_or(|g| spec.group == g)
+                                        && (query_txt.is_empty()
+                                            || spec.label.to_lowercase().contains(&query_txt)
+                                            || spec.id.to_lowercase().contains(&query_txt))
+                                })
+                        })
+                        .map(|col| col.id.clone())
+                        .collect();
+                    if let Some(pos) = matching.iter().position(|cid| cid == id.as_str()) {
+                        let dst_pos = (pos as isize + offset as isize)
+                            .clamp(0, matching.len().saturating_sub(1) as isize) as usize;
+                        if dst_pos != pos {
+                            t.reorder_column(&id, &matching[dst_pos]);
+                        }
+                    }
+                } else if let Some(src_pin) = t.columns.iter().find(|col| col.id == id.as_str()).map(|col| col.pin) {
+                    let vis_same_pin: Vec<(String, i32)> = t
+                        .columns
+                        .iter()
+                        .filter(|col| col.visible && col.pin == src_pin && col.id != "title")
+                        .map(|col| (col.id.clone(), col.width_px))
+                        .collect();
+                    if let Some(pos) = vis_same_pin.iter().position(|(cid, _)| cid == id.as_str()) {
+                        let dir = if offset > 0 { 1isize } else { -1isize };
+                        let mut acc = 0i32;
+                        let mut cur = pos as isize + dir;
+                        let mut target_id: Option<String> = None;
+                        while cur >= 0 && (cur as usize) < vis_same_pin.len() {
+                            let (ref cid, wpx) = vis_same_pin[cur as usize];
+                            target_id = Some(cid.clone());
+                            if acc + wpx / 2 >= offset.abs() {
+                                break;
+                            }
+                            acc += wpx;
+                            cur += dir;
+                        }
+                        if let Some(dst) = target_id {
+                            t.reorder_column(&id, &dst);
+                        }
+                    }
                 }
             });
         });
@@ -173,7 +208,16 @@ fn wire_table_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     {
         let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ut.on_apply_preset(move |name| {
-            mutate_table(&c, &w, Some("Применён пресет"), |t| t.apply_preset_by_name(&name));
+            mutate_table(&c, &w, Some("Применён пресет"), |t| {
+                if is_builtin_table_v2_preset(&name) {
+                    let saved = t.custom_presets.clone();
+                    let mut next = build_table_v2_preset(&name);
+                    next.custom_presets = saved;
+                    *t = next;
+                } else {
+                    t.apply_preset_by_name(&name);
+                }
+            });
         });
     }
     {
@@ -186,10 +230,12 @@ fn wire_table_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     }
     {
         let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        let c_tab = Arc::clone(ctrl);
         ut.on_reset_tab(move || {
+            let tab_id = c_tab.zones.current_tab_id();
             mutate_table(&c, &w, Some("Сброс настроек таблицы"), |t| {
                 let saved = t.custom_presets.clone();
-                *t = TableV2Config::default();
+                *t = default_table_v2_for_tab(&tab_id);
                 t.custom_presets = saved;
             });
         });
@@ -351,116 +397,6 @@ fn wire_table_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             }
             if let Some(win) = w.upgrade() {
                 sync_table_v2_to_ui(&c, &win);
-            }
-        });
-    }
-}
-
-fn wire_header_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
-    let uh = ui.global::<UnifiedHeaderState>();
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        uh.on_set_preset(move |idx| {
-            mutate_header(&c, &w, |h| *h = HeaderConfig::for_preset(HeaderPresetKind::from_index(idx)));
-        });
-    }
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        uh.on_set_search_width(move |px| {
-            mutate_header(&c, &w, |h| h.search_width_px = px.clamp(180, 760) as u16);
-        });
-    }
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        uh.on_toggle_sync_search(move || mutate_header(&c, &w, |h| h.sync_search_position = !h.sync_search_position));
-    }
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        uh.on_toggle_row3(move || mutate_header(&c, &w, |h| h.show_row3 = !h.show_row3));
-    }
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        uh.on_set_modal_filter(move |mode| {
-            if let Some(win) = w.upgrade() {
-                win.global::<UnifiedHeaderState>().set_modal_filter_mode(mode);
-                sync_header_to_ui(&c, &win);
-            }
-        });
-    }
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        uh.on_toggle_widget_visible(move |id| {
-            mutate_header(&c, &w, |h| {
-                let next_vis = !h.widgets.iter().find(|x| x.id == id.as_str()).is_some_and(|x| x.visible);
-                h.set_widget_visible(&id, next_vis);
-            });
-        });
-    }
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        uh.on_set_widget_placement(move |id, plc| {
-            mutate_header(&c, &w, |h| h.set_widget_placement(&id, WidgetPlacement::from_index(plc)));
-        });
-    }
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        uh.on_header_width_changed(move |px| {
-            if let Ok(mut hw) = c.shell.last_header_width.lock() {
-                if (*hw - px).abs() < 16 {
-                    return;
-                }
-                *hw = px.max(240);
-            }
-            if let Some(win) = w.upgrade() {
-                sync_header_to_ui(&c, &win);
-            }
-        });
-    }
-}
-
-fn wire_status_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
-    let hs = ui.global::<HeaderStatusState>();
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        hs.on_toggle_show_summary(move || mutate_table(&c, &w, None, |t| t.show_summary = !t.show_summary));
-    }
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        hs.on_toggle_metric(move |key| mutate_table(&c, &w, None, |t| t.toggle_summary(&key)));
-    }
-    {
-        let w = ui.as_weak();
-        hs.on_open_header_config(move || {
-            if let Some(win) = w.upgrade() {
-                win.global::<UnifiedHeaderState>().set_config_modal_open(true);
-            }
-        });
-    }
-    {
-        let w = ui.as_weak();
-        hs.on_open_table_config(move || {
-            if let Some(win) = w.upgrade() {
-                win.global::<UnifiedTableState>().set_config_modal_open(true);
-            }
-        });
-    }
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        hs.on_live_status_clicked(move |x, y| {
-            let lines: Vec<SharedString> = c
-                .logger
-                .recent_events()
-                .into_iter()
-                .rev()
-                .take(40)
-                .map(|ev| SharedString::from(format!("[{}] {}", ev.timestamp, ev.message)))
-                .collect();
-            if let Some(win) = w.upgrade() {
-                let g = win.global::<HeaderStatusState>();
-                g.set_mini_log_x(x);
-                g.set_mini_log_y(y);
-                g.set_mini_log_lines(ModelRc::new(VecModel::from(lines)));
-                g.set_mini_log_open(!g.get_mini_log_open());
             }
         });
     }

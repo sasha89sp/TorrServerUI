@@ -127,13 +127,31 @@ pub fn tab_preset_label_ru(preset_id: &str) -> &'static str {
     }
 }
 
+pub fn is_builtin_table_v2_preset(preset_id: &str) -> bool {
+    matches!(
+        preset_id,
+        "minimal"
+            | "basic"
+            | "basic_search_top"
+            | "releases"
+            | "offline_downloads"
+            | "history_favorites"
+            | "all_playlists"
+            | "music_wave_chart"
+            | "music_top_trackers"
+            | "my_tracks"
+            | "music_queue"
+            | "extended"
+    )
+}
+
 fn spec_for_preset(preset_id: &str) -> (&'static [&'static str], &'static str, bool, &'static [&'static str]) {
     match preset_id {
         "basic_search_top" | "basic" => (
             &[
                 "title", "release", "seeds", "date", "tracker", "library", "watched",
                 "kp", "imdb", "quality", "size", "leechers",
-                "act_play", "act_tv", "act_download", "act_favorite", "act_more",
+                "act_play", "act_tv", "act_download", "act_favorite", "act_versions", "act_share", "act_watched",
             ],
             "seeds",
             true,
@@ -144,7 +162,8 @@ fn spec_for_preset(preset_id: &str) -> (&'static [&'static str], &'static str, b
                 "title", "release", "seeds", "peers", "added_at", "tracker", "playlist",
                 "library", "watched", "resume_pos", "kp", "imdb", "quality",
                 "speed_dl", "speed_ul", "size", "ram", "progress",
-                "act_play", "act_resume", "act_tv", "act_download", "act_favorite", "act_more",
+                "act_play", "act_resume", "act_tv", "act_download", "act_favorite", "act_versions",
+                "act_share", "act_watched", "act_export_m3u", "act_delete_disk",
             ],
             "added_at",
             true,
@@ -156,7 +175,7 @@ fn spec_for_preset(preset_id: &str) -> (&'static [&'static str], &'static str, b
                 "engine", "hdr_profile", "dl_of_size", "progress", "speed_dl", "speed_ul",
                 "uploaded_total", "ratio", "eta", "watched",
                 "act_play", "act_pause", "act_seed", "act_tv", "act_copy_magnet", "act_lan",
-                "act_watched", "act_reveal", "act_share", "act_delete_disk", "act_more",
+                "act_watched", "act_reveal", "act_share", "act_delete_disk",
             ],
             "progress",
             false,
@@ -169,7 +188,7 @@ fn spec_for_preset(preset_id: &str) -> (&'static [&'static str], &'static str, b
             &[
                 "title", "media_type", "release", "tracker", "hdr_profile", "quality",
                 "kp", "imdb", "resume_pos", "launch_count", "watched", "date", "size",
-                "act_play", "act_readd", "act_tv", "act_favorite", "act_remove_list", "act_more",
+                "act_play", "act_readd", "act_tv", "act_favorite", "act_open_web", "act_remove_list",
             ],
             "date",
             true,
@@ -181,7 +200,7 @@ fn spec_for_preset(preset_id: &str) -> (&'static [&'static str], &'static str, b
                 "audio_codec", "audio_bitrate", "replay_gain", "bpm", "mood", "reaction",
                 "audio_cache",
                 "act_play", "act_like", "act_dislike", "act_queue_add", "act_play_next",
-                "act_add_playlist", "act_download", "act_lyrics", "act_more",
+                "act_add_playlist", "act_download", "act_lyrics",
             ],
             "position",
             false,
@@ -191,7 +210,7 @@ fn spec_for_preset(preset_id: &str) -> (&'static [&'static str], &'static str, b
             &[
                 "title", "release", "audio_codec", "audio_bitrate", "seeds", "leechers",
                 "tracker", "date", "size",
-                "act_play", "act_download", "act_favorite", "act_copy_magnet", "act_more",
+                "act_play", "act_download", "act_favorite", "act_copy_magnet", "act_open_web",
             ],
             "seeds",
             true,
@@ -203,7 +222,7 @@ fn spec_for_preset(preset_id: &str) -> (&'static [&'static str], &'static str, b
                 "audio_bitrate", "size", "status", "audio_cache", "raw_filename",
                 "act_play", "act_seed", "act_reveal", "act_copy_magnet", "act_open_web",
                 "act_share", "act_like", "act_edit_tags", "act_remove_list",
-                "act_delete_disk", "act_more",
+                "act_delete_disk",
             ],
             "title",
             false,
@@ -214,7 +233,7 @@ fn spec_for_preset(preset_id: &str) -> (&'static [&'static str], &'static str, b
                 "queue_pos", "title", "artist", "album", "duration", "audio_source",
                 "audio_codec", "audio_bitrate", "audio_cache",
                 "act_play", "act_move_queue", "act_like", "act_add_playlist",
-                "act_remove_list", "act_more",
+                "act_remove_list",
             ],
             "queue_pos",
             false,
@@ -225,14 +244,14 @@ fn spec_for_preset(preset_id: &str) -> (&'static [&'static str], &'static str, b
                 "title", "media_type", "curator", "files_count", "duration", "size",
                 "updated_at", "description",
                 "act_play", "act_queue_add", "act_download", "act_favorite", "act_share",
-                "act_delete_disk", "act_more",
+                "act_delete_disk",
             ],
             "updated_at",
             true,
             &["records", "volume", "total_duration"],
         ),
         "minimal" => (
-            &["select_cb", "title", "quality", "size", "seeds", "kp", "act_play", "act_more"],
+            &["select_cb", "title", "quality", "size", "seeds", "kp", "act_play", "act_download", "act_favorite"],
             "seeds",
             true,
             &["records", "volume"],
@@ -243,7 +262,8 @@ fn spec_for_preset(preset_id: &str) -> (&'static [&'static str], &'static str, b
                 "quality", "hdr_profile", "kp", "imdb", "seeds", "leechers", "peers",
                 "speed_dl", "speed_ul", "size", "ram", "progress", "status", "date",
                 "act_play", "act_pause", "act_tv", "act_download", "act_favorite",
-                "act_watched", "act_share", "act_delete_disk", "act_more",
+                "act_versions", "act_watched", "act_share", "act_export_m3u",
+                "act_copy_magnet", "act_delete_disk",
             ],
             "seeds",
             true,

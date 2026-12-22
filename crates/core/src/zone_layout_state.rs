@@ -171,7 +171,7 @@ pub fn default_zone_settings(index: u8) -> SingleZoneSettings {
             width_px: 0,
             row_height_px: 26,
             items: vec![
-                default_item("config_btns", "Кнопки Шапка / Таблица", 1),
+                default_item("config_btns", "Кнопка Шапка", 1),
                 default_item("context_line", "Контекст списка", 2),
                 default_item("records", "Записей", 3),
                 default_item("volume", "Объём", 4),
@@ -264,6 +264,7 @@ impl ZonesWorkspaceConfig {
     pub fn normalized(mut self) -> Self {
         let prev_ver = self.schema_version;
         self.schema_version = ZONES_STATE_SCHEMA_VERSION;
+        self.use_v2_tables = true;
         self.header_rows_count = self.header_rows_count.clamp(1, 3);
         for idx in 1..=7u8 {
             let z = self
