@@ -72,4 +72,27 @@ export global Theme {
     // Density helpers
     out property <length> row-pad-y: compact-density ? 8px : 12px;
     out property <length> row-gap: compact-density ? 3px : 4px;
+
+    // Argus Studio Standard 6-theme layer (0=argus_graphite, 1=midnight_slate, 2=warm_obsidian, 3=deep_nord, 4=pure_dark, 5=light_mica)
+    in-out property <int> argus-theme-id: 0;
+    out property <color> argus-window-bg: argus-theme-id == 5 ? #f3f4f6 : (argus-theme-id == 4 ? #090a0c : (argus-theme-id == 3 ? #1c2128 : (argus-theme-id == 2 ? #141210 : (argus-theme-id == 1 ? #0f141c : #111317))));
+    out property <color> argus-table-bg: argus-theme-id == 5 ? #ffffff : (argus-theme-id == 4 ? #101114 : (argus-theme-id == 3 ? #242a33 : (argus-theme-id == 2 ? #1e1b18 : (argus-theme-id == 1 ? #161d28 : #1c1c1e))));
+    out property <color> argus-table-alt-bg: argus-theme-id == 5 ? #f8f9fb : (argus-theme-id == 4 ? #0c0d10 : (argus-theme-id == 3 ? #20252e : (argus-theme-id == 2 ? #191614 : (argus-theme-id == 1 ? #121822 : #16181d))));
+    out property <color> argus-header-bg: argus-theme-id == 5 ? #f0f2f5 : (argus-theme-id == 4 ? #0d0e11 : (argus-theme-id == 3 ? #1f242c : (argus-theme-id == 2 ? #181513 : (argus-theme-id == 1 ? #121923 : #17171a))));
+    out property <color> argus-popover-bg: argus-theme-id == 5 ? #ffffff : (argus-theme-id == 4 ? #18191d : (argus-theme-id == 3 ? #2b323d : (argus-theme-id == 2 ? #26221f : (argus-theme-id == 1 ? #1c2533 : #232327))));
+    out property <color> argus-popover-border: argus-theme-id == 5 ? #cfd4dc : (argus-theme-id == 4 ? #2c2d33 : (argus-theme-id == 3 ? #414b5b : (argus-theme-id == 2 ? #3e3731 : (argus-theme-id == 1 ? #303d52 : #38383d))));
+    out property <color> argus-zone-border: argus-theme-id == 5 ? #d8dce3 : (argus-theme-id == 4 ? #202227 : (argus-theme-id == 3 ? #333c4a : (argus-theme-id == 2 ? #302b26 : (argus-theme-id == 1 ? #253142 : #2a2f38))));
+    out property <color> argus-header-divider: argus-theme-id == 5 ? #dde1e7 : (argus-theme-id == 4 ? #24262c : (argus-theme-id == 3 ? #384150 : (argus-theme-id == 2 ? #342e29 : (argus-theme-id == 1 ? #283548 : #2c2c30))));
+    out property <color> argus-selected-bg: argus-theme-id == 5 ? #e3f1fa : (argus-theme-id == 4 ? #162633 : (argus-theme-id == 3 ? #2b3d4f : (argus-theme-id == 2 ? #2f2a22 : (argus-theme-id == 1 ? #1c3347 : #1e2f3d))));
+    out property <color> argus-selected-bar: argus-theme-id == 5 ? #0284c7 : (argus-theme-id == 4 ? #22d3ee : (argus-theme-id == 3 ? #58b7d4 : (argus-theme-id == 2 ? #f59e0b : #38bdf8)));
+    out property <color> argus-primary-btn-bg: argus-theme-id == 5 ? #e6f4f8 : (argus-theme-id == 4 ? #112129 : (argus-theme-id == 3 ? #213340 : (argus-theme-id == 2 ? #2a2319 : (argus-theme-id == 1 ? #142a3a : #17272e))));
+    out property <color> argus-status-ok: argus-theme-id == 5 ? #0f7b0f : (argus-theme-id == 3 ? #6bbf8e : #34d399);
+    out property <color> argus-status-running: argus-theme-id == 5 ? #0284c7 : (argus-theme-id == 3 ? #58b7d4 : #38bdf8);
+    out property <color> argus-status-warn: argus-theme-id == 5 ? #b45309 : (argus-theme-id == 3 ? #e0ad58 : #f59e0b);
+    out property <color> argus-status-skip: argus-theme-id == 5 ? #7b818c : (argus-theme-id == 1 ? #64748b : (argus-theme-id == 2 ? #776e66 : #6e6e77));
+    out property <color> argus-status-error: argus-theme-id == 5 ? #c42b1c : (argus-theme-id == 3 ? #e07480 : #fb7185);
+    out property <color> argus-heat-seeds: #d97706;
+    out property <color> argus-heat-size: argus-theme-id == 5 ? #7c3aed : #8b5cf6;
+    out property <color> argus-heat-lossless: argus-theme-id == 5 ? #0891b2 : #22d3ee;
+    out property <color> argus-heat-low-audio: argus-status-skip;
 }

@@ -146,6 +146,7 @@ pub fn spawn_system_tray(
     let labels = TrayLabels {
         tooltip: format!("{} {}", bundle.app_title, crate::viewmodel::APP_VERSION),
         open_window: bundle.tray_open_window.to_string(),
+        rescue_ui: "Восстановить интерфейс (Ctrl+Shift+R)".to_string(),
         restart_engine: bundle.tray_restart_engine.to_string(),
         open_web_ui: bundle.tray_open_web.to_string(),
         exit_app: bundle.tray_exit.to_string(),
@@ -174,6 +175,16 @@ pub fn spawn_system_tray(
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(win) = weak_ui.upgrade() {
                     show_and_focus(&win, &ctrl_inner.os_ctx);
+                }
+            });
+        }
+        TrayAction::RescueUi => {
+            let weak_ui = weak.clone();
+            let ctrl_inner = Arc::clone(&ctrl_cb);
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(win) = weak_ui.upgrade() {
+                    show_and_focus(&win, &ctrl_inner.os_ctx);
+                    crate::design_bridge::trigger_ui_rescue(&ctrl_inner, &win);
                 }
             });
         }

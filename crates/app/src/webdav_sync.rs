@@ -55,7 +55,8 @@ pub fn run_webdav_sync_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainW
         let mut merged_note = String::new();
         match client.get_bytes("settings.json").await {
             Ok(Some(remote_bytes)) => {
-                if let Ok(remote_settings) = serde_json::from_slice::<AppSettings>(&remote_bytes) {
+                if let Ok(raw_val) = serde_json::from_slice::<serde_json::Value>(&remote_bytes) {
+                    if let Ok(remote_settings) = torrserver_core::settings_from_json_compat(raw_val) {
                     match merge_settings(&local_settings, &remote_settings) {
                         SettingsMergeResult::UseRemote(winning) => {
                             if let Ok(mut g) = c.settings.lock() {
@@ -75,6 +76,7 @@ pub fn run_webdav_sync_action(ctrl: &Arc<AppController>, weak: slint::Weak<MainW
                             }
                             merged_note.push_str("settings->cloud; ");
                         }
+                    }
                     }
                 }
             }

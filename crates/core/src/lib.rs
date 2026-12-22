@@ -1,16 +1,20 @@
 pub mod activity_log;
 pub mod activity_query;
 pub mod activity_types;
+pub mod argus_themes;
 pub mod cli;
 pub mod credits;
+pub mod design_config;
 pub mod diagnostics;
 pub mod downloads;
 pub mod downloads_ext;
 pub mod downloads_search;
 pub mod events;
 pub mod genres;
+pub mod header_registry;
 pub mod history;
 pub mod i18n;
+pub mod layout_config;
 pub mod metadata;
 pub mod metadata_settings;
 pub mod mirrors;
@@ -32,10 +36,17 @@ pub mod search_advice;
 pub mod series_tracker;
 pub mod settings;
 pub mod settings_merge;
+pub mod settings_split;
 pub mod storage_stats;
+pub mod summary_registry;
 pub mod sync;
+pub mod table_catalog_actions;
+pub mod table_catalog_audio_torrent;
+pub mod table_catalog_general_video;
+pub mod table_catalog_types;
 pub mod table_config;
 pub mod table_types;
+pub mod table_v2_config;
 pub mod title_clean;
 pub mod torrents_logic;
 pub mod ui_appearance;
@@ -50,6 +61,36 @@ pub use activity_log::{
     ActivityStatusBarSummary, ActivityStore, ActivityTraceSummary, MAX_ACTIVITY_EVENTS,
     MAX_ACTIVITY_TRACES,
 };
+pub use argus_themes::{is_valid_hex_color, ArgusPalette, ArgusThemeId, ARGUS_ACCENT_PRESETS};
+pub use design_config::{
+    BadgeStyle, CapsuleConfig, CapsuleStyle, DecoratorConfig, DesignConfig, DesignSliders,
+    GridMode, MotionLevel, RowStyle, SelectionStyle, DESIGN_SCHEMA_VERSION,
+};
+pub use layout_config::{
+    DeviceProfileKind, DeviceProfileLayout, FactoryCatalogItem, LayoutConfig,
+    LayoutCustomPresets, ResolvedItem, ResolvedView, ResolvedZoneView, TabLayoutOverride,
+    ZoneId, ZoneOverride, ZoneState, FACTORY_ZONE_CATALOG, LAYOUT_SCHEMA_VERSION,
+};
+pub use settings_split::{settings_from_json_compat, settings_to_split_json};
+pub use header_registry::{
+    HeaderConfig, HeaderPresetKind, HeaderWidgetSpec, HeaderWidgetState, WidgetPlacement,
+    HEADER_WIDGET_CATALOG,
+};
+pub use summary_registry::{
+    compute_summary_chips, default_enabled_summary_keys, summary_metric_by_key,
+    SummaryComputeInput, SummaryDisplayChip, SummaryMetricId, SummaryMetricSpec, SUMMARY_METRICS,
+};
+pub use table_catalog_actions::{
+    columns_in_group, find_column_spec, is_default_visible_column, master_column_catalog,
+    ACTION_COLUMNS, MASTER_COLUMN_COUNT,
+};
+pub use table_catalog_audio_torrent::{AUDIO_COLUMNS, TORRENT_P2P_COLUMNS};
+pub use table_catalog_general_video::{GENERAL_COLUMNS, VIDEO_COLUMNS};
+pub use table_catalog_types::{
+    CheckboxShowMode, ColumnDataType, ColumnGroup, ColumnPin, ColumnRuntimeState, ColumnSpec,
+    DateFormatKind, HeatmapRule, SortKey, SummaryOp,
+};
+pub use table_v2_config::{TableV2Config, TableV2PresetSnapshot, TABLE_V2_SCHEMA_VERSION};
 pub use diagnostics::{
     analyze_bottlenecks, build_ai_markdown_snapshot, filter_diagnostic_logs, AppUpdateInfo,
     BottleneckLevel, BottleneckReport, CrashLogStatus, DiagnosticSnapshotInput, ProfilerSample,

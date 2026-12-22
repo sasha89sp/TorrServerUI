@@ -1,0 +1,103 @@
+//! Master catalog Groups A (General & Library Hygiene: 24) and B (Video & Metadata: 23).
+
+use crate::table_catalog_types::{
+    ColumnDataType as Dt, ColumnGroup as G, ColumnPin as P, ColumnSpec, HeatmapRule as H,
+    SummaryOp as S,
+};
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) const fn col(
+    index: u16,
+    id: &'static str,
+    group: G,
+    label: &'static str,
+    data_type: Dt,
+    default_width: i32,
+    min_width: i32,
+    priority: u8,
+    sortable: bool,
+    filterable: bool,
+    groupable: bool,
+    editable: bool,
+    heatmap_rule: H,
+    summary_op: S,
+    pin_default: P,
+    right_align: bool,
+    mono: bool,
+) -> ColumnSpec {
+    ColumnSpec {
+        index,
+        id,
+        group,
+        label,
+        data_type,
+        default_width,
+        min_width,
+        priority,
+        sortable,
+        filterable,
+        groupable,
+        editable,
+        heatmap_rule,
+        summary_op,
+        pin_default,
+        right_align,
+        mono,
+        action_glyph: "",
+    }
+}
+
+/// Group A: Общие и гигиена библиотеки (24 columns: #1..#24)
+pub const GENERAL_COLUMNS: &[ColumnSpec] = &[
+    col(1, "select_cb", G::General, "☐", Dt::Checkbox, 34, 32, 1, false, false, false, true, H::None, S::CountTrue, P::Left, false, false),
+    col(2, "position", G::General, "№", Dt::Integer, 44, 36, 3, true, false, false, false, H::None, S::Count, P::None, true, true),
+    col(3, "title", G::General, "Название", Dt::Title, 320, 180, 1, true, true, false, true, H::None, S::Count, P::Left, false, false),
+    col(4, "media_type", G::General, "Тип", Dt::Badge, 86, 68, 2, true, true, true, false, H::None, S::None, P::None, false, false),
+    col(5, "status", G::General, "Статус", Dt::Status, 118, 84, 1, true, true, true, false, H::None, S::None, P::None, false, false),
+    col(6, "pause_reason", G::General, "Причина паузы", Dt::Badge, 118, 82, 4, true, true, true, false, H::None, S::None, P::None, false, false),
+    col(7, "file_state", G::General, "Состояние файла", Dt::Badge, 126, 86, 3, true, true, true, false, H::None, S::None, P::None, false, false),
+    col(8, "date", G::General, "Дата", Dt::Date, 90, 74, 2, true, true, true, false, H::None, S::Max, P::None, true, true),
+    col(9, "duration", G::General, "Длительность", Dt::Duration, 88, 68, 3, true, false, false, false, H::None, S::Sum, P::None, true, true),
+    col(10, "time_left", G::General, "Осталось времени", Dt::Duration, 98, 72, 4, true, false, false, false, H::None, S::Sum, P::None, true, true),
+    col(11, "playlist", G::General, "Плейлист", Dt::Badge, 108, 78, 3, true, true, true, true, H::None, S::None, P::None, false, false),
+    col(12, "user_tags", G::General, "Теги / Коллекции", Dt::Text, 136, 90, 4, false, true, true, true, H::None, S::None, P::None, false, false),
+    col(13, "my_rating", G::General, "Мой рейтинг", Dt::RatingStars, 94, 78, 3, true, true, true, true, H::RatingKpAmber, S::Avg, P::None, false, false),
+    col(14, "note", G::General, "Заметка", Dt::Text, 150, 96, 3, true, true, false, true, H::None, S::None, P::None, false, false),
+    col(15, "raw_filename", G::General, "Имя файла", Dt::Path, 210, 120, 4, true, true, false, false, H::None, S::None, P::None, false, true),
+    col(16, "file_ext", G::General, "Расширение", Dt::Badge, 78, 56, 4, true, true, true, false, H::None, S::None, P::None, false, true),
+    col(17, "edition", G::General, "Версия / Издание", Dt::Text, 146, 96, 4, true, true, true, false, H::None, S::None, P::None, false, false),
+    col(18, "has_cover", G::General, "Обложка", Dt::BoolIcon, 68, 52, 4, true, true, true, false, H::None, S::CountTrue, P::None, false, false),
+    col(19, "duplicate_flag", G::General, "Дубликат", Dt::Badge, 86, 62, 4, true, true, true, false, H::None, S::CountTrue, P::None, false, false),
+    col(20, "integrity", G::General, "Целостность", Dt::Status, 108, 82, 4, true, true, true, false, H::ErrorDanger, S::None, P::None, false, false),
+    col(21, "webdav_sync", G::General, "Синхр. WebDAV", Dt::Status, 112, 82, 4, true, true, true, false, H::None, S::None, P::None, false, false),
+    col(22, "devices", G::General, "Устройства", Dt::Badge, 108, 78, 4, false, true, true, false, H::None, S::None, P::None, false, false),
+    col(23, "file_modified", G::General, "Дата изменения", Dt::Date, 104, 78, 4, true, true, false, false, H::None, S::Max, P::None, true, true),
+    col(24, "error_message", G::General, "Ошибка / Сообщение", Dt::Text, 180, 110, 3, true, true, false, false, H::ErrorDanger, S::Count, P::None, false, false),
+];
+
+/// Group B: Видео, кино и метаданные (23 columns: #25..#47)
+pub const VIDEO_COLUMNS: &[ColumnSpec] = &[
+    col(25, "release", G::Video, "Релиз / Студия", Dt::Text, 165, 110, 2, true, true, true, false, H::None, S::None, P::None, false, false),
+    col(26, "orig_title", G::Video, "Оригинальное название", Dt::Text, 175, 110, 4, true, true, false, false, H::None, S::None, P::None, false, false),
+    col(27, "director", G::Video, "Режиссёр / Автор", Dt::Text, 138, 92, 4, true, true, true, false, H::None, S::None, P::None, false, false),
+    col(28, "year", G::Video, "Год", Dt::Integer, 58, 48, 3, true, true, true, false, H::None, S::None, P::None, true, true),
+    col(29, "country", G::Video, "Страна", Dt::Text, 98, 68, 4, true, true, true, false, H::None, S::None, P::None, false, false),
+    col(30, "genre", G::Video, "Жанр / Теги", Dt::Text, 132, 86, 3, true, true, true, false, H::None, S::None, P::None, false, false),
+    col(31, "age_rating", G::Video, "Возраст", Dt::Badge, 64, 48, 4, true, true, true, false, H::None, S::None, P::None, false, true),
+    col(32, "season_episodes", G::Video, "Сезон / Серии", Dt::Badge, 108, 76, 3, true, true, true, false, H::None, S::None, P::None, false, true),
+    col(33, "audio_tracks", G::Video, "Озвучка / Дорожки", Dt::Text, 142, 92, 3, false, true, true, false, H::None, S::None, P::None, false, false),
+    col(34, "subtitles", G::Video, "Субтитры", Dt::Badge, 86, 60, 4, true, true, true, false, H::None, S::None, P::None, false, false),
+    col(35, "quality", G::Video, "Качество", Dt::Badge, 98, 72, 2, true, true, true, false, H::None, S::None, P::None, false, true),
+    col(36, "hdr_profile", G::Video, "HDR / Профиль", Dt::Badge, 96, 68, 3, true, true, true, false, H::AudioFlacTeal, S::None, P::None, false, true),
+    col(37, "video_codec", G::Video, "Видеокодек", Dt::Badge, 106, 76, 3, true, true, true, false, H::None, S::None, P::None, false, true),
+    col(38, "video_bitrate", G::Video, "Видеобитрейт", Dt::Float, 96, 72, 4, true, false, false, false, H::None, S::Avg, P::None, true, true),
+    col(39, "kp", G::Video, "КП", Dt::Float, 54, 46, 2, true, true, false, false, H::RatingKpAmber, S::Avg, P::None, true, true),
+    col(40, "imdb", G::Video, "IMDb", Dt::Float, 54, 46, 2, true, true, false, false, H::RatingImdbCyan, S::Avg, P::None, true, true),
+    col(41, "library", G::Video, "Библ.", Dt::BoolIcon, 58, 48, 2, true, true, true, false, H::None, S::CountTrue, P::None, false, false),
+    col(42, "watched", G::Video, "Просмотр", Dt::BoolIcon, 74, 58, 2, true, true, true, true, H::None, S::CountTrue, P::None, false, false),
+    col(43, "resume_pos", G::Video, "Позиция / Серия", Dt::Text, 112, 82, 3, true, false, false, false, H::None, S::None, P::None, true, true),
+    col(44, "launch_count", G::Video, "Запусков", Dt::Integer, 72, 56, 4, true, false, false, false, H::None, S::Sum, P::None, true, true),
+    col(45, "rec", G::Video, "Реком.", Dt::Badge, 96, 74, 3, true, true, true, false, H::None, S::None, P::None, false, false),
+    col(46, "files_count", G::Video, "Файлов / Треков", Dt::Integer, 88, 64, 4, true, false, false, false, H::None, S::Sum, P::None, true, true),
+    col(47, "description", G::Video, "Описание", Dt::Text, 210, 120, 4, false, true, false, false, H::None, S::None, P::None, false, false),
+];

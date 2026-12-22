@@ -1192,3 +1192,30 @@
     - В «Диагностике» карточка `DiagOnlineMonitorCard` заменена 7-колоночной интерактивной таблицей Argus `ActivityMonitorPanel` с группировкой цепочек, изменением ширины столбцов и адаптивным `120 мс` циклом обновления (`start_activity_ui_loop`) по изменению `revision`.
     - Крупные модули `activity_log.rs` и `activity_bridge.rs` заранее разделены с `activity_{types,query}.rs` и `activity_rows.rs` под строгий лимит `<= 500` строк.
 - **Причина:** Позволяет в реальном времени видеть пошаговый перебор источников, фоновые этапы и ошибки как из статус-бара, так и в полной ленте «Диагностики» без дублирующих логгеров, без роста ОЗУ и с соблюдением регламента размера файлов.
+
+## ADR-095: Фундамент дизайн-системы AsrX (Argus Studio Standard, Шаг 1 из 5, `v1.5.0`)
+- **Статус:** Принято
+- **Дата:** 2026-12-22
+- **Решение:**
+  - **Новые Rust-крейты в `Cargo.toml` не добавлялись.** Всё реализовано на существующих крейтах (`serde`, `serde_json`, `slint 1.19`, `windows-sys`).
+  - **6 встроенных тем Argus и `design.json` v2 (`crates/core/src/argus_themes.rs`, `design_config.rs`, `theme.slint`):** добавлены темы `argus_graphite` (по умолчанию, точные гекс-токены `#111317`, `#1c1c1e`, `#16181d`, `#17171a`, `#232327`, `#38383d`, `#2a2f38`, `#2c2c30`, `#1e2f3d`, `#38bdf8`, `#17272e`, `#22d3ee`), `midnight_slate`, `warm_obsidian`, `deep_nord`, `pure_dark`, `light_mica`, палитра семантики/тепловых подсветок и пресеты акцентов; `DesignConfig` v2 хранит **18 непрерывных px-ползунков** с clamp-границами, `GridMode` (глобально, по зонам и в «Настройках»), `CapsuleConfig`, `DecoratorConfig` и `hide_gear_buttons`.
+  - **4-блочный профиль и 3-уровневое наследование (`layout_config.rs`, `layout_config_tests.rs`, `settings_split.rs`, `profile_store.rs`, `settings_store.rs`, `paths.rs`, `webdav_sync.rs`):**
+    - `design.json` и `layout.json` сохраняются атомарно (`.tmp + sync_all + rename`) с защитой Read-Only и от даунгрейда схемы;
+    - `LayoutConfig` реализует 5 профилей устройств, 7 зон, каскад `Заводской каталог → Глобальный профиль устройства → Переопределение вкладки`, разреженную diff-сериализацию вкладок, безопасную миграцию с флагом `is_new` и `ResolvedView` (кешируется при смене вкладки/настроек);
+    - `settings.json` разделён на секции `"portable"` и `"device_local"` с полной обратной совместимостью чтения старого плоского формата (включая `webdav_sync.rs`); медиатека и плейлисты ссылаются на SQLite `app_data.db` (`LibraryPlaylistsRef`).
+  - **6 атомарных Slint-примитивов и `ArgusDesignState` (`argus_design_state.slint`, `primitives/ui_*.slint`, `design_bridge.rs`, `main.slint`):** добавлены `UiSurface`, `UiControl`, `UiBadge`, `UiStatusWidget`, `UiTableRow`/`UiTableCell` и `UiSettingsRow` (строго без `drop-shadow-*`, без `-1px`, с `.transparentize(...)` и `Math.mod(..., 2) > 0`). Существующие вкладки на этом шаге не перерисовывались.
+  - **Спасение интерфейса (`Ctrl+Shift+R` и трей) (`tray.rs`, `os_bridge.rs`, `main.slint`, `design_bridge.rs`):** глобальный шорткат `Ctrl+Shift+R` и пункт меню трея *«Восстановить интерфейс (Ctrl+Shift+R)»* сбрасывают `hide_gear_buttons = false`, возвращают видимость всем скрытым зонам и открывают вкладку «Конструктор» (`4`).
+  - **Расширение единого `ActivityStore` (`activity_{types,log,query,tests}.rs`, `activity_monitor_row.slint`, `activity_popup.slint`):** добавлены `timestamp_ms: i64` и статус `ActivityStatus::Warn = 5` (`"warn"`, янтарный `#f59e0b`, `! Предупр.`), вынесены тесты буфера `1000 / 200` и upsert `update_key`.
+- **Причина:** Закладывает чистый, безопасный и расширяемый фундамент перед поэтапным переходом вкладок на единый табличный стандарт Argus Studio (Шаги 2–5).
+
+## ADR-096 — Ядро единой таблицы (138 позиций) и единой шапки (Argus Studio Standard, Шаг 2 из 5) (`2026-12-22`)
+- **Контекст:** Поверх фундамента Шага 1 (ADR-095) требовалось построить два переиспользуемых ядра (`UnifiedTableV2` и `UnifiedHeader` + `HeaderStatusBar`) без поломки существующей бизнес-логики и без перерисовки вкладок (миграция запланирована на Шаги 3–5).
+- **Решение:**
+  - **Новые Rust-крейты не добавлялись.** Существующие `TableConfig` (20 колонок) и `UnifiedTable` сохранены нетронутыми.
+  - **Мастер-каталог 138 колонок (`table_catalog_{types,general_video,audio_torrent,actions}.rs`):** ровно `24` общие + `23` видео + `18` аудио + `36` торренты/P2P + `37` отдельных столбцов действий (`34–40 px`); `title` закреплён слева и не может быть скрыт.
+  - **26 сводных метрик (`summary_registry.rs`), `TableV2Config` (`table_v2_config.rs`) и `HeaderConfig` (`header_registry.rs`):** `Auto` (скрытие приоритетов `4→3`, `title >= 180 px`), `Full` (скролл), мульти-сортировка `Shift+Click` (до 3 ключей), фильтры, `group_by`, кастомные пресеты, предупреждение `#9` о нехватке места, 15 виджетов шапки с 8 позициями и расчёт переполнения `Ещё ▾`.
+  - **Хранение и мост (`table_v2_store.rs`, `unified_shell_{bridge,callbacks}.rs`, `design_bridge.rs`):** атомарные `table_v2_config.json` / `header_config.json`, Undo-стек (6 с), пересчёт релевантности шапки при смене вкладки.
+  - **Slint UI (`argus_shell_state.slint`, `unified_table_v2{,_header,_row,_overlays}.slint`, `unified_header.slint`, `header_status_bar.slint`, `table_v2_modal.slint`, `header_config_modal.slint`):** без `drop-shadow-*`, без `-1px`, `.transparentize(...)`, экспорт в `main.slint` и глобальное монтирование оверлея в `overlays.slint`.
+- **Причина:** Единый декларативный стандарт устраняет дублирование таблиц/шапок и подготавливает быструю миграцию всех разделов в Шагах 3–5.
+
+

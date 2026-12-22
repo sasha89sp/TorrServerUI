@@ -53,7 +53,11 @@
 - `crates/core/src/history.rs` — доменная модель истории просмотров и избранного (`HistoryStore`, `HistoryEntry`, лимит 200 записей с сохранением избранных).
 - `crates/core/src/sync.rs` — модели WebDAV (`WebDavProvider`, `BackupSchedule`, `WebDavSettings`), Workspace (`WorkspaceSettings`, `WorkspaceLayoutPayload`, дефолтные пресеты), `SecretBundle` (включая `kinopoisk_api_key`, `tmdb_api_key`, `jacred_api_key` и `amnezia_configs_json`), `DbConflictResolution` и сравнение SemVer (`is_newer_version`).
 - `crates/core/src/table_types.rs`, `crates/core/src/table_config.rs` — доменная модель единой таблицы Argus (`TableColumnId` [20 столбцов], `TableActionId` [10 кнопок], `TableWidthMode`, `TableDensity`, `TablePreset`, `TableConfig`, `split_clean_title_and_release`, расчёт тепловой подсветки сидов и размера).
-- `crates/core/src/activity_log.rs`, `crates/core/src/activity_types.rs`, `crates/core/src/activity_query.rs` — единый кольцевой буфер `ActivityStore` (`MAX_ACTIVITY_EVENTS = 1000`, `MAX_ACTIVITY_TRACES = 200`, `update_key` upsert), модели статусов/цепочек `#trace_id`, проекции для статус-бара/поп-овера/таблицы и классификатор сообщений `AppLogger`.
+- `crates/core/src/activity_log.rs`, `crates/core/src/activity_types.rs`, `crates/core/src/activity_query.rs`, `crates/core/src/activity_tests.rs` — единый кольцевой буфер `ActivityStore` (`MAX_ACTIVITY_EVENTS = 1000`, `MAX_ACTIVITY_TRACES = 200`, `update_key` upsert, `timestamp_ms`), модели статусов (`Warn = 5` / `! Предупр.`), цепочек `#trace_id`, проекции для статус-бара/поп-овера/таблицы, классификатор `AppLogger` и юнит-тесты.
+- `crates/core/src/argus_themes.rs` — 6 встроенных тем Argus (`argus_graphite` по умолчанию, `midnight_slate`, `warm_obsidian`, `deep_nord`, `pure_dark`, `light_mica`), семантика/тепловые подсветки, пресеты акцентов и валидатор hex.
+- `crates/core/src/design_config.rs` — блок `design.json` v2: 18 непрерывных px-ползунков с clamp-границами, `GridMode`, `CapsuleConfig`, `DecoratorConfig`, `hide_gear_buttons` и сброс к умолчанию.
+- `crates/core/src/layout_config.rs`, `crates/core/src/layout_config_tests.rs` — блок `layout.json` v2: 5 профилей устройств, 7 зон, 3-уровневый каскад, разреженные diff-переопределения вкладок, `ResolvedView` с флагом миграции `is_new`, `rescue_all_hidden()` и юнит-тесты.
+- `crates/core/src/settings_split.rs` — разбиение `settings.json` на `"portable"` и `"device_local"` с обратной совместимостью чтения старого плоского формата.
 - `crates/core/src/updates.rs` — нормализация `update_repo`, парсер `checksums.txt` (`parse_sha256_checksums`) и подбор релизного ассета ОС (`expected_os_asset_keywords`).
 - `crates/core/src/vpn.rs` — доменная логика AmneziaWG (`AmneziaMode`, `AmneziaConfigEntry`, парсер `.conf`/`vpn://...`, `TrackerFailCache` на 20 мин, прямые IPv4-адреса и помощники Cloudflare WARP `Endpoint`, реэкспорт `vpn_types`).
 - `crates/core/src/vpn_types.rs` — типы гибридного обхода блокировок (`VpnBackendKind::External`/`EmbeddedRust`/`Auto`, `TorSettings` с `bridge_lines()`, `VpnStatus`, детект параметров AWG 2.0+ `uses_awg_v2_extensions`).
@@ -124,7 +128,8 @@
 - `crates/infra/Cargo.toml` — манифест крейта `torrserver-infra`.
 - `crates/infra/src/lib.rs` — публичные экспорты инфраструктуры.
 - `crates/infra/src/storage.rs` — инициализация `UserData/`, автомиграция, Read-Only Fallback и сканер `UserData/modules/`.
-- `crates/infra/src/settings_store.rs` — загрузка и атомарная запись `settings.json` (`.tmp` + `rename`) с защитой от даунгрейда схемы.
+- `crates/infra/src/settings_store.rs` — загрузка (`settings_from_json_compat`) и атомарная запись разделённого `settings.json` (`portable` / `device_local`, `.tmp` + `rename`) с защитой от даунгрейда схемы.
+- `crates/infra/src/profile_store.rs` — атомарное сохранение/чтение `design.json` и `layout.json` (`.tmp` + `sync_all` + `rename`, RO- и downgrade-защита) и дескриптор `LibraryPlaylistsRef` на `app_data.db`.
 - `crates/infra/src/db.rs` — SQLite (`app_data.db`: WAL, `busy_timeout = 5000`, `user_version = 2`, `?immutable=1`, `VACUUM INTO` с ротацией 3 копий, `wal_checkpoint(TRUNCATE)`).
 - `crates/infra/src/db_stage8.rs` — CRUD-операции SQLite v2 для таблиц `playlists`, `playlist_torrents` (M:N), `offline_downloads` (миграция `uploaded_bytes`) и пожизненных счётчиков трафика `aria2c` в `kv_meta`.
 - `crates/infra/src/db_lampa.rs` — таблицы `lampa_timeline` и `playback_positions`, CRUD-методы `AppDatabase` для хранения/слияния отметок и точных таймкодов (`file_view`, `online_watched_last`, `torrents_view`, `playback_positions`), миграция позиций при замене раздачи (`migrate_playback_positions`) и снапшот-синхронизация WebDAV.
@@ -235,6 +240,8 @@
 - `crates/core/src/ui_appearance.rs` — модель 14 переключаемых параметров оформления, навигации (`Top`/`Side`), шрифтов, плотности и анимаций (`Full`/`Minimal`/`Off`) с нормализацией и unit-тестами.
 - `crates/ui/ui/theme.slint` — глобальный синглтон `Theme` (по умолчанию графитовая тёмная тема Argus `#191919`/`#202020`/`#2B2B2B` + акцент `#4CC2FF`, Light, системный акцент, плотность, шрифты, анимации `0–240 мс`, палитра спарклайнов).
 - `crates/ui/ui/appearance_state.slint` — глобальный `AppearanceState` с 14 переключателями UI, 24-точечными массивами спарклайнов, фильтром категорий настроек и колбэками.
+- `crates/ui/ui/argus_design_state.slint` — глобальный `ArgusDesignState` (тема Argus, 18 px-ползунков, `GridMode`, капсулы, декораторы, `hide-gear-buttons`, кешированный `ResolvedView` и колбэк спасения `rescue-ui`).
+- `crates/ui/ui/primitives/ui_{surface,control,badge,status_widget,table_row,settings_row}.slint` — 6 атомарных Slint-примитивов Argus Studio (`UiSurface`, `UiControl`, `UiBadge`, `UiStatusWidget`, `UiTableRow`/`UiTableCell`, `UiSettingsRow`) без `drop-shadow-*` и `-1px`.
 - `crates/ui/ui/table_config_state.slint` — глобальный `TableConfigState` для единой таблицы Argus (видимость/ширина/порядок 20 столбцов, 10 кнопок действий, пресеты, плотность, режимы ширины, сводка, оверлеи контекстных меню и ресайза).
 - `crates/ui/ui/components/unified_table.slint`, `unified_table_row.slint`, `table_overlays.slint`, `table_config_panel.slint` — общий переиспользуемый компонент таблицы Argus для «Поиск и Топ» и «Раздачи», однострочные ячейки, перетягивание/автоподгон ширины, перетаскивание заголовков, ПКМ-меню шапки/строк и переиспользуемая панель настройки таблицы (также в «Конструкторе»).
 - `crates/ui/ui/activity_state.slint`, `crates/ui/ui/components/activity_popup.slint`, `crates/ui/ui/components/activity_monitor.slint`, `crates/ui/ui/components/activity_monitor_row.slint` — глобальный `ActivityState`, поп-овер статус-бара `470×326 px` в стиле Argus (*Текущее | Недавнее*, «Закрепить», раскрытие деталей) и 7-колоночная интерактивная таблица «Диагностика → Реальный монитор» с ресайзом столбцов и сворачиванием цепочек.
@@ -556,6 +563,7 @@
 - `crates/app/src/ui_strings_stage67.rs` — синхронизация строк локализации `ru`/`en` для экранов Этапов 6–7.
 - `crates/app/src/ui_sync.rs` — синхронизация темы, локализации, мини-пульта, логов, настроек движка и плееров со Slint UI (с реэкспортом `torrents_ui`).
 - `crates/app/src/appearance_bridge.rs` — мост `UiAppearanceSettings` → `Theme`/`AppearanceState`, 24-точечные кольцевые буферы спарклайнов (нулевая работа при отключении), Rust-фильтрация категорий настроек и все 17 колбэков.
+- `crates/app/src/design_bridge.rs` — мост `DesignContext` (`design.json` + `layout.json` ↔ `Theme`/`ArgusDesignState`), кеш `ResolvedView` на смену вкладки и `trigger_ui_rescue()` (`Ctrl+Shift+R` и меню трея).
 - `crates/app/src/viewmodel.rs` — контроллер `AppController`, связывающий `core`/`infra`/`platform` со Slint UI (`include_str!("../../../CHANGELOG.md")`).
 
 ## Android-оболочка (`android/` — сборка `.apk` с `libtorrserver_app.so`)
@@ -574,6 +582,22 @@
 - `android/app/src/main/java/com/torrserverui/app/TorrServerForegroundService.kt` — фоновая служба с постоянным уведомлением `AsrX`, `PARTIAL_WAKE_LOCK` и защитой `startForeground`.
 - `android/app/src/main/java/com/torrserverui/app/ShareHelper.kt` — нативный Android helper системного шеринга (`Intent.ACTION_SEND` + `createChooser`), вызываемый через JNI `MainActivity.shareText`.
 - `android/app/src/main/res/mipmap-*`, `drawable-nodpi/ic_launcher_foreground.png`, `ic_banner.png`, `drawable/ic_stat_torrserver.xml` — адаптивные иконки `AsrX`, TV-баннер Android TV и монохромная иконка статус-бара.
+
+## Ядро единой таблицы (138 колонок) и единой шапки (Шаг 2 из 5, ADR-096)
+- `crates/core/src/table_catalog_types.rs` — типы декларативного каталога колонок (`ColumnGroup`, `ColumnDataType`, `ColumnPin`, `HeatmapRule`, `SummaryOp`, `ColumnSpec`, `SortKey`, `ColumnRuntimeState`).
+- `crates/core/src/table_catalog_general_video.rs` — 24 общие и 23 видео-колонки (#1–#47).
+- `crates/core/src/table_catalog_audio_torrent.rs` — 18 аудио и 36 торрент/P2P колонок (#48–#101).
+- `crates/core/src/table_catalog_actions.rs` — 37 отдельных столбцов действий (#102–#138, 34–40 px) и единый индекс 138 колонок.
+- `crates/core/src/summary_registry.rs` — реестр и расчёт 26 сводных метрик (вкл. #9 предупреждение о свободном месте).
+- `crates/core/src/table_v2_config.rs` — конфигурация `TableV2Config`, пресеты, мульти-сортировка (до 3), `Auto` (4→3) / `Full`, фильтры, `group_by`.
+- `crates/core/src/header_registry.rs` — реестр 15 виджетов шапки, 8 слотов размещения, пресеты и расчёт переполнения `Ещё ▾`.
+- `crates/infra/src/table_v2_store.rs` — атомарное чтение/запись `table_v2_config.json` и `header_config.json`.
+- `crates/ui/ui/argus_shell_state.slint` — структуры и глобалы `UnifiedTableState`, `UnifiedHeaderState`, `HeaderStatusState`.
+- `crates/ui/ui/components/unified_table_v2{,_header,_row,_overlays}.slint` — единый табличный движок Зоны 5 (виртуализация `ListView`, закреплённое `Название`, `#22d3ee` ресайз, Undo, bulk bar, RMB-меню).
+- `crates/ui/ui/components/unified_header.slint` — единая шапка Зоны 3 с фиксированной осью поиска и `Ещё ▾`.
+- `crates/ui/ui/components/header_status_bar.slint` — статус-бар шапки Зоны 4 (`⚙ Шапка`, `▦ Таблица`, 26 сводок, живой статус).
+- `crates/ui/ui/components/table_v2_modal.slint`, `header_config_modal.slint` — модальные окна настройки 138 колонок / 26 сводок и виджетов шапки.
+- `crates/app/src/unified_shell_bridge.rs`, `unified_shell_callbacks.rs` — Rust-мост, синхронизация UI, Undo-таймер (6 с) и все обработчики колбэков.
 
 ## Превью в Google AI Studio Build (не входит в бинарники)
 - `src/App.tsx`, `index.html`, `public/asrx-icon.png` — оболочка превью `AsrX` в AI Studio: интерактивный кроссплатформенный симулятор, обзор релиза `v1.4.0` и сводка по Cargo workspace.

@@ -5,6 +5,7 @@ use std::sync::Arc;
 pub struct TrayLabels {
     pub tooltip: String,
     pub open_window: String,
+    pub rescue_ui: String,
     pub restart_engine: String,
     pub open_web_ui: String,
     pub exit_app: String,
@@ -15,6 +16,7 @@ impl Default for TrayLabels {
         Self {
             tooltip: "AsrX".to_string(),
             open_window: "Открыть окно".to_string(),
+            rescue_ui: "Восстановить интерфейс (Ctrl+Shift+R)".to_string(),
             restart_engine: "Перезапустить TorrServer".to_string(),
             open_web_ui: "Открыть веб-панель в браузере".to_string(),
             exit_app: "Выход".to_string(),
@@ -26,6 +28,7 @@ impl Default for TrayLabels {
 pub enum TrayAction {
     ToggleVisibility,
     RestoreForeground,
+    RescueUi,
     RestartEngine,
     OpenWebUi,
     Exit,
@@ -102,6 +105,7 @@ fn spawn_windows_tray(
     let menu_cb = Arc::clone(&on_action);
     MenuEvent::set_event_handler(Some(move |event: MenuEvent| match event.id.0.as_str() {
         "open" => menu_cb(TrayAction::RestoreForeground),
+        "rescue" => menu_cb(TrayAction::RescueUi),
         "restart" => menu_cb(TrayAction::RestartEngine),
         "web" => menu_cb(TrayAction::OpenWebUi),
         "exit" => menu_cb(TrayAction::Exit),
@@ -114,12 +118,14 @@ fn spawn_windows_tray(
             let tid = unsafe { GetCurrentThreadId() };
             let menu = Menu::new();
             let item_open = MenuItem::with_id("open", &labels.open_window, true, None);
+            let item_rescue = MenuItem::with_id("rescue", &labels.rescue_ui, true, None);
             let item_restart = MenuItem::with_id("restart", &labels.restart_engine, true, None);
             let item_web = MenuItem::with_id("web", &labels.open_web_ui, true, None);
             let item_exit = MenuItem::with_id("exit", &labels.exit_app, true, None);
 
             if let Err(err) = menu.append_items(&[
                 &item_open,
+                &item_rescue,
                 &item_restart,
                 &item_web,
                 &PredefinedMenuItem::separator(),

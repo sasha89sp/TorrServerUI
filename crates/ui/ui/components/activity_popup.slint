@@ -180,7 +180,8 @@ export component ActivityPopup inherits Rectangle {
                         property <color> st-col: row.status == 0 ? #38bdf8
                             : (row.status == 1 ? #f59e0b
                             : (row.status == 2 ? #6e6e77
-                            : (row.status == 3 ? #34d399 : #fb7185)));
+                            : (row.status == 3 ? #34d399
+                            : (row.status == 5 ? #f59e0b : #fb7185))));
                         border-radius: 4px;
                         background: row-ta.has-hover ? #2b2b31 : transparent;
 
@@ -214,7 +215,8 @@ export component ActivityPopup inherits Rectangle {
                                     text: row.status == 0 ? "●"
                                         : (row.status == 1 ? "↻"
                                         : (row.status == 2 ? "○"
-                                        : (row.status == 3 ? "✓" : "✕")));
+                                        : (row.status == 3 ? "✓"
+                                        : (row.status == 5 ? "!" : "✕"))));
                                     width: 12px;
                                     color: st-col;
                                     font-size: 11px;

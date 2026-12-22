@@ -4,7 +4,8 @@ use std::io::Write;
 use std::path::Path;
 use thiserror::Error;
 use torrserver_core::{
-    validate_schema_version, AppSettings, SettingsVersionError, SETTINGS_SCHEMA_VERSION,
+    settings_from_json_compat, settings_to_split_json, validate_schema_version, AppSettings,
+    SettingsVersionError,
 };
 
 #[derive(Debug, Error)]
@@ -30,9 +31,7 @@ pub fn load_settings(path: &Path) -> Result<AppSettings, SettingsStoreError> {
         validate_schema_version(found as u32)?;
     }
 
-    let mut settings: AppSettings = serde_json::from_value(raw)?;
-    settings.schema_version = SETTINGS_SCHEMA_VERSION;
-    settings.engine = settings.engine.normalized();
+    let settings = settings_from_json_compat(raw)?;
     Ok(settings)
 }
 
@@ -50,7 +49,8 @@ pub fn save_settings_atomic(
     }
 
     let tmp_path = path.with_extension("json.tmp");
-    let json = serde_json::to_string_pretty(settings)?;
+    let split_value = settings_to_split_json(settings)?;
+    let json = serde_json::to_string_pretty(&split_value)?;
 
     {
         let mut file = File::create(&tmp_path)?;

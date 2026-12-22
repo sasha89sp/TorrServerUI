@@ -1,0 +1,78 @@
+/// Global reactive state for the Argus Studio Standard design foundation (`design.json` + `layout.json`).
+/// Holds the 6 built-in themes, 18 continuous px sliders, grid modes, Uniform Alignment Capsules,
+/// decorator slots, clean-screen `hide-gear-buttons`, and cached `ResolvedView` summary.
+export global ArgusDesignState {
+    // Theme & accent (0=argus_graphite, 1=midnight_slate, 2=warm_obsidian, 3=deep_nord, 4=pure_dark, 5=light_mica)
+    in-out property <int> theme-id: 0;
+    in-out property <bool> use-system-accent: false;
+    in-out property <color> accent-color: #22d3ee;
+
+    // Grid mode: 0=none, 1=rows_only, 2=full
+    in-out property <int> grid-mode: 1;
+    in-out property <int> settings-grid-mode: 1;
+    in-out property <int> grid-opacity-pct: 6;
+
+    // Uniform Alignment Capsules (global + settings)
+    in-out property <bool> capsules-enabled: true;
+    in-out property <int> capsule-style: 0; // 0=outline, 1=soft, 2=pill
+    in-out property <length> capsule-width: 220px;
+    in-out property <length> capsule-height: 30px;
+
+    // Continuous px sliders (all 18 values with exact Argus Studio Standard defaults)
+    in-out property <length> table-row-height: 38px;
+    in-out property <length> settings-row-height: 46px;
+    in-out property <length> base-font-size: 13px;
+    in-out property <length> poster-size: 28px;
+    in-out property <length> corner-radius: 6px;
+    in-out property <int> mica-glow-pct: 35;
+    in-out property <length> left-nav-width: 216px;
+    in-out property <length> right-inspector-width: 300px;
+    in-out property <length> unified-search-width: 420px;
+    in-out property <length> header-row1-height: 36px;
+    in-out property <length> header-row2-height: 32px;
+    in-out property <length> header-status-height: 30px;
+    in-out property <length> bottom-status-height: 28px;
+    in-out property <length> settings-col2-width: 170px;
+    in-out property <length> settings-col3-width: 230px;
+
+    // Decorator slots (enabled by default: mica glow, heatmaps, progress underline)
+    in-out property <bool> heatmaps-enabled: true;
+    in-out property <bool> progress-underline: true;
+    // Future-ready decorator slots (off/basic by default)
+    in-out property <int> row-style: 0;       // 0=flat, 1=zebra
+    in-out property <int> selection-style: 0; // 0=left_bar, 1=soft_fill, 2=outline
+    in-out property <int> badge-style: 0;     // 0=outline, 1=soft, 2=plain
+    in-out property <bool> ambient-poster-tint: false;
+    in-out property <bool> active-row-pulse: false;
+    in-out property <bool> cell-sparklines: false;
+    in-out property <int> motion-level: 1;    // 0=off, 1=subtle, 2=fluent
+
+    // Clean screen mode (restored to false by Ctrl+Shift+R or Tray Rescue)
+    in-out property <bool> hide-gear-buttons: false;
+
+    // Layout profile & cached ResolvedView metadata (computed once per tab/settings change)
+    in-out property <int> device-profile: 0; // 0=desktop, 1=tablet, 2=android, 3=tv, 4=lite
+    in-out property <bool> sync-search-position: true;
+    in-out property <int> resolved-revision: 1;
+    in-out property <bool> has-new-catalog-items: false;
+    in-out property <bool> zone-left-nav-visible: true;
+    in-out property <bool> zone-quick-settings-visible: true;
+    in-out property <bool> zone-header-visible: true;
+    in-out property <bool> zone-header-status-visible: true;
+    in-out property <bool> zone-table-visible: true;
+    in-out property <bool> zone-inspector-visible: true;
+    in-out property <bool> zone-bottom-status-visible: true;
+
+    callback set-theme(int);
+    callback set-grid-mode(int);
+    callback set-capsule-style(int);
+    callback toggle-capsules();
+    callback set-slider(string, int);
+    callback set-device-profile(int);
+    callback toggle-hide-gears();
+    callback toggle-heatmaps();
+    callback toggle-progress-underline();
+    callback reset-design-sliders();
+    callback active-tab-changed(int);
+    callback rescue-ui();
+}

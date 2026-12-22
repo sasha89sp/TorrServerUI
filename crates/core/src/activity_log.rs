@@ -100,7 +100,9 @@ impl ActivityStore {
     }
 
     pub fn start_trace(&self, module: &str, action: &str, source: &str) -> u64 {
-        let now_str = Local::now().format("%H:%M:%S%.3f").to_string();
+        let now_dt = Local::now();
+        let now_str = now_dt.format("%H:%M:%S%.3f").to_string();
+        let now_ms = now_dt.timestamp_millis();
         let mod_clean = clamp_chars(module, 36);
         let act_clean = clamp_chars(action, MAX_TITLE_CHARS);
         let src_clean = clamp_chars(source, 64);
@@ -136,6 +138,7 @@ impl ActivityStore {
                 trace_id: tid,
                 action: act_clean,
                 timestamp: now_str,
+                timestamp_ms: now_ms,
                 module: mod_clean,
                 status: ActivityStatus::Running,
                 step: "Старт операции".to_string(),
@@ -177,7 +180,9 @@ impl ActivityStore {
         let mod_clean = clamp_chars(module, 36);
         let src_clean = clamp_chars(source, 64);
         let det_clean = clamp_chars(detail, MAX_DETAIL_CHARS);
-        let now_str = Local::now().format("%H:%M:%S%.3f").to_string();
+        let now_dt = Local::now();
+        let now_str = now_dt.format("%H:%M:%S%.3f").to_string();
+        let now_ms = now_dt.timestamp_millis();
 
         let (disk_line, hook) = {
             let Ok(mut g) = self.inner.lock() else {
@@ -198,6 +203,7 @@ impl ActivityStore {
                 for ev in g.events.iter_mut().rev() {
                     if ev.trace_id == trace_id && ev.update_key.as_deref() == Some(ukey) {
                         ev.timestamp = now_str.clone();
+                        ev.timestamp_ms = now_ms;
                         ev.status = status;
                         ev.step = step_clean.clone();
                         if !src_clean.is_empty() {
@@ -243,6 +249,7 @@ impl ActivityStore {
                     trace_id,
                     action: action_label,
                     timestamp: now_str,
+                    timestamp_ms: now_ms,
                     module: mod_clean,
                     status,
                     step: step_clean,
@@ -277,7 +284,9 @@ impl ActivityStore {
         if trace_id == 0 {
             return;
         }
-        let now_str = Local::now().format("%H:%M:%S%.3f").to_string();
+        let now_dt = Local::now();
+        let now_str = now_dt.format("%H:%M:%S%.3f").to_string();
+        let now_ms = now_dt.timestamp_millis();
         let step_clean = clamp_chars(step, MAX_TITLE_CHARS);
         let src_clean = clamp_chars(source, 64);
         let det_clean = clamp_chars(detail, MAX_DETAIL_CHARS);
@@ -323,6 +332,7 @@ impl ActivityStore {
                 trace_id,
                 action: act_name,
                 timestamp: now_str,
+                timestamp_ms: now_ms,
                 module: mod_name,
                 status,
                 step: final_step,
@@ -353,3 +363,7 @@ impl ActivityStore {
         self.bump();
     }
 }
+
+#[cfg(test)]
+#[path = "activity_tests.rs"]
+mod tests;

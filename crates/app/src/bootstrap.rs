@@ -4,9 +4,9 @@ use tokio::runtime::{Builder as RuntimeBuilder, Runtime};
 use torrserver_core::{AppSettings, ModuleRegistry, SecretBundle, SecretStoreMode};
 use torrserver_infra::{
     bootstrap_storage, create_pre_upgrade_backup_if_needed, inspect_secrets_file_mode,
-    install_panic_hook, is_version_downgrade, load_history, load_secrets_dpapi, load_settings,
-    peek_recorded_app_version, save_settings_atomic, scan_external_modules, AppDatabase, AppLogger,
-    DbError, SettingsStoreError,
+    install_panic_hook, is_version_downgrade, load_argus_profile_files, load_history,
+    load_secrets_dpapi, load_settings, peek_recorded_app_version, save_settings_atomic,
+    scan_external_modules, AppDatabase, AppLogger, DbError, SettingsStoreError,
 };
 use torrserver_platform::{
     acquire_single_instance_with_wait, android_log_error, android_log_info,
@@ -343,6 +343,19 @@ fn bootstrap_app_inner(
     ));
     let p2p = Arc::new(P2pContext::new(storage.paths.p2p_dir.clone()));
     let power = Arc::new(crate::power_bridge::PowerContext::default());
+    let argus_profile = load_argus_profile_files(
+        &storage.paths.design_json,
+        &storage.paths.layout_json,
+        &storage.paths.app_data_db,
+    );
+    for w in &argus_profile.warnings {
+        logger.warn(w.clone());
+    }
+    let design = Arc::new(crate::design_bridge::DesignContext::from_profile(argus_profile));
+    let shell = Arc::new(crate::unified_shell_bridge::UnifiedShellContext::bootstrap(
+        &storage.paths.root,
+        &logger,
+    ));
 
     let controller = Arc::new(AppController {
         settings: Arc::new(Mutex::new(settings)),
@@ -366,6 +379,8 @@ fn bootstrap_app_inner(
         music,
         p2p,
         power,
+        design,
+        shell,
     });
 
     android_log_info("AppController bootstrap finished");

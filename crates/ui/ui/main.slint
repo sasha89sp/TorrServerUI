@@ -8,16 +8,12 @@ import {
     MusicState, MusicTrackRow, MusicWaveTrackRow, MusicPinnedTabRow,
     MusicQueueRow, MusicChartRow, MusicReleaseRow, MusicReleaseTrackRow
 } from "music_state.slint";
-import { SearchState, HistoryState } from "search_history_state.slint";
-import { SyncSecurityState, WorkspaceState, DiagnosticsState } from "stage67_state.slint";
-import { PlatformCapsState, MiniConsoleState, MobileUiState, PlaylistsState, DownloadsState, VpnState, SeriesTrackerState } from "stage8_state.slint";
-import { ShareState } from "share_state.slint";
-import { BrowserState, BrowserBookmarkRow } from "browser_state.slint";
-import { EmbeddedPlayerState, PlayerTrackRow, PlayerChapterRow, PlayerDeviceRow, PlayerBookmarkRow, PlayerPlaylistRow } from "embedded_player_state.slint";
-import { PowerState } from "power_state.slint";
-import { MusicPlaylistsState, CustomPlaylistRow, CustomPlaylistTrackRow } from "music_playlists_state.slint";
-import { DownloadsSearchState, DlSearchRow } from "downloads_search_state.slint";
-import { P2pState } from "p2p_state.slint"; import { SidecarHubState, SidecarRow } from "sidecar_hub_state.slint"; import { TvRemoteState } from "tv_remote_state.slint"; import { SelectPickerState, ClipMenuState } from "shared_popups_state.slint"; import { TableConfigState } from "table_config_state.slint"; import { ActivityState } from "activity_state.slint";
+import { SearchState, HistoryState } from "search_history_state.slint"; import { SyncSecurityState, WorkspaceState, DiagnosticsState } from "stage67_state.slint";
+import { PlatformCapsState, MiniConsoleState, MobileUiState, PlaylistsState, DownloadsState, VpnState, SeriesTrackerState } from "stage8_state.slint"; import { ShareState } from "share_state.slint";
+import { BrowserState, BrowserBookmarkRow } from "browser_state.slint"; import { PowerState } from "power_state.slint"; import { DownloadsSearchState, DlSearchRow } from "downloads_search_state.slint";
+import { EmbeddedPlayerState, PlayerTrackRow, PlayerChapterRow, PlayerDeviceRow, PlayerBookmarkRow, PlayerPlaylistRow } from "embedded_player_state.slint"; import { MusicPlaylistsState, CustomPlaylistRow, CustomPlaylistTrackRow } from "music_playlists_state.slint";
+import { P2pState } from "p2p_state.slint"; import { SidecarHubState, SidecarRow } from "sidecar_hub_state.slint"; import { TvRemoteState } from "tv_remote_state.slint"; import { SelectPickerState, ClipMenuState } from "shared_popups_state.slint"; import { TableConfigState } from "table_config_state.slint"; import { ActivityState } from "activity_state.slint"; import { ArgusDesignState } from "argus_design_state.slint";
+import { UiSurface } from "primitives/ui_surface.slint"; import { UiControl } from "primitives/ui_control.slint"; import { UiBadge } from "primitives/ui_badge.slint"; import { UiStatusWidget } from "primitives/ui_status_widget.slint"; import { UiTableRow, UiTableCell } from "primitives/ui_table_row.slint"; import { UiSettingsRow } from "primitives/ui_settings_row.slint"; import { ArgusColMeta, ArgusCellVal, ArgusTableRowData, ArgusSummaryItem, ArgusHeaderWidgetItem, ArgusBulkActionItem, ArgusMenuItem, UnifiedTableState, UnifiedHeaderState, HeaderStatusState } from "argus_shell_state.slint"; import { UnifiedTableV2 } from "components/unified_table_v2.slint"; import { UnifiedHeader } from "components/unified_header.slint"; import { HeaderStatusBar } from "components/header_status_bar.slint";
 import {
     DiagnosticLogRow, TorrentSummaryRow, PlayerRow, TorrentFileRow, FrameThumbRow, PeerRow, SpeedPoint,
     SearchResultRow, HistoryItemRow, WorkspacePresetRow, ModuleOrderRow, ExternalModuleRow, SelfCheckRow,
@@ -58,7 +54,7 @@ export {
     FrameThumbRow, PeerRow, SpeedPoint, SearchResultRow, HistoryItemRow,
     WorkspacePresetRow, ModuleOrderRow, ExternalModuleRow, SelfCheckRow, DetachedItemRow,
     PlaylistRow, DownloadItemRow, AmneziaConfigRow, StorageCategoryRow, OpenSourceCreditRow,
-    TableColumnMeta, TableActionMeta, TableSummaryData, MediaTableRow, ActivityState, ActivityPopupRow, ActivityMonitorRow
+    TableColumnMeta, TableActionMeta, TableSummaryData, MediaTableRow, ActivityState, ActivityPopupRow, ActivityMonitorRow, ArgusDesignState, UiSurface, UiControl, UiBadge, UiStatusWidget, UiTableRow, UiTableCell, UiSettingsRow, ArgusColMeta, ArgusCellVal, ArgusTableRowData, ArgusSummaryItem, ArgusHeaderWidgetItem, ArgusBulkActionItem, ArgusMenuItem, UnifiedTableState, UnifiedHeaderState, HeaderStatusState, UnifiedTableV2, UnifiedHeader, HeaderStatusBar
 }
 
 export component MainWindow inherits Window {
@@ -81,7 +77,7 @@ export component MainWindow inherits Window {
         : (root.width >= 1024px ? 0 : (root.width >= 640px ? 1 : 2)));
 
     in-out property <int> active-tab: 0;
-    changed active-tab => { DiagnosticsState.log-monitor-event("tab", "\{root.active-tab}"); }
+    changed active-tab => { DiagnosticsState.log-monitor-event("tab", "\{root.active-tab}"); ArgusDesignState.active-tab-changed(root.active-tab); }
     in-out property <int> sidebar-mode: 0;
     in-out property <int> theme-mode: 0;
     in-out property <bool> use-system-accent: false;
@@ -227,6 +223,7 @@ export component MainWindow inherits Window {
             if (event.text == Key.Escape) {
                 if (ActivityState.popup-open) { ActivityState.close-popup(); return EventResult.accept; }
                 if (TableConfigState.header-menu-open || TableConfigState.row-menu-open) { TableConfigState.close-menus(); return EventResult.accept; }
+                if (UnifiedTableState.header-menu-open || UnifiedTableState.filter-popover-open || UnifiedTableState.row-menu-open || UnifiedHeaderState.more-menu-open || HeaderStatusState.mini-log-open) { UnifiedTableState.close-all-popovers(); UnifiedHeaderState.more-menu-open = false; HeaderStatusState.mini-log-open = false; return EventResult.accept; } else if (UnifiedTableState.config-modal-open || UnifiedHeaderState.config-modal-open) { UnifiedTableState.config-modal-open = false; UnifiedHeaderState.config-modal-open = false; return EventResult.accept; }
                 if (TableConfigState.config-modal-open) { TableConfigState.config-modal-open = false; return EventResult.accept; }
                 if (SelectPickerState.open) { SelectPickerState.close-picker(); return EventResult.accept; }
                 if (ClipMenuState.open) { ClipMenuState.close-menu(); return EventResult.accept; }
@@ -242,6 +239,7 @@ export component MainWindow inherits Window {
                 return EventResult.reject;
             }
             if (event.modifiers.control || event.modifiers.meta) {
+                if (event.modifiers.shift && (event.text == "r" || event.text == "R")) { ArgusDesignState.rescue-ui(); return EventResult.accept; }
                 if (event.modifiers.shift && (event.text == "m" || event.text == "M") && PlatformCapsState.can-preview-device) {
                     PlatformCapsState.set-preview-mode(PlatformCapsState.preview-mode == 0 ? 2 : (PlatformCapsState.preview-mode == 2 ? 1 : 0));
                     return EventResult.accept;

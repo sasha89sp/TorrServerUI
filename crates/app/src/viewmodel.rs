@@ -85,6 +85,8 @@ pub struct AppController {
     pub music: Arc<MusicContext>,
     pub p2p: Arc<P2pContext>,
     pub power: Arc<crate::power_bridge::PowerContext>,
+    pub design: Arc<crate::design_bridge::DesignContext>,
+    pub shell: Arc<crate::unified_shell_bridge::UnifiedShellContext>,
 }
 
 impl AppController {
@@ -186,6 +188,8 @@ impl AppController {
         crate::sidebar_power::wire_sidebar_power_callbacks(self, ui);
         crate::simple_mode_bridge::wire_simple_mode_callbacks(self, ui);
         crate::appearance_bridge::wire_appearance_callbacks(self, ui);
+        crate::design_bridge::wire_design_callbacks(self, ui);
+        crate::unified_shell_callbacks::wire_unified_shell_callbacks(self, ui);
         crate::activity_bridge::wire_activity_monitor(self, ui);
         crate::sidecar_hub_bridge::wire_sidecar_hub_callbacks(self, ui);
         crate::table_bridge::wire_table_callbacks(self, ui);

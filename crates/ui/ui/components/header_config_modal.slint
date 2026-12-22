@@ -1,0 +1,234 @@
+import { ListView, Slider } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { ArgusDesignState } from "../argus_design_state.slint";
+import { UnifiedHeaderState, ArgusHeaderWidgetItem } from "../argus_shell_state.slint";
+import { UiSurface } from "../primitives/ui_surface.slint";
+import { UiControl } from "../primitives/ui_control.slint";
+import { UiBadge } from "../primitives/ui_badge.slint";
+
+component HeaderWidgetConfigRow inherits Rectangle {
+    in property <ArgusHeaderWidgetItem> item;
+    height: 34px;
+    background: r-ta.has-hover ? Theme.bg-elevated : transparent;
+
+    r-ta := TouchArea { }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 16px;
+                height: 16px;
+                border-radius: 3px;
+                background: root.item.visible ? Theme.accent : Theme.bg-base;
+                border-width: 1px;
+                border-color: root.item.visible ? Theme.accent : Theme.border-strong;
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { UnifiedHeaderState.toggle-widget-visible(root.item.id); }
+                }
+                if root.item.visible : Text {
+                    text: "✓";
+                    color: Theme.bg-base;
+                    font-size: 11px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        Text {
+            text: root.item.label;
+            color: Theme.text-primary;
+            font-size: max(11px, ArgusDesignState.base-font-size - 1px);
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+
+        VerticalLayout {
+            alignment: center;
+            UiBadge {
+                label: root.item.relevant ? root.item.group : "Другая вкладка";
+                semantic: root.item.primary-accent ? 2 : (root.item.relevant ? 0 : 4);
+            }
+        }
+
+        // Cycle placement across all 8 widget slots (0..7)
+        VerticalLayout {
+            alignment: center;
+            UiControl {
+                width: 148px;
+                height: 24px;
+                label: root.item.placement-label + " ↻";
+                clicked => {
+                    UnifiedHeaderState.set-widget-placement(
+                        root.item.id,
+                        Math.mod(root.item.placement + 1, 8)
+                    );
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        x: 0px;
+        y: parent.height - 1px;
+        width: parent.width;
+        height: 1px;
+        background: Theme.argus-header-divider.transparentize(0.65);
+    }
+}
+
+/// Configuration modal opened from `⚙ Шапка`:
+/// Presets (Compact/Standard/Power), search width slider (180–760px), `sync_search_position`,
+/// Row 3 toggle, `Уместные | Все виджеты` filter, and per-widget visibility/placement.
+export component HeaderConfigModal inherits Rectangle {
+    background: #000000.transparentize(0.45);
+    TouchArea { clicked => { UnifiedHeaderState.config-modal-open = false; } }
+
+    UiSurface {
+        width: min(parent.width - 40px, 720px);
+        height: min(parent.height - 40px, 560px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        surface-bg: Theme.argus-popover-bg;
+        border-tone: Theme.argus-popover-border;
+        corner-radius: Theme.radius-modal;
+        mica-glow: true;
+
+        TouchArea { }
+
+        VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: "Настройка шапки (Зона 3)";
+                    color: Theme.text-primary;
+                    font-size: max(14px, ArgusDesignState.base-font-size + 2px);
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                UiControl {
+                    height: 26px;
+                    quiet: true;
+                    label: "×";
+                    clicked => { UnifiedHeaderState.config-modal-open = false; }
+                }
+            }
+
+            // Presets
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                Text {
+                    text: "Пресет:";
+                    color: Theme.text-secondary;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+                for p-label[idx] in ["Compact", "Standard", "Power"] : UiControl {
+                    height: 26px;
+                    active: UnifiedHeaderState.preset == idx;
+                    label: p-label;
+                    clicked => { UnifiedHeaderState.set-preset(idx); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                UiControl {
+                    height: 26px;
+                    active: UnifiedHeaderState.show-row3;
+                    label: UnifiedHeaderState.show-row3 ? "Ряд 3: Вкл" : "Ряд 3: Выкл";
+                    clicked => { UnifiedHeaderState.toggle-row3(); }
+                }
+            }
+
+            // Search width slider & sync position toggle
+            UiSurface {
+                height: 44px;
+                surface-bg: Theme.bg-base;
+                border-tone: Theme.argus-zone-border;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 10px;
+                    Text {
+                        text: "Ширина поиска:";
+                        color: Theme.text-secondary;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                    }
+                    Slider {
+                        horizontal-stretch: 1;
+                        minimum: 180;
+                        maximum: 760;
+                        value: UnifiedHeaderState.search-width-px / 1px;
+                        changed(v) => { UnifiedHeaderState.set-search-width(Math.round(v)); }
+                    }
+                    Text {
+                        width: 50px;
+                        text: "\{Math.round(UnifiedHeaderState.search-width-px / 1px)}px";
+                        color: Theme.text-primary;
+                        font-family: Theme.font-family-mono;
+                        font-size: 11px;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+                    UiControl {
+                        height: 24px;
+                        active: UnifiedHeaderState.sync-search-position;
+                        label: "Единая ось";
+                        clicked => { UnifiedHeaderState.toggle-sync-search(); }
+                    }
+                }
+            }
+
+            // Relevance filter
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                UiControl {
+                    height: 24px;
+                    active: UnifiedHeaderState.modal-filter-mode == 0;
+                    label: "Уместные";
+                    clicked => { UnifiedHeaderState.set-modal-filter(0); }
+                }
+                UiControl {
+                    height: 24px;
+                    active: UnifiedHeaderState.modal-filter-mode == 1;
+                    label: "Все виджеты";
+                    clicked => { UnifiedHeaderState.set-modal-filter(1); }
+                }
+            }
+
+            // Widget placement list
+            UiSurface {
+                vertical-stretch: 1;
+                surface-bg: Theme.bg-base;
+                border-tone: Theme.argus-zone-border;
+                ListView {
+                    for w[i] in UnifiedHeaderState.modal-widgets : HeaderWidgetConfigRow {
+                        item: w;
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: end;
+                UiControl {
+                    height: 26px;
+                    primary: true;
+                    label: "Готово";
+                    clicked => { UnifiedHeaderState.config-modal-open = false; }
+                }
+            }
+        }
+    }
+}

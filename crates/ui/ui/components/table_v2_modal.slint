@@ -1,0 +1,376 @@
+import { LineEdit, ListView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { ArgusDesignState } from "../argus_design_state.slint";
+import { UnifiedTableState, HeaderStatusState, ArgusColMeta } from "../argus_shell_state.slint";
+import { UiSurface } from "../primitives/ui_surface.slint";
+import { UiControl } from "../primitives/ui_control.slint";
+import { UiBadge } from "../primitives/ui_badge.slint";
+
+component ColConfigItem inherits Rectangle {
+    in property <ArgusColMeta> item;
+    height: 30px;
+    background: item-ta.has-hover ? Theme.bg-elevated : transparent;
+
+    item-ta := TouchArea { }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 8px;
+
+        // Visibility toggle checkbox (disabled for locked-left Title)
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 16px;
+                height: 16px;
+                border-radius: 3px;
+                background: root.item.visible ? Theme.accent : Theme.bg-base;
+                border-width: 1px;
+                border-color: root.item.visible ? Theme.accent : Theme.border-strong;
+                opacity: root.item.locked-left ? 0.55 : 1.0;
+
+                TouchArea {
+                    enabled: !root.item.locked-left;
+                    mouse-cursor: root.item.locked-left ? default : pointer;
+                    clicked => { UnifiedTableState.toggle-column-visible(root.item.id); }
+                }
+                if root.item.visible : Text {
+                    text: "✓";
+                    color: Theme.bg-base;
+                    font-size: 11px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        // Column name + group badge
+        Text {
+            text: root.item.label;
+            color: root.item.locked-left ? Theme.accent : Theme.text-primary;
+            font-size: max(11px, ArgusDesignState.base-font-size - 1px);
+            font-weight: root.item.locked-left ? 600 : 400;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+
+        VerticalLayout {
+            alignment: center;
+            UiBadge {
+                label: root.item.locked-left ? "Закрепл." : root.item.group-label;
+                semantic: root.item.is-action ? 2 : (root.item.locked-left ? 3 : 0);
+            }
+        }
+
+        // Width display (mono)
+        Text {
+            width: 44px;
+            text: "\{root.item.width-px}px";
+            color: Theme.text-muted;
+            font-family: Theme.font-family-mono;
+            font-size: 11px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+
+        // Pin L / • / R selector
+        HorizontalLayout {
+            spacing: 2px;
+            alignment: end;
+            for p-idx in [1, 0, 2] : VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 22px;
+                    height: 20px;
+                    border-radius: 3px;
+                    background: root.item.pin-mode == p-idx ? Theme.argus-selected-bg : (p-ta.has-hover ? Theme.bg-card : transparent);
+                    border-width: 1px;
+                    border-color: root.item.pin-mode == p-idx ? Theme.accent : Theme.argus-popover-border;
+                    opacity: root.item.locked-left && p-idx != 1 ? 0.3 : 1.0;
+
+                    p-ta := TouchArea {
+                        enabled: !root.item.locked-left;
+                        mouse-cursor: root.item.locked-left ? default : pointer;
+                        clicked => { UnifiedTableState.pin-column(root.item.id, p-idx); }
+                    }
+                    Text {
+                        text: p-idx == 1 ? "L" : (p-idx == 2 ? "R" : "•");
+                        color: root.item.pin-mode == p-idx ? Theme.accent : Theme.text-secondary;
+                        font-family: Theme.font-family-mono;
+                        font-size: 10px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        x: 0px;
+        y: parent.height - 1px;
+        width: parent.width;
+        height: 1px;
+        background: Theme.argus-header-divider.transparentize(0.65);
+    }
+}
+
+/// Configuration modal opened from `▦ Таблица`:
+/// 138-column master catalog filterable by 5 groups, live search, pin/visibility toggles,
+/// 26 summary metric checkboxes, width/date/checkbox modes, and built-in/custom presets.
+export component TableV2Modal inherits Rectangle {
+    background: #000000.transparentize(0.45);
+    TouchArea { clicked => { UnifiedTableState.config-modal-open = false; } }
+
+    property <bool> show-summaries-tab: false;
+
+    UiSurface {
+        width: min(parent.width - 40px, 820px);
+        height: min(parent.height - 40px, 640px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        surface-bg: Theme.argus-popover-bg;
+        border-tone: Theme.argus-popover-border;
+        corner-radius: Theme.radius-modal;
+        mica-glow: true;
+
+        TouchArea { } // absorb clicks inside modal
+
+        VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+
+            // Header
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: "Настройка таблицы (\{UnifiedTableState.total-catalog-count} колонок · 26 сводок)";
+                    color: Theme.text-primary;
+                    font-size: max(14px, ArgusDesignState.base-font-size + 2px);
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    UiControl {
+                        height: 26px;
+                        active: !root.show-summaries-tab;
+                        label: "Колонки (138)";
+                        clicked => { root.show-summaries-tab = false; }
+                    }
+                    UiControl {
+                        height: 26px;
+                        active: root.show-summaries-tab;
+                        label: "Сводка (26)";
+                        clicked => { root.show-summaries-tab = true; }
+                    }
+                    UiControl {
+                        height: 26px;
+                        quiet: true;
+                        label: "×";
+                        clicked => { UnifiedTableState.config-modal-open = false; }
+                    }
+                }
+            }
+
+            // Presets + display mode toggles
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                for pname in UnifiedTableState.preset-names : UiControl {
+                    height: 24px;
+                    active: UnifiedTableState.active-preset == pname;
+                    label: pname == "minimal" ? "Минимум" : (pname == "basic" ? "Базовый" : (pname == "extended" ? "Расширенный" : pname));
+                    clicked => { UnifiedTableState.apply-preset(pname); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                UiControl {
+                    height: 24px;
+                    active: UnifiedTableState.width-mode == 0;
+                    label: "Авто-ширина";
+                    clicked => { UnifiedTableState.set-width-mode(0); }
+                }
+                UiControl {
+                    height: 24px;
+                    active: UnifiedTableState.width-mode == 1;
+                    label: "Полная (скролл)";
+                    clicked => { UnifiedTableState.set-width-mode(1); }
+                }
+            }
+
+            if !root.show-summaries-tab : VerticalLayout {
+                vertical-stretch: 1;
+                spacing: 8px;
+
+                // Category filter strip (All + 5 groups)
+                HorizontalLayout {
+                    spacing: 4px;
+                    alignment: start;
+                    for cat[idx] in ["Все", "Общие", "Видео и кино", "Аудио и музыка", "Торренты и P2P", "Действия"] : UiControl {
+                        height: 24px;
+                        quiet: UnifiedTableState.modal-cat-filter != idx;
+                        active: UnifiedTableState.modal-cat-filter == idx;
+                        label: cat;
+                        clicked => {
+                            UnifiedTableState.modal-cat-filter = idx;
+                            UnifiedTableState.set-modal-filter(idx, UnifiedTableState.modal-search-text);
+                        }
+                    }
+                }
+
+                // Search bar
+                LineEdit {
+                    height: 28px;
+                    text <=> UnifiedTableState.modal-search-text;
+                    placeholder-text: "Поиск колонки по названию или идентификатору…";
+                    edited(txt) => { UnifiedTableState.set-modal-filter(UnifiedTableState.modal-cat-filter, txt); }
+                }
+
+                // Virtualized column catalog list
+                UiSurface {
+                    vertical-stretch: 1;
+                    surface-bg: Theme.bg-base;
+                    border-tone: Theme.argus-zone-border;
+                    ListView {
+                        for col-item[i] in UnifiedTableState.modal-columns : ColConfigItem {
+                            item: col-item;
+                        }
+                    }
+                }
+            }
+
+            if root.show-summaries-tab : VerticalLayout {
+                vertical-stretch: 1;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: "Отображаемые метрики в полосе сводки (Зона 4)";
+                        color: Theme.text-secondary;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                    }
+                    UiControl {
+                        height: 24px;
+                        active: HeaderStatusState.show-summary;
+                        label: HeaderStatusState.show-summary ? "Полоса: Вкл" : "Полоса: Выкл";
+                        clicked => { HeaderStatusState.toggle-show-summary(); }
+                    }
+                }
+
+                UiSurface {
+                    vertical-stretch: 1;
+                    surface-bg: Theme.bg-base;
+                    border-tone: Theme.argus-zone-border;
+                    ListView {
+                        for m[i] in HeaderStatusState.all-26-metrics : Rectangle {
+                            height: 30px;
+                            background: m-ta.has-hover ? Theme.bg-elevated : transparent;
+                            m-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { HeaderStatusState.toggle-metric(m.key); }
+                            }
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 8px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 16px;
+                                        height: 16px;
+                                        border-radius: 3px;
+                                        background: m.enabled ? Theme.accent : Theme.bg-surface;
+                                        border-width: 1px;
+                                        border-color: m.enabled ? Theme.accent : Theme.border-strong;
+                                        if m.enabled : Text {
+                                            text: "✓";
+                                            color: Theme.bg-base;
+                                            font-size: 11px;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                                Text {
+                                    text: m.label;
+                                    color: Theme.text-primary;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                }
+                                Text {
+                                    text: m.value;
+                                    color: m.semantic == 5 ? Theme.argus-status-error : Theme.text-muted;
+                                    font-family: Theme.font-family-mono;
+                                    font-size: 11px;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Footer: Custom preset save + decorator toggles + Reset
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    LineEdit {
+                        width: 170px;
+                        height: 26px;
+                        text <=> UnifiedTableState.custom-preset-name;
+                        placeholder-text: "Имя пресета…";
+                    }
+                    UiControl {
+                        height: 26px;
+                        label: "Сохранить пресет";
+                        clicked => {
+                            if (UnifiedTableState.custom-preset-name != "") {
+                                UnifiedTableState.save-custom-preset(UnifiedTableState.custom-preset-name);
+                                UnifiedTableState.custom-preset-name = "";
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    UiControl {
+                        height: 26px;
+                        active: UnifiedTableState.heat-tints;
+                        label: "Тепло";
+                        clicked => { UnifiedTableState.toggle-heat-tints(); }
+                    }
+                    UiControl {
+                        height: 26px;
+                        active: UnifiedTableState.show-progress-bar;
+                        label: "Прогресс";
+                        clicked => { UnifiedTableState.toggle-progress-bar(); }
+                    }
+                    UiControl {
+                        height: 26px;
+                        quiet: true;
+                        label: "Сброс";
+                        clicked => { UnifiedTableState.reset-tab(); }
+                    }
+                    UiControl {
+                        height: 26px;
+                        primary: true;
+                        label: "Готово";
+                        clicked => { UnifiedTableState.config-modal-open = false; }
+                    }
+                }
+            }
+        }
+    }
+}

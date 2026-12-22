@@ -1,0 +1,137 @@
+import { Theme } from "../theme.slint";
+import { ArgusDesignState } from "../argus_design_state.slint";
+
+/// Atomic Primitive 6: `UiSettingsRow`
+/// Strict 3-column Argus settings row:
+/// Col 1 (stretch): monochrome SVG 16x16 inside 28x28 box + title + description
+/// Col 2 (`settings-col2-width`): compact status/value/secondary slot
+/// Col 3 (`settings-col3-width`): right-aligned action/control capsule slot (`@children`)
+export component UiSettingsRow inherits Rectangle {
+    in property <string> title;
+    in property <string> description: "";
+    in property <string> value-label: "";
+    in property <color> value-color: Theme.text-secondary;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <bool> is-new: false;
+    in property <bool> compact: false;
+
+    min-height: ArgusDesignState.settings-row-height;
+    background: Theme.argus-table-bg;
+    clip: true;
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+        spacing: 12px;
+        alignment: start;
+
+        // Col 1: Icon + Title + Description
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            spacing: 10px;
+            alignment: start;
+
+            if root.has-icon : VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 28px;
+                    height: 28px;
+                    border-radius: min(ArgusDesignState.corner-radius, 6px);
+                    background: Theme.argus-header-bg;
+                    border-width: 1px;
+                    border-color: Theme.argus-zone-border;
+                    Image {
+                        source: root.icon;
+                        width: 16px;
+                        height: 16px;
+                        colorize: Theme.text-secondary;
+                    }
+                }
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    Text {
+                        text: root.title;
+                        color: Theme.text-primary;
+                        font-size: ArgusDesignState.base-font-size;
+                        font-weight: 500;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                    if root.is-new : Rectangle {
+                        height: 16px;
+                        border-radius: 3px;
+                        background: Theme.accent.transparentize(0.84);
+                        border-width: 1px;
+                        border-color: Theme.accent.transparentize(0.5);
+                        HorizontalLayout {
+                            padding-left: 5px;
+                            padding-right: 5px;
+                            Text {
+                                text: "Новое";
+                                color: Theme.accent;
+                                font-size: 9px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+
+                if root.description != "" : Text {
+                    text: root.description;
+                    color: Theme.text-secondary;
+                    font-size: max(10px, ArgusDesignState.base-font-size - 2px);
+                    wrap: word-wrap;
+                    overflow: elide;
+                }
+            }
+        }
+
+        // Col 2: Status / current value (hidden in very compact width)
+        if !root.compact && root.value-label != "" : Rectangle {
+            width: ArgusDesignState.settings-col2-width;
+            HorizontalLayout {
+                alignment: end;
+                padding-right: 4px;
+                Text {
+                    text: root.value-label;
+                    color: root.value-color;
+                    font-family: Theme.font-family-mono;
+                    font-size: max(10px, ArgusDesignState.base-font-size - 1px);
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+
+        // Col 3: Right-aligned uniform capsule control slot
+        HorizontalLayout {
+            min-width: root.compact ? 0px : ArgusDesignState.settings-col3-width;
+            alignment: end;
+            spacing: 6px;
+            @children
+        }
+    }
+
+    if ArgusDesignState.settings-grid-mode != 0 : Rectangle {
+        x: 0px;
+        y: parent.height - 1px;
+        width: parent.width;
+        height: 1px;
+        background: Theme.dark-mode
+            ? #ffffff.transparentize(1.0 - (ArgusDesignState.grid-opacity-pct / 100.0))
+            : Theme.argus-header-divider.transparentize(max(0.0, 1.0 - (ArgusDesignState.grid-opacity-pct / 100.0) * 3.0));
+    }
+}

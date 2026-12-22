@@ -1,0 +1,77 @@
+import { Theme } from "../theme.slint";
+import { ArgusDesignState } from "../argus_design_state.slint";
+
+/// Atomic Primitive 2: `UiControl`
+/// Unified button/chip/input/toggle capsule with Uniform Alignment Capsule sizing
+/// and a quiet borderless-until-hover mode for compact inside-table actions.
+export component UiControl inherits Rectangle {
+    in property <string> label: "";
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <bool> primary: false;
+    in property <bool> active: false;
+    in property <bool> quiet: false;
+    in property <bool> use-capsule: false;
+    in property <bool> enabled: true;
+    in property <string> tooltip: "";
+    callback clicked();
+
+    property <bool> is-pill: ArgusDesignState.capsule-style == 2;
+    property <bool> is-soft: ArgusDesignState.capsule-style == 1;
+    property <bool> draw-frame: !root.quiet || ta.has-hover || root.active || root.primary;
+
+    min-height: root.use-capsule ? ArgusDesignState.capsule-height : 28px;
+    min-width: root.use-capsule && ArgusDesignState.capsules-enabled ? ArgusDesignState.capsule-width : 0px;
+    border-radius: root.is-pill ? (self.height / 2) : ArgusDesignState.corner-radius;
+
+    background: root.primary
+        ? (ta.pressed ? Theme.argus-selected-bg : (ta.has-hover ? Theme.accent.transparentize(0.76) : Theme.argus-primary-btn-bg))
+        : (root.active
+            ? Theme.argus-selected-bg
+            : (ta.pressed
+                ? Theme.bg-pressed
+                : (ta.has-hover
+                    ? Theme.bg-elevated
+                    : (root.quiet ? transparent : (root.is-soft ? Theme.bg-surface : transparent)))));
+
+    border-width: root.draw-frame ? 1px : 0px;
+    border-color: root.primary
+        ? Theme.accent
+        : (root.active
+            ? Theme.argus-selected-bar
+            : (ta.has-hover ? Theme.border-strong : Theme.argus-popover-border));
+
+    opacity: root.enabled ? 1.0 : 0.45;
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: root.has-icon && root.label == "" ? 6px : 10px;
+        padding-right: root.has-icon && root.label == "" ? 6px : 10px;
+        spacing: 6px;
+        alignment: center;
+
+        if root.has-icon : VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 14px;
+                height: 14px;
+                colorize: (root.primary || root.active) ? Theme.accent : Theme.text-secondary;
+            }
+        }
+
+        if root.label != "" : Text {
+            text: root.label;
+            color: (root.primary || root.active) ? Theme.accent : Theme.text-primary;
+            font-size: max(10px, ArgusDesignState.base-font-size - 1px);
+            font-weight: (root.primary || root.active) ? 600 : 500;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}

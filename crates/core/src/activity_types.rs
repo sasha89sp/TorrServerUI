@@ -18,6 +18,7 @@ pub enum ActivityStatus {
     Skipped = 2,
     Success = 3,
     Error = 4,
+    Warn = 5,
 }
 
 impl ActivityStatus {
@@ -32,6 +33,30 @@ impl ActivityStatus {
             2 => Self::Skipped,
             3 => Self::Success,
             4 => Self::Error,
+            5 => Self::Warn,
+            _ => Self::Success,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Running => "running",
+            Self::Retry => "retry",
+            Self::Skipped => "skip",
+            Self::Success => "ok",
+            Self::Error => "error",
+            Self::Warn => "warn",
+        }
+    }
+
+    pub fn from_str_loose(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "running" => Self::Running,
+            "retry" => Self::Retry,
+            "skip" | "skipped" => Self::Skipped,
+            "ok" | "success" => Self::Success,
+            "warn" | "warning" => Self::Warn,
+            "error" | "err" => Self::Error,
             _ => Self::Success,
         }
     }
@@ -43,6 +68,7 @@ impl ActivityStatus {
             Self::Skipped => "Пропущено",
             Self::Success => "Успешно",
             Self::Error => "Ошибка",
+            Self::Warn => "Предупр.",
         }
     }
 
@@ -53,6 +79,7 @@ impl ActivityStatus {
             Self::Skipped => "○",
             Self::Success => "✓",
             Self::Error => "✕",
+            Self::Warn => "!",
         }
     }
 }
@@ -63,6 +90,7 @@ pub struct ActivityEvent {
     pub trace_id: u64,
     pub action: String,
     pub timestamp: String,
+    pub timestamp_ms: i64,
     pub module: String,
     pub status: ActivityStatus,
     pub step: String,
@@ -272,7 +300,7 @@ pub fn classify_logger_message(level: LogLevel, msg: &str) -> (&'static str, Act
 
     let status = match level {
         LogLevel::Error => ActivityStatus::Error,
-        LogLevel::Warn => ActivityStatus::Retry,
+        LogLevel::Warn => ActivityStatus::Warn,
         LogLevel::Info => {
             if low.contains("skip") || low.contains("не найден") || low.contains("пуст") {
                 ActivityStatus::Skipped

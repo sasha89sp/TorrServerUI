@@ -23,8 +23,10 @@
 
 ```text
 UserData/
-├── settings.json           # schema_version = 2, revision: u64, atomic .tmp + rename, extra flatten
-├── app_data.db             # SQLite WAL, busy_timeout = 5000, user_version = 2
+├── settings.json           # schema_version = 2, revision: u64, секции portable/device_local (совместим с плоским v2)
+├── design.json             # Argus Studio: 6 тем, 18 px-ползунков, GridMode, капсулы, декораторы (atomic .tmp + rename)
+├── layout.json             # 5 профилей устройств, 7 зон, diff-переопределения вкладок, is_new миграция (atomic)
+├── app_data.db             # SQLite WAL, busy_timeout = 5000, user_version = 2 (медиатека и плейлисты)
 ├── secrets.enc             # Зашифрованные секреты (DPAPI/Keychain или Мастер-пароль)
 ├── crash.log               # Отчёты паник с backtrace
 ├── Logs/

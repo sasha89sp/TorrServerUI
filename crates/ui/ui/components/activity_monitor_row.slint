@@ -11,11 +11,13 @@ export component ActivityMonitorRowView inherits Rectangle {
     property <color> st-col: row-data.status == 0 ? #38bdf8
         : (row-data.status == 1 ? #f59e0b
         : (row-data.status == 2 ? #6e6e77
-        : (row-data.status == 3 ? #34d399 : #fb7185)));
+        : (row-data.status == 3 ? #34d399
+        : (row-data.status == 5 ? #f59e0b : #fb7185))));
     property <string> st-glyph: row-data.status == 0 ? "● В работе"
         : (row-data.status == 1 ? "↻ Перебор"
         : (row-data.status == 2 ? "○ Пропуск"
-        : (row-data.status == 3 ? "✓ Успешно" : "✕ Ошибка")));
+        : (row-data.status == 3 ? "✓ Успешно"
+        : (row-data.status == 5 ? "! Предупр." : "✕ Ошибка"))));
     property <color> dur-col: row-data.slow-level == 2 ? #fb7185
         : (row-data.slow-level == 1 ? #d97706 : Theme.text-muted);
 

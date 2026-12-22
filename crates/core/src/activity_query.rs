@@ -117,7 +117,10 @@ impl ActivityStore {
                 }
                 match filter.status_filter {
                     1 if ev.status != ActivityStatus::Running => return false,
-                    2 if !matches!(ev.status, ActivityStatus::Retry | ActivityStatus::Skipped) => {
+                    2 if !matches!(
+                        ev.status,
+                        ActivityStatus::Retry | ActivityStatus::Skipped | ActivityStatus::Warn
+                    ) => {
                         return false
                     }
                     3 if ev.status != ActivityStatus::Error => return false,

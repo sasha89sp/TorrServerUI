@@ -1,0 +1,374 @@
+import { LineEdit, ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { ArgusDesignState } from "../argus_design_state.slint";
+import { UnifiedTableState, UnifiedHeaderState, HeaderStatusState } from "../argus_shell_state.slint";
+import { UiSurface } from "../primitives/ui_surface.slint";
+import { UiControl } from "../primitives/ui_control.slint";
+import { TableV2Modal } from "table_v2_modal.slint";
+import { HeaderConfigModal } from "header_config_modal.slint";
+
+component MenuRow inherits Rectangle {
+    in property <string> label;
+    in property <bool> danger: false;
+    in property <bool> enabled: true;
+    in property <bool> checked: false;
+    callback clicked();
+
+    height: 26px;
+    border-radius: 4px;
+    background: ta.has-hover && root.enabled ? Theme.bg-elevated : transparent;
+    opacity: root.enabled ? 1.0 : 0.45;
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 6px;
+        Text {
+            width: 14px;
+            text: root.checked ? "✓" : "";
+            color: Theme.accent;
+            font-size: 11px;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.label;
+            color: root.danger ? Theme.argus-status-error : Theme.text-primary;
+            font-size: max(11px, ArgusDesignState.base-font-size - 1px);
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+    }
+}
+
+/// Overlay layer for Step 2:
+/// - Cyan `#22d3ee` column-resize vertical guide
+/// - Clamped RMB header menu (sort, filter, group-by, pin, autofit, hide, configure)
+/// - Clamped RMB row menu (grouped actions, always includes hidden action columns)
+/// - Column filter popover
+/// - Header `Ещё ▾` overflow popover
+/// - Live status mini-log popover
+/// - `TableV2Modal` (`▦ Таблица`) and `HeaderConfigModal` (`⚙ Шапка`)
+export component UnifiedTableV2Overlays inherits Rectangle {
+    background: transparent;
+
+    property <bool> any-popover: UnifiedTableState.header-menu-open
+        || UnifiedTableState.filter-popover-open
+        || UnifiedTableState.row-menu-open
+        || UnifiedHeaderState.more-menu-open
+        || HeaderStatusState.mini-log-open;
+
+    // Click-away dimmer when any lightweight popover is open
+    if root.any-popover : TouchArea {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        clicked => {
+            UnifiedTableState.close-all-popovers();
+            UnifiedHeaderState.more-menu-open = false;
+            HeaderStatusState.mini-log-open = false;
+        }
+    }
+
+    // Cyan #22d3ee vertical guide line during column resize
+    if UnifiedTableState.resize-active : Rectangle {
+        x: max(0px, min(parent.width - 2px, UnifiedTableState.resize-guide-x));
+        y: 0px;
+        width: 2px;
+        height: parent.height;
+        background: #22d3ee;
+    }
+
+    // Clamped RMB Header Menu
+    if UnifiedTableState.header-menu-open : UiSurface {
+        width: 224px;
+        height: hdr-col.preferred-height + 8px;
+        x: max(8px, min(parent.width - self.width - 8px, UnifiedTableState.header-menu-x));
+        y: max(8px, min(parent.height - self.height - 8px, UnifiedTableState.header-menu-y));
+        surface-bg: Theme.argus-popover-bg;
+        border-tone: Theme.argus-popover-border;
+        TouchArea { }
+
+        hdr-col := VerticalLayout {
+            padding: 4px;
+            spacing: 1px;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                height: 20px;
+                Text {
+                    text: UnifiedTableState.header-menu-col-label;
+                    color: Theme.text-muted;
+                    font-size: 10px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+            MenuRow {
+                label: "Сортировать ↑ (по возр.)";
+                clicked => {
+                    UnifiedTableState.sort-dir(UnifiedTableState.header-menu-col-id, false);
+                    UnifiedTableState.close-all-popovers();
+                }
+            }
+            MenuRow {
+                label: "Сортировать ↓ (по убыв.)";
+                clicked => {
+                    UnifiedTableState.sort-dir(UnifiedTableState.header-menu-col-id, true);
+                    UnifiedTableState.close-all-popovers();
+                }
+            }
+            MenuRow {
+                label: "Фильтр по колонке…";
+                clicked => {
+                    let cid = UnifiedTableState.header-menu-col-id;
+                    let clbl = UnifiedTableState.header-menu-col-label;
+                    let mx = UnifiedTableState.header-menu-x;
+                    let my = UnifiedTableState.header-menu-y;
+                    UnifiedTableState.close-all-popovers();
+                    UnifiedTableState.open-filter-popover(cid, clbl, mx, my);
+                }
+            }
+            MenuRow {
+                label: UnifiedTableState.group-by-col == UnifiedTableState.header-menu-col-id
+                    ? "Снять группировку" : "Группировать по колонке";
+                clicked => {
+                    UnifiedTableState.set-group-by(
+                        UnifiedTableState.group-by-col == UnifiedTableState.header-menu-col-id
+                            ? "" : UnifiedTableState.header-menu-col-id
+                    );
+                    UnifiedTableState.close-all-popovers();
+                }
+            }
+            Rectangle { height: 1px; background: Theme.argus-header-divider.transparentize(0.6); }
+            MenuRow {
+                label: "Закрепить слева";
+                enabled: !UnifiedTableState.header-menu-col-locked;
+                checked: UnifiedTableState.header-menu-col-pin == 1;
+                clicked => {
+                    UnifiedTableState.pin-column(UnifiedTableState.header-menu-col-id, 1);
+                    UnifiedTableState.close-all-popovers();
+                }
+            }
+            MenuRow {
+                label: "Закрепить справа";
+                enabled: !UnifiedTableState.header-menu-col-locked;
+                checked: UnifiedTableState.header-menu-col-pin == 2;
+                clicked => {
+                    UnifiedTableState.pin-column(UnifiedTableState.header-menu-col-id, 2);
+                    UnifiedTableState.close-all-popovers();
+                }
+            }
+            MenuRow {
+                label: "Открепить";
+                enabled: !UnifiedTableState.header-menu-col-locked && UnifiedTableState.header-menu-col-pin != 0;
+                clicked => {
+                    UnifiedTableState.pin-column(UnifiedTableState.header-menu-col-id, 0);
+                    UnifiedTableState.close-all-popovers();
+                }
+            }
+            MenuRow {
+                label: "Автоширина";
+                clicked => {
+                    UnifiedTableState.autofit-column(UnifiedTableState.header-menu-col-id);
+                    UnifiedTableState.close-all-popovers();
+                }
+            }
+            MenuRow {
+                label: "Скрыть колонку";
+                enabled: !UnifiedTableState.header-menu-col-locked;
+                danger: true;
+                clicked => {
+                    UnifiedTableState.hide-column(UnifiedTableState.header-menu-col-id);
+                    UnifiedTableState.close-all-popovers();
+                }
+            }
+            Rectangle { height: 1px; background: Theme.argus-header-divider.transparentize(0.6); }
+            MenuRow {
+                label: "▦ Настроить все колонки…";
+                clicked => {
+                    UnifiedTableState.close-all-popovers();
+                    UnifiedTableState.config-modal-open = true;
+                }
+            }
+        }
+    }
+
+    // Column Filter Popover
+    if UnifiedTableState.filter-popover-open : UiSurface {
+        width: 240px;
+        height: 92px;
+        x: max(8px, min(parent.width - self.width - 8px, UnifiedTableState.filter-popover-x));
+        y: max(8px, min(parent.height - self.height - 8px, UnifiedTableState.filter-popover-y));
+        surface-bg: Theme.argus-popover-bg;
+        border-tone: Theme.argus-popover-border;
+        TouchArea { }
+
+        VerticalLayout {
+            padding: 8px;
+            spacing: 6px;
+            Text {
+                text: "Фильтр: " + UnifiedTableState.filter-popover-col-label;
+                color: Theme.text-secondary;
+                font-size: 11px;
+                overflow: elide;
+            }
+            LineEdit {
+                height: 26px;
+                text <=> UnifiedTableState.filter-popover-query;
+                placeholder-text: "Значение…";
+                accepted(txt) => {
+                    UnifiedTableState.set-column-filter(UnifiedTableState.filter-popover-col-id, txt);
+                    UnifiedTableState.close-all-popovers();
+                }
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 6px;
+                UiControl {
+                    height: 22px;
+                    quiet: true;
+                    label: "Сброс";
+                    clicked => {
+                        UnifiedTableState.set-column-filter(UnifiedTableState.filter-popover-col-id, "");
+                        UnifiedTableState.close-all-popovers();
+                    }
+                }
+                UiControl {
+                    height: 22px;
+                    primary: true;
+                    label: "OK";
+                    clicked => {
+                        UnifiedTableState.set-column-filter(
+                            UnifiedTableState.filter-popover-col-id,
+                            UnifiedTableState.filter-popover-query
+                        );
+                        UnifiedTableState.close-all-popovers();
+                    }
+                }
+            }
+        }
+    }
+
+    // Clamped RMB Row Menu (always includes hidden action columns)
+    if UnifiedTableState.row-menu-open : UiSurface {
+        width: 236px;
+        height: min(parent.height - 24px, row-menu-col.preferred-height + 8px);
+        x: max(8px, min(parent.width - self.width - 8px, UnifiedTableState.row-menu-x));
+        y: max(8px, min(parent.height - self.height - 8px, UnifiedTableState.row-menu-y));
+        surface-bg: Theme.argus-popover-bg;
+        border-tone: Theme.argus-popover-border;
+        TouchArea { }
+
+        row-menu-col := VerticalLayout {
+            padding: 4px;
+            spacing: 1px;
+            if UnifiedTableState.row-menu-title != "" : Text {
+                text: UnifiedTableState.row-menu-title;
+                color: Theme.text-muted;
+                font-size: 10px;
+                font-weight: 600;
+                height: 20px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            for mi[i] in UnifiedTableState.row-menu-items : VerticalLayout {
+                spacing: 1px;
+                if mi.separator-before : Rectangle {
+                    height: 1px;
+                    background: Theme.argus-header-divider.transparentize(0.6);
+                }
+                MenuRow {
+                    label: mi.label;
+                    danger: mi.danger;
+                    enabled: mi.enabled;
+                    checked: mi.checked;
+                    clicked => {
+                        UnifiedTableState.row-menu-action-clicked(UnifiedTableState.row-menu-row-id, mi.id);
+                        UnifiedTableState.close-all-popovers();
+                    }
+                }
+            }
+        }
+    }
+
+    // Header `Ещё ▾` Overflow Popover
+    if UnifiedHeaderState.more-menu-open : UiSurface {
+        width: 210px;
+        height: more-col.preferred-height + 8px;
+        x: max(8px, min(parent.width - self.width - 8px, UnifiedHeaderState.more-menu-x - self.width + 64px));
+        y: max(8px, min(parent.height - self.height - 8px, UnifiedHeaderState.more-menu-y));
+        surface-bg: Theme.argus-popover-bg;
+        border-tone: Theme.argus-popover-border;
+        TouchArea { }
+
+        more-col := VerticalLayout {
+            padding: 4px;
+            spacing: 1px;
+            for mw[i] in UnifiedHeaderState.more-menu-widgets : MenuRow {
+                label: mw.label;
+                clicked => {
+                    UnifiedHeaderState.more-menu-open = false;
+                    UnifiedHeaderState.widget-clicked(mw.id);
+                }
+            }
+        }
+    }
+
+    // Live Status Mini-Log Popover (Zone 4 right widget)
+    if HeaderStatusState.mini-log-open : UiSurface {
+        width: min(parent.width - 24px, 380px);
+        height: min(parent.height - 40px, 240px);
+        x: max(8px, min(parent.width - self.width - 8px, HeaderStatusState.mini-log-x - self.width + 120px));
+        y: max(8px, min(parent.height - self.height - 8px, HeaderStatusState.mini-log-y));
+        surface-bg: Theme.argus-popover-bg;
+        border-tone: Theme.argus-popover-border;
+        TouchArea { }
+
+        VerticalLayout {
+            padding: 8px;
+            spacing: 6px;
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: "Журнал событий (мини)";
+                    color: Theme.text-primary;
+                    font-size: 12px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                UiControl {
+                    height: 22px;
+                    quiet: true;
+                    label: "×";
+                    clicked => { HeaderStatusState.mini-log-open = false; }
+                }
+            }
+            ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    spacing: 3px;
+                    for line[i] in HeaderStatusState.mini-log-lines : Text {
+                        text: line;
+                        color: Theme.text-secondary;
+                        font-family: Theme.font-family-mono;
+                        font-size: 10px;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+
+    if UnifiedTableState.config-modal-open : TableV2Modal {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+    }
+    if UnifiedHeaderState.config-modal-open : HeaderConfigModal {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+    }
+}

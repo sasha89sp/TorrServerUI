@@ -1,0 +1,344 @@
+import { Theme } from "../theme.slint";
+import { ArgusDesignState } from "../argus_design_state.slint";
+import { ArgusCellVal, ArgusTableRowData, UnifiedTableState } from "../argus_shell_state.slint";
+import { UiTableRow } from "../primitives/ui_table_row.slint";
+
+component DataCellV2 inherits Rectangle {
+    in property <ArgusCellVal> cell-data;
+    in property <string> row-id;
+    in property <bool> row-checked;
+    in property <bool> row-hovered;
+    in property <length> cell-width;
+    in property <string> type-glyph: "";
+
+    property <color> heat-tone: cell-data.heat-kind == 1 ? Theme.argus-heat-seeds
+        : (cell-data.heat-kind == 2 ? Theme.argus-heat-size
+        : (cell-data.heat-kind == 3 ? Theme.argus-heat-lossless
+        : (cell-data.heat-kind == 4 ? #2dd4bf
+        : (cell-data.heat-kind == 5 ? Theme.argus-status-ok
+        : (cell-data.heat-kind == 6 ? Theme.argus-status-error : transparent)))));
+
+    property <color> fg: cell-data.semantic == 1 ? Theme.argus-status-ok
+        : (cell-data.semantic == 2 ? Theme.argus-status-running
+        : (cell-data.semantic == 3 ? Theme.argus-status-warn
+        : (cell-data.semantic == 4 ? Theme.argus-status-skip
+        : (cell-data.semantic == 5 ? Theme.argus-status-error : Theme.text-primary))));
+
+    property <bool> show-cb: cell-data.col-id == "select_cb" && (
+        UnifiedTableState.checkbox-mode == 2
+        || (UnifiedTableState.checkbox-mode == 1 && UnifiedTableState.selected-count > 0)
+        || root.row-hovered || root.row-checked
+    );
+
+    width: root.cell-width;
+    background: (UnifiedTableState.heat-tints && ArgusDesignState.heatmaps-enabled && cell-data.heat-strength > 0.01)
+        ? root.heat-tone.transparentize(max(0.74, 1.0 - (0.05 + cell-data.heat-strength * 0.22)))
+        : transparent;
+    clip: true;
+
+    // Inline progress fill bar inside progress % cell
+    if UnifiedTableState.show-progress-bar && cell-data.progress >= 0.0 : Rectangle {
+        x: 0px;
+        y: parent.height - 4px;
+        width: max(2px, parent.width * min(1.0, cell-data.progress));
+        height: 2px;
+        background: Theme.argus-status-running;
+    }
+
+    // Standalone compact action column (34-40 px)
+    if cell-data.is-action : Rectangle {
+        width: parent.width;
+        height: parent.height;
+        act-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { UnifiedTableState.row-action-clicked(root.row-id, cell-data.col-id); }
+        }
+        Rectangle {
+            x: 3px; y: 4px; width: max(24px, parent.width - 6px); height: max(20px, parent.height - 8px);
+            border-radius: 4px;
+            background: act-ta.has-hover ? Theme.bg-elevated : transparent;
+            border-width: act-ta.has-hover ? 1px : 0px;
+            border-color: Theme.border-strong;
+            Text {
+                text: cell-data.action-glyph;
+                color: act-ta.has-hover ? Theme.accent : Theme.text-secondary;
+                font-size: 11px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    // Checkbox column
+    if cell-data.col-id == "select_cb" : Rectangle {
+        width: parent.width;
+        height: parent.height;
+        cb-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { UnifiedTableState.row-toggle-check(root.row-id); }
+        }
+        if root.show-cb : Rectangle {
+            x: (parent.width - 15px) / 2;
+            y: (parent.height - 15px) / 2;
+            width: 15px;
+            height: 15px;
+            border-radius: 3px;
+            background: root.row-checked ? Theme.accent : Theme.bg-surface;
+            border-width: 1px;
+            border-color: root.row-checked ? Theme.accent : Theme.border-strong;
+            if root.row-checked : Text {
+                text: "✓";
+                color: Theme.text-on-accent;
+                font-size: 10px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    // Inline 1-5 star rating column
+    if cell-data.col-id == "my_rating" : HorizontalLayout {
+        padding-left: 6px; padding-right: 6px; spacing: 1px; alignment: center;
+        for star in [1, 2, 3, 4, 5] : Rectangle {
+            width: 14px; height: 22px;
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { UnifiedTableState.set-inline-rating(root.row-id, star); }
+            }
+            Text {
+                text: star <= cell-data.rating-stars ? "★" : "☆";
+                color: star <= cell-data.rating-stars ? #f59e0b : Theme.text-muted;
+                font-size: 11px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    // Regular text / mono / badge cell with double-click inline edit & full tooltip on hover
+    if !cell-data.is-action && cell-data.col-id != "select_cb" && cell-data.col-id != "my_rating" : Rectangle {
+        width: parent.width;
+        height: parent.height;
+        cell-ta := TouchArea {
+            moved => {
+                if (cell-data.text != "" && cell-data.text != "—") {
+                    UnifiedTableState.hover-tooltip = cell-data.text;
+                }
+            }
+            double-clicked => {
+                if (cell-data.editable) {
+                    UnifiedTableState.inline-edit-row-id = root.row-id;
+                    UnifiedTableState.inline-edit-col-id = cell-data.col-id;
+                    UnifiedTableState.inline-edit-value = cell-data.text == "—" ? "" : cell-data.text;
+                    UnifiedTableState.inline-edit-active = true;
+                }
+            }
+        }
+        HorizontalLayout {
+            padding-left: 7px; padding-right: 7px;
+            Text {
+                text: cell-data.text != "" ? cell-data.text : "—";
+                color: cell-data.text == "—" || cell-data.text == "" ? Theme.text-muted : root.fg;
+                font-family: cell-data.mono ? Theme.font-family-mono : Theme.font-family-ui;
+                font-size: max(10px, ArgusDesignState.base-font-size - (cell-data.mono ? 1px : 0px));
+                horizontal-alignment: cell-data.right-align ? right : left;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+
+    // Optional vertical grid line
+    if ArgusDesignState.grid-mode == 2 : Rectangle {
+        x: parent.width - 1px; y: 0px; width: 1px; height: parent.height;
+        background: Theme.dark-mode
+            ? #ffffff.transparentize(1.0 - (ArgusDesignState.grid-opacity-pct / 100.0))
+            : Theme.argus-header-divider.transparentize(max(0.0, 1.0 - (ArgusDesignState.grid-opacity-pct / 100.0) * 3.0));
+    }
+}
+
+/// Complete single-line row for `UnifiedTableV2`.
+/// Enforces strict invariant: `Название` contains ONLY `[thumbnail/icon] + [clean title + year]`.
+export component UnifiedTableV2Row inherits UiTableRow {
+    in property <ArgusTableRowData> row-data;
+    in property <length> title-width: 320px;
+    in property <length> left-width: 354px;
+    in property <length> right-width: 214px;
+    in property <length> middle-width: 960px;
+    in property <length> scroll-x: 0px;
+    in property <bool> show-left-fade: false;
+    in property <bool> show-right-fade: false;
+
+    row-index: row-data.row-index;
+    selected: row-data.selected;
+    progress: row-data.progress;
+    ambient-tint: row-data.ambient-tint;
+    clicked => {
+        if (row-data.is-group-header) {
+            UnifiedTableState.toggle-group-collapsed(row-data.row-id);
+        } else {
+            UnifiedTableState.row-clicked(row-data.row-id);
+        }
+    }
+    double-clicked => {
+        if (!row-data.is-group-header && !row-data.is-skeleton) {
+            UnifiedTableState.row-double-clicked(row-data.row-id);
+        }
+    }
+
+    // Hover tracking for hover-freeze + checkbox reveal + RMB row menu
+    row-ta := TouchArea {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        moved => { UnifiedTableState.hover-freeze-active = true; }
+        pointer-event(ev) => {
+            if (!row-data.is-group-header && !row-data.is-skeleton
+                && ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                UnifiedTableState.open-row-menu(
+                    row-data.row-id,
+                    row-data.clean-title,
+                    self.absolute-position.x + self.mouse-x,
+                    self.absolute-position.y + self.mouse-y
+                );
+            }
+        }
+    }
+
+    // Skeleton shimmer row
+    if row-data.is-skeleton : HorizontalLayout {
+        padding-left: 12px; padding-right: 12px; spacing: 12px; alignment: start;
+        Rectangle { y: 6px; width: 24px; height: max(18px, parent.height - 12px); border-radius: 4px; background: Theme.bg-elevated; }
+        Rectangle { y: 12px; width: 210px; height: 12px; border-radius: 4px; background: Theme.bg-elevated; }
+        Rectangle { y: 12px; width: 110px; height: 12px; border-radius: 4px; background: Theme.bg-surface; }
+        Rectangle { y: 12px; width: 70px; height: 12px; border-radius: 4px; background: Theme.bg-surface; }
+    }
+
+    // Collapsible Group By header row
+    if row-data.is-group-header && !row-data.is-skeleton : HorizontalLayout {
+        padding-left: 10px; padding-right: 12px; spacing: 8px; alignment: start;
+        Text { text: row-data.group-collapsed ? "▸" : "▾"; color: Theme.accent; font-size: 12px; vertical-alignment: center; }
+        Text { text: row-data.group-label; color: Theme.text-primary; font-size: ArgusDesignState.base-font-size; font-weight: 700; vertical-alignment: center; overflow: elide; }
+        Text { text: row-data.group-meta; color: Theme.text-secondary; font-family: Theme.font-family-mono; font-size: 11px; vertical-alignment: center; overflow: elide; }
+    }
+
+    // Data row split into Pinned Left + Scrollable Middle + Pinned Right
+    if !row-data.is-group-header && !row-data.is-skeleton : Rectangle {
+        width: parent.width;
+        height: parent.height;
+
+        // 1. Middle scrollable columns
+        Rectangle {
+            x: root.left-width;
+            y: 0px;
+            width: max(0px, parent.width - root.left-width - root.right-width);
+            height: parent.height;
+            clip: true;
+
+            HorizontalLayout {
+                x: root.scroll-x;
+                y: 0px;
+                width: root.middle-width;
+                height: parent.height;
+                spacing: 0px;
+                for cval in row-data.mid-cells : DataCellV2 {
+                    cell-data: cval;
+                    row-id: row-data.row-id;
+                    row-checked: row-data.checked;
+                    row-hovered: row-ta.has-hover;
+                    cell-width: cval.width-px * 1px;
+                }
+            }
+        }
+
+        // 2. Left pinned columns (`select_cb` + STRICT single-line `Название`)
+        Rectangle {
+            x: 0px; y: 0px; width: root.left-width; height: parent.height;
+            background: root.background;
+            HorizontalLayout {
+                spacing: 0px;
+                for cval in row-data.left-cells : Rectangle {
+                    width: cval.col-id == "title" ? root.title-width : (cval.width-px * 1px);
+                    height: parent.height;
+                    if cval.col-id != "title" : DataCellV2 {
+                        cell-data: cval;
+                        row-id: row-data.row-id;
+                        row-checked: row-data.checked;
+                        row-hovered: row-ta.has-hover;
+                        cell-width: parent.width;
+                    }
+                    // STRICT single-line `Название`: ONLY [tree indent/toggle] + [thumb/icon] + [clean title + year]
+                    if cval.col-id == "title" : HorizontalLayout {
+                        padding-left: 8px + row-data.tree-depth * 14px;
+                        padding-right: 8px;
+                        spacing: 7px;
+                        alignment: start;
+
+                        if row-data.is-tree-parent : Rectangle {
+                            width: 14px; height: 20px; y: (parent.height - 20px) / 2;
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { UnifiedTableState.toggle-tree-expanded(row-data.row-id); }
+                            }
+                            Text {
+                                text: row-data.tree-expanded ? "▾" : "▸";
+                                color: Theme.text-secondary; font-size: 11px;
+                                horizontal-alignment: center; vertical-alignment: center;
+                            }
+                        }
+
+                        Rectangle {
+                            width: min(ArgusDesignState.poster-size, max(20px, parent.height - 8px));
+                            height: min(ArgusDesignState.poster-size, max(20px, parent.height - 8px));
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 4px;
+                            background: Theme.bg-surface;
+                            border-width: 1px;
+                            border-color: Theme.argus-zone-border;
+                            clip: true;
+
+                            if row-data.has-thumb : Image {
+                                source: row-data.thumb;
+                                width: parent.width; height: parent.height;
+                                image-fit: cover;
+                            }
+                            if !row-data.has-thumb : Text {
+                                text: row-data.type-glyph != "" ? row-data.type-glyph : "▤";
+                                color: Theme.text-muted; font-size: 11px;
+                                horizontal-alignment: center; vertical-alignment: center;
+                            }
+                        }
+
+                        Text {
+                            text: row-data.clean-title;
+                            color: row-data.selected ? Theme.text-primary : (Theme.dark-mode ? #f4f4f5 : Theme.text-primary);
+                            font-size: ArgusDesignState.base-font-size;
+                            font-weight: row-data.selected ? 600 : 500;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+            Rectangle { x: parent.width - 1px; y: 0px; width: 1px; height: parent.height; background: Theme.argus-header-divider; }
+        }
+
+        // 3. Right pinned standalone action columns (34-40 px each)
+        if root.right-width > 0px : Rectangle {
+            x: parent.width - root.right-width; y: 0px; width: root.right-width; height: parent.height;
+            background: root.background;
+            Rectangle { x: 0px; y: 0px; width: 1px; height: parent.height; background: Theme.argus-header-divider; }
+            HorizontalLayout {
+                spacing: 0px;
+                for cval in row-data.right-cells : DataCellV2 {
+                    cell-data: cval;
+                    row-id: row-data.row-id;
+                    row-checked: row-data.checked;
+                    row-hovered: row-ta.has-hover;
+                    cell-width: cval.width-px * 1px;
+                }
+            }
+        }
+    }
+}

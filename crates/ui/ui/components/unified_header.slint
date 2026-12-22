@@ -1,0 +1,238 @@
+import { LineEdit } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { ArgusDesignState } from "../argus_design_state.slint";
+import { UnifiedHeaderState, ArgusHeaderWidgetItem } from "../argus_shell_state.slint";
+import { UiSurface } from "../primitives/ui_surface.slint";
+import { UiControl } from "../primitives/ui_control.slint";
+
+component HeaderWidgetChip inherits UiControl {
+    in property <ArgusHeaderWidgetItem> item;
+    height: 26px;
+    label: root.item.label;
+    primary: root.item.primary-accent;
+    quiet: !root.item.primary-accent;
+    clicked => { UnifiedHeaderState.widget-clicked(root.item.id); }
+}
+
+/// Zone 3 (`UnifiedHeader`):
+/// Strict 3-zone geometry across all tabs driven by `header_widgets`:
+/// - Optional above-header mini-player slot
+/// - Row 1: left widgets | fixed-axis smart search (min 180px) | right slot (1 primary + 1–2 frequent + `Ещё ▾`)
+/// - Auto-hiding Row 2 (left/right filters & sort)
+/// - Optional Row 3 quick bar
+export component UnifiedHeader inherits Rectangle {
+    in property <bool> show-mini-player: UnifiedHeaderState.show-mini-player-slot;
+    in property <string> mini-player-title: "";
+
+    property <bool> has-row2: UnifiedHeaderState.show-row2 && (UnifiedHeaderState.row2-left-widgets.length > 0 || UnifiedHeaderState.row2-right-widgets.length > 0);
+    property <bool> has-row3: UnifiedHeaderState.show-row3 && UnifiedHeaderState.row3-widgets.length > 0;
+    property <bool> has-more: UnifiedHeaderState.more-menu-widgets.length > 0;
+
+    background: transparent;
+    changed width => { UnifiedHeaderState.header-width-changed(self.width / 1px); }
+
+    VerticalLayout {
+        spacing: 0px;
+
+        // Optional mini-player slot above header
+        if root.show-mini-player && root.mini-player-title != "" : UiSurface {
+            height: 28px;
+            surface-bg: Theme.bg-surface;
+            show-border: false;
+            show-bottom-divider: true;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 8px;
+                alignment: space-between;
+                Text {
+                    text: "♪ " + root.mini-player-title;
+                    color: Theme.text-secondary;
+                    font-size: max(10px, ArgusDesignState.base-font-size - 2px);
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                UiControl {
+                    height: 22px;
+                    quiet: true;
+                    label: "Открыть плеер";
+                    clicked => { UnifiedHeaderState.widget-clicked("open_mini_player"); }
+                }
+            }
+        }
+
+        // Row 1: Fixed-axis L / Center Search / R
+        UiSurface {
+            height: max(32px, ArgusDesignState.header-row1-height + 8px);
+            surface-bg: Theme.bg-surface;
+            corner-radius: 0px;
+            show-border: false;
+            show-bottom-divider: true;
+            mica-glow: true;
+
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 8px;
+                alignment: space-between;
+
+                // Row 1 Left
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    horizontal-stretch: UnifiedHeaderState.sync-search-position ? 1 : 0;
+                    for w[i] in UnifiedHeaderState.row1-left-widgets : VerticalLayout {
+                        alignment: center;
+                        HeaderWidgetChip { item: w; }
+                    }
+                }
+
+                // Row 1 Center: Smart search (guaranteed min 180px, fixed axis when synced)
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: UnifiedHeaderState.sync-search-position ? 0 : 1;
+                    Rectangle {
+                        min-width: 180px;
+                        preferred-width: UnifiedHeaderState.search-width-px;
+                        max-width: max(180px, min(760px, root.width * 0.56));
+                        height: 28px;
+                        border-radius: ArgusDesignState.corner-radius;
+                        background: Theme.bg-base;
+                        border-width: 1px;
+                        border-color: search-edit.has-focus ? Theme.accent : Theme.argus-popover-border;
+
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 6px;
+                            spacing: 6px;
+
+                            Text {
+                                text: "⌕";
+                                color: search-edit.has-focus ? Theme.accent : Theme.text-muted;
+                                font-size: 13px;
+                                vertical-alignment: center;
+                            }
+
+                            search-edit := LineEdit {
+                                horizontal-stretch: 1;
+                                height: 24px;
+                                text <=> UnifiedHeaderState.search-text;
+                                placeholder-text: UnifiedHeaderState.search-placeholder;
+                                font-size: max(11px, ArgusDesignState.base-font-size - 1px);
+                                edited(txt) => { UnifiedHeaderState.search-changed(txt); }
+                                accepted(txt) => { UnifiedHeaderState.search-submitted(txt); }
+                            }
+
+                            if UnifiedHeaderState.search-text != "" : VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 18px;
+                                    height: 18px;
+                                    border-radius: 4px;
+                                    background: clr-ta.has-hover ? Theme.bg-elevated : transparent;
+                                    clr-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            UnifiedHeaderState.search-text = "";
+                                            UnifiedHeaderState.search-changed("");
+                                        }
+                                    }
+                                    Text {
+                                        text: "×";
+                                        color: Theme.text-muted;
+                                        font-size: 13px;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Row 1 Right: 1 primary accent + 1–2 frequent + overflow `Ещё ▾`
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: end;
+                    horizontal-stretch: UnifiedHeaderState.sync-search-position ? 1 : 0;
+
+                    for w[i] in UnifiedHeaderState.row1-right-widgets : VerticalLayout {
+                        alignment: center;
+                        HeaderWidgetChip { item: w; }
+                    }
+
+                    if root.has-more : VerticalLayout {
+                        alignment: center;
+                        more-btn := UiControl {
+                            height: 26px;
+                            label: "Ещё ▾";
+                            active: UnifiedHeaderState.more-menu-open;
+                            quiet: true;
+                            clicked => {
+                                UnifiedHeaderState.more-menu-x = more-btn.absolute-position.x;
+                                UnifiedHeaderState.more-menu-y = more-btn.absolute-position.y + more-btn.height + 4px;
+                                UnifiedHeaderState.more-menu-open = !UnifiedHeaderState.more-menu-open;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Row 2: Auto-hiding filters & sort strip
+        if root.has-row2 : UiSurface {
+            height: max(28px, ArgusDesignState.header-row2-height);
+            surface-bg: Theme.bg-base;
+            corner-radius: 0px;
+            show-border: false;
+            show-bottom-divider: true;
+
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 6px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    horizontal-stretch: 1;
+                    for w[i] in UnifiedHeaderState.row2-left-widgets : VerticalLayout {
+                        alignment: center;
+                        HeaderWidgetChip { item: w; }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: end;
+                    for w[i] in UnifiedHeaderState.row2-right-widgets : VerticalLayout {
+                        alignment: center;
+                        HeaderWidgetChip { item: w; }
+                    }
+                }
+            }
+        }
+
+        // Row 3: Optional extension bar
+        if root.has-row3 : UiSurface {
+            height: 30px;
+            surface-bg: Theme.bg-surface;
+            corner-radius: 0px;
+            show-border: false;
+            show-bottom-divider: true;
+
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 6px;
+                alignment: start;
+                for w[i] in UnifiedHeaderState.row3-widgets : VerticalLayout {
+                    alignment: center;
+                    HeaderWidgetChip { item: w; }
+                }
+            }
+        }
+    }
+}

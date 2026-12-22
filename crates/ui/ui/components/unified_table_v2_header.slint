@@ -1,0 +1,192 @@
+import { Theme } from "../theme.slint";
+import { ArgusDesignState } from "../argus_design_state.slint";
+import { ArgusColMeta } from "../argus_shell_state.slint";
+import { UnifiedTableState } from "../argus_shell_state.slint";
+
+/// Sticky column header cell for `UnifiedTableV2`:
+/// - Click sorts; Shift+Click builds multi-level sort stack with badges `1`, `2`, `3`
+/// - Drag border resizes with cyan `#22d3ee` guide; double-click autofits
+/// - Drag header reorders (except locked-left `Название`)
+/// - Filter icon `▽` opens column filter popover; RMB opens full header menu
+export component UnifiedTableV2HeaderCell inherits Rectangle {
+    in property <ArgusColMeta> col-meta;
+    in property <length> cell-width;
+
+    property <bool> is-sorted: col-meta.sort-rank > 0;
+    property <bool> resizing: false;
+    property <length> drag-start-abs-x: 0px;
+    property <int> drag-start-width: 0;
+
+    width: root.cell-width;
+    height: 32px;
+    background: UnifiedTableState.drag-col-id == col-meta.id
+        ? Theme.argus-selected-bg
+        : (hdr-ta.has-hover ? (Theme.dark-mode ? #23262d : Theme.bg-elevated) : transparent);
+    clip: true;
+
+    hdr-ta := TouchArea {
+        x: 0px;
+        y: 0px;
+        width: max(0px, parent.width - (col-meta.is-action ? 0px : 6px));
+        height: parent.height;
+        mouse-cursor: col-meta.sortable ? pointer : default;
+
+        moved => {
+            if (!col-meta.locked-left && self.pressed && abs(self.mouse-x - self.pressed-x) > 8px) {
+                UnifiedTableState.drag-col-id = col-meta.id;
+            }
+        }
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                UnifiedTableState.open-header-menu(
+                    col-meta.id,
+                    col-meta.label,
+                    col-meta.locked-left,
+                    col-meta.pin-mode,
+                    self.absolute-position.x + self.mouse-x,
+                    self.absolute-position.y + self.mouse-y
+                );
+            }
+            if (ev.kind == PointerEventKind.up && ev.button == PointerEventButton.left) {
+                if (UnifiedTableState.drag-col-id == col-meta.id && abs(self.mouse-x - self.pressed-x) > 10px) {
+                    UnifiedTableState.drag-col-id = "";
+                    UnifiedTableState.reorder-column-by-offset(
+                        col-meta.id,
+                        round((self.mouse-x - self.pressed-x) / 1px)
+                    );
+                } else if (abs(self.mouse-x - self.pressed-x) <= 8px && col-meta.sortable) {
+                    UnifiedTableState.drag-col-id = "";
+                    UnifiedTableState.sort-by(col-meta.id, ev.modifiers.shift);
+                } else {
+                    UnifiedTableState.drag-col-id = "";
+                }
+            }
+            if (ev.kind == PointerEventKind.cancel && UnifiedTableState.drag-col-id == col-meta.id) {
+                UnifiedTableState.drag-col-id = "";
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: col-meta.is-action ? 2px : (col-meta.locked-left ? 10px : 7px);
+        padding-right: col-meta.is-action ? 2px : 8px;
+        spacing: 3px;
+        alignment: col-meta.is-action ? center : start;
+
+        if col-meta.pin-mode != 0 && !col-meta.is-action && !col-meta.locked-left : Text {
+            text: col-meta.pin-mode == 1 ? "◂" : "▸";
+            color: Theme.accent.transparentize(0.25);
+            font-size: 9px;
+            vertical-alignment: center;
+        }
+
+        if col-meta.right-align && root.is-sorted : Text {
+            text: (col-meta.sort-rank > 1 ? "\{col-meta.sort-rank}" : "") + (col-meta.sort-desc ? "↓" : "↑");
+            color: #22d3ee;
+            font-family: Theme.font-family-mono;
+            font-size: 10px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: col-meta.is-action ? col-meta.action-glyph : col-meta.label;
+            color: root.is-sorted ? #22d3ee : Theme.text-secondary;
+            font-size: max(10px, ArgusDesignState.base-font-size - 2px);
+            font-weight: root.is-sorted ? 700 : 600;
+            horizontal-alignment: col-meta.is-action ? center : (col-meta.right-align ? right : left);
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+
+        if !col-meta.right-align && root.is-sorted && !col-meta.is-action : Text {
+            text: (col-meta.sort-rank > 1 ? "\{col-meta.sort-rank}" : "") + (col-meta.sort-desc ? "↓" : "↑");
+            color: #22d3ee;
+            font-family: Theme.font-family-mono;
+            font-size: 10px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+
+        if col-meta.filterable && (hdr-ta.has-hover || col-meta.has-filter) && !col-meta.is-action : Rectangle {
+            width: 14px;
+            height: 18px;
+            border-radius: 3px;
+            background: col-meta.has-filter ? Theme.accent.transparentize(0.75) : transparent;
+            f-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    UnifiedTableState.open-filter-popover(
+                        col-meta.id,
+                        col-meta.label,
+                        self.absolute-position.x,
+                        self.absolute-position.y + 20px
+                    );
+                }
+            }
+            Text {
+                text: "▽";
+                color: col-meta.has-filter ? #22d3ee : Theme.text-muted;
+                font-size: 10px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    if root.is-sorted : Rectangle {
+        x: 0px;
+        y: parent.height - 2px;
+        width: parent.width;
+        height: 2px;
+        background: #22d3ee;
+    }
+
+    // Vertical grid divider / cyan resize handle
+    if !col-meta.is-action : Rectangle {
+        x: parent.width - 5px;
+        y: 0px;
+        width: 6px;
+        height: parent.height;
+        res-ta := TouchArea {
+            mouse-cursor: col-resize;
+            double-clicked => {
+                root.resizing = false;
+                UnifiedTableState.resize-active = false;
+                UnifiedTableState.autofit-column(col-meta.id);
+            }
+            moved => {
+                if (root.resizing && self.pressed) {
+                    UnifiedTableState.resize-guide-x = self.absolute-position.x + self.mouse-x;
+                    UnifiedTableState.resize-column(
+                        col-meta.id,
+                        root.drag-start-width + round((self.absolute-position.x + self.mouse-x - root.drag-start-abs-x) / 1px)
+                    );
+                }
+            }
+            pointer-event(ev) => {
+                if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                    root.resizing = true;
+                    root.drag-start-abs-x = self.absolute-position.x + self.mouse-x;
+                    root.drag-start-width = round(root.cell-width / 1px);
+                    UnifiedTableState.resize-active = true;
+                    UnifiedTableState.resize-guide-x = root.drag-start-abs-x;
+                }
+                if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
+                    root.resizing = false;
+                    UnifiedTableState.resize-active = false;
+                }
+            }
+        }
+        Rectangle {
+            x: 4px;
+            y: 5px;
+            width: 1px;
+            height: parent.height - 10px;
+            background: (res-ta.has-hover || root.resizing)
+                ? #22d3ee
+                : Theme.argus-header-divider.transparentize(0.25);
+        }
+    }
+}

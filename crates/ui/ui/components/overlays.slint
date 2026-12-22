@@ -22,7 +22,7 @@ import { DownloadsSearchState } from "../downloads_search_state.slint";
 import { AddMagnetModal, DiskWarnModal, QuarantineModal, RutrackerDiagModal } from "downloads_modals.slint";
 import { TableOverlays } from "table_overlays.slint";
 import { ActivityState } from "../activity_state.slint";
-import { ActivityPopup } from "activity_popup.slint";
+import { ActivityPopup } from "activity_popup.slint"; import { UnifiedTableV2Overlays } from "unified_table_v2_overlays.slint";
 
 export component MainOverlays inherits Rectangle {
     in property <int> layout-mode: 0;
@@ -147,6 +147,7 @@ export component MainOverlays inherits Rectangle {
         play-torrent(h) => { root.tv-play-torrent(h); }
     }
     TableOverlays { x: 0px; y: 0px; width: parent.width; height: parent.height; }
+    UnifiedTableV2Overlays { x: 0px; y: 0px; width: parent.width; height: parent.height; }
     if ActivityState.popup-open : ActivityPopup { x: 0px; y: 0px; width: parent.width; height: parent.height; }
     if EmbeddedPlayerState.open : EmbeddedPlayerOverlay {
         x: 0px; y: 0px; width: parent.width; height: parent.height;

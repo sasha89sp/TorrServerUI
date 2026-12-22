@@ -1,0 +1,80 @@
+import { Theme } from "../theme.slint";
+import { ArgusDesignState } from "../argus_design_state.slint";
+
+/// Atomic Primitive 4: `UiStatusWidget`
+/// Universal widget for both Zone 4 (header status bar) and Zone 7 (bottom status bar):
+/// colored indicator dot/icon + label + monospace value + click callback.
+/// semantic: 0=neutral, 1=ok, 2=running, 3=warn, 4=skip, 5=error
+export component UiStatusWidget inherits Rectangle {
+    in property <string> label: "";
+    in property <string> value: "";
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <bool> show-dot: true;
+    in property <int> semantic: 0;
+    in property <bool> active: false;
+    in property <bool> clickable: true;
+    callback clicked();
+
+    property <color> tone: root.semantic == 1 ? Theme.argus-status-ok
+        : (root.semantic == 2 ? Theme.argus-status-running
+        : (root.semantic == 3 ? Theme.argus-status-warn
+        : (root.semantic == 4 ? Theme.argus-status-skip
+        : (root.semantic == 5 ? Theme.argus-status-error : Theme.text-secondary))));
+
+    height: 22px;
+    border-radius: min(ArgusDesignState.corner-radius, 4px);
+    background: root.active
+        ? Theme.argus-selected-bg
+        : (ta.has-hover && root.clickable ? Theme.bg-elevated : transparent);
+    border-width: root.active ? 1px : 0px;
+    border-color: Theme.accent.transparentize(0.45);
+
+    ta := TouchArea {
+        enabled: root.clickable;
+        mouse-cursor: root.clickable ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        spacing: 5px;
+        alignment: start;
+
+        if root.has-icon : VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 12px;
+                height: 12px;
+                colorize: root.tone;
+            }
+        }
+        if !root.has-icon && root.show-dot : VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 6px;
+                height: 6px;
+                border-radius: 3px;
+                background: root.tone;
+            }
+        }
+        if root.label != "" : Text {
+            text: root.label;
+            color: root.active ? Theme.text-primary : Theme.text-secondary;
+            font-size: max(10px, ArgusDesignState.base-font-size - 2px);
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.value != "" : Text {
+            text: root.value;
+            color: root.semantic == 0 ? Theme.text-primary : root.tone;
+            font-family: Theme.font-family-mono;
+            font-size: max(10px, ArgusDesignState.base-font-size - 2px);
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}

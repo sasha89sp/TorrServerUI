@@ -1,0 +1,109 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { ArgusDesignState } from "../argus_design_state.slint";
+import { HeaderStatusState, UnifiedHeaderState, UnifiedTableState } from "../argus_shell_state.slint";
+import { UiSurface } from "../primitives/ui_surface.slint";
+import { UiControl } from "../primitives/ui_control.slint";
+import { UiStatusWidget } from "../primitives/ui_status_widget.slint";
+
+/// Zone 4 (`HeaderStatusBar`):
+/// Strictly FIRST on the left (before `Записей: …`): `⚙ Шапка` and `▦ Таблица`
+/// (hidden when `ArgusDesignState.hide-gear-buttons` is enabled; restored by `Ctrl+Shift+R`).
+/// Center: toggleable 26-metric summary strip (incl. #9 disk-space warning).
+/// Right: live contextual `UiStatusWidget` opening the mini-log popover.
+export component HeaderStatusBar inherits UiSurface {
+    height: max(28px, ArgusDesignState.header-status-height);
+    surface-bg: Theme.bg-surface;
+    corner-radius: 0px;
+    show-border: false;
+    show-bottom-divider: true;
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 6px;
+        alignment: space-between;
+
+        // Left: Strictly FIRST buttons `⚙ Шапка` and `▦ Таблица`
+        if !ArgusDesignState.hide-gear-buttons : HorizontalLayout {
+            spacing: 4px;
+            alignment: start;
+
+            VerticalLayout {
+                alignment: center;
+                UiControl {
+                    height: 22px;
+                    quiet: true;
+                    active: UnifiedHeaderState.config-modal-open;
+                    label: "⚙ Шапка";
+                    clicked => { HeaderStatusState.open-header-config(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                UiControl {
+                    height: 22px;
+                    quiet: true;
+                    active: UnifiedTableState.config-modal-open;
+                    label: "▦ Таблица";
+                    clicked => { HeaderStatusState.open-table-config(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 1px;
+                    height: 14px;
+                    background: Theme.argus-header-divider;
+                }
+            }
+        }
+
+        // Center: Scrollable 26-metric summary strip
+        if HeaderStatusState.show-summary : ScrollView {
+            horizontal-stretch: 1;
+            height: parent.height;
+            viewport-height: parent.height;
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                height: parent.height;
+
+                for chip[i] in HeaderStatusState.active-chips : VerticalLayout {
+                    alignment: center;
+                    UiStatusWidget {
+                        height: 20px;
+                        label: chip.label + ":";
+                        value: chip.value;
+                        semantic: chip.semantic;
+                        show-dot: chip.semantic == 5 || chip.semantic == 3;
+                        clickable: false;
+                    }
+                }
+            }
+        }
+
+        if !HeaderStatusState.show-summary : Rectangle {
+            horizontal-stretch: 1;
+        }
+
+        // Right: Live contextual status widget opening mini-log popover
+        VerticalLayout {
+            alignment: center;
+            status-btn := UiStatusWidget {
+                height: 22px;
+                label: HeaderStatusState.live-status-label;
+                value: HeaderStatusState.live-status-value;
+                semantic: HeaderStatusState.live-status-semantic;
+                active: HeaderStatusState.mini-log-open;
+                clicked => {
+                    HeaderStatusState.live-status-clicked(
+                        status-btn.absolute-position.x,
+                        status-btn.absolute-position.y + status-btn.height + 4px
+                    );
+                }
+            }
+        }
+    }
+}

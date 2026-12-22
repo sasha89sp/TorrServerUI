@@ -1,0 +1,54 @@
+import { Theme } from "../theme.slint";
+import { ArgusDesignState } from "../argus_design_state.slint";
+
+/// Atomic Primitive 1: `UiSurface`
+/// Unified container with background, 1px zone border, corner radius, optional grid overlay,
+/// and subtle top Mica glow driven by `ArgusDesignState`.
+export component UiSurface inherits Rectangle {
+    in property <color> surface-bg: Theme.argus-table-bg;
+    in property <color> border-tone: Theme.argus-zone-border;
+    in property <length> corner-radius: ArgusDesignState.corner-radius;
+    in property <bool> show-border: true;
+    in property <bool> mica-glow: false;
+    in property <bool> show-bottom-divider: false;
+    in property <bool> show-right-divider: false;
+
+    background: root.surface-bg;
+    border-radius: root.corner-radius;
+    border-width: root.show-border ? 1px : 0px;
+    border-color: root.border-tone;
+    clip: true;
+
+    // Subtle top Mica glow strip (0–100% opacity controlled continuously)
+    if root.mica-glow && ArgusDesignState.mica-glow-pct > 0 : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: 44px;
+        background: @linear-gradient(
+            180deg,
+            Theme.accent.transparentize(1.0 - ((ArgusDesignState.mica-glow-pct / 100.0) * (Theme.dark-mode ? 0.14 : 0.08))) 0%,
+            transparent 100%
+        );
+    }
+
+    @children
+
+    if root.show-bottom-divider && ArgusDesignState.grid-mode != 0 : Rectangle {
+        x: 0px;
+        y: parent.height - 1px;
+        width: parent.width;
+        height: 1px;
+        background: Theme.dark-mode
+            ? #ffffff.transparentize(1.0 - (ArgusDesignState.grid-opacity-pct / 100.0))
+            : Theme.argus-header-divider.transparentize(max(0.0, 1.0 - (ArgusDesignState.grid-opacity-pct / 100.0) * 3.0));
+    }
+
+    if root.show-right-divider && ArgusDesignState.grid-mode == 2 : Rectangle {
+        x: parent.width - 1px;
+        y: 0px;
+        width: 1px;
+        height: parent.height;
+        background: Theme.argus-header-divider.transparentize(max(0.0, 1.0 - (ArgusDesignState.grid-opacity-pct / 100.0) * 4.0));
+    }
+}

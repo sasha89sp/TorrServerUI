@@ -32,6 +32,7 @@ pub mod music_search_youtube;
 pub mod music_tags;
 pub mod music_ytdlp;
 pub mod p2p_index_ro;
+pub mod profile_store;
 pub mod search;
 pub mod secrets;
 pub mod series_check;
@@ -40,6 +41,7 @@ pub mod sidecar_hub;
 pub mod sidecar_verify;
 pub mod storage;
 pub mod storage_providers;
+pub mod table_v2_store;
 pub mod torrents_backup;
 pub mod torrents_import_parser;
 pub mod torrserver;
@@ -125,6 +127,14 @@ pub use ffmpeg_tool::{
 };
 pub use music_ytdlp::{download_ytdlp_binary, find_ytdlp_binary, ytdlp_ffmpeg_args};
 pub use p2p_index_ro::{read_p2p_index_verified_count, search_p2p_index_offline};
+pub use profile_store::{
+    load_argus_profile_files, load_design_config, load_layout_config, save_design_config_atomic,
+    save_layout_config_atomic, ArgusProfileFiles, LibraryPlaylistsRef, ProfileStoreError,
+};
+pub use table_v2_store::{
+    header_config_path, load_header_config, load_table_v2_config, save_header_config_atomic,
+    save_table_v2_config_atomic, table_v2_config_path,
+};
 pub use sidecar_hub::{
     inspect_all_sidecars, rollback_sidecar_override, update_sidecar_with_sha256,
     user_override_dir, SidecarEntryInfo, SidecarId, SidecarLiveSnapshot, SidecarSource,

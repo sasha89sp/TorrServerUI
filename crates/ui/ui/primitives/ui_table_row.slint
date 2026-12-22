@@ -1,0 +1,105 @@
+import { Theme } from "../theme.slint";
+import { ArgusDesignState } from "../argus_design_state.slint";
+
+/// Atomic Primitive 5a: `UiTableCell`
+/// Single Argus table cell with optional vertical grid divider and heat-tinted background.
+export component UiTableCell inherits Rectangle {
+    in property <string> text: "";
+    in property <bool> mono: false;
+    in property <color> text-color: Theme.text-primary;
+    in property <TextHorizontalAlignment> h-align: left;
+    in property <color> heat-color: transparent;
+    in property <float> heat-strength: 0.0;
+
+    background: (ArgusDesignState.heatmaps-enabled && root.heat-strength > 0.01)
+        ? root.heat-color.transparentize(max(0.76, 1.0 - (0.04 + root.heat-strength * 0.20)))
+        : transparent;
+    clip: true;
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        Text {
+            text: root.text;
+            color: root.text-color;
+            font-family: root.mono ? Theme.font-family-mono : Theme.font-family-ui;
+            font-size: max(10px, ArgusDesignState.base-font-size - (root.mono ? 1px : 0px));
+            horizontal-alignment: root.h-align;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    if ArgusDesignState.grid-mode == 2 : Rectangle {
+        x: parent.width - 1px;
+        y: 0px;
+        width: 1px;
+        height: parent.height;
+        background: Theme.dark-mode
+            ? #ffffff.transparentize(1.0 - (ArgusDesignState.grid-opacity-pct / 100.0))
+            : Theme.argus-header-divider.transparentize(max(0.0, 1.0 - (ArgusDesignState.grid-opacity-pct / 100.0) * 3.0));
+    }
+}
+
+/// Atomic Primitive 5b: `UiTableRow`
+/// Single-line Argus row honoring continuous `table-row-height`, zebra/flat decorator slot,
+/// selection style (`left_bar` / `soft_fill` / `outline`), and `2px` progress underline.
+export component UiTableRow inherits Rectangle {
+    in property <int> row-index: 0;
+    in property <bool> selected: false;
+    in property <float> progress: -1.0; // < 0 hides underline; 0..1 renders 2px bottom progress bar
+    in property <color> progress-color: Theme.argus-status-running;
+    in property <color> ambient-tint: transparent;
+    callback clicked();
+    callback double-clicked();
+
+    property <bool> is-alt: ArgusDesignState.row-style == 1 && Math.mod(root.row-index, 2) > 0;
+
+    height: ArgusDesignState.table-row-height;
+    background: root.selected
+        ? (ArgusDesignState.selection-style == 2 ? transparent : Theme.argus-selected-bg)
+        : (ta.has-hover
+            ? (Theme.dark-mode ? #25272d : Theme.bg-elevated)
+            : (ArgusDesignState.ambient-poster-tint ? root.ambient-tint
+                : (root.is-alt ? Theme.argus-table-alt-bg : Theme.argus-table-bg)));
+    border-width: (root.selected && ArgusDesignState.selection-style == 2) ? 1px : 0px;
+    border-color: Theme.argus-selected-bar;
+    clip: true;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        double-clicked => { root.double-clicked(); }
+    }
+
+    @children
+
+    // Active row 2px left selection bar
+    if root.selected && ArgusDesignState.selection-style == 0 : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 2px;
+        height: parent.height;
+        background: Theme.argus-selected-bar;
+    }
+
+    // 2px bottom progress underline on unfinished rows
+    if ArgusDesignState.progress-underline && root.progress >= 0.0 && root.progress < 1.0 : Rectangle {
+        x: 0px;
+        y: parent.height - 2px;
+        width: max(2px, parent.width * min(1.0, root.progress));
+        height: 2px;
+        background: root.progress-color;
+    }
+
+    // Subtle horizontal grid divider
+    if ArgusDesignState.grid-mode != 0 : Rectangle {
+        x: 0px;
+        y: parent.height - 1px;
+        width: parent.width;
+        height: 1px;
+        background: Theme.dark-mode
+            ? #ffffff.transparentize(1.0 - (ArgusDesignState.grid-opacity-pct / 100.0))
+            : Theme.argus-header-divider.transparentize(max(0.0, 1.0 - (ArgusDesignState.grid-opacity-pct / 100.0) * 3.0));
+    }
+}

@@ -1,0 +1,308 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { ArgusDesignState } from "../argus_design_state.slint";
+import { UnifiedTableState } from "../argus_shell_state.slint";
+import { UiSurface } from "../primitives/ui_surface.slint";
+import { UiControl } from "../primitives/ui_control.slint";
+import { UnifiedTableV2HeaderCell } from "unified_table_v2_header.slint";
+import { UnifiedTableV2Row } from "unified_table_v2_row.slint";
+
+/// Zone 5: Reusable 138-column Argus `UnifiedTableV2` engine.
+/// Features:
+/// - Virtualized `ListView` rows + pinned left (`select_cb`, `Название`) / middle scroll / pinned right actions
+/// - Soft horizontal edge fade in `Full` mode
+/// - Bulk action bar when `selected-count >= 2`
+/// - Inline edit floating bar on double-click
+/// - Undo toast bar (`Отменить` 5-8s)
+/// - Full keyboard navigation (`↑/↓`, `←/→`, `Enter`, `Space`, `Shift+↑/↓`, `Ctrl+A`, `Ctrl+F`, `Ctrl+C`, `Del`)
+/// - External drag-and-drop overlay indicator
+export component UnifiedTableV2 inherits UiSurface {
+    in property <string> empty-title: "Список пуст";
+    in property <string> empty-hint: "";
+    in property <string> empty-action-label: "";
+    callback empty-action();
+
+    property <length> left-w: max(214px, UnifiedTableState.pinned-left-width-px * 1px);
+    property <length> right-w: UnifiedTableState.pinned-right-width-px * 1px;
+    property <length> mid-viewport-w: max(0px, root.width - root.left-w - root.right-w);
+    property <length> mid-content-w: UnifiedTableState.width-mode == 0
+        ? max(root.mid-viewport-w, UnifiedTableState.middle-total-width-px * 1px)
+        : max(root.mid-viewport-w, UnifiedTableState.middle-total-width-px * 1px);
+    property <length> title-w: max(180px, root.left-w - 34px);
+    property <bool> show-hb: root.mid-content-w > root.mid-viewport-w + 2px;
+    property <length> h-max: max(1px, root.mid-content-w - root.mid-viewport-w);
+    property <length> h-thumb-w: max(30px, min(root.mid-viewport-w, root.mid-viewport-w * (root.mid-viewport-w / max(1px, root.mid-content-w))));
+    property <float> h-rat: max(0.0, min(1.0, -h-scroll.content-x / root.h-max));
+
+    surface-bg: Theme.argus-table-bg;
+    border-tone: Theme.argus-zone-border;
+    clip: true;
+
+    changed width => {
+        UnifiedTableState.viewport-width-changed(round(root.width / 1px));
+    }
+
+    FocusScope {
+        width: parent.width;
+        height: parent.height;
+
+        key-pressed(ev) => {
+            if (ev.text == Key.UpArrow) {
+                UnifiedTableState.key-command("up", ev.modifiers.control, ev.modifiers.shift);
+                return accept;
+            }
+            if (ev.text == Key.DownArrow) {
+                UnifiedTableState.key-command("down", ev.modifiers.control, ev.modifiers.shift);
+                return accept;
+            }
+            if (ev.text == Key.LeftArrow) {
+                UnifiedTableState.key-command("left", ev.modifiers.control, ev.modifiers.shift);
+                return accept;
+            }
+            if (ev.text == Key.RightArrow) {
+                UnifiedTableState.key-command("right", ev.modifiers.control, ev.modifiers.shift);
+                return accept;
+            }
+            if (ev.text == Key.Return) {
+                UnifiedTableState.key-command("enter", ev.modifiers.control, ev.modifiers.shift);
+                return accept;
+            }
+            if (ev.text == Key.Space) {
+                UnifiedTableState.key-command("space", ev.modifiers.control, ev.modifiers.shift);
+                return accept;
+            }
+            if (ev.text == Key.Delete) {
+                UnifiedTableState.key-command("delete", ev.modifiers.control, ev.modifiers.shift);
+                return accept;
+            }
+            if (ev.modifiers.control && (ev.text == "a" || ev.text == "A" || ev.text == "ф" || ev.text == "Ф")) {
+                UnifiedTableState.key-command("a", true, ev.modifiers.shift);
+                return accept;
+            }
+            if (ev.modifiers.control && (ev.text == "c" || ev.text == "C" || ev.text == "с" || ev.text == "С")) {
+                UnifiedTableState.key-command("c", true, ev.modifiers.shift);
+                return accept;
+            }
+            if (ev.modifiers.control && (ev.text == "f" || ev.text == "F" || ev.text == "а" || ev.text == "А")) {
+                UnifiedTableState.key-command("f", true, ev.modifiers.shift);
+                return accept;
+            }
+            return reject;
+        }
+
+        VerticalLayout {
+            spacing: 0px;
+
+            // Contextual Bulk Action Bar (visible when >= 2 rows checked)
+            if UnifiedTableState.selected-count >= 2 : Rectangle {
+                height: 34px;
+                background: Theme.argus-selected-bg;
+                HorizontalLayout {
+                    padding-left: 10px; padding-right: 10px; spacing: 8px; alignment: start;
+                    Text {
+                        text: UnifiedTableState.selected-summary-text != ""
+                            ? UnifiedTableState.selected-summary-text
+                            : "Выбрано: \{UnifiedTableState.selected-count}";
+                        color: #22d3ee;
+                        font-family: Theme.font-family-mono;
+                        font-size: 11px; font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                    for ba in UnifiedTableState.bulk-actions : UiControl {
+                        label: ba.label;
+                        quiet: true;
+                        clicked => { UnifiedTableState.bulk-action-clicked(ba.id); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    UiControl {
+                        label: "Снять выделение";
+                        quiet: true;
+                        clicked => { UnifiedTableState.clear-selection(); }
+                    }
+                }
+                Rectangle { x: 0px; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.argus-selected-bar.transparentize(0.5); }
+            }
+
+            // Sticky 3-segment Column Header (Left pinned | Middle scrollable | Right pinned)
+            Rectangle {
+                height: 32px;
+                background: Theme.argus-header-bg;
+                clip: true;
+
+                // Middle scrollable header
+                Rectangle {
+                    x: root.left-w; y: 0px; width: root.mid-viewport-w; height: 32px; clip: true;
+                    HorizontalLayout {
+                        x: h-scroll.content-x; y: 0px; width: root.mid-content-w; height: 32px; spacing: 0px;
+                        for col-m in UnifiedTableState.middle-columns : UnifiedTableV2HeaderCell {
+                            col-meta: col-m;
+                            cell-width: col-m.width-px * 1px;
+                        }
+                    }
+                }
+
+                // Left pinned header
+                Rectangle {
+                    x: 0px; y: 0px; width: root.left-w; height: 32px; background: Theme.argus-header-bg;
+                    HorizontalLayout {
+                        spacing: 0px;
+                        for col-l in UnifiedTableState.pinned-left-columns : UnifiedTableV2HeaderCell {
+                            col-meta: col-l;
+                            cell-width: col-l.locked-left ? root.title-w : (col-l.width-px * 1px);
+                        }
+                    }
+                    Rectangle { x: parent.width - 1px; y: 0px; width: 1px; height: 32px; background: Theme.argus-header-divider; }
+                }
+
+                // Right pinned header
+                if root.right-w > 0px : Rectangle {
+                    x: parent.width - root.right-w; y: 0px; width: root.right-w; height: 32px; background: Theme.argus-header-bg;
+                    Rectangle { x: 0px; y: 0px; width: 1px; height: 32px; background: Theme.argus-header-divider; }
+                    HorizontalLayout {
+                        spacing: 0px;
+                        for col-r in UnifiedTableState.pinned-right-columns : UnifiedTableV2HeaderCell {
+                            col-meta: col-r;
+                            cell-width: col-r.width-px * 1px;
+                        }
+                    }
+                }
+
+                Rectangle { x: 0px; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.argus-header-divider; }
+            }
+
+            // Virtualized Body Area
+            Rectangle {
+                vertical-stretch: 1;
+                clip: true;
+
+                // Invisible horizontal scroll controller synced to header & rows
+                h-scroll := Flickable {
+                    x: root.left-w; y: 0px; width: root.mid-viewport-w; height: 0px;
+                    content-width: root.mid-content-w;
+                    content-height: 0px;
+                }
+
+                if UnifiedTableState.rows.length > 0 : ListView {
+                    width: parent.width;
+                    height: parent.height;
+                    for rdata in UnifiedTableState.rows : UnifiedTableV2Row {
+                        row-data: rdata;
+                        title-width: root.title-w;
+                        left-width: root.left-w;
+                        right-width: root.right-w;
+                        middle-width: root.mid-content-w;
+                        scroll-x: h-scroll.content-x;
+                        show-left-fade: h-scroll.content-x < -2px;
+                        show-right-fade: root.show-hb && (-h-scroll.content-x < root.h-max - 2px);
+                    }
+                }
+
+                // Soft horizontal edge fade gradients (Full mode)
+                if h-scroll.content-x < -2px : Rectangle {
+                    x: root.left-w; y: 0px; width: 18px; height: parent.height;
+                    background: @linear-gradient(90deg, Theme.argus-table-bg 0%, transparent 100%);
+                }
+                if root.show-hb && (-h-scroll.content-x < root.h-max - 2px) : Rectangle {
+                    x: parent.width - root.right-w - 18px; y: 0px; width: 18px; height: parent.height;
+                    background: @linear-gradient(270deg, Theme.argus-table-bg 0%, transparent 100%);
+                }
+
+                // Empty State
+                if UnifiedTableState.rows.length == 0 : VerticalLayout {
+                    width: parent.width; height: parent.height;
+                    alignment: center; spacing: 8px; padding: 24px;
+                    Text { text: root.empty-title; color: Theme.text-primary; font-size: Theme.font-panel-title; font-weight: 600; horizontal-alignment: center; wrap: word-wrap; }
+                    if root.empty-hint != "" : Text { text: root.empty-hint; color: Theme.text-secondary; font-size: Theme.font-meta; horizontal-alignment: center; wrap: word-wrap; }
+                    if root.empty-action-label != "" : HorizontalLayout {
+                        alignment: center; padding-top: 4px;
+                        UiControl { label: root.empty-action-label; primary: true; clicked => { root.empty-action(); } }
+                    }
+                }
+
+                // External drag-drop visual target banner
+                if UnifiedTableState.external-drag-over : Rectangle {
+                    width: parent.width; height: parent.height;
+                    background: Theme.accent.transparentize(0.86);
+                    border-width: 2px; border-color: Theme.accent;
+                    Text {
+                        text: "Отпустите .torrent, .mp3, .flac, папку или magnet:-ссылку";
+                        color: Theme.text-primary; font-size: 14px; font-weight: 600;
+                        horizontal-alignment: center; vertical-alignment: center;
+                    }
+                }
+
+                // Thin horizontal scrollbar for middle segment
+                if root.show-hb : Rectangle {
+                    x: root.left-w; y: parent.height - 8px; width: root.mid-viewport-w; height: 8px;
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        moved => { if (self.pressed) { h-scroll.content-x = -max(0.0, min(1.0, (self.mouse-x - root.h-thumb-w / 2) / max(1px, parent.width - root.h-thumb-w))) * root.h-max; } }
+                        clicked => { h-scroll.content-x = -max(0.0, min(1.0, (self.mouse-x - root.h-thumb-w / 2) / max(1px, parent.width - root.h-thumb-w))) * root.h-max; }
+                    }
+                    Rectangle {
+                        x: max(0px, parent.width - root.h-thumb-w) * root.h-rat; y: 2px;
+                        width: root.h-thumb-w; height: 4px; border-radius: 2px;
+                        background: Theme.text-muted.transparentize(0.35);
+                    }
+                }
+
+                // Inline edit floating bar (double-click editable cell)
+                if UnifiedTableState.inline-edit-active : Rectangle {
+                    x: 16px; y: 8px; width: min(380px, max(200px, parent.width - 32px)); height: 34px;
+                    background: Theme.argus-popover-bg; border-width: 1px; border-color: #22d3ee; border-radius: 6px;
+                    HorizontalLayout {
+                        padding-left: 8px; padding-right: 6px; spacing: 6px;
+                        ed-in := TextInput {
+                            horizontal-stretch: 1;
+                            text <=> UnifiedTableState.inline-edit-value;
+                            color: Theme.text-primary;
+                            font-size: ArgusDesignState.base-font-size;
+                            vertical-alignment: center;
+                            accepted => {
+                                UnifiedTableState.commit-inline-edit(
+                                    UnifiedTableState.inline-edit-row-id,
+                                    UnifiedTableState.inline-edit-col-id,
+                                    UnifiedTableState.inline-edit-value
+                                );
+                                UnifiedTableState.inline-edit-active = false;
+                            }
+                        }
+                        UiControl {
+                            label: "OK"; primary: true;
+                            clicked => {
+                                UnifiedTableState.commit-inline-edit(
+                                    UnifiedTableState.inline-edit-row-id,
+                                    UnifiedTableState.inline-edit-col-id,
+                                    UnifiedTableState.inline-edit-value
+                                );
+                                UnifiedTableState.inline-edit-active = false;
+                            }
+                        }
+                        UiControl {
+                            label: "×"; quiet: true;
+                            clicked => { UnifiedTableState.inline-edit-active = false; }
+                        }
+                    }
+                }
+
+                // Undo floating bar (5-8 sec)
+                if UnifiedTableState.undo-visible : Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    y: parent.height - self.height - 16px;
+                    width: min(400px, max(220px, parent.width - 32px));
+                    height: 36px;
+                    border-radius: 6px;
+                    background: Theme.argus-popover-bg;
+                    border-width: 1px;
+                    border-color: Theme.argus-popover-border;
+                    HorizontalLayout {
+                        padding-left: 12px; padding-right: 8px; spacing: 10px;
+                        Text { text: UnifiedTableState.undo-label; color: Theme.text-primary; font-size: 12px; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+                        UiControl { label: "Отменить"; primary: true; clicked => { UnifiedTableState.trigger-undo(); } }
+                        UiControl { label: "×"; quiet: true; clicked => { UnifiedTableState.dismiss-undo(); } }
+                    }
+                }
+            }
+        }
+    }
+}

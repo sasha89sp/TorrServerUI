@@ -1,0 +1,45 @@
+import { Theme } from "../theme.slint";
+import { ArgusDesignState } from "../argus_design_state.slint";
+
+/// Atomic Primitive 3: `UiBadge`
+/// Compact status label or semantic numeric value (supports outline / soft / plain decorator slots).
+/// semantic: 0=neutral, 1=ok, 2=running, 3=warn, 4=skip, 5=error, 6=size-violet
+export component UiBadge inherits Rectangle {
+    in property <string> label;
+    in property <int> semantic: 0;
+    in property <bool> mono: false;
+    in property <float> heat-strength: 0.0;
+
+    property <color> tone: root.semantic == 1 ? Theme.argus-status-ok
+        : (root.semantic == 2 ? Theme.argus-status-running
+        : (root.semantic == 3 ? Theme.argus-status-warn
+        : (root.semantic == 4 ? Theme.argus-status-skip
+        : (root.semantic == 5 ? Theme.argus-status-error
+        : (root.semantic == 6 ? Theme.argus-heat-size : Theme.text-secondary)))));
+
+    property <bool> show-heat: ArgusDesignState.heatmaps-enabled && root.heat-strength > 0.01;
+    property <int> b-style: ArgusDesignState.badge-style;
+
+    min-height: 20px;
+    border-radius: min(ArgusDesignState.corner-radius, 4px);
+    background: root.show-heat
+        ? root.tone.transparentize(max(0.72, 1.0 - (0.06 + root.heat-strength * 0.22)))
+        : (root.b-style == 1 ? root.tone.transparentize(0.86) : transparent);
+    border-width: root.b-style == 0 ? 1px : 0px;
+    border-color: root.tone.transparentize(0.55);
+
+    HorizontalLayout {
+        padding-left: root.b-style == 2 ? 2px : 6px;
+        padding-right: root.b-style == 2 ? 2px : 6px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: root.semantic == 0 ? Theme.text-secondary : root.tone;
+            font-family: root.mono ? Theme.font-family-mono : Theme.font-family-ui;
+            font-size: max(9px, ArgusDesignState.base-font-size - 2px);
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}

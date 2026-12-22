@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 pub struct DataPaths {
     pub root: PathBuf,
     pub settings_json: PathBuf,
+    pub design_json: PathBuf,
+    pub layout_json: PathBuf,
     pub app_data_db: PathBuf,
     pub secrets_enc: PathBuf,
     pub crash_log: PathBuf,
@@ -49,6 +51,8 @@ impl DataPaths {
         let downloads_dir = default_downloads_dir(&root);
         Self {
             settings_json: root.join("settings.json"),
+            design_json: root.join("design.json"),
+            layout_json: root.join("layout.json"),
             app_data_db: root.join("app_data.db"),
             secrets_enc: root.join("secrets.enc"),
             crash_log: root.join("crash.log"),
