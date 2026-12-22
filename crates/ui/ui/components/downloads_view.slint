@@ -25,6 +25,7 @@ export component DownloadsView inherits Rectangle {
     property <bool> show-inspector-overlay: DownloadsState.inspector-open && (layout-mode != 0 || root.narrow-pane || ArgusZonesState.breakpoint-mode >= 1);
 
     HorizontalLayout {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
         spacing: 0px;
 
         // Main left/center column (Zone 1 TopBar, Zone 2 FilterBar, Zone 3 Queue/Search)
