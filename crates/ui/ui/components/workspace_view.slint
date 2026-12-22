@@ -74,7 +74,7 @@ component WsSlotPicker inherits VerticalLayout {
     spacing: 4px;
     Text { text: root.label; color: Theme.text-secondary; font-size: Theme.font-badge; }
     SelectDropdown {
-        width: compact ? root.width : 190px;
+        width: 190px;
         popup-min-width: 190px;
         options: ["Поиск и Топ", "Загрузки (Офлайн)", "История и Избранное", "Диагностика"];
         selected-index: tab-val == 1 ? 0 : (tab-val == 2 ? 1 : (tab-val == 3 ? 2 : 3));
