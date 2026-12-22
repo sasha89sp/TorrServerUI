@@ -365,7 +365,7 @@ fn sdf_triangle(px: f64, py: f64, a: (f64, f64), b: (f64, f64), c: (f64, f64)) -
     let i0 = s * (v0.0 * e0.1 - v0.1 * e0.0);
     let i1 = s * (v1.0 * e1.1 - v1.1 * e1.0);
     let i2 = s * (v2.0 * e2.1 - v2.1 * e2.0);
-    if i0 <= 0.0 && i1 <= 0.0 && i2 <= 0.0 {
+    if i0 >= 0.0 && i1 >= 0.0 && i2 >= 0.0 {
         -dist
     } else {
         dist
