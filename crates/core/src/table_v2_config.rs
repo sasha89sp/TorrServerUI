@@ -379,13 +379,13 @@ impl TableV2Config {
                 })
                 .sum()
         };
-        for max_prio in [4u8, 3u8] {
+        for max_prio in [4u8, 3u8, 2u8] {
             if sum_w(&vis) <= available_px {
                 break;
             }
             vis.retain(|c| {
                 let prio = find_column_spec(&c.id).map(|s| s.priority).unwrap_or(4);
-                prio < max_prio || c.id == "title" || c.id == "act_more"
+                prio < max_prio || matches!(c.id.as_str(), "title" | "act_play" | "act_more")
             });
         }
         vis

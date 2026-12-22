@@ -296,7 +296,7 @@ fn wire_table_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         ut.on_open_header_menu(move |cid, clbl, locked, pin, x, y| {
             if let Some(win) = w.upgrade() {
                 let g = win.global::<UnifiedTableState>();
-                g.close_all_popovers();
+                g.invoke_close_all_popovers();
                 g.set_header_menu_col_id(cid);
                 g.set_header_menu_col_label(clbl);
                 g.set_header_menu_col_locked(locked);
@@ -313,7 +313,7 @@ fn wire_table_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             let cur = c.shell.table.lock().ok().and_then(|t| t.column_filters.get(cid.as_str()).cloned()).unwrap_or_default();
             if let Some(win) = w.upgrade() {
                 let g = win.global::<UnifiedTableState>();
-                g.close_all_popovers();
+                g.invoke_close_all_popovers();
                 g.set_filter_popover_col_id(cid);
                 g.set_filter_popover_col_label(clbl);
                 g.set_filter_popover_query(SharedString::from(cur));
@@ -330,7 +330,7 @@ fn wire_table_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             let items = build_row_menu_items_from_catalog(&cfg);
             if let Some(win) = w.upgrade() {
                 let g = win.global::<UnifiedTableState>();
-                g.close_all_popovers();
+                g.invoke_close_all_popovers();
                 g.set_row_menu_row_id(rid);
                 g.set_row_menu_title(title);
                 g.set_row_menu_items(ModelRc::new(VecModel::from(items)));

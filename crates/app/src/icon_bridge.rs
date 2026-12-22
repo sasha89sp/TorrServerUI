@@ -193,20 +193,27 @@ fn sync_config_props(ui: &MainWindow, rt: &IconRuntime) {
     st.set_live_status_text(SharedString::from(status));
 }
 
+fn slot_idle_img(rt: &mut IconRuntime, px: u32, style: IconStyle, glow: bool, scatter_slot: bool, hovered: bool) -> Image {
+    if scatter_slot && rt.anim_allowed() && rt.cfg.header.idle_mode == IconHeaderIdleMode::ScatterHover && !hovered {
+        let cubes = cached_cubes(rt.cfg.grid_size);
+        let (buf, _) = render_animated_icon_frame(
+            px, style, IconAnimMode::ScatterHover, 0.0, 0.0, glow, true, &cubes, rt.cfg.grid_size, rt.cfg.seam_opacity_pct,
+        );
+        return rgba_to_slint_image(&buf, px);
+    }
+    rt.cached_static_img(px, style, glow)
+}
+
 fn apply_static_all(ui: &MainWindow, rt: &mut IconRuntime) {
     let st = ui.global::<AsrXIconState>();
-    let sp = rt.cached_static_img(SPLASH_PX, rt.cfg.splash.style, rt.cfg.splash.glow_on_complete);
-    let hd = rt.cached_static_img(HEADER_PX, rt.cfg.header.style, false);
-    let pl = rt.cached_static_img(PREVIEW_LG_PX, rt.cfg.header.style, true);
-    let pm = rt.cached_static_img(PREVIEW_SM_PX, rt.cfg.header.style, false);
-    let ab = rt.cached_static_img(ABOUT_PX, rt.cfg.header.style, true);
-    let wt = rt.cached_static_img(WAIT_PX, rt.cfg.header.style, false);
-    st.set_splash_image(sp);
-    st.set_header_image(hd);
-    st.set_preview_large_image(pl);
-    st.set_preview_mini_image(pm);
-    st.set_about_image(ab);
-    st.set_wait_image(wt);
+    let (sp_style, sp_glow, hd_style) = (rt.cfg.splash.style, rt.cfg.splash.glow_on_complete, rt.cfg.header.style);
+    let (h_hov, p_hov) = (rt.header_hover, rt.preview_hover);
+    st.set_splash_image(rt.cached_static_img(SPLASH_PX, sp_style, sp_glow));
+    st.set_header_image(slot_idle_img(rt, HEADER_PX, hd_style, false, true, h_hov));
+    st.set_preview_large_image(slot_idle_img(rt, PREVIEW_LG_PX, hd_style, true, true, p_hov));
+    st.set_preview_mini_image(slot_idle_img(rt, PREVIEW_SM_PX, hd_style, false, true, p_hov));
+    st.set_about_image(rt.cached_static_img(ABOUT_PX, hd_style, true));
+    st.set_wait_image(rt.cached_static_img(WAIT_PX, hd_style, false));
     st.set_splash_visible(rt.splash_visible);
     st.set_splash_progress(100);
 }
@@ -231,7 +238,7 @@ fn apply_os_icons_if_changed(ctrl: &Arc<AppController>, rt: &mut IconRuntime, fo
 
 fn render_tick(rt_rc: &Rc<RefCell<IconRuntime>>, weak: &Weak<MainWindow>) {
     let Some(win) = weak.upgrade() else {
-        if let Ok(mut rt) = rt_rc.try_borrow_mut() {
+        if let Ok(rt) = rt_rc.try_borrow() {
             rt.timer.stop();
         }
         return;
@@ -265,6 +272,7 @@ fn render_tick(rt_rc: &Rc<RefCell<IconRuntime>>, weak: &Weak<MainWindow>) {
     let cubes = cached_cubes(rt.cfg.grid_size);
     let grid = rt.cfg.grid_size;
     let seams = rt.cfg.seam_opacity_pct;
+    let hd_style = rt.cfg.header.style;
     let st = win.global::<AsrXIconState>();
 
     // 1. Splash slot
@@ -291,19 +299,17 @@ fn render_tick(rt_rc: &Rc<RefCell<IconRuntime>>, weak: &Weak<MainWindow>) {
         (rt.header_click_mode, rt.header_click_t, 1.0)
     } else if rt.cfg.header.idle_mode == IconHeaderIdleMode::ScatterHover {
         (IconAnimMode::ScatterHover, rt.global_t, rt.header_hover_lerp)
-    } else if (rt.active_task_busy && rt.cfg.header.active_task_live)
-        || (rt.header_hover && rt.cfg.header.hover_click_mode == IconAnimMode::Live)
-    {
+    } else if (rt.active_task_busy && rt.cfg.header.active_task_live) || (rt.header_hover && rt.cfg.header.hover_click_mode == IconAnimMode::Live) {
         (IconAnimMode::Live, rt.global_t, 1.0)
     } else {
         (IconAnimMode::Off, 0.0, 1.0)
     };
     if h_mode == IconAnimMode::Off {
-        let img = rt.cached_static_img(HEADER_PX, rt.cfg.header.style, false);
+        let img = rt.cached_static_img(HEADER_PX, hd_style, false);
         st.set_header_image(img);
     } else {
         let (buf, _) = render_animated_icon_frame(
-            HEADER_PX, rt.cfg.header.style, h_mode, h_t, h_lerp, false, true, &cubes, grid, seams,
+            HEADER_PX, hd_style, h_mode, h_t, h_lerp, false, true, &cubes, grid, seams,
         );
         st.set_header_image(rgba_to_slint_image(&buf, HEADER_PX));
     }
@@ -320,16 +326,16 @@ fn render_tick(rt_rc: &Rc<RefCell<IconRuntime>>, weak: &Weak<MainWindow>) {
         (IconAnimMode::Off, 0.0, 1.0)
     };
     if p_mode == IconAnimMode::Off {
-        let lg = rt.cached_static_img(PREVIEW_LG_PX, rt.cfg.header.style, true);
-        let sm = rt.cached_static_img(PREVIEW_SM_PX, rt.cfg.header.style, false);
+        let lg = rt.cached_static_img(PREVIEW_LG_PX, hd_style, true);
+        let sm = rt.cached_static_img(PREVIEW_SM_PX, hd_style, false);
         st.set_preview_large_image(lg);
         st.set_preview_mini_image(sm);
     } else {
         let (bl, _) = render_animated_icon_frame(
-            PREVIEW_LG_PX, rt.cfg.header.style, p_mode, p_t, p_lerp, true, true, &cubes, grid, seams,
+            PREVIEW_LG_PX, hd_style, p_mode, p_t, p_lerp, true, true, &cubes, grid, seams,
         );
         let (bs, _) = render_animated_icon_frame(
-            PREVIEW_SM_PX, rt.cfg.header.style, p_mode, p_t, p_lerp, false, true, &cubes, grid, seams,
+            PREVIEW_SM_PX, hd_style, p_mode, p_t, p_lerp, false, true, &cubes, grid, seams,
         );
         st.set_preview_large_image(rgba_to_slint_image(&bl, PREVIEW_LG_PX));
         st.set_preview_mini_image(rgba_to_slint_image(&bs, PREVIEW_SM_PX));
@@ -338,21 +344,20 @@ fn render_tick(rt_rc: &Rc<RefCell<IconRuntime>>, weak: &Weak<MainWindow>) {
     // 4. About slot (96x96)
     if rt.about_t < ASSEMBLY_DONE_SEC {
         let m = rt.cfg.splash.mode.resolve_random(rt.seed);
+        let sm = if m == IconAnimMode::Off { IconAnimMode::Swarm } else { m };
         let (ba, _) = render_animated_icon_frame(
-            ABOUT_PX, rt.cfg.header.style,
-            if m == IconAnimMode::Off { IconAnimMode::Swarm } else { m },
-            rt.about_t, 1.0, true, true, &cubes, grid, seams,
+            ABOUT_PX, hd_style, sm, rt.about_t, 1.0, true, true, &cubes, grid, seams,
         );
         st.set_about_image(rgba_to_slint_image(&ba, ABOUT_PX));
     } else {
-        let img = rt.cached_static_img(ABOUT_PX, rt.cfg.header.style, true);
+        let img = rt.cached_static_img(ABOUT_PX, hd_style, true);
         st.set_about_image(img);
     }
 
     // 5. Wait / "Моя волна" live indicator
     if rt.wait_visible {
         let (bw, _) = render_animated_icon_frame(
-            WAIT_PX, rt.cfg.header.style, IconAnimMode::Live, rt.global_t, 1.0, false, true, &cubes, grid, seams,
+            WAIT_PX, hd_style, IconAnimMode::Live, rt.global_t, 1.0, false, true, &cubes, grid, seams,
         );
         st.set_wait_image(rgba_to_slint_image(&bw, WAIT_PX));
     }
@@ -468,12 +473,7 @@ pub fn apply_os_icons_now(ctrl: &Arc<AppController>) {
 }
 
 pub fn wire_icon_system(ctrl: &Arc<AppController>, ui: &MainWindow) {
-    let initial_cfg = ctrl
-        .design
-        .design
-        .lock()
-        .map(|d| d.icon_system.clone().normalized())
-        .unwrap_or_default();
+    let initial_cfg = ctrl.design.design.lock().map(|d| d.icon_system.clone().normalized()).unwrap_or_default();
     let lite_mode = ui.global::<PlatformCapsState>().get_simple_mode();
     let rt_rc = Rc::new(RefCell::new(IconRuntime::new(initial_cfg, lite_mode)));
     let weak = ui.as_weak();

@@ -11,7 +11,7 @@ use torrserver_core::{
     TAB_OFFLINE_DOWNLOADS, TAB_OFFLINE_DOWNLOADS_SEARCH, TAB_RELEASES, TAB_SEARCH,
     TAB_SEARCH_AND_TOP, TAB_TOP,
 };
-use torrserver_ui::slint::{Color, Model, ModelRc, SharedString, VecModel};
+use torrserver_ui::slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use torrserver_ui::{
     ArgusCellVal, ArgusTableRowData, ArgusZonesState, DownloadsState, HistoryState, MainWindow,
     PlaylistsState, SearchState, UnifiedTableState,

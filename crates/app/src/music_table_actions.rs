@@ -18,8 +18,8 @@ use crate::music_actions::{
     reveal_track_in_file_manager_action, save_track_to_disk_async, toggle_track_like_action,
 };
 use crate::music_bridge::push_music_ui_async;
-use crate::music_direct_actions::remove_queue_track_action;
-use crate::music_explore::{handle_chart_track_extra_action, play_chart_track_action};
+use crate::music_direct_actions::{handle_chart_track_extra_action, remove_queue_track_action};
+use crate::music_explore::play_chart_track_action;
 use crate::music_wave::play_specific_track;
 use crate::stage8_helpers::show_toast;
 use crate::viewmodel::AppController;

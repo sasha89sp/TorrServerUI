@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use torrserver_core::{
     build_magnet_with_trackers, merge_settings, parse_secret_vpn_configs, AmneziaConfigEntry,
-    AppSettings, BackupSchedule, DbConflictResolution, SecretStoreMode, SettingsMergeResult,
+    BackupSchedule, DbConflictResolution, SecretStoreMode, SettingsMergeResult,
 };
 use torrserver_infra::{
     load_secrets_master, save_settings_atomic, sha256_hex, RemoteDbMeta, WebDavClient,

@@ -117,12 +117,12 @@ pub async fn discover_and_fill_wave_queue(
 
         let mut outcome = run_music_search_with_vpn_failover(ctrl, weak.clone(), &search_cfg, &cookie, &jacred_key, &query, rt_forums, rutor_cat).await;
         if last_search_warning.is_none() { last_search_warning = outcome.warnings.first().cloned(); }
-        let st_k = if !outcome.results.is_empty() { torrserver_core::ActivityStatus::Success } else if !outcome.warnings.is_empty() { torrserver_core::ActivityStatus::Warn } else { torrserver_core::ActivityStatus::Skip };
+        let st_k = if !outcome.results.is_empty() { torrserver_core::ActivityStatus::Success } else if !outcome.warnings.is_empty() { torrserver_core::ActivityStatus::Warn } else { torrserver_core::ActivityStatus::Skipped };
         torrserver_infra::trace_step("Музыка", st_k, format!("Поиск волны #{}: {query}", attempt + 1), "Трекеры", format!("найдено {}", outcome.results.len()));
         if outcome.results.is_empty() {
             let (c_idx, q_idx) = (Arc::clone(ctrl), query.clone());
             outcome.results = tokio::task::spawn_blocking(move || c_idx.p2p.search_music_fallback(&q_idx, true, 24)).await.unwrap_or_default();
-            torrserver_infra::trace_step("Музыка", if outcome.results.is_empty() { torrserver_core::ActivityStatus::Skip } else { torrserver_core::ActivityStatus::Success }, format!("P2P индекс: {query}"), "P2P", format!("найдено {}", outcome.results.len()));
+            torrserver_infra::trace_step("Музыка", if outcome.results.is_empty() { torrserver_core::ActivityStatus::Skipped } else { torrserver_core::ActivityStatus::Success }, format!("P2P индекс: {query}"), "P2P", format!("найдено {}", outcome.results.len()));
         }
         total_tracker_hits += outcome.results.len();
 

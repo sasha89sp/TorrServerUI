@@ -112,8 +112,8 @@ pub fn run_music_search_tab_action(
             run_music_search_with_vpn_failover(&c, weak.clone(), &search_cfg, &cookie, &jacred_key, &q, rt_forums, rutor_cat),
             search_direct_music_tracks_with_settings(&q, fmt, proxy_d.as_deref(), ytdlp.as_deref(), 24, &music_cfg.providers),
         );
-        torrserver_infra::trace_step("Музыка", if primary.results.is_empty() { torrserver_core::ActivityStatus::Skip } else { torrserver_core::ActivityStatus::Success }, "Трекеры (поиск)", "Трекеры", format!("{} релизов", primary.results.len()));
-        torrserver_infra::trace_step("Музыка", if direct_outcome.tracks.is_empty() { torrserver_core::ActivityStatus::Skip } else { torrserver_core::ActivityStatus::Success }, "Прямые аудио-источники", "Аудио", format!("{} треков", direct_outcome.tracks.len()));
+        torrserver_infra::trace_step("Музыка", if primary.results.is_empty() { torrserver_core::ActivityStatus::Skipped } else { torrserver_core::ActivityStatus::Success }, "Трекеры (поиск)", "Трекеры", format!("{} релизов", primary.results.len()));
+        torrserver_infra::trace_step("Музыка", if direct_outcome.tracks.is_empty() { torrserver_core::ActivityStatus::Skipped } else { torrserver_core::ActivityStatus::Success }, "Прямые аудио-источники", "Аудио", format!("{} треков", direct_outcome.tracks.len()));
         let _ = &scope;
         push_unique_music_results(&mut merged, &mut seen_hashes, primary.results);
         let direct_count = direct_outcome.tracks.len();

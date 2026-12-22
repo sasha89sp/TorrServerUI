@@ -52,8 +52,14 @@ pub(super) fn wire_icon_callbacks(
     st.on_header_clicked(move || {
         {
             let mut rt = r.borrow_mut();
-            rt.header_click_mode = rt.cfg.header.hover_click_mode;
-            rt.header_click_t = 0.0;
+            if rt.cfg.header.idle_mode == IconHeaderIdleMode::ScatterHover
+                && (cfg!(target_os = "android") || rt.cfg.header.hover_click_mode == IconAnimMode::Off)
+            {
+                rt.header_hover = !rt.header_hover;
+            } else {
+                rt.header_click_mode = rt.cfg.header.hover_click_mode;
+                rt.header_click_t = 0.0;
+            }
         }
         ensure_timer_state(&r, &w);
     });

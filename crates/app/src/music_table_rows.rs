@@ -18,7 +18,7 @@ use torrserver_core::{
     TAB_MY_MUSIC, TAB_MY_TRACKS, TAB_MY_WAVE, TAB_MY_WAVE_ALL_PLAYLISTS, TAB_MY_WAVE_SUB,
     TAB_QUEUE,
 };
-use torrserver_ui::slint::{Color, ModelRc, SharedString, VecModel};
+use torrserver_ui::slint::{Color, ComponentHandle, ModelRc, SharedString, VecModel};
 use torrserver_ui::{ArgusCellVal, ArgusTableRowData, ArgusZonesState, MainWindow, UnifiedTableState};
 
 use crate::viewmodel::AppController;

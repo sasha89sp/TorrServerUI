@@ -197,11 +197,15 @@ fn apply_macos_dock_rgba(rgba: &[u8], size: u32) {
 
         let send0: extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void =
             std::mem::transmute(objc_msgSend as *const ());
+        let send0_void: extern "C" fn(*mut c_void, *mut c_void) =
+            std::mem::transmute(objc_msgSend as *const ());
         let send1_ptr: extern "C" fn(*mut c_void, *mut c_void, *const c_void) -> *mut c_void =
             std::mem::transmute(objc_msgSend as *const ());
         let send1_obj: extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> *mut c_void =
             std::mem::transmute(objc_msgSend as *const ());
         let send1_void: extern "C" fn(*mut c_void, *mut c_void, *mut c_void) =
+            std::mem::transmute(objc_msgSend as *const ());
+        let send_u8_ptr: extern "C" fn(*mut c_void, *mut c_void) -> *mut u8 =
             std::mem::transmute(objc_msgSend as *const ());
 
         let sel_alloc = sel_registerName(b"alloc\0".as_ptr() as *const _);
@@ -210,6 +214,7 @@ fn apply_macos_dock_rgba(rgba: &[u8], size: u32) {
         let sel_init_rep = sel_registerName(
             b"initWithBitmapDataPlanes:pixelsWide:pixelsHigh:bitsPerSample:samplesPerPixel:hasAlpha:isPlanar:colorSpaceName:bytesPerRow:bitsPerPixel:\0".as_ptr() as *const _,
         );
+        let sel_bitmap_data = sel_registerName(b"bitmapData\0".as_ptr() as *const _);
         let sel_init_size = sel_registerName(b"initWithSize:\0".as_ptr() as *const _);
         let sel_add_rep = sel_registerName(b"addRepresentation:\0".as_ptr() as *const _);
         let sel_set_icon = sel_registerName(b"setApplicationIconImage:\0".as_ptr() as *const _);
@@ -219,7 +224,7 @@ fn apply_macos_dock_rgba(rgba: &[u8], size: u32) {
         if ns_cs.is_null() {
             return;
         }
-        let mut plane = rgba.as_ptr() as *mut u8;
+        // Pass NULL planes so AppKit allocates and owns the pixel buffer safely beyond this call.
         let init_rep: extern "C" fn(
             *mut c_void, *mut c_void, *mut *mut u8, isize, isize, isize, isize, i8, i8,
             *mut c_void, isize, isize,
@@ -227,7 +232,7 @@ fn apply_macos_dock_rgba(rgba: &[u8], size: u32) {
         let rep = init_rep(
             send0(cls_rep, sel_alloc),
             sel_init_rep,
-            &mut plane,
+            ptr::null_mut(),
             size as isize,
             size as isize,
             8,
@@ -241,6 +246,12 @@ fn apply_macos_dock_rgba(rgba: &[u8], size: u32) {
         if rep.is_null() {
             return;
         }
+        let dst = send_u8_ptr(rep, sel_bitmap_data);
+        if dst.is_null() {
+            send0_void(rep, sel_release);
+            return;
+        }
+        ptr::copy_nonoverlapping(rgba.as_ptr(), dst, expected);
 
         #[repr(C)]
         #[derive(Clone, Copy)]
@@ -264,8 +275,8 @@ fn apply_macos_dock_rgba(rgba: &[u8], size: u32) {
             if !app.is_null() {
                 send1_void(app, sel_set_icon, img);
             }
-            send1_void(img, sel_release, ptr::null_mut());
+            send0_void(img, sel_release);
         }
-        send1_void(rep, sel_release, ptr::null_mut());
+        send0_void(rep, sel_release);
     }
 }
