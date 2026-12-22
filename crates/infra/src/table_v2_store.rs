@@ -133,20 +133,23 @@ pub fn save_zones_workspace_config_atomic(
 
 fn write_json_atomic<T: serde::Serialize>(path: &Path, value: &T) -> Result<(), ProfileStoreError> {
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| ProfileStoreError::Io(e.to_string()))?;
+        std::fs::create_dir_all(parent)?;
     }
-    let bytes =
-        serde_json::to_vec_pretty(value).map_err(|e| ProfileStoreError::Parse(e.to_string()))?;
-    let tmp = path.with_extension("json.tmp");
+    let json = serde_json::to_string_pretty(value)?;
+    let tmp_path = path.with_extension("json.tmp");
     {
         use std::io::Write;
-        let mut file =
-            std::fs::File::create(&tmp).map_err(|e| ProfileStoreError::Io(e.to_string()))?;
-        file.write_all(&bytes)
-            .map_err(|e| ProfileStoreError::Io(e.to_string()))?;
-        file.sync_all()
-            .map_err(|e| ProfileStoreError::Io(e.to_string()))?;
+        let mut file = std::fs::File::create(&tmp_path)?;
+        file.write_all(json.as_bytes())?;
+        file.sync_all()?;
     }
-    std::fs::rename(&tmp, path).map_err(|e| ProfileStoreError::Io(e.to_string()))?;
+    if let Err(first_err) = std::fs::rename(&tmp_path, path) {
+        if path.exists() {
+            let _ = std::fs::remove_file(path);
+            std::fs::rename(&tmp_path, path).map_err(|_| first_err)?;
+        } else {
+            return Err(ProfileStoreError::Io(first_err));
+        }
+    }
     Ok(())
 }
