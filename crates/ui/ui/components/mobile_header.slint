@@ -1,4 +1,5 @@
 import { Theme } from "../theme.slint";
+import { AsrXIconState } from "../asrx_icon_state.slint";
 import { Strings } from "../strings.slint";
 import { MiniConsoleState, MobileUiState, PlatformCapsState } from "../stage8_state.slint";
 import { DiagnosticsState } from "../stage67_state.slint";
@@ -103,10 +104,20 @@ export component MobileHeader inherits Rectangle {
 
             VerticalLayout {
                 alignment: center;
-                Image {
-                    source: @image-url("../icons/app_icon.png");
+                Rectangle {
                     width: 24px;
                     height: 24px;
+                    background: transparent;
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { AsrXIconState.header-clicked(); }
+                    }
+                    Image {
+                        source: AsrXIconState.header-image;
+                        width: 24px;
+                        height: 24px;
+                        image-fit: contain;
+                    }
                 }
             }
 

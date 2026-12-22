@@ -6,6 +6,7 @@ import {
     SegmentedControl,
     FluentToggleSwitch
 } from "fluent_controls.slint";
+import { SettingsIconSection } from "settings_icon_section.slint";
 
 /// Argus-inspired "Анимации и производительность" settings tab.
 /// Gives the user full toggle control over sparklines, heat-tint, badges, status bar, and motion.
@@ -144,5 +145,9 @@ export component SettingsMotionTab inherits VerticalLayout {
             checked: PlatformCapsState.simple-mode;
             toggled => { PlatformCapsState.toggle-simple-mode(); }
         }
+    }
+
+    SettingsIconSection {
+        compact: root.compact;
     }
 }

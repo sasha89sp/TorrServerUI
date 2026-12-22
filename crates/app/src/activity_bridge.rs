@@ -347,20 +347,27 @@ pub fn wire_activity_monitor(ctrl: &Arc<AppController>, ui: &MainWindow) {
 pub fn start_activity_ui_loop(ctrl: &Arc<AppController>, weak: slint::Weak<MainWindow>) {
     ctrl.runtime.spawn(async move {
         let mut last_rev = 0u64;
+        let mut last_busy = false;
         loop {
             tokio::time::sleep(Duration::from_millis(120)).await;
             let store = global_activity_store();
             let rev = store.revision();
             let dirty = DIRTY_FLAG.swap(false, Ordering::Relaxed);
             let sb = store.snapshot_status_bar();
-            if rev == last_rev && !dirty && sb.active_count == 0 {
+            let busy = sb.active_count > 0;
+            let busy_changed = busy != last_busy;
+            if rev == last_rev && !dirty && sb.active_count == 0 && !busy_changed {
                 continue;
             }
             last_rev = rev;
+            last_busy = busy;
             let w_ui = weak.clone();
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(win) = w_ui.upgrade() {
                     sync_activity_to_ui(&win, false);
+                    if busy_changed {
+                        crate::icon_bridge::notify_active_task_busy(busy, &w_ui);
+                    }
                 }
             });
         }

@@ -510,4 +510,5 @@ class MainActivity : NativeActivity() {
     fun showNotification(title: String, body: String): Boolean = NotificationHelper.show(this, title, body)
     fun startVoiceRecording(outPath: String): Boolean = VoiceRecorderHelper.start(this, outPath)
     fun stopVoiceRecording(): String = VoiceRecorderHelper.stop()
+    fun setLauncherIconAlias(aliasName: String): Boolean = LauncherIconHelper.switchAlias(this, aliasName)
 }

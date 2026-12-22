@@ -1,5 +1,6 @@
 import { LiteScrollView, LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
+import { AsrXIconState } from "../asrx_icon_state.slint";
 import { Strings } from "../strings.slint";
 import { AppearanceState } from "../appearance_state.slint";
 import { DiagnosticsState, WorkspaceState } from "../stage67_state.slint";
@@ -79,10 +80,23 @@ export component TopNavBar inherits Rectangle {
 
                 VerticalLayout {
                     alignment: center;
-                    Image {
-                        source: @image-url("../icons/app_icon.png");
-                        width: 22px;
-                        height: 22px;
+                    Rectangle {
+                        width: 24px;
+                        height: 24px;
+                        background: transparent;
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { AsrXIconState.header-clicked(); }
+                            changed has-hover => { AsrXIconState.header-hover-changed(self.has-hover); }
+                        }
+                        Image {
+                            source: AsrXIconState.header-image;
+                            width: 22px;
+                            height: 22px;
+                            x: 1px;
+                            y: 1px;
+                            image-fit: contain;
+                        }
                     }
                 }
                 Text {

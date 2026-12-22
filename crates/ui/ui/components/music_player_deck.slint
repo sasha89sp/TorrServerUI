@@ -1,4 +1,5 @@
 import { Theme } from "../theme.slint";
+import { AsrXIconState } from "../asrx_icon_state.slint";
 import { MusicState } from "../music_state.slint";
 import { ShareState } from "../share_state.slint";
 import { MiniConsoleState } from "../stage8_state.slint";
@@ -102,15 +103,24 @@ export component MusicPlayerDeck inherits Rectangle {
                     border-width: 1px;
                     border-color: MusicState.is-playing ? Theme.accent : Theme.border-default;
 
-                    if MusicState.has-cover : Image {
+                    property <bool> loading: MusicState.is-loading;
+                    init => { AsrXIconState.wait-visible-changed(self.loading); }
+                    changed loading => { AsrXIconState.wait-visible-changed(self.loading); }
+
+                    if MusicState.has-cover && !MusicState.is-loading : Image {
                         width: parent.width; height: parent.height;
                         source: MusicState.cover-image; image-fit: cover;
                     }
-                    if !MusicState.has-cover : Image {
+                    if !MusicState.has-cover && !MusicState.is-loading : Image {
                         width: compact ? 22px : 26px; height: compact ? 22px : 26px;
                         x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
                         source: @image-url("../icons/music.svg");
                         colorize: MusicState.is-playing ? Theme.accent : Theme.text-secondary;
+                    }
+                    if MusicState.is-loading : Image {
+                        width: compact ? 32px : 38px; height: compact ? 32px : 38px;
+                        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                        source: AsrXIconState.wait-image; image-fit: contain;
                     }
                 }
 

@@ -23,6 +23,7 @@ mod embedded_player_filters;
 mod embedded_player_queries;
 pub mod media_controls;
 pub mod notify;
+pub mod os_icon;
 pub mod paths;
 pub mod player;
 pub mod player_ipc;
@@ -94,7 +95,7 @@ pub use single_instance::{
     wait_for_parent_exit, SingleInstanceGuard, SingleInstanceOutcome,
 };
 pub use theme::{detect_system_appearance, parse_hex_rgb, SystemAppearance};
-pub use tray::{TrayAction, TrayHandle, TrayLabels};
+pub use tray::{TrayAction, TrayHandle, TrayIconUpdater, TrayLabels};
 pub use voice_recorder::{
     is_voice_recording, start_voice_recording, stop_voice_recording, RecordedVoiceNote,
     MAX_VOICE_RECORD_SECS,
@@ -106,6 +107,7 @@ pub use win_proxy::{
     cleanup_stale_asrx_win_proxy, enable_windows_system_proxy, restore_windows_system_proxy,
     supports_windows_system_proxy, WinProxySnapshot,
 };
+pub use os_icon::{apply_android_launcher_icon_alias, apply_os_window_icon_rgba};
 pub use win_icon::{apply_window_icon, init_windows_app_identity};
 pub use window_win::{
     apply_window_dark_titlebar, apply_window_geometry, capture_window_geometry,

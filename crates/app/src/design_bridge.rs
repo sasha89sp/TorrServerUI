@@ -333,6 +333,7 @@ pub fn wire_design_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 apply_resolved_view_to_ui(&g, &view);
                 crate::zones_bridge::switch_active_tab(&c, &win, tab_idx);
                 crate::unified_shell_bridge::sync_header_to_ui(&c, &win);
+                if tab_idx != 8 { crate::icon_bridge::notify_wait_visible(false, &w); }
             }
         });
     }

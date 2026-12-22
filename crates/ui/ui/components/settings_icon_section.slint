@@ -1,0 +1,497 @@
+import { Slider } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { ArgusDesignState } from "../argus_design_state.slint";
+import { AsrXIconState } from "../asrx_icon_state.slint";
+import { UiSettingsRow } from "../primitives/ui_settings_row.slint";
+import { SelectDropdown } from "ui_controls.slint";
+import { SegmentedControl, FluentToggleSwitch } from "fluent_controls.slint";
+
+component IconPresetChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 28px;
+    border-radius: ArgusDesignState.capsule-style == 2 ? 14px : min(ArgusDesignState.corner-radius, 6px);
+    background: active ? Theme.accent.transparentize(0.84) : (ta.has-hover ? Theme.bg-elevated : Theme.argus-header-bg);
+    border-width: 1px;
+    border-color: active ? Theme.accent : (ta.has-hover ? Theme.border-strong : Theme.argus-zone-border);
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text {
+            text: root.label;
+            color: active ? Theme.accent : Theme.text-primary;
+            font-size: 11px;
+            font-weight: active ? 600 : 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component IconActionBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    callback clicked();
+
+    height: 28px;
+    border-radius: ArgusDesignState.capsule-style == 2 ? 14px : min(ArgusDesignState.corner-radius, 6px);
+    background: primary
+        ? (ta.pressed ? Theme.accent-hover : (ta.has-hover ? Theme.accent-hover : Theme.accent))
+        : (ta.has-hover ? Theme.bg-elevated : Theme.argus-header-bg);
+    border-width: primary ? 0px : 1px;
+    border-color: ta.has-hover ? Theme.border-strong : Theme.argus-zone-border;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 5px;
+        alignment: center;
+
+        if primary : VerticalLayout {
+            alignment: center;
+            Image {
+                source: @image-url("../icons/play.svg");
+                width: 11px;
+                height: 11px;
+                colorize: #ffffff;
+            }
+        }
+        Text {
+            text: root.label;
+            color: primary ? #ffffff : Theme.text-primary;
+            font-size: 11px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+/// Strict Regime B (`UiSettingsRow`) settings section for the cross-platform
+/// AsrX monolithic X + Play icon system and 5 micro-cube animation modes.
+/// Uses monochrome 16x16 SVGs exclusively and zero colorful emojis.
+export component SettingsIconSection inherits VerticalLayout {
+    in property <bool> compact: false;
+
+    spacing: 8px;
+    alignment: start;
+
+    HorizontalLayout {
+        padding-top: 10px;
+        spacing: 8px;
+        Text {
+            text: "Иконка AsrX и анимация кубиков";
+            color: Theme.text-primary;
+            font-size: 14px;
+            font-weight: 600;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+        }
+        Text {
+            text: AsrXIconState.live-status-text;
+            color: Theme.text-secondary;
+            font-family: Theme.font-family-mono;
+            font-size: 10px;
+            vertical-alignment: center;
+        }
+    }
+
+    // Live interactive preview card (88x88 + 32x32 simulated header)
+    Rectangle {
+        border-radius: 6px;
+        background: Theme.argus-table-bg;
+        border-width: 1px;
+        border-color: Theme.argus-zone-border;
+        clip: true;
+
+        VerticalLayout {
+            padding: 12px;
+            spacing: 10px;
+
+            HorizontalLayout {
+                spacing: 14px;
+                alignment: start;
+
+                // 88x88 stage (hover = live/scatter, click = replay)
+                Rectangle {
+                    width: 88px;
+                    height: 88px;
+                    border-radius: 10px;
+                    background: Theme.dark-mode ? #0e1014 : #e6eaf0;
+                    border-width: 1px;
+                    border-color: prev-ta.has-hover ? Theme.accent : Theme.argus-zone-border;
+
+                    prev-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { AsrXIconState.replay-preview(); }
+                        changed has-hover => { AsrXIconState.preview-hover-changed(self.has-hover); }
+                    }
+
+                    Image {
+                        width: 72px;
+                        height: 72px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        source: AsrXIconState.preview-large-image;
+                        image-fit: contain;
+                    }
+                }
+
+                // Simulated mini-header 32x32 + description + actions
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 8px;
+                    alignment: center;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+
+                        Rectangle {
+                            height: 38px;
+                            border-radius: 6px;
+                            background: Theme.dark-mode ? #181b21 : Theme.argus-header-bg;
+                            border-width: 1px;
+                            border-color: Theme.argus-zone-border;
+
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 12px;
+                                spacing: 8px;
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    Image {
+                                        width: 28px;
+                                        height: 28px;
+                                        source: AsrXIconState.preview-mini-image;
+                                        image-fit: contain;
+                                    }
+                                }
+                                Text {
+                                    text: "AsrX";
+                                    color: Theme.text-primary;
+                                    font-size: 13px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: "32×32";
+                                    color: Theme.text-muted;
+                                    font-family: Theme.font-family-mono;
+                                    font-size: 10px;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        if !root.compact : VerticalLayout {
+                            alignment: center;
+                            Text {
+                                text: "Наведите курсор для интерактива или нажмите, чтобы повторить сборку.";
+                                color: Theme.text-secondary;
+                                font-size: 11px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        IconActionBtn {
+                            primary: true;
+                            label: "Проверить";
+                            clicked => { AsrXIconState.replay-preview(); }
+                        }
+                        IconActionBtn {
+                            label: "Тест заставки";
+                            clicked => { AsrXIconState.replay-splash(); }
+                        }
+                    }
+                }
+            }
+
+            // 5 mood preset chips
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                IconPresetChip {
+                    label: "Классика Argus";
+                    active: AsrXIconState.active-preset == 0;
+                    clicked => { AsrXIconState.apply-mood-preset(0); }
+                }
+                IconPresetChip {
+                    label: "Без подложки";
+                    active: AsrXIconState.active-preset == 1;
+                    clicked => { AsrXIconState.apply-mood-preset(1); }
+                }
+                IconPresetChip {
+                    label: "Интерактивная россыпь";
+                    active: AsrXIconState.active-preset == 2;
+                    clicked => { AsrXIconState.apply-mood-preset(2); }
+                }
+                if !root.compact : IconPresetChip {
+                    label: "Тетрис-старт";
+                    active: AsrXIconState.active-preset == 3;
+                    clicked => { AsrXIconState.apply-mood-preset(3); }
+                }
+                if !root.compact : IconPresetChip {
+                    label: "Строгая статика";
+                    active: AsrXIconState.active-preset == 4;
+                    clicked => { AsrXIconState.apply-mood-preset(4); }
+                }
+            }
+            if root.compact : HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                IconPresetChip {
+                    label: "Тетрис-старт";
+                    active: AsrXIconState.active-preset == 3;
+                    clicked => { AsrXIconState.apply-mood-preset(3); }
+                }
+                IconPresetChip {
+                    label: "Строгая статика";
+                    active: AsrXIconState.active-preset == 4;
+                    clicked => { AsrXIconState.apply-mood-preset(4); }
+                }
+            }
+        }
+    }
+
+    // Strict Regime B 3-column table (`UiSettingsRow`)
+    Rectangle {
+        border-radius: 6px;
+        background: Theme.argus-table-bg;
+        border-width: 1px;
+        border-color: Theme.argus-zone-border;
+        clip: true;
+
+        VerticalLayout {
+            spacing: 0px;
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/sparkles.svg");
+                title: "Анимация иконки AsrX";
+                description: "Автоматически останавливается в покое, в трее и в Режиме Лайт (0.0% CPU).";
+                value-label: AsrXIconState.enabled ? "Вкл" : "Статика";
+                show-value-dot: true;
+                value-dot-color: AsrXIconState.enabled ? Theme.accent : Theme.text-muted;
+
+                FluentToggleSwitch {
+                    show-label: false;
+                    checked: AsrXIconState.enabled;
+                    toggled => { AsrXIconState.toggle-enabled(); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/layout.svg");
+                title: "Плотность сетки микрокубиков";
+                description: "Детализация монолитного X + Play (влияет на все 4 стиля и иконки ОС).";
+                value-label: "\{AsrXIconState.grid-size}×\{AsrXIconState.grid-size}";
+
+                SegmentedControl {
+                    options: ["14×14", "18×18", "24×24"];
+                    control-height: 26px;
+                    selected-index: AsrXIconState.grid-size-index;
+                    selected(idx) => { AsrXIconState.set-grid-size-index(idx); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/sliders.svg");
+                title: "Контраст швов микрокубиков";
+                description: "Интенсивность внутренних разделителей между кубиками (0–100%).";
+                value-label: "\{AsrXIconState.seam-opacity-pct}%";
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    width: 196px;
+                    Slider {
+                        horizontal-stretch: 1;
+                        minimum: 0;
+                        maximum: 100;
+                        value: AsrXIconState.seam-opacity-pct;
+                        changed(v) => { AsrXIconState.set-seam-opacity(Math.round(v)); }
+                    }
+                    Text {
+                        width: 40px;
+                        text: "\{AsrXIconState.seam-opacity-pct}%";
+                        color: Theme.text-primary;
+                        font-family: Theme.font-family-mono;
+                        font-size: 11px;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/play.svg");
+                title: "Заставка запуска: стиль и режим";
+                description: "Краткое (~1.2 с) появление при старте. Клик по заставке закрывает её сразу.";
+                value-label: AsrXIconState.splash-mode == 0 ? "Рой"
+                    : (AsrXIconState.splash-mode == 1 ? "Тетрис"
+                    : (AsrXIconState.splash-mode == 2 ? "Вихрь"
+                    : (AsrXIconState.splash-mode == 3 ? "Случайно" : "Выкл")));
+
+                SelectDropdown {
+                    options: ["Классика", "Argus Dark", "Белый X", "Синий X"];
+                    selected-index: AsrXIconState.splash-style;
+                    control-height: 26px;
+                    popup-min-width: 150px;
+                    align-right: true;
+                    selected(idx, _) => { AsrXIconState.set-splash-style(idx); }
+                }
+                SelectDropdown {
+                    options: ["Рой", "Тетрис", "Вихрь", "Случайно", "Выкл"];
+                    selected-index: AsrXIconState.splash-mode;
+                    control-height: 26px;
+                    popup-min-width: 130px;
+                    align-right: true;
+                    selected(idx, _) => { AsrXIconState.set-splash-mode(idx); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/sun_moon.svg");
+                title: "Свечение по завершении сборки";
+                description: "Мягкий ореол за монолитом X при финализации заставки и окна «О программе».";
+                value-label: AsrXIconState.splash-glow ? "Вкл" : "Выкл";
+
+                FluentToggleSwitch {
+                    show-label: false;
+                    checked: AsrXIconState.splash-glow;
+                    toggled => { AsrXIconState.toggle-splash-glow(); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/nav_top.svg");
+                title: "Логотип в шапке (Зона 1): стиль";
+                description: "Иконка слева в боковой панели, верхней панели и мобильной шапке.";
+                value-label: AsrXIconState.header-style == 0 ? "Классика"
+                    : (AsrXIconState.header-style == 1 ? "Argus Dark"
+                    : (AsrXIconState.header-style == 2 ? "Белый X" : "Синий X"));
+
+                SelectDropdown {
+                    options: ["Классика", "Argus Dark", "Белый X", "Синий X"];
+                    selected-index: AsrXIconState.header-style;
+                    control-height: 26px;
+                    popup-min-width: 150px;
+                    align-right: true;
+                    selected(idx, _) => { AsrXIconState.set-header-style(idx); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/activity.svg");
+                title: "Логотип в покое / при наведении";
+                description: "«Россыпь» рассыпает кубики в покое и собирает их при наведении курсора.";
+                value-label: AsrXIconState.header-idle-mode == 0 ? "Статика" : "Россыпь";
+
+                SegmentedControl {
+                    options: ["Статика", "Россыпь"];
+                    control-height: 26px;
+                    selected-index: AsrXIconState.header-idle-mode;
+                    selected(idx) => { AsrXIconState.set-header-idle-mode(idx); }
+                }
+                SelectDropdown {
+                    options: ["Живые", "Рой", "Тетрис", "Вихрь", "Выкл"];
+                    selected-index: AsrXIconState.header-hover-click-mode;
+                    control-height: 26px;
+                    popup-min-width: 120px;
+                    align-right: true;
+                    selected(idx, _) => { AsrXIconState.set-header-hover-click-mode(idx); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/refresh.svg");
+                title: "Живые кубики при активных задачах";
+                description: "Плавное свечение логотипа, пока идёт поиск, индексация или загрузка.";
+                value-label: AsrXIconState.active-task-live ? "Вкл" : "Выкл";
+
+                FluentToggleSwitch {
+                    show-label: false;
+                    checked: AsrXIconState.active-task-live;
+                    toggled => { AsrXIconState.toggle-active-task-live(); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/globe.svg");
+                title: "Иконка приложения в ОС / панели задач";
+                description: "Windows (WM_SETICON), macOS (Dock) и Android (launcher alias).";
+                value-label: AsrXIconState.taskbar-style == 0 ? "Классика"
+                    : (AsrXIconState.taskbar-style == 1 ? "Argus Dark"
+                    : (AsrXIconState.taskbar-style == 2 ? "Белый X" : "Синий X"));
+
+                SelectDropdown {
+                    options: ["Классика", "Argus Dark", "Белый X", "Синий X"];
+                    selected-index: AsrXIconState.taskbar-style;
+                    control-height: 26px;
+                    popup-min-width: 150px;
+                    align-right: true;
+                    selected(idx, _) => { AsrXIconState.set-taskbar-style(idx); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/shield.svg");
+                title: "Иконка системного трея";
+                description: "Обновляется на лету. При включённой синхронизации повторяет шапку.";
+                value-label: AsrXIconState.sync-with-header ? "Как в шапке"
+                    : (AsrXIconState.tray-style == 0 ? "Классика"
+                    : (AsrXIconState.tray-style == 1 ? "Argus Dark"
+                    : (AsrXIconState.tray-style == 2 ? "Белый X" : "Синий X")));
+
+                SelectDropdown {
+                    options: ["Классика", "Argus Dark", "Белый X", "Синий X"];
+                    selected-index: AsrXIconState.tray-style;
+                    control-height: 26px;
+                    popup-min-width: 140px;
+                    align-right: true;
+                    selected(idx, _) => { AsrXIconState.set-tray-style(idx); }
+                }
+                FluentToggleSwitch {
+                    show-label: false;
+                    checked: AsrXIconState.sync-with-header;
+                    toggled => { AsrXIconState.toggle-sync-with-header(); }
+                }
+            }
+        }
+    }
+}

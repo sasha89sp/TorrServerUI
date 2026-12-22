@@ -1,0 +1,92 @@
+import { Theme } from "../theme.slint";
+import { AsrXIconState } from "../asrx_icon_state.slint";
+
+/// Fullscreen matte graphite launch splash overlay (~1.0-1.3 s).
+/// Displays the pure-Rust rendered AsrX micro-cube assembly frame with subtle 2 px progress bar.
+/// Click anywhere to dismiss immediately.
+export component AsrXSplashOverlay inherits Rectangle {
+    background: Theme.dark-mode ? #0e1015.transparentize(0.06) : Theme.bg-base.transparentize(0.05);
+    clip: true;
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { AsrXIconState.dismiss-splash(); }
+    }
+
+    // Center matte card
+    Rectangle {
+        width: min(parent.width - 32px, 320px);
+        height: 236px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 12px;
+        background: Theme.dark-mode ? #14171d : Theme.bg-card;
+        border-width: 1px;
+        border-color: Theme.dark-mode ? #ffffff.transparentize(0.92) : Theme.border-default;
+
+        VerticalLayout {
+            padding-top: 22px;
+            padding-bottom: 18px;
+            padding-left: 24px;
+            padding-right: 24px;
+            spacing: 12px;
+            alignment: center;
+
+            HorizontalLayout {
+                alignment: center;
+                Image {
+                    width: 84px;
+                    height: 84px;
+                    source: AsrXIconState.splash-image;
+                    image-fit: contain;
+                }
+            }
+
+            VerticalLayout {
+                spacing: 4px;
+                alignment: center;
+
+                Text {
+                    text: "AsrX";
+                    color: Theme.text-primary;
+                    font-size: 18px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                }
+
+                Text {
+                    text: AsrXIconState.splash-status-text;
+                    color: Theme.text-secondary;
+                    font-size: 11px;
+                    horizontal-alignment: center;
+                    overflow: elide;
+                }
+            }
+
+            // 2 px gradient progress bar
+            Rectangle {
+                height: 2px;
+                border-radius: 1px;
+                background: Theme.dark-mode ? #ffffff.transparentize(0.90) : Theme.border-default;
+                clip: true;
+
+                Rectangle {
+                    x: 0px;
+                    y: 0px;
+                    height: parent.height;
+                    width: parent.width * max(0, min(100, AsrXIconState.splash-progress)) / 100.0;
+                    border-radius: 1px;
+                    background: @linear-gradient(90deg, #1d4ed8 0%, #3b82f6 65%, #7cc4ff 100%);
+                }
+            }
+
+            Text {
+                text: "TorrServer MatriX · librqbit";
+                color: Theme.text-muted;
+                font-family: Theme.font-family-mono;
+                font-size: 10px;
+                horizontal-alignment: center;
+            }
+        }
+    }
+}

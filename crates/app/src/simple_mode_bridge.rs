@@ -78,6 +78,7 @@ pub fn wire_simple_mode_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 sync_simple_mode_ui(&c, &win);
                 crate::search_bridge::push_search_results_to_ui(&c, &win);
             }
+            crate::icon_bridge::notify_lite_mode(next.simple_mode, &w);
             let msg = if next.simple_mode {
                 "Включён Режим Лайт"
             } else {

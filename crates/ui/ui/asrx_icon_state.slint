@@ -1,0 +1,67 @@
+/// Global reactive state for the cross-platform AsrX monolithic X + Play icon system
+/// and 5 micro-cube animation modes (`swarm`, `tetris`, `vortex`, `live`, `scatter_hover`).
+/// All pixel frames are rendered in pure Rust into `SharedPixelBuffer<Rgba8Pixel>` and cached
+/// so idle CPU stays at strictly `0.0%`.
+export global AsrXIconState {
+    // Rendered RGBA images (cached static frames when idle)
+    in-out property <image> splash-image;
+    in-out property <image> header-image;
+    in-out property <image> preview-large-image;
+    in-out property <image> preview-mini-image;
+    in-out property <image> about-image;
+    in-out property <image> wait-image;
+
+    // Launch Splash overlay state
+    in-out property <bool> splash-visible: false;
+    in-out property <int> splash-progress: 0;
+    in-out property <string> splash-status-text: "Сборка модульного ядра Argus…";
+
+    // Mirror of `design.json -> icon_system`
+    in-out property <bool> enabled: true;
+    in-out property <int> grid-size: 18;
+    in-out property <int> grid-size-index: 1;
+    in-out property <int> seam-opacity-pct: 35;
+
+    in-out property <int> splash-style: 2;          // 0=ClassicBlue, 1=ArgusDark, 2=NoBgWhiteX, 3=NoBgBlueX
+    in-out property <int> splash-mode: 0;           // 0=Swarm, 1=Tetris, 2=Vortex, 3=Random, 4=Off
+    in-out property <bool> splash-glow: true;
+
+    in-out property <int> header-style: 0;          // 0..3
+    in-out property <int> header-idle-mode: 0;      // 0=Static, 1=ScatterHover
+    in-out property <int> header-hover-click-mode: 0; // 0=Live, 1=Swarm, 2=Tetris, 3=Vortex, 4=Off
+    in-out property <bool> active-task-live: true;
+
+    in-out property <int> taskbar-style: 0;         // 0..3
+    in-out property <int> tray-style: 0;            // 0..3
+    in-out property <bool> sync-with-header: false;
+
+    in-out property <int> active-preset: -1;
+    in-out property <string> live-status-text: "В покое · 0.0% CPU";
+
+    // Display & interaction callbacks
+    callback dismiss-splash();
+    callback replay-splash();
+    callback header-hover-changed(bool);
+    callback header-clicked();
+    callback preview-hover-changed(bool);
+    callback replay-preview();
+    callback about-opened();
+    callback about-clicked();
+    callback wait-visible-changed(bool);
+
+    // Settings callbacks (`design.json -> icon_system`)
+    callback toggle-enabled();
+    callback set-grid-size-index(int);
+    callback set-seam-opacity(int);
+    callback set-splash-style(int);
+    callback set-splash-mode(int);
+    callback toggle-splash-glow();
+    callback set-header-style(int);
+    callback set-header-idle-mode(int);
+    callback set-header-hover-click-mode(int);
+    callback toggle-active-task-live();
+    callback set-taskbar-style(int);
+    callback set-tray-style(int);
+    callback toggle-sync-with-header();
+    callback apply-mood-preset(int);
+}

@@ -1,5 +1,6 @@
 import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
+import { AsrXIconState } from "../asrx_icon_state.slint";
 import { Strings } from "../strings.slint";
 import { AppearanceState } from "../appearance_state.slint";
 import { DownloadsState, MiniConsoleState, PlatformCapsState, PlaylistsState } from "../stage8_state.slint";
@@ -157,10 +158,21 @@ export component Sidebar inherits Rectangle {
 
                 if !icons-only : VerticalLayout {
                     alignment: center;
-                    Image {
-                        source: @image-url("../icons/app_icon.png");
+                    Rectangle {
                         width: 30px;
                         height: 30px;
+                        background: transparent;
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { AsrXIconState.header-clicked(); }
+                            changed has-hover => { AsrXIconState.header-hover-changed(self.has-hover); }
+                        }
+                        Image {
+                            source: AsrXIconState.header-image;
+                            width: 30px;
+                            height: 30px;
+                            image-fit: contain;
+                        }
                     }
                 }
 

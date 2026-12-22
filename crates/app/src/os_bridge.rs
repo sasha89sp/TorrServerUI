@@ -12,8 +12,9 @@ use torrserver_platform::{
 };
 use torrserver_platform::{
     capture_window_geometry, hide_native_window, open_url_in_browser, restore_and_focus_window,
-    TrayAction, TrayHandle, TrayLabels,
+    TrayAction, TrayHandle, TrayIconUpdater, TrayLabels,
 };
+use std::sync::Mutex;
 use torrserver_ui::slint::{self, ComponentHandle};
 use torrserver_ui::MainWindow;
 
@@ -38,6 +39,7 @@ pub fn extract_win32_hwnd(ui: &MainWindow) -> isize {
 pub struct WindowOsContext {
     pub hwnd: AtomicIsize,
     pub visible: AtomicBool,
+    tray_updater: Mutex<Option<TrayIconUpdater>>,
 }
 
 impl WindowOsContext {
@@ -45,6 +47,7 @@ impl WindowOsContext {
         Self {
             hwnd: AtomicIsize::new(0),
             visible: AtomicBool::new(true),
+            tray_updater: Mutex::new(None),
         }
     }
 
@@ -63,6 +66,20 @@ impl WindowOsContext {
     pub fn set_visible(&self, vis: bool) {
         self.visible.store(vis, Ordering::Relaxed);
     }
+
+    pub fn set_tray_updater(&self, updater: TrayIconUpdater) {
+        if let Ok(mut g) = self.tray_updater.lock() {
+            *g = Some(updater);
+        }
+    }
+
+    pub fn update_tray_icon_rgba(&self, rgba: Vec<u8>, width: u32, height: u32) {
+        if let Ok(g) = self.tray_updater.lock() {
+            if let Some(ref updater) = *g {
+                updater.set_icon_rgba(rgba, width, height);
+            }
+        }
+    }
 }
 
 pub fn show_and_focus(ui: &MainWindow, os_ctx: &WindowOsContext) {
@@ -72,6 +89,7 @@ pub fn show_and_focus(ui: &MainWindow, os_ctx: &WindowOsContext) {
         restore_and_focus_window(hwnd);
     }
     os_ctx.set_visible(true);
+    crate::icon_bridge::notify_window_visible(true, &ui.as_weak());
 }
 
 pub fn hide_to_tray(ui: &MainWindow, ctrl: &Arc<AppController>) {
@@ -83,6 +101,7 @@ pub fn hide_to_tray(ui: &MainWindow, ctrl: &Arc<AppController>) {
         let _ = ui.hide();
     }
     ctrl.os_ctx.set_visible(false);
+    crate::icon_bridge::notify_window_visible(false, &ui.as_weak());
 }
 
 pub fn persist_current_geometry(ctrl: &Arc<AppController>) {
@@ -109,6 +128,7 @@ pub fn attach_native_window_hooks(ui: &MainWindow, ctrl: &Arc<AppController>, is
         apply_window_geometry(hwnd, &saved_geom);
         apply_window_dark_titlebar(hwnd, is_dark);
         apply_window_icon(hwnd);
+        crate::icon_bridge::apply_os_icons_now(ctrl);
 
         let ctrl_drop = Arc::clone(ctrl);
         let weak_drop = SendWeakMainWindow(ui.as_weak());
@@ -214,6 +234,8 @@ pub fn spawn_system_tray(
         }
     }) {
         Ok(handle) => {
+            ctrl.os_ctx.set_tray_updater(handle.updater());
+            crate::icon_bridge::apply_os_icons_now(ctrl);
             ctrl.logger.info("Windows system tray initialized");
             Some(handle)
         }

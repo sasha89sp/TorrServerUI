@@ -4,7 +4,7 @@ mod appearance_bridge;
 mod bootstrap;
 mod browser_bridge;
 mod changelog_fmt;
-mod design_bridge; mod profile_archive_bridge;
+mod design_bridge; mod profile_archive_bridge; mod icon_bridge;
 mod detached_window;
 mod details_bridge;
 mod details_state;
@@ -400,11 +400,11 @@ fn run_torrserver_ui_inner(
             if hwnd != 0 {
                 torrserver_platform::hide_native_window(hwnd);
             }
-            os_ctx.set_visible(false);
+            os_ctx.set_visible(false); icon_bridge::notify_window_visible(false, &ui.as_weak());
             logger.info("Started minimized to system tray");
         }
 
-        let ctrl_close = Arc::clone(&controller);
+        let (ctrl_close, w_close) = (Arc::clone(&controller), ui.as_weak());
         ui.window().on_close_requested(move || {
             let min_to_tray = ctrl_close
                 .settings
@@ -418,7 +418,7 @@ fn run_torrserver_ui_inner(
                 if hwnd != 0 {
                     torrserver_platform::hide_native_window(hwnd);
                 }
-                ctrl_close.os_ctx.set_visible(false);
+                ctrl_close.os_ctx.set_visible(false); icon_bridge::notify_window_visible(false, &w_close);
                 CloseRequestResponse::KeepWindowShown
             } else {
                 let _ = slint::quit_event_loop();

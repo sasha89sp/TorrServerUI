@@ -86,6 +86,9 @@
 - **Визуализация журнала активности (`statusbar.slint`, `activity_popup.slint`, `activity_monitor_row.slint`):** закреплённый поповер не закрывается по `Esc`, а на ячейке длительности «Реального монитора» добавлена полупрозрачная тепловая подсветка (`#d97706` >500 мс, `#fb7185` >2000 мс).
 - **Архив профиля и автобэкапы (`profile_archive.rs`, `profile_archive_card.slint`):** `.zip`-экспорт переносимого профиля (`design.json`, `layout.json`, `settings_portable.json`, `table_v2_tabs.json`, `zones_state.json`, `library_manifest.json`), JSON-экспорт/импорт дизайна и раскладки и откат до 5 снимков в `UserData/Backups/argus_snapshots/` (доступно в «Хранилище» и «Конструкторе»).
 
-
-
-
+## Кроссплатформенная система иконки AsrX и 5 режимов анимации кубиков (`ADR-100`)
+- **Эталон геометрии и 4 стиля (`asrx_icon_geom.rs`, `asrx_icon_render.rs`):** точный перенос монолитного `X + Play` из микрокубиков (`asrx_icon_studio.html` v2.0), плотность сетки `14×14` / `18×18` / `24×24`, швы `0–100%`, скруглённый треугольник Play и радиальное свечение. Стили: `classic_blue` (`#2461d6`/`#133cb5`, белый X), `argus_dark` (`#1d212b`/`#111318`, рамка `#38383d`), `nobg_white_x` (белый X на прозрачном фоне), `nobg_blue_x` (синий X на прозрачном фоне).
+- **Рендер и `0.0% CPU` в покое (`icon_bridge.rs`, `icon_bridge_callbacks.rs`):** чистый Rust RGBA-буфер (`SharedPixelBuffer<Rgba8Pixel> -> slint::Image`), кеш статических кадров; 60 FPS `slint::Timer` полностью останавливается при завершении сборки, сворачивании в трей и в Режиме Лайт.
+- **5 режимов анимации:** `swarm` (рой), `tetris` (падение), `vortex` (вихрь), `live` (живое свечение), `scatter_hover` (россыпь в покое, сборка при наведении), плюс `random` и `off`.
+- **Точки отображения и пресеты (`design.json -> icon_system`):** заставка запуска (`asrx_splash_overlay.slint`, по умолчанию `nobg_white_x` + `swarm`, клик закрывает), логотип Зоны 1 (`sidebar.slint`, `top_nav_bar.slint`, `mobile_header.slint`), индикатор ожидания музыки (`music_player_deck.slint`), экран «О программе» (`96×96 px`), настройки в «Настройки → Анимации» (`settings_icon_section.slint`, Режим B, 5 пресетов настроения, живое превью `88×88` + `32×32`, без эмодзи).
+- **Системные иконки ОС (`os_icon.rs`, `tray.rs`, `LauncherIconHelper.kt`):** Windows (`WM_SETICON`, `DestroyIcon`, живое обновление трея, `AsrX.ico`/`tray.ico` 16–256 px), macOS (`NSApplication.setApplicationIconImage:` через `libobjc`), Linux (безопасный no-op), Android (4 `<activity-alias>` + mipmaps `mdpi`..`xxxhdpi`).

@@ -7,6 +7,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 use crate::argus_themes::{is_valid_hex_color, ArgusThemeId};
+use crate::icon_config::IconSystemConfig;
 
 pub const DESIGN_SCHEMA_VERSION: u32 = 2;
 
@@ -330,6 +331,7 @@ pub struct DesignConfig {
     pub sliders: DesignSliders,
     pub decorators: DecoratorConfig,
     pub hide_gear_buttons: bool,
+    pub icon_system: IconSystemConfig,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }
@@ -350,6 +352,7 @@ impl Default for DesignConfig {
             sliders: DesignSliders::default(),
             decorators: DecoratorConfig::default(),
             hide_gear_buttons: false,
+            icon_system: IconSystemConfig::default(),
             extra: BTreeMap::new(),
         }
     }
@@ -373,6 +376,7 @@ impl DesignConfig {
         if !is_valid_hex_color(&self.accent_hex) {
             self.accent_hex = self.theme_id.palette().accent.to_string();
         }
+        self.icon_system = self.icon_system.normalized();
         self
     }
 

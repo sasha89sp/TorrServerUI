@@ -1244,6 +1244,13 @@
   - **Полировка активности и превью (`activity_monitor_row.slint`, `main.slint`, `src/App.tsx`):** добавлена полупрозрачная тепловая заливка ячеек времени (`#d97706` >500 мс, `#fb7185` >2000 мс), учёт `popup-pinned` при `Esc`, и переключатель эталонного симулятора `Argus Studio (asrx.simulator.html)` в веб-превью AI Studio.
 - **Причина:** Завершает полный цикл Шагов 1–5 Argus Studio Standard с сохранением всей бизнес-логики, без новых зависимостей и при строгом лимите `<= 500` строк на файл.
 
-
-
+## ADR-100 — Кроссплатформенная система иконки AsrX и 5 режимов анимации кубиков (`2026-12-22`)
+- **Контекст:** Потребовалось перенести точную геометрию монолитного `X + Play` из микрокубиков, 4 стиля (с подложкой и без), швы и физику 5 анимаций из эталона `asrx_icon_studio.html` v2.0 во все точки UI и системные иконки Windows / macOS / Linux / Android без падения производительности и без добавления новых крейтов.
+- **Решение:**
+  - **Новые Rust-крейты не добавлялись.** Весь рендер реализован на чистом Rust (`torrserver-core`) с прямой передачей `SharedPixelBuffer<Rgba8Pixel> -> slint::Image` и кешем статических кадров (вместо сотен Slint `Rectangle`).
+  - **Конфигурация (`crates/core/src/icon_config.rs`, `design_config.rs`):** обратно-совместимая секция `design.json -> icon_system` с `#[serde(default)]`, алиасами `nobg_white_blue`/`nobg_blue_white`, 5 пресетами настроения и строгим лимитом `<= 500` строк.
+  - **Рендерер и анимации (`asrx_icon_geom.rs`, `asrx_icon_render.rs`):** точные 4 палитры, `hash2` с `.rem_euclid(1.0)`, SDF-подложка с рамкой и ореолом, повёрнутые/масштабируемые AA-микрокубики со швами и скруглённый Play; 5 режимов (`swarm`, `tetris`, `vortex`, `live`, `scatter_hover`) + `random` + `off`.
+  - **Кроссплатформенные иконки ОС (`crates/platform/src/os_icon.rs`, `tray.rs`, `win_icon.rs`, `LauncherIconHelper.kt`, `MainActivity.kt`, `AndroidManifest.xml`):** Windows `WM_SETICON` (`DestroyIcon`) + живое обновление трея (`WM_APP_UPDATE_TRAY_ICON`); macOS `NSBitmapImageRep`/`NSApplication.setApplicationIconImage:` через `libobjc`; Linux безопасный no-op; Android 4 `<activity-alias>` + JNI. Перегенерированы `AsrX.ico`, `tray.ico`, `.rgba`, `app_icon.png`, `public/asrx-icon.png` и все Android mipmap (`mdpi`..`xxxhdpi`).
+  - **UI и `0.0% CPU` idle (`asrx_icon_state.slint`, `icon_bridge.rs`, `icon_bridge_callbacks.rs`, `settings_icon_section.slint`, `asrx_splash_overlay.slint`):** таймер 60 FPS полностью останавливается в покое, при скрытии в трей (`lib.rs`, `os_bridge.rs`), при выходе из Музыки (`design_bridge.rs`) и в Режиме Лайт (`simple_mode_bridge.rs`). Подключены все 4 точки: заставка запуска, логотип Зоны 1 (`sidebar`, `top_nav_bar`, `mobile_header`), индикатор ожидания музыки (`music_player_deck`) и «О программе» (`96×96 px`, `secondary_views`).
+- **Причина:** Обеспечивает визуальное единство иконки AsrX на всех ОС при нулевой фоновой нагрузке на CPU и полном соблюдении лимита `<= 500` строк на файл.
 

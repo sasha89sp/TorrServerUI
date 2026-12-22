@@ -621,6 +621,13 @@
 - `crates/ui/ui/components/settings_view_modal.slint`, `settings_argus_studio_card.slint`, `profile_archive_card.slint` — модалка Режима B, карточка 6 тем/ползунков/капсул/декораторов и карточка архива/отката (смонтирована в «Хранилище» и «Конструкторе»).
 - `crates/ui/ui/primitives/ui_settings_row.slint`, `crates/ui/ui/components/fluent_controls.slint`, `settings_category_rail.slint`, `lite_widgets.slint`, `activity_monitor_row.slint` — строгая 3-колоночная сетка Режима B, фокус поиска `Ctrl+F` и тепловая подсветка длительности в «Реальном мониторе».
 
+## Кроссплатформенная система иконки AsrX и 5 анимаций (ADR-100)
+- `crates/core/src/icon_config.rs`, `asrx_icon_geom.rs`, `asrx_icon_canvas.rs`, `asrx_icon_render.rs` — конфигурация `design.json -> icon_system` (4 стиля, 5 режимов, 5 пресетов), точная геометрия микрокубиков X + Play, кеш, SDF-растеризатор и чистый Rust RGBA-рендерер.
+- `crates/platform/src/os_icon.rs`, `tray.rs`, `win_icon.rs` — обновление иконок окна/Dock/лаунчера (Windows `WM_SETICON`, macOS `libobjc`, Linux no-op, Android JNI) и живое обновление трея (`WM_APP_UPDATE_TRAY_ICON`).
+- `android/app/src/main/java/com/torrserverui/app/LauncherIconHelper.kt`, `MainActivity.kt`, `AndroidManifest.xml`, `res/mipmap-*/ic_launcher_*.png` — 4 `<activity-alias>` и сгенерированные иконки всех плотностей.
+- `crates/ui/ui/asrx_icon_state.slint`, `components/settings_icon_section.slint`, `components/asrx_splash_overlay.slint` — состояние `AsrXIconState`, секция Режима B в «Настройки → Анимации» и заставка запуска.
+- `crates/app/src/icon_bridge.rs`, `icon_bridge_callbacks.rs` — кеш `slint::Image`, таймер 60 FPS с остановкой в покое/трее/Лайт-режиме (`0.0% CPU`), синхронизация ОС и привязка колбэков.
+
 ## Превью в Google AI Studio Build (не входит в бинарники)
 - `src/App.tsx`, `index.html`, `public/asrx-icon.png` — оболочка превью `AsrX` в AI Studio: переключатель симуляторов `Argus Studio` / классический, обзор релиза `v1.5.0` и сводка по Cargo workspace.
 - `public/assets/aistudio/asrx.simulator_353a7dab.html` — эталонный интерактивный симулятор Argus Studio Standard (Режимы A/B, 6 тем, диагностика).

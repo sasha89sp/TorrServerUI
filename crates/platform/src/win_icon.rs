@@ -83,7 +83,7 @@ pub fn apply_window_icon(hwnd: isize) {
 }
 
 #[cfg(target_os = "windows")]
-fn build_app_icon_dib(size: u32, rgba: &[u8]) -> Vec<u8> {
+pub(crate) fn build_app_icon_dib(size: u32, rgba: &[u8]) -> Vec<u8> {
     let xor_bytes = (size * size * 4) as usize;
     let and_row = ((size + 31) / 32) * 4;
     let and_bytes = (and_row * size) as usize;

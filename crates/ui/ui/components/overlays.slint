@@ -24,6 +24,7 @@ import { TableOverlays } from "table_overlays.slint";
 import { ActivityState } from "../activity_state.slint";
 import { ActivityPopup } from "activity_popup.slint"; import { UnifiedTableV2Overlays } from "unified_table_v2_overlays.slint";
 import { ArgusZonesState } from "../argus_zones_state.slint"; import { ZoneConfigModal } from "zone_config_modal.slint"; import { Zone2Popover } from "zone2_popover.slint"; import { ProfileArchiveState } from "../profile_archive_state.slint"; import { SettingsViewConfigModal } from "settings_view_modal.slint";
+import { AsrXIconState } from "../asrx_icon_state.slint"; import { AsrXSplashOverlay } from "asrx_splash_overlay.slint";
 
 export component MainOverlays inherits Rectangle {
     in property <int> layout-mode: 0;
@@ -154,6 +155,9 @@ export component MainOverlays inherits Rectangle {
     if ProfileArchiveState.settings-view-modal-open : SettingsViewConfigModal { x: 0px; y: 0px; width: parent.width; height: parent.height; }
     if ActivityState.popup-open : ActivityPopup { x: 0px; y: 0px; width: parent.width; height: parent.height; }
     if EmbeddedPlayerState.open : EmbeddedPlayerOverlay {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+    }
+    if AsrXIconState.splash-visible : AsrXSplashOverlay {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
     }
 }

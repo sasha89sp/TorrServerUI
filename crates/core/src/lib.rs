@@ -2,6 +2,8 @@ pub mod activity_log;
 pub mod activity_query;
 pub mod activity_types;
 pub mod argus_themes;
+pub mod asrx_icon_geom;
+pub mod asrx_icon_render;
 pub mod cli;
 pub mod credits;
 pub mod design_config;
@@ -14,6 +16,7 @@ pub mod genres;
 pub mod header_registry;
 pub mod history;
 pub mod i18n;
+pub mod icon_config;
 pub mod layout_config;
 pub mod metadata;
 pub mod metadata_settings;
@@ -69,6 +72,14 @@ pub use argus_themes::{is_valid_hex_color, ArgusPalette, ArgusThemeId, ARGUS_ACC
 pub use design_config::{
     BadgeStyle, CapsuleConfig, CapsuleStyle, DecoratorConfig, DesignConfig, DesignSliders,
     GridMode, MotionLevel, RowStyle, SelectionStyle, DESIGN_SCHEMA_VERSION,
+};
+pub use asrx_icon_geom::{build_cubes, cached_cubes, palette_for, IconCube, IconPalette};
+pub use asrx_icon_render::{
+    render_animated_icon_frame, render_settled_slot_rgba, render_static_icon_rgba,
+};
+pub use icon_config::{
+    IconAnimMode, IconHeaderConfig, IconHeaderIdleMode, IconMoodPreset, IconOsConfig,
+    IconSplashConfig, IconStyle, IconSystemConfig,
 };
 pub use layout_config::{
     DeviceProfileKind, DeviceProfileLayout, FactoryCatalogItem, LayoutConfig,

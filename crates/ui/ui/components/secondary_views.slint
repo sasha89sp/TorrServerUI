@@ -2,6 +2,7 @@ import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { Strings } from "../strings.slint";
 import { DiagnosticsState } from "../stage67_state.slint";
+import { AsrXIconState } from "../asrx_icon_state.slint";
 import { AboutUpdateCard, UpdateActionBtn } from "about_update_card.slint";
 import { AboutCreditsCard } from "about_credits_card.slint";
 import { AboutGuideTab } from "about_guide_tab.slint";
@@ -44,6 +45,7 @@ export component AboutView inherits Rectangle {
     in property <string> changelog-text;
 
     background: Theme.bg-base;
+    init => { AsrXIconState.about-opened(); }
 
     property <bool> compact: root.pane-width < 560px;
 
@@ -65,10 +67,20 @@ export component AboutView inherits Rectangle {
 
                 VerticalLayout {
                     alignment: center;
-                    Image {
-                        source: @image-url("../icons/app_icon.png");
-                        width: 36px;
-                        height: 36px;
+                    Rectangle {
+                        width: compact ? 64px : 96px;
+                        height: compact ? 64px : 96px;
+                        background: transparent;
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { AsrXIconState.about-clicked(); }
+                        }
+                        Image {
+                            source: AsrXIconState.about-image;
+                            width: parent.width;
+                            height: parent.height;
+                            image-fit: contain;
+                        }
                     }
                 }
 
