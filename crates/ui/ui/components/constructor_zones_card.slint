@@ -64,11 +64,14 @@ component ZoneTile inherits Rectangle {
                 overflow: elide;
             }
         }
-        Text {
-            text: "⚙";
-            color: Theme.text-secondary;
-            font-size: 12px;
-            vertical-alignment: center;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: @image-url("../icons/settings.svg");
+                width: 13px;
+                height: 13px;
+                colorize: Theme.text-secondary;
+            }
         }
     }
 }
@@ -103,7 +106,7 @@ export component ConstructorZonesCard inherits Rectangle {
                 }
             }
             CBtn {
-                text: ArgusZonesState.edit-mode ? "🔒 Зафиксировать" : "🔓 Редактировать раскладку";
+                text: ArgusZonesState.edit-mode ? "Зафиксировать" : "Редактировать раскладку";
                 active: ArgusZonesState.edit-mode;
                 clicked => { ArgusZonesState.toggle-edit-mode(); }
             }
@@ -148,7 +151,7 @@ export component ConstructorZonesCard inherits Rectangle {
         HorizontalLayout {
             spacing: 6px;
             CBtn {
-                text: ArgusDesignState.hide-gear-buttons ? "Показать кнопки ⚙" : "Скрыть кнопки ⚙";
+                text: ArgusDesignState.hide-gear-buttons ? "Показать кнопки зон" : "Скрыть кнопки зон";
                 active: ArgusDesignState.hide-gear-buttons;
                 clicked => { ArgusDesignState.toggle-hide-gears(); }
             }

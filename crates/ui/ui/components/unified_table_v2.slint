@@ -312,5 +312,13 @@ export component UnifiedTableV2 inherits UiSurface {
                 }
             }
         }
+
+        if UnifiedTableState.resize-active : Rectangle {
+            x: max(0px, min(parent.width - 2px, UnifiedTableState.resize-guide-x - root.absolute-position.x));
+            y: 0px;
+            width: 2px;
+            height: parent.height;
+            background: #22d3ee;
+        }
     }
 }

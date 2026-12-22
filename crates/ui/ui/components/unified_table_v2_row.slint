@@ -9,7 +9,6 @@ component DataCellV2 inherits Rectangle {
     in property <bool> row-checked;
     in property <bool> row-hovered;
     in property <length> cell-width;
-    in property <string> type-glyph: "";
 
     property <color> heat-tone: cell-data.heat-kind == 1 ? Theme.argus-heat-seeds
         : (cell-data.heat-kind == 2 ? Theme.argus-heat-size
@@ -30,6 +29,18 @@ component DataCellV2 inherits Rectangle {
         || root.row-hovered || root.row-checked
     );
 
+    property <bool> has-svg-act: cell-data.col-id == "act_play" || cell-data.col-id == "act_pause"
+        || cell-data.col-id == "act_resume" || cell-data.col-id == "act_stop"
+        || cell-data.col-id == "act_seed" || cell-data.col-id == "act_tv"
+        || cell-data.col-id == "act_download" || cell-data.col-id == "act_copy_magnet"
+        || cell-data.col-id == "act_open_web" || cell-data.col-id == "act_share"
+        || cell-data.col-id == "act_reveal" || cell-data.col-id == "act_favorite"
+        || cell-data.col-id == "act_like" || cell-data.col-id == "act_dislike"
+        || cell-data.col-id == "act_watched" || cell-data.col-id == "act_readd"
+        || cell-data.col-id == "act_find_better" || cell-data.col-id == "act_edit_tags"
+        || cell-data.col-id == "act_refresh" || cell-data.col-id == "act_delete_disk"
+        || cell-data.col-id == "act_more" || cell-data.col-id == "act_remove_list";
+
     width: root.cell-width;
     background: (UnifiedTableState.heat-tints && ArgusDesignState.heatmaps-enabled && cell-data.heat-strength > 0.01)
         ? root.heat-tone.transparentize(max(0.74, 1.0 - (0.05 + cell-data.heat-strength * 0.22)))
@@ -38,8 +49,7 @@ component DataCellV2 inherits Rectangle {
 
     // Inline progress fill bar inside progress % cell
     if UnifiedTableState.show-progress-bar && cell-data.progress >= 0.0 : Rectangle {
-        x: 0px;
-        y: parent.height - 4px;
+        x: 0px; y: parent.height - 4px;
         width: max(2px, parent.width * min(1.0, cell-data.progress));
         height: 2px;
         background: Theme.argus-status-running;
@@ -49,15 +59,13 @@ component DataCellV2 inherits Rectangle {
     if (ArgusDesignState.cell-sparklines || UnifiedTableState.show-sparklines)
         && (cell-data.col-id == "speed_dl" || cell-data.col-id == "speed_ul")
         && cell-data.heat-strength > 0.01 : Rectangle {
-        x: 0px;
-        y: parent.height - 6px;
+        x: 0px; y: parent.height - 6px;
         width: max(4px, parent.width * min(1.0, cell-data.heat-strength));
         height: 3px;
         background: (cell-data.col-id == "speed_ul" ? #38bdf8 : Theme.argus-status-ok).transparentize(0.45);
     }
 
-    // Standalone compact action column (34-40 px) — hides button cleanly when action-glyph == ""
-    // (e.g. Stop / P2P link on autonomous offline tracks). Supports vertical drag reorder on act_move_queue.
+    // Standalone action column (1 function = 1 column, resizable, icon + optional text when wide)
     if cell-data.is-action && cell-data.action-glyph != "" : act-box := Rectangle {
         width: parent.width;
         height: parent.height;
@@ -78,56 +86,76 @@ component DataCellV2 inherits Rectangle {
             clicked => { UnifiedTableState.row-action-clicked(root.row-id, cell-data.col-id); }
         }
         Rectangle {
-            x: 3px; y: 4px; width: max(24px, parent.width - 6px); height: max(20px, parent.height - 8px);
+            x: 3px; y: 4px;
+            width: max(24px, parent.width - 6px);
+            height: max(20px, parent.height - 8px);
             border-radius: 4px;
             background: act-ta.has-hover ? Theme.bg-elevated : transparent;
             border-width: act-ta.has-hover ? 1px : 0px;
             border-color: Theme.border-strong;
 
-            property <color> act-color: act-ta.has-hover ? Theme.accent : (cell-data.semantic == 5 ? Theme.argus-status-error : (cell-data.semantic == 2 ? Theme.argus-status-running : (cell-data.semantic == 1 ? Theme.argus-status-ok : Theme.text-secondary)));
-            property <bool> svg-act: cell-data.col-id == "act_more"
-                || cell-data.col-id == "act_delete_disk"
-                || cell-data.col-id == "act_reveal"
-                || cell-data.col-id == "act_copy_magnet"
-                || cell-data.col-id == "act_open_web"
-                || cell-data.col-id == "act_share"
-                || cell-data.col-id == "act_refresh"
-                || cell-data.col-id == "act_find_better"
-                || cell-data.col-id == "act_edit_tags"
-                || cell-data.col-id == "act_pause";
+            property <color> act-color: act-ta.has-hover ? Theme.accent
+                : (cell-data.semantic == 5 ? Theme.argus-status-error
+                : (cell-data.semantic == 3 ? #f59e0b
+                : (cell-data.semantic == 2 ? Theme.argus-status-running
+                : (cell-data.semantic == 1 ? Theme.argus-status-ok : Theme.text-secondary))));
 
-            if svg-act : Image {
-                x: (parent.width - 13px) / 2;
-                y: (parent.height - 13px) / 2;
-                width: 13px;
-                height: 13px;
-                colorize: act-color;
-                source: cell-data.col-id == "act_more" ? @image-url("../icons/more.svg")
-                    : (cell-data.col-id == "act_delete_disk" ? @image-url("../icons/close.svg")
-                    : (cell-data.col-id == "act_reveal" ? @image-url("../icons/folder.svg")
-                    : (cell-data.col-id == "act_copy_magnet" ? @image-url("../icons/link.svg")
-                    : (cell-data.col-id == "act_open_web" ? @image-url("../icons/globe.svg")
-                    : (cell-data.col-id == "act_share" ? @image-url("../icons/share.svg")
-                    : (cell-data.col-id == "act_refresh" ? @image-url("../icons/refresh.svg")
-                    : (cell-data.col-id == "act_find_better" ? @image-url("../icons/search.svg")
-                    : (cell-data.col-id == "act_pause" ? @image-url("../icons/pause.svg")
-                    : @image-url("../icons/sliders.svg")))))))));
-            }
-            if !svg-act : Text {
-                text: cell-data.action-glyph;
-                color: act-color;
-                font-size: 11px;
-                font-weight: 600;
-                horizontal-alignment: center;
-                vertical-alignment: center;
+            HorizontalLayout {
+                alignment: center;
+                spacing: 4px;
+                padding-left: 4px;
+                padding-right: 4px;
+
+                if root.has-svg-act : VerticalLayout {
+                    alignment: center;
+                    Image {
+                        width: 13px; height: 13px;
+                        colorize: act-color;
+                        source: (cell-data.col-id == "act_play" && cell-data.action-glyph == "||") ? @image-url("../icons/pause.svg")
+                            : ((cell-data.col-id == "act_play" || cell-data.col-id == "act_resume") ? @image-url("../icons/play.svg")
+                            : (cell-data.col-id == "act_pause" ? @image-url("../icons/pause.svg")
+                            : ((cell-data.col-id == "act_stop" || (cell-data.col-id == "act_seed" && cell-data.action-glyph == "■")) ? @image-url("../icons/stop.svg")
+                            : (cell-data.col-id == "act_seed" ? @image-url("../icons/swap.svg")
+                            : (cell-data.col-id == "act_tv" ? @image-url("../icons/tv.svg")
+                            : (cell-data.col-id == "act_download" ? @image-url("../icons/download.svg")
+                            : (cell-data.col-id == "act_copy_magnet" ? @image-url("../icons/link.svg")
+                            : (cell-data.col-id == "act_open_web" ? @image-url("../icons/external.svg")
+                            : (cell-data.col-id == "act_share" ? @image-url("../icons/share.svg")
+                            : (cell-data.col-id == "act_reveal" ? @image-url("../icons/folder.svg")
+                            : (cell-data.col-id == "act_favorite" ? (cell-data.action-glyph == "★" ? @image-url("../icons/star.svg") : @image-url("../icons/star_outline.svg"))
+                            : (cell-data.col-id == "act_like" ? (cell-data.action-glyph == "♥" ? @image-url("../icons/heart.svg") : @image-url("../icons/heart_outline.svg"))
+                            : (cell-data.col-id == "act_dislike" ? @image-url("../icons/thumb_down.svg")
+                            : (cell-data.col-id == "act_watched" ? @image-url("../icons/check.svg")
+                            : (cell-data.col-id == "act_readd" ? @image-url("../icons/plus.svg")
+                            : (cell-data.col-id == "act_find_better" ? @image-url("../icons/search.svg")
+                            : (cell-data.col-id == "act_refresh" ? @image-url("../icons/refresh.svg")
+                            : (cell-data.col-id == "act_edit_tags" ? @image-url("../icons/sliders.svg")
+                            : ((cell-data.col-id == "act_delete_disk" || cell-data.col-id == "act_remove_list") ? @image-url("../icons/close.svg")
+                            : @image-url("../icons/more.svg"))))))))))))))))))));
+                    }
+                }
+                if !root.has-svg-act : Text {
+                    text: cell-data.action-glyph;
+                    color: act-color;
+                    font-size: 11px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                if root.cell-width >= 84px && cell-data.text != "" : Text {
+                    text: cell-data.text;
+                    color: act-color;
+                    font-size: 11px;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
             }
         }
     }
 
     // Checkbox column
     if cell-data.col-id == "select_cb" : Rectangle {
-        width: parent.width;
-        height: parent.height;
+        width: parent.width; height: parent.height;
         cb-ta := TouchArea {
             mouse-cursor: pointer;
             clicked => { UnifiedTableState.row-toggle-check(root.row-id); }
@@ -135,19 +163,14 @@ component DataCellV2 inherits Rectangle {
         if root.show-cb : Rectangle {
             x: (parent.width - 15px) / 2;
             y: (parent.height - 15px) / 2;
-            width: 15px;
-            height: 15px;
-            border-radius: 3px;
+            width: 15px; height: 15px; border-radius: 3px;
             background: root.row-checked ? Theme.accent : Theme.bg-surface;
             border-width: 1px;
             border-color: root.row-checked ? Theme.accent : Theme.border-strong;
-            if root.row-checked : Text {
-                text: "✓";
-                color: Theme.text-on-accent;
-                font-size: 10px;
-                font-weight: 700;
-                horizontal-alignment: center;
-                vertical-alignment: center;
+            if root.row-checked : Image {
+                x: 2px; y: 2px; width: 11px; height: 11px;
+                source: @image-url("../icons/check.svg");
+                colorize: Theme.text-on-accent;
             }
         }
     }
@@ -161,50 +184,74 @@ component DataCellV2 inherits Rectangle {
                 mouse-cursor: pointer;
                 clicked => { UnifiedTableState.set-inline-rating(root.row-id, star); }
             }
-            Text {
-                text: star <= cell-data.rating-stars ? "★" : "☆";
-                color: star <= cell-data.rating-stars ? #f59e0b : Theme.text-muted;
-                font-size: 11px;
+            Image {
+                x: 1px; y: 5px; width: 12px; height: 12px;
+                source: star <= cell-data.rating-stars ? @image-url("../icons/star.svg") : @image-url("../icons/star_outline.svg");
+                colorize: star <= cell-data.rating-stars ? #f59e0b : Theme.text-muted;
+            }
+        }
+    }
+
+    // Regular text / mono / badge cell — zero overlay TouchArea so row left-click & hover always pass through!
+    if !cell-data.is-action && cell-data.col-id != "select_cb" && cell-data.col-id != "my_rating" : HorizontalLayout {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        padding-left: 7px; padding-right: 7px; spacing: 4px;
+
+        if cell-data.col-id == "library" || cell-data.col-id == "watched" || cell-data.col-id == "has_cover" || cell-data.col-id == "has_lyrics" : HorizontalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            if cell-data.text == "✓" : VerticalLayout {
+                alignment: center;
+                Image {
+                    width: 13px; height: 13px;
+                    source: @image-url("../icons/check.svg");
+                    colorize: Theme.argus-status-ok;
+                }
+            }
+            if cell-data.text != "✓" : Text {
+                text: cell-data.text != "" ? cell-data.text : "—";
+                color: Theme.text-muted;
+                font-size: max(10px, ArgusDesignState.base-font-size - 1px);
                 horizontal-alignment: center;
                 vertical-alignment: center;
             }
         }
-    }
 
-    // Regular text / mono / badge cell with double-click inline edit & full tooltip on hover
-    if !cell-data.is-action && cell-data.col-id != "select_cb" && cell-data.col-id != "my_rating" : Rectangle {
-        width: parent.width;
-        height: parent.height;
-        cell-ta := TouchArea {
-            moved => {
-                if (cell-data.text != "" && cell-data.text != "—") {
-                    UnifiedTableState.hover-tooltip = cell-data.text;
+        if !(cell-data.col-id == "library" || cell-data.col-id == "watched" || cell-data.col-id == "has_cover" || cell-data.col-id == "has_lyrics") : Text {
+            horizontal-stretch: 1;
+            text: cell-data.text != "" ? cell-data.text : "—";
+            color: cell-data.text == "—" || cell-data.text == "" ? Theme.text-muted : root.fg;
+            font-family: cell-data.mono ? Theme.font-family-mono : Theme.font-family-ui;
+            font-size: max(10px, ArgusDesignState.base-font-size - (cell-data.mono ? 1px : 0px));
+            horizontal-alignment: cell-data.right-align ? right : left;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        if cell-data.editable && root.row-hovered : VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 16px; height: 16px; border-radius: 3px;
+                background: ed-ta.has-hover ? Theme.bg-elevated : transparent;
+                ed-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        UnifiedTableState.inline-edit-row-id = root.row-id;
+                        UnifiedTableState.inline-edit-col-id = cell-data.col-id;
+                        UnifiedTableState.inline-edit-value = cell-data.text == "—" ? "" : cell-data.text;
+                        UnifiedTableState.inline-edit-active = true;
+                    }
                 }
-            }
-            double-clicked => {
-                if (cell-data.editable) {
-                    UnifiedTableState.inline-edit-row-id = root.row-id;
-                    UnifiedTableState.inline-edit-col-id = cell-data.col-id;
-                    UnifiedTableState.inline-edit-value = cell-data.text == "—" ? "" : cell-data.text;
-                    UnifiedTableState.inline-edit-active = true;
+                Image {
+                    x: 3px; y: 3px; width: 10px; height: 10px;
+                    source: @image-url("../icons/sliders.svg");
+                    colorize: ed-ta.has-hover ? Theme.accent : Theme.text-muted;
                 }
             }
         }
-        HorizontalLayout {
-            padding-left: 7px; padding-right: 7px;
-            Text {
-                text: cell-data.text != "" ? cell-data.text : "—";
-                color: cell-data.text == "—" || cell-data.text == "" ? Theme.text-muted : root.fg;
-                font-family: cell-data.mono ? Theme.font-family-mono : Theme.font-family-ui;
-                font-size: max(10px, ArgusDesignState.base-font-size - (cell-data.mono ? 1px : 0px));
-                horizontal-alignment: cell-data.right-align ? right : left;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-        }
     }
 
-    // Optional vertical grid line
+    // Optional vertical grid line (always shown on action columns in Full grid mode too)
     if ArgusDesignState.grid-mode == 2 : Rectangle {
         x: parent.width - 1px; y: 0px; width: 1px; height: parent.height;
         background: Theme.dark-mode
@@ -213,8 +260,84 @@ component DataCellV2 inherits Rectangle {
     }
 }
 
+/// Dedicated `Rectangle` wrapper for `Название` so Slint always resolves non-zero layout geometry.
+/// Enforces strict invariant: `Название` contains ONLY `[tree toggle] + [thumb/icon] + [clean title + year]`.
+component TitleCellV2 inherits Rectangle {
+    in property <ArgusTableRowData> row-data;
+    in property <length> cell-width;
+
+    width: root.cell-width;
+    height: parent.height;
+    clip: true;
+
+    HorizontalLayout {
+        x: 0px; y: 0px;
+        width: parent.width;
+        height: parent.height;
+        padding-left: 8px + row-data.tree-depth * 14px;
+        padding-right: 8px;
+        spacing: 7px;
+
+        if row-data.is-tree-parent : VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 14px; height: 20px;
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { UnifiedTableState.toggle-tree-expanded(row-data.row-id); }
+                }
+                Text {
+                    text: row-data.tree-expanded ? "v" : ">";
+                    color: Theme.text-secondary; font-size: 11px; font-weight: 700;
+                    horizontal-alignment: center; vertical-alignment: center;
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: min(ArgusDesignState.poster-size, max(20px, root.height - 8px));
+                height: min(ArgusDesignState.poster-size, max(20px, root.height - 8px));
+                border-radius: 4px;
+                background: Theme.bg-surface;
+                border-width: 1px;
+                border-color: Theme.argus-zone-border;
+                clip: true;
+
+                if row-data.has-thumb : Image {
+                    source: row-data.thumb;
+                    width: parent.width; height: parent.height;
+                    image-fit: cover;
+                }
+                if !row-data.has-thumb : Image {
+                    x: (parent.width - 13px) / 2;
+                    y: (parent.height - 13px) / 2;
+                    width: 13px; height: 13px;
+                    colorize: row-data.progress-color-kind == 3 ? Theme.accent : Theme.text-muted;
+                    source: row-data.type-glyph == "music" ? @image-url("../icons/music.svg")
+                        : (row-data.type-glyph == "download" ? @image-url("../icons/download.svg")
+                        : (row-data.type-glyph == "history" ? @image-url("../icons/history.svg")
+                        : (row-data.type-glyph == "folder" ? @image-url("../icons/folder.svg")
+                        : (row-data.type-glyph == "tv" ? @image-url("../icons/tv.svg")
+                        : @image-url("../icons/film.svg")))));
+                }
+            }
+        }
+
+        Text {
+            text: row-data.clean-title != "" ? row-data.clean-title : "—";
+            color: row-data.selected ? Theme.text-primary : (Theme.dark-mode ? #f4f4f5 : Theme.text-primary);
+            font-size: ArgusDesignState.base-font-size;
+            font-weight: row-data.selected ? 600 : 500;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+    }
+}
+
 /// Complete single-line row for `UnifiedTableV2`.
-/// Enforces strict invariant: `Название` contains ONLY `[thumbnail/icon] + [clean title + year]`.
 export component UnifiedTableV2Row inherits UiTableRow {
     in property <ArgusTableRowData> row-data;
     in property <length> title-width: 320px;
@@ -232,7 +355,7 @@ export component UnifiedTableV2Row inherits UiTableRow {
     clicked => {
         if (row-data.is-group-header) {
             UnifiedTableState.toggle-group-collapsed(row-data.row-id);
-        } else {
+        } else if (!row-data.is-skeleton) {
             UnifiedTableState.row-clicked(row-data.row-id);
         }
     }
@@ -241,33 +364,23 @@ export component UnifiedTableV2Row inherits UiTableRow {
             UnifiedTableState.row-double-clicked(row-data.row-id);
         }
     }
-
-    // Hover tracking for hover-freeze + checkbox reveal + RMB row menu
-    row-ta := TouchArea {
-        x: 0px; y: 0px; width: parent.width; height: parent.height;
-        changed has-hover => {
-            UnifiedTableState.hover-freeze-active = self.has-hover && UnifiedTableState.hover-freeze-enabled;
+    right-clicked(ax, ay) => {
+        if (!row-data.is-group-header && !row-data.is-skeleton) {
+            UnifiedTableState.open-row-menu(row-data.row-id, row-data.clean-title, ax, ay);
         }
-        moved => {
-            if (UnifiedTableState.hover-freeze-enabled) {
-                UnifiedTableState.hover-freeze-active = true;
-            }
-        }
-        pointer-event(ev) => {
-            if (!row-data.is-group-header && !row-data.is-skeleton
-                && ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
-                UnifiedTableState.open-row-menu(
-                    row-data.row-id,
-                    row-data.clean-title,
-                    self.absolute-position.x + self.mouse-x,
-                    self.absolute-position.y + self.mouse-y
-                );
-            }
+    }
+    hover-changed(h) => {
+        UnifiedTableState.hover-freeze-active = h && UnifiedTableState.hover-freeze-enabled;
+    }
+    hover-moved => {
+        if (UnifiedTableState.hover-freeze-enabled) {
+            UnifiedTableState.hover-freeze-active = true;
         }
     }
 
     // Skeleton shimmer row
     if row-data.is-skeleton : HorizontalLayout {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
         padding-left: 12px; padding-right: 12px; spacing: 12px; alignment: start;
         Rectangle { y: 6px; width: 24px; height: max(18px, parent.height - 12px); border-radius: 4px; background: Theme.bg-elevated; }
         Rectangle { y: 12px; width: 210px; height: 12px; border-radius: 4px; background: Theme.bg-elevated; }
@@ -277,6 +390,7 @@ export component UnifiedTableV2Row inherits UiTableRow {
 
     // Collapsible Group By header row
     if row-data.is-group-header && !row-data.is-skeleton : HorizontalLayout {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
         padding-left: 10px; padding-right: 12px; spacing: 8px; alignment: start;
         Text { text: row-data.group-collapsed ? ">" : "v"; color: Theme.accent; font-size: 11px; font-weight: 700; vertical-alignment: center; }
         Text { text: row-data.group-label; color: Theme.text-primary; font-size: ArgusDesignState.base-font-size; font-weight: 700; vertical-alignment: center; overflow: elide; }
@@ -285,28 +399,22 @@ export component UnifiedTableV2Row inherits UiTableRow {
 
     // Data row split into Pinned Left + Scrollable Middle + Pinned Right
     if !row-data.is-group-header && !row-data.is-skeleton : Rectangle {
-        width: parent.width;
-        height: parent.height;
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
 
         // 1. Middle scrollable columns
         Rectangle {
-            x: root.left-width;
-            y: 0px;
+            x: root.left-width; y: 0px;
             width: max(0px, parent.width - root.left-width - root.right-width);
             height: parent.height;
             clip: true;
 
             HorizontalLayout {
-                x: root.scroll-x;
-                y: 0px;
-                width: root.middle-width;
-                height: parent.height;
-                spacing: 0px;
+                x: root.scroll-x; y: 0px; width: root.middle-width; height: parent.height; spacing: 0px;
                 for cval in row-data.mid-cells : DataCellV2 {
                     cell-data: cval;
                     row-id: row-data.row-id;
                     row-checked: row-data.checked;
-                    row-hovered: row-ta.has-hover;
+                    row-hovered: root.row-hovered;
                     cell-width: cval.width-px * 1px;
                 }
             }
@@ -316,7 +424,6 @@ export component UnifiedTableV2Row inherits UiTableRow {
         Rectangle {
             x: 0px; y: 0px; width: root.left-width; height: parent.height;
             background: root.background;
-            // Playing-track left indicator bar; accented when `active_row_pulse` is enabled
             if row-data.progress-color-kind == 3 : Rectangle {
                 x: 0px; y: 2px;
                 width: ArgusDesignState.active-row-pulse ? 4px : 2px;
@@ -329,99 +436,40 @@ export component UnifiedTableV2Row inherits UiTableRow {
                 background: #2dd4bf.transparentize(0.92);
             }
             HorizontalLayout {
-                spacing: 0px;
+                x: 0px; y: 0px; width: parent.width; height: parent.height; spacing: 0px;
                 for cval in row-data.left-cells : Rectangle {
                     width: cval.col-id == "title" ? root.title-width : (cval.width-px * 1px);
                     height: parent.height;
                     if cval.col-id != "title" : DataCellV2 {
+                        x: 0px; y: 0px; width: parent.width; height: parent.height;
                         cell-data: cval;
                         row-id: row-data.row-id;
                         row-checked: row-data.checked;
-                        row-hovered: row-ta.has-hover;
+                        row-hovered: root.row-hovered;
                         cell-width: parent.width;
                     }
-                    // STRICT single-line `Название`: ONLY [tree indent/toggle] + [thumb/icon] + [clean title + year]
-                    if cval.col-id == "title" : HorizontalLayout {
-                        width: parent.width;
-                        height: parent.height;
-                        padding-left: 8px + row-data.tree-depth * 14px;
-                        padding-right: 8px;
-                        spacing: 7px;
-
-                        if row-data.is-tree-parent : VerticalLayout {
-                            alignment: center;
-                            Rectangle {
-                                width: 14px; height: 20px;
-                                TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => { UnifiedTableState.toggle-tree-expanded(row-data.row-id); }
-                                }
-                                Text {
-                                    text: row-data.tree-expanded ? "v" : ">";
-                                    color: Theme.text-secondary; font-size: 11px; font-weight: 700;
-                                    horizontal-alignment: center; vertical-alignment: center;
-                                }
-                            }
-                        }
-
-                        VerticalLayout {
-                            alignment: center;
-                            Rectangle {
-                                width: min(ArgusDesignState.poster-size, max(20px, root.height - 8px));
-                                height: min(ArgusDesignState.poster-size, max(20px, root.height - 8px));
-                                border-radius: 4px;
-                                background: Theme.bg-surface;
-                                border-width: 1px;
-                                border-color: Theme.argus-zone-border;
-                                clip: true;
-
-                                if row-data.has-thumb : Image {
-                                    source: row-data.thumb;
-                                    width: parent.width; height: parent.height;
-                                    image-fit: cover;
-                                }
-                                if !row-data.has-thumb : Image {
-                                    x: (parent.width - 13px) / 2;
-                                    y: (parent.height - 13px) / 2;
-                                    width: 13px; height: 13px;
-                                    colorize: row-data.progress-color-kind == 3 ? Theme.accent : Theme.text-muted;
-                                    source: row-data.type-glyph == "music" ? @image-url("../icons/music.svg")
-                                        : (row-data.type-glyph == "download" ? @image-url("../icons/download.svg")
-                                        : (row-data.type-glyph == "history" ? @image-url("../icons/history.svg")
-                                        : (row-data.type-glyph == "folder" ? @image-url("../icons/folder.svg")
-                                        : (row-data.type-glyph == "tv" ? @image-url("../icons/tv.svg")
-                                        : @image-url("../icons/film.svg")))));
-                                }
-                            }
-                        }
-
-                        Text {
-                            text: row-data.clean-title != "" ? row-data.clean-title : "—";
-                            color: row-data.selected ? Theme.text-primary : (Theme.dark-mode ? #f4f4f5 : Theme.text-primary);
-                            font-size: ArgusDesignState.base-font-size;
-                            font-weight: row-data.selected ? 600 : 500;
-                            vertical-alignment: center;
-                            horizontal-stretch: 1;
-                            overflow: elide;
-                        }
+                    if cval.col-id == "title" : TitleCellV2 {
+                        x: 0px; y: 0px; width: parent.width; height: parent.height;
+                        row-data: root.row-data;
+                        cell-width: parent.width;
                     }
                 }
             }
             Rectangle { x: parent.width - 1px; y: 0px; width: 1px; height: parent.height; background: Theme.argus-header-divider; }
         }
 
-        // 3. Right pinned standalone action columns (34-40 px each)
+        // 3. Right pinned columns (when user explicitly pins columns right)
         if root.right-width > 0px : Rectangle {
             x: parent.width - root.right-width; y: 0px; width: root.right-width; height: parent.height;
             background: root.background;
             Rectangle { x: 0px; y: 0px; width: 1px; height: parent.height; background: Theme.argus-header-divider; }
             HorizontalLayout {
-                spacing: 0px;
+                x: 1px; y: 0px; width: max(0px, parent.width - 1px); height: parent.height; spacing: 0px;
                 for cval in row-data.right-cells : DataCellV2 {
                     cell-data: cval;
                     row-id: row-data.row-id;
                     row-checked: row-data.checked;
-                    row-hovered: row-ta.has-hover;
+                    row-hovered: root.row-hovered;
                     cell-width: cval.width-px * 1px;
                 }
             }

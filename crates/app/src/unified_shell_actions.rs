@@ -198,7 +198,11 @@ pub fn wire_row_and_key_callbacks(
     {
         let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ut.on_row_clicked(move |rid| {
-            if !is_active_music_table(&c) {
+            if is_active_music_table(&c) {
+                if let Some(win) = w.upgrade() {
+                    set_selected_row_in_ui(&win, rid.as_str());
+                }
+            } else {
                 dispatch_non_music_select(&c, &w, rid.as_str());
             }
         });

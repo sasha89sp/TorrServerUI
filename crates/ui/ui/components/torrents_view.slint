@@ -11,7 +11,9 @@ import { AppearanceState } from "../appearance_state.slint";
 import { SparklineStrip } from "sparkline_strip.slint";
 import { TableConfigState } from "../table_config_state.slint";
 import { UnifiedTable } from "unified_table.slint";
+import { ArgusDesignState } from "../argus_design_state.slint";
 import { ArgusZonesState } from "../argus_zones_state.slint"; import { ZoneGearBtn } from "zone_gear_btn.slint"; import { TabArgusShell } from "tab_argus_shell.slint";
+import { PanelSplitter } from "panel_splitter.slint";
 
 component FilterPill inherits Rectangle {
     in property <string> label;
@@ -424,10 +426,14 @@ export component TorrentsView inherits Rectangle {
             }
         }
 
-        // Desktop inline details panel (only when pane itself is >= 940px wide)
+        // Desktop inline details panel (mouse-resizable via PanelSplitter)
+        if inline-details : PanelSplitter {
+            min-px: 240; max-px: 560; invert-delta: true;
+            target-width <=> ArgusDesignState.right-inspector-width;
+            committed(px) => { ArgusDesignState.set-slider("right_inspector_width_px", px); }
+        }
         if inline-details : HorizontalLayout {
-            width: 368px;
-            Rectangle { width: 1px; background: Theme.border-default; }
+            width: ArgusDesignState.right-inspector-width;
             DetailsInspector {
                 horizontal-stretch: 1;
                 selected-title: DetailsState.selected-title;
@@ -445,7 +451,7 @@ export component TorrentsView inherits Rectangle {
         background: #00000080;
         TouchArea { clicked => { root.drawer-open = false; } }
         DetailsInspector {
-            width: min(368px, parent.width);
+            width: min(ArgusDesignState.right-inspector-width, parent.width);
             x: parent.width - self.width;
             y: 0px;
             height: parent.height;

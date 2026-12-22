@@ -1,116 +1,160 @@
-import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { ArgusDesignState } from "../argus_design_state.slint";
+import { ArgusZonesState } from "../argus_zones_state.slint";
 import { HeaderStatusState, UnifiedHeaderState, UnifiedTableState } from "../argus_shell_state.slint";
+import { MiniConsoleState, PlatformCapsState, AppearanceState } from "../stage8_state.slint";
+import { DiagnosticsState } from "../stage67_state.slint";
 import { UiSurface } from "../primitives/ui_surface.slint";
 import { UiControl } from "../primitives/ui_control.slint";
 import { UiStatusWidget } from "../primitives/ui_status_widget.slint";
+import { ZoneGearBtn, ZoneEditMoveBtn } from "zone_gear_btn.slint";
+import {
+    StatusOnlinePill, StatusAwgPill, StatusTorPill, StatusWebdavPill,
+    StatusActivityPill, StatusTelemetryStrip, StatusSleepPill,
+    StatusDeviceProfiles, StatusVersionPill, StatusLiveChip, StatusTransferredMetric
+} from "statusbar_widgets.slint";
 
-/// Zone 4 (`HeaderStatusBar`):
-/// Strictly FIRST on the left (before `Записей: …`): `Шапка` and `Таблица`
-/// (hidden when `ArgusDesignState.hide-gear-buttons` is enabled; restored by `Ctrl+Shift+R`).
-/// Center: toggleable 26-metric summary strip (incl. #9 disk-space warning).
-/// Right: live contextual `UiStatusWidget` opening the mini-log popover.
+/// Zone 4 (`HeaderStatusBar` — Upper StatusBar strictly matching table width):
+/// - Renders user-ordered & toggleable `ArgusZonesState.zone4-items`
+/// - Supports `config_btns`, `context_line`, summary metrics, `live_status`, and Z7 widgets moved to Z4
+/// - Auto-hides secondary metrics gracefully when table width shrinks
 export component HeaderStatusBar inherits UiSurface {
-    height: max(28px, ArgusDesignState.header-status-height);
+    in property <string> context-line: "";
+    in property <bool> show-classic-switch: false;
+
+    visible: ArgusDesignState.zone-header-status-visible;
+    height: ArgusDesignState.zone-header-status-visible ? max(28px, ArgusDesignState.header-status-height) : 0px;
     surface-bg: Theme.bg-surface;
     corner-radius: 0px;
-    show-border: false;
-    show-bottom-divider: true;
+    show-border: true;
+    border-tone: Theme.argus-zone-border;
+    clip: true;
 
     HorizontalLayout {
         padding-left: 8px;
-        padding-right: 8px;
+        padding-right: 6px;
         spacing: 6px;
-        alignment: space-between;
+        alignment: start;
 
-        // Left: Strictly FIRST buttons `Шапка` and `Таблица`
-        if !ArgusDesignState.hide-gear-buttons : HorizontalLayout {
-            spacing: 4px;
+        for zi in ArgusZonesState.zone4-items : HorizontalLayout {
             alignment: start;
 
-            VerticalLayout {
-                alignment: center;
-                UiControl {
-                    height: 22px;
-                    quiet: true;
-                    has-icon: true;
-                    icon: @image-url("../icons/settings.svg");
-                    active: UnifiedHeaderState.config-modal-open;
-                    label: "Шапка";
-                    clicked => { HeaderStatusState.open-header-config(); }
-                }
-            }
-            VerticalLayout {
-                alignment: center;
-                UiControl {
-                    height: 22px;
-                    quiet: true;
-                    has-icon: true;
-                    icon: @image-url("../icons/sliders.svg");
-                    active: UnifiedTableState.config-modal-open;
-                    label: "Таблица";
-                    clicked => { HeaderStatusState.open-table-config(); }
-                }
-            }
-            VerticalLayout {
-                alignment: center;
-                Rectangle {
-                    width: 1px;
-                    height: 14px;
-                    background: Theme.argus-header-divider;
-                }
-            }
-        }
-
-        // Center: Scrollable 26-metric summary strip (full text, zero ellipsis collapse)
-        if HeaderStatusState.show-summary : LiteScrollView {
-            horizontal-stretch: 1;
-            height: parent.height;
-            v-scroll: false;
-            h-scroll: true;
-
-            HorizontalLayout {
-                spacing: 8px;
-                alignment: start;
-                height: parent.height;
-
-                for chip[i] in HeaderStatusState.active-chips : VerticalLayout {
+            if zi.visible && zi.id == "config_btns" && !ArgusDesignState.hide-gear-buttons : HorizontalLayout {
+                spacing: 4px;
+                VerticalLayout {
                     alignment: center;
-                    UiStatusWidget {
-                        height: 20px;
-                        label: chip.label + ":";
-                        value: chip.value;
-                        semantic: chip.semantic;
-                        show-dot: chip.semantic == 5 || chip.semantic == 3;
-                        clickable: false;
-                        elide-text: false;
+                    UiControl {
+                        height: 22px;
+                        quiet: true;
+                        has-icon: true;
+                        icon: @image-url("../icons/settings.svg");
+                        active: UnifiedHeaderState.config-modal-open;
+                        label: "Шапка";
+                        clicked => { HeaderStatusState.open-header-config(); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    UiControl {
+                        height: 22px;
+                        quiet: true;
+                        has-icon: true;
+                        icon: @image-url("../icons/sliders.svg");
+                        active: UnifiedTableState.config-modal-open;
+                        label: "Таблица";
+                        clicked => { HeaderStatusState.open-table-config(); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle { width: 1px; height: 14px; background: Theme.argus-header-divider; }
+                }
+            }
+
+            if zi.visible && zi.id == "context_line" && (root.context-line != "" || root.show-classic-switch) && root.width >= 500px : HorizontalLayout {
+                spacing: 6px;
+                if root.context-line != "" : Text {
+                    text: root.context-line;
+                    color: Theme.text-muted;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                    max-width: root.width >= 860px ? 320px : 180px;
+                    overflow: elide;
+                }
+                if root.show-classic-switch && root.width >= 680px : VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 18px;
+                        border-radius: 4px;
+                        background: cls-ta.has-hover ? Theme.bg-elevated : transparent;
+                        border-width: cls-ta.has-hover ? 1px : 0px;
+                        border-color: Theme.argus-zone-border;
+                        cls-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { ArgusZonesState.toggle-use-v2-tables(); }
+                        }
+                        HorizontalLayout {
+                            padding-left: 6px; padding-right: 6px;
+                            Text {
+                                text: "Классика";
+                                color: cls-ta.has-hover ? Theme.text-primary : Theme.text-muted;
+                                font-size: 10px;
+                                vertical-alignment: center;
+                            }
+                        }
                     }
                 }
             }
+
+            if zi.visible && HeaderStatusState.show-summary && (
+                zi.id == "records" || zi.id == "eco_mode"
+                || ((zi.id == "speed_dl_ul" || zi.id == "free_disk") && root.width >= 600px)
+                || ((zi.id == "volume" || zi.id == "max_seeds") && root.width >= 760px)
+            ) : StatusTransferredMetric {
+                metric-key: zi.id;
+            }
+
+            if zi.visible && zi.id == "live_status" : StatusLiveChip {}
+
+            // Transferred Zone 7 pills rendered cleanly in Zone 4
+            if zi.visible && zi.id == "online_url" : VerticalLayout {
+                alignment: center;
+                StatusOnlinePill { engine-online: MiniConsoleState.dl-engine-state != 3; engine-endpoint: MiniConsoleState.matrix-lan-ip-short; short-mode: true; }
+            }
+            if zi.visible && zi.id == "awg_status" && !PlatformCapsState.simple-mode && root.width >= 560px : VerticalLayout { alignment: center; StatusAwgPill {} }
+            if zi.visible && zi.id == "tor_status" && !PlatformCapsState.simple-mode && root.width >= 640px : VerticalLayout { alignment: center; StatusTorPill {} }
+            if zi.visible && zi.id == "webdav_status" && !PlatformCapsState.simple-mode && root.width >= 780px : VerticalLayout { alignment: center; StatusWebdavPill {} }
+            if zi.visible && zi.id == "activity_cell" && root.width >= 600px : VerticalLayout { alignment: center; StatusActivityPill {} }
+            if zi.visible && zi.id == "sys_metrics" && !PlatformCapsState.simple-mode && root.width >= 620px : VerticalLayout {
+                alignment: center;
+                StatusTelemetryStrip { cpu-text: DiagnosticsState.cpu-text; ram-text: DiagnosticsState.ws-text; hide-cpu-dht: true; compact: true; }
+            }
+            if zi.visible && zi.id == "sleep_timer" && root.width >= 660px : VerticalLayout { alignment: center; StatusSleepPill {} }
+            if zi.visible && zi.id == "device_profiles" && PlatformCapsState.can-preview-device && root.width >= 940px : VerticalLayout { alignment: center; StatusDeviceProfiles {} }
+            if zi.visible && zi.id == "app_version" && root.width >= 760px : VerticalLayout { alignment: center; StatusVersionPill {} }
         }
 
-        if !HeaderStatusState.show-summary : Rectangle {
-            horizontal-stretch: 1;
-        }
-
-        // Right: Live contextual status widget opening mini-log popover
-        VerticalLayout {
-            alignment: center;
-            status-btn := UiStatusWidget {
-                height: 22px;
-                label: HeaderStatusState.live-status-label;
-                value: HeaderStatusState.live-status-value;
-                semantic: HeaderStatusState.live-status-semantic;
-                active: HeaderStatusState.mini-log-open;
-                elide-text: false;
-                clicked => {
-                    HeaderStatusState.live-status-clicked(
-                        status-btn.absolute-position.x,
-                        status-btn.absolute-position.y + status-btn.height + 4px
-                    );
+        // Extra custom chips from the 26-metric catalog enabled in TableConfigModal
+        if HeaderStatusState.show-summary && root.width >= 880px : HorizontalLayout {
+            spacing: 6px;
+            for chip in HeaderStatusState.active-chips : VerticalLayout {
+                alignment: center;
+                if chip.key != "records" && chip.key != "volume" && chip.key != "max_seeds"
+                    && chip.key != "speed_dl_ul" && chip.key != "free_disk" && chip.key != "eco_mode" : UiStatusWidget {
+                    height: 20px;
+                    label: chip.label + ":";
+                    value: chip.value;
+                    semantic: chip.semantic;
+                    show-dot: chip.semantic == 5 || chip.semantic == 3;
+                    clickable: false;
+                    elide-text: false;
                 }
             }
         }
+
+        Rectangle { horizontal-stretch: 1; }
+
+        VerticalLayout { alignment: center; ZoneEditMoveBtn { label: "↔ З7"; clicked => { ArgusZonesState.move-widget-z4-z7(4, "eco_mode"); } } }
+        VerticalLayout { alignment: center; ZoneGearBtn { zone-index: 4; } }
     }
 }

@@ -1,13 +1,12 @@
 import { Theme } from "../theme.slint";
 import { ArgusDesignState } from "../argus_design_state.slint";
-import { ArgusColMeta } from "../argus_shell_state.slint";
-import { UnifiedTableState } from "../argus_shell_state.slint";
+import { ArgusColMeta, UnifiedTableState } from "../argus_shell_state.slint";
 
 /// Sticky column header cell for `UnifiedTableV2`:
-/// - Click sorts; Shift+Click builds multi-level sort stack with badges `1`, `2`, `3`
-/// - Drag border resizes with cyan `#22d3ee` guide; double-click autofits
-/// - Drag header reorders (except locked-left `Название`)
-/// - Filter icon `▽` opens column filter popover; RMB opens full header menu
+/// - Every column (including standalone 1-function action columns) supports resizing, double-click autofit,
+///   drag reorder, and crisp vertical dividers
+/// - Click sorts; Shift+Click builds multi-level sort stack (`1`, `2`, `3`)
+/// - Action columns show a crisp SVG icon when narrow (< 76 px) and full text label when widened (>= 76 px)
 export component UnifiedTableV2HeaderCell inherits Rectangle {
     in property <ArgusColMeta> col-meta;
     in property <length> cell-width;
@@ -16,6 +15,18 @@ export component UnifiedTableV2HeaderCell inherits Rectangle {
     property <bool> resizing: false;
     property <length> drag-start-abs-x: 0px;
     property <int> drag-start-width: 0;
+    property <bool> show-act-label: col-meta.is-action && root.cell-width >= 76px;
+    property <bool> has-act-svg: col-meta.id == "act_play" || col-meta.id == "act_pause"
+        || col-meta.id == "act_resume" || col-meta.id == "act_stop"
+        || col-meta.id == "act_seed" || col-meta.id == "act_tv"
+        || col-meta.id == "act_download" || col-meta.id == "act_copy_magnet"
+        || col-meta.id == "act_open_web" || col-meta.id == "act_share"
+        || col-meta.id == "act_reveal" || col-meta.id == "act_favorite"
+        || col-meta.id == "act_like" || col-meta.id == "act_dislike"
+        || col-meta.id == "act_watched" || col-meta.id == "act_readd"
+        || col-meta.id == "act_find_better" || col-meta.id == "act_edit_tags"
+        || col-meta.id == "act_refresh" || col-meta.id == "act_delete_disk"
+        || col-meta.id == "act_more" || col-meta.id == "act_remove_list";
 
     width: root.cell-width;
     height: 32px;
@@ -27,7 +38,7 @@ export component UnifiedTableV2HeaderCell inherits Rectangle {
     hdr-ta := TouchArea {
         x: 0px;
         y: 0px;
-        width: max(0px, parent.width - (col-meta.is-action ? 0px : 6px));
+        width: max(0px, parent.width - 6px);
         height: parent.height;
         mouse-cursor: col-meta.sortable ? pointer : default;
 
@@ -68,12 +79,13 @@ export component UnifiedTableV2HeaderCell inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: col-meta.is-action ? 2px : (col-meta.locked-left ? 10px : 7px);
-        padding-right: col-meta.is-action ? 2px : 8px;
+        x: 0px; y: 0px; width: max(0px, parent.width - 6px); height: parent.height;
+        padding-left: col-meta.is-action ? 4px : (col-meta.locked-left ? 10px : 7px);
+        padding-right: col-meta.is-action ? 3px : 4px;
         spacing: 3px;
-        alignment: col-meta.is-action ? center : start;
+        alignment: (col-meta.is-action && !root.show-act-label) || col-meta.id == "select_cb" ? center : start;
 
-        if col-meta.pin-mode != 0 && !col-meta.is-action && !col-meta.locked-left : Text {
+        if col-meta.pin-mode != 0 && !col-meta.is-action && !col-meta.locked-left && col-meta.id != "select_cb" : Text {
             text: col-meta.pin-mode == 1 ? "<" : ">";
             color: Theme.accent.transparentize(0.25);
             font-size: 9px;
@@ -101,24 +113,43 @@ export component UnifiedTableV2HeaderCell inherits Rectangle {
             }
         }
 
-        if col-meta.is-action && (col-meta.id == "act_more" || col-meta.id == "act_delete_disk" || col-meta.id == "act_pause") : VerticalLayout {
+        if col-meta.is-action && root.has-act-svg && !root.show-act-label : VerticalLayout {
             alignment: center;
             Image {
                 width: 12px;
                 height: 12px;
                 colorize: Theme.text-secondary;
-                source: col-meta.id == "act_more" ? @image-url("../icons/more.svg")
+                source: (col-meta.id == "act_play" || col-meta.id == "act_resume") ? @image-url("../icons/play.svg")
                     : (col-meta.id == "act_pause" ? @image-url("../icons/pause.svg")
-                    : @image-url("../icons/close.svg"));
+                    : (col-meta.id == "act_stop" ? @image-url("../icons/stop.svg")
+                    : (col-meta.id == "act_seed" ? @image-url("../icons/swap.svg")
+                    : (col-meta.id == "act_tv" ? @image-url("../icons/tv.svg")
+                    : (col-meta.id == "act_download" ? @image-url("../icons/download.svg")
+                    : (col-meta.id == "act_copy_magnet" ? @image-url("../icons/link.svg")
+                    : (col-meta.id == "act_open_web" ? @image-url("../icons/external.svg")
+                    : (col-meta.id == "act_share" ? @image-url("../icons/share.svg")
+                    : (col-meta.id == "act_reveal" ? @image-url("../icons/folder.svg")
+                    : (col-meta.id == "act_favorite" ? @image-url("../icons/star_outline.svg")
+                    : (col-meta.id == "act_like" ? @image-url("../icons/heart_outline.svg")
+                    : (col-meta.id == "act_dislike" ? @image-url("../icons/thumb_down.svg")
+                    : (col-meta.id == "act_watched" ? @image-url("../icons/check.svg")
+                    : (col-meta.id == "act_readd" ? @image-url("../icons/plus.svg")
+                    : (col-meta.id == "act_find_better" ? @image-url("../icons/search.svg")
+                    : (col-meta.id == "act_refresh" ? @image-url("../icons/refresh.svg")
+                    : (col-meta.id == "act_edit_tags" ? @image-url("../icons/sliders.svg")
+                    : ((col-meta.id == "act_delete_disk" || col-meta.id == "act_remove_list") ? @image-url("../icons/close.svg")
+                    : @image-url("../icons/more.svg")))))))))))))))))));
             }
         }
 
-        if col-meta.id != "select_cb" && !(col-meta.is-action && (col-meta.id == "act_more" || col-meta.id == "act_delete_disk" || col-meta.id == "act_pause")) : Text {
-            text: col-meta.is-action ? col-meta.action-glyph : col-meta.label;
+        if col-meta.id != "select_cb" && (!col-meta.is-action || !root.has-act-svg || root.show-act-label) : Text {
+            text: col-meta.is-action
+                ? (root.show-act-label ? col-meta.label : col-meta.action-glyph)
+                : col-meta.label;
             color: root.is-sorted ? #22d3ee : Theme.text-secondary;
             font-size: max(10px, ArgusDesignState.base-font-size - 2px);
             font-weight: root.is-sorted ? 700 : 600;
-            horizontal-alignment: col-meta.is-action ? center : (col-meta.right-align ? right : left);
+            horizontal-alignment: (col-meta.is-action && !root.show-act-label) ? center : (col-meta.right-align ? right : left);
             vertical-alignment: center;
             horizontal-stretch: 1;
             overflow: elide;
@@ -168,8 +199,8 @@ export component UnifiedTableV2HeaderCell inherits Rectangle {
         background: #22d3ee;
     }
 
-    // Vertical grid divider / cyan resize handle
-    if !col-meta.is-action : Rectangle {
+    // Vertical grid divider & cyan resize handle enabled on ALL columns (including standalone actions)
+    Rectangle {
         x: parent.width - 5px;
         y: 0px;
         width: 6px;

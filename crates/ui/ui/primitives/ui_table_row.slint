@@ -50,8 +50,12 @@ export component UiTableRow inherits Rectangle {
     in property <float> progress: -1.0; // < 0 hides underline; 0..1 renders 2px bottom progress bar
     in property <color> progress-color: Theme.argus-status-running;
     in property <color> ambient-tint: transparent;
+    out property <bool> row-hovered: ta.has-hover;
     callback clicked();
     callback double-clicked();
+    callback right-clicked(length, length);
+    callback hover-changed(bool);
+    callback hover-moved();
 
     property <bool> is-alt: ArgusDesignState.row-style == 1 && Math.mod(root.row-index, 2) > 0;
 
@@ -70,6 +74,16 @@ export component UiTableRow inherits Rectangle {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
         double-clicked => { root.double-clicked(); }
+        changed has-hover => { root.hover-changed(self.has-hover); }
+        moved => { root.hover-moved(); }
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                root.right-clicked(
+                    self.absolute-position.x + self.mouse-x,
+                    self.absolute-position.y + self.mouse-y
+                );
+            }
+        }
     }
 
     @children

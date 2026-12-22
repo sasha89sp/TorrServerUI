@@ -1,0 +1,427 @@
+import { Theme } from "../theme.slint";
+import { Strings } from "../strings.slint";
+import { MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
+import { DiagnosticsState } from "../stage67_state.slint";
+import { PowerState } from "../power_state.slint";
+import { ActivityState } from "../activity_state.slint";
+import { HeaderStatusState } from "../argus_shell_state.slint";
+import { UiStatusWidget } from "../primitives/ui_status_widget.slint";
+
+component ModeSegBtn inherits Rectangle {
+    in property <string> label;
+    in property <string> tooltip-text: "";
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 19px;
+    border-radius: Theme.radius-badge;
+    background: active ? Theme.accent-soft : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : transparent));
+    border-width: active ? 1px : 0px;
+    border-color: active ? Theme.accent : transparent;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        changed has-hover => {
+            if root.tooltip-text != "" {
+                MiniConsoleState.hover-tooltip = self.has-hover ? root.tooltip-text : "";
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        Text {
+            text: root.label;
+            color: active ? Theme.text-primary : Theme.text-secondary;
+            font-size: 10px;
+            font-weight: active ? 600 : 400;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component StatusOnlinePill inherits Rectangle {
+    in property <bool> engine-online: false;
+    in property <string> engine-endpoint: "127.0.0.1:8090";
+    in property <bool> short-mode: false;
+    height: 20px;
+    border-radius: 4px;
+    background: online-ta.has-hover ? Theme.bg-elevated : transparent;
+
+    online-ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { MiniConsoleState.open-matrix-web(); }
+        changed has-hover => {
+            MiniConsoleState.hover-tooltip = self.has-hover
+                ? "Открыть веб-интерфейс MatriX в браузере" : "";
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        spacing: 5px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 7px;
+                height: 7px;
+                border-radius: 3.5px;
+                background: engine-online ? Theme.status-success : Theme.status-warning;
+            }
+        }
+        Text {
+            text: (short-mode || PlatformCapsState.simple-mode)
+                ? (engine-online ? "Online" : Strings.status-offline)
+                : ((engine-online ? "Online" : Strings.status-offline) + " • " + engine-endpoint);
+            color: online-ta.has-hover ? Theme.accent : Theme.text-primary;
+            font-size: Theme.font-badge;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component StatusAwgPill inherits Rectangle {
+    property <color> vpn-fg: MiniConsoleState.vpn-dot-state == 2 ? Theme.status-success
+        : (MiniConsoleState.vpn-dot-state == 1 ? Theme.accent
+        : (MiniConsoleState.vpn-dot-state == 3 ? Theme.status-danger : Theme.text-muted));
+
+    height: 19px;
+    border-radius: Theme.radius-badge;
+    background: awg-ta.pressed ? Theme.bg-pressed : (awg-ta.has-hover ? Theme.bg-elevated : Theme.bg-card);
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    awg-ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { MiniConsoleState.cycle-vpn-mode(); }
+        changed has-hover => {
+            MiniConsoleState.hover-tooltip = self.has-hover
+                ? (MiniConsoleState.vpn-status-tooltip != ""
+                    ? ("AmneziaWG (" + MiniConsoleState.vpn-mode-label + "): " + MiniConsoleState.vpn-status-tooltip + " • Клик: сменить режим")
+                    : "Переключить режим AmneziaWG (Выкл / Авто / Всегда)")
+                : "";
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        spacing: 4px;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: @image-url("../icons/shield.svg");
+                width: 11px;
+                height: 11px;
+                colorize: root.vpn-fg;
+            }
+        }
+        Text {
+            text: "AWG: " + MiniConsoleState.vpn-mode-label;
+            color: root.vpn-fg;
+            font-size: 10px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component StatusTorPill inherits Rectangle {
+    height: 19px;
+    border-radius: Theme.radius-badge;
+    background: tor-sb-ta.pressed ? Theme.bg-pressed : (tor-sb-ta.has-hover ? Theme.bg-elevated : Theme.bg-card);
+    border-width: 1px;
+    border-color: Theme.border-default;
+
+    tor-sb-ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { MiniConsoleState.toggle-tor-power(); }
+        changed has-hover => {
+            MiniConsoleState.hover-tooltip = self.has-hover
+                ? (MiniConsoleState.tor-bootstrapping
+                    ? ("Подключение встроенного Tor: " + MiniConsoleState.tor-bootstrap-pct + "%")
+                    : (MiniConsoleState.tor-running
+                        ? "Встроенный Tor активен (клик: остановить Tor)"
+                        : "Встроенный Tor (клик: запустить/включить Tor On-Demand)"))
+                : "";
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        spacing: 4px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 6px;
+                height: 6px;
+                border-radius: 3px;
+                background: MiniConsoleState.tor-running ? Theme.status-success
+                    : (MiniConsoleState.tor-bootstrapping ? Theme.accent : Theme.text-muted);
+            }
+        }
+        Text {
+            text: MiniConsoleState.tor-bootstrapping
+                ? ("Tor " + MiniConsoleState.tor-bootstrap-pct + "%")
+                : (MiniConsoleState.tor-running ? "Tor ON" : "Tor");
+            color: MiniConsoleState.tor-running ? Theme.status-success
+                : (MiniConsoleState.tor-bootstrapping ? Theme.accent : Theme.text-secondary);
+            font-size: 10px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component StatusWebdavPill inherits HorizontalLayout {
+    spacing: 4px;
+    VerticalLayout {
+        alignment: center;
+        Image {
+            source: @image-url("../icons/cloud.svg");
+            width: 12px;
+            height: 12px;
+            colorize: Theme.text-secondary;
+        }
+    }
+    Text {
+        text: MiniConsoleState.webdav-rev-label;
+        color: Theme.text-secondary;
+        font-family: Theme.font-family-mono;
+        font-size: Theme.font-badge;
+        vertical-alignment: center;
+    }
+}
+
+export component StatusActivityPill inherits Rectangle {
+    min-width: 120px;
+    max-width: 260px;
+    height: 19px;
+    border-radius: 4px;
+    background: ActivityState.popup-open
+        ? Theme.accent-soft
+        : (act-ta.pressed ? Theme.bg-pressed : (act-ta.has-hover ? Theme.bg-elevated : Theme.bg-card));
+    border-width: 1px;
+    border-color: ActivityState.popup-open
+        ? #38bdf8
+        : (ActivityState.sb-status == 4 ? #fb7185.transparentize(0.4)
+        : (ActivityState.sb-status == 0 ? #38bdf8.transparentize(0.45) : Theme.border-default));
+    clip: true;
+
+    act-ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { ActivityState.toggle-popup(); }
+        changed has-hover => {
+            MiniConsoleState.hover-tooltip = self.has-hover
+                ? "Монитор активности в реальном времени (клик — шаги и перебор)" : "";
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 7px;
+        padding-right: 7px;
+        spacing: 5px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 7px;
+                height: 7px;
+                border-radius: 3.5px;
+                background: ActivityState.sb-status == 0 ? #38bdf8
+                    : (ActivityState.sb-status == 1 ? #f59e0b
+                    : (ActivityState.sb-status == 2 ? #6e6e77
+                    : (ActivityState.sb-status == 3 ? #34d399 : #fb7185)));
+            }
+        }
+        Text {
+            text: ActivityState.sb-label;
+            color: ActivityState.sb-status == 4 ? #fb7185
+                : (ActivityState.sb-status == 0 ? Theme.text-primary : Theme.text-secondary);
+            font-size: 10px;
+            font-weight: ActivityState.sb-status == 0 ? 600 : 500;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        if ActivityState.sb-step-counter != "" : Text {
+            text: ActivityState.sb-step-counter;
+            color: Theme.text-muted;
+            font-family: Theme.font-family-mono;
+            font-size: 9px;
+            vertical-alignment: center;
+        }
+        if ActivityState.sb-elapsed != "" : Text {
+            text: ActivityState.sb-elapsed;
+            color: ActivityState.sb-status == 0 ? #38bdf8 : Theme.text-muted;
+            font-family: Theme.font-family-mono;
+            font-size: 9px;
+            vertical-alignment: center;
+        }
+        if ActivityState.sb-active-count > 1 : Rectangle {
+            height: 14px;
+            border-radius: 3px;
+            background: #38bdf8.transparentize(0.8);
+            HorizontalLayout {
+                padding-left: 4px; padding-right: 4px;
+                Text {
+                    text: "+" + (ActivityState.sb-active-count - 1);
+                    color: #38bdf8;
+                    font-family: Theme.font-family-mono;
+                    font-size: 9px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}
+
+export component StatusTelemetryStrip inherits HorizontalLayout {
+    in property <string> cpu-text: "0.0%";
+    in property <string> ram-text: "0 MB";
+    in property <string> dht-text: "0";
+    in property <string> ping-text: "-- ms";
+    in property <bool> engine-online: false;
+    in property <bool> compact: false;
+    in property <bool> hide-cpu-dht: false;
+    spacing: compact ? 5px : 8px;
+
+    if !compact && !hide-cpu-dht : Text { text: "CPU " + cpu-text; color: Theme.text-secondary; font-family: Theme.font-family-mono; font-size: max(9px, Theme.font-badge - 1px); font-weight: 500; vertical-alignment: center; }
+    Text { text: "RAM " + ram-text; color: Theme.text-secondary; font-family: Theme.font-family-mono; font-size: max(9px, Theme.font-badge - 1px); font-weight: 500; vertical-alignment: center; }
+    if !compact && !hide-cpu-dht && dht-text != "" && dht-text != "0" : Text { text: "DHT " + dht-text; color: Theme.text-secondary; font-family: Theme.font-family-mono; font-size: max(9px, Theme.font-badge - 1px); vertical-alignment: center; }
+    if !compact || engine-online : Text { text: "Ping " + ping-text; color: Theme.status-success; font-family: Theme.font-family-mono; font-size: max(9px, Theme.font-badge - 1px); vertical-alignment: center; }
+}
+
+export component StatusSleepPill inherits Rectangle {
+    height: 19px;
+    border-radius: 4px;
+    background: PowerState.active
+        ? Theme.status-warning.transparentize(0.82)
+        : (pwr-ta.has-hover ? Theme.bg-subtle : Theme.bg-elevated);
+    border-width: PowerState.active ? 1px : 0px;
+    border-color: Theme.status-warning.transparentize(0.45);
+    pwr-ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { PowerState.open-modal(); }
+        changed has-hover => {
+            MiniConsoleState.hover-tooltip = self.has-hover
+                ? "Таймер сна и автовыключение ПК (по таймеру, после загрузок или медиа)" : "";
+        }
+    }
+    HorizontalLayout {
+        padding-left: 6px; padding-right: 6px;
+        Text {
+            text: PowerState.active && PowerState.status-label != "" ? PowerState.status-label : "Сон";
+            color: PowerState.active ? Theme.status-warning : Theme.text-secondary;
+            font-size: 10px; font-weight: 600; vertical-alignment: center;
+        }
+    }
+}
+
+export component StatusDeviceProfiles inherits HorizontalLayout {
+    spacing: 4px;
+    Rectangle {
+        height: 21px;
+        border-radius: 4px;
+        background: Theme.bg-base;
+        border-width: 1px;
+        border-color: Theme.border-default;
+
+        HorizontalLayout {
+            padding: 1px;
+            spacing: 1px;
+            ModeSegBtn { label: "ПК"; tooltip-text: "Обычный интерфейс для Windows / macOS"; active: PlatformCapsState.preview-mode == 0; clicked => { PlatformCapsState.set-preview-mode(0); } }
+            ModeSegBtn { label: "Планш."; tooltip-text: "Предпросмотр адаптивного режима для планшетов (Ctrl+Shift+M)"; active: PlatformCapsState.preview-mode == 1; clicked => { PlatformCapsState.set-preview-mode(1); } }
+            ModeSegBtn { label: "Android"; tooltip-text: "Предпросмотр мобильного интерфейса Android 412×860 (Ctrl+Shift+M)"; active: PlatformCapsState.preview-mode == 2; clicked => { PlatformCapsState.set-preview-mode(2); } }
+            ModeSegBtn { label: "ТВ"; tooltip-text: "Режим Android TV / Пульт D-Pad (стрелки, OK, Назад)"; active: PlatformCapsState.tv-mode; clicked => { PlatformCapsState.toggle-tv-mode(); } }
+        }
+    }
+
+    Rectangle {
+        height: 21px;
+        border-radius: Theme.radius-badge;
+        background: PlatformCapsState.simple-mode
+            ? Theme.bg-card
+            : (simple-ta.pressed ? Theme.bg-pressed : (simple-ta.has-hover ? Theme.bg-elevated : Theme.bg-card));
+        border-width: 1px;
+        border-color: PlatformCapsState.simple-mode ? Theme.status-success.transparentize(0.45) : Theme.border-default;
+
+        simple-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { PlatformCapsState.toggle-simple-mode(); }
+            changed has-hover => {
+                MiniConsoleState.hover-tooltip = self.has-hover
+                    ? (PlatformCapsState.simple-mode ? "Выключить Режим Лайт" : "Включить Режим Лайт") : "";
+            }
+        }
+        HorizontalLayout {
+            padding-left: 7px; padding-right: 7px;
+            Text {
+                text: PlatformCapsState.simple-mode ? "✓ Лайт" : "Лайт";
+                color: PlatformCapsState.simple-mode ? Theme.status-success : Theme.text-secondary;
+                font-size: 10px;
+                font-weight: PlatformCapsState.simple-mode ? 600 : 400;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
+export component StatusVersionPill inherits Rectangle {
+    in property <string> app-version: "v1.5.0";
+    height: 19px;
+    border-radius: 4px;
+    background: ver-ta.has-hover ? Theme.bg-subtle : Theme.bg-elevated;
+    ver-ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { DiagnosticsState.version-clicked(); MiniConsoleState.open-about-tab(); }
+        changed has-hover => { MiniConsoleState.hover-tooltip = self.has-hover ? "Открыть раздел «О программе» и обновления" : ""; }
+    }
+    HorizontalLayout {
+        padding-left: 6px; padding-right: 6px;
+        Text {
+            text: app-version; color: ver-ta.has-hover ? Theme.text-primary : Theme.text-muted;
+            font-family: Theme.font-family-mono; font-size: 10px; font-weight: 500; vertical-alignment: center;
+        }
+    }
+}
+
+export component StatusLiveChip inherits VerticalLayout {
+    alignment: center;
+    live-btn := UiStatusWidget {
+        height: 20px;
+        label: HeaderStatusState.live-status-label;
+        value: HeaderStatusState.live-status-value;
+        semantic: HeaderStatusState.live-status-semantic;
+        active: HeaderStatusState.mini-log-open;
+        elide-text: false;
+        clicked => {
+            HeaderStatusState.live-status-clicked(
+                live-btn.absolute-position.x,
+                live-btn.absolute-position.y + live-btn.height + 4px
+            );
+        }
+    }
+}
+
+export component StatusTransferredMetric inherits HorizontalLayout {
+    in property <string> metric-key;
+    alignment: start;
+    for chip in HeaderStatusState.active-chips : VerticalLayout {
+        alignment: center;
+        if chip.key == root.metric-key : UiStatusWidget {
+            height: 20px;
+            label: chip.label + ":";
+            value: chip.value;
+            semantic: chip.semantic;
+            show-dot: chip.semantic == 5 || chip.semantic == 3;
+            clickable: false;
+            elide-text: false;
+        }
+    }
+}

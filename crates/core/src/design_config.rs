@@ -274,8 +274,8 @@ impl DesignSliders {
         self.corner_radius_px = self.corner_radius_px.min(14);
         self.grid_opacity_pct = self.grid_opacity_pct.min(30);
         self.mica_glow_pct = self.mica_glow_pct.min(100);
-        self.left_nav_width_px = self.left_nav_width_px.clamp(160, 320);
-        self.right_inspector_width_px = self.right_inspector_width_px.clamp(220, 440);
+        self.left_nav_width_px = self.left_nav_width_px.clamp(160, 380);
+        self.right_inspector_width_px = self.right_inspector_width_px.clamp(240, 560);
         self.unified_search_width_px = self.unified_search_width_px.clamp(220, 640);
         self.header_row1_height_px = self.header_row1_height_px.clamp(30, 46);
         self.header_row2_height_px = self.header_row2_height_px.clamp(26, 40);
@@ -298,8 +298,8 @@ impl DesignSliders {
             "corner_radius_px" => self.corner_radius_px = v.min(14) as u16,
             "grid_opacity_pct" => self.grid_opacity_pct = v.min(30) as u8,
             "mica_glow_pct" => self.mica_glow_pct = v.min(100) as u8,
-            "left_nav_width_px" => self.left_nav_width_px = v.clamp(160, 320) as u16,
-            "right_inspector_width_px" => self.right_inspector_width_px = v.clamp(220, 440) as u16,
+            "left_nav_width_px" => self.left_nav_width_px = v.clamp(160, 380) as u16,
+            "right_inspector_width_px" => self.right_inspector_width_px = v.clamp(240, 560) as u16,
             "unified_search_width_px" => self.unified_search_width_px = v.clamp(220, 640) as u16,
             "header_row1_height_px" => self.header_row1_height_px = v.clamp(30, 46) as u16,
             "header_row2_height_px" => self.header_row2_height_px = v.clamp(26, 40) as u16,

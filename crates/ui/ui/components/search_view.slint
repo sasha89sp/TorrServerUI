@@ -7,7 +7,9 @@ import { SearchInspector } from "search_inspector.slint";
 import { SearchFilterBar } from "search_filter_bar.slint";
 import { TableConfigState } from "../table_config_state.slint";
 import { UnifiedTable } from "unified_table.slint";
+import { ArgusDesignState } from "../argus_design_state.slint";
 import { ArgusZonesState } from "../argus_zones_state.slint"; import { TabArgusShell } from "tab_argus_shell.slint";
+import { PanelSplitter } from "panel_splitter.slint";
 
 component SearchChip inherits Rectangle {
     in property <string> label;
@@ -372,8 +374,8 @@ export component SearchView inherits Rectangle {
                 compact: root.narrow-pane;
             }
 
-            // Per-provider counts + status note
-            if SearchState.provider-summary != "" || SearchState.status-note != "" : HorizontalLayout {
+            // Per-provider counts + status note (rendered inside Zone 4 HeaderStatusBar in V2 mode)
+            if !ArgusZonesState.use-v2-tables && (SearchState.provider-summary != "" || SearchState.status-note != "") : HorizontalLayout {
                 spacing: 8px;
                 if SearchState.provider-summary != "" : Text {
                     text: SearchState.provider-summary;
@@ -416,8 +418,13 @@ export component SearchView inherits Rectangle {
             }
         }
 
-        // Reserve width for docked SearchInspector
-        if inline-inspector : Rectangle { width: 356px; background: transparent; }
+        // Drag splitter + reserve width for docked SearchInspector
+        if inline-inspector : PanelSplitter {
+            min-px: 240; max-px: 560; invert-delta: true;
+            target-width <=> ArgusDesignState.right-inspector-width;
+            committed(px) => { ArgusDesignState.set-slider("right_inspector_width_px", px); }
+        }
+        if inline-inspector : Rectangle { width: ArgusDesignState.right-inspector-width; background: transparent; }
     }
 
     // Backdrop only in overlay drawer mode
@@ -429,14 +436,17 @@ export component SearchView inherits Rectangle {
 
     // Single SearchInspector instance for both docked and drawer overlay modes
     if inline-inspector || (SearchState.show-inspector && root.drawer-open) : Rectangle {
-        width: min(356px, parent.width);
+        width: min(ArgusDesignState.right-inspector-width, parent.width);
         x: parent.width - self.width;
         y: 0px;
         height: parent.height;
         background: Theme.bg-surface;
-        Rectangle { x: 0px; y: 0px; width: 1px; height: parent.height; background: Theme.border-default; }
+        if !inline-inspector : Rectangle { x: 0px; y: 0px; width: 1px; height: parent.height; background: Theme.border-default; }
         SearchInspector {
-            x: 1px; y: 0px; width: max(0px, parent.width - 1px); height: parent.height;
+            x: inline-inspector ? 0px : 1px;
+            y: 0px;
+            width: inline-inspector ? parent.width : max(0px, parent.width - 1px);
+            height: parent.height;
             show-close-button: !inline-inspector;
             close-requested => { root.drawer-open = false; }
         }

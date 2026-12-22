@@ -44,67 +44,11 @@ export component TabArgusShell inherits Rectangle {
             }
         }
 
-        // Subtle tab context line (e.g. "RuTor: 100 · Топ 24ч: найдено N раздач(и)")
-        if root.context-line != "" : Rectangle {
-            height: 22px;
-            background: Theme.argus-header-bg;
-            HorizontalLayout {
-                padding-left: 10px;
-                padding-right: 4px;
-                spacing: 8px;
-                Text {
-                    text: root.context-line;
-                    color: Theme.text-muted;
-                    font-size: 11px;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
-                    overflow: elide;
-                }
-                if root.show-classic-switch : VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        height: 18px;
-                        border-radius: 4px;
-                        background: cls-ta.has-hover ? Theme.bg-elevated : transparent;
-                        border-width: cls-ta.has-hover ? 1px : 0px;
-                        border-color: Theme.argus-zone-border;
-                        cls-ta := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { ArgusZonesState.toggle-use-v2-tables(); }
-                        }
-                        HorizontalLayout {
-                            padding-left: 6px;
-                            padding-right: 6px;
-                            Text {
-                                text: "Классика";
-                                color: cls-ta.has-hover ? Theme.text-primary : Theme.text-muted;
-                                font-size: 10px;
-                                vertical-alignment: center;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Zone 4: HeaderStatusBar + gear + edit-mode transfer chip
-        HorizontalLayout {
+        // Zone 4: Upper StatusBar strictly matching table width (contains config buttons, context, metrics, live status, gear)
+        HeaderStatusBar {
             vertical-stretch: 0;
-            HeaderStatusBar {
-                horizontal-stretch: 1;
-            }
-            VerticalLayout {
-                alignment: center;
-                padding-right: 4px;
-                HorizontalLayout {
-                    spacing: 3px;
-                    ZoneEditMoveBtn {
-                        label: "↔ З7";
-                        clicked => { ArgusZonesState.move-widget-z4-z7(4, "eco_mode"); }
-                    }
-                    ZoneGearBtn { zone-index: 4; }
-                }
-            }
+            context-line: root.context-line;
+            show-classic-switch: root.show-classic-switch;
         }
 
         // Zone 5: UnifiedTableV2 (138 columns) + compact 2-line indicator when <640 px
@@ -113,11 +57,6 @@ export component TabArgusShell inherits Rectangle {
             UnifiedTableV2 {
                 width: parent.width;
                 height: parent.height;
-            }
-            ZoneGearBtn {
-                zone-index: 5;
-                x: parent.width - self.width - 4px;
-                y: 3px;
             }
             if ArgusZonesState.breakpoint-mode == 3 && ArgusZonesState.two-line-compact : Rectangle {
                 x: 8px;

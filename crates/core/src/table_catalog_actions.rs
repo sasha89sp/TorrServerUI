@@ -36,17 +36,17 @@ const fn act(index: u16, id: &'static str, label: &'static str, glyph: &'static 
 /// Group E: Отдельные столбцы действий (37 standalone columns: #102..#138, 34–40 px).
 /// All hidden actions remain accessible inside `⋮` and row RMB menu.
 pub const ACTION_COLUMNS: &[ColumnSpec] = &[
-    act(102, "act_play", "Смотреть / Слушать / Открыть", "▶", 38, P::Right),
-    act(103, "act_pause", "Пауза / Продолжить", "||", 36, P::Right),
+    act(102, "act_play", "Смотреть / Слушать / Открыть", "▶", 38, P::None),
+    act(103, "act_pause", "Пауза / Продолжить", "||", 36, P::None),
     act(104, "act_seed", "Раздавать / Стоп (P2P)", "↑↓", 36, P::None),
-    act(105, "act_tv", "На ТВ (DLNA)", "ТВ", 38, P::Right),
+    act(105, "act_tv", "На ТВ (DLNA)", "ТВ", 38, P::None),
     act(106, "act_lan", "LAN HTTP ссылка", "LAN", 40, P::None),
-    act(107, "act_download", "Скачать / Кэшировать", "↓", 36, P::Right),
+    act(107, "act_download", "Скачать / Кэшировать", "↓", 36, P::None),
     act(108, "act_copy_magnet", "Копировать Magnet / P2P", "#", 36, P::None),
     act(109, "act_open_web", "Открыть в сети / теме", "↗", 36, P::None),
     act(110, "act_share", "Поделиться", "↗", 36, P::None),
     act(111, "act_reveal", "Показать в папке", "П", 36, P::None),
-    act(112, "act_favorite", "Избранное", "☆", 36, P::Right),
+    act(112, "act_favorite", "Избранное", "☆", 36, P::None),
     act(113, "act_like", "Лайк", "♥", 36, P::None),
     act(114, "act_dislike", "Дизлайк", "−", 36, P::None),
     act(115, "act_watched", "Просмотрено / Прослушано", "✓", 36, P::None),
@@ -72,7 +72,7 @@ pub const ACTION_COLUMNS: &[ColumnSpec] = &[
     act(135, "act_stop", "Остановить задачу", "■", 36, P::None),
     act(136, "act_remove_list", "Убрать из списка", "−", 36, P::None),
     act(137, "act_delete_disk", "Удалить файл с диска", "×", 36, P::None),
-    act(138, "act_more", "Меню всех действий", "...", 34, P::Right),
+    act(138, "act_more", "Меню всех действий", "...", 34, P::None),
 ];
 
 pub const MASTER_COLUMN_COUNT: usize = 138;

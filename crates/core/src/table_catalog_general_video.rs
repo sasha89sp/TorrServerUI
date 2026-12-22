@@ -50,13 +50,13 @@ pub(crate) const fn col(
 /// Group A: Общие и гигиена библиотеки (24 columns: #1..#24)
 pub const GENERAL_COLUMNS: &[ColumnSpec] = &[
     col(1, "select_cb", G::General, "", Dt::Checkbox, 34, 32, 1, false, false, false, true, H::None, S::CountTrue, P::Left, false, false),
-    col(2, "position", G::General, "№", Dt::Integer, 44, 36, 3, true, false, false, false, H::None, S::Count, P::None, true, true),
+    col(2, "position", G::General, "#", Dt::Integer, 44, 36, 3, true, false, false, false, H::None, S::Count, P::None, true, true),
     col(3, "title", G::General, "Название", Dt::Title, 320, 180, 1, true, true, false, true, H::None, S::Count, P::Left, false, false),
     col(4, "media_type", G::General, "Тип", Dt::Badge, 86, 68, 2, true, true, true, false, H::None, S::None, P::None, false, false),
     col(5, "status", G::General, "Статус", Dt::Status, 118, 84, 1, true, true, true, false, H::None, S::None, P::None, false, false),
     col(6, "pause_reason", G::General, "Причина паузы", Dt::Badge, 118, 82, 4, true, true, true, false, H::None, S::None, P::None, false, false),
     col(7, "file_state", G::General, "Состояние файла", Dt::Badge, 126, 86, 3, true, true, true, false, H::None, S::None, P::None, false, false),
-    col(8, "date", G::General, "Дата", Dt::Date, 90, 74, 2, true, true, true, false, H::None, S::Max, P::None, true, true),
+    col(8, "date", G::General, "Дата", Dt::Date, 98, 80, 2, true, true, true, false, H::None, S::Max, P::None, true, true),
     col(9, "duration", G::General, "Длительность", Dt::Duration, 88, 68, 3, true, false, false, false, H::None, S::Sum, P::None, true, true),
     col(10, "time_left", G::General, "Осталось времени", Dt::Duration, 98, 72, 4, true, false, false, false, H::None, S::Sum, P::None, true, true),
     col(11, "playlist", G::General, "Плейлист", Dt::Badge, 108, 78, 3, true, true, true, true, H::None, S::None, P::None, false, false),

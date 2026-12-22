@@ -74,15 +74,6 @@ export component UnifiedTableV2Overlays inherits Rectangle {
         }
     }
 
-    // Cyan #22d3ee vertical guide line during column resize
-    if UnifiedTableState.resize-active : Rectangle {
-        x: max(0px, min(parent.width - 2px, UnifiedTableState.resize-guide-x));
-        y: 0px;
-        width: 2px;
-        height: parent.height;
-        background: #22d3ee;
-    }
-
     // Clamped RMB Header Menu
     if UnifiedTableState.header-menu-open : UiSurface {
         width: 224px;

@@ -157,7 +157,9 @@ export component MusicArgusShell inherits Rectangle {
                         clicked => { MusicState.open-music-dir(); }
                     }
                     UiControl {
-                        label: "Ещё v";
+                        has-icon: true;
+                        icon: @image-url("../icons/chevron_down.svg");
+                        label: "Ещё";
                         quiet: true;
                         clicked => { root.more-open = !root.more-open; }
                     }
@@ -224,15 +226,11 @@ export component MusicArgusShell inherits Rectangle {
             }
         }
 
-        // Zone 4: HeaderStatusBar + gear
-        HorizontalLayout {
+        // Zone 4: Upper StatusBar strictly matching table width
+        HeaderStatusBar {
             vertical-stretch: 0;
-            HeaderStatusBar { horizontal-stretch: 1; }
-            VerticalLayout {
-                alignment: center;
-                padding-right: 4px;
-                ZoneGearBtn { zone-index: 4; }
-            }
+            context-line: ArgusZonesState.music-context-line;
+            show-classic-switch: false;
         }
 
         // Zone 5: UnifiedTableV2 (138 columns)
@@ -243,11 +241,6 @@ export component MusicArgusShell inherits Rectangle {
                 height: parent.height;
                 empty-title: "Нет треков по выбранному фильтру";
                 empty-hint: "Переключите фильтр «Все», обновите «Мою волну» или выполните поиск музыки";
-            }
-            ZoneGearBtn {
-                zone-index: 5;
-                x: parent.width - self.width - 4px;
-                y: 3px;
             }
         }
     }

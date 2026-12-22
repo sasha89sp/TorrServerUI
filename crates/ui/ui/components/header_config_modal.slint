@@ -65,7 +65,9 @@ component HeaderWidgetConfigRow inherits Rectangle {
             UiControl {
                 width: 148px;
                 height: 24px;
-                label: root.item.placement-label + " ↻";
+                has-icon: true;
+                icon: @image-url("../icons/swap.svg");
+                label: root.item.placement-label;
                 clicked => {
                     UnifiedHeaderState.set-widget-placement(
                         root.item.id,

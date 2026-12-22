@@ -270,7 +270,9 @@
 - `crates/ui/ui/components/overlays.slint` — плавающие оверлеи и модальные окна поверх приложения (`MainOverlays`: ховер-тултипы, тост-уведомления, `FrameLightbox`, `DbConflictModal`, `SeriesDownloadModal`, `DeleteDownloadModal`, `AddMagnetModal`, `DiskWarnModal`, `QuarantineModal`, `RutrackerDiagModal`).
 - `crates/ui/ui/components/mobile_header.slint` — компактная верхняя шапка для Android/Mobile (AmneziaWG, MatriX `↻`, WebDAV `☁`).
 - `crates/ui/ui/components/device_preview_bar.slint` — верхняя панель десктопного предпросмотра (`ПК (Windows)` / `Планшет` / `Телефон Android`, подсказка `Ctrl+Shift+M`), отображаемая при активном режиме эмуляции устройства.
-- `crates/ui/ui/components/statusbar.slint` — нижний статус-бар `28px` с кликабельным статусом `Online • <endpoint>` (Web UI MatriX), плашкой AmneziaWG, переключателем вида `ПК | Планш. | Android` и кликабельной версией (переход в «О программе»).
+- `crates/ui/ui/components/statusbar.slint` — нижний статус-бар Зоны 7 (`28px`, выровнен строго по ширине активной таблицы), динамически рендерит настраиваемые виджеты (`statusbar_widgets.slint`) с прогрессивным автоскрытием, переносом в Зону 4 и кнопкой настройки `⚙`.
+- `crates/ui/ui/components/statusbar_widgets.slint` — переиспользуемые виджеты статус-бара Зоны 7 и переносимые блоки `З4 ↔ З7` (Online-статус, AWG, Tor, WebDAV, Activity, телеметрия CPU/RAM/Ping, Сон, профили устройств, версия, live-чип и перенесённые метрики).
+- `crates/ui/ui/components/panel_splitter.slint` — перетаскиваемый `4px` разделитель (`PanelSplitter`) для живого изменения ширины левого сайдбара (`160–380 px`) и правого инспектора (`240–560 px`) с подсветкой `#22d3ee` и сохранением в `design.json`.
 - `crates/ui/ui/components/mobile_nav.slint` — нижняя мобильная навигация `56px` (`44×44px`) с раздельными иконками `torrents.svg` и `download.svg`.
 - `crates/ui/ui/components/playlists_bar.slint` — панель переключения умных плейлистов с горизонтальной прокруткой чипов, созданием, выбором целевого плейлиста и кнопкой `Плейлист ↓` (JSON/M3U).
 - `crates/ui/ui/components/download_item_card.slint` — карточка задачи офлайн-загрузок и единого сидирования (мультивыбор, `#ранг`, метка источника, `BLAKE3 ✓`, `Карантин ⚠`, `Ready to stream`, инспектор `more.svg`, `↑ Раздавать / ⏹ Стоп`, `🔗 Magnet`, `📡 LAN HTTP`, ручной тумблер `Просм. / ✓ Просм.`, кнопка удаления `×`).
@@ -593,9 +595,9 @@
 - `crates/core/src/header_registry.rs` — реестр 15 виджетов шапки, 8 слотов размещения, пресеты и расчёт переполнения `Ещё ▾`.
 - `crates/infra/src/table_v2_store.rs` — атомарное чтение/запись `table_v2_config.json` и `header_config.json`.
 - `crates/ui/ui/argus_shell_state.slint` — структуры и глобалы `UnifiedTableState`, `UnifiedHeaderState`, `HeaderStatusState`.
-- `crates/ui/ui/components/unified_table_v2{,_header,_row,_overlays}.slint` — единый табличный движок Зоны 5 (виртуализация `ListView`, закреплённое `Название`, `#22d3ee` ресайз, Undo, bulk bar, RMB-меню).
+- `crates/ui/ui/components/unified_table_v2{,_header,_row,_overlays}.slint` — единый табличный движок Зоны 5 (виртуализация `ListView`, `TitleCellV2` + единый клик/ховер `UiTableRow`, отдельные ресайзимые столбцы действий «1 функция = 1 столбец», локальная `#22d3ee` направляющая внутри таблицы, Undo, bulk bar, RMB-меню).
 - `crates/ui/ui/components/unified_header.slint` — единая шапка Зоны 3 с фиксированной осью поиска и `Ещё ▾`.
-- `crates/ui/ui/components/header_status_bar.slint` — статус-бар шапки Зоны 4 (`⚙ Шапка`, `▦ Таблица`, 26 сводок, живой статус).
+- `crates/ui/ui/components/header_status_bar.slint` — верхний статус-бар Зоны 4 строго по ширине таблицы (`⚙ Шапка`, `▦ Таблица`, контекст + 26 сводок, живой статус и виджеты `З4 ↔ З7` с автоскрытием).
 - `crates/ui/ui/components/table_v2_modal.slint`, `header_config_modal.slint` — модальные окна настройки 138 колонок / 26 сводок и виджетов шапки.
 - `crates/app/src/unified_shell_bridge.rs`, `unified_shell_callbacks.rs`, `unified_shell_actions.rs` — Rust-мост, синхронизация UI, Undo-таймер (6 с), обработчики колбэков, действий строк, меню, клавиш (`↑/↓/Enter/Space/Del/Ctrl+A/Ctrl+C TSV/Esc`).
 

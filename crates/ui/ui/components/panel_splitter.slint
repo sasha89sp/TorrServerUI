@@ -1,0 +1,60 @@
+import { Theme } from "../theme.slint";
+
+/// 4px vertical drag splitter for mouse-resizing Left Sidebar (Zone 1) and Docked Right Inspectors (Zone 6).
+/// Clamps live `target-width` smoothly during pointer drag and commits integer px on release.
+export component PanelSplitter inherits Rectangle {
+    in property <int> min-px: 160;
+    in property <int> max-px: 380;
+    in property <bool> invert-delta: false;
+    in-out property <length> target-width: 216px;
+    callback committed(int);
+
+    property <bool> dragging: false;
+    property <length> drag-start-abs-x: 0px;
+    property <length> drag-start-w: 216px;
+
+    width: 4px;
+    horizontal-stretch: 0;
+    background: transparent;
+
+    ta := TouchArea {
+        mouse-cursor: col-resize;
+        moved => {
+            if (root.dragging && self.pressed) {
+                let raw-dx = (self.absolute-position.x + self.mouse-x) - root.drag-start-abs-x;
+                let signed-dx = root.invert-delta ? -raw-dx : raw-dx;
+                root.target-width = max(root.min-px * 1px, min(root.max-px * 1px, root.drag-start-w + signed-dx));
+            } else if (root.dragging && !self.pressed) {
+                root.dragging = false;
+            }
+        }
+        changed pressed => {
+            if (!self.pressed && root.dragging) {
+                root.dragging = false;
+                root.committed(Math.round(root.target-width / 1px));
+            }
+        }
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                root.dragging = true;
+                root.drag-start-abs-x = self.absolute-position.x + self.mouse-x;
+                root.drag-start-w = root.target-width;
+            }
+            if (ev.kind == PointerEventKind.up && root.dragging) {
+                root.dragging = false;
+                root.committed(Math.round(root.target-width / 1px));
+            }
+            if (ev.kind == PointerEventKind.cancel) {
+                root.dragging = false;
+            }
+        }
+    }
+
+    Rectangle {
+        x: (ta.has-hover || root.dragging) ? 1px : 1.5px;
+        y: 0px;
+        width: (ta.has-hover || root.dragging) ? 2px : 1px;
+        height: parent.height;
+        background: (ta.has-hover || root.dragging) ? #22d3ee : Theme.border-default;
+    }
+}

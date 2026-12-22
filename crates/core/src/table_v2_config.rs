@@ -13,7 +13,7 @@ use crate::table_catalog_types::{
 };
 use crate::table_types::TableWidthMode;
 
-pub const TABLE_V2_SCHEMA_VERSION: u32 = 2;
+pub const TABLE_V2_SCHEMA_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -144,6 +144,7 @@ impl TableV2Config {
     }
 
     pub fn normalized(mut self) -> Self {
+        let legacy_action_pins = self.schema_version < 3;
         self.schema_version = TABLE_V2_SCHEMA_VERSION;
         let mut seen = Vec::with_capacity(master_column_catalog().len());
         let mut out = Vec::with_capacity(master_column_catalog().len());
@@ -151,6 +152,9 @@ impl TableV2Config {
             if let Some(spec) = find_column_spec(&c.id) {
                 if !seen.contains(&c.id) {
                     c.width_px = c.width_px.clamp(spec.min_width, 900);
+                    if legacy_action_pins && spec.is_action() && c.pin == ColumnPin::Right {
+                        c.pin = ColumnPin::None;
+                    }
                     if spec.is_locked_left() {
                         c.visible = true;
                         c.pin = ColumnPin::Left;

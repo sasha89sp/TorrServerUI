@@ -1,46 +1,19 @@
 import { Theme } from "../theme.slint";
-import { Strings } from "../strings.slint";
-import { MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
 import { AppearanceState } from "../appearance_state.slint";
-import { DiagnosticsState } from "../stage67_state.slint";
-import { PowerState } from "../power_state.slint";
-import { ActivityState } from "../activity_state.slint"; import { ArgusZonesState } from "../argus_zones_state.slint"; import { ZoneGearBtn, ZoneEditMoveBtn } from "zone_gear_btn.slint";
+import { MiniConsoleState, PlatformCapsState } from "../stage8_state.slint";
+import { ArgusDesignState } from "../argus_design_state.slint";
+import { ArgusZonesState } from "../argus_zones_state.slint";
+import { ZoneGearBtn, ZoneEditMoveBtn } from "zone_gear_btn.slint";
+import {
+    StatusOnlinePill, StatusAwgPill, StatusTorPill, StatusWebdavPill,
+    StatusActivityPill, StatusTelemetryStrip, StatusSleepPill,
+    StatusDeviceProfiles, StatusVersionPill, StatusLiveChip, StatusTransferredMetric
+} from "statusbar_widgets.slint";
 
-component ModeSegBtn inherits Rectangle {
-    in property <string> label;
-    in property <string> tooltip-text: "";
-    in property <bool> active: false;
-    callback clicked();
-
-    height: 19px;
-    border-radius: Theme.radius-badge;
-    background: active ? Theme.accent-soft : (ta.pressed ? Theme.bg-pressed : (ta.has-hover ? Theme.bg-elevated : transparent));
-    border-width: active ? 1px : 0px;
-    border-color: active ? Theme.accent : transparent;
-
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-        changed has-hover => {
-            if root.tooltip-text != "" {
-                MiniConsoleState.hover-tooltip = self.has-hover ? root.tooltip-text : "";
-            }
-        }
-    }
-
-    HorizontalLayout {
-        padding-left: 6px;
-        padding-right: 6px;
-        Text {
-            text: root.label;
-            color: active ? Theme.text-primary : Theme.text-secondary;
-            font-size: 10px;
-            font-weight: active ? 600 : 400;
-            vertical-alignment: center;
-        }
-    }
-}
-
+/// Zone 7 (`StatusBar`):
+/// - Aligned strictly to the active table's horizontal bounds on Desktop
+/// - Renders items dynamically in `ArgusZonesState.zone7-items` user order
+/// - Supports visibility toggles, ordering, Z4<->Z7 transfers, and progressive width auto-hide
 export component StatusBar inherits Rectangle {
     in property <bool> engine-online: false;
     in property <string> engine-endpoint: "127.0.0.1:8090";
@@ -49,439 +22,83 @@ export component StatusBar inherits Rectangle {
     in property <string> ram-text: "0 MB";
     in property <string> dht-text: "0";
     in property <string> ping-text: "-- ms";
-    in property <string> app-version: "v1.4.0";
+    in property <string> app-version: "v1.5.0";
     in property <bool> compact: false;
 
-    property <bool> vpn-active: MiniConsoleState.vpn-dot-state > 0;
-    property <color> vpn-fg: MiniConsoleState.vpn-dot-state == 2 ? Theme.status-success
-        : (MiniConsoleState.vpn-dot-state == 1 ? Theme.accent
-        : (MiniConsoleState.vpn-dot-state == 3 ? Theme.status-danger : Theme.text-muted));
-
-    height: compact ? 22px : 26px;
+    height: compact ? 22px : max(24px, ArgusDesignState.bottom-status-height);
     background: Theme.bg-surface;
+    clip: true;
 
-    VerticalLayout {
-        Rectangle {
-            height: 1px;
-            background: Theme.border-default;
-        }
+    // Top + side frame lines on desktop to visually lock with table above
+    Rectangle { x: 0px; y: 0px; width: parent.width; height: 1px; background: Theme.argus-zone-border; }
+    if !compact : Rectangle { x: 0px; y: 0px; width: 1px; height: parent.height; background: Theme.argus-zone-border; }
+    if !compact : Rectangle { x: parent.width - 1px; y: 0px; width: 1px; height: parent.height; background: Theme.argus-zone-border; }
 
-        HorizontalLayout {
-            padding-left: compact ? 8px : 12px;
-            padding-right: compact ? 8px : 12px;
-            spacing: compact ? 6px : 10px;
-            vertical-stretch: 1;
+    HorizontalLayout {
+        x: 0px; y: 1px; width: parent.width; height: max(0px, parent.height - 1px);
+        padding-left: compact ? 6px : 8px;
+        padding-right: compact ? 4px : 6px;
+        spacing: compact ? 4px : 7px;
 
-            HorizontalLayout {
-                spacing: compact ? 5px : 8px;
-                alignment: start;
-
-                Rectangle {
-                    height: 20px;
-                    border-radius: 4px;
-                    background: online-ta.has-hover ? Theme.bg-elevated : transparent;
-
-                    online-ta := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { MiniConsoleState.open-matrix-web(); }
-                        changed has-hover => {
-                            MiniConsoleState.hover-tooltip = self.has-hover
-                                ? "Открыть веб-интерфейс MatriX в браузере" : "";
-                        }
-                    }
-
-                    HorizontalLayout {
-                        padding-left: 4px;
-                        padding-right: 4px;
-                        spacing: 6px;
-                        VerticalLayout {
-                            alignment: center;
-                            Rectangle {
-                                width: 8px;
-                                height: 8px;
-                                border-radius: 4px;
-                                background: engine-online ? Theme.status-success : Theme.status-warning;
-                            }
-                        }
-
-                        Text {
-                            text: (compact || PlatformCapsState.simple-mode)
-                                ? (engine-online ? "Online" : Strings.status-offline)
-                                : ((engine-online ? "Online" : Strings.status-offline) + " • " + engine-endpoint);
-                            color: online-ta.has-hover ? Theme.accent : Theme.text-primary;
-                            font-size: Theme.font-badge;
-                            font-weight: 500;
-                            vertical-alignment: center;
-                        }
-                    }
-                }
-
-                // AmneziaWG pill: hidden in Simple Mode
-                if !PlatformCapsState.simple-mode : VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        height: 19px;
-                        border-radius: Theme.radius-badge;
-                        background: awg-ta.pressed ? Theme.bg-pressed : (awg-ta.has-hover ? Theme.bg-elevated : Theme.bg-card);
-                        border-width: 1px;
-                        border-color: Theme.border-default;
-
-                        awg-ta := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { MiniConsoleState.cycle-vpn-mode(); }
-                            changed has-hover => {
-                                MiniConsoleState.hover-tooltip = self.has-hover
-                                    ? (MiniConsoleState.vpn-status-tooltip != ""
-                                        ? ("AmneziaWG (" + MiniConsoleState.vpn-mode-label + "): " + MiniConsoleState.vpn-status-tooltip + " • Клик: сменить режим")
-                                        : "Переключить режим AmneziaWG (Выкл / Авто / Всегда)")
-                                    : "";
-                            }
-                        }
-
-                        HorizontalLayout {
-                            padding-left: 6px;
-                            padding-right: 6px;
-                            spacing: 4px;
-                            VerticalLayout {
-                                alignment: center;
-                                Image {
-                                    source: @image-url("../icons/shield.svg");
-                                    width: 11px;
-                                    height: 11px;
-                                    colorize: root.vpn-fg;
-                                }
-                            }
-                            Text {
-                                text: "AWG: " + MiniConsoleState.vpn-mode-label;
-                                color: root.vpn-fg;
-                                font-size: 10px;
-                                font-weight: 600;
-                                vertical-alignment: center;
-                            }
-                        }
-                    }
-                }
-
-                // Live Tor status pill: hidden in Simple Mode & compact phones
-                if !compact && !PlatformCapsState.simple-mode : VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        height: 19px;
-                        border-radius: Theme.radius-badge;
-                        background: tor-sb-ta.pressed ? Theme.bg-pressed : (tor-sb-ta.has-hover ? Theme.bg-elevated : Theme.bg-card);
-                        border-width: 1px;
-                        border-color: Theme.border-default;
-
-                        tor-sb-ta := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { MiniConsoleState.toggle-tor-power(); }
-                            changed has-hover => {
-                                MiniConsoleState.hover-tooltip = self.has-hover
-                                    ? (MiniConsoleState.tor-bootstrapping
-                                        ? ("Подключение встроенного Tor: " + MiniConsoleState.tor-bootstrap-pct + "%")
-                                        : (MiniConsoleState.tor-running
-                                            ? "Встроенный Tor активен (клик: остановить Tor)"
-                                            : "Встроенный Tor (клик: запустить/включить Tor On-Demand)"))
-                                    : "";
-                            }
-                        }
-
-                        HorizontalLayout {
-                            padding-left: 6px;
-                            padding-right: 6px;
-                            spacing: 4px;
-                            VerticalLayout {
-                                alignment: center;
-                                Rectangle {
-                                    width: 6px;
-                                    height: 6px;
-                                    border-radius: 3px;
-                                    background: MiniConsoleState.tor-running ? Theme.status-success
-                                        : (MiniConsoleState.tor-bootstrapping ? Theme.accent : Theme.text-muted);
-                                }
-                            }
-                            Text {
-                                text: MiniConsoleState.tor-bootstrapping
-                                    ? ("Tor " + MiniConsoleState.tor-bootstrap-pct + "%")
-                                    : (MiniConsoleState.tor-running ? "Tor ON" : "Tor");
-                                color: MiniConsoleState.tor-running ? Theme.status-success
-                                    : (MiniConsoleState.tor-bootstrapping ? Theme.accent : Theme.text-secondary);
-                                font-size: 10px;
-                                font-weight: 600;
-                                vertical-alignment: center;
-                            }
-                        }
-                    }
-                }
-
-                // WebDAV revision status: hidden in Simple Mode
-                if !PlatformCapsState.simple-mode : HorizontalLayout {
-                    spacing: 4px;
-                    VerticalLayout {
-                        alignment: center;
-                        Image {
-                            source: @image-url("../icons/cloud.svg");
-                            width: 12px;
-                            height: 12px;
-                            colorize: Theme.text-secondary;
-                        }
-                    }
-                    Text {
-                        text: MiniConsoleState.webdav-rev-label;
-                        color: Theme.text-secondary;
-                        font-family: Theme.font-family-mono;
-                        font-size: Theme.font-badge;
-                        vertical-alignment: center;
-                    }
-                }
-            }
-
-            if AppearanceState.show-status-activity && !compact : VerticalLayout {
+        for zi in ArgusZonesState.zone7-items : HorizontalLayout {
+            alignment: start;
+            if zi.visible && zi.id == "online_url" : VerticalLayout {
                 alignment: center;
-                Rectangle {
-                    min-width: 130px;
-                    max-width: 290px;
-                    height: 19px;
-                    border-radius: 4px;
-                    background: ActivityState.popup-open
-                        ? Theme.accent-soft
-                        : (act-ta.pressed ? Theme.bg-pressed : (act-ta.has-hover ? Theme.bg-elevated : Theme.bg-card));
-                    border-width: 1px;
-                    border-color: ActivityState.popup-open
-                        ? #38bdf8
-                        : (ActivityState.sb-status == 4 ? #fb7185.transparentize(0.4)
-                        : (ActivityState.sb-status == 0 ? #38bdf8.transparentize(0.45) : Theme.border-default));
-                    clip: true;
-
-                    act-ta := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { ActivityState.toggle-popup(); }
-                        changed has-hover => {
-                            MiniConsoleState.hover-tooltip = self.has-hover
-                                ? "Монитор активности в реальном времени (клик — шаги и перебор)" : "";
-                        }
-                    }
-
-                    HorizontalLayout {
-                        padding-left: 7px;
-                        padding-right: 7px;
-                        spacing: 5px;
-
-                        VerticalLayout {
-                            alignment: center;
-                            Rectangle {
-                                width: 7px;
-                                height: 7px;
-                                border-radius: 3.5px;
-                                background: ActivityState.sb-status == 0 ? #38bdf8
-                                    : (ActivityState.sb-status == 1 ? #f59e0b
-                                    : (ActivityState.sb-status == 2 ? #6e6e77
-                                    : (ActivityState.sb-status == 3 ? #34d399 : #fb7185)));
-                            }
-                        }
-
-                        Text {
-                            text: ActivityState.sb-label;
-                            color: ActivityState.sb-status == 4 ? #fb7185
-                                : (ActivityState.sb-status == 0 ? Theme.text-primary : Theme.text-secondary);
-                            font-size: 10px;
-                            font-weight: ActivityState.sb-status == 0 ? 600 : 500;
-                            vertical-alignment: center;
-                            overflow: elide;
-                            horizontal-stretch: 1;
-                        }
-
-                        if ActivityState.sb-step-counter != "" : Text {
-                            text: ActivityState.sb-step-counter;
-                            color: Theme.text-muted;
-                            font-family: Theme.font-family-mono;
-                            font-size: 9px;
-                            vertical-alignment: center;
-                        }
-
-                        if ActivityState.sb-elapsed != "" : Text {
-                            text: ActivityState.sb-elapsed;
-                            color: ActivityState.sb-status == 0 ? #38bdf8 : Theme.text-muted;
-                            font-family: Theme.font-family-mono;
-                            font-size: 9px;
-                            vertical-alignment: center;
-                        }
-
-                        if ActivityState.sb-active-count > 1 : Rectangle {
-                            height: 14px;
-                            border-radius: 3px;
-                            background: #38bdf8.transparentize(0.8);
-                            HorizontalLayout {
-                                padding-left: 4px; padding-right: 4px;
-                                Text {
-                                    text: "+" + (ActivityState.sb-active-count - 1);
-                                    color: #38bdf8;
-                                    font-family: Theme.font-family-mono;
-                                    font-size: 9px;
-                                    font-weight: 700;
-                                    vertical-alignment: center;
-                                }
-                            }
-                        }
-                    }
+                StatusOnlinePill {
+                    engine-online: root.engine-online;
+                    engine-endpoint: root.engine-endpoint;
+                    short-mode: root.compact || root.width < 680px;
                 }
             }
-
-            Rectangle { horizontal-stretch: 1; }
-
-            HorizontalLayout {
-                spacing: compact ? 6px : 10px;
-                alignment: end;
-
-                if AppearanceState.show-status-telemetry && !compact && !PlatformCapsState.simple-mode : Text { text: "CPU " + cpu-text; color: Theme.text-secondary; font-family: Theme.font-family-mono; font-size: max(9px, Theme.font-badge - 1px); font-weight: 500; vertical-alignment: center; }
-                if AppearanceState.show-status-telemetry && !PlatformCapsState.simple-mode : Text { text: "RAM " + ram-text; color: Theme.text-secondary; font-family: Theme.font-family-mono; font-size: max(9px, Theme.font-badge - 1px); font-weight: 500; vertical-alignment: center; }
-                if AppearanceState.show-status-telemetry && !compact && !PlatformCapsState.simple-mode && dht-text != "" && dht-text != "0" : Text { text: "DHT " + dht-text; color: Theme.text-secondary; font-family: Theme.font-family-mono; font-size: max(9px, Theme.font-badge - 1px); vertical-alignment: center; }
-                if AppearanceState.show-status-telemetry && !PlatformCapsState.simple-mode && (!compact || engine-online) : Text { text: "Ping " + ping-text; color: Theme.status-success; font-family: Theme.font-family-mono; font-size: max(9px, Theme.font-badge - 1px); vertical-alignment: center; }
-
-                // Sleep Timer & Auto-Power trigger pill
-                if !compact : VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        height: 19px;
-                        border-radius: 4px;
-                        background: PowerState.active
-                            ? Theme.status-warning.transparentize(0.82)
-                            : (pwr-ta.has-hover ? Theme.bg-subtle : Theme.bg-elevated);
-                        border-width: PowerState.active ? 1px : 0px;
-                        border-color: Theme.status-warning.transparentize(0.45);
-                        pwr-ta := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { PowerState.open-modal(); }
-                            changed has-hover => {
-                                MiniConsoleState.hover-tooltip = self.has-hover
-                                    ? "Таймер сна и автовыключение ПК (по таймеру, после загрузок или медиа)" : "";
-                            }
-                        }
-                        HorizontalLayout {
-                            padding-left: 6px;
-                            padding-right: 6px;
-                            Text {
-                                text: PowerState.active && PowerState.status-label != ""
-                                    ? PowerState.status-label
-                                    : "Сон";
-                                color: PowerState.active ? Theme.status-warning : Theme.text-secondary;
-                                font-size: 10px;
-                                font-weight: 600;
-                                vertical-alignment: center;
-                            }
-                        }
-                    }
+            if zi.visible && zi.id == "awg_status" && !PlatformCapsState.simple-mode && root.width >= 560px : VerticalLayout {
+                alignment: center;
+                StatusAwgPill {}
+            }
+            if zi.visible && zi.id == "tor_status" && !compact && !PlatformCapsState.simple-mode && root.width >= 680px : VerticalLayout {
+                alignment: center;
+                StatusTorPill {}
+            }
+            if zi.visible && zi.id == "webdav_status" && !PlatformCapsState.simple-mode && root.width >= 820px : VerticalLayout {
+                alignment: center;
+                StatusWebdavPill {}
+            }
+            if zi.visible && zi.id == "activity_cell" && AppearanceState.show-status-activity && !compact && root.width >= 440px : VerticalLayout {
+                alignment: center;
+                StatusActivityPill {}
+            }
+            if zi.visible && zi.id == "sys_metrics" && AppearanceState.show-status-telemetry && !PlatformCapsState.simple-mode && root.width >= 540px : VerticalLayout {
+                alignment: center;
+                StatusTelemetryStrip {
+                    cpu-text: root.cpu-text;
+                    ram-text: root.ram-text;
+                    dht-text: root.dht-text;
+                    ping-text: root.ping-text;
+                    engine-online: root.engine-online;
+                    compact: root.compact;
+                    hide-cpu-dht: root.width < 720px;
                 }
-
-                // Desktop viewport & Lite Mode (Режим Лайт) switcher
-                if !compact && PlatformCapsState.can-preview-device && AppearanceState.show-status-mode-switcher : VerticalLayout {
-                    alignment: center;
-                    HorizontalLayout {
-                        spacing: 4px;
-                        Rectangle {
-                            height: 21px;
-                            border-radius: 4px;
-                            background: Theme.bg-base;
-                            border-width: 1px;
-                            border-color: Theme.border-default;
-
-                            HorizontalLayout {
-                                padding: 1px;
-                                spacing: 1px;
-                                ModeSegBtn {
-                                    label: "ПК";
-                                    tooltip-text: "Обычный интерфейс для Windows / macOS";
-                                    active: PlatformCapsState.preview-mode == 0;
-                                    clicked => { PlatformCapsState.set-preview-mode(0); }
-                                }
-                                ModeSegBtn {
-                                    label: "Планш.";
-                                    tooltip-text: "Предпросмотр адаптивного режима для планшетов (Ctrl+Shift+M)";
-                                    active: PlatformCapsState.preview-mode == 1;
-                                    clicked => { PlatformCapsState.set-preview-mode(1); }
-                                }
-                                ModeSegBtn {
-                                    label: "Android";
-                                    tooltip-text: "Предпросмотр мобильного интерфейса Android 412×860 (Ctrl+Shift+M)";
-                                    active: PlatformCapsState.preview-mode == 2;
-                                    clicked => { PlatformCapsState.set-preview-mode(2); }
-                                }
-                                ModeSegBtn {
-                                    label: "ТВ";
-                                    tooltip-text: "Режим Android TV / Пульт D-Pad (стрелки, OK, Назад)";
-                                    active: PlatformCapsState.tv-mode;
-                                    clicked => { PlatformCapsState.toggle-tv-mode(); }
-                                }
-                            }
-                        }
-
-                        Rectangle {
-                            height: 21px;
-                            border-radius: Theme.radius-badge;
-                            background: PlatformCapsState.simple-mode
-                                ? Theme.bg-card
-                                : (simple-ta.pressed ? Theme.bg-pressed : (simple-ta.has-hover ? Theme.bg-elevated : Theme.bg-card));
-                            border-width: 1px;
-                            border-color: PlatformCapsState.simple-mode
-                                ? Theme.status-success.transparentize(0.45)
-                                : Theme.border-default;
-
-                            simple-ta := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { PlatformCapsState.toggle-simple-mode(); }
-                                changed has-hover => {
-                                    MiniConsoleState.hover-tooltip = self.has-hover
-                                        ? (PlatformCapsState.simple-mode
-                                            ? "Выключить Режим Лайт (вернуть все настройки)"
-                                            : "Включить Режим Лайт (упрощённый вид)")
-                                        : "";
-                                }
-                            }
-
-                            HorizontalLayout {
-                                padding-left: 7px;
-                                padding-right: 7px;
-                                Text {
-                                    text: PlatformCapsState.simple-mode ? "✓ Лайт" : "Лайт";
-                                    color: PlatformCapsState.simple-mode ? Theme.status-success : Theme.text-secondary;
-                                    font-size: 10px;
-                                    font-weight: PlatformCapsState.simple-mode ? 600 : 400;
-                                    vertical-alignment: center;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if !compact : VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        height: 19px;
-                        border-radius: 4px;
-                        background: ver-ta.has-hover ? Theme.bg-subtle : Theme.bg-elevated;
-                        ver-ta := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => {
-                                DiagnosticsState.version-clicked();
-                                MiniConsoleState.open-about-tab();
-                            }
-                            changed has-hover => {
-                                MiniConsoleState.hover-tooltip = self.has-hover
-                                    ? "Открыть раздел «О программе» и обновления" : "";
-                            }
-                        }
-                        HorizontalLayout {
-                            padding-left: 6px; padding-right: 6px;
-                            Text {
-                                text: app-version; color: ver-ta.has-hover ? Theme.text-primary : Theme.text-muted;
-                                font-family: Theme.font-family-mono; font-size: 10px; font-weight: 500; vertical-alignment: center;
-                            }
-                        }
-                    }
-                }
-                VerticalLayout { alignment: center; ZoneEditMoveBtn { label: "↔ З4"; clicked => { ArgusZonesState.move-widget-z4-z7(7, "eco_mode"); } } }
-                VerticalLayout { alignment: center; ZoneGearBtn { zone-index: 7; } }
+            }
+            if zi.visible && zi.id == "sleep_timer" && !compact && root.width >= 640px : VerticalLayout {
+                alignment: center;
+                StatusSleepPill {}
+            }
+            if zi.visible && zi.id == "device_profiles" && !compact && PlatformCapsState.can-preview-device && AppearanceState.show-status-mode-switcher && root.width >= 960px : VerticalLayout {
+                alignment: center;
+                StatusDeviceProfiles {}
+            }
+            if zi.visible && zi.id == "app_version" && !compact && root.width >= 760px : VerticalLayout {
+                alignment: center;
+                StatusVersionPill { app-version: root.app-version; }
+            }
+            if zi.visible && zi.id == "live_status" && root.width >= 480px : StatusLiveChip {}
+            if zi.visible && (zi.id == "records" || zi.id == "volume" || zi.id == "max_seeds" || zi.id == "speed_dl_ul" || zi.id == "free_disk" || zi.id == "eco_mode") && root.width >= 580px : StatusTransferredMetric {
+                metric-key: zi.id;
             }
         }
+
+        Rectangle { horizontal-stretch: 1; }
+
+        VerticalLayout { alignment: center; ZoneEditMoveBtn { label: "↔ З4"; clicked => { ArgusZonesState.move-widget-z4-z7(7, "eco_mode"); } } }
+        VerticalLayout { alignment: center; ZoneGearBtn { zone-index: 7; } }
     }
 }

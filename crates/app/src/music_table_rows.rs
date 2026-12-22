@@ -36,9 +36,14 @@ fn make_cell(
     let is_action = spec.is_some_and(|s| s.is_action());
     let glyph = glyph_override
         .unwrap_or_else(|| spec.map(|s| s.action_glyph).unwrap_or(""));
+    let final_text = if is_action && text.is_empty() {
+        spec.map(|s| s.label.to_string()).unwrap_or_default()
+    } else {
+        text
+    };
     ArgusCellVal {
         col_id: SharedString::from(col_id),
-        text: SharedString::from(text),
+        text: SharedString::from(final_text),
         width_px,
         mono: spec.is_some_and(|s| s.mono),
         right_align: spec.is_some_and(|s| s.right_align),

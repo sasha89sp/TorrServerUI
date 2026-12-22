@@ -13,8 +13,8 @@ use torrserver_core::{
 };
 use torrserver_ui::slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use torrserver_ui::{
-    ArgusCellVal, ArgusTableRowData, ArgusZonesState, DownloadsState, HistoryState, MainWindow,
-    PlaylistsState, SearchState, UnifiedTableState,
+    ArgusCellVal, ArgusTableRowData, ArgusZonesState, DetailsState, DownloadsState, HistoryState,
+    MainWindow, PlaylistsState, SearchState, UnifiedTableState,
 };
 
 use crate::viewmodel::AppController;
@@ -31,9 +31,14 @@ fn make_cell(
     let spec = find_column_spec(col_id);
     let is_action = spec.is_some_and(|s| s.is_action());
     let glyph = spec.map(|s| s.action_glyph).unwrap_or("");
+    let final_text = if is_action && text.is_empty() {
+        spec.map(|s| s.label.to_string()).unwrap_or_default()
+    } else {
+        text
+    };
     ArgusCellVal {
         col_id: SharedString::from(col_id),
-        text: SharedString::from(text),
+        text: SharedString::from(final_text),
         width_px,
         mono: spec.is_some_and(|s| s.mono),
         right_align: spec.is_some_and(|s| s.right_align),
@@ -129,6 +134,20 @@ fn strip_prefix_trim(s: &str, prefixes: &[&str]) -> String {
     }
 }
 
+fn split_seeds_and_peers(raw: &str) -> (String, String) {
+    let clean = strip_prefix_trim(raw, &["Сиды:", "Сиды", "Пиры:", "Пиры"]);
+    if let Some((a, b)) = clean.split_once('/') {
+        let sa = a.trim();
+        let sb = b.trim();
+        (
+            if sa.is_empty() { "—".to_string() } else { sa.to_string() },
+            if sb.is_empty() { "—".to_string() } else { sb.to_string() },
+        )
+    } else {
+        (clean, "—".to_string())
+    }
+}
+
 pub fn sync_tab_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let tab_id = ctrl.zones.current_tab_id();
     let norm = normalize_managed_tab_id(&tab_id);
@@ -157,13 +176,15 @@ pub fn sync_tab_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
             for i in 0..model.row_count() {
                 let Some(item) = model.row_data(i) else { continue };
                 let (clean, rel) = split_clean_title_and_release(&item.title, None, None);
-                let seeds = parse_u32_prefix(&item.seeds_text);
+                let (seeds_str, peers_str) = split_seeds_and_peers(item.seeds_text.as_str());
+                let seeds = parse_u32_prefix(&seeds_str);
                 summary.max_seeds = summary.max_seeds.max(seeds);
                 let id_s = item.id.to_string();
                 let checked = checked_set.contains(&id_s);
                 let cells = split_cells(&cfg, vp_w, |col, w| match col {
                     "release" => make_cell(col, w, rel.clone(), 0, 0.0, 0, -1.0),
-                    "seeds" => make_cell(col, w, strip_prefix_trim(item.seeds_text.as_str(), &["Сиды:"]), if seeds > 50 { 3 } else { 0 }, (seeds as f32 / 500.0).min(1.0), 1, -1.0),
+                    "seeds" => make_cell(col, w, seeds_str.clone(), if seeds > 50 { 3 } else { 0 }, (seeds as f32 / 500.0).min(1.0), 1, -1.0),
+                    "leechers" | "peers" => make_cell(col, w, peers_str.clone(), 0, 0.0, 0, -1.0),
                     "date" => make_cell(col, w, item.date_text.to_string(), 0, 0.0, 0, -1.0),
                     "tracker" => make_cell(col, w, item.provider.to_string(), 0, 0.0, 0, -1.0),
                     "library" => make_cell(col, w, if item.in_library { "✓".into() } else { "—".into() }, if item.in_library { 1 } else { 4 }, 0.0, 0, -1.0),
@@ -171,7 +192,7 @@ pub fn sync_tab_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     "imdb" => make_cell(col, w, strip_prefix_trim(item.rating_imdb.as_str(), &["IMDb"]), 2, 0.0, 3, -1.0),
                     "quality" => make_cell(col, w, item.quality_badge.to_string(), 2, 0.0, 4, -1.0),
                     "size" => make_cell(col, w, item.size_text.to_string(), 0, 0.0, 0, -1.0),
-                    _ => make_cell(col, w, "—".into(), 0, 0.0, 0, -1.0),
+                    _ => make_cell(col, w, String::new(), 0, 0.0, 0, -1.0),
                 });
                 out.push(make_row(id_s.clone(), i as i32, clean, "film", id_s == sel, checked, -1.0, false, false, 0, cells));
             }
@@ -182,6 +203,7 @@ pub fn sync_tab_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         }
         TAB_RELEASES => {
             let model = ui.get_torrents();
+            let sel_h = ui.global::<DetailsState>().get_selected_hash().to_string();
             let mut out = Vec::with_capacity(model.row_count());
             for i in 0..model.row_count() {
                 let Some(item) = model.row_data(i) else { continue };
@@ -189,11 +211,17 @@ pub fn sync_tab_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 let h = item.hash.to_string();
                 let checked = checked_set.contains(&h);
                 let prog = item.progress.clamp(0.0, 1.0);
+                let (seeds_str, peers_str) = split_seeds_and_peers(item.peers_text.as_str());
+                let seeds = parse_u32_prefix(&seeds_str);
+                summary.max_seeds = summary.max_seeds.max(seeds);
+                let is_sel = if sel_h.is_empty() { item.is_active } else { h.eq_ignore_ascii_case(&sel_h) };
                 let cells = split_cells(&cfg, vp_w, |col, w| match col {
                     "release" => make_cell(col, w, rel.clone(), 0, 0.0, 0, -1.0),
-                    "peers" | "seeds" => make_cell(col, w, strip_prefix_trim(item.peers_text.as_str(), &["Сиды:", "Пиры:"]), 0, 0.0, 1, -1.0),
+                    "seeds" => make_cell(col, w, seeds_str.clone(), if seeds > 50 { 3 } else { 0 }, (seeds as f32 / 500.0).min(1.0), 1, -1.0),
+                    "peers" | "leechers" => make_cell(col, w, peers_str.clone(), 0, 0.0, 0, -1.0),
                     "tracker" => make_cell(col, w, item.tracker.to_string(), 0, 0.0, 0, -1.0),
                     "playlist" => make_cell(col, w, item.playlists_label.to_string(), 0, 0.0, 0, -1.0),
+                    "library" => make_cell(col, w, "✓".into(), 1, 0.0, 0, -1.0),
                     "watched" => make_cell(col, w, if item.is_watched { "✓".into() } else { "—".into() }, if item.is_watched { 1 } else { 4 }, 0.0, 0, -1.0),
                     "kp" => make_cell(col, w, strip_prefix_trim(item.rating_kp.as_str(), &["КП"]), 3, 0.0, 1, -1.0),
                     "imdb" => make_cell(col, w, strip_prefix_trim(item.rating_imdb.as_str(), &["IMDb"]), 2, 0.0, 3, -1.0),
@@ -203,9 +231,9 @@ pub fn sync_tab_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     "size" => make_cell(col, w, item.size_text.to_string(), 0, 0.0, 0, -1.0),
                     "ram" => make_cell(col, w, strip_prefix_trim(item.cache_text.as_str(), &["RAM"]), 0, 0.0, 0, -1.0),
                     "progress" => make_cell(col, w, item.pct_text.to_string(), if item.is_active { 2 } else { 0 }, 0.0, 0, prog),
-                    _ => make_cell(col, w, "—".into(), 0, 0.0, 0, -1.0),
+                    _ => make_cell(col, w, String::new(), 0, 0.0, 0, -1.0),
                 });
-                out.push(make_row(h, i as i32, clean, if item.is_series { "tv" } else { "film" }, item.is_active, checked, if item.is_active { prog } else { -1.0 }, false, false, 0, cells));
+                out.push(make_row(h, i as i32, clean, if item.is_series { "tv" } else { "film" }, is_sel, checked, if item.is_active { prog } else { -1.0 }, false, false, 0, cells));
             }
             summary.record_count = out.len();
             let ctx = header_context_ru(norm, out.len(), "");
@@ -214,6 +242,7 @@ pub fn sync_tab_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         }
         TAB_OFFLINE_DOWNLOADS | TAB_OFFLINE_DOWNLOADS_SEARCH => {
             let ds = ui.global::<DownloadsState>();
+            let insp_id = ds.get_insp_id().to_string();
             let model = ds.get_items();
             // Group duplicate titles (e.g. 1080p vs 2160p) into expandable sub-rows!
             let mut groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
@@ -258,11 +287,11 @@ pub fn sync_tab_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                             c.action_glyph = SharedString::from(if finished { "▶" } else { "▷" });
                             c
                         }
-                        _ => make_cell(col, w, "—".into(), 0, 0.0, 0, -1.0),
+                        _ => make_cell(col, w, String::new(), 0, 0.0, 0, -1.0),
                     });
-                    // 2 px progress underline enabled on unfinished rows.
                     let row_prog = if finished { -1.0 } else { prog };
-                    out.push(make_row(id_s, i as i32, titles[i].clone(), "download", false, item.selected, row_prog, is_parent && pos == 0, is_exp, depth, cells));
+                    let is_sel = !insp_id.is_empty() && id_s == insp_id;
+                    out.push(make_row(id_s, i as i32, titles[i].clone(), "download", is_sel, item.selected, row_prog, is_parent && pos == 0, is_exp, depth, cells));
                 }
             }
             summary.record_count = out.len();

@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use crate::design_config::{CapsuleStyle, GridMode};
 
-pub const ZONES_STATE_SCHEMA_VERSION: u32 = 1;
+pub const ZONES_STATE_SCHEMA_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -167,16 +167,19 @@ pub fn default_zone_settings(index: u8) -> SingleZoneSettings {
         },
         4 => SingleZoneSettings {
             index: 4,
-            title: "Строка состояния и итогов (Зона 4)".into(),
+            title: "Верхний статус-бар (Зона 4)".into(),
             width_px: 0,
             row_height_px: 26,
             items: vec![
-                default_item("records", "Записей", 1),
-                default_item("volume", "Объём", 2),
-                default_item("max_seeds", "Макс. сидов", 3),
-                default_item("speed_dl_ul", "Скорость ↓/↑", 4),
-                default_item("free_disk", "Свободно на диске", 5),
-                default_item("eco_mode", "Режим Эко", 6),
+                default_item("config_btns", "Кнопки Шапка / Таблица", 1),
+                default_item("context_line", "Контекст списка", 2),
+                default_item("records", "Записей", 3),
+                default_item("volume", "Объём", 4),
+                default_item("max_seeds", "Макс. сидов", 5),
+                default_item("speed_dl_ul", "Скорость ↓/↑", 6),
+                default_item("free_disk", "Свободно на диске", 7),
+                default_item("eco_mode", "Режим Эко", 8),
+                default_item("live_status", "Живой статус", 9),
             ],
             ..Default::default()
         },
@@ -259,6 +262,7 @@ impl Default for ZonesWorkspaceConfig {
 
 impl ZonesWorkspaceConfig {
     pub fn normalized(mut self) -> Self {
+        let prev_ver = self.schema_version;
         self.schema_version = ZONES_STATE_SCHEMA_VERSION;
         self.header_rows_count = self.header_rows_count.clamp(1, 3);
         for idx in 1..=7u8 {
@@ -269,6 +273,30 @@ impl ZonesWorkspaceConfig {
             z.index = idx;
             z.row_height_px = z.row_height_px.clamp(22, 64);
             z.items.sort_by_key(|i| i.order);
+        }
+        if prev_ver < 2 {
+            let has_in_z4_or_z7 = |id: &str, zs: &BTreeMap<u8, SingleZoneSettings>| {
+                zs.get(&4).is_some_and(|z| z.items.iter().any(|i| i.id == id))
+                    || zs.get(&7).is_some_and(|z| z.items.iter().any(|i| i.id == id))
+            };
+            let add_front = !has_in_z4_or_z7("config_btns", &self.zones);
+            let add_ctx = !has_in_z4_or_z7("context_line", &self.zones);
+            let add_live = !has_in_z4_or_z7("live_status", &self.zones);
+            if let Some(z4) = self.zones.get_mut(&4) {
+                z4.title = "Верхний статус-бар (Зона 4)".into();
+                if add_ctx {
+                    z4.items.insert(0, default_item("context_line", "Контекст списка", 0));
+                }
+                if add_front {
+                    z4.items.insert(0, default_item("config_btns", "Кнопки Шапка / Таблица", 0));
+                }
+                if add_live {
+                    z4.items.push(default_item("live_status", "Живой статус", 99));
+                }
+                for (i, it) in z4.items.iter_mut().enumerate() {
+                    it.order = (i as i32) + 1;
+                }
+            }
         }
         self
     }

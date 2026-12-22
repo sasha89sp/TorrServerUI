@@ -76,8 +76,17 @@ export component ZoneConfigModal inherits Rectangle {
             // Header
             HorizontalLayout {
                 spacing: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: @image-url("../icons/settings.svg");
+                        width: 14px;
+                        height: 14px;
+                        colorize: Theme.accent;
+                    }
+                }
                 Text {
-                    text: "⚙ " + ArgusZonesState.zone-modal-title;
+                    text: ArgusZonesState.zone-modal-title;
                     color: Theme.text-primary;
                     font-size: 14px;
                     font-weight: 700;
@@ -86,7 +95,7 @@ export component ZoneConfigModal inherits Rectangle {
                     overflow: elide;
                 }
                 ModalChip {
-                    text: ArgusDesignState.hide-gear-buttons ? "Показать ⚙" : "Скрыть ⚙";
+                    text: ArgusDesignState.hide-gear-buttons ? "Показать настройки зон" : "Скрыть настройки зон";
                     active: ArgusDesignState.hide-gear-buttons;
                     clicked => { ArgusDesignState.toggle-hide-gears(); }
                 }
@@ -95,7 +104,7 @@ export component ZoneConfigModal inherits Rectangle {
                     clicked => { ArgusZonesState.reset-zone(ArgusZonesState.zone-modal-index); }
                 }
                 ModalChip {
-                    text: "✕";
+                    text: "×";
                     clicked => { ArgusZonesState.close-zone-config(); }
                 }
             }

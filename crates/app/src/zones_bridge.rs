@@ -188,17 +188,22 @@ pub fn sync_zones_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     az.set_zone_modal_capsule_style(mz.capsule_style.as_index());
     az.set_zone_modal_row_height(mz.row_height_px as i32);
     az.set_zone_modal_width(mz.width_px as i32);
-    let m_items: Vec<ArgusZoneItem> = mz
-        .items
-        .iter()
-        .map(|it| ArgusZoneItem {
-            id: SharedString::from(it.id.as_str()),
-            label: SharedString::from(it.label.as_str()),
-            visible: it.visible,
-            order: it.order,
-        })
-        .collect();
-    az.set_zone_modal_items(ModelRc::new(VecModel::from(m_items)));
+    let to_zone_items = |z: &torrserver_core::SingleZoneSettings| -> ModelRc<ArgusZoneItem> {
+        let items: Vec<ArgusZoneItem> = z
+            .items
+            .iter()
+            .map(|it| ArgusZoneItem {
+                id: SharedString::from(it.id.as_str()),
+                label: SharedString::from(it.label.as_str()),
+                visible: it.visible,
+                order: it.order,
+            })
+            .collect();
+        ModelRc::new(VecModel::from(items))
+    };
+    az.set_zone_modal_items(to_zone_items(mz));
+    az.set_zone4_items(to_zone_items(ws.zone(4)));
+    az.set_zone7_items(to_zone_items(ws.zone(7)));
 
     let all_z: Vec<ArgusZoneSummary> = (1..=7u8)
         .map(|i| {
@@ -375,7 +380,16 @@ pub fn wire_zones_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let (c, w) = (Arc::clone(ctrl), ui.as_weak());
     az.on_set_zone_row_height(move |z, px| mutate_ws(&c, &w, |ws| ws.zone_mut(z as u8).row_height_px = px.clamp(22, 64) as u16));
     let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-    az.on_set_zone_width(move |z, px| mutate_ws(&c, &w, |ws| ws.zone_mut(z as u8).width_px = px.clamp(120, 520) as u16));
+    az.on_set_zone_width(move |z, px| {
+        let clamped = px.clamp(160, 560);
+        mutate_ws(&c, &w, |ws| ws.zone_mut(z as u8).width_px = clamped as u16);
+        if z == 1 || z == 6 {
+            let key = if z == 1 { "left_nav_width_px" } else { "right_inspector_width_px" };
+            let next_d = c.design.design.lock().ok().map(|mut d| { let _ = d.set_slider_by_key(key, clamped); *d = d.clone().normalized(); d.clone() });
+            if let Some(d) = next_d { crate::design_bridge::persist_design_async(&c, d); }
+            if let Some(win) = w.upgrade() { crate::design_bridge::sync_design_to_ui(&c, &win); }
+        }
+    });
     let (c, w) = (Arc::clone(ctrl), ui.as_weak());
     az.on_set_header_rows(move |rows| mutate_ws(&c, &w, |ws| ws.header_rows_count = rows.clamp(1, 3) as u8));
     let (c, w) = (Arc::clone(ctrl), ui.as_weak());

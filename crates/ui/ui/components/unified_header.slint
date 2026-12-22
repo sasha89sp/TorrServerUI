@@ -171,7 +171,9 @@ export component UnifiedHeader inherits Rectangle {
                         alignment: center;
                         more-btn := UiControl {
                             height: 26px;
-                            label: "Ещё v";
+                            has-icon: true;
+                            icon: @image-url("../icons/chevron_down.svg");
+                            label: "Ещё";
                             active: UnifiedHeaderState.more-menu-open;
                             quiet: true;
                             clicked => {
