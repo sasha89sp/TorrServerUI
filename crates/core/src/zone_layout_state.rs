@@ -96,7 +96,7 @@ impl Default for SingleZoneSettings {
             title: "Зона".into(),
             visible: true,
             custom_for_tab: false,
-            grid_mode: GridMode::Horizontal,
+            grid_mode: GridMode::RowsOnly,
             uniform_capsules: true,
             capsule_style: CapsuleStyle::Pill,
             row_height_px: 30,

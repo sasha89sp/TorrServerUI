@@ -476,9 +476,10 @@ mod tests {
 
     #[test]
     fn normalization_and_aliases_work() {
-        let cfg: IconSystemConfig = serde_json::from_str(
+        let parsed: IconSystemConfig = serde_json::from_str(
             r#"{"grid_size":21,"seam_opacity_pct":150,"splash":{"style":"nobg_white_blue","mode":"random"}}"#,
-        ).unwrap().normalized();
+        ).unwrap();
+        let cfg = parsed.normalized();
         assert_eq!((cfg.grid_size, cfg.seam_opacity_pct), (24, 100));
         assert_eq!((cfg.splash.style, cfg.splash.mode), (IconStyle::NoBgWhiteX, IconAnimMode::Random));
     }

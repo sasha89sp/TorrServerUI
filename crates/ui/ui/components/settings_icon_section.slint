@@ -43,7 +43,7 @@ component IconActionBtn inherits Rectangle {
     height: 28px;
     border-radius: ArgusDesignState.capsule-style == 2 ? 14px : min(ArgusDesignState.corner-radius, 6px);
     background: primary
-        ? (ta.pressed ? Theme.accent-hover : (ta.has-hover ? Theme.accent-hover : Theme.accent))
+        ? (ta.pressed ? Theme.accent.darker(0.08) : (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent))
         : (ta.has-hover ? Theme.bg-elevated : Theme.argus-header-bg);
     border-width: primary ? 0px : 1px;
     border-color: ta.has-hover ? Theme.border-strong : Theme.argus-zone-border;
