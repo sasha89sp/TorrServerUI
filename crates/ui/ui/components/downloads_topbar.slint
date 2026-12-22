@@ -64,7 +64,7 @@ export component DownloadsTopBar inherits Rectangle {
             alignment: start;
 
             TopChip {
-                text: "⚙ " + DownloadsState.effective-backend-label
+                text: DownloadsState.effective-backend-label
                     + (DownloadsState.active-count > 0 && DownloadsState.stats-live-down-text != "" ? (" • ↓ " + DownloadsState.stats-live-down-text) : "");
                 text-color: Theme.accent;
                 border-col: Theme.accent.transparentize(0.5);

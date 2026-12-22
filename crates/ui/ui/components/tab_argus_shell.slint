@@ -12,13 +12,14 @@ export component TabArgusShell inherits Rectangle {
     in property <string> tab-id: "search_and_top";
     in property <string> context-line: "";
     in property <bool> show-classic-switch: true;
+    in property <bool> show-unified-header: true;
     background: transparent;
 
     VerticalLayout {
         spacing: 0px;
 
         // Zone 3: UnifiedHeader + optional gear/row stepper
-        HorizontalLayout {
+        if root.show-unified-header : HorizontalLayout {
             vertical-stretch: 0;
             UnifiedHeader {
                 horizontal-stretch: 1;
@@ -45,11 +46,11 @@ export component TabArgusShell inherits Rectangle {
 
         // Subtle tab context line (e.g. "RuTor: 100 · Топ 24ч: найдено N раздач(и)")
         if root.context-line != "" : Rectangle {
-            height: 20px;
+            height: 22px;
             background: Theme.argus-header-bg;
             HorizontalLayout {
                 padding-left: 10px;
-                padding-right: 6px;
+                padding-right: 4px;
                 spacing: 8px;
                 Text {
                     text: root.context-line;
@@ -59,16 +60,28 @@ export component TabArgusShell inherits Rectangle {
                     horizontal-stretch: 1;
                     overflow: elide;
                 }
-                if root.show-classic-switch : TouchArea {
-                    width: 68px;
-                    mouse-cursor: pointer;
-                    clicked => { ArgusZonesState.toggle-use-v2-tables(); }
-                    Text {
-                        text: "Классика";
-                        color: Theme.text-muted;
-                        font-size: 10px;
-                        horizontal-alignment: right;
-                        vertical-alignment: center;
+                if root.show-classic-switch : VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 18px;
+                        border-radius: 4px;
+                        background: cls-ta.has-hover ? Theme.bg-elevated : transparent;
+                        border-width: cls-ta.has-hover ? 1px : 0px;
+                        border-color: Theme.argus-zone-border;
+                        cls-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { ArgusZonesState.toggle-use-v2-tables(); }
+                        }
+                        HorizontalLayout {
+                            padding-left: 6px;
+                            padding-right: 6px;
+                            Text {
+                                text: "Классика";
+                                color: cls-ta.has-hover ? Theme.text-primary : Theme.text-muted;
+                                font-size: 10px;
+                                vertical-alignment: center;
+                            }
+                        }
                     }
                 }
             }

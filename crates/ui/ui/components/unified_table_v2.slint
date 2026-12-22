@@ -22,11 +22,12 @@ export component UnifiedTableV2 inherits UiSurface {
     in property <string> empty-action-label: "";
     callback empty-action();
 
-    property <length> left-w: max(214px, UnifiedTableState.pinned-left-width-px * 1px);
+    property <bool> has-left-extra: UnifiedTableState.pinned-left-columns.length > 1;
+    property <length> left-w: max(180px, UnifiedTableState.pinned-left-width-px * 1px);
     property <length> right-w: UnifiedTableState.pinned-right-width-px * 1px;
     property <length> mid-viewport-w: max(0px, root.width - root.left-w - root.right-w);
     property <length> mid-content-w: max(root.mid-viewport-w, UnifiedTableState.middle-total-width-px * 1px);
-    property <length> title-w: max(180px, root.left-w - 34px);
+    property <length> title-w: root.has-left-extra ? max(180px, root.left-w - 34px) : root.left-w;
     property <bool> show-hb: root.mid-content-w > root.mid-viewport-w + 2px;
     property <length> h-max: max(1px, root.mid-content-w - root.mid-viewport-w);
     property <length> h-thumb-w: max(30px, min(root.mid-viewport-w, root.mid-viewport-w * (root.mid-viewport-w / max(1px, root.mid-content-w))));

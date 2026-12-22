@@ -399,7 +399,9 @@ export component SearchView inherits Rectangle {
             // Shared Unified Argus Table (V2 138-col shell OR Classic)
             if ArgusZonesState.use-v2-tables : TabArgusShell {
                 vertical-stretch: 1;
-                tab-id: "search_and_top"; context-line: ArgusZonesState.search-context-line;
+                tab-id: "search_and_top";
+                show-unified-header: false;
+                context-line: ArgusZonesState.search-context-line;
             }
             if !ArgusZonesState.use-v2-tables : UnifiedTable {
                 vertical-stretch: 1;

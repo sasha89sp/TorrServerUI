@@ -49,7 +49,7 @@ pub(crate) const fn col(
 
 /// Group A: Общие и гигиена библиотеки (24 columns: #1..#24)
 pub const GENERAL_COLUMNS: &[ColumnSpec] = &[
-    col(1, "select_cb", G::General, "☐", Dt::Checkbox, 34, 32, 1, false, false, false, true, H::None, S::CountTrue, P::Left, false, false),
+    col(1, "select_cb", G::General, "", Dt::Checkbox, 34, 32, 1, false, false, false, true, H::None, S::CountTrue, P::Left, false, false),
     col(2, "position", G::General, "№", Dt::Integer, 44, 36, 3, true, false, false, false, H::None, S::Count, P::None, true, true),
     col(3, "title", G::General, "Название", Dt::Title, 320, 180, 1, true, true, false, true, H::None, S::Count, P::Left, false, false),
     col(4, "media_type", G::General, "Тип", Dt::Badge, 86, 68, 2, true, true, true, false, H::None, S::None, P::None, false, false),
@@ -91,8 +91,8 @@ pub const VIDEO_COLUMNS: &[ColumnSpec] = &[
     col(36, "hdr_profile", G::Video, "HDR / Профиль", Dt::Badge, 96, 68, 3, true, true, true, false, H::AudioFlacTeal, S::None, P::None, false, true),
     col(37, "video_codec", G::Video, "Видеокодек", Dt::Badge, 106, 76, 3, true, true, true, false, H::None, S::None, P::None, false, true),
     col(38, "video_bitrate", G::Video, "Видеобитрейт", Dt::Float, 96, 72, 4, true, false, false, false, H::None, S::Avg, P::None, true, true),
-    col(39, "kp", G::Video, "КП", Dt::Float, 54, 46, 2, true, true, false, false, H::RatingKpAmber, S::Avg, P::None, true, true),
-    col(40, "imdb", G::Video, "IMDb", Dt::Float, 54, 46, 2, true, true, false, false, H::RatingImdbCyan, S::Avg, P::None, true, true),
+    col(39, "kp", G::Video, "КП", Dt::Float, 58, 48, 2, true, true, false, false, H::RatingKpAmber, S::Avg, P::None, true, true),
+    col(40, "imdb", G::Video, "IMDb", Dt::Float, 58, 48, 2, true, true, false, false, H::RatingImdbCyan, S::Avg, P::None, true, true),
     col(41, "library", G::Video, "Библ.", Dt::BoolIcon, 58, 48, 2, true, true, true, false, H::None, S::CountTrue, P::None, false, false),
     col(42, "watched", G::Video, "Просмотр", Dt::BoolIcon, 74, 58, 2, true, true, true, true, H::None, S::CountTrue, P::None, false, false),
     col(43, "resume_pos", G::Video, "Позиция / Серия", Dt::Text, 112, 82, 3, true, false, false, false, H::None, S::None, P::None, true, true),

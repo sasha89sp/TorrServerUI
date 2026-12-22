@@ -157,7 +157,7 @@ export component MusicArgusShell inherits Rectangle {
                         clicked => { MusicState.open-music-dir(); }
                     }
                     UiControl {
-                        label: "Ещё ▾";
+                        label: "Ещё v";
                         quiet: true;
                         clicked => { root.more-open = !root.more-open; }
                     }
@@ -205,7 +205,13 @@ export component MusicArgusShell inherits Rectangle {
                     MusicTabChip { label: "День"; active: MusicState.top-period == 0; clicked => { MusicState.set-top-period(0); } }
                     MusicTabChip { label: "Неделя"; active: MusicState.top-period == 1; clicked => { MusicState.set-top-period(1); } }
                     MusicTabChip { label: "Месяц"; active: MusicState.top-period == 2; clicked => { MusicState.set-top-period(2); } }
-                    MusicTabChip { label: "↻"; active: false; clicked => { MusicState.refresh-top(); } }
+                    UiControl {
+                        height: 26px;
+                        quiet: true;
+                        has-icon: true;
+                        icon: @image-url("../icons/refresh.svg");
+                        clicked => { MusicState.refresh-top(); }
+                    }
                 }
 
                 Text {

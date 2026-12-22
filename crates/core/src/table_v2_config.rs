@@ -380,13 +380,22 @@ impl TableV2Config {
                 .sum()
         };
         for max_prio in [4u8, 3u8, 2u8] {
+            while sum_w(&vis) > available_px {
+                let drop_idx = vis.iter().rposition(|c| {
+                    let prio = find_column_spec(&c.id).map(|s| s.priority).unwrap_or(4);
+                    prio >= max_prio
+                        && !matches!(c.id.as_str(), "title" | "act_play" | "act_more")
+                });
+                match drop_idx {
+                    Some(idx) => {
+                        vis.remove(idx);
+                    }
+                    None => break,
+                }
+            }
             if sum_w(&vis) <= available_px {
                 break;
             }
-            vis.retain(|c| {
-                let prio = find_column_spec(&c.id).map(|s| s.priority).unwrap_or(4);
-                prio < max_prio || matches!(c.id.as_str(), "title" | "act_play" | "act_more")
-            });
         }
         vis
     }

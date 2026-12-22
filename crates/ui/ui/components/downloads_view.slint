@@ -50,6 +50,7 @@ export component DownloadsView inherits Rectangle {
             if !DownloadsState.search-mode && ArgusZonesState.use-v2-tables : TabArgusShell {
                 vertical-stretch: 1;
                 tab-id: "offline_downloads";
+                show-unified-header: false;
                 context-line: ArgusZonesState.downloads-context-line;
             }
 

@@ -204,6 +204,7 @@ export component HistoryView inherits Rectangle {
         if ArgusZonesState.use-v2-tables : TabArgusShell {
             vertical-stretch: 1;
             tab-id: HistoryState.favorites-only ? "favorites" : "history";
+            show-unified-header: false;
             context-line: ArgusZonesState.history-context-line;
         }
 

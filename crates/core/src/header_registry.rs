@@ -246,7 +246,7 @@ pub const HEADER_WIDGET_CATALOG: &[HeaderWidgetSpec] = &[
     },
     HeaderWidgetSpec {
         id: "refresh_btn",
-        label: "Обновить (↻)",
+        label: "Обновить",
         group: "Действия",
         relevant_tabs: ALL_TABS,
         default_visible: true,

@@ -418,11 +418,15 @@ export component CollapsibleSection inherits Rectangle {
                 padding-right: root.compact ? 8px : 12px;
                 spacing: 6px;
 
-                Text {
-                    text: root.expanded ? "▾" : "▸";
-                    color: Theme.text-muted;
-                    font-size: root.compact ? 10px : 11px;
-                    vertical-alignment: center;
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: @image-url("../icons/chevron_down.svg");
+                        width: root.compact ? 10px : 11px;
+                        height: root.compact ? 10px : 11px;
+                        colorize: Theme.text-muted;
+                        transform-rotation: root.expanded ? 0deg : -90deg;
+                    }
                 }
 
                 Text {

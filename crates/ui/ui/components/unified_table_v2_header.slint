@@ -74,7 +74,7 @@ export component UnifiedTableV2HeaderCell inherits Rectangle {
         alignment: col-meta.is-action ? center : start;
 
         if col-meta.pin-mode != 0 && !col-meta.is-action && !col-meta.locked-left : Text {
-            text: col-meta.pin-mode == 1 ? "◂" : "▸";
+            text: col-meta.pin-mode == 1 ? "<" : ">";
             color: Theme.accent.transparentize(0.25);
             font-size: 9px;
             vertical-alignment: center;
@@ -89,7 +89,31 @@ export component UnifiedTableV2HeaderCell inherits Rectangle {
             vertical-alignment: center;
         }
 
-        Text {
+        if col-meta.id == "select_cb" : VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 13px;
+                height: 13px;
+                border-radius: 3px;
+                background: transparent;
+                border-width: 1px;
+                border-color: Theme.text-muted;
+            }
+        }
+
+        if col-meta.is-action && (col-meta.id == "act_more" || col-meta.id == "act_delete_disk" || col-meta.id == "act_pause") : VerticalLayout {
+            alignment: center;
+            Image {
+                width: 12px;
+                height: 12px;
+                colorize: Theme.text-secondary;
+                source: col-meta.id == "act_more" ? @image-url("../icons/more.svg")
+                    : (col-meta.id == "act_pause" ? @image-url("../icons/pause.svg")
+                    : @image-url("../icons/close.svg"));
+            }
+        }
+
+        if col-meta.id != "select_cb" && !(col-meta.is-action && (col-meta.id == "act_more" || col-meta.id == "act_delete_disk" || col-meta.id == "act_pause")) : Text {
             text: col-meta.is-action ? col-meta.action-glyph : col-meta.label;
             color: root.is-sorted ? #22d3ee : Theme.text-secondary;
             font-size: max(10px, ArgusDesignState.base-font-size - 2px);
@@ -126,9 +150,10 @@ export component UnifiedTableV2HeaderCell inherits Rectangle {
                 }
             }
             Text {
-                text: "▽";
+                text: "v";
                 color: col-meta.has-filter ? #22d3ee : Theme.text-muted;
                 font-size: 10px;
+                font-weight: 700;
                 horizontal-alignment: center;
                 vertical-alignment: center;
             }
@@ -159,10 +184,15 @@ export component UnifiedTableV2HeaderCell inherits Rectangle {
             moved => {
                 if (root.resizing && self.pressed) {
                     UnifiedTableState.resize-guide-x = self.absolute-position.x + self.mouse-x;
-                    UnifiedTableState.resize-column(
-                        col-meta.id,
-                        root.drag-start-width + Math.round((self.absolute-position.x + self.mouse-x - root.drag-start-abs-x) / 1px)
-                    );
+                } else if (root.resizing && !self.pressed) {
+                    root.resizing = false;
+                    UnifiedTableState.resize-active = false;
+                }
+            }
+            changed pressed => {
+                if (!self.pressed && root.resizing) {
+                    root.resizing = false;
+                    UnifiedTableState.resize-active = false;
                 }
             }
             pointer-event(ev) => {
@@ -173,7 +203,16 @@ export component UnifiedTableV2HeaderCell inherits Rectangle {
                     UnifiedTableState.resize-active = true;
                     UnifiedTableState.resize-guide-x = root.drag-start-abs-x;
                 }
-                if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
+                if (ev.kind == PointerEventKind.up) {
+                    let was-resizing = root.resizing;
+                    let delta-px = Math.round((self.absolute-position.x + self.mouse-x - root.drag-start-abs-x) / 1px);
+                    root.resizing = false;
+                    UnifiedTableState.resize-active = false;
+                    if (was-resizing && (delta-px >= 1 || delta-px <= -1)) {
+                        UnifiedTableState.resize-column(col-meta.id, root.drag-start-width + delta-px);
+                    }
+                }
+                if (ev.kind == PointerEventKind.cancel) {
                     root.resizing = false;
                     UnifiedTableState.resize-active = false;
                 }

@@ -26,11 +26,14 @@ export component ZoneGearBtn inherits Rectangle {
     inner := HorizontalLayout {
         alignment: center;
         spacing: 3px;
-        Text {
-            text: "⚙";
-            color: (ArgusZonesState.edit-mode || ta.has-hover) ? Theme.accent : Theme.text-muted;
-            font-size: 11px;
-            vertical-alignment: center;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: @image-url("../icons/settings.svg");
+                width: 12px;
+                height: 12px;
+                colorize: (ArgusZonesState.edit-mode || ta.has-hover) ? Theme.accent : Theme.text-muted;
+            }
         }
         if root.label-hint != "" : Text {
             text: root.label-hint;

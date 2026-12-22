@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { LiteScrollView } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { ArgusDesignState } from "../argus_design_state.slint";
 import { HeaderStatusState, UnifiedHeaderState, UnifiedTableState } from "../argus_shell_state.slint";
@@ -7,7 +7,7 @@ import { UiControl } from "../primitives/ui_control.slint";
 import { UiStatusWidget } from "../primitives/ui_status_widget.slint";
 
 /// Zone 4 (`HeaderStatusBar`):
-/// Strictly FIRST on the left (before `Записей: …`): `⚙ Шапка` and `▦ Таблица`
+/// Strictly FIRST on the left (before `Записей: …`): `Шапка` and `Таблица`
 /// (hidden when `ArgusDesignState.hide-gear-buttons` is enabled; restored by `Ctrl+Shift+R`).
 /// Center: toggleable 26-metric summary strip (incl. #9 disk-space warning).
 /// Right: live contextual `UiStatusWidget` opening the mini-log popover.
@@ -24,7 +24,7 @@ export component HeaderStatusBar inherits UiSurface {
         spacing: 6px;
         alignment: space-between;
 
-        // Left: Strictly FIRST buttons `⚙ Шапка` and `▦ Таблица`
+        // Left: Strictly FIRST buttons `Шапка` and `Таблица`
         if !ArgusDesignState.hide-gear-buttons : HorizontalLayout {
             spacing: 4px;
             alignment: start;
@@ -34,8 +34,10 @@ export component HeaderStatusBar inherits UiSurface {
                 UiControl {
                     height: 22px;
                     quiet: true;
+                    has-icon: true;
+                    icon: @image-url("../icons/settings.svg");
                     active: UnifiedHeaderState.config-modal-open;
-                    label: "⚙ Шапка";
+                    label: "Шапка";
                     clicked => { HeaderStatusState.open-header-config(); }
                 }
             }
@@ -44,8 +46,10 @@ export component HeaderStatusBar inherits UiSurface {
                 UiControl {
                     height: 22px;
                     quiet: true;
+                    has-icon: true;
+                    icon: @image-url("../icons/sliders.svg");
                     active: UnifiedTableState.config-modal-open;
-                    label: "▦ Таблица";
+                    label: "Таблица";
                     clicked => { HeaderStatusState.open-table-config(); }
                 }
             }
@@ -59,11 +63,12 @@ export component HeaderStatusBar inherits UiSurface {
             }
         }
 
-        // Center: Scrollable 26-metric summary strip
-        if HeaderStatusState.show-summary : ScrollView {
+        // Center: Scrollable 26-metric summary strip (full text, zero ellipsis collapse)
+        if HeaderStatusState.show-summary : LiteScrollView {
             horizontal-stretch: 1;
             height: parent.height;
-            content-height: parent.height;
+            v-scroll: false;
+            h-scroll: true;
 
             HorizontalLayout {
                 spacing: 8px;
@@ -79,6 +84,7 @@ export component HeaderStatusBar inherits UiSurface {
                         semantic: chip.semantic;
                         show-dot: chip.semantic == 5 || chip.semantic == 3;
                         clickable: false;
+                        elide-text: false;
                     }
                 }
             }
@@ -97,6 +103,7 @@ export component HeaderStatusBar inherits UiSurface {
                 value: HeaderStatusState.live-status-value;
                 semantic: HeaderStatusState.live-status-semantic;
                 active: HeaderStatusState.mini-log-open;
+                elide-text: false;
                 clicked => {
                     HeaderStatusState.live-status-clicked(
                         status-btn.absolute-position.x,

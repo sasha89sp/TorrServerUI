@@ -14,6 +14,7 @@ export component UiStatusWidget inherits Rectangle {
     in property <int> semantic: 0;
     in property <bool> active: false;
     in property <bool> clickable: true;
+    in property <bool> elide-text: true;
     callback clicked();
 
     property <color> tone: root.semantic == 1 ? Theme.argus-status-ok
@@ -23,6 +24,7 @@ export component UiStatusWidget inherits Rectangle {
         : (root.semantic == 5 ? Theme.argus-status-error : Theme.text-secondary))));
 
     height: 22px;
+    horizontal-stretch: 0;
     border-radius: min(ArgusDesignState.corner-radius, 4px);
     background: root.active
         ? Theme.argus-selected-bg
@@ -65,7 +67,7 @@ export component UiStatusWidget inherits Rectangle {
             color: root.active ? Theme.text-primary : Theme.text-secondary;
             font-size: max(10px, ArgusDesignState.base-font-size - 2px);
             vertical-alignment: center;
-            overflow: elide;
+            overflow: root.elide-text ? elide : clip;
         }
         if root.value != "" : Text {
             text: root.value;
@@ -74,7 +76,7 @@ export component UiStatusWidget inherits Rectangle {
             font-size: max(10px, ArgusDesignState.base-font-size - 2px);
             font-weight: 600;
             vertical-alignment: center;
-            overflow: elide;
+            overflow: root.elide-text ? elide : clip;
         }
     }
 }

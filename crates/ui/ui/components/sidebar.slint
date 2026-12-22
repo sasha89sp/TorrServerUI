@@ -387,12 +387,13 @@ export component Sidebar inherits Rectangle {
                     mouse-cursor: pointer;
                     clicked => { ArgusZonesState.toggle-zone2-popover(); }
                 }
-                Text {
-                    text: "⚡";
-                    color: ArgusZonesState.zone2-popover-open ? Theme.accent : Theme.text-secondary;
-                    font-size: 12px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                Image {
+                    x: (parent.width - 14px) / 2;
+                    y: (parent.height - 14px) / 2;
+                    width: 14px;
+                    height: 14px;
+                    source: @image-url("../icons/sliders.svg");
+                    colorize: ArgusZonesState.zone2-popover-open ? Theme.accent : Theme.text-secondary;
                 }
             }
 

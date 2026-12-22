@@ -55,10 +55,11 @@ where
     let effective = cfg.effective_visible_columns(vp_w);
     let (mut left, mut mid, mut right) = (Vec::new(), Vec::new(), Vec::new());
     for col in effective {
-        if col.id == "title" {
-            continue;
-        }
-        let cell = val_fn(&col.id, col.width_px);
+        let cell = if col.id == "title" {
+            make_cell(&col.id, col.width_px, String::new(), 0, 0.0, 0, -1.0)
+        } else {
+            val_fn(&col.id, col.width_px)
+        };
         match col.pin {
             ColumnPin::Left => left.push(cell),
             ColumnPin::Right => right.push(cell),
@@ -114,6 +115,20 @@ fn parse_u32_prefix(s: &str) -> u32 {
         .unwrap_or(0)
 }
 
+fn strip_prefix_trim(s: &str, prefixes: &[&str]) -> String {
+    let mut cur = s.trim();
+    for p in prefixes {
+        if let Some(rest) = cur.strip_prefix(p) {
+            cur = rest.trim();
+        }
+    }
+    if cur.is_empty() {
+        "—".to_string()
+    } else {
+        cur.to_string()
+    }
+}
+
 pub fn sync_tab_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     let tab_id = ctrl.zones.current_tab_id();
     let norm = normalize_managed_tab_id(&tab_id);
@@ -148,17 +163,17 @@ pub fn sync_tab_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 let checked = checked_set.contains(&id_s);
                 let cells = split_cells(&cfg, vp_w, |col, w| match col {
                     "release" => make_cell(col, w, rel.clone(), 0, 0.0, 0, -1.0),
-                    "seeds" => make_cell(col, w, item.seeds_text.to_string(), if seeds > 50 { 3 } else { 0 }, (seeds as f32 / 500.0).min(1.0), 1, -1.0),
+                    "seeds" => make_cell(col, w, strip_prefix_trim(item.seeds_text.as_str(), &["Сиды:"]), if seeds > 50 { 3 } else { 0 }, (seeds as f32 / 500.0).min(1.0), 1, -1.0),
                     "date" => make_cell(col, w, item.date_text.to_string(), 0, 0.0, 0, -1.0),
                     "tracker" => make_cell(col, w, item.provider.to_string(), 0, 0.0, 0, -1.0),
                     "library" => make_cell(col, w, if item.in_library { "✓".into() } else { "—".into() }, if item.in_library { 1 } else { 4 }, 0.0, 0, -1.0),
-                    "kp" => make_cell(col, w, item.rating_kp.to_string(), 3, 0.0, 1, -1.0),
-                    "imdb" => make_cell(col, w, item.rating_imdb.to_string(), 2, 0.0, 3, -1.0),
+                    "kp" => make_cell(col, w, strip_prefix_trim(item.rating_kp.as_str(), &["КП"]), 3, 0.0, 1, -1.0),
+                    "imdb" => make_cell(col, w, strip_prefix_trim(item.rating_imdb.as_str(), &["IMDb"]), 2, 0.0, 3, -1.0),
                     "quality" => make_cell(col, w, item.quality_badge.to_string(), 2, 0.0, 4, -1.0),
                     "size" => make_cell(col, w, item.size_text.to_string(), 0, 0.0, 0, -1.0),
                     _ => make_cell(col, w, "—".into(), 0, 0.0, 0, -1.0),
                 });
-                out.push(make_row(id_s.clone(), i as i32, clean, "🎬", id_s == sel, checked, -1.0, false, false, 0, cells));
+                out.push(make_row(id_s.clone(), i as i32, clean, "film", id_s == sel, checked, -1.0, false, false, 0, cells));
             }
             summary.record_count = out.len();
             let ctx = header_context_ru(norm, out.len(), ss.get_provider_summary().as_str());
@@ -176,21 +191,21 @@ pub fn sync_tab_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 let prog = item.progress.clamp(0.0, 1.0);
                 let cells = split_cells(&cfg, vp_w, |col, w| match col {
                     "release" => make_cell(col, w, rel.clone(), 0, 0.0, 0, -1.0),
-                    "peers" | "seeds" => make_cell(col, w, item.peers_text.to_string(), 0, 0.0, 1, -1.0),
+                    "peers" | "seeds" => make_cell(col, w, strip_prefix_trim(item.peers_text.as_str(), &["Сиды:", "Пиры:"]), 0, 0.0, 1, -1.0),
                     "tracker" => make_cell(col, w, item.tracker.to_string(), 0, 0.0, 0, -1.0),
                     "playlist" => make_cell(col, w, item.playlists_label.to_string(), 0, 0.0, 0, -1.0),
                     "watched" => make_cell(col, w, if item.is_watched { "✓".into() } else { "—".into() }, if item.is_watched { 1 } else { 4 }, 0.0, 0, -1.0),
-                    "kp" => make_cell(col, w, item.rating_kp.to_string(), 3, 0.0, 1, -1.0),
-                    "imdb" => make_cell(col, w, item.rating_imdb.to_string(), 2, 0.0, 3, -1.0),
+                    "kp" => make_cell(col, w, strip_prefix_trim(item.rating_kp.as_str(), &["КП"]), 3, 0.0, 1, -1.0),
+                    "imdb" => make_cell(col, w, strip_prefix_trim(item.rating_imdb.as_str(), &["IMDb"]), 2, 0.0, 3, -1.0),
                     "quality" => make_cell(col, w, item.quality_badge.to_string(), 2, 0.0, 4, -1.0),
                     "speed_dl" => make_cell(col, w, item.speed_text.to_string(), if item.is_active { 1 } else { 0 }, 0.0, 5, -1.0),
                     "speed_ul" => make_cell(col, w, item.up_speed_text.to_string(), 0, 0.0, 0, -1.0),
                     "size" => make_cell(col, w, item.size_text.to_string(), 0, 0.0, 0, -1.0),
-                    "ram" => make_cell(col, w, item.cache_text.to_string(), 0, 0.0, 0, -1.0),
+                    "ram" => make_cell(col, w, strip_prefix_trim(item.cache_text.as_str(), &["RAM"]), 0, 0.0, 0, -1.0),
                     "progress" => make_cell(col, w, item.pct_text.to_string(), if item.is_active { 2 } else { 0 }, 0.0, 0, prog),
                     _ => make_cell(col, w, "—".into(), 0, 0.0, 0, -1.0),
                 });
-                out.push(make_row(h, i as i32, clean, if item.is_series { "📺" } else { "🎬" }, item.is_active, checked, if item.is_active { prog } else { -1.0 }, false, false, 0, cells));
+                out.push(make_row(h, i as i32, clean, if item.is_series { "tv" } else { "film" }, item.is_active, checked, if item.is_active { prog } else { -1.0 }, false, false, 0, cells));
             }
             summary.record_count = out.len();
             let ctx = header_context_ru(norm, out.len(), "");
@@ -247,7 +262,7 @@ pub fn sync_tab_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     });
                     // 2 px progress underline enabled on unfinished rows.
                     let row_prog = if finished { -1.0 } else { prog };
-                    out.push(make_row(id_s, i as i32, titles[i].clone(), "⬇", false, item.selected, row_prog, is_parent && pos == 0, is_exp, depth, cells));
+                    out.push(make_row(id_s, i as i32, titles[i].clone(), "download", false, item.selected, row_prog, is_parent && pos == 0, is_exp, depth, cells));
                 }
             }
             summary.record_count = out.len();
@@ -276,7 +291,7 @@ pub fn sync_tab_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     }
                     _ => make_cell(col, w, "—".into(), 0, 0.0, 0, -1.0),
                 });
-                out.push(make_row(h, i as i32, clean, "🕒", false, false, -1.0, false, false, 0, cells));
+                out.push(make_row(h, i as i32, clean, "history", false, false, -1.0, false, false, 0, cells));
             }
             summary.record_count = out.len();
             let ctx = header_context_ru(norm, out.len(), "");
@@ -295,7 +310,7 @@ pub fn sync_tab_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     "curator" => make_cell(col, w, if item.is_system { "Система".into() } else { "Пользователь".into() }, 0, 0.0, 0, -1.0),
                     _ => make_cell(col, w, "—".into(), 0, 0.0, 0, -1.0),
                 });
-                out.push(make_row(id_s, i as i32, item.name.to_string(), "📁", item.active, false, -1.0, false, false, 0, cells));
+                out.push(make_row(id_s, i as i32, item.name.to_string(), "folder", item.active, false, -1.0, false, false, 0, cells));
             }
             summary.record_count = out.len();
             out

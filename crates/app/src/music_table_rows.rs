@@ -64,10 +64,11 @@ where
     let effective = cfg.effective_visible_columns(vp_w);
     let (mut left, mut mid, mut right) = (Vec::new(), Vec::new(), Vec::new());
     for col in effective {
-        if col.id == "title" {
-            continue;
-        }
-        let cell = val_fn(&col.id, col.width_px);
+        let cell = if col.id == "title" {
+            make_cell(&col.id, col.width_px, String::new(), 0, 0.0, 0, None)
+        } else {
+            val_fn(&col.id, col.width_px)
+        };
         match col.pin {
             ColumnPin::Left => left.push(cell),
             ColumnPin::Right => right.push(cell),
@@ -95,7 +96,7 @@ fn make_row(
         row_id: SharedString::from(row_id),
         row_index,
         clean_title: SharedString::from(clean_title),
-        type_glyph: SharedString::from(if playing { "♫" } else { type_glyph }),
+        type_glyph: SharedString::from(if playing { "music" } else { type_glyph }),
         has_thumb: false,
         thumb: Default::default(),
         selected: selected || playing,
@@ -176,7 +177,7 @@ fn map_music_track_cells(
     let react_txt = if t.liked {
         "♥".to_string()
     } else if t.disliked {
-        "👎".to_string()
+        "−".to_string()
     } else {
         "—".to_string()
     };
@@ -200,14 +201,14 @@ fn map_music_track_cells(
         "reaction" => make_cell(col, w, react_txt.clone(), react_sem, 0.0, 0, None),
         "audio_cache" | "status" => make_cell(col, w, cache_lbl.to_string(), cache_sem, 0.0, 0, None),
         "size" => make_cell(col, w, size_txt.clone(), 0, 0.0, 0, None),
-        "act_play" => make_cell(col, w, String::new(), if playing { 1 } else { 0 }, 0.0, 0, Some(if playing { "⏸" } else { "▶" })),
+        "act_play" => make_cell(col, w, String::new(), if playing { 1 } else { 0 }, 0.0, 0, Some(if playing { "||" } else { "▶" })),
         "act_like" => make_cell(col, w, String::new(), if t.liked { 5 } else { 0 }, 0.0, 0, Some(if t.liked { "♥" } else { "♡" })),
         "act_seed" => {
             // Contextual hiding: autonomous offline tracks without P2P hide Stop/Seed button cleanly!
             let glyph = if is_seeding {
                 "■"
             } else if can_seed {
-                "⇅"
+                "↑↓"
             } else {
                 ""
             };
@@ -215,15 +216,15 @@ fn map_music_track_cells(
         }
         "act_copy_magnet" => {
             // Contextual hiding: hide P2P link button on autonomous offline tracks without magnet/hash!
-            let glyph = if has_p2p || is_seeding { "🔗" } else { "" };
+            let glyph = if has_p2p || is_seeding { "#" } else { "" };
             make_cell(col, w, String::new(), 0, 0.0, 0, Some(glyph))
         }
         "act_reveal" => {
-            let glyph = if is_saved { "📁" } else { "" };
+            let glyph = if is_saved { "П" } else { "" };
             make_cell(col, w, String::new(), 0, 0.0, 0, Some(glyph))
         }
         "act_delete_disk" => {
-            let glyph = if is_saved { "🗑" } else { "" };
+            let glyph = if is_saved { "×" } else { "" };
             make_cell(col, w, String::new(), 5, 0.0, 0, Some(glyph))
         }
         _ => make_cell(col, w, "—".into(), 0, 0.0, 0, None),
@@ -281,7 +282,7 @@ pub fn sync_music_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 let cells = map_music_track_cells(t, idx + 1, &cfg, vp_w, is_saved, is_temp, is_seeding, can_seed, playing, &ed, &raw);
                 accumulate_track_summary(&mut summary, t, is_seeding);
                 if t.bitrate_kbps > 0 { br_sum += t.bitrate_kbps as u64; br_cnt += 1; }
-                out.push(make_row(t.id.clone(), out.len() as i32, clean, "♪", false, checked_set.contains(&t.id), playing, false, false, 0, cells));
+                out.push(make_row(t.id.clone(), out.len() as i32, clean, "music", false, checked_set.contains(&t.id), playing, false, false, 0, cells));
             }
             summary.record_count = out.len();
             out
@@ -303,7 +304,7 @@ pub fn sync_music_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     "audio_cache" => make_cell(col, w, "Только онлайн".into(), 4, 0.0, 0, None),
                     _ => make_cell(col, w, "—".into(), 0, 0.0, 0, None),
                 });
-                out.push(make_row(row_id, idx as i32, clean, "♪", false, false, false, false, false, 0, cells));
+                out.push(make_row(row_id, idx as i32, clean, "music", false, false, false, false, false, 0, cells));
             }
             summary.record_count = out.len();
             out
@@ -328,7 +329,7 @@ pub fn sync_music_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     "size" => make_cell(col, w, if r.size_bytes > 0 { format_bytes(r.size_bytes) } else { "—".into() }, 0, 0.0, 0, None),
                     _ => make_cell(col, w, "—".into(), 0, 0.0, 0, None),
                 });
-                out.push(make_row(r.id.clone(), idx as i32, clean, "💿", false, false, false, false, false, 0, cells));
+                out.push(make_row(r.id.clone(), idx as i32, clean, "music", false, false, false, false, false, 0, cells));
             }
             summary.record_count = out.len();
             out
@@ -366,7 +367,7 @@ pub fn sync_music_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     accumulate_track_summary(&mut summary, t, is_seeding);
                     if t.bitrate_kbps > 0 { br_sum += t.bitrate_kbps as u64; br_cnt += 1; }
                     let depth = if is_parent && pos > 0 { 1 } else { 0 };
-                    out.push(make_row(t.id.clone(), out.len() as i32, clean, "♪", false, checked_set.contains(&t.id), playing, is_parent && pos == 0, is_exp, depth, cells));
+                    out.push(make_row(t.id.clone(), out.len() as i32, clean, "music", false, checked_set.contains(&t.id), playing, is_parent && pos == 0, is_exp, depth, cells));
                 }
             }
             summary.record_count = out.len();
@@ -384,7 +385,7 @@ pub fn sync_music_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 let cells = map_music_track_cells(t, idx + 1, &cfg, vp_w, is_saved, is_temp, is_seeding, can_seed, false, &ed, &raw);
                 accumulate_track_summary(&mut summary, t, is_seeding);
                 if t.bitrate_kbps > 0 { br_sum += t.bitrate_kbps as u64; br_cnt += 1; }
-                out.push(make_row(t.id.clone(), idx as i32, clean, "♪", false, false, false, false, false, 0, cells));
+                out.push(make_row(t.id.clone(), idx as i32, clean, "music", false, false, false, false, false, 0, cells));
             }
             summary.record_count = out.len();
             out
@@ -400,7 +401,7 @@ pub fn sync_music_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     "description" => make_cell(col, w, if p.source_url.is_empty() { "—".into() } else { p.source_url.clone() }, 4, 0.0, 0, None),
                     _ => make_cell(col, w, "—".into(), 0, 0.0, 0, None),
                 });
-                out.push(make_row(p.id.clone(), idx as i32, p.name.clone(), "📁", false, false, false, false, false, 0, cells));
+                out.push(make_row(p.id.clone(), idx as i32, p.name.clone(), "folder", false, false, false, false, false, 0, cells));
             }
             summary.record_count = out.len();
             out

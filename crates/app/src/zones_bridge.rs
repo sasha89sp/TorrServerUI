@@ -136,6 +136,9 @@ pub fn switch_to_named_tab_id(ctrl: &Arc<AppController>, ui: &MainWindow, raw_id
     if let Ok(mut sh) = ctrl.shell.table.lock() {
         *sh = tab_cfg;
     }
+    let ut = ui.global::<torrserver_ui::UnifiedTableState>();
+    ut.set_resize_active(false);
+    ut.set_drag_col_id(SharedString::default());
     sync_zones_to_ui(ctrl, ui);
     refresh_active_table_rows(ctrl, ui);
     crate::unified_shell_bridge::sync_unified_shell_to_ui(ctrl, ui);

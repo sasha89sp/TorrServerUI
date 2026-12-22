@@ -1,4 +1,4 @@
-import { LineEdit } from "std-widgets.slint";
+import { LiteLineEdit } from "lite_widgets.slint";
 import { Theme } from "../theme.slint";
 import { ArgusDesignState } from "../argus_design_state.slint";
 import { UnifiedHeaderState, ArgusHeaderWidgetItem } from "../argus_shell_state.slint";
@@ -107,16 +107,22 @@ export component UnifiedHeader inherits Rectangle {
                             padding-right: 6px;
                             spacing: 6px;
 
-                            Text {
-                                text: "⌕";
-                                color: search-edit.has-focus ? Theme.accent : Theme.text-muted;
-                                font-size: 13px;
-                                vertical-alignment: center;
+                            VerticalLayout {
+                                alignment: center;
+                                Image {
+                                    source: @image-url("../icons/search.svg");
+                                    width: 13px;
+                                    height: 13px;
+                                    colorize: search-edit.has-focus ? Theme.accent : Theme.text-muted;
+                                }
                             }
 
-                            search-edit := LineEdit {
+                            search-edit := LiteLineEdit {
                                 horizontal-stretch: 1;
                                 height: 24px;
+                                min-height: 22px;
+                                border-width: 0px;
+                                background: transparent;
                                 text <=> UnifiedHeaderState.search-text;
                                 placeholder-text: UnifiedHeaderState.search-placeholder;
                                 font-size: max(11px, ArgusDesignState.base-font-size - 1px);
@@ -166,7 +172,7 @@ export component UnifiedHeader inherits Rectangle {
                         alignment: center;
                         more-btn := UiControl {
                             height: 26px;
-                            label: "Ещё ▾";
+                            label: "Ещё v";
                             active: UnifiedHeaderState.more-menu-open;
                             quiet: true;
                             clicked => {

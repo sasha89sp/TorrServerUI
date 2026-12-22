@@ -33,7 +33,7 @@ pub const TORRENT_P2P_COLUMNS: &[ColumnSpec] = &[
     col(66, "tracker", G::TorrentP2p, "Трекер", Dt::Badge, 92, 70, 2, true, true, true, false, H::None, S::None, P::None, false, false),
     col(67, "tracker_cat", G::TorrentP2p, "Раздел трекера", Dt::Text, 128, 86, 4, true, true, true, false, H::None, S::None, P::None, false, false),
     col(68, "uploader", G::TorrentP2p, "Автор / Релизёр", Dt::Text, 124, 86, 4, true, true, true, false, H::None, S::None, P::None, false, false),
-    col(69, "seeds", G::TorrentP2p, "Сиды", Dt::Integer, 64, 52, 1, true, true, false, false, H::SeedsAmber, S::Max, P::None, true, true),
+    col(69, "seeds", G::TorrentP2p, "Сиды", Dt::Integer, 78, 60, 1, true, true, false, false, H::SeedsAmber, S::Max, P::None, true, true),
     col(70, "leechers", G::TorrentP2p, "Личи", Dt::Integer, 58, 48, 3, true, true, false, false, H::None, S::Sum, P::None, true, true),
     col(71, "peers", G::TorrentP2p, "Пиры", Dt::Text, 82, 62, 2, true, false, false, false, H::None, S::Sum, P::None, true, true),
     col(72, "p2p_active_peers", G::TorrentP2p, "Активные пиры P2P", Dt::Integer, 98, 72, 4, true, false, false, false, H::None, S::Sum, P::None, true, true),

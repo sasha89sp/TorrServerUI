@@ -398,7 +398,9 @@ export component TorrentsView inherits Rectangle {
                 background: Theme.bg-base;
                 if ArgusZonesState.use-v2-tables : TabArgusShell {
                     width: parent.width; height: parent.height;
-                    tab-id: "releases"; context-line: ArgusZonesState.releases-context-line;
+                    tab-id: "releases";
+                    show-unified-header: false;
+                    context-line: ArgusZonesState.releases-context-line;
                 }
                 if !ArgusZonesState.use-v2-tables : VerticalLayout {
                     padding: narrow-pane ? 8px : 12px;
