@@ -82,10 +82,10 @@ pub enum RowStyle {
     Zebra,
 }
 
-impl Default for RowStyle {
-    fn default() -> Self {
-        Self::Flat
-    }
+impl Default for RowStyle { fn default() -> Self { Self::Flat } }
+impl RowStyle {
+    pub fn as_index(self) -> i32 { match self { Self::Flat => 0, Self::Zebra => 1 } }
+    pub fn from_index(idx: i32) -> Self { if idx == 1 { Self::Zebra } else { Self::Flat } }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -96,10 +96,10 @@ pub enum SelectionStyle {
     Outline,
 }
 
-impl Default for SelectionStyle {
-    fn default() -> Self {
-        Self::LeftBar
-    }
+impl Default for SelectionStyle { fn default() -> Self { Self::LeftBar } }
+impl SelectionStyle {
+    pub fn as_index(self) -> i32 { match self { Self::LeftBar => 0, Self::SoftFill => 1, Self::Outline => 2 } }
+    pub fn from_index(idx: i32) -> Self { match idx { 1 => Self::SoftFill, 2 => Self::Outline, _ => Self::LeftBar } }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -110,10 +110,10 @@ pub enum BadgeStyle {
     Plain,
 }
 
-impl Default for BadgeStyle {
-    fn default() -> Self {
-        Self::Outline
-    }
+impl Default for BadgeStyle { fn default() -> Self { Self::Outline } }
+impl BadgeStyle {
+    pub fn as_index(self) -> i32 { match self { Self::Outline => 0, Self::Soft => 1, Self::Plain => 2 } }
+    pub fn from_index(idx: i32) -> Self { match idx { 1 => Self::Soft, 2 => Self::Plain, _ => Self::Outline } }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -53,7 +53,7 @@ component ActHeaderCell inherits Rectangle {
                 if (root.resizing && self.pressed) {
                     ActivityState.resize-col(
                         root.col-idx,
-                        root.drag-start-width + round((self.absolute-position.x + self.mouse-x - root.drag-start-abs-x) / 1px)
+                        root.drag-start-width + Math.round((self.absolute-position.x + self.mouse-x - root.drag-start-abs-x) / 1px)
                     );
                 }
             }

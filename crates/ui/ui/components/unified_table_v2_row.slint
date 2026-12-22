@@ -45,6 +45,17 @@ component DataCellV2 inherits Rectangle {
         background: Theme.argus-status-running;
     }
 
+    // Subtle inline sparkline strip for speed cells when enabled
+    if (ArgusDesignState.cell-sparklines || UnifiedTableState.show-sparklines)
+        && (cell-data.col-id == "speed_dl" || cell-data.col-id == "speed_ul")
+        && cell-data.heat-strength > 0.01 : Rectangle {
+        x: 0px;
+        y: parent.height - 6px;
+        width: max(4px, parent.width * min(1.0, cell-data.heat-strength));
+        height: 3px;
+        background: (cell-data.col-id == "speed_ul" ? #38bdf8 : Theme.argus-status-ok).transparentize(0.45);
+    }
+
     // Standalone compact action column (34-40 px) — hides button cleanly when action-glyph == ""
     // (e.g. Stop / P2P link on autonomous offline tracks). Supports vertical drag reorder on act_move_queue.
     if cell-data.is-action && cell-data.action-glyph != "" : act-box := Rectangle {
@@ -204,7 +215,14 @@ export component UnifiedTableV2Row inherits UiTableRow {
     // Hover tracking for hover-freeze + checkbox reveal + RMB row menu
     row-ta := TouchArea {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
-        moved => { UnifiedTableState.hover-freeze-active = true; }
+        changed has-hover => {
+            UnifiedTableState.hover-freeze-active = self.has-hover && UnifiedTableState.hover-freeze-enabled;
+        }
+        moved => {
+            if (UnifiedTableState.hover-freeze-enabled) {
+                UnifiedTableState.hover-freeze-active = true;
+            }
+        }
         pointer-event(ev) => {
             if (!row-data.is-group-header && !row-data.is-skeleton
                 && ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
@@ -268,11 +286,17 @@ export component UnifiedTableV2Row inherits UiTableRow {
         Rectangle {
             x: 0px; y: 0px; width: root.left-width; height: parent.height;
             background: root.background;
-            // `active_row_pulse`: subtle playing-track left indicator bar
+            // Playing-track left indicator bar; accented when `active_row_pulse` is enabled
             if row-data.progress-color-kind == 3 : Rectangle {
-                x: 0px; y: 3px; width: 3px; height: max(10px, parent.height - 6px);
+                x: 0px; y: 2px;
+                width: ArgusDesignState.active-row-pulse ? 4px : 2px;
+                height: max(10px, parent.height - 4px);
                 border-radius: 2px;
                 background: #2dd4bf;
+            }
+            if ArgusDesignState.active-row-pulse && row-data.progress-color-kind == 3 : Rectangle {
+                x: 0px; y: 0px; width: parent.width; height: parent.height;
+                background: #2dd4bf.transparentize(0.92);
             }
             HorizontalLayout {
                 spacing: 0px;

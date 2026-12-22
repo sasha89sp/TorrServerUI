@@ -597,7 +597,7 @@
 - `crates/ui/ui/components/unified_header.slint` — единая шапка Зоны 3 с фиксированной осью поиска и `Ещё ▾`.
 - `crates/ui/ui/components/header_status_bar.slint` — статус-бар шапки Зоны 4 (`⚙ Шапка`, `▦ Таблица`, 26 сводок, живой статус).
 - `crates/ui/ui/components/table_v2_modal.slint`, `header_config_modal.slint` — модальные окна настройки 138 колонок / 26 сводок и виджетов шапки.
-- `crates/app/src/unified_shell_bridge.rs`, `unified_shell_callbacks.rs` — Rust-мост, синхронизация UI, Undo-таймер (6 с) и все обработчики колбэков.
+- `crates/app/src/unified_shell_bridge.rs`, `unified_shell_callbacks.rs`, `unified_shell_actions.rs` — Rust-мост, синхронизация UI, Undo-таймер (6 с), обработчики колбэков, действий строк, меню, клавиш (`↑/↓/Enter/Space/Del/Ctrl+A/Ctrl+C TSV/Esc`).
 
 ## Вкладки, 7 модульных зон и «Конструктор» (Шаг 3 из 5, ADR-097)
 - `crates/core/src/table_v2_presets.rs` — стартовые пресеты для `search_and_top`/`search`/`top`, `releases`, `offline_downloads`/`offline_downloads_search`, `history`/`favorites`, `all_playlists`, плюс `minimal`/`extended`.

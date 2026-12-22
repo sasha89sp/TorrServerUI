@@ -211,6 +211,7 @@ pub fn sync_table_v2_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
     ut.set_heat_tints(cfg.heat_tints);
     ut.set_show_progress_bar(cfg.show_progress_bar);
     ut.set_show_sparklines(cfg.show_sparklines);
+    ut.set_hover_freeze_enabled(cfg.hover_freeze);
     ut.set_active_preset(SharedString::from(cfg.active_preset.as_str()));
     ut.set_group_by_col(SharedString::from(cfg.group_by.as_deref().unwrap_or("")));
 

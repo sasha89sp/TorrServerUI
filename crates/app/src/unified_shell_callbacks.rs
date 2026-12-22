@@ -168,6 +168,10 @@ fn wire_table_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
     }
     {
         let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ut.on_toggle_hover_freeze(move || mutate_table(&c, &w, None, |t| t.hover_freeze = !t.hover_freeze));
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ut.on_apply_preset(move |name| {
             mutate_table(&c, &w, Some("Применён пресет"), |t| t.apply_preset_by_name(&name));
         });
@@ -275,22 +279,7 @@ fn wire_table_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
             }
         });
     }
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        ut.on_row_action_clicked(move |rid, col_id| {
-            if crate::music_table_actions::is_active_music_table(&c) {
-                crate::music_table_actions::handle_music_table_row_action(&c, &w, rid.as_str(), col_id.as_str());
-            }
-        });
-    }
-    {
-        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
-        ut.on_row_double_clicked(move |rid| {
-            if crate::music_table_actions::is_active_music_table(&c) {
-                crate::music_table_actions::handle_music_table_double_click(&c, &w, rid.as_str());
-            }
-        });
-    }
+    crate::unified_shell_actions::wire_row_and_key_callbacks(ctrl, &ut, ui);
     {
         let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ut.on_dismiss_undo(move || {

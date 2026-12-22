@@ -25,9 +25,7 @@ export component UnifiedTableV2 inherits UiSurface {
     property <length> left-w: max(214px, UnifiedTableState.pinned-left-width-px * 1px);
     property <length> right-w: UnifiedTableState.pinned-right-width-px * 1px;
     property <length> mid-viewport-w: max(0px, root.width - root.left-w - root.right-w);
-    property <length> mid-content-w: UnifiedTableState.width-mode == 0
-        ? max(root.mid-viewport-w, UnifiedTableState.middle-total-width-px * 1px)
-        : max(root.mid-viewport-w, UnifiedTableState.middle-total-width-px * 1px);
+    property <length> mid-content-w: max(root.mid-viewport-w, UnifiedTableState.middle-total-width-px * 1px);
     property <length> title-w: max(180px, root.left-w - 34px);
     property <bool> show-hb: root.mid-content-w > root.mid-viewport-w + 2px;
     property <length> h-max: max(1px, root.mid-content-w - root.mid-viewport-w);
@@ -39,7 +37,7 @@ export component UnifiedTableV2 inherits UiSurface {
     clip: true;
 
     changed width => {
-        UnifiedTableState.viewport-width-changed(round(root.width / 1px));
+        UnifiedTableState.viewport-width-changed(Math.round(root.width / 1px));
     }
 
     FocusScope {
@@ -81,6 +79,15 @@ export component UnifiedTableV2 inherits UiSurface {
             }
             if (ev.modifiers.control && (ev.text == "c" || ev.text == "C" || ev.text == "с" || ev.text == "С")) {
                 UnifiedTableState.key-command("c", true, ev.modifiers.shift);
+                return accept;
+            }
+            if (ev.text == Key.Escape) {
+                if (UnifiedTableState.inline-edit-active) {
+                    UnifiedTableState.inline-edit-active = false;
+                } else {
+                    UnifiedTableState.close-all-popovers();
+                    UnifiedTableState.key-command("escape", ev.modifiers.control, ev.modifiers.shift);
+                }
                 return accept;
             }
             if (ev.modifiers.control && (ev.text == "f" || ev.text == "F" || ev.text == "а" || ev.text == "А")) {

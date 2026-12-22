@@ -302,6 +302,7 @@ pub fn build_table_v2_preset(preset_id: &str) -> TableV2Config {
         heat_tints: true,
         show_progress_bar: true,
         show_sparklines: false,
+        hover_freeze: true,
         active_preset: preset_id.to_string(),
         custom_presets: BTreeMap::new(),
     }

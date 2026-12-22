@@ -131,6 +131,7 @@ export global UnifiedTableState {
     in-out property <string> custom-preset-name: "";
     in-out property <bool> config-modal-open: false;
     in-out property <bool> loading-skeleton: false;
+    in-out property <bool> hover-freeze-enabled: true;
     in-out property <bool> hover-freeze-active: false;
     in-out property <bool> external-drag-over: false;
 
@@ -198,6 +199,7 @@ export global UnifiedTableState {
     callback toggle-heat-tints();
     callback toggle-progress-bar();
     callback toggle-sparklines();
+    callback toggle-hover-freeze();
     callback apply-preset(string);
     callback save-custom-preset(string);
     callback reset-tab();

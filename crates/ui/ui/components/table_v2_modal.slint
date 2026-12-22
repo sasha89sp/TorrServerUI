@@ -359,6 +359,12 @@ export component TableV2Modal inherits Rectangle {
                     }
                     UiControl {
                         height: 26px;
+                        active: UnifiedTableState.hover-freeze-enabled;
+                        label: "Заморозка";
+                        clicked => { UnifiedTableState.toggle-hover-freeze(); }
+                    }
+                    UiControl {
+                        height: 26px;
                         quiet: true;
                         label: "Сброс";
                         clicked => { UnifiedTableState.reset-tab(); }

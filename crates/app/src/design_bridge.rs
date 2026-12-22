@@ -116,6 +116,9 @@ pub fn sync_design_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
 
     ad.set_heatmaps_enabled(d.decorators.heatmaps_enabled);
     ad.set_progress_underline(d.decorators.progress_underline);
+    ad.set_row_style(d.decorators.row_style.as_index());
+    ad.set_selection_style(d.decorators.selection_style.as_index());
+    ad.set_badge_style(d.decorators.badge_style.as_index());
     ad.set_ambient_poster_tint(d.decorators.ambient_poster_tint);
     ad.set_active_row_pulse(d.decorators.active_row_pulse);
     ad.set_cell_sparklines(d.decorators.cell_sparklines);
@@ -291,6 +294,24 @@ pub fn wire_design_callbacks(ctrl: &Arc<AppController>, ui: &MainWindow) {
         let (c, w) = (Arc::clone(ctrl), ui.as_weak());
         ad.on_set_settings_grid_mode(move |idx| {
             mutate_design(&c, &w, |d| d.settings_grid_override = Some(GridMode::from_index(idx)));
+        });
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ad.on_set_row_style(move |idx| {
+            mutate_design(&c, &w, |d| d.decorators.row_style = torrserver_core::RowStyle::from_index(idx));
+        });
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ad.on_set_selection_style(move |idx| {
+            mutate_design(&c, &w, |d| d.decorators.selection_style = torrserver_core::SelectionStyle::from_index(idx));
+        });
+    }
+    {
+        let (c, w) = (Arc::clone(ctrl), ui.as_weak());
+        ad.on_set_badge_style(move |idx| {
+            mutate_design(&c, &w, |d| d.decorators.badge_style = torrserver_core::BadgeStyle::from_index(idx));
         });
     }
     {

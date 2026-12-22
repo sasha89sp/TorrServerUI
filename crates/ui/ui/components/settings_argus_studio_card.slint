@@ -180,9 +180,24 @@ export component SettingsArgusStudioCard inherits VerticalLayout {
                 compact: root.compact;
                 has-icon: true;
                 icon: @image-url("../icons/sliders.svg");
-                title: "Скругление углов и прозрачность сетки";
-                description: "Базовый радиус карточек (0–14 px) и контраст линий сетки (0–30%).";
-                value-label: "\{Math.round(ArgusDesignState.corner-radius / 1px)} px · \{ArgusDesignState.grid-opacity-pct}%";
+                title: "Скругление углов (Corner Radius)";
+                description: "Базовый радиус карточек и панелей (0–14 px).";
+                value-label: "\{Math.round(ArgusDesignState.corner-radius / 1px)} px";
+
+                InlinePxSlider {
+                    value: Math.round(ArgusDesignState.corner-radius / 1px);
+                    min-val: 0; max-val: 14;
+                    changed-val(v) => { ArgusDesignState.set-slider("corner_radius_px", v); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/layout.svg");
+                title: "Прозрачность сетки таблиц";
+                description: "Контраст горизонтальных и вертикальных разделителей (0–30%).";
+                value-label: "\{ArgusDesignState.grid-opacity-pct}%";
 
                 InlinePxSlider {
                     value: ArgusDesignState.grid-opacity-pct;
@@ -203,6 +218,70 @@ export component SettingsArgusStudioCard inherits VerticalLayout {
                     value: ArgusDesignState.mica-glow-pct;
                     min-val: 0; max-val: 100; unit: "%";
                     changed-val(v) => { ArgusDesignState.set-slider("mica_glow_pct", v); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/layout.svg");
+                title: "Стиль строк таблицы";
+                description: "Однотонный фон (Flat) или чередование строк (Zebra).";
+                value-label: ArgusDesignState.row-style == 1 ? "Zebra" : "Flat";
+
+                SegmentedControl {
+                    options: ["Flat", "Zebra"];
+                    control-height: 26px;
+                    selected-index: ArgusDesignState.row-style;
+                    selected(idx) => { ArgusDesignState.set-row-style(idx); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/layout.svg");
+                title: "Стиль выделения строки";
+                description: "Левая полоса 2 px, мягкая заливка или тонкая рамка.";
+                value-label: ArgusDesignState.selection-style == 0 ? "Полоса" : (ArgusDesignState.selection-style == 1 ? "Заливка" : "Рамка");
+
+                SegmentedControl {
+                    options: ["Полоса", "Заливка", "Рамка"];
+                    control-height: 26px;
+                    selected-index: ArgusDesignState.selection-style;
+                    selected(idx) => { ArgusDesignState.set-selection-style(idx); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/sliders.svg");
+                title: "Стиль бейджей";
+                description: "Оформление компактных статусных меток (Outline / Soft / Plain).";
+                value-label: ArgusDesignState.badge-style == 0 ? "Outline" : (ArgusDesignState.badge-style == 1 ? "Soft" : "Plain");
+
+                SegmentedControl {
+                    options: ["Outline", "Soft", "Plain"];
+                    control-height: 26px;
+                    selected-index: ArgusDesignState.badge-style;
+                    selected(idx) => { ArgusDesignState.set-badge-style(idx); }
+                }
+            }
+
+            UiSettingsRow {
+                compact: root.compact;
+                has-icon: true;
+                icon: @image-url("../icons/sparkles.svg");
+                title: "Уровень анимаций Argus";
+                description: "Выключено, умеренные переходы или плавный Fluent-режим.";
+                value-label: ArgusDesignState.motion-level == 0 ? "Выкл." : (ArgusDesignState.motion-level == 1 ? "Subtle" : "Fluent");
+
+                SegmentedControl {
+                    options: ["Выкл.", "Subtle", "Fluent"];
+                    control-height: 26px;
+                    selected-index: ArgusDesignState.motion-level;
+                    selected(idx) => { ArgusDesignState.set-motion-level(idx); }
                 }
             }
 

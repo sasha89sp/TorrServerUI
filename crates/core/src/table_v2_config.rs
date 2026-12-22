@@ -26,6 +26,7 @@ pub struct TableV2PresetSnapshot {
     pub heat_tints: bool,
     pub show_progress_bar: bool,
     pub show_sparklines: bool,
+    pub hover_freeze: bool,
 }
 
 impl Default for TableV2PresetSnapshot {
@@ -39,6 +40,7 @@ impl Default for TableV2PresetSnapshot {
             heat_tints: true,
             show_progress_bar: true,
             show_sparklines: false,
+            hover_freeze: true,
         }
     }
 }
@@ -63,6 +65,7 @@ pub struct TableV2Config {
     pub heat_tints: bool,
     pub show_progress_bar: bool,
     pub show_sparklines: bool,
+    pub hover_freeze: bool,
     pub active_preset: String,
     pub custom_presets: BTreeMap<String, TableV2PresetSnapshot>,
 }
@@ -133,6 +136,7 @@ impl TableV2Config {
             heat_tints: true,
             show_progress_bar: true,
             show_sparklines: false,
+            hover_freeze: true,
             active_preset: preset.to_string(),
             custom_presets: BTreeMap::new(),
         }
@@ -325,6 +329,7 @@ impl TableV2Config {
                 heat_tints: self.heat_tints,
                 show_progress_bar: self.show_progress_bar,
                 show_sparklines: self.show_sparklines,
+                hover_freeze: self.hover_freeze,
             },
         );
         self.active_preset = clean.to_string();
@@ -348,6 +353,7 @@ impl TableV2Config {
             self.heat_tints = snap.heat_tints;
             self.show_progress_bar = snap.show_progress_bar;
             self.show_sparklines = snap.show_sparklines;
+            self.hover_freeze = snap.hover_freeze;
             self.active_preset = name.to_string();
             *self = self.clone().normalized();
             self.bump();

@@ -52,7 +52,7 @@ export component UnifiedTableV2HeaderCell inherits Rectangle {
                     UnifiedTableState.drag-col-id = "";
                     UnifiedTableState.reorder-column-by-offset(
                         col-meta.id,
-                        round((self.mouse-x - self.pressed-x) / 1px)
+                        Math.round((self.mouse-x - self.pressed-x) / 1px)
                     );
                 } else if (abs(self.mouse-x - self.pressed-x) <= 8px && col-meta.sortable) {
                     UnifiedTableState.drag-col-id = "";
@@ -161,7 +161,7 @@ export component UnifiedTableV2HeaderCell inherits Rectangle {
                     UnifiedTableState.resize-guide-x = self.absolute-position.x + self.mouse-x;
                     UnifiedTableState.resize-column(
                         col-meta.id,
-                        root.drag-start-width + round((self.absolute-position.x + self.mouse-x - root.drag-start-abs-x) / 1px)
+                        root.drag-start-width + Math.round((self.absolute-position.x + self.mouse-x - root.drag-start-abs-x) / 1px)
                     );
                 }
             }
@@ -169,7 +169,7 @@ export component UnifiedTableV2HeaderCell inherits Rectangle {
                 if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
                     root.resizing = true;
                     root.drag-start-abs-x = self.absolute-position.x + self.mouse-x;
-                    root.drag-start-width = round(root.cell-width / 1px);
+                    root.drag-start-width = Math.round(root.cell-width / 1px);
                     UnifiedTableState.resize-active = true;
                     UnifiedTableState.resize-guide-x = root.drag-start-abs-x;
                 }
