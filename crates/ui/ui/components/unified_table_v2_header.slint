@@ -65,7 +65,7 @@ export component UnifiedTableV2HeaderCell inherits Rectangle {
                         col-meta.id,
                         Math.round((self.mouse-x - self.pressed-x) / 1px)
                     );
-                } else if (abs(self.mouse-x - self.pressed-x) <= 8px && col-meta.sortable) {
+                } else if (abs(self.mouse-x - self.pressed-x) <= 8px && col-meta.sortable && self.mouse-x < parent.width - 6px) {
                     UnifiedTableState.drag-col-id = "";
                     UnifiedTableState.sort-by(col-meta.id, ev.modifiers.shift);
                 } else {
