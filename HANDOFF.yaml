@@ -1,8 +1,26 @@
 project: AsrX
 version: "1.5.0"
 current_stage: 8
-last_updated: "2026-12-22"
+last_updated: "2026-12-23"
 next_action: >
+  Завершён Этап 3 параллельной миграции на Rust + Tauri v2 + React/TypeScript (ADR-106):
+  (а) Модульный нативный бэкенд `src-tauri/src/backend/` без конфликтов `wry`/`tao` (переиспользует `torrserver-core` + `reqwest`/`rusqlite`/`zip`/`sysinfo`): SQLite WAL (`db.rs`), HTTP-клиент MatriX + `sysinfo`-телеметрия и фоновый emitter `asrx://telemetry` (`matrix.rs`), агрегированный поиск JacRed (`search.rs`), Sidecar Hub + запуск плеера + WebDAV `PROPFIND` + снимки и `.zip`-архив (`sidecars.rs`), логгер `torrserver-ui.log` + `asrx://activity` (`activity.rs`).
+  (б) Зарегистрирована 21 новая IPC-команда в `commands_media.rs`, `commands_system.rs` и `lib.rs`.
+  (в) Dual-mode мост `src/api/tauriBridge.ts` (вкл. `listenTauriEvent` без `@tauri-apps/api` в `package.json`), `AddTorrentModal.tsx`, `SidecarHubPanel.tsx`, выделенные панели `MatriX`/`WebDAV`/`Storage`/`System` в `SettingsView.tsx`, экспорт `.zip` и открытие `UserData` в `ConstructorView.tsx`, SQLite-сообщения в `CommunityView.tsx` и полная привязка в `App.tsx`. Slint workspace и 5 CI workflow не затронуты.
+  Следующий шаг (Этап 4): прогон `build-tauri.yml` на GitHub Actions (Windows/macOS/Linux), проверка живых сайдкаров (`rqbit`/`aria2c`/`tor`/`wireproxy`/`mpv`/`asrx-p2p`), автообновление, финальная полировка и план переключения релизов со Slint на Tauri v2.
+  ---
+  Завершён Этап 2 параллельной миграции на Rust + Tauri v2 + React/TypeScript (ADR-105):
+  (а) Полный перенос каталогов из `crates/core`: 138 уникальных колонок (`src/data/tableCatalog.ts`), 26 сводных метрик (`src/data/summaryRegistry.ts`), 15 виджетов шапки на 8 позиций и 3 пресета (`src/data/headerRegistry.ts`), пресеты вкладок и `Auto` 4→3→2 (`src/data/tablePresets.ts`).
+  (б) Виртуализированная `UnifiedTableV2` (overscan=6, D&D, обрезанная циановая линия ресайза с фиксацией на `pointerup`, автоширина по двойному клику, мульти-сортировка до 3 через `Shift`, сворачиваемый `groupBy`, единая угловая `⚙`, общее ПКМ-меню, Undo-тост 6 с и переключатель стресс-теста `1000 строк`).
+  (в) 3-вкладочная `TableV2Modal` (`Общая ↔ Своя`, копирование на вкладки, кастомные пресеты), `HeaderConfigModal`, config-driven `UnifiedHeader` (`ResizeObserver` + `Ещё ▾` + Ряд 3), живой `HeaderStatusBar` (26 метрик), интерактивная вкладка `CommunityView`.
+  (г) Dual-mode хранение `table_v2_tabs.json` и `header_config.json` в `src/api/tauriBridge.ts` и атомарные команды `load_table_tabs`/`save_table_tabs`/`load_header_config`/`save_header_config` в `src-tauri/src/{commands,lib}.rs`. Slint workspace и 5 CI workflow не затронуты.
+  Следующий шаг (Этап 3): подключить реальные Rust-подсистемы (`torrserver-infra`, SQLite, MatriX, `rqbit`, `aria2c`, поиск, музыку, WebDAV, VPN и P2P-сайдкары) к Tauri v2 командам и событиям вместо mock-потоков.
+  ---
+  Завершён Этап 1 параллельной миграции на Rust + Tauri v2 + React/TypeScript (ADR-104):
+  (а) Полноценный живой предпросмотр Argus Studio Standard + Icon Studio v2.0 в `src/` (`types/argus.ts`, `styles/argus*.css`, `data/argusCatalog.ts`, `utils/asrxIconMath.ts`, `utils/applyDesignVars.ts`, `api/mockBackend.ts`, `api/tauriBridge.ts`, `AsrxIconCanvas` с `0.0%` CPU idle, 6 примитивов, 7 зон, 14 подвкладок Настроек, Конструктор, Activity Trace Store, Design Drawer, Splash Screen, `Ctrl+Shift+R`, `Ctrl+F`, `Esc`, тест ширин);
+  (б) Изолированный Tauri v2 бэкенд `src-tauri/` (собственный `[workspace]` без конфликта `wry = "0.47"`, переиспользование `torrserver-core`, портативный `UserData/` рядом с `.exe`, атомарные JSON-команды, `apply_os_icon`, `open_rutracker_auth_window` через `WebviewWindowBuilder`, трей с Rescue, иконки в `src-tauri/icons/`) и параллельный CI `.github/workflows/build-tauri.yml` (Windows portable, macOS DMG, Linux AppImage). Существующий Slint workspace и 5 CI workflow не затронуты.
+  Следующий шаг: проверить сборку `build-tauri.yml` на GitHub Actions и перейти к Этапу 2 (полная 138-колоночная `UnifiedTable`, виртуализация, D&D колонок, `UnifiedHeader`, `HeaderStatusBar` и подключение всех экранов).
+  ---
   Завершена Волна 15 ветки v1.5.0 (кроссплатформенный дизайн Argus):
   (1) Модель и токены (`crates/core/src/ui_appearance.rs`, `settings.rs`, `crates/ui/ui/theme.slint`, `appearance_state.slint`): по умолчанию тёмная графитовая тема (`#191919`/`#202020`/`#2B2B2B`, акцент `#4CC2FF`), 14 переключаемых параметров оформления/анимаций/шрифтов/плотности, сохранение в `settings.json`.
   (2) Контролы и иконки (`fluent_controls.slint`, `ui_controls.slint`, 8 монолинейных SVG): `SettingRowCard`, `SegmentedControl`, `FluentToggleSwitch`, `NumericUnitControl`, `ResetActionBtn`, `SparklineStripCard` (24 столбца `Rectangle`, совместимость с `femtovg` и `software`).

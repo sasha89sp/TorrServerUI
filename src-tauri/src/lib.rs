@@ -1,0 +1,177 @@
+//! AsrX (TorrServerUI) Tauri v2 backend entry module.
+
+pub mod backend;
+pub mod commands;
+pub mod commands_media;
+pub mod commands_system;
+pub mod platform {
+    pub mod os_icon;
+}
+pub mod ui {
+    pub mod asrx_icon_engine;
+}
+
+use std::fs;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use tauri::image::Image;
+use tauri::menu::{MenuBuilder, MenuItemBuilder};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{Emitter, Manager};
+use torrserver_core::icon_config::IconStyle;
+
+use crate::backend::matrix::spawn_telemetry_loop;
+use crate::backend::BackendState;
+use crate::platform::os_icon::MAIN_TRAY_ID;
+use crate::ui::asrx_icon_engine::render_cached_icon;
+
+pub struct AppState {
+    pub userdata_dir: PathBuf,
+    pub portable_mode: bool,
+}
+
+fn resolve_userdata_dir(app: &tauri::App) -> (PathBuf, bool) {
+    // Windows portable default: keep `UserData/` strictly alongside `AsrX.exe`.
+    if let Ok(exe_path) = std::env::current_exe() {
+        if let Some(exe_dir) = exe_path.parent() {
+            let candidate = exe_dir.join("UserData");
+            if fs::create_dir_all(&candidate).is_ok() {
+                let probe = candidate.join(".write_probe");
+                if fs::write(&probe, b"ok").is_ok() {
+                    let _ = fs::remove_file(&probe);
+                    return (candidate, true);
+                }
+            }
+        }
+    }
+
+    // Fallback for read-only app bundles (e.g. macOS /Applications or Linux AppImage).
+    let fallback = app
+        .path()
+        .app_data_dir()
+        .unwrap_or_else(|_| PathBuf::from("UserData"))
+        .join("UserData");
+    let _ = fs::create_dir_all(&fallback);
+    (fallback, false)
+}
+
+fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
+    let show_item = MenuItemBuilder::with_id("show", "Показать AsrX").build(app)?;
+    let rescue_item = MenuItemBuilder::with_id("rescue", "Сброс компоновки (Rescue)").build(app)?;
+    let quit_item = MenuItemBuilder::with_id("quit", "Выход").build(app)?;
+    let menu = MenuBuilder::new(app)
+        .item(&show_item)
+        .item(&rescue_item)
+        .separator()
+        .item(&quit_item)
+        .build()?;
+
+    let rgba = render_cached_icon(32, IconStyle::ClassicBlue, 18, 35);
+    let tray_icon = Image::new_owned(rgba.as_ref().clone(), 32, 32);
+
+    TrayIconBuilder::with_id(MAIN_TRAY_ID)
+        .icon(tray_icon)
+        .tooltip("AsrX")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "show" => {
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = win.show();
+                    let _ = win.unminimize();
+                    let _ = win.set_focus();
+                }
+            }
+            "rescue" => {
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = win.show();
+                    let _ = win.set_focus();
+                    let _ = win.emit("asrx://rescue-layout", ());
+                }
+            }
+            "quit" => {
+                app.exit(0);
+            }
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                let app = tray.app_handle();
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = win.show();
+                    let _ = win.unminimize();
+                    let _ = win.set_focus();
+                }
+            }
+        })
+        .build(app)?;
+
+    Ok(())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
+        .setup(|app| {
+            let (userdata_dir, portable_mode) = resolve_userdata_dir(app);
+            let backend = Arc::new(BackendState::new(userdata_dir.clone(), portable_mode));
+            app.manage(AppState {
+                userdata_dir,
+                portable_mode,
+            });
+            app.manage(backend.clone());
+            spawn_telemetry_loop(app.handle().clone(), backend);
+            if let Err(err) = setup_tray(app) {
+                eprintln!("Tray setup warning: {err}");
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::get_runtime_info,
+            commands::load_design_config,
+            commands::save_design_config,
+            commands::load_layout_config,
+            commands::save_layout_config,
+            commands::load_settings_split,
+            commands::save_settings_split,
+            commands::apply_os_icon,
+            commands::open_rutracker_auth_window,
+            commands::load_table_tabs,
+            commands::save_table_tabs,
+            commands::load_header_config,
+            commands::save_header_config,
+            commands_media::get_live_telemetry,
+            commands_media::probe_matrix_engine,
+            commands_media::list_matrix_torrents,
+            commands_media::add_matrix_torrent,
+            commands_media::remove_matrix_torrent,
+            commands_media::get_matrix_stream_url,
+            commands_media::search_torrents,
+            commands_media::upsert_media_note,
+            commands_media::toggle_media_flag,
+            commands_media::get_media_states_map,
+            commands_media::list_history_rows,
+            commands_media::get_p2p_messages,
+            commands_media::post_p2p_message,
+            commands_system::inspect_sidecars,
+            commands_system::launch_player_stream,
+            commands_system::probe_webdav_endpoint,
+            commands_system::list_profile_snapshots,
+            commands_system::save_profile_snapshot,
+            commands_system::load_profile_snapshot,
+            commands_system::export_profile_archive_zip,
+            commands_system::reveal_userdata_folder,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running AsrX Tauri v2 application");
+}

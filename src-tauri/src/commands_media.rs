@@ -1,0 +1,258 @@
+//! Stage 3 media, MatriX, search, SQLite library, and P2P community IPC commands.
+
+use std::sync::Arc;
+use std::time::Instant;
+
+use serde_json::{json, Value};
+use tauri::{AppHandle, State};
+
+use crate::backend::activity::emit_activity;
+use crate::backend::db::P2pMessageRecord;
+use crate::backend::matrix::{
+    add_torrent, build_stream_url, list_torrents, probe_matrix, remove_torrent, sample_telemetry,
+    LiveTelemetryPayload, MatrixProbeResult,
+};
+use crate::backend::search::run_search;
+use crate::backend::BackendState;
+
+#[tauri::command]
+pub async fn get_live_telemetry(
+    backend: State<'_, Arc<BackendState>>,
+) -> Result<LiveTelemetryPayload, String> {
+    Ok(sample_telemetry(&backend).await)
+}
+
+#[tauri::command]
+pub async fn probe_matrix_engine(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    url: Option<String>,
+) -> Result<MatrixProbeResult, String> {
+    let target = url
+        .map(|s| s.trim().trim_end_matches('/').to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| backend.resolve_matrix_url_now());
+    if target.starts_with("http://") || target.starts_with("https://") {
+        *backend.matrix_url.write().await = target.clone();
+    }
+    let res = probe_matrix(&backend.http, &target).await;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "MatriX",
+        if res.online { "ok" } else { "warn" },
+        "Проверка движка MatriX",
+        &if res.online {
+            format!("Online ({}) · {} мс · раздач: {}", res.version, res.ping_ms, res.active_torrents)
+        } else {
+            format!("Недоступен: {}", res.error.clone().unwrap_or_default())
+        },
+        &res.url,
+        res.ping_ms,
+        None,
+    );
+    Ok(res)
+}
+
+#[tauri::command]
+pub async fn list_matrix_torrents(
+    backend: State<'_, Arc<BackendState>>,
+) -> Result<Vec<Value>, String> {
+    let url = backend.matrix_url.read().await.clone();
+    let mut rows = list_torrents(&backend.http, &url).await?;
+    let states = backend.db.get_media_states_map().unwrap_or_else(|_| json!({}));
+    if let Some(map) = states.as_object() {
+        for row in &mut rows {
+            if let Some(hash) = row.get("infohash").and_then(|v| v.as_str()).map(|s| s.to_lowercase()) {
+                if let Some(st) = map.get(&hash).and_then(|v| v.as_object()) {
+                    if let Some(obj) = row.as_object_mut() {
+                        for k in ["in_lib", "watched", "liked", "opens", "note"] {
+                            if let Some(val) = st.get(k) {
+                                obj.insert(k.to_string(), val.clone());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(rows)
+}
+
+#[tauri::command]
+pub async fn add_matrix_torrent(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    link: String,
+    title: Option<String>,
+    category: Option<String>,
+) -> Result<Value, String> {
+    let t0 = Instant::now();
+    let url = backend.matrix_url.read().await.clone();
+    let row = add_torrent(
+        &backend.http,
+        &url,
+        &link,
+        title.as_deref().unwrap_or(""),
+        "",
+        category.as_deref().unwrap_or("Мой"),
+    )
+    .await?;
+    let hash = row.get("infohash").and_then(|v| v.as_str()).unwrap_or("");
+    let rtitle = row.get("title").and_then(|v| v.as_str()).unwrap_or("Раздача");
+    let _ = backend.db.record_history(hash, rtitle, &row);
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "MatriX",
+        "ok",
+        "Добавлена раздача",
+        &format!("Добавлено в MatriX: {rtitle}"),
+        "MatriX API",
+        t0.elapsed().as_millis() as u64,
+        None,
+    );
+    Ok(row)
+}
+
+#[tauri::command]
+pub async fn remove_matrix_torrent(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    infohash: String,
+) -> Result<(), String> {
+    let url = backend.matrix_url.read().await.clone();
+    remove_torrent(&backend.http, &url, &infohash).await?;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "MatriX",
+        "ok",
+        "Удалена раздача",
+        &format!("Удалено из MatriX: {infohash}"),
+        "MatriX API",
+        10,
+        None,
+    );
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn get_matrix_stream_url(
+    backend: State<'_, Arc<BackendState>>,
+    infohash: String,
+    file_index: Option<usize>,
+) -> Result<String, String> {
+    let url = backend.matrix_url.read().await.clone();
+    Ok(build_stream_url(&url, &infohash, file_index.unwrap_or(1)))
+}
+
+#[tauri::command]
+pub async fn search_torrents(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    query: String,
+    mirror: Option<String>,
+) -> Result<Vec<Value>, String> {
+    let t0 = Instant::now();
+    let res = run_search(&backend.http, &query, mirror.as_deref()).await;
+    match res {
+        Ok((rows, source)) => {
+            emit_activity(
+                &app,
+                &backend.userdata_dir,
+                "Поиск",
+                "ok",
+                "Агрегированный поиск",
+                &format!("«{query}» — найдено {}", rows.len()),
+                &source,
+                t0.elapsed().as_millis() as u64,
+                None,
+            );
+            Ok(rows)
+        }
+        Err(err) => {
+            emit_activity(
+                &app,
+                &backend.userdata_dir,
+                "Поиск",
+                "warn",
+                "Агрегированный поиск",
+                &format!("Ошибка поиска «{query}»: {err}"),
+                "JacRed",
+                t0.elapsed().as_millis() as u64,
+                None,
+            );
+            Err(err)
+        }
+    }
+}
+
+#[tauri::command]
+pub fn upsert_media_note(
+    backend: State<'_, Arc<BackendState>>,
+    infohash: String,
+    note: String,
+) -> Result<(), String> {
+    backend.db.upsert_note(&infohash, &note)
+}
+
+#[tauri::command]
+pub fn toggle_media_flag(
+    backend: State<'_, Arc<BackendState>>,
+    infohash: String,
+    field: String,
+    value: bool,
+) -> Result<(), String> {
+    backend.db.toggle_flag(&infohash, &field, value)
+}
+
+#[tauri::command]
+pub fn get_media_states_map(
+    backend: State<'_, Arc<BackendState>>,
+) -> Result<Value, String> {
+    backend.db.get_media_states_map()
+}
+
+#[tauri::command]
+pub fn list_history_rows(
+    backend: State<'_, Arc<BackendState>>,
+    limit: Option<usize>,
+) -> Result<Vec<Value>, String> {
+    backend.db.list_history(limit.unwrap_or(100))
+}
+
+#[tauri::command]
+pub fn get_p2p_messages(
+    backend: State<'_, Arc<BackendState>>,
+    room: Option<String>,
+) -> Result<Vec<P2pMessageRecord>, String> {
+    backend.db.list_p2p_messages(room.as_deref())
+}
+
+#[tauri::command]
+pub fn post_p2p_message(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    room: String,
+    author: String,
+    text: String,
+) -> Result<P2pMessageRecord, String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Err("Сообщение пустое".to_string());
+    }
+    let rec = backend.db.insert_p2p_message(&room, &author, trimmed)?;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "P2P",
+        "ok",
+        "Сообщение в сообщество",
+        &format!("#{room}: {trimmed}"),
+        "SQLite WAL",
+        4,
+        None,
+    );
+    Ok(rec)
+}

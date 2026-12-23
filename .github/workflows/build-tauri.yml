@@ -1,0 +1,164 @@
+name: Build Tauri v2 (Parallel Preview)
+
+on:
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: "Target platforms (all, windows, macos, linux)"
+        required: false
+        type: string
+        default: "all"
+  push:
+    paths:
+      - "src-tauri/**"
+      - "src/**"
+      - "index.html"
+      - "package.json"
+      - "vite.config.ts"
+      - ".github/workflows/build-tauri.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows-portable:
+    if: ${{ inputs.platforms == '' || inputs.platforms == 'all' || inputs.platforms == 'windows' }}
+    runs-on: windows-latest
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install Rust stable MSVC toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri -> target"
+          key: tauri-v2-win-x64
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build Tauri v2 Windows portable executable
+        run: npx --yes @tauri-apps/cli@^2 build --no-bundle --config src-tauri/tauri.conf.json
+
+      - name: Package portable ZIP
+        shell: pwsh
+        run: |
+          $stage = "dist-tauri-win-x64"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "src-tauri/target/release/AsrX.exe" "$stage/AsrX.exe" -Force
+          Copy-Item "src-tauri/target/release/AsrX.exe" "AsrX-tauri-windows-x64.exe" -Force
+          if (Test-Path "CHANGELOG.md") {
+            Copy-Item "CHANGELOG.md" "$stage/CHANGELOG.md" -Force
+          }
+          Compress-Archive -Path "$stage/*" -DestinationPath "AsrX-tauri-windows-x64-portable.zip" -Force
+
+      - name: Upload Windows portable artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AsrX-tauri-windows-x64
+          path: |
+            AsrX-tauri-windows-x64.exe
+            AsrX-tauri-windows-x64-portable.zip
+          if-no-files-found: error
+
+  build-macos:
+    if: ${{ inputs.platforms == '' || inputs.platforms == 'all' || inputs.platforms == 'macos' }}
+    runs-on: macos-latest
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri -> target"
+          key: tauri-v2-macos
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build Tauri v2 macOS DMG
+        run: npx --yes @tauri-apps/cli@^2 build --bundles dmg --config src-tauri/tauri.conf.json
+
+      - name: Upload macOS DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AsrX-tauri-macos
+          path: src-tauri/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+
+  build-linux:
+    if: ${{ inputs.platforms == '' || inputs.platforms == 'all' || inputs.platforms == 'linux' }}
+    runs-on: ubuntu-22.04
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Tauri v2 Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri -> target"
+          key: tauri-v2-linux
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build Tauri v2 Linux AppImage
+        run: npx --yes @tauri-apps/cli@^2 build --bundles appimage --config src-tauri/tauri.conf.json
+
+      - name: Upload Linux AppImage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AsrX-tauri-linux
+          path: src-tauri/target/release/bundle/appimage/*.AppImage
+          if-no-files-found: error

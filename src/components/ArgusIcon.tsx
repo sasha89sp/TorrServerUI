@@ -1,0 +1,131 @@
+import React from 'react';
+import {
+  Activity,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Bolt,
+  Bookmark,
+  Check,
+  CheckSquare,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  Copy,
+  Database,
+  Download,
+  ExternalLink,
+  Eye,
+  FileText,
+  Film,
+  Filter,
+  Folder,
+  Globe,
+  HardDrive,
+  Hash,
+  Heart,
+  Info,
+  Layers,
+  LayoutPanelLeft,
+  Link2,
+  ListPlus,
+  Lock,
+  Minus,
+  Monitor,
+  MoreVertical,
+  Music,
+  Pause,
+  Pencil,
+  Pin,
+  Play,
+  Plus,
+  RefreshCw,
+  Search,
+  Settings,
+  Share2,
+  Shield,
+  SlidersHorizontal,
+  Sparkles,
+  Square,
+  Star,
+  Table2,
+  ThumbsDown,
+  ThumbsUp,
+  Trash2,
+  Tv,
+  Unlock,
+  Users,
+  X,
+  Zap,
+} from 'lucide-react';
+
+interface ArgusIconProps {
+  name: string;
+  size?: number;
+  className?: string;
+}
+
+export const ArgusIcon: React.FC<ArgusIconProps> = ({ name, size = 15, className }) => {
+  const props = { size, strokeWidth: 1.7, className, style: { flexShrink: 0 } };
+  switch (name) {
+    case 'search': return <Search {...props} />;
+    case 'bolt': return <Bolt {...props} />;
+    case 'download': return <Download {...props} />;
+    case 'music': return <Music {...props} />;
+    case 'clock': return <Clock {...props} />;
+    case 'layout': return <LayoutPanelLeft {...props} />;
+    case 'settings':
+    case 'gear': return <Settings {...props} />;
+    case 'globe': return <Globe {...props} />;
+    case 'monitor': return <Monitor {...props} />;
+    case 'sparkles': return <Sparkles {...props} />;
+    case 'database': return <Database {...props} />;
+    case 'shield': return <Shield {...props} />;
+    case 'hard-drive': return <HardDrive {...props} />;
+    case 'folder': return <Folder {...props} />;
+    case 'users': return <Users {...props} />;
+    case 'activity': return <Activity {...props} />;
+    case 'info': return <Info {...props} />;
+    case 'play': return <Play {...props} />;
+    case 'pause': return <Pause {...props} />;
+    case 'square': return <Square {...props} />;
+    case 'tv': return <Tv {...props} />;
+    case 'star': return <Star {...props} />;
+    case 'heart': return <Heart {...props} />;
+    case 'link': return <Link2 {...props} />;
+    case 'more': return <MoreVertical {...props} />;
+    case 'table': return <Table2 {...props} />;
+    case 'sliders': return <SlidersHorizontal {...props} />;
+    case 'refresh': return <RefreshCw {...props} />;
+    case 'lock': return <Lock {...props} />;
+    case 'unlock': return <Unlock {...props} />;
+    case 'eye': return <Eye {...props} />;
+    case 'trash': return <Trash2 {...props} />;
+    case 'x': return <X {...props} />;
+    case 'arrow-up': return <ArrowUp {...props} />;
+    case 'arrow-down': return <ArrowDown {...props} />;
+    case 'arrow-up-down': return <ArrowUpDown {...props} />;
+    case 'bookmark': return <Bookmark {...props} />;
+    case 'check': return <Check {...props} />;
+    case 'check-square': return <CheckSquare {...props} />;
+    case 'chevron-down': return <ChevronDown {...props} />;
+    case 'chevron-right': return <ChevronRight {...props} />;
+    case 'copy': return <Copy {...props} />;
+    case 'edit': return <Pencil {...props} />;
+    case 'external': return <ExternalLink {...props} />;
+    case 'file-text': return <FileText {...props} />;
+    case 'film': return <Film {...props} />;
+    case 'filter': return <Filter {...props} />;
+    case 'hash': return <Hash {...props} />;
+    case 'layers': return <Layers {...props} />;
+    case 'list-plus': return <ListPlus {...props} />;
+    case 'minus': return <Minus {...props} />;
+    case 'pin': return <Pin {...props} />;
+    case 'plus': return <Plus {...props} />;
+    case 'share': return <Share2 {...props} />;
+    case 'thumbs-down': return <ThumbsDown {...props} />;
+    case 'thumbs-up': return <ThumbsUp {...props} />;
+    case 'zap': return <Zap {...props} />;
+    default: return <Info {...props} />;
+  }
+};

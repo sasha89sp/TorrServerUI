@@ -1,0 +1,457 @@
+import React, { useMemo, useState } from 'react';
+import { SUMMARY_METRICS } from '../../data/summaryRegistry';
+import { COLUMN_GROUP_LABELS, MASTER_COLUMN_CATALOG, findColumnSpec } from '../../data/tableCatalog';
+import { BUILTIN_PRESETS, MANAGED_TABS, buildTableV2Preset } from '../../data/tablePresets';
+import type {
+  CheckboxShowMode,
+  ColumnGroup,
+  DateFormatKindV2,
+  TableV2Config,
+} from '../../types/tableV2';
+import { ArgusIcon } from '../ArgusIcon';
+
+interface TableV2ModalProps {
+  tabId: string;
+  tabLabel: string;
+  isPerTabScope: boolean;
+  config: TableV2Config;
+  onUpdateConfig: (next: TableV2Config) => void;
+  onToggleScope: (perTab: boolean) => void;
+  onApplyToTabs: (targetTabIds: string[]) => void;
+  onClose: () => void;
+}
+
+export const TableV2Modal: React.FC<TableV2ModalProps> = ({
+  tabId,
+  tabLabel,
+  isPerTabScope,
+  config,
+  onUpdateConfig,
+  onToggleScope,
+  onApplyToTabs,
+  onClose,
+}) => {
+  const [modalTab, setModalTab] = useState<'columns' | 'view' | 'summary'>('columns');
+  const [groupFilter, setGroupFilter] = useState<'all' | ColumnGroup>('all');
+  const [colSearch, setColSearch] = useState('');
+  const [presetName, setPresetName] = useState('');
+  const [copyTargets, setCopyTargets] = useState<Set<string>>(new Set());
+
+  const filteredCols = useMemo(() => {
+    const q = colSearch.trim().toLowerCase();
+    return config.columns.filter((cs) => {
+      const spec = findColumnSpec(cs.id);
+      if (!spec) return false;
+      if (groupFilter !== 'all' && spec.group !== groupFilter) return false;
+      if (q && !spec.label.toLowerCase().includes(q) && !spec.id.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [config.columns, groupFilter, colSearch]);
+
+  const groupableCols = useMemo(
+    () => MASTER_COLUMN_CATALOG.filter((c) => c.groupable),
+    []
+  );
+
+  const visibleCount = config.columns.filter((c) => c.visible).length;
+
+  const moveColumn = (colId: string, dir: -1 | 1) => {
+    const cols = [...config.columns];
+    const idx = cols.findIndex((c) => c.id === colId);
+    const target = idx + dir;
+    if (idx < 0 || target < 0 || target >= cols.length) return;
+    [cols[idx], cols[target]] = [cols[target], cols[idx]];
+    onUpdateConfig({ ...config, columns: cols });
+  };
+
+  const toggleSummary = (key: string) => {
+    const has = config.enabledSummaries.includes(key);
+    const next = has
+      ? config.enabledSummaries.filter((k) => k !== key)
+      : [...config.enabledSummaries, key];
+    onUpdateConfig({ ...config, enabledSummaries: next });
+  };
+
+  const saveCustomPreset = () => {
+    const trimmed = presetName.trim();
+    if (!trimmed) return;
+    const id = `custom_${Date.now()}`;
+    onUpdateConfig({
+      ...config,
+      activePreset: id,
+      customPresets: {
+        ...config.customPresets,
+        [id]: {
+          name: trimmed,
+          columns: config.columns,
+          sortStack: config.sortStack,
+          enabledSummaries: config.enabledSummaries,
+          widthMode: config.widthMode,
+          groupBy: config.groupBy,
+        },
+      },
+    });
+    setPresetName('');
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="v2-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <ArgusIcon name="table" size={15} />
+            <strong style={{ fontSize: 13 }}>Настройка таблицы · {tabLabel}</strong>
+            <span className="argus-badge accent">{visibleCount} / 138</span>
+          </div>
+          <button type="button" className="btn-icon" onClick={onClose}>
+            <ArgusIcon name="x" size={14} />
+          </button>
+        </div>
+
+        <div className="v2-modal-tabs">
+          {[
+            { id: 'columns' as const, label: `Столбцы (${visibleCount})` },
+            { id: 'view' as const, label: 'Вид и поведение' },
+            { id: 'summary' as const, label: `Сводка (${config.enabledSummaries.length}/26)` },
+          ].map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className={`set-tab${modalTab === t.id ? ' active' : ''}`}
+              onClick={() => setModalTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="modal-body">
+          {modalTab === 'columns' && (
+            <>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                <input
+                  type="text"
+                  className="argus-inp"
+                  style={{ width: 210 }}
+                  value={colSearch}
+                  onChange={(e) => setColSearch(e.target.value)}
+                  placeholder="Поиск из 138 столбцов…"
+                />
+                {(['all', 'general', 'video', 'audio', 'torrent_p2p', 'action'] as const).map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    className={`argus-btn xs${groupFilter === g ? ' accent' : ''}`}
+                    onClick={() => setGroupFilter(g)}
+                  >
+                    {COLUMN_GROUP_LABELS[g]}
+                  </button>
+                ))}
+              </div>
+
+              <div className="v2-modal-list" style={{ maxHeight: 390, overflowY: 'auto' }}>
+                {filteredCols.map((cs) => {
+                  const spec = findColumnSpec(cs.id);
+                  if (!spec) return null;
+                  const locked = spec.id === 'title';
+                  return (
+                    <div key={cs.id} className="v2-col-row">
+                      <input
+                        type="checkbox"
+                        checked={locked || cs.visible}
+                        disabled={locked}
+                        onChange={() =>
+                          onUpdateConfig({
+                            ...config,
+                            columns: config.columns.map((c) =>
+                              c.id === cs.id ? { ...c, visible: !c.visible } : c
+                            ),
+                          })
+                        }
+                        style={{ accentColor: 'var(--accent)' }}
+                      />
+                      <span className="mono" style={{ fontSize: 10, color: 'var(--text-dim)', width: 26 }}>
+                        #{spec.index}
+                      </span>
+                      {spec.dataType === 'action_btn' && (
+                        <ArgusIcon name={spec.actionGlyph || 'more'} size={12} />
+                      )}
+                      <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {spec.label || 'Чекбокс выбора'}
+                      </span>
+                      <span className="mono" style={{ fontSize: 10, color: 'var(--text-dim)' }}>
+                        {spec.id}
+                      </span>
+                      <input
+                        type="number"
+                        className="argus-inp mono tnum"
+                        style={{ width: 58, height: 24, padding: '0 6px', textAlign: 'right' }}
+                        value={cs.widthPx}
+                        min={spec.minWidth}
+                        max={640}
+                        onChange={(e) => {
+                          const w = Math.max(spec.minWidth, Math.min(640, Number(e.target.value) || spec.defaultWidth));
+                          onUpdateConfig({
+                            ...config,
+                            columns: config.columns.map((c) => (c.id === cs.id ? { ...c, widthPx: w } : c)),
+                          });
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className={`btn-icon${cs.pin === 'left' ? ' active' : ''}`}
+                        disabled={locked}
+                        onClick={() =>
+                          onUpdateConfig({
+                            ...config,
+                            columns: config.columns.map((c) =>
+                              c.id === cs.id ? { ...c, pin: c.pin === 'left' ? 'none' : 'left' } : c
+                            ),
+                          })
+                        }
+                        title={locked ? 'Название закреплено слева' : 'Закрепить слева'}
+                        style={cs.pin === 'left' ? { color: 'var(--accent)' } : undefined}
+                      >
+                        <ArgusIcon name="pin" size={12} />
+                      </button>
+                      <button type="button" className="btn-icon" onClick={() => moveColumn(cs.id, -1)} title="Выше">
+                        <ArgusIcon name="arrow-up" size={12} />
+                      </button>
+                      <button type="button" className="btn-icon" onClick={() => moveColumn(cs.id, 1)} title="Ниже">
+                        <ArgusIcon name="arrow-down" size={12} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          {modalTab === 'view' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Область настроек таблицы</span>
+                <div className="seg-row" style={{ width: 220 }}>
+                  <button type="button" className={`seg-btn${!isPerTabScope ? ' active' : ''}`} onClick={() => onToggleScope(false)}>
+                    Общая
+                  </button>
+                  <button type="button" className={`seg-btn${isPerTabScope ? ' active' : ''}`} onClick={() => onToggleScope(true)}>
+                    Своя ({tabLabel})
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Стартовый пресет</span>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <select
+                    className="argus-select"
+                    value={config.activePreset}
+                    onChange={(e) => {
+                      const pid = e.target.value;
+                      const custom = config.customPresets[pid];
+                      if (custom) {
+                        onUpdateConfig({
+                          ...config,
+                          activePreset: pid,
+                          columns: custom.columns,
+                          sortStack: custom.sortStack,
+                          enabledSummaries: custom.enabledSummaries,
+                          widthMode: custom.widthMode,
+                          groupBy: custom.groupBy,
+                        });
+                      } else {
+                        const fresh = buildTableV2Preset(pid);
+                        onUpdateConfig({ ...fresh, customPresets: config.customPresets });
+                      }
+                    }}
+                  >
+                    {BUILTIN_PRESETS.map((p) => (
+                      <option key={p.id} value={p.id}>{p.label}</option>
+                    ))}
+                    {Object.entries(config.customPresets).map(([id, snap]) => (
+                      <option key={id} value={id}>★ {snap.name}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input
+                  type="text"
+                  className="argus-inp"
+                  style={{ flex: 1 }}
+                  value={presetName}
+                  onChange={(e) => setPresetName(e.target.value)}
+                  placeholder="Название нового пользовательского пресета…"
+                />
+                <button type="button" className="argus-btn" onClick={saveCustomPreset}>
+                  Сохранить пресет
+                </button>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.4, color: 'var(--text-muted)' }}>
+                  Режим ширины
+                  <select
+                    className="argus-select"
+                    value={config.widthMode}
+                    onChange={(e) => onUpdateConfig({ ...config, widthMode: e.target.value as 'auto' | 'full' })}
+                  >
+                    <option value="auto">Auto (скрытие приоритетов 4→3→2)</option>
+                    <option value="full">Full (горизонтальная прокрутка)</option>
+                  </select>
+                </label>
+
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.4, color: 'var(--text-muted)' }}>
+                  Формат дат
+                  <select
+                    className="argus-select"
+                    value={config.dateFormat}
+                    onChange={(e) => onUpdateConfig({ ...config, dateFormat: e.target.value as DateFormatKindV2 })}
+                  >
+                    <option value="dd.mm.yy">ДД.ММ.ГГ</option>
+                    <option value="dd_mon_yy">ДД мес ГГ</option>
+                    <option value="relative">Относительно</option>
+                  </select>
+                </label>
+
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.4, color: 'var(--text-muted)' }}>
+                  Чекбоксы строк
+                  <select
+                    className="argus-select"
+                    value={config.checkboxMode}
+                    onChange={(e) => onUpdateConfig({ ...config, checkboxMode: e.target.value as CheckboxShowMode })}
+                  >
+                    <option value="hover">При наведении</option>
+                    <option value="selection">При выделении</option>
+                    <option value="always">Всегда видны</option>
+                  </select>
+                </label>
+
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.4, color: 'var(--text-muted)' }}>
+                  Группировка строк
+                  <select
+                    className="argus-select"
+                    value={config.groupBy || ''}
+                    onChange={(e) => onUpdateConfig({ ...config, groupBy: e.target.value || null })}
+                  >
+                    <option value="">Без группировки</option>
+                    {groupableCols.map((c) => (
+                      <option key={c.id} value={c.id}>{c.label}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                {[
+                  { key: 'heatTints' as const, label: 'Тепловая подсветка (Сиды / КП / FLAC)' },
+                  { key: 'showProgressBar' as const, label: '2 px подчёркивание прогресса' },
+                  { key: 'showSparklines' as const, label: 'Мини-графики скорости в ячейках' },
+                  { key: 'hoverFreeze' as const, label: 'Заморозка порядка при наведении' },
+                ].map((opt) => (
+                  <label key={opt.key} className="v2-sum-card">
+                    <input
+                      type="checkbox"
+                      checked={config[opt.key]}
+                      onChange={() => onUpdateConfig({ ...config, [opt.key]: !config[opt.key] })}
+                      style={{ accentColor: 'var(--accent)' }}
+                    />
+                    <span>{opt.label}</span>
+                  </label>
+                ))}
+              </div>
+
+              <div style={{ borderTop: '1px solid var(--border-soft)', paddingTop: 10 }}>
+                <div style={{ fontSize: 11.4, color: 'var(--text-muted)', marginBottom: 6 }}>
+                  Применить этот вид к выбранным вкладкам:
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 8 }}>
+                  {MANAGED_TABS.filter((t) => t.id !== tabId).map((t) => {
+                    const active = copyTargets.has(t.id);
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        className={`argus-btn xs${active ? ' accent' : ''}`}
+                        onClick={() =>
+                          setCopyTargets((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(t.id)) next.delete(t.id);
+                            else next.add(t.id);
+                            return next;
+                          })
+                        }
+                      >
+                        {t.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  className="argus-btn primary"
+                  disabled={copyTargets.size === 0}
+                  onClick={() => {
+                    onApplyToTabs(Array.from(copyTargets));
+                    setCopyTargets(new Set());
+                  }}
+                >
+                  Копировать вид ({copyTargets.size})
+                </button>
+              </div>
+            </div>
+          )}
+
+          {modalTab === 'summary' && (
+            <>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
+                  <input
+                    type="checkbox"
+                    checked={config.showSummary}
+                    onChange={() => onUpdateConfig({ ...config, showSummary: !config.showSummary })}
+                    style={{ accentColor: 'var(--accent)' }}
+                  />
+                  Показывать сводку метрик в Зоне 4 (HeaderStatusBar)
+                </label>
+                <button
+                  type="button"
+                  className="argus-btn xs"
+                  onClick={() =>
+                    onUpdateConfig({
+                      ...config,
+                      enabledSummaries: SUMMARY_METRICS.filter((m) => m.defaultEnabled).map((m) => m.key),
+                    })
+                  }
+                >
+                  Сброс к базовым
+                </button>
+              </div>
+              <div className="v2-chip-grid">
+                {SUMMARY_METRICS.map((m) => {
+                  const active = config.enabledSummaries.includes(m.key);
+                  return (
+                    <label key={m.key} className={`v2-sum-card${active ? ' active' : ''}`}>
+                      <input
+                        type="checkbox"
+                        checked={active}
+                        onChange={() => toggleSummary(m.key)}
+                        style={{ accentColor: 'var(--accent)' }}
+                      />
+                      <span className="mono" style={{ fontSize: 10, color: 'var(--text-dim)' }}>#{m.index}</span>
+                      <span>{m.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

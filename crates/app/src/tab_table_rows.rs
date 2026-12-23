@@ -79,6 +79,8 @@ fn make_row(
     row_index: i32,
     clean_title: String,
     type_glyph: &str,
+    has_thumb: bool,
+    thumb: torrserver_ui::slint::Image,
     selected: bool,
     checked: bool,
     progress: f32,
@@ -92,8 +94,8 @@ fn make_row(
         row_index,
         clean_title: SharedString::from(clean_title),
         type_glyph: SharedString::from(type_glyph),
-        has_thumb: false,
-        thumb: Default::default(),
+        has_thumb,
+        thumb,
         selected,
         checked,
         progress,
@@ -199,7 +201,7 @@ pub fn sync_tab_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     }
                     _ => make_cell(col, w, String::new(), 0, 0.0, 0, -1.0),
                 });
-                out.push(make_row(id_s.clone(), i as i32, clean, "film", id_s == sel, checked, -1.0, false, false, 0, cells));
+                out.push(make_row(id_s.clone(), i as i32, clean, "film", item.has_poster, item.poster_image, id_s == sel, checked, -1.0, false, false, 0, cells));
             }
             summary.record_count = out.len();
             let ctx = header_context_ru(norm, out.len(), ss.get_provider_summary().as_str());
@@ -209,6 +211,12 @@ pub fn sync_tab_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
         TAB_RELEASES => {
             let model = ui.get_torrents();
             let sel_h = ui.global::<DetailsState>().get_selected_hash().to_string();
+            let added_at_map: std::collections::HashMap<String, i64> = ctrl
+                .engine
+                .live_torrents
+                .lock()
+                .map(|g| g.iter().map(|t| (t.hash.trim().to_ascii_lowercase(), t.added_at)).collect())
+                .unwrap_or_default();
             let mut out = Vec::with_capacity(model.row_count());
             for i in 0..model.row_count() {
                 let Some(item) = model.row_data(i) else { continue };
@@ -220,11 +228,14 @@ pub fn sync_tab_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                 let seeds = parse_u32_prefix(&seeds_str);
                 summary.max_seeds = summary.max_seeds.max(seeds);
                 let is_sel = if sel_h.is_empty() { item.is_active } else { h.eq_ignore_ascii_case(&sel_h) };
+                let date_ts = added_at_map.get(&h.trim().to_ascii_lowercase()).copied().unwrap_or(0);
+                let date_str = crate::table_rows::format_unix_short(date_ts);
                 let cells = split_cells(&cfg, vp_w, |col, w| match col {
                     "release" => make_cell(col, w, rel.clone(), 0, 0.0, 0, -1.0),
                     "seeds" => make_cell(col, w, seeds_str.clone(), if seeds > 50 { 3 } else { 0 }, (seeds as f32 / 500.0).min(1.0), 1, -1.0),
                     "peers" | "leechers" => make_cell(col, w, peers_str.clone(), 0, 0.0, 0, -1.0),
                     "tracker" => make_cell(col, w, item.tracker.to_string(), 0, 0.0, 0, -1.0),
+                    "date" => make_cell(col, w, date_str.clone(), 0, 0.0, 0, -1.0),
                     "playlist" => make_cell(col, w, item.playlists_label.to_string(), 0, 0.0, 0, -1.0),
                     "library" => make_cell(col, w, "✓".into(), 1, 0.0, 0, -1.0),
                     "watched" => make_cell(col, w, if item.is_watched { "✓".into() } else { "—".into() }, if item.is_watched { 1 } else { 4 }, 0.0, 0, -1.0),
@@ -238,7 +249,7 @@ pub fn sync_tab_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     "progress" => make_cell(col, w, item.pct_text.to_string(), if item.is_active { 2 } else { 0 }, 0.0, 0, prog),
                     _ => make_cell(col, w, String::new(), 0, 0.0, 0, -1.0),
                 });
-                out.push(make_row(h, i as i32, clean, if item.is_series { "tv" } else { "film" }, is_sel, checked, if item.is_active { prog } else { -1.0 }, false, false, 0, cells));
+                out.push(make_row(h, i as i32, clean, if item.is_series { "tv" } else { "film" }, item.has_poster, item.poster_image, is_sel, checked, if item.is_active { prog } else { -1.0 }, false, false, 0, cells));
             }
             summary.record_count = out.len();
             let ctx = header_context_ru(norm, out.len(), "");
@@ -309,7 +320,7 @@ pub fn sync_tab_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     });
                     let row_prog = if finished { -1.0 } else { prog };
                     let is_sel = !insp_id.is_empty() && id_s == insp_id;
-                    out.push(make_row(id_s, i as i32, titles[i].clone(), "download", is_sel, item.selected, row_prog, is_parent && pos == 0, is_exp, depth, cells));
+                    out.push(make_row(id_s, i as i32, titles[i].clone(), "download", false, Default::default(), is_sel, item.selected, row_prog, is_parent && pos == 0, is_exp, depth, cells));
                 }
             }
             summary.record_count = out.len();
@@ -339,7 +350,7 @@ pub fn sync_tab_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     }
                     _ => make_cell(col, w, "—".into(), 0, 0.0, 0, -1.0),
                 });
-                out.push(make_row(h, i as i32, clean, "history", false, false, -1.0, false, false, 0, cells));
+                out.push(make_row(h, i as i32, clean, "history", false, Default::default(), false, false, -1.0, false, false, 0, cells));
             }
             summary.record_count = out.len();
             let ctx = header_context_ru(norm, out.len(), "");
@@ -358,13 +369,17 @@ pub fn sync_tab_table_rows_to_ui(ctrl: &Arc<AppController>, ui: &MainWindow) {
                     "curator" => make_cell(col, w, if item.is_system { "Система".into() } else { "Пользователь".into() }, 0, 0.0, 0, -1.0),
                     _ => make_cell(col, w, "—".into(), 0, 0.0, 0, -1.0),
                 });
-                out.push(make_row(id_s, i as i32, item.name.to_string(), "folder", item.active, false, -1.0, false, false, 0, cells));
+                out.push(make_row(id_s, i as i32, item.name.to_string(), "folder", false, Default::default(), item.active, false, -1.0, false, false, 0, cells));
             }
             summary.record_count = out.len();
             out
         }
         _ => Vec::new(),
     };
+
+    if !cfg.sort_stack.is_empty() {
+        crate::table_sort_helper::sort_argus_rows(&mut rows, &cfg.sort_stack);
+    }
 
     if let Ok(mut g) = ctrl.shell.last_summary_input.lock() {
         *g = summary;

@@ -1,0 +1,186 @@
+import React from 'react';
+import type { MediaRow } from '../../types/argus';
+import type {
+  CheckboxShowMode,
+  ColumnSpec,
+  DateFormatKindV2,
+} from '../../types/tableV2';
+import { getCellRawValue } from '../../utils/tableCellValue';
+import { ArgusIcon } from '../ArgusIcon';
+
+interface TableCellRendererProps {
+  row: MediaRow;
+  rowIdx: number;
+  spec: ColumnSpec;
+  dateFormat: DateFormatKindV2;
+  checkboxMode: CheckboxShowMode;
+  checked: boolean;
+  hasAnyChecked: boolean;
+  showSparklines: boolean;
+  onToggleCheck: (id: string) => void;
+  onRowAction: (actionId: string, row: MediaRow, e: React.MouseEvent) => void;
+}
+
+const SPARK_BARS = [3, 7, 5, 11, 8, 13, 10];
+
+export const TableCellRenderer: React.FC<TableCellRendererProps> = ({
+  row,
+  rowIdx,
+  spec,
+  dateFormat,
+  checkboxMode,
+  checked,
+  hasAnyChecked,
+  showSparklines,
+  onToggleCheck,
+  onRowAction,
+}) => {
+  if (spec.id === 'select_cb') {
+    const alwaysCls =
+      checkboxMode === 'always' || (checkboxMode === 'selection' && hasAnyChecked) ? ' always' : '';
+    return (
+      <input
+        type="checkbox"
+        className={`vt-hover-cb${alwaysCls}`}
+        checked={checked}
+        onChange={() => onToggleCheck(row.id)}
+        onClick={(e) => e.stopPropagation()}
+        style={{ accentColor: 'var(--accent)', cursor: 'pointer' }}
+        aria-label={`Выбрать ${row.title}`}
+      />
+    );
+  }
+
+  if (spec.dataType === 'action_btn') {
+    const isFav = spec.id === 'act_favorite' && row.in_lib;
+    const isLiked = spec.id === 'act_like' && row.liked;
+    const isWatched = spec.id === 'act_watched' && row.watched;
+    const isDanger = spec.id === 'act_delete_disk';
+    return (
+      <button
+        type="button"
+        className={`vt-act-btn${isDanger ? ' danger' : ''}${isFav || isLiked || isWatched ? ' active' : ''}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onRowAction(spec.id, row, e);
+        }}
+        title={spec.label}
+      >
+        <ArgusIcon name={spec.actionGlyph || 'more'} size={13} />
+      </button>
+    );
+  }
+
+  if (spec.id === 'title') {
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+        <div
+          className="poster-badge"
+          style={{
+            background: `linear-gradient(145deg, rgba(${row.poster_tint}, 0.9), rgba(15, 23, 42, 0.95))`,
+          }}
+        >
+          {row.poster_code}
+        </div>
+        <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
+          <span style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--text)' }}>
+            {row.title}
+          </span>
+          <span style={{ fontSize: 10.2, color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {row.year} · {row.type === 'Трек' ? row.artist || row.studio : row.quality}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  const raw = getCellRawValue(row, rowIdx, spec.id, dateFormat);
+
+  if (spec.dataType === 'bool_icon') {
+    const val = Boolean(raw);
+    return val ? (
+      <span style={{ color: 'var(--emerald)', display: 'inline-flex', justifyContent: 'center' }}>
+        <ArgusIcon name="check" size={13} />
+      </span>
+    ) : (
+      <span style={{ color: 'var(--text-dim)' }}>—</span>
+    );
+  }
+
+  if (spec.dataType === 'rating_stars') {
+    const n = Number(raw) || 0;
+    return <span style={{ color: n > 0 ? 'var(--amber)' : 'var(--text-dim)' }}>{n > 0 ? `${'★'.repeat(n)}${'☆'.repeat(Math.max(0, 5 - n))}` : '—'}</span>;
+  }
+
+  if (spec.id === 'kp' || spec.id === 'imdb') {
+    const num = Number(raw);
+    return num > 0 ? <span className="tnum mono">{num.toFixed(1)}</span> : <span style={{ color: 'var(--text-dim)' }}>—</span>;
+  }
+
+  if (spec.dataType === 'progress_bar') {
+    const pct = Math.max(0, Math.min(100, Number(raw) || 0));
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+        <div style={{ flex: 1, height: 4, borderRadius: 2, background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
+          <div
+            style={{
+              width: `${pct}%`,
+              height: '100%',
+              background: pct >= 100 ? 'var(--emerald)' : 'var(--accent)',
+            }}
+          />
+        </div>
+        <span className="tnum mono" style={{ fontSize: 10.5, width: 30, textAlign: 'right' }}>
+          {pct}%
+        </span>
+      </div>
+    );
+  }
+
+  if (spec.dataType === 'sparkline_speed') {
+    const mb = Number(raw) || 0;
+    if (mb <= 0) return <span style={{ color: 'var(--text-dim)' }}>—</span>;
+    return (
+      <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 3 }}>
+        {showSparklines && (
+          <span className="vt-spark" aria-hidden>
+            {SPARK_BARS.map((h, i) => (
+              <i key={i} style={{ height: Math.max(2, Math.round((h / 13) * Math.min(14, 4 + mb))) }} />
+            ))}
+          </span>
+        )}
+        <span className="tnum mono">{mb.toFixed(1)} MB/s</span>
+      </div>
+    );
+  }
+
+  if (spec.dataType === 'ratio') {
+    const r = Number(raw) || 0;
+    return <span className="tnum mono">{r > 0 ? r.toFixed(2) : '—'}</span>;
+  }
+
+  if (spec.dataType === 'status' || spec.dataType === 'badge') {
+    const text = String(raw);
+    if (!text || text === '—') return <span style={{ color: 'var(--text-dim)' }}>—</span>;
+    const tone =
+      text.includes('Офлайн') || text === 'OK' || text.includes('библиотеке') || text === 'Раздаётся'
+        ? 'ok'
+        : text === 'Загрузка' || text.includes('кэш')
+          ? 'accent'
+          : text.includes('Ошиб')
+            ? 'err'
+            : 'dim';
+    return <span className={`argus-badge ${tone}`}>{text}</span>;
+  }
+
+  if (typeof raw === 'number') {
+    return raw === 0 && spec.id !== 'position' && spec.id !== 'queue_pos' ? (
+      <span style={{ color: 'var(--text-dim)' }}>—</span>
+    ) : (
+      <span className={spec.mono ? 'tnum mono' : 'tnum'}>{String(raw)}</span>
+    );
+  }
+
+  const str = String(raw);
+  return <span className={spec.mono ? 'mono tnum' : ''}>{str || '—'}</span>;
+};

@@ -1,0 +1,327 @@
+import type {
+  ColumnRuntimeState,
+  PerTabTableStore,
+  TableV2Config,
+} from '../types/tableV2';
+import { MASTER_COLUMN_CATALOG } from './tableCatalog';
+
+export const MANAGED_TABS: { id: string; label: string }[] = [
+  { id: 'search_and_top', label: 'Поиск и Топ' },
+  { id: 'search', label: 'Поиск' },
+  { id: 'top', label: 'Топ' },
+  { id: 'releases', label: 'Раздачи' },
+  { id: 'offline_downloads', label: 'Загрузки (Офлайн)' },
+  { id: 'history', label: 'История' },
+  { id: 'favorites', label: 'Избранное' },
+  { id: 'all_playlists', label: 'Плейлисты' },
+  { id: 'my_wave', label: 'Моя волна' },
+  { id: 'my_tracks', label: 'Мои треки' },
+  { id: 'queue', label: 'Очередь' },
+  { id: 'music_playlists', label: 'Плейлисты музыки' },
+];
+
+export const BUILTIN_PRESETS: { id: string; label: string }[] = [
+  { id: 'basic_search_top', label: 'Базовый (Поиск и Топ)' },
+  { id: 'releases', label: 'Раздачи' },
+  { id: 'offline_downloads', label: 'Загрузки (Офлайн)' },
+  { id: 'history_favorites', label: 'История и Избранное' },
+  { id: 'all_playlists', label: 'Плейлисты' },
+  { id: 'music_wave_chart', label: 'Моя волна / Чарт' },
+  { id: 'music_top_trackers', label: 'Топ раздач (Трекеры музыки)' },
+  { id: 'my_tracks', label: 'Мои треки (Офлайн + P2P)' },
+  { id: 'music_queue', label: 'Очередь' },
+  { id: 'minimal', label: 'Минимализм' },
+  { id: 'extended', label: 'Расширенный' },
+];
+
+export function presetIdForTab(tabId: string): string {
+  switch (tabId) {
+    case 'search_and_top':
+    case 'search':
+    case 'top':
+      return 'basic_search_top';
+    case 'releases':
+      return 'releases';
+    case 'offline_downloads':
+    case 'offline_downloads_search':
+      return 'offline_downloads';
+    case 'history':
+    case 'favorites':
+      return 'history_favorites';
+    case 'all_playlists':
+    case 'music_playlists':
+    case 'my_wave_all_playlists':
+      return 'all_playlists';
+    case 'music':
+    case 'my_music':
+    case 'my_wave':
+    case 'my_wave_sub':
+      return 'music_wave_chart';
+    case 'my_tracks':
+      return 'my_tracks';
+    case 'queue':
+      return 'music_queue';
+    default:
+      return 'basic_search_top';
+  }
+}
+
+interface PresetSpec {
+  cols: string[];
+  sortCol: string;
+  sortDesc: boolean;
+  summaries: string[];
+}
+
+const PRESET_SPECS: Record<string, PresetSpec> = {
+  basic_search_top: {
+    cols: [
+      'title', 'release', 'seeds', 'date', 'tracker', 'library', 'watched',
+      'kp', 'imdb', 'quality', 'size', 'leechers',
+      'act_play', 'act_tv', 'act_download', 'act_favorite', 'act_versions', 'act_share', 'act_watched',
+    ],
+    sortCol: 'seeds',
+    sortDesc: true,
+    summaries: ['records', 'volume', 'max_seeds', 'in_library'],
+  },
+  releases: {
+    cols: [
+      'title', 'release', 'seeds', 'peers', 'added_at', 'tracker', 'playlist',
+      'library', 'watched', 'resume_pos', 'kp', 'imdb', 'quality',
+      'speed_dl', 'speed_ul', 'size', 'ram', 'progress',
+      'act_play', 'act_resume', 'act_tv', 'act_download', 'act_favorite', 'act_versions',
+      'act_share', 'act_watched', 'act_export_m3u', 'act_delete_disk',
+    ],
+    sortCol: 'added_at',
+    sortDesc: true,
+    summaries: ['records', 'volume', 'max_seeds', 'speed_dl_ul', 'ram_cache_sum'],
+  },
+  offline_downloads: {
+    cols: [
+      'select_cb', 'position', 'title', 'status', 'pause_reason', 'file_state',
+      'engine', 'hdr_profile', 'dl_of_size', 'progress', 'speed_dl', 'speed_ul',
+      'uploaded_total', 'ratio', 'eta', 'watched',
+      'act_play', 'act_pause', 'act_seed', 'act_tv', 'act_copy_magnet', 'act_lan',
+      'act_watched', 'act_reveal', 'act_share', 'act_delete_disk',
+    ],
+    sortCol: 'progress',
+    sortDesc: false,
+    summaries: ['records', 'volume', 'watched_played', 'remaining_vs_disk', 'free_disk', 'active_tasks', 'eco_mode'],
+  },
+  history_favorites: {
+    cols: [
+      'title', 'media_type', 'release', 'tracker', 'hdr_profile', 'quality',
+      'kp', 'imdb', 'resume_pos', 'launch_count', 'watched', 'date', 'size',
+      'act_play', 'act_readd', 'act_tv', 'act_favorite', 'act_open_web', 'act_remove_list',
+    ],
+    sortCol: 'date',
+    sortDesc: true,
+    summaries: ['records', 'volume', 'total_launches', 'watched_played'],
+  },
+  music_wave_chart: {
+    cols: [
+      'position', 'title', 'artist', 'album', 'duration', 'audio_source',
+      'audio_codec', 'audio_bitrate', 'replay_gain', 'bpm', 'mood', 'reaction',
+      'audio_cache',
+      'act_play', 'act_like', 'act_dislike', 'act_queue_add', 'act_play_next',
+      'act_add_playlist', 'act_download', 'act_lyrics',
+    ],
+    sortCol: 'position',
+    sortDesc: false,
+    summaries: ['records', 'total_duration', 'avg_bitrate_codecs'],
+  },
+  music_top_trackers: {
+    cols: [
+      'title', 'release', 'audio_codec', 'audio_bitrate', 'seeds', 'leechers',
+      'tracker', 'date', 'size',
+      'act_play', 'act_download', 'act_favorite', 'act_copy_magnet', 'act_open_web',
+    ],
+    sortCol: 'seeds',
+    sortDesc: true,
+    summaries: ['records', 'volume', 'max_seeds'],
+  },
+  my_tracks: {
+    cols: [
+      'select_cb', 'title', 'artist', 'album', 'edition', 'audio_codec',
+      'audio_bitrate', 'size', 'status', 'audio_cache', 'raw_filename',
+      'act_play', 'act_seed', 'act_reveal', 'act_copy_magnet', 'act_open_web',
+      'act_share', 'act_like', 'act_edit_tags', 'act_remove_list', 'act_delete_disk',
+    ],
+    sortCol: 'title',
+    sortDesc: false,
+    summaries: ['records', 'volume', 'total_duration', 'avg_bitrate_codecs', 'active_tasks'],
+  },
+  music_queue: {
+    cols: [
+      'queue_pos', 'title', 'artist', 'album', 'duration', 'audio_source',
+      'audio_codec', 'audio_bitrate', 'audio_cache',
+      'act_play', 'act_move_queue', 'act_like', 'act_add_playlist', 'act_remove_list',
+    ],
+    sortCol: 'queue_pos',
+    sortDesc: false,
+    summaries: ['records', 'total_duration', 'volume'],
+  },
+  all_playlists: {
+    cols: [
+      'title', 'media_type', 'curator', 'files_count', 'duration', 'size',
+      'updated_at', 'description',
+      'act_play', 'act_queue_add', 'act_download', 'act_favorite', 'act_share', 'act_delete_disk',
+    ],
+    sortCol: 'updated_at',
+    sortDesc: true,
+    summaries: ['records', 'volume', 'total_duration'],
+  },
+  minimal: {
+    cols: ['select_cb', 'title', 'quality', 'size', 'seeds', 'kp', 'act_play', 'act_download', 'act_favorite'],
+    sortCol: 'seeds',
+    sortDesc: true,
+    summaries: ['records', 'volume'],
+  },
+  extended: {
+    cols: [
+      'select_cb', 'position', 'title', 'media_type', 'release', 'tracker',
+      'quality', 'hdr_profile', 'kp', 'imdb', 'seeds', 'leechers', 'peers',
+      'speed_dl', 'speed_ul', 'size', 'ram', 'progress', 'status', 'date',
+      'act_play', 'act_pause', 'act_tv', 'act_download', 'act_favorite',
+      'act_versions', 'act_watched', 'act_share', 'act_export_m3u',
+      'act_copy_magnet', 'act_delete_disk',
+    ],
+    sortCol: 'seeds',
+    sortDesc: true,
+    summaries: ['records', 'volume', 'max_seeds', 'speed_dl_ul', 'errors', 'free_disk'],
+  },
+};
+
+export function buildTableV2Preset(presetId: string): TableV2Config {
+  const spec = PRESET_SPECS[presetId] || PRESET_SPECS.extended;
+  const visSet = new Set(spec.cols);
+  const columns: ColumnRuntimeState[] = [];
+
+  for (const id of spec.cols) {
+    const col = MASTER_COLUMN_CATALOG.find((c) => c.id === id);
+    if (!col) continue;
+    columns.push({
+      id: col.id,
+      visible: true,
+      widthPx: col.defaultWidth,
+      pin: col.id === 'title' ? 'left' : col.pinDefault,
+    });
+  }
+  for (const col of MASTER_COLUMN_CATALOG) {
+    if (!visSet.has(col.id)) {
+      columns.push({
+        id: col.id,
+        visible: false,
+        widthPx: col.defaultWidth,
+        pin: col.pinDefault,
+      });
+    }
+  }
+
+  return {
+    schemaVersion: 3,
+    revision: 1,
+    columns,
+    sortStack: [{ colId: spec.sortCol, desc: spec.sortDesc }],
+    columnFilters: {},
+    groupBy: null,
+    widthMode: 'auto',
+    dateFormat: 'dd.mm.yy',
+    checkboxMode: presetId === 'offline_downloads' || presetId === 'my_tracks' ? 'always' : 'hover',
+    showSummary: true,
+    enabledSummaries: [...spec.summaries],
+    heatTints: true,
+    showProgressBar: true,
+    showSparklines: false,
+    hoverFreeze: true,
+    activePreset: presetId,
+    customPresets: {},
+  };
+}
+
+export function defaultTableV2ForTab(tabId: string): TableV2Config {
+  return buildTableV2Preset(presetIdForTab(tabId));
+}
+
+export function createDefaultPerTabStore(): PerTabTableStore {
+  return {
+    schemaVersion: 2,
+    shared: buildTableV2Preset('basic_search_top'),
+    perTab: {
+      releases: buildTableV2Preset('releases'),
+      offline_downloads: buildTableV2Preset('offline_downloads'),
+      history: buildTableV2Preset('history_favorites'),
+      favorites: buildTableV2Preset('history_favorites'),
+      my_wave: buildTableV2Preset('music_wave_chart'),
+      my_tracks: buildTableV2Preset('my_tracks'),
+      queue: buildTableV2Preset('music_queue'),
+      music_playlists: buildTableV2Preset('all_playlists'),
+    },
+  };
+}
+
+export function headerContextRu(tabId: string, count: number): string {
+  switch (tabId) {
+    case 'search_and_top':
+    case 'top':
+      return `RuTor: ${count} · Топ 24ч`;
+    case 'search':
+      return `Поиск: ${count} раздач(и)`;
+    case 'releases':
+      return `Раздачи: ${count}`;
+    case 'offline_downloads':
+    case 'offline_downloads_search':
+      return `Офлайн-загрузки: ${count}`;
+    case 'history':
+      return `История: ${count}`;
+    case 'favorites':
+      return `Избранное ★: ${count}`;
+    case 'all_playlists':
+    case 'music_playlists':
+      return `Плейлисты: ${count}`;
+    case 'my_wave':
+    case 'music':
+    case 'my_music':
+      return `Моя волна: ${count} трек(ов)`;
+    case 'my_tracks':
+      return `Мои треки: ${count}`;
+    case 'queue':
+      return `Очередь: ${count} трек(ов)`;
+    default:
+      return `Записей: ${count}`;
+  }
+}
+
+/**
+ * Progressive Auto width mode (matching crates/core/src/table_v2_config.rs):
+ * hides columns one-by-one right-to-left within priority tiers 4 -> 3 -> 2
+ * while always preserving `title`, `select_cb`, and core actions.
+ */
+export function computeAutoVisibleColumns(
+  cfg: TableV2Config,
+  containerWidthPx: number
+): ColumnRuntimeState[] {
+  const active = cfg.columns.filter((c) => c.visible);
+  if (cfg.widthMode === 'full' || containerWidthPx <= 0) {
+    return active;
+  }
+  const reserveGear = 34;
+  const budget = Math.max(240, containerWidthPx - reserveGear);
+  let total = active.reduce((sum, c) => sum + c.widthPx, 0);
+  if (total <= budget) return active;
+
+  const hiddenIds = new Set<string>();
+  for (const prio of [4, 3, 2] as const) {
+    if (total <= budget) break;
+    for (let i = active.length - 1; i >= 0; i--) {
+      if (total <= budget) break;
+      const colState = active[i];
+      const spec = MASTER_COLUMN_CATALOG.find((s) => s.id === colState.id);
+      if (!spec || spec.priority !== prio) continue;
+      if (spec.id === 'title' || spec.id === 'select_cb' || spec.id === 'act_play') continue;
+      hiddenIds.add(colState.id);
+      total -= colState.widthPx;
+    }
+  }
+  return active.filter((c) => !hiddenIds.has(c.id));
+}

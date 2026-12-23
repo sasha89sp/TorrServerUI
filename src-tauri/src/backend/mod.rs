@@ -1,0 +1,84 @@
+//! Stage 3 native Rust backend modules for AsrX Tauri v2.
+//! Reuses `torrserver-core` directly without pulling `torrserver-platform` (`wry`/`tao`).
+
+pub mod activity;
+pub mod db;
+pub mod matrix;
+pub mod search;
+pub mod sidecars;
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use reqwest::Client;
+use sysinfo::{Disks, System};
+use tokio::sync::RwLock;
+
+use crate::backend::db::AppDb;
+
+pub struct BackendState {
+    pub userdata_dir: PathBuf,
+    pub portable_mode: bool,
+    pub db: Arc<AppDb>,
+    pub http: Client,
+    pub matrix_url: Arc<RwLock<String>>,
+    pub sys: Arc<Mutex<System>>,
+    pub disks: Arc<Mutex<Disks>>,
+}
+
+impl BackendState {
+    pub fn new(userdata_dir: PathBuf, portable_mode: bool) -> Self {
+        let db_path = userdata_dir.join("app_data.db");
+        let db = AppDb::open(&db_path).unwrap_or_else(|err| {
+            eprintln!("SQLite open warning ({}): {err}", db_path.display());
+            AppDb::open_in_memory().expect("in-memory sqlite fallback must succeed")
+        });
+
+        let http = Client::builder()
+            .timeout(Duration::from_secs(12))
+            .connect_timeout(Duration::from_secs(5))
+            .user_agent("AsrX/1.5.0 (Tauri v2)")
+            .build()
+            .unwrap_or_else(|_| Client::new());
+
+        let initial_url = read_matrix_url_from_settings(&userdata_dir)
+            .unwrap_or_else(|| "http://127.0.0.1:8090".to_string());
+
+        let mut sys = System::new();
+        sys.refresh_cpu_usage();
+        sys.refresh_memory();
+        let disks = Disks::new_with_refreshed_list();
+
+        Self {
+            userdata_dir,
+            portable_mode,
+            db: Arc::new(db),
+            http,
+            matrix_url: Arc::new(RwLock::new(initial_url)),
+            sys: Arc::new(Mutex::new(sys)),
+            disks: Arc::new(Mutex::new(disks)),
+        }
+    }
+
+    pub fn resolve_matrix_url_now(&self) -> String {
+        read_matrix_url_from_settings(&self.userdata_dir)
+            .unwrap_or_else(|| "http://127.0.0.1:8090".to_string())
+    }
+}
+
+fn read_matrix_url_from_settings(userdata_dir: &PathBuf) -> Option<String> {
+    let raw = std::fs::read_to_string(userdata_dir.join("settings.json")).ok()?;
+    let val: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    let from_split = val
+        .get("device_local")
+        .and_then(|d| d.get("torrserver_url"))
+        .and_then(|v| v.as_str());
+    let from_flat = val.get("torrserver_url").and_then(|v| v.as_str());
+    let url = from_split.or(from_flat)?.trim().trim_end_matches('/');
+    if url.starts_with("http://") || url.starts_with("https://") {
+        Some(url.to_string())
+    } else {
+        None
+    }
+}

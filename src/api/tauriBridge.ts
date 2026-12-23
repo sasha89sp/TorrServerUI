@@ -1,0 +1,634 @@
+/**
+ * Dual-mode IPC bridge for AsrX (Tauri v2 <-> Google AI Studio Live Preview).
+ * Never imports @tauri-apps/api unconditionally so pure Vite browser previews
+ * always load with zero errors.
+ */
+import type {
+  ActivityEvent,
+  AppSettingsSplit,
+  DesignConfig,
+  IconStyleId,
+  LayoutConfig,
+  LiveTelemetry,
+  MediaRow,
+  ProfileSnapshot,
+  RuntimeInfo,
+  ServiceItem,
+} from '../types/argus';
+import type {
+  AddTorrentPayload,
+  MatrixProbeResult,
+  P2pMessageRecord,
+  ProfileArchiveResult,
+  ProfileSnapshotMeta,
+  SidecarInfo,
+  WebDavProbeResult,
+} from '../types/stage3';
+import {
+  clearMockActivity,
+  createMockSnapshot,
+  getMockActivity,
+  getMockMediaRows,
+  getMockMusicRows,
+  getMockServices,
+  loadMockDesign,
+  loadMockLayout,
+  loadMockSettings,
+  loadMockSnapshots,
+  pushMockActivity,
+  saveMockDesign,
+  saveMockLayout,
+  saveMockSettings,
+  startMockTelemetry,
+  subscribeMockActivity,
+} from './mockBackend';
+
+declare global {
+  interface Window {
+    __TAURI_INTERNALS__?: {
+      invoke?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
+      transformCallback?: (callback: (payload: unknown) => void, once?: boolean) => number;
+    };
+  }
+}
+
+export function isTauriRuntime(): boolean {
+  return typeof window !== 'undefined' && typeof window.__TAURI_INTERNALS__?.invoke === 'function';
+}
+
+async function invokeTauri<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  if (!isTauriRuntime() || !window.__TAURI_INTERNALS__?.invoke) {
+    throw new Error(`Tauri runtime unavailable for command: ${cmd}`);
+  }
+  return (await window.__TAURI_INTERNALS__.invoke(cmd, args)) as T;
+}
+
+function listenTauriEvent<T>(eventName: string, handler: (payload: T) => void): () => void {
+  const internals = window.__TAURI_INTERNALS__;
+  if (!internals?.invoke || !internals?.transformCallback) {
+    return () => undefined;
+  }
+  let cancelled = false;
+  let unlistenId: number | null = null;
+  const cbId = internals.transformCallback((raw) => {
+    if (cancelled) return;
+    const evt = raw as { payload?: T };
+    if (evt && 'payload' in evt && evt.payload !== undefined) {
+      handler(evt.payload);
+    }
+  }, false);
+
+  internals
+    .invoke('plugin:event|listen', {
+      event: eventName,
+      target: { kind: 'Any' },
+      handler: cbId,
+    })
+    .then((id) => {
+      if (typeof id === 'number') {
+        unlistenId = id;
+        if (cancelled) {
+          void internals.invoke?.('plugin:event|unlisten', { event: eventName, eventId: id });
+        }
+      }
+    })
+    .catch(() => undefined);
+
+  return () => {
+    cancelled = true;
+    if (unlistenId !== null) {
+      void internals.invoke?.('plugin:event|unlisten', { event: eventName, eventId: unlistenId });
+    }
+  };
+}
+
+const MOCK_SIDECARS: SidecarInfo[] = [
+  { id: 'matrix', label: 'TorrServer MatriX', binary_name: 'TorrServer-windows-amd64.exe', found: true, source: 'Bundled', path: './TorrServer-windows-amd64.exe', size_mb: 58.4 },
+  { id: 'mpv', label: 'Плеер libmpv / mpv', binary_name: 'mpv.exe', found: true, source: 'Bundled', path: './mpv.exe', size_mb: 44.2 },
+  { id: 'rqbit', label: 'Офлайн-загрузчик rqbit', binary_name: 'rqbit.exe', found: true, source: 'Bundled', path: './rqbit.exe', size_mb: 19.8 },
+  { id: 'aria2c', label: 'HTTP/Hybrid aria2c', binary_name: 'aria2c.exe', found: true, source: 'Bundled', path: './aria2c.exe', size_mb: 5.6 },
+  { id: 'tor', label: 'Сеть Tor', binary_name: 'tor.exe', found: true, source: 'UserData', path: './UserData/Bin/tor.exe', size_mb: 9.1 },
+  { id: 'lyrebird', label: 'Tor obfs4 lyrebird', binary_name: 'lyrebird.exe', found: true, source: 'UserData', path: './UserData/Bin/lyrebird.exe', size_mb: 11.4 },
+  { id: 'wireproxy', label: 'AmneziaWG wireproxy', binary_name: 'wireproxy.exe', found: true, source: 'Bundled', path: './wireproxy.exe', size_mb: 8.7 },
+  { id: 'ffmpeg', label: 'Медиа-инструмент ffmpeg', binary_name: 'ffmpeg.exe', found: false, source: 'Не найден', path: '', size_mb: 0 },
+  { id: 'ytdlp', label: 'Аудио yt-dlp', binary_name: 'yt-dlp.exe', found: true, source: 'Bundled', path: './yt-dlp.exe', size_mb: 14.3 },
+  { id: 'asrx_p2p', label: 'Сообщество asrx-p2p', binary_name: 'asrx-p2p.exe', found: true, source: 'Bundled', path: './asrx-p2p.exe', size_mb: 12.1 },
+];
+
+const MOCK_P2P_STORAGE_KEY = 'asrx.p2p_messages.v1';
+
+function readMockP2p(): P2pMessageRecord[] {
+  try {
+    const raw = localStorage.getItem(MOCK_P2P_STORAGE_KEY);
+    if (raw) return JSON.parse(raw) as P2pMessageRecord[];
+  } catch {
+    // ignore corrupt preview cache
+  }
+  return [
+    { id: 1, author: 'argus_node_07', room: 'ru', time: '10:14', text: 'Проверен ретранслятор asrx-p2p: задержка 38 мс, 42 активных пира в комнате.' },
+    { id: 2, author: 'cinema_fan', room: 'kino', time: '10:22', text: 'Вышла раздача Разделение S02E03 в 1080p HDR10 — 620 сидов на RuTor.' },
+    { id: 3, author: 'hi_res_lab', room: 'music', time: '10:30', text: 'Поделился подборкой FLAC 24-bit саундтреков (ReplayGain откалиброван).' },
+  ];
+}
+
+export const tauriBridge = {
+  isTauri: isTauriRuntime,
+
+  async getRuntimeInfo(): Promise<RuntimeInfo> {
+    if (isTauriRuntime()) {
+      return invokeTauri<RuntimeInfo>('get_runtime_info');
+    }
+    return {
+      is_tauri: false,
+      os: 'browser-preview',
+      arch: 'web',
+      version: '1.5.0-tauri-preview',
+      userdata_path: 'localStorage (Preview)',
+      portable_mode: true,
+    };
+  },
+
+  async loadDesign(): Promise<DesignConfig> {
+    if (isTauriRuntime()) {
+      try {
+        return await invokeTauri<DesignConfig>('load_design_config');
+      } catch {
+        return loadMockDesign();
+      }
+    }
+    return loadMockDesign();
+  },
+
+  async saveDesign(design: DesignConfig): Promise<void> {
+    if (isTauriRuntime()) {
+      await invokeTauri('save_design_config', { design });
+      return;
+    }
+    saveMockDesign(design);
+  },
+
+  async loadLayout(): Promise<LayoutConfig> {
+    if (isTauriRuntime()) {
+      try {
+        return await invokeTauri<LayoutConfig>('load_layout_config');
+      } catch {
+        return loadMockLayout();
+      }
+    }
+    return loadMockLayout();
+  },
+
+  async saveLayout(layout: LayoutConfig): Promise<void> {
+    if (isTauriRuntime()) {
+      await invokeTauri('save_layout_config', { layout });
+      return;
+    }
+    saveMockLayout(layout);
+  },
+
+  async loadSettings(): Promise<AppSettingsSplit> {
+    if (isTauriRuntime()) {
+      try {
+        return await invokeTauri<AppSettingsSplit>('load_settings_split');
+      } catch {
+        return loadMockSettings();
+      }
+    }
+    return loadMockSettings();
+  },
+
+  async saveSettings(settings: AppSettingsSplit): Promise<void> {
+    if (isTauriRuntime()) {
+      await invokeTauri('save_settings_split', { settings });
+      return;
+    }
+    saveMockSettings(settings);
+  },
+
+  async applyOsIcon(
+    taskbarStyle: IconStyleId,
+    trayStyle: IconStyleId,
+    gridSize: 14 | 18 | 24,
+    seamOpacityPct: number
+  ): Promise<void> {
+    if (isTauriRuntime()) {
+      await invokeTauri('apply_os_icon', {
+        taskbarStyle,
+        trayStyle,
+        gridSize,
+        seamOpacityPct,
+      });
+      return;
+    }
+    pushMockActivity({
+      trace_id: `tr-icon-${Date.now()}`,
+      action_title: 'Смена иконки ОС',
+      module: 'Иконка',
+      status: 'ok',
+      message: `Предпросмотр: taskbar=${taskbarStyle}, tray=${trayStyle}, ${gridSize}×${gridSize}, швы ${seamOpacityPct}%`,
+      source: 'Mock IPC',
+      duration_ms: 4,
+    });
+  },
+
+  async openRutrackerAuthWindow(): Promise<void> {
+    if (isTauriRuntime()) {
+      await invokeTauri('open_rutracker_auth_window');
+      return;
+    }
+    pushMockActivity({
+      trace_id: `tr-auth-${Date.now()}`,
+      action_title: 'RuTracker WebView2',
+      module: 'Сеть',
+      status: 'warn',
+      message: 'Окно авторизации WebViewWindow доступно только в собранном Tauri-приложении',
+      source: 'Mock IPC',
+      duration_ms: 1,
+    });
+  },
+
+  async getMediaRows(): Promise<MediaRow[]> {
+    return getMockMediaRows();
+  },
+
+  async getMusicRows(): Promise<MediaRow[]> {
+    return getMockMusicRows();
+  },
+
+  async getServices(): Promise<ServiceItem[]> {
+    return getMockServices();
+  },
+
+  loadSnapshots(): ProfileSnapshot[] {
+    return loadMockSnapshots();
+  },
+
+  createSnapshot(label: string, design: DesignConfig, layout: LayoutConfig): ProfileSnapshot[] {
+    return createMockSnapshot(label, design, layout);
+  },
+
+  pushActivity(ev: Omit<ActivityEvent, 'id' | 'timestamp_ms'>): ActivityEvent[] {
+    return pushMockActivity(ev);
+  },
+
+  getActivity(): ActivityEvent[] {
+    return getMockActivity();
+  },
+
+  clearActivity(): void {
+    clearMockActivity();
+  },
+
+  subscribeActivity(fn: (events: ActivityEvent[]) => void): () => void {
+    const unsubMock = subscribeMockActivity(fn);
+    if (!isTauriRuntime()) {
+      return unsubMock;
+    }
+    const unsubEvent = listenTauriEvent<ActivityEvent>('asrx://activity', (ev) => {
+      pushMockActivity({
+        trace_id: ev.trace_id,
+        action_title: ev.action_title,
+        module: ev.module,
+        status: ev.status,
+        message: ev.message,
+        source: ev.source,
+        duration_ms: ev.duration_ms,
+      });
+    });
+    return () => {
+      unsubEvent();
+      unsubMock();
+    };
+  },
+
+  subscribeTelemetry(fn: (t: LiveTelemetry) => void): () => void {
+    if (!isTauriRuntime()) {
+      return startMockTelemetry(fn);
+    }
+    void invokeTauri<LiveTelemetry>('get_live_telemetry')
+      .then((t) => fn(t))
+      .catch(() => undefined);
+    return listenTauriEvent<LiveTelemetry>('asrx://telemetry', fn);
+  },
+
+  async loadTableTabs<T>(fallback: T): Promise<T> {
+    if (isTauriRuntime()) {
+      try {
+        const res = await invokeTauri<T | null>('load_table_tabs');
+        return res ?? fallback;
+      } catch {
+        // Fallback to localStorage below
+      }
+    }
+    try {
+      const raw = localStorage.getItem('asrx.table_v2_tabs.v2');
+      if (raw) return JSON.parse(raw) as T;
+    } catch {
+      // Ignore corrupt preview cache
+    }
+    return fallback;
+  },
+
+  async saveTableTabs<T>(store: T): Promise<void> {
+    if (isTauriRuntime()) {
+      await invokeTauri('save_table_tabs', { store });
+      return;
+    }
+    try {
+      localStorage.setItem('asrx.table_v2_tabs.v2', JSON.stringify(store));
+    } catch {
+      // Ignore storage quota errors in preview
+    }
+  },
+
+  async loadHeaderConfig<T>(fallback: T): Promise<T> {
+    if (isTauriRuntime()) {
+      try {
+        const res = await invokeTauri<T | null>('load_header_config');
+        return res ?? fallback;
+      } catch {
+        // Fallback to localStorage below
+      }
+    }
+    try {
+      const raw = localStorage.getItem('asrx.header_config.v2');
+      if (raw) return JSON.parse(raw) as T;
+    } catch {
+      // Ignore corrupt preview cache
+    }
+    return fallback;
+  },
+
+  async saveHeaderConfig<T>(config: T): Promise<void> {
+    if (isTauriRuntime()) {
+      await invokeTauri('save_header_config', { config });
+      return;
+    }
+    try {
+      localStorage.setItem('asrx.header_config.v2', JSON.stringify(config));
+    } catch {
+      // Ignore storage quota errors in preview
+    }
+  },
+
+  // --- Stage 3 live backend commands ---
+
+  async probeMatrix(url?: string): Promise<MatrixProbeResult> {
+    if (isTauriRuntime()) {
+      return invokeTauri<MatrixProbeResult>('probe_matrix_engine', { url });
+    }
+    pushMockActivity({
+      trace_id: `tr-mtx-${Date.now()}`,
+      action_title: 'Проверка движка MatriX',
+      module: 'MatriX',
+      status: 'ok',
+      message: `Preview: ${url || 'http://127.0.0.1:8090'} (14 мс)`,
+      source: 'Mock IPC',
+      duration_ms: 14,
+    });
+    return {
+      online: true,
+      url: url || 'http://127.0.0.1:8090',
+      version: 'MatriX.135 (preview)',
+      ping_ms: 14,
+      active_torrents: 2,
+      error: null,
+    };
+  },
+
+  async listMatrixTorrents(): Promise<MediaRow[]> {
+    if (isTauriRuntime()) {
+      try {
+        return await invokeTauri<MediaRow[]>('list_matrix_torrents');
+      } catch {
+        return [];
+      }
+    }
+    return getMockMediaRows();
+  },
+
+  async addMatrixTorrent(payload: AddTorrentPayload): Promise<MediaRow> {
+    if (isTauriRuntime()) {
+      return invokeTauri<MediaRow>('add_matrix_torrent', {
+        link: payload.link,
+        title: payload.title,
+        category: payload.category,
+      });
+    }
+    const cleanHash =
+      payload.link.match(/btih:([0-9a-f]{32,40})/i)?.[1]?.toLowerCase() ||
+      (/^[0-9a-f]{32,40}$/i.test(payload.link) ? payload.link.toLowerCase() : `preview${Date.now().toString(16)}`);
+    const row: MediaRow = {
+      id: `mtx-${cleanHash}`,
+      title: payload.title || `Раздача ${cleanHash.slice(0, 8)}`,
+      year: 2026,
+      type: 'Фильм',
+      raw_name: payload.link,
+      studio: 'MatriX',
+      tracker: 'Magnet',
+      playlist: payload.category || 'Мой',
+      quality: '1080p',
+      hdr: 'SDR',
+      kp: null,
+      imdb: null,
+      seeds: 24,
+      leechers: 5,
+      peers: 29,
+      size_gb: 4.8,
+      downloaded_gb: 0,
+      speed_dl_mb: 0,
+      speed_ul_mb: 0,
+      progress: 0,
+      ratio: 0,
+      eta: 'Поток',
+      status: 'Добавлено',
+      date_ts: Date.now(),
+      in_lib: true,
+      watched: false,
+      resume: '00:00',
+      opens: 0,
+      poster_tint: '76, 194, 255',
+      poster_code: (payload.title || 'MX').slice(0, 2).toUpperCase(),
+      infohash: cleanHash,
+      note: '',
+      files: [],
+      description: `Добавлено в предпросмотре: ${payload.link}`,
+    };
+    pushMockActivity({
+      trace_id: `tr-add-${Date.now()}`,
+      action_title: 'Добавлена раздача',
+      module: 'MatriX',
+      status: 'ok',
+      message: `Добавлено: ${row.title}`,
+      source: 'Mock IPC',
+      duration_ms: 42,
+    });
+    return row;
+  },
+
+  async removeMatrixTorrent(infohash: string): Promise<void> {
+    if (isTauriRuntime()) {
+      await invokeTauri('remove_matrix_torrent', { infohash });
+    }
+  },
+
+  async getMatrixStreamUrl(infohash: string, fileIndex = 1): Promise<string> {
+    if (isTauriRuntime()) {
+      return invokeTauri<string>('get_matrix_stream_url', { infohash, fileIndex });
+    }
+    return `http://127.0.0.1:8090/stream?link=${encodeURIComponent(infohash)}&index=${fileIndex}&play`;
+  },
+
+  async searchTorrents(query: string, mirror?: string): Promise<MediaRow[]> {
+    if (isTauriRuntime()) {
+      return invokeTauri<MediaRow[]>('search_torrents', { query, mirror });
+    }
+    const q = query.trim().toLowerCase();
+    const base = getMockMediaRows();
+    const filtered = q
+      ? base.filter((r) => r.title.toLowerCase().includes(q) || r.tracker.toLowerCase().includes(q))
+      : base;
+    pushMockActivity({
+      trace_id: `tr-srch-${Date.now()}`,
+      action_title: 'Агрегированный поиск',
+      module: 'Поиск',
+      status: 'ok',
+      message: `«${query}» — найдено ${filtered.length} (preview)`,
+      source: 'Mock JacRed',
+      duration_ms: 85,
+    });
+    return filtered;
+  },
+
+  async upsertMediaNote(infohash: string, note: string): Promise<void> {
+    if (isTauriRuntime()) {
+      await invokeTauri('upsert_media_note', { infohash, note });
+    }
+  },
+
+  async toggleMediaFlag(infohash: string, field: 'in_lib' | 'watched' | 'liked', value: boolean): Promise<void> {
+    if (isTauriRuntime()) {
+      await invokeTauri('toggle_media_flag', { infohash, field, value });
+    }
+  },
+
+  async getMediaStatesMap(): Promise<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>> {
+    if (isTauriRuntime()) {
+      try {
+        return await invokeTauri('get_media_states_map');
+      } catch {
+        return {};
+      }
+    }
+    return {};
+  },
+
+  async listHistoryRows(limit = 100): Promise<MediaRow[]> {
+    if (isTauriRuntime()) {
+      try {
+        return await invokeTauri<MediaRow[]>('list_history_rows', { limit });
+      } catch {
+        return [];
+      }
+    }
+    return getMockMediaRows().slice(0, limit);
+  },
+
+  async getP2pMessages(room?: string): Promise<P2pMessageRecord[]> {
+    if (isTauriRuntime()) {
+      try {
+        return await invokeTauri<P2pMessageRecord[]>('get_p2p_messages', { room });
+      } catch {
+        return readMockP2p();
+      }
+    }
+    const all = readMockP2p();
+    return room ? all.filter((m) => m.room === room) : all;
+  },
+
+  async postP2pMessage(room: string, author: string, text: string): Promise<P2pMessageRecord> {
+    if (isTauriRuntime()) {
+      return invokeTauri<P2pMessageRecord>('post_p2p_message', { room, author, text });
+    }
+    const list = readMockP2p();
+    const rec: P2pMessageRecord = {
+      id: Date.now(),
+      room,
+      author,
+      time: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
+      text,
+    };
+    try {
+      localStorage.setItem(MOCK_P2P_STORAGE_KEY, JSON.stringify([...list, rec]));
+    } catch {
+      // ignore storage quota errors
+    }
+    return rec;
+  },
+
+  async inspectSidecars(): Promise<SidecarInfo[]> {
+    if (isTauriRuntime()) {
+      return invokeTauri<SidecarInfo[]>('inspect_sidecars');
+    }
+    return MOCK_SIDECARS;
+  },
+
+  async launchPlayerStream(url: string, customPath?: string): Promise<string> {
+    if (isTauriRuntime()) {
+      return invokeTauri<string>('launch_player_stream', { url, customPath });
+    }
+    return `Preview libmpv: ${url}`;
+  },
+
+  async probeWebDav(url: string, username?: string, password?: string): Promise<WebDavProbeResult> {
+    if (isTauriRuntime()) {
+      return invokeTauri<WebDavProbeResult>('probe_webdav_endpoint', { url, username, password });
+    }
+    const ok = /^https?:\/\//i.test(url.trim());
+    return {
+      ok,
+      status_code: ok ? 207 : 0,
+      latency_ms: ok ? 62 : 0,
+      message: ok ? `Preview: WebDAV доступен (HTTP 207, 62 мс)` : 'Укажите корректный URL WebDAV (http/https)',
+    };
+  },
+
+  async listProfileSnapshotsMeta(): Promise<ProfileSnapshotMeta[]> {
+    if (isTauriRuntime()) {
+      return invokeTauri<ProfileSnapshotMeta[]>('list_profile_snapshots');
+    }
+    return loadMockSnapshots().map((s) => ({
+      id: s.id,
+      label: s.label,
+      created_at: s.created_at,
+      size_bytes: 2048,
+    }));
+  },
+
+  async exportProfileArchiveZip(): Promise<ProfileArchiveResult> {
+    if (isTauriRuntime()) {
+      return invokeTauri<ProfileArchiveResult>('export_profile_archive_zip');
+    }
+    pushMockActivity({
+      trace_id: `tr-zip-${Date.now()}`,
+      action_title: 'Архив профиля .zip',
+      module: 'Бэкап',
+      status: 'ok',
+      message: 'Preview: архивация design+layout+settings+table+header доступна в Tauri-сборке',
+      source: 'Mock IPC',
+      duration_ms: 12,
+    });
+    return {
+      path: 'UserData/Backups/AsrX_profile_preview.zip',
+      files_count: 5,
+      size_bytes: 18432,
+    };
+  },
+
+  async revealUserDataFolder(): Promise<string> {
+    if (isTauriRuntime()) {
+      return invokeTauri<string>('reveal_userdata_folder');
+    }
+    return 'Открытие папки UserData доступно в собранном Tauri-приложении';
+  },
+};

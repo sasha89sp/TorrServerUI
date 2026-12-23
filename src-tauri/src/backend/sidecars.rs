@@ -1,0 +1,350 @@
+//! Sidecar Hub inspection, external player launcher, WebDAV probe, rolling snapshots, and `.zip` archive export.
+
+use std::fs::{self, File};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+use chrono::Local;
+use reqwest::Client;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipWriter};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SidecarInfo {
+    pub id: String,
+    pub label: String,
+    pub binary_name: String,
+    pub found: bool,
+    pub source: String,
+    pub path: String,
+    pub size_mb: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WebDavProbeResult {
+    pub ok: bool,
+    pub status_code: u16,
+    pub latency_ms: u64,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProfileSnapshotMeta {
+    pub id: String,
+    pub label: String,
+    pub created_at: i64,
+    pub size_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProfileArchiveResult {
+    pub path: String,
+    pub files_count: usize,
+    pub size_bytes: u64,
+}
+
+const MAX_SNAPSHOTS: usize = 5;
+
+fn sidecar_specs() -> Vec<(&'static str, &'static str, &'static [&'static str])> {
+    if cfg!(target_os = "windows") {
+        vec![
+            ("matrix", "TorrServer MatriX", &["TorrServer-windows-amd64.exe", "TorrServer.exe"]),
+            ("mpv", "Плеер libmpv / mpv", &["mpv.exe"]),
+            ("rqbit", "Офлайн-загрузчик rqbit", &["rqbit.exe"]),
+            ("aria2c", "HTTP/Hybrid aria2c", &["aria2c.exe"]),
+            ("tor", "Сеть Tor", &["tor.exe"]),
+            ("lyrebird", "Tor obfs4 lyrebird", &["lyrebird.exe"]),
+            ("wireproxy", "AmneziaWG wireproxy", &["wireproxy.exe", "awg-proxy.exe"]),
+            ("ffmpeg", "Медиа-инструмент ffmpeg", &["ffmpeg.exe"]),
+            ("ytdlp", "Аудио yt-dlp", &["yt-dlp.exe"]),
+            ("asrx_p2p", "Сообщество asrx-p2p", &["asrx-p2p.exe"]),
+        ]
+    } else {
+        vec![
+            ("matrix", "TorrServer MatriX", &["TorrServer", "TorrServer-linux-amd64", "TorrServer-darwin-arm64"]),
+            ("mpv", "Плеер libmpv / mpv", &["mpv"]),
+            ("rqbit", "Офлайн-загрузчик rqbit", &["rqbit"]),
+            ("aria2c", "HTTP/Hybrid aria2c", &["aria2c"]),
+            ("tor", "Сеть Tor", &["tor"]),
+            ("lyrebird", "Tor obfs4 lyrebird", &["lyrebird"]),
+            ("wireproxy", "AmneziaWG wireproxy", &["wireproxy", "awg-proxy"]),
+            ("ffmpeg", "Медиа-инструмент ffmpeg", &["ffmpeg"]),
+            ("ytdlp", "Аудио yt-dlp", &["yt-dlp"]),
+            ("asrx_p2p", "Сообщество asrx-p2p", &["asrx-p2p"]),
+        ]
+    }
+}
+
+pub fn find_binary_on_disk(userdata_dir: &Path, names: &[&str]) -> Option<(PathBuf, &'static str)> {
+    let user_dirs = [
+        userdata_dir.join("Bin"),
+        userdata_dir.join("torrserver"),
+        userdata_dir.join("Tools"),
+        userdata_dir.join("Players"),
+    ];
+    for dir in &user_dirs {
+        for name in names {
+            let p = dir.join(name);
+            if p.is_file() {
+                return Some((p, "UserData"));
+            }
+        }
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(exe_dir) = exe.parent() {
+            let bundled_dirs = [
+                exe_dir.to_path_buf(),
+                exe_dir.join("sidecars"),
+                exe_dir.join("bin"),
+                exe_dir.join("tools"),
+            ];
+            for dir in &bundled_dirs {
+                for name in names {
+                    let p = dir.join(name);
+                    if p.is_file() {
+                        return Some((p, "Bundled"));
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+pub fn inspect_all_sidecars(userdata_dir: &Path) -> Vec<SidecarInfo> {
+    sidecar_specs()
+        .into_iter()
+        .map(|(id, label, names)| {
+            if let Some((path, source)) = find_binary_on_disk(userdata_dir, names) {
+                let bytes = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+                SidecarInfo {
+                    id: id.to_string(),
+                    label: label.to_string(),
+                    binary_name: names[0].to_string(),
+                    found: true,
+                    source: source.to_string(),
+                    path: path.to_string_lossy().to_string(),
+                    size_mb: ((bytes as f64 / (1024.0 * 1024.0)) * 10.0).round() / 10.0,
+                }
+            } else {
+                SidecarInfo {
+                    id: id.to_string(),
+                    label: label.to_string(),
+                    binary_name: names[0].to_string(),
+                    found: false,
+                    source: "Не найден".to_string(),
+                    path: String::new(),
+                    size_mb: 0.0,
+                }
+            }
+        })
+        .collect()
+}
+
+pub fn launch_external_player(
+    userdata_dir: &Path,
+    stream_url: &str,
+    custom_player_path: Option<&str>,
+) -> Result<String, String> {
+    let target_url = stream_url.trim();
+    if target_url.is_empty() {
+        return Err("Пустой URL потока".to_string());
+    }
+
+    if let Some(custom) = custom_player_path {
+        let p = Path::new(custom.trim());
+        if p.is_file() {
+            Command::new(p)
+                .arg(target_url)
+                .spawn()
+                .map_err(|e| format!("Не удалось запустить плеер {}: {e}", p.display()))?;
+            return Ok(format!("Запущен внешний плеер: {}", p.display()));
+        }
+    }
+
+    let mpv_names = if cfg!(target_os = "windows") { &["mpv.exe"][..] } else { &["mpv"][..] };
+    if let Some((mpv_path, _)) = find_binary_on_disk(userdata_dir, mpv_names) {
+        Command::new(&mpv_path)
+            .arg(target_url)
+            .spawn()
+            .map_err(|e| format!("Не удалось запустить mpv: {e}"))?;
+        return Ok(format!("Запущен mpv: {}", mpv_path.display()));
+    }
+
+    let status = if cfg!(target_os = "windows") {
+        Command::new("cmd").args(["/C", "start", "", target_url]).spawn()
+    } else if cfg!(target_os = "macos") {
+        Command::new("open").arg(target_url).spawn()
+    } else {
+        Command::new("xdg-open").arg(target_url).spawn()
+    };
+    status.map_err(|e| format!("Не удалось открыть системный плеер: {e}"))?;
+    Ok("Передано в системный плеер".to_string())
+}
+
+pub async fn probe_webdav(
+    http: &Client,
+    url: &str,
+    username: Option<&str>,
+    password: Option<&str>,
+) -> WebDavProbeResult {
+    let trimmed = url.trim().trim_end_matches('/');
+    if !trimmed.starts_with("http://") && !trimmed.starts_with("https://") {
+        return WebDavProbeResult {
+            ok: false,
+            status_code: 0,
+            latency_ms: 0,
+            message: "Укажите корректный URL WebDAV (http/https)".to_string(),
+        };
+    }
+    let t0 = Instant::now();
+    let method = reqwest::Method::from_bytes(b"PROPFIND").unwrap_or(reqwest::Method::OPTIONS);
+    let mut req = http
+        .request(method, trimmed)
+        .header("Depth", "0")
+        .timeout(Duration::from_secs(6));
+    if let Some(user) = username.filter(|s| !s.trim().is_empty()) {
+        req = req.basic_auth(user.trim(), password);
+    }
+    match req.send().await {
+        Ok(resp) => {
+            let code = resp.status().as_u16();
+            let ms = t0.elapsed().as_millis() as u64;
+            let ok = (200..300).contains(&code) || code == 207;
+            WebDavProbeResult {
+                ok,
+                status_code: code,
+                latency_ms: ms,
+                message: if ok {
+                    format!("WebDAV доступен (HTTP {code}, {ms} мс)")
+                } else {
+                    format!("Ответ сервера WebDAV: HTTP {code}")
+                },
+            }
+        }
+        Err(err) => WebDavProbeResult {
+            ok: false,
+            status_code: 0,
+            latency_ms: t0.elapsed().as_millis() as u64,
+            message: format!("Ошибка подключения WebDAV: {err}"),
+        },
+    }
+}
+
+pub fn snapshots_dir(userdata_dir: &Path) -> PathBuf {
+    userdata_dir.join("Backups").join("argus_snapshots")
+}
+
+pub fn save_snapshot(userdata_dir: &Path, label: &str, design: Value, layout: Value) -> Result<ProfileSnapshotMeta, String> {
+    let dir = snapshots_dir(userdata_dir);
+    fs::create_dir_all(&dir).map_err(|e| format!("Cannot create snapshots dir: {e}"))?;
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    let id = format!("snap_{now_ms}");
+    let path = dir.join(format!("{id}.json"));
+    let payload = serde_json::json!({
+        "id": id,
+        "label": label,
+        "created_at": now_ms,
+        "design": design,
+        "layout": layout,
+    });
+    let encoded = serde_json::to_string_pretty(&payload).map_err(|e| e.to_string())?;
+    fs::write(&path, encoded.as_bytes()).map_err(|e| e.to_string())?;
+
+    // Prune older snapshots beyond MAX_SNAPSHOTS
+    let mut entries: Vec<_> = fs::read_dir(&dir)
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .filter(|e| e.path().extension().and_then(|s| s.to_str()) == Some("json"))
+        .collect();
+    entries.sort_by_key(|e| e.file_name());
+    while entries.len() > MAX_SNAPSHOTS {
+        let oldest = entries.remove(0);
+        let _ = fs::remove_file(oldest.path());
+    }
+
+    Ok(ProfileSnapshotMeta {
+        id,
+        label: label.to_string(),
+        created_at: now_ms,
+        size_bytes: encoded.len() as u64,
+    })
+}
+
+pub fn list_snapshots(userdata_dir: &Path) -> Vec<ProfileSnapshotMeta> {
+    let dir = snapshots_dir(userdata_dir);
+    let Ok(rd) = fs::read_dir(&dir) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for entry in rd.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|s| s.to_str()) != Some("json") {
+            continue;
+        }
+        if let Ok(raw) = fs::read_to_string(&path) {
+            if let Ok(v) = serde_json::from_str::<Value>(&raw) {
+                out.push(ProfileSnapshotMeta {
+                    id: v.get("id").and_then(|x| x.as_str()).unwrap_or("snap").to_string(),
+                    label: v.get("label").and_then(|x| x.as_str()).unwrap_or("Снимок").to_string(),
+                    created_at: v.get("created_at").and_then(|x| x.as_i64()).unwrap_or(0),
+                    size_bytes: raw.len() as u64,
+                });
+            }
+        }
+    }
+    out.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+    out
+}
+
+pub fn load_snapshot_payload(userdata_dir: &Path, id: &str) -> Result<Value, String> {
+    let safe_id: String = id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+        .collect();
+    let path = snapshots_dir(userdata_dir).join(format!("{safe_id}.json"));
+    let raw = fs::read_to_string(&path).map_err(|e| format!("Снимок не найден: {e}"))?;
+    serde_json::from_str(&raw).map_err(|e| format!("Некорректный JSON снимка: {e}"))
+}
+
+pub fn export_profile_zip(userdata_dir: &Path) -> Result<ProfileArchiveResult, String> {
+    let backups_dir = userdata_dir.join("Backups");
+    fs::create_dir_all(&backups_dir).map_err(|e| e.to_string())?;
+    let stamp = Local::now().format("%Y%m%d_%H%M%S");
+    let zip_path = backups_dir.join(format!("AsrX_profile_{stamp}.zip"));
+    let file = File::create(&zip_path).map_err(|e| format!("Cannot create archive: {e}"))?;
+    let mut writer = ZipWriter::new(file);
+    let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+
+    let files = [
+        "design.json",
+        "layout.json",
+        "settings.json",
+        "table_v2_tabs.json",
+        "header_config.json",
+    ];
+    let mut count = 0usize;
+    for name in files {
+        let p = userdata_dir.join(name);
+        if !p.is_file() {
+            continue;
+        }
+        let mut buf = Vec::new();
+        if File::open(&p).and_then(|mut f| f.read_to_end(&mut buf)).is_ok() {
+            if writer.start_file(name, opts).is_ok() && writer.write_all(&buf).is_ok() {
+                count += 1;
+            }
+        }
+    }
+    writer.finish().map_err(|e| format!("ZIP finish error: {e}"))?;
+    let size_bytes = fs::metadata(&zip_path).map(|m| m.len()).unwrap_or(0);
+    Ok(ProfileArchiveResult {
+        path: zip_path.to_string_lossy().to_string(),
+        files_count: count,
+        size_bytes,
+    })
+}

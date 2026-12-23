@@ -6,8 +6,10 @@
 ## Приоритет платформ и сборка
 - Порядок реализации: **Windows x64 (portable)** → Android → Linux → macOS → iOS.
 - Среда разработки: Google AI Studio Build → коммит в GitHub → автосборка GitHub Actions (на текущем этапе — Windows x64 portable `.exe`).
-- Стек: **100% Rust + Slint UI**. Веб-технологии для нативного интерфейса запрещены. Единственное исключение — изолированное опциональное окно системного Edge WebView2 (`wry`) исключительно для ручной авторизации и обхода Cloudflare на RuTracker.
-- Веб-файлы в `src/` и `public/` служат исключительно для визуализации прототипа в Google AI Studio Build и не входят в бинарник `TorrServerUI.exe`.
+- Стек (параллельная миграция, ADR-104):
+  - **Резервная текущая ветка (откат):** `Rust + Slint UI` (`crates/ui`, `crates/app`, существующие 5 workflow CI — не изменяются до завершения миграции).
+  - **Целевая ветка (Этап 1 готов):** `Rust + Tauri v2` (`src-tauri/`) + `React + TypeScript + Vite` (`src/` — живой предпросмотр в Google AI Studio Build и единый фронтенд для Windows x64 portable, macOS DMG, Linux AppImage и будущего Tauri Mobile).
+  - Авторизация RuTracker и обход Cloudflare в Tauri v2 выполняются через изолированное второе `WebviewWindow` (`open_rutracker_auth_window`) без отдельного `wry = "0.47"`.
 
 ## Жёсткие правила работы
 1. **Лимит размера файла:** любой файл кода (`.rs`, `.slint`) строго до **400–500 строк**. При приближении к лимиту файл разбивается на подмодули заранее.

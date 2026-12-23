@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capability for the main AsrX window",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-set-icon",
+    "core:webview:allow-create-webview-window",
+    "dialog:default",
+    "clipboard-manager:default",
+    "opener:default",
+    "notification:default"
+  ]
+}

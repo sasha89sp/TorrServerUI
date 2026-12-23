@@ -1,0 +1,268 @@
+//! SQLite WAL persistence (`UserData/app_data.db`) for AsrX Tauri v2 Stage 3.
+//! Keeps schema compatible with `crates/infra/src/db.rs` and stores notes, flags, history, and P2P chat.
+
+use std::fs;
+use std::path::Path;
+use std::sync::Mutex;
+
+use chrono::Utc;
+use rusqlite::{params, Connection};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DbMediaRowPatch {
+    pub id: String,
+    pub field: String,
+    pub value: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct P2pMessageRecord {
+    pub id: i64,
+    pub room: String,
+    pub author: String,
+    pub time: String,
+    pub text: String,
+}
+
+pub struct AppDb {
+    conn: Mutex<Connection>,
+}
+
+impl AppDb {
+    pub fn open(path: &Path) -> Result<Self, String> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("Cannot create DB directory {}: {e}", parent.display()))?;
+        }
+        let conn = Connection::open(path)
+            .map_err(|e| format!("SQLite open failed {}: {e}", path.display()))?;
+        let db = Self {
+            conn: Mutex::new(conn),
+        };
+        db.init_schema()?;
+        Ok(db)
+    }
+
+    pub fn open_in_memory() -> Result<Self, String> {
+        let conn = Connection::open_in_memory()
+            .map_err(|e| format!("SQLite in-memory open failed: {e}"))?;
+        let db = Self {
+            conn: Mutex::new(conn),
+        };
+        db.init_schema()?;
+        Ok(db)
+    }
+
+    fn init_schema(&self) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        conn.execute_batch(
+            "PRAGMA journal_mode = WAL;
+             PRAGMA busy_timeout = 5000;
+             CREATE TABLE IF NOT EXISTS kv_meta (
+                 key TEXT PRIMARY KEY,
+                 value TEXT NOT NULL,
+                 updated_at INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS asrx_media_state (
+                 infohash TEXT PRIMARY KEY,
+                 in_lib INTEGER NOT NULL DEFAULT 0,
+                 watched INTEGER NOT NULL DEFAULT 0,
+                 liked INTEGER NOT NULL DEFAULT 0,
+                 opens INTEGER NOT NULL DEFAULT 0,
+                 note TEXT NOT NULL DEFAULT '',
+                 updated_at INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS asrx_history (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 infohash TEXT NOT NULL,
+                 title TEXT NOT NULL,
+                 payload_json TEXT NOT NULL,
+                 opened_at INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS asrx_p2p_messages (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 room TEXT NOT NULL,
+                 author TEXT NOT NULL,
+                 text TEXT NOT NULL,
+                 created_at INTEGER NOT NULL
+             );",
+        )
+        .map_err(|e| format!("SQLite schema init error: {e}"))?;
+
+        let count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM asrx_p2p_messages", [], |r| r.get(0))
+            .unwrap_or(0);
+        if count == 0 {
+            let now = Utc::now().timestamp();
+            let _ = conn.execute(
+                "INSERT INTO asrx_p2p_messages(room, author, text, created_at) VALUES(?1, ?2, ?3, ?4)",
+                params!["ru", "argus_node_07", "Локальное хранилище SQLite WAL подключено. Ретранслятор asrx-p2p готов.", now - 600],
+            );
+            let _ = conn.execute(
+                "INSERT INTO asrx_p2p_messages(room, author, text, created_at) VALUES(?1, ?2, ?3, ?4)",
+                params!["kino", "cinema_fan", "Вышла раздача Разделение S02E03 в 1080p HDR10 — 620 сидов на RuTor.", now - 300],
+            );
+            let _ = conn.execute(
+                "INSERT INTO asrx_p2p_messages(room, author, text, created_at) VALUES(?1, ?2, ?3, ?4)",
+                params!["music", "hi_res_lab", "Поделился подборкой FLAC 24-bit саундтреков (ReplayGain откалиброван).", now - 120],
+            );
+        }
+        Ok(())
+    }
+
+    pub fn upsert_note(&self, infohash: &str, note: &str) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        let now = Utc::now().timestamp();
+        conn.execute(
+            "INSERT INTO asrx_media_state(infohash, note, updated_at) VALUES(?1, ?2, ?3)
+             ON CONFLICT(infohash) DO UPDATE SET note = excluded.note, updated_at = excluded.updated_at",
+            params![infohash.to_lowercase(), note, now],
+        )
+        .map_err(|e| format!("upsert_note error: {e}"))?;
+        Ok(())
+    }
+
+    pub fn toggle_flag(&self, infohash: &str, field: &str, value: bool) -> Result<(), String> {
+        let col = match field {
+            "in_lib" => "in_lib",
+            "watched" => "watched",
+            "liked" => "liked",
+            _ => return Err(format!("Unsupported flag field: {field}")),
+        };
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        let now = Utc::now().timestamp();
+        let val_i = if value { 1i64 } else { 0i64 };
+        let sql = format!(
+            "INSERT INTO asrx_media_state(infohash, {col}, updated_at) VALUES(?1, ?2, ?3)
+             ON CONFLICT(infohash) DO UPDATE SET {col} = excluded.{col}, updated_at = excluded.updated_at"
+        );
+        conn.execute(&sql, params![infohash.to_lowercase(), val_i, now])
+            .map_err(|e| format!("toggle_flag error: {e}"))?;
+        Ok(())
+    }
+
+    pub fn get_media_states_map(&self) -> Result<Value, String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        let mut stmt = conn
+            .prepare("SELECT infohash, in_lib, watched, liked, opens, note FROM asrx_media_state")
+            .map_err(|e| format!("prepare error: {e}"))?;
+        let mut map = serde_json::Map::new();
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    json!({
+                        "in_lib": r.get::<_, i64>(1)? != 0,
+                        "watched": r.get::<_, i64>(2)? != 0,
+                        "liked": r.get::<_, i64>(3)? != 0,
+                        "opens": r.get::<_, i64>(4)?,
+                        "note": r.get::<_, String>(5)?,
+                    }),
+                ))
+            })
+            .map_err(|e| format!("query error: {e}"))?;
+        for row in rows.flatten() {
+            map.insert(row.0, row.1);
+        }
+        Ok(Value::Object(map))
+    }
+
+    pub fn record_history(&self, infohash: &str, title: &str, payload: &Value) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        let now = Utc::now().timestamp();
+        let encoded = serde_json::to_string(payload).unwrap_or_else(|_| "{}".to_string());
+        conn.execute(
+            "INSERT INTO asrx_history(infohash, title, payload_json, opened_at) VALUES(?1, ?2, ?3, ?4)",
+            params![infohash.to_lowercase(), title, encoded, now],
+        )
+        .map_err(|e| format!("record_history error: {e}"))?;
+        conn.execute(
+            "INSERT INTO asrx_media_state(infohash, opens, updated_at) VALUES(?1, 1, ?2)
+             ON CONFLICT(infohash) DO UPDATE SET opens = opens + 1, updated_at = excluded.updated_at",
+            params![infohash.to_lowercase(), now],
+        )
+        .ok();
+        Ok(())
+    }
+
+    pub fn list_history(&self, limit: usize) -> Result<Vec<Value>, String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        let mut stmt = conn
+            .prepare("SELECT payload_json, opened_at FROM asrx_history ORDER BY opened_at DESC LIMIT ?1")
+            .map_err(|e| format!("list_history prepare: {e}"))?;
+        let rows = stmt
+            .query_map(params![limit as i64], |r| {
+                let raw: String = r.get(0)?;
+                let ts: i64 = r.get(1)?;
+                Ok((raw, ts))
+            })
+            .map_err(|e| format!("list_history query: {e}"))?;
+        let mut out = Vec::new();
+        for item in rows.flatten() {
+            if let Ok(mut v) = serde_json::from_str::<Value>(&item.0) {
+                if let Some(obj) = v.as_object_mut() {
+                    obj.insert("date_ts".to_string(), json!(item.1 * 1000));
+                }
+                out.push(v);
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn list_p2p_messages(&self, room: Option<&str>) -> Result<Vec<P2pMessageRecord>, String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        let sql = if room.is_some() {
+            "SELECT id, room, author, text, created_at FROM asrx_p2p_messages WHERE room = ?1 ORDER BY id ASC LIMIT 200"
+        } else {
+            "SELECT id, room, author, text, created_at FROM asrx_p2p_messages ORDER BY id ASC LIMIT 300"
+        };
+        let mut stmt = conn.prepare(sql).map_err(|e| format!("p2p prepare: {e}"))?;
+        let mapper = |r: &rusqlite::Row<'_>| {
+            let ts: i64 = r.get(4)?;
+            let time_str = chrono::DateTime::from_timestamp(ts, 0)
+                .map(|dt| dt.with_timezone(&chrono::Local).format("%H:%M").to_string())
+                .unwrap_or_else(|| "—".to_string());
+            Ok(P2pMessageRecord {
+                id: r.get(0)?,
+                room: r.get(1)?,
+                author: r.get(2)?,
+                text: r.get(3)?,
+                time: time_str,
+            })
+        };
+        let mut out = Vec::new();
+        if let Some(rm) = room {
+            let rows = stmt.query_map(params![rm], mapper).map_err(|e| format!("p2p query: {e}"))?;
+            for r in rows.flatten() {
+                out.push(r);
+            }
+        } else {
+            let rows = stmt.query_map([], mapper).map_err(|e| format!("p2p query: {e}"))?;
+            for r in rows.flatten() {
+                out.push(r);
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn insert_p2p_message(&self, room: &str, author: &str, text: &str) -> Result<P2pMessageRecord, String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        let now = Utc::now().timestamp();
+        conn.execute(
+            "INSERT INTO asrx_p2p_messages(room, author, text, created_at) VALUES(?1, ?2, ?3, ?4)",
+            params![room, author, text, now],
+        )
+        .map_err(|e| format!("insert_p2p_message: {e}"))?;
+        let id = conn.last_insert_rowid();
+        let time = chrono::Local::now().format("%H:%M").to_string();
+        Ok(P2pMessageRecord {
+            id,
+            room: room.to_string(),
+            author: author.to_string(),
+            text: text.to_string(),
+            time,
+        })
+    }
+}
