@@ -2,9 +2,10 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Default capability for the main AsrX window",
-  "windows": ["main"],
+  "windows": ["main", "splash"],
   "permissions": [
     "core:default",
+    "core:event:default",
     "core:window:allow-set-icon",
     "core:webview:allow-create-webview-window",
     "dialog:default",

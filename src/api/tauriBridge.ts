@@ -16,8 +16,10 @@ import type {
   ServiceItem,
 } from '../types/argus';
 import type {
+  AboutBundlePayload,
   AddTorrentPayload,
   AppUpdateCheckResult,
+  DiagnosticsSnapshot,
   MatrixProbeResult,
   P2pMessageRecord,
   PlaylistExportResult,
@@ -27,7 +29,9 @@ import type {
   ProfileArchiveResult,
   ProfileSnapshotMeta,
   RunningSidecarInfo,
+  SelfCheckItem,
   SidecarInfo,
+  UpdateProgressEvent,
   WebDavProbeResult,
 } from '../types/stage3';
 import {
@@ -142,8 +146,73 @@ function readMockP2p(): P2pMessageRecord[] {
   ];
 }
 
+const tauriActivityList: ActivityEvent[] = [];
+const tauriActivityListeners = new Set<(events: ActivityEvent[]) => void>();
+let tauriActivityHydrated = false;
+
+function emitTauriActivity(): void {
+  const snap = [...tauriActivityList];
+  tauriActivityListeners.forEach((fn) => fn(snap));
+}
+
+function pushTauriActivityEvent(ev: ActivityEvent): void {
+  if (ev.update_key) {
+    const idx = tauriActivityList.findIndex(
+      (x) => x.update_key === ev.update_key && x.trace_id === ev.trace_id
+    );
+    if (idx >= 0) {
+      tauriActivityList[idx] = ev;
+      emitTauriActivity();
+      return;
+    }
+  }
+  const existsIdx = tauriActivityList.findIndex((x) => x.id === ev.id);
+  if (existsIdx >= 0) {
+    tauriActivityList[existsIdx] = ev;
+  } else {
+    tauriActivityList.push(ev);
+    if (tauriActivityList.length > 300) {
+      tauriActivityList.splice(0, tauriActivityList.length - 300);
+    }
+  }
+  emitTauriActivity();
+}
+
 export const tauriBridge = {
   isTauri: isTauriRuntime,
+
+  async getBootProgress(): Promise<number> {
+    if (isTauriRuntime()) {
+      try {
+        return await invokeTauri<number>('get_boot_progress');
+      } catch {
+        return 100;
+      }
+    }
+    return 100;
+  },
+
+  async reportBootProgress(progress: number): Promise<void> {
+    if (isTauriRuntime()) {
+      await invokeTauri('report_boot_progress', { progress: Math.round(progress) }).catch(() => undefined);
+    }
+  },
+
+  subscribeBootProgress(fn: (progress: number) => void): () => void {
+    if (!isTauriRuntime()) return () => undefined;
+    return listenTauriEvent<number>('asrx://boot-progress', fn);
+  },
+
+  subscribeEnginesBooted(fn: () => void): () => void {
+    if (!isTauriRuntime()) return () => undefined;
+    return listenTauriEvent<boolean>('asrx://engines-booted', () => fn());
+  },
+
+  async finishSplashTransition(): Promise<void> {
+    if (isTauriRuntime()) {
+      await invokeTauri('finish_splash_transition').catch(() => undefined);
+    }
+  },
 
   async getRuntimeInfo(): Promise<RuntimeInfo> {
     if (isTauriRuntime()) {
@@ -282,36 +351,56 @@ export const tauriBridge = {
   },
 
   pushActivity(ev: Omit<ActivityEvent, 'id' | 'timestamp_ms'>): ActivityEvent[] {
+    if (isTauriRuntime()) {
+      pushTauriActivityEvent({
+        ...ev,
+        id: Date.now() + Math.floor(Math.random() * 1000),
+        timestamp_ms: Date.now(),
+      });
+      return [...tauriActivityList];
+    }
     return pushMockActivity(ev);
   },
 
   getActivity(): ActivityEvent[] {
+    if (isTauriRuntime()) {
+      return [...tauriActivityList];
+    }
     return getMockActivity();
   },
 
   clearActivity(): void {
+    if (isTauriRuntime()) {
+      tauriActivityList.length = 0;
+      emitTauriActivity();
+      void invokeTauri('clear_activity_log').catch(() => undefined);
+      return;
+    }
     clearMockActivity();
   },
 
   subscribeActivity(fn: (events: ActivityEvent[]) => void): () => void {
-    const unsubMock = subscribeMockActivity(fn);
     if (!isTauriRuntime()) {
-      return unsubMock;
+      return subscribeMockActivity(fn);
+    }
+    tauriActivityListeners.add(fn);
+    fn([...tauriActivityList]);
+    if (!tauriActivityHydrated) {
+      tauriActivityHydrated = true;
+      void invokeTauri<ActivityEvent[]>('get_activity_log')
+        .then((initial) => {
+          for (const item of initial) {
+            pushTauriActivityEvent(item);
+          }
+        })
+        .catch(() => undefined);
     }
     const unsubEvent = listenTauriEvent<ActivityEvent>('asrx://activity', (ev) => {
-      pushMockActivity({
-        trace_id: ev.trace_id,
-        action_title: ev.action_title,
-        module: ev.module,
-        status: ev.status,
-        message: ev.message,
-        source: ev.source,
-        duration_ms: ev.duration_ms,
-      });
+      pushTauriActivityEvent(ev);
     });
     return () => {
       unsubEvent();
-      unsubMock();
+      tauriActivityListeners.delete(fn);
     };
   },
 
@@ -730,9 +819,12 @@ export const tauriBridge = {
     return had;
   },
 
-  async checkAppUpdate(repo?: string): Promise<AppUpdateCheckResult> {
+  async checkAppUpdate(repo?: string, includePrereleases = true): Promise<AppUpdateCheckResult> {
     if (isTauriRuntime()) {
-      return invokeTauri<AppUpdateCheckResult>('check_app_update', { repo });
+      return invokeTauri<AppUpdateCheckResult>('check_app_update', {
+        repo,
+        includePrereleases,
+      });
     }
     pushMockActivity({
       trace_id: `tr-upd-${Date.now()}`,
@@ -747,12 +839,123 @@ export const tauriBridge = {
       current_version: '1.5.1',
       latest_version: 'v1.5.1',
       has_update: false,
+      prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
       asset_name: 'AsrX-tauri-windows-x64-portable.zip',
       asset_url: '',
-      notes_preview: 'Этап 4 (предпросмотр): управление процессами сайдкаров, проверка обновлений GitHub и план переключения на Tauri v2.',
+      asset_size_bytes: 0,
+      checksums_url: null,
+      install_supported: false,
+      notes_preview: 'Предпросмотр в браузере. Внутри Tauri-сборки доступна загрузка и горячая замена бинарника.',
       error: null,
     };
+  },
+
+  async downloadAndInstallUpdate(
+    assetUrl: string,
+    assetName: string,
+    checksumsUrl?: string | null
+  ): Promise<string> {
+    if (!isTauriRuntime()) {
+      throw new Error('Установка обновления доступна только в собранном приложении AsrX');
+    }
+    return invokeTauri<string>('download_and_install_app_update', {
+      assetUrl,
+      assetName,
+      checksumsUrl: checksumsUrl || null,
+    });
+  },
+
+  subscribeUpdateProgress(fn: (ev: UpdateProgressEvent) => void): () => void {
+    if (!isTauriRuntime()) return () => undefined;
+    return listenTauriEvent<UpdateProgressEvent>('asrx://update-progress', fn);
+  },
+
+  async openUpdatesFolder(): Promise<string> {
+    if (isTauriRuntime()) {
+      return invokeTauri<string>('open_updates_folder');
+    }
+    return 'Открытие папки UserData/Updates доступно в установленном приложении';
+  },
+
+  async getAboutBundle(): Promise<AboutBundlePayload> {
+    if (isTauriRuntime()) {
+      return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
+    }
+    return {
+      version: '1.5.1',
+      changelog: '## [1.5.1]\n- Обновлён Tauri v2 + React интерфейс AsrX.\n- Встроенный загрузчик обновлений, живая телеметрия и полная диагностика.',
+      credits: [
+        { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
+        { name: 'librqbit / rqbit', author: 'ikatson', role: 'Встроенный офлайн торрент-клиент', license: 'Apache-2.0', url: 'https://github.com/ikatson/rqbit' },
+        { name: 'mpv / libmpv', author: 'mpv-player', role: 'Видеоплеер с аппаратным ускорением', license: 'GPL-2.0 / LGPL-2.1', url: 'https://mpv.io/' },
+        { name: 'Tauri v2', author: 'Tauri Programme', role: 'Кроссплатформенный desktop-каркас', license: 'MIT / Apache-2.0', url: 'https://tauri.app/' },
+        { name: 'AmneziaWG', author: 'AmneziaVPN', role: 'Обфусцированный WireGuard-туннель', license: 'GPL-3.0', url: 'https://github.com/amnezia-vpn/amneziawg-go' },
+        { name: 'Tor / lyrebird', author: 'The Tor Project', role: 'Анонимная маршрутизация и obfs4', license: 'BSD-3-Clause', url: 'https://www.torproject.org/' },
+      ],
+    };
+  },
+
+  async getDiagnosticsSnapshot(): Promise<DiagnosticsSnapshot> {
+    if (isTauriRuntime()) {
+      return invokeTauri<DiagnosticsSnapshot>('get_diagnostics_snapshot');
+    }
+    return {
+      ui_cpu_pct: 0.4,
+      ui_ram_mb: 112.5,
+      matrix_online: true,
+      matrix_ping_ms: 14,
+      matrix_version: 'MatriX (preview)',
+      matrix_ram_mb: 98.4,
+      matrix_cache_mb: 184,
+      rqbit_online: true,
+      rqbit_ram_mb: 42.0,
+      rqbit_count: 1,
+      dl_bps: 0,
+      ul_bps: 0,
+      free_disk_gb: 142.8,
+      running_sidecars_count: 1,
+      crash_log_exists: false,
+      crash_log_content: '',
+      app_log_lines: [
+        'INFO  AsrX (Browser Preview mode)',
+        'INFO  Для реальных метрик PID, RAM, логов и дисков откройте настольное приложение AsrX.exe',
+      ],
+    };
+  },
+
+  async runSystemSelfCheck(): Promise<SelfCheckItem[]> {
+    if (isTauriRuntime()) {
+      return invokeTauri<SelfCheckItem[]>('run_system_self_check_cmd');
+    }
+    return [
+      { id: 'db', label: 'SQLite app_data.db (WAL)', status: 'OK', detail: 'Preview режим (localStorage)' },
+      { id: 'userdata', label: 'Запись в UserData', status: 'OK', detail: 'Доступно в браузере' },
+      { id: 'matrix', label: 'Движок MatriX', status: 'OK', detail: 'Симулятор активен' },
+      { id: 'rqbit', label: 'Офлайн-загрузчик rqbit', status: 'OK', detail: 'Симулятор активен' },
+      { id: 'mpv', label: 'Видеоплеер mpv / libmpv', status: 'WARN', detail: 'Внешний .exe проверяется только в Windows-сборке' },
+    ];
+  },
+
+  async runDiagnosticsOneClickFix(): Promise<string> {
+    if (isTauriRuntime()) {
+      return invokeTauri<string>('run_diagnostics_one_click_fix');
+    }
+    return 'Preview: WAL синхронизирован, временные файлы проверены';
+  },
+
+  async clearCrashLog(): Promise<boolean> {
+    if (isTauriRuntime()) {
+      return invokeTauri<boolean>('clear_crash_log');
+    }
+    return true;
+  },
+
+  async exportDiagnosticsReport(format: 'md' | 'json', eventsCount: number): Promise<string> {
+    if (isTauriRuntime()) {
+      return invokeTauri<string>('export_diagnostics_report', { format, eventsCount });
+    }
+    return `AsrX_diag_preview.${format}`;
   },
 
   async openExternalUrl(url: string): Promise<void> {

@@ -53,7 +53,15 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
         selectedIds,
         freeDiskGb: telemetry.free_disk_gb,
         ecoMode,
-        engineProxyLabel: `MatriX · AWG ${telemetry.awg_mode}`,
+        engineProxyLabel: `${telemetry.online ? 'MatriX ON' : 'MatriX OFF'} · ${
+          telemetry.tor_on
+            ? 'Tor ON'
+            : telemetry.awg_mode === 'on'
+              ? 'AWG ON'
+              : telemetry.awg_mode === 'off'
+                ? 'Прямой'
+                : 'AWG Auto'
+        }`,
         ramCacheMb: telemetry.cache_bytes / (1024 * 1024),
       },
       tableConfig.enabledSummaries

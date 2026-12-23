@@ -61,11 +61,64 @@ export interface AppUpdateCheckResult {
   current_version: string;
   latest_version: string;
   has_update: boolean;
+  prerelease?: boolean;
   release_url: string;
   asset_name: string;
   asset_url: string;
+  asset_size_bytes?: number;
+  checksums_url?: string | null;
+  install_supported?: boolean;
   notes_preview: string;
   error: string | null;
+}
+
+export interface UpdateProgressEvent {
+  stage: 'checking' | 'downloading' | 'verifying' | 'backup' | 'applying' | 'done' | 'error';
+  progress_pct: number;
+  downloaded_mb: number;
+  total_mb: number;
+  message: string;
+}
+
+export interface OpenSourceCreditItem {
+  name: string;
+  author: string;
+  role: string;
+  license: string;
+  url: string;
+}
+
+export interface AboutBundlePayload {
+  version: string;
+  changelog: string;
+  credits: OpenSourceCreditItem[];
+}
+
+export interface DiagnosticsSnapshot {
+  ui_cpu_pct: number;
+  ui_ram_mb: number;
+  matrix_online: boolean;
+  matrix_ping_ms: number;
+  matrix_version: string;
+  matrix_ram_mb: number;
+  matrix_cache_mb: number;
+  rqbit_online: boolean;
+  rqbit_ram_mb: number;
+  rqbit_count: number;
+  dl_bps: number;
+  ul_bps: number;
+  free_disk_gb: number;
+  running_sidecars_count: number;
+  crash_log_exists: boolean;
+  crash_log_content: string;
+  app_log_lines: string[];
+}
+
+export interface SelfCheckItem {
+  id: string;
+  label: string;
+  status: 'OK' | 'WARN' | 'ERROR';
+  detail: string;
 }
 
 export interface PlaylistRecord {

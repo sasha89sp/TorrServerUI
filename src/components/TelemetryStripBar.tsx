@@ -89,15 +89,10 @@ export const TelemetryStripBar: React.FC<TelemetryStripBarProps> = ({
     onChangeWidgets(next);
   };
 
-  const dlDisplay =
-    telemetry.dl_bps > 0
-      ? fmtSpeedRu(telemetry.dl_bps)
-      : bars.length > 0 && bars[bars.length - 1] > 0
-        ? `${bars[bars.length - 1].toFixed(1)} МБ/с`
-        : '0 Б/с';
+  const dlDisplay = fmtSpeedRu(telemetry.dl_bps);
   const ulDisplay = fmtSpeedRu(telemetry.ul_bps);
   const pingTone =
-    telemetry.ping_ms <= 0
+    !telemetry.online || telemetry.ping_ms <= 0
       ? 'var(--text-dim)'
       : telemetry.ping_ms < 120
         ? 'var(--emerald)'
@@ -127,8 +122,8 @@ export const TelemetryStripBar: React.FC<TelemetryStripBarProps> = ({
                 key={i}
                 className="tstrip-bar"
                 style={{
-                  height: `${Math.max(22, Math.round((v / maxVal) * 100))}%`,
-                  opacity: 0.65 + (0.35 * i) / Math.max(1, bars.length - 1),
+                  height: v > 0 ? `${Math.max(22, Math.round((v / maxVal) * 100))}%` : '14%',
+                  opacity: v > 0 ? 0.65 + (0.35 * i) / Math.max(1, bars.length - 1) : 0.24,
                 }}
               />
             ))}

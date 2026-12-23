@@ -29,6 +29,7 @@ import { VpnTorSettingsPanel } from './settings/VpnTorSettingsPanel';
 import { WebDavSyncPanel } from './settings/WebDavSyncPanel';
 
 interface SettingsViewProps {
+  isTauri?: boolean;
   activeSubTab: SettingsTabId;
   onSelectSubTab: (id: SettingsTabId) => void;
   design: DesignConfig;
@@ -53,6 +54,7 @@ const ICON_PRESETS = [
 ];
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
+  isTauri = false,
   activeSubTab,
   onSelectSubTab,
   design,
@@ -193,6 +195,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 statusNode={<span className="tnum mono">{design.sizes.font_px} px</span>}
                 controlNode={
                   <UiSlider value={design.sizes.font_px} min={10} max={22} unit="px" onChange={(v) => onUpdateDesign({ ...design, sizes: { ...design.sizes, font_px: v } })} />
+                }
+              />
+              <UiSettingsRow
+                icon="wrench"
+                title="Панель разработчика (Argus Studio)"
+                subtitle="Верхняя полоса конструктора, ширины окна и стресс-теста (Ctrl+Shift+D)"
+                statusNode={
+                  <UiBadge tone={(layout.show_dev_toolbar ?? !isTauri) ? 'accent' : 'default'}>
+                    {(layout.show_dev_toolbar ?? !isTauri) ? 'Видна' : 'Скрыта'}
+                  </UiBadge>
+                }
+                controlNode={
+                  <UiSwitch
+                    checked={layout.show_dev_toolbar ?? !isTauri}
+                    onChange={(v) => {
+                      onUpdateLayout({ ...layout, show_dev_toolbar: v });
+                      onToast(v ? 'Панель Argus Studio показана' : 'Панель Argus Studio скрыта');
+                    }}
+                    label="Показать"
+                  />
                 }
               />
             </section>

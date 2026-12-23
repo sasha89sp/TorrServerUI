@@ -267,4 +267,27 @@ impl AppDb {
             time,
         })
     }
+
+    pub fn checkpoint_truncate(&self) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
+            .map_err(|e| format!("wal_checkpoint error: {e}"))
+    }
+
+    pub fn check_health(&self) -> (bool, usize, bool) {
+        let Ok(conn) = self.conn.lock() else {
+            return (false, 0, true);
+        };
+        let tables: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        let read_only: i64 = conn
+            .query_row("PRAGMA query_only", [], |r| r.get(0))
+            .unwrap_or(0);
+        (tables > 0, tables.max(0) as usize, read_only != 0)
+    }
 }

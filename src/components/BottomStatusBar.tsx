@@ -185,7 +185,11 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
                 <span
                   key={i}
                   className="tstrip-bar"
-                  style={{ width: 2, height: `${Math.max(20, Math.round((v / maxVal) * 100))}%` }}
+                  style={{
+                    width: 2,
+                    height: v > 0 ? `${Math.max(20, Math.round((v / maxVal) * 100))}%` : '14%',
+                    opacity: v > 0 ? 1 : 0.28,
+                  }}
                 />
               ))}
             </span>

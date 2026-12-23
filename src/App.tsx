@@ -72,7 +72,7 @@ import { applyDesignToDocument } from './utils/applyDesignVars';
 import { generateStressRows } from './utils/tableCellValue';
 
 const INITIAL_TELEMETRY: LiveTelemetry = {
-  online: true,
+  online: false,
   server_url: 'http://127.0.0.1:8090',
   dl_bps: 0,
   ul_bps: 0,
@@ -82,10 +82,10 @@ const INITIAL_TELEMETRY: LiveTelemetry = {
   ram_mb: 0,
   awg_mode: 'auto',
   tor_on: false,
-  webdav_rev: 1042,
-  active_torrents: 2,
-  offline_count: 3,
-  free_disk_gb: 142.8,
+  webdav_rev: 0,
+  active_torrents: 0,
+  offline_count: 0,
+  free_disk_gb: 0,
 };
 
 export default function App() {
@@ -94,8 +94,8 @@ export default function App() {
   const [settings, setSettings] = useState<AppSettingsSplit>(DEFAULT_SETTINGS);
   const [tableStore, setTableStore] = useState<PerTabTableStore>(() => createDefaultPerTabStore());
   const [headerConfig, setHeaderConfig] = useState<HeaderConfig>(() => buildHeaderPreset('standard'));
-  const [isTauri, setIsTauri] = useState(false);
-  const [showSplash, setShowSplash] = useState(true);
+  const [isTauri, setIsTauri] = useState(() => tauriBridge.isTauri());
+  const [showSplash, setShowSplash] = useState(() => !tauriBridge.isTauri());
   const [splashReplay, setSplashReplay] = useState(false);
   const [bootProgress, setBootProgress] = useState(0);
 
@@ -153,9 +153,7 @@ export default function App() {
   const [downloadCfg, setDownloadCfg] = useState<DownloadSettingsConfig>(DEFAULT_DOWNLOAD_SETTINGS);
   const [clipboardMonitor, setClipboardMonitor] = useState(true);
   const [runningSidecars, setRunningSidecars] = useState<string[]>([]);
-  const [speedHistory, setSpeedHistory] = useState<number[]>(() =>
-    [0, 12, 18, 14, 24, 28, 19, 32, 26, 22, 34, 41, 30, 27, 36, 44, 39, 31, 29, 35, 38, 42, 40, 36]
-  );
+  const [speedHistory, setSpeedHistory] = useState<number[]>(() => Array(24).fill(0));
   const [stripDropZone, setStripDropZone] = useState<'top' | 'bottom' | null>(null);
 
   const searchRef = useRef<HTMLInputElement | null>(null);
@@ -181,11 +179,10 @@ export default function App() {
 
   useEffect(() => {
     setSpeedHistory((prev) => {
-      const nextVal = telemetry.dl_bps > 0 ? Math.round(telemetry.dl_bps / 1_000_000) : prev[prev.length - 1] ?? 0;
-      if (telemetry.dl_bps === 0 && prev.length === 24) return prev;
+      const nextVal = telemetry.dl_bps > 0 ? telemetry.dl_bps / (1024 * 1024) : 0;
       return [...prev.slice(-23), Math.max(0, nextVal)];
     });
-  }, [telemetry.dl_bps]);
+  }, [telemetry]);
 
   const showUndo = useCallback((label: string, restore: () => void) => {
     if (undoTimerRef.current !== null) {
@@ -203,11 +200,14 @@ export default function App() {
     (async () => {
       const totalSteps = 11;
       let doneSteps = 0;
+      void tauriBridge.reportBootProgress(18);
       const track = <T,>(p: Promise<T>): Promise<T> =>
         p.finally(() => {
           if (!alive) return;
           doneSteps += 1;
-          setBootProgress(Math.round((doneSteps / totalSteps) * 100));
+          const pct = Math.round(18 + (doneSteps / totalSteps) * 67);
+          setBootProgress(pct);
+          void tauriBridge.reportBootProgress(pct);
         });
       const infoPromiseMediaRows = (): Promise<MediaRow[]> =>
         tauriBridge.isTauri()
@@ -287,10 +287,28 @@ export default function App() {
         void modulesBridge.loadDownloads().then((dlCfg) => {
           if (alive) setDownloadCfg(dlCfg);
         }).catch(() => undefined);
+
+        if (info.is_tauri) {
+          void tauriBridge.reportBootProgress(90);
+          await new Promise<void>((resolve) => {
+            let settled = false;
+            const done = () => {
+              if (settled) return;
+              settled = true;
+              unsub();
+              resolve();
+            };
+            const unsub = tauriBridge.subscribeEnginesBooted(done);
+            window.setTimeout(done, 1400);
+          });
+        }
       } catch (bootErr) {
         console.error('[AsrX Boot]', bootErr);
       } finally {
-        if (alive) setBootProgress(100);
+        if (alive) {
+          setBootProgress(100);
+          void tauriBridge.reportBootProgress(100);
+        }
       }
     })();
     const unsubTrace = tauriBridge.subscribeActivity(setEvents);
@@ -549,6 +567,12 @@ export default function App() {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'r') {
         e.preventDefault();
         handleRescueReset();
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        const currentVisible = layout.show_dev_toolbar ?? !isTauri;
+        const nextVisible = !currentVisible;
+        updateLayout({ ...layout, show_dev_toolbar: nextVisible });
+        pushToast(nextVisible ? 'Панель Argus Studio показана' : 'Панель Argus Studio скрыта');
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
         if (activeTab !== 'settings' && activeTab !== 'constructor' && activeTab !== 'community') {
           e.preventDefault();
@@ -567,7 +591,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeTab, handleRescueReset]);
+  }, [activeTab, handleRescueReset, isTauri, layout, pushToast, updateLayout]);
 
   const numericWidth = simWidth === '100%' ? 1440 : parseInt(simWidth, 10);
   const narrowHideLeft = numericWidth < 900;
@@ -1214,7 +1238,8 @@ export default function App() {
       )}
 
       <div className="app-window" style={{ width: simWidth }}>
-        {/* Preview utility toolbar */}
+        {/* Preview / Developer utility toolbar (hidden by default in desktop Tauri) */}
+        {(layout.show_dev_toolbar ?? !isTauri) && (
         <div className="win-chrome">
           <div className="chrome-l">
             <strong style={{ fontSize: 12, whiteSpace: 'nowrap' }}>AsrX · Argus Studio</strong>
@@ -1282,6 +1307,7 @@ export default function App() {
             </button>
           </div>
         </div>
+        )}
 
         {editMode && (
           <div className="edit-banner">
@@ -1563,6 +1589,7 @@ export default function App() {
               <div className="center-workspace">
                 {activeTab === 'settings' ? (
                   <SettingsView
+                    isTauri={isTauri}
                     activeSubTab={settingsSubTab}
                     onSelectSubTab={(id) => {
                       setSettingsSubTab(id);

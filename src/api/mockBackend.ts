@@ -213,7 +213,13 @@ function seedInitialTraces(): void {
   });
 }
 
-seedInitialTraces();
+const isTauriEnv =
+  typeof window !== 'undefined' &&
+  typeof (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ !== 'undefined';
+
+if (!isTauriEnv) {
+  seedInitialTraces();
+}
 
 export function getMockMediaRows(): MediaRow[] {
   return structuredClone(DEMO_MEDIA_ROWS);

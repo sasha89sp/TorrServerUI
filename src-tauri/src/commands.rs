@@ -4,9 +4,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use std::sync::atomic::Ordering;
+
 use serde::Serialize;
 use serde_json::Value;
-use tauri::{AppHandle, Manager, State, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, State, Url, WebviewUrl, WebviewWindowBuilder};
 use torrserver_core::settings_split::{settings_from_json_compat, settings_to_split_json};
 
 use crate::platform::os_icon::apply_window_and_tray_icon;
@@ -222,4 +224,32 @@ pub async fn save_header_config(
     tokio::task::spawn_blocking(move || atomic_write_json(&path, &config))
         .await
         .map_err(|err| format!("Task join error: {err}"))?
+}
+
+#[tauri::command]
+pub fn get_boot_progress(state: State<'_, AppState>) -> u8 {
+    state.boot_progress.load(Ordering::Relaxed)
+}
+
+#[tauri::command]
+pub fn report_boot_progress(app: AppHandle, state: State<'_, AppState>, progress: u8) {
+    let clamped = progress.min(100);
+    let prev = state.boot_progress.load(Ordering::Relaxed);
+    if clamped > prev {
+        state.boot_progress.store(clamped, Ordering::Relaxed);
+    }
+    let _ = app.emit("asrx://boot-progress", clamped);
+}
+
+#[tauri::command]
+pub fn finish_splash_transition(app: AppHandle, state: State<'_, AppState>) {
+    state.boot_progress.store(100, Ordering::Relaxed);
+    if let Some(main_win) = app.get_webview_window("main") {
+        let _ = main_win.show();
+        let _ = main_win.unminimize();
+        let _ = main_win.set_focus();
+    }
+    if let Some(splash_win) = app.get_webview_window("splash") {
+        let _ = splash_win.close();
+    }
 }

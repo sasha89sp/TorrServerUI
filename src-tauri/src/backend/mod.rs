@@ -4,6 +4,7 @@
 pub mod activity;
 pub mod db;
 pub mod db_playlists;
+pub mod diagnostics;
 pub mod matrix;
 pub mod metadata;
 pub mod process_mgr;

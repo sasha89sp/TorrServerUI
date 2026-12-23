@@ -183,6 +183,7 @@ export interface LayoutConfig {
   date_format: DateFormatKind;
   hover_freeze: boolean;
   panels_swapped?: boolean;
+  show_dev_toolbar?: boolean;
   bottom_status_widgets?: BottomStatusWidgetId[];
   telemetry_bar_position?: TelemetryBarPosition;
   telemetry_bar_widgets?: TelemetryWidgetId[];

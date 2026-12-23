@@ -6,14 +6,23 @@ use std::sync::Arc;
 use serde_json::Value;
 use tauri::{AppHandle, State};
 
-use crate::backend::activity::emit_activity;
+use crate::backend::activity::{
+    clear_activity_ring, clear_crash_log_files, emit_activity, get_activity_ring, TauriActivityEvent,
+};
+use crate::backend::diagnostics::{
+    collect_diagnostics_snapshot, export_diagnostics_file, run_one_click_fix,
+    run_system_self_check, DiagnosticsSnapshot, SelfCheckItem,
+};
 use crate::backend::process_mgr::RunningSidecarInfo;
 use crate::backend::sidecars::{
     export_profile_zip, inspect_all_sidecars, launch_external_player, list_snapshots,
     load_snapshot_payload, probe_webdav, save_snapshot, ProfileArchiveResult, ProfileSnapshotMeta,
     SidecarInfo, WebDavProbeResult,
 };
-use crate::backend::updater::{check_github_update, AppUpdateCheckResult};
+use crate::backend::updater::{
+    check_github_update, download_and_install_update, get_about_bundle, updates_folder_path,
+    AboutBundlePayload, AppUpdateCheckResult,
+};
 use crate::backend::BackendState;
 
 #[tauri::command]
@@ -193,8 +202,14 @@ pub async fn check_app_update(
     app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
     repo: Option<String>,
+    include_prereleases: Option<bool>,
 ) -> Result<AppUpdateCheckResult, String> {
-    let res = check_github_update(&backend.http, repo.as_deref()).await;
+    let res = check_github_update(
+        &backend.http,
+        repo.as_deref(),
+        include_prereleases.unwrap_or(true),
+    )
+    .await;
     emit_activity(
         &app,
         &backend.userdata_dir,
@@ -213,6 +228,36 @@ pub async fn check_app_update(
         None,
     );
     Ok(res)
+}
+
+#[tauri::command]
+pub async fn download_and_install_app_update(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    asset_url: String,
+    asset_name: String,
+    checksums_url: Option<String>,
+) -> Result<String, String> {
+    download_and_install_update(
+        &app,
+        &backend,
+        &asset_url,
+        &asset_name,
+        checksums_url.as_deref(),
+    )
+    .await
+}
+
+#[tauri::command]
+pub fn open_updates_folder(backend: State<'_, Arc<BackendState>>) -> Result<String, String> {
+    let dir = updates_folder_path(&backend.userdata_dir);
+    open_path_in_os(&dir)?;
+    Ok(dir.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+pub fn get_about_bundle_cmd() -> AboutBundlePayload {
+    get_about_bundle()
 }
 
 #[tauri::command]
@@ -475,6 +520,52 @@ pub async fn verify_rqbit_files(
         None,
     );
     Ok(msg)
+}
+
+#[tauri::command]
+pub fn get_activity_log() -> Vec<TauriActivityEvent> {
+    get_activity_ring()
+}
+
+#[tauri::command]
+pub fn clear_activity_log() {
+    clear_activity_ring();
+}
+
+#[tauri::command]
+pub async fn get_diagnostics_snapshot(
+    backend: State<'_, Arc<BackendState>>,
+) -> Result<DiagnosticsSnapshot, String> {
+    Ok(collect_diagnostics_snapshot(&backend).await)
+}
+
+#[tauri::command]
+pub async fn run_system_self_check_cmd(
+    backend: State<'_, Arc<BackendState>>,
+) -> Result<Vec<SelfCheckItem>, String> {
+    Ok(run_system_self_check(&backend).await)
+}
+
+#[tauri::command]
+pub async fn run_diagnostics_one_click_fix(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+) -> Result<String, String> {
+    run_one_click_fix(&app, &backend).await
+}
+
+#[tauri::command]
+pub fn clear_crash_log(backend: State<'_, Arc<BackendState>>) -> bool {
+    clear_crash_log_files(&backend.userdata_dir)
+}
+
+#[tauri::command]
+pub async fn export_diagnostics_report(
+    backend: State<'_, Arc<BackendState>>,
+    format: String,
+    events_count: Option<usize>,
+) -> Result<String, String> {
+    export_diagnostics_file(&backend, &format, events_count.unwrap_or(0)).await
 }
 
 

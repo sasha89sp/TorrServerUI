@@ -17,6 +17,7 @@ pub mod ui {
 
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicU8;
 use std::sync::Arc;
 
 use tauri::image::Image;
@@ -26,6 +27,7 @@ use tauri::{Emitter, Manager};
 use torrserver_core::icon_config::IconStyle;
 
 use crate::backend::matrix::spawn_telemetry_loop;
+use crate::backend::updater::cleanup_after_update;
 use crate::backend::BackendState;
 use crate::platform::os_icon::MAIN_TRAY_ID;
 use crate::ui::asrx_icon_engine::render_cached_icon;
@@ -33,6 +35,7 @@ use crate::ui::asrx_icon_engine::render_cached_icon;
 pub struct AppState {
     pub userdata_dir: PathBuf,
     pub portable_mode: bool,
+    pub boot_progress: AtomicU8,
 }
 
 fn resolve_userdata_dir(app: &tauri::App) -> (PathBuf, bool) {
@@ -152,19 +155,31 @@ pub fn run() {
                         let _ = window.hide();
                     }
                 }
+            } else if window.label() == "splash" {
+                if let tauri::WindowEvent::Destroyed = event {
+                    if let Some(main_win) = window.app_handle().get_webview_window("main") {
+                        if !main_win.is_visible().unwrap_or(true) {
+                            let _ = main_win.show();
+                            let _ = main_win.set_focus();
+                        }
+                    }
+                }
             }
         })
         .setup(|app| {
+            cleanup_after_update();
             let (userdata_dir, portable_mode) = resolve_userdata_dir(app);
             let backend = Arc::new(BackendState::new(userdata_dir.clone(), portable_mode));
             app.manage(AppState {
                 userdata_dir,
                 portable_mode,
+                boot_progress: AtomicU8::new(10),
             });
             app.manage(backend.clone());
             spawn_telemetry_loop(app.handle().clone(), backend.clone());
             // Auto-start built-in MatriX (:8090) and rqbit (:3030) in background if not already listening.
             let boot_backend = backend.clone();
+            let boot_handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 let mtx_url = boot_backend.resolve_matrix_url_now();
                 let mtx_probe = crate::backend::matrix::probe_matrix(&boot_backend.http, &mtx_url).await;
@@ -173,6 +188,21 @@ pub fn run() {
                 }
                 if !crate::backend::rqbit_client::probe_rqbit(&boot_backend.http).await {
                     let _ = boot_backend.process_mgr.start(&boot_backend.userdata_dir, "rqbit");
+                }
+                let _ = boot_handle.emit("asrx://engines-booted", true);
+            });
+            // Failsafe: guarantee main window becomes visible even if splash script fails.
+            let failsafe_handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_secs(9)).await;
+                if let Some(main_win) = failsafe_handle.get_webview_window("main") {
+                    if !main_win.is_visible().unwrap_or(false) {
+                        let _ = main_win.show();
+                        let _ = main_win.set_focus();
+                    }
+                }
+                if let Some(splash_win) = failsafe_handle.get_webview_window("splash") {
+                    let _ = splash_win.close();
                 }
             });
             if let Err(err) = setup_tray(app) {
@@ -194,6 +224,9 @@ pub fn run() {
             commands::save_table_tabs,
             commands::load_header_config,
             commands::save_header_config,
+            commands::get_boot_progress,
+            commands::report_boot_progress,
+            commands::finish_splash_transition,
             commands_media::get_live_telemetry,
             commands_media::probe_matrix_engine,
             commands_media::list_matrix_torrents,
@@ -227,7 +260,17 @@ pub fn run() {
             commands_system::stop_sidecar_process,
             commands_system::get_running_sidecars,
             commands_system::check_app_update,
+            commands_system::download_and_install_app_update,
+            commands_system::open_updates_folder,
+            commands_system::get_about_bundle_cmd,
             commands_system::open_external_url,
+            commands_system::get_activity_log,
+            commands_system::clear_activity_log,
+            commands_system::get_diagnostics_snapshot,
+            commands_system::run_system_self_check_cmd,
+            commands_system::run_diagnostics_one_click_fix,
+            commands_system::clear_crash_log,
+            commands_system::export_diagnostics_report,
             commands_metadata::load_metadata_config,
             commands_metadata::save_metadata_config,
             commands_metadata::get_metadata_cache_stats,

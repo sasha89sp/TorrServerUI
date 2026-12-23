@@ -1,7 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { tauriBridge } from '../../api/tauriBridge';
 import type { DesignConfig } from '../../types/argus';
-import type { AppUpdateCheckResult } from '../../types/stage3';
+import type {
+  AboutBundlePayload,
+  AppUpdateCheckResult,
+  UpdateProgressEvent,
+} from '../../types/stage3';
 import { AsrxIconCanvas } from '../AsrxIconCanvas';
 import { UiBadge } from '../primitives/UiBadge';
 import { UiButton } from '../primitives/UiControl';
@@ -12,76 +16,294 @@ interface AboutUpdatesPanelProps {
 }
 
 type AboutSubTab = 'overview' | 'guide' | 'qa' | 'oss';
+type QaStatus = 'idle' | 'pass' | 'bug' | 'skip';
 
-interface QaItem {
+interface QaScenario {
   id: string;
-  label: string;
-  area: string;
+  module: string;
+  title: string;
+  steps: string;
+  expected: string;
 }
 
-const TAURI_QA_ITEMS: QaItem[] = [
-  { id: 'portable', label: 'Портативный запуск рядом с AsrX.exe создаёт UserData/ и app_data.db', area: 'Portable' },
-  { id: 'table', label: 'UnifiedTableV2: 138 колонок, D&D, ресайз, мульти-сортировка и 1000 строк', area: 'UI' },
-  { id: 'sidecars', label: 'Sidecar Hub: запуск/стоп процессов с PID и чистое завершение при выходе', area: 'Sidecars' },
-  { id: 'matrix', label: 'MatriX: проверка /echo, добавление magnet/infohash и запуск потока в mpv', area: 'MatriX' },
-  { id: 'downloads', label: 'Офлайн-загрузки: инспектор Файл/ТВ-LAN/Движок/Место и BLAKE3', area: 'Загрузки' },
-  { id: 'webdav', label: 'WebDAV: PROPFIND, SecretStore (DPAPI / мастер-пароль) и синхронизация', area: 'WebDAV' },
-  { id: 'p2p', label: 'Сообщество P2P: relay-only, BIP39 (24 слова) и бэкап ключей', area: 'P2P' },
-  { id: 'updater', label: 'Проверка релизов GitHub (RC / Стабильные) и открытие страницы загрузки', area: 'Обновление' },
-  { id: 'backup', label: 'Экспорт профиля .zip и восстановление настроек из снимка', area: 'Бэкап' },
+interface GuideTopic {
+  id: number;
+  label: string;
+  steps: { title: string; body: string }[];
+}
+
+const DEFAULT_REPO = 'sasha89sp/TorrServerUI';
+const QA_STORAGE_KEY = 'asrx.tauri_qa_statuses.v2';
+const UPDATE_CFG_KEY = 'asrx.update_prefs.v1';
+
+const GUIDE_TOPICS: GuideTopic[] = [
+  {
+    id: 0,
+    label: '1. Первый старт',
+    steps: [
+      {
+        title: 'Чистая портативность и UserData/',
+        body: 'Все базы (app_data.db), настройки, кэш поиска и плейлисты лежат в папке UserData рядом с программой. На чистом запуске никаких тестовых или чужих раздач не добавляется.',
+      },
+      {
+        title: 'Плавный запуск с иконкой Тетрис',
+        body: 'При запуске появляется только логотип AsrX, собирающийся по мере реальной загрузки модулей и движков, а затем открывается основное окно. Верхнюю полосу разработчика можно скрывать/показывать через Настройки → Внешний вид или Ctrl+Shift+D.',
+      },
+      {
+        title: 'Диагностика и «Починить в 1 клик»',
+        body: 'В разделе Настройки → Диагностика видны реальные CPU, RAM UI/MatriX/rqbit, свободное место на диске, автопроверка компонентов и живой журнал torrserver-ui.log.',
+      },
+      {
+        title: 'Автообновление внутри программы',
+        body: 'Во вкладке «О программе» можно проверить новые сборки (RC или Стабильные) и нажать «Обновить до ...» — программа сама скачает архив, проверит SHA-256, сделает бэкап, заменит файлы и перезапустится.',
+      },
+    ],
+  },
+  {
+    id: 1,
+    label: '2. Фильмы и Плеер',
+    steps: [
+      {
+        title: 'Живой поиск + Top24 с Рутора',
+        body: 'На вкладке «Поиск и Топ» сразу при открытии подгружается Top24 Рутора, а строка поиска ищет одновременно по RuTor, JacRed и RuTracker (с окном авторизации для обхода защиты).',
+      },
+      {
+        title: 'Онлайн-просмотр (MatriX) и Офлайн-загрузки (rqbit)',
+        body: 'Кнопка «Смотреть» запускает поток через встроенный MatriX (:8090) в libmpv без ожидания скачивания. «Скачать (Офлайн)» передаёт раздачу во встроенный rqbit с паузой, проверкой SHA-256 и очередью.',
+      },
+      {
+        title: 'Плейлисты и импорт из старой версии',
+        body: 'В разделе «Раздачи» можно создавать свои плейлисты, фильтровать по ним и через «Менеджер плейлистов» импортировать старую базу app_data.db (Slint), а также экспортировать/импортировать JSON и M3U.',
+      },
+      {
+        title: 'Smart TV и Lampa (:8091)',
+        body: 'Правый инспектор и раздел «Загрузки и Lampa» выдают прямую LAN-ссылку для телевизора и плагин для Lampa.',
+      },
+    ],
+  },
+  {
+    id: 2,
+    label: '3. Музыка',
+    steps: [
+      {
+        title: '«Моя волна», Чарты и Аудиодека',
+        body: 'Встроенная музыкальная дека сверху позволяет переключать треки, управлять громкостью, перемешиванием, повтором, ReplayGain и таймером сна.',
+      },
+      {
+        title: 'Офлайн-кэш и раздача треков',
+        body: 'Сохраняйте треки в «Мои треки» для прослушивания без сети и запускайте локальную папку с музыкой из настроек.',
+      },
+    ],
+  },
+  {
+    id: 3,
+    label: '4. P2P и Каталог',
+    steps: [
+      {
+        title: 'Сообщество, комнаты и защита IP',
+        body: 'По умолчанию P2P-узел спит (Eco-режим). При включении доступны комнаты «Русскоязычное сообщество», кино/музыка, E2EE 1-на-1 переписка и режим Relay-only.',
+      },
+      {
+        title: 'Резервная копия ключей (BIP39)',
+        body: 'Ключи шифруются и сохраняются с возможностью экспорта 24-словной фразы восстановления.',
+      },
+    ],
+  },
+  {
+    id: 4,
+    label: '5. Сеть / Tor / AWG',
+    steps: [
+      {
+        title: 'Туннели AmneziaWG и Tor',
+        body: 'Переключайте AWG и Tor прямо из левой боковой панели или Настроек → VPN / Tor. При запуске RuTracker WebView авторизации куки автоматически сохраняются для поисковых парсеров.',
+      },
+    ],
+  },
+  {
+    id: 5,
+    label: '6. Бэкапы и Откат',
+    steps: [
+      {
+        title: 'Снимки профиля и .zip архивы',
+        body: 'В «Настройки → Хранилище и Бэкапы» и перед каждым автообновлением программа сохраняет архив настроек и базы данных в UserData/Backups/.',
+      },
+    ],
+  },
 ];
 
-const GUIDE_SECTIONS = [
-  { title: 'Быстрый старт', body: 'Запустите AsrX в портативном режиме — папка UserData создаётся рядом с бинарником. Проверьте статус MatriX и Lampa в левой панели.' },
-  { title: 'Поиск, Раздачи и Офлайн-загрузки', body: 'Используйте фильтры периода/трекера/качества в Поиске, умные плейлисты в Раздачах и выбор движка (librqbit / aria2c / Гибрид / MatriX) в Загрузках.' },
-  { title: 'Моя волна и Музыка', body: 'Слушайте Чарт или трекеры, формируйте очередь, скачивайте и раздавайте FLAC/MP3 из локальной папки музыки.' },
-  { title: 'Smart TV и Lampa (:8091)', body: 'Включите LAN-мост в инспекторе «ТВ/LAN» или Настройках → «Загрузки и Lampa», скопируйте URL плагина и вставьте в Lampa на ТВ.' },
-  { title: 'Сообщество P2P и Безопасность', body: 'По умолчанию включён Еко-режим (0 сокетов). Режим relay-only скрывает ваш IP. Ключи и ЛС защищаются BIP39 + Argon2id.' },
+const QA_SCENARIOS: QaScenario[] = [
+  {
+    id: 'splash_boot',
+    module: 'Запуск и UI',
+    title: 'Бесрамочный сплеш Тетрис и плавный переход в основное окно',
+    steps: 'Запустите AsrX.exe → пронаблюдайте сборку логотипа без тёмной рамки окна → дождитесь открытия главного окна.',
+    expected: 'Показывается только собирающийся логотип AsrX; скорость сборки зависит от загрузки данных; после готовности открывается основное окно без белой вспышки.',
+  },
+  {
+    id: 'dev_bar_hide',
+    module: 'Запуск и UI',
+    title: 'Скрытие верхней панели разработчика (Argus Studio) по умолчанию',
+    steps: 'Проверьте верх окна при запуске → нажмите Ctrl+Shift+D (или переключатель в Настройки → Внешний вид).',
+    expected: 'В desktop-сборке панель Argus Studio скрыта по умолчанию и появляется/скрывается горячей клавишей Ctrl+Shift+D.',
+  },
+  {
+    id: 'clean_start',
+    module: 'Запуск и UI',
+    title: 'Чистый старт в новой папке без чужих демо-данных',
+    steps: 'Распакуйте сборку в новую пустую папку без UserData → откройте «Раздачи» и «Поиск и Топ».',
+    expected: 'В «Раздачах» пусто до добавления своих торрентов; в «Поиске» сразу загружается свежий Top24 с Рутора.',
+  },
+  {
+    id: 'search_top24',
+    module: 'Фильмы и Плеер',
+    title: 'Поиск по RuTor, JacRed, RuTracker и Top24',
+    steps: 'Введите запрос (например, «Человек-паук») в строку поиска и нажмите Enter → проверьте смену фильтров трекера и сортировки.',
+    expected: 'Список обновляется реальными раздачами с сидами/размером; при пустом поиске можно вернуться к Top24.',
+  },
+  {
+    id: 'matrix_mpv_play',
+    module: 'Фильмы и Плеер',
+    title: 'Добавление раздачи, стриминг MatriX и запуск в libmpv',
+    steps: 'Нажмите «Смотреть» на найденном фильме или добавьте magnet-ссылку в «Раздачи».',
+    expected: 'MatriX (:8090) подхватывает раздачу и открывает поток во встроенном плеере libmpv; телеметрия ↓/↑/Кэш оживает в реальном времени.',
+  },
+  {
+    id: 'rqbit_offline',
+    module: 'Фильмы и Плеер',
+    title: 'Офлайн-загрузки через встроенный rqbit',
+    steps: 'Нажмите «Скачать (Офлайн)» на раздаче → перейдите в «Загрузки (Офлайн)» → проверьте паузу/старт/проверку файлов и открытие локального файла.',
+    expected: 'Раздача появляется в rqbit (:3030), показывает реальный прогресс и скорость, сохраняется на диск.',
+  },
+  {
+    id: 'playlists_import',
+    module: 'Фильмы и Плеер',
+    title: 'Плейлисты и импорт старой базы app_data.db (Slint)',
+    steps: 'Откройте «Раздачи → Плейлисты» → создайте плейлист, импортируйте app_data.db от старой версии или JSON/M3U.',
+    expected: 'Плейлисты и привязанные раздачи переносятся в UserData/app_data.db без потери данных и отображаются в фильтре.',
+  },
+  {
+    id: 'telemetry_live',
+    module: 'Запуск и UI',
+    title: 'Живой верхний статус-бар и полоса телеметрии',
+    steps: 'Запустите поток в MatriX или загрузку в rqbit → сравните полосу скорости, кэш RAM, пинг, MatriX ON/OFF и место на диске.',
+    expected: 'Все значения меняются по факту работы движков, при простое сбрасываются до 0 Б/с без зависших цифр.',
+  },
+  {
+    id: 'diagnostics_real',
+    module: 'Диагностика',
+    title: 'Реальная диагностика, автопроверка, логи и «Починить в 1 клик»',
+    steps: 'Откройте «Настройки → Диагностика» → посмотрите CPU/RAM/MatriX/rqbit → нажмите «Проверить сейчас», «Показать torrserver-ui.log» и «Починить в 1 клик».',
+    expected: 'Метрики совпадают с реальными процессами, в журнале только реальные события текущей сессии, экспорт MD/JSON создаёт файл на диске.',
+  },
+  {
+    id: 'in_app_updater',
+    module: 'Обновление',
+    title: 'Проверка релизов и установка обновления внутри программы',
+    steps: 'Откройте «Настройки → О программе» → переключите RC/Стабильные → «Проверить обновления» → при наличии релиза нажмите «Обновить до ...».',
+    expected: 'Показывается реальная версия и прогресс скачивания (МБ / %), автоматический бэкап, проверка SHA-256 (при наличии checksums.txt) и перезапуск новой версии.',
+  },
+  {
+    id: 'tray_minimize',
+    module: 'Запуск и UI',
+    title: 'Сворачивание в системный трей и восстановление окна',
+    steps: 'Нажмите крестик закрытия окна (при включённой опции трея) → кликните на иконку AsrX в трее.',
+    expected: 'Окно сворачивается в трей (фоновые раздачи продолжаются) и корректно открывается обратно без белого экрана.',
+  },
+  {
+    id: 'backup_zip',
+    module: 'Бэкапы',
+    title: 'Экспорт и восстановление архива профиля .zip',
+    steps: 'Откройте «Настройки → Хранилище и Бэкапы» → создайте снимок и архив профиля .zip.',
+    expected: 'Архив создаётся в UserData/Backups/ и содержит актуальные JSON-конфиги и базу данных.',
+  },
 ];
 
-const CHANGELOG_TEXT = `## [1.5.1] — 2026-12-23
-- Исправлено вертикальное обрезание карточек в «Конструкторе» (flex-shrink: 0 на .set-group).
-- Заменены все стрелки перестановки ↑/↓ на перетаскивание мышью (Drag-and-Drop) в Конструкторе, Настройках музыки, таблице V2 и шапке.
-- Подключены фильтры/контролы в Поиске, Раздачах, Загрузках (Офлайн) и Моей волне (выбор движка загрузок, фильтр плейлиста/периода/жанра/«— Мой», папка музыки, раздача, очистка истории/очереди с Undo, вставка magnet из буфера).
-- Обновлена версия Tauri-клиента до v1.5.1.
-
-## [1.5.0-rc-156] — 2026-12-23
-- Полный функциональный паритет Rust + Tauri v2 + React с AsrX v1.5.0-rc-156.
-- Настройки (14/14 модулей): WebDAV + SecretStore, Хранилище + автобэкапы, Диагностика + Live-профайлер + crash.log, О программе (4 вкладки), VPN/Win-прокси, P2P + BIP39.
-- Рабочие панели: Питание/ОЗУ в боковом меню, 4-вкладочный инспектор Загрузок (Файл/ТВ-LAN/Движок/Место), фильтры Поиска, Раздач, Моей волны, Сообщества и Конструктора.`;
-
-const QA_STORAGE_KEY = 'asrx.tauri_qa_checks.v1';
-
-function loadCheckedQa(): Record<string, boolean> {
+function loadQaStatuses(): Record<string, QaStatus> {
   try {
     const raw = localStorage.getItem(QA_STORAGE_KEY);
-    if (raw) return JSON.parse(raw) as Record<string, boolean>;
+    if (raw) return JSON.parse(raw) as Record<string, QaStatus>;
   } catch {
-    // ignore corrupt preview storage
+    // Ignore storage errors
   }
   return {};
 }
 
+function loadUpdatePrefs(): { repo: string; channel: 'rc' | 'stable' } {
+  try {
+    const raw = localStorage.getItem(UPDATE_CFG_KEY);
+    if (raw) {
+      const p = JSON.parse(raw) as { repo?: string; channel?: 'rc' | 'stable' };
+      return {
+        repo: p.repo?.trim() || DEFAULT_REPO,
+        channel: p.channel === 'stable' ? 'stable' : 'rc',
+      };
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return { repo: DEFAULT_REPO, channel: 'rc' };
+}
+
 export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, onToast }) => {
   const [subTab, setSubTab] = useState<AboutSubTab>('overview');
+  const [guideTopic, setGuideTopic] = useState<number>(0);
   const [aboutReplay, setAboutReplay] = useState(0);
+
+  const [bundle, setBundle] = useState<AboutBundlePayload>({
+    version: '1.5.1',
+    changelog: '',
+    credits: [],
+  });
+
+  const initialPrefs = useMemo(loadUpdatePrefs, []);
+  const [repo, setRepo] = useState(initialPrefs.repo);
+  const [channel, setChannel] = useState<'rc' | 'stable'>(initialPrefs.channel);
   const [checking, setChecking] = useState(false);
-  const [repo, setRepo] = useState('sasha89sp/TorrServerUI');
-  const [channel, setChannel] = useState<'rc' | 'stable'>('rc');
+  const [installing, setInstalling] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<AppUpdateCheckResult | null>(null);
-  const [qaChecked, setQaChecked] = useState<Record<string, boolean>>(loadCheckedQa);
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgressEvent | null>(null);
+
+  const [qaStatuses, setQaStatuses] = useState<Record<string, QaStatus>>(loadQaStatuses);
+  const [qaModuleFilter, setQaModuleFilter] = useState<string>('Все');
+  const [ossSearch, setOssSearch] = useState('');
+
+  useEffect(() => {
+    void tauriBridge
+      .getAboutBundle()
+      .then((res) => setBundle(res))
+      .catch(() => undefined);
+    return tauriBridge.subscribeUpdateProgress((ev) => {
+      setUpdateProgress(ev);
+      if (ev.stage === 'error') {
+        setInstalling(false);
+        onToast(`Ошибка обновления: ${ev.message}`);
+      }
+    });
+  }, [onToast]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(UPDATE_CFG_KEY, JSON.stringify({ repo, channel }));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [repo, channel]);
 
   const handleCheckUpdate = async () => {
     setChecking(true);
     try {
-      const res = await tauriBridge.checkAppUpdate();
+      const res = await tauriBridge.checkAppUpdate(repo, channel === 'rc');
       setUpdateInfo(res);
       if (res.error) {
         onToast(`Ошибка проверки обновлений: ${res.error}`);
       } else if (res.has_update) {
         onToast(`Доступна новая версия ${res.latest_version}`);
       } else {
-        onToast(`Установлена актуальная версия ${res.current_version} (${channel === 'rc' ? 'RC' : 'Стабильные'})`);
+        onToast(
+          `Установлена актуальная версия v${res.current_version} (${
+            channel === 'rc' ? 'RC' : 'Стабильные'
+          })`
+        );
       }
     } catch (err) {
       onToast(err instanceof Error ? err.message : String(err));
@@ -90,36 +312,107 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
     }
   };
 
-  const handleOpenReleases = async () => {
-    const url = updateInfo?.release_url || `https://github.com/${repo}/releases`;
-    await tauriBridge.openExternalUrl(url);
-    onToast('Страница релизов отправлена системному браузеру');
-  };
-
-  const toggleQa = (id: string) => {
-    const next = { ...qaChecked, [id]: !qaChecked[id] };
-    setQaChecked(next);
+  const handleInstallUpdate = async () => {
+    if (!updateInfo?.asset_url) {
+      onToast('В релизе не найден подходящий файл для установки');
+      return;
+    }
+    setInstalling(true);
+    setUpdateProgress({
+      stage: 'downloading',
+      progress_pct: 5,
+      downloaded_mb: 0,
+      total_mb: updateInfo.asset_size_bytes
+        ? updateInfo.asset_size_bytes / (1024 * 1024)
+        : 0,
+      message: `Подготовка загрузки ${updateInfo.asset_name}…`,
+    });
     try {
-      localStorage.setItem(QA_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // ignore quota errors
+      const msg = await tauriBridge.downloadAndInstallUpdate(
+        updateInfo.asset_url,
+        updateInfo.asset_name,
+        updateInfo.checksums_url
+      );
+      onToast(msg);
+    } catch (err) {
+      onToast(`Не удалось установить обновление: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setInstalling(false);
     }
   };
 
-  const doneCount = TAURI_QA_ITEMS.filter((i) => qaChecked[i.id]).length;
+  const handleOpenReleases = async () => {
+    const url = updateInfo?.release_url || `https://github.com/${repo}/releases`;
+    await tauriBridge.openExternalUrl(url);
+    onToast('Страница релизов отправлена браузеру');
+  };
+
+  const setQaStatus = (id: string, status: QaStatus) => {
+    const next = { ...qaStatuses, [id]: status };
+    setQaStatuses(next);
+    try {
+      localStorage.setItem(QA_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore quota errors
+    }
+  };
+
+  const qaModules = useMemo(
+    () => ['Все', ...Array.from(new Set(QA_SCENARIOS.map((q) => q.module)))],
+    []
+  );
+
+  const visibleQa = useMemo(
+    () =>
+      qaModuleFilter === 'Все'
+        ? QA_SCENARIOS
+        : QA_SCENARIOS.filter((q) => q.module === qaModuleFilter),
+    [qaModuleFilter]
+  );
+
+  const passCount = QA_SCENARIOS.filter((q) => qaStatuses[q.id] === 'pass').length;
+  const bugCount = QA_SCENARIOS.filter((q) => qaStatuses[q.id] === 'bug').length;
+  const skipCount = QA_SCENARIOS.filter((q) => qaStatuses[q.id] === 'skip').length;
+
+  const copyQaReport = () => {
+    const lines = [
+      `# QA-отчёт AsrX v${bundle.version}`,
+      `Итого: Работает ${passCount} · Багов ${bugCount} · Пропуск ${skipCount} / Всего ${QA_SCENARIOS.length}`,
+      '',
+    ];
+    for (const q of QA_SCENARIOS) {
+      const st = qaStatuses[q.id] || 'idle';
+      const icon = st === 'pass' ? '[OK]' : st === 'bug' ? '[BUG]' : st === 'skip' ? '[SKIP]' : '[TODO]';
+      lines.push(`${icon} (${q.module}) ${q.title}`);
+    }
+    navigator.clipboard?.writeText(lines.join('\n')).catch(() => undefined);
+    onToast('Отчёт QA скопирован в буфер (готов для вставки в чат)');
+  };
+
+  const filteredChangelog = useMemo(() => {
+    if (!bundle.changelog) return '';
+    if (!ossSearch.trim()) return bundle.changelog;
+    const q = ossSearch.toLowerCase();
+    return bundle.changelog
+      .split('\n')
+      .filter((line) => line.toLowerCase().includes(q) || line.startsWith('## '))
+      .join('\n');
+  }, [bundle.changelog, ossSearch]);
+
+  const currentGuide = GUIDE_TOPICS.find((t) => t.id === guideTopic) || GUIDE_TOPICS[0];
 
   return (
     <section className="set-group">
       <div className="set-group-head">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <span>О программе AsrX</span>
-          <UiBadge tone="accent">v1.5.1</UiBadge>
+          <UiBadge tone="accent">v{bundle.version}</UiBadge>
         </div>
         <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
           {([
             ['overview', 'Обзор и обновления'],
             ['guide', 'Инструкция'],
-            ['qa', `Чек-лист (QA) ${doneCount}/${TAURI_QA_ITEMS.length}`],
+            ['qa', `Чек-лист (QA) ${passCount}/${QA_SCENARIOS.length}`],
             ['oss', 'Open Source и История'],
           ] as const).map(([id, label]) => (
             <UiButton key={id} size="xs" variant={subTab === id ? 'primary' : 'default'} onClick={() => setSubTab(id)}>
@@ -132,7 +425,7 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
       {subTab === 'overview' && (
         <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap' }}>
-            <div onClick={() => setAboutReplay((n) => n + 1)} style={{ cursor: 'pointer' }} title="Кликните для сборки">
+            <div onClick={() => setAboutReplay((n) => n + 1)} style={{ cursor: 'pointer' }} title="Нажмите для повторной сборки">
               <AsrxIconCanvas
                 size={84}
                 styleId={design.icon_system.header.style}
@@ -145,19 +438,23 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
               />
             </div>
             <div style={{ flex: 1, minWidth: 260, display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div style={{ fontSize: 18, fontWeight: 700 }}>AsrX (TorrServerUI)</div>
+              <div style={{ fontSize: 18, fontWeight: 700 }}>AsrX (TorrServerUI) · v{bundle.version}</div>
               <div style={{ fontSize: 11.8, color: 'var(--text-muted)' }}>
                 Rust + Tauri v2 · MatriX · rqbit · aria2c · libmpv · AmneziaWG / Tor · WebDAV · SQLite WAL · asrx-p2p.
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
                 <UiButton size="xs" onClick={() => setSubTab('guide')}>Открыть инструкцию</UiButton>
                 <UiButton size="xs" onClick={() => setSubTab('qa')}>Чек-лист проверки (QA)</UiButton>
+                <UiButton size="xs" onClick={() => setSubTab('oss')}>История и Open Source</UiButton>
               </div>
             </div>
           </div>
 
-          <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ fontSize: 12, fontWeight: 600 }}>Обновления AsrX (GitHub Releases)</div>
+          <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <span style={{ fontSize: 12.2, fontWeight: 600 }}>Автообновление AsrX (GitHub Releases)</span>
+              <UiBadge tone="default">Установлено: v{bundle.version}</UiBadge>
+            </div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <input
                 type="text"
@@ -165,91 +462,313 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
                 style={{ flex: 1, minWidth: 220, fontSize: 11 }}
                 value={repo}
                 onChange={(e) => setRepo(e.target.value)}
+                placeholder="owner/repo"
               />
-              <UiButton size="xs" onClick={() => setRepo('sasha89sp/TorrServerUI')}>Сбросить</UiButton>
-              <UiButton size="xs" variant="primary" disabled={checking} onClick={() => void handleCheckUpdate()}>
+              <UiButton size="xs" onClick={() => setRepo(DEFAULT_REPO)}>Сбросить</UiButton>
+              <UiButton size="xs" variant="primary" disabled={checking || installing} onClick={() => void handleCheckUpdate()}>
                 {checking ? 'Проверка…' : 'Проверить обновления'}
               </UiButton>
             </div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              <UiButton
+                size="xs"
+                variant={channel === 'rc' ? 'accent' : 'default'}
+                onClick={() => setChannel(channel === 'rc' ? 'stable' : 'rc')}
+              >
+                {channel === 'rc' ? '✓ Канал: Тестовые (RC)' : 'Канал: Стабильные'}
+              </UiButton>
               <UiButton size="xs" onClick={() => void handleOpenReleases()}>Открыть релиз</UiButton>
-              <UiButton size="xs" variant={channel === 'rc' ? 'accent' : 'default'} onClick={() => setChannel(channel === 'rc' ? 'stable' : 'rc')}>
-                {channel === 'rc' ? '✓ Тестовые (RC)' : 'Стабильные'}
+              <UiButton
+                size="xs"
+                onClick={async () => {
+                  const dir = await tauriBridge.openUpdatesFolder();
+                  onToast(`Папка обновлений: ${dir}`);
+                }}
+              >
+                Папка обновлений
               </UiButton>
               <UiButton
                 size="xs"
                 onClick={() => {
-                  if (navigator.clipboard) void navigator.clipboard.writeText(`https://github.com/${repo}/releases`);
-                  onToast('Ссылка на релизы скопирована');
+                  navigator.clipboard?.writeText(updateInfo?.release_url || `https://github.com/${repo}/releases`).catch(() => undefined);
+                  onToast('Ссылка на релиз скопирована');
                 }}
               >
-                Копировать
+                Копировать ссылку
               </UiButton>
               {updateInfo && (
                 <UiBadge tone={updateInfo.error ? 'amber' : updateInfo.has_update ? 'accent' : 'emerald'}>
-                  {updateInfo.error ? 'Ошибка сети' : updateInfo.has_update ? `Новое: ${updateInfo.latest_version}` : `Актуально (${updateInfo.latest_version})`}
+                  {updateInfo.error
+                    ? 'Ошибка сети'
+                    : updateInfo.has_update
+                      ? `Доступно: ${updateInfo.latest_version}`
+                      : `Актуально (${updateInfo.latest_version})`}
                 </UiBadge>
               )}
             </div>
-            <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
-              Текущая сборка: <span className="mono">AsrX-windows-x64-portable.zip</span>
-            </div>
+
+            {updateInfo && !updateInfo.error && (
+              <div style={{ padding: '10px 12px', borderRadius: 'var(--radius-sm)', background: 'var(--bg-input)', border: '1px solid var(--border-soft)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                  <div style={{ fontSize: 11.4 }}>
+                    Пакет: <span className="mono">{updateInfo.asset_name || 'архив релиза'}</span>
+                    {updateInfo.asset_size_bytes ? (
+                      <span className="mono" style={{ color: 'var(--text-muted)' }}>
+                        {' '}({(updateInfo.asset_size_bytes / (1024 * 1024)).toFixed(1)} МБ)
+                      </span>
+                    ) : null}
+                  </div>
+                  {updateInfo.asset_url && (
+                    <UiButton
+                      size="xs"
+                      variant="primary"
+                      disabled={installing}
+                      onClick={() => void handleInstallUpdate()}
+                    >
+                      {installing
+                        ? 'Установка…'
+                        : updateInfo.has_update
+                          ? `Обновить до ${updateInfo.latest_version}`
+                          : `Переустановить ${updateInfo.latest_version}`}
+                    </UiButton>
+                  )}
+                </div>
+                {updateInfo.notes_preview && (
+                  <pre className="json-box mono" style={{ maxHeight: 110, fontSize: 10.6, margin: 0 }}>
+                    {updateInfo.notes_preview}
+                  </pre>
+                )}
+              </div>
+            )}
+
+            {updateProgress && (
+              <div style={{ padding: '8px 12px', borderRadius: 'var(--radius-sm)', background: 'var(--bg-surface)', border: '1px solid var(--accent)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.2 }}>
+                  <span>{updateProgress.message}</span>
+                  <span className="mono tnum">
+                    {updateProgress.total_mb > 0
+                      ? `${updateProgress.downloaded_mb.toFixed(1)} / ${updateProgress.total_mb.toFixed(1)} МБ (${updateProgress.progress_pct}%)`
+                      : `${updateProgress.progress_pct}%`}
+                  </span>
+                </div>
+                <div style={{ height: 5, borderRadius: 3, background: 'var(--bg-input)', overflow: 'hidden' }}>
+                  <div
+                    style={{
+                      height: '100%',
+                      width: `${Math.max(4, Math.min(100, updateProgress.progress_pct))}%`,
+                      background: updateProgress.stage === 'error' ? 'var(--rose)' : 'var(--accent)',
+                      transition: 'width 0.16s ease',
+                    }}
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
-          <pre className="json-box mono" style={{ maxHeight: 160, fontSize: 10.8 }}>{CHANGELOG_TEXT}</pre>
+          <pre className="json-box mono" style={{ maxHeight: 180, fontSize: 10.8 }}>
+            {bundle.changelog || 'Загрузка истории изменений…'}
+          </pre>
         </div>
       )}
 
       {subTab === 'guide' && (
-        <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {GUIDE_SECTIONS.map((g) => (
-            <div key={g.title} style={{ padding: '10px 14px', border: '1px solid var(--border)', borderRadius: 'var(--radius)', background: 'var(--bg-input)' }}>
-              <div style={{ fontSize: 12.2, fontWeight: 600, marginBottom: 4 }}>{g.title}</div>
-              <div style={{ fontSize: 11.4, color: 'var(--text-muted)', lineHeight: 1.45 }}>{g.body}</div>
-            </div>
-          ))}
+        <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {GUIDE_TOPICS.map((t) => (
+              <UiButton
+                key={t.id}
+                size="xs"
+                variant={guideTopic === t.id ? 'accent' : 'default'}
+                onClick={() => setGuideTopic(t.id)}
+              >
+                {t.label}
+              </UiButton>
+            ))}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {currentGuide.steps.map((s, idx) => (
+              <div
+                key={s.title}
+                style={{
+                  display: 'flex',
+                  gap: 12,
+                  padding: '10px 14px',
+                  border: '1px solid var(--border)',
+                  borderRadius: 'var(--radius)',
+                  background: 'var(--bg-input)',
+                }}
+              >
+                <div
+                  className="mono"
+                  style={{
+                    width: 24,
+                    height: 24,
+                    borderRadius: 6,
+                    flexShrink: 0,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    background: 'rgba(var(--accent-rgb), 0.15)',
+                    color: 'var(--accent)',
+                    fontWeight: 700,
+                    fontSize: 11.4,
+                  }}
+                >
+                  {idx + 1}
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <div style={{ fontSize: 12.2, fontWeight: 600 }}>{s.title}</div>
+                  <div style={{ fontSize: 11.4, color: 'var(--text-muted)', lineHeight: 1.45 }}>{s.body}</div>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
       {subTab === 'qa' && (
-        <div>
-          {TAURI_QA_ITEMS.map((item) => {
-            const checked = Boolean(qaChecked[item.id]);
-            return (
-              <label
-                key={item.id}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  padding: '9px 16px',
-                  borderBottom: '1px solid var(--border)',
-                  cursor: 'pointer',
-                  fontSize: 11.8,
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() => toggleQa(item.id)}
-                  style={{ accentColor: 'var(--accent)', cursor: 'pointer' }}
-                />
-                <span style={{ flex: 1, color: checked ? 'var(--text-dim)' : 'var(--text)', textDecoration: checked ? 'line-through' : 'none' }}>
-                  {item.label}
-                </span>
-                <UiBadge tone={checked ? 'emerald' : 'default'}>{item.area}</UiBadge>
-              </label>
-            );
-          })}
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <UiBadge tone="emerald">Работает: {passCount}</UiBadge>
+                <UiBadge tone={bugCount > 0 ? 'rose' : 'default'}>Багов: {bugCount}</UiBadge>
+                <UiBadge tone="amber">Пропуск: {skipCount}</UiBadge>
+                <UiBadge>Всего: {QA_SCENARIOS.length}</UiBadge>
+              </div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <UiButton size="xs" variant="primary" onClick={copyQaReport}>
+                  Копировать отчёт (для чата)
+                </UiButton>
+                <UiButton
+                  size="xs"
+                  onClick={() => {
+                    setQaStatuses({});
+                    try {
+                      localStorage.removeItem(QA_STORAGE_KEY);
+                    } catch {
+                      // Ignore storage error
+                    }
+                    onToast('Статусы QA сброшены');
+                  }}
+                >
+                  Сбросить все
+                </UiButton>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+              {qaModules.map((m) => (
+                <UiButton
+                  key={m}
+                  size="xs"
+                  variant={qaModuleFilter === m ? 'accent' : 'default'}
+                  onClick={() => setQaModuleFilter(m)}
+                >
+                  {m}
+                </UiButton>
+              ))}
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            {visibleQa.map((item) => {
+              const st: QaStatus = qaStatuses[item.id] || 'idle';
+              const tone = st === 'pass' ? 'emerald' : st === 'bug' ? 'rose' : st === 'skip' ? 'amber' : 'default';
+              const stLabel = st === 'pass' ? 'Работает' : st === 'bug' ? 'Баг' : st === 'skip' ? 'Пропуск' : 'Ожидает';
+              return (
+                <div
+                  key={item.id}
+                  style={{
+                    padding: '10px 14px',
+                    borderBottom: '1px solid var(--border)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <UiBadge tone="default">{item.module}</UiBadge>
+                      <UiBadge tone={tone}>{stLabel}</UiBadge>
+                      <strong style={{ fontSize: 12.2 }}>{item.title}</strong>
+                    </div>
+                    <div style={{ display: 'flex', gap: 4 }}>
+                      <UiButton size="xs" variant={st === 'idle' ? 'accent' : 'default'} onClick={() => setQaStatus(item.id, 'idle')}>Сброс</UiButton>
+                      <UiButton size="xs" variant={st === 'pass' ? 'primary' : 'default'} onClick={() => setQaStatus(item.id, 'pass')}>Работает</UiButton>
+                      <UiButton size="xs" variant={st === 'bug' ? 'rose' : 'default'} onClick={() => setQaStatus(item.id, 'bug')}>Баг</UiButton>
+                      <UiButton size="xs" variant={st === 'skip' ? 'accent' : 'default'} onClick={() => setQaStatus(item.id, 'skip')}>Пропуск</UiButton>
+                    </div>
+                  </div>
+                  <div style={{ fontSize: 11.2, color: 'var(--text-muted)' }}>
+                    <strong>Шаги:</strong> {item.steps}
+                  </div>
+                  <div style={{ fontSize: 11.2, color: 'var(--text-dim)' }}>
+                    <strong>Ожидается:</strong> {item.expected}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 
       {subTab === 'oss' && (
-        <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ fontSize: 11.6, color: 'var(--text-muted)' }}>
-            Используемые компоненты: Tauri v2, React, Lucide Icons, Tokio, Reqwest, Rusqlite (WAL), TorrServer / MatriX, librqbit, aria2c, libmpv, AmneziaWG, Tor / lyrebird, iroh.
+        <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ fontSize: 12, fontWeight: 600 }}>Используемые Open Source компоненты</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 8 }}>
+            {bundle.credits.map((c) => (
+              <div
+                key={c.name}
+                style={{
+                  padding: '10px 12px',
+                  border: '1px solid var(--border)',
+                  borderRadius: 'var(--radius)',
+                  background: 'var(--bg-input)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 4,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                  <strong style={{ fontSize: 12 }}>{c.name}</strong>
+                  <UiBadge tone="accent">{c.license}</UiBadge>
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{c.role}</div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+                  <span style={{ fontSize: 10.6, color: 'var(--text-dim)' }}>{c.author}</span>
+                  <UiButton size="xs" onClick={() => void tauriBridge.openExternalUrl(c.url)}>
+                    Сайт
+                  </UiButton>
+                </div>
+              </div>
+            ))}
           </div>
-          <pre className="json-box mono" style={{ maxHeight: 220, fontSize: 10.8 }}>{CHANGELOG_TEXT}</pre>
+
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+            <strong style={{ fontSize: 12 }}>История версий (CHANGELOG.md)</strong>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <input
+                type="text"
+                className="argus-inp"
+                style={{ width: 200, height: 24, fontSize: 11 }}
+                value={ossSearch}
+                onChange={(e) => setOssSearch(e.target.value)}
+                placeholder="Фильтр по версии/слову…"
+              />
+              <UiButton
+                size="xs"
+                onClick={() => {
+                  navigator.clipboard?.writeText(bundle.changelog).catch(() => undefined);
+                  onToast('CHANGELOG скопирован');
+                }}
+              >
+                Копировать
+              </UiButton>
+            </div>
+          </div>
+          <pre className="json-box mono" style={{ maxHeight: 280, fontSize: 10.8 }}>
+            {filteredChangelog || 'История версий загружается…'}
+          </pre>
         </div>
       )}
     </section>

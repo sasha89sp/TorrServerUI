@@ -396,11 +396,16 @@ pub async fn sample_telemetry(backend: &BackendState) -> LiveTelemetryPayload {
     let free_disk_gb = {
         if let Ok(mut disks) = backend.disks.lock() {
             disks.refresh(true);
-            disks
+            let target_path = std::fs::canonicalize(&backend.userdata_dir)
+                .unwrap_or_else(|_| backend.userdata_dir.clone());
+            let matched = disks
                 .list()
                 .iter()
-                .map(|d| d.available_space())
-                .max()
+                .filter(|d| target_path.starts_with(d.mount_point()))
+                .max_by_key(|d| d.mount_point().as_os_str().len())
+                .map(|d| d.available_space());
+            matched
+                .or_else(|| disks.list().iter().map(|d| d.available_space()).max())
                 .map(|b| (b as f64) / (1024.0 * 1024.0 * 1024.0))
                 .unwrap_or(0.0)
         } else {
@@ -436,7 +441,7 @@ pub async fn sample_telemetry(backend: &BackendState) -> LiveTelemetryPayload {
 
 pub fn spawn_telemetry_loop(app: AppHandle, backend: std::sync::Arc<BackendState>) {
     tauri::async_runtime::spawn(async move {
-        let mut interval = tokio::time::interval(Duration::from_secs(3));
+        let mut interval = tokio::time::interval(Duration::from_millis(1500));
         loop {
             interval.tick().await;
             let payload = sample_telemetry(&backend).await;

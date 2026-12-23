@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { tauriBridge } from '../../api/tauriBridge';
 import type { ActivityEvent } from '../../types/argus';
+import type { DiagnosticsSnapshot, SelfCheckItem } from '../../types/stage3';
 import { UiBadge } from '../primitives/UiBadge';
 import { UiButton } from '../primitives/UiControl';
 
@@ -10,13 +11,11 @@ interface DiagnosticsPanelProps {
   onToast: (msg: string) => void;
 }
 
-const CHECK_ITEMS = [
-  { id: 'db', label: 'SQLite app_data.db (WAL)', status: 'OK', detail: 'Целостность проверена · read_only=false' },
-  { id: 'secret', label: 'SecretStore (secrets.enc)', status: 'OK', detail: 'Загружен через OS keystore / DPAPI' },
-  { id: 'matrix', label: 'Движок MatriX (:8090)', status: 'OK', detail: '/echo отвечает за 1 мс' },
-  { id: 'lampa', label: 'LAN-мост Lampa (:8091)', status: 'OK', detail: 'Слушает локальную сеть' },
-  { id: 'awg', label: 'Туннель AmneziaWG / Tor', status: 'WARN', detail: 'Отключён (прямое соединение)' },
-];
+function fmtBps(bps: number): string {
+  if (bps >= 1_000_000) return `${(bps / 1_000_000).toFixed(1)} МБ/с`;
+  if (bps >= 1_000) return `${Math.round(bps / 1_000)} КБ/с`;
+  return `${Math.max(0, Math.round(bps))} Б/с`;
+}
 
 export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
   events,
@@ -27,18 +26,68 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
   const [search, setSearch] = useState('');
   const [grouped, setGrouped] = useState(true);
   const [paused, setPaused] = useState(false);
+  const [pausedSnapshot, setPausedSnapshot] = useState<ActivityEvent[] | null>(null);
   const [autoscroll, setAutoscroll] = useState(true);
-  const [fileLogging, setFileLogging] = useState(false);
   const [logLevel, setLogLevel] = useState<'ALL' | 'INFO' | 'WARN' | 'ERROR'>('ALL');
-  const [crashLogCleared, setCrashLogCleared] = useState(false);
   const [showLogViewer, setShowLogViewer] = useState(false);
 
-  const errorCount = events.filter((e) => e.status === 'error').length;
-  const warnCount = events.filter((e) => e.status === 'warn' || e.status === 'retry').length;
-  const runningCount = events.filter((e) => e.status === 'running').length;
+  const [snapshot, setSnapshot] = useState<DiagnosticsSnapshot | null>(null);
+  const [selfChecks, setSelfChecks] = useState<SelfCheckItem[]>([]);
+  const [checking, setChecking] = useState(false);
+  const [fixing, setFixing] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
+  const tableWrapRef = useRef<HTMLDivElement | null>(null);
+
+  const refreshSnapshot = useCallback(async () => {
+    try {
+      const snap = await tauriBridge.getDiagnosticsSnapshot();
+      setSnapshot(snap);
+    } catch {
+      // Ignore transient poll errors
+    }
+  }, []);
+
+  const runSelfCheck = useCallback(
+    async (notify = false) => {
+      setChecking(true);
+      try {
+        const res = await tauriBridge.runSystemSelfCheck();
+        setSelfChecks(res);
+        if (notify) {
+          const okN = res.filter((r) => r.status === 'OK').length;
+          const warnN = res.filter((r) => r.status === 'WARN').length;
+          const errN = res.filter((r) => r.status === 'ERROR').length;
+          onToast(`Автопроверка: ${okN} OK, ${warnN} преды, ${errN} ошибок`);
+        }
+      } catch (err) {
+        if (notify) onToast(`Ошибка проверки: ${err instanceof Error ? err.message : String(err)}`);
+      } finally {
+        setChecking(false);
+      }
+    },
+    [onToast]
+  );
+
+  useEffect(() => {
+    void refreshSnapshot();
+    void runSelfCheck(false);
+    const id = window.setInterval(() => {
+      if (!paused) {
+        void refreshSnapshot();
+      }
+    }, 2000);
+    return () => window.clearInterval(id);
+  }, [paused, refreshSnapshot, runSelfCheck]);
+
+  const activeEvents = paused && pausedSnapshot ? pausedSnapshot : events;
+
+  const errorCount = activeEvents.filter((e) => e.status === 'error').length;
+  const warnCount = activeEvents.filter((e) => e.status === 'warn' || e.status === 'retry').length;
+  const runningCount = activeEvents.filter((e) => e.status === 'running').length;
 
   const filteredEvents = useMemo(() => {
-    return events.filter((e) => {
+    return activeEvents.filter((e) => {
       if (highlightTraceId && e.trace_id !== highlightTraceId) return false;
       if (filter === 'running' && e.status !== 'running') return false;
       if (filter === 'retry' && e.status !== 'retry') return false;
@@ -51,29 +100,94 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
           e.message.toLowerCase().includes(q) ||
           e.module.toLowerCase().includes(q) ||
           e.source.toLowerCase().includes(q) ||
+          e.action_title.toLowerCase().includes(q) ||
           e.trace_id.toLowerCase().includes(q)
         );
       }
       return true;
     });
-  }, [events, highlightTraceId, filter, search]);
+  }, [activeEvents, highlightTraceId, filter, search]);
+
+  const displayEvents = useMemo(() => {
+    const list = filteredEvents.slice().reverse();
+    if (!grouped) return list;
+    // Group by trace_id preserving recency of each trace's latest event
+    const seen = new Map<string, ActivityEvent[]>();
+    for (const ev of list) {
+      const bucket = seen.get(ev.trace_id);
+      if (bucket) bucket.push(ev);
+      else seen.set(ev.trace_id, [ev]);
+    }
+    const merged: ActivityEvent[] = [];
+    for (const bucket of seen.values()) {
+      merged.push(...bucket);
+    }
+    return merged;
+  }, [filteredEvents, grouped]);
+
+  useEffect(() => {
+    if (autoscroll && !paused && tableWrapRef.current) {
+      tableWrapRef.current.scrollTop = 0;
+    }
+  }, [autoscroll, paused, displayEvents.length]);
 
   const logLines = useMemo(() => {
-    const base = [
-      'INFO  AsrX v1.5.1 starting (portable mode)',
-      'INFO  SQLite app_data.db ready (WAL, read_only=false)',
-      'INFO  SecretStore loaded via native OS keystore',
-      'WARN  AmneziaWG tunnel is disabled (direct network)',
-      'INFO  Lampa bridge listening on :8091',
-      ...events.slice(-6).map((e) => `${e.status.toUpperCase().padEnd(5)} [${e.module}] ${e.message}`),
-    ];
-    if (logLevel === 'ALL') return base;
-    return base.filter((l) => l.startsWith(logLevel));
-  }, [events, logLevel]);
+    const raw = snapshot?.app_log_lines ?? [];
+    if (raw.length === 0) {
+      return ['Журнал torrserver-ui.log пока пуст или ещё не записан на диск.'];
+    }
+    if (logLevel === 'ALL') return raw;
+    return raw.filter((l) => l.toUpperCase().includes(logLevel));
+  }, [snapshot, logLevel]);
 
   const copyText = (text: string, msg: string) => {
-    if (navigator.clipboard) void navigator.clipboard.writeText(text);
+    if (navigator.clipboard) void navigator.clipboard.writeText(text).catch(() => undefined);
     onToast(msg);
+  };
+
+  const handleOneClickFix = async () => {
+    setFixing(true);
+    try {
+      const msg = await tauriBridge.runDiagnosticsOneClickFix();
+      await Promise.all([refreshSnapshot(), runSelfCheck(false)]);
+      onToast(msg);
+    } catch (err) {
+      onToast(`Автопочинка: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setFixing(false);
+    }
+  };
+
+  const handleExportFile = async (format: 'md' | 'json') => {
+    setExporting(true);
+    try {
+      const path = await tauriBridge.exportDiagnosticsReport(format, activeEvents.length);
+      onToast(`Экспортировано: ${path}`);
+    } catch (err) {
+      onToast(`Ошибка экспорта: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleClearCrash = async () => {
+    try {
+      await tauriBridge.clearCrashLog();
+      await refreshSnapshot();
+      onToast('Логи падений (crash.log) очищены');
+    } catch (err) {
+      onToast(`Ошибка очистки: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const handleTogglePause = () => {
+    if (!paused) {
+      setPausedSnapshot([...events]);
+      setPaused(true);
+    } else {
+      setPausedSnapshot(null);
+      setPaused(false);
+    }
   };
 
   return (
@@ -82,13 +196,31 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
         <div className="set-group-head">
           <span>Диагностика и Live-профайлер</span>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <UiButton size="xs" variant="primary" onClick={() => onToast('Автопочинка выполнена: кэш сокетов сброшен, WAL синхронизирован')}>
-              Починить в 1 клик
+            <UiButton size="xs" variant="primary" disabled={fixing} onClick={() => void handleOneClickFix()}>
+              {fixing ? 'Исправление…' : 'Починить в 1 клик'}
             </UiButton>
-            <UiButton size="xs" onClick={() => copyText(JSON.stringify({ errors: errorCount, warns: warnCount, events: events.length }, null, 2), 'Снимок диагностики скопирован для ИИ')}>
+            <UiButton
+              size="xs"
+              onClick={() =>
+                copyText(
+                  JSON.stringify(
+                    {
+                      snapshot,
+                      selfChecks,
+                      errors: errorCount,
+                      warns: warnCount,
+                      recent_events: activeEvents.slice(-25),
+                    },
+                    null,
+                    2
+                  ),
+                  'Реальный снимок диагностики скопирован для ИИ'
+                )
+              }
+            >
               Скопировать снимок для ИИ
             </UiButton>
-            <UiButton size="xs" onClick={() => onToast('Отчёт диагностики экспортирован в Markdown')}>
+            <UiButton size="xs" disabled={exporting} onClick={() => void handleExportFile('md')}>
               Экспорт Markdown
             </UiButton>
           </div>
@@ -96,11 +228,35 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8, padding: 12 }}>
           {[
-            { label: 'CPU', val: '1.3%', sub: 'Процесс UI', tone: 'emerald' },
-            { label: 'Память UI', val: '238.8 MB', sub: 'MatriX: 173.1 MB', tone: 'accent' },
-            { label: 'Кэш / Диск', val: '0 B', sub: 'Кэш MatriX', tone: 'amber' },
-            { label: 'Сеть', val: '0 B/s', sub: '↓ 0 B/s ↑ 0 B/s', tone: 'default' },
-            { label: 'MatriX ping', val: '1 мс', sub: 'Движок активен', tone: 'emerald' },
+            {
+              label: 'CPU',
+              val: snapshot ? `${snapshot.ui_cpu_pct.toFixed(1)}%` : '—',
+              sub: 'Процесс UI',
+            },
+            {
+              label: 'Память UI',
+              val: snapshot ? `${snapshot.ui_ram_mb.toFixed(1)} MB` : '—',
+              sub: snapshot
+                ? `MatriX: ${snapshot.matrix_ram_mb.toFixed(0)} MB · rqbit: ${snapshot.rqbit_ram_mb.toFixed(0)} MB`
+                : 'Ожидание метрик…',
+            },
+            {
+              label: 'Кэш / Диск',
+              val: snapshot ? `${snapshot.matrix_cache_mb.toFixed(0)} MB` : '—',
+              sub: snapshot ? `Свободно на диске: ${snapshot.free_disk_gb.toFixed(1)} ГБ` : 'Кэш MatriX',
+            },
+            {
+              label: 'Сеть',
+              val: snapshot ? fmtBps(snapshot.dl_bps) : '0 Б/с',
+              sub: snapshot ? `↓ ${fmtBps(snapshot.dl_bps)} · ↑ ${fmtBps(snapshot.ul_bps)}` : '↓ 0 Б/с ↑ 0 Б/с',
+            },
+            {
+              label: 'MatriX ping',
+              val: snapshot ? (snapshot.matrix_online ? `${snapshot.matrix_ping_ms} мс` : 'Выкл') : '—',
+              sub: snapshot?.matrix_online
+                ? snapshot.matrix_version || 'Движок активен'
+                : 'Движок не отвечает',
+            },
           ].map((kpi) => (
             <div
               key={kpi.label}
@@ -121,23 +277,35 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
 
       <section className="set-group">
         <div className="set-group-head">
-          <span>Live-профайлер Windows (обновление 2 с)</span>
+          <span>Live-профайлер системы (обновление 2 с)</span>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <UiButton size="xs" onClick={() => onToast('Перезапуск профайлера выполнен')}>Перезапустить</UiButton>
-            <UiButton size="xs" onClick={() => void tauriBridge.openExternalUrl('http://127.0.0.1:8090')}>Веб-панель</UiButton>
-            <UiButton size="xs" onClick={() => onToast('Метрики профайлера экспортированы в JSON')}>Экспорт профайлера</UiButton>
+            <UiButton
+              size="xs"
+              onClick={() => {
+                void refreshSnapshot();
+                onToast('Метрики профайлера обновлены');
+              }}
+            >
+              Обновить
+            </UiButton>
+            <UiButton size="xs" onClick={() => void tauriBridge.openExternalUrl('http://127.0.0.1:8090')}>
+              Веб-панель MatriX
+            </UiButton>
+            <UiButton size="xs" disabled={exporting} onClick={() => void handleExportFile('json')}>
+              Экспорт JSON
+            </UiButton>
           </div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: 8, padding: 12 }}>
           {[
-            ['CPU', '1.3%'],
-            ['UI RAM', '238.8 MB'],
-            ['MatriX RAM', '173.1 MB'],
-            ['Private Bytes', '156.7 MB'],
+            ['CPU UI', snapshot ? `${snapshot.ui_cpu_pct.toFixed(1)}%` : '—'],
+            ['UI RAM', snapshot ? `${snapshot.ui_ram_mb.toFixed(1)} MB` : '—'],
+            ['MatriX RAM', snapshot ? `${snapshot.matrix_ram_mb.toFixed(1)} MB` : '—'],
+            ['rqbit RAM', snapshot ? `${snapshot.rqbit_ram_mb.toFixed(1)} MB` : '—'],
+            ['Кэш MatriX', snapshot ? `${snapshot.matrix_cache_mb.toFixed(1)} MB` : '—'],
+            ['Раздач rqbit', snapshot ? `${snapshot.rqbit_count} (${snapshot.rqbit_online ? 'онлайн' : 'выкл'})` : '—'],
+            ['Сайдкары', snapshot ? `${snapshot.running_sidecars_count} актив.` : '—'],
             ['Ошибки / Предупр.', `${errorCount} / ${warnCount}`],
-            ['Handles', '664'],
-            ['GDI Objects', '28'],
-            ['USER Objects', '40'],
           ].map(([lbl, val]) => (
             <div key={lbl} style={{ padding: '7px 10px', border: '1px solid var(--border-soft)', borderRadius: 4, background: 'var(--bg-surface)' }}>
               <div style={{ fontSize: 10.2, color: 'var(--text-dim)' }}>{lbl}</div>
@@ -149,21 +317,23 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
 
       <section className="set-group">
         <div className="set-group-head">
-          <span style={{ color: crashLogCleared ? 'var(--emerald)' : 'var(--rose)' }}>
-            {crashLogCleared ? 'crash.log: пуст' : 'crash.log: найдены записи падения'}
+          <span style={{ color: snapshot?.crash_log_exists ? 'var(--rose)' : 'var(--emerald)' }}>
+            {snapshot?.crash_log_exists ? 'crash.log: обнаружены записи падения' : 'crash.log: чист (падений не зафиксировано)'}
           </span>
           <div style={{ display: 'flex', gap: 6 }}>
             <UiButton size="xs" onClick={() => setShowLogViewer((v) => !v)}>
               {showLogViewer ? 'Скрыть torrserver-ui.log' : 'Показать torrserver-ui.log'}
             </UiButton>
-            <UiButton size="xs" onClick={() => { setCrashLogCleared(true); onToast('crash.log очищен'); }}>
-              Очистить crash.log
-            </UiButton>
+            {snapshot?.crash_log_exists && (
+              <UiButton size="xs" onClick={() => void handleClearCrash()}>
+                Очистить crash.log
+              </UiButton>
+            )}
           </div>
         </div>
-        {!crashLogCleared && (
-          <pre className="json-box mono" style={{ margin: 12, maxHeight: 110, fontSize: 10.6 }}>
-            {'7: <unknown>\n8: <unknown>\n9: BaseThreadInitThunk\n10: RtlUserThreadStart'}
+        {snapshot?.crash_log_exists && snapshot.crash_log_content && (
+          <pre className="json-box mono" style={{ margin: 12, maxHeight: 130, fontSize: 10.6 }}>
+            {snapshot.crash_log_content}
           </pre>
         )}
         {showLogViewer && (
@@ -174,11 +344,12 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
                   {lvl}
                 </UiButton>
               ))}
+              <UiButton size="xs" onClick={() => void refreshSnapshot()}>Обновить файл</UiButton>
               <UiButton size="xs" onClick={() => copyText(logLines.join('\n'), 'Журнал torrserver-ui.log скопирован')}>
                 Копировать
               </UiButton>
             </div>
-            <pre className="json-box mono" style={{ maxHeight: 130, fontSize: 10.6 }}>{logLines.join('\n')}</pre>
+            <pre className="json-box mono" style={{ maxHeight: 180, fontSize: 10.6 }}>{logLines.join('\n')}</pre>
           </div>
         )}
       </section>
@@ -187,34 +358,47 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
         <div className="set-group-head">
           <span>Автопроверка системы</span>
           <div style={{ display: 'flex', gap: 6 }}>
-            <UiButton size="xs" onClick={() => copyText(CHECK_ITEMS.map((i) => `${i.status} ${i.label}: ${i.detail}`).join('\n'), 'Отчёт автопроверки скопирован')}>
+            <UiButton
+              size="xs"
+              onClick={() =>
+                copyText(
+                  selfChecks.map((i) => `${i.status} ${i.label}: ${i.detail}`).join('\n'),
+                  'Отчёт автопроверки скопирован'
+                )
+              }
+            >
               Копировать
             </UiButton>
-            <UiButton size="xs" variant="primary" onClick={() => onToast('Автопроверка системы выполнена: 4 OK, 1 WARN')}>
-              Проверить сейчас
+            <UiButton size="xs" variant="primary" disabled={checking} onClick={() => void runSelfCheck(true)}>
+              {checking ? 'Проверка…' : 'Проверить сейчас'}
             </UiButton>
           </div>
         </div>
         <div style={{ padding: '4px 0' }}>
-          {CHECK_ITEMS.map((c) => (
-            <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 14px', borderBottom: '1px solid var(--border-soft)', fontSize: 11.4 }}>
-              <UiBadge tone={c.status === 'OK' ? 'emerald' : 'amber'}>{c.status}</UiBadge>
-              <strong style={{ minWidth: 220 }}>{c.label}</strong>
-              <span style={{ color: 'var(--text-muted)' }}>{c.detail}</span>
+          {selfChecks.length === 0 ? (
+            <div style={{ padding: '10px 14px', fontSize: 11.4, color: 'var(--text-muted)' }}>
+              Выполняется проверка компонентов…
             </div>
-          ))}
+          ) : (
+            selfChecks.map((c) => (
+              <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 14px', borderBottom: '1px solid var(--border-soft)', fontSize: 11.4 }}>
+                <UiBadge tone={c.status === 'OK' ? 'emerald' : c.status === 'ERROR' ? 'rose' : 'amber'}>
+                  {c.status}
+                </UiBadge>
+                <strong style={{ minWidth: 220 }}>{c.label}</strong>
+                <span style={{ color: 'var(--text-muted)' }}>{c.detail}</span>
+              </div>
+            ))
+          )}
         </div>
       </section>
 
       <section className="set-group">
         <div className="set-group-head">
-          <span>Реальный монитор · действия, перебор и логи (F9 — снимок)</span>
+          <span>Реальный монитор · операции, перебор и логи</span>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <UiButton size="xs" variant={fileLogging ? 'accent' : 'default'} onClick={() => { setFileLogging((v) => !v); onToast(fileLogging ? 'Запись в файл выключена' : 'Запись монитора в файл включена'); }}>
-              Запись в файл
-            </UiButton>
-            <UiButton size="xs" onClick={() => onToast('Скриншот диагностики (F9) сохранён в UserData/Logs/shots')}>
-              Скриншот F9
+            <UiButton size="xs" onClick={async () => onToast(await tauriBridge.revealUserDataFolder())}>
+              Папка UserData
             </UiButton>
           </div>
         </div>
@@ -243,64 +427,81 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
             </UiButton>
           ))}
           <UiButton size="xs" variant={grouped ? 'accent' : 'default'} onClick={() => setGrouped((v) => !v)}>Группировать</UiButton>
-          <UiButton size="xs" variant={paused ? 'accent' : 'default'} onClick={() => setPaused((v) => !v)}>Пауза</UiButton>
+          <UiButton size="xs" variant={paused ? 'accent' : 'default'} onClick={handleTogglePause}>{paused ? 'Возобновить' : 'Пауза'}</UiButton>
           <UiButton size="xs" variant={autoscroll ? 'accent' : 'default'} onClick={() => setAutoscroll((v) => !v)}>Автоскролл</UiButton>
-          <UiButton size="xs" onClick={async () => onToast(await tauriBridge.revealUserDataFolder())}>Папка снимков</UiButton>
-          <UiButton size="xs" onClick={() => copyText(filteredEvents.map((e) => `${e.module} ${e.status} ${e.message}`).join('\n'), 'Лог монитора скопирован')}>Копировать лог</UiButton>
-          <UiButton size="xs" onClick={() => void tauriBridge.clearActivity()}>Очистить</UiButton>
+          <UiButton
+            size="xs"
+            onClick={() =>
+              copyText(
+                filteredEvents
+                  .map((e) => `${new Date(e.timestamp_ms).toLocaleTimeString('ru-RU')} [${e.module}] ${e.status} ${e.message} (${e.source})`)
+                  .join('\n'),
+                'Лог монитора скопирован'
+              )
+            }
+          >
+            Копировать лог
+          </UiButton>
+          <UiButton size="xs" onClick={() => tauriBridge.clearActivity()}>Очистить</UiButton>
         </div>
-        <div style={{ overflowX: 'auto' }}>
-          <table className="argus-table" style={{ fontSize: 11.4 }}>
-            <thead>
-              <tr>
-                <th style={{ width: 92 }}><div className="th-in">Время</div></th>
-                <th style={{ width: 150 }}><div className="th-in">Цепочка</div></th>
-                <th style={{ width: 88 }}><div className="th-in">Модуль</div></th>
-                <th style={{ width: 78 }}><div className="th-in c">Статус</div></th>
-                <th><div className="th-in">Шаг / Сообщение</div></th>
-                <th style={{ width: 120 }}><div className="th-in">Источник</div></th>
-                <th style={{ width: 72 }}><div className="th-in r">мс</div></th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredEvents.slice().reverse().map((ev) => (
-                <tr key={ev.id}>
-                  <td className="mono tnum" style={{ color: 'var(--text-dim)' }}>
-                    {new Date(ev.timestamp_ms).toLocaleTimeString('ru-RU')}
-                  </td>
-                  <td>{ev.action_title}</td>
-                  <td style={{ color: 'var(--text-muted)' }}>{ev.module}</td>
-                  <td style={{ textAlign: 'center' }}>
-                    <UiBadge
-                      tone={
-                        ev.status === 'ok'
-                          ? 'emerald'
-                          : ev.status === 'warn' || ev.status === 'retry'
-                            ? 'amber'
-                            : ev.status === 'error'
-                              ? 'rose'
-                              : 'accent'
-                      }
-                    >
-                      {ev.status}
-                    </UiBadge>
-                  </td>
-                  <td>{ev.message}</td>
-                  <td className="mono" style={{ fontSize: 10.6, color: 'var(--text-muted)' }}>{ev.source}</td>
-                  <td
-                    className="mono tnum"
-                    style={{
-                      textAlign: 'right',
-                      background: ev.duration_ms > 2000 ? 'rgba(251, 113, 133, 0.16)' : ev.duration_ms > 500 ? 'rgba(217, 119, 6, 0.16)' : undefined,
-                      color: ev.duration_ms > 2000 ? 'var(--rose)' : ev.duration_ms > 500 ? 'var(--amber)' : 'var(--text)',
-                    }}
-                  >
-                    {ev.duration_ms}
-                  </td>
+        <div ref={tableWrapRef} style={{ overflow: 'auto', maxHeight: 340 }}>
+          {displayEvents.length === 0 ? (
+            <div style={{ padding: 16, fontSize: 11.4, color: 'var(--text-muted)', textAlign: 'center' }}>
+              Пока нет событий, соответствующих фильтру. Запустите поиск, проверку или раздачу.
+            </div>
+          ) : (
+            <table className="argus-table" style={{ fontSize: 11.4 }}>
+              <thead>
+                <tr>
+                  <th style={{ width: 92 }}><div className="th-in">Время</div></th>
+                  <th style={{ width: 150 }}><div className="th-in">Цепочка</div></th>
+                  <th style={{ width: 88 }}><div className="th-in">Модуль</div></th>
+                  <th style={{ width: 78 }}><div className="th-in c">Статус</div></th>
+                  <th><div className="th-in">Шаг / Сообщение</div></th>
+                  <th style={{ width: 120 }}><div className="th-in">Источник</div></th>
+                  <th style={{ width: 72 }}><div className="th-in r">мс</div></th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {displayEvents.map((ev) => (
+                  <tr key={`${ev.id}-${ev.trace_id}`}>
+                    <td className="mono tnum" style={{ color: 'var(--text-dim)' }}>
+                      {new Date(ev.timestamp_ms).toLocaleTimeString('ru-RU')}
+                    </td>
+                    <td>{ev.action_title}</td>
+                    <td style={{ color: 'var(--text-muted)' }}>{ev.module}</td>
+                    <td style={{ textAlign: 'center' }}>
+                      <UiBadge
+                        tone={
+                          ev.status === 'ok'
+                            ? 'emerald'
+                            : ev.status === 'warn' || ev.status === 'retry'
+                              ? 'amber'
+                              : ev.status === 'error'
+                                ? 'rose'
+                                : 'accent'
+                        }
+                      >
+                        {ev.status}
+                      </UiBadge>
+                    </td>
+                    <td>{ev.message}</td>
+                    <td className="mono" style={{ fontSize: 10.6, color: 'var(--text-muted)' }}>{ev.source}</td>
+                    <td
+                      className="mono tnum"
+                      style={{
+                        textAlign: 'right',
+                        background: ev.duration_ms > 2000 ? 'rgba(251, 113, 133, 0.16)' : ev.duration_ms > 500 ? 'rgba(217, 119, 6, 0.16)' : undefined,
+                        color: ev.duration_ms > 2000 ? 'var(--rose)' : ev.duration_ms > 500 ? 'var(--amber)' : 'var(--text)',
+                      }}
+                    >
+                      {ev.duration_ms}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
       </section>
     </>
