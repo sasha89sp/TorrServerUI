@@ -292,7 +292,23 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
             <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
               <UiButton size="xs" onClick={() => onToast('Скачивание aria2c запущено')}>Скачать aria2c</UiButton>
               <UiButton size="xs" onClick={() => onToast('Укажите путь к aria2c.exe')}>Указать</UiButton>
-              <UiButton size="xs" onClick={() => onToast('aria2c найден в UserData/Bin/aria2c.exe')}>Найти</UiButton>
+              <UiButton
+                size="xs"
+                onClick={async () => {
+                  if (!tauriBridge.isTauri()) {
+                    onToast('aria2c найден в UserData/Bin/aria2c.exe (preview)');
+                    return;
+                  }
+                  const ver = await parityBridge.aria2Probe(cfg.aria2_rpc_port);
+                  onToast(
+                    ver
+                      ? `aria2c RPC онлайн (v${ver}, порт ${cfg.aria2_rpc_port})`
+                      : `aria2c RPC не отвечает на 127.0.0.1:${cfg.aria2_rpc_port}`
+                  );
+                }}
+              >
+                Проверить RPC
+              </UiButton>
             </div>
           }
         />
@@ -367,6 +383,23 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
                 }}
               >
                 Найти ТВ
+              </UiButton>
+              <UiButton
+                size="xs"
+                onClick={async () => {
+                  if (!tauriBridge.isTauri()) {
+                    onToast('Анализ дорожек ffmpeg доступен в Tauri v2');
+                    return;
+                  }
+                  const res = await parityBridge.tvProbeAudioTracks(`${lanStatus?.base_url || 'http://127.0.0.1:8091'}/echo`);
+                  onToast(
+                    res.ffmpeg_found
+                      ? `ffmpeg найден: ${res.ffmpeg_path} (дорожек: ${res.tracks.length})`
+                      : res.raw_summary
+                  );
+                }}
+              >
+                Проверить ffmpeg
               </UiButton>
               <UiButton size="xs" onClick={() => onToast('Команда пробуждения (WoL / LAN) отправлена')}>Пробуждение / LAN</UiButton>
             </div>

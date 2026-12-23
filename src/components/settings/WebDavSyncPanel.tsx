@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { parityBridge } from '../../api/parityBridge';
 import { tauriBridge } from '../../api/tauriBridge';
 import type { WebDavProbeResult } from '../../types/stage3';
 import { UiBadge } from '../primitives/UiBadge';
@@ -94,9 +95,36 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
     }
   };
 
-  const handleSyncNow = () => {
+  const fullWebDavUrl = () =>
+    `${prefs.url.replace(/\/+$/, '')}${prefs.folder.startsWith('/') ? '' : '/'}${prefs.folder}`;
+
+  const handleSyncNow = async () => {
     setBusy(true);
-    window.setTimeout(() => {
+    try {
+      if (tauriBridge.isTauri()) {
+        const rep = await parityBridge.webdavSyncUpload(
+          fullWebDavUrl(),
+          prefs.username,
+          prefs.password
+        );
+        const nextRev = prefs.lastRev + 1;
+        const now = new Date().toLocaleTimeString('ru-RU');
+        setPrefs((prev) => {
+          const next = { ...prev, lastRev: nextRev, lastSyncAt: now };
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+          return next;
+        });
+        onToast(
+          rep.errors.length === 0
+            ? `Выгружено в WebDAV: ${rep.files_synced} файл(ов), ${Math.round(rep.bytes_transferred / 1024)} КБ`
+            : `WebDAV (${rep.files_synced} ок, ошибок: ${rep.errors.length}): ${rep.errors[0]}`
+        );
+        return;
+      }
       const nextRev = prefs.lastRev + 1;
       const now = new Date().toLocaleTimeString('ru-RU');
       setPrefs((prev) => {
@@ -108,9 +136,36 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
         }
         return next;
       });
-      setBusy(false);
       onToast(`Синхронизация WebDAV завершена · rev. ${nextRev}`);
-    }, 350);
+    } catch (err) {
+      onToast(`Ошибка WebDAV: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDownloadNow = async () => {
+    setBusy(true);
+    try {
+      if (!tauriBridge.isTauri()) {
+        onToast('Загрузка профиля WebDAV доступна в Tauri v2');
+        return;
+      }
+      const rep = await parityBridge.webdavSyncDownload(
+        fullWebDavUrl(),
+        prefs.username,
+        prefs.password
+      );
+      onToast(
+        rep.errors.length === 0
+          ? `Загружено из WebDAV: ${rep.files_synced} файл(ов) (перезапустите для применения)`
+          : `WebDAV GET (${rep.files_synced} ок, ошибок: ${rep.errors.length}): ${rep.errors[0]}`
+      );
+    } catch (err) {
+      onToast(`Ошибка WebDAV: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleApplySecret = () => {
@@ -345,8 +400,11 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
               <UiButton size="xs" disabled={busy} onClick={() => void handleProbe()}>
                 Проверить (PROPFIND)
               </UiButton>
-              <UiButton size="xs" variant="primary" disabled={busy} onClick={handleSyncNow}>
-                Синхронизировать
+              <UiButton size="xs" disabled={busy} onClick={() => void handleDownloadNow()}>
+                Загрузить
+              </UiButton>
+              <UiButton size="xs" variant="primary" disabled={busy} onClick={() => void handleSyncNow()}>
+                Выгрузить
               </UiButton>
             </div>
           }
