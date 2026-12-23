@@ -63,9 +63,9 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
         value={telemetry.tor_on ? 'Вкл' : 'Выкл'}
         tone={telemetry.tor_on ? 'emerald' : 'default'}
       />
-      <UiStatusWidget label="WebDAV" value={`rev. ${telemetry.webdav_rev}`} />
+      <UiStatusWidget label="WebDAV" value={`rev. ${telemetry.webdav_rev}`} className="sb-hide-xs" />
 
-      <div style={{ flex: 1, minWidth: 8 }} />
+      <div style={{ flex: 1, minWidth: 4 }} />
 
       <UiStatusWidget
         dot
@@ -73,15 +73,16 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
         tone={hasRunning ? 'accent' : latest?.status === 'error' ? 'rose' : latest?.status === 'warn' ? 'amber' : 'emerald'}
         value={actText}
         onClick={onToggleTracePopover}
-        className="sb-act-cell"
+        className="sb-act-cell sb-hide-xs"
         title="Открыть журнал последних шагов"
       />
 
       <UiStatusWidget
         value={`CPU ${telemetry.cpu_pct}% · RAM ${telemetry.ram_mb} MB · Ping ${telemetry.ping_ms} ms`}
+        className="sb-hide-xs"
       />
 
-      <div className="sb-chip" style={{ padding: '0 6px' }}>
+      <div className="sb-chip" style={{ padding: '0 6px', borderRight: 'none' }}>
         <div className="prof-seg">
           {DEVICE_PROFILES.map((p) => (
             <button
@@ -96,7 +97,7 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
         </div>
       </div>
 
-      <UiStatusWidget value="v1.5.0" />
+      <UiStatusWidget value="v1.5.0" className="sb-hide-xs" />
     </UiSurface>
   );
 };

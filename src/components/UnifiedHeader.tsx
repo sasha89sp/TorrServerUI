@@ -427,7 +427,7 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                   </>
                 ))}
             </div>
-            <div className="z3-slot">
+            <div className="z3-slot z3-speed-slot">
               <span className="tnum mono" style={{ fontSize: 10.8, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
                 ↓ {fmtSpeed(telemetry.dl_bps)} · ↑ {fmtSpeed(telemetry.ul_bps)} · Ping {telemetry.ping_ms} ms
               </span>

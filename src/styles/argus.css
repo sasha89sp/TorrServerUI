@@ -151,19 +151,124 @@
   --left-row-h: 36px;
 }
 .profile-android {
-  --base-font: 12.5px;
+  --base-font: 12.2px;
   --row-h: 44px;
   --set-row-h: 48px;
-  --header-r1-h: 40px;
-  --header-r2-h: 36px;
+  --header-r1-h: 36px;
+  --header-r2-h: 32px;
   --z7-h: 32px;
 }
-.profile-android .z3-center {
-  min-width: 110px;
-  flex: 1 1 120px !important;
+.bp-xs .left-sidebar,
+.profile-android .left-sidebar {
+  display: none !important;
 }
-.profile-android .z3-slot {
+.bp-xs .win-chrome,
+.profile-android .win-chrome {
+  height: auto;
+  min-height: 32px;
+  padding: 5px 8px;
+  gap: 5px;
+  flex-wrap: wrap;
+  overflow: visible;
+}
+.bp-xs .chrome-l .mono,
+.profile-android .chrome-l .mono {
+  display: none;
+}
+.bp-xs .chrome-r,
+.profile-android .chrome-r {
+  flex-wrap: wrap;
   gap: 4px;
+}
+.bp-xs .top-nav-bar,
+.profile-android .top-nav-bar {
+  padding: 0 6px;
+  gap: 2px;
+  height: 36px;
+}
+.bp-xs .tnav-tab,
+.profile-android .tnav-tab {
+  padding: 0 8px;
+  font-size: 11.2px;
+  gap: 5px;
+}
+.bp-xs .z3-row,
+.profile-android .z3-row {
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  gap: 6px;
+  height: auto;
+  min-height: 34px;
+  overflow: visible;
+}
+.bp-xs .z3-center,
+.profile-android .z3-center {
+  order: -1;
+  flex: 1 1 100% !important;
+  min-width: 0;
+  max-width: 100%;
+}
+.bp-xs .z3-slot,
+.profile-android .z3-slot {
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+.bp-xs .search-kbd,
+.profile-android .search-kbd {
+  display: none;
+}
+.bp-xs .search-box .argus-inp,
+.profile-android .search-box .argus-inp {
+  padding-right: 10px;
+}
+.bp-xs .z3-speed-slot,
+.profile-android .z3-speed-slot {
+  width: 100%;
+  justify-content: space-between;
+}
+.bp-xs .z3-row.r2 .z3-slot:first-child,
+.profile-android .z3-row.r2 .z3-slot:first-child {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  max-width: 100%;
+  padding-bottom: 2px;
+}
+.bp-xs .z4-bar,
+.profile-android .z4-bar {
+  height: auto;
+  min-height: 28px;
+  padding: 2px 4px;
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.bp-xs .sb-chip,
+.profile-android .sb-chip {
+  padding: 0 5px;
+  font-size: 10px;
+}
+.bp-xs .prof-btn,
+.profile-android .prof-btn {
+  padding: 0 5px;
+  font-size: 9.8px;
+}
+.bp-xs .sb-hide-xs,
+.profile-android .sb-hide-xs {
+  display: none !important;
+}
+.bp-xs .z7-bar,
+.profile-android .z7-bar {
+  height: auto;
+  min-height: 32px;
+  padding: 3px 5px;
+  gap: 2px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  overflow: visible;
+}
+.bp-xs .vt-table,
+.profile-android .vt-table {
+  font-size: 11.8px;
 }
 .profile-tv {
   --base-font: 15.5px;

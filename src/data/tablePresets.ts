@@ -323,5 +323,31 @@ export function computeAutoVisibleColumns(
       total -= colState.widthPx;
     }
   }
-  return active.filter((c) => !hiddenIds.has(c.id));
+  let result = active.filter((c) => !hiddenIds.has(c.id));
+
+  // On narrow mobile screens (< 600px), keep core columns fitting inside viewport without clipping
+  if (containerWidthPx < 600) {
+    let otherWidth = result.reduce((sum, c) => (c.id === 'title' ? sum : sum + c.widthPx), 0);
+    // Drop non-essential prio-1 columns (except title, select_cb, act_play, status) if still overflowing
+    if (otherWidth + 160 > budget) {
+      result = result.filter((c) => c.id === 'title' || c.id === 'select_cb' || c.id === 'status' || c.id === 'act_play');
+      otherWidth = result.reduce((sum, c) => (c.id === 'title' ? sum : sum + c.widthPx), 0);
+    }
+    const maxTitleW = Math.max(145, budget - otherWidth);
+    result = result.map((c) => (c.id === 'title' ? { ...c, widthPx: Math.min(c.widthPx, maxTitleW) } : c));
+    // If still slightly wider than budget, slim down status/action widths gently
+    const finalTotal = result.reduce((sum, c) => sum + c.widthPx, 0);
+    if (finalTotal > budget) {
+      result = result.map((c) =>
+        c.id === 'status' ? { ...c, widthPx: Math.max(76, Math.min(c.widthPx, 86)) }
+          : c.id === 'select_cb' ? { ...c, widthPx: 30 }
+            : c.id === 'act_play' ? { ...c, widthPx: 30 }
+              : c
+      );
+      const adjOther = result.reduce((sum, c) => (c.id === 'title' ? sum : sum + c.widthPx), 0);
+      const adjTitleW = Math.max(120, budget - adjOther);
+      result = result.map((c) => (c.id === 'title' ? { ...c, widthPx: Math.min(c.widthPx, adjTitleW) } : c));
+    }
+  }
+  return result;
 }

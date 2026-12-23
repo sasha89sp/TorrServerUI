@@ -3,7 +3,6 @@ import { NAV_ITEMS } from '../data/argusCatalog';
 import type { DesignConfig, LayoutConfig, ServiceItem, TabId, ZoneId } from '../types/argus';
 import { ArgusIcon } from './ArgusIcon';
 import { AsrxIconCanvas } from './AsrxIconCanvas';
-import { UiSelect } from './primitives/UiControl';
 import { UiSurface } from './primitives/UiSurface';
 
 interface LeftSidebarProps {
@@ -41,7 +40,6 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   releasesCount = 154,
   downloadsCount = 7,
 }) => {
-  const [playlist, setPlaylist] = useState('Все');
   const [powerExpanded, setPowerExpanded] = useState(true);
   const [powerModes, setPowerModes] = useState<boolean[]>([true, true, false, false, true, true]);
   const [winProxyOn, setWinProxyOn] = useState(false);
@@ -49,7 +47,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   const [logoHovered, setLogoHovered] = useState(false);
   const [logoReplay, setLogoReplay] = useState(0);
 
-  if (!layout.zones.left_nav.visible || layout.nav_position === 'top') return null;
+  if (!layout.zones.left_nav.visible || layout.nav_position === 'top' || layout.active_device_profile === 'android') return null;
   const isRail = collapsed || narrowHide;
   const gridMode = layout.zones.left_nav.grid === 'inherit' ? design.grid.mode : layout.zones.left_nav.grid;
   const capStyle = layout.zones.left_nav.capsules === 'inherit' ? (design.capsules.enabled ? design.capsules.style : 'off') : layout.zones.left_nav.capsules;
@@ -73,12 +71,12 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       capsuleStyle={capStyle}
       editable={editMode}
     >
-      <div className="zone-subhead">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+      <div className="zone-subhead" style={{ height: 44, padding: isRail ? '0 2px' : '0 8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: isRail ? 2 : 8, minWidth: 0 }}>
           <button
             type="button"
             className="btn-icon"
-            style={{ width: 22, height: 22 }}
+            style={{ width: isRail ? 20 : 22, height: 22 }}
             onClick={onToggleCollapse}
             title="Свернуть в полосу иконок (52 px)"
           >
@@ -88,11 +86,11 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             onMouseEnter={() => setLogoHovered(true)}
             onMouseLeave={() => setLogoHovered(false)}
             onClick={() => setLogoReplay((n) => n + 1)}
-            style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}
             title="AsrX — наведите или кликните для анимации"
           >
             <AsrxIconCanvas
-              size={24}
+              size={isRail ? 22 : 34}
               styleId={ic.header.style}
               mode={logoMode}
               gridSize={ic.grid_size}
@@ -102,7 +100,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               activeTaskLive={hasRunningTask && ic.header.active_task_live}
               replayKey={logoReplay}
             />
-            <span className="z1-title-txt" style={{ fontWeight: 600, color: 'var(--text)', fontSize: 12 }}>
+            <span className="z1-title-txt" style={{ fontWeight: 600, color: 'var(--text)', fontSize: 14 }}>
               AsrX
             </span>
           </div>
@@ -116,20 +114,6 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         >
           <ArgusIcon name="gear" size={12} />
         </button>
-      </div>
-
-      <div className="z1-top-pl">
-        <UiSelect
-          compact
-          value={playlist}
-          onChange={setPlaylist}
-          style={{ width: '100%' }}
-          options={[
-            { value: 'Все', label: 'Плейлист: Все' },
-            { value: 'Мой', label: `Плейлист: Мой (${releasesCount})` },
-            { value: 'Общее', label: 'Плейлист: Общее' },
-          ]}
-        />
       </div>
 
       <div className="z1-list">
