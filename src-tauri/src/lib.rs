@@ -353,6 +353,8 @@ pub fn run() {
             commands_rest::webdav_sync_download,
             commands_rest::vpn_probe_proxy_port,
             commands_rest::vpn_check_external_ip,
+            commands_rest::mpv_launch_ipc,
+            commands_rest::mpv_get_status,
         ])
         .build(tauri::generate_context!())
         .expect("error while building AsrX Tauri v2 application")

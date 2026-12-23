@@ -4,10 +4,14 @@ use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
+use chrono::Utc;
 use reqwest::Client;
 use serde::Serialize;
+use serde_json::json;
 
 const SYNC_FILES: &[&str] = &["settings.json", "design.json", "layout.json", "table_v2_tabs.json", "header_config.json"];
+const SYNC_LOCK_NAME: &str = ".sync.lock";
+const SYNC_MANIFEST_NAME: &str = "sync_manifest.json";
 
 #[derive(Debug, Clone, Serialize)]
 pub struct WebDavSyncReport {
@@ -38,6 +42,14 @@ pub async fn webdav_upload_profile(
     }
     let _ = mk.timeout(Duration::from_secs(6)).send().await;
 
+    // Acquire best-effort `.sync.lock` (TTL 120s metadata).
+    let lock_body = json!({ "app": "AsrX-Tauri", "ts": Utc::now().timestamp() }).to_string();
+    let mut lock_req = http.put(join_remote(base, SYNC_LOCK_NAME)).body(lock_body).timeout(Duration::from_secs(6));
+    if !user.trim().is_empty() {
+        lock_req = lock_req.basic_auth(user.trim(), Some(pass));
+    }
+    let _ = lock_req.send().await;
+
     let mut files_synced = 0usize;
     let mut bytes_transferred = 0u64;
     let mut errors = Vec::new();
@@ -65,6 +77,26 @@ pub async fn webdav_upload_profile(
             Err(e) => errors.push(format!("{name}: {e}")),
         }
     }
+
+    // Write sync manifest + release `.sync.lock`.
+    let manifest = json!({
+        "updated_at": Utc::now().timestamp(),
+        "files_synced": files_synced,
+        "bytes_transferred": bytes_transferred,
+        "version": env!("CARGO_PKG_VERSION"),
+    })
+    .to_string();
+    let mut mf_req = http.put(join_remote(base, SYNC_MANIFEST_NAME)).body(manifest).timeout(Duration::from_secs(6));
+    if !user.trim().is_empty() {
+        mf_req = mf_req.basic_auth(user.trim(), Some(pass));
+    }
+    let _ = mf_req.send().await;
+
+    let mut del_req = http.delete(join_remote(base, SYNC_LOCK_NAME)).timeout(Duration::from_secs(6));
+    if !user.trim().is_empty() {
+        del_req = del_req.basic_auth(user.trim(), Some(pass));
+    }
+    let _ = del_req.send().await;
 
     Ok(WebDavSyncReport {
         files_synced,

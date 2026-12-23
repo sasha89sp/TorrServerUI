@@ -3,6 +3,14 @@ version: "1.5.0"
 current_stage: 8
 last_updated: "2026-12-23"
 next_action: >
+  Завершён полный перенос рабочего функционала Slint → Tauri v2 (серия коммитов `16092c6` → `62d65d9` + текущий):
+  - `mpv_ipc.rs` (`mpv_launch_ipc`, `mpv_get_status` через `\\.\pipe\asrx-mpv` / Unix-сокет) + методы в `parityBridge.ts`.
+  - `webdav_sync.rs` дополнен `.sync.lock` (захват перед PUT / удаление после) и `sync_manifest.json` + привязан в `WebDavSyncPanel.tsx`.
+  - `lan_bridge.rs` отдаёт живой `/tv-remux/stream.ts?url=...&ss=0&audio=0` через `ffmpeg` (`kill_on_drop`).
+  - `search_rutracker.rs` (`windows-1251`, cookie, SOCKS5 failover) интегрирован в `search.rs` и `commands_media.rs`.
+  - `build-tauri.yml` упаковывает все 10 сайдкаров Windows (`TorrServer`, `mpv`, `rqbit`, `aria2c`, `yt-dlp`, `ffmpeg`, `wireproxy`, `tor`, `lyrebird`, `asrx-p2p`) и публикует prerelease `v1.5.1-tauri.<run_number>` на каждом push.
+  - Следующий шаг: проверить зелёную сборку `build-tauri.yml` в GitHub Actions и прогнать чек-лист на Windows x64.
+  ---
   Завершён полный перенос оставшихся бэкенд-модулей Slint → Tauri v2 + UI-привязка (коммиты `16092c6`, `6453c19`, `91c1b64` + текущий):
   - `aria2_client.rs` (JSON-RPC: version, addUri, tellActive/Waiting, pause/unpause/remove, лимит скорости);
   - `tv_remux.rs` (`ffmpeg` анализ аудиодорожек и аргументы MPEG-TS/AAC для старых Smart TV);

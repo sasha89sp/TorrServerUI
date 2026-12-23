@@ -11,6 +11,7 @@ pub mod lan_bridge;
 pub mod matrix;
 pub mod metadata;
 pub mod metadata_cascade;
+pub mod mpv_ipc;
 pub mod music;
 pub mod os_utils;
 pub mod p2p_client;

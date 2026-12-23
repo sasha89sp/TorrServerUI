@@ -110,4 +110,10 @@ export const parityBridge = {
   async vpnCheckExternalIp(socksPort?: number): Promise<{ reachable: boolean; host_port: string; external_ip: string; latency_ms: number; error: string | null }> {
     return invokeTauri('vpn_check_external_ip', { socksPort: socksPort ?? null });
   },
+  async mpvLaunchIpc(mediaUrl: string, title: string, startSecs?: number): Promise<number> {
+    return invokeTauri<number>('mpv_launch_ipc', { mediaUrl, title, startSecs: startSecs ?? null });
+  },
+  async mpvGetStatus(): Promise<{ connected: boolean; position_secs: number; duration_secs: number; paused: boolean }> {
+    return invokeTauri('mpv_get_status');
+  },
 };

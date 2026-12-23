@@ -10,6 +10,7 @@ use crate::backend::activity::emit_activity;
 use crate::backend::aria2_client::{
     add_aria2_uri, control_aria2, list_aria2_active, probe_aria2, set_aria2_speed_limit,
 };
+use crate::backend::mpv_ipc::{launch_mpv_with_ipc, query_mpv_status, MpvPlaybackStatus};
 use crate::backend::tv_remux::{probe_tv_audio_tracks, TvProbeResult};
 use crate::backend::vpn_check::{check_proxy_external_ip, probe_tcp_port, ProxyProbeResult};
 use crate::backend::webdav_sync::{webdav_download_profile, webdav_upload_profile, WebDavSyncReport};
@@ -142,4 +143,19 @@ pub fn vpn_probe_proxy_port(port: u16) -> bool {
 #[tauri::command]
 pub async fn vpn_check_external_ip(socks_port: Option<u16>) -> Result<ProxyProbeResult, String> {
     Ok(check_proxy_external_ip(socks_port).await)
+}
+
+#[tauri::command]
+pub fn mpv_launch_ipc(
+    backend: State<'_, Arc<BackendState>>,
+    media_url: String,
+    title: String,
+    start_secs: Option<u64>,
+) -> Result<u32, String> {
+    launch_mpv_with_ipc(&backend.userdata_dir, &media_url, &title, start_secs)
+}
+
+#[tauri::command]
+pub fn mpv_get_status() -> MpvPlaybackStatus {
+    query_mpv_status()
 }
