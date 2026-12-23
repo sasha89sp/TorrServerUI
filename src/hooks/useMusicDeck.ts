@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MediaRow } from '../types/argus';
 import type { WaveFilterState } from '../components/workspace/MusicWaveFilterBar';
 
@@ -32,6 +32,7 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
   const [crossfade, setCrossfade] = useState(false);
   const [tvCast, setTvCast] = useState(false);
   const [waveFilters, setWaveFilters] = useState<WaveFilterState>(DEFAULT_WAVE_FILTERS);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
     if (!currentTrackId && musicRows.length > 0) {
@@ -79,8 +80,52 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     setIsPlaying(true);
   };
 
+  // Real HTML5 audio playback when the current track has a direct `stream_url`.
   useEffect(() => {
-    if (!isPlaying || !currentTrack) return;
+    const url = currentTrack?.stream_url?.trim() || '';
+    if (!url) {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.src = '';
+      }
+      return;
+    }
+    if (!audioRef.current) {
+      audioRef.current = new Audio();
+      audioRef.current.preload = 'auto';
+    }
+    const audio = audioRef.current;
+    if (audio.src !== url) {
+      audio.src = url;
+      audio.currentTime = 0;
+    }
+    audio.volume = muted ? 0 : Math.max(0, Math.min(1, volume));
+    if (isPlaying) {
+      void audio.play().catch(() => undefined);
+    } else {
+      audio.pause();
+    }
+    const onTime = () => setProgressSec(Math.floor(audio.currentTime || 0));
+    const onEnded = () => {
+      if (repeatMode === 'one') {
+        audio.currentTime = 0;
+        void audio.play().catch(() => undefined);
+      } else if (repeatMode === 'queue' || shuffle) {
+        nextTrack();
+      } else {
+        setIsPlaying(false);
+      }
+    };
+    audio.addEventListener('timeupdate', onTime);
+    audio.addEventListener('ended', onEnded);
+    return () => {
+      audio.removeEventListener('timeupdate', onTime);
+      audio.removeEventListener('ended', onEnded);
+    };
+  }, [currentTrack?.stream_url, isPlaying, muted, volume, repeatMode, shuffle]);
+
+  useEffect(() => {
+    if (!isPlaying || !currentTrack || currentTrack.stream_url) return;
     const timer = window.setInterval(() => {
       setProgressSec((prev) => {
         if (prev + 1 >= durationSec) {

@@ -1320,3 +1320,16 @@
   - **Фронтенд (`src/types/stage3.ts`, `src/api/tauriBridge.ts`, `SidecarHubPanel.tsx`, `AboutUpdatesPanel.tsx`, `SettingsView.tsx`):** бейджи PID и кнопки **Запуск / Стоп** в Sidecar Hub; вынесенный модуль `AboutUpdatesPanel.tsx` (кнопка «Проверить обновления AsrX», «Открыть релизы», заметки релиза и интерактивный QA-чеклист из 6 пунктов).
   - **Документ переключения (`MIGRATION_CHECKLIST.md`):** таблица паритета, порядок проверки CI, критерии cutover и план мгновенного отката на нетронутый Slint workspace.
 - **Причина:** Полностью закрывает функциональный цикл параллельной ветки Tauri v2 перед ручной верификацией реальных бинарников в GitHub Actions и решением о переключении релизов, не затрагивая рабочий Slint-клиент.
+
+## ADR-108 — Функциональный паритет Slint → Tauri v2 без конфликта `wry`/`tao` (`2026-12-23`)
+- **Контекст:** Потребовалось перенести оставшийся функционал Slint (музыкальные чарты/поиск/волна/воспроизведение, Smart LAN Bridge `:8091` + DLNA Smart TV, Storage Manager, клиент `asrx-p2p`, системный прокси WinINET и автозапуск Windows) в Tauri v2. Аудит показал, что прямое подключение `torrserver-infra` к `src-tauri/Cargo.toml` тянет `torrserver-platform` с `wry = "0.47"` / `tao = "0.30"` из корневого workspace, конфликтующими с Tauri v2.
+- **Решение:**
+  - Не менять корневой `Cargo.toml` и `crates/*` (сохраняя ветку отката Slint на 100% рабочей).
+  - Переиспользовать `torrserver-core` и реализовать компактные модульные бэкенды в `src-tauri/src/backend/` без новых крейтов:
+    - `music.rs` + `commands_music.rs` (Deezer / Apple Music RSS / iTunes RU, сохранение в `UserData/Downloads/Music/` + реальный HTML5 `<audio>` в `useMusicDeck.ts`);
+    - `lan_bridge.rs` (`:8091`: `/echo`, `/all.m3u`, `/msx/start.json`, `/lampa-sync.js`, редирект `/stream`) + `dlna_cast.rs` (SSDP MediaRenderer + UPnP `AVTransport:1`) + `commands_tv.rs`;
+    - `storage_mgr.rs` (5 категорий диска, очистка, снимок `app_data.db`);
+    - `p2p_client.rs` (HTTP loopback-клиент к отдельному сайдкару `asrx-p2p.exe`);
+    - `os_utils.rs` (WinINET системный прокси и автозапуск `HKCU\...\Run` без UAC) + `commands_extra.rs`.
+  - Единый типизированный мост фронтенда: `src/api/parityBridge.ts`.
+- **Причина:** Полная совместимость со сборкой Tauri v2 (Windows/macOS/Linux), нулевой риск конфликтов версий `wry`/`tao`, компактные файлы `<= 400` строк и сохранение отката на Slint.

@@ -168,4 +168,24 @@ export const modulesExtBridge = {
     writeJson(LS_P2P, next);
     return next;
   },
+
+  async fetchMusicCharts(limit = 35): Promise<import('../types/argus').MediaRow[]> {
+    if (!isTauriRuntime()) return [];
+    return invokeTauri<import('../types/argus').MediaRow[]>('music_fetch_charts', { limit });
+  },
+
+  async searchMusicTracks(query: string, limit = 30): Promise<import('../types/argus').MediaRow[]> {
+    if (!isTauriRuntime()) return [];
+    return invokeTauri<import('../types/argus').MediaRow[]>('music_search_tracks', { query, limit });
+  },
+
+  async buildMusicWave(genre: string, language: string, vibe: string): Promise<import('../types/argus').MediaRow[]> {
+    if (!isTauriRuntime()) return [];
+    return invokeTauri<import('../types/argus').MediaRow[]>('music_build_wave', { genre, language, vibe });
+  },
+
+  async saveMusicTrackOffline(streamUrl: string, artist: string, title: string): Promise<string> {
+    if (!isTauriRuntime()) throw new Error('Доступно только в Tauri v2');
+    return invokeTauri<string>('music_save_track_offline', { streamUrl, artist, title });
+  },
 };

@@ -1,0 +1,89 @@
+//! Extra Tauri IPC commands completing parity with Slint:
+//! Storage Manager, DB backup snapshots, P2P sidecar daemon client, WinINET proxy, and autostart.
+
+use std::sync::Arc;
+
+use serde_json::Value;
+use tauri::{AppHandle, State};
+
+use crate::backend::activity::emit_activity;
+use crate::backend::os_utils::{set_windows_autostart, set_windows_system_proxy};
+use crate::backend::p2p_client::{probe_p2p_daemon, send_p2p_daemon_message, P2pDaemonStatus};
+use crate::backend::storage_mgr::{
+    clean_storage_category, create_db_backup_snapshot, scan_storage_categories, StorageCategoryItem,
+};
+use crate::backend::BackendState;
+
+#[tauri::command]
+pub fn storage_scan_categories(backend: State<'_, Arc<BackendState>>) -> Vec<StorageCategoryItem> {
+    scan_storage_categories(&backend.userdata_dir)
+}
+
+#[tauri::command]
+pub fn storage_clean_category(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    category_id: String,
+) -> Result<Vec<StorageCategoryItem>, String> {
+    let res = clean_storage_category(&backend.userdata_dir, &category_id)?;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Хранилище",
+        "ok",
+        "Очищена категория",
+        &category_id,
+        "UserData",
+        20,
+        None,
+    );
+    Ok(res)
+}
+
+#[tauri::command]
+pub fn storage_create_db_backup(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+) -> Result<String, String> {
+    let path = create_db_backup_snapshot(&backend.userdata_dir, &backend.db)?;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Бэкап",
+        "ok",
+        "Создан снимок БД",
+        &path,
+        "SQLite",
+        15,
+        None,
+    );
+    Ok(path)
+}
+
+#[tauri::command]
+pub async fn p2p_daemon_status(
+    backend: State<'_, Arc<BackendState>>,
+    port: Option<u16>,
+) -> Result<P2pDaemonStatus, String> {
+    Ok(probe_p2p_daemon(&backend.http, port.unwrap_or(17890)).await)
+}
+
+#[tauri::command]
+pub async fn p2p_daemon_send_message(
+    backend: State<'_, Arc<BackendState>>,
+    room_id: String,
+    text: String,
+    port: Option<u16>,
+) -> Result<Value, String> {
+    send_p2p_daemon_message(&backend.http, port.unwrap_or(17890), &room_id, &text).await
+}
+
+#[tauri::command]
+pub fn os_set_system_proxy(enable: bool, host_port: String) -> Result<(), String> {
+    set_windows_system_proxy(enable, &host_port)
+}
+
+#[tauri::command]
+pub fn os_set_autostart(mode: String) -> Result<(), String> {
+    set_windows_autostart(&mode)
+}

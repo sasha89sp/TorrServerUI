@@ -1,0 +1,209 @@
+//! Smart LAN Bridge (`:8091`) for Lampa, MSX, and Smart TV streaming.
+//! Exposes `/echo`, `/all.m3u`, `/msx/start.json`, `/lampa-sync.js`, and proxies `/stream` to MatriX.
+
+use std::net::{IpAddr, UdpSocket};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+use serde::Serialize;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::Mutex;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LanBridgeStatus {
+    pub running: bool,
+    pub port: u16,
+    pub lan_ip: String,
+    pub base_url: String,
+    pub m3u_url: String,
+    pub msx_url: String,
+    pub lampa_plugin_url: String,
+}
+
+pub struct LanBridgeState {
+    running: AtomicBool,
+    port: u16,
+    shutdown_tx: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+}
+
+impl Default for LanBridgeState {
+    fn default() -> Self {
+        Self {
+            running: AtomicBool::new(false),
+            port: 8091,
+            shutdown_tx: Mutex::new(None),
+        }
+    }
+}
+
+pub fn detect_lan_ip() -> String {
+    if let Ok(sock) = UdpSocket::bind("0.0.0.0:0") {
+        if sock.connect("8.8.8.8:80").is_ok() {
+            if let Ok(local) = sock.local_addr() {
+                if let IpAddr::V4(ip) = local.ip() {
+                    if !ip.is_loopback() {
+                        return ip.to_string();
+                    }
+                }
+            }
+        }
+    }
+    "127.0.0.1".to_string()
+}
+
+impl LanBridgeState {
+    pub fn status(&self) -> LanBridgeStatus {
+        let ip = detect_lan_ip();
+        let base = format!("http://{ip}:{}", self.port);
+        LanBridgeStatus {
+            running: self.running.load(Ordering::Relaxed),
+            port: self.port,
+            lan_ip: ip,
+            m3u_url: format!("{base}/all.m3u"),
+            msx_url: format!("{base}/msx/start.json"),
+            lampa_plugin_url: format!("{base}/lampa-sync.js"),
+            base_url: base,
+        }
+    }
+
+    pub async fn start(self: &Arc<Self>, matrix_url: String) -> Result<LanBridgeStatus, String> {
+        if self.running.load(Ordering::Relaxed) {
+            return Ok(self.status());
+        }
+        let listener = TcpListener::bind(("0.0.0.0", self.port))
+            .await
+            .map_err(|e| format!("Не удалось открыть порт {}: {e}", self.port))?;
+        let (tx, mut rx) = tokio::sync::oneshot::channel::<()>();
+        *self.shutdown_tx.lock().await = Some(tx);
+        self.running.store(true, Ordering::Relaxed);
+
+        let me = self.clone();
+        let http = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(10))
+            .build()
+            .unwrap_or_default();
+
+        tauri::async_runtime::spawn(async move {
+            loop {
+                tokio::select! {
+                    _ = &mut rx => break,
+                    accept_res = listener.accept() => {
+                        let Ok((stream, _)) = accept_res else { break; };
+                        let mtx = matrix_url.clone();
+                        let cli = http.clone();
+                        let port = me.port;
+                        tokio::spawn(async move {
+                            let _ = handle_conn(stream, &mtx, &cli, port).await;
+                        });
+                    }
+                }
+            }
+            me.running.store(false, Ordering::Relaxed);
+        });
+
+        Ok(self.status())
+    }
+
+    pub async fn stop(&self) {
+        if let Some(tx) = self.shutdown_tx.lock().await.take() {
+            let _ = tx.send(());
+        }
+        self.running.store(false, Ordering::Relaxed);
+    }
+}
+
+async fn write_response(
+    stream: &mut TcpStream,
+    status: &str,
+    content_type: &str,
+    body: &[u8],
+) -> std::io::Result<()> {
+    let header = format!(
+        "HTTP/1.1 {status}\r\n\
+         Content-Type: {content_type}\r\n\
+         Content-Length: {}\r\n\
+         Access-Control-Allow-Origin: *\r\n\
+         Access-Control-Allow-Private-Network: true\r\n\
+         Connection: close\r\n\r\n",
+        body.len()
+    );
+    stream.write_all(header.as_bytes()).await?;
+    stream.write_all(body).await?;
+    stream.flush().await
+}
+
+async fn handle_conn(
+    mut stream: TcpStream,
+    matrix_url: &str,
+    http: &reqwest::Client,
+    port: u16,
+) -> std::io::Result<()> {
+    let mut buf = [0u8; 4096];
+    let n = stream.read(&mut buf).await?;
+    if n == 0 {
+        return Ok(());
+    }
+    let req = String::from_utf8_lossy(&buf[..n]);
+    let first_line = req.lines().next().unwrap_or("");
+    let mut parts = first_line.split_whitespace();
+    let method = parts.next().unwrap_or("GET");
+    let path = parts.next().unwrap_or("/");
+
+    if method == "OPTIONS" {
+        return write_response(&mut stream, "204 No Content", "text/plain", b"").await;
+    }
+
+    let ip = detect_lan_ip();
+    let base = format!("http://{ip}:{port}");
+
+    if path == "/echo" || path == "/" {
+        let body = format!("AsrX LAN Bridge OK ({base})");
+        return write_response(&mut stream, "200 OK", "text/plain; charset=utf-8", body.as_bytes()).await;
+    }
+
+    if path == "/msx/start.json" {
+        let json_body = serde_json::json!({
+            "name": "AsrX Media",
+            "version": "1.5.1",
+            "parameter": format!("menu:{base}/msx/menu.json"),
+        })
+        .to_string();
+        return write_response(&mut stream, "200 OK", "application/json; charset=utf-8", json_body.as_bytes()).await;
+    }
+
+    if path == "/lampa-sync.js" {
+        let js = format!(
+            "(function(){{console.log('AsrX LAN Bridge ready: {base}');}})();\n"
+        );
+        return write_response(&mut stream, "200 OK", "application/javascript; charset=utf-8", js.as_bytes()).await;
+    }
+
+    if path == "/all.m3u" {
+        let mut m3u = String::from("#EXTM3U\n");
+        let list_url = format!("{}/torrents", matrix_url.trim_end_matches('/'));
+        if let Ok(resp) = http.post(&list_url).json(&serde_json::json!({ "action": "list" })).send().await {
+            if let Ok(items) = resp.json::<Vec<serde_json::Value>>().await {
+                for it in items {
+                    let title = it.get("title").and_then(|v| v.as_str()).unwrap_or("Video");
+                    let hash = it.get("hash").and_then(|v| v.as_str()).unwrap_or("");
+                    if !hash.is_empty() {
+                        m3u.push_str(&format!("#EXTINF:-1,{title}\n{}/stream/?link={hash}&index=1&play\n", matrix_url.trim_end_matches('/')));
+                    }
+                }
+            }
+        }
+        return write_response(&mut stream, "200 OK", "audio/x-mpegurl; charset=utf-8", m3u.as_bytes()).await;
+    }
+
+    // Redirect stream requests straight to MatriX so Smart TVs get direct high-speed Range 206.
+    if path.starts_with("/stream") || path.starts_with("/play/") {
+        let loc = format!("{}{path}", matrix_url.trim_end_matches('/'));
+        let resp = format!(
+            "HTTP/1.1 302 Found\r\nLocation: {loc}\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+        );
+        return stream.write_all(resp.as_bytes()).await;
+    }
+
+    write_response(&mut stream, "404 Not Found", "text/plain; charset=utf-8", b"Not Found").await
+}

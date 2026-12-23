@@ -5,9 +5,14 @@ pub mod activity;
 pub mod db;
 pub mod db_playlists;
 pub mod diagnostics;
+pub mod dlna_cast;
+pub mod lan_bridge;
 pub mod matrix;
 pub mod metadata;
 pub mod metadata_cascade;
+pub mod music;
+pub mod os_utils;
+pub mod p2p_client;
 pub mod process_mgr;
 pub mod rqbit_client;
 pub mod search;
@@ -15,6 +20,7 @@ pub mod search_rutor;
 pub mod search_smart;
 pub mod settings_modules;
 pub mod sidecars;
+pub mod storage_mgr;
 pub mod updater;
 
 use std::path::PathBuf;
@@ -26,6 +32,7 @@ use sysinfo::{Disks, System};
 use tokio::sync::RwLock;
 
 use crate::backend::db::AppDb;
+use crate::backend::lan_bridge::LanBridgeState;
 use crate::backend::process_mgr::ProcessManager;
 
 pub struct BackendState {
@@ -37,6 +44,7 @@ pub struct BackendState {
     pub sys: Arc<Mutex<System>>,
     pub disks: Arc<Mutex<Disks>>,
     pub process_mgr: Arc<ProcessManager>,
+    pub lan_bridge: Arc<LanBridgeState>,
 }
 
 impl BackendState {
@@ -71,6 +79,7 @@ impl BackendState {
             sys: Arc::new(Mutex::new(sys)),
             disks: Arc::new(Mutex::new(disks)),
             process_mgr: Arc::new(ProcessManager::default()),
+            lan_bridge: Arc::new(LanBridgeState::default()),
         }
     }
 

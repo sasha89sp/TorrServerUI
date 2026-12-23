@@ -294,6 +294,7 @@ export interface MediaRow {
   bitrate?: number;
   duration?: string;
   source?: string;
+  stream_url?: string;
   rgain?: string;
   liked?: boolean;
   offline_state?: 'offline' | 'cached' | 'online';

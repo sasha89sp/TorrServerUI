@@ -3,6 +3,13 @@ version: "1.5.0"
 current_stage: 8
 last_updated: "2026-12-23"
 next_action: >
+  Завершён перенос ключевых модулей Slint → Tauri v2 без конфликта `wry`/`tao` (ADR-108):
+  - Музыка (`music.rs`, `commands_music.rs`, `useMusicDeck.ts` HTML5 audio, `modulesExtBridge.ts`);
+  - Smart LAN Bridge `:8091` + DLNA Smart TV Cast (`lan_bridge.rs`, `dlna_cast.rs`, `commands_tv.rs`);
+  - Storage Manager + бэкап SQLite (`storage_mgr.rs`), HTTP-клиент `asrx-p2p` (`p2p_client.rs`), WinINET прокси и автозапуск Windows (`os_utils.rs`, `commands_extra.rs`);
+  - Типизированный мост фронтенда `src/api/parityBridge.ts`.
+  - Также ранее (коммит `16092c6`): поиск → `rqbit`, строки «Не в MatriX» в плейлистах «Раздачи», каскад метаданных и постеров `metadata_cascade.rs`, полное завершение дерева сайдкаров из трея, строгий фильтр обновлений Windows Tauri и автопубликация prerelease `v1.5.1-tauri.<run_number>` на каждом пуше.
+  ---
   Завершён полный функциональный паритет **Rust + Tauri v2 + React/TypeScript** с AsrX v1.5.0-rc-156 по всем 39 скриншотам:
   - Новые модульные панели Настроек: `WebDavSyncPanel.tsx` (умные плейлисты, публикация Lampa/ТВ, SecretStore DPAPI/мастер-пароль, полная синхронизация WebDAV с PROPFIND), `StorageBackupPanel.tsx` (5 категорий диска + очистка, профиль .zip/JSON Bundle + до 5 снимков, полный локальный бэкап и WAL), `DiagnosticsPanel.tsx` (5 KPI-карточек, Live-профайлер Windows, `crash.log`, `torrserver-ui.log`, автопроверка системы, починка в 1 клик / снимок ИИ / Markdown, монитор с F9/файлом/группировкой/фильтрами).
   - Расширены все оставшиеся вкладки Настроек: `AboutUpdatesPanel.tsx` (4 подвкладки: Обзор/Инструкция/QA/Open Source + RC/Стабильные), `SettingsView.tsx` (Режим Лайт, 6 декораторов Argus, 5 пресетов иконки, переключатели статус-бара, Система и ОС), `SidecarHubPanel.tsx` (Обн./Откат/Папка), `MatrixPlayersPanel.tsx`, `DownloadsLampaPanel.tsx` (aria2c, 5 LAN-ссылок, ТВ/WoL, 2-вариантная памятка Lampa), `VpnTorSettingsPanel.tsx` (системный прокси Windows, WARP IP, lyrebird/NEWNYM/проверка), `P2pSettingsPanel.tsx` (Node ID, bootstrap.json, VACUUM, бэкап ключей, BIP39 24 слова Argon2id), `MusicSettingsPanel.tsx`, `MetadataSettingsPanel.tsx`, `SearchSettingsPanel.tsx`.

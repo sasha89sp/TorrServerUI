@@ -2,12 +2,15 @@
 
 pub mod backend;
 pub mod commands;
+pub mod commands_extra;
 pub mod commands_media;
 pub mod commands_metadata;
 pub mod commands_modules;
 pub mod commands_modules_ext;
+pub mod commands_music;
 pub mod commands_playlists;
 pub mod commands_system;
+pub mod commands_tv;
 pub mod platform {
     pub mod os_icon;
 }
@@ -305,6 +308,10 @@ pub fn run() {
             commands_modules_ext::reset_music_taste_cache,
             commands_modules_ext::load_p2p_config,
             commands_modules_ext::save_p2p_config,
+            commands_music::music_fetch_charts,
+            commands_music::music_search_tracks,
+            commands_music::music_build_wave,
+            commands_music::music_save_track_offline,
             commands_playlists::list_playlists_state,
             commands_playlists::create_playlist,
             commands_playlists::rename_playlist,
@@ -321,6 +328,19 @@ pub fn run() {
             commands_playlists::rqbit_list_torrents,
             commands_playlists::rqbit_add_torrent,
             commands_playlists::rqbit_control_torrent,
+            commands_tv::lan_bridge_status,
+            commands_tv::lan_bridge_start,
+            commands_tv::lan_bridge_stop,
+            commands_tv::dlna_discover_tvs,
+            commands_tv::dlna_cast_url,
+            commands_tv::dlna_control_tv,
+            commands_extra::storage_scan_categories,
+            commands_extra::storage_clean_category,
+            commands_extra::storage_create_db_backup,
+            commands_extra::p2p_daemon_status,
+            commands_extra::p2p_daemon_send_message,
+            commands_extra::os_set_system_proxy,
+            commands_extra::os_set_autostart,
         ])
         .build(tauri::generate_context!())
         .expect("error while building AsrX Tauri v2 application")
