@@ -11,6 +11,7 @@ use tokio::task::JoinSet;
 use torrserver_core::{clean_media_title, extract_infohash_from_magnet, percent_encode_basic};
 
 use crate::backend::search_rutor::{fetch_rutor_top24, search_rutor_direct};
+use crate::backend::search_rutracker::search_rutracker_direct;
 use crate::backend::search_smart::{build_http_client, build_smart_subqueries, filter_rows_fuzzy};
 
 /// Curated list of 12 public JacRed mirrors with their built-in API keys (ported from Slint infra).
@@ -43,8 +44,11 @@ struct JacRedEndpoint {
 #[derive(Debug, Clone)]
 pub struct SearchRunConfig {
     pub rutor_url: String,
+    pub rutracker_url: String,
+    pub rutracker_cookie: String,
     pub jacred_url: String,
     pub enable_rutor: bool,
+    pub enable_rutracker: bool,
     pub enable_jacred: bool,
     pub api_key: String,
     pub matrix_url: String,
@@ -616,8 +620,24 @@ pub async fn run_search_full(
             None
         }
     };
+    let rutracker_fut = async {
+        if cfg.enable_rutracker {
+            Some(
+                search_rutracker_direct(
+                    trimmed,
+                    &cfg.rutracker_url,
+                    &cfg.rutracker_cookie,
+                    cfg.vpn_proxy.as_deref(),
+                    cfg.tor_proxy.as_deref(),
+                )
+                .await,
+            )
+        } else {
+            None
+        }
+    };
 
-    let (rutor_res, jacred_res) = tokio::join!(rutor_fut, jacred_fut);
+    let (rutor_res, jacred_res, rutracker_res) = tokio::join!(rutor_fut, jacred_fut, rutracker_fut);
     let mut combined = Vec::new();
     let mut sources = Vec::new();
     let mut errors = Vec::new();
@@ -642,6 +662,12 @@ pub async fn run_search_full(
                 }
             }
             Err(err) => errors.push(err),
+        }
+    }
+    if let Some(Ok(mut items)) = rutracker_res {
+        if !items.is_empty() {
+            sources.push(format!("RuTracker ({})", items.len()));
+            combined.append(&mut items);
         }
     }
 
@@ -792,8 +818,11 @@ pub async fn run_search(
 ) -> Result<(Vec<Value>, String), String> {
     let cfg = SearchRunConfig {
         rutor_url: "auto".to_string(),
+        rutracker_url: "https://rutracker.org".to_string(),
+        rutracker_cookie: String::new(),
         jacred_url: custom_mirror.unwrap_or("auto").to_string(),
         enable_rutor: true,
+        enable_rutracker: true,
         enable_jacred: true,
         api_key: api_key.unwrap_or("").to_string(),
         matrix_url: matrix_url.unwrap_or("").to_string(),

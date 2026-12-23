@@ -180,10 +180,16 @@ fn build_search_run_config(
         "search_settings.json",
         "search",
     );
-    let api_key = std::fs::read_to_string(backend.userdata_dir.join("search_keys.local.json"))
+    let keys_json = std::fs::read_to_string(backend.userdata_dir.join("search_keys.local.json"))
         .ok()
-        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok());
+    let api_key = keys_json
+        .as_ref()
         .and_then(|v| v.get("jacred_api_key").and_then(|k| k.as_str()).map(String::from))
+        .unwrap_or_default();
+    let rutracker_cookie = keys_json
+        .as_ref()
+        .and_then(|v| v.get("rutracker_cookie").and_then(|k| k.as_str()).map(String::from))
         .unwrap_or_default();
     let (vpn_proxy, tor_proxy) = crate::backend::search_smart::resolve_active_proxies(
         &backend.userdata_dir,
@@ -196,8 +202,11 @@ fn build_search_run_config(
         .unwrap_or(sc.jacred_url);
     crate::backend::search::SearchRunConfig {
         rutor_url: sc.rutor_url,
+        rutracker_url: sc.rutracker_url,
+        rutracker_cookie,
         jacred_url,
         enable_rutor: sc.enable_rutor,
+        enable_rutracker: sc.enable_rutracker,
         enable_jacred: sc.enable_jacred,
         api_key,
         matrix_url,
