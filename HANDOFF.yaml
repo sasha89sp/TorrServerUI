@@ -3,12 +3,24 @@ version: "1.5.0"
 current_stage: 8
 last_updated: "2026-12-23"
 next_action: >
+  Визуально подключены рабочие панели для разделов **Моя волна / Музыка**, **Загрузки офлайн**, **Раздачи** и 4-вкладочный инспектор:
+  - `MusicDeckBar.tsx` + `useMusicDeck.ts` (живой таймер воспроизведения, Play/Pause/Stop/Prev/Next/Shuffle/Repeat, скраббер прогресса, громкость/Mute, поповер ReplayGain/Crossfade/Таймер сна, Лайк/Не моё/Сохранить офлайн/На ТВ/Пересобрать волну/Раздавать все/Очистить очередь).
+  - `MusicWaveFilterBar.tsx` (8 жанров, раскрываемые поджанры, Язык, Настроение, Знакомость).
+  - `DownloadsControlBar.tsx` (чип движка Hybrid + скорость, свободное место, Эко-контракт, `+ Magnet / .torrent`, фильтры Все/Активные/Раздаются/Готовые/Просм. со счётчиками, массовые действия при выборе чекбоксов и Все Старт/Пауза/Папка/Очистить просм.).
+  - `ReleasesControlBar.tsx` (24-столбцовый спарклайн скорости, телеметрия ↓/↑/Кэш/Ping, Буфер обмена, Сброс кэша RAM, экспорт M3U/JSON, чипы Все/Избранное/4K HDR/Сериалы/В кэше/Готовые и массовые действия).
+  - `RightInspector.tsx` расширен до 4 вкладок (`Обзор` / `Файлы` с чекбоксами серий / `Пиры` со шкалой здоровья / `Кадры`).
+  ---
+  Перенос полных модулей настроек ЗАВЕРШЁН (14 из 14 подвкладок в `SettingsView.tsx`, общая заглушка полностью удалена):
+  - Модуль 5 «VPN / Tor» (`vpn`): `VpnTorSettingsPanel.tsx` (режим Выкл/Авто/Всегда, движок Внешний/Rust/Авто, откат на прямое, порты 10808/10809/10810, цель системного прокси Windows, статистика трафика со сбросом, импорт/выбор/удаление профилей `.conf`/`vpn://` в локальном `vpn_configs.local.json`, On-Demand Tor с автозасыпанием и мостами).
+  - Модуль 6 «Музыка» (`music`): `MusicSettingsPanel.tsx` (нижний и сайдбар мини-плееры, качество, уровень Волны, повтор/громкость, автопауза/наушники/ReplayGain/Crossfade, автоскачивание лайков/автораздача/`yt-dlp`, папка `UserData/Music`, сброс вкусов и истории, полная цепочка 9 провайдеров с включением и ↑↓-перестановкой, шаблон Custom URL `{query}`).
+  - Модуль 7 «Сообщество P2P» (`p2p`): `P2pSettingsPanel.tsx` (главный эко-тумблер Выкл по умолчанию, relay-only, имя, bootstrap-репозиторий `sasha89sp/TorrServerUI`, кастомные релеи, TTL групп 7–3650 дн., LRU-кеш 1–500 ГБ, сохранение `magnet:?`/`FileTicket`, индикатор набора, голосовые и уведомления ОС).
+  - В `src-tauri/` добавлен `commands_modules_ext.rs` (10 IPC-команд с переиспользованием `settings_modules::{load_section, save_section}` и `torrserver_core::vpn::parse_amnezia_import`), в `src/` добавлены `types/modules567.ts` и dual-mode `api/modulesExtBridge.ts`.
+  ---
   Перенос полных модулей настроек: завершены Модули 2–4:
   - Модуль 2 «Поиск и трекер» (`search_cfg`): `SearchSettingsPanel.tsx` (RuTor/RuTracker/JacRed, WebView2 кнопка, все 12 зеркал JacRed + auto, свой URL + проверка, `+ .onion`, прокси, локальные API-ключ/Cookie).
   - Модуль 3 «Движок MatriX и Плееры» (`matrix`): `MatrixPlayersPanel.tsx` (Local/Remote, порт/URL/Basic Auth, памятка Static Lease, Web UI, сброс RAM-кеша, применение `/settings`, тюнинг кеша/Preload/Read-ahead/соединений/GOGC=50/RuTor RAM warning/IPv6/DLNA/сиды + полный блок плееров MPV/render/позиция/CLI args).
   - Модуль 4 «Загрузки и Lampa» (`downloads`): `DownloadsLampaPanel.tsx` (Hybrid/rqbit/aria2/MatriX, лимиты, параллельность, категории, автопауза, расписание, действие после завершения, политика раздачи и порты 16800/51413/51513, Smart LAN Bridge 8091, DLNA MediaServer, WakeLock).
   - В `src-tauri/` добавлены `backend/settings_modules.rs` и `commands_modules.rs` (13 IPC-команд с синхронизацией в `settings.json`, локальные секреты поиска, тест JacRed и HTTP `/settings` + `/cache` в MatriX).
-  Остались 3 последних модуля: `VPN / Tor`, `Музыка`, `Сообщество P2P` (+ расширение `WebDAV`/`Хранилище` при желании).
   ---
   Перенос полных модулей настроек (по 1 модулю): завершён Модуль 1 «Метаданные» (`metadata`):
   (а) Добавлены `src/types/metadata.ts` (точное соответствие `crates/core/src/metadata_settings.rs`: все 16 флагов + `search_preview_scope`), `src/api/metadataBridge.ts` и `src/components/settings/MetadataSettingsPanel.tsx` (1-в-1 замена `metadata_settings_card.slint`: каскад 5 этапов, 5 общих переключателей, выбор области Поиска, все 8 провайдеров, 3 флага отображения, локальные опциональные ключи КП/TMDB без попадания в `.zip`, живой тест каскада и обслуживание кеша постеров).

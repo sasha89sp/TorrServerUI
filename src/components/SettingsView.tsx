@@ -20,8 +20,11 @@ import { AboutUpdatesPanel } from './settings/AboutUpdatesPanel';
 import { DownloadsLampaPanel } from './settings/DownloadsLampaPanel';
 import { MatrixPlayersPanel } from './settings/MatrixPlayersPanel';
 import { MetadataSettingsPanel } from './settings/MetadataSettingsPanel';
+import { MusicSettingsPanel } from './settings/MusicSettingsPanel';
+import { P2pSettingsPanel } from './settings/P2pSettingsPanel';
 import { SearchSettingsPanel } from './settings/SearchSettingsPanel';
 import { SidecarHubPanel } from './settings/SidecarHubPanel';
+import { VpnTorSettingsPanel } from './settings/VpnTorSettingsPanel';
 
 interface SettingsViewProps {
   activeSubTab: SettingsTabId;
@@ -478,51 +481,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <DownloadsLampaPanel onToast={onToast} />
         )}
 
-        {activeSubTab !== 'appearance' &&
-          activeSubTab !== 'animations' &&
-          activeSubTab !== 'diagnostics' &&
-          activeSubTab !== 'about' &&
-          activeSubTab !== 'system' &&
-          activeSubTab !== 'matrix' &&
-          activeSubTab !== 'search_cfg' &&
-          activeSubTab !== 'metadata' &&
-          activeSubTab !== 'downloads' &&
-          activeSubTab !== 'webdav' &&
-          activeSubTab !== 'storage' && (
-            <section className="set-group">
-              <div className="set-group-head">
-                <span>{SETTINGS_TABS.find((t) => t.id === activeSubTab)?.label}</span>
-                <span style={{ fontWeight: 400, color: 'var(--text-dim)', fontSize: 11 }}>
-                  portable / device_local
-                </span>
-              </div>
-              <UiSettingsRow
-                icon="shield"
-                title="Прокси / Маршрутизация"
-                subtitle="Перенос в Tauri WebviewWindow и фоновые клиенты"
-                statusNode={<UiBadge>{settings.portable.proxy_mode}</UiBadge>}
-                controlNode={
-                  <UiSelect
-                    value={settings.portable.proxy_mode}
-                    options={[
-                      { value: 'direct', label: 'Напрямую' },
-                      { value: 'auto', label: 'Авто (AWG/Tor)' },
-                      { value: 'amneziawg', label: 'AmneziaWG' },
-                      { value: 'tor', label: 'Tor' },
-                    ]}
-                    onChange={(v) => patchPortable('proxy_mode', v as AppSettingsSplit['portable']['proxy_mode'])}
-                  />
-                }
-              />
-              <UiSettingsRow
-                icon="bolt"
-                title="Режим Эко"
-                subtitle="Снижение фоновой активности CPU и сети"
-                statusNode={<UiBadge tone={settings.portable.eco_mode ? 'amber' : 'default'}>{settings.portable.eco_mode ? 'Эко' : 'Стандарт'}</UiBadge>}
-                controlNode={<UiSwitch checked={settings.portable.eco_mode} onChange={(v) => patchPortable('eco_mode', v)} label="Эко" />}
-              />
-            </section>
-          )}
+        {activeSubTab === 'vpn' && (
+          <VpnTorSettingsPanel onToast={onToast} />
+        )}
+
+        {activeSubTab === 'music' && (
+          <MusicSettingsPanel onToast={onToast} />
+        )}
+
+        {activeSubTab === 'p2p' && (
+          <P2pSettingsPanel onToast={onToast} />
+        )}
       </UiSurface>
     </div>
   );

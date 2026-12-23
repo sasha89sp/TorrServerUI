@@ -16,6 +16,12 @@ import { HeaderConfigModal } from './components/table/HeaderConfigModal';
 import { TableV2Modal } from './components/table/TableV2Modal';
 import { UnifiedTableV2 } from './components/table/UnifiedTableV2';
 import { AddTorrentModal } from './components/modals/AddTorrentModal';
+import { DownloadsControlBar, type DlFilterKey } from './components/workspace/DownloadsControlBar';
+import { MusicDeckBar } from './components/workspace/MusicDeckBar';
+import { MusicWaveFilterBar } from './components/workspace/MusicWaveFilterBar';
+import { ReleasesControlBar, type ReleaseFilterKey } from './components/workspace/ReleasesControlBar';
+import { modulesBridge } from './api/modulesBridge';
+import { useMusicDeck } from './hooks/useMusicDeck';
 import {
   DEFAULT_DESIGN,
   DEFAULT_LAYOUT,
@@ -108,6 +114,12 @@ export default function App() {
   const [stressMode, setStressMode] = useState(false);
   const [undoAction, setUndoAction] = useState<TableUndoAction | null>(null);
   const [toasts, setToasts] = useState<{ id: number; msg: string }[]>([]);
+  const [dlFilter, setDlFilter] = useState<DlFilterKey>('all');
+  const [releaseFilter, setReleaseFilter] = useState<ReleaseFilterKey>('all');
+  const [clipboardMonitor, setClipboardMonitor] = useState(true);
+  const [speedHistory, setSpeedHistory] = useState<number[]>(() =>
+    [0, 12, 18, 14, 24, 28, 19, 32, 26, 22, 34, 41, 30, 27, 36, 44, 39, 31, 29, 35, 38, 42, 40, 36]
+  );
 
   const searchRef = useRef<HTMLInputElement | null>(null);
   const toastSeq = useRef(1);
@@ -120,6 +132,16 @@ export default function App() {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 2800);
   }, []);
+
+  const deck = useMusicDeck(musicRows, pushToast);
+
+  useEffect(() => {
+    setSpeedHistory((prev) => {
+      const nextVal = telemetry.dl_bps > 0 ? Math.round(telemetry.dl_bps / 1_000_000) : prev[prev.length - 1] ?? 0;
+      if (telemetry.dl_bps === 0 && prev.length === 24) return prev;
+      return [...prev.slice(-23), Math.max(0, nextVal)];
+    });
+  }, [telemetry.dl_bps]);
 
   const showUndo = useCallback((label: string, restore: () => void) => {
     if (undoTimerRef.current !== null) {
@@ -323,15 +345,62 @@ export default function App() {
   const inspectorOverlay = numericWidth < 1200;
   const bpClass = numericWidth < 640 ? 'bp-xs' : numericWidth < 900 ? 'bp-sm' : '';
 
+  const dlCounts = useMemo<Record<DlFilterKey, number>>(() => {
+    const dlPool = mediaRows.filter(
+      (r) =>
+        r.status.includes('Офлайн') ||
+        r.status === 'Загрузка' ||
+        r.status === 'Пауза' ||
+        r.status === 'Раздача' ||
+        r.progress > 0
+    );
+    return {
+      all: dlPool.length,
+      active: dlPool.filter((r) => r.status === 'Загрузка' || r.status === 'Пауза').length,
+      seeding: dlPool.filter((r) => r.status === 'Раздача').length,
+      done: dlPool.filter((r) => r.progress >= 1 || r.status.includes('Офлайн')).length,
+      watched: dlPool.filter((r) => r.watched).length,
+    };
+  }, [mediaRows]);
+
+  const releaseCounts = useMemo<Record<ReleaseFilterKey, number>>(() => {
+    return {
+      all: mediaRows.length,
+      fav: mediaRows.filter((r) => r.in_lib).length,
+      '4k': mediaRows.filter((r) => r.quality === '2160p' || r.hdr !== '—').length,
+      series: mediaRows.filter((r) => r.type === 'Сериал').length,
+      cached: mediaRows.filter((r) => r.status.includes('Кэш') || r.status === 'Активна' || r.status === 'Загрузка').length,
+      done: mediaRows.filter((r) => r.progress >= 1 || r.status.includes('Офлайн')).length,
+    };
+  }, [mediaRows]);
+
   const isMusic = isMusicTab(activeTab);
   const visibleRows = useMemo(() => {
     const rawBase = isMusic ? musicRows : mediaRows;
     const base = stressMode ? generateStressRows(rawBase, 1000) : rawBase;
     return base.filter((row) => {
-      if (activeTab === 'offline_downloads' && !row.status.includes('Офлайн') && row.status !== 'Загрузка') {
-        return false;
+      if (activeTab === 'offline_downloads') {
+        const inDl =
+          row.status.includes('Офлайн') ||
+          row.status === 'Загрузка' ||
+          row.status === 'Пауза' ||
+          row.status === 'Раздача' ||
+          row.progress > 0;
+        if (!inDl) return false;
+        if (dlFilter === 'active' && row.status !== 'Загрузка' && row.status !== 'Пауза') return false;
+        if (dlFilter === 'seeding' && row.status !== 'Раздача') return false;
+        if (dlFilter === 'done' && row.progress < 1 && !row.status.includes('Офлайн')) return false;
+        if (dlFilter === 'watched' && !row.watched) return false;
+      }
+      if (activeTab === 'releases') {
+        if (releaseFilter === 'fav' && !row.in_lib) return false;
+        if (releaseFilter === '4k' && row.quality !== '2160p' && row.hdr === '—') return false;
+        if (releaseFilter === 'series' && row.type !== 'Сериал') return false;
+        if (releaseFilter === 'cached' && !row.status.includes('Кэш') && row.status !== 'Активна' && row.status !== 'Загрузка') return false;
+        if (releaseFilter === 'done' && row.progress < 1 && !row.status.includes('Офлайн')) return false;
       }
       if (activeTab === 'favorites' && !row.in_lib) return false;
+      if (activeTab === 'my_tracks' && !row.liked && row.offline_state !== 'offline') return false;
       if (qualityFilter !== 'Все') {
         if (isMusic) {
           if (qualityFilter === 'FLAC' && row.format !== 'FLAC') return false;
@@ -354,7 +423,7 @@ export default function App() {
       }
       return true;
     });
-  }, [activeTab, isMusic, mediaRows, musicRows, qualityFilter, searchQuery, stressMode]);
+  }, [activeTab, dlFilter, isMusic, mediaRows, musicRows, qualityFilter, releaseFilter, searchQuery, stressMode]);
 
   const selectedRow = useMemo(() => {
     const pool = isMusic ? musicRows : mediaRows;
@@ -381,6 +450,11 @@ export default function App() {
   };
 
   const handlePlayRow = (row: MediaRow) => {
+    if (isMusic || row.type === 'Трек' || row.type === 'Альбом') {
+      deck.playTrack(row);
+      pushToast(`Воспроизведение: ${row.title}`);
+      return;
+    }
     pushToast(`Запуск: ${row.title}`);
     if (isTauri) {
       void (async () => {
@@ -400,7 +474,7 @@ export default function App() {
     tauriBridge.pushActivity({
       trace_id: `tr-play-${Date.now()}`,
       action_title: 'Запуск медиа',
-      module: isMusic ? 'Музыка' : 'Плеер',
+      module: 'Плеер',
       status: 'ok',
       message: `Передано в libmpv: ${row.title}`,
       source: row.tracker,
@@ -460,6 +534,30 @@ export default function App() {
           break;
         case 'act_watched':
           toggleField('watched', 'Просмотрено', 'Снята отметка просмотрено');
+          break;
+        case 'act_save_offline':
+          setMusicRows((prev) =>
+            prev.map((r) =>
+              r.id === row.id
+                ? { ...r, offline_state: r.offline_state === 'offline' ? 'online' : 'offline' }
+                : r
+            )
+          );
+          pushToast(
+            row.offline_state === 'offline'
+              ? `Удалено из офлайна: ${row.title}`
+              : `Сохранено офлайн: ${row.title}`
+          );
+          break;
+        case 'act_download':
+          setMediaRows((prev) =>
+            prev.map((r) =>
+              r.id === row.id
+                ? { ...r, status: 'Загрузка', progress: Math.max(r.progress, 0.12) }
+                : r
+            )
+          );
+          pushToast(`Добавлено в «Загрузки офлайн»: ${row.title}`);
           break;
         case 'act_copy_magnet': {
           const magnet = `magnet:?xt=urn:btih:${row.infohash}`;
@@ -709,6 +807,56 @@ export default function App() {
               <CommunityView onToast={pushToast} />
             ) : (
               <>
+                {isMusic && (
+                  <MusicDeckBar
+                    activeTab={activeTab}
+                    currentTrack={deck.currentTrack}
+                    isPlaying={deck.isPlaying}
+                    progressSec={deck.progressSec}
+                    durationSec={deck.durationSec}
+                    volume={deck.volume}
+                    muted={deck.muted}
+                    shuffle={deck.shuffle}
+                    repeatMode={deck.repeatMode}
+                    sleepTimerMin={deck.sleepTimerMin}
+                    replayGain={deck.replayGain}
+                    crossfade={deck.crossfade}
+                    tvCast={deck.tvCast}
+                    libraryCount={musicRows.filter((r) => r.liked || r.offline_state === 'offline').length}
+                    queueCount={musicRows.length}
+                    onTogglePlay={deck.togglePlay}
+                    onStop={deck.stop}
+                    onPrev={deck.prevTrack}
+                    onNext={deck.nextTrack}
+                    onSeek={deck.setProgressSec}
+                    onVolumeChange={deck.setVolume}
+                    onToggleMute={deck.toggleMute}
+                    onToggleShuffle={deck.toggleShuffle}
+                    onCycleRepeat={deck.cycleRepeat}
+                    onToggleLike={(r) => handleRowAction('act_like', r)}
+                    onDislike={(r) => {
+                      const prev = musicRows;
+                      setMusicRows((cur) => cur.filter((x) => x.id !== r.id));
+                      deck.nextTrack();
+                      showUndo(`Скрыто из волны: ${r.title}`, () => {
+                        setMusicRows(prev);
+                        setUndoAction(null);
+                      });
+                    }}
+                    onToggleSaveOffline={(r) => handleRowAction('act_save_offline', r)}
+                    onToggleTvCast={deck.toggleTvCast}
+                    onCycleSleepTimer={deck.cycleSleepTimer}
+                    onToggleReplayGain={deck.toggleReplayGain}
+                    onToggleCrossfade={deck.toggleCrossfade}
+                    onRebuildWave={() => {
+                      setMusicRows((prev) => [...prev].sort(() => Math.random() - 0.5));
+                      pushToast('«Моя волна» пересобрана');
+                    }}
+                    onSeedAll={() => pushToast('Запущена раздача всех сохранённых треков')}
+                    onClearQueue={() => pushToast('Очередь очищена')}
+                    onToast={pushToast}
+                  />
+                )}
                 <UnifiedHeader
                   activeTab={activeTab}
                   onSelectTab={handleSelectTab}
@@ -780,6 +928,126 @@ export default function App() {
                   editMode={editMode}
                   onToast={pushToast}
                 />
+                {(activeTab === 'my_wave' || activeTab === 'music' || activeTab === 'my_wave_sub') && (
+                  <MusicWaveFilterBar
+                    filters={deck.waveFilters}
+                    onChange={(next) => {
+                      deck.setWaveFilters(next);
+                      pushToast(`Волна: ${next.genre} · ${next.vibe} · ${next.familiarity}`);
+                    }}
+                    onReset={deck.resetWaveFilters}
+                  />
+                )}
+                {activeTab === 'offline_downloads' && (
+                  <DownloadsControlBar
+                    activeFilter={dlFilter}
+                    counts={dlCounts}
+                    selectedCount={checkedIds.size}
+                    ecoMode={settings.portable.eco_mode}
+                    telemetry={telemetry}
+                    engineLabel="Hybrid (rqbit + aria2c)"
+                    onSelectFilter={setDlFilter}
+                    onToggleEco={() => {
+                      const nextEco = !settings.portable.eco_mode;
+                      updateSettings({ ...settings, portable: { ...settings.portable, eco_mode: nextEco } });
+                      pushToast(nextEco ? 'Эко-режим: движки спят при простое' : 'Эко-режим отключён');
+                    }}
+                    onOpenAddMagnet={() => setAddTorrentOpen(true)}
+                    onResumeAll={() => {
+                      setMediaRows((prev) => prev.map((r) => (r.status === 'Пауза' ? { ...r, status: 'Загрузка' } : r)));
+                      pushToast('Все приостановленные загрузки возобновлены');
+                    }}
+                    onPauseAll={() => {
+                      setMediaRows((prev) => prev.map((r) => (r.status === 'Загрузка' ? { ...r, status: 'Пауза' } : r)));
+                      pushToast('Активные загрузки поставлены на паузу');
+                    }}
+                    onOpenFolder={() => void tauriBridge.revealUserDataFolder().then((msg) => pushToast(msg))}
+                    onClearWatched={() => {
+                      const prev = mediaRows;
+                      setMediaRows((cur) => cur.filter((r) => !(r.watched && (r.progress >= 1 || r.status.includes('Офлайн')))));
+                      showUndo('Просмотренные загрузки удалены', () => {
+                        setMediaRows(prev);
+                        setUndoAction(null);
+                      });
+                    }}
+                    onBulkStart={() => {
+                      setMediaRows((prev) => prev.map((r) => (checkedIds.has(r.id) ? { ...r, status: 'Загрузка' } : r)));
+                      pushToast(`Запущено загрузок: ${checkedIds.size}`);
+                    }}
+                    onBulkPause={() => {
+                      setMediaRows((prev) => prev.map((r) => (checkedIds.has(r.id) ? { ...r, status: 'Пауза' } : r)));
+                      pushToast(`На паузе: ${checkedIds.size}`);
+                    }}
+                    onBulkVerify={() => pushToast(`Запущена проверка BLAKE3 (${checkedIds.size} шт.)`)}
+                    onBulkDelete={() => {
+                      const prev = mediaRows;
+                      setMediaRows((cur) => cur.filter((r) => !checkedIds.has(r.id)));
+                      setCheckedIds(new Set());
+                      showUndo('Выбранные загрузки удалены', () => {
+                        setMediaRows(prev);
+                        setUndoAction(null);
+                      });
+                    }}
+                    onClearSelection={() => setCheckedIds(new Set())}
+                    onOpenEngineSettings={() => {
+                      setActiveTab('settings');
+                      setSettingsSubTab('downloads');
+                    }}
+                    onOpenStorageSettings={() => {
+                      setActiveTab('settings');
+                      setSettingsSubTab('storage');
+                    }}
+                  />
+                )}
+                {activeTab === 'releases' && (
+                  <ReleasesControlBar
+                    activeFilter={releaseFilter}
+                    counts={releaseCounts}
+                    selectedCount={checkedIds.size}
+                    clipboardMonitor={clipboardMonitor}
+                    telemetry={telemetry}
+                    speedHistory={speedHistory}
+                    onSelectFilter={setReleaseFilter}
+                    onToggleClipboard={() => {
+                      setClipboardMonitor((v) => {
+                        pushToast(!v ? 'Мониторинг буфера обмена включён' : 'Мониторинг буфера обмена выключен');
+                        return !v;
+                      });
+                    }}
+                    onOpenAddTorrent={() => setAddTorrentOpen(true)}
+                    onDropRamCache={() => {
+                      void modulesBridge.dropMatrixCache().then((msg) => pushToast(msg));
+                    }}
+                    onExportM3uAll={() => pushToast(`M3U-плейлист сформирован (${mediaRows.length} раздач)`)}
+                    onExportJson={() => pushToast(`Экспортирован список раздач (${mediaRows.length} записей)`)}
+                    onBulkPlay={() => {
+                      const first = mediaRows.find((r) => checkedIds.has(r.id));
+                      if (first) handlePlayRow(first);
+                    }}
+                    onBulkFavorite={() => {
+                      setMediaRows((prev) => prev.map((r) => (checkedIds.has(r.id) ? { ...r, in_lib: true } : r)));
+                      pushToast(`Добавлено в избранное: ${checkedIds.size}`);
+                    }}
+                    onBulkCopyMagnet={() => {
+                      const magnets = mediaRows
+                        .filter((r) => checkedIds.has(r.id))
+                        .map((r) => `magnet:?xt=urn:btih:${r.infohash}`)
+                        .join('\n');
+                      navigator.clipboard?.writeText(magnets).catch(() => undefined);
+                      pushToast(`Скопировано magnet-ссылок: ${checkedIds.size}`);
+                    }}
+                    onBulkDelete={() => {
+                      const prev = mediaRows;
+                      setMediaRows((cur) => cur.filter((r) => !checkedIds.has(r.id)));
+                      setCheckedIds(new Set());
+                      showUndo('Выбранные раздачи удалены', () => {
+                        setMediaRows(prev);
+                        setUndoAction(null);
+                      });
+                    }}
+                    onClearSelection={() => setCheckedIds(new Set())}
+                  />
+                )}
                 <HeaderStatusBar
                   activeTab={activeTab}
                   rows={visibleRows}
@@ -827,7 +1095,9 @@ export default function App() {
               onCloseOverlay={() => setOverlayInspOpen(false)}
               onOpenZoneModal={setZoneModalId}
               onPlayRow={handlePlayRow}
+              onRowAction={handleRowAction}
               onUpdateNote={handleUpdateNote}
+              onToast={pushToast}
               editMode={editMode}
             />
           )}

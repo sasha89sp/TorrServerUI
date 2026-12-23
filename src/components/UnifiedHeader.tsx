@@ -188,27 +188,6 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
 
   return (
     <>
-      {isMusic && headerConfig.showMiniPlayerSlot && (
-        <div className="audio-bar">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-            <button type="button" className="play-ring" onClick={onPrimaryAction} title="Пауза / Воспр.">
-              <ArgusIcon name="play" size={13} />
-            </button>
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 12.2, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                Time (Inception OST)
-              </div>
-              <div style={{ fontSize: 10.8, color: 'var(--text-muted)' }}>
-                Hans Zimmer · FLAC 24-bit · ReplayGain -7.2 dB
-              </div>
-            </div>
-          </div>
-          <div className="tnum mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-            01:12 / 04:35
-          </div>
-        </div>
-      )}
-
       <UiSurface
         as="header"
         id="z3-header"

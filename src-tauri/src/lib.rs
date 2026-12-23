@@ -5,6 +5,7 @@ pub mod commands;
 pub mod commands_media;
 pub mod commands_metadata;
 pub mod commands_modules;
+pub mod commands_modules_ext;
 pub mod commands_system;
 pub mod platform {
     pub mod os_icon;
@@ -198,6 +199,16 @@ pub fn run() {
             commands_modules::drop_matrix_ram_cache,
             commands_modules::load_downloads_config,
             commands_modules::save_downloads_config,
+            commands_modules_ext::load_vpn_config,
+            commands_modules_ext::save_vpn_config,
+            commands_modules_ext::import_vpn_profile_text,
+            commands_modules_ext::remove_vpn_profile,
+            commands_modules_ext::reset_vpn_traffic_stats,
+            commands_modules_ext::load_music_config,
+            commands_modules_ext::save_music_config,
+            commands_modules_ext::reset_music_taste_cache,
+            commands_modules_ext::load_p2p_config,
+            commands_modules_ext::save_p2p_config,
         ])
         .build(tauri::generate_context!())
         .expect("error while building AsrX Tauri v2 application")
