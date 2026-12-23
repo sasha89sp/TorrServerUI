@@ -35,6 +35,106 @@ impl Default for ProcessManager {
     }
 }
 
+/// Resolves the active downloads folder from `downloads_settings.json`,
+/// falling back to `settings.json` (`device_local.downloads_dir`), and finally `UserData/Downloads`.
+pub fn resolve_downloads_dir(userdata_dir: &Path) -> PathBuf {
+    if let Ok(raw) = fs::read_to_string(userdata_dir.join("downloads_settings.json")) {
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+            if let Some(dir) = val
+                .get("custom_downloads_dir")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                let p = PathBuf::from(dir);
+                if p.is_absolute() || fs::create_dir_all(&p).is_ok() {
+                    let _ = fs::create_dir_all(&p);
+                    return p;
+                }
+            }
+        }
+    }
+    if let Ok(raw) = fs::read_to_string(userdata_dir.join("settings.json")) {
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+            if let Some(dir) = val
+                .get("device_local")
+                .and_then(|d| d.get("downloads_dir"))
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                let p = PathBuf::from(dir);
+                if p.is_absolute() || fs::create_dir_all(&p).is_ok() {
+                    let _ = fs::create_dir_all(&p);
+                    return p;
+                }
+            }
+        }
+    }
+    let default_dir = userdata_dir.join("Downloads");
+    let _ = fs::create_dir_all(&default_dir);
+    default_dir
+}
+
+fn read_matrix_port(userdata_dir: &Path) -> u16 {
+    if let Ok(raw) = fs::read_to_string(userdata_dir.join("engine_settings.json")) {
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+            if let Some(port) = val.get("port").and_then(|v| v.as_u64()) {
+                if (1..=65535).contains(&port) {
+                    return port as u16;
+                }
+            }
+        }
+    }
+    if let Ok(raw) = fs::read_to_string(userdata_dir.join("settings.json")) {
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+            let url_str = val
+                .get("device_local")
+                .and_then(|d| d.get("torrserver_url"))
+                .and_then(|v| v.as_str())
+                .or_else(|| val.get("torrserver_url").and_then(|v| v.as_str()));
+            if let Some(raw_url) = url_str {
+                if let Ok(parsed) = url::Url::parse(raw_url.trim()) {
+                    if let Some(p) = parsed.port() {
+                        return p;
+                    }
+                }
+            }
+        }
+    }
+    8090
+}
+
+fn read_download_ports(userdata_dir: &Path) -> (u16, bool, u16, u16) {
+    let mut rqbit_bt_port = 51513u16;
+    let mut rqbit_upnp = true;
+    let mut aria2_rpc_port = 16800u16;
+    let mut aria2_bt_port = 51413u16;
+    if let Ok(raw) = fs::read_to_string(userdata_dir.join("downloads_settings.json")) {
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+            if let Some(p) = val.get("rqbit_bt_port").and_then(|v| v.as_u64()) {
+                if (1024..=65535).contains(&p) {
+                    rqbit_bt_port = p as u16;
+                }
+            }
+            if let Some(b) = val.get("rqbit_upnp_enabled").and_then(|v| v.as_bool()) {
+                rqbit_upnp = b;
+            }
+            if let Some(p) = val.get("aria2_rpc_port").and_then(|v| v.as_u64()) {
+                if (1024..=65535).contains(&p) {
+                    aria2_rpc_port = p as u16;
+                }
+            }
+            if let Some(p) = val.get("aria2_bt_port").and_then(|v| v.as_u64()) {
+                if (1024..=65535).contains(&p) {
+                    aria2_bt_port = p as u16;
+                }
+            }
+        }
+    }
+    (rqbit_bt_port, rqbit_upnp, aria2_rpc_port, aria2_bt_port)
+}
+
 impl ProcessManager {
     fn pid_dir(userdata_dir: &Path) -> PathBuf {
         userdata_dir.join("pids")
@@ -52,26 +152,32 @@ impl ProcessManager {
     }
 
     fn build_default_args(id: &str, userdata_dir: &Path) -> Vec<String> {
+        let (_, _, aria2_rpc_port, aria2_bt_port) = read_download_ports(userdata_dir);
         match id {
             "matrix" => {
                 let db_dir = userdata_dir.join("torrserver");
                 let _ = fs::create_dir_all(&db_dir);
+                let port = read_matrix_port(userdata_dir);
                 vec![
                     "--path".to_string(),
                     db_dir.to_string_lossy().to_string(),
                     "--port".to_string(),
-                    "8090".to_string(),
+                    port.to_string(),
                 ]
             }
-            "aria2c" => vec![
-                "--enable-rpc=true".to_string(),
-                "--rpc-listen-port=16800".to_string(),
-                "--rpc-listen-all=false".to_string(),
-                "--quiet=true".to_string(),
-            ],
+            "aria2c" => {
+                let dl_dir = resolve_downloads_dir(userdata_dir);
+                vec![
+                    "--enable-rpc=true".to_string(),
+                    format!("--rpc-listen-port={aria2_rpc_port}"),
+                    "--rpc-listen-all=false".to_string(),
+                    format!("--listen-port={aria2_bt_port}"),
+                    format!("--dir={}", dl_dir.to_string_lossy()),
+                    "--quiet=true".to_string(),
+                ]
+            }
             "rqbit" => {
-                let dl_dir = userdata_dir.join("Downloads");
-                let _ = fs::create_dir_all(&dl_dir);
+                let dl_dir = resolve_downloads_dir(userdata_dir);
                 vec![
                     "--http-api-listen-addr".to_string(),
                     "127.0.0.1:3030".to_string(),
@@ -82,6 +188,17 @@ impl ProcessManager {
             }
             "asrx_p2p" => vec!["--daemon".to_string()],
             _ => Vec::new(),
+        }
+    }
+
+    pub fn is_running(&self, id: &str) -> bool {
+        let Ok(mut map) = self.children.lock() else {
+            return false;
+        };
+        if let Some(entry) = map.get_mut(id) {
+            matches!(entry.child.try_wait(), Ok(None))
+        } else {
+            false
         }
     }
 
@@ -127,8 +244,9 @@ impl ProcessManager {
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         if id == "rqbit" {
-            cmd.env("RQBIT_LISTEN_PORT", "51513")
-                .env("RQBIT_UPNP", "1");
+            let (rqbit_bt_port, rqbit_upnp, _, _) = read_download_ports(userdata_dir);
+            cmd.env("RQBIT_LISTEN_PORT", rqbit_bt_port.to_string())
+                .env("RQBIT_UPNP", if rqbit_upnp { "1" } else { "0" });
         }
 
         #[cfg(target_os = "windows")]

@@ -245,9 +245,135 @@ pub fn matrix_item_to_media_row(item: Value) -> Value {
     })
 }
 
+pub async fn get_torrent_info(http: &Client, base_url: &str, hash: &str) -> Result<Value, String> {
+    let endpoint = format!("{}/torrents", base_url.trim_end_matches('/'));
+    let resp = http
+        .post(&endpoint)
+        .json(&json!({ "action": "get", "hash": hash.trim() }))
+        .timeout(Duration::from_secs(8))
+        .send()
+        .await
+        .map_err(|e| format!("MatriX get info failed: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("MatriX returned HTTP {}", resp.status()));
+    }
+    let val: Value = resp
+        .json()
+        .await
+        .map_err(|e| format!("Invalid MatriX JSON: {e}"))?;
+    Ok(matrix_item_to_media_row(val))
+}
+
+pub async fn upload_torrent_file(
+    http: &Client,
+    base_url: &str,
+    file_path: &std::path::Path,
+    title: &str,
+    category: &str,
+) -> Result<Value, String> {
+    let file_bytes = std::fs::read(file_path)
+        .map_err(|e| format!("Не удалось прочитать .torrent файл: {e}"))?;
+    let file_name = file_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("upload.torrent");
+    let boundary = format!("----AsrXBoundary{}", chrono::Utc::now().timestamp_millis());
+    let mut body: Vec<u8> = Vec::with_capacity(file_bytes.len() + 1024);
+    let append_field = |buf: &mut Vec<u8>, name: &str, value: &str| {
+        buf.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
+        buf.extend_from_slice(
+            format!("Content-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n").as_bytes(),
+        );
+    };
+    append_field(&mut body, "save", "true");
+    if !title.trim().is_empty() {
+        append_field(&mut body, "title", title.trim());
+    }
+    if !category.trim().is_empty() {
+        append_field(&mut body, "category", category.trim());
+    }
+    body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
+    body.extend_from_slice(
+        format!(
+            "Content-Disposition: form-data; name=\"file\"; filename=\"{}\"\r\nContent-Type: application/x-bittorrent\r\n\r\n",
+            file_name.replace('"', "_")
+        )
+        .as_bytes(),
+    );
+    body.extend_from_slice(&file_bytes);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+
+    let endpoint = format!("{}/torrent/upload", base_url.trim_end_matches('/'));
+    let resp = http
+        .post(&endpoint)
+        .header(
+            "Content-Type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(body)
+        .timeout(Duration::from_secs(20))
+        .send()
+        .await
+        .map_err(|e| format!("MatriX upload failed: {e}"))?;
+    if !resp.status().is_success() {
+        let code = resp.status();
+        let text = resp.text().await.unwrap_or_default();
+        return Err(format!("MatriX upload HTTP {code}: {}", text.trim()));
+    }
+    let val: Value = resp
+        .json()
+        .await
+        .map_err(|e| format!("Invalid MatriX upload JSON: {e}"))?;
+    Ok(matrix_item_to_media_row(val))
+}
+
+async fn sample_matrix_totals(http: &Client, base_url: &str) -> (u64, u64, u64) {
+    let endpoint = format!("{}/torrents", base_url.trim_end_matches('/'));
+    let Ok(resp) = http
+        .post(&endpoint)
+        .json(&json!({ "action": "list" }))
+        .timeout(Duration::from_secs(2))
+        .send()
+        .await
+    else {
+        return (0, 0, 0);
+    };
+    if !resp.status().is_success() {
+        return (0, 0, 0);
+    }
+    let Ok(val) = resp.json::<Value>().await else {
+        return (0, 0, 0);
+    };
+    let Some(arr) = val.as_array() else {
+        return (0, 0, 0);
+    };
+    let mut dl: u64 = 0;
+    let mut ul: u64 = 0;
+    let mut cache: u64 = 0;
+    for item in arr {
+        let d = item.get("download_speed").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        let u = item.get("upload_speed").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        let c = item
+            .get("loaded_size")
+            .or_else(|| item.get("preload_size"))
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
+        dl = dl.saturating_add(d.max(0.0) as u64);
+        ul = ul.saturating_add(u.max(0.0) as u64);
+        cache = cache.saturating_add(c);
+    }
+    (dl, ul, cache)
+}
+
 pub async fn sample_telemetry(backend: &BackendState) -> LiveTelemetryPayload {
     let url = backend.matrix_url.read().await.clone();
     let probe = probe_matrix(&backend.http, &url).await;
+    let (mtx_dl, mtx_ul, mtx_cache) = if probe.online {
+        sample_matrix_totals(&backend.http, &url).await
+    } else {
+        (0, 0, 0)
+    };
+    let rq_totals = crate::backend::rqbit_client::get_rqbit_stats_totals(&backend.http).await;
 
     let (cpu_pct, ram_mb) = {
         if let Ok(mut sys) = backend.sys.lock() {
@@ -282,20 +408,28 @@ pub async fn sample_telemetry(backend: &BackendState) -> LiveTelemetryPayload {
         }
     };
 
+    let tor_on = backend.process_mgr.is_running("tor");
+    let awg_on = backend.process_mgr.is_running("wireproxy");
+    let webdav_rev = backend
+        .db
+        .list_playlists_state()
+        .map(|s| s.playlists.iter().map(|p| p.revision as u64).sum())
+        .unwrap_or(0);
+
     LiveTelemetryPayload {
         online: probe.online,
         server_url: probe.url,
-        dl_bps: 0,
-        ul_bps: 0,
-        cache_bytes: 0,
+        dl_bps: mtx_dl.saturating_add(rq_totals.dl_bps),
+        ul_bps: mtx_ul.saturating_add(rq_totals.ul_bps),
+        cache_bytes: mtx_cache,
         ping_ms: probe.ping_ms,
         cpu_pct: (cpu_pct * 10.0).round() / 10.0,
         ram_mb,
-        awg_mode: "auto".to_string(),
-        tor_on: false,
-        webdav_rev: 0,
+        awg_mode: if awg_on { "on" } else { "off" }.to_string(),
+        tor_on,
+        webdav_rev,
         active_torrents: probe.active_torrents,
-        offline_count: 0,
+        offline_count: rq_totals.count,
         free_disk_gb: (free_disk_gb * 10.0).round() / 10.0,
     }
 }

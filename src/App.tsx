@@ -149,6 +149,7 @@ export default function App() {
   const [onlyMine, setOnlyMine] = useState<boolean>(false);
   const [downloadCfg, setDownloadCfg] = useState<DownloadSettingsConfig>(DEFAULT_DOWNLOAD_SETTINGS);
   const [clipboardMonitor, setClipboardMonitor] = useState(true);
+  const [runningSidecars, setRunningSidecars] = useState<string[]>([]);
   const [speedHistory, setSpeedHistory] = useState<number[]>(() =>
     [0, 12, 18, 14, 24, 28, 19, 32, 26, 22, 34, 41, 30, 27, 36, 44, 39, 31, 29, 35, 38, 42, 40, 36]
   );
@@ -158,6 +159,8 @@ export default function App() {
   const designRef = useRef(design);
   const toastSeq = useRef(1);
   const undoTimerRef = useRef<number | null>(null);
+  const lastSeenClipRef = useRef<string>('');
+  const prevOnlineRef = useRef<boolean>(false);
 
   useEffect(() => {
     designRef.current = design;
@@ -205,7 +208,7 @@ export default function App() {
         });
       const infoPromiseMediaRows = (): Promise<MediaRow[]> =>
         tauriBridge.isTauri()
-          ? tauriBridge.listMatrixTorrents().then((list) => (list.length > 0 ? list : tauriBridge.getMediaRows()))
+          ? tauriBridge.listMatrixTorrents()
           : tauriBridge.getMediaRows();
       try {
         const [info, d, l, s, mRows, muRows, svcs, tStore, hCfg, dbStates, plState] = await Promise.all([
@@ -298,6 +301,67 @@ export default function App() {
     const list = await tauriBridge.rqbitListTorrents();
     setRqbitRows(list);
   }, []);
+
+  const refreshRunningSidecars = useCallback(async () => {
+    if (!tauriBridge.isTauri()) return;
+    const list = await tauriBridge.getRunningSidecars();
+    setRunningSidecars(list.map((s) => s.id));
+  }, []);
+
+  useEffect(() => {
+    if (!isTauri) return;
+    void refreshRunningSidecars();
+    const timer = window.setInterval(() => {
+      void refreshRunningSidecars();
+    }, 6000);
+    return () => window.clearInterval(timer);
+  }, [isTauri, refreshRunningSidecars]);
+
+  // Reload MatriX list as soon as the auto-started engine finishes booting.
+  useEffect(() => {
+    if (!isTauri) return;
+    if (telemetry.online && !prevOnlineRef.current) {
+      void tauriBridge.listMatrixTorrents().then((list) => {
+        setMediaRows(list);
+      });
+    }
+    prevOnlineRef.current = telemetry.online;
+  }, [isTauri, telemetry.online]);
+
+  // Real clipboard monitor (polls every 1.2s when enabled on Releases/Downloads).
+  useEffect(() => {
+    if (!clipboardMonitor || !isTauri) return;
+    let active = true;
+    const poll = async () => {
+      const raw = (await tauriBridge.readClipboardText()).trim();
+      if (!active || !raw || raw === lastSeenClipRef.current) return;
+      if (/^magnet:\?xt=urn:btih:/i.test(raw) || /^[0-9a-f]{40}$/i.test(raw)) {
+        lastSeenClipRef.current = raw;
+        const link = /^magnet:/i.test(raw) ? raw : `magnet:?xt=urn:btih:${raw}`;
+        setSearchQuery(raw);
+        pushToast('В буфере найдена magnet-ссылка — нажмите «+ Добавить»');
+        if (activeTab === 'releases') {
+          try {
+            const cat = releasePlaylist === 'Все' ? 'Мой' : releasePlaylist;
+            const created = await tauriBridge.addMatrixTorrent({ link, category: cat });
+            if (!active) return;
+            setMediaRows((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
+            setSelectedId(created.id);
+            pushToast(`Автодобавлено из буфера: ${created.title}`);
+          } catch (err) {
+            pushToast(`Буфер: ошибка добавления (${err instanceof Error ? err.message : String(err)})`);
+          }
+        }
+      }
+    };
+    const id = window.setInterval(() => {
+      void poll();
+    }, 1200);
+    return () => {
+      active = false;
+      window.clearInterval(id);
+    };
+  }, [activeTab, clipboardMonitor, isTauri, pushToast, releasePlaylist]);
 
   useEffect(() => {
     if (!isTauri || activeTab !== 'offline_downloads') return;
@@ -779,6 +843,17 @@ export default function App() {
     if (isTauri) {
       void (async () => {
         try {
+          const playerCfg = await modulesBridge.loadPlayer();
+          const customPath =
+            playerCfg.custom_exe_path?.trim() ||
+            settings.device_local.external_player_path?.trim() ||
+            undefined;
+          if (row.id.startsWith('rq-')) {
+            const rqId = row.id.slice(3);
+            const msg = await tauriBridge.openLocalRqbitFile(rqId, Math.max(0, fileIndex - 1), customPath);
+            pushToast(msg);
+            return;
+          }
           const isSearchResult =
             row.id.startsWith('srch-') ||
             activeTab === 'search_and_top' ||
@@ -791,11 +866,6 @@ export default function App() {
               category: 'Поиск',
             });
           }
-          const playerCfg = await modulesBridge.loadPlayer();
-          const customPath =
-            playerCfg.custom_exe_path?.trim() ||
-            settings.device_local.external_player_path?.trim() ||
-            undefined;
           const streamUrl = await tauriBridge.getMatrixStreamUrl(row.infohash, fileIndex);
           const msg = await tauriBridge.launchPlayerStream(streamUrl, customPath);
           pushToast(msg);
@@ -850,6 +920,7 @@ export default function App() {
           prev.map((r) => (r.id === row.id ? { ...r, [field]: !r[field] } : r));
         setMediaRows(updater);
         setMusicRows(updater);
+        setRqbitRows(updater);
         const nowOn = !row[field];
         void tauriBridge.toggleMediaFlag(row.infohash, field, nowOn);
         pushToast(`${nowOn ? labelOn : labelOff}: ${row.title}`);
@@ -1212,6 +1283,56 @@ export default function App() {
                 downloadsCount={dlCounts.all}
                 onRight={swapped}
                 onSwapSides={handleSwapPanels}
+                powerModes={[
+                  telemetry.online || runningSidecars.includes('matrix'),
+                  telemetry.offline_count > 0 || runningSidecars.includes('rqbit'),
+                  telemetry.tor_on || runningSidecars.includes('tor'),
+                  runningSidecars.includes('asrx_p2p'),
+                  telemetry.online,
+                  telemetry.awg_mode === 'on' || runningSidecars.includes('wireproxy'),
+                ]}
+                onTogglePower={(idx, lbl) => {
+                  const idMap: Record<number, string> = {
+                    0: 'matrix',
+                    1: 'rqbit',
+                    2: 'tor',
+                    3: 'asrx_p2p',
+                    5: 'wireproxy',
+                  };
+                  const sid = idMap[idx];
+                  if (!sid) {
+                    pushToast(`${lbl}: работает через встроенный LAN-мост MatriX`);
+                    return;
+                  }
+                  const currentlyOn =
+                    idx === 0
+                      ? telemetry.online || runningSidecars.includes('matrix')
+                      : idx === 1
+                        ? runningSidecars.includes('rqbit') || telemetry.offline_count > 0
+                        : idx === 2
+                          ? telemetry.tor_on || runningSidecars.includes('tor')
+                          : idx === 5
+                            ? telemetry.awg_mode === 'on' || runningSidecars.includes('wireproxy')
+                            : runningSidecars.includes(sid);
+                  if (!isTauri) {
+                    pushToast(`${lbl}: ${currentlyOn ? 'выкл' : 'вкл'} (в предпросмотре)`);
+                    return;
+                  }
+                  void (async () => {
+                    try {
+                      if (currentlyOn) {
+                        await tauriBridge.stopSidecar(sid);
+                        pushToast(`${lbl} остановлен`);
+                      } else {
+                        await tauriBridge.startSidecar(sid);
+                        pushToast(`${lbl} запущен`);
+                      }
+                      await refreshRunningSidecars();
+                    } catch (err) {
+                      pushToast(`${lbl}: ${err instanceof Error ? err.message : String(err)}`);
+                    }
+                  })();
+                }}
               />
               {!swapped && showLeftSplitter && (
                 <PanelSplitter
@@ -1291,6 +1412,46 @@ export default function App() {
                 playlistLinks={playlistsState.links}
                 onToggleTorrentPlaylist={handleToggleTorrentPlaylist}
                 onOpenPlaylistsManager={() => setPlaylistsModalOpen(true)}
+                onRefreshInfo={(r) => {
+                  if (!isTauri) {
+                    pushToast(`Инфо обновлено: ${r.title}`);
+                    return;
+                  }
+                  if (r.id.startsWith('rq-')) {
+                    void refreshRqbit().then(() => pushToast(`Данные rqbit обновлены: ${r.title}`));
+                    return;
+                  }
+                  void tauriBridge
+                    .refreshMatrixTorrent(r.infohash)
+                    .then((fresh) => {
+                      if (fresh) {
+                        setMediaRows((prev) => prev.map((x) => (x.id === r.id ? { ...x, ...fresh } : x)));
+                      }
+                      pushToast(`Инфо обновлено из MatriX: ${r.title}`);
+                    })
+                    .catch((err) =>
+                      pushToast(`Ошибка обновления: ${err instanceof Error ? err.message : String(err)}`)
+                    );
+                }}
+                onCastToTv={(r) => {
+                  void tauriBridge
+                    .getLanStreamUrl(r.infohash, 1)
+                    .then((url) => {
+                      navigator.clipboard?.writeText(url).catch(() => undefined);
+                      pushToast(`LAN-ссылка для Smart TV скопирована: ${url}`);
+                    })
+                    .catch((err) =>
+                      pushToast(`Ошибка Smart TV: ${err instanceof Error ? err.message : String(err)}`)
+                    );
+                }}
+                onExportM3u={(r) => {
+                  void tauriBridge
+                    .exportPlaylistsM3u(r.title, [[r.title, r.infohash]])
+                    .then((res) => pushToast(`M3U сохранён: ${res.path}`))
+                    .catch((err) =>
+                      pushToast(`Ошибка M3U: ${err instanceof Error ? err.message : String(err)}`)
+                    );
+                }}
               />
               {swapped && showRightSplitter && (
                 <PanelSplitter
@@ -1465,7 +1626,7 @@ export default function App() {
                         if (isTauri && activeTab === 'offline_downloads') {
                           void Promise.all([tauriBridge.listMatrixTorrents(), tauriBridge.rqbitListTorrents()]).then(
                             ([mList, rList]) => {
-                              if (mList.length > 0) setMediaRows(mList);
+                              setMediaRows(mList);
                               setRqbitRows(rList);
                               pushToast(`Синхронизировано: rqbit ${rList.length}, MatriX ${mList.length}`);
                             }
@@ -1474,7 +1635,7 @@ export default function App() {
                         }
                         if (isTauri && activeTab === 'releases') {
                           void tauriBridge.listMatrixTorrents().then((list) => {
-                            if (list.length > 0) setMediaRows(list);
+                            setMediaRows(list);
                             pushToast(`Синхронизировано с MatriX: ${list.length}`);
                           });
                           return;
@@ -1491,6 +1652,18 @@ export default function App() {
                         });
                       }}
                       onToggleVpn={() => {
+                        if (isTauri) {
+                          const isOn = telemetry.awg_mode === 'on' || runningSidecars.includes('wireproxy');
+                          void (isOn ? tauriBridge.stopSidecar('wireproxy') : tauriBridge.startSidecar('wireproxy'))
+                            .then(() => {
+                              void refreshRunningSidecars();
+                              pushToast(isOn ? 'AmneziaWG остановлен' : 'AmneziaWG запущен');
+                            })
+                            .catch((err) =>
+                              pushToast(`AmneziaWG: ${err instanceof Error ? err.message : String(err)}`)
+                            );
+                          return;
+                        }
                         setTelemetry((prev) => ({
                           ...prev,
                           awg_mode: prev.awg_mode === 'auto' ? 'on' : prev.awg_mode === 'on' ? 'off' : 'auto',
@@ -1618,8 +1791,23 @@ export default function App() {
                           setMediaRows((prev) => prev.map((r) => (r.status === 'Загрузка' ? { ...r, status: 'Пауза' } : r)));
                           pushToast('Активные загрузки поставлены на паузу');
                         }}
-                        onOpenFolder={() => void tauriBridge.revealUserDataFolder().then((msg) => pushToast(msg))}
+                        onOpenFolder={() => {
+                          void tauriBridge
+                            .revealDownloadsFolder(selectedRow?.id.startsWith('rq-') ? selectedRow.output_folder : undefined)
+                            .then((msg) => pushToast(`Открыто: ${msg}`))
+                            .catch((err) => pushToast(`Ошибка: ${err instanceof Error ? err.message : String(err)}`));
+                        }}
                         onClearWatched={() => {
+                          if (isTauri) {
+                            const rqWatched = rqbitRows.filter(
+                              (r) => r.watched && (r.progress >= 1 || r.status.includes('Офлайн'))
+                            );
+                            if (rqWatched.length > 0) {
+                              void Promise.all(
+                                rqWatched.map((r) => tauriBridge.rqbitControlTorrent(r.id.slice(3), 'delete'))
+                              ).then(() => refreshRqbit());
+                            }
+                          }
                           const prev = mediaRows;
                           setMediaRows((cur) => cur.filter((r) => !(r.watched && (r.progress >= 1 || r.status.includes('Офлайн')))));
                           showUndo('Просмотренные загрузки удалены', () => {
@@ -1647,7 +1835,18 @@ export default function App() {
                           setMediaRows((prev) => prev.map((r) => (checkedIds.has(r.id) ? { ...r, status: 'Пауза' } : r)));
                           pushToast(`На паузе: ${checkedIds.size}`);
                         }}
-                        onBulkVerify={() => pushToast(`Запущена проверка BLAKE3 (${checkedIds.size} шт.)`)}
+                        onBulkVerify={() => {
+                          const rqIds = [...checkedIds].filter((id) => id.startsWith('rq-'));
+                          if (isTauri && rqIds.length > 0) {
+                            void Promise.all(rqIds.map((id) => tauriBridge.verifyRqbitFiles(id.slice(3))))
+                              .then((msgs) => pushToast(msgs[0] || `Проверено: ${rqIds.length} шт.`))
+                              .catch((err) =>
+                                pushToast(`Ошибка проверки: ${err instanceof Error ? err.message : String(err)}`)
+                              );
+                            return;
+                          }
+                          pushToast(`Выберите загрузки rqbit для проверки файлов (${checkedIds.size} шт.)`);
+                        }}
                         onBulkDelete={() => {
                           if (isTauri) {
                             const rqIds = [...checkedIds].filter((id) => id.startsWith('rq-'));
@@ -1754,6 +1953,48 @@ export default function App() {
                         playlists={playlistsState.playlists}
                         playlistLinks={playlistsState.links}
                         onOpenPlaylistsManager={() => setPlaylistsModalOpen(true)}
+                        onPickTorrentFile={() => {
+                          if (!isTauri) {
+                            setAddTorrentOpen(true);
+                            return;
+                          }
+                          const cat = releasePlaylist === 'Все' ? 'Мой' : releasePlaylist;
+                          void tauriBridge
+                            .pickAndAddTorrentFile('matrix', cat)
+                            .then((res) => {
+                              if (!res) return;
+                              const created = res as MediaRow;
+                              setMediaRows((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
+                              setSelectedId(created.id);
+                              void assignRowToPlaylistByName(created.infohash, cat);
+                              pushToast(`Загружен .torrent: ${created.title}`);
+                            })
+                            .catch((err) =>
+                              pushToast(`Ошибка .torrent: ${err instanceof Error ? err.message : String(err)}`)
+                            );
+                        }}
+                        onPasteFromClipboard={() => {
+                          void tauriBridge.readClipboardText().then((raw) => {
+                            const clean = raw.trim();
+                            if (/^magnet:\?|^[0-9a-f]{32,40}$/i.test(clean)) {
+                              const cat = releasePlaylist === 'Все' ? 'Мой' : releasePlaylist;
+                              void tauriBridge
+                                .addMatrixTorrent({ link: clean, category: cat })
+                                .then((created) => {
+                                  setMediaRows((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
+                                  setSelectedId(created.id);
+                                  void assignRowToPlaylistByName(created.infohash, cat);
+                                  pushToast(`Добавлено из буфера: ${created.title}`);
+                                })
+                                .catch((err) =>
+                                  pushToast(`Ошибка добавления: ${err instanceof Error ? err.message : String(err)}`)
+                                );
+                            } else {
+                              setAddTorrentOpen(true);
+                              if (clean) pushToast('В буфере не найдена magnet-ссылка');
+                            }
+                          });
+                        }}
                         onQuickAddMagnet={(link) => {
                           void (async () => {
                             try {
@@ -1850,12 +2091,24 @@ export default function App() {
                     events={events}
                     onToggleTracePopover={() => setTracePopOpen((v) => !v)}
                     onSelectProfile={handleSelectProfile}
-                    onToggleAwg={() =>
+                    onToggleAwg={() => {
+                      if (isTauri) {
+                        const isOn = telemetry.awg_mode === 'on' || runningSidecars.includes('wireproxy');
+                        void (isOn ? tauriBridge.stopSidecar('wireproxy') : tauriBridge.startSidecar('wireproxy'))
+                          .then(() => {
+                            void refreshRunningSidecars();
+                            pushToast(isOn ? 'AmneziaWG остановлен' : 'AmneziaWG запущен');
+                          })
+                          .catch((err) =>
+                            pushToast(`AmneziaWG: ${err instanceof Error ? err.message : String(err)}`)
+                          );
+                        return;
+                      }
                       setTelemetry((prev) => ({
                         ...prev,
                         awg_mode: prev.awg_mode === 'auto' ? 'on' : prev.awg_mode === 'on' ? 'off' : 'auto',
-                      }))
-                    }
+                      }));
+                    }}
                     onUpdateWidgets={handleUpdateBottomWidgets}
                     onChangeTelemetryPosition={handleChangeTelemetryPosition}
                     editMode={editMode}
@@ -1925,6 +2178,7 @@ export default function App() {
         <AddTorrentModal
           initialLink={/^magnet:\?|^[0-9a-f]{32,40}$/i.test(searchQuery.trim()) ? searchQuery.trim() : ''}
           isTauri={isTauri}
+          targetEngine={activeTab === 'offline_downloads' ? 'rqbit' : 'matrix'}
           playlists={playlistsState.playlists}
           onSubmit={async (payload) => {
             if (activeTab === 'offline_downloads' && isTauri) {
@@ -1939,6 +2193,25 @@ export default function App() {
             await assignRowToPlaylistByName(created.infohash, payload.category);
             pushToast(`Добавлено: ${created.title}`);
           }}
+          onPickTorrentFile={
+            isTauri
+              ? async (cat) => {
+                  const target = activeTab === 'offline_downloads' ? 'rqbit' : 'matrix';
+                  const res = await tauriBridge.pickAndAddTorrentFile(target, cat);
+                  if (!res) return;
+                  if (target === 'rqbit') {
+                    await refreshRqbit();
+                    pushToast('.torrent добавлен в rqbit');
+                    return;
+                  }
+                  const created = res as MediaRow;
+                  setMediaRows((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
+                  setSelectedId(created.id);
+                  await assignRowToPlaylistByName(created.infohash, cat);
+                  pushToast(`Загружен .torrent: ${created.title}`);
+                }
+              : undefined
+          }
           onClose={() => setAddTorrentOpen(false)}
         />
       )}

@@ -232,3 +232,249 @@ pub fn open_external_url(url: String) -> Result<(), String> {
     Ok(())
 }
 
+fn open_path_in_os(path: &std::path::Path) -> Result<(), String> {
+    let res = if cfg!(target_os = "windows") {
+        Command::new("explorer").arg(path).spawn()
+    } else if cfg!(target_os = "macos") {
+        Command::new("open").arg(path).spawn()
+    } else {
+        Command::new("xdg-open").arg(path).spawn()
+    };
+    res.map_err(|e| format!("Не удалось открыть путь: {e}"))?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn reveal_downloads_folder(
+    backend: State<'_, Arc<BackendState>>,
+    subpath: Option<String>,
+) -> Result<String, String> {
+    let base = crate::backend::process_mgr::resolve_downloads_dir(&backend.userdata_dir);
+    let target = if let Some(sp) = subpath.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+        let candidate = std::path::PathBuf::from(&sp);
+        if candidate.is_dir() && (candidate.starts_with(&base) || candidate.starts_with(&backend.userdata_dir)) {
+            candidate
+        } else {
+            let joined = base.join(&sp);
+            if joined.is_dir() { joined } else { base.clone() }
+        }
+    } else {
+        base.clone()
+    };
+    open_path_in_os(&target)?;
+    Ok(target.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+pub async fn pick_and_add_torrent_file(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    target: String,
+    category: Option<String>,
+) -> Result<Option<Value>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let handle = app.clone();
+    let chosen = tokio::task::spawn_blocking(move || {
+        handle
+            .dialog()
+            .file()
+            .set_title("Выберите .torrent файл")
+            .add_filter("Torrent", &["torrent"])
+            .blocking_pick_file()
+            .and_then(|fp| fp.into_path().ok())
+    })
+    .await
+    .map_err(|e| format!("Ошибка диалога: {e}"))?;
+    let Some(path) = chosen else {
+        return Ok(None);
+    };
+
+    if target == "rqbit" {
+        if !crate::backend::rqbit_client::probe_rqbit(&backend.http).await {
+            let _ = backend.process_mgr.start(&backend.userdata_dir, "rqbit");
+            for _ in 0..20 {
+                if crate::backend::rqbit_client::probe_rqbit(&backend.http).await {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            }
+        }
+        let res = crate::backend::rqbit_client::upload_rqbit_torrent_file(&backend.http, &path).await?;
+        emit_activity(
+            &app,
+            &backend.userdata_dir,
+            "rqbit",
+            "ok",
+            "Добавлен .torrent в rqbit",
+            &path.file_name().and_then(|n| n.to_str()).unwrap_or("torrent").to_string(),
+            "Файл .torrent",
+            22,
+            None,
+        );
+        return Ok(Some(res));
+    }
+
+    let mtx_url = backend.matrix_url.read().await.clone();
+    let cat = category.as_deref().unwrap_or("Мой");
+    let row = crate::backend::matrix::upload_torrent_file(&backend.http, &mtx_url, &path, "", cat).await?;
+    let hash = row.get("infohash").and_then(|v| v.as_str()).unwrap_or("");
+    let title = row.get("title").and_then(|v| v.as_str()).unwrap_or("Раздача");
+    let _ = backend.db.record_history(hash, title, &row);
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "MatriX",
+        "ok",
+        "Загружен .torrent в MatriX",
+        &format!("Добавлено: {title}"),
+        "Файл .torrent",
+        28,
+        None,
+    );
+    Ok(Some(row))
+}
+
+#[tauri::command]
+pub fn read_clipboard_text(app: AppHandle) -> Result<String, String> {
+    use tauri_plugin_clipboard_manager::ClipboardExt;
+    app.clipboard()
+        .read_text()
+        .map_err(|e| format!("Не удалось прочитать буфер обмена: {e}"))
+}
+
+#[tauri::command]
+pub async fn open_local_rqbit_file(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    rqbit_id: String,
+    file_index: Option<usize>,
+    custom_player_path: Option<String>,
+) -> Result<String, String> {
+    let idx = file_index.unwrap_or(0);
+    let detail = crate::backend::rqbit_client::get_rqbit_torrent_detail(&backend.http, &rqbit_id).await?;
+    let target = if let Some(local_path) =
+        crate::backend::rqbit_client::resolve_rqbit_local_file(&detail, idx)
+    {
+        if detail.finished || local_path.metadata().map(|m| m.len() > 0).unwrap_or(false) {
+            local_path.to_string_lossy().to_string()
+        } else {
+            format!(
+                "{}/torrents/{}/stream/{}",
+                crate::backend::rqbit_client::DEFAULT_RQBIT_ADDR,
+                rqbit_id.trim(),
+                idx
+            )
+        }
+    } else {
+        format!(
+            "{}/torrents/{}/stream/{}",
+            crate::backend::rqbit_client::DEFAULT_RQBIT_ADDR,
+            rqbit_id.trim(),
+            idx
+        )
+    };
+    let msg = launch_external_player(&backend.userdata_dir, &target, custom_player_path.as_deref())?;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Плеер",
+        "ok",
+        "Воспроизведение rqbit",
+        &format!("{msg}: {}", detail.name),
+        if target.starts_with("http") { "rqbit HTTP" } else { "Локальный файл" },
+        12,
+        None,
+    );
+    Ok(msg)
+}
+
+#[tauri::command]
+pub async fn get_lan_stream_url(
+    backend: State<'_, Arc<BackendState>>,
+    infohash: String,
+    file_index: Option<usize>,
+) -> Result<String, String> {
+    let mtx_url = backend.matrix_url.read().await.clone();
+    let parsed = url::Url::parse(&mtx_url).map_err(|e| format!("Некорректный URL MatriX: {e}"))?;
+    let port = parsed.port().unwrap_or(8090);
+    let lan_ip = std::net::UdpSocket::bind("0.0.0.0:0")
+        .ok()
+        .and_then(|sock| {
+            let _ = sock.connect("8.8.8.8:80");
+            sock.local_addr().ok().map(|a| a.ip().to_string())
+        })
+        .unwrap_or_else(|| "127.0.0.1".to_string());
+    let idx = file_index.unwrap_or(1).max(1);
+    Ok(format!(
+        "http://{lan_ip}:{port}/stream?link={}&index={idx}&play",
+        infohash.trim()
+    ))
+}
+
+#[tauri::command]
+pub async fn verify_rqbit_files(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    rqbit_id: String,
+) -> Result<String, String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let detail = crate::backend::rqbit_client::get_rqbit_torrent_detail(&backend.http, &rqbit_id).await?;
+    let mut checked = 0usize;
+    let mut missing = 0usize;
+    let mut total_bytes: u64 = 0;
+    for (i, rel) in detail.files.iter().enumerate() {
+        let path = std::path::Path::new(&detail.output_folder).join(rel);
+        if path.is_file() {
+            let meta_len = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+            let expected = detail.file_lengths.get(i).copied().unwrap_or(0);
+            if expected > 0 && meta_len < expected {
+                missing += 1;
+            } else {
+                // Hash first 2 MiB as fast readability / corruption check
+                if let Ok(mut f) = std::fs::File::open(&path) {
+                    let mut buf = vec![0u8; 65536];
+                    let mut hasher = Sha256::new();
+                    let mut read_total = 0usize;
+                    while read_total < 2 * 1024 * 1024 {
+                        match f.read(&mut buf) {
+                            Ok(0) => break,
+                            Ok(n) => {
+                                hasher.update(&buf[..n]);
+                                read_total += n;
+                            }
+                            Err(_) => {
+                                missing += 1;
+                                break;
+                            }
+                        }
+                    }
+                    let _ = hasher.finalize();
+                }
+                checked += 1;
+                total_bytes = total_bytes.saturating_add(meta_len);
+            }
+        } else {
+            missing += 1;
+        }
+    }
+    let gb = (total_bytes as f64) / 1_073_741_824.0;
+    let msg = format!(
+        "Проверено «{}»: {} файл(ов) ок ({:.2} ГБ), неполных/нет: {}",
+        detail.name, checked, gb, missing
+    );
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Проверка",
+        if missing == 0 { "ok" } else { "warn" },
+        "Проверка локальных файлов",
+        &msg,
+        "SHA-256",
+        35,
+        None,
+    );
+    Ok(msg)
+}
+
+

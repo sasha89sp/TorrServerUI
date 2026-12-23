@@ -936,6 +936,66 @@ export const tauriBridge = {
       await invokeTauri('rqbit_control_torrent', { idOrHash, action });
     }
   },
+
+  async revealDownloadsFolder(subpath?: string): Promise<string> {
+    if (isTauriRuntime()) {
+      return invokeTauri<string>('reveal_downloads_folder', { subpath });
+    }
+    return 'Открытие папки загрузок доступно в установленном Tauri-приложении';
+  },
+
+  async pickAndAddTorrentFile(target: 'matrix' | 'rqbit', category?: string): Promise<MediaRow | Record<string, unknown> | null> {
+    if (isTauriRuntime()) {
+      return invokeTauri<MediaRow | Record<string, unknown> | null>('pick_and_add_torrent_file', { target, category });
+    }
+    throw new Error('Выбор локального .torrent файла доступен в установленном Tauri-приложении.');
+  },
+
+  async readClipboardText(): Promise<string> {
+    if (isTauriRuntime()) {
+      try {
+        return await invokeTauri<string>('read_clipboard_text');
+      } catch {
+        return '';
+      }
+    }
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
+      try {
+        return await navigator.clipboard.readText();
+      } catch {
+        return '';
+      }
+    }
+    return '';
+  },
+
+  async openLocalRqbitFile(rqbitId: string, fileIndex = 0, customPlayerPath?: string): Promise<string> {
+    if (isTauriRuntime()) {
+      return invokeTauri<string>('open_local_rqbit_file', { rqbitId, fileIndex, customPlayerPath });
+    }
+    return `Preview локального файла rqbit #${rqbitId}`;
+  },
+
+  async refreshMatrixTorrent(infohash: string): Promise<MediaRow | null> {
+    if (isTauriRuntime()) {
+      return invokeTauri<MediaRow>('get_matrix_torrent_info', { infohash });
+    }
+    return null;
+  },
+
+  async getLanStreamUrl(infohash: string, fileIndex = 1): Promise<string> {
+    if (isTauriRuntime()) {
+      return invokeTauri<string>('get_lan_stream_url', { infohash, fileIndex });
+    }
+    return `http://127.0.0.1:8090/stream?link=${encodeURIComponent(infohash)}&index=${fileIndex}&play`;
+  },
+
+  async verifyRqbitFiles(rqbitId: string): Promise<string> {
+    if (isTauriRuntime()) {
+      return invokeTauri<string>('verify_rqbit_files', { rqbitId });
+    }
+    return `Preview: проверка файлов rqbit #${rqbitId} завершена`;
+  },
 };
 
 const MOCK_PLAYLISTS_KEY = 'asrx.playlists.v1';

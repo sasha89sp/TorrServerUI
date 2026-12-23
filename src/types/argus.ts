@@ -303,6 +303,8 @@ export interface MediaRow {
   note: string;
   files: string[];
   description: string;
+  output_folder?: string;
+  rqbit_id?: number;
 }
 
 export interface ServiceItem {

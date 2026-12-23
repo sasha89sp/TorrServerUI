@@ -1,11 +1,31 @@
 //! Lightweight HTTP REST client for the built-in `rqbit` sidecar daemon (`127.0.0.1:3030`).
 
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use reqwest::Client;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 pub const DEFAULT_RQBIT_ADDR: &str = "http://127.0.0.1:3030";
+
+#[derive(Debug, Clone, Default)]
+pub struct RqbitTotals {
+    pub online: bool,
+    pub count: usize,
+    pub dl_bps: u64,
+    pub ul_bps: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RqbitTorrentDetail {
+    pub id: u64,
+    pub name: String,
+    pub output_folder: String,
+    pub files: Vec<String>,
+    pub file_lengths: Vec<u64>,
+    pub finished: bool,
+}
 
 pub async fn probe_rqbit(http: &Client) -> bool {
     http.get(format!("{DEFAULT_RQBIT_ADDR}/torrents"))
@@ -14,6 +34,130 @@ pub async fn probe_rqbit(http: &Client) -> bool {
         .await
         .map(|r| r.status().is_success())
         .unwrap_or(false)
+}
+
+pub async fn get_rqbit_torrent_detail(
+    http: &Client,
+    id_or_hash: &str,
+) -> Result<RqbitTorrentDetail, String> {
+    let id = id_or_hash.trim();
+    let resp = http
+        .get(format!("{DEFAULT_RQBIT_ADDR}/torrents/{id}"))
+        .timeout(Duration::from_secs(4))
+        .send()
+        .await
+        .map_err(|e| format!("rqbit detail request failed: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("rqbit /torrents/{id} HTTP {}", resp.status()));
+    }
+    let body: Value = resp
+        .json()
+        .await
+        .map_err(|e| format!("Некорректный JSON деталей rqbit: {e}"))?;
+    let output_folder = body
+        .get("output_folder")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let name = body
+        .get("name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("Загрузка rqbit")
+        .to_string();
+    let mut files = Vec::new();
+    let mut file_lengths = Vec::new();
+    if let Some(arr) = body.get("files").and_then(|v| v.as_array()) {
+        for f in arr {
+            if let Some(fname) = f.get("name").and_then(|v| v.as_str()) {
+                files.push(fname.to_string());
+                file_lengths.push(f.get("length").and_then(|v| v.as_u64()).unwrap_or(0));
+            }
+        }
+    }
+    let finished = body
+        .get("stats")
+        .and_then(|s| s.get("finished"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    Ok(RqbitTorrentDetail {
+        id: body.get("id").and_then(|v| v.as_u64()).unwrap_or(0),
+        name,
+        output_folder,
+        files,
+        file_lengths,
+        finished,
+    })
+}
+
+pub fn resolve_rqbit_local_file(
+    detail: &RqbitTorrentDetail,
+    file_index: usize,
+) -> Option<PathBuf> {
+    if detail.output_folder.trim().is_empty() {
+        return None;
+    }
+    let rel = detail.files.get(file_index).or_else(|| detail.files.first())?;
+    let candidate = Path::new(&detail.output_folder).join(rel);
+    if candidate.is_file() {
+        Some(candidate)
+    } else {
+        None
+    }
+}
+
+pub async fn get_rqbit_stats_totals(http: &Client) -> RqbitTotals {
+    let Ok(resp) = http
+        .get(format!("{DEFAULT_RQBIT_ADDR}/torrents"))
+        .timeout(Duration::from_secs(2))
+        .send()
+        .await
+    else {
+        return RqbitTotals::default();
+    };
+    if !resp.status().is_success() {
+        return RqbitTotals::default();
+    }
+    let Ok(body) = resp.json::<Value>().await else {
+        return RqbitTotals::default();
+    };
+    let arr = body
+        .get("torrents")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let mut totals = RqbitTotals {
+        online: true,
+        count: arr.len(),
+        dl_bps: 0,
+        ul_bps: 0,
+    };
+    for item in arr.iter().take(40) {
+        let id_num = item.get("id").and_then(|v| v.as_u64()).unwrap_or(0);
+        if let Ok(r) = http
+            .get(format!("{DEFAULT_RQBIT_ADDR}/torrents/{id_num}/stats/v1"))
+            .timeout(Duration::from_secs(1))
+            .send()
+            .await
+        {
+            if let Ok(st) = r.json::<Value>().await {
+                let dl_mbps = st
+                    .get("live")
+                    .and_then(|l| l.get("download_speed"))
+                    .and_then(|s| s.get("mbps"))
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
+                let ul_mbps = st
+                    .get("live")
+                    .and_then(|l| l.get("upload_speed"))
+                    .and_then(|s| s.get("mbps"))
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
+                totals.dl_bps = totals.dl_bps.saturating_add((dl_mbps * 125_000.0).max(0.0) as u64);
+                totals.ul_bps = totals.ul_bps.saturating_add((ul_mbps * 125_000.0).max(0.0) as u64);
+            }
+        }
+    }
+    totals
 }
 
 pub async fn list_rqbit_torrents(http: &Client) -> Result<Vec<Value>, String> {
@@ -49,6 +193,15 @@ pub async fn list_rqbit_torrents(http: &Client) -> Result<Vec<Value>, String> {
             .and_then(|v| v.as_str())
             .unwrap_or("Загрузка rqbit");
         let (clean, year_opt) = torrserver_core::clean_media_title(name);
+        let detail_opt = get_rqbit_torrent_detail(http, &id_num.to_string()).await.ok();
+        let output_folder = detail_opt
+            .as_ref()
+            .map(|d| d.output_folder.clone())
+            .unwrap_or_default();
+        let files = detail_opt
+            .as_ref()
+            .map(|d| d.files.iter().take(48).cloned().collect::<Vec<_>>())
+            .unwrap_or_default();
         let stats = http
             .get(format!("{DEFAULT_RQBIT_ADDR}/torrents/{id_num}/stats/v1"))
             .timeout(Duration::from_secs(2))
@@ -133,6 +286,7 @@ pub async fn list_rqbit_torrents(http: &Client) -> Result<Vec<Value>, String> {
         out.push(json!({
             "id": format!("rq-{id_num}"),
             "rqbit_id": id_num,
+            "output_folder": output_folder,
             "title": if clean.is_empty() { name } else { clean.as_str() },
             "year": year_opt.unwrap_or(2025),
             "type": if lower.contains("s0") || lower.contains("сезон") { "Сериал" } else { "Фильм" },
@@ -164,7 +318,7 @@ pub async fn list_rqbit_torrents(http: &Client) -> Result<Vec<Value>, String> {
             "poster_code": if poster_code.is_empty() { "RQ".to_string() } else { poster_code },
             "infohash": if info_hash.is_empty() { format!("rq-{id_num}") } else { info_hash },
             "note": "",
-            "files": [],
+            "files": files,
             "description": format!("Офлайн-загрузчик rqbit (ID #{id_num})"),
         }));
     }
@@ -184,6 +338,27 @@ pub async fn add_rqbit_torrent(http: &Client, link: &str) -> Result<Value, Strin
         .send()
         .await
         .map_err(|e| format!("Ошибка добавления в rqbit: {e}"))?;
+    if !resp.status().is_success() {
+        let status = resp.status();
+        let text = resp.text().await.unwrap_or_default();
+        return Err(format!("rqbit HTTP {status}: {}", text.trim()));
+    }
+    resp.json::<Value>()
+        .await
+        .map_err(|e| format!("Некорректный ответ rqbit: {e}"))
+}
+
+pub async fn upload_rqbit_torrent_file(http: &Client, file_path: &Path) -> Result<Value, String> {
+    let bytes = std::fs::read(file_path)
+        .map_err(|e| format!("Не удалось прочитать .torrent файл: {e}"))?;
+    let resp = http
+        .post(format!("{DEFAULT_RQBIT_ADDR}/torrents?overwrite=true"))
+        .header("content-type", "application/x-bittorrent")
+        .body(bytes)
+        .timeout(Duration::from_secs(20))
+        .send()
+        .await
+        .map_err(|e| format!("Ошибка загрузки .torrent в rqbit: {e}"))?;
     if !resp.status().is_success() {
         let status = resp.status();
         let text = resp.text().await.unwrap_or_default();

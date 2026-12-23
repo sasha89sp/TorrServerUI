@@ -148,6 +148,30 @@ pub async fn get_matrix_stream_url(
 }
 
 #[tauri::command]
+pub async fn get_matrix_torrent_info(
+    backend: State<'_, Arc<BackendState>>,
+    infohash: String,
+) -> Result<Value, String> {
+    let url = backend.matrix_url.read().await.clone();
+    let mut row = crate::backend::matrix::get_torrent_info(&backend.http, &url, &infohash).await?;
+    let states = backend.db.get_media_states_map().unwrap_or_else(|_| json!({}));
+    if let Some(st) = states
+        .as_object()
+        .and_then(|m| m.get(&infohash.trim().to_lowercase()))
+        .and_then(|v| v.as_object())
+    {
+        if let Some(obj) = row.as_object_mut() {
+            for k in ["in_lib", "watched", "liked", "opens", "note"] {
+                if let Some(val) = st.get(k) {
+                    obj.insert(k.to_string(), val.clone());
+                }
+            }
+        }
+    }
+    Ok(row)
+}
+
+#[tauri::command]
 pub async fn search_torrents(
     app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
@@ -155,7 +179,20 @@ pub async fn search_torrents(
     mirror: Option<String>,
 ) -> Result<Vec<Value>, String> {
     let t0 = Instant::now();
-    let res = run_search(&backend.http, &query, mirror.as_deref()).await;
+    let api_key = std::fs::read_to_string(backend.userdata_dir.join("search_keys.local.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+        .and_then(|v| v.get("jacred_api_key").and_then(|k| k.as_str()).map(String::from))
+        .filter(|s| !s.trim().is_empty());
+    let matrix_url = backend.matrix_url.read().await.clone();
+    let res = run_search(
+        &backend.http,
+        &query,
+        mirror.as_deref(),
+        api_key.as_deref(),
+        Some(&matrix_url),
+    )
+    .await;
     match res {
         Ok((rows, source)) => {
             emit_activity(
@@ -179,7 +216,7 @@ pub async fn search_torrents(
                 "warn",
                 "Агрегированный поиск",
                 &format!("Ошибка поиска «{query}»: {err}"),
-                "JacRed",
+                "JacRed / RuTor",
                 t0.elapsed().as_millis() as u64,
                 None,
             );

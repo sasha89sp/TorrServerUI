@@ -22,6 +22,8 @@ interface LeftSidebarProps {
   downloadsCount?: number;
   onRight?: boolean;
   onSwapSides?: () => void;
+  powerModes?: boolean[];
+  onTogglePower?: (index: number, label: string) => void;
 }
 
 const POWER_LABELS = ['MatriX', 'Загрузки', 'Tor', 'P2P', 'Lampa', 'AWG'];
@@ -43,9 +45,12 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   downloadsCount = 7,
   onRight = false,
   onSwapSides,
+  powerModes: powerModesProp,
+  onTogglePower,
 }) => {
   const [powerExpanded, setPowerExpanded] = useState(true);
-  const [powerModes, setPowerModes] = useState<boolean[]>([true, true, false, false, true, true]);
+  const [powerModesLocal, setPowerModesLocal] = useState<boolean[]>([true, true, false, false, true, true]);
+  const powerModes = powerModesProp ?? powerModesLocal;
   const [winProxyOn, setWinProxyOn] = useState(false);
   const [winProxyTarget, setWinProxyTarget] = useState<'AWG' | 'Tor'>('AWG');
   const [logoHovered, setLogoHovered] = useState(false);
@@ -261,7 +266,13 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                     type="button"
                     className={`argus-btn xs${powerModes[idx] ? ' accent' : ''}`}
                     style={{ fontSize: 9.8, padding: '2px 4px', justifyContent: 'center' }}
-                    onClick={() => setPowerModes((prev) => prev.map((val, i) => (i === idx ? !val : val)))}
+                    onClick={() => {
+                      if (onTogglePower) {
+                        onTogglePower(idx, lbl);
+                      } else {
+                        setPowerModesLocal((prev) => prev.map((val, i) => (i === idx ? !val : val)));
+                      }
+                    }}
                   >
                     {powerModes[idx] ? '● ' : '○ '}{lbl}
                   </button>

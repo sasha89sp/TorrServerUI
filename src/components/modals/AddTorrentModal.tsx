@@ -5,16 +5,20 @@ import { ArgusIcon } from '../ArgusIcon';
 interface AddTorrentModalProps {
   initialLink?: string;
   isTauri: boolean;
+  targetEngine?: 'matrix' | 'rqbit';
   playlists?: PlaylistRecord[];
   onSubmit: (payload: AddTorrentPayload) => Promise<void>;
+  onPickTorrentFile?: (category: string) => Promise<void>;
   onClose: () => void;
 }
 
 export const AddTorrentModal: React.FC<AddTorrentModalProps> = ({
   initialLink = '',
   isTauri,
+  targetEngine = 'matrix',
   playlists,
   onSubmit,
+  onPickTorrentFile,
   onClose,
 }) => {
   const plOptions =
@@ -26,6 +30,8 @@ export const AddTorrentModal: React.FC<AddTorrentModalProps> = ({
   const [category, setCategory] = useState(plOptions[0] || 'Мой');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+
+  const engineLabel = targetEngine === 'rqbit' ? 'rqbit' : 'MatriX';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,13 +57,27 @@ export const AddTorrentModal: React.FC<AddTorrentModalProps> = ({
     }
   };
 
+  const handlePickFile = async () => {
+    if (!onPickTorrentFile) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      await onPickTorrentFile(category);
+      onClose();
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="v2-modal" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <ArgusIcon name="plus" size={15} />
-            <strong style={{ fontSize: 13 }}>Добавить раздачу в MatriX</strong>
+            <strong style={{ fontSize: 13 }}>Добавить раздачу в {engineLabel}</strong>
           </div>
           <button type="button" className="btn-icon" onClick={onClose}>
             <ArgusIcon name="x" size={14} />
@@ -67,7 +87,9 @@ export const AddTorrentModal: React.FC<AddTorrentModalProps> = ({
         <form onSubmit={handleSubmit} className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ fontSize: 11.4, color: 'var(--text-muted)' }}>
             {isTauri
-              ? 'Раздача передаётся напрямую в TorrServer MatriX (/torrents) и сохраняется в локальной истории SQLite.'
+              ? targetEngine === 'rqbit'
+                ? 'Раздача передаётся напрямую во встроенный загрузчик rqbit (127.0.0.1:3030).'
+                : 'Раздача передаётся напрямую в TorrServer MatriX (/torrents) и сохраняется в локальной истории SQLite.'
               : 'Режим живого предпросмотра: раздача добавляется в локальный список и историю активности.'}
           </div>
 
@@ -117,13 +139,22 @@ export const AddTorrentModal: React.FC<AddTorrentModalProps> = ({
             </div>
           )}
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
-            <button type="button" className="argus-btn" onClick={onClose} disabled={busy}>
-              Отмена
-            </button>
-            <button type="submit" className="argus-btn primary" disabled={busy}>
-              {busy ? 'Добавление…' : 'Добавить в MatriX'}
-            </button>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 4 }}>
+            {onPickTorrentFile ? (
+              <button type="button" className="argus-btn" onClick={() => void handlePickFile()} disabled={busy}>
+                <ArgusIcon name="folder" size={12} /> Выбрать .torrent
+              </button>
+            ) : (
+              <span />
+            )}
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" className="argus-btn" onClick={onClose} disabled={busy}>
+                Отмена
+              </button>
+              <button type="submit" className="argus-btn primary" disabled={busy}>
+                {busy ? 'Добавление…' : `Добавить в ${engineLabel}`}
+              </button>
+            </div>
           </div>
         </form>
       </div>

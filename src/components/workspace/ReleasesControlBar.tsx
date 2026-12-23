@@ -33,6 +33,8 @@ interface ReleasesControlBarProps {
   playlists?: PlaylistRecord[];
   playlistLinks?: Record<string, string[]>;
   onOpenPlaylistsManager?: () => void;
+  onPickTorrentFile?: () => void;
+  onPasteFromClipboard?: () => void;
 }
 
 function fmtSpeed(bps: number): string {
@@ -81,6 +83,8 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
   playlists,
   playlistLinks,
   onOpenPlaylistsManager,
+  onPickTorrentFile,
+  onPasteFromClipboard,
 }) => {
   const maxSpd = Math.max(1, ...speedHistory);
   const [magnetDraft, setMagnetDraft] = React.useState('');
@@ -139,6 +143,10 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
         <UiButton
           size="xs"
           onClick={() => {
+            if (onPasteFromClipboard) {
+              onPasteFromClipboard();
+              return;
+            }
             if (!navigator.clipboard?.readText) {
               onOpenAddTorrent();
               return;
@@ -160,7 +168,7 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
         >
           Из буфера
         </UiButton>
-        <UiButton size="xs" onClick={onOpenAddTorrent}>.torrent</UiButton>
+        <UiButton size="xs" onClick={onPickTorrentFile ?? onOpenAddTorrent}>.torrent</UiButton>
         <button
           type="button"
           className={`argus-btn xs${clipboardMonitor ? ' active' : ''}`}

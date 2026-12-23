@@ -30,6 +30,9 @@ interface RightInspectorProps {
   playlistLinks?: Record<string, string[]>;
   onToggleTorrentPlaylist?: (playlistId: string, infohash: string, assigned: boolean) => void;
   onOpenPlaylistsManager?: () => void;
+  onRefreshInfo?: (row: MediaRow) => void;
+  onCastToTv?: (row: MediaRow) => void;
+  onExportM3u?: (row: MediaRow) => void;
 }
 
 type InspectorTab = 'overview' | 'files' | 'peers' | 'frames';
@@ -57,6 +60,9 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   playlistLinks,
   onToggleTorrentPlaylist,
   onOpenPlaylistsManager,
+  onRefreshInfo,
+  onCastToTv,
+  onExportM3u,
 }) => {
   const [tab, setTab] = useState<InspectorTab>('overview');
   const [dlTab, setDlTab] = useState<DlInspectorTab>('file');
@@ -292,7 +298,16 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       </UiButton>
                       {activeTab === 'releases' && (
                         <>
-                          <UiButton size="xs" onClick={() => onToast(`Инфо обновлено: ${row.title}`)}>Обновить инфо</UiButton>
+                          <UiButton
+                            size="xs"
+                            onClick={() =>
+                              onRefreshInfo
+                                ? onRefreshInfo(row)
+                                : onToast(`Инфо обновлено: ${row.title}`)
+                            }
+                          >
+                            Обновить инфо
+                          </UiButton>
                           <UiButton size="xs" onClick={() => onRowAction('act_watched', row)}>✓ Просмотрено</UiButton>
                           <UiButton size="xs" onClick={() => onRowAction('act_delete_disk', row)}>Удалить везде</UiButton>
                         </>
@@ -462,7 +477,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       size="xs"
                       style={{ flex: 1 }}
                       disabled={selectedFiles.size === 0}
-                      onClick={() => onToast(`В очередь загрузок добавлено файлов: ${selectedFiles.size}`)}
+                      onClick={() => onRowAction('act_download', row)}
                     >
                       <ArgusIcon name="download" size={11} /> Скачать
                     </UiButton>
@@ -502,7 +517,15 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     <UiButton size="xs" style={{ flex: 1 }} onClick={() => onRowAction('act_copy_magnet', row)}>
                       <ArgusIcon name="copy" size={11} /> Magnet
                     </UiButton>
-                    <UiButton size="xs" style={{ flex: 1 }} onClick={() => onToast(`Отправлено на Smart TV / LAN-мост: ${row.title}`)}>
+                    <UiButton
+                      size="xs"
+                      style={{ flex: 1 }}
+                      onClick={() =>
+                        onCastToTv
+                          ? onCastToTv(row)
+                          : onToast(`Отправлено на Smart TV / LAN-мост: ${row.title}`)
+                      }
+                    >
                       <ArgusIcon name="tv" size={11} /> На ТВ
                     </UiButton>
                   </div>
@@ -570,10 +593,24 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               >
                 <ArgusIcon name={isMusicRow ? 'heart' : 'star'} size={13} />
               </UiButton>
-              <UiButton title="Отправить на Smart TV" onClick={() => onToast(`Отправка на Smart TV: ${row.title}`)}>
+              <UiButton
+                title="Отправить на Smart TV"
+                onClick={() =>
+                  onCastToTv
+                    ? onCastToTv(row)
+                    : onToast(`Отправка на Smart TV: ${row.title}`)
+                }
+              >
                 <ArgusIcon name="tv" size={13} />
               </UiButton>
-              <UiButton title="Экспорт .m3u" onClick={() => onToast(`Экспортирован .m3u: ${row.title}`)}>
+              <UiButton
+                title="Экспорт .m3u"
+                onClick={() =>
+                  onExportM3u
+                    ? onExportM3u(row)
+                    : onToast(`Экспортирован .m3u: ${row.title}`)
+                }
+              >
                 <span className="mono" style={{ fontSize: 10 }}>.m3u</span>
               </UiButton>
             </div>
