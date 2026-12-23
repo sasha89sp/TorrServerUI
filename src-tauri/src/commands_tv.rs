@@ -20,7 +20,7 @@ pub async fn lan_bridge_start(
     backend: State<'_, Arc<BackendState>>,
 ) -> Result<LanBridgeStatus, String> {
     let mtx = backend.matrix_url.read().await.clone();
-    let st = backend.lan_bridge.start(mtx).await?;
+    let st = backend.lan_bridge.start(mtx, backend.userdata_dir.clone()).await?;
     emit_activity(
         &app,
         &backend.userdata_dir,

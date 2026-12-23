@@ -2,13 +2,19 @@
 //! Exposes `/echo`, `/all.m3u`, `/msx/start.json`, `/lampa-sync.js`, and proxies `/stream` to MatriX.
 
 use std::net::{IpAddr, UdpSocket};
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use serde::Serialize;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::process::Command;
 use tokio::sync::Mutex;
+
+use crate::backend::sidecars::find_binary_on_disk;
+use crate::backend::tv_remux::build_legacy_tv_remux_args;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct LanBridgeStatus {
@@ -67,7 +73,11 @@ impl LanBridgeState {
         }
     }
 
-    pub async fn start(self: &Arc<Self>, matrix_url: String) -> Result<LanBridgeStatus, String> {
+    pub async fn start(
+        self: &Arc<Self>,
+        matrix_url: String,
+        userdata_dir: PathBuf,
+    ) -> Result<LanBridgeStatus, String> {
         if self.running.load(Ordering::Relaxed) {
             return Ok(self.status());
         }
@@ -91,10 +101,11 @@ impl LanBridgeState {
                     accept_res = listener.accept() => {
                         let Ok((stream, _)) = accept_res else { break; };
                         let mtx = matrix_url.clone();
+                        let udir = userdata_dir.clone();
                         let cli = http.clone();
                         let port = me.port;
                         tokio::spawn(async move {
-                            let _ = handle_conn(stream, &mtx, &cli, port).await;
+                            let _ = handle_conn(stream, &mtx, &udir, &cli, port).await;
                         });
                     }
                 }
@@ -133,9 +144,78 @@ async fn write_response(
     stream.flush().await
 }
 
+async fn stream_ffmpeg_remux(
+    stream: &mut TcpStream,
+    userdata_dir: &Path,
+    query_str: &str,
+) -> std::io::Result<()> {
+    let mut media_url = String::new();
+    let mut seek_secs = 0u64;
+    let mut audio_idx = 0usize;
+    if let Ok(parsed) = url::Url::parse(&format!("http://localhost/?{query_str}")) {
+        for (k, v) in parsed.query_pairs() {
+            match k.as_ref() {
+                "url" => media_url = v.into_owned(),
+                "ss" => seek_secs = v.parse::<u64>().unwrap_or(0),
+                "audio" => audio_idx = v.parse::<usize>().unwrap_or(0),
+                _ => {}
+            }
+        }
+    }
+    if !media_url.starts_with("http://") && !media_url.starts_with("https://") {
+        return write_response(stream, "400 Bad Request", "text/plain; charset=utf-8", b"Missing url param").await;
+    }
+    let Some((bin_path, _)) = find_binary_on_disk(userdata_dir, &["ffmpeg.exe", "ffmpeg"]) else {
+        return write_response(stream, "503 Service Unavailable", "text/plain; charset=utf-8", b"ffmpeg not found").await;
+    };
+
+    let args = build_legacy_tv_remux_args(&media_url, seek_secs, audio_idx);
+    let mut cmd = Command::new(bin_path);
+    cmd.args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true);
+    #[cfg(target_os = "windows")]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let Ok(mut child) = cmd.spawn() else {
+        return write_response(stream, "500 Internal Server Error", "text/plain; charset=utf-8", b"ffmpeg spawn failed").await;
+    };
+    let Some(mut stdout) = child.stdout.take() else {
+        let _ = child.kill().await;
+        return write_response(stream, "500 Internal Server Error", "text/plain; charset=utf-8", b"ffmpeg stdout failed").await;
+    };
+
+    let header = "HTTP/1.1 200 OK\r\n\
+                  Content-Type: video/mp2t\r\n\
+                  Access-Control-Allow-Origin: *\r\n\
+                  Access-Control-Allow-Private-Network: true\r\n\
+                  Cache-Control: no-cache\r\n\
+                  Connection: close\r\n\r\n";
+    stream.write_all(header.as_bytes()).await?;
+    let mut buf = [0u8; 16384];
+    loop {
+        match stdout.read(&mut buf).await {
+            Ok(0) => break,
+            Ok(n) => {
+                if stream.write_all(&buf[..n]).await.is_err() {
+                    break;
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    let _ = child.kill().await;
+    Ok(())
+}
+
 async fn handle_conn(
     mut stream: TcpStream,
     matrix_url: &str,
+    userdata_dir: &Path,
     http: &reqwest::Client,
     port: u16,
 ) -> std::io::Result<()> {
@@ -194,6 +274,12 @@ async fn handle_conn(
             }
         }
         return write_response(&mut stream, "200 OK", "audio/x-mpegurl; charset=utf-8", m3u.as_bytes()).await;
+    }
+
+    // Live MPEG-TS/AAC remux endpoint for older Smart TVs: `/tv-remux/stream.ts?url=...&ss=0&audio=0`
+    if path.starts_with("/tv-remux/") && path.contains("stream.ts") {
+        let q = path.split_once('?').map(|(_, qs)| qs).unwrap_or("");
+        return stream_ffmpeg_remux(&mut stream, userdata_dir, q).await;
     }
 
     // Redirect stream requests straight to MatriX so Smart TVs get direct high-speed Range 206.

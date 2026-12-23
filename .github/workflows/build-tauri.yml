@@ -58,7 +58,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: tauri-sidecars-win-x64
-          key: tauri-win-core-sidecars-v2
+          key: tauri-win-core-sidecars-v3
 
       - name: Bundle built-in MatriX, mpv.exe, and rqbit.exe
         shell: pwsh
@@ -147,6 +147,75 @@ jobs:
             }
           }
 
+          # 6. ffmpeg.exe (Smart TV MPEG-TS/AAC remux)
+          $ff = Join-Path $sdir "ffmpeg.exe"
+          if (-not ((Test-Path $ff) -and (Get-Item $ff).Length -gt 10000000)) {
+            try {
+              Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -Headers $headers -OutFile "ffmpeg.zip" -TimeoutSec 240
+              Expand-Archive -Path "ffmpeg.zip" -DestinationPath "ffmpeg-ext" -Force
+              $found = Get-ChildItem -Path "ffmpeg-ext" -Recurse -Filter "ffmpeg.exe" | Select-Object -First 1
+              if ($found) {
+                Copy-Item $found.FullName $ff -Force
+                Write-Host "Bundled ffmpeg.exe ($((Get-Item $ff).Length) bytes)"
+              }
+            } catch {
+              Write-Warning "ffmpeg bundling skipped: $($_.Exception.Message)"
+            }
+          }
+
+          # 7. wireproxy.exe (AmneziaWG / WireGuard SOCKS5 proxy)
+          $wp = Join-Path $sdir "wireproxy.exe"
+          if (-not ((Test-Path $wp) -and (Get-Item $wp).Length -gt 1000000)) {
+            try {
+              $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/whyvl/wireproxy/releases/latest" -Headers $headers -TimeoutSec 30
+              $asset = $rel.assets | Where-Object { $_.name -match 'windows_amd64\.tar\.gz$' } | Select-Object -First 1
+              if ($asset) {
+                Invoke-WebRequest -Uri $asset.browser_download_url -Headers $headers -OutFile "wireproxy.tar.gz" -TimeoutSec 120
+                New-Item -ItemType Directory -Force -Path "wp-ext" | Out-Null
+                tar -xzf "wireproxy.tar.gz" -C "wp-ext"
+                $found = Get-ChildItem -Path "wp-ext" -Recurse -Filter "wireproxy.exe" | Select-Object -First 1
+                if ($found) {
+                  Copy-Item $found.FullName $wp -Force
+                  Write-Host "Bundled wireproxy.exe ($((Get-Item $wp).Length) bytes)"
+                }
+              }
+            } catch {
+              Write-Warning "wireproxy bundling skipped: $($_.Exception.Message)"
+            }
+          }
+
+          # 8. tor.exe + lyrebird.exe (Tor Expert Bundle)
+          $torExe = Join-Path $sdir "tor.exe"
+          $lyreExe = Join-Path $sdir "lyrebird.exe"
+          if (-not ((Test-Path $torExe) -and (Test-Path $lyreExe))) {
+            try {
+              $torVer = "14.5.1"
+              $torUrl = "https://archive.torproject.org/tor-package-archive/torbrowser/$torVer/tor-expert-bundle-windows-x86_64-$torVer.tar.gz"
+              Invoke-WebRequest -Uri $torUrl -Headers $headers -OutFile "tor-bundle.tar.gz" -TimeoutSec 180
+              New-Item -ItemType Directory -Force -Path "tor-ext" | Out-Null
+              tar -xzf "tor-bundle.tar.gz" -C "tor-ext"
+              $ft = Get-ChildItem -Path "tor-ext" -Recurse -Filter "tor.exe" | Select-Object -First 1
+              $fl = Get-ChildItem -Path "tor-ext" -Recurse -Filter "lyrebird.exe" | Select-Object -First 1
+              if ($ft) { Copy-Item $ft.FullName $torExe -Force; Write-Host "Bundled tor.exe" }
+              if ($fl) { Copy-Item $fl.FullName $lyreExe -Force; Write-Host "Bundled lyrebird.exe" }
+            } catch {
+              Write-Warning "Tor Expert Bundle skipped: $($_.Exception.Message)"
+            }
+          }
+
+          # 9. asrx-p2p.exe (isolated P2P daemon from rolling release)
+          $p2p = Join-Path $sdir "asrx-p2p.exe"
+          if (-not ((Test-Path $p2p) -and (Get-Item $p2p).Length -gt 500000)) {
+            try {
+              Invoke-WebRequest -Uri "https://github.com/sasha89sp/TorrServerUI/releases/download/asrx-p2p-latest/asrx-p2p-windows-x64.exe" -Headers $headers -OutFile $p2p -TimeoutSec 120
+              if ((Test-Path $p2p) -and (Get-Item $p2p).Length -gt 500000) {
+                Write-Host "Bundled asrx-p2p.exe ($((Get-Item $p2p).Length) bytes)"
+              }
+            } catch {
+              Write-Warning "asrx-p2p bundling skipped: $($_.Exception.Message)"
+            }
+          }
+
       - name: Package portable ZIP
         shell: pwsh
         run: |
@@ -154,7 +223,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item "src-tauri/target/release/AsrX.exe" "$stage/AsrX.exe" -Force
           Copy-Item "src-tauri/target/release/AsrX.exe" "AsrX-tauri-windows-x64.exe" -Force
-          foreach ($bin in @("TorrServer-windows-amd64.exe", "mpv.exe", "rqbit.exe", "aria2c.exe", "yt-dlp.exe")) {
+          foreach ($bin in @("TorrServer-windows-amd64.exe", "mpv.exe", "rqbit.exe", "aria2c.exe", "yt-dlp.exe", "ffmpeg.exe", "wireproxy.exe", "tor.exe", "lyrebird.exe", "asrx-p2p.exe")) {
             $src = Join-Path "tauri-sidecars-win-x64" $bin
             if (Test-Path $src) {
               Copy-Item $src "$stage/$bin" -Force
