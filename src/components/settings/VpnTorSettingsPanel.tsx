@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { modulesExtBridge } from '../../api/modulesExtBridge';
+import { parityBridge } from '../../api/parityBridge';
+import { tauriBridge } from '../../api/tauriBridge';
 import {
   DEFAULT_AMNEZIA_SETTINGS,
   type AmneziaMode,
@@ -30,6 +32,7 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
   const [awgPortText, setAwgPortText] = useState('10808');
   const [torPortText, setTorPortText] = useState('10809');
   const [sysPortText, setSysPortText] = useState('10810');
+  const [sysProxyOn, setSysProxyOn] = useState(false);
   const [bridgesDraft, setBridgesDraft] = useState('');
 
   useEffect(() => {
@@ -228,8 +231,34 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
                 ]}
                 onChange={(v) => patch('sys_proxy_target', v as SysProxyTarget)}
               />
-              <UiButton size="xs" variant="primary" onClick={() => onToast(`Системный прокси Windows переключён (${cfg.sys_proxy_target.toUpperCase()})`)}>
-                Включить / Выкл
+              <UiButton
+                size="xs"
+                variant="primary"
+                onClick={async () => {
+                  const next = !sysProxyOn;
+                  const port =
+                    cfg.sys_proxy_target === 'tor'
+                      ? cfg.tor.local_socks_port
+                      : Number(sysPortText) || cfg.local_socks_port;
+                  if (tauriBridge.isTauri()) {
+                    try {
+                      await parityBridge.setWindowsSystemProxy(next, `127.0.0.1:${port}`);
+                      setSysProxyOn(next);
+                      onToast(
+                        next
+                          ? `Системный прокси Windows включён (127.0.0.1:${port})`
+                          : 'Системный прокси Windows выключен'
+                      );
+                    } catch (err) {
+                      onToast(`Ошибка прокси: ${err instanceof Error ? err.message : String(err)}`);
+                    }
+                    return;
+                  }
+                  setSysProxyOn(next);
+                  onToast(`Системный прокси Windows переключён (${cfg.sys_proxy_target.toUpperCase()})`);
+                }}
+              >
+                {sysProxyOn ? 'Выключить' : 'Включить'}
               </UiButton>
             </div>
           }

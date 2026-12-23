@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { modulesExtBridge } from '../../api/modulesExtBridge';
+import { parityBridge, type P2pDaemonStatus } from '../../api/parityBridge';
+import { tauriBridge } from '../../api/tauriBridge';
 import { DEFAULT_P2P_SETTINGS, type P2pSettings } from '../../types/modules567';
 import { ArgusIcon } from '../ArgusIcon';
 import { UiBadge } from '../primitives/UiBadge';
@@ -20,6 +22,7 @@ export const P2pSettingsPanel: React.FC<P2pSettingsPanelProps> = ({ onToast }) =
   const [cryptoPassword, setCryptoPassword] = useState('');
   const [seedPhrase, setSeedPhrase] = useState('');
   const [restoreInput, setRestoreInput] = useState('');
+  const [daemonStatus, setDaemonStatus] = useState<P2pDaemonStatus | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -32,6 +35,11 @@ export const P2pSettingsPanel: React.FC<P2pSettingsPanelProps> = ({ onToast }) =
       setTtlDraft(String(loaded.group_ttl_days));
       setBlobsDraft(String(loaded.blobs_limit_gb));
     });
+    if (tauriBridge.isTauri()) {
+      void parityBridge.getP2pDaemonStatus().then((st) => {
+        if (active && st) setDaemonStatus(st);
+      });
+    }
     return () => {
       active = false;
     };
@@ -82,8 +90,12 @@ export const P2pSettingsPanel: React.FC<P2pSettingsPanelProps> = ({ onToast }) =
             <ArgusIcon name="users" size={14} />
             Сообщество P2P (iroh / asrx-p2p)
           </span>
-          <UiBadge tone={cfg.enabled ? 'emerald' : 'amber'}>
-            {cfg.enabled ? 'Активно' : 'Эко (Выкл)'}
+          <UiBadge tone={daemonStatus?.online ? 'emerald' : cfg.enabled ? 'accent' : 'amber'}>
+            {daemonStatus?.online
+              ? `Онлайн · пиров: ${daemonStatus.peers_count}`
+              : cfg.enabled
+                ? 'Ожидание демона'
+                : 'Эко (Выкл)'}
           </UiBadge>
         </div>
 

@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { parityBridge } from '../../api/parityBridge';
 import { tauriBridge } from '../../api/tauriBridge';
 import { UiBadge } from '../primitives/UiBadge';
 import { UiButton, UiSelect, UiSwitch } from '../primitives/UiControl';
@@ -41,9 +42,75 @@ export const StorageBackupPanel: React.FC<StorageBackupPanelProps> = ({ userdata
     { id: 's2', label: 'Перед обновлением v1.5.0', sizeKb: 142 },
   ]);
 
+  const refreshRealStorage = async (showToast = false) => {
+    if (!tauriBridge.isTauri()) {
+      if (showToast) onToast('Статистика занятого места пересчитана (preview)');
+      return;
+    }
+    try {
+      const items = await parityBridge.scanStorageCategories();
+      if (items.length > 0) {
+        setCategories(
+          items.map((it) => ({
+            id: it.id,
+            title: it.label,
+            path: it.path,
+            sizeMb: it.size_bytes / (1024 * 1024),
+            actionLabel: it.cleanable ? 'Очистить' : 'Открыть папку',
+            tone:
+              it.id === 'downloads'
+                ? 'accent'
+                : it.id === 'music'
+                  ? 'emerald'
+                  : it.cleanable
+                    ? 'amber'
+                    : 'default',
+          }))
+        );
+      }
+      if (showToast) onToast('Реальная статистика диска обновлена');
+    } catch (err) {
+      if (showToast) onToast(`Ошибка сканирования: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  useEffect(() => {
+    void refreshRealStorage(false);
+  }, []);
+
   const totalMb = categories.reduce((acc, c) => acc + c.sizeMb, 0);
 
   const handleCategoryAction = async (cat: DiskCategory) => {
+    if (tauriBridge.isTauri()) {
+      if (cat.id === 'downloads') {
+        onToast(await tauriBridge.revealDownloadsFolder());
+        return;
+      }
+      try {
+        const next = await parityBridge.cleanStorageCategory(cat.id);
+        setCategories(
+          next.map((it) => ({
+            id: it.id,
+            title: it.label,
+            path: it.path,
+            sizeMb: it.size_bytes / (1024 * 1024),
+            actionLabel: it.cleanable ? 'Очистить' : 'Открыть папку',
+            tone:
+              it.id === 'downloads'
+                ? 'accent'
+                : it.id === 'music'
+                  ? 'emerald'
+                  : it.cleanable
+                    ? 'amber'
+                    : 'default',
+          }))
+        );
+        onToast(`Очищено: ${cat.title}`);
+      } catch (err) {
+        onToast(`Ошибка очистки: ${err instanceof Error ? err.message : String(err)}`);
+      }
+      return;
+    }
     if (cat.id === 'music') {
       const msg = await tauriBridge.revealUserDataFolder();
       onToast(msg);
@@ -67,10 +134,18 @@ export const StorageBackupPanel: React.FC<StorageBackupPanelProps> = ({ userdata
     onToast('SQLite WAL чекпоинт (chat.db) выполнен');
   };
 
-  const handleCreateSnapshot = () => {
+  const handleCreateSnapshot = async () => {
+    if (tauriBridge.isTauri()) {
+      try {
+        const dbPath = await parityBridge.createDbBackup();
+        onToast(`Снимок БД сохранён: ${dbPath}`);
+      } catch (err) {
+        onToast(`Ошибка бэкапа БД: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
     const label = `Ручной снимок · ${new Date().toLocaleTimeString('ru-RU')}`;
     setSnapshots((prev) => [{ id: `s-${Date.now()}`, label, sizeKb: 151 }, ...prev].slice(0, 5));
-    onToast('Снимок профиля сохранён (максимум 5)');
+    if (!tauriBridge.isTauri()) onToast('Снимок профиля сохранён (максимум 5)');
   };
 
   const handleExportZip = async () => {
@@ -85,7 +160,7 @@ export const StorageBackupPanel: React.FC<StorageBackupPanelProps> = ({ userdata
           <span>Хранилище и очистка</span>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <UiBadge tone="accent">Занято: {fmtSize(totalMb)}</UiBadge>
-            <UiButton size="xs" onClick={() => onToast('Статистика занятого места пересчитана')}>
+            <UiButton size="xs" onClick={() => void refreshRealStorage(true)}>
               Пересчитать
             </UiButton>
           </div>

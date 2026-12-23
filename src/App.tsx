@@ -24,6 +24,8 @@ import { MusicDeckBar } from './components/workspace/MusicDeckBar';
 import { MusicWaveFilterBar } from './components/workspace/MusicWaveFilterBar';
 import { ReleasesControlBar, type ReleaseFilterKey } from './components/workspace/ReleasesControlBar';
 import { modulesBridge } from './api/modulesBridge';
+import { modulesExtBridge } from './api/modulesExtBridge';
+import { parityBridge } from './api/parityBridge';
 import {
   DEFAULT_DOWNLOAD_SETTINGS,
   type DownloadBackendKind,
@@ -1093,6 +1095,21 @@ export default function App() {
           toggleField('watched', 'Просмотрено', 'Снята отметка просмотрено');
           break;
         case 'act_save_offline':
+          if (isTauri && row.stream_url && row.offline_state !== 'offline') {
+            pushToast(`Сохранение трека: ${row.title}…`);
+            void modulesExtBridge
+              .saveMusicTrackOffline(row.stream_url, row.artist || 'Unknown', row.title)
+              .then((savedPath) => {
+                setMusicRows((prev) =>
+                  prev.map((r) => (r.id === row.id ? { ...r, offline_state: 'offline' } : r))
+                );
+                pushToast(`Трек сохранён: ${savedPath}`);
+              })
+              .catch((err) =>
+                pushToast(`Ошибка сохранения: ${err instanceof Error ? err.message : String(err)}`)
+              );
+            break;
+          }
           setMusicRows((prev) =>
             prev.map((r) =>
               r.id === row.id
@@ -1602,9 +1619,17 @@ export default function App() {
                 onCastToTv={(r) => {
                   void tauriBridge
                     .getLanStreamUrl(r.infohash, 1)
-                    .then((url) => {
+                    .then(async (url) => {
+                      if (isTauri) {
+                        const tvs = await parityBridge.discoverTvs(1800).catch(() => []);
+                        if (tvs.length > 0) {
+                          await parityBridge.castUrlToTv(tvs[0].control_url, url, r.title);
+                          pushToast(`Отправлено на ${tvs[0].name}: ${r.title}`);
+                          return;
+                        }
+                      }
                       navigator.clipboard?.writeText(url).catch(() => undefined);
-                      pushToast(`LAN-ссылка для Smart TV скопирована: ${url}`);
+                      pushToast(`ТВ не найден — LAN-ссылка скопирована: ${url}`);
                     })
                     .catch((err) =>
                       pushToast(`Ошибка Smart TV: ${err instanceof Error ? err.message : String(err)}`)
@@ -1743,6 +1768,29 @@ export default function App() {
                         onToggleReplayGain={deck.toggleReplayGain}
                         onToggleCrossfade={deck.toggleCrossfade}
                         onRebuildWave={() => {
+                          if (isTauri) {
+                            pushToast('Подбор треков для «Моей волны»…');
+                            void modulesExtBridge
+                              .buildMusicWave(
+                                deck.waveFilters.genre,
+                                deck.waveFilters.language,
+                                deck.waveFilters.vibe
+                              )
+                              .then((rows) => {
+                                if (rows.length > 0) {
+                                  setMusicRows(rows);
+                                  pushToast(`«Моя волна» обновлена (${rows.length} треков)`);
+                                } else {
+                                  setMusicRows((prev) => [...prev].sort(() => Math.random() - 0.5));
+                                  pushToast('«Моя волна» пересобрана');
+                                }
+                              })
+                              .catch((err) => {
+                                setMusicRows((prev) => [...prev].sort(() => Math.random() - 0.5));
+                                pushToast(`Офлайн-волна (${err instanceof Error ? err.message : String(err)})`);
+                              });
+                            return;
+                          }
                           setMusicRows((prev) => [...prev].sort(() => Math.random() - 0.5));
                           pushToast('«Моя волна» пересобрана');
                         }}

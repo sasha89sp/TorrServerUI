@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { modulesBridge } from '../../api/modulesBridge';
+import { parityBridge, type DlnaTvDevice, type LanBridgeStatus } from '../../api/parityBridge';
+import { tauriBridge } from '../../api/tauriBridge';
 import {
   DEFAULT_DOWNLOAD_SETTINGS,
   type DownloadBackendKind,
@@ -18,12 +20,20 @@ interface DownloadsLampaPanelProps {
 
 export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToast }) => {
   const [cfg, setCfg] = useState<DownloadSettingsConfig>(DEFAULT_DOWNLOAD_SETTINGS);
+  const [lanStatus, setLanStatus] = useState<LanBridgeStatus | null>(null);
+  const [tvs, setTvs] = useState<DlnaTvDevice[]>([]);
+  const [selectedTvUrl, setSelectedTvUrl] = useState('auto');
 
   useEffect(() => {
     let active = true;
     void modulesBridge.loadDownloads().then((loaded) => {
       if (active) setCfg(loaded);
     });
+    if (tauriBridge.isTauri()) {
+      void parityBridge.getLanBridgeStatus().then((st) => {
+        if (active && st) setLanStatus(st);
+      });
+    }
     return () => {
       active = false;
     };
@@ -33,6 +43,14 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
     const next = { ...cfg, [key]: val };
     setCfg(next);
     void modulesBridge.saveDownloads(next);
+    if (key === 'lan_bridge_enabled' && tauriBridge.isTauri()) {
+      void (val ? parityBridge.startLanBridge() : parityBridge.stopLanBridge())
+        .then((st) => {
+          setLanStatus(st);
+          onToast(st.running ? `LAN-мост запущен: ${st.base_url}` : 'LAN-мост остановлен');
+        })
+        .catch((err) => onToast(`Ошибка LAN-моста: ${err instanceof Error ? err.message : String(err)}`));
+    }
   };
 
   return (
@@ -282,23 +300,23 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
           icon="copy"
           title="Ссылки для Lampa, M3U и MSX"
           subtitle="Скопировать готовые локальные адреса моста :8091"
-          statusNode={<UiBadge tone="accent">:8091</UiBadge>}
+          statusNode={<UiBadge tone={lanStatus?.running ? 'emerald' : 'accent'}>{lanStatus?.running ? `Онлайн :${lanStatus.port}` : ':8091'}</UiBadge>}
           wide
           controlNode={
             <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
               {[
-                ['Lampa URL', 'http://192.168.1.82:8091'],
-                ['Плагин', 'http://192.168.1.82:8091/lampa-sync.js'],
-                ['Все M3U', 'http://192.168.1.82:8091/all.m3u'],
-                ['Офлайн M3U', 'http://192.168.1.82:8091/offline.m3u'],
-                ['MSX URL', 'http://192.168.1.82:8091/msx/start.json'],
+                ['Lampa URL', lanStatus?.base_url || 'http://127.0.0.1:8091'],
+                ['Плагин', lanStatus?.lampa_plugin_url || 'http://127.0.0.1:8091/lampa-sync.js'],
+                ['Все M3U', lanStatus?.m3u_url || 'http://127.0.0.1:8091/all.m3u'],
+                ['Офлайн M3U', `${lanStatus?.base_url || 'http://127.0.0.1:8091'}/offline.m3u`],
+                ['MSX URL', lanStatus?.msx_url || 'http://127.0.0.1:8091/msx/start.json'],
               ].map(([label, url]) => (
                 <UiButton
                   key={label}
                   size="xs"
                   onClick={() => {
                     if (navigator.clipboard) void navigator.clipboard.writeText(url);
-                    onToast(`${label} скопирован`);
+                    onToast(`${label} скопирован: ${url}`);
                   }}
                 >
                   {label}
@@ -311,20 +329,45 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
           icon="tv"
           title="Телевизор для «На ТВ» (DLNA / UPnP)"
           subtitle="Обнаружение и пробуждение Smart TV в локальной сети"
-          statusNode={<UiBadge>LAN</UiBadge>}
+          statusNode={<UiBadge>{tvs.length > 0 ? `${tvs.length} ТВ` : 'LAN'}</UiBadge>}
           wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               <UiSelect
-                value="auto"
-                options={[
-                  { value: 'auto', label: 'Автовыбор ТВ в сети' },
-                  { value: 'lg_oled', label: 'LG OLED (192.168.1.44)' },
-                  { value: 'samsung', label: 'Samsung Smart TV (192.168.1.51)' },
-                ]}
-                onChange={() => onToast('Целевой телевизор обновлён')}
+                value={selectedTvUrl}
+                options={
+                  tvs.length > 0
+                    ? [
+                        { value: 'auto', label: 'Автовыбор ТВ в сети' },
+                        ...tvs.map((t) => ({ value: t.control_url, label: t.name })),
+                      ]
+                    : [{ value: 'auto', label: 'Автовыбор ТВ в сети' }]
+                }
+                onChange={(v) => {
+                  setSelectedTvUrl(v);
+                  onToast('Целевой телевизор обновлён');
+                }}
               />
-              <UiButton size="xs" onClick={() => onToast('Поиск DLNA ТВ в локальной сети завершён')}>Найти ТВ</UiButton>
+              <UiButton
+                size="xs"
+                onClick={async () => {
+                  if (!tauriBridge.isTauri()) {
+                    onToast('Поиск DLNA ТВ доступен в Tauri v2');
+                    return;
+                  }
+                  onToast('Поиск Smart TV в сети (SSDP)…');
+                  try {
+                    const found = await parityBridge.discoverTvs(2200);
+                    setTvs(found);
+                    if (found.length > 0) setSelectedTvUrl(found[0].control_url);
+                    onToast(found.length > 0 ? `Найдено ТВ: ${found.map((f) => f.name).join(', ')}` : 'Smart TV в локальной сети не найдены');
+                  } catch (err) {
+                    onToast(`Ошибка SSDP: ${err instanceof Error ? err.message : String(err)}`);
+                  }
+                }}
+              >
+                Найти ТВ
+              </UiButton>
               <UiButton size="xs" onClick={() => onToast('Команда пробуждения (WoL / LAN) отправлена')}>Пробуждение / LAN</UiButton>
             </div>
           }

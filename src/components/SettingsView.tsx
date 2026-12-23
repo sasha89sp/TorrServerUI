@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { parityBridge } from '../api/parityBridge';
+import { tauriBridge } from '../api/tauriBridge';
 import { ARGUS_THEMES, SETTINGS_TABS } from '../data/argusCatalog';
 import type {
   ActivityEvent,
@@ -363,9 +365,36 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         { value: 'normal', label: 'Обычный запуск' },
                         { value: 'minimized', label: 'Свёрнуто в трей' },
                       ]}
-                      onChange={(v) => patchPortable('autostart', v as AppSettingsSplit['portable']['autostart'])}
+                      onChange={(v) => {
+                        const mode = v as AppSettingsSplit['portable']['autostart'];
+                        patchPortable('autostart', mode);
+                        if (tauriBridge.isTauri()) {
+                          void parityBridge
+                            .setWindowsAutostart(mode)
+                            .then(() => onToast(`Автозапуск Windows обновлён: ${mode}`))
+                            .catch((err) =>
+                              onToast(`Ошибка автозапуска: ${err instanceof Error ? err.message : String(err)}`)
+                            );
+                        }
+                      }}
                     />
-                    <UiButton size="xs" onClick={() => onToast('Ярлык автозапуска .lnk проверен и обновлён')}>Исправить</UiButton>
+                    <UiButton
+                      size="xs"
+                      onClick={() => {
+                        if (tauriBridge.isTauri()) {
+                          void parityBridge
+                            .setWindowsAutostart(settings.portable.autostart)
+                            .then(() => onToast('Автозапуск Windows проверен и обновлён'))
+                            .catch((err) =>
+                              onToast(`Ошибка автозапуска: ${err instanceof Error ? err.message : String(err)}`)
+                            );
+                          return;
+                        }
+                        onToast('Ярлык автозапуска .lnk проверен и обновлён');
+                      }}
+                    >
+                      Исправить
+                    </UiButton>
                   </div>
                 }
               />
