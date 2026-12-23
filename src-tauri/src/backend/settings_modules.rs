@@ -10,11 +10,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use torrserver_core::settings::EngineSettings;
 
-const AUTO_JACRED_CHECK_LIST: &[&str] = &[
-    "https://jac.red",
-    "https://ru.jac.black",
-    "https://jacred.xyz",
-    "https://jr.maxvol.pro",
+const AUTO_JACRED_CHECK_LIST: &[(&str, &str)] = &[
+    ("https://jac.red", ""),
+    ("https://ru.jac.black", ""),
+    ("https://ru.jacred.stream", "pp"),
+    ("https://jacred.su", ""),
+    ("https://jr.maxvol.pro", ""),
+    ("https://jacred.viewbox.dev", "viewbox"),
+    ("https://jac.black", ""),
+    ("https://jac-red.ru", ""),
 ];
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -156,13 +160,32 @@ pub async fn probe_jacred_mirrors(
     api_key: Option<&str>,
 ) -> JacRedProbeResult {
     let cleaned = raw_url.trim();
-    let targets: Vec<String> = if cleaned.is_empty() || cleaned.eq_ignore_ascii_case("auto") {
-        AUTO_JACRED_CHECK_LIST.iter().map(|s| (*s).to_string()).collect()
+    let targets: Vec<(String, String)> = if cleaned.is_empty() || cleaned.eq_ignore_ascii_case("auto") {
+        AUTO_JACRED_CHECK_LIST
+            .iter()
+            .map(|(u, k)| ((*u).to_string(), api_key.map(str::trim).filter(|s| !s.is_empty()).unwrap_or(*k).to_string()))
+            .collect()
     } else {
         cleaned
             .split(',')
             .map(|s| s.trim().trim_end_matches('/').to_string())
             .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
+            .map(|u| {
+                let k = api_key
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(String::from)
+                    .unwrap_or_else(|| {
+                        if u.contains("jacred.stream") {
+                            "pp".to_string()
+                        } else if u.contains("viewbox.dev") {
+                            "viewbox".to_string()
+                        } else {
+                            String::new()
+                        }
+                    });
+                (u, k)
+            })
             .collect()
     };
 
@@ -177,14 +200,14 @@ pub async fn probe_jacred_mirrors(
     }
 
     let mut last_err = String::new();
-    for mirror in targets {
+    for (mirror, eff_key) in targets {
         let t0 = Instant::now();
-        let Ok(mut u) = url::Url::parse(&format!("{mirror}/api/v2.0/indexers/all/results")) else {
+        let Ok(mut u) = url::Url::parse(&format!("{mirror}/api/v1.0/torrents")) else {
             continue;
         };
-        u.query_pairs_mut().append_pair("query", "dune");
-        if let Some(key) = api_key.map(str::trim).filter(|s| !s.is_empty()) {
-            u.query_pairs_mut().append_pair("apikey", key);
+        u.query_pairs_mut().append_pair("search", "matrix");
+        if !eff_key.is_empty() {
+            u.query_pairs_mut().append_pair("apikey", &eff_key);
         }
         match http.get(u).timeout(Duration::from_secs(6)).send().await {
             Ok(resp) if resp.status().is_success() => {

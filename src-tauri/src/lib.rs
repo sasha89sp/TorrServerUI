@@ -202,6 +202,7 @@ pub fn run() {
             commands_media::get_matrix_stream_url,
             commands_media::get_matrix_torrent_info,
             commands_media::search_torrents,
+            commands_media::fetch_top24,
             commands_media::upsert_media_note,
             commands_media::toggle_media_flag,
             commands_media::get_media_states_map,

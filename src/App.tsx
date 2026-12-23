@@ -104,9 +104,12 @@ export default function App() {
   const [highlightTraceId, setHighlightTraceId] = useState<string | undefined>(undefined);
 
   const [mediaRows, setMediaRows] = useState<MediaRow[]>([]);
+  const [searchRows, setSearchRows] = useState<MediaRow[]>([]);
+  const [searchBusy, setSearchBusy] = useState(false);
+  const [searchFeedMode, setSearchFeedMode] = useState<'top24' | 'query'>('top24');
   const [musicRows, setMusicRows] = useState<MediaRow[]>([]);
   const [services, setServices] = useState<ServiceItem[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>('m1');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set());
   const [searchQuery, setSearchQuery] = useState('');
   const [qualityFilter, setQualityFilter] = useState('Все');
@@ -254,6 +257,21 @@ export default function App() {
         setMusicRows(muRows);
         setServices(svcs);
         setPlaylistsState(plState);
+        void (async () => {
+          setSearchBusy(true);
+          try {
+            const topRows = await tauriBridge.fetchTop24('24h');
+            if (alive) {
+              setSearchRows(topRows);
+              setSearchFeedMode('top24');
+              if (topRows.length > 0) setSelectedId((prev) => prev || topRows[0].id);
+            }
+          } catch {
+            // Silently ignore Top24 boot failure; user can retry on Search tab
+          } finally {
+            if (alive) setSearchBusy(false);
+          }
+        })();
         if (info.is_tauri) {
           void tauriBridge.rqbitListTorrents().then((list) => {
             if (alive) setRqbitRows(list);
@@ -593,6 +611,7 @@ export default function App() {
   }, [mediaRows]);
 
   const isMusic = isMusicTab(activeTab);
+  const isSearchTab = activeTab === 'search_and_top' || activeTab === 'search' || activeTab === 'top';
   const visibleRows = useMemo(() => {
     const activePl =
       activeTab === 'releases' && releasePlaylist !== 'Все'
@@ -603,9 +622,11 @@ export default function App() {
 
     const rawBase = isMusic
       ? musicRows
-      : activeTab === 'offline_downloads'
-        ? dlCombinedPool
-        : mediaRows;
+      : isSearchTab
+        ? searchRows
+        : activeTab === 'offline_downloads'
+          ? dlCombinedPool
+          : mediaRows;
     const base = stressMode ? generateStressRows(rawBase, 1000) : rawBase;
     const toMs = (ts: number) => (ts > 0 && ts < 10_000_000_000 ? ts * 1000 : ts);
     const maxTsMs = base.reduce((acc, r) => Math.max(acc, toMs(r.date_ts)), 0);
@@ -678,10 +699,11 @@ export default function App() {
           if ((qualityFilter === '2160p' || qualityFilter === '1080p') && row.quality !== qualityFilter) return false;
         }
       }
-      if (searchQuery.trim()) {
+      if (searchQuery.trim() && !isSearchTab) {
         const q = searchQuery.toLowerCase();
         return (
           row.title.toLowerCase().includes(q) ||
+          row.raw_name.toLowerCase().includes(q) ||
           row.tracker.toLowerCase().includes(q) ||
           row.studio.toLowerCase().includes(q) ||
           (row.artist || '').toLowerCase().includes(q)
@@ -715,6 +737,7 @@ export default function App() {
     dlCombinedPool,
     dlFilter,
     isMusic,
+    isSearchTab,
     mediaRows,
     musicRows,
     onlyMine,
@@ -726,6 +749,7 @@ export default function App() {
     searchGenre,
     searchPeriod,
     searchQuery,
+    searchRows,
     searchSort,
     searchTracker,
     searchType,
@@ -734,14 +758,54 @@ export default function App() {
   ]);
 
   const selectedRow = useMemo(() => {
-    const pool = isMusic ? musicRows : activeTab === 'offline_downloads' ? dlCombinedPool : mediaRows;
+    const pool = isMusic
+      ? musicRows
+      : isSearchTab
+        ? searchRows
+        : activeTab === 'offline_downloads'
+          ? dlCombinedPool
+          : mediaRows;
     return pool.find((r) => r.id === selectedId) || visibleRows[0] || null;
-  }, [activeTab, dlCombinedPool, isMusic, mediaRows, musicRows, selectedId, visibleRows]);
+  }, [activeTab, dlCombinedPool, isMusic, isSearchTab, mediaRows, musicRows, searchRows, selectedId, visibleRows]);
+
+  const loadTop24Feed = useCallback(
+    async (period = '24h', showToastFeedback = false) => {
+      setSearchBusy(true);
+      setSearchFeedMode('top24');
+      try {
+        const rows = await tauriBridge.fetchTop24(period);
+        setSearchRows(rows);
+        if (rows.length > 0) {
+          setSelectedId(rows[0].id);
+        }
+        if (showToastFeedback) {
+          pushToast(`Топ-24 RuTor: загружено ${rows.length}`);
+        }
+      } catch (err) {
+        if (showToastFeedback) {
+          pushToast(`Топ-24 недоступен: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      } finally {
+        setSearchBusy(false);
+      }
+    },
+    [pushToast]
+  );
 
   const handleSelectTab = (tab: TabId) => {
     setActiveTab(tab);
     setQualityFilter('Все');
-    const pool = isMusicTab(tab) ? musicRows : mediaRows;
+    const targetIsSearch = tab === 'search_and_top' || tab === 'search' || tab === 'top';
+    if (tab === 'top' || (targetIsSearch && searchRows.length === 0 && !searchBusy)) {
+      void loadTop24Feed('24h', false);
+    }
+    const pool = isMusicTab(tab)
+      ? musicRows
+      : targetIsSearch
+        ? searchRows
+        : tab === 'offline_downloads'
+          ? dlCombinedPool
+          : mediaRows;
     if (pool.length > 0) setSelectedId(pool[0].id);
   };
 
@@ -808,9 +872,18 @@ export default function App() {
   const runSearchQuery = (rawQuery: string) => {
     const q = rawQuery.trim();
     if (!q) {
-      pushToast('Введите запрос или вставьте magnet-ссылку');
+      if (isSearchTab) {
+        void loadTop24Feed('24h', true);
+      } else {
+        pushToast('Введите запрос или вставьте magnet-ссылку');
+      }
       return;
     }
+    if (!isSearchTab) {
+      setActiveTab('search_and_top');
+    }
+    setSearchBusy(true);
+    setSearchFeedMode('query');
     void (async () => {
       try {
         const searchCfg = await modulesBridge.loadSearch();
@@ -819,16 +892,17 @@ export default function App() {
             ? searchCfg.jacred_url
             : undefined;
         const found = await tauriBridge.searchTorrents(q, mirror);
-        if (isTauri) {
-          setMediaRows(found);
-          if (found.length > 0) setSelectedId(found[0].id);
-        } else if (found.length > 0) {
-          setMediaRows(found);
-          setSelectedId(found[0].id);
-        }
-        pushToast(`Поиск «${q}»: найдено ${found.length}`);
+        setSearchRows(found);
+        if (found.length > 0) setSelectedId(found[0].id);
+        pushToast(
+          found.length > 0
+            ? `Поиск «${q}»: найдено ${found.length}`
+            : `По запросу «${q}» ничего не найдено (попробуйте AWG/Tor или другое написание)`
+        );
       } catch (err) {
         pushToast(`Ошибка поиска: ${err instanceof Error ? err.message : String(err)}`);
+      } finally {
+        setSearchBusy(false);
       }
     })();
   };
@@ -860,11 +934,15 @@ export default function App() {
             activeTab === 'search' ||
             activeTab === 'top';
           if (isSearchResult && /^[0-9a-f]{32,40}$/i.test(row.infohash)) {
-            await tauriBridge.addMatrixTorrent({
+            const added = await tauriBridge.addMatrixTorrent({
               link: `magnet:?xt=urn:btih:${row.infohash}`,
               title: row.title,
               category: 'Поиск',
             });
+            setMediaRows((prev) => [
+              added,
+              ...prev.filter((r) => r.infohash.toLowerCase() !== added.infohash.toLowerCase()),
+            ]);
           }
           const streamUrl = await tauriBridge.getMatrixStreamUrl(row.infohash, fileIndex);
           const msg = await tauriBridge.launchPlayerStream(streamUrl, customPath);
@@ -919,6 +997,7 @@ export default function App() {
         const updater = (prev: MediaRow[]) =>
           prev.map((r) => (r.id === row.id ? { ...r, [field]: !r[field] } : r));
         setMediaRows(updater);
+        setSearchRows(updater);
         setMusicRows(updater);
         setRqbitRows(updater);
         const nowOn = !row[field];
@@ -1600,7 +1679,12 @@ export default function App() {
                       activeTab={activeTab}
                       onSelectTab={handleSelectTab}
                       searchQuery={searchQuery}
-                      onSearchChange={setSearchQuery}
+                      onSearchChange={(q) => {
+                        setSearchQuery(q);
+                        if (isSearchTab && !q.trim() && searchFeedMode === 'query') {
+                          void loadTop24Feed('24h', false);
+                        }
+                      }}
                       searchInputRef={searchRef}
                       design={design}
                       layout={layout}
@@ -1638,6 +1722,14 @@ export default function App() {
                             setMediaRows(list);
                             pushToast(`Синхронизировано с MatriX: ${list.length}`);
                           });
+                          return;
+                        }
+                        if (isSearchTab) {
+                          if (searchFeedMode === 'query' && searchQuery.trim()) {
+                            runSearchQuery(searchQuery);
+                          } else {
+                            void loadTop24Feed('24h', true);
+                          }
                           return;
                         }
                         pushToast('Список обновлён');
@@ -1736,6 +1828,7 @@ export default function App() {
                         });
                       }}
                       editMode={editMode}
+                      searchBusy={searchBusy}
                       onToast={pushToast}
                     />
                     {(activeTab === 'my_wave' || activeTab === 'music' || activeTab === 'my_wave_sub') && (
@@ -2049,7 +2142,7 @@ export default function App() {
                         layout={layout}
                         selectedId={selectedRow?.id || null}
                         checkedIds={checkedIds}
-                        skeletonMode={skeletonMode}
+                        skeletonMode={skeletonMode || (isSearchTab && searchBusy)}
                         editMode={editMode}
                         onSelect={(row) => {
                           setSelectedId(row.id);

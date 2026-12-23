@@ -62,6 +62,7 @@ interface UnifiedHeaderProps {
   onOpenSearchSettings?: () => void;
   onClearHistory?: () => void;
   editMode: boolean;
+  searchBusy?: boolean;
   onToast: (msg: string) => void;
 }
 
@@ -119,6 +120,7 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
   onOpenSearchSettings,
   onClearHistory,
   editMode,
+  searchBusy = false,
   onToast,
 }) => {
   const headerRef = useRef<HTMLElement | null>(null);
@@ -228,14 +230,16 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
     switch (id) {
       case 'primary_cta':
         return (
-          <UiButton key={id} variant="primary" onClick={onPrimaryAction}>
+          <UiButton key={id} variant="primary" disabled={searchBusy} onClick={onPrimaryAction}>
             {isMagnet
               ? '+ Добавить'
               : activeTab === 'releases'
                 ? '+ Magnet'
                 : activeTab === 'offline_downloads'
                   ? 'Раздавать все'
-                  : 'Найти'}
+                  : searchBusy
+                    ? 'Поиск…'
+                    : 'Найти'}
           </UiButton>
         );
       case 'inspector_toggle':

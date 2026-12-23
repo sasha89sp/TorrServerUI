@@ -9,6 +9,8 @@ pub mod metadata;
 pub mod process_mgr;
 pub mod rqbit_client;
 pub mod search;
+pub mod search_rutor;
+pub mod search_smart;
 pub mod settings_modules;
 pub mod sidecars;
 pub mod updater;

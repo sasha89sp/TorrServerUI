@@ -12,7 +12,6 @@ use crate::backend::matrix::{
     add_torrent, build_stream_url, list_torrents, probe_matrix, remove_torrent, sample_telemetry,
     LiveTelemetryPayload, MatrixProbeResult,
 };
-use crate::backend::search::run_search;
 use crate::backend::BackendState;
 
 #[tauri::command]
@@ -171,6 +170,42 @@ pub async fn get_matrix_torrent_info(
     Ok(row)
 }
 
+fn build_search_run_config(
+    backend: &BackendState,
+    mirror_override: Option<String>,
+    matrix_url: String,
+) -> crate::backend::search::SearchRunConfig {
+    let sc: torrserver_core::settings::SearchSettings = crate::backend::settings_modules::load_section(
+        &backend.userdata_dir,
+        "search_settings.json",
+        "search",
+    );
+    let api_key = std::fs::read_to_string(backend.userdata_dir.join("search_keys.local.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+        .and_then(|v| v.get("jacred_api_key").and_then(|k| k.as_str()).map(String::from))
+        .unwrap_or_default();
+    let (vpn_proxy, tor_proxy) = crate::backend::search_smart::resolve_active_proxies(
+        &backend.userdata_dir,
+        &backend.process_mgr,
+        &sc.rutracker_proxy,
+    );
+    let jacred_url = mirror_override
+        .map(|m| m.trim().to_string())
+        .filter(|m| !m.is_empty())
+        .unwrap_or(sc.jacred_url);
+    crate::backend::search::SearchRunConfig {
+        rutor_url: sc.rutor_url,
+        jacred_url,
+        enable_rutor: sc.enable_rutor,
+        enable_jacred: sc.enable_jacred,
+        api_key,
+        matrix_url,
+        vpn_proxy,
+        tor_proxy,
+    }
+}
+
 #[tauri::command]
 pub async fn search_torrents(
     app: AppHandle,
@@ -179,20 +214,9 @@ pub async fn search_torrents(
     mirror: Option<String>,
 ) -> Result<Vec<Value>, String> {
     let t0 = Instant::now();
-    let api_key = std::fs::read_to_string(backend.userdata_dir.join("search_keys.local.json"))
-        .ok()
-        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
-        .and_then(|v| v.get("jacred_api_key").and_then(|k| k.as_str()).map(String::from))
-        .filter(|s| !s.trim().is_empty());
     let matrix_url = backend.matrix_url.read().await.clone();
-    let res = run_search(
-        &backend.http,
-        &query,
-        mirror.as_deref(),
-        api_key.as_deref(),
-        Some(&matrix_url),
-    )
-    .await;
+    let cfg = build_search_run_config(&backend, mirror, matrix_url);
+    let res = crate::backend::search::run_search_full(&backend.http, &query, &cfg).await;
     match res {
         Ok((rows, source)) => {
             emit_activity(
@@ -216,7 +240,50 @@ pub async fn search_torrents(
                 "warn",
                 "Агрегированный поиск",
                 &format!("Ошибка поиска «{query}»: {err}"),
-                "JacRed / RuTor",
+                "RuTor / JacRed",
+                t0.elapsed().as_millis() as u64,
+                None,
+            );
+            Err(err)
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn fetch_top24(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    period: Option<String>,
+) -> Result<Vec<Value>, String> {
+    let t0 = Instant::now();
+    let matrix_url = backend.matrix_url.read().await.clone();
+    let cfg = build_search_run_config(&backend, None, matrix_url);
+    let period_val = period.unwrap_or_else(|| "24h".to_string());
+    let res = crate::backend::search::fetch_top24_full(&backend.http, &period_val, &cfg).await;
+    match res {
+        Ok((rows, source)) => {
+            emit_activity(
+                &app,
+                &backend.userdata_dir,
+                "Топ",
+                "ok",
+                "RuTor Top24 + JacRed",
+                &format!("Загружено записей: {}", rows.len()),
+                &source,
+                t0.elapsed().as_millis() as u64,
+                None,
+            );
+            Ok(rows)
+        }
+        Err(err) => {
+            emit_activity(
+                &app,
+                &backend.userdata_dir,
+                "Топ",
+                "warn",
+                "RuTor Top24",
+                &err,
+                "RuTor / JacRed",
                 t0.elapsed().as_millis() as u64,
                 None,
             );

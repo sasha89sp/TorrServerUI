@@ -500,7 +500,12 @@ export const tauriBridge = {
     const q = query.trim().toLowerCase();
     const base = getMockMediaRows();
     const filtered = q
-      ? base.filter((r) => r.title.toLowerCase().includes(q) || r.tracker.toLowerCase().includes(q))
+      ? base.filter(
+          (r) =>
+            r.title.toLowerCase().includes(q) ||
+            r.raw_name.toLowerCase().includes(q) ||
+            r.tracker.toLowerCase().includes(q)
+        )
       : base;
     pushMockActivity({
       trace_id: `tr-srch-${Date.now()}`,
@@ -508,10 +513,33 @@ export const tauriBridge = {
       module: 'Поиск',
       status: 'ok',
       message: `«${query}» — найдено ${filtered.length} (preview)`,
-      source: 'Mock JacRed',
+      source: 'RuTor + JacRed (preview)',
       duration_ms: 85,
     });
     return filtered;
+  },
+
+  async fetchTop24(period = '24h'): Promise<MediaRow[]> {
+    if (isTauriRuntime()) {
+      return invokeTauri<MediaRow[]>('fetch_top24', { period });
+    }
+    const base = getMockMediaRows().map((r, i) => ({
+      ...r,
+      id: `srch-top-${r.infohash || i}`,
+      tracker: i % 2 === 0 ? 'RuTor' : r.tracker,
+      studio: i % 2 === 0 ? 'RuTor' : r.studio,
+      status: 'Найдено',
+    }));
+    pushMockActivity({
+      trace_id: `tr-top24-${Date.now()}`,
+      action_title: 'RuTor Top24',
+      module: 'Топ',
+      status: 'ok',
+      message: `Загружено записей: ${base.length} (preview)`,
+      source: 'RuTor Top24',
+      duration_ms: 60,
+    });
+    return base;
   },
 
   async upsertMediaNote(infohash: string, note: string): Promise<void> {
