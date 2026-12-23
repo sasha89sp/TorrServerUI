@@ -278,9 +278,19 @@ table.argus-table tbody td { padding: 0 8px; white-space: nowrap; overflow: hidd
 .settings-scroll { flex: 1; overflow-y: auto; padding: 14px 18px 28px; display: flex; flex-direction: column; gap: 14px; background: var(--bg-base); }
 .set-group { background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .set-group-head { display: flex; align-items: center; justify-content: space-between; height: 34px; padding: 0 14px; background: var(--bg-thead); border-bottom: 1px solid var(--border-soft); font-size: 11.8px; font-weight: 600; }
-.set-row { display: grid; grid-template-columns: minmax(200px, 1fr) var(--set-col2-w) var(--set-col3-w); align-items: center; gap: 12px; min-height: var(--set-row-h); padding: 6px 14px; }
-.bp-sm .set-row, .bp-xs .set-row { grid-template-columns: 1fr auto; }
+.set-row { display: grid; grid-template-columns: minmax(190px, 1fr) var(--set-col2-w) minmax(240px, var(--set-col3-w)); align-items: center; gap: 12px; min-height: var(--set-row-h); padding: 7px 14px; }
+.set-row.set-row-wide { grid-template-columns: minmax(170px, 1fr) 96px minmax(320px, 490px); }
+.set-subbar { padding: 9px 14px; border-top: 1px solid var(--border-soft); display: flex; flex-direction: column; gap: 7px; background: rgba(0, 0, 0, 0.12); }
+.is-light .set-subbar { background: rgba(0, 0, 0, 0.025); }
+.set-group table.argus-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.set-group table.argus-table thead th { height: 32px; padding: 0; background: var(--bg-thead); border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: 11px; font-weight: 500; text-align: left; white-space: nowrap; }
+.set-group table.argus-table tbody tr { height: 40px; border-bottom: 1px solid var(--border-row); }
+.set-group table.argus-table tbody tr:last-child { border-bottom: none; }
+.set-group table.argus-table tbody tr:hover { background: var(--bg-row-hover); }
+.set-group table.argus-table tbody td { height: 40px; padding: 0 10px; vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bp-sm .set-row, .bp-xs .set-row, .bp-sm .set-row.set-row-wide, .bp-xs .set-row.set-row-wide { grid-template-columns: 1fr; gap: 8px; }
 .bp-sm .set-col-2, .bp-xs .set-col-2 { display: none; }
+.bp-sm .set-col-3, .bp-xs .set-col-3 { justify-content: flex-start; }
 .set-row:last-child { border-bottom: none !important; }
 .set-row:hover { background: var(--bg-row-hover); }
 .set-col-1 { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -289,7 +299,7 @@ table.argus-table tbody td { padding: 0 8px; white-space: nowrap; overflow: hidd
 .set-title { font-size: 12.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .set-sub { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .set-col-2 { display: flex; align-items: center; justify-content: flex-end; min-width: 0; }
-.set-col-3 { display: flex; align-items: center; justify-content: flex-end; gap: 6px; width: 100%; }
+.set-col-3 { display: flex; align-items: center; justify-content: flex-end; gap: 6px; width: 100%; flex-wrap: wrap; min-width: 0; }
 
 /* Capsules in settings */
 .set-cap-outline .cap-status, .set-cap-soft .cap-status, .set-cap-pill .cap-status {
@@ -298,14 +308,14 @@ table.argus-table tbody td { padding: 0 8px; white-space: nowrap; overflow: hidd
   display: inline-flex; align-items: center; font-size: 11.4px;
 }
 .set-cap-pill .cap-status { border-radius: 999px; }
-.set-cap-outline .set-col-3 .argus-select, .set-cap-outline .set-col-3 .argus-inp,
-.set-cap-soft .set-col-3 .argus-select, .set-cap-soft .set-col-3 .argus-inp,
-.set-cap-pill .set-col-3 .argus-select, .set-cap-pill .set-col-3 .argus-inp {
+.set-cap-outline .set-col-3 > .argus-select, .set-cap-outline .set-col-3 > .argus-inp,
+.set-cap-soft .set-col-3 > .argus-select, .set-cap-soft .set-col-3 > .argus-inp,
+.set-cap-pill .set-col-3 > .argus-select, .set-cap-pill .set-col-3 > .argus-inp {
   width: min(100%, var(--capsule-w)); height: var(--capsule-h);
 }
-.set-cap-pill .set-col-3 .argus-select, .set-cap-pill .set-col-3 .argus-inp, .set-cap-pill .cap-switch-box { border-radius: 999px; }
+.set-cap-pill .set-col-3 > .argus-select, .set-cap-pill .set-col-3 > .argus-inp, .set-cap-pill .cap-switch-box { border-radius: 999px; }
 .cap-switch-box { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; }
-.set-cap-outline .cap-switch-box, .set-cap-soft .cap-switch-box, .set-cap-pill .cap-switch-box {
+.set-cap-outline .set-col-3 > .cap-switch-box, .set-cap-soft .set-col-3 > .cap-switch-box, .set-cap-pill .set-col-3 > .cap-switch-box {
   width: min(100%, var(--capsule-w)); height: var(--capsule-h); padding: 0 10px;
   background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius-sm);
 }
@@ -345,13 +355,6 @@ table.argus-table tbody td { padding: 0 8px; white-space: nowrap; overflow: hidd
 .json-box { background: var(--bg-input); border: 1px solid var(--border-soft); border-radius: var(--radius-sm); padding: 10px; font-family: var(--font-mono); font-size: 11px; color: var(--accent); max-height: 240px; overflow: auto; white-space: pre-wrap; margin: 0; }
 .splash-overlay {
   position: fixed; inset: 0; z-index: 2500;
-  background: radial-gradient(50% 40% at 50% 42%, rgba(37, 99, 235, 0.16), transparent 68%), #111317;
-  display: flex; align-items: center; justify-content: center; padding: 20px;
+  background: var(--bg-base, #111317);
+  display: flex; align-items: center; justify-content: center;
 }
-.splash-card {
-  width: min(410px, 100%); background: #14161b; border: 1px solid #2a2f38; border-radius: 8px;
-  padding: 22px 24px 16px; box-shadow: 0 22px 60px rgba(0, 0, 0, 0.72);
-  display: flex; flex-direction: column; gap: 14px;
-}
-.splash-track { height: 2px; width: 100%; background: rgba(255, 255, 255, 0.08); border-radius: 2px; overflow: hidden; }
-.splash-fill { height: 100%; background: linear-gradient(90deg, #2563eb, #22d3ee); transition: width 0.08s linear; }

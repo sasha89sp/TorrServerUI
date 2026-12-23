@@ -137,7 +137,7 @@ export const DEFAULT_DESIGN: DesignConfig = {
     enabled: true,
     grid_size: 18,
     seam_opacity_pct: 35,
-    splash: { style: 'nobg_white_x', mode: 'swarm', glow_on_complete: true },
+    splash: { style: 'classic_blue', mode: 'tetris', glow_on_complete: true },
     header: { style: 'classic_blue', idle_mode: 'static', hover_click_mode: 'live', active_task_live: true },
     os_icon: { taskbar_style: 'classic_blue', tray_style: 'classic_blue', sync_with_header: false },
   },

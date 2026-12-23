@@ -180,6 +180,7 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
           title="Локальные порты (SOCKS5h / HTTP)"
           subtitle="AWG (10808), Tor (10809), системный прокси Windows (10810)"
           statusNode={<span className="mono tnum">{cfg.local_socks_port}/{cfg.tor.local_socks_port}</span>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
               <input
@@ -216,6 +217,7 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
           title="Раздача на весь Windows (Системный прокси)"
           subtitle="Переключает системный HTTP/SOCKS прокси Windows на выбранный туннель"
           statusNode={<UiBadge tone="accent">{cfg.sys_proxy_target.toUpperCase()}</UiBadge>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               <UiSelect
@@ -229,6 +231,18 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
               <UiButton size="xs" variant="primary" onClick={() => onToast(`Системный прокси Windows переключён (${cfg.sys_proxy_target.toUpperCase()})`)}>
                 Включить / Выкл
               </UiButton>
+            </div>
+          }
+        />
+
+        <UiSettingsRow
+          icon="activity"
+          title="Диагностика и бинарник awg-proxy"
+          subtitle="Проверка туннеля, WARP IP и переустановка исполняемого файла"
+          statusNode={<UiBadge>AWG</UiBadge>}
+          wide
+          controlNode={
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <UiButton size="xs" onClick={() => onToast('Проверка AWG туннеля выполнена: задержки в норме')}>Проверить</UiButton>
               <UiButton size="xs" onClick={() => onToast('Внешний WARP IP: 104.28.xx.xx (Cloudflare)')}>WARP IP</UiButton>
               <UiButton size="xs" onClick={() => onToast('Переустановка awg-proxy запущена')}>Переустановить</UiButton>
@@ -278,35 +292,36 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
           title="Импорт конфига .conf или vpn://"
           subtitle="Ключи исключаются из ZIP-архивов профиля"
           statusNode={<UiBadge tone="emerald">AWG</UiBadge>}
+          wide
           controlNode={
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: '100%' }}>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <input
-                  type="text"
-                  className="argus-inp"
-                  value={importName}
-                  onChange={(e) => setImportName(e.target.value)}
-                  placeholder="Название профиля (опционально)"
-                  style={{ flex: 1, fontSize: 11 }}
-                />
-                <UiButton size="xs" onClick={() => onToast('Конфиг прочитан из буфера обмена')}>
-                  Из буфера
-                </UiButton>
-                <UiButton variant="primary" size="xs" onClick={handleImport}>
-                  Импорт
-                </UiButton>
-              </div>
-              <textarea
-                className="argus-inp mono"
-                value={importText}
-                onChange={(e) => setImportText(e.target.value)}
-                rows={3}
-                placeholder="[Interface] ... или vpn://..."
-                style={{ width: '100%', fontSize: 11, padding: '6px 8px', resize: 'vertical' }}
+            <div style={{ display: 'flex', gap: 6, width: '100%', alignItems: 'center' }}>
+              <input
+                type="text"
+                className="argus-inp"
+                value={importName}
+                onChange={(e) => setImportName(e.target.value)}
+                placeholder="Название профиля (опционально)"
+                style={{ flex: 1, minWidth: 140, fontSize: 11 }}
               />
+              <UiButton size="xs" onClick={() => onToast('Конфиг прочитан из буфера обмена')}>
+                Из буфера
+              </UiButton>
+              <UiButton variant="primary" size="xs" onClick={handleImport}>
+                Импорт
+              </UiButton>
             </div>
           }
         />
+        <div className="set-subbar">
+          <textarea
+            className="argus-inp mono"
+            value={importText}
+            onChange={(e) => setImportText(e.target.value)}
+            rows={3}
+            placeholder="[Interface] ... или vpn://..."
+            style={{ width: '100%', fontSize: 11, padding: '6px 8px', resize: 'vertical' }}
+          />
+        </div>
 
         {cfg.configs_meta.map((item) => (
           <UiSettingsRow
@@ -387,39 +402,37 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
         <UiSettingsRow
           icon="layers"
           title="Мосты Tor (obfs4 / snowflake / webtunnel)"
-          subtitle="По одной строке или через точку с запятой"
+          subtitle="По одной строке или через точку с запятой · lyrebird ✓"
           statusNode={<UiBadge tone={bridgeCount > 0 ? 'accent' : 'default'}>{bridgeCount} шт.</UiBadge>}
+          wide
           controlNode={
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: '100%' }}>
-              <textarea
-                className="argus-inp mono"
-                value={bridgesDraft}
-                onChange={(e) => setBridgesDraft(e.target.value)}
-                rows={3}
-                placeholder="obfs4 IP:PORT ..."
-                style={{ width: '100%', fontSize: 11, padding: '6px 8px', resize: 'vertical' }}
-              />
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <UiBadge tone="emerald">lyrebird ✓</UiBadge>
-                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                  <UiButton size="xs" onClick={() => onToast('Мосты вставлены из буфера и проверены')}>Вставить и проверить</UiButton>
-                  <UiButton size="xs" onClick={() => onToast('Запрошена новая цепочка Tor (NEWNYM)')}>Новая цепочка</UiButton>
-                  <UiButton size="xs" onClick={() => onToast('Tor проверен: соединение активно')}>Проверить Tor</UiButton>
-                  <UiButton
-                    size="xs"
-                    variant="primary"
-                    onClick={() => {
-                      patchTor('bridges_text', bridgesDraft);
-                      onToast(`Мосты Tor сохранены (${bridgeCount})`);
-                    }}
-                  >
-                    Сохранить мосты
-                  </UiButton>
-                </div>
-              </div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <UiButton size="xs" onClick={() => onToast('Мосты вставлены из буфера и проверены')}>Вставить и проверить</UiButton>
+              <UiButton size="xs" onClick={() => onToast('Запрошена новая цепочка Tor (NEWNYM)')}>Новая цепочка</UiButton>
+              <UiButton size="xs" onClick={() => onToast('Tor проверен: соединение активно')}>Проверить Tor</UiButton>
+              <UiButton
+                size="xs"
+                variant="primary"
+                onClick={() => {
+                  patchTor('bridges_text', bridgesDraft);
+                  onToast(`Мосты Tor сохранены (${bridgeCount})`);
+                }}
+              >
+                Сохранить мосты
+              </UiButton>
             </div>
           }
         />
+        <div className="set-subbar">
+          <textarea
+            className="argus-inp mono"
+            value={bridgesDraft}
+            onChange={(e) => setBridgesDraft(e.target.value)}
+            rows={3}
+            placeholder="obfs4 IP:PORT ..."
+            style={{ width: '100%', fontSize: 11, padding: '6px 8px', resize: 'vertical' }}
+          />
+        </div>
       </section>
     </>
   );

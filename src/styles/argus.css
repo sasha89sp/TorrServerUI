@@ -53,10 +53,10 @@
   --right-w: 300px;
   --z7-h: 28px;
   --set-row-h: 46px;
-  --set-col2-w: 170px;
-  --set-col3-w: 230px;
+  --set-col2-w: 132px;
+  --set-col3-w: 300px;
   --capsule-h: 30px;
-  --capsule-w: 220px;
+  --capsule-w: 240px;
 
   --trans: 0.14s ease;
   --font-ui: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
@@ -123,6 +123,64 @@
 
 .clean-mode .gear-btn {
   display: none !important;
+}
+
+/* Device profiles & Lite mode */
+.is-lite {
+  --mica-alpha: 0 !important;
+  --trans: 0s !important;
+}
+.is-lite *,
+.is-lite *::before,
+.is-lite *::after {
+  transition: none !important;
+  animation: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+.is-lite .app-window {
+  background: var(--bg-base) !important;
+  box-shadow: none !important;
+}
+.is-lite .vt-spark,
+.is-lite .status-dot.pulse {
+  display: none !important;
+}
+.profile-tablet {
+  --row-h: 42px;
+  --left-row-h: 36px;
+}
+.profile-android {
+  --base-font: 12.5px;
+  --row-h: 44px;
+  --set-row-h: 48px;
+  --header-r1-h: 40px;
+  --header-r2-h: 36px;
+  --z7-h: 32px;
+}
+.profile-android .z3-center {
+  min-width: 110px;
+  flex: 1 1 120px !important;
+}
+.profile-android .z3-slot {
+  gap: 4px;
+}
+.profile-tv {
+  --base-font: 15.5px;
+  --row-h: 48px;
+  --left-w: 244px;
+  --left-row-h: 42px;
+  --right-w: 340px;
+  --header-r1-h: 44px;
+  --header-r2-h: 38px;
+  --set-row-h: 54px;
+  --z7-h: 34px;
+}
+.profile-tv button:focus-visible,
+.profile-tv input:focus-visible,
+.profile-tv select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .app-window {

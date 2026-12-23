@@ -95,6 +95,7 @@ export const StorageBackupPanel: React.FC<StorageBackupPanelProps> = ({ userdata
           title="Портативная папка данных (UserData)"
           subtitle="Все базы SQLite WAL, конфиги и бэкапы рядом с AsrX.exe"
           statusNode={<UiBadge tone="emerald">Portable</UiBadge>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, width: '100%' }}>
               <input type="text" className="argus-inp mono" value={userdataPath} readOnly style={{ flex: 1, fontSize: 11 }} />
@@ -123,6 +124,7 @@ export const StorageBackupPanel: React.FC<StorageBackupPanelProps> = ({ userdata
           title="Оптимизация кэша постеров и кадров"
           subtitle="Уменьшает объём UserData без удаления истории и раздач"
           statusNode={<UiBadge>Сжатие</UiBadge>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <UiButton size="xs" onClick={() => onToast('Кэш кадров сжат — освобождено 84 МБ')}>
@@ -148,6 +150,7 @@ export const StorageBackupPanel: React.FC<StorageBackupPanelProps> = ({ userdata
           title="Экспорт и импорт профиля (.zip / JSON Bundle)"
           subtitle="design.json + layout.json + settings.json + table_v2_tabs.json + header_config.json"
           statusNode={<UiBadge tone="accent">ZIP / JSON</UiBadge>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <UiButton size="xs" variant="primary" onClick={() => void handleExportZip()}>
@@ -218,6 +221,7 @@ export const StorageBackupPanel: React.FC<StorageBackupPanelProps> = ({ userdata
           title="Операции резервного копирования"
           subtitle="Создание, восстановление и доступ к папке UserData/Backups"
           statusNode={<UiBadge tone="accent">v2</UiBadge>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <UiButton size="xs" variant="primary" onClick={() => onToast('Полный бэкап создан в UserData/Backups')}>

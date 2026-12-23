@@ -65,7 +65,7 @@ export const MatrixPlayersPanel: React.FC<MatrixPlayersPanelProps> = ({ onUrlCha
             <ArgusIcon name="bolt" size={14} />
             Движок TorrServer MatriX
           </span>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'nowrap' }}>
             <UiButton
               size="xs"
               variant="primary"
@@ -83,20 +83,33 @@ export const MatrixPlayersPanel: React.FC<MatrixPlayersPanelProps> = ({ onUrlCha
             <UiButton size="xs" onClick={async () => onToast(await modulesBridge.dropMatrixCache())}>
               Сбросить кеш RAM
             </UiButton>
-            <UiButton size="xs" onClick={() => onToast('Конфигурация считана с сервера MatriX')}>
-              Считать с сервера
-            </UiButton>
-            <UiButton size="xs" onClick={() => onToast('Проверка обновлений YouROK/TorrServer: установлена актуальная версия')}>
-              Проверить обновления
-            </UiButton>
           </div>
         </div>
+
+        <UiSettingsRow
+          icon="refresh"
+          title="Синхронизация и обновления MatriX"
+          subtitle="Чтение актуальной конфигурации с сервера и проверка релизов YouROK/TorrServer"
+          statusNode={<UiBadge tone="accent">API</UiBadge>}
+          wide
+          controlNode={
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <UiButton size="xs" onClick={() => onToast('Конфигурация считана с сервера MatriX')}>
+                Считать с сервера
+              </UiButton>
+              <UiButton size="xs" onClick={() => onToast('Проверка обновлений YouROK/TorrServer: установлена актуальная версия')}>
+                Проверить обновления
+              </UiButton>
+            </div>
+          }
+        />
 
         <UiSettingsRow
           icon="layers"
           title="Версия бинарника MatriX"
           subtitle="Управление локальным TorrServer.exe (YouROK/TorrServer)"
           statusNode={<UiBadge tone="emerald">auto · MatriX.152</UiBadge>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <UiButton size="xs" onClick={() => onToast('Скачивание / обновление MatriX запущено')}>
@@ -114,6 +127,7 @@ export const MatrixPlayersPanel: React.FC<MatrixPlayersPanelProps> = ({ onUrlCha
           title="Быстрое копирование адресов"
           subtitle="Local, LAN и URL для приложения Lampa на Smart TV"
           statusNode={<UiBadge>URL</UiBadge>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
               <UiButton size="xs" onClick={() => { if (navigator.clipboard) void navigator.clipboard.writeText(`http://127.0.0.1:${eng.port}`); onToast('Local URL скопирован'); }}>Копир. Local</UiButton>

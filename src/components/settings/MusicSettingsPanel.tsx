@@ -175,6 +175,7 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
           title="Повтор и громкость"
           subtitle="Режим повтора очереди и стартовый уровень звука"
           statusNode={<span className="mono tnum">{Math.round(cfg.volume * 100)}%</span>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', width: '100%' }}>
               <UiSelect
@@ -202,6 +203,7 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
           title="Автопауза и переходы"
           subtitle="Пауза при запуске видео / отключении наушников, ReplayGain и Crossfade"
           statusNode={<UiBadge tone={cfg.replay_gain_enabled ? 'emerald' : 'default'}>RG {cfg.replay_gain_enabled ? 'Вкл' : 'Выкл'}</UiBadge>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
               <UiSwitch checked={cfg.auto_pause_on_video} onChange={(v) => patch('auto_pause_on_video', v)} label="На видео" />
@@ -217,6 +219,7 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
           title="Офлайн-библиотека и yt-dlp"
           subtitle="Автосохранение лайкнутых треков, раздача и фолбэк yt-dlp"
           statusNode={<UiBadge tone={cfg.ytdlp_enabled ? 'emerald' : 'default'}>{cfg.ytdlp_enabled ? 'yt-dlp' : 'Без yt-dlp'}</UiBadge>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
               <UiSwitch checked={cfg.auto_download_liked} onChange={(v) => patch('auto_download_liked', v)} label="Качать лайки" />
@@ -231,6 +234,7 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
           title="Папка сохранения музыки"
           subtitle="Пусто = UserData/Music (портативно)"
           statusNode={<UiBadge>{cfg.music_dir ? 'Своя' : 'По умолч.'}</UiBadge>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, width: '100%' }}>
               <input
@@ -261,6 +265,7 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
           title="Сброс профиля вкусов и истории"
           subtitle="Удаляет локальный кеш рекомендаций и историю прослушиваний"
           statusNode={<UiBadge tone="amber">Локально</UiBadge>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <UiButton size="xs" onClick={() => onToast('Проверка обновления yt-dlp: актуальная версия')}>
@@ -323,6 +328,7 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
           title="Свой источник (Custom URL template)"
           subtitle="Используйте плейсхолдер {query} в строке поиска"
           statusNode={<UiBadge tone={cfg.providers.enable_custom ? 'emerald' : 'default'}>{cfg.providers.enable_custom ? 'Активен' : 'Выкл'}</UiBadge>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, width: '100%', flexWrap: 'wrap' }}>
               <input

@@ -202,6 +202,7 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
           title="Порты (aria2 RPC / aria2 BT / rqbit BT)"
           subtitle="Изолированы от MatriX (8090)"
           statusNode={<span className="mono tnum" style={{ fontSize: 10.6 }}>{cfg.aria2_rpc_port}/{cfg.aria2_bt_port}/{cfg.rqbit_bt_port}</span>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 6 }}>
               <input type="number" className="argus-inp mono" value={cfg.aria2_rpc_port} onChange={(e) => patch('aria2_rpc_port', Number(e.target.value) || 16800)} style={{ width: 76, fontSize: 11 }} />
@@ -268,6 +269,7 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
           title="Бинарник aria2c"
           subtitle="Используется для HTTP-загрузок и режима Hybrid"
           statusNode={<UiBadge tone="emerald">aria2c</UiBadge>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
               <UiButton size="xs" onClick={() => onToast('Скачивание aria2c запущено')}>Скачать aria2c</UiButton>
@@ -281,6 +283,7 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
           title="Ссылки для Lampa, M3U и MSX"
           subtitle="Скопировать готовые локальные адреса моста :8091"
           statusNode={<UiBadge tone="accent">:8091</UiBadge>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
               {[
@@ -309,6 +312,7 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
           title="Телевизор для «На ТВ» (DLNA / UPnP)"
           subtitle="Обнаружение и пробуждение Smart TV в локальной сети"
           statusNode={<UiBadge>LAN</UiBadge>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               <UiSelect

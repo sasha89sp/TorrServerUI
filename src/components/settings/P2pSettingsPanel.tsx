@@ -117,48 +117,63 @@ export const P2pSettingsPanel: React.FC<P2pSettingsPanelProps> = ({ onToast }) =
 
         <UiSettingsRow
           icon="edit"
-          title="Отображаемое имя и bootstrap-репозиторий"
-          subtitle="GitHub owner/repo для подписанного bootstrap.json и обновлений"
+          title="Имя в чатах сообщества"
+          subtitle="Node ID: 2dc261f9dfc5 · Индекс: 0 записей (эпоха 0)"
           statusNode={<UiBadge tone="accent">{cfg.display_name ? cfg.display_name : 'Аноним'}</UiBadge>}
           controlNode={
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: '100%' }}>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <input
-                  type="text"
-                  className="argus-inp"
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="Имя в чатах сообщества"
-                  style={{ flex: 1, fontSize: 11 }}
-                />
-                <input
-                  type="text"
-                  className="argus-inp mono"
-                  value={bootstrapRepo}
-                  onChange={(e) => setBootstrapRepo(e.target.value)}
-                  placeholder="sasha89sp/TorrServerUI"
-                  style={{ flex: 1, fontSize: 11 }}
-                />
-              </div>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <input
-                  type="text"
-                  className="argus-inp mono"
-                  value={relaysCsv}
-                  onChange={(e) => setRelaysCsv(e.target.value)}
-                  placeholder="Свои релеи через запятую (https://relay.example.com)"
-                  style={{ flex: 1, fontSize: 11 }}
-                />
-                <UiButton size="xs" variant="primary" onClick={saveNetworkFields}>
-                  Сохранить релеи и bootstrap
-                </UiButton>
-                <UiButton size="xs" onClick={() => onToast('bootstrap.json загружен (используется встроенный relay iroh и mDNS в LAN)')}>
-                  Загрузить bootstrap.json
-                </UiButton>
-              </div>
-              <div className="mono" style={{ fontSize: 10.5, color: 'var(--text-dim)' }}>
-                Node ID: 2dc261f9dfc5 · Индекс: 0 записей (эпоха 0)
-              </div>
+            <input
+              type="text"
+              className="argus-inp"
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              placeholder="Имя в чатах сообщества"
+              style={{ width: '100%', fontSize: 11 }}
+            />
+          }
+        />
+
+        <UiSettingsRow
+          icon="globe"
+          title="Bootstrap-репозиторий (GitHub)"
+          subtitle="owner/repo для подписанного bootstrap.json и обновлений"
+          statusNode={<UiBadge>GitHub</UiBadge>}
+          wide
+          controlNode={
+            <div style={{ display: 'flex', gap: 6, width: '100%', alignItems: 'center' }}>
+              <input
+                type="text"
+                className="argus-inp mono"
+                value={bootstrapRepo}
+                onChange={(e) => setBootstrapRepo(e.target.value)}
+                placeholder="sasha89sp/TorrServerUI"
+                style={{ flex: 1, minWidth: 160, fontSize: 11 }}
+              />
+              <UiButton size="xs" onClick={() => onToast('bootstrap.json загружен (используется встроенный relay iroh и mDNS в LAN)')}>
+                Загрузить JSON
+              </UiButton>
+            </div>
+          }
+        />
+
+        <UiSettingsRow
+          icon="link"
+          title="Пользовательские релеи (Relay URL)"
+          subtitle="Несколько адресов через запятую (https://relay.example.com)"
+          statusNode={<UiBadge>{cfg.custom_relays.length} шт.</UiBadge>}
+          wide
+          controlNode={
+            <div style={{ display: 'flex', gap: 6, width: '100%', alignItems: 'center' }}>
+              <input
+                type="text"
+                className="argus-inp mono"
+                value={relaysCsv}
+                onChange={(e) => setRelaysCsv(e.target.value)}
+                placeholder="https://relay1.example.com, https://relay2.example.com"
+                style={{ flex: 1, minWidth: 160, fontSize: 11 }}
+              />
+              <UiButton size="xs" variant="primary" onClick={saveNetworkFields}>
+                Сохранить
+              </UiButton>
             </div>
           }
         />
@@ -220,8 +235,9 @@ export const P2pSettingsPanel: React.FC<P2pSettingsPanelProps> = ({ onToast }) =
         <UiSettingsRow
           icon="info"
           title="Индикатор набора, голосовые и уведомления ОС"
-          subtitle="Индикатор набора и голосовые работают только в приватных чатах (≤ 12 участников)"
+          subtitle="Набор и голос работают только в приватных чатах (≤ 12 участников)"
           statusNode={<UiBadge tone={cfg.os_notifications_enabled ? 'accent' : 'default'}>{cfg.os_notifications_enabled ? 'Увед. Вкл' : 'Тихо'}</UiBadge>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
               <UiSwitch checked={cfg.typing_enabled} onChange={(v) => patch('typing_enabled', v)} label="Набор" />
@@ -236,9 +252,10 @@ export const P2pSettingsPanel: React.FC<P2pSettingsPanelProps> = ({ onToast }) =
           title="Обслуживание БД и резервная копия ключей"
           subtitle="Чаты: 152 КБ · Индекс: 0 B · Вложения: 78 КБ"
           statusNode={<UiBadge>chat.db</UiBadge>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              <UiButton size="xs" onClick={() => onToast('БД chat.db очищена и сжата (VACUUM)')}>Очистить и сжать БД сейчас</UiButton>
+              <UiButton size="xs" onClick={() => onToast('БД chat.db очищена и сжата (VACUUM)')}>Очистить и сжать БД</UiButton>
               <UiButton size="xs" onClick={() => onToast('Бэкап ключей и ЛС сохранён в UserData/Backups')}>Бэкап ключей и ЛС</UiButton>
             </div>
           }
@@ -247,63 +264,93 @@ export const P2pSettingsPanel: React.FC<P2pSettingsPanelProps> = ({ onToast }) =
 
       <section className="set-group">
         <div className="set-group-head">
-          <span>Портативная крипто-идентичность (Argon2id + XChaCha20Poly1305, без DPAPI/реестра)</span>
+          <span>Портативная крипто-идентичность (Argon2id + XChaCha20Poly1305)</span>
           <UiBadge tone="emerald">BIP39</UiBadge>
         </div>
-        <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <input
-            type="password"
-            className="argus-inp"
-            value={cryptoPassword}
-            onChange={(e) => setCryptoPassword(e.target.value)}
-            placeholder="Мастер-пароль для шифрования/импорта (опционально)"
-            style={{ fontSize: 11 }}
-          />
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <UiButton
-              size="xs"
-              onClick={() => {
-                if (seedPhrase) {
-                  setSeedPhrase('');
-                } else {
-                  setSeedPhrase('amber cloud orbit velvet river glass matrix signal torch pulse spark harbor echo frame north cedar drift prism solar vault ridge token forge lumen');
-                }
-              }}
-            >
-              {seedPhrase ? 'Скрыть 24 слова (BIP39)' : 'Показать 24 слова (BIP39)'}
-            </UiButton>
-            <UiButton size="xs" onClick={() => onToast('Зашифрованный файл идентичности экспортирован')}>Экспорт зашифрованного файла</UiButton>
-            <UiButton size="xs" onClick={() => onToast('Выберите зашифрованный файл идентичности для импорта')}>Импорт из файла</UiButton>
-          </div>
-          {seedPhrase && (
-            <pre className="json-box mono" style={{ fontSize: 10.8, whiteSpace: 'pre-wrap' }}>{seedPhrase}</pre>
-          )}
-          <div style={{ display: 'flex', gap: 6 }}>
+
+        <UiSettingsRow
+          icon="lock"
+          title="Мастер-пароль шифрования"
+          subtitle="Без DPAPI/реестра — полностью переносимый файл ключей"
+          statusNode={<UiBadge>{cryptoPassword ? 'Задан' : 'Опц.'}</UiBadge>}
+          controlNode={
             <input
-              type="text"
-              className="argus-inp mono"
-              value={restoreInput}
-              onChange={(e) => setRestoreInput(e.target.value)}
-              placeholder="Вставьте 12/24 слова для восстановления на новом ПК…"
-              style={{ flex: 1, fontSize: 11 }}
+              type="password"
+              className="argus-inp"
+              value={cryptoPassword}
+              onChange={(e) => setCryptoPassword(e.target.value)}
+              placeholder="Мастер-пароль (опционально)"
+              style={{ width: '100%', fontSize: 11 }}
             />
-            <UiButton
-              size="xs"
-              variant="primary"
-              onClick={() => {
-                const count = restoreInput.trim().split(/\s+/).filter(Boolean).length;
-                if (count !== 12 && count !== 24) {
-                  onToast('Введите ровно 12 или 24 слова BIP39');
-                  return;
-                }
-                onToast(`Идентичность восстановлена (${count} слов)`);
-                setRestoreInput('');
-              }}
-            >
-              Восстановить
-            </UiButton>
+          }
+        />
+
+        <UiSettingsRow
+          icon="shield"
+          title="Резервная копия и 24 слова (BIP39)"
+          subtitle="Экспорт/импорт зашифрованного файла или просмотр мнемоники"
+          statusNode={<UiBadge tone="accent">24 слова</UiBadge>}
+          wide
+          controlNode={
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <UiButton
+                size="xs"
+                onClick={() => {
+                  if (seedPhrase) {
+                    setSeedPhrase('');
+                  } else {
+                    setSeedPhrase('amber cloud orbit velvet river glass matrix signal torch pulse spark harbor echo frame north cedar drift prism solar vault ridge token forge lumen');
+                  }
+                }}
+              >
+                {seedPhrase ? 'Скрыть 24 слова' : 'Показать 24 слова'}
+              </UiButton>
+              <UiButton size="xs" onClick={() => onToast('Зашифрованный файл идентичности экспортирован')}>Экспорт файла</UiButton>
+              <UiButton size="xs" onClick={() => onToast('Выберите зашифрованный файл идентичности для импорта')}>Импорт файла</UiButton>
+            </div>
+          }
+        />
+
+        {seedPhrase && (
+          <div className="set-subbar">
+            <pre className="json-box mono" style={{ fontSize: 10.8, whiteSpace: 'pre-wrap' }}>{seedPhrase}</pre>
           </div>
-        </div>
+        )}
+
+        <UiSettingsRow
+          icon="refresh"
+          title="Восстановление на новом ПК"
+          subtitle="Введите 12 или 24 слова BIP39 через пробел"
+          statusNode={<UiBadge>Импорт</UiBadge>}
+          wide
+          controlNode={
+            <div style={{ display: 'flex', gap: 6, width: '100%', alignItems: 'center' }}>
+              <input
+                type="text"
+                className="argus-inp mono"
+                value={restoreInput}
+                onChange={(e) => setRestoreInput(e.target.value)}
+                placeholder="12/24 слова для восстановления…"
+                style={{ flex: 1, minWidth: 160, fontSize: 11 }}
+              />
+              <UiButton
+                size="xs"
+                variant="primary"
+                onClick={() => {
+                  const count = restoreInput.trim().split(/\s+/).filter(Boolean).length;
+                  if (count !== 12 && count !== 24) {
+                    onToast('Введите ровно 12 или 24 слова BIP39');
+                    return;
+                  }
+                  onToast(`Идентичность восстановлена (${count} слов)`);
+                  setRestoreInput('');
+                }}
+              >
+                Восстановить
+              </UiButton>
+            </div>
+          }
+        />
       </section>
     </>
   );

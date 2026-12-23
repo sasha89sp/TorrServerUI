@@ -255,6 +255,7 @@ export const MetadataSettingsPanel: React.FC<MetadataSettingsPanelProps> = ({ on
           title="TMDB API (v3 Key или v4 Bearer)"
           subtitle="Опциональный ключ для HD-постеров и RU синопсиса"
           statusNode={<UiBadge tone={keysStatus.has_tmdb_key ? 'emerald' : 'default'}>{keysStatus.has_tmdb_key ? keysStatus.tmdb_masked : 'Не задан'}</UiBadge>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, width: '100%' }}>
               <input
@@ -289,6 +290,7 @@ export const MetadataSettingsPanel: React.FC<MetadataSettingsPanelProps> = ({ on
               {probeResult ? (probeResult.error ? 'Нет' : `${probeResult.latency_ms} мс`) : '—'}
             </UiBadge>
           }
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, width: '100%' }}>
               <input
@@ -323,6 +325,7 @@ export const MetadataSettingsPanel: React.FC<MetadataSettingsPanelProps> = ({ on
           title="Обслуживание кеша постеров"
           subtitle={cacheStats?.path || 'UserData/cache/posters'}
           statusNode={<UiBadge>{cacheStats ? `${cacheStats.files_count} файл.` : '—'}</UiBadge>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <UiButton

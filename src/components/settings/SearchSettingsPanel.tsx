@@ -161,6 +161,7 @@ export const SearchSettingsPanel: React.FC<SearchSettingsPanelProps> = ({ onToas
           title="Свой URL JacRed / Jackett"
           subtitle="Несколько адресов можно указать через запятую"
           statusNode={<UiBadge>{cfg.jacred_url === 'auto' ? 'auto' : 'Custom'}</UiBadge>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, width: '100%' }}>
               <input
@@ -259,6 +260,7 @@ export const SearchSettingsPanel: React.FC<SearchSettingsPanelProps> = ({ onToas
           title="Cookie авторизации RuTracker"
           subtitle="bb_session=... (или используйте кнопку WebView2 выше)"
           statusNode={<UiBadge tone={secrets.has_rutracker_cookie ? 'emerald' : 'default'}>{secrets.has_rutracker_cookie ? secrets.cookie_masked : 'Нет'}</UiBadge>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, width: '100%' }}>
               <input

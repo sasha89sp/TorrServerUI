@@ -1,52 +1,79 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { DesignConfig } from '../types/argus';
 import { AsrxIconCanvas } from './AsrxIconCanvas';
 
 interface SplashScreenProps {
   design: DesignConfig;
+  loadProgress?: number;
   onFinish: () => void;
 }
 
-export const SplashScreen: React.FC<SplashScreenProps> = ({ design, onFinish }) => {
-  const [pct, setPct] = useState(0);
+/**
+ * Minimal startup splash: displays ONLY the AsrX app icon assembling in Tetris mode.
+ * Assembly speed directly tracks the real app loading progress (0 -> 100%).
+ */
+export const SplashScreen: React.FC<SplashScreenProps> = ({
+  design,
+  loadProgress,
+  onFinish,
+}) => {
   const ic = design.icon_system;
+  const [visualPct, setVisualPct] = useState(0);
+  const targetRef = useRef<number>(typeof loadProgress === 'number' ? loadProgress : 100);
+  const doneRef = useRef(false);
+  const finishRef = useRef(onFinish);
+  finishRef.current = onFinish;
 
   useEffect(() => {
-    const t = window.setTimeout(onFinish, 1450);
-    return () => window.clearTimeout(t);
-  }, [onFinish]);
+    targetRef.current = typeof loadProgress === 'number' ? loadProgress : 100;
+  }, [loadProgress]);
+
+  useEffect(() => {
+    let rafId = 0;
+    let last = performance.now();
+    let current = 0;
+
+    const step = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.004, (now - last) / 1000));
+      last = now;
+      const target = targetRef.current;
+
+      if (current < target) {
+        // Chase real boot progress smoothly; fast boot finishes quickly without artificial clutter
+        const gap = target - current;
+        const speed = Math.max(72, gap * 5.2);
+        current = Math.min(target, current + speed * dt);
+        setVisualPct(current);
+      }
+
+      if (current >= 99.6 && target >= 100) {
+        setVisualPct(100);
+        if (!doneRef.current) {
+          doneRef.current = true;
+          window.setTimeout(() => finishRef.current(), 180);
+        }
+        return;
+      }
+
+      rafId = requestAnimationFrame(step);
+    };
+
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, []);
 
   return (
-    <div className="splash-overlay" onClick={onFinish} title="Кликните, чтобы пропустить заставку">
-      <div className="splash-card" onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
-          <AsrxIconCanvas
-            size={84}
-            styleId={ic.splash.style}
-            mode={ic.splash.mode}
-            gridSize={ic.grid_size}
-            seamOpacityPct={ic.seam_opacity_pct}
-            enabled={ic.enabled && design.decorators.motion_level !== 'off'}
-            glow={ic.splash.glow_on_complete}
-            onProgress={setPct}
-          />
-          <div>
-            <div style={{ fontSize: 24, fontWeight: 700, letterSpacing: '-0.02em', color: '#f8fafc', lineHeight: 1.1 }}>
-              AsrX
-            </div>
-            <div style={{ fontSize: 11.5, color: '#949ba8', marginTop: 5 }}>
-              {pct >= 100 ? 'Готово к работе · Argus Standard' : 'Сборка модульного ядра Argus…'}
-            </div>
-          </div>
-        </div>
-        <div className="splash-track">
-          <div className="splash-fill" style={{ width: `${pct}%` }} />
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.6, color: '#6e6e77' }} className="tnum">
-          <span>TorrServer MatriX · librqbit · Tauri v2</span>
-          <span>{pct}%</span>
-        </div>
-      </div>
+    <div className="splash-overlay" onClick={onFinish}>
+      <AsrxIconCanvas
+        size={132}
+        styleId={ic.splash.style}
+        mode="tetris"
+        gridSize={ic.grid_size}
+        seamOpacityPct={ic.seam_opacity_pct}
+        enabled
+        glow={ic.splash.glow_on_complete}
+        progress={visualPct}
+      />
     </div>
   );
 };

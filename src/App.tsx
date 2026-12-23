@@ -84,6 +84,8 @@ export default function App() {
   const [headerConfig, setHeaderConfig] = useState<HeaderConfig>(() => buildHeaderPreset('standard'));
   const [isTauri, setIsTauri] = useState(false);
   const [showSplash, setShowSplash] = useState(true);
+  const [splashReplay, setSplashReplay] = useState(false);
+  const [bootProgress, setBootProgress] = useState(0);
 
   const [activeTab, setActiveTab] = useState<TabId>('search_and_top');
   const [settingsSubTab, setSettingsSubTab] = useState<SettingsTabId>('appearance');
@@ -162,23 +164,30 @@ export default function App() {
   useEffect(() => {
     let alive = true;
     (async () => {
-      const [info, d, l, s, mRows, muRows, svcs, tStore, hCfg, dbStates] = await Promise.all([
-        tauriBridge.getRuntimeInfo(),
-        tauriBridge.loadDesign(),
-        tauriBridge.loadLayout(),
-        tauriBridge.loadSettings(),
-        infoPromiseMediaRows(),
-        tauriBridge.getMusicRows(),
-        tauriBridge.getServices(),
-        tauriBridge.loadTableTabs<PerTabTableStore>(createDefaultPerTabStore()),
-        tauriBridge.loadHeaderConfig<HeaderConfig>(buildHeaderPreset('standard')),
-        tauriBridge.getMediaStatesMap(),
-      ]);
-      function infoPromiseMediaRows(): Promise<MediaRow[]> {
-        return tauriBridge.isTauri()
+      const totalSteps = 10;
+      let doneSteps = 0;
+      const track = <T,>(p: Promise<T>): Promise<T> =>
+        p.finally(() => {
+          if (!alive) return;
+          doneSteps += 1;
+          setBootProgress(Math.round((doneSteps / totalSteps) * 100));
+        });
+      const infoPromiseMediaRows = (): Promise<MediaRow[]> =>
+        tauriBridge.isTauri()
           ? tauriBridge.listMatrixTorrents().then((list) => (list.length > 0 ? list : tauriBridge.getMediaRows()))
           : tauriBridge.getMediaRows();
-      }
+      const [info, d, l, s, mRows, muRows, svcs, tStore, hCfg, dbStates] = await Promise.all([
+        track(tauriBridge.getRuntimeInfo()),
+        track(tauriBridge.loadDesign()),
+        track(tauriBridge.loadLayout()),
+        track(tauriBridge.loadSettings()),
+        track(infoPromiseMediaRows()),
+        track(tauriBridge.getMusicRows()),
+        track(tauriBridge.getServices()),
+        track(tauriBridge.loadTableTabs<PerTabTableStore>(createDefaultPerTabStore())),
+        track(tauriBridge.loadHeaderConfig<HeaderConfig>(buildHeaderPreset('standard'))),
+        track(tauriBridge.getMediaStatesMap()),
+      ]);
       if (!alive) return;
       const mergedMedia = mRows.map((r) => {
         const st = dbStates[r.infohash.toLowerCase()];
@@ -188,6 +197,16 @@ export default function App() {
       setDesign(d);
       setLayout(l);
       setSettings(s);
+      if (l.active_device_profile === 'tablet') {
+        setSimWidth('960px');
+        setLeftCollapsed(true);
+      } else if (l.active_device_profile === 'android') {
+        setSimWidth('480px');
+        setLeftCollapsed(true);
+      } else if (l.active_device_profile === 'tv') {
+        setSimWidth('1280px');
+        setLeftCollapsed(false);
+      }
       setMediaRows(mergedMedia);
       setMusicRows(muRows);
       setServices(svcs);
@@ -198,6 +217,7 @@ export default function App() {
         setHeaderConfig(normalizeHeaderConfig(hCfg));
       }
       setSnapshots(tauriBridge.loadSnapshots());
+      setBootProgress(100);
     })();
     const unsubTrace = tauriBridge.subscribeActivity(setEvents);
     const unsubTel = tauriBridge.subscribeTelemetry(setTelemetry);
@@ -482,17 +502,65 @@ export default function App() {
     if (pool.length > 0) setSelectedId(pool[0].id);
   };
 
-  const handleSelectProfile = (profile: DeviceProfileId) => {
-    updateLayout({ ...layout, active_device_profile: profile });
-    if (profile === 'lite') {
-      updateDesign({
-        ...design,
-        decorators: { ...design.decorators, motion_level: 'off' },
-        icon_system: { ...design.icon_system, enabled: false },
-      });
-    }
-    pushToast(`Профиль устройства: ${profile}`);
-  };
+  const handleSelectProfile = useCallback(
+    (profile: DeviceProfileId) => {
+      const wasLite = layout.active_device_profile === 'lite';
+      updateLayout({ ...layout, active_device_profile: profile });
+      if (profile === 'desktop') {
+        setSimWidth('100%');
+        setLeftCollapsed(false);
+      } else if (profile === 'tablet') {
+        setSimWidth('960px');
+        setLeftCollapsed(true);
+      } else if (profile === 'android') {
+        setSimWidth('480px');
+        setLeftCollapsed(true);
+      } else if (profile === 'tv') {
+        setSimWidth('1280px');
+        setLeftCollapsed(false);
+      } else if (profile === 'lite') {
+        setSimWidth('100%');
+        setLeftCollapsed(false);
+      }
+
+      if (profile === 'lite') {
+        updateDesign({
+          ...design,
+          decorators: {
+            ...design.decorators,
+            mica_glow_pct: 0,
+            motion_level: 'off',
+            ambient_poster_tint: false,
+            active_row_pulse: false,
+            cell_sparklines: false,
+          },
+          icon_system: { ...design.icon_system, enabled: false },
+        });
+      } else if (wasLite) {
+        updateDesign({
+          ...design,
+          decorators: {
+            ...design.decorators,
+            mica_glow_pct: DEFAULT_DESIGN.decorators.mica_glow_pct,
+            motion_level: DEFAULT_DESIGN.decorators.motion_level,
+            ambient_poster_tint: DEFAULT_DESIGN.decorators.ambient_poster_tint,
+            active_row_pulse: DEFAULT_DESIGN.decorators.active_row_pulse,
+            cell_sparklines: DEFAULT_DESIGN.decorators.cell_sparklines,
+          },
+          icon_system: { ...design.icon_system, enabled: true },
+        });
+      }
+      const labels: Record<DeviceProfileId, string> = {
+        desktop: 'ПК (100%)',
+        tablet: 'Планшет (960px)',
+        android: 'Android (480px)',
+        tv: 'ТВ (1280px)',
+        lite: 'Лайт (минимум эффектов)',
+      };
+      pushToast(`Режим отображения: ${labels[profile]}`);
+    },
+    [design, layout, pushToast, updateDesign, updateLayout]
+  );
 
   const runSearchQuery = (rawQuery: string) => {
     const q = rawQuery.trim();
@@ -722,9 +790,11 @@ export default function App() {
   const rootClasses = [
     'argus-root',
     design.theme === 'light_mica' ? 'is-light' : '',
+    layout.active_device_profile === 'lite' ? 'is-lite' : '',
+    `profile-${layout.active_device_profile}`,
     design.hide_gear_buttons ? 'clean-mode' : '',
     editMode ? 'edit-mode' : '',
-    `motion-${design.decorators.motion_level}`,
+    `motion-${layout.active_device_profile === 'lite' ? 'off' : design.decorators.motion_level}`,
     bpClass,
   ]
     .filter(Boolean)
@@ -732,7 +802,16 @@ export default function App() {
 
   return (
     <div className={rootClasses}>
-      {showSplash && <SplashScreen design={design} onFinish={() => setShowSplash(false)} />}
+      {showSplash && (
+        <SplashScreen
+          design={design}
+          loadProgress={splashReplay ? undefined : bootProgress}
+          onFinish={() => {
+            setShowSplash(false);
+            setSplashReplay(false);
+          }}
+        />
+      )}
 
       <div className="app-window" style={{ width: simWidth }}>
         {/* Preview utility toolbar */}
@@ -813,7 +892,7 @@ export default function App() {
           </div>
         )}
 
-        {layout.nav_position === 'top' && (
+        {(layout.nav_position === 'top' || layout.active_device_profile === 'android' || numericWidth < 640) && (
           <nav className="top-nav-bar">
             {NAV_ITEMS.map((item) => (
               <button
@@ -863,7 +942,11 @@ export default function App() {
                 onUpdateDesign={updateDesign}
                 onUpdateLayout={updateLayout}
                 onUpdateSettings={updateSettings}
-                onReplaySplash={() => setShowSplash(true)}
+                onSelectProfile={handleSelectProfile}
+                onReplaySplash={() => {
+                  setSplashReplay(true);
+                  setShowSplash(true);
+                }}
                 onToast={pushToast}
               />
             ) : activeTab === 'constructor' ? (

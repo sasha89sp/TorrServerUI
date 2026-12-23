@@ -248,6 +248,7 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
           title="Провайдер и расписание"
           subtitle="Автоматическая проверка ревизий на сервере"
           statusNode={<UiBadge>{prefs.schedule}</UiBadge>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, width: '100%' }}>
               <UiSelect
@@ -283,6 +284,7 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
           title="URL сервера и папка"
           subtitle="Путь к удалённому каталогу синхронизации"
           statusNode={<UiBadge>HTTPS</UiBadge>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, width: '100%' }}>
               <input
@@ -309,6 +311,7 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
           title="Логин и пароль приложения"
           subtitle="Сохраняются зашифрованно в SecretStore (secrets.enc)"
           statusNode={<UiBadge tone={prefs.username ? 'emerald' : 'default'}>{prefs.username ? 'Задан' : 'Пусто'}</UiBadge>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, width: '100%' }}>
               <input
@@ -335,6 +338,7 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
           title="Управление синхронизацией"
           subtitle={probe ? probe.message : `Локальная ревизия: rev. ${prefs.lastRev}`}
           statusNode={<UiBadge tone={busy ? 'amber' : 'accent'}>{busy ? 'Работа…' : `rev. ${prefs.lastRev}`}</UiBadge>}
+          wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <UiButton size="xs" onClick={handleSave}>Сохранить</UiButton>

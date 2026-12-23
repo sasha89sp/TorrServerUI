@@ -4,6 +4,7 @@ import type {
   ActivityEvent,
   AppSettingsSplit,
   DesignConfig,
+  DeviceProfileId,
   LayoutConfig,
   SettingsTabId,
   ThemeId,
@@ -38,6 +39,7 @@ interface SettingsViewProps {
   onUpdateDesign: (next: DesignConfig) => void;
   onUpdateLayout: (next: LayoutConfig) => void;
   onUpdateSettings: (next: AppSettingsSplit) => void;
+  onSelectProfile?: (profile: DeviceProfileId) => void;
   onReplaySplash: () => void;
   onToast: (msg: string) => void;
 }
@@ -61,6 +63,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onUpdateDesign,
   onUpdateLayout,
   onUpdateSettings,
+  onSelectProfile,
   onReplaySplash,
   onToast,
 }) => {
@@ -159,7 +162,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 controlNode={
                   <UiSwitch
                     checked={layout.active_device_profile === 'lite'}
-                    onChange={(v) => onUpdateLayout({ ...layout, active_device_profile: v ? 'lite' : 'desktop' })}
+                    onChange={(v) => {
+                      if (onSelectProfile) {
+                        onSelectProfile(v ? 'lite' : 'desktop');
+                      } else {
+                        onUpdateLayout({ ...layout, active_device_profile: v ? 'lite' : 'desktop' });
+                      }
+                    }}
                     label="Лайт"
                   />
                 }
@@ -246,6 +255,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 title="5 пресетов иконки AsrX"
                 subtitle="Быстрое переключение стиля и поведения монолитной иконки"
                 statusNode={<UiBadge tone="accent">5 пресетов</UiBadge>}
+                wide
                 controlNode={
                   <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                     {ICON_PRESETS.map((p) => (

@@ -18,6 +18,7 @@ interface AsrxIconCanvasProps {
   title?: string;
   onClick?: () => void;
   onProgress?: (pct: number) => void;
+  progress?: number;
 }
 
 /**
@@ -40,6 +41,7 @@ export const AsrxIconCanvas: React.FC<AsrxIconCanvasProps> = ({
   title,
   onClick,
   onProgress,
+  progress,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number | null>(null);
@@ -72,6 +74,19 @@ export const AsrxIconCanvas: React.FC<AsrxIconCanvasProps> = ({
     const animAllowed = enabled && resolvedMode !== 'off';
     const needsContinuousLive =
       animAllowed && (resolvedMode === 'live' || (activeTaskLive && hovered));
+
+    if (typeof progress === 'number' && Number.isFinite(progress)) {
+      const clamped = Math.max(0, Math.min(100, progress));
+      if (clamped >= 100) {
+        renderIconFrame(ctx, size, styleId, 'off', gridSize, seamOpacityPct, 0, 1, glow, false);
+      } else {
+        const mappedT = (clamped / 100) * 1.32;
+        const drawMode: IconAnimMode = resolvedMode === 'off' ? 'tetris' : resolvedMode;
+        renderIconFrame(ctx, size, styleId, drawMode, gridSize, seamOpacityPct, mappedT, 1, glow, true);
+      }
+      progressCbRef.current?.(Math.round(clamped));
+      return;
+    }
 
     if (!animAllowed || document.hidden) {
       renderIconFrame(ctx, size, styleId, 'off', gridSize, seamOpacityPct, 0, 1, glow, false);
@@ -148,7 +163,7 @@ export const AsrxIconCanvas: React.FC<AsrxIconCanvasProps> = ({
       document.removeEventListener('visibilitychange', onVisibility);
       stopLoop();
     };
-  }, [size, styleId, mode, gridSize, seamOpacityPct, enabled, glow, replayKey, hovered, activeTaskLive]);
+  }, [size, styleId, mode, gridSize, seamOpacityPct, enabled, glow, replayKey, hovered, activeTaskLive, progress]);
 
   return (
     <canvas

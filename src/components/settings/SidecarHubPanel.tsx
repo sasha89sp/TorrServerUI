@@ -88,12 +88,12 @@ export const SidecarHubPanel: React.FC<SidecarHubPanelProps> = ({ onToast }) => 
         <table className="argus-table" style={{ fontSize: 11.4 }}>
           <thead>
             <tr>
-              <th style={{ width: 196 }}><div className="th-in">Компонент</div></th>
-              <th style={{ width: 164 }}><div className="th-in">Бинарник</div></th>
-              <th style={{ width: 132 }}><div className="th-in c">Статус</div></th>
-              <th style={{ width: 88 }}><div className="th-in c">Источник</div></th>
-              <th style={{ width: 78 }}><div className="th-in r">Размер</div></th>
-              <th style={{ width: 100 }}><div className="th-in c">Процесс</div></th>
+              <th style={{ width: 184 }}><div className="th-in">Компонент</div></th>
+              <th style={{ width: 158 }}><div className="th-in">Бинарник</div></th>
+              <th style={{ width: 106 }}><div className="th-in c">Статус</div></th>
+              <th style={{ width: 78 }}><div className="th-in c">Источник</div></th>
+              <th style={{ width: 74 }}><div className="th-in r">Размер</div></th>
+              <th style={{ width: 224 }}><div className="th-in c">Действия</div></th>
               <th><div className="th-in">Путь</div></th>
             </tr>
           </thead>
@@ -122,19 +122,20 @@ export const SidecarHubPanel: React.FC<SidecarHubPanelProps> = ({ onToast }) => 
                   <td className="mono tnum" style={{ textAlign: 'right' }}>
                     {s.size_mb > 0 ? `${s.size_mb.toFixed(1)} MB` : '—'}
                   </td>
-                  <td style={{ textAlign: 'center' }}>
-                    <div style={{ display: 'inline-flex', gap: 4, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
+                  <td style={{ textAlign: 'center', overflow: 'visible' }}>
+                    <div style={{ display: 'inline-flex', gap: 4, alignItems: 'center', flexWrap: 'nowrap', justifyContent: 'center', whiteSpace: 'nowrap' }}>
                       {canManage ? (
                         <UiButton
                           size="xs"
                           variant={proc ? 'default' : 'accent'}
                           disabled={isBusy || (!proc && !s.found)}
                           onClick={() => void handleToggle(s)}
+                          style={{ minWidth: 56 }}
                         >
                           {isBusy ? '…' : proc ? 'Стоп' : 'Запуск'}
                         </UiButton>
                       ) : (
-                        <span style={{ fontSize: 10.6, color: 'var(--text-dim)' }}>по запросу</span>
+                        <span style={{ fontSize: 10.4, color: 'var(--text-dim)', minWidth: 56, textAlign: 'center' }}>по зап.</span>
                       )}
                       <UiButton size="xs" onClick={() => onToast(`Проверка обновления ${s.label} выполнена`)} title="Обновить модуль">
                         Обн.
@@ -142,9 +143,15 @@ export const SidecarHubPanel: React.FC<SidecarHubPanelProps> = ({ onToast }) => 
                       <UiButton size="xs" onClick={() => onToast(`Откат версии ${s.label} недоступен (актуальная)`)} title="Откатить">
                         Откат
                       </UiButton>
-                      <UiButton size="xs" onClick={async () => onToast(await tauriBridge.revealUserDataFolder())} title="Открыть папку модуля">
-                        Папка
-                      </UiButton>
+                      <button
+                        type="button"
+                        className="btn-icon"
+                        style={{ width: 22, height: 22, border: '1px solid var(--border)' }}
+                        onClick={async () => onToast(await tauriBridge.revealUserDataFolder())}
+                        title="Открыть папку модуля"
+                      >
+                        <ArgusIcon name="folder" size={11} />
+                      </button>
                     </div>
                   </td>
                   <td className="mono" style={{ fontSize: 10.6, color: 'var(--text-dim)' }}>

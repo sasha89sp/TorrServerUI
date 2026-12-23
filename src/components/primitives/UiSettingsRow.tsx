@@ -7,6 +7,7 @@ interface UiSettingsRowProps {
   subtitle?: string;
   statusNode: React.ReactNode;
   controlNode: React.ReactNode;
+  wide?: boolean;
 }
 
 export const UiSettingsRow: React.FC<UiSettingsRowProps> = ({
@@ -15,8 +16,9 @@ export const UiSettingsRow: React.FC<UiSettingsRowProps> = ({
   subtitle,
   statusNode,
   controlNode,
+  wide,
 }) => (
-  <div className="set-row">
+  <div className={wide ? 'set-row set-row-wide' : 'set-row'}>
     <div className="set-col-1">
       <div className="set-ico-box">
         <ArgusIcon name={icon} size={15} />
