@@ -83,7 +83,7 @@ fn jacred_item_to_media_row(item: &Value, idx: usize) -> Value {
 
     json!({
         "id": format!("srch-{infohash}"),
-        "title": if clean.is_empty() { raw_title } else { &clean },
+        "title": if clean.is_empty() { raw_title } else { clean.as_str() },
         "year": year,
         "type": media_type,
         "raw_name": raw_title,

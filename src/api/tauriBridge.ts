@@ -58,7 +58,7 @@ export function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && typeof window.__TAURI_INTERNALS__?.invoke === 'function';
 }
 
-async function invokeTauri<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+export async function invokeTauri<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   if (!isTauriRuntime() || !window.__TAURI_INTERNALS__?.invoke) {
     throw new Error(`Tauri runtime unavailable for command: ${cmd}`);
   }

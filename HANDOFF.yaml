@@ -3,6 +3,18 @@ version: "1.5.0"
 current_stage: 8
 last_updated: "2026-12-23"
 next_action: >
+  Перенос полных модулей настроек: завершены Модули 2–4:
+  - Модуль 2 «Поиск и трекер» (`search_cfg`): `SearchSettingsPanel.tsx` (RuTor/RuTracker/JacRed, WebView2 кнопка, все 12 зеркал JacRed + auto, свой URL + проверка, `+ .onion`, прокси, локальные API-ключ/Cookie).
+  - Модуль 3 «Движок MatriX и Плееры» (`matrix`): `MatrixPlayersPanel.tsx` (Local/Remote, порт/URL/Basic Auth, памятка Static Lease, Web UI, сброс RAM-кеша, применение `/settings`, тюнинг кеша/Preload/Read-ahead/соединений/GOGC=50/RuTor RAM warning/IPv6/DLNA/сиды + полный блок плееров MPV/render/позиция/CLI args).
+  - Модуль 4 «Загрузки и Lampa» (`downloads`): `DownloadsLampaPanel.tsx` (Hybrid/rqbit/aria2/MatriX, лимиты, параллельность, категории, автопауза, расписание, действие после завершения, политика раздачи и порты 16800/51413/51513, Smart LAN Bridge 8091, DLNA MediaServer, WakeLock).
+  - В `src-tauri/` добавлены `backend/settings_modules.rs` и `commands_modules.rs` (13 IPC-команд с синхронизацией в `settings.json`, локальные секреты поиска, тест JacRed и HTTP `/settings` + `/cache` в MatriX).
+  Остались 3 последних модуля: `VPN / Tor`, `Музыка`, `Сообщество P2P` (+ расширение `WebDAV`/`Хранилище` при желании).
+  ---
+  Перенос полных модулей настроек (по 1 модулю): завершён Модуль 1 «Метаданные» (`metadata`):
+  (а) Добавлены `src/types/metadata.ts` (точное соответствие `crates/core/src/metadata_settings.rs`: все 16 флагов + `search_preview_scope`), `src/api/metadataBridge.ts` и `src/components/settings/MetadataSettingsPanel.tsx` (1-в-1 замена `metadata_settings_card.slint`: каскад 5 этапов, 5 общих переключателей, выбор области Поиска, все 8 провайдеров, 3 флага отображения, локальные опциональные ключи КП/TMDB без попадания в `.zip`, живой тест каскада и обслуживание кеша постеров).
+  (б) В `src-tauri/` добавлены `backend/metadata.rs` и `commands_metadata.rs` (7 IPC-команд: `load_metadata_config`, `save_metadata_config`, `get_metadata_cache_stats`, `clear_metadata_cache`, `get_metadata_keys_status`, `save_metadata_keys`, `test_metadata_lookup` через Apple iTunes RU / TVMaze).
+  Следующий модуль: Модуль 2 «Поиск и трекер» (`search_settings_card.slint` → `SearchSettingsPanel.tsx` + бэкенд).
+  ---
   Завершён Этап 4 параллельной миграции на Rust + Tauri v2 + React/TypeScript (ADR-107):
   (а) Добавлены оркестратор дочерних процессов `src-tauri/src/backend/process_mgr.rs` (`start`/`stop`/`list_running`/`stop_all`, PID-маркеры `UserData/pids/`, `CREATE_NO_WINDOW`, автоостановка на `tauri::RunEvent::Exit` в `lib.rs`) и проверка релизов GitHub `src-tauri/src/backend/updater.rs` (`sasha89sp/TorrServerUI`, semver + подбор ассета ОС).
   (б) Зарегистрированы 5 новых IPC-команд в `commands_system.rs` и `lib.rs`: `start_sidecar_process`, `stop_sidecar_process`, `get_running_sidecars`, `check_app_update`, `open_external_url`. Исправлена ошибка сравнения `&String == &&str` в `backend/search.rs`.

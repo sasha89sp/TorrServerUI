@@ -1,0 +1,207 @@
+//! IPC commands for Modules 2-4: Search & Trackers, Engine MatriX & Players, Downloads & Lampa.
+
+use std::sync::Arc;
+
+use tauri::{AppHandle, State};
+use torrserver_core::downloads::DownloadSettings;
+use torrserver_core::settings::{EngineMode, EngineSettings, PlayerSettings, SearchSettings};
+
+use crate::backend::activity::emit_activity;
+use crate::backend::settings_modules::{
+    drop_matrix_cache, get_search_secrets_status, load_section, probe_jacred_mirrors,
+    push_matrix_settings, save_search_secrets, save_section, JacRedProbeResult,
+    SearchSecretsStatus,
+};
+use crate::backend::BackendState;
+
+#[tauri::command]
+pub fn load_search_config(backend: State<'_, Arc<BackendState>>) -> SearchSettings {
+    load_section(&backend.userdata_dir, "search_settings.json", "search")
+}
+
+#[tauri::command]
+pub fn save_search_config(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    config: SearchSettings,
+) -> Result<(), String> {
+    save_section(&backend.userdata_dir, "search_settings.json", "search", &config)?;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Поиск",
+        "ok",
+        "Сохранены настройки поиска",
+        &format!("JacRed: {} · RuTor: {}", config.jacred_url, config.enable_rutor),
+        "search_settings.json",
+        6,
+        None,
+    );
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_search_secrets_info(backend: State<'_, Arc<BackendState>>) -> SearchSecretsStatus {
+    get_search_secrets_status(&backend.userdata_dir)
+}
+
+#[tauri::command]
+pub fn save_search_secrets_config(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    jacred_api_key: Option<String>,
+    rutracker_cookie: Option<String>,
+) -> Result<SearchSecretsStatus, String> {
+    let status = save_search_secrets(&backend.userdata_dir, jacred_api_key, rutracker_cookie)?;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Поиск",
+        "ok",
+        "Обновлены локальные ключи поиска",
+        &format!(
+            "JacRed API: {} · Cookie RuTracker: {}",
+            if status.has_jacred_api_key { "задан" } else { "нет" },
+            if status.has_rutracker_cookie { "задан" } else { "нет" }
+        ),
+        "search_keys.local.json",
+        5,
+        None,
+    );
+    Ok(status)
+}
+
+#[tauri::command]
+pub async fn test_jacred_mirror(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    url: String,
+    api_key: Option<String>,
+) -> Result<JacRedProbeResult, String> {
+    let res = probe_jacred_mirrors(&backend.http, &url, api_key.as_deref()).await;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Поиск",
+        if res.ok { "ok" } else { "warn" },
+        "Проверка зеркала JacRed",
+        &res.message,
+        "JacRed",
+        res.latency_ms,
+        None,
+    );
+    Ok(res)
+}
+
+#[tauri::command]
+pub fn load_engine_config(backend: State<'_, Arc<BackendState>>) -> EngineSettings {
+    load_section(&backend.userdata_dir, "engine_settings.json", "engine")
+}
+
+#[tauri::command]
+pub async fn save_engine_config(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    config: EngineSettings,
+) -> Result<(), String> {
+    let normalized = config.normalized();
+    save_section(&backend.userdata_dir, "engine_settings.json", "engine", &normalized)?;
+    let next_url = match normalized.mode {
+        EngineMode::Local => format!("http://127.0.0.1:{}", normalized.port),
+        EngineMode::Remote => normalized.remote_url.trim().trim_end_matches('/').to_string(),
+    };
+    if next_url.starts_with("http://") || next_url.starts_with("https://") {
+        *backend.matrix_url.write().await = next_url;
+    }
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "MatriX",
+        "ok",
+        "Сохранены настройки движка",
+        &format!("Кеш {} МБ · Preload {}% · Соед. {}", normalized.cache_size_mb, normalized.preload_pct, normalized.connections_limit),
+        "engine_settings.json",
+        6,
+        None,
+    );
+    Ok(())
+}
+
+#[tauri::command]
+pub fn load_player_config(backend: State<'_, Arc<BackendState>>) -> PlayerSettings {
+    load_section(&backend.userdata_dir, "player_settings.json", "player")
+}
+
+#[tauri::command]
+pub fn save_player_config(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    config: PlayerSettings,
+) -> Result<(), String> {
+    save_section(&backend.userdata_dir, "player_settings.json", "player", &config)?;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Плеер",
+        "ok",
+        "Сохранены настройки плеера",
+        &format!(
+            "{} · рендер: {}",
+            if config.use_embedded_player { "MPV встроенный" } else { "Внешний" },
+            config.render_mode
+        ),
+        "player_settings.json",
+        5,
+        None,
+    );
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn push_engine_settings_to_matrix(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    config: EngineSettings,
+) -> Result<String, String> {
+    let url = backend.matrix_url.read().await.clone();
+    let msg = push_matrix_settings(&backend.http, &url, &config.normalized()).await?;
+    emit_activity(&app, &backend.userdata_dir, "MatriX", "ok", "Применение настроек MatriX", &msg, &url, 40, None);
+    Ok(msg)
+}
+
+#[tauri::command]
+pub async fn drop_matrix_ram_cache(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+) -> Result<String, String> {
+    let url = backend.matrix_url.read().await.clone();
+    let msg = drop_matrix_cache(&backend.http, &url).await?;
+    emit_activity(&app, &backend.userdata_dir, "MatriX", "ok", "Сброс кеша MatriX", &msg, &url, 25, None);
+    Ok(msg)
+}
+
+#[tauri::command]
+pub fn load_downloads_config(backend: State<'_, Arc<BackendState>>) -> DownloadSettings {
+    load_section(&backend.userdata_dir, "downloads_settings.json", "downloads")
+}
+
+#[tauri::command]
+pub fn save_downloads_config(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    config: DownloadSettings,
+) -> Result<(), String> {
+    save_section(&backend.userdata_dir, "downloads_settings.json", "downloads", &config)?;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Загрузки",
+        "ok",
+        "Сохранены настройки загрузок и Lampa",
+        &format!("Движок: {:?} · LAN-мост: :{}", config.backend, config.lan_bridge_port),
+        "downloads_settings.json",
+        6,
+        None,
+    );
+    Ok(())
+}

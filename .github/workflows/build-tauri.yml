@@ -77,9 +77,9 @@ jobs:
           ### Tauri v2 Size Report — Windows x64
           | Artifact | Size |
           | --- | ---: |
-          | \`AsrX.exe\` | $exeMB MB |
-          | \`AsrX-tauri-windows-x64-portable.zip\` | $zipMB MB |
-          | Frontend \`dist/\` | $distMB MB |
+          | ``AsrX.exe`` | $exeMB MB |
+          | ``AsrX-tauri-windows-x64-portable.zip`` | $zipMB MB |
+          | Frontend ``dist/`` | $distMB MB |
           "@ | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
       - name: Upload Windows portable artifacts

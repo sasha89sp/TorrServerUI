@@ -1,0 +1,269 @@
+import React, { useEffect, useState } from 'react';
+import { modulesBridge } from '../../api/modulesBridge';
+import {
+  DEFAULT_DOWNLOAD_SETTINGS,
+  type DownloadBackendKind,
+  type DownloadsOnCompleteAction,
+  type DownloadSettingsConfig,
+  type SeedingMode,
+} from '../../types/modules234';
+import { ArgusIcon } from '../ArgusIcon';
+import { UiBadge } from '../primitives/UiBadge';
+import { UiSelect, UiSwitch } from '../primitives/UiControl';
+import { UiSettingsRow } from '../primitives/UiSettingsRow';
+
+interface DownloadsLampaPanelProps {
+  onToast: (msg: string) => void;
+}
+
+export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToast }) => {
+  const [cfg, setCfg] = useState<DownloadSettingsConfig>(DEFAULT_DOWNLOAD_SETTINGS);
+
+  useEffect(() => {
+    let active = true;
+    void modulesBridge.loadDownloads().then((loaded) => {
+      if (active) setCfg(loaded);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const patch = <K extends keyof DownloadSettingsConfig>(key: K, val: DownloadSettingsConfig[K]) => {
+    const next = { ...cfg, [key]: val };
+    setCfg(next);
+    void modulesBridge.saveDownloads(next);
+  };
+
+  return (
+    <>
+      <section className="set-group">
+        <div className="set-group-head">
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <ArgusIcon name="download" size={14} />
+            Офлайн-загрузчик (rqbit / aria2c / Hybrid / MatriX)
+          </span>
+          <UiBadge tone="accent">{cfg.backend}</UiBadge>
+        </div>
+
+        <UiSettingsRow
+          icon="layers"
+          title="Основной движок загрузок"
+          subtitle="Hybrid сочетает rqbit для торрентов и aria2c для HTTP"
+          statusNode={<UiBadge tone="emerald">{cfg.backend.toUpperCase()}</UiBadge>}
+          controlNode={
+            <UiSelect
+              value={cfg.backend}
+              options={[
+                { value: 'hybrid', label: 'Hybrid (rqbit + aria2c)' },
+                { value: 'rqbit', label: 'rqbit (чистый Rust BT)' },
+                { value: 'aria2', label: 'aria2c (RPC / HTTP)' },
+                { value: 'matrix', label: 'MatriX (последовательно)' },
+              ]}
+              onChange={(v) => {
+                patch('backend', v as DownloadBackendKind);
+                onToast(`Движок загрузок: ${v}`);
+              }}
+            />
+          }
+        />
+        <UiSettingsRow
+          icon="activity"
+          title="Лимит скорости загрузки (МБ/с)"
+          subtitle="0 = без ограничений"
+          statusNode={<span className="mono tnum">{cfg.speed_limit_mbps === 0 ? '∞' : `${cfg.speed_limit_mbps} МБ/с`}</span>}
+          controlNode={
+            <UiSelect
+              value={String(cfg.speed_limit_mbps)}
+              options={[
+                { value: '0', label: 'Без лимита' },
+                { value: '5', label: '5 МБ/с' },
+                { value: '10', label: '10 МБ/с' },
+                { value: '20', label: '20 МБ/с' },
+              ]}
+              onChange={(v) => patch('speed_limit_mbps', Number(v))}
+            />
+          }
+        />
+        <UiSettingsRow
+          icon="sliders"
+          title="Параллельных загрузок"
+          subtitle="Для rqbit / aria2c (MatriX всегда 1)"
+          statusNode={<span className="mono tnum">{cfg.aria2_parallel}</span>}
+          controlNode={
+            <UiSelect
+              value={String(cfg.aria2_parallel)}
+              options={[1, 2, 3].map((n) => ({ value: String(n), label: `${n} поток(а)` }))}
+              onChange={(v) => patch('aria2_parallel', Number(v))}
+            />
+          }
+        />
+        <UiSettingsRow
+          icon="folder"
+          title="Сортировать по подпапкам категорий"
+          subtitle="Фильмы, Сериалы, Музыка, Прочее"
+          statusNode={<UiBadge tone={cfg.category_folders ? 'emerald' : 'default'}>{cfg.category_folders ? 'Вкл' : 'Выкл'}</UiBadge>}
+          controlNode={<UiSwitch checked={cfg.category_folders} onChange={(v) => patch('category_folders', v)} label="Вкл" />}
+        />
+        <UiSettingsRow
+          icon="pause"
+          title="Автопауза загрузок во время стрима"
+          subtitle="Освобождает канал при просмотре видео в MatriX"
+          statusNode={<UiBadge tone={cfg.aria2_auto_pause_on_play ? 'emerald' : 'default'}>{cfg.aria2_auto_pause_on_play ? 'Вкл' : 'Выкл'}</UiBadge>}
+          controlNode={<UiSwitch checked={cfg.aria2_auto_pause_on_play} onChange={(v) => patch('aria2_auto_pause_on_play', v)} label="Вкл" />}
+        />
+        <UiSettingsRow
+          icon="refresh"
+          title="Откат на MatriX при ошибке движка"
+          subtitle="Если rqbit или aria2c недоступен"
+          statusNode={<UiBadge tone={cfg.aria2_fallback_matrix ? 'emerald' : 'default'}>{cfg.aria2_fallback_matrix ? 'Вкл' : 'Выкл'}</UiBadge>}
+          controlNode={<UiSwitch checked={cfg.aria2_fallback_matrix} onChange={(v) => patch('aria2_fallback_matrix', v)} label="Вкл" />}
+        />
+        <UiSettingsRow
+          icon="clock"
+          title="Тихое дневное расписание (09:00–23:00)"
+          subtitle={`Лимит днём: ${cfg.quiet_limit_mbps} МБ/с`}
+          statusNode={<UiBadge tone={cfg.quiet_schedule_enabled ? 'amber' : 'default'}>{cfg.quiet_schedule_enabled ? `${cfg.quiet_limit_mbps} МБ/с` : 'Выкл'}</UiBadge>}
+          controlNode={<UiSwitch checked={cfg.quiet_schedule_enabled} onChange={(v) => patch('quiet_schedule_enabled', v)} label="Вкл" />}
+        />
+        <UiSettingsRow
+          icon="bolt"
+          title="Действие после завершения очереди"
+          subtitle="Поведение системы, когда все файлы скачаны"
+          statusNode={<UiBadge>{cfg.on_complete_action}</UiBadge>}
+          controlNode={
+            <UiSelect
+              value={cfg.on_complete_action}
+              options={[
+                { value: 'nothing', label: 'Ничего не делать' },
+                { value: 'stop_seeding', label: 'Остановить раздачу' },
+                { value: 'sleep_pc', label: 'Перевести ПК в сон' },
+              ]}
+              onChange={(v) => patch('on_complete_action', v as DownloadsOnCompleteAction)}
+            />
+          }
+        />
+      </section>
+
+      <section className="set-group">
+        <div className="set-group-head">
+          <span>Раздача (Seeding) и порты BitTorrent</span>
+          <UiBadge tone={cfg.seeding_enabled ? 'emerald' : 'default'}>{cfg.seeding_enabled ? 'Активна' : 'Выкл'}</UiBadge>
+        </div>
+
+        <UiSettingsRow
+          icon="share"
+          title="Помогать с раздачей скачанных файлов"
+          subtitle="По умолчанию выключено для экономии трафика"
+          statusNode={<UiBadge tone={cfg.seeding_enabled ? 'emerald' : 'default'}>{cfg.seeding_enabled ? 'Вкл' : 'Выкл'}</UiBadge>}
+          controlNode={<UiSwitch checked={cfg.seeding_enabled} onChange={(v) => patch('seeding_enabled', v)} label="Вкл" />}
+        />
+        <UiSettingsRow
+          icon="sliders"
+          title="Политика остановки раздачи"
+          subtitle="По рейтингу, времени или до выхода"
+          statusNode={<UiBadge>{cfg.aria2_seeding_mode}</UiBadge>}
+          controlNode={
+            <UiSelect
+              value={cfg.aria2_seeding_mode}
+              options={[
+                { value: 'off', label: 'Не раздавать (off)' },
+                { value: 'ratio1', label: 'До рейтинга 1.0' },
+                { value: 'ratio2', label: 'До рейтинга 2.0' },
+                { value: 'timed_hours', label: `По времени (${cfg.seeding_time_limit_mins} мин)` },
+                { value: 'until_exit', label: 'До закрытия AsrX' },
+              ]}
+              onChange={(v) => patch('aria2_seeding_mode', v as SeedingMode)}
+            />
+          }
+        />
+        <UiSettingsRow
+          icon="activity"
+          title="Лимит отдачи (МБ/с)"
+          subtitle="Общий лимит для rqbit и aria2c (0 = без лимита)"
+          statusNode={<span className="mono tnum">{cfg.aria2_upload_limit_mbps === 0 ? '∞' : `${cfg.aria2_upload_limit_mbps} МБ/с`}</span>}
+          controlNode={
+            <UiSelect
+              value={String(cfg.aria2_upload_limit_mbps)}
+              options={[0, 1, 2, 5, 10].map((n) => ({ value: String(n), label: n === 0 ? 'Без лимита' : `${n} МБ/с` }))}
+              onChange={(v) => patch('aria2_upload_limit_mbps', Number(v))}
+            />
+          }
+        />
+        <UiSettingsRow
+          icon="globe"
+          title="DHT / PEX / UPnP (rqbit и aria2c)"
+          subtitle="Поиск пиров без трекеров и автопроброс портов"
+          statusNode={<UiBadge tone={cfg.rqbit_dht_pex_enabled ? 'emerald' : 'default'}>{cfg.rqbit_dht_pex_enabled ? 'Вкл' : 'Выкл'}</UiBadge>}
+          controlNode={<UiSwitch checked={cfg.rqbit_dht_pex_enabled} onChange={(v) => { patch('rqbit_dht_pex_enabled', v); patch('aria2_dht_pex', v); }} label="Вкл" />}
+        />
+        <UiSettingsRow
+          icon="hash"
+          title="Порты (aria2 RPC / aria2 BT / rqbit BT)"
+          subtitle="Изолированы от MatriX (8090)"
+          statusNode={<span className="mono tnum" style={{ fontSize: 10.6 }}>{cfg.aria2_rpc_port}/{cfg.aria2_bt_port}/{cfg.rqbit_bt_port}</span>}
+          controlNode={
+            <div style={{ display: 'flex', gap: 6 }}>
+              <input type="number" className="argus-inp mono" value={cfg.aria2_rpc_port} onChange={(e) => patch('aria2_rpc_port', Number(e.target.value) || 16800)} style={{ width: 76, fontSize: 11 }} />
+              <input type="number" className="argus-inp mono" value={cfg.aria2_bt_port} onChange={(e) => patch('aria2_bt_port', Number(e.target.value) || 51413)} style={{ width: 76, fontSize: 11 }} />
+              <input type="number" className="argus-inp mono" value={cfg.rqbit_bt_port} onChange={(e) => patch('rqbit_bt_port', Number(e.target.value) || 51513)} style={{ width: 76, fontSize: 11 }} />
+            </div>
+          }
+        />
+      </section>
+
+      <section className="set-group">
+        <div className="set-group-head">
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <ArgusIcon name="tv" size={14} />
+            Smart LAN Bridge для Lampa и Smart TV
+          </span>
+          <UiBadge tone={cfg.lan_bridge_enabled ? 'emerald' : 'default'}>:{cfg.lan_bridge_port}</UiBadge>
+        </div>
+
+        <UiSettingsRow
+          icon="tv"
+          title="Включить Smart LAN Bridge"
+          subtitle={`Отдаёт /offline.m3u и кеш по LAN (порт ${cfg.lan_bridge_port})`}
+          statusNode={<UiBadge tone={cfg.lan_bridge_enabled ? 'emerald' : 'default'}>{cfg.lan_bridge_enabled ? 'Вкл' : 'Выкл'}</UiBadge>}
+          controlNode={<UiSwitch checked={cfg.lan_bridge_enabled} onChange={(v) => patch('lan_bridge_enabled', v)} label="Вкл" />}
+        />
+        <UiSettingsRow
+          icon="hard-drive"
+          title="Показывать в Lampa файлы только на диске"
+          subtitle="Даже если торрент удалён из MatriX"
+          statusNode={<UiBadge tone={cfg.lan_bridge_expose_offline_only ? 'emerald' : 'default'}>{cfg.lan_bridge_expose_offline_only ? 'Вкл' : 'Выкл'}</UiBadge>}
+          controlNode={<UiSwitch checked={cfg.lan_bridge_expose_offline_only} onChange={(v) => patch('lan_bridge_expose_offline_only', v)} label="Вкл" />}
+        />
+        <UiSettingsRow
+          icon="eye"
+          title="Автоотметка «Просмотрено» при стриме на ТВ"
+          subtitle="Синхронизация статуса серий между ТВ и ПК"
+          statusNode={<UiBadge tone={cfg.lan_bridge_auto_mark_viewed ? 'emerald' : 'default'}>{cfg.lan_bridge_auto_mark_viewed ? 'Вкл' : 'Выкл'}</UiBadge>}
+          controlNode={<UiSwitch checked={cfg.lan_bridge_auto_mark_viewed} onChange={(v) => patch('lan_bridge_auto_mark_viewed', v)} label="Вкл" />}
+        />
+        <UiSettingsRow
+          icon="tv"
+          title="UPnP / DLNA MediaServer"
+          subtitle="Для старых телевизоров Samsung Orsay / Tizen / Philips"
+          statusNode={<UiBadge tone={cfg.dlna_server_enabled ? 'emerald' : 'default'}>{cfg.dlna_server_enabled ? 'Вкл' : 'Выкл'}</UiBadge>}
+          controlNode={<UiSwitch checked={cfg.dlna_server_enabled} onChange={(v) => patch('dlna_server_enabled', v)} label="Вкл" />}
+        />
+        <UiSettingsRow
+          icon="bolt"
+          title="Не усыплять ПК при трансляции на ТВ"
+          subtitle="Автоматический WakeLock на время LAN-потока"
+          statusNode={<UiBadge tone={cfg.wake_lock_on_lan_stream ? 'emerald' : 'default'}>{cfg.wake_lock_on_lan_stream ? 'Вкл' : 'Выкл'}</UiBadge>}
+          controlNode={<UiSwitch checked={cfg.wake_lock_on_lan_stream} onChange={(v) => patch('wake_lock_on_lan_stream', v)} label="Вкл" />}
+        />
+        <UiSettingsRow
+          icon="refresh"
+          title="Проверять релизы MatriX при запуске"
+          subtitle="Уведомление о новых версиях TorrServer"
+          statusNode={<UiBadge tone={cfg.check_matrix_releases_on_start ? 'emerald' : 'default'}>{cfg.check_matrix_releases_on_start ? 'Вкл' : 'Выкл'}</UiBadge>}
+          controlNode={<UiSwitch checked={cfg.check_matrix_releases_on_start} onChange={(v) => patch('check_matrix_releases_on_start', v)} label="Вкл" />}
+        />
+      </section>
+    </>
+  );
+};

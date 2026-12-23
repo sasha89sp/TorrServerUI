@@ -4,8 +4,10 @@
 pub mod activity;
 pub mod db;
 pub mod matrix;
+pub mod metadata;
 pub mod process_mgr;
 pub mod search;
+pub mod settings_modules;
 pub mod sidecars;
 pub mod updater;
 

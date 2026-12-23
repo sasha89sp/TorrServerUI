@@ -1,0 +1,120 @@
+//! IPC commands for Module 1: Metadata settings, poster cache maintenance, key status, and live probe.
+
+use std::sync::Arc;
+
+use tauri::{AppHandle, State};
+use torrserver_core::metadata_settings::MetadataSettings;
+
+use crate::backend::activity::emit_activity;
+use crate::backend::metadata::{
+    clear_cache, get_cache_stats, get_keys_status, load_metadata_settings, probe_metadata_cascade,
+    save_keys, save_metadata_settings, MetadataCacheStats, MetadataKeysStatus, MetadataProbeResult,
+};
+use crate::backend::BackendState;
+
+#[tauri::command]
+pub fn load_metadata_config(backend: State<'_, Arc<BackendState>>) -> MetadataSettings {
+    load_metadata_settings(&backend.userdata_dir)
+}
+
+#[tauri::command]
+pub fn save_metadata_config(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    config: MetadataSettings,
+) -> Result<(), String> {
+    save_metadata_settings(&backend.userdata_dir, &config)?;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Метаданные",
+        "ok",
+        "Сохранены настройки метаданных",
+        "Обновлены параметры каскада и провайдеров",
+        "metadata_settings.json",
+        6,
+        None,
+    );
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_metadata_cache_stats(backend: State<'_, Arc<BackendState>>) -> MetadataCacheStats {
+    get_cache_stats(&backend.userdata_dir)
+}
+
+#[tauri::command]
+pub fn clear_metadata_cache(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+) -> Result<MetadataCacheStats, String> {
+    let stats = clear_cache(&backend.userdata_dir)?;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Метаданные",
+        "ok",
+        "Очистка кеша постеров",
+        "Локальный кеш постеров очищен",
+        "UserData/cache/posters",
+        12,
+        None,
+    );
+    Ok(stats)
+}
+
+#[tauri::command]
+pub fn get_metadata_keys_status(backend: State<'_, Arc<BackendState>>) -> MetadataKeysStatus {
+    get_keys_status(&backend.userdata_dir)
+}
+
+#[tauri::command]
+pub fn save_metadata_keys(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    kinopoisk_api_key: Option<String>,
+    tmdb_api_key: Option<String>,
+) -> Result<MetadataKeysStatus, String> {
+    let status = save_keys(&backend.userdata_dir, kinopoisk_api_key, tmdb_api_key)?;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Метаданные",
+        "ok",
+        "Ключи метаданных сохранены",
+        &format!(
+            "КП: {} · TMDB: {}",
+            if status.has_kp_key { "задан" } else { "нет" },
+            if status.has_tmdb_key { "задан" } else { "нет" }
+        ),
+        "metadata_keys.local.json",
+        5,
+        None,
+    );
+    Ok(status)
+}
+
+#[tauri::command]
+pub async fn test_metadata_lookup(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    query: String,
+) -> Result<MetadataProbeResult, String> {
+    let res = probe_metadata_cascade(&backend.http, &query).await;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Метаданные",
+        if res.error.is_some() { "warn" } else { "ok" },
+        "Проверка каскада метаданных",
+        &if let Some(err) = &res.error {
+            err.clone()
+        } else {
+            format!("{} ({}) — {}", res.title, res.source, res.latency_ms)
+        },
+        &res.source,
+        res.latency_ms,
+        None,
+    );
+    Ok(res)
+}

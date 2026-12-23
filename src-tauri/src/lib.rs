@@ -3,6 +3,8 @@
 pub mod backend;
 pub mod commands;
 pub mod commands_media;
+pub mod commands_metadata;
+pub mod commands_modules;
 pub mod commands_system;
 pub mod platform {
     pub mod os_icon;
@@ -176,6 +178,26 @@ pub fn run() {
             commands_system::get_running_sidecars,
             commands_system::check_app_update,
             commands_system::open_external_url,
+            commands_metadata::load_metadata_config,
+            commands_metadata::save_metadata_config,
+            commands_metadata::get_metadata_cache_stats,
+            commands_metadata::clear_metadata_cache,
+            commands_metadata::get_metadata_keys_status,
+            commands_metadata::save_metadata_keys,
+            commands_metadata::test_metadata_lookup,
+            commands_modules::load_search_config,
+            commands_modules::save_search_config,
+            commands_modules::get_search_secrets_info,
+            commands_modules::save_search_secrets_config,
+            commands_modules::test_jacred_mirror,
+            commands_modules::load_engine_config,
+            commands_modules::save_engine_config,
+            commands_modules::load_player_config,
+            commands_modules::save_player_config,
+            commands_modules::push_engine_settings_to_matrix,
+            commands_modules::drop_matrix_ram_cache,
+            commands_modules::load_downloads_config,
+            commands_modules::save_downloads_config,
         ])
         .build(tauri::generate_context!())
         .expect("error while building AsrX Tauri v2 application")

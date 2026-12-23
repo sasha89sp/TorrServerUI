@@ -208,7 +208,7 @@ pub fn matrix_item_to_media_row(item: Value) -> Value {
 
     json!({
         "id": format!("mtx-{hash}"),
-        "title": if clean.is_empty() { raw_title } else { &clean },
+        "title": if clean.is_empty() { raw_title } else { clean.as_str() },
         "year": year_opt.unwrap_or(2025),
         "type": if lower.contains("s0") || lower.contains("сезон") { "Сериал" } else { "Фильм" },
         "raw_name": raw_title,

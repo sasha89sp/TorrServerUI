@@ -1,0 +1,357 @@
+import React, { useEffect, useState } from 'react';
+import { modulesBridge } from '../../api/modulesBridge';
+import { tauriBridge } from '../../api/tauriBridge';
+import {
+  DEFAULT_ENGINE_SETTINGS,
+  DEFAULT_PLAYER_SETTINGS,
+  type EngineSettingsConfig,
+  type PlayerSettingsConfig,
+} from '../../types/modules234';
+import type { MatrixProbeResult } from '../../types/stage3';
+import { ArgusIcon } from '../ArgusIcon';
+import { UiBadge } from '../primitives/UiBadge';
+import { UiButton, UiSelect, UiSwitch } from '../primitives/UiControl';
+import { UiSettingsRow } from '../primitives/UiSettingsRow';
+
+interface MatrixPlayersPanelProps {
+  onUrlChange: (url: string) => void;
+  onToast: (msg: string) => void;
+}
+
+export const MatrixPlayersPanel: React.FC<MatrixPlayersPanelProps> = ({ onUrlChange, onToast }) => {
+  const [eng, setEng] = useState<EngineSettingsConfig>(DEFAULT_ENGINE_SETTINGS);
+  const [player, setPlayer] = useState<PlayerSettingsConfig>(DEFAULT_PLAYER_SETTINGS);
+  const [probe, setProbe] = useState<MatrixProbeResult | null>(null);
+  const [guideOpen, setGuideOpen] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.all([modulesBridge.loadEngine(), modulesBridge.loadPlayer()]).then(([e, p]) => {
+      if (!active) return;
+      setEng(e);
+      setPlayer(p);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const patchEng = <K extends keyof EngineSettingsConfig>(key: K, val: EngineSettingsConfig[K]) => {
+    const next = { ...eng, [key]: val };
+    setEng(next);
+    void modulesBridge.saveEngine(next);
+    if (key === 'port' && next.mode === 'local') {
+      onUrlChange(`http://127.0.0.1:${next.port}`);
+    } else if (key === 'remote_url' && next.mode === 'remote') {
+      onUrlChange(next.remote_url);
+    } else if (key === 'mode') {
+      onUrlChange(next.mode === 'local' ? `http://127.0.0.1:${next.port}` : next.remote_url);
+    }
+  };
+
+  const patchPlayer = <K extends keyof PlayerSettingsConfig>(key: K, val: PlayerSettingsConfig[K]) => {
+    const next = { ...player, [key]: val };
+    setPlayer(next);
+    void modulesBridge.savePlayer(next);
+  };
+
+  const activeUrl = eng.mode === 'local' ? `http://127.0.0.1:${eng.port}` : eng.remote_url;
+
+  return (
+    <>
+      <section className="set-group">
+        <div className="set-group-head">
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <ArgusIcon name="bolt" size={14} />
+            Движок TorrServer MatriX
+          </span>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <UiButton
+              size="xs"
+              variant="primary"
+              onClick={async () => {
+                const res = await tauriBridge.probeMatrix(activeUrl);
+                setProbe(res);
+                onToast(res.online ? `MatriX Online: ${res.version} (${res.ping_ms} мс)` : `Недоступен: ${res.error || 'ошибка'}`);
+              }}
+            >
+              Проверить
+            </UiButton>
+            <UiButton size="xs" onClick={() => void tauriBridge.openExternalUrl(activeUrl).then(() => onToast('Web UI открыт в браузере'))}>
+              Web UI
+            </UiButton>
+            <UiButton size="xs" onClick={async () => onToast(await modulesBridge.dropMatrixCache())}>
+              Сбросить кеш RAM
+            </UiButton>
+          </div>
+        </div>
+
+        <UiSettingsRow
+          icon="hard-drive"
+          title="Режим работы движка"
+          subtitle="Локальный процесс рядом с AsrX.exe или удалённый сервер"
+          statusNode={<UiBadge tone={probe?.online ? 'emerald' : probe ? 'amber' : 'accent'}>{probe ? (probe.online ? `${probe.ping_ms} мс` : 'Offline') : eng.mode}</UiBadge>}
+          controlNode={
+            <UiSelect
+              value={eng.mode}
+              options={[
+                { value: 'local', label: 'Локальный (встроенный / sidecar)' },
+                { value: 'remote', label: 'Удалённый сервер (ПК / ТВ)' },
+              ]}
+              onChange={(v) => patchEng('mode', v as EngineSettingsConfig['mode'])}
+            />
+          }
+        />
+
+        {eng.mode === 'local' ? (
+          <UiSettingsRow
+            icon="sliders"
+            title="Локальный порт MatriX"
+            subtitle={`Адрес: http://127.0.0.1:${eng.port}`}
+            statusNode={<span className="mono tnum">:{eng.port}</span>}
+            controlNode={
+              <input
+                type="number"
+                className="argus-inp mono"
+                value={eng.port}
+                min={1024}
+                max={65535}
+                onChange={(e) => patchEng('port', Math.max(1024, Math.min(65535, Number(e.target.value) || 8090)))}
+                style={{ width: 120, fontSize: 11 }}
+              />
+            }
+          />
+        ) : (
+          <UiSettingsRow
+            icon="link"
+            title="URL удалённого сервера"
+            subtitle="Например: http://192.168.1.50:8090"
+            statusNode={<UiBadge>Remote</UiBadge>}
+            controlNode={
+              <input
+                type="text"
+                className="argus-inp mono"
+                value={eng.remote_url}
+                onChange={(e) => patchEng('remote_url', e.target.value)}
+                style={{ width: '100%', fontSize: 11 }}
+              />
+            }
+          />
+        )}
+
+        <UiSettingsRow
+          icon="lock"
+          title="Basic Auth логин"
+          subtitle="Если включена авторизация на сервере MatriX"
+          statusNode={<UiBadge>{eng.basic_auth_user ? 'Задан' : 'Нет'}</UiBadge>}
+          controlNode={
+            <input
+              type="text"
+              className="argus-inp mono"
+              value={eng.basic_auth_user}
+              onChange={(e) => patchEng('basic_auth_user', e.target.value)}
+              placeholder="Логин (опционально)"
+              style={{ width: '100%', fontSize: 11 }}
+            />
+          }
+        />
+
+        <div style={{ padding: '8px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, borderBottom: '1px solid var(--border)', fontSize: 11.2, color: 'var(--text-muted)' }}>
+          <span>Чтобы LAN-адрес для Lampa / Smart TV не менялся после перезагрузки роутера:</span>
+          <UiButton size="xs" onClick={() => setGuideOpen((v) => !v)}>
+            {guideOpen ? 'Скрыть памятку' : 'Как закрепить IP?'}
+          </UiButton>
+        </div>
+        {guideOpen && (
+          <div style={{ padding: '10px 16px', fontSize: 11.2, color: 'var(--text-dim)', lineHeight: 1.5, borderBottom: '1px solid var(--border)' }}>
+            1. Откройте настройки роутера (обычно 192.168.1.1 или 192.168.0.1).<br />
+            2. Перейдите в «Локальная сеть / DHCP / Привязка IP к MAC (Static Lease)».<br />
+            3. Закрепите текущий ПК, чтобы Smart TV всегда находил MatriX по одному адресу.
+          </div>
+        )}
+      </section>
+
+      <section className="set-group">
+        <div className="set-group-head">
+          <span>Тюнинг памяти, предзагрузки и синхронизации MatriX</span>
+          <UiButton
+            size="xs"
+            variant="primary"
+            onClick={async () => {
+              try {
+                onToast(await modulesBridge.pushEngineToMatrix(eng));
+              } catch (err) {
+                onToast(err instanceof Error ? err.message : String(err));
+              }
+            }}
+          >
+            Применить в MatriX
+          </UiButton>
+        </div>
+
+        <UiSettingsRow
+          icon="database"
+          title="Кеш RAM (МБ)"
+          subtitle="Объём кольцевого буфера потока"
+          statusNode={<span className="mono tnum">{eng.cache_size_mb} МБ</span>}
+          controlNode={
+            <UiSelect
+              value={String(eng.cache_size_mb)}
+              options={[32, 64, 128, 256, 512].map((n) => ({ value: String(n), label: `${n} МБ` }))}
+              onChange={(v) => patchEng('cache_size_mb', Number(v))}
+            />
+          }
+        />
+        <UiSettingsRow
+          icon="activity"
+          title="Предзагрузка (Preload)"
+          subtitle="Доля буфера перед стартом видео"
+          statusNode={<span className="mono tnum">{eng.preload_pct}%</span>}
+          controlNode={
+            <UiSelect
+              value={String(eng.preload_pct)}
+              options={[25, 50, 75, 100].map((n) => ({ value: String(n), label: `${n}%` }))}
+              onChange={(v) => patchEng('preload_pct', Number(v))}
+            />
+          }
+        />
+        <UiSettingsRow
+          icon="zap"
+          title="Опережение (Read-ahead)"
+          subtitle="Сколько буфера держать впереди позиции"
+          statusNode={<span className="mono tnum">{eng.readahead_pct}%</span>}
+          controlNode={
+            <UiSelect
+              value={String(eng.readahead_pct)}
+              options={[50, 80, 95].map((n) => ({ value: String(n), label: `${n}%` }))}
+              onChange={(v) => patchEng('readahead_pct', Number(v))}
+            />
+          }
+        />
+        <UiSettingsRow
+          icon="layers"
+          title="Лимит соединений (пиров)"
+          subtitle="Максимальное число активных подключений"
+          statusNode={<span className="mono tnum">{eng.connections_limit}</span>}
+          controlNode={
+            <UiSelect
+              value={String(eng.connections_limit)}
+              options={[15, 25, 50, 100].map((n) => ({ value: String(n), label: `${n}` }))}
+              onChange={(v) => patchEng('connections_limit', Number(v))}
+            />
+          }
+        />
+        <UiSettingsRow
+          icon="hard-drive"
+          title="Кешировать на диск вместо RAM"
+          subtitle="Полезно на ПК с малым объёмом ОЗУ"
+          statusNode={<UiBadge tone={eng.use_disk_cache ? 'amber' : 'default'}>{eng.use_disk_cache ? 'Диск' : 'RAM'}</UiBadge>}
+          controlNode={<UiSwitch checked={eng.use_disk_cache} onChange={(v) => patchEng('use_disk_cache', v)} label="Вкл" />}
+        />
+        <UiSettingsRow
+          icon="tv"
+          title="Встроенный DLNA сервер MatriX"
+          subtitle="Для старых Smart TV без приложения Lampa"
+          statusNode={<UiBadge tone={eng.dlna ? 'emerald' : 'default'}>{eng.dlna ? 'Вкл' : 'Выкл'}</UiBadge>}
+          controlNode={<UiSwitch checked={eng.dlna} onChange={(v) => patchEng('dlna', v)} label="Вкл" />}
+        />
+        <UiSettingsRow
+          icon="shield"
+          title="Экономия ОЗУ Go (GOGC=50)"
+          subtitle="Снижает потребление памяти локальным MatriX"
+          statusNode={<UiBadge tone={eng.low_memory_mode ? 'emerald' : 'default'}>{eng.low_memory_mode ? 'Вкл' : 'Выкл'}</UiBadge>}
+          controlNode={<UiSwitch checked={eng.low_memory_mode} onChange={(v) => patchEng('low_memory_mode', v)} label="Вкл" />}
+        />
+        <UiSettingsRow
+          icon="search"
+          title="Встроенная база RuTor внутри MatriX"
+          subtitle={eng.rutor_search ? 'Внимание: занимает ~450–650 МБ ОЗУ!' : 'Отключена (экономит ~500 МБ ОЗУ)'}
+          statusNode={<UiBadge tone={eng.rutor_search ? 'amber' : 'emerald'}>{eng.rutor_search ? 'Тяжёлая' : 'Экономия'}</UiBadge>}
+          controlNode={<UiSwitch checked={eng.rutor_search} onChange={(v) => patchEng('rutor_search', v)} label="Вкл" />}
+        />
+        <UiSettingsRow
+          icon="globe"
+          title="Поддержка IPv6"
+          subtitle="Включать только при полноценном IPv6 у провайдера"
+          statusNode={<UiBadge>{eng.ipv6 ? 'Вкл' : 'Выкл'}</UiBadge>}
+          controlNode={<UiSwitch checked={eng.ipv6} onChange={(v) => patchEng('ipv6', v)} label="Вкл" />}
+        />
+        <UiSettingsRow
+          icon="clock"
+          title="Интервал обновления сидов (сек)"
+          subtitle="0 = отключить периодический опрос UDP"
+          statusNode={<span className="mono tnum">{eng.seeds_refresh_interval_secs} с</span>}
+          controlNode={
+            <input
+              type="number"
+              className="argus-inp mono"
+              value={eng.seeds_refresh_interval_secs}
+              min={0}
+              max={600}
+              onChange={(e) => patchEng('seeds_refresh_interval_secs', Math.max(0, Number(e.target.value) || 0))}
+              style={{ width: 100, fontSize: 11 }}
+            />
+          }
+        />
+      </section>
+
+      <section className="set-group">
+        <div className="set-group-head">
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <ArgusIcon name="play" size={14} />
+            Видеоплееры (MPV / внешний)
+          </span>
+          <UiBadge tone="accent">{player.use_embedded_player ? 'Встроенный MPV' : 'Внешний'}</UiBadge>
+        </div>
+
+        <UiSettingsRow
+          icon="play"
+          title="Использовать встроенный плеер MPV"
+          subtitle="Рекомендуется: память позиции и переключение дорожек"
+          statusNode={<UiBadge tone={player.use_embedded_player ? 'emerald' : 'default'}>{player.use_embedded_player ? 'MPV' : 'Внешний'}</UiBadge>}
+          controlNode={<UiSwitch checked={player.use_embedded_player} onChange={(v) => patchPlayer('use_embedded_player', v)} label="Вкл" />}
+        />
+        <UiSettingsRow
+          icon="monitor"
+          title="Режим рендера видео"
+          subtitle="Авто, GPU (vo=gpu) или программный SW (RGBA)"
+          statusNode={<UiBadge>{player.render_mode.toUpperCase()}</UiBadge>}
+          controlNode={
+            <UiSelect
+              value={player.render_mode}
+              options={[
+                { value: 'auto', label: 'Авто' },
+                { value: 'gpu', label: 'GPU (vo=gpu)' },
+                { value: 'sw', label: 'SW (RGBA)' },
+              ]}
+              onChange={(v) => patchPlayer('render_mode', v as PlayerSettingsConfig['render_mode'])}
+            />
+          }
+        />
+        <UiSettingsRow
+          icon="bookmark"
+          title="Запоминать позицию воспроизведения"
+          subtitle="Автоматическое продолжение с места остановки"
+          statusNode={<UiBadge tone={player.remember_position ? 'emerald' : 'default'}>{player.remember_position ? 'Вкл' : 'Выкл'}</UiBadge>}
+          controlNode={<UiSwitch checked={player.remember_position} onChange={(v) => patchPlayer('remember_position', v)} label="Вкл" />}
+        />
+        <UiSettingsRow
+          icon="sliders"
+          title="Доп. аргументы командной строки плеера"
+          subtitle="Передаются при запуске mpv / VLC / внешнего плеера"
+          statusNode={<UiBadge>CLI</UiBadge>}
+          controlNode={
+            <input
+              type="text"
+              className="argus-inp mono"
+              value={player.custom_args}
+              onChange={(e) => patchPlayer('custom_args', e.target.value)}
+              placeholder="--hwdec=auto --volume-max=150"
+              style={{ width: '100%', fontSize: 11 }}
+            />
+          }
+        />
+      </section>
+    </>
+  );
+};

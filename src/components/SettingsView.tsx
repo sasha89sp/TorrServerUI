@@ -9,7 +9,7 @@ import type {
   SettingsTabId,
   ThemeId,
 } from '../types/argus';
-import type { MatrixProbeResult, WebDavProbeResult } from '../types/stage3';
+import type { WebDavProbeResult } from '../types/stage3';
 import { ArgusIcon } from './ArgusIcon';
 import { IconStudioSection } from './IconStudioSection';
 import { UiBadge } from './primitives/UiBadge';
@@ -17,6 +17,10 @@ import { UiButton, UiSelect, UiSlider, UiSwitch } from './primitives/UiControl';
 import { UiSettingsRow } from './primitives/UiSettingsRow';
 import { UiSurface } from './primitives/UiSurface';
 import { AboutUpdatesPanel } from './settings/AboutUpdatesPanel';
+import { DownloadsLampaPanel } from './settings/DownloadsLampaPanel';
+import { MatrixPlayersPanel } from './settings/MatrixPlayersPanel';
+import { MetadataSettingsPanel } from './settings/MetadataSettingsPanel';
+import { SearchSettingsPanel } from './settings/SearchSettingsPanel';
 import { SidecarHubPanel } from './settings/SidecarHubPanel';
 
 interface SettingsViewProps {
@@ -50,8 +54,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const [query, setQuery] = useState('');
   const [monitorFilter, setMonitorFilter] = useState<'all' | 'warn' | 'error'>('all');
-  const [matrixUrl, setMatrixUrl] = useState(settings.device_local.torrserver_url || 'http://127.0.0.1:8090');
-  const [matrixProbe, setMatrixProbe] = useState<MatrixProbeResult | null>(null);
   const [webdavUrl, setWebdavUrl] = useState('');
   const [webdavStatus, setWebdavStatus] = useState<WebDavProbeResult | null>(null);
 
@@ -368,43 +370,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         )}
 
         {activeSubTab === 'matrix' && (
-          <section className="set-group">
-            <div className="set-group-head"><span>Движок TorrServer MatriX</span></div>
-            <UiSettingsRow
-              icon="server"
-              title="Адрес сервера MatriX"
-              subtitle="Локальный или удалённый HTTP API"
-              statusNode={<UiBadge tone={matrixProbe?.online ? 'emerald' : matrixProbe ? 'rose' : 'default'}>{matrixProbe ? (matrixProbe.online ? `${matrixProbe.ping_ms} мс` : 'Offline') : '—'}</UiBadge>}
-              controlNode={
-                <div style={{ display: 'flex', gap: 6, width: '100%' }}>
-                  <input
-                    type="text"
-                    className="argus-inp mono"
-                    style={{ flex: 1, fontSize: 11 }}
-                    value={matrixUrl}
-                    onChange={(e) => {
-                      setMatrixUrl(e.target.value);
-                      onUpdateSettings({
-                        ...settings,
-                        device_local: { ...settings.device_local, torrserver_url: e.target.value },
-                      });
-                    }}
-                  />
-                  <UiButton
-                    variant="primary"
-                    size="xs"
-                    onClick={async () => {
-                      const res = await tauriBridge.probeMatrix(matrixUrl);
-                      setMatrixProbe(res);
-                      onToast(res.online ? `MatriX Online: ${res.version} (${res.ping_ms} мс)` : `MatriX недоступен: ${res.error || 'ошибка'}`);
-                    }}
-                  >
-                    Проверить
-                  </UiButton>
-                </div>
-              }
-            />
-          </section>
+          <MatrixPlayersPanel
+            onUrlChange={(url) =>
+              onUpdateSettings({
+                ...settings,
+                device_local: { ...settings.device_local, torrserver_url: url },
+              })
+            }
+            onToast={onToast}
+          />
         )}
 
         {activeSubTab === 'webdav' && (
@@ -492,12 +466,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </section>
         )}
 
+        {activeSubTab === 'search_cfg' && (
+          <SearchSettingsPanel onToast={onToast} />
+        )}
+
+        {activeSubTab === 'metadata' && (
+          <MetadataSettingsPanel onToast={onToast} />
+        )}
+
+        {activeSubTab === 'downloads' && (
+          <DownloadsLampaPanel onToast={onToast} />
+        )}
+
         {activeSubTab !== 'appearance' &&
           activeSubTab !== 'animations' &&
           activeSubTab !== 'diagnostics' &&
           activeSubTab !== 'about' &&
           activeSubTab !== 'system' &&
           activeSubTab !== 'matrix' &&
+          activeSubTab !== 'search_cfg' &&
+          activeSubTab !== 'metadata' &&
+          activeSubTab !== 'downloads' &&
           activeSubTab !== 'webdav' &&
           activeSubTab !== 'storage' && (
             <section className="set-group">

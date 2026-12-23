@@ -1,9 +1,8 @@
 name: Publish GitHub Release (Windows + macOS + Android)
 
 on:
-  push:
-    branches: ["main"]
-    tags: ["v*"]
+  # Slint CI auto-builds disabled: AsrX has moved to Tauri v2 (.github/workflows/build-tauri.yml).
+  # Keep workflow_dispatch strictly for emergency manual rollback if needed.
   workflow_dispatch:
     inputs:
       final_release:
