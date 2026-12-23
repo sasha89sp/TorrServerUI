@@ -234,6 +234,85 @@ table.argus-table tbody td { padding: 0 8px; white-space: nowrap; overflow: hidd
 .z6-kv td:first-child { color: var(--text-dim); }
 .z6-kv td:last-child { text-align: right; }
 
+/* Panel Splitters & Swapped Side Panels */
+.left-sidebar.on-right { border-right: none; border-left: 1px solid var(--border); }
+.right-panel.on-left { border-left: none; border-right: 1px solid var(--border); }
+.right-panel.overlay.on-left { right: auto; left: 0; box-shadow: 12px 0 36px rgba(0, 0, 0, 0.65); }
+.panel-drag-over { outline: 2px dashed var(--accent) !important; outline-offset: -2px; }
+.panel-splitter {
+  width: 5px;
+  flex-shrink: 0;
+  cursor: col-resize;
+  background: transparent;
+  position: relative;
+  z-index: 25;
+  transition: background 0.12s ease;
+  margin: 0 -2px;
+}
+.panel-splitter::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 1px;
+  background: transparent;
+  transition: background 0.12s ease, width 0.12s ease, left 0.12s ease;
+}
+.panel-splitter:hover::after,
+.panel-splitter.dragging::after {
+  left: 1px;
+  width: 2px;
+  background: var(--accent);
+}
+.bp-xs .panel-splitter,
+.profile-android .panel-splitter {
+  display: none !important;
+}
+
+/* Telemetry Strip Bar (movable above table or above bottom bar) */
+.telemetry-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 28px;
+  padding: 0 10px;
+  background: var(--bg-thead);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  position: relative;
+  font-size: 11.4px;
+  user-select: none;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.telemetry-strip.dock-bottom {
+  border-bottom: none;
+  border-top: 1px solid var(--border);
+}
+.telemetry-drop-zone {
+  position: relative;
+}
+.telemetry-drop-zone.drop-active {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.telemetry-drop-zone.drop-active-bottom {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.tstrip-spark {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.tstrip-bar {
+  width: 3px;
+  border-radius: 1px;
+  background: var(--emerald);
+  transition: height 0.2s ease;
+}
+
 /* Zone 7 */
 .z7-bar {
   height: var(--z7-h);
@@ -247,6 +326,24 @@ table.argus-table tbody td { padding: 0 8px; white-space: nowrap; overflow: hidd
   overflow-x: auto;
   white-space: nowrap;
   padding: 0 4px;
+  position: relative;
+}
+.z7-config-pop {
+  position: absolute;
+  right: 8px;
+  bottom: calc(100% + 6px);
+  width: 290px;
+  max-height: 390px;
+  overflow-y: auto;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-modal);
+  border-radius: 8px;
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.72);
+  z-index: 260;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 .sb-act-cell { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 .prof-seg { display: inline-flex; height: 21px; border-radius: 4px; overflow: hidden; border: 1px solid var(--border); }

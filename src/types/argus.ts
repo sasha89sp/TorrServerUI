@@ -157,6 +157,21 @@ export type SettingsTabId =
   | 'diagnostics'
   | 'about';
 
+export type BottomStatusWidgetId =
+  | 'online'
+  | 'awg'
+  | 'tor'
+  | 'webdav'
+  | 'speed_spark'
+  | 'activity'
+  | 'cpu_ram'
+  | 'profile'
+  | 'version';
+
+export type TelemetryWidgetId = 'spark' | 'dl' | 'ul' | 'cache' | 'ping';
+
+export type TelemetryBarPosition = 'above_table' | 'above_bottom' | 'hidden';
+
 export interface LayoutConfig {
   schema_version: 2;
   active_device_profile: DeviceProfileId;
@@ -167,6 +182,10 @@ export interface LayoutConfig {
   width_mode: WidthMode;
   date_format: DateFormatKind;
   hover_freeze: boolean;
+  panels_swapped?: boolean;
+  bottom_status_widgets?: BottomStatusWidgetId[];
+  telemetry_bar_position?: TelemetryBarPosition;
+  telemetry_bar_widgets?: TelemetryWidgetId[];
   tab_overrides: Record<
     string,
     {

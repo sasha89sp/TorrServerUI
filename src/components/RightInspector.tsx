@@ -23,6 +23,8 @@ interface RightInspectorProps {
   onPlayFile?: (row: MediaRow, fileIndex: number) => void;
   onOpenTrailer?: (row: MediaRow) => void;
   onQuickSearch?: (query: string) => void;
+  onLeft?: boolean;
+  onSwapSides?: () => void;
 }
 
 type InspectorTab = 'overview' | 'files' | 'peers' | 'frames';
@@ -44,12 +46,15 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   onPlayFile,
   onOpenTrailer,
   onQuickSearch,
+  onLeft = false,
+  onSwapSides,
 }) => {
   const [tab, setTab] = useState<InspectorTab>('overview');
   const [dlTab, setDlTab] = useState<DlInspectorTab>('file');
   const [onlyVideo, setOnlyVideo] = useState(false);
   const [assignedPl, setAssignedPl] = useState<Record<string, boolean>>({ Мой: true, Общее: false, тест: false });
   const [selectedFiles, setSelectedFiles] = useState<Set<string>>(() => new Set());
+  const [dragOver, setDragOver] = useState(false);
 
   useEffect(() => {
     if (!row) {
@@ -85,9 +90,26 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
       {overlayMode && overlayOpen && <div className="insp-backdrop" onClick={onCloseOverlay} />}
       <UiSurface
         as="aside"
-        className={`right-panel${overlayMode ? ' overlay' : ''}`}
+        className={`right-panel${overlayMode ? ' overlay' : ''}${onLeft ? ' on-left' : ''}${dragOver ? ' panel-drag-over' : ''}`}
         gridMode={gridMode}
         editable={editMode}
+        onDragOver={(e) => {
+          if (overlayMode || !e.dataTransfer.types.includes('text/asrx-panel')) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          if (!dragOver) setDragOver(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false);
+        }}
+        onDrop={(e) => {
+          const src = e.dataTransfer.getData('text/asrx-panel');
+          setDragOver(false);
+          if (!overlayMode && src === 'left' && onSwapSides) {
+            e.preventDefault();
+            onSwapSides();
+          }
+        }}
       >
         <div className="z6-tabs">
           <div style={{ display: 'flex', height: '100%' }}>
@@ -128,6 +150,22 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 ))}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+            {!overlayMode && onSwapSides && (
+              <button
+                type="button"
+                draggable
+                className="btn-icon gear-btn dnd-grip"
+                style={{ width: 20, height: 20 }}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData('text/asrx-panel', 'right');
+                  e.dataTransfer.effectAllowed = 'move';
+                }}
+                onClick={onSwapSides}
+                title="Перетащите к противоположной панели или нажмите, чтобы поменять стороны"
+              >
+                <ArgusIcon name="grip" size={12} />
+              </button>
+            )}
             <button
               type="button"
               className="btn-icon gear-btn"

@@ -8,9 +8,11 @@ import { ConstructorView } from './components/ConstructorView';
 import { DesignDrawer } from './components/DesignDrawer';
 import { HeaderStatusBar } from './components/HeaderStatusBar';
 import { LeftSidebar } from './components/LeftSidebar';
+import { PanelSplitter } from './components/PanelSplitter';
 import { RightInspector } from './components/RightInspector';
 import { SettingsView } from './components/SettingsView';
 import { SplashScreen } from './components/SplashScreen';
+import { TelemetryStripBar } from './components/TelemetryStripBar';
 import { UnifiedHeader } from './components/UnifiedHeader';
 import { HeaderConfigModal } from './components/table/HeaderConfigModal';
 import { TableV2Modal } from './components/table/TableV2Modal';
@@ -44,6 +46,7 @@ import {
 import type {
   ActivityEvent,
   AppSettingsSplit,
+  BottomStatusWidgetId,
   DesignConfig,
   DeviceProfileId,
   LayoutConfig,
@@ -53,6 +56,8 @@ import type {
   ServiceItem,
   SettingsTabId,
   TabId,
+  TelemetryBarPosition,
+  TelemetryWidgetId,
   ZoneId,
 } from './types/argus';
 import type {
@@ -138,10 +143,16 @@ export default function App() {
   const [speedHistory, setSpeedHistory] = useState<number[]>(() =>
     [0, 12, 18, 14, 24, 28, 19, 32, 26, 22, 34, 41, 30, 27, 36, 44, 39, 31, 29, 35, 38, 42, 40, 36]
   );
+  const [stripDropZone, setStripDropZone] = useState<'top' | 'bottom' | null>(null);
 
   const searchRef = useRef<HTMLInputElement | null>(null);
+  const designRef = useRef(design);
   const toastSeq = useRef(1);
   const undoTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    designRef.current = design;
+  }, [design]);
 
   const pushToast = useCallback((msg: string) => {
     const id = toastSeq.current++;
@@ -828,6 +839,60 @@ export default function App() {
     }
   };
 
+  const handleSwapPanels = useCallback(() => {
+    const nextSwapped = !layout.panels_swapped;
+    updateLayout({ ...layout, panels_swapped: nextSwapped });
+    pushToast(nextSwapped ? 'Панели поменяны местами' : 'Стандартное расположение панелей');
+  }, [layout, pushToast, updateLayout]);
+
+  const handleUpdateBottomWidgets = useCallback(
+    (next: BottomStatusWidgetId[]) => {
+      updateLayout({ ...layout, bottom_status_widgets: next });
+    },
+    [layout, updateLayout]
+  );
+
+  const handleChangeTelemetryPosition = useCallback(
+    (pos: TelemetryBarPosition) => {
+      updateLayout({ ...layout, telemetry_bar_position: pos });
+      const labels: Record<TelemetryBarPosition, string> = {
+        above_table: 'Полоса телеметрии: над таблицей',
+        above_bottom: 'Полоса телеметрии: над нижним статус-баром',
+        hidden: 'Полоса телеметрии скрыта',
+      };
+      pushToast(labels[pos]);
+    },
+    [layout, pushToast, updateLayout]
+  );
+
+  const handleChangeTelemetryWidgets = useCallback(
+    (next: TelemetryWidgetId[]) => {
+      updateLayout({ ...layout, telemetry_bar_widgets: next });
+    },
+    [layout, updateLayout]
+  );
+
+  const clampLeftW = (w: number) => Math.max(150, Math.min(400, Math.round(w)));
+  const clampRightW = (w: number) => Math.max(220, Math.min(560, Math.round(w)));
+
+  const handleStripDragOver = (zone: 'top' | 'bottom') => (e: React.DragEvent) => {
+    if (!e.dataTransfer.types.includes('text/asrx-strip')) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (stripDropZone !== zone) setStripDropZone(zone);
+  };
+
+  const handleStripDrop = (zone: 'top' | 'bottom') => (e: React.DragEvent) => {
+    const isStrip = e.dataTransfer.getData('text/asrx-strip') === 'telemetry';
+    setStripDropZone(null);
+    if (!isStrip) return;
+    e.preventDefault();
+    const target: TelemetryBarPosition = zone === 'top' ? 'above_table' : 'above_bottom';
+    if ((layout.telemetry_bar_position ?? 'above_table') !== target) {
+      handleChangeTelemetryPosition(target);
+    }
+  };
+
   const rootClasses = [
     'argus-root',
     design.theme === 'light_mica' ? 'is-light' : '',
@@ -949,485 +1014,639 @@ export default function App() {
           </nav>
         )}
 
-        <div className="app-middle">
-          <LeftSidebar
-            activeTab={activeTab}
-            onSelectTab={handleSelectTab}
-            design={design}
-            layout={layout}
-            services={services}
-            collapsed={leftCollapsed}
-            onToggleCollapse={() => setLeftCollapsed((v) => !v)}
-            onOpenZoneModal={setZoneModalId}
-            onServiceAction={handleServiceAction}
-            hasRunningTask={events.some((e) => e.status === 'running')}
-            editMode={editMode}
-            narrowHide={narrowHideLeft}
-            releasesCount={releaseCounts.all}
-            downloadsCount={dlCounts.all}
-          />
+        {(() => {
+          const swapped = Boolean(layout.panels_swapped);
+          const telPos: TelemetryBarPosition = layout.telemetry_bar_position ?? 'above_table';
+          const isTableScreen =
+            activeTab !== 'settings' && activeTab !== 'constructor' && activeTab !== 'community';
+          const isLeftRail = leftCollapsed || narrowHideLeft;
+          const showLeftPanel =
+            layout.zones.left_nav.visible &&
+            layout.nav_position !== 'top' &&
+            layout.active_device_profile !== 'android';
+          const showLeftSplitter = showLeftPanel && !isLeftRail;
+          const showRightSplitter =
+            isTableScreen && layout.zones.inspector.visible && !inspectorOverlay;
 
-          <div className="center-workspace">
-            {activeTab === 'settings' ? (
-              <SettingsView
-                activeSubTab={settingsSubTab}
-                onSelectSubTab={(id) => {
-                  setSettingsSubTab(id);
-                  if (id !== 'diagnostics') setHighlightTraceId(undefined);
-                }}
+          const leftNode = (
+            <>
+              {swapped && showLeftSplitter && (
+                <PanelSplitter
+                  side="right"
+                  getInitialWidth={() => designRef.current.sizes.left_nav_px}
+                  onResizeDelta={(directed, initW) => {
+                    const nextW = clampLeftW(initW + directed);
+                    setDesign((prev) => ({
+                      ...prev,
+                      sizes: { ...prev.sizes, left_nav_px: nextW },
+                    }));
+                  }}
+                  onResizeCommit={(finalW) => {
+                    const nextW = clampLeftW(finalW);
+                    updateDesign({
+                      ...designRef.current,
+                      sizes: { ...designRef.current.sizes, left_nav_px: nextW },
+                    });
+                  }}
+                  title="Потяните, чтобы изменить ширину бокового меню"
+                />
+              )}
+              <LeftSidebar
+                activeTab={activeTab}
+                onSelectTab={handleSelectTab}
                 design={design}
                 layout={layout}
-                settings={settings}
-                events={events}
-                highlightTraceId={highlightTraceId}
-                onUpdateDesign={updateDesign}
-                onUpdateLayout={updateLayout}
-                onUpdateSettings={updateSettings}
-                onSelectProfile={handleSelectProfile}
-                onReplaySplash={() => {
-                  setSplashReplay(true);
-                  setShowSplash(true);
-                }}
-                onToast={pushToast}
-              />
-            ) : activeTab === 'constructor' ? (
-              <ConstructorView
-                design={design}
-                layout={layout}
-                snapshots={snapshots}
+                services={services}
+                collapsed={leftCollapsed}
+                onToggleCollapse={() => setLeftCollapsed((v) => !v)}
                 onOpenZoneModal={setZoneModalId}
-                onSaveSnapshot={() => {
-                  const next = tauriBridge.createSnapshot('Снимок пользователя', design, layout);
-                  setSnapshots(next);
-                  pushToast('Снимок профиля сохранён');
-                }}
-                onRestoreSnapshot={(snap) => {
-                  updateDesign(snap.design);
-                  updateLayout(snap.layout);
-                  pushToast(`Откат к «${snap.label}»`);
-                }}
-                onExportZip={() => {
-                  void tauriBridge.exportProfileArchiveZip().then((res) => {
-                    pushToast(`Архив сохранён: ${res.files_count} файл(ов), ${Math.round(res.size_bytes / 1024)} КБ`);
-                  });
-                }}
-                onRevealUserData={() => {
-                  void tauriBridge.revealUserDataFolder().then((msg) => pushToast(msg));
-                }}
-                onRescueReset={handleRescueReset}
+                onServiceAction={handleServiceAction}
+                hasRunningTask={events.some((e) => e.status === 'running')}
+                editMode={editMode}
+                narrowHide={narrowHideLeft}
+                releasesCount={releaseCounts.all}
+                downloadsCount={dlCounts.all}
+                onRight={swapped}
+                onSwapSides={handleSwapPanels}
               />
-            ) : activeTab === 'community' ? (
-              <CommunityView onToast={pushToast} />
-            ) : (
-              <>
-                {isMusic && (
-                  <MusicDeckBar
-                    activeTab={activeTab}
-                    currentTrack={deck.currentTrack}
-                    isPlaying={deck.isPlaying}
-                    progressSec={deck.progressSec}
-                    durationSec={deck.durationSec}
-                    volume={deck.volume}
-                    muted={deck.muted}
-                    shuffle={deck.shuffle}
-                    repeatMode={deck.repeatMode}
-                    sleepTimerMin={deck.sleepTimerMin}
-                    replayGain={deck.replayGain}
-                    crossfade={deck.crossfade}
-                    tvCast={deck.tvCast}
-                    libraryCount={musicRows.filter((r) => r.liked || r.offline_state === 'offline').length}
-                    queueCount={musicRows.length}
-                    onTogglePlay={deck.togglePlay}
-                    onStop={deck.stop}
-                    onPrev={deck.prevTrack}
-                    onNext={deck.nextTrack}
-                    onSeek={deck.setProgressSec}
-                    onVolumeChange={deck.setVolume}
-                    onToggleMute={deck.toggleMute}
-                    onToggleShuffle={deck.toggleShuffle}
-                    onCycleRepeat={deck.cycleRepeat}
-                    onToggleLike={(r) => handleRowAction('act_like', r)}
-                    onDislike={(r) => {
-                      const prev = musicRows;
-                      setMusicRows((cur) => cur.filter((x) => x.id !== r.id));
-                      deck.nextTrack();
-                      showUndo(`Скрыто из волны: ${r.title}`, () => {
-                        setMusicRows(prev);
-                        setUndoAction(null);
-                      });
+              {!swapped && showLeftSplitter && (
+                <PanelSplitter
+                  side="left"
+                  getInitialWidth={() => designRef.current.sizes.left_nav_px}
+                  onResizeDelta={(directed, initW) => {
+                    const nextW = clampLeftW(initW + directed);
+                    setDesign((prev) => ({
+                      ...prev,
+                      sizes: { ...prev.sizes, left_nav_px: nextW },
+                    }));
+                  }}
+                  onResizeCommit={(finalW) => {
+                    const nextW = clampLeftW(finalW);
+                    updateDesign({
+                      ...designRef.current,
+                      sizes: { ...designRef.current.sizes, left_nav_px: nextW },
+                    });
+                  }}
+                  title="Потяните, чтобы изменить ширину бокового меню"
+                />
+              )}
+            </>
+          );
+
+          const rightNode = isTableScreen ? (
+            <>
+              {!swapped && showRightSplitter && (
+                <PanelSplitter
+                  side="right"
+                  getInitialWidth={() => designRef.current.sizes.inspector_px}
+                  onResizeDelta={(directed, initW) => {
+                    const nextW = clampRightW(initW + directed);
+                    setDesign((prev) => ({
+                      ...prev,
+                      sizes: { ...prev.sizes, inspector_px: nextW },
+                    }));
+                  }}
+                  onResizeCommit={(finalW) => {
+                    const nextW = clampRightW(finalW);
+                    updateDesign({
+                      ...designRef.current,
+                      sizes: { ...designRef.current.sizes, inspector_px: nextW },
+                    });
+                  }}
+                  title="Потяните, чтобы изменить ширину инспектора"
+                />
+              )}
+              <RightInspector
+                row={selectedRow}
+                design={design}
+                layout={layout}
+                overlayMode={inspectorOverlay}
+                overlayOpen={overlayInspOpen}
+                onCloseOverlay={() => setOverlayInspOpen(false)}
+                onOpenZoneModal={setZoneModalId}
+                onPlayRow={(r) => handlePlayRow(r, 1)}
+                onPlayFile={(r, idx) => handlePlayRow(r, idx)}
+                onOpenTrailer={(r) => {
+                  const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${r.title} ${r.year} трейлер`)}`;
+                  void tauriBridge.openExternalUrl(url);
+                  pushToast(`Открытие трейлера: ${r.title}`);
+                }}
+                onQuickSearch={(q) => {
+                  setActiveTab('search_and_top');
+                  setSearchQuery(q);
+                  runSearchQuery(q);
+                }}
+                onRowAction={handleRowAction}
+                onUpdateNote={handleUpdateNote}
+                onToast={pushToast}
+                editMode={editMode}
+                activeTab={activeTab}
+                onLeft={swapped}
+                onSwapSides={handleSwapPanels}
+              />
+              {swapped && showRightSplitter && (
+                <PanelSplitter
+                  side="left"
+                  getInitialWidth={() => designRef.current.sizes.inspector_px}
+                  onResizeDelta={(directed, initW) => {
+                    const nextW = clampRightW(initW + directed);
+                    setDesign((prev) => ({
+                      ...prev,
+                      sizes: { ...prev.sizes, inspector_px: nextW },
+                    }));
+                  }}
+                  onResizeCommit={(finalW) => {
+                    const nextW = clampRightW(finalW);
+                    updateDesign({
+                      ...designRef.current,
+                      sizes: { ...designRef.current.sizes, inspector_px: nextW },
+                    });
+                  }}
+                  title="Потяните, чтобы изменить ширину инспектора"
+                />
+              )}
+            </>
+          ) : null;
+
+          return (
+            <div className="app-middle">
+              {swapped ? rightNode : leftNode}
+
+              <div className="center-workspace">
+                {activeTab === 'settings' ? (
+                  <SettingsView
+                    activeSubTab={settingsSubTab}
+                    onSelectSubTab={(id) => {
+                      setSettingsSubTab(id);
+                      if (id !== 'diagnostics') setHighlightTraceId(undefined);
                     }}
-                    onToggleSaveOffline={(r) => handleRowAction('act_save_offline', r)}
-                    onToggleTvCast={deck.toggleTvCast}
-                    onCycleSleepTimer={deck.cycleSleepTimer}
-                    onToggleReplayGain={deck.toggleReplayGain}
-                    onToggleCrossfade={deck.toggleCrossfade}
-                    onRebuildWave={() => {
-                      setMusicRows((prev) => [...prev].sort(() => Math.random() - 0.5));
-                      pushToast('«Моя волна» пересобрана');
-                    }}
-                    onSeedAll={() => {
-                      setMusicRows((prev) =>
-                        prev.map((r) => (r.offline_state === 'offline' ? { ...r, status: 'Раздача' } : r))
-                      );
-                      pushToast('Запущена раздача всех сохранённых треков');
-                    }}
-                    onClearQueue={() => {
-                      const prev = musicRows;
-                      setMusicRows([]);
-                      showUndo('Очередь музыки очищена', () => {
-                        setMusicRows(prev);
-                        setUndoAction(null);
-                      });
+                    design={design}
+                    layout={layout}
+                    settings={settings}
+                    events={events}
+                    highlightTraceId={highlightTraceId}
+                    onUpdateDesign={updateDesign}
+                    onUpdateLayout={updateLayout}
+                    onUpdateSettings={updateSettings}
+                    onSelectProfile={handleSelectProfile}
+                    onReplaySplash={() => {
+                      setSplashReplay(true);
+                      setShowSplash(true);
                     }}
                     onToast={pushToast}
                   />
-                )}
-                <UnifiedHeader
-                  activeTab={activeTab}
-                  onSelectTab={handleSelectTab}
-                  searchQuery={searchQuery}
-                  onSearchChange={setSearchQuery}
-                  searchInputRef={searchRef}
-                  design={design}
-                  layout={layout}
-                  headerConfig={headerConfig}
-                  telemetry={telemetry}
-                  onOpenHeaderModal={() => setHeaderModalOpen(true)}
-                  onOpenZoneModal={setZoneModalId}
-                  onToggleInspector={handleToggleInspector}
-                  onPrimaryAction={() => {
-                    const q = searchQuery.trim();
-                    const isMagnet = /^magnet:\?|^[0-9a-f]{32,40}$/i.test(q);
-                    if (isMagnet || activeTab === 'releases') {
-                      setAddTorrentOpen(true);
-                      return;
-                    }
-                    runSearchQuery(q);
-                  }}
-                  onOpenRutrackerAuth={() => {
-                    void tauriBridge.openRutrackerAuthWindow();
-                    pushToast('Запрос окна авторизации RuTracker');
-                  }}
-                  onRefresh={() => {
-                    if (isTauri && (activeTab === 'releases' || activeTab === 'offline_downloads')) {
-                      void tauriBridge.listMatrixTorrents().then((list) => {
-                        if (list.length > 0) setMediaRows(list);
-                        pushToast(`Синхронизировано с MatriX: ${list.length}`);
-                      });
-                      return;
-                    }
-                    pushToast('Список обновлён');
-                    tauriBridge.pushActivity({
-                      trace_id: `tr-ref-${Date.now()}`,
-                      action_title: 'Обновление списка',
-                      module: 'Поиск',
-                      status: 'ok',
-                      message: `Обновлено записей: ${visibleRows.length}`,
-                      source: isTauri ? 'Rust Core' : 'Mock IPC',
-                      duration_ms: 64,
-                    });
-                  }}
-                  onToggleVpn={() => {
-                    setTelemetry((prev) => ({
-                      ...prev,
-                      awg_mode: prev.awg_mode === 'auto' ? 'on' : prev.awg_mode === 'on' ? 'off' : 'auto',
-                    }));
-                    pushToast('Режим AmneziaWG переключён');
-                  }}
-                  qualityFilter={qualityFilter}
-                  onQualityFilterChange={setQualityFilter}
-                  searchType={searchType}
-                  onSearchTypeChange={setSearchType}
-                  searchTracker={searchTracker}
-                  onSearchTrackerChange={setSearchTracker}
-                  searchSort={searchSort}
-                  onSearchSortChange={setSearchSort}
-                  searchPeriod={searchPeriod}
-                  onSearchPeriodChange={setSearchPeriod}
-                  searchGenre={searchGenre}
-                  onSearchGenreChange={setSearchGenre}
-                  topSource={topSource}
-                  onTopSourceChange={(v) => {
-                    setTopSource(v);
-                    pushToast(v === 'chart' ? 'Источник музыки: Чарт' : 'Источник музыки: Трекеры');
-                  }}
-                  topPeriod={topPeriod}
-                  onTopPeriodChange={(v) => {
-                    setTopPeriod(v);
-                    pushToast(`Период топа: ${v === 'day' ? 'День' : v === 'week' ? 'Неделя' : 'Месяц'}`);
-                  }}
-                  onlyMine={onlyMine}
-                  onToggleOnlyMine={() => setOnlyMine((v) => !v)}
-                  downloadBackend={downloadCfg.backend}
-                  onDownloadBackendChange={(backend: DownloadBackendKind) => {
-                    const next = { ...downloadCfg, backend };
-                    setDownloadCfg(next);
-                    void modulesBridge.saveDownloads(next);
-                    const lbl =
-                      backend === 'hybrid'
-                        ? 'Гибрид (rqbit + aria2c)'
-                        : backend === 'rqbit'
-                          ? 'librqbit (встроен.)'
-                          : backend === 'aria2'
-                            ? 'aria2c'
-                            : 'TorrServer MatriX';
-                    pushToast(`Движок загрузок: ${lbl}`);
-                  }}
-                  releasePlaylist={releasePlaylist}
-                  onReleasePlaylistChange={setReleasePlaylist}
-                  musicTracksCount={musicRows.filter((r) => r.liked || r.offline_state === 'offline').length}
-                  musicQueueCount={musicRows.length}
-                  historyCount={mediaRows.length}
-                  favoritesCount={mediaRows.filter((r) => r.in_lib).length}
-                  onOpenMusicFolder={() => void tauriBridge.revealUserDataFolder().then((msg) => pushToast(msg))}
-                  onSeedAllMusic={() => {
-                    setMusicRows((prev) =>
-                      prev.map((r) => (r.offline_state === 'offline' ? { ...r, status: 'Раздача' } : r))
-                    );
-                    pushToast('↑ Запущена раздача всех сохранённых треков');
-                  }}
-                  onOpenSearchSettings={() => {
-                    setActiveTab('settings');
-                    setSettingsSubTab('search_cfg');
-                  }}
-                  onClearHistory={() => {
-                    const prev = mediaRows;
-                    setMediaRows((cur) => cur.map((r) => ({ ...r, watched: false, opens: 0 })));
-                    showUndo('История просмотров очищена', () => {
-                      setMediaRows(prev);
-                      setUndoAction(null);
-                    });
-                  }}
-                  editMode={editMode}
-                  onToast={pushToast}
-                />
-                {(activeTab === 'my_wave' || activeTab === 'music' || activeTab === 'my_wave_sub') && (
-                  <MusicWaveFilterBar
-                    filters={deck.waveFilters}
-                    onChange={(next) => {
-                      deck.setWaveFilters(next);
-                      pushToast(`Волна: ${next.genre} · ${next.vibe} · ${next.familiarity}`);
+                ) : activeTab === 'constructor' ? (
+                  <ConstructorView
+                    design={design}
+                    layout={layout}
+                    snapshots={snapshots}
+                    onOpenZoneModal={setZoneModalId}
+                    onSaveSnapshot={() => {
+                      const next = tauriBridge.createSnapshot('Снимок пользователя', design, layout);
+                      setSnapshots(next);
+                      pushToast('Снимок профиля сохранён');
                     }}
-                    onReset={deck.resetWaveFilters}
+                    onRestoreSnapshot={(snap) => {
+                      updateDesign(snap.design);
+                      updateLayout(snap.layout);
+                      pushToast(`Откат к «${snap.label}»`);
+                    }}
+                    onExportZip={() => {
+                      void tauriBridge.exportProfileArchiveZip().then((res) => {
+                        pushToast(`Архив сохранён: ${res.files_count} файл(ов), ${Math.round(res.size_bytes / 1024)} КБ`);
+                      });
+                    }}
+                    onRevealUserData={() => {
+                      void tauriBridge.revealUserDataFolder().then((msg) => pushToast(msg));
+                    }}
+                    onRescueReset={handleRescueReset}
                   />
+                ) : activeTab === 'community' ? (
+                  <CommunityView onToast={pushToast} />
+                ) : (
+                  <>
+                    {isMusic && (
+                      <MusicDeckBar
+                        activeTab={activeTab}
+                        currentTrack={deck.currentTrack}
+                        isPlaying={deck.isPlaying}
+                        progressSec={deck.progressSec}
+                        durationSec={deck.durationSec}
+                        volume={deck.volume}
+                        muted={deck.muted}
+                        shuffle={deck.shuffle}
+                        repeatMode={deck.repeatMode}
+                        sleepTimerMin={deck.sleepTimerMin}
+                        replayGain={deck.replayGain}
+                        crossfade={deck.crossfade}
+                        tvCast={deck.tvCast}
+                        libraryCount={musicRows.filter((r) => r.liked || r.offline_state === 'offline').length}
+                        queueCount={musicRows.length}
+                        onTogglePlay={deck.togglePlay}
+                        onStop={deck.stop}
+                        onPrev={deck.prevTrack}
+                        onNext={deck.nextTrack}
+                        onSeek={deck.setProgressSec}
+                        onVolumeChange={deck.setVolume}
+                        onToggleMute={deck.toggleMute}
+                        onToggleShuffle={deck.toggleShuffle}
+                        onCycleRepeat={deck.cycleRepeat}
+                        onToggleLike={(r) => handleRowAction('act_like', r)}
+                        onDislike={(r) => {
+                          const prev = musicRows;
+                          setMusicRows((cur) => cur.filter((x) => x.id !== r.id));
+                          deck.nextTrack();
+                          showUndo(`Скрыто из волны: ${r.title}`, () => {
+                            setMusicRows(prev);
+                            setUndoAction(null);
+                          });
+                        }}
+                        onToggleSaveOffline={(r) => handleRowAction('act_save_offline', r)}
+                        onToggleTvCast={deck.toggleTvCast}
+                        onCycleSleepTimer={deck.cycleSleepTimer}
+                        onToggleReplayGain={deck.toggleReplayGain}
+                        onToggleCrossfade={deck.toggleCrossfade}
+                        onRebuildWave={() => {
+                          setMusicRows((prev) => [...prev].sort(() => Math.random() - 0.5));
+                          pushToast('«Моя волна» пересобрана');
+                        }}
+                        onSeedAll={() => {
+                          setMusicRows((prev) =>
+                            prev.map((r) => (r.offline_state === 'offline' ? { ...r, status: 'Раздача' } : r))
+                          );
+                          pushToast('Запущена раздача всех сохранённых треков');
+                        }}
+                        onClearQueue={() => {
+                          const prev = musicRows;
+                          setMusicRows([]);
+                          showUndo('Очередь музыки очищена', () => {
+                            setMusicRows(prev);
+                            setUndoAction(null);
+                          });
+                        }}
+                        onToast={pushToast}
+                      />
+                    )}
+                    <UnifiedHeader
+                      activeTab={activeTab}
+                      onSelectTab={handleSelectTab}
+                      searchQuery={searchQuery}
+                      onSearchChange={setSearchQuery}
+                      searchInputRef={searchRef}
+                      design={design}
+                      layout={layout}
+                      headerConfig={headerConfig}
+                      telemetry={telemetry}
+                      onOpenHeaderModal={() => setHeaderModalOpen(true)}
+                      onOpenZoneModal={setZoneModalId}
+                      onToggleInspector={handleToggleInspector}
+                      onPrimaryAction={() => {
+                        const q = searchQuery.trim();
+                        const isMagnet = /^magnet:\?|^[0-9a-f]{32,40}$/i.test(q);
+                        if (isMagnet || activeTab === 'releases') {
+                          setAddTorrentOpen(true);
+                          return;
+                        }
+                        runSearchQuery(q);
+                      }}
+                      onOpenRutrackerAuth={() => {
+                        void tauriBridge.openRutrackerAuthWindow();
+                        pushToast('Запрос окна авторизации RuTracker');
+                      }}
+                      onRefresh={() => {
+                        if (isTauri && (activeTab === 'releases' || activeTab === 'offline_downloads')) {
+                          void tauriBridge.listMatrixTorrents().then((list) => {
+                            if (list.length > 0) setMediaRows(list);
+                            pushToast(`Синхронизировано с MatriX: ${list.length}`);
+                          });
+                          return;
+                        }
+                        pushToast('Список обновлён');
+                        tauriBridge.pushActivity({
+                          trace_id: `tr-ref-${Date.now()}`,
+                          action_title: 'Обновление списка',
+                          module: 'Поиск',
+                          status: 'ok',
+                          message: `Обновлено записей: ${visibleRows.length}`,
+                          source: isTauri ? 'Rust Core' : 'Mock IPC',
+                          duration_ms: 64,
+                        });
+                      }}
+                      onToggleVpn={() => {
+                        setTelemetry((prev) => ({
+                          ...prev,
+                          awg_mode: prev.awg_mode === 'auto' ? 'on' : prev.awg_mode === 'on' ? 'off' : 'auto',
+                        }));
+                        pushToast('Режим AmneziaWG переключён');
+                      }}
+                      qualityFilter={qualityFilter}
+                      onQualityFilterChange={setQualityFilter}
+                      searchType={searchType}
+                      onSearchTypeChange={setSearchType}
+                      searchTracker={searchTracker}
+                      onSearchTrackerChange={setSearchTracker}
+                      searchSort={searchSort}
+                      onSearchSortChange={setSearchSort}
+                      searchPeriod={searchPeriod}
+                      onSearchPeriodChange={setSearchPeriod}
+                      searchGenre={searchGenre}
+                      onSearchGenreChange={setSearchGenre}
+                      topSource={topSource}
+                      onTopSourceChange={(v) => {
+                        setTopSource(v);
+                        pushToast(v === 'chart' ? 'Источник музыки: Чарт' : 'Источник музыки: Трекеры');
+                      }}
+                      topPeriod={topPeriod}
+                      onTopPeriodChange={(v) => {
+                        setTopPeriod(v);
+                        pushToast(`Период топа: ${v === 'day' ? 'День' : v === 'week' ? 'Неделя' : 'Месяц'}`);
+                      }}
+                      onlyMine={onlyMine}
+                      onToggleOnlyMine={() => setOnlyMine((v) => !v)}
+                      downloadBackend={downloadCfg.backend}
+                      onDownloadBackendChange={(backend: DownloadBackendKind) => {
+                        const next = { ...downloadCfg, backend };
+                        setDownloadCfg(next);
+                        void modulesBridge.saveDownloads(next);
+                        const lbl =
+                          backend === 'hybrid'
+                            ? 'Гибрид (rqbit + aria2c)'
+                            : backend === 'rqbit'
+                              ? 'librqbit (встроен.)'
+                              : backend === 'aria2'
+                                ? 'aria2c'
+                                : 'TorrServer MatriX';
+                        pushToast(`Движок загрузок: ${lbl}`);
+                      }}
+                      releasePlaylist={releasePlaylist}
+                      onReleasePlaylistChange={setReleasePlaylist}
+                      musicTracksCount={musicRows.filter((r) => r.liked || r.offline_state === 'offline').length}
+                      musicQueueCount={musicRows.length}
+                      historyCount={mediaRows.length}
+                      favoritesCount={mediaRows.filter((r) => r.in_lib).length}
+                      onOpenMusicFolder={() => void tauriBridge.revealUserDataFolder().then((msg) => pushToast(msg))}
+                      onSeedAllMusic={() => {
+                        setMusicRows((prev) =>
+                          prev.map((r) => (r.offline_state === 'offline' ? { ...r, status: 'Раздача' } : r))
+                        );
+                        pushToast('↑ Запущена раздача всех сохранённых треков');
+                      }}
+                      onOpenSearchSettings={() => {
+                        setActiveTab('settings');
+                        setSettingsSubTab('search_cfg');
+                      }}
+                      onClearHistory={() => {
+                        const prev = mediaRows;
+                        setMediaRows((cur) => cur.map((r) => ({ ...r, watched: false, opens: 0 })));
+                        showUndo('История просмотров очищена', () => {
+                          setMediaRows(prev);
+                          setUndoAction(null);
+                        });
+                      }}
+                      editMode={editMode}
+                      onToast={pushToast}
+                    />
+                    {(activeTab === 'my_wave' || activeTab === 'music' || activeTab === 'my_wave_sub') && (
+                      <MusicWaveFilterBar
+                        filters={deck.waveFilters}
+                        onChange={(next) => {
+                          deck.setWaveFilters(next);
+                          pushToast(`Волна: ${next.genre} · ${next.vibe} · ${next.familiarity}`);
+                        }}
+                        onReset={deck.resetWaveFilters}
+                      />
+                    )}
+                    {activeTab === 'offline_downloads' && (
+                      <DownloadsControlBar
+                        activeFilter={dlFilter}
+                        counts={dlCounts}
+                        selectedCount={checkedIds.size}
+                        ecoMode={settings.portable.eco_mode}
+                        telemetry={telemetry}
+                        engineLabel={
+                          downloadCfg.backend === 'hybrid'
+                            ? 'Hybrid (rqbit + aria2c)'
+                            : downloadCfg.backend === 'rqbit'
+                              ? 'librqbit (встроен.)'
+                              : downloadCfg.backend === 'aria2'
+                                ? 'aria2c'
+                                : 'TorrServer MatriX'
+                        }
+                        onSelectFilter={setDlFilter}
+                        onToggleEco={() => {
+                          const nextEco = !settings.portable.eco_mode;
+                          updateSettings({ ...settings, portable: { ...settings.portable, eco_mode: nextEco } });
+                          pushToast(nextEco ? 'Эко-режим: движки спят при простое' : 'Эко-режим отключён');
+                        }}
+                        onOpenAddMagnet={() => setAddTorrentOpen(true)}
+                        onResumeAll={() => {
+                          setMediaRows((prev) => prev.map((r) => (r.status === 'Пауза' ? { ...r, status: 'Загрузка' } : r)));
+                          pushToast('Все приостановленные загрузки возобновлены');
+                        }}
+                        onPauseAll={() => {
+                          setMediaRows((prev) => prev.map((r) => (r.status === 'Загрузка' ? { ...r, status: 'Пауза' } : r)));
+                          pushToast('Активные загрузки поставлены на паузу');
+                        }}
+                        onOpenFolder={() => void tauriBridge.revealUserDataFolder().then((msg) => pushToast(msg))}
+                        onClearWatched={() => {
+                          const prev = mediaRows;
+                          setMediaRows((cur) => cur.filter((r) => !(r.watched && (r.progress >= 1 || r.status.includes('Офлайн')))));
+                          showUndo('Просмотренные загрузки удалены', () => {
+                            setMediaRows(prev);
+                            setUndoAction(null);
+                          });
+                        }}
+                        onBulkStart={() => {
+                          setMediaRows((prev) => prev.map((r) => (checkedIds.has(r.id) ? { ...r, status: 'Загрузка' } : r)));
+                          pushToast(`Запущено загрузок: ${checkedIds.size}`);
+                        }}
+                        onBulkPause={() => {
+                          setMediaRows((prev) => prev.map((r) => (checkedIds.has(r.id) ? { ...r, status: 'Пауза' } : r)));
+                          pushToast(`На паузе: ${checkedIds.size}`);
+                        }}
+                        onBulkVerify={() => pushToast(`Запущена проверка BLAKE3 (${checkedIds.size} шт.)`)}
+                        onBulkDelete={() => {
+                          const prev = mediaRows;
+                          setMediaRows((cur) => cur.filter((r) => !checkedIds.has(r.id)));
+                          setCheckedIds(new Set());
+                          showUndo('Выбранные загрузки удалены', () => {
+                            setMediaRows(prev);
+                            setUndoAction(null);
+                          });
+                        }}
+                        onClearSelection={() => setCheckedIds(new Set())}
+                        onOpenEngineSettings={() => {
+                          setActiveTab('settings');
+                          setSettingsSubTab('downloads');
+                        }}
+                        onOpenStorageSettings={() => {
+                          setActiveTab('settings');
+                          setSettingsSubTab('storage');
+                        }}
+                      />
+                    )}
+                    {activeTab === 'releases' && (
+                      <ReleasesControlBar
+                        activeFilter={releaseFilter}
+                        counts={releaseCounts}
+                        selectedCount={checkedIds.size}
+                        clipboardMonitor={clipboardMonitor}
+                        telemetry={telemetry}
+                        speedHistory={speedHistory}
+                        onSelectFilter={setReleaseFilter}
+                        onToggleClipboard={() => {
+                          setClipboardMonitor((v) => {
+                            pushToast(!v ? 'Мониторинг буфера обмена включён' : 'Мониторинг буфера обмена выключен');
+                            return !v;
+                          });
+                        }}
+                        onOpenAddTorrent={() => setAddTorrentOpen(true)}
+                        onDropRamCache={() => {
+                          void modulesBridge.dropMatrixCache().then((msg) => pushToast(msg));
+                        }}
+                        onExportM3uAll={() => pushToast(`M3U-плейлист сформирован (${mediaRows.length} раздач)`)}
+                        onExportJson={() => pushToast(`Экспортирован список раздач (${mediaRows.length} записей)`)}
+                        onBulkPlay={() => {
+                          const first = mediaRows.find((r) => checkedIds.has(r.id));
+                          if (first) handlePlayRow(first);
+                        }}
+                        onBulkFavorite={() => {
+                          setMediaRows((prev) => prev.map((r) => (checkedIds.has(r.id) ? { ...r, in_lib: true } : r)));
+                          pushToast(`Добавлено в избранное: ${checkedIds.size}`);
+                        }}
+                        onBulkCopyMagnet={() => {
+                          const magnets = mediaRows
+                            .filter((r) => checkedIds.has(r.id))
+                            .map((r) => `magnet:?xt=urn:btih:${r.infohash}`)
+                            .join('\n');
+                          navigator.clipboard?.writeText(magnets).catch(() => undefined);
+                          pushToast(`Скопировано magnet-ссылок: ${checkedIds.size}`);
+                        }}
+                        onBulkDelete={() => {
+                          const prev = mediaRows;
+                          setMediaRows((cur) => cur.filter((r) => !checkedIds.has(r.id)));
+                          setCheckedIds(new Set());
+                          showUndo('Выбранные раздачи удалены', () => {
+                            setMediaRows(prev);
+                            setUndoAction(null);
+                          });
+                        }}
+                        onClearSelection={() => setCheckedIds(new Set())}
+                        playlistFilter={releasePlaylist}
+                        onPlaylistFilterChange={setReleasePlaylist}
+                        sortMode={releaseSort}
+                        onSortModeChange={setReleaseSort}
+                        onQuickAddMagnet={(link) => {
+                          void (async () => {
+                            try {
+                              const created = await tauriBridge.addMatrixTorrent({ link, category: 'Мой' });
+                              setMediaRows((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
+                              setSelectedId(created.id);
+                              pushToast(`Добавлено в MatriX: ${created.title}`);
+                            } catch (err) {
+                              pushToast(`Ошибка добавления: ${err instanceof Error ? err.message : String(err)}`);
+                            }
+                          })();
+                        }}
+                      />
+                    )}
+                    <HeaderStatusBar
+                      activeTab={activeTab}
+                      rows={visibleRows}
+                      selectedIds={checkedIds}
+                      tableConfig={activeTableConfig}
+                      telemetry={telemetry}
+                      ecoMode={settings.portable.eco_mode}
+                      design={design}
+                      layout={layout}
+                      onOpenHeaderModal={() => setHeaderModalOpen(true)}
+                      onOpenTableModal={() => setTableModalOpen(true)}
+                      onOpenTracePopover={() => setTracePopOpen(true)}
+                      editMode={editMode}
+                    />
+                    <div
+                      className={`telemetry-drop-zone${stripDropZone === 'top' ? ' drop-active' : ''}`}
+                      onDragOver={handleStripDragOver('top')}
+                      onDragLeave={() => setStripDropZone((z) => (z === 'top' ? null : z))}
+                      onDrop={handleStripDrop('top')}
+                      style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}
+                    >
+                      {telPos === 'above_table' && (
+                        <TelemetryStripBar
+                          telemetry={telemetry}
+                          speedHistory={speedHistory}
+                          position={telPos}
+                          widgets={layout.telemetry_bar_widgets}
+                          onChangePosition={handleChangeTelemetryPosition}
+                          onChangeWidgets={handleChangeTelemetryWidgets}
+                        />
+                      )}
+                      <UnifiedTableV2
+                        rows={visibleRows}
+                        config={activeTableConfig}
+                        design={design}
+                        layout={layout}
+                        selectedId={selectedRow?.id || null}
+                        checkedIds={checkedIds}
+                        skeletonMode={skeletonMode}
+                        editMode={editMode}
+                        onSelect={(row) => {
+                          setSelectedId(row.id);
+                          if (inspectorOverlay) setOverlayInspOpen(true);
+                        }}
+                        onToggleCheck={handleToggleCheck}
+                        onToggleCheckAll={handleToggleCheckAll}
+                        onRowAction={handleRowAction}
+                        onUpdateConfig={handleUpdateTableConfig}
+                        onOpenTableConfig={() => setTableModalOpen(true)}
+                      />
+                    </div>
+                  </>
                 )}
-                {activeTab === 'offline_downloads' && (
-                  <DownloadsControlBar
-                    activeFilter={dlFilter}
-                    counts={dlCounts}
-                    selectedCount={checkedIds.size}
-                    ecoMode={settings.portable.eco_mode}
-                    telemetry={telemetry}
-                    engineLabel={
-                      downloadCfg.backend === 'hybrid'
-                        ? 'Hybrid (rqbit + aria2c)'
-                        : downloadCfg.backend === 'rqbit'
-                          ? 'librqbit (встроен.)'
-                          : downloadCfg.backend === 'aria2'
-                            ? 'aria2c'
-                            : 'TorrServer MatriX'
-                    }
-                    onSelectFilter={setDlFilter}
-                    onToggleEco={() => {
-                      const nextEco = !settings.portable.eco_mode;
-                      updateSettings({ ...settings, portable: { ...settings.portable, eco_mode: nextEco } });
-                      pushToast(nextEco ? 'Эко-режим: движки спят при простое' : 'Эко-режим отключён');
-                    }}
-                    onOpenAddMagnet={() => setAddTorrentOpen(true)}
-                    onResumeAll={() => {
-                      setMediaRows((prev) => prev.map((r) => (r.status === 'Пауза' ? { ...r, status: 'Загрузка' } : r)));
-                      pushToast('Все приостановленные загрузки возобновлены');
-                    }}
-                    onPauseAll={() => {
-                      setMediaRows((prev) => prev.map((r) => (r.status === 'Загрузка' ? { ...r, status: 'Пауза' } : r)));
-                      pushToast('Активные загрузки поставлены на паузу');
-                    }}
-                    onOpenFolder={() => void tauriBridge.revealUserDataFolder().then((msg) => pushToast(msg))}
-                    onClearWatched={() => {
-                      const prev = mediaRows;
-                      setMediaRows((cur) => cur.filter((r) => !(r.watched && (r.progress >= 1 || r.status.includes('Офлайн')))));
-                      showUndo('Просмотренные загрузки удалены', () => {
-                        setMediaRows(prev);
-                        setUndoAction(null);
-                      });
-                    }}
-                    onBulkStart={() => {
-                      setMediaRows((prev) => prev.map((r) => (checkedIds.has(r.id) ? { ...r, status: 'Загрузка' } : r)));
-                      pushToast(`Запущено загрузок: ${checkedIds.size}`);
-                    }}
-                    onBulkPause={() => {
-                      setMediaRows((prev) => prev.map((r) => (checkedIds.has(r.id) ? { ...r, status: 'Пауза' } : r)));
-                      pushToast(`На паузе: ${checkedIds.size}`);
-                    }}
-                    onBulkVerify={() => pushToast(`Запущена проверка BLAKE3 (${checkedIds.size} шт.)`)}
-                    onBulkDelete={() => {
-                      const prev = mediaRows;
-                      setMediaRows((cur) => cur.filter((r) => !checkedIds.has(r.id)));
-                      setCheckedIds(new Set());
-                      showUndo('Выбранные загрузки удалены', () => {
-                        setMediaRows(prev);
-                        setUndoAction(null);
-                      });
-                    }}
-                    onClearSelection={() => setCheckedIds(new Set())}
-                    onOpenEngineSettings={() => {
-                      setActiveTab('settings');
-                      setSettingsSubTab('downloads');
-                    }}
-                    onOpenStorageSettings={() => {
-                      setActiveTab('settings');
-                      setSettingsSubTab('storage');
-                    }}
-                  />
-                )}
-                {activeTab === 'releases' && (
-                  <ReleasesControlBar
-                    activeFilter={releaseFilter}
-                    counts={releaseCounts}
-                    selectedCount={checkedIds.size}
-                    clipboardMonitor={clipboardMonitor}
+
+                <div
+                  className={`telemetry-drop-zone${stripDropZone === 'bottom' ? ' drop-active-bottom' : ''}`}
+                  onDragOver={handleStripDragOver('bottom')}
+                  onDragLeave={() => setStripDropZone((z) => (z === 'bottom' ? null : z))}
+                  onDrop={handleStripDrop('bottom')}
+                  style={{ flexShrink: 0 }}
+                >
+                  {telPos === 'above_bottom' && (
+                    <TelemetryStripBar
+                      telemetry={telemetry}
+                      speedHistory={speedHistory}
+                      position={telPos}
+                      widgets={layout.telemetry_bar_widgets}
+                      onChangePosition={handleChangeTelemetryPosition}
+                      onChangeWidgets={handleChangeTelemetryWidgets}
+                    />
+                  )}
+                  <BottomStatusBar
+                    isTauri={isTauri}
                     telemetry={telemetry}
                     speedHistory={speedHistory}
-                    onSelectFilter={setReleaseFilter}
-                    onToggleClipboard={() => {
-                      setClipboardMonitor((v) => {
-                        pushToast(!v ? 'Мониторинг буфера обмена включён' : 'Мониторинг буфера обмена выключен');
-                        return !v;
-                      });
-                    }}
-                    onOpenAddTorrent={() => setAddTorrentOpen(true)}
-                    onDropRamCache={() => {
-                      void modulesBridge.dropMatrixCache().then((msg) => pushToast(msg));
-                    }}
-                    onExportM3uAll={() => pushToast(`M3U-плейлист сформирован (${mediaRows.length} раздач)`)}
-                    onExportJson={() => pushToast(`Экспортирован список раздач (${mediaRows.length} записей)`)}
-                    onBulkPlay={() => {
-                      const first = mediaRows.find((r) => checkedIds.has(r.id));
-                      if (first) handlePlayRow(first);
-                    }}
-                    onBulkFavorite={() => {
-                      setMediaRows((prev) => prev.map((r) => (checkedIds.has(r.id) ? { ...r, in_lib: true } : r)));
-                      pushToast(`Добавлено в избранное: ${checkedIds.size}`);
-                    }}
-                    onBulkCopyMagnet={() => {
-                      const magnets = mediaRows
-                        .filter((r) => checkedIds.has(r.id))
-                        .map((r) => `magnet:?xt=urn:btih:${r.infohash}`)
-                        .join('\n');
-                      navigator.clipboard?.writeText(magnets).catch(() => undefined);
-                      pushToast(`Скопировано magnet-ссылок: ${checkedIds.size}`);
-                    }}
-                    onBulkDelete={() => {
-                      const prev = mediaRows;
-                      setMediaRows((cur) => cur.filter((r) => !checkedIds.has(r.id)));
-                      setCheckedIds(new Set());
-                      showUndo('Выбранные раздачи удалены', () => {
-                        setMediaRows(prev);
-                        setUndoAction(null);
-                      });
-                    }}
-                    onClearSelection={() => setCheckedIds(new Set())}
-                    playlistFilter={releasePlaylist}
-                    onPlaylistFilterChange={setReleasePlaylist}
-                    sortMode={releaseSort}
-                    onSortModeChange={setReleaseSort}
-                    onQuickAddMagnet={(link) => {
-                      void (async () => {
-                        try {
-                          const created = await tauriBridge.addMatrixTorrent({ link, category: 'Мой' });
-                          setMediaRows((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
-                          setSelectedId(created.id);
-                          pushToast(`Добавлено в MatriX: ${created.title}`);
-                        } catch (err) {
-                          pushToast(`Ошибка добавления: ${err instanceof Error ? err.message : String(err)}`);
-                        }
-                      })();
-                    }}
+                    design={design}
+                    layout={layout}
+                    events={events}
+                    onToggleTracePopover={() => setTracePopOpen((v) => !v)}
+                    onSelectProfile={handleSelectProfile}
+                    onToggleAwg={() =>
+                      setTelemetry((prev) => ({
+                        ...prev,
+                        awg_mode: prev.awg_mode === 'auto' ? 'on' : prev.awg_mode === 'on' ? 'off' : 'auto',
+                      }))
+                    }
+                    onUpdateWidgets={handleUpdateBottomWidgets}
+                    onChangeTelemetryPosition={handleChangeTelemetryPosition}
+                    editMode={editMode}
                   />
-                )}
-                <HeaderStatusBar
-                  activeTab={activeTab}
-                  rows={visibleRows}
-                  selectedIds={checkedIds}
-                  tableConfig={activeTableConfig}
-                  telemetry={telemetry}
-                  ecoMode={settings.portable.eco_mode}
-                  design={design}
-                  layout={layout}
-                  onOpenHeaderModal={() => setHeaderModalOpen(true)}
-                  onOpenTableModal={() => setTableModalOpen(true)}
-                  onOpenTracePopover={() => setTracePopOpen(true)}
-                  editMode={editMode}
-                />
-                <UnifiedTableV2
-                  rows={visibleRows}
-                  config={activeTableConfig}
-                  design={design}
-                  layout={layout}
-                  selectedId={selectedRow?.id || null}
-                  checkedIds={checkedIds}
-                  skeletonMode={skeletonMode}
-                  editMode={editMode}
-                  onSelect={(row) => {
-                    setSelectedId(row.id);
-                    if (inspectorOverlay) setOverlayInspOpen(true);
-                  }}
-                  onToggleCheck={handleToggleCheck}
-                  onToggleCheckAll={handleToggleCheckAll}
-                  onRowAction={handleRowAction}
-                  onUpdateConfig={handleUpdateTableConfig}
-                  onOpenTableConfig={() => setTableModalOpen(true)}
-                />
-              </>
-            )}
-          </div>
+                </div>
+              </div>
 
-          {activeTab !== 'settings' && activeTab !== 'constructor' && activeTab !== 'community' && (
-            <RightInspector
-              row={selectedRow}
-              design={design}
-              layout={layout}
-              overlayMode={inspectorOverlay}
-              overlayOpen={overlayInspOpen}
-              onCloseOverlay={() => setOverlayInspOpen(false)}
-              onOpenZoneModal={setZoneModalId}
-              onPlayRow={(r) => handlePlayRow(r, 1)}
-              onPlayFile={(r, idx) => handlePlayRow(r, idx)}
-              onOpenTrailer={(r) => {
-                const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${r.title} ${r.year} трейлер`)}`;
-                void tauriBridge.openExternalUrl(url);
-                pushToast(`Открытие трейлера: ${r.title}`);
-              }}
-              onQuickSearch={(q) => {
-                setActiveTab('search_and_top');
-                setSearchQuery(q);
-                runSearchQuery(q);
-              }}
-              onRowAction={handleRowAction}
-              onUpdateNote={handleUpdateNote}
-              onToast={pushToast}
-              editMode={editMode}
-              activeTab={activeTab}
-            />
-          )}
-        </div>
-
-        <BottomStatusBar
-          isTauri={isTauri}
-          telemetry={telemetry}
-          design={design}
-          layout={layout}
-          events={events}
-          onToggleTracePopover={() => setTracePopOpen((v) => !v)}
-          onSelectProfile={handleSelectProfile}
-          onToggleAwg={() =>
-            setTelemetry((prev) => ({
-              ...prev,
-              awg_mode: prev.awg_mode === 'auto' ? 'on' : prev.awg_mode === 'on' ? 'off' : 'auto',
-            }))
-          }
-          editMode={editMode}
-        />
+              {swapped ? leftNode : rightNode}
+            </div>
+          );
+        })()}
 
         {drawerOpen && (
           <DesignDrawer

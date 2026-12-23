@@ -20,6 +20,8 @@ interface LeftSidebarProps {
   narrowHide: boolean;
   releasesCount?: number;
   downloadsCount?: number;
+  onRight?: boolean;
+  onSwapSides?: () => void;
 }
 
 const POWER_LABELS = ['MatriX', 'Загрузки', 'Tor', 'P2P', 'Lampa', 'AWG'];
@@ -39,6 +41,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   narrowHide,
   releasesCount = 154,
   downloadsCount = 7,
+  onRight = false,
+  onSwapSides,
 }) => {
   const [powerExpanded, setPowerExpanded] = useState(true);
   const [powerModes, setPowerModes] = useState<boolean[]>([true, true, false, false, true, true]);
@@ -46,6 +50,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   const [winProxyTarget, setWinProxyTarget] = useState<'AWG' | 'Tor'>('AWG');
   const [logoHovered, setLogoHovered] = useState(false);
   const [logoReplay, setLogoReplay] = useState(0);
+  const [dragOver, setDragOver] = useState(false);
 
   if (!layout.zones.left_nav.visible || layout.nav_position === 'top' || layout.active_device_profile === 'android') return null;
   const isRail = collapsed || narrowHide;
@@ -66,10 +71,27 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     <UiSurface
       as="aside"
       id="left-sidebar"
-      className={`left-sidebar${isRail ? ' rail' : ''}`}
+      className={`left-sidebar${isRail ? ' rail' : ''}${onRight ? ' on-right' : ''}${dragOver ? ' panel-drag-over' : ''}`}
       gridMode={gridMode}
       capsuleStyle={capStyle}
       editable={editMode}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes('text/asrx-panel')) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        if (!dragOver) setDragOver(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false);
+      }}
+      onDrop={(e) => {
+        const src = e.dataTransfer.getData('text/asrx-panel');
+        setDragOver(false);
+        if (src === 'right' && onSwapSides) {
+          e.preventDefault();
+          onSwapSides();
+        }
+      }}
     >
       <div className="zone-subhead" style={{ height: 44, padding: isRail ? '0 2px' : '0 8px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: isRail ? 2 : 8, minWidth: 0 }}>
@@ -105,15 +127,33 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             </span>
           </div>
         </div>
-        <button
-          type="button"
-          className="btn-icon gear-btn"
-          style={{ width: 20, height: 20 }}
-          onClick={() => onOpenZoneModal('left_nav')}
-          title="Настройки Зоны 1"
-        >
-          <ArgusIcon name="gear" size={12} />
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+          {!isRail && onSwapSides && (
+            <button
+              type="button"
+              draggable
+              className="btn-icon gear-btn dnd-grip"
+              style={{ width: 20, height: 20 }}
+              onDragStart={(e) => {
+                e.dataTransfer.setData('text/asrx-panel', 'left');
+                e.dataTransfer.effectAllowed = 'move';
+              }}
+              onClick={onSwapSides}
+              title="Перетащите к противоположной панели или нажмите, чтобы поменять стороны"
+            >
+              <ArgusIcon name="grip" size={12} />
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn-icon gear-btn"
+            style={{ width: 20, height: 20 }}
+            onClick={() => onOpenZoneModal('left_nav')}
+            title="Настройки Зоны 1"
+          >
+            <ArgusIcon name="gear" size={12} />
+          </button>
+        </div>
       </div>
 
       <div className="z1-list">

@@ -9,6 +9,9 @@ interface UiSurfaceProps {
   capsuleStyle?: CapsuleStyle | 'off';
   editable?: boolean;
   style?: React.CSSProperties;
+  onDragOver?: React.DragEventHandler<HTMLElement>;
+  onDragLeave?: React.DragEventHandler<HTMLElement>;
+  onDrop?: React.DragEventHandler<HTMLElement>;
   children: React.ReactNode;
 }
 
@@ -20,6 +23,9 @@ export const UiSurface: React.FC<UiSurfaceProps> = ({
   capsuleStyle,
   editable,
   style,
+  onDragOver,
+  onDragLeave,
+  onDrop,
   children,
 }) => {
   const gridCls =
@@ -36,7 +42,14 @@ export const UiSurface: React.FC<UiSurfaceProps> = ({
     .filter(Boolean)
     .join(' ');
   return (
-    <Tag id={id} className={classes} style={style}>
+    <Tag
+      id={id}
+      className={classes}
+      style={style}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+    >
       {children}
     </Tag>
   );
