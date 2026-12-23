@@ -273,16 +273,49 @@ impl ProcessManager {
         Ok(info)
     }
 
+    fn kill_pid_tree(pid: u32) {
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            let _ = Command::new("taskkill")
+                .args(["/F", "/T", "/PID", &pid.to_string()])
+                .creation_flags(CREATE_NO_WINDOW)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = Command::new("kill")
+                .args(["-TERM", &pid.to_string()])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        }
+    }
+
     pub fn stop(&self, userdata_dir: &Path, id: &str) -> Result<bool, String> {
         let entry = self
             .children
             .lock()
             .map_err(|_| "ProcessManager mutex poisoned".to_string())?
             .remove(id);
+        let marker_path = Self::pid_dir(userdata_dir).join(format!("{id}.pid"));
+        let marker_pid = fs::read_to_string(&marker_path)
+            .ok()
+            .and_then(|s| s.trim().parse::<u32>().ok());
         Self::remove_pid_marker(userdata_dir, id);
         if let Some(mut managed) = entry {
+            let pid = managed.child.id();
+            Self::kill_pid_tree(pid);
             let _ = managed.child.kill();
             let _ = managed.child.wait();
+            Ok(true)
+        } else if let Some(pid) = marker_pid {
+            Self::kill_pid_tree(pid);
             Ok(true)
         } else {
             Ok(false)
@@ -292,12 +325,33 @@ impl ProcessManager {
     pub fn stop_all(&self, userdata_dir: &Path) {
         let drained: Vec<(String, ManagedChild)> = match self.children.lock() {
             Ok(mut map) => map.drain().collect(),
-            Err(_) => return,
+            Err(_) => Vec::new(),
         };
+        let mut killed_pids = Vec::new();
         for (id, mut managed) in drained {
+            let pid = managed.child.id();
+            killed_pids.push(pid);
+            Self::kill_pid_tree(pid);
             let _ = managed.child.kill();
             let _ = managed.child.wait();
             Self::remove_pid_marker(userdata_dir, &id);
+        }
+        // Clean up any remaining PID markers (e.g. orphaned sidecars from earlier session).
+        let pdir = Self::pid_dir(userdata_dir);
+        if let Ok(entries) = fs::read_dir(&pdir) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if p.extension().and_then(|e| e.to_str()) == Some("pid") {
+                    if let Ok(raw) = fs::read_to_string(&p) {
+                        if let Ok(pid) = raw.trim().parse::<u32>() {
+                            if !killed_pids.contains(&pid) {
+                                Self::kill_pid_tree(pid);
+                            }
+                        }
+                    }
+                    let _ = fs::remove_file(&p);
+                }
+            }
         }
     }
 }

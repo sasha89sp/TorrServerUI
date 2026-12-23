@@ -300,6 +300,9 @@ export interface MediaRow {
   has_p2p?: boolean;
   poster_tint: string;
   poster_code: string;
+  poster_url?: string;
+  magnet?: string;
+  not_in_matrix?: boolean;
   infohash: string;
   note: string;
   files: string[];

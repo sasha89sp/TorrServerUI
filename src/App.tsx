@@ -650,7 +650,56 @@ export default function App() {
         ? searchRows
         : activeTab === 'offline_downloads'
           ? dlCombinedPool
-          : mediaRows;
+          : activePl
+            ? (() => {
+                const byHash = new Map(mediaRows.map((r) => [r.infohash.toLowerCase(), r]));
+                const missing: MediaRow[] = [];
+                for (const h of activePlOrder) {
+                  const low = h.toLowerCase();
+                  if (!byHash.has(low)) {
+                    missing.push({
+                      id: `pl-missing-${low}`,
+                      title: `${h.slice(0, 12)}…`,
+                      year: 0,
+                      type: 'Фильм',
+                      raw_name: h,
+                      studio: 'Плейлист',
+                      tracker: 'SQLite',
+                      playlist: activePl.name,
+                      quality: '—',
+                      hdr: '—',
+                      kp: null,
+                      imdb: null,
+                      seeds: 0,
+                      leechers: 0,
+                      peers: 0,
+                      size_gb: 0,
+                      downloaded_gb: 0,
+                      speed_dl_mb: 0,
+                      speed_ul_mb: 0,
+                      progress: 0,
+                      ratio: 0,
+                      eta: '—',
+                      status: 'Не в MatriX',
+                      date_ts: 0,
+                      in_lib: false,
+                      watched: false,
+                      resume: '—',
+                      opens: 0,
+                      poster_tint: '148, 163, 184',
+                      poster_code: 'PL',
+                      not_in_matrix: true,
+                      infohash: low,
+                      magnet: `magnet:?xt=urn:btih:${low}`,
+                      note: '',
+                      files: [],
+                      description: `Раздача есть в плейлисте «${activePl.name}», но ещё не добавлена в MatriX. Нажмите «Воспроизвести» или «Скачать», чтобы подгрузить её.`,
+                    });
+                  }
+                }
+                return [...mediaRows, ...missing];
+              })()
+            : mediaRows;
     const base = stressMode ? generateStressRows(rawBase, 1000) : rawBase;
     const toMs = (ts: number) => (ts > 0 && ts < 10_000_000_000 ? ts * 1000 : ts);
     const maxTsMs = base.reduce((acc, r) => Math.max(acc, toMs(r.date_ts)), 0);
@@ -1057,13 +1106,24 @@ export default function App() {
               : `Сохранено офлайн: ${row.title}`
           );
           break;
-        case 'act_download':
-          if (isTauri && /^[0-9a-f]{32,40}$/i.test(row.infohash)) {
+        case 'act_download': {
+          const magnetLink =
+            row.magnet && row.magnet.trim().startsWith('magnet:')
+              ? row.magnet.trim()
+              : /^[0-9a-z]{32,40}$/i.test(row.infohash)
+                ? `magnet:?xt=urn:btih:${row.infohash}`
+                : '';
+          if (isTauri) {
+            if (!magnetLink) {
+              pushToast(`Нет magnet-ссылки для «${row.title}»`);
+              break;
+            }
+            pushToast(`Добавление в rqbit: ${row.title}…`);
             void tauriBridge
-              .rqbitAddTorrent(`magnet:?xt=urn:btih:${row.infohash}`)
+              .rqbitAddTorrent(magnetLink)
               .then(() => {
                 void refreshRqbit();
-                pushToast(`Добавлено в rqbit: ${row.title}`);
+                pushToast(`Добавлено в «Загрузки офлайн»: ${row.title}`);
               })
               .catch((err) => {
                 pushToast(`Ошибка rqbit: ${err instanceof Error ? err.message : String(err)}`);
@@ -1079,6 +1139,7 @@ export default function App() {
           );
           pushToast(`Добавлено в «Загрузки офлайн»: ${row.title}`);
           break;
+        }
         case 'act_copy_magnet': {
           const magnet = `magnet:?xt=urn:btih:${row.infohash}`;
           navigator.clipboard?.writeText(magnet).catch(() => undefined);

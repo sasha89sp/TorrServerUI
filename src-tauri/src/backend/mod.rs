@@ -7,6 +7,7 @@ pub mod db_playlists;
 pub mod diagnostics;
 pub mod matrix;
 pub mod metadata;
+pub mod metadata_cascade;
 pub mod process_mgr;
 pub mod rqbit_client;
 pub mod search;

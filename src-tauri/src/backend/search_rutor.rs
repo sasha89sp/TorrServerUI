@@ -117,6 +117,7 @@ pub fn rutor_row_to_media_row(
         "poster_tint": if seeds > 50 { "52, 211, 153" } else { "76, 194, 255" },
         "poster_code": if poster_code.is_empty() { "RT".to_string() } else { poster_code },
         "infohash": infohash,
+        "magnet": magnet,
         "note": "",
         "files": [],
         "description": if topic_url.is_empty() {

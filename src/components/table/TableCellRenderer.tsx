@@ -78,9 +78,18 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = ({
           className="poster-badge"
           style={{
             background: `linear-gradient(145deg, rgba(${row.poster_tint}, 0.9), rgba(15, 23, 42, 0.95))`,
+            overflow: 'hidden',
           }}
         >
-          {row.poster_code}
+          {row.poster_url ? (
+            <img
+              src={row.poster_url}
+              alt=""
+              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+            />
+          ) : (
+            row.poster_code
+          )}
         </div>
         <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
           <span style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--text)' }}>

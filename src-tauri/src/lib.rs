@@ -98,6 +98,9 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
                 }
             }
             "quit" => {
+                if let Some(backend) = app.try_state::<Arc<BackendState>>() {
+                    backend.process_mgr.stop_all(&backend.userdata_dir);
+                }
                 app.exit(0);
             }
             _ => {}
@@ -278,6 +281,7 @@ pub fn run() {
             commands_metadata::get_metadata_keys_status,
             commands_metadata::save_metadata_keys,
             commands_metadata::test_metadata_lookup,
+            commands_metadata::resolve_media_metadata,
             commands_modules::load_search_config,
             commands_modules::save_search_config,
             commands_modules::get_search_secrets_info,

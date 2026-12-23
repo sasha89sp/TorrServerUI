@@ -66,16 +66,13 @@ fn select_os_asset(assets: &[Value]) -> (String, String, u64) {
     let keywords: &[&str] = if cfg!(target_os = "windows") {
         &[
             "tauri-windows-x64-portable.zip",
-            "windows-x64-portable.zip",
-            "windows-x64.exe",
-            "win-x64",
-            ".zip",
-            ".exe",
+            "tauri-windows-x64.exe",
+            "asrx-tauri-windows",
         ]
     } else if cfg!(target_os = "macos") {
-        &["macos", "darwin", ".dmg", ".zip"]
+        &["tauri-macos", "macos", "darwin", ".dmg"]
     } else {
-        &[".appimage", "linux", ".tar.gz", ".deb"]
+        &["tauri-linux", ".appimage", "linux"]
     };
 
     for kw in keywords {
@@ -96,6 +93,20 @@ fn select_os_asset(assets: &[Value]) -> (String, String, u64) {
         }
     }
     (String::new(), String::new(), 0)
+}
+
+fn extract_tauri_build_number(tag: &str) -> Option<u64> {
+    let lower = tag.to_ascii_lowercase();
+    for marker in ["-tauri.", "-tauri-", "tauri-rc-", "tauri-build."] {
+        if let Some(idx) = lower.rfind(marker) {
+            let rest = &lower[idx + marker.len()..];
+            let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+            if let Ok(n) = digits.parse::<u64>() {
+                return Some(n);
+            }
+        }
+    }
+    None
 }
 
 fn is_install_supported(name: &str) -> bool {
@@ -179,6 +190,18 @@ pub async fn check_github_update(
                 .trim()
                 .is_empty()
         })
+        // On Windows strictly ignore legacy Slint releases without a Tauri Windows asset.
+        .filter(|r| {
+            if !cfg!(target_os = "windows") {
+                return true;
+            }
+            let assets = r
+                .get("assets")
+                .and_then(|v| v.as_array())
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            !select_os_asset(assets).1.is_empty()
+        })
         .collect();
 
     let pick_best = |allow_pre: bool| -> Option<&Value> {
@@ -189,11 +212,19 @@ pub async fn check_github_update(
                 continue;
             }
             let tag = cand.get("tag_name").and_then(|v| v.as_str()).unwrap_or("");
+            let pub_at = cand.get("published_at").and_then(|v| v.as_str()).unwrap_or("");
             match best {
                 None => best = Some(*cand),
                 Some(cur) => {
                     let cur_tag = cur.get("tag_name").and_then(|v| v.as_str()).unwrap_or("");
-                    if is_newer_version(cur_tag, tag) {
+                    let cur_pub = cur.get("published_at").and_then(|v| v.as_str()).unwrap_or("");
+                    let cand_bn = extract_tauri_build_number(tag);
+                    let cur_bn = extract_tauri_build_number(cur_tag);
+                    if let (Some(a), Some(b)) = (cand_bn, cur_bn) {
+                        if a > b {
+                            best = Some(*cand);
+                        }
+                    } else if is_newer_version(cur_tag, tag) || (!is_newer_version(tag, cur_tag) && pub_at > cur_pub) {
                         best = Some(*cand);
                     }
                 }
@@ -215,7 +246,7 @@ pub async fn check_github_update(
             asset_size_bytes: 0,
             checksums_url: None,
             install_supported: false,
-            notes_preview: "Опубликованных релизов пока нет.".to_string(),
+            notes_preview: "Опубликованных релизов Tauri v2 для Windows пока нет.".to_string(),
             error: None,
         };
     };
@@ -227,7 +258,18 @@ pub async fn check_github_update(
         .trim()
         .to_string();
     let prerelease = rel.get("prerelease").and_then(|v| v.as_bool()).unwrap_or(false);
-    let has_update = is_newer_version(&current, &tag);
+    let current_build_num: u64 = option_env!("ASRX_BUILD_NUMBER")
+        .and_then(|s| s.parse::<u64>().ok())
+        .unwrap_or(0);
+    let has_update = if let Some(remote_bn) = extract_tauri_build_number(&tag) {
+        if current_build_num > 0 {
+            remote_bn > current_build_num
+        } else {
+            true
+        }
+    } else {
+        is_newer_version(&current, &tag)
+    };
     let release_url = rel
         .get("html_url")
         .and_then(|v| v.as_str())

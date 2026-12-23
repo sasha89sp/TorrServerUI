@@ -69,3 +69,16 @@ export interface MetadataProbeResult {
   latency_ms: number;
   error: string | null;
 }
+
+export interface ResolvedMetadata {
+  title: string;
+  year: number | null;
+  poster_url: string | null;
+  description: string;
+  kp_rating: number | null;
+  imdb_rating: number | null;
+  source: string;
+  cached: boolean;
+  latency_ms: number;
+  fetched_at: number;
+}

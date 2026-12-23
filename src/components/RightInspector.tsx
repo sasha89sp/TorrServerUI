@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { metadataBridge } from '../api/metadataBridge';
 import type { DesignConfig, LayoutConfig, MediaRow, TabId, ZoneId } from '../types/argus';
+import type { ResolvedMetadata } from '../types/metadata';
 import type { PlaylistRecord } from '../types/stage3';
 import { ArgusIcon } from './ArgusIcon';
 import { UiBadge } from './primitives/UiBadge';
@@ -69,14 +71,29 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   const [onlyVideo, setOnlyVideo] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<Set<string>>(() => new Set());
   const [dragOver, setDragOver] = useState(false);
+  const [resolvedMeta, setResolvedMeta] = useState<ResolvedMetadata | null>(null);
+  const [posterErr, setPosterErr] = useState(false);
 
   useEffect(() => {
+    setPosterErr(false);
+    setResolvedMeta(null);
     if (!row) {
       setSelectedFiles(new Set());
       return;
     }
     setSelectedFiles(new Set(row.files.slice(0, 1)));
-  }, [row?.id]);
+    const isMusic = row.type === 'Трек' || row.type === 'Альбом' || row.type === 'Плейлист';
+    if (isMusic || row.not_in_matrix) return;
+    let alive = true;
+    void metadataBridge
+      .resolveMediaMetadata(row.title, row.year > 1900 ? row.year : null, row.type === 'Сериал', false)
+      .then((res) => {
+        if (alive && res) setResolvedMeta(res);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [row?.id, row?.title]);
 
   if (!layout.zones.inspector.visible) return null;
   if (overlayMode && !overlayOpen) return null;
@@ -211,6 +228,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       height: 86,
                       borderRadius: 5,
                       flexShrink: 0,
+                      overflow: 'hidden',
                       background: `linear-gradient(155deg, rgba(${row.poster_tint}, 0.92), rgba(${row.poster_tint}, 0.3))`,
                       border: '1px solid rgba(255,255,255,0.14)',
                       display: 'flex',
@@ -221,7 +239,16 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       color: '#f8fafc',
                     }}
                   >
-                    {row.poster_code}
+                    {!posterErr && (resolvedMeta?.poster_url || row.poster_url) ? (
+                      <img
+                        src={resolvedMeta?.poster_url || row.poster_url}
+                        alt={row.title}
+                        onError={() => setPosterErr(true)}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                      />
+                    ) : (
+                      row.poster_code
+                    )}
                   </div>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ fontWeight: 600, fontSize: 13.5, lineHeight: 1.25 }}>
@@ -230,11 +257,16 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     <div style={{ fontSize: 11.2, color: 'var(--text-muted)', marginTop: 3 }}>
                       {isMusicRow
                         ? `${row.artist || 'Неизвестный'} · ${row.album || row.source || row.tracker}`
-                        : `${row.year} · ${row.type} · ${row.tracker}`}
+                        : `${resolvedMeta?.year || row.year || '—'} · ${row.type} · ${row.tracker}`}
                     </div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 7 }}>
-                      {row.kp && <UiBadge tone="amber">КП {row.kp.toFixed(1)}</UiBadge>}
-                      {row.imdb && <UiBadge tone="accent">IMDb {row.imdb.toFixed(1)}</UiBadge>}
+                      {(row.kp || resolvedMeta?.kp_rating) && (
+                        <UiBadge tone="amber">КП {(row.kp || resolvedMeta?.kp_rating)!.toFixed(1)}</UiBadge>
+                      )}
+                      {(row.imdb || resolvedMeta?.imdb_rating) && (
+                        <UiBadge tone="accent">IMDb {(row.imdb || resolvedMeta?.imdb_rating)!.toFixed(1)}</UiBadge>
+                      )}
+                      {resolvedMeta?.source && <UiBadge tone="muted">{resolvedMeta.source}</UiBadge>}
                       {row.format && <UiBadge tone="accent">{row.format}</UiBadge>}
                       {row.rgain && <UiBadge tone="emerald">RG {row.rgain}</UiBadge>}
                     </div>

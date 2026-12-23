@@ -19,7 +19,7 @@ on:
       - ".github/workflows/build-tauri.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-windows-portable:
@@ -27,6 +27,7 @@ jobs:
     runs-on: windows-latest
     env:
       CARGO_TERM_COLOR: always
+      ASRX_BUILD_NUMBER: ${{ github.run_number }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -161,11 +162,36 @@ jobs:
             AsrX-tauri-windows-x64-portable.zip
           if-no-files-found: error
 
+      - name: Generate SHA-256 checksums for Tauri Windows release
+        shell: pwsh
+        run: |
+          $lines = @()
+          foreach ($f in @("AsrX-tauri-windows-x64-portable.zip", "AsrX-tauri-windows-x64.exe")) {
+            $h = (Get-FileHash -Path $f -Algorithm SHA256).Hash.ToLower()
+            $lines += "$h  $f"
+          }
+          $lines | Out-File -FilePath "checksums.txt" -Encoding ascii
+
+      - name: Publish Tauri Windows prerelease on push
+        if: github.event_name == 'push'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "v1.5.1-tauri.${{ github.run_number }}"
+          name: "AsrX Tauri v2 (build #${{ github.run_number }})"
+          prerelease: true
+          make_latest: "false"
+          body: "Автоматическая сборка Windows x64 Tauri v2 для коммита ${{ github.sha }}."
+          files: |
+            AsrX-tauri-windows-x64-portable.zip
+            AsrX-tauri-windows-x64.exe
+            checksums.txt
+
   build-macos:
     if: ${{ inputs.platforms == '' || inputs.platforms == 'all' || inputs.platforms == 'macos' }}
     runs-on: macos-latest
     env:
       CARGO_TERM_COLOR: always
+      ASRX_BUILD_NUMBER: ${{ github.run_number }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -213,6 +239,7 @@ jobs:
     runs-on: ubuntu-22.04
     env:
       CARGO_TERM_COLOR: always
+      ASRX_BUILD_NUMBER: ${{ github.run_number }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

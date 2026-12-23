@@ -172,6 +172,15 @@ fn mask_secret(raw: &str) -> String {
     format!("••••{tail}")
 }
 
+pub fn read_local_keys(userdata_dir: &Path) -> (String, String) {
+    let path = metadata_keys_path(userdata_dir);
+    let keys: LocalMetadataKeys = fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
+    (keys.kinopoisk_api_key.trim().to_string(), keys.tmdb_api_key.trim().to_string())
+}
+
 pub fn get_keys_status(userdata_dir: &Path) -> MetadataKeysStatus {
     let path = metadata_keys_path(userdata_dir);
     let keys: LocalMetadataKeys = fs::read_to_string(&path)

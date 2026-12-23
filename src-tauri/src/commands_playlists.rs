@@ -270,11 +270,16 @@ pub async fn rqbit_add_torrent(
 ) -> Result<Value, String> {
     if !probe_rqbit(&backend.http).await {
         backend.process_mgr.start(&backend.userdata_dir, "rqbit")?;
-        for _ in 0..20 {
+        let mut ready = false;
+        for _ in 0..35 {
             if probe_rqbit(&backend.http).await {
+                ready = true;
                 break;
             }
             tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        }
+        if !ready {
+            return Err("rqbit.exe запущен, но API 127.0.0.1:3030 не ответил за 7 с".to_string());
         }
     }
     let res = add_rqbit_torrent(&backend.http, &link).await?;

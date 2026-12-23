@@ -10,6 +10,7 @@ use crate::backend::metadata::{
     clear_cache, get_cache_stats, get_keys_status, load_metadata_settings, probe_metadata_cascade,
     save_keys, save_metadata_settings, MetadataCacheStats, MetadataKeysStatus, MetadataProbeResult,
 };
+use crate::backend::metadata_cascade::{resolve_media_metadata as resolve_cascade, ResolvedMetadata};
 use crate::backend::BackendState;
 
 #[tauri::command]
@@ -117,4 +118,23 @@ pub async fn test_metadata_lookup(
         None,
     );
     Ok(res)
+}
+
+#[tauri::command]
+pub async fn resolve_media_metadata(
+    backend: State<'_, Arc<BackendState>>,
+    title: String,
+    year_hint: Option<u16>,
+    is_series: Option<bool>,
+    force_refresh: Option<bool>,
+) -> Result<Option<ResolvedMetadata>, String> {
+    Ok(resolve_cascade(
+        &backend.http,
+        &backend.userdata_dir,
+        &title,
+        year_hint,
+        is_series.unwrap_or(false),
+        force_refresh.unwrap_or(false),
+    )
+    .await)
 }

@@ -4,6 +4,7 @@ import {
   type MetadataKeysStatus,
   type MetadataProbeResult,
   type MetadataSettingsConfig,
+  type ResolvedMetadata,
 } from '../types/metadata';
 import { pushMockActivity } from './mockBackend';
 import { invokeTauri, isTauriRuntime } from './tauriBridge';
@@ -187,5 +188,24 @@ export const metadataBridge = {
       latency_ms: 74,
       error: null,
     };
+  },
+
+  async resolveMediaMetadata(
+    title: string,
+    yearHint?: number | null,
+    isSeries = false,
+    forceRefresh = false
+  ): Promise<ResolvedMetadata | null> {
+    if (!isTauriRuntime()) return null;
+    try {
+      return await invokeTauri<ResolvedMetadata | null>('resolve_media_metadata', {
+        title,
+        yearHint: yearHint ?? null,
+        isSeries,
+        forceRefresh,
+      });
+    } catch {
+      return null;
+    }
   },
 };
