@@ -50,3 +50,21 @@ export interface AddTorrentPayload {
   title?: string;
   category?: string;
 }
+
+export interface RunningSidecarInfo {
+  id: string;
+  pid: number;
+  path: string;
+}
+
+export interface AppUpdateCheckResult {
+  current_version: string;
+  latest_version: string;
+  has_update: boolean;
+  release_url: string;
+  asset_name: string;
+  asset_url: string;
+  notes_preview: string;
+  error: string | null;
+}
+

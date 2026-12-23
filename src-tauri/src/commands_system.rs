@@ -7,11 +7,13 @@ use serde_json::Value;
 use tauri::{AppHandle, State};
 
 use crate::backend::activity::emit_activity;
+use crate::backend::process_mgr::RunningSidecarInfo;
 use crate::backend::sidecars::{
     export_profile_zip, inspect_all_sidecars, launch_external_player, list_snapshots,
     load_snapshot_payload, probe_webdav, save_snapshot, ProfileArchiveResult, ProfileSnapshotMeta,
     SidecarInfo, WebDavProbeResult,
 };
+use crate::backend::updater::{check_github_update, AppUpdateCheckResult};
 use crate::backend::BackendState;
 
 #[tauri::command]
@@ -133,3 +135,100 @@ pub fn reveal_userdata_folder(backend: State<'_, Arc<BackendState>>) -> Result<S
     res.map_err(|e| format!("Не удалось открыть папку: {e}"))?;
     Ok(path.to_string_lossy().to_string())
 }
+
+#[tauri::command]
+pub fn start_sidecar_process(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    id: String,
+) -> Result<RunningSidecarInfo, String> {
+    let info = backend.process_mgr.start(&backend.userdata_dir, &id)?;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Sidecar",
+        "ok",
+        "Запуск сайдкара",
+        &format!("Запущен {id} (PID {})", info.pid),
+        "ProcessManager",
+        15,
+        None,
+    );
+    Ok(info)
+}
+
+#[tauri::command]
+pub fn stop_sidecar_process(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    id: String,
+) -> Result<bool, String> {
+    let stopped = backend.process_mgr.stop(&backend.userdata_dir, &id)?;
+    let msg = if stopped {
+        format!("Остановлен процесс {id}")
+    } else {
+        format!("Процесс {id} не был запущен")
+    };
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Sidecar",
+        if stopped { "ok" } else { "warn" },
+        "Остановка сайдкара",
+        &msg,
+        "ProcessManager",
+        10,
+        None,
+    );
+    Ok(stopped)
+}
+
+#[tauri::command]
+pub fn get_running_sidecars(backend: State<'_, Arc<BackendState>>) -> Vec<RunningSidecarInfo> {
+    backend.process_mgr.list_running(&backend.userdata_dir)
+}
+
+#[tauri::command]
+pub async fn check_app_update(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    repo: Option<String>,
+) -> Result<AppUpdateCheckResult, String> {
+    let res = check_github_update(&backend.http, repo.as_deref()).await;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Обновление",
+        if res.error.is_some() { "warn" } else { "ok" },
+        "Проверка релизов GitHub",
+        &if let Some(err) = &res.error {
+            format!("Ошибка проверки: {err}")
+        } else if res.has_update {
+            format!("Доступна версия {} (текущая {})", res.latest_version, res.current_version)
+        } else {
+            format!("Актуальная версия {}", res.current_version)
+        },
+        "GitHub Releases",
+        120,
+        None,
+    );
+    Ok(res)
+}
+
+#[tauri::command]
+pub fn open_external_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !trimmed.starts_with("https://") && !trimmed.starts_with("http://") {
+        return Err("Разрешены только http:// и https:// ссылки".to_string());
+    }
+    let res = if cfg!(target_os = "windows") {
+        Command::new("cmd").args(["/C", "start", "", trimmed]).spawn()
+    } else if cfg!(target_os = "macos") {
+        Command::new("open").arg(trimmed).spawn()
+    } else {
+        Command::new("xdg-open").arg(trimmed).spawn()
+    };
+    res.map_err(|e| format!("Не удалось открыть ссылку: {e}"))?;
+    Ok(())
+}
+

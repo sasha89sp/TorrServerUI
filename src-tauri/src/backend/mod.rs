@@ -4,8 +4,10 @@
 pub mod activity;
 pub mod db;
 pub mod matrix;
+pub mod process_mgr;
 pub mod search;
 pub mod sidecars;
+pub mod updater;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -16,6 +18,7 @@ use sysinfo::{Disks, System};
 use tokio::sync::RwLock;
 
 use crate::backend::db::AppDb;
+use crate::backend::process_mgr::ProcessManager;
 
 pub struct BackendState {
     pub userdata_dir: PathBuf,
@@ -25,6 +28,7 @@ pub struct BackendState {
     pub matrix_url: Arc<RwLock<String>>,
     pub sys: Arc<Mutex<System>>,
     pub disks: Arc<Mutex<Disks>>,
+    pub process_mgr: Arc<ProcessManager>,
 }
 
 impl BackendState {
@@ -58,6 +62,7 @@ impl BackendState {
             matrix_url: Arc::new(RwLock::new(initial_url)),
             sys: Arc::new(Mutex::new(sys)),
             disks: Arc::new(Mutex::new(disks)),
+            process_mgr: Arc::new(ProcessManager::default()),
         }
     }
 

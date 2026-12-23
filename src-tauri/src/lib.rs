@@ -171,7 +171,19 @@ pub fn run() {
             commands_system::load_profile_snapshot,
             commands_system::export_profile_archive_zip,
             commands_system::reveal_userdata_folder,
+            commands_system::start_sidecar_process,
+            commands_system::stop_sidecar_process,
+            commands_system::get_running_sidecars,
+            commands_system::check_app_update,
+            commands_system::open_external_url,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running AsrX Tauri v2 application");
+        .build(tauri::generate_context!())
+        .expect("error while building AsrX Tauri v2 application")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                if let Some(backend) = app.try_state::<Arc<BackendState>>() {
+                    backend.process_mgr.stop_all(&backend.userdata_dir);
+                }
+            }
+        });
 }

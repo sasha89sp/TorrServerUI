@@ -11,12 +11,12 @@ import type {
 } from '../types/argus';
 import type { MatrixProbeResult, WebDavProbeResult } from '../types/stage3';
 import { ArgusIcon } from './ArgusIcon';
-import { AsrxIconCanvas } from './AsrxIconCanvas';
 import { IconStudioSection } from './IconStudioSection';
 import { UiBadge } from './primitives/UiBadge';
 import { UiButton, UiSelect, UiSlider, UiSwitch } from './primitives/UiControl';
 import { UiSettingsRow } from './primitives/UiSettingsRow';
 import { UiSurface } from './primitives/UiSurface';
+import { AboutUpdatesPanel } from './settings/AboutUpdatesPanel';
 import { SidecarHubPanel } from './settings/SidecarHubPanel';
 
 interface SettingsViewProps {
@@ -49,7 +49,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onToast,
 }) => {
   const [query, setQuery] = useState('');
-  const [aboutReplay, setAboutReplay] = useState(0);
   const [monitorFilter, setMonitorFilter] = useState<'all' | 'warn' | 'error'>('all');
   const [matrixUrl, setMatrixUrl] = useState(settings.device_local.torrserver_url || 'http://127.0.0.1:8090');
   const [matrixProbe, setMatrixProbe] = useState<MatrixProbeResult | null>(null);
@@ -325,32 +324,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         )}
 
         {activeSubTab === 'about' && (
-          <section className="set-group">
-            <div className="set-group-head"><span>О программе AsrX</span><span className="tnum mono">v1.5.0</span></div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 20, padding: 20 }}>
-              <div onClick={() => setAboutReplay((n) => n + 1)} style={{ cursor: 'pointer' }} title="Кликните для сборки">
-                <AsrxIconCanvas
-                  size={96}
-                  styleId={design.icon_system.header.style}
-                  mode="swarm"
-                  gridSize={design.icon_system.grid_size}
-                  seamOpacityPct={design.icon_system.seam_opacity_pct}
-                  enabled={design.icon_system.enabled}
-                  glow
-                  replayKey={aboutReplay}
-                />
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div style={{ fontSize: 20, fontWeight: 700 }}>AsrX (TorrServerUI)</div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                  Параллельная миграция Rust + Tauri v2 · Этап 3 (живые IPC, SQLite WAL, MatriX, Sidecar Hub, JacRed, WebDAV).
-                </div>
-                <div style={{ fontSize: 11.2, color: 'var(--text-dim)' }}>
-                  Ядро: TorrServer / MatriX · librqbit · aria2c · libmpv · AmneziaWG / Tor · WebDAV E2EE · SQLite WAL.
-                </div>
-              </div>
-            </div>
-          </section>
+          <AboutUpdatesPanel design={design} onToast={onToast} />
         )}
 
         {activeSubTab === 'system' && (

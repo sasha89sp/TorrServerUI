@@ -1308,3 +1308,15 @@
 
 
 
+
+
+## ADR-107 — Этап 4 параллельной миграции: управление жизненным циклом сайдкаров, проверка обновлений GitHub и план переключения (`2026-12-23`)
+- **Контекст:** После подключения живых IPC, SQLite WAL, MatriX, Sidecar Hub и WebDAV (ADR-106) требовалось завершить подготовку Tauri v2 ветки к реальной эксплуатации и безопасному переключению со Slint: управлять запуском/остановкой внешних демонов без зомби-процессов, проверять новые релизы GitHub, получать отчёт о размерах артефактов в CI и зафиксировать критерии cutover/rollback.
+- **Решение:**
+  - **Оркестратор процессов (`src-tauri/src/backend/process_mgr.rs`):** `ProcessManager` с `start`/`stop`/`list_running`/`stop_all`, PID-маркерами в `UserData/pids/`, скрытой консолью Windows (`CREATE_NO_WINDOW = 0x0800_0000`), дефолтными аргументами для `matrix`, `aria2c`, `rqbit`, `asrx_p2p` и гарантированным завершением всех дочерних процессов по `tauri::RunEvent::Exit` в `src-tauri/src/lib.rs`.
+  - **Проверка обновлений (`src-tauri/src/backend/updater.rs`):** опрос GitHub Releases API (`sasha89sp/TorrServerUI`), сравнение semver-кортежей, подбор платформенного ассета (`.zip`/`.exe`, `.dmg`, `.AppImage`/`.deb`) и безопасное открытие внешних `http/https`-ссылок (`open_external_url`).
+  - **5 новых IPC-команд (`src-tauri/src/commands_system.rs`):** `start_sidecar_process`, `stop_sidecar_process`, `get_running_sidecars`, `check_app_update`, `open_external_url` с записью событий в `torrserver-ui.log` и `asrx://activity`.
+  - **CI (`build-tauri.yml`):** добавлен триггер `crates/core/**` и шаги **Size Report** (`$GITHUB_STEP_SUMMARY`) для Windows, macOS и Linux.
+  - **Фронтенд (`src/types/stage3.ts`, `src/api/tauriBridge.ts`, `SidecarHubPanel.tsx`, `AboutUpdatesPanel.tsx`, `SettingsView.tsx`):** бейджи PID и кнопки **Запуск / Стоп** в Sidecar Hub; вынесенный модуль `AboutUpdatesPanel.tsx` (кнопка «Проверить обновления AsrX», «Открыть релизы», заметки релиза и интерактивный QA-чеклист из 6 пунктов).
+  - **Документ переключения (`MIGRATION_CHECKLIST.md`):** таблица паритета, порядок проверки CI, критерии cutover и план мгновенного отката на нетронутый Slint workspace.
+- **Причина:** Полностью закрывает функциональный цикл параллельной ветки Tauri v2 перед ручной верификацией реальных бинарников в GitHub Actions и решением о переключении релизов, не затрагивая рабочий Slint-клиент.

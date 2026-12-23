@@ -49,7 +49,7 @@ pub struct ProfileArchiveResult {
 
 const MAX_SNAPSHOTS: usize = 5;
 
-fn sidecar_specs() -> Vec<(&'static str, &'static str, &'static [&'static str])> {
+pub fn sidecar_specs() -> Vec<(&'static str, &'static str, &'static [&'static str])> {
     if cfg!(target_os = "windows") {
         vec![
             ("matrix", "TorrServer MatriX", &["TorrServer-windows-amd64.exe", "TorrServer.exe"]),

@@ -137,7 +137,7 @@ pub async fn run_search(
         }
     }
     for d in DEFAULT_JACRED_MIRRORS {
-        if !mirrors.iter().any(|x| x == d) {
+        if !mirrors.iter().any(|x| x == *d) {
             mirrors.push((*d).to_string());
         }
     }

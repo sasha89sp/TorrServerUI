@@ -11,6 +11,7 @@ on:
   push:
     paths:
       - "src-tauri/**"
+      - "crates/core/**"
       - "src/**"
       - "index.html"
       - "package.json"
@@ -65,6 +66,22 @@ jobs:
           }
           Compress-Archive -Path "$stage/*" -DestinationPath "AsrX-tauri-windows-x64-portable.zip" -Force
 
+      - name: Windows size report
+        shell: pwsh
+        run: |
+          $exeMB = [math]::Round((Get-Item "AsrX-tauri-windows-x64.exe").Length / 1MB, 2)
+          $zipMB = [math]::Round((Get-Item "AsrX-tauri-windows-x64-portable.zip").Length / 1MB, 2)
+          $distBytes = (Get-ChildItem -Recurse "dist" -File | Measure-Object -Property Length -Sum).Sum
+          $distMB = [math]::Round($distBytes / 1MB, 2)
+          @"
+          ### Tauri v2 Size Report — Windows x64
+          | Artifact | Size |
+          | --- | ---: |
+          | \`AsrX.exe\` | $exeMB MB |
+          | \`AsrX-tauri-windows-x64-portable.zip\` | $zipMB MB |
+          | Frontend \`dist/\` | $distMB MB |
+          "@ | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
       - name: Upload Windows portable artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -103,6 +120,17 @@ jobs:
 
       - name: Build Tauri v2 macOS DMG
         run: npx --yes @tauri-apps/cli@^2 build --bundles dmg --config src-tauri/tauri.conf.json
+
+      - name: macOS size report
+        shell: bash
+        run: |
+          echo "### Tauri v2 Size Report — macOS" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Artifact | Size |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| --- | ---: |" >> "$GITHUB_STEP_SUMMARY"
+          for f in src-tauri/target/release/bundle/dmg/*.dmg; do
+            echo "| \`$(basename "$f")\` | $(du -h "$f" | cut -f1) |" >> "$GITHUB_STEP_SUMMARY"
+          done
+          echo "| Frontend \`dist/\` | $(du -sh dist | cut -f1) |" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload macOS DMG artifact
         uses: actions/upload-artifact@v4
@@ -155,6 +183,17 @@ jobs:
 
       - name: Build Tauri v2 Linux AppImage
         run: npx --yes @tauri-apps/cli@^2 build --bundles appimage --config src-tauri/tauri.conf.json
+
+      - name: Linux size report
+        shell: bash
+        run: |
+          echo "### Tauri v2 Size Report — Linux" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Artifact | Size |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| --- | ---: |" >> "$GITHUB_STEP_SUMMARY"
+          for f in src-tauri/target/release/bundle/appimage/*.AppImage; do
+            echo "| \`$(basename "$f")\` | $(du -h "$f" | cut -f1) |" >> "$GITHUB_STEP_SUMMARY"
+          done
+          echo "| Frontend \`dist/\` | $(du -sh dist | cut -f1) |" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Linux AppImage artifact
         uses: actions/upload-artifact@v4

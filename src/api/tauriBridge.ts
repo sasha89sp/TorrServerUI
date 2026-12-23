@@ -17,10 +17,12 @@ import type {
 } from '../types/argus';
 import type {
   AddTorrentPayload,
+  AppUpdateCheckResult,
   MatrixProbeResult,
   P2pMessageRecord,
   ProfileArchiveResult,
   ProfileSnapshotMeta,
+  RunningSidecarInfo,
   SidecarInfo,
   WebDavProbeResult,
 } from '../types/stage3';
@@ -631,4 +633,110 @@ export const tauriBridge = {
     }
     return 'Открытие папки UserData доступно в собранном Tauri-приложении';
   },
+
+  // --- Stage 4 managed sidecars, updater, and safe external links ---
+
+  async getRunningSidecars(): Promise<RunningSidecarInfo[]> {
+    if (isTauriRuntime()) {
+      try {
+        return await invokeTauri<RunningSidecarInfo[]>('get_running_sidecars');
+      } catch {
+        return [];
+      }
+    }
+    return [...previewRunningSidecars.values()];
+  },
+
+  async startSidecar(id: string): Promise<RunningSidecarInfo> {
+    if (isTauriRuntime()) {
+      return invokeTauri<RunningSidecarInfo>('start_sidecar_process', { id });
+    }
+    const found = MOCK_SIDECARS.find((s) => s.id === id);
+    if (!found || !found.found) {
+      throw new Error(`Бинарник ${id} не найден рядом с AsrX.exe или в UserData/Bin/`);
+    }
+    const info: RunningSidecarInfo = {
+      id,
+      pid: 14000 + Math.floor(Math.random() * 9000),
+      path: found.path,
+    };
+    previewRunningSidecars.set(id, info);
+    pushMockActivity({
+      trace_id: `tr-sc-start-${Date.now()}`,
+      action_title: 'Запуск сайдкара',
+      module: 'Sidecar',
+      status: 'ok',
+      message: `Preview: запущен ${id} (PID ${info.pid})`,
+      source: 'Mock ProcessManager',
+      duration_ms: 15,
+    });
+    return info;
+  },
+
+  async stopSidecar(id: string): Promise<boolean> {
+    if (isTauriRuntime()) {
+      return invokeTauri<boolean>('stop_sidecar_process', { id });
+    }
+    const had = previewRunningSidecars.delete(id);
+    pushMockActivity({
+      trace_id: `tr-sc-stop-${Date.now()}`,
+      action_title: 'Остановка сайдкара',
+      module: 'Sidecar',
+      status: had ? 'ok' : 'warn',
+      message: had ? `Preview: остановлен процесс ${id}` : `Preview: процесс ${id} не был запущен`,
+      source: 'Mock ProcessManager',
+      duration_ms: 10,
+    });
+    return had;
+  },
+
+  async checkAppUpdate(repo?: string): Promise<AppUpdateCheckResult> {
+    if (isTauriRuntime()) {
+      return invokeTauri<AppUpdateCheckResult>('check_app_update', { repo });
+    }
+    pushMockActivity({
+      trace_id: `tr-upd-${Date.now()}`,
+      action_title: 'Проверка релизов GitHub',
+      module: 'Обновление',
+      status: 'ok',
+      message: 'Preview: актуальная версия v1.5.0 (sasha89sp/TorrServerUI)',
+      source: 'Mock GitHub Releases',
+      duration_ms: 92,
+    });
+    return {
+      current_version: '1.5.0',
+      latest_version: 'v1.5.0',
+      has_update: false,
+      release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
+      asset_name: 'AsrX-tauri-windows-x64-portable.zip',
+      asset_url: '',
+      notes_preview: 'Этап 4 (предпросмотр): управление процессами сайдкаров, проверка обновлений GitHub и план переключения на Tauri v2.',
+      error: null,
+    };
+  },
+
+  async openExternalUrl(url: string): Promise<void> {
+    const trimmed = url.trim();
+    if (!/^https?:\/\//i.test(trimmed)) {
+      throw new Error('Разрешены только http:// и https:// ссылки');
+    }
+    if (isTauriRuntime()) {
+      await invokeTauri('open_external_url', { url: trimmed });
+      return;
+    }
+    pushMockActivity({
+      trace_id: `tr-url-${Date.now()}`,
+      action_title: 'Внешняя ссылка',
+      module: 'Система',
+      status: 'ok',
+      message: `Preview: ${trimmed}`,
+      source: 'Mock Launcher',
+      duration_ms: 4,
+    });
+  },
 };
+
+const previewRunningSidecars = new Map<string, RunningSidecarInfo>([
+  ['matrix', { id: 'matrix', pid: 18420, path: './TorrServer-windows-amd64.exe' }],
+]);
+
