@@ -58,7 +58,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: tauri-sidecars-win-x64
-          key: tauri-win-core-sidecars-v1
+          key: tauri-win-core-sidecars-v2
 
       - name: Bundle built-in MatriX, mpv.exe, and rqbit.exe
         shell: pwsh
@@ -116,6 +116,37 @@ jobs:
             }
           }
 
+          # 4. aria2c.exe (HTTP/magnet companion downloader)
+          $a2 = Join-Path $sdir "aria2c.exe"
+          if (-not ((Test-Path $a2) -and (Get-Item $a2).Length -gt 1000000)) {
+            try {
+              $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/aria2/aria2/releases/latest" -Headers $headers -TimeoutSec 30
+              $zipAsset = $rel.assets | Where-Object { $_.name -match 'win-64bit-build1\.zip$' } | Select-Object -First 1
+              if ($zipAsset) {
+                Invoke-WebRequest -Uri $zipAsset.browser_download_url -Headers $headers -OutFile "aria2.zip" -TimeoutSec 120
+                Expand-Archive -Path "aria2.zip" -DestinationPath "aria2-ext" -Force
+                $found = Get-ChildItem -Path "aria2-ext" -Recurse -Filter "aria2c.exe" | Select-Object -First 1
+                if ($found) {
+                  Copy-Item $found.FullName $a2 -Force
+                  Write-Host "Bundled aria2c.exe ($((Get-Item $a2).Length) bytes)"
+                }
+              }
+            } catch {
+              Write-Warning "aria2c bundling skipped: $($_.Exception.Message)"
+            }
+          }
+
+          # 5. yt-dlp.exe (optional music/video extractor)
+          $yt = Join-Path $sdir "yt-dlp.exe"
+          if (-not ((Test-Path $yt) -and (Get-Item $yt).Length -gt 5000000)) {
+            try {
+              Invoke-WebRequest -Uri "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" -Headers $headers -OutFile $yt -TimeoutSec 120
+              Write-Host "Bundled yt-dlp.exe ($((Get-Item $yt).Length) bytes)"
+            } catch {
+              Write-Warning "yt-dlp bundling skipped: $($_.Exception.Message)"
+            }
+          }
+
       - name: Package portable ZIP
         shell: pwsh
         run: |
@@ -123,7 +154,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item "src-tauri/target/release/AsrX.exe" "$stage/AsrX.exe" -Force
           Copy-Item "src-tauri/target/release/AsrX.exe" "AsrX-tauri-windows-x64.exe" -Force
-          foreach ($bin in @("TorrServer-windows-amd64.exe", "mpv.exe", "rqbit.exe")) {
+          foreach ($bin in @("TorrServer-windows-amd64.exe", "mpv.exe", "rqbit.exe", "aria2c.exe", "yt-dlp.exe")) {
             $src = Join-Path "tauri-sidecars-win-x64" $bin
             if (Test-Path $src) {
               Copy-Item $src "$stage/$bin" -Force

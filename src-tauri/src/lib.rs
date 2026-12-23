@@ -9,6 +9,7 @@ pub mod commands_modules;
 pub mod commands_modules_ext;
 pub mod commands_music;
 pub mod commands_playlists;
+pub mod commands_rest;
 pub mod commands_system;
 pub mod commands_tv;
 pub mod platform {
@@ -341,6 +342,16 @@ pub fn run() {
             commands_extra::p2p_daemon_send_message,
             commands_extra::os_set_system_proxy,
             commands_extra::os_set_autostart,
+            commands_rest::aria2_probe,
+            commands_rest::aria2_add_uri,
+            commands_rest::aria2_list_active,
+            commands_rest::aria2_control,
+            commands_rest::aria2_set_speed_limit,
+            commands_rest::tv_remux_probe_tracks,
+            commands_rest::webdav_sync_upload,
+            commands_rest::webdav_sync_download,
+            commands_rest::vpn_probe_proxy_port,
+            commands_rest::vpn_check_external_ip,
         ])
         .build(tauri::generate_context!())
         .expect("error while building AsrX Tauri v2 application")

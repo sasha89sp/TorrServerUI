@@ -3,6 +3,14 @@ version: "1.5.0"
 current_stage: 8
 last_updated: "2026-12-23"
 next_action: >
+  Завершён полный перенос оставшихся бэкенд-модулей Slint → Tauri v2 + UI-привязка (коммиты `16092c6`, `6453c19`, `91c1b64` + текущий):
+  - `aria2_client.rs` (JSON-RPC: version, addUri, tellActive/Waiting, pause/unpause/remove, лимит скорости);
+  - `tv_remux.rs` (`ffmpeg` анализ аудиодорожек и аргументы MPEG-TS/AAC для старых Smart TV);
+  - `webdav_sync.rs` (реальный `MKCOL`/`PUT`/`GET` синк `settings.json`, `design.json`, `layout.json`, `table_v2_tabs.json`, `header_config.json`);
+  - `vpn_check.rs` (проверка SOCKS5h порта и внешнего IP через `socks5h://127.0.0.1:<port>` или напрямую);
+  - `commands_rest.rs` (10 новых IPC-команд) + методы в `parityBridge.ts` + живые кнопки «Проверить» / «WARP IP» в `VpnTorSettingsPanel.tsx`;
+  - В `build-tauri.yml` добавлена упаковка `aria2c.exe` и `yt-dlp.exe` в Windows portable ZIP (всего 5 сайдкаров: `TorrServer`, `mpv`, `rqbit`, `aria2c`, `yt-dlp`).
+  ---
   Завершён перенос ключевых модулей Slint → Tauri v2 без конфликта `wry`/`tao` (ADR-108):
   - Музыка (`music.rs`, `commands_music.rs`, `useMusicDeck.ts` HTML5 audio, `modulesExtBridge.ts`);
   - Smart LAN Bridge `:8091` + DLNA Smart TV Cast (`lan_bridge.rs`, `dlna_cast.rs`, `commands_tv.rs`);

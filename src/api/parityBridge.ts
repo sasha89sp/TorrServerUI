@@ -77,4 +77,37 @@ export const parityBridge = {
   async setWindowsAutostart(mode: 'off' | 'normal' | 'minimized'): Promise<void> {
     await invokeTauri('os_set_autostart', { mode });
   },
+  async aria2Probe(port = 16800): Promise<string | null> {
+    if (!isTauriRuntime()) return null;
+    return invokeTauri<string | null>('aria2_probe', { port });
+  },
+  async aria2AddUri(uri: string, port = 16800): Promise<string> {
+    return invokeTauri<string>('aria2_add_uri', { uri, port });
+  },
+  async aria2ListActive(port = 16800): Promise<unknown[]> {
+    if (!isTauriRuntime()) return [];
+    return invokeTauri<unknown[]>('aria2_list_active', { port });
+  },
+  async aria2Control(gid: string, action: 'pause' | 'unpause' | 'remove', port = 16800): Promise<unknown> {
+    return invokeTauri('aria2_control', { gid, action, port });
+  },
+  async aria2SetSpeedLimit(maxDlMbps: number, port = 16800): Promise<unknown> {
+    return invokeTauri('aria2_set_speed_limit', { maxDlMbps, port });
+  },
+  async tvProbeAudioTracks(mediaUrl: string): Promise<{ ffmpeg_found: boolean; ffmpeg_path: string; tracks: Array<{ index: number; lang: string; codec: string; summary: string }>; raw_summary: string }> {
+    return invokeTauri('tv_remux_probe_tracks', { mediaUrl });
+  },
+  async webdavSyncUpload(baseUrl: string, user: string, pass: string): Promise<{ files_synced: number; bytes_transferred: number; errors: string[] }> {
+    return invokeTauri('webdav_sync_upload', { baseUrl, user, pass });
+  },
+  async webdavSyncDownload(baseUrl: string, user: string, pass: string): Promise<{ files_synced: number; bytes_transferred: number; errors: string[] }> {
+    return invokeTauri('webdav_sync_download', { baseUrl, user, pass });
+  },
+  async vpnProbeProxyPort(port: number): Promise<boolean> {
+    if (!isTauriRuntime()) return false;
+    return invokeTauri<boolean>('vpn_probe_proxy_port', { port });
+  },
+  async vpnCheckExternalIp(socksPort?: number): Promise<{ reachable: boolean; host_port: string; external_ip: string; latency_ms: number; error: string | null }> {
+    return invokeTauri('vpn_check_external_ip', { socksPort: socksPort ?? null });
+  },
 };

@@ -272,8 +272,41 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
           wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              <UiButton size="xs" onClick={() => onToast('Проверка AWG туннеля выполнена: задержки в норме')}>Проверить</UiButton>
-              <UiButton size="xs" onClick={() => onToast('Внешний WARP IP: 104.28.xx.xx (Cloudflare)')}>WARP IP</UiButton>
+              <UiButton
+                size="xs"
+                onClick={async () => {
+                  if (!tauriBridge.isTauri()) {
+                    onToast('Проверка AWG туннеля доступна в Tauri v2');
+                    return;
+                  }
+                  const port = Number(awgPortText) || cfg.local_socks_port;
+                  const res = await parityBridge.vpnCheckExternalIp(port);
+                  onToast(
+                    res.reachable
+                      ? `AWG доступен (${res.host_port}): IP ${res.external_ip}, ${res.latency_ms} мс`
+                      : `AWG недоступен: ${res.error || 'нет ответа'}`
+                  );
+                }}
+              >
+                Проверить
+              </UiButton>
+              <UiButton
+                size="xs"
+                onClick={async () => {
+                  if (!tauriBridge.isTauri()) {
+                    onToast('Проверка внешнего IP доступна в Tauri v2');
+                    return;
+                  }
+                  const res = await parityBridge.vpnCheckExternalIp();
+                  onToast(
+                    res.reachable
+                      ? `Прямой внешний IP: ${res.external_ip} (${res.latency_ms} мс)`
+                      : `Ошибка IP: ${res.error || 'нет сети'}`
+                  );
+                }}
+              >
+                WARP IP
+              </UiButton>
               <UiButton size="xs" onClick={() => onToast('Переустановка awg-proxy запущена')}>Переустановить</UiButton>
               <UiButton size="xs" onClick={() => onToast('Выберите исполняемый файл awg-proxy.exe')}>Выбрать файл</UiButton>
             </div>

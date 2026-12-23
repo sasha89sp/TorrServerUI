@@ -2,6 +2,7 @@
 //! Reuses `torrserver-core` directly without pulling `torrserver-platform` (`wry`/`tao`).
 
 pub mod activity;
+pub mod aria2_client;
 pub mod db;
 pub mod db_playlists;
 pub mod diagnostics;
@@ -21,7 +22,10 @@ pub mod search_smart;
 pub mod settings_modules;
 pub mod sidecars;
 pub mod storage_mgr;
+pub mod tv_remux;
 pub mod updater;
+pub mod vpn_check;
+pub mod webdav_sync;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
