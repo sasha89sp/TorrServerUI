@@ -111,6 +111,7 @@ export const MusicDeckBar: React.FC<MusicDeckBarProps> = ({
         display: 'flex',
         flexDirection: 'column',
         gap: 7,
+        flexShrink: 0,
       }}
     >
       {/* Row 1: Artwork + Metadata | Transport | Volume + Sound */}

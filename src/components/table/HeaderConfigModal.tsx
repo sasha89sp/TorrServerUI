@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   HEADER_WIDGET_CATALOG,
   PLACEMENT_LABELS,
@@ -18,12 +18,17 @@ export const HeaderConfigModal: React.FC<HeaderConfigModalProps> = ({
   onUpdateConfig,
   onClose,
 }) => {
-  const moveWidget = (id: string, dir: -1 | 1) => {
+  const [dragWidgetId, setDragWidgetId] = useState<string | null>(null);
+  const [overWidgetId, setOverWidgetId] = useState<string | null>(null);
+
+  const reorderWidget = (fromId: string, toId: string) => {
+    if (fromId === toId) return;
     const sorted = [...config.widgets].sort((a, b) => a.order - b.order);
-    const idx = sorted.findIndex((w) => w.id === id);
-    const target = idx + dir;
-    if (idx < 0 || target < 0 || target >= sorted.length) return;
-    [sorted[idx], sorted[target]] = [sorted[target], sorted[idx]];
+    const fromIdx = sorted.findIndex((w) => w.id === fromId);
+    const toIdx = sorted.findIndex((w) => w.id === toId);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const [item] = sorted.splice(fromIdx, 1);
+    sorted.splice(toIdx, 0, item);
     onUpdateConfig({
       ...config,
       widgets: sorted.map((w, i) => ({ ...w, order: (i + 1) * 10 })),
@@ -115,7 +120,38 @@ export const HeaderConfigModal: React.FC<HeaderConfigModalProps> = ({
                 const spec = HEADER_WIDGET_CATALOG.find((s) => s.id === w.id);
                 if (!spec) return null;
                 return (
-                  <div key={w.id} className="v2-col-row">
+                  <div
+                    key={w.id}
+                    draggable
+                    className={`v2-col-row dnd-row${dragWidgetId === w.id ? ' dragging' : ''}${overWidgetId === w.id && dragWidgetId !== w.id ? ' drag-over' : ''}`}
+                    onDragStart={(e) => {
+                      setDragWidgetId(w.id);
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', w.id);
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                      if (overWidgetId !== w.id) setOverWidgetId(w.id);
+                    }}
+                    onDragLeave={() => {
+                      if (overWidgetId === w.id) setOverWidgetId(null);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const from = dragWidgetId ?? e.dataTransfer.getData('text/plain');
+                      if (from) reorderWidget(from, w.id);
+                      setDragWidgetId(null);
+                      setOverWidgetId(null);
+                    }}
+                    onDragEnd={() => {
+                      setDragWidgetId(null);
+                      setOverWidgetId(null);
+                    }}
+                  >
+                    <span className="dnd-grip" title="Перетащить для изменения порядка">
+                      <ArgusIcon name="grip" size={13} />
+                    </span>
                     <input
                       type="checkbox"
                       checked={w.visible}
@@ -150,12 +186,6 @@ export const HeaderConfigModal: React.FC<HeaderConfigModalProps> = ({
                         <option key={plc} value={plc}>{PLACEMENT_LABELS[plc]}</option>
                       ))}
                     </select>
-                    <button type="button" className="btn-icon" onClick={() => moveWidget(w.id, -1)} title="Выше">
-                      <ArgusIcon name="arrow-up" size={12} />
-                    </button>
-                    <button type="button" className="btn-icon" onClick={() => moveWidget(w.id, 1)} title="Ниже">
-                      <ArgusIcon name="arrow-down" size={12} />
-                    </button>
                   </div>
                 );
               })}

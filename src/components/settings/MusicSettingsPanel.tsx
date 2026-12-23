@@ -48,6 +48,8 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
   const [dirDraft, setDirDraft] = useState('');
   const [customName, setCustomName] = useState('');
   const [customUrl, setCustomUrl] = useState('');
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const [overKey, setOverKey] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -78,11 +80,14 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
 
   const ordered = normalizeOrder(cfg.providers.priority_order);
 
-  const moveProvider = (index: number, delta: -1 | 1) => {
-    const target = index + delta;
-    if (target < 0 || target >= ordered.length) return;
+  const reorderProvider = (fromKey: string, toKey: string) => {
+    if (fromKey === toKey) return;
+    const fromIdx = ordered.indexOf(fromKey);
+    const toIdx = ordered.indexOf(toKey);
+    if (fromIdx < 0 || toIdx < 0) return;
     const nextOrder = [...ordered];
-    [nextOrder[index], nextOrder[target]] = [nextOrder[target], nextOrder[index]];
+    const [item] = nextOrder.splice(fromIdx, 1);
+    nextOrder.splice(toIdx, 0, item);
     patchProviders({ ...cfg.providers, priority_order: nextOrder });
   };
 
@@ -295,31 +300,57 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
             Цепочка музыкальных провайдеров ({ordered.length})
           </span>
           <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-dim)' }}>
-            Приоритет сверху вниз
+            Перетаскивайте строки (приоритет сверху вниз)
           </span>
         </div>
 
         {ordered.map((key, idx) => {
           const enabled = isProviderEnabled(key);
           return (
-            <UiSettingsRow
+            <div
               key={key}
-              icon="music"
-              title={`${idx + 1}. ${MUSIC_PROVIDER_LABELS[key] ?? key}`}
-              subtitle={key === 'custom' && customUrl ? customUrl : `Ключ провайдера: ${key}`}
-              statusNode={<UiBadge tone={enabled ? 'emerald' : 'default'}>{enabled ? 'Вкл' : 'Выкл'}</UiBadge>}
-              controlNode={
-                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                  <UiSwitch checked={enabled} onChange={(v) => toggleProvider(key, v)} label="" />
-                  <UiButton size="xs" onClick={() => moveProvider(idx, -1)} title="Выше">
-                    <ArgusIcon name="arrow-up" size={12} />
-                  </UiButton>
-                  <UiButton size="xs" onClick={() => moveProvider(idx, 1)} title="Ниже">
-                    <ArgusIcon name="arrow-down" size={12} />
-                  </UiButton>
-                </div>
-              }
-            />
+              draggable
+              className={`dnd-row${dragKey === key ? ' dragging' : ''}${overKey === key && dragKey !== key ? ' drag-over' : ''}`}
+              onDragStart={(e) => {
+                setDragKey(key);
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', key);
+              }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                if (overKey !== key) setOverKey(key);
+              }}
+              onDragLeave={() => {
+                if (overKey === key) setOverKey(null);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                const from = dragKey ?? e.dataTransfer.getData('text/plain');
+                if (from) reorderProvider(from, key);
+                setDragKey(null);
+                setOverKey(null);
+              }}
+              onDragEnd={() => {
+                setDragKey(null);
+                setOverKey(null);
+              }}
+            >
+              <UiSettingsRow
+                icon="music"
+                title={`${idx + 1}. ${MUSIC_PROVIDER_LABELS[key] ?? key}`}
+                subtitle={key === 'custom' && customUrl ? customUrl : `Ключ провайдера: ${key}`}
+                statusNode={<UiBadge tone={enabled ? 'emerald' : 'default'}>{enabled ? 'Вкл' : 'Выкл'}</UiBadge>}
+                controlNode={
+                  <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                    <UiSwitch checked={enabled} onChange={(v) => toggleProvider(key, v)} label="" />
+                    <span className="dnd-grip" title="Перетащить для изменения приоритета">
+                      <ArgusIcon name="grip" size={14} />
+                    </span>
+                  </div>
+                }
+              />
+            </div>
           );
         })}
 

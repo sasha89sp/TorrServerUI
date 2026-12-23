@@ -6,6 +6,7 @@ import {
   splitRow1RightOverflow,
 } from '../data/headerRegistry';
 import type { DesignConfig, LayoutConfig, LiveTelemetry, TabId, ZoneId } from '../types/argus';
+import type { DownloadBackendKind } from '../types/modules234';
 import type { HeaderConfig } from '../types/tableV2';
 import { ArgusIcon } from './ArgusIcon';
 import { UiBadge } from './primitives/UiBadge';
@@ -37,6 +38,28 @@ interface UnifiedHeaderProps {
   onSearchTrackerChange?: (v: string) => void;
   searchSort?: string;
   onSearchSortChange?: (v: string) => void;
+  searchPeriod?: string;
+  onSearchPeriodChange?: (v: string) => void;
+  searchGenre?: string;
+  onSearchGenreChange?: (v: string) => void;
+  topSource?: 'chart' | 'trackers';
+  onTopSourceChange?: (v: 'chart' | 'trackers') => void;
+  topPeriod?: string;
+  onTopPeriodChange?: (v: string) => void;
+  onlyMine?: boolean;
+  onToggleOnlyMine?: () => void;
+  downloadBackend?: DownloadBackendKind;
+  onDownloadBackendChange?: (v: DownloadBackendKind) => void;
+  releasePlaylist?: string;
+  onReleasePlaylistChange?: (v: string) => void;
+  musicTracksCount?: number;
+  musicQueueCount?: number;
+  historyCount?: number;
+  favoritesCount?: number;
+  onOpenMusicFolder?: () => void;
+  onSeedAllMusic?: () => void;
+  onOpenSearchSettings?: () => void;
+  onClearHistory?: () => void;
   editMode: boolean;
   onToast: (msg: string) => void;
 }
@@ -71,6 +94,28 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
   onSearchTrackerChange,
   searchSort: searchSortProp,
   onSearchSortChange,
+  searchPeriod: searchPeriodProp,
+  onSearchPeriodChange,
+  searchGenre: searchGenreProp,
+  onSearchGenreChange,
+  topSource: topSourceProp,
+  onTopSourceChange,
+  topPeriod: topPeriodProp,
+  onTopPeriodChange,
+  onlyMine = false,
+  onToggleOnlyMine,
+  downloadBackend = 'hybrid',
+  onDownloadBackendChange,
+  releasePlaylist = 'Все',
+  onReleasePlaylistChange,
+  musicTracksCount = 0,
+  musicQueueCount = 0,
+  historyCount = 0,
+  favoritesCount = 0,
+  onOpenMusicFolder,
+  onSeedAllMusic,
+  onOpenSearchSettings,
+  onClearHistory,
   editMode,
   onToast,
 }) => {
@@ -78,10 +123,10 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
   const moreRef = useRef<HTMLDivElement | null>(null);
   const [headerW, setHeaderW] = useState(1100);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [searchPeriod, setSearchPeriod] = useState('month');
+  const [searchPeriodLocal, setSearchPeriodLocal] = useState('all');
   const [searchTypeLocal, setSearchTypeLocal] = useState('all');
   const [searchTrackerLocal, setSearchTrackerLocal] = useState('all');
-  const [searchGenre, setSearchGenre] = useState('all');
+  const [searchGenreLocal, setSearchGenreLocal] = useState('all');
   const [searchSortLocal, setSearchSortLocal] = useState('seeds');
   const searchType = searchTypeProp ?? searchTypeLocal;
   const setSearchType = onSearchTypeChange ?? setSearchTypeLocal;
@@ -89,8 +134,16 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
   const setSearchTracker = onSearchTrackerChange ?? setSearchTrackerLocal;
   const searchSort = searchSortProp ?? searchSortLocal;
   const setSearchSort = onSearchSortChange ?? setSearchSortLocal;
-  const [topSource, setTopSource] = useState<'chart' | 'trackers'>('chart');
-  const [topPeriod, setTopPeriod] = useState('week');
+  const searchPeriod = searchPeriodProp ?? searchPeriodLocal;
+  const setSearchPeriod = onSearchPeriodChange ?? setSearchPeriodLocal;
+  const searchGenre = searchGenreProp ?? searchGenreLocal;
+  const setSearchGenre = onSearchGenreChange ?? setSearchGenreLocal;
+  const [topSourceLocal, setTopSourceLocal] = useState<'chart' | 'trackers'>('chart');
+  const [topPeriodLocal, setTopPeriodLocal] = useState('week');
+  const topSource = topSourceProp ?? topSourceLocal;
+  const setTopSource = onTopSourceChange ?? setTopSourceLocal;
+  const topPeriod = topPeriodProp ?? topPeriodLocal;
+  const setTopPeriod = onTopPeriodChange ?? setTopPeriodLocal;
 
   useEffect(() => {
     const el = headerRef.current;
@@ -203,7 +256,14 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
         );
       case 'sources_btn':
         return (
-          <UiButton key={id} onClick={() => onToast('Источники: RuTor · RuTracker · JacRed (12 зеркал)')}>
+          <UiButton
+            key={id}
+            onClick={() => {
+              if (onOpenSearchSettings) onOpenSearchSettings();
+              else onToast('Источники: RuTor · RuTracker · JacRed (12 зеркал)');
+            }}
+            title="Открыть настройки источников и зеркал JacRed"
+          >
             JacRed
           </UiButton>
         );
@@ -232,8 +292,8 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                     { id: 'my_wave' as TabId, lbl: 'Моя волна' },
                     { id: 'top' as TabId, lbl: 'Топ' },
                     { id: 'search' as TabId, lbl: 'Поиск' },
-                    { id: 'my_tracks' as TabId, lbl: 'Мои треки (12)' },
-                    { id: 'queue' as TabId, lbl: 'Очередь (18)' },
+                    { id: 'my_tracks' as TabId, lbl: `Мои треки (${musicTracksCount})` },
+                    { id: 'queue' as TabId, lbl: `Очередь (${musicQueueCount})` },
                     { id: 'music_playlists' as TabId, lbl: 'Плейлисты' },
                   ].map((st) => (
                     <button
@@ -247,8 +307,24 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                     </button>
                   ))}
                 </div>
-                <UiButton size="xs" onClick={() => onToast('Папка музыки открыта')}>Папка музыки</UiButton>
-                <UiButton size="xs" onClick={() => onToast('↑ Запущена раздача всех сохранённых треков')}>↑ Раздавать все</UiButton>
+                <UiButton
+                  size="xs"
+                  onClick={() => {
+                    if (onOpenMusicFolder) onOpenMusicFolder();
+                    else onToast('Папка музыки открыта');
+                  }}
+                >
+                  Папка музыки
+                </UiButton>
+                <UiButton
+                  size="xs"
+                  onClick={() => {
+                    if (onSeedAllMusic) onSeedAllMusic();
+                    else onToast('↑ Запущена раздача всех сохранённых треков');
+                  }}
+                >
+                  ↑ Раздавать все
+                </UiButton>
               </div>
             )}
 
@@ -256,11 +332,16 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
               <>
                 <UiSelect
                   compact
-                  value="librqbit"
-                  onChange={() => undefined}
+                  value={downloadBackend}
+                  onChange={(v) => {
+                    const next = v as DownloadBackendKind;
+                    if (onDownloadBackendChange) onDownloadBackendChange(next);
+                    else onToast(`Движок загрузок: ${next}`);
+                  }}
                   options={[
-                    { value: 'librqbit', label: 'librqbit (встроен.)' },
-                    { value: 'aria2c', label: 'aria2c' },
+                    { value: 'hybrid', label: 'Гибрид (rqbit+aria2)' },
+                    { value: 'rqbit', label: 'librqbit (встроен.)' },
+                    { value: 'aria2', label: 'aria2c' },
                     { value: 'matrix', label: 'MatriX' },
                   ]}
                 />
@@ -279,7 +360,7 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                     style={{ padding: '0 10px' }}
                     onClick={() => onSelectTab('history')}
                   >
-                    Вся история (24)
+                    Вся история ({historyCount})
                   </button>
                   <button
                     type="button"
@@ -287,10 +368,16 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                     style={{ padding: '0 10px' }}
                     onClick={() => onSelectTab('favorites')}
                   >
-                    Избранное ★ (9)
+                    Избранное ★ ({favoritesCount})
                   </button>
                 </div>
-                <UiButton size="xs" onClick={() => onToast('История просмотров очищена (доступна отмена)')}>
+                <UiButton
+                  size="xs"
+                  onClick={() => {
+                    if (onClearHistory) onClearHistory();
+                    else onToast('История просмотров очищена (доступна отмена)');
+                  }}
+                >
                   Очистить историю
                 </UiButton>
               </div>
@@ -320,12 +407,16 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
             {isVisibleAt('playlist_chip', 'row1_left') && activeTab === 'releases' && (
               <UiSelect
                 compact
-                value="all"
-                onChange={(v) => onToast(`Фильтр плейлиста: ${v}`)}
+                value={releasePlaylist}
+                onChange={(v) => {
+                  if (onReleasePlaylistChange) onReleasePlaylistChange(v);
+                  else onToast(`Фильтр плейлиста: ${v}`);
+                }}
                 options={[
-                  { value: 'all', label: 'Все плейлисты' },
-                  { value: 'mine', label: 'Мой' },
-                  { value: 'shared', label: 'Общее' },
+                  { value: 'Все', label: 'Все плейлисты' },
+                  { value: 'Мой', label: 'Мой' },
+                  { value: 'Общее', label: 'Общее' },
+                  { value: 'тест', label: 'тест' },
                 ]}
               />
             )}
@@ -417,13 +508,20 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                   </>
                 ) : (
                   <>
-                    <UiSelect compact value={searchPeriod} onChange={setSearchPeriod} options={[{ value: 'month', label: 'Период: Месяц' }, { value: 'week', label: 'Неделя' }, { value: 'year', label: 'Год' }, { value: 'all', label: 'За всё время' }]} />
+                    <UiSelect compact value={searchPeriod} onChange={setSearchPeriod} options={[{ value: 'all', label: 'Период: Все' }, { value: 'week', label: 'Неделя' }, { value: 'month', label: 'Месяц' }, { value: 'year', label: 'Год' }]} />
                     <UiSelect compact value={qualityFilter} onChange={onQualityFilterChange} options={[{ value: 'Все', label: 'Все' }, { value: '2160p', label: '2160p (4K)' }, { value: '1080p', label: '1080p' }, { value: 'Офлайн', label: 'Офлайн' }]} />
                     <UiSelect compact value={searchType} onChange={setSearchType} options={[{ value: 'all', label: 'Все типы' }, { value: 'movie', label: 'Фильмы' }, { value: 'series', label: 'Сериалы' }, { value: 'anime', label: 'Аниме' }]} />
                     <UiSelect compact value={searchTracker} onChange={setSearchTracker} options={[{ value: 'all', label: 'Все трекеры' }, { value: 'rutor', label: 'RuTor' }, { value: 'rutracker', label: 'RuTracker' }, { value: 'jacred', label: 'JacRed' }]} />
                     <UiSelect compact value={searchGenre} onChange={setSearchGenre} options={[{ value: 'all', label: 'Все жанры' }, { value: 'action', label: 'Боевик' }, { value: 'scifi', label: 'Фантастика' }, { value: 'drama', label: 'Драма' }]} />
                     <UiSelect compact value={searchSort} onChange={setSearchSort} options={[{ value: 'seeds', label: 'Сортировка: Сиды' }, { value: 'date', label: 'Новые' }, { value: 'size', label: 'Размер' }, { value: 'kp', label: 'Рейтинг КП' }]} />
-                    <UiBadge tone="accent">— Мой</UiBadge>
+                    <button
+                      type="button"
+                      className={`argus-btn xs${onlyMine ? ' accent' : ''}`}
+                      onClick={() => (onToggleOnlyMine ? onToggleOnlyMine() : onToast('Фильтр «Мой»'))}
+                      title="Показать только записи из списка «Мой»"
+                    >
+                      <UiBadge tone="accent">— Мой</UiBadge>
+                    </button>
                   </>
                 ))}
             </div>
@@ -444,8 +542,26 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
           <div className="z3-row3">
             <span className="mono" style={{ fontSize: 10.2, color: 'var(--accent)' }}>Ряд 3</span>
             <span>Быстрые команды:</span>
-            <button type="button" className="argus-btn xs" onClick={() => onToast('Автоподбор 4K HDR')}>Только 4K HDR</button>
-            <button type="button" className="argus-btn xs" onClick={() => onToast('Проверено 12 зеркал JacRed')}>Проверить зеркала</button>
+            <button
+              type="button"
+              className="argus-btn xs"
+              onClick={() => {
+                onQualityFilterChange(qualityFilter === '2160p' ? 'Все' : '2160p');
+                onToast(qualityFilter === '2160p' ? 'Фильтр качества сброшен' : 'Показаны релизы 4K / 2160p');
+              }}
+            >
+              Только 4K HDR
+            </button>
+            <button
+              type="button"
+              className="argus-btn xs"
+              onClick={() => {
+                if (onOpenSearchSettings) onOpenSearchSettings();
+                else onToast('Проверено 12 зеркал JacRed');
+              }}
+            >
+              Проверить зеркала
+            </button>
             <button type="button" className="argus-btn xs" onClick={onOpenHeaderModal}>Настроить виджеты</button>
           </div>
         )}

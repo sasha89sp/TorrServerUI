@@ -107,6 +107,7 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
         display: 'flex',
         flexDirection: 'column',
         gap: 7,
+        flexShrink: 0,
       }}
     >
       {/* Row 1: Inline Magnet Quick-Add Bar + Clipboard Monitor + Sort/Import */}
@@ -128,7 +129,30 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
         <UiButton variant="primary" size="xs" onClick={submitQuickMagnet}>
           <ArgusIcon name="plus" size={12} /> Добавить
         </UiButton>
-        <UiButton size="xs" onClick={onOpenAddTorrent}>Из буфера</UiButton>
+        <UiButton
+          size="xs"
+          onClick={() => {
+            if (!navigator.clipboard?.readText) {
+              onOpenAddTorrent();
+              return;
+            }
+            navigator.clipboard
+              .readText()
+              .then((text) => {
+                const clean = text.trim();
+                if (/^magnet:\?|^[0-9a-f]{32,40}$/i.test(clean) && onQuickAddMagnet) {
+                  onQuickAddMagnet(clean);
+                } else if (clean) {
+                  setMagnetDraft(clean);
+                } else {
+                  onOpenAddTorrent();
+                }
+              })
+              .catch(() => onOpenAddTorrent());
+          }}
+        >
+          Из буфера
+        </UiButton>
         <UiButton size="xs" onClick={onOpenAddTorrent}>.torrent</UiButton>
         <button
           type="button"

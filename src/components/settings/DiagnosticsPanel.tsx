@@ -60,7 +60,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
 
   const logLines = useMemo(() => {
     const base = [
-      'INFO  AsrX v1.5.0 starting (portable mode)',
+      'INFO  AsrX v1.5.1 starting (portable mode)',
       'INFO  SQLite app_data.db ready (WAL, read_only=false)',
       'INFO  SecretStore loaded via native OS keystore',
       'WARN  AmneziaWG tunnel is disabled (direct network)',

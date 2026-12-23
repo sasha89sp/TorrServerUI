@@ -97,7 +97,7 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
         </div>
       </div>
 
-      <UiStatusWidget value="v1.5.0" className="sb-hide-xs" />
+      <UiStatusWidget value="v1.5.1" className="sb-hide-xs" />
     </UiSurface>
   );
 };

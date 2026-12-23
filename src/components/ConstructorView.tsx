@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ZONE_LABELS } from '../data/argusCatalog';
 import type { DesignConfig, LayoutConfig, ProfileSnapshot, ZoneId } from '../types/argus';
+import { ArgusIcon } from './ArgusIcon';
 import { UiBadge } from './primitives/UiBadge';
 import { UiButton } from './primitives/UiControl';
 
@@ -42,13 +43,15 @@ export const ConstructorView: React.FC<ConstructorViewProps> = ({
   const [newPresetName, setNewPresetName] = useState('');
   const [modules, setModules] = useState(DEFAULT_MODULES);
   const [extModules, setExtModules] = useState<string[]>([]);
+  const [dragIdx, setDragIdx] = useState<number | null>(null);
+  const [overIdx, setOverIdx] = useState<number | null>(null);
 
-  const moveMod = (idx: number, delta: -1 | 1) => {
-    const target = idx + delta;
-    if (target < 0 || target >= modules.length) return;
+  const reorderMod = (from: number, to: number) => {
+    if (from === to || from < 0 || to < 0 || from >= modules.length || to >= modules.length) return;
     setModules((prev) => {
       const next = [...prev];
-      [next[idx], next[target]] = [next[target], next[idx]];
+      const [item] = next.splice(from, 1);
+      next.splice(to, 0, item);
       return next;
     });
   };
@@ -127,11 +130,44 @@ export const ConstructorView: React.FC<ConstructorViewProps> = ({
       <div className="set-group">
         <div className="set-group-head">
           <span>Порядок модулей и открепление окон ({modules.length})</span>
+          <span style={{ fontSize: 10.8, fontWeight: 400, color: 'var(--text-dim)' }}>Перетаскивайте строки</span>
         </div>
         <div style={{ padding: 10, display: 'flex', flexDirection: 'column', gap: 4 }}>
           {modules.map((m, idx) => (
-            <div key={m.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '6px 10px', borderRadius: 4, background: 'var(--bg-input)', border: '1px solid var(--border-soft)', fontSize: 11.6 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div
+              key={m.id}
+              draggable
+              className={`dnd-row${dragIdx === idx ? ' dragging' : ''}${overIdx === idx && dragIdx !== idx ? ' drag-over' : ''}`}
+              onDragStart={(e) => {
+                setDragIdx(idx);
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', String(idx));
+              }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                if (overIdx !== idx) setOverIdx(idx);
+              }}
+              onDragLeave={() => {
+                if (overIdx === idx) setOverIdx(null);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                const from = dragIdx ?? Number(e.dataTransfer.getData('text/plain'));
+                if (!Number.isNaN(from)) reorderMod(from, idx);
+                setDragIdx(null);
+                setOverIdx(null);
+              }}
+              onDragEnd={() => {
+                setDragIdx(null);
+                setOverIdx(null);
+              }}
+              style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '6px 10px', borderRadius: 4, background: 'var(--bg-input)', border: '1px solid var(--border-soft)', fontSize: 11.6 }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                <span className="dnd-grip" title="Перетащить для изменения порядка">
+                  <ArgusIcon name="grip" size={14} />
+                </span>
                 <span className="mono tnum" style={{ color: 'var(--text-dim)', width: 18 }}>{idx + 1}.</span>
                 <strong style={{ opacity: m.visible ? 1 : 0.45 }}>{m.name}</strong>
                 {m.pinned && <UiBadge tone="accent">Закреплён</UiBadge>}
@@ -140,10 +176,8 @@ export const ConstructorView: React.FC<ConstructorViewProps> = ({
                 <UiButton size="xs" onClick={() => setModules((prev) => prev.map((x) => (x.id === m.id ? { ...x, visible: !x.visible } : x)))}>
                   {m.visible ? 'Видим' : 'Скрыт'}
                 </UiButton>
-                <UiButton size="xs" onClick={() => moveMod(idx, -1)}>↑</UiButton>
-                <UiButton size="xs" onClick={() => moveMod(idx, 1)}>↓</UiButton>
                 <UiButton size="xs" onClick={() => setModules((prev) => prev.map((x) => (x.id === m.id ? { ...x, pinned: !x.pinned } : x)))}>
-                  Открепить окно
+                  {m.pinned ? 'Открепить окно' : 'Закрепить'}
                 </UiButton>
               </div>
             </div>
@@ -163,7 +197,7 @@ export const ConstructorView: React.FC<ConstructorViewProps> = ({
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 10 }}>
+      <div style={{ flexShrink: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 10 }}>
         {zoneKeys.map((id) => {
           const z = layout.zones[id];
           return (

@@ -21,6 +21,7 @@ import {
   Filter,
   Folder,
   Globe,
+  GripVertical,
   HardDrive,
   Hash,
   Heart,
@@ -77,6 +78,7 @@ export const ArgusIcon: React.FC<ArgusIconProps> = ({ name, size = 15, className
     case 'settings':
     case 'gear': return <Settings {...props} />;
     case 'globe': return <Globe {...props} />;
+    case 'grip': return <GripVertical {...props} />;
     case 'monitor': return <Monitor {...props} />;
     case 'sparkles': return <Sparkles {...props} />;
     case 'database': return <Database {...props} />;

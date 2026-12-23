@@ -36,6 +36,8 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
   const [colSearch, setColSearch] = useState('');
   const [presetName, setPresetName] = useState('');
   const [copyTargets, setCopyTargets] = useState<Set<string>>(new Set());
+  const [dragColId, setDragColId] = useState<string | null>(null);
+  const [overColId, setOverColId] = useState<string | null>(null);
 
   const filteredCols = useMemo(() => {
     const q = colSearch.trim().toLowerCase();
@@ -57,12 +59,14 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
 
   const visibleCount = config.columns.filter((c) => c.visible).length;
 
-  const moveColumn = (colId: string, dir: -1 | 1) => {
+  const reorderColumn = (fromId: string, toId: string) => {
+    if (fromId === toId) return;
     const cols = [...config.columns];
-    const idx = cols.findIndex((c) => c.id === colId);
-    const target = idx + dir;
-    if (idx < 0 || target < 0 || target >= cols.length) return;
-    [cols[idx], cols[target]] = [cols[target], cols[idx]];
+    const fromIdx = cols.findIndex((c) => c.id === fromId);
+    const toIdx = cols.findIndex((c) => c.id === toId);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const [item] = cols.splice(fromIdx, 1);
+    cols.splice(toIdx, 0, item);
     onUpdateConfig({ ...config, columns: cols });
   };
 
@@ -157,7 +161,38 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
                   if (!spec) return null;
                   const locked = spec.id === 'title';
                   return (
-                    <div key={cs.id} className="v2-col-row">
+                    <div
+                      key={cs.id}
+                      draggable
+                      className={`v2-col-row dnd-row${dragColId === cs.id ? ' dragging' : ''}${overColId === cs.id && dragColId !== cs.id ? ' drag-over' : ''}`}
+                      onDragStart={(e) => {
+                        setDragColId(cs.id);
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', cs.id);
+                      }}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        if (overColId !== cs.id) setOverColId(cs.id);
+                      }}
+                      onDragLeave={() => {
+                        if (overColId === cs.id) setOverColId(null);
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const from = dragColId ?? e.dataTransfer.getData('text/plain');
+                        if (from) reorderColumn(from, cs.id);
+                        setDragColId(null);
+                        setOverColId(null);
+                      }}
+                      onDragEnd={() => {
+                        setDragColId(null);
+                        setOverColId(null);
+                      }}
+                    >
+                      <span className="dnd-grip" title="Перетащить для изменения порядка">
+                        <ArgusIcon name="grip" size={13} />
+                      </span>
                       <input
                         type="checkbox"
                         checked={locked || cs.visible}
@@ -215,12 +250,6 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
                         style={cs.pin === 'left' ? { color: 'var(--accent)' } : undefined}
                       >
                         <ArgusIcon name="pin" size={12} />
-                      </button>
-                      <button type="button" className="btn-icon" onClick={() => moveColumn(cs.id, -1)} title="Выше">
-                        <ArgusIcon name="arrow-up" size={12} />
-                      </button>
-                      <button type="button" className="btn-icon" onClick={() => moveColumn(cs.id, 1)} title="Ниже">
-                        <ArgusIcon name="arrow-down" size={12} />
                       </button>
                     </div>
                   );

@@ -144,7 +144,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.0-tauri-preview',
+      version: '1.5.1-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -699,13 +699,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.0 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.1 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.0',
-      latest_version: 'v1.5.0',
+      current_version: '1.5.1',
+      latest_version: 'v1.5.1',
       has_update: false,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
       asset_name: 'AsrX-tauri-windows-x64-portable.zip',

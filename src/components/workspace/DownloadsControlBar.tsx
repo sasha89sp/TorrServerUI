@@ -74,6 +74,7 @@ export const DownloadsControlBar: React.FC<DownloadsControlBarProps> = ({
         display: 'flex',
         flexDirection: 'column',
         gap: 7,
+        flexShrink: 0,
       }}
     >
       {/* Row 1: Engine status chips + Disk + Eco + Magnet CTA */}

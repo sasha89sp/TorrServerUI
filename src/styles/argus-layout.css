@@ -276,7 +276,13 @@ table.argus-table tbody td { padding: 0 8px; white-space: nowrap; overflow: hidd
 .set-tab:hover { color: var(--text); background: var(--bg-row-hover); }
 .set-tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 500; }
 .settings-scroll { flex: 1; overflow-y: auto; padding: 14px 18px 28px; display: flex; flex-direction: column; gap: 14px; background: var(--bg-base); }
-.set-group { background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.set-group { flex-shrink: 0; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.dnd-row { cursor: grab; transition: background var(--trans), box-shadow var(--trans), opacity var(--trans); }
+.dnd-row:active { cursor: grabbing; }
+.dnd-row.dragging { opacity: 0.45; }
+.dnd-row.drag-over { box-shadow: inset 0 2px 0 var(--accent); background: rgba(var(--accent-rgb), 0.1) !important; }
+.dnd-grip { color: var(--text-dim); display: inline-flex; align-items: center; flex-shrink: 0; cursor: grab; }
+.dnd-row:hover .dnd-grip { color: var(--text-muted); }
 .set-group-head { display: flex; align-items: center; justify-content: space-between; height: 34px; padding: 0 14px; background: var(--bg-thead); border-bottom: 1px solid var(--border-soft); font-size: 11.8px; font-weight: 600; }
 .set-row { display: grid; grid-template-columns: minmax(190px, 1fr) var(--set-col2-w) minmax(240px, var(--set-col3-w)); align-items: center; gap: 12px; min-height: var(--set-row-h); padding: 7px 14px; }
 .set-row.set-row-wide { grid-template-columns: minmax(170px, 1fr) 96px minmax(320px, 490px); }

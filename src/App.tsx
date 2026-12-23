@@ -21,6 +21,11 @@ import { MusicDeckBar } from './components/workspace/MusicDeckBar';
 import { MusicWaveFilterBar } from './components/workspace/MusicWaveFilterBar';
 import { ReleasesControlBar, type ReleaseFilterKey } from './components/workspace/ReleasesControlBar';
 import { modulesBridge } from './api/modulesBridge';
+import {
+  DEFAULT_DOWNLOAD_SETTINGS,
+  type DownloadBackendKind,
+  type DownloadSettingsConfig,
+} from './types/modules234';
 import { useMusicDeck } from './hooks/useMusicDeck';
 import {
   DEFAULT_DESIGN,
@@ -123,6 +128,12 @@ export default function App() {
   const [searchType, setSearchType] = useState<string>('all');
   const [searchTracker, setSearchTracker] = useState<string>('all');
   const [searchSort, setSearchSort] = useState<string>('seeds');
+  const [searchPeriod, setSearchPeriod] = useState<string>('all');
+  const [searchGenre, setSearchGenre] = useState<string>('all');
+  const [topSource, setTopSource] = useState<'chart' | 'trackers'>('chart');
+  const [topPeriod, setTopPeriod] = useState<string>('week');
+  const [onlyMine, setOnlyMine] = useState<boolean>(false);
+  const [downloadCfg, setDownloadCfg] = useState<DownloadSettingsConfig>(DEFAULT_DOWNLOAD_SETTINGS);
   const [clipboardMonitor, setClipboardMonitor] = useState(true);
   const [speedHistory, setSpeedHistory] = useState<number[]>(() =>
     [0, 12, 18, 14, 24, 28, 19, 32, 26, 22, 34, 41, 30, 27, 36, 44, 39, 31, 29, 35, 38, 42, 40, 36]
@@ -217,6 +228,9 @@ export default function App() {
         setHeaderConfig(normalizeHeaderConfig(hCfg));
       }
       setSnapshots(tauriBridge.loadSnapshots());
+      void modulesBridge.loadDownloads().then((dlCfg) => {
+        if (alive) setDownloadCfg(dlCfg);
+      });
       setBootProgress(100);
     })();
     const unsubTrace = tauriBridge.subscribeActivity(setEvents);
@@ -382,7 +396,7 @@ export default function App() {
     return {
       all: dlPool.length,
       active: dlPool.filter((r) => r.status === 'Загрузка' || r.status === 'Пауза').length,
-      seeding: dlPool.filter((r) => r.status === 'Раздача').length,
+      seeding: dlPool.filter((r) => r.status.startsWith('Разда')).length,
       done: dlPool.filter((r) => r.progress >= 1 || r.status.includes('Офлайн')).length,
       watched: dlPool.filter((r) => r.watched).length,
     };
@@ -403,17 +417,20 @@ export default function App() {
   const visibleRows = useMemo(() => {
     const rawBase = isMusic ? musicRows : mediaRows;
     const base = stressMode ? generateStressRows(rawBase, 1000) : rawBase;
+    const toMs = (ts: number) => (ts > 0 && ts < 10_000_000_000 ? ts * 1000 : ts);
+    const maxTsMs = base.reduce((acc, r) => Math.max(acc, toMs(r.date_ts)), 0);
+    const periodRefMs = maxTsMs > 0 ? Math.max(maxTsMs, 0) : Date.now();
     const filtered = base.filter((row) => {
       if (activeTab === 'offline_downloads') {
         const inDl =
           row.status.includes('Офлайн') ||
           row.status === 'Загрузка' ||
           row.status === 'Пауза' ||
-          row.status === 'Раздача' ||
+          row.status.startsWith('Разда') ||
           row.progress > 0;
         if (!inDl) return false;
         if (dlFilter === 'active' && row.status !== 'Загрузка' && row.status !== 'Пауза') return false;
-        if (dlFilter === 'seeding' && row.status !== 'Раздача') return false;
+        if (dlFilter === 'seeding' && !row.status.startsWith('Разда')) return false;
         if (dlFilter === 'done' && row.progress < 1 && !row.status.includes('Офлайн')) return false;
         if (dlFilter === 'watched' && !row.watched) return false;
       }
@@ -438,11 +455,31 @@ export default function App() {
           !`${row.title} ${row.raw_name} ${row.studio}`.toLowerCase().includes('anime')
         ) return false;
         if (searchTracker !== 'all' && !row.tracker.toLowerCase().includes(searchTracker)) return false;
+        if (searchPeriod !== 'all') {
+          const days = searchPeriod === 'week' ? 7 : searchPeriod === 'month' ? 30 : 365;
+          const cutoff = periodRefMs - days * 86_400_000;
+          if (row.date_ts > 0 && toMs(row.date_ts) < cutoff) return false;
+        }
+        if (searchGenre !== 'all') {
+          const hay = `${row.title} ${row.description} ${row.raw_name}`.toLowerCase();
+          const map: Record<string, string[]> = {
+            action: ['боевик', 'экшн', 'action', 'рыцарь', 'войн'],
+            scifi: ['фантаст', 'космос', 'sci-fi', 'дюна', 'интерстеллар', 'бегущ', 'разделен'],
+            drama: ['драм', 'триллер', 'drama', 'детектив'],
+          };
+          const terms = map[searchGenre] || [searchGenre];
+          if (!terms.some((t) => hay.includes(t))) return false;
+        }
+        if (onlyMine && !row.in_lib && row.playlist !== 'Мой') return false;
+      }
+      if (isMusic && topSource === 'trackers') {
+        if (row.has_p2p === false) return false;
       }
       if (qualityFilter !== 'Все') {
         if (isMusic) {
           if (qualityFilter === 'FLAC' && row.format !== 'FLAC') return false;
           if (qualityFilter === 'Офлайн' && row.offline_state !== 'offline') return false;
+          if (qualityFilter === 'Раздаются' && !row.status.startsWith('Разда')) return false;
           if (qualityFilter === 'Понравившиеся' && !row.liked) return false;
         } else {
           if (qualityFilter === 'Сериал' && row.type !== 'Сериал') return false;
@@ -479,15 +516,19 @@ export default function App() {
     isMusic,
     mediaRows,
     musicRows,
+    onlyMine,
     qualityFilter,
     releaseFilter,
     releasePlaylist,
     releaseSort,
+    searchGenre,
+    searchPeriod,
     searchQuery,
     searchSort,
     searchTracker,
     searchType,
     stressMode,
+    topSource,
   ]);
 
   const selectedRow = useMemo(() => {
@@ -1024,8 +1065,20 @@ export default function App() {
                       setMusicRows((prev) => [...prev].sort(() => Math.random() - 0.5));
                       pushToast('«Моя волна» пересобрана');
                     }}
-                    onSeedAll={() => pushToast('Запущена раздача всех сохранённых треков')}
-                    onClearQueue={() => pushToast('Очередь очищена')}
+                    onSeedAll={() => {
+                      setMusicRows((prev) =>
+                        prev.map((r) => (r.offline_state === 'offline' ? { ...r, status: 'Раздача' } : r))
+                      );
+                      pushToast('Запущена раздача всех сохранённых треков');
+                    }}
+                    onClearQueue={() => {
+                      const prev = musicRows;
+                      setMusicRows([]);
+                      showUndo('Очередь музыки очищена', () => {
+                        setMusicRows(prev);
+                        setUndoAction(null);
+                      });
+                    }}
                     onToast={pushToast}
                   />
                 )}
@@ -1089,6 +1142,62 @@ export default function App() {
                   onSearchTrackerChange={setSearchTracker}
                   searchSort={searchSort}
                   onSearchSortChange={setSearchSort}
+                  searchPeriod={searchPeriod}
+                  onSearchPeriodChange={setSearchPeriod}
+                  searchGenre={searchGenre}
+                  onSearchGenreChange={setSearchGenre}
+                  topSource={topSource}
+                  onTopSourceChange={(v) => {
+                    setTopSource(v);
+                    pushToast(v === 'chart' ? 'Источник музыки: Чарт' : 'Источник музыки: Трекеры');
+                  }}
+                  topPeriod={topPeriod}
+                  onTopPeriodChange={(v) => {
+                    setTopPeriod(v);
+                    pushToast(`Период топа: ${v === 'day' ? 'День' : v === 'week' ? 'Неделя' : 'Месяц'}`);
+                  }}
+                  onlyMine={onlyMine}
+                  onToggleOnlyMine={() => setOnlyMine((v) => !v)}
+                  downloadBackend={downloadCfg.backend}
+                  onDownloadBackendChange={(backend: DownloadBackendKind) => {
+                    const next = { ...downloadCfg, backend };
+                    setDownloadCfg(next);
+                    void modulesBridge.saveDownloads(next);
+                    const lbl =
+                      backend === 'hybrid'
+                        ? 'Гибрид (rqbit + aria2c)'
+                        : backend === 'rqbit'
+                          ? 'librqbit (встроен.)'
+                          : backend === 'aria2'
+                            ? 'aria2c'
+                            : 'TorrServer MatriX';
+                    pushToast(`Движок загрузок: ${lbl}`);
+                  }}
+                  releasePlaylist={releasePlaylist}
+                  onReleasePlaylistChange={setReleasePlaylist}
+                  musicTracksCount={musicRows.filter((r) => r.liked || r.offline_state === 'offline').length}
+                  musicQueueCount={musicRows.length}
+                  historyCount={mediaRows.length}
+                  favoritesCount={mediaRows.filter((r) => r.in_lib).length}
+                  onOpenMusicFolder={() => void tauriBridge.revealUserDataFolder().then((msg) => pushToast(msg))}
+                  onSeedAllMusic={() => {
+                    setMusicRows((prev) =>
+                      prev.map((r) => (r.offline_state === 'offline' ? { ...r, status: 'Раздача' } : r))
+                    );
+                    pushToast('↑ Запущена раздача всех сохранённых треков');
+                  }}
+                  onOpenSearchSettings={() => {
+                    setActiveTab('settings');
+                    setSettingsSubTab('search_cfg');
+                  }}
+                  onClearHistory={() => {
+                    const prev = mediaRows;
+                    setMediaRows((cur) => cur.map((r) => ({ ...r, watched: false, opens: 0 })));
+                    showUndo('История просмотров очищена', () => {
+                      setMediaRows(prev);
+                      setUndoAction(null);
+                    });
+                  }}
                   editMode={editMode}
                   onToast={pushToast}
                 />
@@ -1109,7 +1218,15 @@ export default function App() {
                     selectedCount={checkedIds.size}
                     ecoMode={settings.portable.eco_mode}
                     telemetry={telemetry}
-                    engineLabel="Hybrid (rqbit + aria2c)"
+                    engineLabel={
+                      downloadCfg.backend === 'hybrid'
+                        ? 'Hybrid (rqbit + aria2c)'
+                        : downloadCfg.backend === 'rqbit'
+                          ? 'librqbit (встроен.)'
+                          : downloadCfg.backend === 'aria2'
+                            ? 'aria2c'
+                            : 'TorrServer MatriX'
+                    }
                     onSelectFilter={setDlFilter}
                     onToggleEco={() => {
                       const nextEco = !settings.portable.eco_mode;
