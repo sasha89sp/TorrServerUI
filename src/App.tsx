@@ -207,58 +207,70 @@ export default function App() {
         tauriBridge.isTauri()
           ? tauriBridge.listMatrixTorrents().then((list) => (list.length > 0 ? list : tauriBridge.getMediaRows()))
           : tauriBridge.getMediaRows();
-      const [info, d, l, s, mRows, muRows, svcs, tStore, hCfg, dbStates, plState] = await Promise.all([
-        track(tauriBridge.getRuntimeInfo()),
-        track(tauriBridge.loadDesign()),
-        track(tauriBridge.loadLayout()),
-        track(tauriBridge.loadSettings()),
-        track(infoPromiseMediaRows()),
-        track(tauriBridge.getMusicRows()),
-        track(tauriBridge.getServices()),
-        track(tauriBridge.loadTableTabs<PerTabTableStore>(createDefaultPerTabStore())),
-        track(tauriBridge.loadHeaderConfig<HeaderConfig>(buildHeaderPreset('standard'))),
-        track(tauriBridge.getMediaStatesMap()),
-        track(tauriBridge.listPlaylistsState()),
-      ]);
-      if (!alive) return;
-      const mergedMedia = mRows.map((r) => {
-        const st = dbStates[r.infohash.toLowerCase()];
-        return st ? { ...r, ...st } : r;
-      });
-      setIsTauri(info.is_tauri);
-      setDesign(d);
-      setLayout(l);
-      setSettings(s);
-      if (l.active_device_profile === 'tablet') {
-        setSimWidth('960px');
-        setLeftCollapsed(true);
-      } else if (l.active_device_profile === 'android') {
-        setSimWidth('480px');
-        setLeftCollapsed(true);
-      } else if (l.active_device_profile === 'tv') {
-        setSimWidth('1280px');
-        setLeftCollapsed(false);
-      }
-      setMediaRows(mergedMedia);
-      setMusicRows(muRows);
-      setServices(svcs);
-      setPlaylistsState(plState);
-      if (info.is_tauri) {
-        void tauriBridge.rqbitListTorrents().then((list) => {
-          if (alive) setRqbitRows(list);
+      try {
+        const [info, d, l, s, mRows, muRows, svcs, tStore, hCfg, dbStates, plState] = await Promise.all([
+          track(tauriBridge.getRuntimeInfo().catch(() => ({
+            is_tauri: tauriBridge.isTauri(),
+            os: 'windows',
+            arch: 'x86_64',
+            version: '1.5.1',
+            userdata_path: 'UserData/',
+            portable_mode: true,
+          }))),
+          track(tauriBridge.loadDesign()),
+          track(tauriBridge.loadLayout()),
+          track(tauriBridge.loadSettings()),
+          track(infoPromiseMediaRows().catch(() => [])),
+          track(tauriBridge.getMusicRows().catch(() => [])),
+          track(tauriBridge.getServices().catch(() => [])),
+          track(tauriBridge.loadTableTabs<PerTabTableStore>(createDefaultPerTabStore())),
+          track(tauriBridge.loadHeaderConfig<HeaderConfig>(buildHeaderPreset('standard'))),
+          track(tauriBridge.getMediaStatesMap().catch(() => ({} as Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>))),
+          track(tauriBridge.listPlaylistsState().catch(() => ({ playlists: [], links: {}, music_playlists: [] }))),
+        ]);
+        if (!alive) return;
+        const mergedMedia = mRows.map((r) => {
+          const st = dbStates[r.infohash.toLowerCase()];
+          return st ? { ...r, ...st } : r;
         });
+        setIsTauri(info.is_tauri);
+        setDesign(d);
+        setLayout(l);
+        setSettings(s);
+        if (l.active_device_profile === 'tablet') {
+          setSimWidth('960px');
+          setLeftCollapsed(true);
+        } else if (l.active_device_profile === 'android') {
+          setSimWidth('480px');
+          setLeftCollapsed(true);
+        } else if (l.active_device_profile === 'tv') {
+          setSimWidth('1280px');
+          setLeftCollapsed(false);
+        }
+        setMediaRows(mergedMedia);
+        setMusicRows(muRows);
+        setServices(svcs);
+        setPlaylistsState(plState);
+        if (info.is_tauri) {
+          void tauriBridge.rqbitListTorrents().then((list) => {
+            if (alive) setRqbitRows(list);
+          });
+        }
+        if (tStore && typeof tStore === 'object' && 'shared' in tStore) {
+          setTableStore(tStore);
+        }
+        if (hCfg && typeof hCfg === 'object') {
+          setHeaderConfig(normalizeHeaderConfig(hCfg));
+        }
+        setSnapshots(tauriBridge.loadSnapshots());
+        void modulesBridge.loadDownloads().then((dlCfg) => {
+          if (alive) setDownloadCfg(dlCfg);
+        }).catch(() => undefined);
+      } catch (bootErr) {
+        console.error('[AsrX Boot]', bootErr);
+      } finally {
+        if (alive) setBootProgress(100);
       }
-      if (tStore && typeof tStore === 'object' && 'shared' in tStore) {
-        setTableStore(tStore);
-      }
-      if (hCfg && typeof hCfg === 'object') {
-        setHeaderConfig(normalizeHeaderConfig(hCfg));
-      }
-      setSnapshots(tauriBridge.loadSnapshots());
-      void modulesBridge.loadDownloads().then((dlCfg) => {
-        if (alive) setDownloadCfg(dlCfg);
-      });
-      setBootProgress(100);
     })();
     const unsubTrace = tauriBridge.subscribeActivity(setEvents);
     const unsubTel = tauriBridge.subscribeTelemetry(setTelemetry);

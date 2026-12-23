@@ -119,6 +119,19 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
+fn should_minimize_to_tray(userdata_dir: &PathBuf) -> bool {
+    let Ok(raw) = fs::read_to_string(userdata_dir.join("settings.json")) else {
+        return true;
+    };
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return true;
+    };
+    val.get("portable")
+        .and_then(|p| p.get("minimize_to_tray"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -126,6 +139,21 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        .on_window_event(|window, event| {
+            if window.label() == "main" {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    let minimize = window
+                        .app_handle()
+                        .try_state::<AppState>()
+                        .map(|s| should_minimize_to_tray(&s.userdata_dir))
+                        .unwrap_or(true);
+                    if minimize {
+                        api.prevent_close();
+                        let _ = window.hide();
+                    }
+                }
+            }
+        })
         .setup(|app| {
             let (userdata_dir, portable_mode) = resolve_userdata_dir(app);
             let backend = Arc::new(BackendState::new(userdata_dir.clone(), portable_mode));

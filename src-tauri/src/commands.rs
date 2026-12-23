@@ -7,9 +7,6 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Manager, State, Url, WebviewUrl, WebviewWindowBuilder};
-use torrserver_core::design_config::DesignConfig;
-use torrserver_core::layout_config::LayoutConfig;
-use torrserver_core::settings::AppSettings;
 use torrserver_core::settings_split::{settings_from_json_compat, settings_to_split_json};
 
 use crate::platform::os_icon::apply_window_and_tray_icon;
@@ -75,9 +72,7 @@ pub fn get_runtime_info(state: State<'_, AppState>) -> RuntimeInfo {
 #[tauri::command]
 pub async fn load_design_config(state: State<'_, AppState>) -> Result<Value, String> {
     let path = userdata_file(&state, "design.json");
-    let fallback = serde_json::to_value(DesignConfig::default())
-        .map_err(|err| format!("Default design serialization error: {err}"))?;
-    tokio::task::spawn_blocking(move || read_json_or_default(&path, fallback))
+    tokio::task::spawn_blocking(move || read_json_or_default(&path, Value::Null))
         .await
         .map_err(|err| format!("Task join error: {err}"))?
 }
@@ -99,9 +94,7 @@ pub async fn save_design_config(
 #[tauri::command]
 pub async fn load_layout_config(state: State<'_, AppState>) -> Result<Value, String> {
     let path = userdata_file(&state, "layout.json");
-    let fallback = serde_json::to_value(LayoutConfig::default())
-        .map_err(|err| format!("Default layout serialization error: {err}"))?;
-    tokio::task::spawn_blocking(move || read_json_or_default(&path, fallback))
+    tokio::task::spawn_blocking(move || read_json_or_default(&path, Value::Null))
         .await
         .map_err(|err| format!("Task join error: {err}"))?
 }
@@ -123,11 +116,9 @@ pub async fn save_layout_config(
 #[tauri::command]
 pub async fn load_settings_split(state: State<'_, AppState>) -> Result<Value, String> {
     let path = userdata_file(&state, "settings.json");
-    let fallback = settings_to_split_json(&AppSettings::default())
-        .map_err(|err| format!("Default settings serialization error: {err}"))?;
     tokio::task::spawn_blocking(move || {
-        let raw = read_json_or_default(&path, fallback)?;
-        if raw.get("portable").is_some() || raw.get("device_local").is_some() {
+        let raw = read_json_or_default(&path, Value::Null)?;
+        if raw.is_null() || raw.get("portable").is_some() || raw.get("device_local").is_some() {
             return Ok(raw);
         }
         let parsed = settings_from_json_compat(raw)

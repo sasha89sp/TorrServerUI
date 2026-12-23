@@ -1,0 +1,124 @@
+import React from 'react';
+
+interface ErrorBoundaryState {
+  error: Error | null;
+}
+
+export class ErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  ErrorBoundaryState
+> {
+  state: ErrorBoundaryState = { error: null };
+
+  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    return { error };
+  }
+
+  componentDidCatch(error: Error, info: React.ErrorInfo): void {
+    console.error('[AsrX UI ErrorBoundary]', error, info.componentStack);
+  }
+
+  handleRescue = () => {
+    try {
+      localStorage.removeItem('asrx.design.v2');
+      localStorage.removeItem('asrx.layout.v2');
+      localStorage.removeItem('asrx.settings.v2');
+      localStorage.removeItem('asrx.table_v2_tabs.v2');
+      localStorage.removeItem('asrx.header_config.v2');
+    } catch {
+      // ignore storage errors
+    }
+    window.location.reload();
+  };
+
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div
+        style={{
+          width: '100vw',
+          height: '100vh',
+          background: '#090a0d',
+          color: '#e6eaf0',
+          fontFamily: "'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif",
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: 24,
+          boxSizing: 'border-box',
+        }}
+      >
+        <div
+          style={{
+            maxWidth: 540,
+            width: '100%',
+            background: '#181a1f',
+            border: '1px solid #2a2f38',
+            borderRadius: 8,
+            padding: 20,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12,
+          }}
+        >
+          <strong style={{ fontSize: 15, color: '#fb7185' }}>
+            AsrX — сбой отображения интерфейса
+          </strong>
+          <div style={{ fontSize: 12.5, color: '#949ba8', lineHeight: 1.45 }}>
+            Произошла ошибка при инициализации интерфейса. Вы можете перезагрузить окно или сбросить локальную разметку.
+          </div>
+          <pre
+            style={{
+              margin: 0,
+              padding: 10,
+              borderRadius: 5,
+              background: '#111317',
+              border: '1px solid #2a2f38',
+              color: '#e6eaf0',
+              fontSize: 11.2,
+              whiteSpace: 'pre-wrap',
+              wordBreak: 'break-word',
+              maxHeight: 180,
+              overflow: 'auto',
+            }}
+          >
+            {this.state.error.message || String(this.state.error)}
+          </pre>
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              style={{
+                padding: '6px 12px',
+                borderRadius: 5,
+                border: '1px solid #2a2f38',
+                background: '#232327',
+                color: '#e6eaf0',
+                cursor: 'pointer',
+                fontSize: 12,
+              }}
+            >
+              Перезагрузить
+            </button>
+            <button
+              type="button"
+              onClick={this.handleRescue}
+              style={{
+                padding: '6px 12px',
+                borderRadius: 5,
+                border: '1px solid #22d3ee',
+                background: 'rgba(34, 211, 238, 0.16)',
+                color: '#22d3ee',
+                cursor: 'pointer',
+                fontSize: 12,
+                fontWeight: 600,
+              }}
+            >
+              Сбросить UI (Rescue)
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+}

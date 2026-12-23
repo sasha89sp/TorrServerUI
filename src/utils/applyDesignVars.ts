@@ -1,5 +1,6 @@
 import { ARGUS_ACCENTS, ARGUS_THEMES } from '../data/argusCatalog';
 import type { DesignConfig } from '../types/argus';
+import { normalizeDesignConfig } from './normalizeConfig';
 
 function hexToRgbTuple(hex: string): string {
   const found = ARGUS_ACCENTS.find((a) => a.hex.toLowerCase() === hex.toLowerCase());
@@ -16,7 +17,8 @@ function hexToRgbTuple(hex: string): string {
   return '34, 211, 238';
 }
 
-export function applyDesignToDocument(design: DesignConfig): void {
+export function applyDesignToDocument(rawDesign: DesignConfig): void {
+  const design = normalizeDesignConfig(rawDesign);
   const root = document.documentElement;
   const theme = ARGUS_THEMES[design.theme] || ARGUS_THEMES.argus_graphite;
   root.style.setProperty('--bg-base', theme.base);

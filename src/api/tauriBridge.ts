@@ -48,6 +48,11 @@ import {
   startMockTelemetry,
   subscribeMockActivity,
 } from './mockBackend';
+import {
+  normalizeDesignConfig,
+  normalizeLayoutConfig,
+  normalizeSettingsSplit,
+} from '../utils/normalizeConfig';
 
 declare global {
   interface Window {
@@ -157,12 +162,13 @@ export const tauriBridge = {
   async loadDesign(): Promise<DesignConfig> {
     if (isTauriRuntime()) {
       try {
-        return await invokeTauri<DesignConfig>('load_design_config');
+        const raw = await invokeTauri<unknown>('load_design_config');
+        return raw ? normalizeDesignConfig(raw) : loadMockDesign();
       } catch {
         return loadMockDesign();
       }
     }
-    return loadMockDesign();
+    return normalizeDesignConfig(loadMockDesign());
   },
 
   async saveDesign(design: DesignConfig): Promise<void> {
@@ -176,12 +182,13 @@ export const tauriBridge = {
   async loadLayout(): Promise<LayoutConfig> {
     if (isTauriRuntime()) {
       try {
-        return await invokeTauri<LayoutConfig>('load_layout_config');
+        const raw = await invokeTauri<unknown>('load_layout_config');
+        return raw ? normalizeLayoutConfig(raw) : loadMockLayout();
       } catch {
         return loadMockLayout();
       }
     }
-    return loadMockLayout();
+    return normalizeLayoutConfig(loadMockLayout());
   },
 
   async saveLayout(layout: LayoutConfig): Promise<void> {
@@ -195,12 +202,13 @@ export const tauriBridge = {
   async loadSettings(): Promise<AppSettingsSplit> {
     if (isTauriRuntime()) {
       try {
-        return await invokeTauri<AppSettingsSplit>('load_settings_split');
+        const raw = await invokeTauri<unknown>('load_settings_split');
+        return raw ? normalizeSettingsSplit(raw) : loadMockSettings();
       } catch {
         return loadMockSettings();
       }
     }
-    return loadMockSettings();
+    return normalizeSettingsSplit(loadMockSettings());
   },
 
   async saveSettings(settings: AppSettingsSplit): Promise<void> {
