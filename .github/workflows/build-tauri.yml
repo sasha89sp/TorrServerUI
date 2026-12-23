@@ -35,7 +35,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: "npm"
 
       - name: Install Rust stable MSVC toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -49,7 +48,7 @@ jobs:
           key: tauri-v2-win-x64
 
       - name: Install frontend dependencies
-        run: npm ci
+        run: npm install --no-audit --no-fund
 
       - name: Build Tauri v2 Windows portable executable
         run: npx --yes @tauri-apps/cli@^2 build --no-bundle --config src-tauri/tauri.conf.json
@@ -104,7 +103,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: "npm"
 
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -116,7 +114,7 @@ jobs:
           key: tauri-v2-macos
 
       - name: Install frontend dependencies
-        run: npm ci
+        run: npm install --no-audit --no-fund
 
       - name: Build Tauri v2 macOS DMG
         run: npx --yes @tauri-apps/cli@^2 build --bundles dmg --config src-tauri/tauri.conf.json
@@ -167,7 +165,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: "npm"
 
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -179,7 +176,7 @@ jobs:
           key: tauri-v2-linux
 
       - name: Install frontend dependencies
-        run: npm ci
+        run: npm install --no-audit --no-fund
 
       - name: Build Tauri v2 Linux AppImage
         run: npx --yes @tauri-apps/cli@^2 build --bundles appimage --config src-tauri/tauri.conf.json

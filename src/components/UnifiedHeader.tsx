@@ -31,6 +31,12 @@ interface UnifiedHeaderProps {
   onToggleVpn: () => void;
   qualityFilter: string;
   onQualityFilterChange: (v: string) => void;
+  searchType?: string;
+  onSearchTypeChange?: (v: string) => void;
+  searchTracker?: string;
+  onSearchTrackerChange?: (v: string) => void;
+  searchSort?: string;
+  onSearchSortChange?: (v: string) => void;
   editMode: boolean;
   onToast: (msg: string) => void;
 }
@@ -59,6 +65,12 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
   onToggleVpn,
   qualityFilter,
   onQualityFilterChange,
+  searchType: searchTypeProp,
+  onSearchTypeChange,
+  searchTracker: searchTrackerProp,
+  onSearchTrackerChange,
+  searchSort: searchSortProp,
+  onSearchSortChange,
   editMode,
   onToast,
 }) => {
@@ -67,10 +79,16 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
   const [headerW, setHeaderW] = useState(1100);
   const [moreOpen, setMoreOpen] = useState(false);
   const [searchPeriod, setSearchPeriod] = useState('month');
-  const [searchType, setSearchType] = useState('all');
-  const [searchTracker, setSearchTracker] = useState('all');
+  const [searchTypeLocal, setSearchTypeLocal] = useState('all');
+  const [searchTrackerLocal, setSearchTrackerLocal] = useState('all');
   const [searchGenre, setSearchGenre] = useState('all');
-  const [searchSort, setSearchSort] = useState('seeds');
+  const [searchSortLocal, setSearchSortLocal] = useState('seeds');
+  const searchType = searchTypeProp ?? searchTypeLocal;
+  const setSearchType = onSearchTypeChange ?? setSearchTypeLocal;
+  const searchTracker = searchTrackerProp ?? searchTrackerLocal;
+  const setSearchTracker = onSearchTrackerChange ?? setSearchTrackerLocal;
+  const searchSort = searchSortProp ?? searchSortLocal;
+  const setSearchSort = onSearchSortChange ?? setSearchSortLocal;
   const [topSource, setTopSource] = useState<'chart' | 'trackers'>('chart');
   const [topPeriod, setTopPeriod] = useState('week');
 
@@ -324,6 +342,12 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                 className="argus-inp"
                 value={searchQuery}
                 onChange={(e) => onSearchChange(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    onPrimaryAction();
+                  }
+                }}
                 placeholder={
                   activeTab === 'releases' || activeTab === 'offline_downloads'
                     ? 'Поиск или вставьте magnet: / infohash…'

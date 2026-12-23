@@ -24,6 +24,11 @@ interface ReleasesControlBarProps {
   onBulkCopyMagnet: () => void;
   onBulkDelete: () => void;
   onClearSelection: () => void;
+  onQuickAddMagnet?: (link: string) => void;
+  playlistFilter?: string;
+  onPlaylistFilterChange?: (pl: string) => void;
+  sortMode?: string;
+  onSortModeChange?: (mode: string) => void;
 }
 
 function fmtSpeed(bps: number): string {
@@ -64,11 +69,34 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
   onBulkCopyMagnet,
   onBulkDelete,
   onClearSelection,
+  onQuickAddMagnet,
+  playlistFilter,
+  onPlaylistFilterChange,
+  sortMode: sortModeProp,
+  onSortModeChange,
 }) => {
   const maxSpd = Math.max(1, ...speedHistory);
   const [magnetDraft, setMagnetDraft] = React.useState('');
-  const [activePl, setActivePl] = React.useState('Все');
-  const [sortMode, setSortMode] = React.useState('new');
+  const [activePlLocal, setActivePlLocal] = React.useState('Все');
+  const [sortModeLocal, setSortModeLocal] = React.useState('new');
+  const activePl = playlistFilter ?? activePlLocal;
+  const setActivePl = onPlaylistFilterChange ?? setActivePlLocal;
+  const sortMode = sortModeProp ?? sortModeLocal;
+  const setSortMode = onSortModeChange ?? setSortModeLocal;
+
+  const submitQuickMagnet = () => {
+    const trimmed = magnetDraft.trim();
+    if (!trimmed) {
+      onOpenAddTorrent();
+      return;
+    }
+    if (onQuickAddMagnet) {
+      onQuickAddMagnet(trimmed);
+      setMagnetDraft('');
+    } else {
+      onOpenAddTorrent();
+    }
+  };
 
   return (
     <div
@@ -88,10 +116,16 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
           className="argus-inp mono"
           value={magnetDraft}
           onChange={(e) => setMagnetDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              submitQuickMagnet();
+            }
+          }}
           placeholder="magnet:?xt=urn:btih:… или infohash"
           style={{ flex: 1, minWidth: 200, height: 24, fontSize: 11 }}
         />
-        <UiButton variant="primary" size="xs" onClick={onOpenAddTorrent}>
+        <UiButton variant="primary" size="xs" onClick={submitQuickMagnet}>
           <ArgusIcon name="plus" size={12} /> Добавить
         </UiButton>
         <UiButton size="xs" onClick={onOpenAddTorrent}>Из буфера</UiButton>

@@ -65,7 +65,7 @@ impl ProcessManager {
             }
             "aria2c" => vec![
                 "--enable-rpc=true".to_string(),
-                "--rpc-listen-port=6800".to_string(),
+                "--rpc-listen-port=16800".to_string(),
                 "--rpc-listen-all=false".to_string(),
                 "--quiet=true".to_string(),
             ],

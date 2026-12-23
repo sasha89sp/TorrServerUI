@@ -116,6 +116,11 @@ export default function App() {
   const [toasts, setToasts] = useState<{ id: number; msg: string }[]>([]);
   const [dlFilter, setDlFilter] = useState<DlFilterKey>('all');
   const [releaseFilter, setReleaseFilter] = useState<ReleaseFilterKey>('all');
+  const [releasePlaylist, setReleasePlaylist] = useState<string>('Все');
+  const [releaseSort, setReleaseSort] = useState<string>('new');
+  const [searchType, setSearchType] = useState<string>('all');
+  const [searchTracker, setSearchTracker] = useState<string>('all');
+  const [searchSort, setSearchSort] = useState<string>('seeds');
   const [clipboardMonitor, setClipboardMonitor] = useState(true);
   const [speedHistory, setSpeedHistory] = useState<number[]>(() =>
     [0, 12, 18, 14, 24, 28, 19, 32, 26, 22, 34, 41, 30, 27, 36, 44, 39, 31, 29, 35, 38, 42, 40, 36]
@@ -378,7 +383,7 @@ export default function App() {
   const visibleRows = useMemo(() => {
     const rawBase = isMusic ? musicRows : mediaRows;
     const base = stressMode ? generateStressRows(rawBase, 1000) : rawBase;
-    return base.filter((row) => {
+    const filtered = base.filter((row) => {
       if (activeTab === 'offline_downloads') {
         const inDl =
           row.status.includes('Офлайн') ||
@@ -398,9 +403,22 @@ export default function App() {
         if (releaseFilter === 'series' && row.type !== 'Сериал') return false;
         if (releaseFilter === 'cached' && !row.status.includes('Кэш') && row.status !== 'Активна' && row.status !== 'Загрузка') return false;
         if (releaseFilter === 'done' && row.progress < 1 && !row.status.includes('Офлайн')) return false;
+        if (releasePlaylist === 'Мой' && !row.in_lib && row.playlist !== 'Мой') return false;
+        if (releasePlaylist === 'Общее' && row.in_lib) return false;
+        if (releasePlaylist === 'тест' && row.type !== 'Сериал') return false;
       }
       if (activeTab === 'favorites' && !row.in_lib) return false;
       if (activeTab === 'my_tracks' && !row.liked && row.offline_state !== 'offline') return false;
+      if (!isMusic && (activeTab === 'search_and_top' || activeTab === 'search' || activeTab === 'top')) {
+        if (searchType === 'movie' && row.type !== 'Фильм') return false;
+        if (searchType === 'series' && row.type !== 'Сериал') return false;
+        if (
+          searchType === 'anime' &&
+          !`${row.title} ${row.raw_name} ${row.studio}`.toLowerCase().includes('аниме') &&
+          !`${row.title} ${row.raw_name} ${row.studio}`.toLowerCase().includes('anime')
+        ) return false;
+        if (searchTracker !== 'all' && !row.tracker.toLowerCase().includes(searchTracker)) return false;
+      }
       if (qualityFilter !== 'Все') {
         if (isMusic) {
           if (qualityFilter === 'FLAC' && row.format !== 'FLAC') return false;
@@ -423,7 +441,34 @@ export default function App() {
       }
       return true;
     });
-  }, [activeTab, dlFilter, isMusic, mediaRows, musicRows, qualityFilter, releaseFilter, searchQuery, stressMode]);
+    const sortKey = activeTab === 'releases' ? releaseSort : !isMusic ? searchSort : '';
+    if (!sortKey) return filtered;
+    const sorted = [...filtered];
+    sorted.sort((a, b) => {
+      if (sortKey === 'seeds') return b.seeds - a.seeds;
+      if (sortKey === 'size') return b.size_gb - a.size_gb;
+      if (sortKey === 'kp') return (b.kp ?? 0) - (a.kp ?? 0);
+      if (sortKey === 'name') return a.title.localeCompare(b.title, 'ru');
+      if (sortKey === 'date' || sortKey === 'new') return b.date_ts - a.date_ts;
+      return 0;
+    });
+    return sorted;
+  }, [
+    activeTab,
+    dlFilter,
+    isMusic,
+    mediaRows,
+    musicRows,
+    qualityFilter,
+    releaseFilter,
+    releasePlaylist,
+    releaseSort,
+    searchQuery,
+    searchSort,
+    searchTracker,
+    searchType,
+    stressMode,
+  ]);
 
   const selectedRow = useMemo(() => {
     const pool = isMusic ? musicRows : mediaRows;
@@ -449,7 +494,35 @@ export default function App() {
     pushToast(`Профиль устройства: ${profile}`);
   };
 
-  const handlePlayRow = (row: MediaRow) => {
+  const runSearchQuery = (rawQuery: string) => {
+    const q = rawQuery.trim();
+    if (!q) {
+      pushToast('Введите запрос или вставьте magnet-ссылку');
+      return;
+    }
+    void (async () => {
+      try {
+        const searchCfg = await modulesBridge.loadSearch();
+        const mirror =
+          searchCfg.jacred_url && searchCfg.jacred_url !== 'auto'
+            ? searchCfg.jacred_url
+            : undefined;
+        const found = await tauriBridge.searchTorrents(q, mirror);
+        if (isTauri) {
+          setMediaRows(found);
+          if (found.length > 0) setSelectedId(found[0].id);
+        } else if (found.length > 0) {
+          setMediaRows(found);
+          setSelectedId(found[0].id);
+        }
+        pushToast(`Поиск «${q}»: найдено ${found.length}`);
+      } catch (err) {
+        pushToast(`Ошибка поиска: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    })();
+  };
+
+  const handlePlayRow = (row: MediaRow, fileIndex = 1) => {
     if (isMusic || row.type === 'Трек' || row.type === 'Альбом') {
       deck.playTrack(row);
       pushToast(`Воспроизведение: ${row.title}`);
@@ -459,11 +532,25 @@ export default function App() {
     if (isTauri) {
       void (async () => {
         try {
-          const streamUrl = await tauriBridge.getMatrixStreamUrl(row.infohash, 1);
-          const msg = await tauriBridge.launchPlayerStream(
-            streamUrl,
-            settings.device_local.external_player_path || undefined
-          );
+          const isSearchResult =
+            row.id.startsWith('srch-') ||
+            activeTab === 'search_and_top' ||
+            activeTab === 'search' ||
+            activeTab === 'top';
+          if (isSearchResult && /^[0-9a-f]{32,40}$/i.test(row.infohash)) {
+            await tauriBridge.addMatrixTorrent({
+              link: `magnet:?xt=urn:btih:${row.infohash}`,
+              title: row.title,
+              category: 'Поиск',
+            });
+          }
+          const playerCfg = await modulesBridge.loadPlayer();
+          const customPath =
+            playerCfg.custom_exe_path?.trim() ||
+            settings.device_local.external_player_path?.trim() ||
+            undefined;
+          const streamUrl = await tauriBridge.getMatrixStreamUrl(row.infohash, fileIndex);
+          const msg = await tauriBridge.launchPlayerStream(streamUrl, customPath);
           pushToast(msg);
         } catch (err) {
           pushToast(`Ошибка запуска: ${err instanceof Error ? err.message : String(err)}`);
@@ -476,7 +563,7 @@ export default function App() {
       action_title: 'Запуск медиа',
       module: 'Плеер',
       status: 'ok',
-      message: `Передано в libmpv: ${row.title}`,
+      message: `Передано в libmpv (файл #${fileIndex}): ${row.title}`,
       source: row.tracker,
       duration_ms: 118,
     });
@@ -879,21 +966,7 @@ export default function App() {
                       setAddTorrentOpen(true);
                       return;
                     }
-                    if (!q) {
-                      pushToast('Введите запрос или вставьте magnet-ссылку');
-                      return;
-                    }
-                    void (async () => {
-                      try {
-                        const found = await tauriBridge.searchTorrents(q);
-                        if (isTauri && found.length > 0) {
-                          setMediaRows(found);
-                        }
-                        pushToast(`Поиск «${q}»: найдено ${found.length}`);
-                      } catch (err) {
-                        pushToast(`Ошибка поиска: ${err instanceof Error ? err.message : String(err)}`);
-                      }
-                    })();
+                    runSearchQuery(q);
                   }}
                   onOpenRutrackerAuth={() => {
                     void tauriBridge.openRutrackerAuthWindow();
@@ -927,6 +1000,12 @@ export default function App() {
                   }}
                   qualityFilter={qualityFilter}
                   onQualityFilterChange={setQualityFilter}
+                  searchType={searchType}
+                  onSearchTypeChange={setSearchType}
+                  searchTracker={searchTracker}
+                  onSearchTrackerChange={setSearchTracker}
+                  searchSort={searchSort}
+                  onSearchSortChange={setSearchSort}
                   editMode={editMode}
                   onToast={pushToast}
                 />
@@ -1048,6 +1127,22 @@ export default function App() {
                       });
                     }}
                     onClearSelection={() => setCheckedIds(new Set())}
+                    playlistFilter={releasePlaylist}
+                    onPlaylistFilterChange={setReleasePlaylist}
+                    sortMode={releaseSort}
+                    onSortModeChange={setReleaseSort}
+                    onQuickAddMagnet={(link) => {
+                      void (async () => {
+                        try {
+                          const created = await tauriBridge.addMatrixTorrent({ link, category: 'Мой' });
+                          setMediaRows((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
+                          setSelectedId(created.id);
+                          pushToast(`Добавлено в MatriX: ${created.title}`);
+                        } catch (err) {
+                          pushToast(`Ошибка добавления: ${err instanceof Error ? err.message : String(err)}`);
+                        }
+                      })();
+                    }}
                   />
                 )}
                 <HeaderStatusBar
@@ -1096,7 +1191,18 @@ export default function App() {
               overlayOpen={overlayInspOpen}
               onCloseOverlay={() => setOverlayInspOpen(false)}
               onOpenZoneModal={setZoneModalId}
-              onPlayRow={handlePlayRow}
+              onPlayRow={(r) => handlePlayRow(r, 1)}
+              onPlayFile={(r, idx) => handlePlayRow(r, idx)}
+              onOpenTrailer={(r) => {
+                const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${r.title} ${r.year} трейлер`)}`;
+                void tauriBridge.openExternalUrl(url);
+                pushToast(`Открытие трейлера: ${r.title}`);
+              }}
+              onQuickSearch={(q) => {
+                setActiveTab('search_and_top');
+                setSearchQuery(q);
+                runSearchQuery(q);
+              }}
               onRowAction={handleRowAction}
               onUpdateNote={handleUpdateNote}
               onToast={pushToast}

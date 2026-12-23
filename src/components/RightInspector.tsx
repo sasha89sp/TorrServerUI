@@ -20,6 +20,9 @@ interface RightInspectorProps {
   onToast: (msg: string) => void;
   editMode: boolean;
   activeTab?: TabId;
+  onPlayFile?: (row: MediaRow, fileIndex: number) => void;
+  onOpenTrailer?: (row: MediaRow) => void;
+  onQuickSearch?: (query: string) => void;
 }
 
 type InspectorTab = 'overview' | 'files' | 'peers' | 'frames';
@@ -38,6 +41,9 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   onToast,
   editMode,
   activeTab,
+  onPlayFile,
+  onOpenTrailer,
+  onQuickSearch,
 }) => {
   const [tab, setTab] = useState<InspectorTab>('overview');
   const [dlTab, setDlTab] = useState<DlInspectorTab>('file');
@@ -208,9 +214,36 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 <>
                   {!isMusicRow && (
                     <div className="z6-block" style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                      <UiButton size="xs" onClick={() => onToast(`Открытие трейлера: ${row.title}`)}>Трейлер</UiButton>
-                      <UiButton size="xs" onClick={() => onToast(`Поиск всех версий: ${row.title}`)}>Все версии</UiButton>
-                      <UiButton size="xs" onClick={() => onToast(`Поиск 4K HDR: ${row.title}`)}>Найти 4K</UiButton>
+                      <UiButton
+                        size="xs"
+                        onClick={() =>
+                          onOpenTrailer
+                            ? onOpenTrailer(row)
+                            : onToast(`Открытие трейлера: ${row.title}`)
+                        }
+                      >
+                        Трейлер
+                      </UiButton>
+                      <UiButton
+                        size="xs"
+                        onClick={() =>
+                          onQuickSearch
+                            ? onQuickSearch(row.title)
+                            : onToast(`Поиск всех версий: ${row.title}`)
+                        }
+                      >
+                        Все версии
+                      </UiButton>
+                      <UiButton
+                        size="xs"
+                        onClick={() =>
+                          onQuickSearch
+                            ? onQuickSearch(`${row.title} 2160p`)
+                            : onToast(`Поиск 4K HDR: ${row.title}`)
+                        }
+                      >
+                        Найти 4K
+                      </UiButton>
                       {activeTab === 'releases' && (
                         <>
                           <UiButton size="xs" onClick={() => onToast(`Инфо обновлено: ${row.title}`)}>Обновить инфо</UiButton>
@@ -344,7 +377,15 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       variant="primary"
                       style={{ flex: 1 }}
                       disabled={selectedFiles.size === 0}
-                      onClick={() => onToast(`Запуск выбранных файлов (${selectedFiles.size})`)}
+                      onClick={() => {
+                        const firstSelected = row.files.find((f) => selectedFiles.has(f));
+                        const idx = firstSelected ? row.files.indexOf(firstSelected) + 1 : 1;
+                        if (onPlayFile) {
+                          onPlayFile(row, idx);
+                        } else {
+                          onPlayRow(row);
+                        }
+                      }}
                     >
                       <ArgusIcon name="play" size={11} /> Воспр.
                     </UiButton>
