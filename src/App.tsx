@@ -756,6 +756,8 @@ export default function App() {
             hasRunningTask={events.some((e) => e.status === 'running')}
             editMode={editMode}
             narrowHide={narrowHideLeft}
+            releasesCount={releaseCounts.all}
+            downloadsCount={dlCounts.all}
           />
 
           <div className="center-workspace">
@@ -1099,6 +1101,7 @@ export default function App() {
               onUpdateNote={handleUpdateNote}
               onToast={pushToast}
               editMode={editMode}
+              activeTab={activeTab}
             />
           )}
         </div>

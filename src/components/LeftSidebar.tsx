@@ -19,7 +19,11 @@ interface LeftSidebarProps {
   hasRunningTask: boolean;
   editMode: boolean;
   narrowHide: boolean;
+  releasesCount?: number;
+  downloadsCount?: number;
 }
+
+const POWER_LABELS = ['MatriX', 'Загрузки', 'Tor', 'P2P', 'Lampa', 'AWG'];
 
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   activeTab,
@@ -34,10 +38,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   hasRunningTask,
   editMode,
   narrowHide,
+  releasesCount = 154,
+  downloadsCount = 7,
 }) => {
   const [playlist, setPlaylist] = useState('Все');
-  const [powerExpanded, setPowerExpanded] = useState(false);
-  const [powerModes, setPowerModes] = useState<boolean[]>([true, true, true, true, false, false]);
+  const [powerExpanded, setPowerExpanded] = useState(true);
+  const [powerModes, setPowerModes] = useState<boolean[]>([true, true, false, false, true, true]);
+  const [winProxyOn, setWinProxyOn] = useState(false);
+  const [winProxyTarget, setWinProxyTarget] = useState<'AWG' | 'Tor'>('AWG');
   const [logoHovered, setLogoHovered] = useState(false);
   const [logoReplay, setLogoReplay] = useState(0);
 
@@ -118,7 +126,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           style={{ width: '100%' }}
           options={[
             { value: 'Все', label: 'Плейлист: Все' },
-            { value: 'Мой', label: 'Плейлист: Мой (154)' },
+            { value: 'Мой', label: `Плейлист: Мой (${releasesCount})` },
             { value: 'Общее', label: 'Плейлист: Общее' },
           ]}
         />
@@ -130,6 +138,12 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             activeTab === item.id ||
             (item.id === 'search_and_top' && (activeTab === 'search' || activeTab === 'top')) ||
             (item.id === 'history' && activeTab === 'favorites');
+          const badgeVal =
+            item.id === 'releases'
+              ? String(releasesCount)
+              : item.id === 'offline_downloads'
+                ? String(downloadsCount)
+                : item.badge;
           return (
             <button
               key={item.id}
@@ -140,7 +154,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             >
               <ArgusIcon name={item.icon} size={15} />
               <span className="z1-label">{item.label}</span>
-              {item.badge && <span className="z1-badge tnum">{item.badge}</span>}
+              {badgeVal && <span className="z1-badge tnum">{badgeVal}</span>}
             </button>
           );
         })}
@@ -149,7 +163,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       {layout.zones.quick_settings.visible && (
         <UiSurface className="z2-wrap" gridMode={z2Grid} editable={editMode}>
           <div className="zone-subhead">
-            <span>Зона 2 · Службы</span>
+            <span>Браузер · Службы</span>
+            <span style={{ fontSize: 9.8, color: 'var(--text-dim)', marginRight: 4 }}>AWG/Tor</span>
             <button
               type="button"
               className="btn-icon gear-btn"
@@ -161,29 +176,46 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             </button>
           </div>
           {services.map((svc) => (
-            <button
-              key={svc.id}
-              type="button"
-              className="z2-row z-row-item"
-              onClick={() => onServiceAction(svc)}
-              title={svc.copy_value ? `Копировать ${svc.copy_value}` : svc.label}
-            >
-              <span
-                className={`status-dot ${
-                  svc.status === 'ok'
-                    ? 'emerald'
-                    : svc.status === 'accent'
-                      ? 'accent'
-                      : svc.status === 'warn'
-                        ? 'amber'
-                        : 'muted'
-                }`}
-              />
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {svc.label}
-              </span>
-              <span className="z2-val tnum">{svc.value}</span>
-            </button>
+            <div key={svc.id} className="z2-row z-row-item" style={{ paddingRight: 4 }}>
+              <button
+                type="button"
+                onClick={() => onServiceAction(svc)}
+                title={svc.copy_value ? `Копировать ${svc.copy_value}` : svc.label}
+                style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 0, background: 'none', border: 'none', color: 'inherit', padding: 0, cursor: 'pointer', textAlign: 'left' }}
+              >
+                <span
+                  className={`status-dot ${
+                    svc.status === 'ok' ? 'emerald' : svc.status === 'accent' ? 'accent' : svc.status === 'warn' ? 'amber' : 'muted'
+                  }`}
+                />
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {svc.label}
+                </span>
+                <span className="z2-val tnum">{svc.value}</span>
+              </button>
+              {svc.copy_value && (
+                <button
+                  type="button"
+                  className="btn-icon"
+                  style={{ width: 18, height: 18 }}
+                  onClick={() => onServiceAction(svc)}
+                  title={`Копировать ${svc.copy_value}`}
+                >
+                  <ArgusIcon name="copy" size={10} />
+                </button>
+              )}
+              {(svc.id.toLowerCase().includes('matrix') || svc.id.toLowerCase().includes('rqbit')) && (
+                <button
+                  type="button"
+                  className="btn-icon"
+                  style={{ width: 18, height: 18 }}
+                  onClick={() => onServiceAction(svc)}
+                  title="Обновить статус"
+                >
+                  <ArgusIcon name="refresh" size={10} />
+                </button>
+              )}
+            </div>
           ))}
           <button
             type="button"
@@ -192,24 +224,44 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           >
             <ArgusIcon name="sliders" size={13} />
             <span>Питание / ОЗУ</span>
-            <span className="z2-val tnum">
+            <span className="z2-val tnum" style={{ color: 'var(--emerald)' }}>
               {powerModes.filter(Boolean).length}/6 вкл {powerExpanded ? '▾' : '▸'}
             </span>
           </button>
           {powerExpanded && (
-            <div className="z2-chips">
-              {['Эко CPU', 'Автосон', 'Кэш RAM', 'Пауза P2P', 'Тихий трей', 'GPU off'].map((lbl, idx) => (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '4px 6px 6px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4 }}>
+                {POWER_LABELS.map((lbl, idx) => (
+                  <button
+                    key={lbl}
+                    type="button"
+                    className={`argus-btn xs${powerModes[idx] ? ' accent' : ''}`}
+                    style={{ fontSize: 9.8, padding: '2px 4px', justifyContent: 'center' }}
+                    onClick={() => setPowerModes((prev) => prev.map((val, i) => (i === idx ? !val : val)))}
+                  >
+                    {powerModes[idx] ? '● ' : '○ '}{lbl}
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: 'flex', gap: 4 }}>
                 <button
-                  key={lbl}
                   type="button"
-                  className={`argus-btn xs${powerModes[idx] ? ' accent' : ''}`}
-                  onClick={() =>
-                    setPowerModes((prev) => prev.map((val, i) => (i === idx ? !val : val)))
-                  }
+                  className={`argus-btn xs${winProxyOn ? ' primary' : ''}`}
+                  style={{ flex: 1, fontSize: 9.8, justifyContent: 'center' }}
+                  onClick={() => setWinProxyOn((v) => !v)}
                 >
-                  {lbl}
+                  Win Прокси: {winProxyOn ? 'Вкл' : 'Выкл'}
                 </button>
-              ))}
+                <button
+                  type="button"
+                  className="argus-btn xs"
+                  style={{ fontSize: 9.8, minWidth: 42, justifyContent: 'center' }}
+                  onClick={() => setWinProxyTarget((t) => (t === 'AWG' ? 'Tor' : 'AWG'))}
+                  title="Переключить цель системного прокси"
+                >
+                  {winProxyTarget}
+                </button>
+              </div>
             </div>
           )}
         </UiSurface>

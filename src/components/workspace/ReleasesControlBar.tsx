@@ -66,6 +66,9 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
   onClearSelection,
 }) => {
   const maxSpd = Math.max(1, ...speedHistory);
+  const [magnetDraft, setMagnetDraft] = React.useState('');
+  const [activePl, setActivePl] = React.useState('Все');
+  const [sortMode, setSortMode] = React.useState('new');
 
   return (
     <div
@@ -78,11 +81,72 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
         gap: 7,
       }}
     >
-      {/* Row 1: Telemetry + Sparkline + Batch Export Controls */}
+      {/* Row 1: Inline Magnet Quick-Add Bar + Clipboard Monitor + Sort/Import */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <input
+          type="text"
+          className="argus-inp mono"
+          value={magnetDraft}
+          onChange={(e) => setMagnetDraft(e.target.value)}
+          placeholder="magnet:?xt=urn:btih:… или infohash"
+          style={{ flex: 1, minWidth: 200, height: 24, fontSize: 11 }}
+        />
+        <UiButton variant="primary" size="xs" onClick={onOpenAddTorrent}>
+          <ArgusIcon name="plus" size={12} /> Добавить
+        </UiButton>
+        <UiButton size="xs" onClick={onOpenAddTorrent}>Из буфера</UiButton>
+        <UiButton size="xs" onClick={onOpenAddTorrent}>.torrent</UiButton>
+        <button
+          type="button"
+          className={`argus-btn xs${clipboardMonitor ? ' active' : ''}`}
+          onClick={onToggleClipboard}
+          title="Отслеживать magnet-ссылки в буфере обмена"
+        >
+          <ArgusIcon name="copy" size={11} />
+          <span>Буфер 1.2с: {clipboardMonitor ? 'Вкл' : 'Выкл'}</span>
+        </button>
+        <select
+          className="argus-inp"
+          value={sortMode}
+          onChange={(e) => setSortMode(e.target.value)}
+          style={{ height: 24, fontSize: 11, padding: '0 6px' }}
+        >
+          <option value="new">Сорт.: Новые</option>
+          <option value="name">По названию</option>
+          <option value="seeds">По сидам</option>
+          <option value="size">По размеру</option>
+        </select>
+        <UiButton size="xs" onClick={onExportJson}>Импорт / JSON</UiButton>
+        <UiButton size="xs" onClick={onExportM3uAll}>M3U всех</UiButton>
+        <UiButton size="xs" onClick={onDropRamCache}><ArgusIcon name="refresh" size={11} /> Сброс кэша</UiButton>
+      </div>
+
+      {/* Row 2: Smart playlist tabs + telemetry + filter chips */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 18, padding: '0 2px' }} title="История скорости загрузки">
-            {speedHistory.map((v, idx) => (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+          {([
+            ['Все', counts.all],
+            ['Мой', counts.fav],
+            ['Общее', Math.max(0, counts.all - counts.fav)],
+            ['тест', counts.series],
+          ] as [string, number][]).map(([pl, cnt]) => (
+            <button
+              key={pl}
+              type="button"
+              className={`argus-btn xs${activePl === pl ? ' active' : ''}`}
+              onClick={() => setActivePl(pl)}
+            >
+              {pl} ({cnt})
+            </button>
+          ))}
+          <UiButton size="xs" onClick={() => setActivePl('Мой')}>— Мой</UiButton>
+          <UiButton size="xs" onClick={onOpenAddTorrent}>+ Новый</UiButton>
+          <UiButton size="xs" onClick={onExportM3uAll}>Плейлист ↓</UiButton>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 16 }} title="История скорости загрузки">
+            {speedHistory.slice(-14).map((v, idx) => (
               <span
                 key={idx}
                 style={{
@@ -90,52 +154,19 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
                   height: `${Math.max(16, Math.round((v / maxSpd) * 100))}%`,
                   borderRadius: 1,
                   background: v > 0 ? 'var(--emerald)' : 'var(--border)',
-                  opacity: v > 0 ? 0.55 + 0.45 * (idx / Math.max(1, speedHistory.length - 1)) : 0.45,
+                  opacity: 0.6 + 0.4 * (idx / 14),
                 }}
               />
             ))}
           </div>
-
-          <span className="mono tnum" style={{ fontSize: 11, color: 'var(--emerald)' }}>
-            ↓ {fmtSpeed(telemetry.dl_bps)}
-          </span>
-          <span className="mono tnum" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-            ↑ {fmtSpeed(telemetry.ul_bps)}
-          </span>
-          <span className="mono tnum" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-            Кэш: {fmtCache(telemetry.cache_bytes)}
-          </span>
-          <span className="mono tnum" style={{ fontSize: 11, color: telemetry.online ? 'var(--emerald)' : 'var(--rose)' }}>
-            Ping: {telemetry.ping_ms} ms
-          </span>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-          <UiButton variant="primary" size="xs" onClick={onOpenAddTorrent}>
-            <ArgusIcon name="plus" size={12} /> Добавить
-          </UiButton>
-          <button
-            type="button"
-            className={`argus-btn xs${clipboardMonitor ? ' active' : ''}`}
-            onClick={onToggleClipboard}
-            title="Отслеживать magnet-ссылки в буфере обмена"
-          >
-            <ArgusIcon name="copy" size={11} />
-            <span>Буфер: {clipboardMonitor ? 'Вкл' : 'Выкл'}</span>
-          </button>
-          <UiButton size="xs" onClick={onDropRamCache} title="Освободить буфер RAM MatriX">
-            <ArgusIcon name="refresh" size={11} /> Сброс кэша
-          </UiButton>
-          <UiButton size="xs" onClick={onExportM3uAll} title="Экспортировать общий M3U-плейлист">
-            M3U всех
-          </UiButton>
-          <UiButton size="xs" onClick={onExportJson} title="Экспорт списка раздач в JSON">
-            JSON
-          </UiButton>
+          <span className="mono tnum" style={{ fontSize: 10.6, color: 'var(--emerald)' }}>↓ {fmtSpeed(telemetry.dl_bps)}</span>
+          <span className="mono tnum" style={{ fontSize: 10.6, color: 'var(--text-muted)' }}>↑ {fmtSpeed(telemetry.ul_bps)}</span>
+          <span className="mono tnum" style={{ fontSize: 10.6, color: 'var(--text-muted)' }}>Кэш: {fmtCache(telemetry.cache_bytes)}</span>
+          <span className="mono tnum" style={{ fontSize: 10.6, color: telemetry.online ? 'var(--emerald)' : 'var(--rose)' }}>{telemetry.ping_ms} мс</span>
         </div>
       </div>
 
-      {/* Row 2: Smart playlists chips + Bulk actions when selected */}
+      {/* Row 3: Filter chips + Bulk actions when selected */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
           {RELEASE_CHIPS.map((c) => {
@@ -159,21 +190,11 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
         {selectedCount > 0 && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
             <UiBadge tone="accent">Выбрано: {selectedCount}</UiBadge>
-            <UiButton size="xs" onClick={onBulkPlay}>
-              <ArgusIcon name="play" size={11} /> Смотреть
-            </UiButton>
-            <UiButton size="xs" onClick={onBulkFavorite}>
-              <ArgusIcon name="star" size={11} /> Избранное
-            </UiButton>
-            <UiButton size="xs" onClick={onBulkCopyMagnet}>
-              <ArgusIcon name="copy" size={11} /> Magnet
-            </UiButton>
-            <UiButton size="xs" onClick={onBulkDelete}>
-              <ArgusIcon name="trash" size={11} /> Удалить
-            </UiButton>
-            <UiButton size="xs" onClick={onClearSelection}>
-              Снять
-            </UiButton>
+            <UiButton size="xs" onClick={onBulkPlay}><ArgusIcon name="play" size={11} /> Смотреть</UiButton>
+            <UiButton size="xs" onClick={onBulkFavorite}><ArgusIcon name="star" size={11} /> Избранное</UiButton>
+            <UiButton size="xs" onClick={onBulkCopyMagnet}><ArgusIcon name="copy" size={11} /> Magnet</UiButton>
+            <UiButton size="xs" onClick={onBulkDelete}><ArgusIcon name="trash" size={11} /> Удалить</UiButton>
+            <UiButton size="xs" onClick={onClearSelection}>Снять</UiButton>
           </div>
         )}
       </div>

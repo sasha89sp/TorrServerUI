@@ -8,6 +8,7 @@ import {
 import type { DesignConfig, LayoutConfig, LiveTelemetry, TabId, ZoneId } from '../types/argus';
 import type { HeaderConfig } from '../types/tableV2';
 import { ArgusIcon } from './ArgusIcon';
+import { UiBadge } from './primitives/UiBadge';
 import { UiButton, UiSelect } from './primitives/UiControl';
 import { UiSurface } from './primitives/UiSurface';
 
@@ -65,6 +66,13 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
   const moreRef = useRef<HTMLDivElement | null>(null);
   const [headerW, setHeaderW] = useState(1100);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [searchPeriod, setSearchPeriod] = useState('month');
+  const [searchType, setSearchType] = useState('all');
+  const [searchTracker, setSearchTracker] = useState('all');
+  const [searchGenre, setSearchGenre] = useState('all');
+  const [searchSort, setSearchSort] = useState('seeds');
+  const [topSource, setTopSource] = useState<'chart' | 'trackers'>('chart');
+  const [topPeriod, setTopPeriod] = useState('week');
 
   useEffect(() => {
     const el = headerRef.current;
@@ -172,13 +180,13 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
       case 'browser_btn':
         return (
           <UiButton key={id} onClick={onOpenRutrackerAuth} title="Открыть окно авторизации WebViewWindow">
-            Браузер
+            Встроенный браузер ✓
           </UiButton>
         );
       case 'sources_btn':
         return (
           <UiButton key={id} onClick={() => onToast('Источники: RuTor · RuTracker · JacRed (12 зеркал)')}>
-            Зеркала
+            JacRed
           </UiButton>
         );
       default:
@@ -200,23 +208,29 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
         <div ref={headerRef as React.RefObject<HTMLDivElement>} className="z3-row">
           <div className="z3-slot">
             {isVisibleAt('mode_switch', 'row1_left') && isMusic && (
-              <div className="seg-row" style={{ width: 'auto' }}>
-                {[
-                  { id: 'my_wave' as TabId, lbl: 'Волна' },
-                  { id: 'my_tracks' as TabId, lbl: 'Мои треки' },
-                  { id: 'queue' as TabId, lbl: 'Очередь' },
-                  { id: 'music_playlists' as TabId, lbl: 'Плейлисты' },
-                ].map((st) => (
-                  <button
-                    key={st.id}
-                    type="button"
-                    className={`seg-btn${activeTab === st.id ? ' active' : ''}`}
-                    style={{ padding: '0 8px' }}
-                    onClick={() => onSelectTab(st.id)}
-                  >
-                    {st.lbl}
-                  </button>
-                ))}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                <div className="seg-row" style={{ width: 'auto' }}>
+                  {[
+                    { id: 'my_wave' as TabId, lbl: 'Моя волна' },
+                    { id: 'top' as TabId, lbl: 'Топ' },
+                    { id: 'search' as TabId, lbl: 'Поиск' },
+                    { id: 'my_tracks' as TabId, lbl: 'Мои треки (12)' },
+                    { id: 'queue' as TabId, lbl: 'Очередь (18)' },
+                    { id: 'music_playlists' as TabId, lbl: 'Плейлисты' },
+                  ].map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      className={`seg-btn${activeTab === st.id ? ' active' : ''}`}
+                      style={{ padding: '0 7px', whiteSpace: 'nowrap' }}
+                      onClick={() => onSelectTab(st.id)}
+                    >
+                      {st.lbl}
+                    </button>
+                  ))}
+                </div>
+                <UiButton size="xs" onClick={() => onToast('Папка музыки открыта')}>Папка музыки</UiButton>
+                <UiButton size="xs" onClick={() => onToast('↑ Запущена раздача всех сохранённых треков')}>↑ Раздавать все</UiButton>
               </div>
             )}
 
@@ -239,23 +253,28 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
             )}
 
             {isVisibleAt('mode_switch', 'row1_left') && (activeTab === 'history' || activeTab === 'favorites') && (
-              <div className="seg-row" style={{ width: 'auto' }}>
-                <button
-                  type="button"
-                  className={`seg-btn${activeTab === 'history' ? ' active' : ''}`}
-                  style={{ padding: '0 10px' }}
-                  onClick={() => onSelectTab('history')}
-                >
-                  История
-                </button>
-                <button
-                  type="button"
-                  className={`seg-btn${activeTab === 'favorites' ? ' active' : ''}`}
-                  style={{ padding: '0 10px' }}
-                  onClick={() => onSelectTab('favorites')}
-                >
-                  Избранное
-                </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div className="seg-row" style={{ width: 'auto' }}>
+                  <button
+                    type="button"
+                    className={`seg-btn${activeTab === 'history' ? ' active' : ''}`}
+                    style={{ padding: '0 10px' }}
+                    onClick={() => onSelectTab('history')}
+                  >
+                    Вся история (24)
+                  </button>
+                  <button
+                    type="button"
+                    className={`seg-btn${activeTab === 'favorites' ? ' active' : ''}`}
+                    style={{ padding: '0 10px' }}
+                    onClick={() => onSelectTab('favorites')}
+                  >
+                    Избранное ★ (9)
+                  </button>
+                </div>
+                <UiButton size="xs" onClick={() => onToast('История просмотров очищена (доступна отмена)')}>
+                  Очистить историю
+                </UiButton>
               </div>
             )}
 
@@ -354,20 +373,34 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
 
         {showRow2 && (
           <div className="z3-row r2">
-            <div className="z3-slot" style={{ overflowX: 'auto' }}>
+            <div className="z3-slot" style={{ overflowX: 'auto', gap: 5 }}>
               {isVisibleAt('filters_chips', 'row2_left') &&
-                (isMusic
-                  ? ['Все', 'FLAC', 'Офлайн', 'Понравившиеся']
-                  : ['Все', '2160p', '1080p', 'Сериал', 'Офлайн']
-                ).map((chip) => (
-                  <button
-                    key={chip}
-                    type="button"
-                    className={`argus-btn xs${qualityFilter === chip ? ' accent' : ''}`}
-                    onClick={() => onQualityFilterChange(chip)}
-                  >
-                    {chip}
-                  </button>
+                (isMusic ? (
+                  <>
+                    <UiButton size="xs" variant={topSource === 'chart' ? 'accent' : 'default'} onClick={() => setTopSource('chart')}>Чарт</UiButton>
+                    <UiButton size="xs" variant={topSource === 'trackers' ? 'accent' : 'default'} onClick={() => setTopSource('trackers')}>Трекеры</UiButton>
+                    <UiSelect compact value={topPeriod} onChange={setTopPeriod} options={[{ value: 'day', label: 'День' }, { value: 'week', label: 'Неделя' }, { value: 'month', label: 'Месяц' }]} />
+                    {['Все', 'FLAC', 'Офлайн', 'Раздаются', 'Понравившиеся'].map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        className={`argus-btn xs${qualityFilter === chip ? ' accent' : ''}`}
+                        onClick={() => onQualityFilterChange(chip)}
+                      >
+                        {chip}
+                      </button>
+                    ))}
+                  </>
+                ) : (
+                  <>
+                    <UiSelect compact value={searchPeriod} onChange={setSearchPeriod} options={[{ value: 'month', label: 'Период: Месяц' }, { value: 'week', label: 'Неделя' }, { value: 'year', label: 'Год' }, { value: 'all', label: 'За всё время' }]} />
+                    <UiSelect compact value={qualityFilter} onChange={onQualityFilterChange} options={[{ value: 'Все', label: 'Все' }, { value: '2160p', label: '2160p (4K)' }, { value: '1080p', label: '1080p' }, { value: 'Офлайн', label: 'Офлайн' }]} />
+                    <UiSelect compact value={searchType} onChange={setSearchType} options={[{ value: 'all', label: 'Все типы' }, { value: 'movie', label: 'Фильмы' }, { value: 'series', label: 'Сериалы' }, { value: 'anime', label: 'Аниме' }]} />
+                    <UiSelect compact value={searchTracker} onChange={setSearchTracker} options={[{ value: 'all', label: 'Все трекеры' }, { value: 'rutor', label: 'RuTor' }, { value: 'rutracker', label: 'RuTracker' }, { value: 'jacred', label: 'JacRed' }]} />
+                    <UiSelect compact value={searchGenre} onChange={setSearchGenre} options={[{ value: 'all', label: 'Все жанры' }, { value: 'action', label: 'Боевик' }, { value: 'scifi', label: 'Фантастика' }, { value: 'drama', label: 'Драма' }]} />
+                    <UiSelect compact value={searchSort} onChange={setSearchSort} options={[{ value: 'seeds', label: 'Сортировка: Сиды' }, { value: 'date', label: 'Новые' }, { value: 'size', label: 'Размер' }, { value: 'kp', label: 'Рейтинг КП' }]} />
+                    <UiBadge tone="accent">— Мой</UiBadge>
+                  </>
                 ))}
             </div>
             <div className="z3-slot">

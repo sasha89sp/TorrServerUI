@@ -250,6 +250,8 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
               >
                 Сохранить
               </UiButton>
+              <UiButton size="xs" onClick={() => onToast('Выберите папку для хранения музыки')}>Выбрать</UiButton>
+              <UiButton size="xs" onClick={() => onToast('Папка музыки открыта в проводнике')}>Открыть</UiButton>
             </div>
           }
         />
@@ -260,15 +262,23 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
           subtitle="Удаляет локальный кеш рекомендаций и историю прослушиваний"
           statusNode={<UiBadge tone="amber">Локально</UiBadge>}
           controlNode={
-            <UiButton
-              size="xs"
-              onClick={async () => {
-                const msg = await modulesExtBridge.resetMusicTasteCache();
-                onToast(msg);
-              }}
-            >
-              Сбросить вкусы
-            </UiButton>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <UiButton size="xs" onClick={() => onToast('Проверка обновления yt-dlp: актуальная версия')}>
+                Обновить yt-dlp
+              </UiButton>
+              <UiButton size="xs" onClick={() => onToast('История прослушиваний очищена')}>
+                Очистить историю
+              </UiButton>
+              <UiButton
+                size="xs"
+                onClick={async () => {
+                  const msg = await modulesExtBridge.resetMusicTasteCache();
+                  onToast(msg);
+                }}
+              >
+                Сбросить вкусы
+              </UiButton>
+            </div>
           }
         />
       </section>

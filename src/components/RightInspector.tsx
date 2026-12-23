@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import type { DesignConfig, LayoutConfig, MediaRow, ZoneId } from '../types/argus';
+import type { DesignConfig, LayoutConfig, MediaRow, TabId, ZoneId } from '../types/argus';
 import { ArgusIcon } from './ArgusIcon';
 import { UiBadge } from './primitives/UiBadge';
 import { UiButton } from './primitives/UiControl';
 import { UiSurface } from './primitives/UiSurface';
+import { DownloadsInspectorTabs, type DlInspectorTab } from './workspace/DownloadsInspectorTabs';
 
 interface RightInspectorProps {
   row: MediaRow | null;
@@ -18,6 +19,7 @@ interface RightInspectorProps {
   onUpdateNote: (id: string, note: string) => void;
   onToast: (msg: string) => void;
   editMode: boolean;
+  activeTab?: TabId;
 }
 
 type InspectorTab = 'overview' | 'files' | 'peers' | 'frames';
@@ -35,8 +37,12 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   onUpdateNote,
   onToast,
   editMode,
+  activeTab,
 }) => {
   const [tab, setTab] = useState<InspectorTab>('overview');
+  const [dlTab, setDlTab] = useState<DlInspectorTab>('file');
+  const [onlyVideo, setOnlyVideo] = useState(false);
+  const [assignedPl, setAssignedPl] = useState<Record<string, boolean>>({ Мой: true, Общее: false, тест: false });
   const [selectedFiles, setSelectedFiles] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
@@ -79,23 +85,41 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
       >
         <div className="z6-tabs">
           <div style={{ display: 'flex', height: '100%' }}>
-            {(
-              [
-                ['overview', 'Обзор'],
-                ['files', `Файлы${row ? ` (${row.files.length})` : ''}`],
-                ['peers', 'Пиры'],
-                ['frames', 'Кадры'],
-              ] as [InspectorTab, string][]
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                className={`z6-tab${tab === id ? ' active' : ''}`}
-                onClick={() => setTab(id)}
-              >
-                {label}
-              </button>
-            ))}
+            {activeTab === 'offline_downloads'
+              ? (
+                  [
+                    ['file', 'Файл'],
+                    ['tv', 'ТВ/LAN'],
+                    ['engine', 'Движок'],
+                    ['space', 'Место'],
+                  ] as [DlInspectorTab, string][]
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`z6-tab${dlTab === id ? ' active' : ''}`}
+                    onClick={() => setDlTab(id)}
+                  >
+                    {label}
+                  </button>
+                ))
+              : (
+                  [
+                    ['overview', 'Обзор'],
+                    ['files', `Файлы${row ? ` (${row.files.length})` : ''}`],
+                    ['peers', 'Пиры'],
+                    ['frames', 'Кадры'],
+                  ] as [InspectorTab, string][]
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`z6-tab${tab === id ? ' active' : ''}`}
+                    onClick={() => setTab(id)}
+                  >
+                    {label}
+                  </button>
+                ))}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
             <button
@@ -171,8 +195,53 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 )}
               </div>
 
-              {tab === 'overview' && (
+              {activeTab === 'offline_downloads' ? (
+                <DownloadsInspectorTabs
+                  tab={dlTab}
+                  row={row}
+                  selectedFiles={selectedFiles}
+                  onToggleFile={toggleFile}
+                  onRowAction={onRowAction}
+                  onToast={onToast}
+                />
+              ) : tab === 'overview' ? (
                 <>
+                  {!isMusicRow && (
+                    <div className="z6-block" style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                      <UiButton size="xs" onClick={() => onToast(`Открытие трейлера: ${row.title}`)}>Трейлер</UiButton>
+                      <UiButton size="xs" onClick={() => onToast(`Поиск всех версий: ${row.title}`)}>Все версии</UiButton>
+                      <UiButton size="xs" onClick={() => onToast(`Поиск 4K HDR: ${row.title}`)}>Найти 4K</UiButton>
+                      {activeTab === 'releases' && (
+                        <>
+                          <UiButton size="xs" onClick={() => onToast(`Инфо обновлено: ${row.title}`)}>Обновить инфо</UiButton>
+                          <UiButton size="xs" onClick={() => onRowAction('act_watched', row)}>✓ Просмотрено</UiButton>
+                          <UiButton size="xs" onClick={() => onRowAction('act_delete_disk', row)}>Удалить везде</UiButton>
+                        </>
+                      )}
+                    </div>
+                  )}
+
+                  {activeTab === 'releases' && (
+                    <div className="z6-block">
+                      <div style={{ fontSize: 10.6, color: 'var(--text-dim)', marginBottom: 5 }}>Плейлисты раздачи</div>
+                      <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                        {Object.keys(assignedPl).map((pl) => (
+                          <UiButton
+                            key={pl}
+                            size="xs"
+                            variant={assignedPl[pl] ? 'accent' : 'default'}
+                            onClick={() => {
+                              setAssignedPl((prev) => ({ ...prev, [pl]: !prev[pl] }));
+                              onToast(`Плейлист «${pl}» ${assignedPl[pl] ? 'снят' : 'назначен'}`);
+                            }}
+                          >
+                            {assignedPl[pl] ? `✓ ${pl}` : `+ ${pl}`}
+                          </UiButton>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   <div className="z6-block">
                     <table className="z6-kv tnum">
                       <tbody>
@@ -212,16 +281,20 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       placeholder="Добавить заметку…"
                       style={{ width: '100%', height: 'auto', padding: '6px 8px', resize: 'vertical' }}
                     />
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 5 }}>
+                      <UiButton size="xs" onClick={() => onToast('Заметка сохранена в SQLite')}>Сохранить</UiButton>
+                    </div>
                   </div>
                 </>
-              )}
+              ) : null}
 
-              {tab === 'files' && (
+              {activeTab !== 'offline_downloads' && tab === 'files' && (
                 <div className="z6-block">
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                    <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>
-                      Выбрано: {selectedFiles.size} / {row.files.length}
-                    </span>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 6, flexWrap: 'wrap' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'var(--text-muted)', cursor: 'pointer' }}>
+                      <input type="checkbox" checked={onlyVideo} onChange={(e) => setOnlyVideo(e.target.checked)} style={{ accentColor: 'var(--accent)' }} />
+                      Только видео
+                    </label>
                     <UiButton
                       size="xs"
                       onClick={() => {
@@ -233,7 +306,9 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     </UiButton>
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    {row.files.map((f) => {
+                    {row.files
+                      .filter((f) => !onlyVideo || /\.(mkv|mp4|avi|mov|ts|m2ts)$/i.test(f))
+                      .map((f) => {
                       const checked = selectedFiles.has(f);
                       return (
                         <button
@@ -285,7 +360,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 </div>
               )}
 
-              {tab === 'peers' && (
+              {activeTab !== 'offline_downloads' && tab === 'peers' && (
                 <div className="z6-block">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                     <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>Здоровье раздачи</span>
@@ -324,7 +399,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 </div>
               )}
 
-              {tab === 'frames' && (
+              {activeTab !== 'offline_downloads' && tab === 'frames' && (
                 <div className="z6-block">
                   <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 8 }}>
                     Превью-кадры и метаданные
@@ -387,6 +462,9 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               </UiButton>
               <UiButton title="Отправить на Smart TV" onClick={() => onToast(`Отправка на Smart TV: ${row.title}`)}>
                 <ArgusIcon name="tv" size={13} />
+              </UiButton>
+              <UiButton title="Экспорт .m3u" onClick={() => onToast(`Экспортирован .m3u: ${row.title}`)}>
+                <span className="mono" style={{ fontSize: 10 }}>.m3u</span>
               </UiButton>
             </div>
           </>

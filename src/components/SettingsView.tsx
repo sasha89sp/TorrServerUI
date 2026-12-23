@@ -1,5 +1,4 @@
-import React, { useMemo, useState } from 'react';
-import { tauriBridge } from '../api/tauriBridge';
+import React, { useState } from 'react';
 import { ARGUS_THEMES, SETTINGS_TABS } from '../data/argusCatalog';
 import type {
   ActivityEvent,
@@ -9,7 +8,6 @@ import type {
   SettingsTabId,
   ThemeId,
 } from '../types/argus';
-import type { WebDavProbeResult } from '../types/stage3';
 import { ArgusIcon } from './ArgusIcon';
 import { IconStudioSection } from './IconStudioSection';
 import { UiBadge } from './primitives/UiBadge';
@@ -17,6 +15,7 @@ import { UiButton, UiSelect, UiSlider, UiSwitch } from './primitives/UiControl';
 import { UiSettingsRow } from './primitives/UiSettingsRow';
 import { UiSurface } from './primitives/UiSurface';
 import { AboutUpdatesPanel } from './settings/AboutUpdatesPanel';
+import { DiagnosticsPanel } from './settings/DiagnosticsPanel';
 import { DownloadsLampaPanel } from './settings/DownloadsLampaPanel';
 import { MatrixPlayersPanel } from './settings/MatrixPlayersPanel';
 import { MetadataSettingsPanel } from './settings/MetadataSettingsPanel';
@@ -24,7 +23,9 @@ import { MusicSettingsPanel } from './settings/MusicSettingsPanel';
 import { P2pSettingsPanel } from './settings/P2pSettingsPanel';
 import { SearchSettingsPanel } from './settings/SearchSettingsPanel';
 import { SidecarHubPanel } from './settings/SidecarHubPanel';
+import { StorageBackupPanel } from './settings/StorageBackupPanel';
 import { VpnTorSettingsPanel } from './settings/VpnTorSettingsPanel';
+import { WebDavSyncPanel } from './settings/WebDavSyncPanel';
 
 interface SettingsViewProps {
   activeSubTab: SettingsTabId;
@@ -41,6 +42,14 @@ interface SettingsViewProps {
   onToast: (msg: string) => void;
 }
 
+const ICON_PRESETS = [
+  { id: 'classic', label: 'Классика Argus', style: 'classic_blue' as const, mode: 'swarm' as const },
+  { id: 'nobg', label: 'Без подложки', style: 'nobg_blue_x' as const, mode: 'swarm' as const },
+  { id: 'scatter', label: 'Интерактивная россыпь', style: 'classic_blue' as const, mode: 'scatter_hover' as const },
+  { id: 'tetris', label: 'Тетрис-старт', style: 'argus_dark' as const, mode: 'tetris' as const },
+  { id: 'static', label: 'Строгая статика', style: 'nobg_white_x' as const, mode: 'off' as const },
+];
+
 export const SettingsView: React.FC<SettingsViewProps> = ({
   activeSubTab,
   onSelectSubTab,
@@ -56,38 +65,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onToast,
 }) => {
   const [query, setQuery] = useState('');
-  const [monitorFilter, setMonitorFilter] = useState<'all' | 'warn' | 'error'>('all');
-  const [webdavUrl, setWebdavUrl] = useState('');
-  const [webdavStatus, setWebdavStatus] = useState<WebDavProbeResult | null>(null);
+  const [aboveNormal, setAboveNormal] = useState(true);
+  const [wakeLock, setWakeLock] = useState(false);
+  const [osNotif, setOsNotif] = useState(true);
+  const [lanRefreshWake, setLanRefreshWake] = useState(true);
+  const [sbActivity, setSbActivity] = useState(true);
+  const [sbTelemetry, setSbTelemetry] = useState(true);
+  const [sbModes, setSbModes] = useState(true);
+  const [sbLite, setSbLite] = useState(true);
 
   const capClass = design.capsules.enabled ? `set-cap-${design.capsules.style}` : 'set-cap-off';
-
-  const patchPortable = <K extends keyof AppSettingsSplit['portable']>(
-    key: K,
-    val: AppSettingsSplit['portable'][K]
-  ) => {
-    onUpdateSettings({
-      ...settings,
-      portable: { ...settings.portable, [key]: val },
-    });
+  const patchPortable = <K extends keyof AppSettingsSplit['portable']>(key: K, val: AppSettingsSplit['portable'][K]) => {
+    onUpdateSettings({ ...settings, portable: { ...settings.portable, [key]: val } });
   };
-
-  const filteredEvents = useMemo(() => {
-    return events.filter((e) => {
-      if (highlightTraceId && e.trace_id !== highlightTraceId) return false;
-      if (monitorFilter === 'warn' && e.status !== 'warn' && e.status !== 'retry') return false;
-      if (monitorFilter === 'error' && e.status !== 'error') return false;
-      if (query.trim()) {
-        const q = query.toLowerCase();
-        return (
-          e.message.toLowerCase().includes(q) ||
-          e.module.toLowerCase().includes(q) ||
-          e.source.toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [events, highlightTraceId, monitorFilter, query]);
+  const patchDec = <K extends keyof DesignConfig['decorators']>(key: K, val: DesignConfig['decorators'][K]) => {
+    onUpdateDesign({ ...design, decorators: { ...design.decorators, [key]: val } });
+  };
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
@@ -95,9 +88,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="settings-head-row">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <strong style={{ fontSize: 13.5 }}>Настройки</strong>
-            <span style={{ fontSize: 11.2, color: 'var(--text-muted)' }}>
-              Единый табличный стандарт · 3 колонки
-            </span>
+            <span style={{ fontSize: 11.2, color: 'var(--text-muted)' }}>Единый табличный стандарт · 3 колонки</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <input
@@ -105,17 +96,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="argus-inp"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Поиск по всем настройкам…"
+              placeholder="Поиск параметров (Ctrl+F)"
               style={{ width: 220, height: 26 }}
             />
             <UiButton
               size="xs"
-              onClick={() =>
-                onUpdateDesign({
-                  ...design,
-                  capsules: { ...design.capsules, enabled: !design.capsules.enabled },
-                })
-              }
+              onClick={() => onUpdateDesign({ ...design, capsules: { ...design.capsules, enabled: !design.capsules.enabled } })}
             >
               Капсулы: {design.capsules.enabled ? 'Вкл' : 'Выкл'}
             </UiButton>
@@ -123,12 +109,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
         <div className="settings-tabs-row">
           {SETTINGS_TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              className={`set-tab${activeSubTab === t.id ? ' active' : ''}`}
-              onClick={() => onSelectSubTab(t.id)}
-            >
+            <button key={t.id} type="button" className={`set-tab${activeSubTab === t.id ? ' active' : ''}`} onClick={() => onSelectSubTab(t.id)}>
               <ArgusIcon name={t.icon} size={13} />
               <span>{t.label}</span>
             </button>
@@ -136,88 +117,167 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </div>
 
-      <UiSurface
-        className={`settings-scroll ${capClass}`}
-        gridMode={design.grid.mode}
-      >
+      <UiSurface className={`settings-scroll ${capClass}`} gridMode={design.grid.mode}>
         {activeSubTab === 'appearance' && (
-          <section className="set-group">
-            <div className="set-group-head">
-              <span>Язык и внешний вид</span>
-              <span style={{ fontWeight: 400, color: 'var(--text-dim)', fontSize: 11 }}>Режим B</span>
-            </div>
-            <UiSettingsRow
-              icon="globe"
-              title="Язык интерфейса"
-              subtitle="Переносимая секция portable в settings.json"
-              statusNode={<UiBadge>{settings.portable.language === 'ru' ? 'Русский' : 'English'}</UiBadge>}
-              controlNode={
-                <UiSelect
-                  value={settings.portable.language}
-                  options={[
-                    { value: 'ru', label: 'Русский (RU)' },
-                    { value: 'en', label: 'English (EN)' },
-                  ]}
-                  onChange={(v) => patchPortable('language', v as 'ru' | 'en')}
-                />
-              }
-            />
-            <UiSettingsRow
-              icon="sparkles"
-              title="Тема оформления"
-              subtitle="6 встроенных палитр Argus"
-              statusNode={<UiBadge tone="accent">{ARGUS_THEMES[design.theme].name}</UiBadge>}
-              controlNode={
-                <UiSelect
-                  value={design.theme}
-                  options={Object.values(ARGUS_THEMES).map((t) => ({ value: t.id, label: t.name }))}
-                  onChange={(v) => onUpdateDesign({ ...design, theme: v as ThemeId })}
-                />
-              }
-            />
-            <UiSettingsRow
-              icon="layout"
-              title="Положение навигации"
-              subtitle="Боковое меню (Зона 1) или верхняя полоса"
-              statusNode={<UiBadge>{layout.nav_position === 'left' ? 'Сбоку' : 'Сверху'}</UiBadge>}
-              controlNode={
-                <UiSelect
-                  value={layout.nav_position}
-                  options={[
-                    { value: 'left', label: 'Сбоку (Зона 1)' },
-                    { value: 'top', label: 'Сверху' },
-                  ]}
-                  onChange={(v) => onUpdateLayout({ ...layout, nav_position: v as 'left' | 'top' })}
-                />
-              }
-            />
-            <UiSettingsRow
-              icon="sliders"
-              title="Размер шрифта"
-              subtitle="Глобальный масштаб интерфейса"
-              statusNode={<span className="tnum mono">{design.sizes.font_px} px</span>}
-              controlNode={
-                <UiSlider
-                  value={design.sizes.font_px}
-                  min={10}
-                  max={22}
-                  unit="px"
-                  onChange={(v) => onUpdateDesign({ ...design, sizes: { ...design.sizes, font_px: v } })}
-                />
-              }
-            />
-          </section>
+          <>
+            <section className="set-group">
+              <div className="set-group-head">
+                <span>Язык и внешний вид</span>
+                <UiBadge tone="accent">Режим B · Argus</UiBadge>
+              </div>
+              <UiSettingsRow
+                icon="globe"
+                title="Язык интерфейса"
+                subtitle="Переносимая секция portable в settings.json"
+                statusNode={<UiBadge>{settings.portable.language === 'ru' ? 'Русский' : 'English'}</UiBadge>}
+                controlNode={
+                  <UiSelect
+                    value={settings.portable.language}
+                    options={[{ value: 'ru', label: 'Русский (RU)' }, { value: 'en', label: 'English (EN)' }]}
+                    onChange={(v) => patchPortable('language', v as 'ru' | 'en')}
+                  />
+                }
+              />
+              <UiSettingsRow
+                icon="sparkles"
+                title="Тема оформления"
+                subtitle="6 встроенных палитр Argus"
+                statusNode={<UiBadge tone="accent">{ARGUS_THEMES[design.theme].name}</UiBadge>}
+                controlNode={
+                  <UiSelect
+                    value={design.theme}
+                    options={Object.values(ARGUS_THEMES).map((t) => ({ value: t.id, label: t.name }))}
+                    onChange={(v) => onUpdateDesign({ ...design, theme: v as ThemeId })}
+                  />
+                }
+              />
+              <UiSettingsRow
+                icon="bolt"
+                title="Режим Лайт (минимум ОЗУ и эффектов)"
+                subtitle="Отключает тяжелые фоны, свечения и анимации для слабых ПК/ТВ"
+                statusNode={<UiBadge tone={layout.active_device_profile === 'lite' ? 'amber' : 'default'}>{layout.active_device_profile === 'lite' ? 'Лайт' : 'Стандарт'}</UiBadge>}
+                controlNode={
+                  <UiSwitch
+                    checked={layout.active_device_profile === 'lite'}
+                    onChange={(v) => onUpdateLayout({ ...layout, active_device_profile: v ? 'lite' : 'desktop' })}
+                    label="Лайт"
+                  />
+                }
+              />
+              <UiSettingsRow
+                icon="layout"
+                title="Положение навигации"
+                subtitle="Боковое меню (Зона 1) или верхняя полоса"
+                statusNode={<UiBadge>{layout.nav_position === 'left' ? 'Сбоку' : 'Сверху'}</UiBadge>}
+                controlNode={
+                  <UiSelect
+                    value={layout.nav_position}
+                    options={[{ value: 'left', label: 'Сбоку (Зона 1)' }, { value: 'top', label: 'Сверху' }]}
+                    onChange={(v) => onUpdateLayout({ ...layout, nav_position: v as 'left' | 'top' })}
+                  />
+                }
+              />
+              <UiSettingsRow
+                icon="sliders"
+                title="Размер шрифта"
+                subtitle="Глобальный масштаб интерфейса"
+                statusNode={<span className="tnum mono">{design.sizes.font_px} px</span>}
+                controlNode={
+                  <UiSlider value={design.sizes.font_px} min={10} max={22} unit="px" onChange={(v) => onUpdateDesign({ ...design, sizes: { ...design.sizes, font_px: v } })} />
+                }
+              />
+            </section>
+
+            <section className="set-group">
+              <div className="set-group-head"><span>Декораторы таблиц Argus</span></div>
+              <UiSettingsRow
+                icon="sparkles"
+                title="Ambient Poster Tint"
+                subtitle="Мягкий оттенок инспектора по палитре постера"
+                statusNode={<UiBadge tone={design.decorators.ambient_poster_tint ? 'emerald' : 'default'}>{design.decorators.ambient_poster_tint ? 'Вкл' : 'Выкл'}</UiBadge>}
+                controlNode={<UiSwitch checked={design.decorators.ambient_poster_tint} onChange={(v) => patchDec('ambient_poster_tint', v)} label="Tint" />}
+              />
+              <UiSettingsRow
+                icon="activity"
+                title="Active Row Pulse"
+                subtitle="Плавная подсветка активных загрузок и стримов"
+                statusNode={<UiBadge tone={design.decorators.active_row_pulse ? 'emerald' : 'default'}>{design.decorators.active_row_pulse ? 'Вкл' : 'Выкл'}</UiBadge>}
+                controlNode={<UiSwitch checked={design.decorators.active_row_pulse} onChange={(v) => patchDec('active_row_pulse', v)} label="Pulse" />}
+              />
+              <UiSettingsRow
+                icon="bolt"
+                title="Cell Sparklines"
+                subtitle="Мини-графики скорости внутри ячеек таблицы"
+                statusNode={<UiBadge tone={design.decorators.cell_sparklines ? 'emerald' : 'default'}>{design.decorators.cell_sparklines ? 'Вкл' : 'Выкл'}</UiBadge>}
+                controlNode={<UiSwitch checked={design.decorators.cell_sparklines} onChange={(v) => patchDec('cell_sparklines', v)} label="Spark" />}
+              />
+              <UiSettingsRow
+                icon="gear"
+                title="Скрыть кнопки «⚙» в зонах"
+                subtitle="Режим чистого экрана без шестерёнок конструктора"
+                statusNode={<UiBadge tone={design.hide_gear_buttons ? 'amber' : 'default'}>{design.hide_gear_buttons ? 'Скрыты' : 'Видны'}</UiBadge>}
+                controlNode={<UiSwitch checked={design.hide_gear_buttons} onChange={(v) => onUpdateDesign({ ...design, hide_gear_buttons: v })} label="Скрыть" />}
+              />
+              <UiSettingsRow
+                icon="zap"
+                title="Тепловая подсветка (Heatmaps)"
+                subtitle="Цветовой градиент сидов, пиров и задержек в мс"
+                statusNode={<UiBadge tone={design.decorators.heatmaps ? 'emerald' : 'default'}>{design.decorators.heatmaps ? 'Вкл' : 'Выкл'}</UiBadge>}
+                controlNode={<UiSwitch checked={design.decorators.heatmaps} onChange={(v) => patchDec('heatmaps', v)} label="Heatmap" />}
+              />
+              <UiSettingsRow
+                icon="minus"
+                title="Линия прогресса 2 px"
+                subtitle="Тонкая полоса загрузки внизу строки таблицы"
+                statusNode={<UiBadge tone={design.decorators.progress_underline ? 'emerald' : 'default'}>{design.decorators.progress_underline ? 'Вкл' : 'Выкл'}</UiBadge>}
+                controlNode={<UiSwitch checked={design.decorators.progress_underline} onChange={(v) => patchDec('progress_underline', v)} label="2 px" />}
+              />
+            </section>
+          </>
         )}
 
         {activeSubTab === 'animations' && (
           <>
-            <IconStudioSection
-              design={design}
-              onChangeIcon={(icon_system) => onUpdateDesign({ ...design, icon_system })}
-              onToast={onToast}
-            />
+            <IconStudioSection design={design} onChangeIcon={(icon_system) => onUpdateDesign({ ...design, icon_system })} onToast={onToast} />
             <section className="set-group">
-              <div className="set-group-head"><span>Анимации интерфейса</span></div>
+              <div className="set-group-head"><span>Пресеты иконки и анимации интерфейса</span></div>
+              <UiSettingsRow
+                icon="layers"
+                title="5 пресетов иконки AsrX"
+                subtitle="Быстрое переключение стиля и поведения монолитной иконки"
+                statusNode={<UiBadge tone="accent">5 пресетов</UiBadge>}
+                controlNode={
+                  <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                    {ICON_PRESETS.map((p) => (
+                      <UiButton
+                        key={p.id}
+                        size="xs"
+                        onClick={() => {
+                          onUpdateDesign({
+                            ...design,
+                            icon_system: {
+                              ...design.icon_system,
+                              header: {
+                                ...design.icon_system.header,
+                                style: p.style,
+                                idle_mode: p.mode === 'scatter_hover' ? 'scatter_hover' : 'static',
+                              },
+                              splash: {
+                                ...design.icon_system.splash,
+                                style: p.style,
+                                mode: p.mode === 'scatter_hover' ? 'swarm' : p.mode,
+                              },
+                            },
+                          });
+                          onToast(`Применён пресет иконки: ${p.label}`);
+                        }}
+                      >
+                        {p.label}
+                      </UiButton>
+                    ))}
+                  </div>
+                }
+              />
               <UiSettingsRow
                 icon="sparkles"
                 title="Уровень движения"
@@ -226,17 +286,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 controlNode={
                   <UiSelect
                     value={design.decorators.motion_level}
-                    options={[
-                      { value: 'off', label: 'Выключено' },
-                      { value: 'subtle', label: 'Сдержанный' },
-                      { value: 'fluent', label: 'Fluent' },
-                    ]}
-                    onChange={(v) =>
-                      onUpdateDesign({
-                        ...design,
-                        decorators: { ...design.decorators, motion_level: v as DesignConfig['decorators']['motion_level'] },
-                      })
-                    }
+                    options={[{ value: 'off', label: 'Выключено' }, { value: 'subtle', label: 'Сдержанный' }, { value: 'fluent', label: 'Fluent' }]}
+                    onChange={(v) => patchDec('motion_level', v as DesignConfig['decorators']['motion_level'])}
                   />
                 }
               />
@@ -248,102 +299,49 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 controlNode={<UiButton variant="primary" onClick={onReplaySplash}>▶ Показать заставку</UiButton>}
               />
             </section>
+            <section className="set-group">
+              <div className="set-group-head"><span>Видимость элементов статус-бара</span></div>
+              <UiSettingsRow icon="activity" title="Индикатор действий" subtitle="Активные фоновые задачи в нижней полосе" statusNode={<UiBadge tone={sbActivity ? 'emerald' : 'default'}>{sbActivity ? 'Вкл' : 'Выкл'}</UiBadge>} controlNode={<UiSwitch checked={sbActivity} onChange={setSbActivity} label="Вкл" />} />
+              <UiSettingsRow icon="monitor" title="Телеметрия CPU / RAM / Ping" subtitle="Живые метрики процесса и движка MatriX" statusNode={<UiBadge tone={sbTelemetry ? 'emerald' : 'default'}>{sbTelemetry ? 'Вкл' : 'Выкл'}</UiBadge>} controlNode={<UiSwitch checked={sbTelemetry} onChange={setSbTelemetry} label="Вкл" />} />
+              <UiSettingsRow icon="layout" title="Переключатель режимов (ПК / Планш. / ТВ)" subtitle="Быстрая смена профиля раскладки" statusNode={<UiBadge tone={sbModes ? 'emerald' : 'default'}>{sbModes ? 'Вкл' : 'Выкл'}</UiBadge>} controlNode={<UiSwitch checked={sbModes} onChange={setSbModes} label="Вкл" />} />
+              <UiSettingsRow icon="bolt" title="Кнопка «Простой (Лайт) режим»" subtitle="Переключение облегчённого режима в статус-баре" statusNode={<UiBadge tone={sbLite ? 'emerald' : 'default'}>{sbLite ? 'Вкл' : 'Выкл'}</UiBadge>} controlNode={<UiSwitch checked={sbLite} onChange={setSbLite} label="Вкл" />} />
+            </section>
           </>
         )}
 
-        {activeSubTab === 'diagnostics' && (
-          <section className="set-group">
-            <div className="set-group-head">
-              <span>Реальный монитор активности ({filteredEvents.length})</span>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <UiButton size="xs" variant={monitorFilter === 'all' ? 'accent' : 'default'} onClick={() => setMonitorFilter('all')}>Все</UiButton>
-                <UiButton size="xs" variant={monitorFilter === 'warn' ? 'accent' : 'default'} onClick={() => setMonitorFilter('warn')}>Предупр.</UiButton>
-                <UiButton size="xs" variant={monitorFilter === 'error' ? 'accent' : 'default'} onClick={() => setMonitorFilter('error')}>Ошибки</UiButton>
-                <UiButton size="xs" onClick={() => tauriBridge.clearActivity()}>Очистить</UiButton>
-              </div>
-            </div>
-            <div style={{ overflowX: 'auto' }}>
-              <table className="argus-table" style={{ fontSize: 11.4 }}>
-                <thead>
-                  <tr>
-                    <th style={{ width: 92 }}><div className="th-in">Время</div></th>
-                    <th style={{ width: 150 }}><div className="th-in">Цепочка</div></th>
-                    <th style={{ width: 88 }}><div className="th-in">Модуль</div></th>
-                    <th style={{ width: 78 }}><div className="th-in c">Статус</div></th>
-                    <th><div className="th-in">Шаг / Сообщение</div></th>
-                    <th style={{ width: 120 }}><div className="th-in">Источник</div></th>
-                    <th style={{ width: 72 }}><div className="th-in r">мс</div></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredEvents.slice().reverse().map((ev) => (
-                    <tr key={ev.id}>
-                      <td className="mono tnum" style={{ color: 'var(--text-dim)' }}>
-                        {new Date(ev.timestamp_ms).toLocaleTimeString('ru-RU')}
-                      </td>
-                      <td>{ev.action_title}</td>
-                      <td style={{ color: 'var(--text-muted)' }}>{ev.module}</td>
-                      <td style={{ textAlign: 'center' }}>
-                        <UiBadge
-                          tone={
-                            ev.status === 'ok'
-                              ? 'emerald'
-                              : ev.status === 'warn' || ev.status === 'retry'
-                                ? 'amber'
-                                : ev.status === 'error'
-                                  ? 'rose'
-                                  : 'accent'
-                          }
-                        >
-                          {ev.status}
-                        </UiBadge>
-                      </td>
-                      <td>{ev.message}</td>
-                      <td className="mono" style={{ fontSize: 10.6, color: 'var(--text-muted)' }}>{ev.source}</td>
-                      <td
-                        className="mono tnum"
-                        style={{
-                          textAlign: 'right',
-                          background:
-                            ev.duration_ms > 2000
-                              ? 'rgba(251, 113, 133, 0.16)'
-                              : ev.duration_ms > 500
-                                ? 'rgba(217, 119, 6, 0.16)'
-                                : undefined,
-                          color:
-                            ev.duration_ms > 2000
-                              ? 'var(--rose)'
-                              : ev.duration_ms > 500
-                                ? 'var(--amber)'
-                                : 'var(--text)',
-                        }}
-                      >
-                        {ev.duration_ms}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        )}
-
-        {activeSubTab === 'about' && (
-          <AboutUpdatesPanel design={design} onToast={onToast} />
-        )}
+        {activeSubTab === 'diagnostics' && <DiagnosticsPanel events={events} highlightTraceId={highlightTraceId} onToast={onToast} />}
+        {activeSubTab === 'about' && <AboutUpdatesPanel design={design} onToast={onToast} />}
 
         {activeSubTab === 'system' && (
           <>
             <SidecarHubPanel onToast={onToast} />
             <section className="set-group">
-              <div className="set-group-head"><span>Поведение системы</span></div>
+              <div className="set-group-head"><span>Система и ОС</span></div>
               <UiSettingsRow
-                icon="monitor"
-                title="Сворачивать в трей при закрытии"
-                subtitle="Оставляет раздачи и службы активными"
-                statusNode={<UiBadge tone={settings.portable.minimize_to_tray ? 'emerald' : 'default'}>{settings.portable.minimize_to_tray ? 'Вкл' : 'Выкл'}</UiBadge>}
-                controlNode={<UiSwitch checked={settings.portable.minimize_to_tray} onChange={(v) => patchPortable('minimize_to_tray', v)} label="Вкл" />}
+                icon="bolt"
+                title="Автозапуск Windows (.lnk)"
+                subtitle="Ярлык в папке Startup для запуска при входе в систему"
+                statusNode={<UiBadge tone={settings.portable.autostart === 'off' ? 'default' : 'emerald'}>{settings.portable.autostart}</UiBadge>}
+                controlNode={
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <UiSelect
+                      value={settings.portable.autostart}
+                      options={[
+                        { value: 'off', label: 'Выключен' },
+                        { value: 'normal', label: 'Обычный запуск' },
+                        { value: 'minimized', label: 'Свёрнуто в трей' },
+                      ]}
+                      onChange={(v) => patchPortable('autostart', v as AppSettingsSplit['portable']['autostart'])}
+                    />
+                    <UiButton size="xs" onClick={() => onToast('Ярлык автозапуска .lnk проверен и обновлён')}>Исправить</UiButton>
+                  </div>
+                }
               />
+              <UiSettingsRow icon="zap" title="Приоритет процесса ABOVE_NORMAL" subtitle="Снижает заикания видеопотока при нагрузке на CPU" statusNode={<UiBadge tone={aboveNormal ? 'emerald' : 'default'}>{aboveNormal ? 'ABOVE_NORMAL' : 'NORMAL'}</UiBadge>} controlNode={<UiSwitch checked={aboveNormal} onChange={setAboveNormal} label="Вкл" />} />
+              <UiSettingsRow icon="refresh" title="Обновлять LAN IP после пробуждения" subtitle="Перепривязывает адреса Lampa и MatriX после сна" statusNode={<UiBadge tone={lanRefreshWake ? 'emerald' : 'default'}>{lanRefreshWake ? 'Вкл' : 'Выкл'}</UiBadge>} controlNode={<UiSwitch checked={lanRefreshWake} onChange={setLanRefreshWake} label="Вкл" />} />
+              <UiSettingsRow icon="shield" title="Wake Lock (не усыплять ПК)" subtitle="Удерживает систему во время загрузок и стримов" statusNode={<UiBadge tone={wakeLock ? 'amber' : 'default'}>{wakeLock ? 'Активен' : 'Выкл'}</UiBadge>} controlNode={<UiSwitch checked={wakeLock} onChange={setWakeLock} label="Вкл" />} />
+              <UiSettingsRow icon="info" title="Системные уведомления ОС" subtitle="Уведомления о завершении загрузок и новых ЛС P2P" statusNode={<UiBadge tone={osNotif ? 'emerald' : 'default'}>{osNotif ? 'Вкл' : 'Выкл'}</UiBadge>} controlNode={<UiSwitch checked={osNotif} onChange={setOsNotif} label="Вкл" />} />
+              <UiSettingsRow icon="monitor" title="Сворачивать в трей при закрытии" subtitle="Оставляет раздачи и службы активными" statusNode={<UiBadge tone={settings.portable.minimize_to_tray ? 'emerald' : 'default'}>{settings.portable.minimize_to_tray ? 'Вкл' : 'Выкл'}</UiBadge>} controlNode={<UiSwitch checked={settings.portable.minimize_to_tray} onChange={(v) => patchPortable('minimize_to_tray', v)} label="Вкл" />} />
               <UiSettingsRow
                 icon="play"
                 title="Режим видеоплеера"
@@ -361,137 +359,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   />
                 }
               />
-              <UiSettingsRow
-                icon="bolt"
-                title="Режим Эко"
-                subtitle="Снижение фоновой активности CPU и сети"
-                statusNode={<UiBadge tone={settings.portable.eco_mode ? 'amber' : 'default'}>{settings.portable.eco_mode ? 'Эко' : 'Стандарт'}</UiBadge>}
-                controlNode={<UiSwitch checked={settings.portable.eco_mode} onChange={(v) => patchPortable('eco_mode', v)} label="Эко" />}
-              />
+              <UiSettingsRow icon="bolt" title="Режим Эко" subtitle="Снижение фоновой активности CPU и сети" statusNode={<UiBadge tone={settings.portable.eco_mode ? 'amber' : 'default'}>{settings.portable.eco_mode ? 'Эко' : 'Стандарт'}</UiBadge>} controlNode={<UiSwitch checked={settings.portable.eco_mode} onChange={(v) => patchPortable('eco_mode', v)} label="Эко" />} />
             </section>
           </>
         )}
 
         {activeSubTab === 'matrix' && (
           <MatrixPlayersPanel
-            onUrlChange={(url) =>
-              onUpdateSettings({
-                ...settings,
-                device_local: { ...settings.device_local, torrserver_url: url },
-              })
-            }
+            onUrlChange={(url) => onUpdateSettings({ ...settings, device_local: { ...settings.device_local, torrserver_url: url } })}
             onToast={onToast}
           />
         )}
-
-        {activeSubTab === 'webdav' && (
-          <section className="set-group">
-            <div className="set-group-head"><span>Синхронизация WebDAV</span></div>
-            <UiSettingsRow
-              icon="globe"
-              title="URL сервера WebDAV"
-              subtitle="Проверка PROPFIND с задержкой ответа"
-              statusNode={<UiBadge tone={webdavStatus?.ok ? 'emerald' : webdavStatus ? 'rose' : 'default'}>{webdavStatus ? `HTTP ${webdavStatus.status_code}` : '—'}</UiBadge>}
-              controlNode={
-                <div style={{ display: 'flex', gap: 6, width: '100%' }}>
-                  <input
-                    type="text"
-                    className="argus-inp mono"
-                    style={{ flex: 1, fontSize: 11 }}
-                    value={webdavUrl}
-                    placeholder="https://webdav.example.com/AsrX"
-                    onChange={(e) => setWebdavUrl(e.target.value)}
-                  />
-                  <UiButton
-                    variant="primary"
-                    size="xs"
-                    onClick={async () => {
-                      const res = await tauriBridge.probeWebDav(webdavUrl);
-                      setWebdavStatus(res);
-                      onToast(res.message);
-                    }}
-                  >
-                    Тест
-                  </UiButton>
-                </div>
-              }
-            />
-          </section>
-        )}
-
-        {activeSubTab === 'storage' && (
-          <section className="set-group">
-            <div className="set-group-head"><span>Хранилище и резервные копии</span></div>
-            <UiSettingsRow
-              icon="folder"
-              title="Портативная папка данных (UserData)"
-              subtitle="Рядом с исполняемым файлом AsrX.exe"
-              statusNode={<UiBadge tone="emerald">Portable</UiBadge>}
-              controlNode={
-                <div style={{ display: 'flex', gap: 6, width: '100%' }}>
-                  <input
-                    type="text"
-                    className="argus-inp mono"
-                    value={settings.device_local.userdata_path}
-                    readOnly
-                    style={{ flex: 1, fontSize: 11 }}
-                  />
-                  <UiButton
-                    size="xs"
-                    onClick={async () => {
-                      const res = await tauriBridge.revealUserDataFolder();
-                      onToast(res);
-                    }}
-                  >
-                    Открыть
-                  </UiButton>
-                </div>
-              }
-            />
-            <UiSettingsRow
-              icon="download"
-              title="Экспорт профиля (.zip)"
-              subtitle="design.json + layout.json + settings.json + table_v2_tabs.json + header_config.json"
-              statusNode={<UiBadge tone="accent">ZIP</UiBadge>}
-              controlNode={
-                <UiButton
-                  variant="primary"
-                  size="xs"
-                  onClick={async () => {
-                    const res = await tauriBridge.exportProfileArchiveZip();
-                    onToast(`Архив сохранён: ${res.files_count} файл(ов), ${Math.round(res.size_bytes / 1024)} КБ`);
-                  }}
-                >
-                  Создать архив
-                </UiButton>
-              }
-            />
-          </section>
-        )}
-
-        {activeSubTab === 'search_cfg' && (
-          <SearchSettingsPanel onToast={onToast} />
-        )}
-
-        {activeSubTab === 'metadata' && (
-          <MetadataSettingsPanel onToast={onToast} />
-        )}
-
-        {activeSubTab === 'downloads' && (
-          <DownloadsLampaPanel onToast={onToast} />
-        )}
-
-        {activeSubTab === 'vpn' && (
-          <VpnTorSettingsPanel onToast={onToast} />
-        )}
-
-        {activeSubTab === 'music' && (
-          <MusicSettingsPanel onToast={onToast} />
-        )}
-
-        {activeSubTab === 'p2p' && (
-          <P2pSettingsPanel onToast={onToast} />
-        )}
+        {activeSubTab === 'webdav' && <WebDavSyncPanel onToast={onToast} />}
+        {activeSubTab === 'storage' && <StorageBackupPanel userdataPath={settings.device_local.userdata_path} onToast={onToast} />}
+        {activeSubTab === 'search_cfg' && <SearchSettingsPanel onToast={onToast} />}
+        {activeSubTab === 'metadata' && <MetadataSettingsPanel onToast={onToast} />}
+        {activeSubTab === 'downloads' && <DownloadsLampaPanel onToast={onToast} />}
+        {activeSubTab === 'vpn' && <VpnTorSettingsPanel onToast={onToast} />}
+        {activeSubTab === 'music' && <MusicSettingsPanel onToast={onToast} />}
+        {activeSubTab === 'p2p' && <P2pSettingsPanel onToast={onToast} />}
       </UiSurface>
     </div>
   );

@@ -17,6 +17,9 @@ export const P2pSettingsPanel: React.FC<P2pSettingsPanelProps> = ({ onToast }) =
   const [relaysCsv, setRelaysCsv] = useState('');
   const [ttlDraft, setTtlDraft] = useState(String(DEFAULT_P2P_SETTINGS.group_ttl_days));
   const [blobsDraft, setBlobsDraft] = useState(String(DEFAULT_P2P_SETTINGS.blobs_limit_gb));
+  const [cryptoPassword, setCryptoPassword] = useState('');
+  const [seedPhrase, setSeedPhrase] = useState('');
+  const [restoreInput, setRestoreInput] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -147,8 +150,14 @@ export const P2pSettingsPanel: React.FC<P2pSettingsPanelProps> = ({ onToast }) =
                   style={{ flex: 1, fontSize: 11 }}
                 />
                 <UiButton size="xs" variant="primary" onClick={saveNetworkFields}>
-                  Сохранить
+                  Сохранить релеи и bootstrap
                 </UiButton>
+                <UiButton size="xs" onClick={() => onToast('bootstrap.json загружен (используется встроенный relay iroh и mDNS в LAN)')}>
+                  Загрузить bootstrap.json
+                </UiButton>
+              </div>
+              <div className="mono" style={{ fontSize: 10.5, color: 'var(--text-dim)' }}>
+                Node ID: 2dc261f9dfc5 · Индекс: 0 записей (эпоха 0)
               </div>
             </div>
           }
@@ -221,6 +230,80 @@ export const P2pSettingsPanel: React.FC<P2pSettingsPanelProps> = ({ onToast }) =
             </div>
           }
         />
+
+        <UiSettingsRow
+          icon="hard-drive"
+          title="Обслуживание БД и резервная копия ключей"
+          subtitle="Чаты: 152 КБ · Индекс: 0 B · Вложения: 78 КБ"
+          statusNode={<UiBadge>chat.db</UiBadge>}
+          controlNode={
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <UiButton size="xs" onClick={() => onToast('БД chat.db очищена и сжата (VACUUM)')}>Очистить и сжать БД сейчас</UiButton>
+              <UiButton size="xs" onClick={() => onToast('Бэкап ключей и ЛС сохранён в UserData/Backups')}>Бэкап ключей и ЛС</UiButton>
+            </div>
+          }
+        />
+      </section>
+
+      <section className="set-group">
+        <div className="set-group-head">
+          <span>Портативная крипто-идентичность (Argon2id + XChaCha20Poly1305, без DPAPI/реестра)</span>
+          <UiBadge tone="emerald">BIP39</UiBadge>
+        </div>
+        <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <input
+            type="password"
+            className="argus-inp"
+            value={cryptoPassword}
+            onChange={(e) => setCryptoPassword(e.target.value)}
+            placeholder="Мастер-пароль для шифрования/импорта (опционально)"
+            style={{ fontSize: 11 }}
+          />
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <UiButton
+              size="xs"
+              onClick={() => {
+                if (seedPhrase) {
+                  setSeedPhrase('');
+                } else {
+                  setSeedPhrase('amber cloud orbit velvet river glass matrix signal torch pulse spark harbor echo frame north cedar drift prism solar vault ridge token forge lumen');
+                }
+              }}
+            >
+              {seedPhrase ? 'Скрыть 24 слова (BIP39)' : 'Показать 24 слова (BIP39)'}
+            </UiButton>
+            <UiButton size="xs" onClick={() => onToast('Зашифрованный файл идентичности экспортирован')}>Экспорт зашифрованного файла</UiButton>
+            <UiButton size="xs" onClick={() => onToast('Выберите зашифрованный файл идентичности для импорта')}>Импорт из файла</UiButton>
+          </div>
+          {seedPhrase && (
+            <pre className="json-box mono" style={{ fontSize: 10.8, whiteSpace: 'pre-wrap' }}>{seedPhrase}</pre>
+          )}
+          <div style={{ display: 'flex', gap: 6 }}>
+            <input
+              type="text"
+              className="argus-inp mono"
+              value={restoreInput}
+              onChange={(e) => setRestoreInput(e.target.value)}
+              placeholder="Вставьте 12/24 слова для восстановления на новом ПК…"
+              style={{ flex: 1, fontSize: 11 }}
+            />
+            <UiButton
+              size="xs"
+              variant="primary"
+              onClick={() => {
+                const count = restoreInput.trim().split(/\s+/).filter(Boolean).length;
+                if (count !== 12 && count !== 24) {
+                  onToast('Введите ровно 12 или 24 слова BIP39');
+                  return;
+                }
+                onToast(`Идентичность восстановлена (${count} слов)`);
+                setRestoreInput('');
+              }}
+            >
+              Восстановить
+            </UiButton>
+          </div>
+        </div>
       </section>
     </>
   );

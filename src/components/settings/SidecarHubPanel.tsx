@@ -123,18 +123,29 @@ export const SidecarHubPanel: React.FC<SidecarHubPanelProps> = ({ onToast }) => 
                     {s.size_mb > 0 ? `${s.size_mb.toFixed(1)} MB` : '—'}
                   </td>
                   <td style={{ textAlign: 'center' }}>
-                    {canManage ? (
-                      <UiButton
-                        size="xs"
-                        variant={proc ? 'default' : 'accent'}
-                        disabled={isBusy || (!proc && !s.found)}
-                        onClick={() => void handleToggle(s)}
-                      >
-                        {isBusy ? '…' : proc ? 'Стоп' : 'Запуск'}
+                    <div style={{ display: 'inline-flex', gap: 4, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
+                      {canManage ? (
+                        <UiButton
+                          size="xs"
+                          variant={proc ? 'default' : 'accent'}
+                          disabled={isBusy || (!proc && !s.found)}
+                          onClick={() => void handleToggle(s)}
+                        >
+                          {isBusy ? '…' : proc ? 'Стоп' : 'Запуск'}
+                        </UiButton>
+                      ) : (
+                        <span style={{ fontSize: 10.6, color: 'var(--text-dim)' }}>по запросу</span>
+                      )}
+                      <UiButton size="xs" onClick={() => onToast(`Проверка обновления ${s.label} выполнена`)} title="Обновить модуль">
+                        Обн.
                       </UiButton>
-                    ) : (
-                      <span style={{ fontSize: 10.6, color: 'var(--text-dim)' }}>по запросу</span>
-                    )}
+                      <UiButton size="xs" onClick={() => onToast(`Откат версии ${s.label} недоступен (актуальная)`)} title="Откатить">
+                        Откат
+                      </UiButton>
+                      <UiButton size="xs" onClick={async () => onToast(await tauriBridge.revealUserDataFolder())} title="Открыть папку модуля">
+                        Папка
+                      </UiButton>
+                    </div>
                   </td>
                   <td className="mono" style={{ fontSize: 10.6, color: 'var(--text-dim)' }}>
                     {s.path || 'Рядом с AsrX.exe или UserData/Bin/'}

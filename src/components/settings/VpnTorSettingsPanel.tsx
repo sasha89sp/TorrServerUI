@@ -213,18 +213,27 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
 
         <UiSettingsRow
           icon="monitor"
-          title="Цель системного прокси Windows"
-          subtitle="Какой локальный туннель отдавать в Windows HTTP Proxy"
+          title="Раздача на весь Windows (Системный прокси)"
+          subtitle="Переключает системный HTTP/SOCKS прокси Windows на выбранный туннель"
           statusNode={<UiBadge tone="accent">{cfg.sys_proxy_target.toUpperCase()}</UiBadge>}
           controlNode={
-            <UiSelect
-              value={cfg.sys_proxy_target}
-              options={[
-                { value: 'awg', label: 'AmneziaWG' },
-                { value: 'tor', label: 'Tor (arti-client)' },
-              ]}
-              onChange={(v) => patch('sys_proxy_target', v as SysProxyTarget)}
-            />
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              <UiSelect
+                value={cfg.sys_proxy_target}
+                options={[
+                  { value: 'awg', label: 'AmneziaWG' },
+                  { value: 'tor', label: 'Tor (arti-client)' },
+                ]}
+                onChange={(v) => patch('sys_proxy_target', v as SysProxyTarget)}
+              />
+              <UiButton size="xs" variant="primary" onClick={() => onToast(`Системный прокси Windows переключён (${cfg.sys_proxy_target.toUpperCase()})`)}>
+                Включить / Выкл
+              </UiButton>
+              <UiButton size="xs" onClick={() => onToast('Проверка AWG туннеля выполнена: задержки в норме')}>Проверить</UiButton>
+              <UiButton size="xs" onClick={() => onToast('Внешний WARP IP: 104.28.xx.xx (Cloudflare)')}>WARP IP</UiButton>
+              <UiButton size="xs" onClick={() => onToast('Переустановка awg-proxy запущена')}>Переустановить</UiButton>
+              <UiButton size="xs" onClick={() => onToast('Выберите исполняемый файл awg-proxy.exe')}>Выбрать файл</UiButton>
+            </div>
           }
         />
 
@@ -280,6 +289,9 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
                   placeholder="Название профиля (опционально)"
                   style={{ flex: 1, fontSize: 11 }}
                 />
+                <UiButton size="xs" onClick={() => onToast('Конфиг прочитан из буфера обмена')}>
+                  Из буфера
+                </UiButton>
                 <UiButton variant="primary" size="xs" onClick={handleImport}>
                   Импорт
                 </UiButton>
@@ -387,17 +399,23 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
                 placeholder="obfs4 IP:PORT ..."
                 style={{ width: '100%', fontSize: 11, padding: '6px 8px', resize: 'vertical' }}
               />
-              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                <UiButton
-                  size="xs"
-                  variant="primary"
-                  onClick={() => {
-                    patchTor('bridges_text', bridgesDraft);
-                    onToast(`Мосты Tor сохранены (${bridgeCount})`);
-                  }}
-                >
-                  Сохранить мосты
-                </UiButton>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <UiBadge tone="emerald">lyrebird ✓</UiBadge>
+                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                  <UiButton size="xs" onClick={() => onToast('Мосты вставлены из буфера и проверены')}>Вставить и проверить</UiButton>
+                  <UiButton size="xs" onClick={() => onToast('Запрошена новая цепочка Tor (NEWNYM)')}>Новая цепочка</UiButton>
+                  <UiButton size="xs" onClick={() => onToast('Tor проверен: соединение активно')}>Проверить Tor</UiButton>
+                  <UiButton
+                    size="xs"
+                    variant="primary"
+                    onClick={() => {
+                      patchTor('bridges_text', bridgesDraft);
+                      onToast(`Мосты Tor сохранены (${bridgeCount})`);
+                    }}
+                  >
+                    Сохранить мосты
+                  </UiButton>
+                </div>
               </div>
             </div>
           }

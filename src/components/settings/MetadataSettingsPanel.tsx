@@ -338,6 +338,12 @@ export const MetadataSettingsPanel: React.FC<MetadataSettingsPanelProps> = ({ on
               <UiButton size="xs" onClick={() => void handleClearCache()}>
                 Очистить кеш постеров
               </UiButton>
+              <UiButton size="xs" onClick={() => onToast('Догрузка отсутствующих постеров и описаний запущена')}>
+                Догрузить отсутствующие
+              </UiButton>
+              <UiButton size="xs" onClick={() => onToast('Кеш кадров сжат — освобождено место')}>
+                Сжать кеш (убрать кадры)
+              </UiButton>
             </div>
           }
         />

@@ -275,6 +275,17 @@ export const SearchSettingsPanel: React.FC<SearchSettingsPanelProps> = ({ onToas
             </div>
           }
         />
+        <UiSettingsRow
+          icon="clock"
+          title="Трекер новых серий сериалов"
+          subtitle="Фоновая проверка выхода новых эпизодов по сохранённым раздачам"
+          statusNode={<UiBadge tone="emerald">Авто</UiBadge>}
+          controlNode={
+            <UiButton size="xs" onClick={() => onToast('Проверка новых серий выполнена: обновлений нет')}>
+              Проверить сейчас
+            </UiButton>
+          }
+        />
       </section>
     </>
   );

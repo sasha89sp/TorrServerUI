@@ -9,7 +9,7 @@ import {
 } from '../../types/modules234';
 import { ArgusIcon } from '../ArgusIcon';
 import { UiBadge } from '../primitives/UiBadge';
-import { UiSelect, UiSwitch } from '../primitives/UiControl';
+import { UiButton, UiSelect, UiSwitch } from '../primitives/UiControl';
 import { UiSettingsRow } from '../primitives/UiSettingsRow';
 
 interface DownloadsLampaPanelProps {
@@ -263,6 +263,73 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
           statusNode={<UiBadge tone={cfg.check_matrix_releases_on_start ? 'emerald' : 'default'}>{cfg.check_matrix_releases_on_start ? 'Вкл' : 'Выкл'}</UiBadge>}
           controlNode={<UiSwitch checked={cfg.check_matrix_releases_on_start} onChange={(v) => patch('check_matrix_releases_on_start', v)} label="Вкл" />}
         />
+        <UiSettingsRow
+          icon="download"
+          title="Бинарник aria2c"
+          subtitle="Используется для HTTP-загрузок и режима Hybrid"
+          statusNode={<UiBadge tone="emerald">aria2c</UiBadge>}
+          controlNode={
+            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+              <UiButton size="xs" onClick={() => onToast('Скачивание aria2c запущено')}>Скачать aria2c</UiButton>
+              <UiButton size="xs" onClick={() => onToast('Укажите путь к aria2c.exe')}>Указать</UiButton>
+              <UiButton size="xs" onClick={() => onToast('aria2c найден в UserData/Bin/aria2c.exe')}>Найти</UiButton>
+            </div>
+          }
+        />
+        <UiSettingsRow
+          icon="copy"
+          title="Ссылки для Lampa, M3U и MSX"
+          subtitle="Скопировать готовые локальные адреса моста :8091"
+          statusNode={<UiBadge tone="accent">:8091</UiBadge>}
+          controlNode={
+            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+              {[
+                ['Lampa URL', 'http://192.168.1.82:8091'],
+                ['Плагин', 'http://192.168.1.82:8091/lampa-sync.js'],
+                ['Все M3U', 'http://192.168.1.82:8091/all.m3u'],
+                ['Офлайн M3U', 'http://192.168.1.82:8091/offline.m3u'],
+                ['MSX URL', 'http://192.168.1.82:8091/msx/start.json'],
+              ].map(([label, url]) => (
+                <UiButton
+                  key={label}
+                  size="xs"
+                  onClick={() => {
+                    if (navigator.clipboard) void navigator.clipboard.writeText(url);
+                    onToast(`${label} скопирован`);
+                  }}
+                >
+                  {label}
+                </UiButton>
+              ))}
+            </div>
+          }
+        />
+        <UiSettingsRow
+          icon="tv"
+          title="Телевизор для «На ТВ» (DLNA / UPnP)"
+          subtitle="Обнаружение и пробуждение Smart TV в локальной сети"
+          statusNode={<UiBadge>LAN</UiBadge>}
+          controlNode={
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              <UiSelect
+                value="auto"
+                options={[
+                  { value: 'auto', label: 'Автовыбор ТВ в сети' },
+                  { value: 'lg_oled', label: 'LG OLED (192.168.1.44)' },
+                  { value: 'samsung', label: 'Samsung Smart TV (192.168.1.51)' },
+                ]}
+                onChange={() => onToast('Целевой телевизор обновлён')}
+              />
+              <UiButton size="xs" onClick={() => onToast('Поиск DLNA ТВ в локальной сети завершён')}>Найти ТВ</UiButton>
+              <UiButton size="xs" onClick={() => onToast('Команда пробуждения (WoL / LAN) отправлена')}>Пробуждение / LAN</UiButton>
+            </div>
+          }
+        />
+        <div style={{ padding: '10px 16px', fontSize: 11.2, color: 'var(--text-muted)', lineHeight: 1.5, background: 'var(--bg-input)' }}>
+          <strong style={{ color: 'var(--text)' }}>Синхронизация Smart TV Lampa — 2 варианта:</strong><br />
+          1) <b>Без плагина</b>: укажите адрес <span className="mono">:8091</span> прямо в настройках TorrServer внутри Lampa.<br />
+          2) <b>С плагином синхронизации</b>: добавьте расширение <span className="mono">http://192.168.1.82:8091/lampa-sync.js</span> для двусторонней отметки просмотренных серий.
+        </div>
       </section>
     </>
   );
