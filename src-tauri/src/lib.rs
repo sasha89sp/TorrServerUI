@@ -1,4 +1,5 @@
 //! AsrX (TorrServerUI) Tauri v2 backend entry module.
+#![recursion_limit = "256"]
 
 pub mod backend;
 pub mod commands;
