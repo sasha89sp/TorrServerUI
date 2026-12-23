@@ -346,7 +346,7 @@ async fn try_tvmaze(http: &Client, term: &str) -> Option<ResolvedMetadata> {
 }
 
 async fn try_ruwiki(http: &Client, term: &str) -> Option<ResolvedMetadata> {
-    let encoded: String = url::form_urlencoded::byte_serialize(term.as_bytes()).collect();
+    let encoded = torrserver_core::percent_encode_basic(term);
     let url_str = format!("https://ru.wikipedia.org/api/rest_v1/page/summary/{encoded}");
     let resp = http
         .get(&url_str)
