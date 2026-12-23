@@ -52,6 +52,7 @@ interface UnifiedHeaderProps {
   onDownloadBackendChange?: (v: DownloadBackendKind) => void;
   releasePlaylist?: string;
   onReleasePlaylistChange?: (v: string) => void;
+  playlists?: { id: string; name: string }[];
   musicTracksCount?: number;
   musicQueueCount?: number;
   historyCount?: number;
@@ -108,6 +109,7 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
   onDownloadBackendChange,
   releasePlaylist = 'Все',
   onReleasePlaylistChange,
+  playlists,
   musicTracksCount = 0,
   musicQueueCount = 0,
   historyCount = 0,
@@ -414,9 +416,12 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                 }}
                 options={[
                   { value: 'Все', label: 'Все плейлисты' },
-                  { value: 'Мой', label: 'Мой' },
-                  { value: 'Общее', label: 'Общее' },
-                  { value: 'тест', label: 'тест' },
+                  ...(playlists && playlists.length > 0
+                    ? playlists.map((p) => ({ value: p.name, label: p.name }))
+                    : [
+                        { value: 'Мой', label: 'Мой' },
+                        { value: 'Общее', label: 'Общее' },
+                      ]),
                 ]}
               />
             )}

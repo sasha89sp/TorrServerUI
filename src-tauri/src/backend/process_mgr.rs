@@ -69,11 +69,17 @@ impl ProcessManager {
                 "--rpc-listen-all=false".to_string(),
                 "--quiet=true".to_string(),
             ],
-            "rqbit" => vec![
-                "server".to_string(),
-                "start".to_string(),
-                userdata_dir.join("Downloads").to_string_lossy().to_string(),
-            ],
+            "rqbit" => {
+                let dl_dir = userdata_dir.join("Downloads");
+                let _ = fs::create_dir_all(&dl_dir);
+                vec![
+                    "--http-api-listen-addr".to_string(),
+                    "127.0.0.1:3030".to_string(),
+                    "server".to_string(),
+                    "start".to_string(),
+                    dl_dir.to_string_lossy().to_string(),
+                ]
+            }
             "asrx_p2p" => vec!["--daemon".to_string()],
             _ => Vec::new(),
         }
@@ -120,6 +126,10 @@ impl ProcessManager {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
+        if id == "rqbit" {
+            cmd.env("RQBIT_LISTEN_PORT", "51513")
+                .env("RQBIT_UPNP", "1");
+        }
 
         #[cfg(target_os = "windows")]
         {

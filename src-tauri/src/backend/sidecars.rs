@@ -83,6 +83,8 @@ pub fn find_binary_on_disk(userdata_dir: &Path, names: &[&str]) -> Option<(PathB
     let user_dirs = [
         userdata_dir.join("Bin"),
         userdata_dir.join("torrserver"),
+        userdata_dir.join("rqbit"),
+        userdata_dir.join("mpv"),
         userdata_dir.join("Tools"),
         userdata_dir.join("Players"),
     ];
@@ -169,10 +171,10 @@ pub fn launch_external_player(
     let mpv_names = if cfg!(target_os = "windows") { &["mpv.exe"][..] } else { &["mpv"][..] };
     if let Some((mpv_path, _)) = find_binary_on_disk(userdata_dir, mpv_names) {
         Command::new(&mpv_path)
-            .arg(target_url)
+            .args(["--force-window=immediate", "--keep-open=no", target_url])
             .spawn()
             .map_err(|e| format!("Не удалось запустить mpv: {e}"))?;
-        return Ok(format!("Запущен mpv: {}", mpv_path.display()));
+        return Ok(format!("Запущен встроенный mpv: {}", mpv_path.display()));
     }
 
     let status = if cfg!(target_os = "windows") {

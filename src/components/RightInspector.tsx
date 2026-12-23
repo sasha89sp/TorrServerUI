@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { DesignConfig, LayoutConfig, MediaRow, TabId, ZoneId } from '../types/argus';
+import type { PlaylistRecord } from '../types/stage3';
 import { ArgusIcon } from './ArgusIcon';
 import { UiBadge } from './primitives/UiBadge';
 import { UiButton } from './primitives/UiControl';
@@ -25,6 +26,10 @@ interface RightInspectorProps {
   onQuickSearch?: (query: string) => void;
   onLeft?: boolean;
   onSwapSides?: () => void;
+  playlists?: PlaylistRecord[];
+  playlistLinks?: Record<string, string[]>;
+  onToggleTorrentPlaylist?: (playlistId: string, infohash: string, assigned: boolean) => void;
+  onOpenPlaylistsManager?: () => void;
 }
 
 type InspectorTab = 'overview' | 'files' | 'peers' | 'frames';
@@ -48,11 +53,14 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   onQuickSearch,
   onLeft = false,
   onSwapSides,
+  playlists,
+  playlistLinks,
+  onToggleTorrentPlaylist,
+  onOpenPlaylistsManager,
 }) => {
   const [tab, setTab] = useState<InspectorTab>('overview');
   const [dlTab, setDlTab] = useState<DlInspectorTab>('file');
   const [onlyVideo, setOnlyVideo] = useState(false);
-  const [assignedPl, setAssignedPl] = useState<Record<string, boolean>>({ Мой: true, Общее: false, тест: false });
   const [selectedFiles, setSelectedFiles] = useState<Set<string>>(() => new Set());
   const [dragOver, setDragOver] = useState(false);
 
@@ -292,23 +300,46 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     </div>
                   )}
 
-                  {activeTab === 'releases' && (
+                  {!isMusicRow && (activeTab === 'releases' || (playlists && playlists.length > 0)) && (
                     <div className="z6-block">
-                      <div style={{ fontSize: 10.6, color: 'var(--text-dim)', marginBottom: 5 }}>Плейлисты раздачи</div>
-                      <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                        {Object.keys(assignedPl).map((pl) => (
-                          <UiButton
-                            key={pl}
-                            size="xs"
-                            variant={assignedPl[pl] ? 'accent' : 'default'}
-                            onClick={() => {
-                              setAssignedPl((prev) => ({ ...prev, [pl]: !prev[pl] }));
-                              onToast(`Плейлист «${pl}» ${assignedPl[pl] ? 'снят' : 'назначен'}`);
-                            }}
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 }}>
+                        <span style={{ fontSize: 10.6, color: 'var(--text-dim)' }}>Плейлисты раздачи</span>
+                        {onOpenPlaylistsManager && (
+                          <button
+                            type="button"
+                            className="btn-icon"
+                            style={{ width: 20, height: 20 }}
+                            onClick={onOpenPlaylistsManager}
+                            title="Управление плейлистами (импорт из Slint / JSON / M3U)"
                           >
-                            {assignedPl[pl] ? `✓ ${pl}` : `+ ${pl}`}
-                          </UiButton>
-                        ))}
+                            <ArgusIcon name="gear" size={11} />
+                          </button>
+                        )}
+                      </div>
+                      <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                        {(playlists || []).map((pl) => {
+                          const hashLower = row.infohash.toLowerCase();
+                          const assigned = Boolean(playlistLinks?.[pl.id]?.includes(hashLower));
+                          return (
+                            <UiButton
+                              key={pl.id}
+                              size="xs"
+                              variant={assigned ? 'accent' : 'default'}
+                              onClick={() => {
+                                if (onToggleTorrentPlaylist) {
+                                  onToggleTorrentPlaylist(pl.id, hashLower, !assigned);
+                                } else {
+                                  onToast(`Плейлист «${pl.name}» ${assigned ? 'снят' : 'назначен'}`);
+                                }
+                              }}
+                            >
+                              {assigned ? `✓ ${pl.name}` : `+ ${pl.name}`}
+                            </UiButton>
+                          );
+                        })}
+                        {(!playlists || playlists.length === 0) && (
+                          <span style={{ fontSize: 10.6, color: 'var(--text-dim)' }}>Плейлисты не загружены</span>
+                        )}
                       </div>
                     </div>
                   )}

@@ -1,0 +1,242 @@
+import React, { useState } from 'react';
+import type { PlaylistRecord } from '../../types/stage3';
+import { ArgusIcon } from '../ArgusIcon';
+
+interface PlaylistsManagerModalProps {
+  playlists: PlaylistRecord[];
+  musicPlaylistsCount: number;
+  onCreate: (name: string) => Promise<void>;
+  onRename: (id: string, name: string) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
+  onReorder: (ids: string[]) => Promise<void>;
+  onSetSortMode: (id: string, sortMode: string) => Promise<void>;
+  onImportSlintDb: () => Promise<void>;
+  onExportJson: () => Promise<void>;
+  onImportJson: () => Promise<void>;
+  onExportM3uAll: () => Promise<void>;
+  onClose: () => void;
+}
+
+export const PlaylistsManagerModal: React.FC<PlaylistsManagerModalProps> = ({
+  playlists,
+  musicPlaylistsCount,
+  onCreate,
+  onRename,
+  onDelete,
+  onReorder,
+  onSetSortMode,
+  onImportSlintDb,
+  onExportJson,
+  onImportJson,
+  onExportM3uAll,
+  onClose,
+}) => {
+  const [newName, setNewName] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState('');
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overId, setOverId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    setBusy(true);
+    try {
+      await onCreate(trimmed);
+      setNewName('');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const commitRename = async (id: string) => {
+    const trimmed = editDraft.trim();
+    setEditingId(null);
+    if (!trimmed) return;
+    await onRename(id, trimmed);
+  };
+
+  const handleDrop = async (targetId: string) => {
+    const fromId = dragId;
+    setDragId(null);
+    setOverId(null);
+    if (!fromId || fromId === targetId) return;
+    const ids = playlists.map((p) => p.id);
+    const fromIdx = ids.indexOf(fromId);
+    const toIdx = ids.indexOf(targetId);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const [moved] = ids.splice(fromIdx, 1);
+    ids.splice(toIdx, 0, moved);
+    await onReorder(ids);
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="zone-modal" style={{ width: 'min(620px, 100%)' }} onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <ArgusIcon name="layers" size={15} />
+            <strong style={{ fontSize: 13 }}>Плейлисты (SQLite · совместимо со Slint)</strong>
+          </div>
+          <button type="button" className="btn-icon" onClick={onClose}>
+            <ArgusIcon name="x" size={14} />
+          </button>
+        </div>
+
+        <div className="modal-body">
+          {/* Import / Export bar */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: '8px 10px', borderRadius: 6, background: 'var(--bg-input)', border: '1px solid var(--border-soft)' }}>
+            <button type="button" className="argus-btn xs primary" onClick={() => void onImportSlintDb()}>
+              <ArgusIcon name="download" size={11} /> Импорт из Slint (app_data.db)
+            </button>
+            <button type="button" className="argus-btn xs" onClick={() => void onImportJson()}>
+              Импорт JSON
+            </button>
+            <button type="button" className="argus-btn xs" onClick={() => void onExportJson()}>
+              Экспорт JSON
+            </button>
+            <button type="button" className="argus-btn xs" onClick={() => void onExportM3uAll()}>
+              Экспорт M3U
+            </button>
+            {musicPlaylistsCount > 0 && (
+              <span style={{ marginLeft: 'auto', fontSize: 10.6, color: 'var(--text-dim)', alignSelf: 'center' }}>
+                Муз. плейлистов в БД: {musicPlaylistsCount}
+              </span>
+            )}
+          </div>
+
+          {/* Create form */}
+          <form onSubmit={handleCreate} style={{ display: 'flex', gap: 6 }}>
+            <input
+              type="text"
+              className="argus-inp"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="Название нового плейлиста…"
+              style={{ flex: 1 }}
+            />
+            <button type="submit" className="argus-btn primary" disabled={busy || !newName.trim()}>
+              <ArgusIcon name="plus" size={12} /> Создать
+            </button>
+          </form>
+
+          {/* Draggable playlist rows */}
+          <div style={{ fontSize: 10.8, color: 'var(--text-dim)' }}>
+            Перетаскивайте строки мышью, чтобы изменить порядок плейлистов.
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {playlists.map((pl) => (
+              <div
+                key={pl.id}
+                draggable
+                className={`dnd-row${dragId === pl.id ? ' dragging' : ''}${overId === pl.id && dragId !== pl.id ? ' drag-over' : ''}`}
+                onDragStart={(e) => {
+                  setDragId(pl.id);
+                  e.dataTransfer.effectAllowed = 'move';
+                  e.dataTransfer.setData('text/plain', pl.id);
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (overId !== pl.id) setOverId(pl.id);
+                }}
+                onDragLeave={() => {
+                  if (overId === pl.id) setOverId(null);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  void handleDrop(pl.id);
+                }}
+                onDragEnd={() => {
+                  setDragId(null);
+                  setOverId(null);
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '6px 9px',
+                  borderRadius: 5,
+                  background: 'var(--bg-surface)',
+                  border: '1px solid var(--border-soft)',
+                }}
+              >
+                <span className="dnd-grip" title="Перетащить для изменения порядка">
+                  <ArgusIcon name="grip" size={13} />
+                </span>
+
+                {editingId === pl.id ? (
+                  <input
+                    type="text"
+                    className="argus-inp"
+                    autoFocus
+                    value={editDraft}
+                    onChange={(e) => setEditDraft(e.target.value)}
+                    onBlur={() => void commitRename(pl.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void commitRename(pl.id);
+                      if (e.key === 'Escape') setEditingId(null);
+                    }}
+                    style={{ flex: 1, height: 24 }}
+                  />
+                ) : (
+                  <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span style={{ fontWeight: 500, fontSize: 12.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {pl.name}
+                    </span>
+                    <span className="mono tnum" style={{ fontSize: 10.6, color: 'var(--text-dim)' }}>
+                      ({pl.count})
+                    </span>
+                    {pl.is_system && (
+                      <span style={{ fontSize: 9.8, color: 'var(--accent)', opacity: 0.8 }}>системн.</span>
+                    )}
+                  </div>
+                )}
+
+                <select
+                  className="argus-inp"
+                  value={pl.sort_mode}
+                  onChange={(e) => void onSetSortMode(pl.id, e.target.value)}
+                  style={{ height: 24, fontSize: 10.8, padding: '0 6px' }}
+                  title="Сортировка внутри плейлиста"
+                >
+                  <option value="new">Новые</option>
+                  <option value="manual">Ручной</option>
+                  <option value="name">Название</option>
+                  <option value="seeds">Сиды</option>
+                  <option value="size">Размер</option>
+                </select>
+
+                <button
+                  type="button"
+                  className="btn-icon"
+                  style={{ width: 22, height: 22 }}
+                  onClick={() => {
+                    setEditingId(pl.id);
+                    setEditDraft(pl.name);
+                  }}
+                  title="Переименовать"
+                >
+                  <ArgusIcon name="edit" size={11} />
+                </button>
+                {!pl.is_system && (
+                  <button
+                    type="button"
+                    className="btn-icon"
+                    style={{ width: 22, height: 22, color: 'var(--rose)' }}
+                    onClick={() => void onDelete(pl.id)}
+                    title="Удалить плейлист"
+                  >
+                    <ArgusIcon name="trash" size={11} />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

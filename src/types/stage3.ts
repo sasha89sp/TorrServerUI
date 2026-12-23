@@ -68,3 +68,43 @@ export interface AppUpdateCheckResult {
   error: string | null;
 }
 
+export interface PlaylistRecord {
+  id: string;
+  name: string;
+  is_system: boolean;
+  revision: number;
+  updated_at: number;
+  position: number;
+  sort_mode: string;
+  count: number;
+}
+
+export interface MusicPlaylistRecord {
+  id: string;
+  name: string;
+  source_url: string;
+  created_at: number;
+  updated_at: number;
+  track_count: number;
+}
+
+export interface PlaylistsStatePayload {
+  playlists: PlaylistRecord[];
+  links: Record<string, string[]>;
+  music_playlists: MusicPlaylistRecord[];
+}
+
+export interface PlaylistImportReport {
+  source_path: string;
+  playlists_imported: number;
+  links_imported: number;
+  music_playlists_imported: number;
+  music_tracks_imported: number;
+}
+
+export interface PlaylistExportResult {
+  path: string;
+  playlists_count: number;
+  items_count: number;
+}
+

@@ -53,6 +53,68 @@ jobs:
       - name: Build Tauri v2 Windows portable executable
         run: npx --yes @tauri-apps/cli@^2 build --no-bundle --config src-tauri/tauri.conf.json
 
+      - name: Cache core bundled sidecars (MatriX, mpv, rqbit)
+        uses: actions/cache@v4
+        with:
+          path: tauri-sidecars-win-x64
+          key: tauri-win-core-sidecars-v1
+
+      - name: Bundle built-in MatriX, mpv.exe, and rqbit.exe
+        shell: pwsh
+        run: |
+          $sdir = "tauri-sidecars-win-x64"
+          New-Item -ItemType Directory -Force -Path $sdir | Out-Null
+          $headers = @{ "User-Agent" = "AsrX-CI/1.0" }
+
+          # 1. TorrServer MatriX
+          $mtx = Join-Path $sdir "TorrServer-windows-amd64.exe"
+          if (-not ((Test-Path $mtx) -and (Get-Item $mtx).Length -gt 5000000)) {
+            Invoke-WebRequest -Uri "https://github.com/YouROK/TorrServer/releases/latest/download/TorrServer-windows-amd64.exe" -Headers $headers -OutFile $mtx -TimeoutSec 180
+            Write-Host "Bundled TorrServer-windows-amd64.exe ($((Get-Item $mtx).Length) bytes)"
+          }
+
+          # 2. Portable mpv.exe (video/audio playback)
+          $mpv = Join-Path $sdir "mpv.exe"
+          if (-not ((Test-Path $mpv) -and (Get-Item $mpv).Length -gt 5000000)) {
+            try {
+              $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest" -Headers $headers -TimeoutSec 30
+              $exeAsset = $rel.assets | Where-Object { $_.name -match '^mpv-x86_64-\d+.*\.7z$' -and $_.name -notmatch 'v3|dev|debug' } | Select-Object -First 1
+              if (-not $exeAsset) {
+                $exeAsset = $rel.assets | Where-Object { $_.name -match '^mpv-x86_64.*\.7z$' -and $_.name -notmatch 'dev|debug' } | Select-Object -First 1
+              }
+              if ($exeAsset) {
+                Invoke-WebRequest -Uri $exeAsset.browser_download_url -Headers $headers -OutFile "mpv-exe.7z" -TimeoutSec 180
+                New-Item -ItemType Directory -Force -Path "mpv-ext" | Out-Null
+                & 7z x "mpv-exe.7z" -o"mpv-ext" -y | Out-Null
+                $found = Get-ChildItem -Path "mpv-ext" -Recurse -Filter "mpv.exe" | Select-Object -First 1
+                if ($found) {
+                  Copy-Item $found.FullName $mpv -Force
+                  Write-Host "Bundled mpv.exe ($((Get-Item $mpv).Length) bytes)"
+                }
+              }
+            } catch {
+              Write-Warning "mpv bundling skipped: $($_.Exception.Message)"
+            }
+          }
+
+          # 3. rqbit.exe (offline downloads & seeding)
+          $rq = Join-Path $sdir "rqbit.exe"
+          if (-not ((Test-Path $rq) -and (Get-Item $rq).Length -gt 1000000)) {
+            $gotRq = $false
+            try {
+              Invoke-WebRequest -Uri "https://github.com/ikatson/rqbit/releases/latest/download/rqbit.exe" -Headers $headers -OutFile $rq -TimeoutSec 120
+              if ((Test-Path $rq) -and (Get-Item $rq).Length -gt 1000000) { $gotRq = $true }
+            } catch {}
+            if (-not $gotRq) {
+              Write-Host "Building rqbit v9.1.0 via cargo install..."
+              cargo install rqbit --version 9.1.0 --locked --root "rqbit-build" --target x86_64-pc-windows-msvc
+              if (Test-Path "rqbit-build/bin/rqbit.exe") {
+                Copy-Item "rqbit-build/bin/rqbit.exe" $rq -Force
+                Write-Host "Bundled rqbit.exe ($((Get-Item $rq).Length) bytes)"
+              }
+            }
+          }
+
       - name: Package portable ZIP
         shell: pwsh
         run: |
@@ -60,6 +122,15 @@ jobs:
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item "src-tauri/target/release/AsrX.exe" "$stage/AsrX.exe" -Force
           Copy-Item "src-tauri/target/release/AsrX.exe" "AsrX-tauri-windows-x64.exe" -Force
+          foreach ($bin in @("TorrServer-windows-amd64.exe", "mpv.exe", "rqbit.exe")) {
+            $src = Join-Path "tauri-sidecars-win-x64" $bin
+            if (Test-Path $src) {
+              Copy-Item $src "$stage/$bin" -Force
+              Write-Host "  [OK] Staged $bin"
+            } else {
+              Write-Warning "  [MISSING] $bin"
+            }
+          }
           if (Test-Path "CHANGELOG.md") {
             Copy-Item "CHANGELOG.md" "$stage/CHANGELOG.md" -Force
           }

@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import type { AddTorrentPayload } from '../../types/stage3';
+import type { AddTorrentPayload, PlaylistRecord } from '../../types/stage3';
 import { ArgusIcon } from '../ArgusIcon';
 
 interface AddTorrentModalProps {
   initialLink?: string;
   isTauri: boolean;
+  playlists?: PlaylistRecord[];
   onSubmit: (payload: AddTorrentPayload) => Promise<void>;
   onClose: () => void;
 }
@@ -12,12 +13,17 @@ interface AddTorrentModalProps {
 export const AddTorrentModal: React.FC<AddTorrentModalProps> = ({
   initialLink = '',
   isTauri,
+  playlists,
   onSubmit,
   onClose,
 }) => {
+  const plOptions =
+    playlists && playlists.length > 0
+      ? playlists.map((p) => p.name)
+      : ['Мой', 'Фильмы', 'Сериалы', 'Общее'];
   const [link, setLink] = useState(initialLink);
   const [title, setTitle] = useState('');
-  const [category, setCategory] = useState('Мой');
+  const [category, setCategory] = useState(plOptions[0] || 'Мой');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -96,10 +102,11 @@ export const AddTorrentModal: React.FC<AddTorrentModalProps> = ({
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
               >
-                <option value="Мой">Мой</option>
-                <option value="Фильмы">Фильмы</option>
-                <option value="Сериалы">Сериалы</option>
-                <option value="Общее">Общее</option>
+                {plOptions.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
               </select>
             </label>
           </div>

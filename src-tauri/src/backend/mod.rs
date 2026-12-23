@@ -3,9 +3,11 @@
 
 pub mod activity;
 pub mod db;
+pub mod db_playlists;
 pub mod matrix;
 pub mod metadata;
 pub mod process_mgr;
+pub mod rqbit_client;
 pub mod search;
 pub mod settings_modules;
 pub mod sidecars;

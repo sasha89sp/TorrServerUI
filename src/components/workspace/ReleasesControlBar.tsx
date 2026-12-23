@@ -1,5 +1,6 @@
 import React from 'react';
 import type { LiveTelemetry } from '../../types/argus';
+import type { PlaylistRecord } from '../../types/stage3';
 import { ArgusIcon } from '../ArgusIcon';
 import { UiBadge } from '../primitives/UiBadge';
 import { UiButton } from '../primitives/UiControl';
@@ -29,6 +30,9 @@ interface ReleasesControlBarProps {
   onPlaylistFilterChange?: (pl: string) => void;
   sortMode?: string;
   onSortModeChange?: (mode: string) => void;
+  playlists?: PlaylistRecord[];
+  playlistLinks?: Record<string, string[]>;
+  onOpenPlaylistsManager?: () => void;
 }
 
 function fmtSpeed(bps: number): string {
@@ -74,6 +78,9 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
   onPlaylistFilterChange,
   sortMode: sortModeProp,
   onSortModeChange,
+  playlists,
+  playlistLinks,
+  onOpenPlaylistsManager,
 }) => {
   const maxSpd = Math.max(1, ...speedHistory);
   const [magnetDraft, setMagnetDraft] = React.useState('');
@@ -170,11 +177,12 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
           style={{ height: 24, fontSize: 11, padding: '0 6px' }}
         >
           <option value="new">Сорт.: Новые</option>
+          <option value="manual">Ручной порядок</option>
           <option value="name">По названию</option>
           <option value="seeds">По сидам</option>
           <option value="size">По размеру</option>
         </select>
-        <UiButton size="xs" onClick={onExportJson}>Импорт / JSON</UiButton>
+        <UiButton size="xs" onClick={onOpenPlaylistsManager ?? onExportJson}>Импорт / JSON</UiButton>
         <UiButton size="xs" onClick={onExportM3uAll}>M3U всех</UiButton>
         <UiButton size="xs" onClick={onDropRamCache}><ArgusIcon name="refresh" size={11} /> Сброс кэша</UiButton>
       </div>
@@ -182,23 +190,34 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
       {/* Row 2: Smart playlist tabs + telemetry + filter chips */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-          {([
-            ['Все', counts.all],
-            ['Мой', counts.fav],
-            ['Общее', Math.max(0, counts.all - counts.fav)],
-            ['тест', counts.series],
-          ] as [string, number][]).map(([pl, cnt]) => (
+          <button
+            type="button"
+            className={`argus-btn xs${activePl === 'Все' ? ' active' : ''}`}
+            onClick={() => setActivePl('Все')}
+          >
+            Все ({counts.all})
+          </button>
+          {(playlists && playlists.length > 0
+            ? playlists.map((pl) => ({
+                id: pl.id,
+                name: pl.name,
+                cnt: playlistLinks?.[pl.id]?.length ?? pl.count,
+              }))
+            : [
+                { id: 'mine', name: 'Мой', cnt: counts.fav },
+                { id: 'shared', name: 'Общее', cnt: Math.max(0, counts.all - counts.fav) },
+              ]
+          ).map((pl) => (
             <button
-              key={pl}
+              key={pl.id}
               type="button"
-              className={`argus-btn xs${activePl === pl ? ' active' : ''}`}
-              onClick={() => setActivePl(pl)}
+              className={`argus-btn xs${activePl === pl.name ? ' active' : ''}`}
+              onClick={() => setActivePl(pl.name)}
             >
-              {pl} ({cnt})
+              {pl.name} ({pl.cnt})
             </button>
           ))}
-          <UiButton size="xs" onClick={() => setActivePl('Мой')}>— Мой</UiButton>
-          <UiButton size="xs" onClick={onOpenAddTorrent}>+ Новый</UiButton>
+          <UiButton size="xs" onClick={onOpenPlaylistsManager ?? onOpenAddTorrent}>+ Новый</UiButton>
           <UiButton size="xs" onClick={onExportM3uAll}>Плейлист ↓</UiButton>
         </div>
 

@@ -6,6 +6,7 @@ pub mod commands_media;
 pub mod commands_metadata;
 pub mod commands_modules;
 pub mod commands_modules_ext;
+pub mod commands_playlists;
 pub mod commands_system;
 pub mod platform {
     pub mod os_icon;
@@ -133,7 +134,19 @@ pub fn run() {
                 portable_mode,
             });
             app.manage(backend.clone());
-            spawn_telemetry_loop(app.handle().clone(), backend);
+            spawn_telemetry_loop(app.handle().clone(), backend.clone());
+            // Auto-start built-in MatriX (:8090) and rqbit (:3030) in background if not already listening.
+            let boot_backend = backend.clone();
+            tauri::async_runtime::spawn(async move {
+                let mtx_url = boot_backend.resolve_matrix_url_now();
+                let mtx_probe = crate::backend::matrix::probe_matrix(&boot_backend.http, &mtx_url).await;
+                if !mtx_probe.online {
+                    let _ = boot_backend.process_mgr.start(&boot_backend.userdata_dir, "matrix");
+                }
+                if !crate::backend::rqbit_client::probe_rqbit(&boot_backend.http).await {
+                    let _ = boot_backend.process_mgr.start(&boot_backend.userdata_dir, "rqbit");
+                }
+            });
             if let Err(err) = setup_tray(app) {
                 eprintln!("Tray setup warning: {err}");
             }
@@ -209,6 +222,22 @@ pub fn run() {
             commands_modules_ext::reset_music_taste_cache,
             commands_modules_ext::load_p2p_config,
             commands_modules_ext::save_p2p_config,
+            commands_playlists::list_playlists_state,
+            commands_playlists::create_playlist,
+            commands_playlists::rename_playlist,
+            commands_playlists::delete_playlist,
+            commands_playlists::reorder_playlists,
+            commands_playlists::set_playlist_sort_mode,
+            commands_playlists::toggle_torrent_playlist,
+            commands_playlists::reorder_playlist_torrents,
+            commands_playlists::import_playlists_from_slint_db,
+            commands_playlists::export_playlists_json,
+            commands_playlists::import_playlists_json,
+            commands_playlists::export_playlists_m3u,
+            commands_playlists::rqbit_probe,
+            commands_playlists::rqbit_list_torrents,
+            commands_playlists::rqbit_add_torrent,
+            commands_playlists::rqbit_control_torrent,
         ])
         .build(tauri::generate_context!())
         .expect("error while building AsrX Tauri v2 application")

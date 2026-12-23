@@ -20,6 +20,10 @@ import type {
   AppUpdateCheckResult,
   MatrixProbeResult,
   P2pMessageRecord,
+  PlaylistExportResult,
+  PlaylistImportReport,
+  PlaylistRecord,
+  PlaylistsStatePayload,
   ProfileArchiveResult,
   ProfileSnapshotMeta,
   RunningSidecarInfo,
@@ -734,7 +738,227 @@ export const tauriBridge = {
       duration_ms: 4,
     });
   },
+
+  // --- Slint-compatible SQLite Playlists & Import/Export ---
+
+  async listPlaylistsState(): Promise<PlaylistsStatePayload> {
+    if (isTauriRuntime()) {
+      try {
+        return await invokeTauri<PlaylistsStatePayload>('list_playlists_state');
+      } catch {
+        return readMockPlaylists();
+      }
+    }
+    return readMockPlaylists();
+  },
+
+  async createPlaylist(name: string): Promise<PlaylistRecord> {
+    if (isTauriRuntime()) {
+      return invokeTauri<PlaylistRecord>('create_playlist', { name });
+    }
+    const state = readMockPlaylists();
+    const rec: PlaylistRecord = {
+      id: `pl_${Date.now()}`,
+      name: name.trim(),
+      is_system: false,
+      revision: 1,
+      updated_at: Math.floor(Date.now() / 1000),
+      position: state.playlists.length,
+      sort_mode: 'new',
+      count: 0,
+    };
+    state.playlists.push(rec);
+    state.links[rec.id] = [];
+    saveMockPlaylists(state);
+    return rec;
+  },
+
+  async renamePlaylist(id: string, name: string): Promise<void> {
+    if (isTauriRuntime()) {
+      await invokeTauri('rename_playlist', { id, name });
+      return;
+    }
+    const state = readMockPlaylists();
+    const target = state.playlists.find((p) => p.id === id);
+    if (target) target.name = name.trim();
+    saveMockPlaylists(state);
+  },
+
+  async deletePlaylist(id: string): Promise<void> {
+    if (isTauriRuntime()) {
+      await invokeTauri('delete_playlist', { id });
+      return;
+    }
+    const state = readMockPlaylists();
+    state.playlists = state.playlists.filter((p) => p.id !== id || p.is_system);
+    delete state.links[id];
+    saveMockPlaylists(state);
+  },
+
+  async reorderPlaylists(ids: string[]): Promise<void> {
+    if (isTauriRuntime()) {
+      await invokeTauri('reorder_playlists', { ids });
+      return;
+    }
+    const state = readMockPlaylists();
+    const map = new Map(state.playlists.map((p) => [p.id, p]));
+    state.playlists = ids
+      .map((id, idx) => {
+        const item = map.get(id);
+        return item ? { ...item, position: idx } : null;
+      })
+      .filter((x): x is PlaylistRecord => Boolean(x));
+    saveMockPlaylists(state);
+  },
+
+  async setPlaylistSortMode(id: string, sortMode: string): Promise<void> {
+    if (isTauriRuntime()) {
+      await invokeTauri('set_playlist_sort_mode', { id, sortMode });
+      return;
+    }
+    const state = readMockPlaylists();
+    const target = state.playlists.find((p) => p.id === id);
+    if (target) target.sort_mode = sortMode;
+    saveMockPlaylists(state);
+  },
+
+  async toggleTorrentPlaylist(playlistId: string, torrentHash: string, assigned: boolean): Promise<void> {
+    const h = torrentHash.trim().toLowerCase();
+    if (isTauriRuntime()) {
+      await invokeTauri('toggle_torrent_playlist', { playlistId, torrentHash: h, assigned });
+      return;
+    }
+    const state = readMockPlaylists();
+    const cur = new Set(state.links[playlistId] || []);
+    if (assigned) cur.add(h);
+    else cur.delete(h);
+    state.links[playlistId] = [...cur];
+    const target = state.playlists.find((p) => p.id === playlistId);
+    if (target) target.count = cur.size;
+    saveMockPlaylists(state);
+  },
+
+  async reorderPlaylistTorrents(playlistId: string, hashes: string[]): Promise<void> {
+    if (isTauriRuntime()) {
+      await invokeTauri('reorder_playlist_torrents', { playlistId, hashes });
+      return;
+    }
+    const state = readMockPlaylists();
+    state.links[playlistId] = hashes.map((h) => h.toLowerCase());
+    const target = state.playlists.find((p) => p.id === playlistId);
+    if (target) target.sort_mode = 'manual';
+    saveMockPlaylists(state);
+  },
+
+  async importPlaylistsFromSlintDb(dbPath?: string): Promise<PlaylistImportReport | null> {
+    if (isTauriRuntime()) {
+      return invokeTauri<PlaylistImportReport | null>('import_playlists_from_slint_db', { dbPath });
+    }
+    throw new Error('Выбор и чтение файла app_data.db доступны в установленном Tauri-приложении.');
+  },
+
+  async exportPlaylistsJson(): Promise<PlaylistExportResult> {
+    if (isTauriRuntime()) {
+      return invokeTauri<PlaylistExportResult>('export_playlists_json');
+    }
+    const state = readMockPlaylists();
+    const linksArr = Object.entries(state.links).flatMap(([playlist_id, hashes]) =>
+      hashes.map((torrent_hash, position) => ({ playlist_id, torrent_hash, position, added_at: Math.floor(Date.now() / 1000) }))
+    );
+    const blob = new Blob([JSON.stringify({ format: 'asrx_playlists_v1', playlists: state.playlists, links: linksArr }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'asrx_playlists.json';
+    a.click();
+    return { path: 'asrx_playlists.json (скачано)', playlists_count: state.playlists.length, items_count: linksArr.length };
+  },
+
+  async importPlaylistsJson(jsonPath?: string): Promise<PlaylistImportReport | null> {
+    if (isTauriRuntime()) {
+      return invokeTauri<PlaylistImportReport | null>('import_playlists_json', { jsonPath });
+    }
+    throw new Error('Импорт JSON с диска доступен в установленном Tauri-приложении.');
+  },
+
+  async exportPlaylistsM3u(playlistName: string, items: [string, string][]): Promise<PlaylistExportResult> {
+    if (isTauriRuntime()) {
+      return invokeTauri<PlaylistExportResult>('export_playlists_m3u', { playlistName, items });
+    }
+    const lines = ['#EXTM3U'];
+    for (const [title, hash] of items) {
+      lines.push(`#EXTINF:-1,${title}`);
+      lines.push(`http://127.0.0.1:8090/stream?link=${encodeURIComponent(hash)}&index=1&play`);
+    }
+    const blob = new Blob([lines.join('\n')], { type: 'audio/x-mpegurl' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${playlistName || 'asrx'}.m3u`;
+    a.click();
+    return { path: `${playlistName || 'asrx'}.m3u (скачано)`, playlists_count: 1, items_count: items.length };
+  },
+
+  // --- Built-in rqbit REST commands ---
+
+  async rqbitProbe(): Promise<boolean> {
+    if (isTauriRuntime()) {
+      return invokeTauri<boolean>('rqbit_probe');
+    }
+    return true;
+  },
+
+  async rqbitListTorrents(): Promise<MediaRow[]> {
+    if (isTauriRuntime()) {
+      try {
+        return await invokeTauri<MediaRow[]>('rqbit_list_torrents');
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  },
+
+  async rqbitAddTorrent(link: string): Promise<void> {
+    if (isTauriRuntime()) {
+      await invokeTauri('rqbit_add_torrent', { link });
+    }
+  },
+
+  async rqbitControlTorrent(idOrHash: string, action: 'pause' | 'start' | 'delete' | 'forget'): Promise<void> {
+    if (isTauriRuntime()) {
+      await invokeTauri('rqbit_control_torrent', { idOrHash, action });
+    }
+  },
 };
+
+const MOCK_PLAYLISTS_KEY = 'asrx.playlists.v1';
+
+function readMockPlaylists(): PlaylistsStatePayload {
+  try {
+    const raw = localStorage.getItem(MOCK_PLAYLISTS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as PlaylistsStatePayload;
+      if (parsed && Array.isArray(parsed.playlists)) return parsed;
+    }
+  } catch {
+    // ignore corrupt preview cache
+  }
+  return {
+    playlists: [
+      { id: 'mine', name: 'Мой', is_system: true, revision: 1, updated_at: 1, position: 0, sort_mode: 'new', count: 0 },
+      { id: 'shared', name: 'Общее', is_system: true, revision: 1, updated_at: 1, position: 1, sort_mode: 'new', count: 0 },
+    ],
+    links: { mine: [], shared: [] },
+    music_playlists: [],
+  };
+}
+
+function saveMockPlaylists(state: PlaylistsStatePayload): void {
+  try {
+    localStorage.setItem(MOCK_PLAYLISTS_KEY, JSON.stringify(state));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 const previewRunningSidecars = new Map<string, RunningSidecarInfo>([
   ['matrix', { id: 'matrix', pid: 18420, path: './TorrServer-windows-amd64.exe' }],

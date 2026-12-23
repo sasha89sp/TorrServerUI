@@ -27,7 +27,7 @@ pub struct P2pMessageRecord {
 }
 
 pub struct AppDb {
-    conn: Mutex<Connection>,
+    pub(crate) conn: Mutex<Connection>,
 }
 
 impl AppDb {
@@ -90,6 +90,8 @@ impl AppDb {
              );",
         )
         .map_err(|e| format!("SQLite schema init error: {e}"))?;
+
+        crate::backend::db_playlists::ensure_playlist_tables(&conn)?;
 
         let count: i64 = conn
             .query_row("SELECT COUNT(*) FROM asrx_p2p_messages", [], |r| r.get(0))
