@@ -4,9 +4,12 @@ import { formatGb } from '../data/summaryRegistry';
 
 const MONTHS_RU = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 
-export function formatDateV2(tsSec: number, fmt: DateFormatKindV2): string {
-  if (!tsSec) return '—';
-  const d = new Date(tsSec * 1000);
+export function formatDateV2(tsRaw: number, fmt: DateFormatKindV2): string {
+  if (!tsRaw || !Number.isFinite(tsRaw) || tsRaw <= 0) return '—';
+  // Backends send Unix ms (`>= 1e11`), while legacy mock/Slint entries may send Unix seconds.
+  const ms = tsRaw > 10_000_000_000 ? tsRaw : tsRaw * 1000;
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime()) || d.getFullYear() < 1990 || d.getFullYear() > 2100) return '—';
   if (fmt === 'relative') {
     const diffHours = Math.round((Date.now() - d.getTime()) / 3_600_000);
     if (diffHours < 1) return 'только что';

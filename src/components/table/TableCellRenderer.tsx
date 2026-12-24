@@ -85,6 +85,10 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = ({
             <img
               src={row.poster_url}
               alt=""
+              loading="lazy"
+              onError={(e) => {
+                e.currentTarget.style.display = 'none';
+              }}
               style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
             />
           ) : (
@@ -183,7 +187,7 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = ({
   }
 
   if (typeof raw === 'number') {
-    return raw === 0 && spec.id !== 'position' && spec.id !== 'queue_pos' ? (
+    return raw === 0 && spec.id !== 'position' && spec.id !== 'queue_pos' && spec.id !== 'seeds' ? (
       <span style={{ color: 'var(--text-dim)' }}>—</span>
     ) : (
       <span className={spec.mono ? 'tnum mono' : 'tnum'}>{String(raw)}</span>

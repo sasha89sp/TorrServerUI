@@ -23,6 +23,7 @@ import { DownloadsControlBar, type DlFilterKey } from './components/workspace/Do
 import { MusicDeckBar } from './components/workspace/MusicDeckBar';
 import { MusicWaveFilterBar } from './components/workspace/MusicWaveFilterBar';
 import { ReleasesControlBar, type ReleaseFilterKey } from './components/workspace/ReleasesControlBar';
+import { metadataBridge } from './api/metadataBridge';
 import { modulesBridge } from './api/modulesBridge';
 import { modulesExtBridge } from './api/modulesExtBridge';
 import { parityBridge } from './api/parityBridge';
@@ -110,6 +111,7 @@ export default function App() {
   const [searchRows, setSearchRows] = useState<MediaRow[]>([]);
   const [searchBusy, setSearchBusy] = useState(false);
   const [searchFeedMode, setSearchFeedMode] = useState<'top24' | 'query'>('top24');
+  const posterAttemptedRef = useRef<Set<string>>(new Set());
   const [musicRows, setMusicRows] = useState<MediaRow[]>([]);
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -269,8 +271,12 @@ export default function App() {
               setSearchFeedMode('top24');
               if (topRows.length > 0) setSelectedId((prev) => prev || topRows[0].id);
             }
-          } catch {
-            // Silently ignore Top24 boot failure; user can retry on Search tab
+          } catch (err) {
+            if (alive) {
+              pushToast(
+                `Топ RuTor не загрузился: ${err instanceof Error ? err.message : String(err)}`
+              );
+            }
           } finally {
             if (alive) setSearchBusy(false);
           }
@@ -410,6 +416,92 @@ export default function App() {
     }, 5000);
     return () => window.clearInterval(timer);
   }, [isTauri, activeTab, refreshRqbit]);
+
+  // Auto-load RuTor Top24 when opening Search/Top if list is empty.
+  useEffect(() => {
+    if (
+      (activeTab !== 'search_and_top' && activeTab !== 'top') ||
+      searchRows.length > 0 ||
+      searchBusy ||
+      searchFeedMode !== 'top24'
+    ) {
+      return;
+    }
+    let alive = true;
+    setSearchBusy(true);
+    void tauriBridge
+      .fetchTop24('24h')
+      .then((rows) => {
+        if (alive && rows.length > 0) setSearchRows(rows);
+      })
+      .catch((err) => {
+        if (alive) {
+          pushToast(`Топ RuTor: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      })
+      .finally(() => {
+        if (alive) setSearchBusy(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [activeTab, searchRows.length, searchBusy, searchFeedMode, pushToast]);
+
+  // Background poster & rating loader for Releases and Search table rows (uses 14-day disk cache).
+  useEffect(() => {
+    if (!isTauri) return;
+    const isRel = activeTab === 'releases';
+    const isSrch = activeTab === 'search_and_top' || activeTab === 'search' || activeTab === 'top';
+    if (!isRel && !isSrch) return;
+    const list = isRel ? mediaRows : searchRows;
+    const pending = list
+      .filter(
+        (r) =>
+          !r.poster_url &&
+          !r.not_in_matrix &&
+          r.title &&
+          !posterAttemptedRef.current.has(r.title.toLowerCase())
+      )
+      .slice(0, 6);
+    if (pending.length === 0) return;
+    let alive = true;
+    for (const r of pending) posterAttemptedRef.current.add(r.title.toLowerCase());
+    void Promise.all(
+      pending.map(async (r) => {
+        const res = await metadataBridge.resolveMediaMetadata(
+          r.title,
+          r.year > 1900 ? r.year : null,
+          r.type === 'Сериал',
+          false
+        );
+        return { key: r.title.toLowerCase(), res };
+      })
+    ).then((results) => {
+      if (!alive) return;
+      const byTitle = new Map<string, NonNullable<(typeof results)[number]['res']>>();
+      for (const item of results) {
+        if (item.res) byTitle.set(item.key, item.res);
+      }
+      if (byTitle.size === 0) return;
+      const apply = (prev: MediaRow[]) =>
+        prev.map((row) => {
+          const hit = byTitle.get(row.title.toLowerCase());
+          if (!hit) return row;
+          return {
+            ...row,
+            poster_url: row.poster_url || hit.poster_url || undefined,
+            kp: row.kp ?? hit.kp_rating ?? null,
+            imdb: row.imdb ?? hit.imdb_rating ?? null,
+            year: row.year > 1900 ? row.year : hit.year || row.year,
+          };
+        });
+      if (isRel) setMediaRows(apply);
+      else setSearchRows(apply);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [isTauri, activeTab, mediaRows.length, searchRows.length]);
 
   const handleChangeReleasePlaylist = useCallback(
     (name: string) => {

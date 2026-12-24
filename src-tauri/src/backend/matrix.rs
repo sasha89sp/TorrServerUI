@@ -162,8 +162,33 @@ pub fn matrix_item_to_media_row(item: Value) -> Value {
     let (clean, year_opt) = torrserver_core::clean_media_title(raw_title);
     let size_bytes = item.get("torrent_size").and_then(|v| v.as_u64()).unwrap_or(0);
     let size_gb = (size_bytes as f64) / (1024.0 * 1024.0 * 1024.0);
-    let seeds = item.get("connected_seeders").and_then(|v| v.as_u64()).unwrap_or(0);
-    let peers = item.get("active_peers").and_then(|v| v.as_u64()).unwrap_or(0);
+    let seeds = item
+        .get("connected_seeders")
+        .or_else(|| item.get("total_peers"))
+        .or_else(|| item.get("seeders"))
+        .or_else(|| item.get("seeds"))
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0);
+    let peers = item
+        .get("active_peers")
+        .or_else(|| item.get("total_peers"))
+        .or_else(|| item.get("peers"))
+        .and_then(|v| v.as_u64())
+        .unwrap_or(seeds);
+    let poster_url = item
+        .get("poster")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
+        .map(|s| s.to_string());
+    let raw_ts = item.get("timestamp").and_then(|v| v.as_i64()).unwrap_or(0);
+    let date_ts_ms = if raw_ts <= 0 {
+        chrono::Utc::now().timestamp_millis()
+    } else if raw_ts > 10_000_000_000 {
+        raw_ts
+    } else {
+        raw_ts.saturating_mul(1000)
+    };
     let dl_bps = item.get("download_speed").and_then(|v| v.as_f64()).unwrap_or(0.0);
     let ul_bps = item.get("upload_speed").and_then(|v| v.as_f64()).unwrap_or(0.0);
     let loaded = item.get("loaded_size").and_then(|v| v.as_u64()).unwrap_or(0);
@@ -231,13 +256,14 @@ pub fn matrix_item_to_media_row(item: Value) -> Value {
         "ratio": 1.0,
         "eta": if progress >= 1.0 { "Готово" } else { "Поток" },
         "status": if seeds > 0 { "Раздача" } else { "В сети" },
-        "date_ts": item.get("timestamp").and_then(|v| v.as_i64()).unwrap_or_else(|| chrono::Utc::now().timestamp()) * 1000,
+        "date_ts": date_ts_ms,
         "in_lib": true,
         "watched": false,
         "resume": "00:00",
         "opens": 0,
         "poster_tint": "56, 189, 248",
         "poster_code": if poster_code.is_empty() { "AX".to_string() } else { poster_code },
+        "poster_url": poster_url,
         "infohash": hash,
         "note": "",
         "files": files,
