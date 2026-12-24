@@ -1,5 +1,5 @@
 /** Dual-mode Tauri IPC + localStorage preview bridge for Modules 5-7 (VPN/Tor, Music, P2P). */
-import { invokeTauri } from './tauriBridge';
+import { invokeTauri, isTauriRuntime } from './tauriBridge';
 import {
   DEFAULT_AMNEZIA_SETTINGS,
   DEFAULT_MUSIC_SETTINGS,

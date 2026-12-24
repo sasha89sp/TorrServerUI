@@ -14,6 +14,7 @@ use crate::backend::metadata_cache::{prune_cache_frames, sync_poster_to_matrix};
 use crate::backend::metadata_cascade::{
     resolve_media_metadata as resolve_cascade, ResolvedMetadata,
 };
+use crate::backend::metadata_ratings::enrich_metadata_with_ratings;
 use crate::backend::BackendState;
 
 #[tauri::command]
@@ -104,7 +105,33 @@ pub async fn test_metadata_lookup(
     backend: State<'_, Arc<BackendState>>,
     query: String,
 ) -> Result<MetadataProbeResult, String> {
-    let res = probe_metadata_cascade(&backend.http, &query).await;
+    let mut res = probe_metadata_cascade(&backend.http, &query).await;
+    if let Some(enriched) = enrich_metadata_with_ratings(
+        &backend.http,
+        &backend.userdata_dir,
+        &query,
+        res.year,
+        false,
+        true,
+        None,
+    )
+    .await
+    {
+        let mut parts = Vec::new();
+        if let Some(kp) = enriched.kp_rating {
+            parts.push(format!("КП {kp:.1}"));
+        }
+        if let Some(imdb) = enriched.imdb_rating {
+            parts.push(format!("IMDb {imdb:.1}"));
+        }
+        if !parts.is_empty() {
+            res.rating = parts.join(" · ");
+            if res.error.is_some() {
+                res.error = None;
+                res.source = enriched.source;
+            }
+        }
+    }
     emit_activity(
         &app,
         &backend.userdata_dir,
@@ -132,13 +159,25 @@ pub async fn resolve_media_metadata(
     force_refresh: Option<bool>,
     infohash: Option<String>,
 ) -> Result<Option<ResolvedMetadata>, String> {
-    let res = resolve_cascade(
+    let series = is_series.unwrap_or(false);
+    let force = force_refresh.unwrap_or(false);
+    let base = resolve_cascade(
         &backend.http,
         &backend.userdata_dir,
         &title,
         year_hint,
-        is_series.unwrap_or(false),
-        force_refresh.unwrap_or(false),
+        series,
+        force,
+    )
+    .await;
+    let res = enrich_metadata_with_ratings(
+        &backend.http,
+        &backend.userdata_dir,
+        &title,
+        year_hint.or_else(|| base.as_ref().and_then(|m| m.year)),
+        series,
+        force,
+        base,
     )
     .await;
     if let (Some(meta), Some(hash)) = (&res, infohash.as_deref()) {

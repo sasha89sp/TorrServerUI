@@ -49,9 +49,8 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
   const [waveFilters, setWaveFilters] = useState<WaveFilterState>(DEFAULT_WAVE_FILTERS);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const gainNodeRef = useRef<GainNode | null>(null);
-  const webAudioReadyRef = useRef(false);
+  const currentAudioSrcRef = useRef<string>('');
+  const fadeTimerRef = useRef<number | null>(null);
   const sleepTimeoutRef = useRef<number | null>(null);
   const cfgLoadedRef = useRef(false);
   const saveTimerRef = useRef<number | null>(null);
@@ -119,12 +118,13 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
 
   useEffect(() => {
     return () => {
+      if (fadeTimerRef.current !== null) {
+        window.clearInterval(fadeTimerRef.current);
+        fadeTimerRef.current = null;
+      }
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current.src = '';
-      }
-      if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
-        void audioCtxRef.current.close().catch(() => undefined);
       }
     };
   }, []);
@@ -158,10 +158,13 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
       setResolvedUrl(raw);
       return;
     }
+    if (lastResolvedRawRef.current !== raw) {
+      setResolvedUrl('');
+    }
     if (!isPlaying || !tauriBridge.isTauri()) {
       return;
     }
-    if (lastResolvedRawRef.current === raw && resolvedUrl) {
+    if (lastResolvedRawRef.current === raw) {
       return;
     }
     let alive = true;
@@ -174,11 +177,13 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
       })
       .catch((err) => {
         if (!alive) return;
+        lastResolvedRawRef.current = '';
+        setResolvedUrl('');
         setIsPlaying(false);
         onToast(`Поток недоступен: ${err instanceof Error ? err.message : String(err)}`);
       });
     return () => { alive = false; };
-  }, [currentTrack?.stream_url, isPlaying, resolvedUrl, onToast]);
+  }, [currentTrack?.stream_url, isPlaying, onToast]);
 
   const playTrack = (row: MediaRow) => {
     if (currentTrackId === row.id) {
@@ -221,36 +226,45 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     setIsPlaying(true);
   }, [currentTrack?.id, musicRows]);
 
-  // Apply ReplayGain + volume via Web Audio GainNode when active, else fallback to audio.volume.
+  // Apply ReplayGain + volume directly on HTML5 Audio (no CORS taint) with optional JS fade ramps.
   const applyGain = useCallback(
     (targetBaseVol: number, fadeIn = false) => {
-      const rg = parseReplayGainFactor(currentTrack?.rgain, replayGain);
-      const effective = muted ? 0 : Math.max(0, Math.min(1.5, targetBaseVol * rg));
       const audio = audioRef.current;
-      const ctx = audioCtxRef.current;
-      const gain = gainNodeRef.current;
-      if (webAudioReadyRef.current && ctx && gain) {
-        if (audio) audio.volume = 1;
-        const now = ctx.currentTime;
-        gain.gain.cancelScheduledValues(now);
-        if (fadeIn && crossfade && effective > 0.01) {
-          gain.gain.setValueAtTime(0.02, now);
-          gain.gain.linearRampToValueAtTime(effective, now + 1.4);
-        } else {
-          gain.gain.setValueAtTime(effective, now);
-        }
-      } else if (audio) {
-        audio.volume = Math.max(0, Math.min(1, effective));
+      if (!audio) return;
+      if (fadeTimerRef.current !== null) {
+        window.clearInterval(fadeTimerRef.current);
+        fadeTimerRef.current = null;
+      }
+      const rg = parseReplayGainFactor(currentTrack?.rgain, replayGain);
+      const effective = muted ? 0 : Math.max(0, Math.min(1, targetBaseVol * rg));
+      if (fadeIn && crossfade && effective > 0.02) {
+        const steps = 14;
+        let i = 0;
+        audio.volume = 0.02;
+        fadeTimerRef.current = window.setInterval(() => {
+          i += 1;
+          const next = 0.02 + ((effective - 0.02) * i) / steps;
+          if (audioRef.current) {
+            audioRef.current.volume = Math.max(0, Math.min(1, next));
+          }
+          if (i >= steps && fadeTimerRef.current !== null) {
+            window.clearInterval(fadeTimerRef.current);
+            fadeTimerRef.current = null;
+          }
+        }, 90);
+      } else {
+        audio.volume = effective;
       }
     },
     [crossfade, currentTrack?.rgain, muted, replayGain]
   );
 
-  // Real HTML5 + optional Web Audio playback with ReplayGain and Crossfade ramps.
+  // Direct HTML5 Audio playback avoids Web Audio CORS silence on Hitmotop/Sefon/Deezer/iTunes/YouTube CDN.
   useEffect(() => {
     const url = resolvedUrl.trim();
     if (!url) {
       setRealDurSec(null);
+      currentAudioSrcRef.current = '';
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current.src = '';
@@ -260,50 +274,20 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     if (!audioRef.current) {
       audioRef.current = new Audio();
       audioRef.current.preload = 'auto';
-      // Try enabling CORS Web Audio Graph once; gracefully fall back if host denies CORS.
-      try {
-        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        if (AudioCtx) {
-          audioRef.current.crossOrigin = 'anonymous';
-          const ctx = new AudioCtx();
-          const src = ctx.createMediaElementSource(audioRef.current);
-          const gain = ctx.createGain();
-          src.connect(gain);
-          gain.connect(ctx.destination);
-          audioCtxRef.current = ctx;
-          gainNodeRef.current = gain;
-          webAudioReadyRef.current = true;
-        }
-      } catch {
-        webAudioReadyRef.current = false;
-      }
     }
     const audio = audioRef.current;
-    const isNewSrc = audio.src !== url;
+    const isNewSrc = currentAudioSrcRef.current !== url;
     if (isNewSrc) {
       fadeOutTriggeredRef.current = false;
+      currentAudioSrcRef.current = url;
       audio.src = url;
       audio.currentTime = 0;
       setRealDurSec(null);
-    }
-    if (audioCtxRef.current && audioCtxRef.current.state === 'suspended' && isPlaying) {
-      void audioCtxRef.current.resume().catch(() => undefined);
     }
     applyGain(volume, isNewSrc && isPlaying);
 
     if (isPlaying) {
       void audio.play().catch((err) => {
-        // Retry once without crossOrigin when a remote music host rejects CORS.
-        if (audio.crossOrigin) {
-          audio.removeAttribute('crossorigin');
-          webAudioReadyRef.current = false;
-          audio.volume = muted ? 0 : Math.max(0, Math.min(1, volume * parseReplayGainFactor(currentTrack?.rgain, replayGain)));
-          void audio.play().catch(() => {
-            setIsPlaying(false);
-            onToast(`Не удалось воспроизвести: ${err instanceof Error ? err.message : String(err)}`);
-          });
-          return;
-        }
         setIsPlaying(false);
         onToast(`Не удалось воспроизвести: ${err instanceof Error ? err.message : String(err)}`);
       });
@@ -317,7 +301,7 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     const onTime = () => {
       const cur = audio.currentTime || 0;
       setProgressSec(Math.floor(cur));
-      // Smooth Crossfade fade-out in the last 2.2s before end.
+      // Smooth JS Crossfade fade-out in the last 2.2s before track end.
       if (
         crossfade &&
         !fadeOutTriggeredRef.current &&
@@ -326,15 +310,26 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
         audio.duration - cur <= 2.2
       ) {
         fadeOutTriggeredRef.current = true;
-        const ctx = audioCtxRef.current;
-        const gain = gainNodeRef.current;
-        if (webAudioReadyRef.current && ctx && gain) {
-          const now = ctx.currentTime;
-          gain.gain.cancelScheduledValues(now);
-          gain.gain.setValueAtTime(gain.gain.value, now);
-          gain.gain.linearRampToValueAtTime(0.02, now + Math.max(0.4, audio.duration - cur));
-        }
+        if (fadeTimerRef.current !== null) window.clearInterval(fadeTimerRef.current);
+        const startVol = audio.volume;
+        const steps = 12;
+        let i = 0;
+        fadeTimerRef.current = window.setInterval(() => {
+          i += 1;
+          if (audioRef.current) {
+            audioRef.current.volume = Math.max(0.02, startVol * (1 - i / steps));
+          }
+          if (i >= steps && fadeTimerRef.current !== null) {
+            window.clearInterval(fadeTimerRef.current);
+            fadeTimerRef.current = null;
+          }
+        }, Math.max(60, Math.round(((audio.duration - cur) * 1000) / steps)));
       }
+    };
+    const onError = () => {
+      if (!isPlaying) return;
+      setIsPlaying(false);
+      onToast(`Ошибка загрузки аудиопотока: ${currentTrack?.title || 'трек'}`);
     };
     const onEnded = () => {
       if (repeatMode === 'one') {
@@ -351,14 +346,16 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     audio.addEventListener('loadedmetadata', onMeta);
     audio.addEventListener('durationchange', onMeta);
     audio.addEventListener('timeupdate', onTime);
+    audio.addEventListener('error', onError);
     audio.addEventListener('ended', onEnded);
     return () => {
       audio.removeEventListener('loadedmetadata', onMeta);
       audio.removeEventListener('durationchange', onMeta);
       audio.removeEventListener('timeupdate', onTime);
+      audio.removeEventListener('error', onError);
       audio.removeEventListener('ended', onEnded);
     };
-  }, [resolvedUrl, isPlaying, muted, volume, repeatMode, shuffle, crossfade, replayGain, currentTrack?.rgain, applyGain, nextTrack, onToast]);
+  }, [resolvedUrl, isPlaying, muted, volume, repeatMode, shuffle, crossfade, replayGain, currentTrack?.title, currentTrack?.rgain, applyGain, nextTrack, onToast]);
 
   // Preview-only fallback ticker (disabled inside Tauri when stream_url is missing).
   useEffect(() => {

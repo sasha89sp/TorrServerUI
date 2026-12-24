@@ -15,6 +15,7 @@ pub mod matrix_sync;
 pub mod metadata;
 pub mod metadata_cache;
 pub mod metadata_cascade;
+pub mod metadata_ratings;
 pub mod mpv_ipc;
 pub mod music;
 pub mod music_providers;

@@ -625,13 +625,12 @@ export default function App() {
 
   // Auto-load Music charts / fallback wave when opening Music tab with an empty list.
   useEffect(() => {
-    if (
-      !isTauri ||
-      (activeTab !== 'my_wave' && activeTab !== 'music' && activeTab !== 'my_wave_sub') ||
-      musicRows.length > 0 ||
-      waveBusy ||
-      musicAutoTriedRef.current
-    ) {
+    const onMusicTab = activeTab === 'my_wave' || activeTab === 'music' || activeTab === 'my_wave_sub';
+    if (!onMusicTab) {
+      if (musicRows.length === 0) musicAutoTriedRef.current = false;
+      return;
+    }
+    if (!isTauri || musicRows.length > 0 || waveBusy || musicAutoTriedRef.current) {
       return;
     }
     musicAutoTriedRef.current = true;
@@ -787,15 +786,12 @@ export default function App() {
     if (isSrch && metaCfg.search_preview_scope === 'selected_only') return;
     const list = isRel ? mediaRows : isSrch ? searchRows : isDl ? rqbitRows : isHist ? historyRows : favoritesPool;
     const batchSize = posterBackfillTick > 0 ? 8 : 5;
-    const pending = list
-      .filter(
-        (r) =>
-          !r.poster_url &&
-          !r.not_in_matrix &&
-          r.title &&
-          !posterAttemptedRef.current.has(r.title.toLowerCase())
-      )
-      .slice(0, batchSize);
+    const needsMeta = (r: MediaRow) =>
+      (!r.poster_url || r.kp == null || r.imdb == null) &&
+      !r.not_in_matrix &&
+      Boolean(r.title) &&
+      !posterAttemptedRef.current.has(r.title.toLowerCase());
+    const pending = list.filter(needsMeta).slice(0, batchSize);
     if (pending.length === 0) return;
     let alive = true;
     let nextTimer: number | null = null;
@@ -843,14 +839,7 @@ export default function App() {
         }
       }
       const hasMore =
-        posterAttemptedRef.current.size < 250 &&
-        list.some(
-          (r) =>
-            !r.poster_url &&
-            !r.not_in_matrix &&
-            r.title &&
-            !posterAttemptedRef.current.has(r.title.toLowerCase())
-        );
+        posterAttemptedRef.current.size < 250 && list.some(needsMeta);
       if (hasMore) {
         nextTimer = window.setTimeout(() => {
           if (alive) setPosterBackfillTick((t) => t + 1);
@@ -1852,6 +1841,31 @@ export default function App() {
 
   const handlePlayRow = (row: MediaRow, fileIndex = 1) => {
     if (!row.id.startsWith('rq-') && (isMusic || row.type === 'Трек' || row.type === 'Альбом')) {
+      if (isTauri && !row.stream_url?.trim()) {
+        const q = `${row.artist || ''} ${row.title}`.trim();
+        pushToast(`Поиск потока для «${row.title}»…`);
+        void modulesExtBridge
+          .searchMusicTracks(q, 5)
+          .then((hits) => {
+            const playable = hits.find((h) => Boolean(h.stream_url?.trim()));
+            if (playable?.stream_url) {
+              const patched: MediaRow = {
+                ...row,
+                stream_url: playable.stream_url,
+                poster_url: row.poster_url || playable.poster_url,
+              };
+              setMusicRows((prev) => prev.map((r) => (r.id === row.id ? patched : r)));
+              deck.playTrack(patched);
+              pushToast(`Воспроизведение: ${row.title}`);
+            } else {
+              pushToast(`Не найден аудиопоток для «${row.title}»`);
+            }
+          })
+          .catch((err) => {
+            pushToast(`Ошибка поиска потока: ${err instanceof Error ? err.message : String(err)}`);
+          });
+        return;
+      }
       deck.playTrack(row);
       pushToast(`Воспроизведение: ${row.title}`);
       return;
@@ -2986,6 +3000,30 @@ export default function App() {
                 playlistLinks={playlistsState.links}
                 onToggleTorrentPlaylist={handleToggleTorrentPlaylist}
                 onOpenPlaylistsManager={() => setPlaylistsModalOpen(true)}
+                onMetadataResolved={(targetRow, meta) => {
+                  const key = targetRow.title.toLowerCase();
+                  const apply = (prev: MediaRow[]) =>
+                    prev.map((item) => {
+                      if (item.title.toLowerCase() !== key && item.id !== targetRow.id) return item;
+                      const nextPoster = item.poster_url || meta.poster_url || undefined;
+                      const nextKp = item.kp ?? meta.kp_rating ?? null;
+                      const nextImdb = item.imdb ?? meta.imdb_rating ?? null;
+                      const nextYear = item.year > 1900 ? item.year : meta.year || item.year;
+                      if (
+                        nextPoster === item.poster_url &&
+                        nextKp === item.kp &&
+                        nextImdb === item.imdb &&
+                        nextYear === item.year
+                      ) {
+                        return item;
+                      }
+                      return { ...item, poster_url: nextPoster, kp: nextKp, imdb: nextImdb, year: nextYear };
+                    });
+                  setMediaRows(apply);
+                  setSearchRows(apply);
+                  setRqbitRows(apply);
+                  setHistoryRows(apply);
+                }}
                 onRefreshInfo={(r) => {
                   if (!isTauri) {
                     pushToast(`Инфо обновлено: ${r.title}`);

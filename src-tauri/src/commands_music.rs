@@ -72,9 +72,15 @@ async fn fetch_charts_with_fallback(
     limit: usize,
 ) -> Result<Vec<Value>, String> {
     match fetch_music_charts(&backend.http, limit).await {
-        Ok(rows) if !rows.is_empty() => Ok(rows),
+        Ok(rows) if rows.iter().any(|r| {
+            r.get("stream_url")
+                .and_then(Value::as_str)
+                .map(|s| !s.trim().is_empty())
+                .unwrap_or(false)
+        }) => Ok(rows),
         chart_res => {
-            // In regions where Deezer / Apple RSS are blocked, fall back to the 9 configured providers.
+            // In regions where Deezer is blocked (or Apple RSS returned unplayable chart items without stream_url),
+            // fall back to playable tracks from the 9 configured providers and iTunes RU.
             if let Ok(fallback) = search_all_music_sources(backend, "хиты", limit).await {
                 if !fallback.is_empty() {
                     return Ok(fallback);
@@ -86,6 +92,7 @@ async fn fetch_charts_with_fallback(
                 }
             }
             match chart_res {
+                Ok(rows) if !rows.is_empty() => Ok(rows),
                 Err(e) => Err(e),
                 Ok(_) => Err("Музыкальные источники не вернули треков (проверьте интернет или включите AWG/Tor)".to_string()),
             }

@@ -46,6 +46,7 @@ interface RightInspectorProps {
   freeDiskGb?: number;
   downloadRows?: MediaRow[];
   onOpenStorageSettings?: () => void;
+  onMetadataResolved?: (row: MediaRow, meta: ResolvedMetadata) => void;
 }
 
 type InspectorTab = 'overview' | 'files' | 'peers' | 'frames';
@@ -86,6 +87,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   freeDiskGb = 0,
   downloadRows = [],
   onOpenStorageSettings,
+  onMetadataResolved,
 }) => {
   const [tab, setTab] = useState<InspectorTab>('overview');
   const [dlTab, setDlTab] = useState<DlInspectorTab>('file');
@@ -132,7 +134,10 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
         row.infohash
       )
       .then((res) => {
-        if (alive && res) setResolvedMeta(res);
+        if (alive && res) {
+          setResolvedMeta(res);
+          onMetadataResolved?.(row, res);
+        }
       });
     return () => {
       alive = false;
@@ -322,7 +327,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       {metaCfg.show_ratings_overview && (row.imdb || resolvedMeta?.imdb_rating) && (
                         <UiBadge tone="accent">IMDb {(row.imdb || resolvedMeta?.imdb_rating)!.toFixed(1)}</UiBadge>
                       )}
-                      {resolvedMeta?.source && <UiBadge tone="muted">{resolvedMeta.source}</UiBadge>}
+                      {resolvedMeta?.source && <UiBadge tone="default">{resolvedMeta.source}</UiBadge>}
                       {row.format && <UiBadge tone="accent">{row.format}</UiBadge>}
                       {row.rgain && <UiBadge tone="emerald">RG {row.rgain}</UiBadge>}
                     </div>
