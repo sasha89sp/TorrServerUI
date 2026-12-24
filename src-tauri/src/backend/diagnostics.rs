@@ -21,6 +21,7 @@ pub struct DiagnosticsSnapshot {
     pub ui_ram_mb: u64,
     pub total_cpu_pct: f32,
     pub total_ram_mb: f64,
+    pub total_private_ram_mb: Option<f64>,
     pub system_ram_used_gb: f64,
     pub system_ram_total_gb: f64,
     pub matrix_online: bool,
@@ -60,6 +61,7 @@ pub async fn collect_diagnostics_snapshot(backend: &BackendState) -> Diagnostics
         ui_ram_mb: telemetry.ram_mb,
         total_cpu_pct: tree.total_cpu_pct,
         total_ram_mb: tree.total_ram_mb,
+        total_private_ram_mb: tree.total_private_ram_mb,
         system_ram_used_gb: tree.system_ram_used_gb,
         system_ram_total_gb: tree.system_ram_total_gb,
         matrix_online: probe.online,
@@ -255,13 +257,9 @@ pub async fn run_one_click_fix(app: &AppHandle, backend: &BackendState) -> Resul
         }
     }
 
-    // 4. Ensure rqbit is alive if binary exists and not listening
-    if !probe_rqbit(&backend.http).await
-        && find_binary_on_disk(&backend.userdata_dir, &["rqbit.exe", "rqbit"]).is_some()
-    {
-        if backend.process_mgr.start(&backend.userdata_dir, "rqbit").is_ok() {
-            actions.push("служба rqbit запущена");
-        }
+    // 4. rqbit is strictly On-Demand: only keep running if already active; do not wake unnecessarily.
+    if probe_rqbit(&backend.http).await {
+        // already alive
     }
 
     let summary = if actions.is_empty() {
@@ -316,19 +314,24 @@ pub async fn export_diagnostics_file(
     md.push_str(&format!("# Отчёт диагностики AsrX v{}\n\n", env!("CARGO_PKG_VERSION")));
     md.push_str(&format!("- Дата: {}\n", Local::now().format("%Y-%m-%d %H:%M:%S")));
     md.push_str(&format!("- ОС: {} / {}\n", std::env::consts::OS, std::env::consts::ARCH));
+    let priv_note = match snap.total_private_ram_mb {
+        Some(pm) => format!(" · Private {:.1} МБ", pm),
+        None => String::new(),
+    };
     md.push_str(&format!(
-        "- Всего группа AsrX: CPU {:.1}% · RAM {:.1} МБ (ОС: {:.1} / {:.1} ГБ)\n",
-        snap.total_cpu_pct, snap.total_ram_mb, snap.system_ram_used_gb, snap.system_ram_total_gb
+        "- Всего группа AsrX: CPU {:.1}% · RAM (Working Set) {:.1} МБ{} (ОС: {:.1} / {:.1} ГБ)\n",
+        snap.total_cpu_pct, snap.total_ram_mb, priv_note, snap.system_ram_used_gb, snap.system_ram_total_gb
     ));
     md.push_str(&format!("- UI: CPU {:.1}% · RAM {} МБ\n", snap.ui_cpu_pct, snap.ui_ram_mb));
     if !snap.processes.is_empty() {
         md.push_str("\n## Процессы и память (дерево AsrX)\n\n");
-        md.push_str("| PID | PPID | Процесс | Роль | CPU % | RAM МБ | Вирт. МБ |\n");
-        md.push_str("|---:|---:|---|---|---:|---:|---:|\n");
+        md.push_str("| PID | PPID | Процесс | Роль | CPU % | Private МБ | WS МБ | Вирт. МБ |\n");
+        md.push_str("|---:|---:|---|---|---:|---:|---:|---:|\n");
         for p in &snap.processes {
+            let pm = p.private_mb.map(|v| format!("{:.1}", v)).unwrap_or_else(|| "—".into());
             md.push_str(&format!(
-                "| {} | {} | {} | {} | {:.1}% | {:.1} | {:.1} |\n",
-                p.pid, p.parent_pid, p.name, p.role, p.cpu_pct, p.ram_mb, p.virtual_mb
+                "| {} | {} | {} | {} | {:.1}% | {} | {:.1} | {:.1} |\n",
+                p.pid, p.parent_pid, p.name, p.role, p.cpu_pct, pm, p.ram_mb, p.virtual_mb
             ));
         }
     }

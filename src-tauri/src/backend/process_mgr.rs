@@ -335,13 +335,21 @@ impl ProcessManager {
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         if id == "matrix" {
-            let low_mem = fs::read_to_string(userdata_dir.join("engine_settings.json"))
+            let eng_json = fs::read_to_string(userdata_dir.join("engine_settings.json"))
                 .ok()
-                .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+                .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
+            let low_mem = eng_json
+                .as_ref()
                 .and_then(|v| v.get("low_memory_mode").and_then(|b| b.as_bool()))
                 .unwrap_or(true);
+            let cache_mb = eng_json
+                .as_ref()
+                .and_then(|v| v.get("cache_size_mb").and_then(|n| n.as_u64()))
+                .unwrap_or(64);
             if low_mem {
-                cmd.env("GOGC", "50");
+                let limit_mb = cache_mb.saturating_mul(2).clamp(160, 1024);
+                cmd.env("GOGC", "50")
+                    .env("GOMEMLIMIT", format!("{limit_mb}MiB"));
             }
         }
         if id == "rqbit" {

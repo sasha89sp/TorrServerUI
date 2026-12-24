@@ -367,8 +367,8 @@ export const MatrixPlayersPanel: React.FC<MatrixPlayersPanelProps> = ({ onUrlCha
         />
         <UiSettingsRow
           icon="shield"
-          title="Экономия ОЗУ Go (GOGC=50)"
-          subtitle="Снижает потребление памяти локальным MatriX"
+          title="Экономия ОЗУ Go (GOGC=50 + GOMEMLIMIT)"
+          subtitle="Ограничивает кучу Go и ускоряет возврат памяти ОС локальным MatriX"
           statusNode={<UiBadge tone={eng.low_memory_mode ? 'emerald' : 'default'}>{eng.low_memory_mode ? 'Вкл' : 'Выкл'}</UiBadge>}
           controlNode={<UiSwitch checked={eng.low_memory_mode} onChange={(v) => patchEng('low_memory_mode', v)} label="Вкл" />}
         />

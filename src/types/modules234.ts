@@ -79,7 +79,7 @@ export const DEFAULT_ENGINE_SETTINGS: EngineSettingsConfig = {
   basic_auth_user: '',
   selected_release: 'auto',
   custom_binary_path: '',
-  cache_size_mb: 128,
+  cache_size_mb: 64,
   preload_pct: 50,
   readahead_pct: 95,
   connections_limit: 25,

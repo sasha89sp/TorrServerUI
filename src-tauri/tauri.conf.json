@@ -20,25 +20,8 @@
         "minHeight": 420,
         "resizable": true,
         "center": true,
-        "visible": false,
+        "visible": true,
         "backgroundColor": "#090a0d"
-      },
-      {
-        "label": "splash",
-        "title": "AsrX",
-        "url": "/?splash=1",
-        "width": 220,
-        "height": 220,
-        "resizable": false,
-        "maximizable": false,
-        "minimizable": false,
-        "decorations": false,
-        "transparent": true,
-        "backgroundColor": "#00000000",
-        "shadow": false,
-        "alwaysOnTop": true,
-        "skipTaskbar": true,
-        "center": true
       }
     ],
     "security": {

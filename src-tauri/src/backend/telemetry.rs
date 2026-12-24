@@ -116,7 +116,11 @@ pub async fn sample_telemetry_bundle(
 ) -> (LiveTelemetryPayload, MatrixProbeResult, bool) {
     let url = backend.matrix_url.read().await.clone();
     let (probe, mtx_dl, mtx_ul, mtx_cache) = probe_matrix_with_totals(&backend.http, &url).await;
-    let rq_totals = get_cached_rqbit_totals(&backend.http).await;
+    let rq_totals = if backend.process_mgr.is_running("rqbit") {
+        get_cached_rqbit_totals(&backend.http).await
+    } else {
+        RqbitTotals::default()
+    };
 
     let (cpu_pct, ram_mb) = if let Ok(mut sys) = backend.sys.lock() {
         let cores = std::thread::available_parallelism()
@@ -160,8 +164,44 @@ pub async fn sample_telemetry_bundle(
     (payload, probe, rq_totals.online)
 }
 
+const RQBIT_IDLE_AUTOSTOP_SECS: u64 = 600;
+static RQBIT_IDLE_SINCE: OnceLock<Mutex<Option<Instant>>> = OnceLock::new();
+
 pub async fn sample_telemetry(backend: &BackendState) -> LiveTelemetryPayload {
     sample_telemetry_bundle(backend).await.0
+}
+
+fn check_rqbit_idle_autostop(backend: &BackendState, payload: &LiveTelemetryPayload) {
+    let slot = RQBIT_IDLE_SINCE.get_or_init(|| Mutex::new(None));
+    let running = backend.process_mgr.is_running("rqbit");
+    let busy = payload.offline_count > 0 || payload.dl_bps > 0 || payload.ul_bps > 0;
+    if !running || busy {
+        if let Ok(mut g) = slot.lock() {
+            *g = None;
+        }
+        return;
+    }
+    let should_stop = if let Ok(mut g) = slot.lock() {
+        match *g {
+            None => {
+                *g = Some(Instant::now());
+                false
+            }
+            Some(since) => {
+                if since.elapsed().as_secs() >= RQBIT_IDLE_AUTOSTOP_SECS {
+                    *g = None;
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+    } else {
+        false
+    };
+    if should_stop {
+        let _ = backend.process_mgr.stop(&backend.userdata_dir, "rqbit");
+    }
 }
 
 pub fn spawn_telemetry_loop(app: AppHandle, backend: Arc<BackendState>) {
@@ -176,10 +216,31 @@ pub fn spawn_telemetry_loop(app: AppHandle, backend: Arc<BackendState>) {
                     .map(|w| !w.is_visible().unwrap_or(true) || w.is_minimized().unwrap_or(false))
                     .unwrap_or(false);
                 if hidden {
+                    let running = backend.process_mgr.is_running("rqbit");
+                    if running {
+                        let rq = get_cached_rqbit_totals(&backend.http).await;
+                        let slot = RQBIT_IDLE_SINCE.get_or_init(|| Mutex::new(None));
+                        let busy = rq.count > 0 || rq.dl_bps > 0 || rq.ul_bps > 0;
+                        if busy {
+                            if let Ok(mut g) = slot.lock() {
+                                *g = None;
+                            }
+                        } else if let Ok(mut g) = slot.lock() {
+                            match *g {
+                                None => *g = Some(Instant::now()),
+                                Some(since) if since.elapsed().as_secs() >= RQBIT_IDLE_AUTOSTOP_SECS => {
+                                    *g = None;
+                                    let _ = backend.process_mgr.stop(&backend.userdata_dir, "rqbit");
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
                     continue;
                 }
             }
             let payload = sample_telemetry(&backend).await;
+            check_rqbit_idle_autostop(&backend, &payload);
             let _ = app.emit("asrx://telemetry", &payload);
         }
     });

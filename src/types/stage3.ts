@@ -101,6 +101,7 @@ export interface ProcessMetricItem {
   role: string;
   cpu_pct: number;
   ram_mb: number;
+  private_mb?: number | null;
   virtual_mb: number;
   status: string;
 }
@@ -110,6 +111,7 @@ export interface DiagnosticsSnapshot {
   ui_ram_mb: number;
   total_cpu_pct?: number;
   total_ram_mb?: number;
+  total_private_ram_mb?: number | null;
   system_ram_used_gb?: number;
   system_ram_total_gb?: number;
   matrix_online: boolean;

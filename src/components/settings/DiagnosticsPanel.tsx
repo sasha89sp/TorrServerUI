@@ -78,9 +78,11 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
       const snap = await tauriBridge.getDiagnosticsSnapshot();
       setSnapshot(snap);
       const totalRam =
-        typeof snap.total_ram_mb === 'number' && snap.total_ram_mb > 0
-          ? snap.total_ram_mb
-          : snap.ui_ram_mb + snap.matrix_ram_mb + snap.rqbit_ram_mb;
+        typeof snap.total_private_ram_mb === 'number' && snap.total_private_ram_mb > 0
+          ? snap.total_private_ram_mb
+          : typeof snap.total_ram_mb === 'number' && snap.total_ram_mb > 0
+            ? snap.total_ram_mb
+            : snap.ui_ram_mb + snap.matrix_ram_mb + snap.rqbit_ram_mb;
       const totalCpu =
         typeof snap.total_cpu_pct === 'number' ? snap.total_cpu_pct : snap.ui_cpu_pct;
       setHistory((prev) => {
@@ -246,12 +248,15 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
     }
   };
 
-  const totalRamMb =
+  const totalWsRamMb =
     snapshot && typeof snapshot.total_ram_mb === 'number' && snapshot.total_ram_mb > 0
       ? snapshot.total_ram_mb
       : snapshot
         ? snapshot.ui_ram_mb + snapshot.matrix_ram_mb + snapshot.rqbit_ram_mb
         : 0;
+  const hasPrivateRam =
+    typeof snapshot?.total_private_ram_mb === 'number' && snapshot.total_private_ram_mb > 0;
+  const totalRamMb = hasPrivateRam ? (snapshot!.total_private_ram_mb as number) : totalWsRamMb;
   const totalCpuPct =
     snapshot && typeof snapshot.total_cpu_pct === 'number'
       ? snapshot.total_cpu_pct
@@ -264,14 +269,19 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
   const sortedProcesses = useMemo<ProcessMetricItem[]>(() => {
     const list = [...(snapshot?.processes ?? [])];
     list.sort((a, b) => {
-      if (procSort === 'cpu') return b.cpu_pct - a.cpu_pct || b.ram_mb - a.ram_mb;
+      const aMem = typeof a.private_mb === 'number' ? a.private_mb : a.ram_mb;
+      const bMem = typeof b.private_mb === 'number' ? b.private_mb : b.ram_mb;
+      if (procSort === 'cpu') return b.cpu_pct - a.cpu_pct || bMem - aMem;
       if (procSort === 'pid') return a.pid - b.pid;
-      return b.ram_mb - a.ram_mb || b.cpu_pct - a.cpu_pct;
+      return bMem - aMem || b.cpu_pct - a.cpu_pct;
     });
     return list;
   }, [snapshot?.processes, procSort]);
 
-  const maxProcRam = Math.max(1, ...sortedProcesses.map((p) => p.ram_mb));
+  const maxProcRam = Math.max(
+    1,
+    ...sortedProcesses.map((p) => (typeof p.private_mb === 'number' ? p.private_mb : p.ram_mb))
+  );
 
   return (
     <>
@@ -318,10 +328,12 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
               sub: snapshot ? `UI: ${snapshot.ui_cpu_pct.toFixed(1)}% · пик: ${peakCpu.toFixed(1)}%` : 'Процессы дерева',
             },
             {
-              label: 'RAM (группа AsrX)',
+              label: hasPrivateRam ? 'RAM Private (реал.)' : 'RAM (группа AsrX)',
               val: snapshot ? `${totalRamMb.toFixed(1)} MB` : '—',
               sub: snapshot
-                ? `Пик: ${peakRam.toFixed(0)} MB · UI: ${snapshot.ui_ram_mb.toFixed(0)} MB`
+                ? hasPrivateRam
+                  ? `WS сумма: ${totalWsRamMb.toFixed(0)} MB (с общ. DLL) · пик: ${peakRam.toFixed(0)} MB`
+                  : `Пик: ${peakRam.toFixed(0)} MB · UI: ${snapshot.ui_ram_mb.toFixed(0)} MB`
                 : 'Ожидание метрик…',
             },
             {
@@ -397,7 +409,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: 8, padding: 12 }}>
           {[
             ['CPU группа', snapshot ? `${totalCpuPct.toFixed(1)}%` : '—'],
-            ['RAM группа', snapshot ? `${totalRamMb.toFixed(1)} MB` : '—'],
+            [hasPrivateRam ? 'RAM Private / WS' : 'RAM группа', snapshot ? (hasPrivateRam ? `${totalRamMb.toFixed(0)} / ${totalWsRamMb.toFixed(0)} MB` : `${totalRamMb.toFixed(1)} MB`) : '—'],
             ['UI RAM / CPU', snapshot ? `${snapshot.ui_ram_mb.toFixed(0)} MB · ${snapshot.ui_cpu_pct.toFixed(1)}%` : '—'],
             ['MatriX RAM', snapshot ? `${snapshot.matrix_ram_mb.toFixed(1)} MB` : '—'],
             ['rqbit RAM', snapshot ? `${snapshot.rqbit_ram_mb.toFixed(1)} MB` : '—'],
@@ -474,7 +486,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
               onClick={() =>
                 copyText(
                   sortedProcesses
-                    .map((p) => `PID ${p.pid} (PPID ${p.parent_pid}) [${p.role}] ${p.name} — CPU ${p.cpu_pct.toFixed(1)}% · RAM ${p.ram_mb.toFixed(1)} MB · Virt ${p.virtual_mb.toFixed(1)} MB`)
+                    .map((p) => `PID ${p.pid} (PPID ${p.parent_pid}) [${p.role}] ${p.name} — CPU ${p.cpu_pct.toFixed(1)}% · ${typeof p.private_mb === 'number' ? `Private ${p.private_mb.toFixed(1)} MB · ` : ''}WS ${p.ram_mb.toFixed(1)} MB · Virt ${p.virtual_mb.toFixed(1)} MB`)
                     .join('\n'),
                   'Таблица процессов скопирована'
                 )
@@ -498,14 +510,16 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
                   <th><div className="th-in">Процесс</div></th>
                   <th style={{ width: 92 }}><div className="th-in c">Роль</div></th>
                   <th style={{ width: 78 }}><div className="th-in r">CPU %</div></th>
-                  <th style={{ width: 150 }}><div className="th-in r">RAM (МБ)</div></th>
+                  <th style={{ width: 150 }}><div className="th-in r">{hasPrivateRam ? 'Private (МБ)' : 'RAM (МБ)'}</div></th>
+                  {hasPrivateRam && <th style={{ width: 74 }}><div className="th-in r">WS МБ</div></th>}
                   <th style={{ width: 88 }}><div className="th-in r">Вирт. МБ</div></th>
                   <th style={{ width: 76 }}><div className="th-in c">Статус</div></th>
                 </tr>
               </thead>
               <tbody>
                 {sortedProcesses.map((p) => {
-                  const pct = Math.max(4, Math.round((p.ram_mb / maxProcRam) * 100));
+                  const mainMem = typeof p.private_mb === 'number' ? p.private_mb : p.ram_mb;
+                  const pct = Math.max(4, Math.round((mainMem / maxProcRam) * 100));
                   return (
                     <tr key={p.pid}>
                       <td className="mono tnum" style={{ textAlign: 'right', color: 'var(--text-dim)' }}>{p.pid}</td>
@@ -538,9 +552,12 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
                           <div style={{ flex: 1, height: 4, borderRadius: 2, background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
                             <div style={{ width: `${pct}%`, height: '100%', background: 'var(--emerald)' }} />
                           </div>
-                          <span className="mono tnum" style={{ width: 50, textAlign: 'right' }}>{p.ram_mb.toFixed(1)}</span>
+                          <span className="mono tnum" style={{ width: 50, textAlign: 'right' }}>{mainMem.toFixed(1)}</span>
                         </div>
                       </td>
+                      {hasPrivateRam && (
+                        <td className="mono tnum" style={{ textAlign: 'right', color: 'var(--text-dim)' }}>{p.ram_mb.toFixed(1)}</td>
+                      )}
                       <td className="mono tnum" style={{ textAlign: 'right', color: 'var(--text-muted)' }}>{p.virtual_mb.toFixed(0)}</td>
                       <td style={{ textAlign: 'center', color: 'var(--text-dim)', fontSize: 10.4 }}>{p.status}</td>
                     </tr>

@@ -27,6 +27,19 @@ export default defineConfig(() => {
           }
         },
       },
+      {
+        name: 'exclude-aistudio-attachments',
+        apply: 'build',
+        closeBundle(error?: Error): void {
+          if (error) {
+            return;
+          }
+          const stray = path.resolve(__dirname, 'dist/assets/aistudio');
+          if (fs.existsSync(stray)) {
+            fs.rmSync(stray, {recursive: true, force: true});
+          }
+        },
+      },
     ],
     resolve: {
       alias: {

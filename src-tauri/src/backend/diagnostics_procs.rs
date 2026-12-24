@@ -15,6 +15,7 @@ pub struct ProcessMetricItem {
     pub role: String,
     pub cpu_pct: f32,
     pub ram_mb: f64,
+    pub private_mb: Option<f64>,
     pub virtual_mb: f64,
     pub status: String,
 }
@@ -25,9 +26,38 @@ pub struct ProcessTreeSummary {
     pub running_sidecars_count: usize,
     pub total_cpu_pct: f32,
     pub total_ram_mb: f64,
+    pub total_private_ram_mb: Option<f64>,
     pub system_ram_used_gb: f64,
     pub system_ram_total_gb: f64,
     pub processes: Vec<ProcessMetricItem>,
+}
+
+#[cfg(target_os = "windows")]
+fn query_private_usage_mb(pid: u32) -> Option<f64> {
+    use windows_sys::Win32::Foundation::{CloseHandle, FALSE};
+    use windows_sys::Win32::System::ProcessStatus::{
+        K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX,
+    };
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+        if handle.is_null() {
+            return None;
+        }
+        let mut pmc: PROCESS_MEMORY_COUNTERS_EX = std::mem::zeroed();
+        pmc.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32;
+        let ok = K32GetProcessMemoryInfo(handle, &mut pmc as *mut _ as *mut _, pmc.cb);
+        CloseHandle(handle);
+        if ok == 0 {
+            return None;
+        }
+        Some(((pmc.PrivateUsage as f64) / (1024.0 * 1024.0) * 10.0).round() / 10.0)
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn query_private_usage_mb(_pid: u32) -> Option<f64> {
+    None
 }
 
 fn classify_process_role(
@@ -91,6 +121,7 @@ pub fn measure_process_tree(backend: &BackendState) -> ProcessTreeSummary {
             running_sidecars_count,
             total_cpu_pct: 0.0,
             total_ram_mb: 0.0,
+            total_private_ram_mb: None,
             system_ram_used_gb: 0.0,
             system_ram_total_gb: 0.0,
             processes: Vec::new(),
@@ -132,6 +163,8 @@ pub fn measure_process_tree(backend: &BackendState) -> ProcessTreeSummary {
     let mut processes = Vec::with_capacity(included.len());
     let mut total_cpu: f32 = 0.0;
     let mut total_ram: f64 = 0.0;
+    let mut total_priv: f64 = 0.0;
+    let mut priv_count: usize = 0;
     let mut matrix_ram_mb: u64 = 0;
     let mut rqbit_ram_mb: u64 = 0;
 
@@ -144,15 +177,20 @@ pub fn measure_process_tree(backend: &BackendState) -> ProcessTreeSummary {
         let cpu = (p.cpu_usage() / cores).clamp(0.0, 100.0);
         let cpu_pct = (cpu * 10.0).round() / 10.0;
         let ram_mb = ((p.memory() as f64) / (1024.0 * 1024.0) * 10.0).round() / 10.0;
+        let private_mb = query_private_usage_mb(pid_u32);
         let virtual_mb = ((p.virtual_memory() as f64) / (1024.0 * 1024.0) * 10.0).round() / 10.0;
         let role = classify_process_role(&name, pid_u32, my_pid, &sidecar_map);
         total_cpu += cpu_pct;
         total_ram += ram_mb;
+        if let Some(pm) = private_mb {
+            total_priv += pm;
+            priv_count += 1;
+        }
         if mtx_pid == Some(pid_u32) {
-            matrix_ram_mb = p.memory() / (1024 * 1024);
+            matrix_ram_mb = private_mb.unwrap_or(ram_mb).round() as u64;
         }
         if rq_pid == Some(pid_u32) {
-            rqbit_ram_mb = p.memory() / (1024 * 1024);
+            rqbit_ram_mb = private_mb.unwrap_or(ram_mb).round() as u64;
         }
         processes.push(ProcessMetricItem {
             pid: pid_u32,
@@ -161,13 +199,15 @@ pub fn measure_process_tree(backend: &BackendState) -> ProcessTreeSummary {
             role,
             cpu_pct,
             ram_mb,
+            private_mb,
             virtual_mb,
             status: format!("{:?}", p.status()),
         });
     }
     processes.sort_by(|a, b| {
-        b.ram_mb
-            .partial_cmp(&a.ram_mb)
+        b.private_mb
+            .unwrap_or(b.ram_mb)
+            .partial_cmp(&a.private_mb.unwrap_or(a.ram_mb))
             .unwrap_or(std::cmp::Ordering::Equal)
     });
 
@@ -177,6 +217,11 @@ pub fn measure_process_tree(backend: &BackendState) -> ProcessTreeSummary {
         running_sidecars_count,
         total_cpu_pct: (total_cpu.clamp(0.0, 100.0) * 10.0).round() / 10.0,
         total_ram_mb: (total_ram * 10.0).round() / 10.0,
+        total_private_ram_mb: if priv_count > 0 {
+            Some((total_priv * 10.0).round() / 10.0)
+        } else {
+            None
+        },
         system_ram_used_gb,
         system_ram_total_gb,
         processes,

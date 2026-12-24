@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { parityBridge } from '../api/parityBridge';
 import { getBrowserOpenMode, setBrowserOpenMode, tauriBridge, type BrowserOpenMode } from '../api/tauriBridge';
 import { ARGUS_THEMES, SETTINGS_TABS } from '../data/argusCatalog';
@@ -21,19 +21,20 @@ import { UiBadge } from './primitives/UiBadge';
 import { UiButton, UiSelect, UiSlider, UiSwitch } from './primitives/UiControl';
 import { UiSettingsRow } from './primitives/UiSettingsRow';
 import { UiSurface } from './primitives/UiSurface';
-import { AboutUpdatesPanel } from './settings/AboutUpdatesPanel';
-import { DiagnosticsPanel } from './settings/DiagnosticsPanel';
-import { DownloadsLampaPanel } from './settings/DownloadsLampaPanel';
-import { LayoutConstructorPanel } from './settings/LayoutConstructorPanel';
-import { MatrixPlayersPanel } from './settings/MatrixPlayersPanel';
-import { MetadataSettingsPanel } from './settings/MetadataSettingsPanel';
-import { MusicSettingsPanel } from './settings/MusicSettingsPanel';
-import { P2pSettingsPanel } from './settings/P2pSettingsPanel';
-import { SearchSettingsPanel } from './settings/SearchSettingsPanel';
-import { SidecarHubPanel } from './settings/SidecarHubPanel';
-import { StorageBackupPanel } from './settings/StorageBackupPanel';
-import { VpnTorSettingsPanel } from './settings/VpnTorSettingsPanel';
-import { WebDavSyncPanel } from './settings/WebDavSyncPanel';
+
+const AboutUpdatesPanel = lazy(() => import('./settings/AboutUpdatesPanel').then((m) => ({ default: m.AboutUpdatesPanel })));
+const DiagnosticsPanel = lazy(() => import('./settings/DiagnosticsPanel').then((m) => ({ default: m.DiagnosticsPanel })));
+const DownloadsLampaPanel = lazy(() => import('./settings/DownloadsLampaPanel').then((m) => ({ default: m.DownloadsLampaPanel })));
+const LayoutConstructorPanel = lazy(() => import('./settings/LayoutConstructorPanel').then((m) => ({ default: m.LayoutConstructorPanel })));
+const MatrixPlayersPanel = lazy(() => import('./settings/MatrixPlayersPanel').then((m) => ({ default: m.MatrixPlayersPanel })));
+const MetadataSettingsPanel = lazy(() => import('./settings/MetadataSettingsPanel').then((m) => ({ default: m.MetadataSettingsPanel })));
+const MusicSettingsPanel = lazy(() => import('./settings/MusicSettingsPanel').then((m) => ({ default: m.MusicSettingsPanel })));
+const P2pSettingsPanel = lazy(() => import('./settings/P2pSettingsPanel').then((m) => ({ default: m.P2pSettingsPanel })));
+const SearchSettingsPanel = lazy(() => import('./settings/SearchSettingsPanel').then((m) => ({ default: m.SearchSettingsPanel })));
+const SidecarHubPanel = lazy(() => import('./settings/SidecarHubPanel').then((m) => ({ default: m.SidecarHubPanel })));
+const StorageBackupPanel = lazy(() => import('./settings/StorageBackupPanel').then((m) => ({ default: m.StorageBackupPanel })));
+const VpnTorSettingsPanel = lazy(() => import('./settings/VpnTorSettingsPanel').then((m) => ({ default: m.VpnTorSettingsPanel })));
+const WebDavSyncPanel = lazy(() => import('./settings/WebDavSyncPanel').then((m) => ({ default: m.WebDavSyncPanel })));
 
 interface SettingsViewProps {
   isTauri?: boolean;
@@ -213,6 +214,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       <div ref={scrollWrapRef} style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       <UiSurface className={`settings-scroll ${capClass}`} gridMode={design.grid.mode}>
+      <Suspense fallback={<div style={{ padding: 18, color: 'var(--text-muted)', fontSize: 12 }}>Загрузка раздела…</div>}>
         {activeSubTab === 'appearance' && (
           <>
             <section className="set-group">
@@ -583,6 +585,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {activeSubTab === 'vpn' && <VpnTorSettingsPanel onToast={onToast} />}
         {activeSubTab === 'music' && <MusicSettingsPanel onToast={onToast} />}
         {activeSubTab === 'p2p' && <P2pSettingsPanel onToast={onToast} />}
+      </Suspense>
       </UiSurface>
       </div>
     </div>

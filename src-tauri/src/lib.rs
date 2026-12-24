@@ -179,15 +179,6 @@ pub fn run() {
                             let _ = window.hide();
                         }
                     }
-                } else if window.label() == "splash" {
-                    if let tauri::WindowEvent::Destroyed = event {
-                        if let Some(main_win) = window.app_handle().get_webview_window("main") {
-                            if !main_win.is_visible().unwrap_or(true) {
-                                let _ = main_win.show();
-                                let _ = main_win.set_focus();
-                            }
-                        }
-                    }
                 }
             }
             #[cfg(not(desktop))]
@@ -225,8 +216,8 @@ pub fn run() {
             });
             app.manage(backend.clone());
             spawn_telemetry_loop(app.handle().clone(), backend.clone());
-            // Auto-start built-in MatriX (:8090) and rqbit (:3030) in background,
-            // and reparent any orphaned local sidecars so Windows Task Manager groups them under AsrX.
+            // Auto-start built-in MatriX (:8090) in background.
+            // rqbit (:3030) is strictly On-Demand (starts only when user adds an offline download or explicitly starts it).
             let boot_backend = backend.clone();
             let boot_handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -245,9 +236,7 @@ pub fn run() {
                             worker_backend.process_mgr.reparent_or_adopt(&worker_backend.userdata_dir, "matrix", true);
                         }
                     }
-                    if !rqbit_online {
-                        let _ = worker_backend.process_mgr.start(&worker_backend.userdata_dir, "rqbit");
-                    } else {
+                    if rqbit_online {
                         worker_backend.process_mgr.reparent_or_adopt(&worker_backend.userdata_dir, "rqbit", true);
                     }
                     for id in ["aria2c", "tor", "asrx_p2p", "wireproxy", "lyrebird"] {
@@ -257,22 +246,8 @@ pub fn run() {
                 .await;
                 let _ = boot_handle.emit("asrx://engines-booted", true);
             });
-            // Failsafe: guarantee main window becomes visible even if splash script fails.
             #[cfg(desktop)]
             {
-                let failsafe_handle = app.handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    tokio::time::sleep(std::time::Duration::from_secs(9)).await;
-                    if let Some(main_win) = failsafe_handle.get_webview_window("main") {
-                        if !main_win.is_visible().unwrap_or(false) {
-                            let _ = main_win.show();
-                            let _ = main_win.set_focus();
-                        }
-                    }
-                    if let Some(splash_win) = failsafe_handle.get_webview_window("splash") {
-                        let _ = splash_win.close();
-                    }
-                });
                 if let Err(err) = setup_tray(app) {
                     eprintln!("Tray setup warning: {err}");
                 }

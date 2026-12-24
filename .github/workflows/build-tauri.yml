@@ -52,6 +52,11 @@ jobs:
       - name: Install frontend dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Strip unused chat attachments if present
+        shell: pwsh
+        run: |
+          if (Test-Path "public/assets/aistudio") { Remove-Item -Recurse -Force "public/assets/aistudio" }
+
       - name: Build Tauri v2 Windows portable executable
         run: npx --yes @tauri-apps/cli@^2 build --no-bundle --config src-tauri/tauri.conf.json
 
@@ -217,17 +222,24 @@ jobs:
             }
           }
 
-      - name: Package portable ZIP
+      - name: Package portable ZIP (Full + Lite)
         shell: pwsh
         run: |
           $stage = "dist-tauri-win-x64"
+          $stageLite = "dist-tauri-win-x64-lite"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          New-Item -ItemType Directory -Force -Path $stageLite | Out-Null
           Copy-Item "src-tauri/target/release/AsrX.exe" "$stage/AsrX.exe" -Force
+          Copy-Item "src-tauri/target/release/AsrX.exe" "$stageLite/AsrX.exe" -Force
           Copy-Item "src-tauri/target/release/AsrX.exe" "AsrX-tauri-windows-x64.exe" -Force
+          $coreBins = @("TorrServer-windows-amd64.exe", "mpv.exe", "rqbit.exe")
           foreach ($bin in @("TorrServer-windows-amd64.exe", "mpv.exe", "rqbit.exe", "aria2c.exe", "yt-dlp.exe", "ffmpeg.exe", "wireproxy.exe", "tor.exe", "lyrebird.exe", "asrx-p2p.exe")) {
             $src = Join-Path "tauri-sidecars-win-x64" $bin
             if (Test-Path $src) {
               Copy-Item $src "$stage/$bin" -Force
+              if ($coreBins -contains $bin) {
+                Copy-Item $src "$stageLite/$bin" -Force
+              }
               Write-Host "  [OK] Staged $bin"
             } else {
               Write-Warning "  [MISSING] $bin"
@@ -235,14 +247,17 @@ jobs:
           }
           if (Test-Path "CHANGELOG.md") {
             Copy-Item "CHANGELOG.md" "$stage/CHANGELOG.md" -Force
+            Copy-Item "CHANGELOG.md" "$stageLite/CHANGELOG.md" -Force
           }
           Compress-Archive -Path "$stage/*" -DestinationPath "AsrX-tauri-windows-x64-portable.zip" -Force
+          Compress-Archive -Path "$stageLite/*" -DestinationPath "AsrX-tauri-windows-x64-lite.zip" -Force
 
       - name: Windows size report
         shell: pwsh
         run: |
           $exeMB = [math]::Round((Get-Item "AsrX-tauri-windows-x64.exe").Length / 1MB, 2)
           $zipMB = [math]::Round((Get-Item "AsrX-tauri-windows-x64-portable.zip").Length / 1MB, 2)
+          $liteMB = [math]::Round((Get-Item "AsrX-tauri-windows-x64-lite.zip").Length / 1MB, 2)
           $distBytes = (Get-ChildItem -Recurse "dist" -File | Measure-Object -Property Length -Sum).Sum
           $distMB = [math]::Round($distBytes / 1MB, 2)
           @"
@@ -250,6 +265,7 @@ jobs:
           | Artifact | Size |
           | --- | ---: |
           | ``AsrX.exe`` | $exeMB MB |
+          | ``AsrX-tauri-windows-x64-lite.zip`` | $liteMB MB |
           | ``AsrX-tauri-windows-x64-portable.zip`` | $zipMB MB |
           | Frontend ``dist/`` | $distMB MB |
           "@ | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
@@ -260,6 +276,7 @@ jobs:
           name: AsrX-tauri-windows-x64
           path: |
             AsrX-tauri-windows-x64.exe
+            AsrX-tauri-windows-x64-lite.zip
             AsrX-tauri-windows-x64-portable.zip
           if-no-files-found: error
 
@@ -500,7 +517,7 @@ jobs:
           ls -lh release-assets
           cd release-assets
           EXISTING=()
-          for f in AsrX-tauri-windows-x64-portable.zip AsrX-tauri-windows-x64.exe AsrX-tauri-android-arm64.apk; do
+          for f in AsrX-tauri-windows-x64-portable.zip AsrX-tauri-windows-x64-lite.zip AsrX-tauri-windows-x64.exe AsrX-tauri-android-arm64.apk; do
             if [ -f "$f" ]; then EXISTING+=("$f"); fi
           done
           if [ "${#EXISTING[@]}" -eq 0 ]; then
@@ -519,9 +536,10 @@ jobs:
           name: "AsrX Tauri v2 (build #${{ github.run_number }})"
           prerelease: true
           make_latest: "false"
-          body: "Автоматическая сборка Tauri v2 (Windows x64 portable + Android arm64 APK) для коммита ${{ github.sha }}."
+          body: "Автоматическая сборка Tauri v2 (Windows x64 portable Full/Lite + Android arm64 APK) для коммита ${{ github.sha }}."
           files: |
             release-assets/AsrX-tauri-windows-x64-portable.zip
+            release-assets/AsrX-tauri-windows-x64-lite.zip
             release-assets/AsrX-tauri-windows-x64.exe
             release-assets/AsrX-tauri-android-arm64.apk
             release-assets/checksums.txt

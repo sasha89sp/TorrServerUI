@@ -1,24 +1,39 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { tauriBridge } from './api/tauriBridge';
 import { ActivityTracePopover, ZoneGearModal } from './components/ActivityTracePopover';
 import { ArgusIcon } from './components/ArgusIcon';
 import { BottomStatusBar } from './components/BottomStatusBar';
-import { CommunityView } from './components/CommunityView';
-import { DesignDrawer } from './components/DesignDrawer';
 import { HeaderStatusBar } from './components/HeaderStatusBar';
 import { LeftSidebar } from './components/LeftSidebar';
 import { PanelSplitter } from './components/PanelSplitter';
 import { RightInspector } from './components/RightInspector';
-import { SettingsView } from './components/SettingsView';
 import { SplashScreen } from './components/SplashScreen';
 import { TelemetryStripBar } from './components/TelemetryStripBar';
 import { UnifiedHeader } from './components/UnifiedHeader';
-import { HeaderConfigModal } from './components/table/HeaderConfigModal';
 import { PlaylistPickerPopover } from './components/table/PlaylistPickerPopover';
-import { TableV2Modal } from './components/table/TableV2Modal';
 import { UnifiedTableV2 } from './components/table/UnifiedTableV2';
-import { AddTorrentModal } from './components/modals/AddTorrentModal';
-import { PlaylistsManagerModal } from './components/modals/PlaylistsManagerModal';
+
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
+const CommunityView = lazy(() =>
+  import('./components/CommunityView').then((m) => ({ default: m.CommunityView }))
+);
+const DesignDrawer = lazy(() =>
+  import('./components/DesignDrawer').then((m) => ({ default: m.DesignDrawer }))
+);
+const TableV2Modal = lazy(() =>
+  import('./components/table/TableV2Modal').then((m) => ({ default: m.TableV2Modal }))
+);
+const HeaderConfigModal = lazy(() =>
+  import('./components/table/HeaderConfigModal').then((m) => ({ default: m.HeaderConfigModal }))
+);
+const AddTorrentModal = lazy(() =>
+  import('./components/modals/AddTorrentModal').then((m) => ({ default: m.AddTorrentModal }))
+);
+const PlaylistsManagerModal = lazy(() =>
+  import('./components/modals/PlaylistsManagerModal').then((m) => ({ default: m.PlaylistsManagerModal }))
+);
 import { DownloadsControlBar, type DlFilterKey } from './components/workspace/DownloadsControlBar';
 import { MusicDeckBar } from './components/workspace/MusicDeckBar';
 import { MusicWaveFilterBar } from './components/workspace/MusicWaveFilterBar';
@@ -102,7 +117,7 @@ export default function App() {
   const [tableStore, setTableStore] = useState<PerTabTableStore>(() => createDefaultPerTabStore());
   const [headerConfig, setHeaderConfig] = useState<HeaderConfig>(() => buildHeaderPreset('standard'));
   const [isTauri, setIsTauri] = useState(() => tauriBridge.isTauri());
-  const [showSplash, setShowSplash] = useState(() => !tauriBridge.isTauri());
+  const [showSplash, setShowSplash] = useState(true);
   const [splashReplay, setSplashReplay] = useState(false);
   const [bootProgress, setBootProgress] = useState(0);
 
@@ -3059,47 +3074,51 @@ export default function App() {
 
               <div className="center-workspace">
                 {activeTab === 'settings' || activeTab === 'constructor' ? (
-                  <SettingsView
-                    isTauri={isTauri}
-                    activeSubTab={activeTab === 'constructor' ? 'layout' : settingsSubTab}
-                    onSelectSubTab={(id) => {
-                      if (activeTab === 'constructor') setActiveTab('settings');
-                      setSettingsSubTab(id);
-                      if (id !== 'diagnostics') setHighlightTraceId(undefined);
-                    }}
-                    design={design}
-                    layout={layout}
-                    settings={settings}
-                    events={events}
-                    highlightTraceId={highlightTraceId}
-                    onUpdateDesign={updateDesign}
-                    onUpdateLayout={updateLayout}
-                    onUpdateSettings={updateSettings}
-                    onSelectProfile={handleSelectProfile}
-                    onReplaySplash={() => {
-                      setSplashReplay(true);
-                      setShowSplash(true);
-                    }}
-                    onToast={pushToast}
-                    snapshotsMeta={snapshotsMeta}
-                    onOpenZoneModal={setZoneModalId}
-                    onSaveSnapshot={handleSaveSnapshot}
-                    onRestoreSnapshotById={handleRestoreSnapshotById}
-                    onDeleteSnapshotById={handleDeleteSnapshotById}
-                    onRefreshSnapshots={refreshSnapshotsMeta}
-                    onExportZip={handleExportProfileZip}
-                    onRevealUserData={handleRevealUserData}
-                    onRescueReset={handleRescueReset}
-                    onSetSidebarCollapsed={setLeftCollapsed}
-                  />
+                  <Suspense fallback={<div style={{ padding: 24, color: 'var(--text-muted)', fontSize: 12 }}>Загрузка настроек…</div>}>
+                    <SettingsView
+                      isTauri={isTauri}
+                      activeSubTab={activeTab === 'constructor' ? 'layout' : settingsSubTab}
+                      onSelectSubTab={(id) => {
+                        if (activeTab === 'constructor') setActiveTab('settings');
+                        setSettingsSubTab(id);
+                        if (id !== 'diagnostics') setHighlightTraceId(undefined);
+                      }}
+                      design={design}
+                      layout={layout}
+                      settings={settings}
+                      events={events}
+                      highlightTraceId={highlightTraceId}
+                      onUpdateDesign={updateDesign}
+                      onUpdateLayout={updateLayout}
+                      onUpdateSettings={updateSettings}
+                      onSelectProfile={handleSelectProfile}
+                      onReplaySplash={() => {
+                        setSplashReplay(true);
+                        setShowSplash(true);
+                      }}
+                      onToast={pushToast}
+                      snapshotsMeta={snapshotsMeta}
+                      onOpenZoneModal={setZoneModalId}
+                      onSaveSnapshot={handleSaveSnapshot}
+                      onRestoreSnapshotById={handleRestoreSnapshotById}
+                      onDeleteSnapshotById={handleDeleteSnapshotById}
+                      onRefreshSnapshots={refreshSnapshotsMeta}
+                      onExportZip={handleExportProfileZip}
+                      onRevealUserData={handleRevealUserData}
+                      onRescueReset={handleRescueReset}
+                      onSetSidebarCollapsed={setLeftCollapsed}
+                    />
+                  </Suspense>
                 ) : activeTab === 'community' ? (
-                  <CommunityView
-                    onToast={pushToast}
-                    onOpenP2pSettings={() => {
-                      setActiveTab('settings');
-                      setSettingsSubTab('p2p');
-                    }}
-                  />
+                  <Suspense fallback={<div style={{ padding: 24, color: 'var(--text-muted)', fontSize: 12 }}>Загрузка сообщества…</div>}>
+                    <CommunityView
+                      onToast={pushToast}
+                      onOpenP2pSettings={() => {
+                        setActiveTab('settings');
+                        setSettingsSubTab('p2p');
+                      }}
+                    />
+                  </Suspense>
                 ) : (
                   <>
                     {isMusic && (
@@ -3938,17 +3957,19 @@ export default function App() {
         })()}
 
         {drawerOpen && (
-          <DesignDrawer
-            design={design}
-            layout={layout}
-            onUpdateDesign={updateDesign}
-            onUpdateLayout={updateLayout}
-            onSaveSnapshot={() => {
-              void handleSaveSnapshot();
-            }}
-            onRescueReset={handleRescueReset}
-            onClose={() => setDrawerOpen(false)}
-          />
+          <Suspense fallback={null}>
+            <DesignDrawer
+              design={design}
+              layout={layout}
+              onUpdateDesign={updateDesign}
+              onUpdateLayout={updateLayout}
+              onSaveSnapshot={() => {
+                void handleSaveSnapshot();
+              }}
+              onRescueReset={handleRescueReset}
+              onClose={() => setDrawerOpen(false)}
+            />
+          </Suspense>
         )}
       </div>
 
@@ -3964,32 +3985,37 @@ export default function App() {
       )}
 
       {tableModalOpen && (
-        <TableV2Modal
-          tabId={tableScopeKey}
-          tabLabel={tableScopeLabel}
-          isPerTabScope={isPerTabScope}
-          config={activeTableConfig}
-          onUpdateConfig={(next) => handleUpdateTableConfig(next)}
-          onToggleScope={handleToggleTableScope}
-          onApplyToTabs={handleApplyTableToTabs}
-          onClose={() => setTableModalOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <TableV2Modal
+            tabId={tableScopeKey}
+            tabLabel={tableScopeLabel}
+            isPerTabScope={isPerTabScope}
+            config={activeTableConfig}
+            onUpdateConfig={(next) => handleUpdateTableConfig(next)}
+            onToggleScope={handleToggleTableScope}
+            onApplyToTabs={handleApplyTableToTabs}
+            onClose={() => setTableModalOpen(false)}
+          />
+        </Suspense>
       )}
 
       {headerModalOpen && (
-        <HeaderConfigModal
-          config={headerConfig}
-          onUpdateConfig={updateHeaderConfig}
-          onClose={() => setHeaderModalOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <HeaderConfigModal
+            config={headerConfig}
+            onUpdateConfig={updateHeaderConfig}
+            onClose={() => setHeaderModalOpen(false)}
+          />
+        </Suspense>
       )}
 
       {addTorrentOpen && (
-        <AddTorrentModal
-          initialLink={/^magnet:\?|^[0-9a-f]{32,40}$/i.test(searchQuery.trim()) ? searchQuery.trim() : ''}
-          isTauri={isTauri}
-          targetEngine={activeTab === 'offline_downloads' ? 'rqbit' : 'matrix'}
-          playlists={playlistsState.playlists}
+        <Suspense fallback={null}>
+          <AddTorrentModal
+            initialLink={/^magnet:\?|^[0-9a-f]{32,40}$/i.test(searchQuery.trim()) ? searchQuery.trim() : ''}
+            isTauri={isTauri}
+            targetEngine={activeTab === 'offline_downloads' ? 'rqbit' : 'matrix'}
+            playlists={playlistsState.playlists}
           onSubmit={async (payload) => {
             if (activeTab === 'offline_downloads' && isTauri) {
               await tauriBridge.rqbitAddTorrent(payload.link);
@@ -4024,9 +4050,11 @@ export default function App() {
           }
           onClose={() => setAddTorrentOpen(false)}
         />
+        </Suspense>
       )}
 
       {playlistsModalOpen && (
+        <Suspense fallback={null}>
         <PlaylistsManagerModal
           playlists={playlistsState.playlists}
           musicPlaylistsCount={playlistsState.music_playlists.length}
@@ -4127,6 +4155,7 @@ export default function App() {
           }}
           onClose={() => setPlaylistsModalOpen(false)}
         />
+        </Suspense>
       )}
 
       {playlistPicker && (

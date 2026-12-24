@@ -262,7 +262,6 @@ pub async fn rqbit_list_torrents(
     backend: State<'_, Arc<BackendState>>,
 ) -> Result<Vec<Value>, String> {
     if !probe_rqbit(&backend.http).await {
-        let _ = backend.process_mgr.start(&backend.userdata_dir, "rqbit");
         return Ok(Vec::new());
     }
     list_rqbit_torrents(&backend.http).await
