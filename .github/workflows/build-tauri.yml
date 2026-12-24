@@ -349,7 +349,7 @@ jobs:
           fi
           ls -lh "${JNI_DIR}"
 
-      - name: Patch AndroidManifest.xml and MainActivity.kt (cleartext, extractNativeLibs, nativeLibraryDir)
+      - name: Patch AndroidManifest.xml, build.gradle.kts and MainActivity.kt (cleartext, useLegacyPackaging, nativeLibraryDir)
         shell: bash
         run: |
           python3 - <<'PY'
@@ -367,15 +367,23 @@ jobs:
                   tag = f'<uses-permission android:name="{perm}" />'
                   if perm not in text:
                       text = text.replace("<application", f"    {tag}\n    <application", 1)
-              for attr, val in [
-                  ("android:usesCleartextTraffic", "true"),
-                  ("android:extractNativeLibs", "true"),
-              ]:
-                  if attr in text:
-                      text = re.sub(rf'{attr}="[^"]*"', f'{attr}="{val}"', text)
-                  else:
-                      text = text.replace("<application", f'<application {attr}="{val}"', 1)
+              # Remove deprecated android:extractNativeLibs attribute (use packaging.jniLibs.useLegacyPackaging in Gradle).
+              text = re.sub(r'\s*android:extractNativeLibs="[^"]*"', "", text)
+              if "android:usesCleartextTraffic" in text:
+                  text = re.sub(r'android:usesCleartextTraffic="[^"]*"', 'android:usesCleartextTraffic="true"', text)
+              else:
+                  text = text.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
               manifest.write_text(text, encoding="utf-8")
+
+          gradle = pathlib.Path("src-tauri/gen/android/app/build.gradle.kts")
+          if gradle.is_file():
+              gtext = gradle.read_text(encoding="utf-8")
+              if "useLegacyPackaging" not in gtext:
+                  snippet = "\n    packaging {\n        jniLibs {\n            useLegacyPackaging = true\n        }\n    }\n"
+                  gtext_new, count = re.subn(r"(android\s*\{)", r"\1" + snippet, gtext, count=1)
+                  if count:
+                      gradle.write_text(gtext_new, encoding="utf-8")
+                      print("Patched", gradle)
 
           for kt in pathlib.Path("src-tauri/gen/android/app/src/main/java").rglob("MainActivity.kt"):
               body = kt.read_text(encoding="utf-8")
