@@ -35,15 +35,17 @@ pub async fn music_build_wave(
     genre: String,
     language: String,
     vibe: String,
+    subgenre: Option<String>,
 ) -> Result<Vec<Value>, String> {
-    let rows = build_wave_tracks(&backend.http, &genre, &language, &vibe).await?;
+    let sg = subgenre.unwrap_or_default();
+    let rows = build_wave_tracks(&backend.http, &genre, &language, &vibe, &sg).await?;
     emit_activity(
         &app,
         &backend.userdata_dir,
         "Музыка",
         "ok",
         "Пересобрана «Моя волна»",
-        &format!("Найдено {} треков ({genre} / {language} / {vibe})", rows.len()),
+        &format!("Найдено {} треков ({genre} / {sg} / {language} / {vibe})", rows.len()),
         "Deezer / iTunes",
         180,
         None,

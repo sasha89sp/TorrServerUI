@@ -335,6 +335,13 @@ export const tauriBridge = {
   },
 
   async getMusicRows(): Promise<MediaRow[]> {
+    if (isTauriRuntime()) {
+      try {
+        return await invokeTauri<MediaRow[]>('music_fetch_charts', { limit: 35 });
+      } catch {
+        return [];
+      }
+    }
     return getMockMusicRows();
   },
 

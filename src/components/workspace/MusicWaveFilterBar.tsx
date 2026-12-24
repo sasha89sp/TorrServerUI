@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ArgusIcon } from '../ArgusIcon';
+import { UiSelect } from '../primitives/UiControl';
 
 export interface WaveFilterState {
   genre: string;
@@ -11,6 +12,8 @@ export interface WaveFilterState {
 
 interface MusicWaveFilterBarProps {
   filters: WaveFilterState;
+  qualityFilter?: string;
+  onQualityFilterChange?: (q: string) => void;
   onChange: (next: WaveFilterState) => void;
   onReset: () => void;
 }
@@ -23,6 +26,8 @@ const FAMILIARITY = ['Моё любимое', 'Баланс', 'Новые отк
 
 export const MusicWaveFilterBar: React.FC<MusicWaveFilterBarProps> = ({
   filters,
+  qualityFilter = 'Все',
+  onQualityFilterChange,
   onChange,
   onReset,
 }) => {
@@ -33,32 +38,61 @@ export const MusicWaveFilterBar: React.FC<MusicWaveFilterBarProps> = ({
     filters.subgenre !== 'Любой' ||
     filters.language !== 'Любой' ||
     filters.vibe !== 'Любое' ||
-    filters.familiarity !== 'Баланс';
+    filters.familiarity !== 'Баланс' ||
+    qualityFilter !== 'Все';
 
   return (
     <div
       style={{
         background: 'var(--bg-surface)',
         borderBottom: '1px solid var(--border)',
-        padding: '6px 12px',
+        padding: '5px 12px',
         display: 'flex',
         flexDirection: 'column',
-        gap: 6,
+        gap: 5,
+        flexShrink: 0,
       }}
     >
-      {/* Row 1: Primary Genres + Expandable Subgenres */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 5, overflowX: 'auto' }}>
-        {GENRES.map((g) => (
-          <button
-            key={g}
-            type="button"
-            className={`argus-btn xs${filters.genre === g ? ' active' : ''}`}
-            style={{ whiteSpace: 'nowrap' }}
-            onClick={() => onChange({ ...filters, genre: g })}
-          >
-            {g}
-          </button>
-        ))}
+      {/* Compact single-row dropdowns + expandable Subgenres accordion */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <UiSelect
+          compact
+          value={filters.genre}
+          onChange={(v) => onChange({ ...filters, genre: v })}
+          options={GENRES.map((g) => ({ value: g, label: g === 'Все' ? 'Жанр: Все' : g }))}
+        />
+        <UiSelect
+          compact
+          value={filters.language}
+          onChange={(v) => onChange({ ...filters, language: v })}
+          options={LANGUAGES.map((l) => ({ value: l, label: l === 'Любой' ? 'Язык: Любой' : l }))}
+        />
+        <UiSelect
+          compact
+          value={filters.vibe}
+          onChange={(v) => onChange({ ...filters, vibe: v })}
+          options={VIBES.map((v) => ({ value: v, label: v === 'Любое' ? 'Настроение: Любое' : v }))}
+        />
+        <UiSelect
+          compact
+          value={filters.familiarity}
+          onChange={(v) => onChange({ ...filters, familiarity: v })}
+          options={FAMILIARITY.map((f) => ({ value: f, label: f }))}
+        />
+        {onQualityFilterChange && (
+          <UiSelect
+            compact
+            value={qualityFilter}
+            onChange={onQualityFilterChange}
+            options={[
+              { value: 'Все', label: 'Фильтр: Все' },
+              { value: 'FLAC', label: 'FLAC' },
+              { value: 'Офлайн', label: 'Офлайн' },
+              { value: 'Раздаются', label: 'Раздаются' },
+              { value: 'Понравившиеся', label: 'Понравившиеся' },
+            ]}
+          />
+        )}
         <button
           type="button"
           className={`argus-btn xs${subExpanded || filters.subgenre !== 'Любой' ? ' accent' : ''}`}
@@ -66,14 +100,17 @@ export const MusicWaveFilterBar: React.FC<MusicWaveFilterBarProps> = ({
           onClick={() => setSubExpanded((v) => !v)}
         >
           <ArgusIcon name={subExpanded ? 'chevron-down' : 'chevron-right'} size={11} />
-          <span>Поджанры</span>
+          <span>{filters.subgenre !== 'Любой' ? `Поджанр: ${filters.subgenre}` : 'Поджанры'}</span>
         </button>
         {hasCustom && (
           <button
             type="button"
             className="argus-btn xs"
             style={{ marginLeft: 'auto', whiteSpace: 'nowrap' }}
-            onClick={onReset}
+            onClick={() => {
+              onReset();
+              if (onQualityFilterChange) onQualityFilterChange('Все');
+            }}
           >
             <ArgusIcon name="x" size={11} />
             <span>Сброс</span>
@@ -81,9 +118,9 @@ export const MusicWaveFilterBar: React.FC<MusicWaveFilterBarProps> = ({
         )}
       </div>
 
-      {/* Row 2: Expandable Subgenres */}
+      {/* Expandable Subgenres accordion row */}
       {subExpanded && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 5, overflowX: 'auto' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 5, overflowX: 'auto', paddingBottom: 2 }}>
           {SUBGENRES.map((s) => (
             <button
               key={s}
@@ -97,49 +134,6 @@ export const MusicWaveFilterBar: React.FC<MusicWaveFilterBarProps> = ({
           ))}
         </div>
       )}
-
-      {/* Row 3: Language / Vibe / Familiarity */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', fontSize: 11 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          <span style={{ color: 'var(--text-dim)' }}>Язык:</span>
-          {LANGUAGES.map((l) => (
-            <button
-              key={l}
-              type="button"
-              className={`argus-btn xs${filters.language === l ? ' accent' : ''}`}
-              onClick={() => onChange({ ...filters, language: l })}
-            >
-              {l}
-            </button>
-          ))}
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          <span style={{ color: 'var(--text-dim)' }}>Настроение:</span>
-          {VIBES.map((v) => (
-            <button
-              key={v}
-              type="button"
-              className={`argus-btn xs${filters.vibe === v ? ' accent' : ''}`}
-              onClick={() => onChange({ ...filters, vibe: v })}
-            >
-              {v}
-            </button>
-          ))}
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          <span style={{ color: 'var(--text-dim)' }}>Знакомость:</span>
-          {FAMILIARITY.map((f) => (
-            <button
-              key={f}
-              type="button"
-              className={`argus-btn xs${filters.familiarity === f ? ' accent' : ''}`}
-              onClick={() => onChange({ ...filters, familiarity: f })}
-            >
-              {f}
-            </button>
-          ))}
-        </div>
-      </div>
     </div>
   );
 };

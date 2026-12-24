@@ -118,6 +118,7 @@ export default function App() {
   const [posterBackfillTick, setPosterBackfillTick] = useState(0);
   const [metaCfg, setMetaCfg] = useState<MetadataSettingsConfig>(DEFAULT_METADATA_SETTINGS);
   const [musicRows, setMusicRows] = useState<MediaRow[]>([]);
+  const [waveBusy, setWaveBusy] = useState(false);
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set());
@@ -273,7 +274,7 @@ export default function App() {
           setLeftCollapsed(false);
         }
         setMediaRows(mergedMedia);
-        setMusicRows(muRows);
+        setMusicRows(mergeDbStates(muRows));
         setServices(svcs);
         setPlaylistsState(plState);
         void (async () => {
@@ -1359,6 +1360,29 @@ export default function App() {
           );
           break;
         case 'act_download': {
+          if (isMusic || row.type === 'Трек') {
+            if (isTauri && row.stream_url && row.offline_state !== 'offline') {
+              pushToast(`Сохранение трека: ${row.title}…`);
+              void modulesExtBridge
+                .saveMusicTrackOffline(row.stream_url, row.artist || 'Unknown', row.title)
+                .then((savedPath) => {
+                  setMusicRows((prev) =>
+                    prev.map((r) => (r.id === row.id ? { ...r, offline_state: 'offline' } : r))
+                  );
+                  pushToast(`Трек сохранён: ${savedPath}`);
+                })
+                .catch((err) =>
+                  pushToast(`Ошибка сохранения: ${err instanceof Error ? err.message : String(err)}`)
+                );
+            } else {
+              pushToast(
+                row.offline_state === 'offline'
+                  ? `Трек уже сохранён офлайн: ${row.title}`
+                  : `У трека «${row.title}» нет прямой ссылки для скачивания`
+              );
+            }
+            break;
+          }
           const magnetLink =
             row.magnet && row.magnet.trim().startsWith('magnet:')
               ? row.magnet.trim()
@@ -1390,6 +1414,42 @@ export default function App() {
             )
           );
           pushToast(`Добавлено в «Загрузки офлайн»: ${row.title}`);
+          break;
+        }
+        case 'act_dislike': {
+          const prev = musicRows;
+          setMusicRows((cur) => cur.filter((x) => x.id !== row.id));
+          if (deck.currentTrack?.id === row.id) deck.nextTrack();
+          showUndo(`Скрыто из волны: ${row.title}`, () => {
+            setMusicRows(prev);
+            setUndoAction(null);
+          });
+          break;
+        }
+        case 'act_queue_add':
+          setMusicRows((prev) => {
+            const rest = prev.filter((x) => x.id !== row.id);
+            return [...rest, row];
+          });
+          pushToast(`В конец очереди: ${row.title}`);
+          break;
+        case 'act_play_next':
+          setMusicRows((prev) => {
+            const rest = prev.filter((x) => x.id !== row.id);
+            const curIdx = rest.findIndex((x) => x.id === deck.currentTrack?.id);
+            const insertAt = curIdx >= 0 ? curIdx + 1 : 0;
+            rest.splice(insertAt, 0, row);
+            return rest;
+          });
+          pushToast(`Сыграет следующим: ${row.title}`);
+          break;
+        case 'act_add_playlist':
+          toggleField('in_lib', 'В плейлисте / библиотеке', 'Убрано из библиотеки');
+          break;
+        case 'act_lyrics': {
+          const url = `https://www.google.com/search?q=${encodeURIComponent(`${row.artist || ''} ${row.title} текст песни`)}`;
+          void tauriBridge.openExternalUrl(url);
+          pushToast(`Поиск текста: ${row.title}`);
           break;
         }
         case 'act_pause':
@@ -1497,7 +1557,7 @@ export default function App() {
           });
       }
     },
-    [handleCastToTv, handlePlayRow, isMusic, isTauri, lanInfo, mediaRows, musicRows, pushToast, refreshRqbit, runSearchQuery, showUndo]
+    [deck.currentTrack?.id, deck.nextTrack, handleCastToTv, handlePlayRow, isMusic, isTauri, lanInfo, mediaRows, musicRows, pushToast, refreshRqbit, runSearchQuery, showUndo]
   );
 
   const handleToggleInspector = useCallback(() => {
@@ -2174,6 +2234,7 @@ export default function App() {
                         tvCast={deck.tvCast}
                         libraryCount={musicRows.filter((r) => r.liked || r.offline_state === 'offline').length}
                         queueCount={musicRows.length}
+                        waveBusy={waveBusy}
                         onTogglePlay={deck.togglePlay}
                         onStop={deck.stop}
                         onPrev={deck.prevTrack}
@@ -2200,26 +2261,26 @@ export default function App() {
                         onToggleCrossfade={deck.toggleCrossfade}
                         onRebuildWave={() => {
                           if (isTauri) {
-                            pushToast('Подбор треков для «Моей волны»…');
+                            setWaveBusy(true);
                             void modulesExtBridge
                               .buildMusicWave(
                                 deck.waveFilters.genre,
                                 deck.waveFilters.language,
-                                deck.waveFilters.vibe
+                                deck.waveFilters.vibe,
+                                deck.waveFilters.subgenre
                               )
                               .then((rows) => {
                                 if (rows.length > 0) {
-                                  setMusicRows(rows);
+                                  setMusicRows(mergeDbStates(rows));
                                   pushToast(`«Моя волна» обновлена (${rows.length} треков)`);
                                 } else {
-                                  setMusicRows((prev) => [...prev].sort(() => Math.random() - 0.5));
-                                  pushToast('«Моя волна» пересобрана');
+                                  pushToast('По выбранным фильтрам треки не найдены — попробуйте «Сброс»');
                                 }
                               })
                               .catch((err) => {
-                                setMusicRows((prev) => [...prev].sort(() => Math.random() - 0.5));
-                                pushToast(`Офлайн-волна (${err instanceof Error ? err.message : String(err)})`);
-                              });
+                                pushToast(`Ошибка подбора волны: ${err instanceof Error ? err.message : String(err)}`);
+                              })
+                              .finally(() => setWaveBusy(false));
                             return;
                           }
                           setMusicRows((prev) => [...prev].sort(() => Math.random() - 0.5));
@@ -2262,6 +2323,28 @@ export default function App() {
                       onToggleInspector={handleToggleInspector}
                       onPrimaryAction={() => {
                         const q = searchQuery.trim();
+                        if (isMusic) {
+                          if (isTauri) {
+                            setWaveBusy(true);
+                            const op = q
+                              ? modulesExtBridge.searchMusicTracks(q, 35)
+                              : modulesExtBridge.fetchMusicCharts(35);
+                            void op
+                              .then((rows) => {
+                                const merged = mergeDbStates(rows);
+                                setMusicRows(merged);
+                                if (merged.length > 0) setSelectedId(merged[0].id);
+                                pushToast(q ? `Музыка «${q}»: найдено ${merged.length}` : `Чарт обновлён: ${merged.length} треков`);
+                              })
+                              .catch((err) =>
+                                pushToast(`Ошибка поиска музыки: ${err instanceof Error ? err.message : String(err)}`)
+                              )
+                              .finally(() => setWaveBusy(false));
+                          } else {
+                            pushToast(q ? `Поиск музыки (preview): ${q}` : 'Чарт музыки (preview)');
+                          }
+                          return;
+                        }
                         const isMagnet = /^magnet:\?|^[0-9a-f]{32,40}$/i.test(q);
                         if (isMagnet || activeTab === 'releases') {
                           setAddTorrentOpen(true);
@@ -2320,6 +2403,21 @@ export default function App() {
                             setMediaRows(list);
                             pushToast(`Синхронизировано с MatriX: ${list.length}`);
                           });
+                          return;
+                        }
+                        if (isMusic && isTauri) {
+                          setWaveBusy(true);
+                          void modulesExtBridge
+                            .fetchMusicCharts(35)
+                            .then((rows) => {
+                              const merged = mergeDbStates(rows);
+                              setMusicRows(merged);
+                              pushToast(`Чарт музыки обновлён: ${merged.length} треков`);
+                            })
+                            .catch((err) =>
+                              pushToast(`Ошибка чарта: ${err instanceof Error ? err.message : String(err)}`)
+                            )
+                            .finally(() => setWaveBusy(false));
                           return;
                         }
                         if (isSearchTab) {
@@ -2394,12 +2492,21 @@ export default function App() {
                       musicQueueCount={musicRows.length}
                       historyCount={mediaRows.length}
                       favoritesCount={mediaRows.filter((r) => r.in_lib).length}
-                      onOpenMusicFolder={() => void tauriBridge.revealUserDataFolder().then((msg) => pushToast(msg))}
+                      onOpenMusicFolder={() => {
+                        void tauriBridge
+                          .revealDownloadsFolder('Music')
+                          .then((msg) => pushToast(`Открыто: ${msg}`))
+                          .catch((err) => pushToast(`Ошибка папки: ${err instanceof Error ? err.message : String(err)}`));
+                      }}
                       onSeedAllMusic={() => {
                         setMusicRows((prev) =>
                           prev.map((r) => (r.offline_state === 'offline' ? { ...r, status: 'Раздача' } : r))
                         );
-                        pushToast('↑ Запущена раздача всех сохранённых треков');
+                        pushToast('↑ Статус сохранённых треков обновлён (локальная библиотека)');
+                      }}
+                      onOpenMusicSettings={() => {
+                        setActiveTab('settings');
+                        setSettingsSubTab('music');
                       }}
                       onOpenSearchSettings={() => {
                         setActiveTab('settings');
@@ -2422,9 +2529,10 @@ export default function App() {
                     {(activeTab === 'my_wave' || activeTab === 'music' || activeTab === 'my_wave_sub') && (
                       <MusicWaveFilterBar
                         filters={deck.waveFilters}
+                        qualityFilter={qualityFilter}
+                        onQualityFilterChange={setQualityFilter}
                         onChange={(next) => {
                           deck.setWaveFilters(next);
-                          pushToast(`Волна: ${next.genre} · ${next.vibe} · ${next.familiarity}`);
                         }}
                         onReset={deck.resetWaveFilters}
                       />
@@ -2715,7 +2823,7 @@ export default function App() {
                       onDrop={handleStripDrop('top')}
                       style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}
                     >
-                      {telPos === 'above_table' && (
+                      {telPos === 'above_table' && !isMusic && (
                         <TelemetryStripBar
                           telemetry={telemetry}
                           speedHistory={speedHistory}
@@ -2732,7 +2840,7 @@ export default function App() {
                         layout={layout}
                         selectedId={selectedRow?.id || null}
                         checkedIds={checkedIds}
-                        skeletonMode={skeletonMode || (isSearchTab && searchBusy)}
+                        skeletonMode={skeletonMode || (isSearchTab && searchBusy) || (isMusic && waveBusy)}
                         editMode={editMode}
                         onSelect={(row) => {
                           setSelectedId(row.id);

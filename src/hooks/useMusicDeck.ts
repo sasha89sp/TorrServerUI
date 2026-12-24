@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { modulesExtBridge } from '../api/modulesExtBridge';
+import { tauriBridge } from '../api/tauriBridge';
 import type { MediaRow } from '../types/argus';
 import type { WaveFilterState } from '../components/workspace/MusicWaveFilterBar';
 
@@ -24,6 +25,7 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
   const [currentTrackId, setCurrentTrackId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [progressSec, setProgressSec] = useState(0);
+  const [realDurSec, setRealDurSec] = useState<number | null>(null);
   const [volume, setVolume] = useState(0.85);
   const [muted, setMuted] = useState(false);
   const [shuffle, setShuffle] = useState(false);
@@ -34,6 +36,9 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
   const [tvCast, setTvCast] = useState(false);
   const [waveFilters, setWaveFilters] = useState<WaveFilterState>(DEFAULT_WAVE_FILTERS);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const sleepTimeoutRef = useRef<number | null>(null);
+  const cfgLoadedRef = useRef(false);
+  const saveTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -47,9 +52,66 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
       }
       if (typeof cfg.replay_gain_enabled === 'boolean') setReplayGain(cfg.replay_gain_enabled);
       if (typeof cfg.crossfade_enabled === 'boolean') setCrossfade(cfg.crossfade_enabled);
-    }).catch(() => undefined);
+      cfgLoadedRef.current = true;
+    }).catch(() => {
+      cfgLoadedRef.current = true;
+    });
     return () => {
       active = false;
+    };
+  }, []);
+
+  // Persist deck settings back to music_settings.json (debounced).
+  useEffect(() => {
+    if (!cfgLoadedRef.current) return;
+    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(() => {
+      void modulesExtBridge
+        .loadMusicConfig()
+        .then((cur) =>
+          modulesExtBridge.saveMusicConfig({
+            ...cur,
+            volume,
+            repeat_mode: repeatMode,
+            replay_gain_enabled: replayGain,
+            crossfade_enabled: crossfade,
+          })
+        )
+        .catch(() => undefined);
+    }, 450);
+    return () => {
+      if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+    };
+  }, [volume, repeatMode, replayGain, crossfade]);
+
+  // Real sleep timer timeout.
+  useEffect(() => {
+    if (sleepTimeoutRef.current !== null) {
+      window.clearTimeout(sleepTimeoutRef.current);
+      sleepTimeoutRef.current = null;
+    }
+    if (sleepTimerMin > 0) {
+      sleepTimeoutRef.current = window.setTimeout(() => {
+        setIsPlaying(false);
+        setSleepTimerMin(0);
+        onToast('Таймер сна: воспроизведение остановлено');
+      }, sleepTimerMin * 60_000);
+    }
+    return () => {
+      if (sleepTimeoutRef.current !== null) {
+        window.clearTimeout(sleepTimeoutRef.current);
+        sleepTimeoutRef.current = null;
+      }
+    };
+  }, [sleepTimerMin, onToast]);
+
+  // Cleanup audio element on unmount.
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.src = '';
+      }
     };
   }, []);
 
@@ -65,8 +127,8 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
   );
 
   const durationSec = useMemo(
-    () => parseDurationToSec(currentTrack?.duration),
-    [currentTrack?.duration]
+    () => (realDurSec && Number.isFinite(realDurSec) && realDurSec > 0 ? Math.round(realDurSec) : parseDurationToSec(currentTrack?.duration)),
+    [realDurSec, currentTrack?.duration]
   );
 
   const playTrack = (row: MediaRow) => {
@@ -76,10 +138,16 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     }
     setCurrentTrackId(row.id);
     setProgressSec(0);
+    setRealDurSec(null);
+    if (tauriBridge.isTauri() && !row.stream_url?.trim()) {
+      onToast(`У трека «${row.title}» нет прямой ссылки для воспроизведения`);
+      setIsPlaying(false);
+      return;
+    }
     setIsPlaying(true);
   };
 
-  const nextTrack = () => {
+  const nextTrack = useCallback(() => {
     if (musicRows.length === 0) return;
     const idx = musicRows.findIndex((r) => r.id === currentTrack?.id);
     const nextIdx = shuffle
@@ -87,22 +155,25 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
       : (idx + 1) % musicRows.length;
     setCurrentTrackId(musicRows[nextIdx].id);
     setProgressSec(0);
+    setRealDurSec(null);
     setIsPlaying(true);
-  };
+  }, [currentTrack?.id, musicRows, shuffle]);
 
-  const prevTrack = () => {
+  const prevTrack = useCallback(() => {
     if (musicRows.length === 0) return;
     const idx = musicRows.findIndex((r) => r.id === currentTrack?.id);
     const prevIdx = idx <= 0 ? musicRows.length - 1 : idx - 1;
     setCurrentTrackId(musicRows[prevIdx].id);
     setProgressSec(0);
+    setRealDurSec(null);
     setIsPlaying(true);
-  };
+  }, [currentTrack?.id, musicRows]);
 
   // Real HTML5 audio playback when the current track has a direct `stream_url`.
   useEffect(() => {
     const url = currentTrack?.stream_url?.trim() || '';
     if (!url) {
+      setRealDurSec(null);
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current.src = '';
@@ -117,13 +188,22 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     if (audio.src !== url) {
       audio.src = url;
       audio.currentTime = 0;
+      setRealDurSec(null);
     }
     audio.volume = muted ? 0 : Math.max(0, Math.min(1, volume));
     if (isPlaying) {
-      void audio.play().catch(() => undefined);
+      void audio.play().catch((err) => {
+        setIsPlaying(false);
+        onToast(`Не удалось воспроизвести: ${err instanceof Error ? err.message : String(err)}`);
+      });
     } else {
       audio.pause();
     }
+    const onMeta = () => {
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        setRealDurSec(audio.duration);
+      }
+    };
     const onTime = () => setProgressSec(Math.floor(audio.currentTime || 0));
     const onEnded = () => {
       if (repeatMode === 'one') {
@@ -135,16 +215,21 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
         setIsPlaying(false);
       }
     };
+    audio.addEventListener('loadedmetadata', onMeta);
+    audio.addEventListener('durationchange', onMeta);
     audio.addEventListener('timeupdate', onTime);
     audio.addEventListener('ended', onEnded);
     return () => {
+      audio.removeEventListener('loadedmetadata', onMeta);
+      audio.removeEventListener('durationchange', onMeta);
       audio.removeEventListener('timeupdate', onTime);
       audio.removeEventListener('ended', onEnded);
     };
-  }, [currentTrack?.stream_url, isPlaying, muted, volume, repeatMode, shuffle]);
+  }, [currentTrack?.stream_url, isPlaying, muted, volume, repeatMode, shuffle, nextTrack, onToast]);
 
+  // Preview-only fallback ticker (disabled inside Tauri when stream_url is missing).
   useEffect(() => {
-    if (!isPlaying || !currentTrack || currentTrack.stream_url) return;
+    if (tauriBridge.isTauri() || !isPlaying || !currentTrack || currentTrack.stream_url) return;
     const timer = window.setInterval(() => {
       setProgressSec((prev) => {
         if (prev + 1 >= durationSec) {
@@ -160,7 +245,14 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [isPlaying, currentTrack, durationSec, repeatMode, shuffle, musicRows.length]);
+  }, [isPlaying, currentTrack, durationSec, repeatMode, shuffle, nextTrack]);
+
+  const seek = (sec: number) => {
+    setProgressSec(sec);
+    if (audioRef.current && currentTrack?.stream_url) {
+      audioRef.current.currentTime = Math.max(0, Math.min(durationSec, sec));
+    }
+  };
 
   const cycleRepeat = () => {
     setRepeatMode((prev) => {
@@ -204,17 +296,24 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     tvCast,
     waveFilters,
     setVolume,
-    setProgressSec,
+    setProgressSec: seek,
     setWaveFilters,
     resetWaveFilters,
     playTrack,
     togglePlay: () => {
       if (!currentTrack) return;
+      if (!isPlaying && tauriBridge.isTauri() && !currentTrack.stream_url?.trim()) {
+        onToast(`У трека «${currentTrack.title}» нет прямой ссылки для воспроизведения`);
+        return;
+      }
       setIsPlaying((v) => !v);
     },
     stop: () => {
       setIsPlaying(false);
       setProgressSec(0);
+      if (audioRef.current) {
+        audioRef.current.currentTime = 0;
+      }
     },
     prevTrack,
     nextTrack,
@@ -231,7 +330,7 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     toggleCrossfade: () => setCrossfade((v) => !v),
     toggleTvCast: () => {
       setTvCast((v) => {
-        onToast(!v ? 'Аудиопоток переключён на Smart TV / DLNA' : 'Трансляция аудио на ТВ остановлена');
+        onToast(!v ? 'Режим отправки аудио на ТВ включён' : 'Трансляция аудио на ТВ остановлена');
         return !v;
       });
     },

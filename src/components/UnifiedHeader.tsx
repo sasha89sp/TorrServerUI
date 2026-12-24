@@ -59,6 +59,7 @@ interface UnifiedHeaderProps {
   favoritesCount?: number;
   onOpenMusicFolder?: () => void;
   onSeedAllMusic?: () => void;
+  onOpenMusicSettings?: () => void;
   onOpenSearchSettings?: () => void;
   onOpenImportExport?: () => void;
   hideSpeedInRow2?: boolean;
@@ -119,6 +120,7 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
   favoritesCount = 0,
   onOpenMusicFolder,
   onSeedAllMusic,
+  onOpenMusicSettings,
   onOpenSearchSettings,
   onOpenImportExport,
   hideSpeedInRow2 = false,
@@ -129,8 +131,10 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
 }) => {
   const headerRef = useRef<HTMLElement | null>(null);
   const moreRef = useRef<HTMLDivElement | null>(null);
+  const musicActRef = useRef<HTMLDivElement | null>(null);
   const [headerW, setHeaderW] = useState(1100);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [musicActOpen, setMusicActOpen] = useState(false);
   const [searchPeriodLocal, setSearchPeriodLocal] = useState('all');
   const [searchTypeLocal, setSearchTypeLocal] = useState('all');
   const [searchTrackerLocal, setSearchTrackerLocal] = useState('all');
@@ -164,13 +168,14 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!moreOpen) return;
+    if (!moreOpen && !musicActOpen) return;
     const onDown = (e: MouseEvent) => {
-      if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
+      if (moreOpen && moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
+      if (musicActOpen && musicActRef.current && !musicActRef.current.contains(e.target as Node)) setMusicActOpen(false);
     };
     window.addEventListener('mousedown', onDown);
     return () => window.removeEventListener('mousedown', onDown);
-  }, [moreOpen]);
+  }, [moreOpen, musicActOpen]);
 
   const { shown: rightShown, more: moreIds } = useMemo(
     () => splitRow1RightOverflow(headerConfig, activeTab, headerW),
@@ -191,6 +196,7 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
     );
 
   const showRow2 =
+    !isMusic &&
     layout.header_rows >= 2 &&
     (isVisibleAt('filters_chips', 'row2_left') ||
       isVisibleAt('period_select', 'row2_right') ||
@@ -306,8 +312,6 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                 <div className="seg-row" style={{ width: 'auto' }}>
                   {[
                     { id: 'my_wave' as TabId, lbl: 'Моя волна' },
-                    { id: 'top' as TabId, lbl: 'Топ' },
-                    { id: 'search' as TabId, lbl: 'Поиск' },
                     { id: 'my_tracks' as TabId, lbl: `Мои треки (${musicTracksCount})` },
                     { id: 'queue' as TabId, lbl: `Очередь (${musicQueueCount})` },
                     { id: 'music_playlists' as TabId, lbl: 'Плейлисты' },
@@ -323,24 +327,44 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                     </button>
                   ))}
                 </div>
-                <UiButton
-                  size="xs"
-                  onClick={() => {
-                    if (onOpenMusicFolder) onOpenMusicFolder();
-                    else onToast('Папка музыки открыта');
-                  }}
-                >
-                  Папка музыки
-                </UiButton>
-                <UiButton
-                  size="xs"
-                  onClick={() => {
-                    if (onSeedAllMusic) onSeedAllMusic();
-                    else onToast('↑ Запущена раздача всех сохранённых треков');
-                  }}
-                >
-                  ↑ Раздавать все
-                </UiButton>
+                <div ref={musicActRef} style={{ position: 'relative' }}>
+                  <button
+                    type="button"
+                    className={`argus-btn xs${musicActOpen ? ' accent' : ''}`}
+                    onClick={() => setMusicActOpen((v) => !v)}
+                  >
+                    <span>Действия</span>
+                    <ArgusIcon name="chevron-down" size={11} />
+                  </button>
+                  {musicActOpen && (
+                    <div className="vt-ctx-menu" style={{ position: 'absolute', left: 0, top: 'calc(100% + 4px)', minWidth: 204, zIndex: 50 }}>
+                      <button type="button" className="vt-ctx-item" onClick={() => { setTopSource('chart'); setMusicActOpen(false); }}>
+                        <ArgusIcon name={topSource === 'chart' ? 'check' : 'music'} size={13} /> Источник: Чарт
+                      </button>
+                      <button type="button" className="vt-ctx-item" onClick={() => { setTopSource('trackers'); setMusicActOpen(false); }}>
+                        <ArgusIcon name={topSource === 'trackers' ? 'check' : 'layers'} size={13} /> Источник: Трекеры
+                      </button>
+                      <div className="vt-ctx-sep" />
+                      <button type="button" className="vt-ctx-item" onClick={() => { onRefresh(); setMusicActOpen(false); }}>
+                        <ArgusIcon name="refresh" size={13} /> Обновить чарт
+                      </button>
+                      <button type="button" className="vt-ctx-item" onClick={() => { if (onOpenMusicFolder) onOpenMusicFolder(); setMusicActOpen(false); }}>
+                        <ArgusIcon name="folder" size={13} /> Папка музыки
+                      </button>
+                      <button type="button" className="vt-ctx-item" onClick={() => { if (onSeedAllMusic) onSeedAllMusic(); setMusicActOpen(false); }}>
+                        <ArgusIcon name="arrow-up" size={13} /> Раздавать все
+                      </button>
+                      {onOpenMusicSettings && (
+                        <>
+                          <div className="vt-ctx-sep" />
+                          <button type="button" className="vt-ctx-item" onClick={() => { onOpenMusicSettings(); setMusicActOpen(false); }}>
+                            <ArgusIcon name="settings" size={13} /> Настройки музыки
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
@@ -454,11 +478,13 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                   }
                 }}
                 placeholder={
-                  activeTab === 'offline_downloads'
-                    ? 'Фильтр загрузок или magnet: / infohash…'
-                    : activeTab === 'releases'
-                      ? 'Поиск или вставьте magnet: / infohash…'
-                      : 'Поиск фильмов, музыки, трекера…'
+                  isMusic
+                    ? 'Поиск треков, исполнителей, альбомов…'
+                    : activeTab === 'offline_downloads'
+                      ? 'Фильтр загрузок или magnet: / infohash…'
+                      : activeTab === 'releases'
+                        ? 'Поиск или вставьте magnet: / infohash…'
+                        : 'Поиск фильмов, музыки, трекера…'
                 }
               />
               {searchQuery ? (

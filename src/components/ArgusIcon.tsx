@@ -45,6 +45,8 @@ import {
   Settings,
   Share2,
   Shield,
+  SkipBack,
+  SkipForward,
   SlidersHorizontal,
   Sparkles,
   Square,
@@ -56,6 +58,8 @@ import {
   Tv,
   Unlock,
   Users,
+  Volume2,
+  VolumeX,
   X,
   Zap,
 } from 'lucide-react';
@@ -127,6 +131,10 @@ export const ArgusIcon: React.FC<ArgusIconProps> = ({ name, size = 15, className
     case 'share': return <Share2 {...props} />;
     case 'thumbs-down': return <ThumbsDown {...props} />;
     case 'thumbs-up': return <ThumbsUp {...props} />;
+    case 'skip-back': return <SkipBack {...props} />;
+    case 'skip-forward': return <SkipForward {...props} />;
+    case 'volume': return <Volume2 {...props} />;
+    case 'volume-x': return <VolumeX {...props} />;
     case 'zap': return <Zap {...props} />;
     default: return <Info {...props} />;
   }

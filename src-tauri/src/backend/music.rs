@@ -362,11 +362,16 @@ pub async fn build_wave_tracks(
     genre: &str,
     language: &str,
     vibe: &str,
+    subgenre: &str,
 ) -> Result<Vec<Value>, String> {
     let mut parts: Vec<&str> = Vec::new();
     let g = genre.trim();
     if !g.is_empty() && g != "Все" {
         parts.push(g);
+    }
+    let sg = subgenre.trim();
+    if !sg.is_empty() && sg != "Любой" {
+        parts.push(sg);
     }
     let l = language.trim();
     if l.eq_ignore_ascii_case("Русский") {

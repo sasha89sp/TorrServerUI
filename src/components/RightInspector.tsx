@@ -146,6 +146,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     layout.zones.inspector.grid === 'inherit' ? design.grid.mode : layout.zones.inspector.grid;
 
   const isMusicRow = row?.type === 'Трек' || row?.type === 'Альбом' || row?.type === 'Плейлист';
+  const isOnlineMusic = Boolean(isMusicRow && row && row.files.length === 0 && row.tracker !== 'rqbit');
+  const activeInspTab: InspectorTab = isOnlineMusic ? 'overview' : tab;
   const healthPct = row
     ? Math.max(5, Math.min(100, Math.round((row.seeds / Math.max(1, row.seeds + row.leechers)) * 100)))
     : 0;
@@ -214,17 +216,20 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   </button>
                 ))
               : (
-                  [
-                    ['overview', 'Обзор'],
-                    ['files', `Файлы${row ? ` (${row.files.length})` : ''}`],
-                    ['peers', 'Пиры'],
-                    ['frames', 'Кадры'],
-                  ] as [InspectorTab, string][]
+                  (isOnlineMusic
+                    ? ([['overview', 'Обзор']] as [InspectorTab, string][])
+                    : ([
+                        ['overview', 'Обзор'],
+                        ['files', `Файлы${row ? ` (${row.files.length})` : ''}`],
+                        ['peers', 'Пиры'],
+                        ['frames', 'Кадры'],
+                      ] as [InspectorTab, string][])
+                  )
                 ).map(([id, label]) => (
                   <button
                     key={id}
                     type="button"
-                    className={`z6-tab${tab === id ? ' active' : ''}`}
+                    className={`z6-tab${activeInspTab === id ? ' active' : ''}`}
                     onClick={() => setTab(id)}
                   >
                     {label}
@@ -355,7 +360,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   onOpenStorageSettings={onOpenStorageSettings}
                   onToast={onToast}
                 />
-              ) : tab === 'overview' ? (
+              ) : activeInspTab === 'overview' ? (
                 <>
                   {!isMusicRow && (
                     <div className="z6-block" style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
@@ -509,7 +514,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 </>
               ) : null}
 
-              {activeTab !== 'offline_downloads' && tab === 'files' && (
+              {activeTab !== 'offline_downloads' && activeInspTab === 'files' && (
                 <div className="z6-block">
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 6, flexWrap: 'wrap' }}>
                     <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'var(--text-muted)', cursor: 'pointer' }}>
@@ -594,7 +599,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 </div>
               )}
 
-              {activeTab !== 'offline_downloads' && tab === 'peers' && (
+              {activeTab !== 'offline_downloads' && activeInspTab === 'peers' && (
                 <div className="z6-block">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                     <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>Здоровье раздачи</span>
@@ -641,7 +646,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 </div>
               )}
 
-              {activeTab !== 'offline_downloads' && tab === 'frames' && (
+              {activeTab !== 'offline_downloads' && activeInspTab === 'frames' && (
                 <div className="z6-block">
                   <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 8 }}>
                     Постер и кадры
