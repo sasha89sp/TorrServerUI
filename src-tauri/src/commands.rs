@@ -20,6 +20,8 @@ use crate::AppState;
 #[cfg(desktop)]
 const RUTRACKER_AUTH_LABEL: &str = "rutracker-auth";
 #[cfg(desktop)]
+const IN_APP_BROWSER_LABEL: &str = "asrx-browser";
+#[cfg(desktop)]
 const RUTRACKER_LOGIN_URL: &str = "https://rutracker.org/forum/login.php";
 
 #[derive(Debug, Clone, Serialize)]
@@ -188,6 +190,47 @@ pub async fn open_rutracker_auth_window(app: AppHandle) -> Result<(), String> {
             .center()
             .build()
             .map_err(|err| format!("Failed to open RuTracker auth window: {err}"))?;
+        Ok(())
+    }
+}
+
+#[tauri::command]
+pub async fn open_in_app_browser(
+    app: AppHandle,
+    url: String,
+    title: Option<String>,
+) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !trimmed.starts_with("https://") && !trimmed.starts_with("http://") {
+        return Err("Разрешены только http:// и https:// ссылки".to_string());
+    }
+    #[cfg(not(desktop))]
+    {
+        return crate::commands_system::open_external_url(app, trimmed.to_string());
+    }
+    #[cfg(desktop)]
+    {
+        let parsed = Url::parse(trimmed)
+            .map_err(|err| format!("Некорректный URL для встроенного браузера: {err}"))?;
+        let win_title = title
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty())
+            .unwrap_or_else(|| "Браузер AsrX".to_string());
+        if let Some(existing) = app.get_webview_window(IN_APP_BROWSER_LABEL) {
+            let _ = existing.navigate(parsed);
+            let _ = existing.set_title(&win_title);
+            let _ = existing.show();
+            let _ = existing.unminimize();
+            let _ = existing.set_focus();
+            return Ok(());
+        }
+        WebviewWindowBuilder::new(&app, IN_APP_BROWSER_LABEL, WebviewUrl::External(parsed))
+            .title(&win_title)
+            .inner_size(1180.0, 760.0)
+            .resizable(true)
+            .center()
+            .build()
+            .map_err(|err| format!("Не удалось открыть встроенный браузер: {err}"))?;
         Ok(())
     }
 }

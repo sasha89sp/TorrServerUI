@@ -285,6 +285,7 @@ pub fn run() {
             commands::save_settings_split,
             commands::apply_os_icon,
             commands::open_rutracker_auth_window,
+            commands::open_in_app_browser,
             commands::load_table_tabs,
             commands::save_table_tabs,
             commands::load_header_config,

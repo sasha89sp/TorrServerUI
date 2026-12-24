@@ -178,6 +178,27 @@ function pushTauriActivityEvent(ev: ActivityEvent): void {
   emitTauriActivity();
 }
 
+export type BrowserOpenMode = 'internal' | 'external';
+const BROWSER_OPEN_MODE_KEY = 'asrx_browser_open_mode_v1';
+
+export function getBrowserOpenMode(): BrowserOpenMode {
+  try {
+    return window.localStorage.getItem(BROWSER_OPEN_MODE_KEY) === 'external'
+      ? 'external'
+      : 'internal';
+  } catch {
+    return 'internal';
+  }
+}
+
+export function setBrowserOpenMode(mode: BrowserOpenMode): void {
+  try {
+    window.localStorage.setItem(BROWSER_OPEN_MODE_KEY, mode);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export const tauriBridge = {
   isTauri: isTauriRuntime,
 
@@ -1035,12 +1056,27 @@ export const tauriBridge = {
     return `AsrX_diag_preview.${format}`;
   },
 
-  async openExternalUrl(url: string): Promise<void> {
+  async openExternalUrl(
+    url: string,
+    opts?: { forceExternal?: boolean; title?: string }
+  ): Promise<void> {
     const trimmed = url.trim();
     if (!/^https?:\/\//i.test(trimmed)) {
       throw new Error('Разрешены только http:// и https:// ссылки');
     }
     if (isTauriRuntime()) {
+      const mode = getBrowserOpenMode();
+      if (!opts?.forceExternal && mode === 'internal') {
+        try {
+          await invokeTauri('open_in_app_browser', {
+            url: trimmed,
+            title: opts?.title ?? null,
+          });
+          return;
+        } catch {
+          // Fallback to system browser if built-in WebView window cannot open.
+        }
+      }
       await invokeTauri('open_external_url', { url: trimmed });
       return;
     }

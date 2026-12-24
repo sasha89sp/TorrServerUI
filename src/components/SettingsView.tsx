@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { parityBridge } from '../api/parityBridge';
-import { tauriBridge } from '../api/tauriBridge';
+import { getBrowserOpenMode, setBrowserOpenMode, tauriBridge, type BrowserOpenMode } from '../api/tauriBridge';
 import { ARGUS_THEMES, SETTINGS_TABS } from '../data/argusCatalog';
 import { DEFAULT_BOTTOM_WIDGETS } from './BottomStatusBar';
 import type {
@@ -111,6 +111,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [wakeLock, setWakeLock] = useState(() => loadOsPrefs().wakeLock ?? false);
   const [osNotif, setOsNotif] = useState(() => loadOsPrefs().osNotif ?? true);
   const [lanRefreshWake, setLanRefreshWake] = useState(() => loadOsPrefs().lanRefreshWake ?? true);
+  const [browserMode, setBrowserMode] = useState<BrowserOpenMode>(() => getBrowserOpenMode());
 
   useEffect(() => {
     try {
@@ -515,6 +516,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       { value: 'system_default', label: 'Системный' },
                     ]}
                     onChange={(v) => patchPortable('player_mode', v as AppSettingsSplit['portable']['player_mode'])}
+                  />
+                }
+              />
+              <UiSettingsRow
+                icon="globe"
+                title="Открытие ссылок и трейлеров"
+                subtitle="Где открывать трейлеры, MatriX Web и веб-страницы"
+                statusNode={<UiBadge tone={browserMode === 'internal' ? 'emerald' : 'default'}>{browserMode === 'internal' ? 'Встроенный' : 'Внешний'}</UiBadge>}
+                controlNode={
+                  <UiSelect
+                    value={browserMode}
+                    options={[
+                      { value: 'internal', label: 'Встроенный браузер (WebView)' },
+                      { value: 'external', label: 'Внешний браузер (Chrome / ОС)' },
+                    ]}
+                    onChange={(v) => {
+                      const next = v === 'external' ? 'external' : 'internal';
+                      setBrowserMode(next);
+                      setBrowserOpenMode(next);
+                      onToast(
+                        next === 'internal'
+                          ? 'Ссылки и трейлеры теперь открываются во встроенном браузере AsrX'
+                          : 'Ссылки и трейлеры теперь открываются во внешнем браузере'
+                      );
+                    }}
                   />
                 }
               />
