@@ -3,6 +3,7 @@
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
 ## [1.5.1] - 2026-12-24
+- **Фикс краша инициализации UI (`Cannot access 'ca' before initialization`, `src/App.tsx`):** удалена лишняя дублирующая строка `assignRowToPlaylistByNameRef.current = assignRowToPlaylistByName;` до объявления `useCallback` (была на строке 892, вызывала `ReferenceError` TDZ / `TS2448` при запуске в минифицированной сборке); рабочее присваивание сохранено после объявления на строке 1057.
 - **Снижение нагрузки CPU, исправление сортировки таблиц, диагностика SQLite, музыка, Android APK и группировка Windows (`6cc56c5` → `249adaf`):**
   - **Android APK (`eeba450`, `.github/workflows/build-tauri.yml`):** удалён устаревший `android:extractNativeLibs="true"` из `AndroidManifest.xml`, вместо него в `build.gradle.kts` добавлен `packaging { jniLibs { useLegacyPackaging = true } }` (совместимость с AGP 9 / Gradle 9.9).
   - **Дерево процессов Windows (`2a0a3ea`, `src-tauri/src/lib.rs`):** для `wireproxy` и `lyrebird` включён `restart_orphan = true`, чтобы все 7 фоновых сайдкаров группировались под `> AsrX` в Диспетчере задач Windows.

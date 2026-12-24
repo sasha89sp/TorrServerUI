@@ -889,7 +889,6 @@ export default function App() {
     },
     [playlistsState.playlists, pushToast, refreshPlaylists]
   );
-  assignRowToPlaylistByNameRef.current = assignRowToPlaylistByName;
 
   const patchLampaTvPrefs = useCallback((patch: Partial<LampaTvPrefs>) => {
     setLampaTvPrefs((prev) => {
