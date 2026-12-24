@@ -255,8 +255,23 @@ async fn try_imdb_suggest(http: &Client, term: &str) -> Option<ResolvedMetadata>
         return None;
     }
     let first_ch = trimmed.chars().next()?;
+    // IMDb suggestion v3 does not match purely Cyrillic titles reliably; avoid bogus foreign hits.
+    let latin_query: String = trimmed
+        .split_whitespace()
+        .filter(|w| w.chars().all(|c| c.is_ascii_alphanumeric()))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let latin_alpha_count = latin_query.chars().filter(|c| c.is_ascii_alphabetic()).count();
+    let q_use = if first_ch.is_ascii_alphanumeric() && trimmed.is_ascii() {
+        trimmed.to_string()
+    } else if latin_alpha_count >= 3 {
+        latin_query
+    } else {
+        return None;
+    };
+    let q_first = q_use.chars().next()?;
     let mut encoded = String::new();
-    for b in trimmed.as_bytes() {
+    for b in q_use.as_bytes() {
         if b.is_ascii_alphanumeric() || matches!(*b, b'-' | b'_' | b'.') {
             encoded.push(*b as char);
         } else if *b == b' ' {
@@ -265,11 +280,7 @@ async fn try_imdb_suggest(http: &Client, term: &str) -> Option<ResolvedMetadata>
             encoded.push_str(&format!("%{b:02X}"));
         }
     }
-    let url_str = if first_ch.is_ascii_alphanumeric() {
-        format!("https://v3.sg.media-imdb.com/suggestion/{first_ch}/{encoded}.json")
-    } else {
-        format!("https://v3.sg.media-imdb.com/suggestion/x/{encoded}.json")
-    };
+    let url_str = format!("https://v3.sg.media-imdb.com/suggestion/{q_first}/{encoded}.json");
     let resp = http.get(&url_str).timeout(Duration::from_secs(6)).send().await.ok()?;
     if !resp.status().is_success() {
         return None;
@@ -430,6 +441,9 @@ pub async fn resolve_media_metadata(
     if result.is_none() && cyr && cfg.prefer_ru_for_cyrillic && cfg.enable_itunes {
         result = try_itunes_ru(http, &term).await;
     }
+    if result.is_none() && cyr && cfg.prefer_ru_for_cyrillic && cfg.enable_ruwiki {
+        result = try_ruwiki(http, &term).await;
+    }
     if result.is_none() && is_series && cfg.enable_tvmaze {
         result = try_tvmaze(http, &term).await;
     }
@@ -442,7 +456,7 @@ pub async fn resolve_media_metadata(
     if result.is_none() && cfg.enable_tvmaze && !is_series {
         result = try_tvmaze(http, &term).await;
     }
-    if result.is_none() && cfg.enable_ruwiki {
+    if result.is_none() && cfg.enable_ruwiki && !(cyr && cfg.prefer_ru_for_cyrillic) {
         result = try_ruwiki(http, &term).await;
     }
 

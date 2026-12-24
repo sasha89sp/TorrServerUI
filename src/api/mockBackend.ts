@@ -248,7 +248,7 @@ export function startMockTelemetry(fn: (t: LiveTelemetry) => void): () => void {
       ram_mb: Math.round(jitter(184, 14)),
       awg_mode: awgMode,
       tor_on: false,
-      webdav_rev: 1042,
+      webdav_rev: 0,
       active_torrents: 2,
       offline_count: 3,
       free_disk_gb: 142.8,

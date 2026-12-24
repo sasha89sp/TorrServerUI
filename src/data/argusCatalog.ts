@@ -242,7 +242,7 @@ export const DEMO_SERVICES: ServiceItem[] = [
   { id: 'matrix', label: 'MatriX LAN', value: '192.168.1.24:8090', status: 'ok', copy_value: 'http://192.168.1.24:8090' },
   { id: 'matrix_web', label: 'MatriX.xxx', value: 'Открыть', status: 'muted', action: 'open_matrix' },
   { id: 'awg', label: 'AmneziaWG', value: 'Авто', status: 'accent', action: 'toggle_awg' },
-  { id: 'webdav', label: 'WebDAV', value: 'rev. 1042', status: 'ok', action: 'sync_webdav' },
+  { id: 'webdav', label: 'WebDAV', value: 'rev. 0', status: 'ok', action: 'sync_webdav' },
 ];
 
 export const DEMO_MEDIA_ROWS: MediaRow[] = [

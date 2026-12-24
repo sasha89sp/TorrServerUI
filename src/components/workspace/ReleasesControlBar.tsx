@@ -37,17 +37,6 @@ interface ReleasesControlBarProps {
   onPasteFromClipboard?: () => void;
 }
 
-function fmtSpeed(bps: number): string {
-  if (bps >= 1_000_000) return `${(bps / 1_000_000).toFixed(1)} МБ/с`;
-  if (bps >= 1_000) return `${Math.round(bps / 1_000)} КБ/с`;
-  return `${bps} Б/с`;
-}
-
-function fmtCache(bytes: number): string {
-  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} ГБ`;
-  return `${Math.round(bytes / (1024 * 1024))} МБ`;
-}
-
 const RELEASE_CHIPS: { key: ReleaseFilterKey; label: string }[] = [
   { key: 'all', label: 'Все' },
   { key: 'fav', label: 'Избранное' },
@@ -62,8 +51,6 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
   counts,
   selectedCount,
   clipboardMonitor,
-  telemetry,
-  speedHistory,
   onSelectFilter,
   onToggleClipboard,
   onOpenAddTorrent,
@@ -86,7 +73,6 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
   onPickTorrentFile,
   onPasteFromClipboard,
 }) => {
-  const maxSpd = Math.max(1, ...speedHistory);
   const [magnetDraft, setMagnetDraft] = React.useState('');
   const [activePlLocal, setActivePlLocal] = React.useState('Все');
   const [sortModeLocal, setSortModeLocal] = React.useState('new');
@@ -195,7 +181,7 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
         <UiButton size="xs" onClick={onDropRamCache}><ArgusIcon name="refresh" size={11} /> Сброс кэша</UiButton>
       </div>
 
-      {/* Row 2: Smart playlist tabs + telemetry + filter chips */}
+      {/* Row 2: Smart playlist tabs */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
           <button
@@ -227,27 +213,6 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
           ))}
           <UiButton size="xs" onClick={onOpenPlaylistsManager ?? onOpenAddTorrent}>+ Новый</UiButton>
           <UiButton size="xs" onClick={onExportM3uAll}>Плейлист ↓</UiButton>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 16 }} title="История скорости загрузки">
-            {speedHistory.slice(-14).map((v, idx) => (
-              <span
-                key={idx}
-                style={{
-                  width: 3,
-                  height: `${Math.max(16, Math.round((v / maxSpd) * 100))}%`,
-                  borderRadius: 1,
-                  background: v > 0 ? 'var(--emerald)' : 'var(--border)',
-                  opacity: 0.6 + 0.4 * (idx / 14),
-                }}
-              />
-            ))}
-          </div>
-          <span className="mono tnum" style={{ fontSize: 10.6, color: 'var(--emerald)' }}>↓ {fmtSpeed(telemetry.dl_bps)}</span>
-          <span className="mono tnum" style={{ fontSize: 10.6, color: 'var(--text-muted)' }}>↑ {fmtSpeed(telemetry.ul_bps)}</span>
-          <span className="mono tnum" style={{ fontSize: 10.6, color: 'var(--text-muted)' }}>Кэш: {fmtCache(telemetry.cache_bytes)}</span>
-          <span className="mono tnum" style={{ fontSize: 10.6, color: telemetry.online ? 'var(--emerald)' : 'var(--rose)' }}>{telemetry.ping_ms} мс</span>
         </div>
       </div>
 

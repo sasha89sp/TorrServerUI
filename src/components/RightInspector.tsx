@@ -449,9 +449,11 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   </div>
 
                   <div className="z6-block">
-                    <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 5 }}>Описание</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 5 }}>
+                      Описание{resolvedMeta?.source ? ` (${resolvedMeta.source})` : ''}
+                    </div>
                     <div style={{ fontSize: 11.6, color: 'var(--text-muted)', lineHeight: 1.45 }}>
-                      {row.description}
+                      {resolvedMeta?.description || row.description}
                     </div>
                     <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 10, marginBottom: 4 }}>
                       Личная заметка (SQLite)

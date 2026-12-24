@@ -800,7 +800,7 @@ export default function App() {
     return {
       all: mediaRows.length,
       fav: mediaRows.filter((r) => r.in_lib).length,
-      '4k': mediaRows.filter((r) => r.quality === '2160p' || r.hdr !== '—').length,
+      '4k': mediaRows.filter((r) => r.quality === '2160p' || (r.hdr !== '—' && r.hdr !== 'SDR')).length,
       series: mediaRows.filter((r) => r.type === 'Сериал').length,
       cached: mediaRows.filter((r) => r.status.includes('Кэш') || r.status === 'Активна' || r.status === 'Загрузка').length,
       done: mediaRows.filter((r) => r.progress >= 1 || r.status.includes('Офлайн')).length,
@@ -847,7 +847,7 @@ export default function App() {
       }
       if (activeTab === 'releases') {
         if (releaseFilter === 'fav' && !row.in_lib) return false;
-        if (releaseFilter === '4k' && row.quality !== '2160p' && row.hdr === '—') return false;
+        if (releaseFilter === '4k' && row.quality !== '2160p' && (row.hdr === '—' || row.hdr === 'SDR')) return false;
         if (releaseFilter === 'series' && row.type !== 'Сериал') return false;
         if (releaseFilter === 'cached' && !row.status.includes('Кэш') && row.status !== 'Активна' && row.status !== 'Загрузка') return false;
         if (releaseFilter === 'done' && row.progress < 1 && !row.status.includes('Офлайн')) return false;

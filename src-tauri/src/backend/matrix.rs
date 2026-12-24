@@ -257,7 +257,7 @@ pub fn matrix_item_to_media_row(item: Value) -> Value {
         "eta": if progress >= 1.0 { "Готово" } else { "Поток" },
         "status": if seeds > 0 { "Раздача" } else { "В сети" },
         "date_ts": date_ts_ms,
-        "in_lib": true,
+        "in_lib": false,
         "watched": false,
         "resume": "00:00",
         "opens": 0,
