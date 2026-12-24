@@ -13,6 +13,17 @@ export function parseDurationToSec(dur?: string): number {
   return 240;
 }
 
+function parseReplayGainFactor(rgain?: string, enabled = true): number {
+  if (!enabled) return 1.0;
+  if (!rgain || rgain === '—') return 0.94;
+  const m = rgain.match(/([+-]?\d+(?:[.,]\d+)?)/);
+  if (!m) return 0.94;
+  const db = Number(m[1].replace(',', '.'));
+  if (!Number.isFinite(db)) return 0.94;
+  const clampedDb = Math.max(-18, Math.min(6, db));
+  return Math.max(0.1, Math.min(1.5, Math.pow(10, clampedDb / 20)));
+}
+
 const DEFAULT_WAVE_FILTERS: WaveFilterState = {
   genre: 'Все',
   subgenre: 'Любой',
@@ -26,6 +37,7 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
   const [isPlaying, setIsPlaying] = useState(false);
   const [progressSec, setProgressSec] = useState(0);
   const [realDurSec, setRealDurSec] = useState<number | null>(null);
+  const [resolvedUrl, setResolvedUrl] = useState<string>('');
   const [volume, setVolume] = useState(0.85);
   const [muted, setMuted] = useState(false);
   const [shuffle, setShuffle] = useState(false);
@@ -35,30 +47,30 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
   const [crossfade, setCrossfade] = useState(false);
   const [tvCast, setTvCast] = useState(false);
   const [waveFilters, setWaveFilters] = useState<WaveFilterState>(DEFAULT_WAVE_FILTERS);
+
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const gainNodeRef = useRef<GainNode | null>(null);
+  const webAudioReadyRef = useRef(false);
   const sleepTimeoutRef = useRef<number | null>(null);
   const cfgLoadedRef = useRef(false);
   const saveTimerRef = useRef<number | null>(null);
+  const lastResolvedRawRef = useRef<string>('');
+  const fadeOutTriggeredRef = useRef<boolean>(false);
 
   useEffect(() => {
     let active = true;
     void modulesExtBridge.loadMusicConfig().then((cfg) => {
       if (!active || !cfg) return;
-      if (typeof cfg.volume === 'number' && cfg.volume >= 0 && cfg.volume <= 1) {
-        setVolume(cfg.volume);
-      }
-      if (cfg.repeat_mode === 'off' || cfg.repeat_mode === 'queue' || cfg.repeat_mode === 'one') {
-        setRepeatMode(cfg.repeat_mode);
-      }
+      if (typeof cfg.volume === 'number' && cfg.volume >= 0 && cfg.volume <= 1) setVolume(cfg.volume);
+      if (cfg.repeat_mode === 'off' || cfg.repeat_mode === 'queue' || cfg.repeat_mode === 'one') setRepeatMode(cfg.repeat_mode);
       if (typeof cfg.replay_gain_enabled === 'boolean') setReplayGain(cfg.replay_gain_enabled);
       if (typeof cfg.crossfade_enabled === 'boolean') setCrossfade(cfg.crossfade_enabled);
       cfgLoadedRef.current = true;
     }).catch(() => {
       cfgLoadedRef.current = true;
     });
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, []);
 
   // Persist deck settings back to music_settings.json (debounced).
@@ -105,12 +117,14 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     };
   }, [sleepTimerMin, onToast]);
 
-  // Cleanup audio element on unmount.
   useEffect(() => {
     return () => {
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current.src = '';
+      }
+      if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
+        void audioCtxRef.current.close().catch(() => undefined);
       }
     };
   }, []);
@@ -131,11 +145,47 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     [realDurSec, currentTrack?.duration]
   );
 
+  // Lazy-resolve `ytm://`, `sc-resolve://`, `archive-resolve://` URLs via Rust backend.
+  useEffect(() => {
+    const raw = currentTrack?.stream_url?.trim() || '';
+    if (!raw) {
+      lastResolvedRawRef.current = '';
+      setResolvedUrl('');
+      return;
+    }
+    if (raw.startsWith('http://') || raw.startsWith('https://')) {
+      lastResolvedRawRef.current = raw;
+      setResolvedUrl(raw);
+      return;
+    }
+    if (!isPlaying || !tauriBridge.isTauri()) {
+      return;
+    }
+    if (lastResolvedRawRef.current === raw && resolvedUrl) {
+      return;
+    }
+    let alive = true;
+    void modulesExtBridge
+      .resolveMusicStreamUrl(raw)
+      .then((direct) => {
+        if (!alive) return;
+        lastResolvedRawRef.current = raw;
+        setResolvedUrl(direct);
+      })
+      .catch((err) => {
+        if (!alive) return;
+        setIsPlaying(false);
+        onToast(`Поток недоступен: ${err instanceof Error ? err.message : String(err)}`);
+      });
+    return () => { alive = false; };
+  }, [currentTrack?.stream_url, isPlaying, resolvedUrl, onToast]);
+
   const playTrack = (row: MediaRow) => {
     if (currentTrackId === row.id) {
       setIsPlaying((v) => !v);
       return;
     }
+    fadeOutTriggeredRef.current = false;
     setCurrentTrackId(row.id);
     setProgressSec(0);
     setRealDurSec(null);
@@ -149,6 +199,7 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
 
   const nextTrack = useCallback(() => {
     if (musicRows.length === 0) return;
+    fadeOutTriggeredRef.current = false;
     const idx = musicRows.findIndex((r) => r.id === currentTrack?.id);
     const nextIdx = shuffle
       ? Math.floor(Math.random() * musicRows.length)
@@ -161,6 +212,7 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
 
   const prevTrack = useCallback(() => {
     if (musicRows.length === 0) return;
+    fadeOutTriggeredRef.current = false;
     const idx = musicRows.findIndex((r) => r.id === currentTrack?.id);
     const prevIdx = idx <= 0 ? musicRows.length - 1 : idx - 1;
     setCurrentTrackId(musicRows[prevIdx].id);
@@ -169,9 +221,34 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     setIsPlaying(true);
   }, [currentTrack?.id, musicRows]);
 
-  // Real HTML5 audio playback when the current track has a direct `stream_url`.
+  // Apply ReplayGain + volume via Web Audio GainNode when active, else fallback to audio.volume.
+  const applyGain = useCallback(
+    (targetBaseVol: number, fadeIn = false) => {
+      const rg = parseReplayGainFactor(currentTrack?.rgain, replayGain);
+      const effective = muted ? 0 : Math.max(0, Math.min(1.5, targetBaseVol * rg));
+      const audio = audioRef.current;
+      const ctx = audioCtxRef.current;
+      const gain = gainNodeRef.current;
+      if (webAudioReadyRef.current && ctx && gain) {
+        if (audio) audio.volume = 1;
+        const now = ctx.currentTime;
+        gain.gain.cancelScheduledValues(now);
+        if (fadeIn && crossfade && effective > 0.01) {
+          gain.gain.setValueAtTime(0.02, now);
+          gain.gain.linearRampToValueAtTime(effective, now + 1.4);
+        } else {
+          gain.gain.setValueAtTime(effective, now);
+        }
+      } else if (audio) {
+        audio.volume = Math.max(0, Math.min(1, effective));
+      }
+    },
+    [crossfade, currentTrack?.rgain, muted, replayGain]
+  );
+
+  // Real HTML5 + optional Web Audio playback with ReplayGain and Crossfade ramps.
   useEffect(() => {
-    const url = currentTrack?.stream_url?.trim() || '';
+    const url = resolvedUrl.trim();
     if (!url) {
       setRealDurSec(null);
       if (audioRef.current) {
@@ -183,31 +260,87 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     if (!audioRef.current) {
       audioRef.current = new Audio();
       audioRef.current.preload = 'auto';
+      // Try enabling CORS Web Audio Graph once; gracefully fall back if host denies CORS.
+      try {
+        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtx) {
+          audioRef.current.crossOrigin = 'anonymous';
+          const ctx = new AudioCtx();
+          const src = ctx.createMediaElementSource(audioRef.current);
+          const gain = ctx.createGain();
+          src.connect(gain);
+          gain.connect(ctx.destination);
+          audioCtxRef.current = ctx;
+          gainNodeRef.current = gain;
+          webAudioReadyRef.current = true;
+        }
+      } catch {
+        webAudioReadyRef.current = false;
+      }
     }
     const audio = audioRef.current;
-    if (audio.src !== url) {
+    const isNewSrc = audio.src !== url;
+    if (isNewSrc) {
+      fadeOutTriggeredRef.current = false;
       audio.src = url;
       audio.currentTime = 0;
       setRealDurSec(null);
     }
-    audio.volume = muted ? 0 : Math.max(0, Math.min(1, volume));
+    if (audioCtxRef.current && audioCtxRef.current.state === 'suspended' && isPlaying) {
+      void audioCtxRef.current.resume().catch(() => undefined);
+    }
+    applyGain(volume, isNewSrc && isPlaying);
+
     if (isPlaying) {
       void audio.play().catch((err) => {
+        // Retry once without crossOrigin when a remote music host rejects CORS.
+        if (audio.crossOrigin) {
+          audio.removeAttribute('crossorigin');
+          webAudioReadyRef.current = false;
+          audio.volume = muted ? 0 : Math.max(0, Math.min(1, volume * parseReplayGainFactor(currentTrack?.rgain, replayGain)));
+          void audio.play().catch(() => {
+            setIsPlaying(false);
+            onToast(`Не удалось воспроизвести: ${err instanceof Error ? err.message : String(err)}`);
+          });
+          return;
+        }
         setIsPlaying(false);
         onToast(`Не удалось воспроизвести: ${err instanceof Error ? err.message : String(err)}`);
       });
     } else {
       audio.pause();
     }
+
     const onMeta = () => {
-      if (Number.isFinite(audio.duration) && audio.duration > 0) {
-        setRealDurSec(audio.duration);
+      if (Number.isFinite(audio.duration) && audio.duration > 0) setRealDurSec(audio.duration);
+    };
+    const onTime = () => {
+      const cur = audio.currentTime || 0;
+      setProgressSec(Math.floor(cur));
+      // Smooth Crossfade fade-out in the last 2.2s before end.
+      if (
+        crossfade &&
+        !fadeOutTriggeredRef.current &&
+        Number.isFinite(audio.duration) &&
+        audio.duration > 6 &&
+        audio.duration - cur <= 2.2
+      ) {
+        fadeOutTriggeredRef.current = true;
+        const ctx = audioCtxRef.current;
+        const gain = gainNodeRef.current;
+        if (webAudioReadyRef.current && ctx && gain) {
+          const now = ctx.currentTime;
+          gain.gain.cancelScheduledValues(now);
+          gain.gain.setValueAtTime(gain.gain.value, now);
+          gain.gain.linearRampToValueAtTime(0.02, now + Math.max(0.4, audio.duration - cur));
+        }
       }
     };
-    const onTime = () => setProgressSec(Math.floor(audio.currentTime || 0));
     const onEnded = () => {
       if (repeatMode === 'one') {
+        fadeOutTriggeredRef.current = false;
         audio.currentTime = 0;
+        applyGain(volume, true);
         void audio.play().catch(() => undefined);
       } else if (repeatMode === 'queue' || shuffle) {
         nextTrack();
@@ -225,7 +358,7 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
       audio.removeEventListener('timeupdate', onTime);
       audio.removeEventListener('ended', onEnded);
     };
-  }, [currentTrack?.stream_url, isPlaying, muted, volume, repeatMode, shuffle, nextTrack, onToast]);
+  }, [resolvedUrl, isPlaying, muted, volume, repeatMode, shuffle, crossfade, replayGain, currentTrack?.rgain, applyGain, nextTrack, onToast]);
 
   // Preview-only fallback ticker (disabled inside Tauri when stream_url is missing).
   useEffect(() => {
@@ -249,40 +382,14 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
 
   const seek = (sec: number) => {
     setProgressSec(sec);
-    if (audioRef.current && currentTrack?.stream_url) {
+    if (audioRef.current && resolvedUrl) {
       audioRef.current.currentTime = Math.max(0, Math.min(durationSec, sec));
     }
   };
 
-  const cycleRepeat = () => {
-    setRepeatMode((prev) => {
-      const next = prev === 'off' ? 'queue' : prev === 'queue' ? 'one' : 'off';
-      onToast(
-        next === 'one'
-          ? 'Повтор: один трек'
-          : next === 'queue'
-            ? 'Повтор: вся очередь'
-            : 'Повтор выключен'
-      );
-      return next;
-    });
-  };
-
-  const cycleSleepTimer = () => {
-    setSleepTimerMin((prev) => {
-      const next = prev === 0 ? 15 : prev === 15 ? 30 : prev === 30 ? 60 : 0;
-      onToast(next > 0 ? `Таймер сна: ${next} мин` : 'Таймер сна выключен');
-      return next;
-    });
-  };
-
-  const resetWaveFilters = () => {
-    setWaveFilters(DEFAULT_WAVE_FILTERS);
-    onToast('Фильтры «Моей волны» сброшены');
-  };
-
   return {
     currentTrack,
+    resolvedUrl,
     isPlaying,
     progressSec,
     durationSec,
@@ -298,7 +405,10 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     setVolume,
     setProgressSec: seek,
     setWaveFilters,
-    resetWaveFilters,
+    resetWaveFilters: () => {
+      setWaveFilters(DEFAULT_WAVE_FILTERS);
+      onToast('Фильтры «Моей волны» сброшены');
+    },
     playTrack,
     togglePlay: () => {
       if (!currentTrack) return;
@@ -311,9 +421,7 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     stop: () => {
       setIsPlaying(false);
       setProgressSec(0);
-      if (audioRef.current) {
-        audioRef.current.currentTime = 0;
-      }
+      if (audioRef.current) audioRef.current.currentTime = 0;
     },
     prevTrack,
     nextTrack,
@@ -324,15 +432,22 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
         return !v;
       });
     },
-    cycleRepeat,
-    cycleSleepTimer,
-    toggleReplayGain: () => setReplayGain((v) => !v),
-    toggleCrossfade: () => setCrossfade((v) => !v),
-    toggleTvCast: () => {
-      setTvCast((v) => {
-        onToast(!v ? 'Режим отправки аудио на ТВ включён' : 'Трансляция аудио на ТВ остановлена');
-        return !v;
+    cycleRepeat: () => {
+      setRepeatMode((prev) => {
+        const next = prev === 'off' ? 'queue' : prev === 'queue' ? 'one' : 'off';
+        onToast(next === 'one' ? 'Повтор: один трек' : next === 'queue' ? 'Повтор: вся очередь' : 'Повтор выключен');
+        return next;
       });
     },
+    cycleSleepTimer: () => {
+      setSleepTimerMin((prev) => {
+        const next = prev === 0 ? 15 : prev === 15 ? 30 : prev === 30 ? 60 : 0;
+        onToast(next > 0 ? `Таймер сна: ${next} мин` : 'Таймер сна выключен');
+        return next;
+      });
+    },
+    toggleReplayGain: () => setReplayGain((v) => !v),
+    toggleCrossfade: () => setCrossfade((v) => !v),
+    toggleTvCast: () => setTvCast((v) => !v),
   };
 }

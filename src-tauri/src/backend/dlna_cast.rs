@@ -124,8 +124,23 @@ pub async fn cast_url_to_tv(http: &Client, control_url: &str, media_url: &str, t
     tokio::time::sleep(Duration::from_millis(250)).await;
     let esc_url = media_url.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
     let esc_title = title.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let lower_u = media_url.to_ascii_lowercase();
+    let is_audio = lower_u.contains(".mp3")
+        || lower_u.contains(".m4a")
+        || lower_u.contains(".ogg")
+        || lower_u.contains(".flac")
+        || lower_u.contains(".aac")
+        || lower_u.contains(".wav")
+        || lower_u.contains("audius.co")
+        || lower_u.contains("dzcdn.net")
+        || lower_u.contains("mzstatic.com");
+    let upnp_class = if is_audio {
+        "object.item.audioItem.musicTrack"
+    } else {
+        "object.item.videoItem"
+    };
     let meta = format!(
-        "&lt;DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\"&gt;&lt;item id=\"0\" parentID=\"-1\" restricted=\"1\"&gt;&lt;dc:title&gt;{esc_title}&lt;/dc:title&gt;&lt;upnp:class&gt;object.item.videoItem&lt;/upnp:class&gt;&lt;/item&gt;&lt;/DIDL-Lite&gt;"
+        "&lt;DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\"&gt;&lt;item id=\"0\" parentID=\"-1\" restricted=\"1\"&gt;&lt;dc:title&gt;{esc_title}&lt;/dc:title&gt;&lt;upnp:class&gt;{upnp_class}&lt;/upnp:class&gt;&lt;/item&gt;&lt;/DIDL-Lite&gt;"
     );
     let set_body = format!(
         r#"<u:SetAVTransportURI xmlns:u="urn:schemas-upnp-org:service:AVTransport:1"><InstanceID>0</InstanceID><CurrentURI>{esc_url}</CurrentURI><CurrentURIMetaData>{meta}</CurrentURIMetaData></u:SetAVTransportURI>"#

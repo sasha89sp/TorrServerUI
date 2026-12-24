@@ -1,0 +1,394 @@
+//! Multi-provider keyless music search orchestrator honoring `music_settings.json`
+//! (toggles, drag-and-drop priority order, custom URL template, and bundled `yt-dlp`).
+
+use std::collections::HashSet;
+use std::path::Path;
+use std::time::Duration;
+
+use reqwest::Client;
+use serde_json::Value;
+use tokio::task::JoinSet;
+use torrserver_core::{
+    music_query_track_relevance, percent_encode_basic, track_dedup_key, MusicProviderId,
+    MusicProviderSettings,
+};
+
+use crate::backend::music_resolve::{
+    find_ytdlp_exe, make_music_row, search_soundcloud, search_youtube_music, ytdlp_search,
+};
+
+const HITMOTOP_MIRRORS: &[&str] = &[
+    "https://rus.hitmotop.com",
+    "https://eu.hitmotop.com",
+    "https://hitmo.top",
+];
+const SEFON_MIRRORS: &[&str] = &["https://sefon.pro", "https://sefon.me"];
+
+fn fnv1a(bytes: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for &b in bytes {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
+}
+
+fn find_attr_value<'a>(haystack: &'a str, attr: &str) -> Option<(usize, &'a str, usize)> {
+    let single = format!("{attr}='");
+    let double = format!("{attr}=\"");
+    let (pos, q_char, prefix_len) = match (haystack.find(&single), haystack.find(&double)) {
+        (Some(s), Some(d)) if s <= d => (s, '\'', single.len()),
+        (Some(_), Some(d)) => (d, '"', double.len()),
+        (Some(s), None) => (s, '\'', single.len()),
+        (None, Some(d)) => (d, '"', double.len()),
+        (None, None) => return None,
+    };
+    let after = &haystack[pos + prefix_len..];
+    let end = after.find(q_char)?;
+    Some((pos, &after[..end], pos + prefix_len + end + 1))
+}
+
+fn decode_basic(raw: &str) -> String {
+    raw.replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+}
+
+fn strip_tags(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut in_tag = false;
+    for c in raw.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(c),
+            _ => {}
+        }
+    }
+    out
+}
+
+fn extract_class_text(html: &str, class_name: &str) -> Option<String> {
+    let idx = html.find(class_name)?;
+    let after = &html[idx + class_name.len()..];
+    let gt = after.find('>')?;
+    let body = &after[gt + 1..];
+    let end = body.find("</")?;
+    let cleaned = strip_tags(&decode_basic(&body[..end])).trim().to_string();
+    if cleaned.is_empty() { None } else { Some(cleaned) }
+}
+
+async fn search_hitmotop(http: &Client, query: &str, limit: usize) -> Result<Vec<Value>, String> {
+    let q = percent_encode_basic(query);
+    let mut last_err = String::new();
+    for base in HITMOTOP_MIRRORS {
+        let resp = match http
+            .get(format!("{base}/search?q={q}"))
+            .header("Referer", format!("{base}/"))
+            .timeout(Duration::from_secs(7))
+            .send()
+            .await
+        {
+            Ok(r) if r.status().is_success() => r,
+            Ok(r) => { last_err = format!("HTTP {}", r.status()); continue; }
+            Err(e) => { last_err = e.to_string(); continue; }
+        };
+        let html = resp.text().await.unwrap_or_default();
+        let mut out = Vec::new();
+        let mut rest = html.as_str();
+        while out.len() < limit {
+            let Some((_, raw_attr, adv)) = find_attr_value(rest, "data-musmeta") else { break; };
+            rest = &rest[adv..];
+            let Ok(v) = serde_json::from_str::<Value>(&decode_basic(raw_attr)) else { continue; };
+            let url = v.get("url").and_then(Value::as_str).unwrap_or("").trim();
+            let title = v.get("title").and_then(Value::as_str).unwrap_or("").trim();
+            if !url.starts_with("http") || title.is_empty() { continue; }
+            let artist = v.get("artist").and_then(Value::as_str).unwrap_or("Hitmotop").trim();
+            let cover = v.get("img").and_then(Value::as_str).filter(|u| u.starts_with("http")).unwrap_or("");
+            let id = format!("hm-{:x}", fnv1a(url.as_bytes()));
+            out.push(make_music_row(id, title, artist, "Hitmotop", "MP3", 320, 0, "Hitmotop", url, cover, "56, 189, 248", out.len()));
+        }
+        if !out.is_empty() { return Ok(out); }
+    }
+    if last_err.is_empty() { Ok(Vec::new()) } else { Err(last_err) }
+}
+
+async fn search_sefon(http: &Client, query: &str, limit: usize) -> Result<Vec<Value>, String> {
+    let q = percent_encode_basic(query);
+    let mut last_err = String::new();
+    for base in SEFON_MIRRORS {
+        let resp = match http
+            .get(format!("{base}/search/{q}/"))
+            .header("Referer", format!("{base}/"))
+            .timeout(Duration::from_secs(7))
+            .send()
+            .await
+        {
+            Ok(r) if r.status().is_success() => r,
+            Ok(r) => { last_err = format!("HTTP {}", r.status()); continue; }
+            Err(e) => { last_err = e.to_string(); continue; }
+        };
+        let html = resp.text().await.unwrap_or_default();
+        let mut out = Vec::new();
+        let mut rest = html.as_str();
+        while out.len() < limit {
+            let Some((pos, raw_attr, adv)) = find_attr_value(rest, "data-mp3") else { break; };
+            let mut b0 = pos.saturating_sub(240);
+            while b0 > 0 && !rest.is_char_boundary(b0) { b0 -= 1; }
+            let mut b1 = (pos + 900).min(rest.len());
+            while b1 < rest.len() && !rest.is_char_boundary(b1) { b1 += 1; }
+            let block = &rest[b0..b1];
+            rest = &rest[adv..];
+            let raw_u = raw_attr.trim();
+            let stream_url = if raw_u.starts_with("http") {
+                raw_u.to_string()
+            } else if raw_u.starts_with('/') {
+                format!("{base}{raw_u}")
+            } else {
+                continue;
+            };
+            let Some(title) = extract_class_text(block, "song_name") else { continue; };
+            let artist = extract_class_text(block, "artist_name").unwrap_or_else(|| "Sefon".to_string());
+            let id = format!("sf-{:x}", fnv1a(stream_url.as_bytes()));
+            out.push(make_music_row(id, &title, &artist, "Sefon", "MP3", 320, 0, "Sefon", &stream_url, "", "96, 165, 250", out.len()));
+        }
+        if !out.is_empty() { return Ok(out); }
+    }
+    if last_err.is_empty() { Ok(Vec::new()) } else { Err(last_err) }
+}
+
+async fn search_audius(http: &Client, query: &str, limit: usize) -> Result<Vec<Value>, String> {
+    let url = format!("https://api.audius.co/v1/tracks/search?query={}&app_name=AsrX", percent_encode_basic(query));
+    let resp = http.get(&url).timeout(Duration::from_secs(7)).send().await.map_err(|e| e.to_string())?;
+    if !resp.status().is_success() { return Err(format!("Audius HTTP {}", resp.status())); }
+    let val: Value = resp.json().await.map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    if let Some(arr) = val.get("data").and_then(Value::as_array) {
+        for item in arr.iter().take(limit) {
+            let Some(id) = item.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()) else { continue; };
+            let title = item.get("title").and_then(Value::as_str).unwrap_or("").trim();
+            if title.is_empty() { continue; }
+            let artist = item.pointer("/user/name").and_then(Value::as_str).unwrap_or("Audius").trim();
+            let dur = item.get("duration").and_then(Value::as_u64).unwrap_or(0);
+            let cover = item.pointer("/artwork/480x480").or_else(|| item.pointer("/artwork/150x150")).and_then(Value::as_str).unwrap_or("");
+            let stream_url = format!("https://api.audius.co/v1/tracks/{id}/stream?app_name=AsrX");
+            out.push(make_music_row(format!("aud-{id}"), title, artist, "Audius", "MP3", 320, dur, "Audius", &stream_url, cover, "192, 132, 252", out.len()));
+        }
+    }
+    Ok(out)
+}
+
+async fn search_archive(http: &Client, query: &str, limit: usize) -> Result<Vec<Value>, String> {
+    let q_expr = format!("mediatype:(audio) AND ({query})");
+    let url = format!(
+        "https://archive.org/advancedsearch.php?q={}&fl[]=identifier,title,creator&rows={}&output=json",
+        percent_encode_basic(&q_expr),
+        limit.clamp(1, 10)
+    );
+    let resp = http.get(&url).timeout(Duration::from_secs(7)).send().await.map_err(|e| e.to_string())?;
+    if !resp.status().is_success() { return Err(format!("Archive HTTP {}", resp.status())); }
+    let val: Value = resp.json().await.map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    if let Some(docs) = val.pointer("/response/docs").and_then(Value::as_array) {
+        for doc in docs.iter().take(limit) {
+            let Some(ident) = doc.get("identifier").and_then(Value::as_str).filter(|s| !s.is_empty()) else { continue; };
+            let title = doc.get("title").and_then(Value::as_str).unwrap_or(ident).trim();
+            let artist = doc.get("creator").and_then(Value::as_str).unwrap_or("Internet Archive").trim();
+            out.push(make_music_row(
+                format!("ia-{ident}"),
+                title,
+                artist,
+                "Internet Archive",
+                "MP3",
+                192,
+                0,
+                "Archive",
+                &format!("archive-resolve://{ident}"),
+                "",
+                "148, 163, 184",
+                out.len(),
+            ));
+        }
+    }
+    Ok(out)
+}
+
+fn parse_generic_mp3(html: &str, origin: &str, prov: &str, prefix: &str, limit: usize) -> Vec<Value> {
+    let mut out = Vec::new();
+    for marker in ["data-url=\"", "data-mp3=\"", "href=\""] {
+        let mut rest = html;
+        while out.len() < limit {
+            let Some(pos) = rest.find(marker) else { break; };
+            let after = &rest[pos + marker.len()..];
+            let Some(end) = after.find('"') else { break; };
+            let raw = after[..end].trim();
+            rest = &after[end + 1..];
+            let low = raw.to_ascii_lowercase();
+            if !(low.contains(".mp3") || low.contains(".m4a") || low.contains(".ogg")) { continue; }
+            let stream_url = if raw.starts_with("http") {
+                raw.to_string()
+            } else if raw.starts_with('/') && !origin.is_empty() {
+                format!("{origin}{raw}")
+            } else {
+                continue;
+            };
+            let fallback = raw.rsplit('/').next().unwrap_or("track").split('?').next().unwrap_or("track").replace(['_', '-'], " ").replace(".mp3", "");
+            let title = fallback.trim();
+            if title.is_empty() || out.iter().any(|r: &Value| r.get("stream_url").and_then(Value::as_str) == Some(stream_url.as_str())) {
+                continue;
+            }
+            let id = format!("{prefix}-{:x}", fnv1a(stream_url.as_bytes()));
+            out.push(make_music_row(id, title, prov, prov, "MP3", 256, 0, prov, &stream_url, "", "52, 211, 153", out.len()));
+        }
+        if !out.is_empty() { break; }
+    }
+    out
+}
+
+async fn search_drivemusic(http: &Client, query: &str, limit: usize) -> Result<Vec<Value>, String> {
+    let url = format!("https://drivemusic.club/?do=search&subaction=search&story={}", percent_encode_basic(query));
+    let resp = http.get(&url).header("Referer", "https://drivemusic.club/").timeout(Duration::from_secs(7)).send().await.map_err(|e| e.to_string())?;
+    if !resp.status().is_success() { return Err(format!("Drivemusic HTTP {}", resp.status())); }
+    let html = resp.text().await.unwrap_or_default();
+    Ok(parse_generic_mp3(&html, "https://drivemusic.club", "Drivemusic", "dm", limit))
+}
+
+async fn search_custom(http: &Client, name: &str, template: &str, query: &str, limit: usize) -> Result<Vec<Value>, String> {
+    let tpl = template.trim();
+    if !tpl.contains("{query}") || !(tpl.starts_with("http://") || tpl.starts_with("https://")) {
+        return Err("Свой источник: нужен URL с {query}".to_string());
+    }
+    let prov = if name.trim().is_empty() { "Свой источник" } else { name.trim() };
+    let url = tpl.replace("{query}", &percent_encode_basic(query));
+    let resp = http.get(&url).timeout(Duration::from_secs(8)).send().await.map_err(|e| e.to_string())?;
+    if !resp.status().is_success() { return Err(format!("{prov} HTTP {}", resp.status())); }
+    let body = resp.text().await.unwrap_or_default();
+    let trimmed = body.trim();
+    if trimmed.starts_with('{') || trimmed.starts_with('[') {
+        if let Ok(val) = serde_json::from_str::<Value>(trimmed) {
+            let arr = val.as_array().or_else(|| {
+                ["data", "tracks", "items", "results"].iter().find_map(|k| val.get(*k).and_then(Value::as_array))
+            });
+            if let Some(items) = arr {
+                let mut out = Vec::new();
+                for (i, it) in items.iter().take(limit).enumerate() {
+                    let s_url = ["url", "stream_url", "audio", "mp3"].iter().find_map(|k| it.get(*k).and_then(Value::as_str)).unwrap_or("");
+                    let title = ["title", "name", "track"].iter().find_map(|k| it.get(*k).and_then(Value::as_str)).unwrap_or("");
+                    if !s_url.starts_with("http") || title.trim().is_empty() { continue; }
+                    let artist = ["artist", "author", "performer"].iter().find_map(|k| it.get(*k).and_then(Value::as_str)).unwrap_or(prov);
+                    let cover = ["cover", "img", "artwork", "image"].iter().find_map(|k| it.get(*k).and_then(Value::as_str)).unwrap_or("");
+                    out.push(make_music_row(format!("cu-{i}-{:x}", fnv1a(s_url.as_bytes())), title.trim(), artist.trim(), prov, "MP3", 256, 0, prov, s_url, cover, "76, 194, 255", i));
+                }
+                return Ok(out);
+            }
+        }
+    }
+    let origin = url.find("://").map(|i| {
+        let rest = &url[i + 3..];
+        let end = rest.find('/').unwrap_or(rest.len());
+        &url[..i + 3 + end]
+    }).unwrap_or("");
+    Ok(parse_generic_mp3(&body, origin, prov, "cu", limit))
+}
+
+pub async fn search_configured_providers(
+    http: &Client,
+    userdata_dir: &Path,
+    query: &str,
+    limit: usize,
+    ytdlp_enabled: bool,
+    providers: &MusicProviderSettings,
+) -> Vec<Value> {
+    let clean = query.trim();
+    if clean.is_empty() {
+        return Vec::new();
+    }
+    let enabled = providers.ordered_enabled();
+    if enabled.is_empty() {
+        return Vec::new();
+    }
+    let ytdlp_bin = if ytdlp_enabled { find_ytdlp_exe(userdata_dir) } else { None };
+    let mut set: JoinSet<Vec<Value>> = JoinSet::new();
+
+    for id in enabled {
+        let cl = http.clone();
+        let q = clean.to_string();
+        match id {
+            MusicProviderId::Hitmotop => {
+                set.spawn(async move { search_hitmotop(&cl, &q, 10).await.unwrap_or_default() });
+            }
+            MusicProviderId::Sefon => {
+                set.spawn(async move { search_sefon(&cl, &q, 8).await.unwrap_or_default() });
+            }
+            MusicProviderId::Audius => {
+                set.spawn(async move { search_audius(&cl, &q, 10).await.unwrap_or_default() });
+            }
+            MusicProviderId::SoundCloud => {
+                set.spawn(async move { search_soundcloud(&cl, &q, 8).await.unwrap_or_default() });
+            }
+            MusicProviderId::YouTubeMusic => {
+                set.spawn(async move { search_youtube_music(&cl, &q, 8).await.unwrap_or_default() });
+            }
+            MusicProviderId::Drivemusic => {
+                set.spawn(async move { search_drivemusic(&cl, &q, 8).await.unwrap_or_default() });
+            }
+            MusicProviderId::InternetArchive => {
+                set.spawn(async move { search_archive(&cl, &q, 6).await.unwrap_or_default() });
+            }
+            MusicProviderId::Custom => {
+                let cname = providers.custom_name.clone();
+                let ctpl = providers.custom_url_template.clone();
+                set.spawn(async move { search_custom(&cl, &cname, &ctpl, &q, 10).await.unwrap_or_default() });
+            }
+            MusicProviderId::YtDlp => {
+                if let Some(ref bin) = ytdlp_bin {
+                    let b = bin.clone();
+                    set.spawn(async move { ytdlp_search(&b, &q, 6).await });
+                }
+            }
+        }
+    }
+
+    let mut scored: Vec<(i32, Value)> = Vec::new();
+    let deadline = tokio::time::sleep(Duration::from_secs(9));
+    tokio::pin!(deadline);
+    loop {
+        tokio::select! {
+            _ = &mut deadline => break,
+            joined = set.join_next() => match joined {
+                Some(Ok(list)) => {
+                    for row in list {
+                        let title = row.get("title").and_then(Value::as_str).unwrap_or("");
+                        let artist = row.get("artist").and_then(Value::as_str).unwrap_or("");
+                        let src = row.get("source").and_then(Value::as_str).unwrap_or("");
+                        let rel = music_query_track_relevance(title, artist, "", clean);
+                        let bonus = providers.priority_bonus(src);
+                        scored.push((rel + bonus, row));
+                    }
+                }
+                Some(Err(_)) => {}
+                None => break,
+            }
+        }
+    }
+    set.abort_all();
+
+    scored.sort_by(|a, b| b.0.cmp(&a.0));
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for (_, row) in scored {
+        let artist = row.get("artist").and_then(Value::as_str).unwrap_or("");
+        let title = row.get("title").and_then(Value::as_str).unwrap_or("");
+        let key = track_dedup_key(artist, title);
+        if !key.is_empty() && !seen.insert(key) {
+            continue;
+        }
+        out.push(row);
+        if out.len() >= limit {
+            break;
+        }
+    }
+    out
+}

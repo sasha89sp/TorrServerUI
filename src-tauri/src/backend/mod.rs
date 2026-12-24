@@ -15,6 +15,8 @@ pub mod metadata_cache;
 pub mod metadata_cascade;
 pub mod mpv_ipc;
 pub mod music;
+pub mod music_providers;
+pub mod music_resolve;
 pub mod os_utils;
 pub mod p2p_client;
 pub mod process_mgr;

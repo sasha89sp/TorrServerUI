@@ -2255,7 +2255,46 @@ export default function App() {
                           });
                         }}
                         onToggleSaveOffline={(r) => handleRowAction('act_save_offline', r)}
-                        onToggleTvCast={deck.toggleTvCast}
+                        onToggleTvCast={() => {
+                          const track = deck.currentTrack;
+                          if (!track) {
+                            deck.toggleTvCast();
+                            return;
+                          }
+                          if (deck.tvCast) {
+                            deck.toggleTvCast();
+                            pushToast('Трансляция аудио на ТВ остановлена');
+                            return;
+                          }
+                          if (!isTauri) {
+                            deck.toggleTvCast();
+                            pushToast(`Превью: отправка «${track.title}» на Smart TV`);
+                            return;
+                          }
+                          void (async () => {
+                            try {
+                              const rawUrl = deck.resolvedUrl || track.stream_url || '';
+                              if (!rawUrl) {
+                                pushToast(`У трека «${track.title}» нет прямой ссылки для ТВ`);
+                                return;
+                              }
+                              const playable = rawUrl.startsWith('http')
+                                ? rawUrl
+                                : await modulesExtBridge.resolveMusicStreamUrl(rawUrl);
+                              const tvs = await parityBridge.discoverTvs(2000).catch(() => []);
+                              if (tvs.length === 0) {
+                                navigator.clipboard?.writeText(playable).catch(() => undefined);
+                                pushToast('DLNA ТВ не найден — ссылка на аудио скопирована');
+                                return;
+                              }
+                              await parityBridge.castUrlToTv(tvs[0].control_url, playable, `${track.artist || ''} — ${track.title}`.trim());
+                              deck.toggleTvCast();
+                              pushToast(`Аудио отправлено на ${tvs[0].name}: ${track.title}`);
+                            } catch (err) {
+                              pushToast(`Ошибка DLNA-аудио: ${err instanceof Error ? err.message : String(err)}`);
+                            }
+                          })();
+                        }}
                         onCycleSleepTimer={deck.cycleSleepTimer}
                         onToggleReplayGain={deck.toggleReplayGain}
                         onToggleCrossfade={deck.toggleCrossfade}

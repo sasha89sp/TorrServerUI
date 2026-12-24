@@ -184,6 +184,11 @@ export const modulesExtBridge = {
     return invokeTauri<import('../types/argus').MediaRow[]>('music_build_wave', { genre, language, vibe, subgenre });
   },
 
+  async resolveMusicStreamUrl(streamUrl: string): Promise<string> {
+    if (!isTauriRuntime()) return streamUrl;
+    return invokeTauri<string>('music_resolve_stream_url', { streamUrl });
+  },
+
   async saveMusicTrackOffline(streamUrl: string, artist: string, title: string): Promise<string> {
     if (!isTauriRuntime()) throw new Error('Доступно только в Tauri v2');
     return invokeTauri<string>('music_save_track_offline', { streamUrl, artist, title });

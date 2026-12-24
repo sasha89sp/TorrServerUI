@@ -316,6 +316,7 @@ pub fn run() {
             commands_music::music_fetch_charts,
             commands_music::music_search_tracks,
             commands_music::music_build_wave,
+            commands_music::music_resolve_stream_url,
             commands_music::music_save_track_offline,
             commands_playlists::list_playlists_state,
             commands_playlists::create_playlist,
