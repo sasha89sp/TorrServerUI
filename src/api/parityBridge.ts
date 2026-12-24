@@ -8,12 +8,61 @@ export interface LanBridgeStatus {
   m3u_url: string;
   msx_url: string;
   lampa_plugin_url: string;
+  dlna_enabled?: boolean;
+  dlna_xml_url?: string;
 }
 
 export interface DlnaTvDevice {
   name: string;
+  model?: string;
+  manufacturer?: string;
+  host_ip?: string;
   location: string;
   control_url: string;
+  rendering_control_url?: string;
+  is_legacy_tv?: boolean;
+}
+
+export type LegacyTvRemuxMode = 'auto' | 'always' | 'off';
+
+const PREFERRED_TV_KEY = 'asrx.dlna.selected_tv.v1';
+const LEGACY_TV_MODE_KEY = 'asrx.dlna.legacy_remux.v1';
+
+export function getPreferredDlnaTv(): string {
+  try {
+    return localStorage.getItem(PREFERRED_TV_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setPreferredDlnaTv(controlUrl: string): void {
+  try {
+    if (!controlUrl || controlUrl === 'auto') {
+      localStorage.removeItem(PREFERRED_TV_KEY);
+    } else {
+      localStorage.setItem(PREFERRED_TV_KEY, controlUrl);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getLegacyTvRemuxMode(): LegacyTvRemuxMode {
+  try {
+    const v = localStorage.getItem(LEGACY_TV_MODE_KEY);
+    return v === 'always' || v === 'off' ? v : 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+export function setLegacyTvRemuxMode(mode: LegacyTvRemuxMode): void {
+  try {
+    localStorage.setItem(LEGACY_TV_MODE_KEY, mode);
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export interface LampaTvPrefs {
@@ -52,12 +101,23 @@ export const parityBridge = {
   async stopLanBridge(): Promise<LanBridgeStatus> {
     return invokeTauri<LanBridgeStatus>('lan_bridge_stop');
   },
-  async discoverTvs(timeoutMs = 2000): Promise<DlnaTvDevice[]> {
+  async discoverTvs(timeoutMs = 2400): Promise<DlnaTvDevice[]> {
     if (!isTauriRuntime()) return [];
     return invokeTauri<DlnaTvDevice[]>('dlna_discover_tvs', { timeoutMs });
   },
-  async castUrlToTv(controlUrl: string, mediaUrl: string, title: string): Promise<void> {
-    await invokeTauri('dlna_cast_url', { controlUrl, mediaUrl, title });
+  async castUrlToTv(
+    controlUrl: string,
+    mediaUrl: string,
+    title: string,
+    opts?: { posterUrl?: string; remuxLegacy?: boolean }
+  ): Promise<void> {
+    await invokeTauri('dlna_cast_url', {
+      controlUrl,
+      mediaUrl,
+      title,
+      posterUrl: opts?.posterUrl ?? null,
+      remuxLegacy: opts?.remuxLegacy ?? false,
+    });
   },
   async controlTv(controlUrl: string, action: 'play' | 'pause' | 'stop'): Promise<void> {
     await invokeTauri('dlna_control_tv', { controlUrl, action });

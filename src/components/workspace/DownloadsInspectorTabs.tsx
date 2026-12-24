@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  getLegacyTvRemuxMode,
+  getPreferredDlnaTv,
   parityBridge,
+  setLegacyTvRemuxMode,
+  setPreferredDlnaTv,
   type DlnaTvDevice,
   type StorageCategoryItem,
 } from '../../api/parityBridge';
@@ -56,7 +60,8 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
 }) => {
   const [verifying, setVerifying] = useState(false);
   const [tvs, setTvs] = useState<DlnaTvDevice[]>([]);
-  const [tvControlUrl, setTvControlUrl] = useState('');
+  const [tvControlUrl, setTvControlUrl] = useState(() => getPreferredDlnaTv());
+  const [legacyAlways, setLegacyAlways] = useState(() => getLegacyTvRemuxMode() === 'always');
   const [tvScanning, setTvScanning] = useState(false);
   const [storageCats, setStorageCats] = useState<StorageCategoryItem[]>([]);
   const [storageLoading, setStorageLoading] = useState(false);
@@ -99,7 +104,7 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
           ? 'rose'
           : row.status === 'Загрузка'
             ? 'accent'
-            : 'muted';
+            : 'default';
 
     return (
       <div className="z6-block" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -214,6 +219,7 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
       ['Все M3U', `${lanBase}/all.m3u`],
       ['Офлайн M3U', `${lanBase}/offline.m3u`],
       ['MSX', `${lanBase}/msx/start.json`],
+      ['DLNA XML', `${lanBase}/dlna/device.xml`],
     ];
     return (
       <div className="z6-block" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -222,11 +228,17 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
           <UiSelect
             compact
             value={tvControlUrl}
-            onChange={setTvControlUrl}
+            onChange={(v) => {
+              setTvControlUrl(v);
+              setPreferredDlnaTv(v);
+            }}
             style={{ flex: 1 }}
             options={[
-              { value: '', label: tvs.length > 0 ? 'Выберите ТВ…' : 'ТВ не найдены' },
-              ...tvs.map((t) => ({ value: t.control_url, label: t.name })),
+              { value: '', label: tvs.length > 0 ? 'Выберите ТВ…' : tvControlUrl ? 'Сохранённый ТВ' : 'Автовыбор ТВ…' },
+              ...tvs.map((t) => ({
+                value: t.control_url,
+                label: `${t.name}${t.host_ip ? ` · ${t.host_ip}` : ''}`,
+              })),
             ]}
           />
           <UiButton
@@ -235,10 +247,13 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
             onClick={() => {
               setTvScanning(true);
               void parityBridge
-                .discoverTvs(2200)
+                .discoverTvs(2400)
                 .then((found) => {
                   setTvs(found);
-                  if (found.length > 0) setTvControlUrl(found[0].control_url);
+                  if (found.length > 0) {
+                    setTvControlUrl(found[0].control_url);
+                    setPreferredDlnaTv(found[0].control_url);
+                  }
                   onToast(found.length > 0 ? `Найдено ТВ: ${found.length}` : 'DLNA-телевизоры в сети не найдены');
                 })
                 .catch((err) => onToast(`Ошибка поиска ТВ: ${err instanceof Error ? err.message : String(err)}`))
@@ -280,7 +295,16 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
         <UiSwitch
           checked={downloadCfg?.dlna_server_enabled ?? true}
           onChange={(v) => patchCfg({ dlna_server_enabled: v })}
-          label="Флаг DLNA/UPnP-сервера"
+          label="DLNA/UPnP MediaServer (:1900)"
+        />
+        <UiSwitch
+          checked={legacyAlways}
+          onChange={(v) => {
+            setLegacyAlways(v);
+            setLegacyTvRemuxMode(v ? 'always' : 'auto');
+            onToast(v ? 'Включена принудительная перепаковка MPEG-TS для старых Samsung/Philips' : 'Включён авто-откат на MPEG-TS для старых ТВ');
+          }}
+          label="Всегда MPEG-TS (старые Samsung/Philips)"
         />
 
         <input type="text" className="argus-inp mono" readOnly value={lanBase} style={{ fontSize: 10.6 }} />

@@ -45,7 +45,7 @@ import { metadataBridge } from './api/metadataBridge';
 import { DEFAULT_METADATA_SETTINGS, type MetadataSettingsConfig } from './types/metadata';
 import { modulesBridge } from './api/modulesBridge';
 import { modulesExtBridge } from './api/modulesExtBridge';
-import { parityBridge, type LampaTvPrefs } from './api/parityBridge';
+import { getLegacyTvRemuxMode, getPreferredDlnaTv, parityBridge, type LampaTvPrefs } from './api/parityBridge';
 import {
   DEFAULT_DOWNLOAD_SETTINGS,
   type DownloadBackendKind,
@@ -225,7 +225,7 @@ export default function App() {
   const prevOnlineRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.3');
+  const [appVersion, setAppVersion] = useState<string>('1.5.4');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10810, tor: 10809 });
 
   const mergeDbStates = useCallback((rows: MediaRow[]): MediaRow[] => {
@@ -299,7 +299,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.3',
+            version: '1.5.4',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -2006,16 +2006,30 @@ export default function App() {
               ...prev.filter((x) => x.infohash.toLowerCase() !== added.infohash.toLowerCase()),
             ]);
           }
-          const url = await tauriBridge.getLanStreamUrl(r.infohash, 1);
+          const targetKey = r.id.startsWith('rq-') ? r.id : r.infohash;
+          const fileName = r.files?.[0];
+          const url = await tauriBridge.getLanStreamUrl(targetKey, 1, fileName);
+          const remuxLegacy = getLegacyTvRemuxMode() === 'always';
+          const savedCtrl = preferredControlUrl || getPreferredDlnaTv();
           if (isTauri) {
-            if (preferredControlUrl) {
-              await parityBridge.castUrlToTv(preferredControlUrl, url, r.title);
-              pushToast(`Отправлено на выбранный ТВ: ${r.title}`);
-              return;
+            if (savedCtrl) {
+              try {
+                await parityBridge.castUrlToTv(savedCtrl, url, r.title, {
+                  posterUrl: r.poster_url,
+                  remuxLegacy,
+                });
+                pushToast(`Отправлено на ТВ: ${r.title}`);
+                return;
+              } catch {
+                if (preferredControlUrl) throw new Error('Сохранённый ТВ не отвечает — попробуйте найти ТВ заново');
+              }
             }
-            const tvs = await parityBridge.discoverTvs(1800).catch(() => []);
+            const tvs = await parityBridge.discoverTvs(2400).catch(() => []);
             if (tvs.length > 0) {
-              await parityBridge.castUrlToTv(tvs[0].control_url, url, r.title);
+              await parityBridge.castUrlToTv(tvs[0].control_url, url, r.title, {
+                posterUrl: r.poster_url,
+                remuxLegacy,
+              });
               pushToast(`Отправлено на ${tvs[0].name}: ${r.title}`);
               return;
             }
@@ -2280,6 +2294,20 @@ export default function App() {
           break;
         case 'act_lan': {
           const lanBase = `http://${lanInfo.lanIp}:${lanInfo.port}`;
+          if (isTauri && (row.id.startsWith('rq-') || row.infohash)) {
+            void tauriBridge
+              .getLanStreamUrl(row.id.startsWith('rq-') ? row.id : row.infohash, 1, row.files?.[0])
+              .then((lanUrl) => {
+                navigator.clipboard?.writeText(lanUrl).catch(() => undefined);
+                pushToast(`LAN-ссылка скопирована: ${lanUrl}`);
+              })
+              .catch(() => {
+                const fallback = `${lanBase}/play/${row.infohash}`;
+                navigator.clipboard?.writeText(fallback).catch(() => undefined);
+                pushToast(`LAN-ссылка скопирована: ${fallback}`);
+              });
+            break;
+          }
           const lanUrl = row.id.startsWith('rq-') ? `${lanBase}/offline.m3u` : `${lanBase}/play/${row.infohash}`;
           navigator.clipboard?.writeText(lanUrl).catch(() => undefined);
           pushToast(`LAN-ссылка скопирована: ${lanUrl}`);
@@ -3252,13 +3280,29 @@ export default function App() {
                               const playable = rawUrl.startsWith('http')
                                 ? rawUrl
                                 : await modulesExtBridge.resolveMusicStreamUrl(rawUrl);
-                              const tvs = await parityBridge.discoverTvs(2000).catch(() => []);
+                              const trackTitle = `${track.artist || ''} — ${track.title}`.trim();
+                              const savedCtrl = getPreferredDlnaTv();
+                              if (savedCtrl) {
+                                try {
+                                  await parityBridge.castUrlToTv(savedCtrl, playable, trackTitle, {
+                                    posterUrl: track.poster_url,
+                                  });
+                                  deck.toggleTvCast();
+                                  pushToast(`Аудио отправлено на ТВ: ${track.title}`);
+                                  return;
+                                } catch {
+                                  // fallback to SSDP scan
+                                }
+                              }
+                              const tvs = await parityBridge.discoverTvs(2400).catch(() => []);
                               if (tvs.length === 0) {
                                 navigator.clipboard?.writeText(playable).catch(() => undefined);
                                 pushToast('DLNA ТВ не найден — ссылка на аудио скопирована');
                                 return;
                               }
-                              await parityBridge.castUrlToTv(tvs[0].control_url, playable, `${track.artist || ''} — ${track.title}`.trim());
+                              await parityBridge.castUrlToTv(tvs[0].control_url, playable, trackTitle, {
+                                posterUrl: track.poster_url,
+                              });
                               deck.toggleTvCast();
                               pushToast(`Аудио отправлено на ${tvs[0].name}: ${track.title}`);
                             } catch (err) {

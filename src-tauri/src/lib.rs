@@ -245,6 +245,15 @@ pub fn run() {
                     }
                 })
                 .await;
+                let dl_cfg: torrserver_core::downloads::DownloadSettings =
+                    crate::backend::settings_modules::load_section(&boot_backend.userdata_dir, "downloads_settings.json", "downloads");
+                boot_backend.lan_bridge.set_dlna_enabled(dl_cfg.dlna_server_enabled);
+                if dl_cfg.lan_bridge_enabled {
+                    let _ = boot_backend
+                        .lan_bridge
+                        .start(mtx_url.clone(), boot_backend.userdata_dir.clone(), dl_cfg.dlna_server_enabled)
+                        .await;
+                }
                 let _ = boot_handle.emit("asrx://engines-booted", true);
             });
             #[cfg(desktop)]

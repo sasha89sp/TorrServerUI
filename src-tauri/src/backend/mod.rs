@@ -9,10 +9,12 @@ pub mod db_playlists;
 pub mod diagnostics;
 pub mod diagnostics_procs;
 pub mod dlna_cast;
+pub mod dlna_server;
 pub mod hum_lyrics;
 pub mod hum_ytm;
 pub mod hum_ytm_parse;
 pub mod lan_bridge;
+pub mod lan_bridge_http;
 pub mod lan_bridge_sort;
 pub mod matrix;
 pub mod matrix_sync;
@@ -24,6 +26,7 @@ pub mod mpv_ipc;
 pub mod music;
 pub mod music_providers;
 pub mod music_resolve;
+pub mod net_lan;
 pub mod os_url;
 pub mod os_utils;
 pub mod p2p_client;
@@ -79,7 +82,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.5.3 (Tauri v2)")
+            .user_agent("AsrX/1.5.4 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 

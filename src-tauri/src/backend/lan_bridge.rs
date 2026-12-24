@@ -1,8 +1,9 @@
-//! Smart LAN Bridge (`:8091`) for Lampa, MSX, and Smart TV streaming.
-//! Exposes `/echo`, `/all.m3u`, `/msx/start.json`, `/lampa-sync.js`, and proxies `/stream` to MatriX.
+//! Smart LAN Bridge (`:8091`) for Lampa, MSX, UPnP/DLNA MediaServer, and Smart TV streaming.
+//! Serves `/dlna/*`, `/offline/*`, `/offline.m3u`, `/all.m3u`, `/msx/*`, `/tv-remux/stream.ts`,
+//! and directly reverse-proxies `/stream` + `/play/` to MatriX without `302` redirects.
 
-use std::net::{IpAddr, UdpSocket};
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -12,8 +13,14 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::process::Command;
 use tokio::sync::Mutex;
+use torrserver_core::percent_encode_basic;
 
-use crate::backend::process_mgr::resolve_downloads_dir;
+use crate::backend::dlna_server::{handle_dlna_request, spawn_ssdp_responder};
+use crate::backend::lan_bridge_http::{
+    build_offline_url, collect_offline_media, percent_decode_basic, proxy_matrix_stream,
+    read_http_request, stream_local_file, write_simple_response, ParsedHttpRequest,
+};
+use crate::backend::net_lan::detect_lan_ip as detect_lan_ip_smart;
 use crate::backend::sidecars::find_binary_on_disk;
 use crate::backend::tv_remux::build_legacy_tv_remux_args;
 
@@ -26,40 +33,43 @@ pub struct LanBridgeStatus {
     pub m3u_url: String,
     pub msx_url: String,
     pub lampa_plugin_url: String,
+    pub dlna_enabled: bool,
+    pub dlna_xml_url: String,
 }
 
 pub struct LanBridgeState {
     running: AtomicBool,
+    dlna_enabled: Arc<AtomicBool>,
     port: u16,
     shutdown_tx: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+    ssdp_shutdown_tx: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
 }
 
 impl Default for LanBridgeState {
     fn default() -> Self {
         Self {
             running: AtomicBool::new(false),
+            dlna_enabled: Arc::new(AtomicBool::new(true)),
             port: 8091,
             shutdown_tx: Mutex::new(None),
+            ssdp_shutdown_tx: Mutex::new(None),
         }
     }
 }
 
 pub fn detect_lan_ip() -> String {
-    if let Ok(sock) = UdpSocket::bind("0.0.0.0:0") {
-        if sock.connect("8.8.8.8:80").is_ok() {
-            if let Ok(local) = sock.local_addr() {
-                if let IpAddr::V4(ip) = local.ip() {
-                    if !ip.is_loopback() {
-                        return ip.to_string();
-                    }
-                }
-            }
-        }
-    }
-    "127.0.0.1".to_string()
+    detect_lan_ip_smart()
 }
 
 impl LanBridgeState {
+    pub fn set_dlna_enabled(&self, enabled: bool) {
+        self.dlna_enabled.store(enabled, Ordering::Relaxed);
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.running.load(Ordering::Relaxed)
+    }
+
     pub fn status(&self) -> LanBridgeStatus {
         let ip = detect_lan_ip();
         let base = format!("http://{ip}:{}", self.port);
@@ -70,6 +80,8 @@ impl LanBridgeState {
             m3u_url: format!("{base}/all.m3u"),
             msx_url: format!("{base}/msx/start.json"),
             lampa_plugin_url: format!("{base}/lampa-sync.js"),
+            dlna_enabled: self.dlna_enabled.load(Ordering::Relaxed),
+            dlna_xml_url: format!("{base}/dlna/device.xml"),
             base_url: base,
         }
     }
@@ -78,7 +90,9 @@ impl LanBridgeState {
         self: &Arc<Self>,
         matrix_url: String,
         userdata_dir: PathBuf,
+        dlna_enabled: bool,
     ) -> Result<LanBridgeStatus, String> {
+        self.dlna_enabled.store(dlna_enabled, Ordering::Relaxed);
         if self.running.load(Ordering::Relaxed) {
             return Ok(self.status());
         }
@@ -87,10 +101,15 @@ impl LanBridgeState {
             .map_err(|e| format!("Не удалось открыть порт {}: {e}", self.port))?;
         let (tx, mut rx) = tokio::sync::oneshot::channel::<()>();
         *self.shutdown_tx.lock().await = Some(tx);
-        self.running.store(true, Ordering::Relaxed);
 
+        let (ssdp_tx, ssdp_rx) = tokio::sync::oneshot::channel::<()>();
+        *self.ssdp_shutdown_tx.lock().await = Some(ssdp_tx);
+        spawn_ssdp_responder(self.dlna_enabled.clone(), self.port, ssdp_rx);
+
+        self.running.store(true, Ordering::Relaxed);
         let me = self.clone();
         let http = reqwest::Client::builder()
+            .no_proxy()
             .timeout(std::time::Duration::from_secs(10))
             .build()
             .unwrap_or_default();
@@ -104,9 +123,10 @@ impl LanBridgeState {
                         let mtx = matrix_url.clone();
                         let udir = userdata_dir.clone();
                         let cli = http.clone();
+                        let dlna_flag = me.dlna_enabled.clone();
                         let port = me.port;
                         tokio::spawn(async move {
-                            let _ = handle_conn(stream, &mtx, &udir, &cli, port).await;
+                            let _ = handle_conn(stream, &mtx, &udir, &cli, port, dlna_flag).await;
                         });
                     }
                 }
@@ -118,6 +138,9 @@ impl LanBridgeState {
     }
 
     pub async fn stop(&self) {
+        if let Some(tx) = self.ssdp_shutdown_tx.lock().await.take() {
+            let _ = tx.send(());
+        }
         if let Some(tx) = self.shutdown_tx.lock().await.take() {
             let _ = tx.send(());
         }
@@ -125,30 +148,11 @@ impl LanBridgeState {
     }
 }
 
-async fn write_response(
-    stream: &mut TcpStream,
-    status: &str,
-    content_type: &str,
-    body: &[u8],
-) -> std::io::Result<()> {
-    let header = format!(
-        "HTTP/1.1 {status}\r\n\
-         Content-Type: {content_type}\r\n\
-         Content-Length: {}\r\n\
-         Access-Control-Allow-Origin: *\r\n\
-         Access-Control-Allow-Private-Network: true\r\n\
-         Connection: close\r\n\r\n",
-        body.len()
-    );
-    stream.write_all(header.as_bytes()).await?;
-    stream.write_all(body).await?;
-    stream.flush().await
-}
-
 async fn stream_ffmpeg_remux(
     stream: &mut TcpStream,
     userdata_dir: &Path,
     query_str: &str,
+    head_only: bool,
 ) -> std::io::Result<()> {
     let mut media_url = String::new();
     let mut seek_secs = 0u64;
@@ -164,11 +168,25 @@ async fn stream_ffmpeg_remux(
         }
     }
     if !media_url.starts_with("http://") && !media_url.starts_with("https://") {
-        return write_response(stream, "400 Bad Request", "text/plain; charset=utf-8", b"Missing url param").await;
+        return write_simple_response(stream, "400 Bad Request", "text/plain; charset=utf-8", b"Missing url param", head_only).await;
     }
     let Some((bin_path, _)) = find_binary_on_disk(userdata_dir, &["ffmpeg.exe", "ffmpeg"]) else {
-        return write_response(stream, "503 Service Unavailable", "text/plain; charset=utf-8", b"ffmpeg not found").await;
+        return write_simple_response(stream, "503 Service Unavailable", "text/plain; charset=utf-8", b"ffmpeg not found", head_only).await;
     };
+
+    let header = "HTTP/1.1 200 OK\r\n\
+                  Content-Type: video/mp2t\r\n\
+                  transferMode.dlna.org: Streaming\r\n\
+                  contentFeatures.dlna.org: DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n\
+                  realTimeInfo.dlna.org: DLNA.ORG_TLAG=*\r\n\
+                  Access-Control-Allow-Origin: *\r\n\
+                  Access-Control-Allow-Private-Network: true\r\n\
+                  Cache-Control: no-cache\r\n\
+                  Connection: close\r\n\r\n";
+    if head_only {
+        stream.write_all(header.as_bytes()).await?;
+        return stream.flush().await;
+    }
 
     let args = build_legacy_tv_remux_args(&media_url, seek_secs, audio_idx);
     let mut cmd = Command::new(bin_path);
@@ -183,33 +201,26 @@ async fn stream_ffmpeg_remux(
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
     let Ok(mut child) = cmd.spawn() else {
-        return write_response(stream, "500 Internal Server Error", "text/plain; charset=utf-8", b"ffmpeg spawn failed").await;
+        return write_simple_response(stream, "500 Internal Server Error", "text/plain; charset=utf-8", b"ffmpeg spawn failed", false).await;
     };
     if let Some(pid) = child.id() {
         crate::platform::process_guard::assign_pid(pid, true);
     }
     let Some(mut stdout) = child.stdout.take() else {
         let _ = child.kill().await;
-        return write_response(stream, "500 Internal Server Error", "text/plain; charset=utf-8", b"ffmpeg stdout failed").await;
+        return write_simple_response(stream, "500 Internal Server Error", "text/plain; charset=utf-8", b"ffmpeg stdout failed", false).await;
     };
 
-    let header = "HTTP/1.1 200 OK\r\n\
-                  Content-Type: video/mp2t\r\n\
-                  Access-Control-Allow-Origin: *\r\n\
-                  Access-Control-Allow-Private-Network: true\r\n\
-                  Cache-Control: no-cache\r\n\
-                  Connection: close\r\n\r\n";
     stream.write_all(header.as_bytes()).await?;
-    let mut buf = [0u8; 16384];
+    let mut buf = [0u8; 32768];
     loop {
         match stdout.read(&mut buf).await {
-            Ok(0) => break,
+            Ok(0) | Err(_) => break,
             Ok(n) => {
                 if stream.write_all(&buf[..n]).await.is_err() {
                     break;
                 }
             }
-            Err(_) => break,
         }
     }
     let _ = child.kill().await;
@@ -222,55 +233,58 @@ async fn handle_conn(
     userdata_dir: &Path,
     http: &reqwest::Client,
     port: u16,
+    dlna_flag: Arc<AtomicBool>,
 ) -> std::io::Result<()> {
-    let mut buf = [0u8; 4096];
-    let n = stream.read(&mut buf).await?;
-    if n == 0 {
+    let Some(req) = read_http_request(&mut stream).await else {
         return Ok(());
-    }
-    let req = String::from_utf8_lossy(&buf[..n]);
-    let first_line = req.lines().next().unwrap_or("");
-    let mut parts = first_line.split_whitespace();
-    let method = parts.next().unwrap_or("GET");
-    let path = parts.next().unwrap_or("/");
+    };
+    let head_only = req.method == "HEAD";
 
-    if method == "OPTIONS" {
-        return write_response(&mut stream, "204 No Content", "text/plain", b"").await;
+    if req.method == "OPTIONS" {
+        return write_simple_response(&mut stream, "204 No Content", "text/plain", b"", true).await;
     }
 
     let ip = detect_lan_ip();
     let base = format!("http://{ip}:{port}");
+    let dlna_on = dlna_flag.load(Ordering::Relaxed);
 
-    if path == "/echo" || path == "/" {
-        let body = format!("AsrX LAN Bridge OK ({base})");
-        return write_response(&mut stream, "200 OK", "text/plain; charset=utf-8", body.as_bytes()).await;
+    if handle_dlna_request(&mut stream, http, matrix_url, userdata_dir, &ip, port, dlna_on, &req, head_only).await? {
+        return Ok(());
     }
 
-    if path == "/msx/start.json" {
-        let json_body = serde_json::json!({
-            "name": "AsrX Media",
-            "version": "1.5.1",
-            "parameter": format!("menu:{base}/msx/menu.json"),
-        })
-        .to_string();
-        return write_response(&mut stream, "200 OK", "application/json; charset=utf-8", json_body.as_bytes()).await;
+    if let Some(rest) = req.path.strip_prefix("/offline/") {
+        let id_raw = rest.split('/').next().unwrap_or("");
+        let req_id = percent_decode_basic(id_raw);
+        let offline = collect_offline_media(userdata_dir);
+        if let Some(item) = offline.into_iter().find(|it| it.id == req_id) {
+            let range = req.headers.get("range").map(String::as_str);
+            return stream_local_file(&mut stream, &item.path, range, head_only).await;
+        }
+        return write_simple_response(&mut stream, "404 Not Found", "text/plain; charset=utf-8", b"Offline file not found", head_only).await;
+    }
+
+    if req.path == "/echo" || req.path == "/" {
+        let body = format!("AsrX LAN Bridge OK ({base}) · DLNA: {}", if dlna_on { "ON" } else { "OFF" });
+        return write_simple_response(&mut stream, "200 OK", "text/plain; charset=utf-8", body.as_bytes(), head_only).await;
+    }
+
+    if handle_msx_routes(&mut stream, http, matrix_url, userdata_dir, &base, &req, head_only).await? {
+        return Ok(());
     }
 
     let sort_ctx = crate::backend::lan_bridge_sort::load_lampa_sort_context(userdata_dir);
-    if path == "/lampa-sync.js" {
+    if req.path == "/lampa-sync.js" {
         let meta = serde_json::json!({
             "base": base,
             "playlistId": sort_ctx.playlist_id,
             "sortMode": sort_ctx.sort_mode,
             "sortDesc": sort_ctx.sort_desc,
         });
-        let js = format!(
-            "(function(){{window.ASRX_LAN_BRIDGE={meta};console.log('AsrX LAN Bridge ready:',window.ASRX_LAN_BRIDGE);}})();\n"
-        );
-        return write_response(&mut stream, "200 OK", "application/javascript; charset=utf-8", js.as_bytes()).await;
+        let js = format!("(function(){{window.ASRX_LAN_BRIDGE={meta};console.log('AsrX LAN Bridge ready:',window.ASRX_LAN_BRIDGE);}})();\n");
+        return write_simple_response(&mut stream, "200 OK", "application/javascript; charset=utf-8", js.as_bytes(), head_only).await;
     }
-    if path == "/torrents" && method.eq_ignore_ascii_case("POST") {
-        let req_body = req.split_once("\r\n\r\n").map(|(_, b)| b).unwrap_or("{\"action\":\"list\"}");
+    if req.path == "/torrents" && req.method == "POST" {
+        let req_body = std::str::from_utf8(&req.body).unwrap_or("{\"action\":\"list\"}");
         let list_url = format!("{}/torrents", matrix_url.trim_end_matches('/'));
         let parsed_body: serde_json::Value = serde_json::from_str(req_body).unwrap_or_else(|_| serde_json::json!({ "action": "list" }));
         let is_list = parsed_body.get("action").and_then(|v| v.as_str()) == Some("list");
@@ -279,16 +293,20 @@ async fn handle_conn(
                 if let Ok(mut items) = resp.json::<Vec<serde_json::Value>>().await {
                     crate::backend::lan_bridge_sort::filter_and_sort_matrix_items(&mut items, &sort_ctx);
                     let body = serde_json::to_vec(&items).unwrap_or_else(|_| b"[]".to_vec());
-                    return write_response(&mut stream, "200 OK", "application/json; charset=utf-8", &body).await;
+                    return write_simple_response(&mut stream, "200 OK", "application/json; charset=utf-8", &body, head_only).await;
                 }
             } else if let Ok(bytes) = resp.bytes().await {
-                return write_response(&mut stream, "200 OK", "application/json; charset=utf-8", &bytes).await;
+                return write_simple_response(&mut stream, "200 OK", "application/json; charset=utf-8", &bytes, head_only).await;
             }
         }
-        return write_response(&mut stream, "502 Bad Gateway", "application/json; charset=utf-8", b"[]").await;
+        return write_simple_response(&mut stream, "502 Bad Gateway", "application/json; charset=utf-8", b"[]", head_only).await;
     }
-    if path == "/all.m3u" {
+
+    if req.path == "/all.m3u" {
         let mut m3u = String::from("#EXTM3U\n");
+        for off in collect_offline_media(userdata_dir) {
+            m3u.push_str(&format!("#EXTINF:-1 group-title=\"На диске\",{}\n{}\n", off.title, build_offline_url(&base, &off)));
+        }
         let list_url = format!("{}/torrents", matrix_url.trim_end_matches('/'));
         if let Ok(resp) = http.post(&list_url).json(&serde_json::json!({ "action": "list" })).send().await {
             if let Ok(mut items) = resp.json::<Vec<serde_json::Value>>().await {
@@ -297,47 +315,103 @@ async fn handle_conn(
                     let title = it.get("title").and_then(|v| v.as_str()).unwrap_or("Video");
                     let hash = it.get("hash").and_then(|v| v.as_str()).unwrap_or("");
                     if !hash.is_empty() {
-                        m3u.push_str(&format!("#EXTINF:-1,{title}\n{}/stream/?link={hash}&index=1&play\n", matrix_url.trim_end_matches('/')));
+                        m3u.push_str(&format!("#EXTINF:-1 group-title=\"MatriX\",{title}\n{base}/stream/video.mkv?link={hash}&index=1&play\n"));
                     }
                 }
             }
         }
-        return write_response(&mut stream, "200 OK", "audio/x-mpegurl; charset=utf-8", m3u.as_bytes()).await;
+        return write_simple_response(&mut stream, "200 OK", "audio/x-mpegurl; charset=utf-8", m3u.as_bytes(), head_only).await;
     }
 
-    if path == "/offline.m3u" {
+    if req.path == "/offline.m3u" {
         let mut m3u = String::from("#EXTM3U\n");
-        let dl_dir = resolve_downloads_dir(userdata_dir);
-        if let Ok(rd) = std::fs::read_dir(&dl_dir) {
-            for entry in rd.flatten() {
-                let p = entry.path();
-                if !p.is_file() {
-                    continue;
-                }
-                let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-                if matches!(ext.as_str(), "mkv" | "mp4" | "avi" | "mov" | "ts" | "mp3" | "flac" | "m4a" | "ogg") {
-                    let fname = p.file_name().and_then(|n| n.to_str()).unwrap_or("file");
-                    m3u.push_str(&format!("#EXTINF:-1,{fname}\nfile://{}\n", p.to_string_lossy()));
-                }
-            }
+        for off in collect_offline_media(userdata_dir) {
+            m3u.push_str(&format!("#EXTINF:-1,{}\n{}\n", off.title, build_offline_url(&base, &off)));
         }
-        return write_response(&mut stream, "200 OK", "audio/x-mpegurl; charset=utf-8", m3u.as_bytes()).await;
+        return write_simple_response(&mut stream, "200 OK", "audio/x-mpegurl; charset=utf-8", m3u.as_bytes(), head_only).await;
     }
 
-    // Live MPEG-TS/AAC remux endpoint for older Smart TVs: `/tv-remux/stream.ts?url=...&ss=0&audio=0`
-    if path.starts_with("/tv-remux/") && path.contains("stream.ts") {
-        let q = path.split_once('?').map(|(_, qs)| qs).unwrap_or("");
-        return stream_ffmpeg_remux(&mut stream, userdata_dir, q).await;
+    if req.path.starts_with("/tv-remux/") && req.path.contains("stream.ts") {
+        return stream_ffmpeg_remux(&mut stream, userdata_dir, &req.query, head_only).await;
     }
 
-    // Redirect stream requests straight to MatriX so Smart TVs get direct high-speed Range 206.
-    if path.starts_with("/stream") || path.starts_with("/play/") {
-        let loc = format!("{}{path}", matrix_url.trim_end_matches('/'));
-        let resp = format!(
-            "HTTP/1.1 302 Found\r\nLocation: {loc}\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
-        );
-        return stream.write_all(resp.as_bytes()).await;
+    if req.path.starts_with("/stream") || req.path.starts_with("/play/") {
+        return proxy_matrix_stream(&mut stream, matrix_url, &req, head_only).await;
     }
 
-    write_response(&mut stream, "404 Not Found", "text/plain; charset=utf-8", b"Not Found").await
+    write_simple_response(&mut stream, "404 Not Found", "text/plain; charset=utf-8", b"Not Found", head_only).await
+}
+
+async fn handle_msx_routes(
+    stream: &mut TcpStream,
+    http: &reqwest::Client,
+    matrix_url: &str,
+    userdata_dir: &Path,
+    base: &str,
+    req: &ParsedHttpRequest,
+    head_only: bool,
+) -> std::io::Result<bool> {
+    if req.path == "/msx/start.json" {
+        let json_body = serde_json::json!({
+            "name": "AsrX Media",
+            "version": "1.5.4",
+            "parameter": format!("menu:{base}/msx/menu.json"),
+        })
+        .to_string();
+        write_simple_response(stream, "200 OK", "application/json; charset=utf-8", json_body.as_bytes(), head_only).await?;
+        return Ok(true);
+    }
+    if req.path == "/msx/menu.json" {
+        let json_body = serde_json::json!({
+            "headline": "AsrX Smart TV",
+            "menu": [
+                { "icon": "folder", "label": "На диске (Офлайн)", "data": format!("{base}/msx/offline.json") },
+                { "icon": "movie", "label": "Библиотека MatriX", "data": format!("{base}/msx/library.json") }
+            ]
+        })
+        .to_string();
+        write_simple_response(stream, "200 OK", "application/json; charset=utf-8", json_body.as_bytes(), head_only).await?;
+        return Ok(true);
+    }
+    if req.path == "/msx/offline.json" {
+        let items: Vec<_> = collect_offline_media(userdata_dir)
+            .into_iter()
+            .map(|e| {
+                serde_json::json!({
+                    "title": e.title,
+                    "titleFooter": format!("На диске · {} МБ", e.size_bytes / (1024 * 1024)),
+                    "action": format!("video:{}", build_offline_url(base, &e))
+                })
+            })
+            .collect();
+        let body = serde_json::json!({ "type": "list", "headline": "На диске (Офлайн)", "items": items }).to_string();
+        write_simple_response(stream, "200 OK", "application/json; charset=utf-8", body.as_bytes(), head_only).await?;
+        return Ok(true);
+    }
+    if req.path == "/msx/library.json" {
+        let sort_ctx = crate::backend::lan_bridge_sort::load_lampa_sort_context(userdata_dir);
+        let list_url = format!("{}/torrents", matrix_url.trim_end_matches('/'));
+        let mut items = match http.post(&list_url).json(&serde_json::json!({ "action": "list" })).send().await {
+            Ok(resp) => resp.json::<Vec<serde_json::Value>>().await.unwrap_or_default(),
+            Err(_) => Vec::new(),
+        };
+        crate::backend::lan_bridge_sort::filter_and_sort_matrix_items(&mut items, &sort_ctx);
+        let msx_items: Vec<_> = items
+            .into_iter()
+            .filter_map(|t| {
+                let hash = t.get("hash")?.as_str()?.trim().to_string();
+                let title = t.get("title").or_else(|| t.get("name")).and_then(|v| v.as_str()).unwrap_or(&hash);
+                let poster = t.get("poster").and_then(|v| v.as_str()).unwrap_or("");
+                Some(serde_json::json!({
+                    "title": title,
+                    "image": poster,
+                    "action": format!("video:{base}/stream/{}?link={hash}&index=1&play", percent_encode_basic("video.mkv"))
+                }))
+            })
+            .collect();
+        let body = serde_json::json!({ "type": "list", "headline": "Библиотека MatriX", "items": msx_items }).to_string();
+        write_simple_response(stream, "200 OK", "application/json; charset=utf-8", body.as_bytes(), head_only).await?;
+        return Ok(true);
+    }
+    Ok(false)
 }

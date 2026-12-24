@@ -219,12 +219,22 @@ pub fn load_downloads_config(backend: State<'_, Arc<BackendState>>) -> DownloadS
 }
 
 #[tauri::command]
-pub fn save_downloads_config(
+pub async fn save_downloads_config(
     app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
     config: DownloadSettings,
 ) -> Result<(), String> {
     save_section(&backend.userdata_dir, "downloads_settings.json", "downloads", &config)?;
+    backend.lan_bridge.set_dlna_enabled(config.dlna_server_enabled);
+    if config.lan_bridge_enabled && !backend.lan_bridge.is_running() {
+        let mtx = backend.matrix_url.read().await.clone();
+        let _ = backend
+            .lan_bridge
+            .start(mtx, backend.userdata_dir.clone(), config.dlna_server_enabled)
+            .await;
+    } else if !config.lan_bridge_enabled && backend.lan_bridge.is_running() {
+        backend.lan_bridge.stop().await;
+    }
     emit_activity(
         &app,
         &backend.userdata_dir,

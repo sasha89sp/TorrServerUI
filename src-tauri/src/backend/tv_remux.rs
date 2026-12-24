@@ -100,11 +100,23 @@ pub fn build_legacy_tv_remux_args(
     audio_idx: usize,
 ) -> Vec<String> {
     let mut args = vec!["-hide_banner".to_string(), "-loglevel".to_string(), "error".to_string()];
+    if media_url.starts_with("http://") || media_url.starts_with("https://") {
+        args.extend([
+            "-reconnect".to_string(),
+            "1".to_string(),
+            "-reconnect_streamed".to_string(),
+            "1".to_string(),
+            "-reconnect_delay_max".to_string(),
+            "3".to_string(),
+        ]);
+    }
     if seek_secs > 0 {
         args.push("-ss".to_string());
         args.push(seek_secs.to_string());
     }
     args.extend([
+        "-fflags".to_string(),
+        "+genpts".to_string(),
         "-i".to_string(),
         media_url.to_string(),
         "-map".to_string(),
@@ -119,6 +131,8 @@ pub fn build_legacy_tv_remux_args(
         "2".to_string(),
         "-b:a".to_string(),
         "192k".to_string(),
+        "-mpegts_flags".to_string(),
+        "+resend_headers".to_string(),
         "-f".to_string(),
         "mpegts".to_string(),
         "pipe:1".to_string(),

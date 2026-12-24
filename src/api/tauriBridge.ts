@@ -243,7 +243,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.3-tauri-preview',
+      version: '1.5.4-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -929,13 +929,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.3 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.4 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.3',
-      latest_version: 'v1.5.3',
+      current_version: '1.5.4',
+      latest_version: 'v1.5.4',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -981,8 +981,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.3',
-      changelog: '## [1.5.3]\n- Встроен плеер Hum (YouTube Music: поиск/обзор/радио, prefetch, LRCLIB тексты, SQLite-лайки/история, WebAudio и mpv.exe IPC).\n- Лицензия Tauri-оболочки переведена на GPL-3.0-or-later.',
+      version: '1.5.4',
+      changelog: '## [1.5.4]\n- Исправлена работа DLNA/UPnP для 10-летних ТВ Samsung и Philips на Windows и macOS (MediaServer + SSDP :1900, мульти-NIC поиск, прямое HTTP Range 206 проксирование без 302 и ремукс MPEG-TS).\n- Поиск в настройках теперь ищет сразу по всем 15 разделам с быстрым переходом и подсветкой.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },
@@ -1332,11 +1332,11 @@ export const tauriBridge = {
     return null;
   },
 
-  async getLanStreamUrl(infohash: string, fileIndex = 1): Promise<string> {
+  async getLanStreamUrl(infohash: string, fileIndex = 1, fileName?: string): Promise<string> {
     if (isTauriRuntime()) {
-      return invokeTauri<string>('get_lan_stream_url', { infohash, fileIndex });
+      return invokeTauri<string>('get_lan_stream_url', { infohash, fileIndex, fileName: fileName ?? null });
     }
-    return `http://127.0.0.1:8090/stream?link=${encodeURIComponent(infohash)}&index=${fileIndex}&play`;
+    return `http://127.0.0.1:8091/stream/${encodeURIComponent(fileName || 'video.mkv')}?link=${encodeURIComponent(infohash)}&index=${fileIndex}&play`;
   },
 
   async verifyRqbitFiles(rqbitId: string): Promise<string> {

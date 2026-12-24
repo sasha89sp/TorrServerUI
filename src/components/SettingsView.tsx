@@ -1,7 +1,8 @@
-import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { parityBridge } from '../api/parityBridge';
 import { getBrowserOpenMode, setBrowserOpenMode, tauriBridge, type BrowserOpenMode } from '../api/tauriBridge';
 import { ARGUS_THEMES, SETTINGS_TABS } from '../data/argusCatalog';
+import { searchSettingsIndex, type SettingsSearchHit } from '../data/settingsSearchIndex';
 import { DEFAULT_BOTTOM_WIDGETS } from './BottomStatusBar';
 import type {
   ActivityEvent,
@@ -98,6 +99,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSetSidebarCollapsed,
 }) => {
   const [query, setQuery] = useState('');
+  const [searchMode, setSearchMode] = useState<'global' | 'tab'>('global');
+  const [pendingJump, setPendingJump] = useState<{
+    tabId: SettingsTabId;
+    title: string;
+    group: string;
+    query: string;
+    nonce: number;
+  } | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const scrollWrapRef = useRef<HTMLDivElement | null>(null);
   const OS_PREFS_KEY = 'asrx.os_prefs.v1';
@@ -149,12 +158,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     onUpdateDesign({ ...design, decorators: { ...design.decorators, [key]: val } });
   };
 
+  const trimmedQuery = query.trim();
+  const { hits: globalHits, countsByTab } = useMemo(() => searchSettingsIndex(trimmedQuery), [trimmedQuery]);
+  const groupedHits = useMemo(() => {
+    const groups = new Map<SettingsTabId, { tabLabel: string; tabIcon: string; items: SettingsSearchHit[] }>();
+    for (const h of globalHits) {
+      let bucket = groups.get(h.tabId);
+      if (!bucket) {
+        bucket = { tabLabel: h.tabLabel, tabIcon: h.tabIcon, items: [] };
+        groups.set(h.tabId, bucket);
+      }
+      bucket.items.push(h);
+    }
+    return Array.from(groups.entries()).map(([tabId, data]) => ({ tabId, ...data }));
+  }, [globalHits]);
+
+  const showGlobalResults = Boolean(trimmedQuery) && searchMode === 'global';
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
         e.preventDefault();
         searchInputRef.current?.focus();
         searchInputRef.current?.select();
+      } else if (e.key === 'Escape' && document.activeElement === searchInputRef.current) {
+        setQuery('');
+        setSearchMode('global');
       }
     };
     window.addEventListener('keydown', onKey);
@@ -164,17 +193,109 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   useEffect(() => {
     const root = scrollWrapRef.current;
     if (!root) return;
-    const q = query.trim().toLowerCase();
     const rows = root.querySelectorAll<HTMLElement>('.set-row, .ui-set-row');
+    if (showGlobalResults) {
+      rows.forEach((el) => { el.style.display = ''; });
+      return;
+    }
+    // When jumping from global search, keep all rows visible in the destination tab so the target is easy to inspect.
+    const filterQ = pendingJump ? '' : trimmedQuery.toLowerCase().replace(/ё/g, 'е');
     rows.forEach((el) => {
-      if (!q) {
+      if (!filterQ) {
         el.style.display = '';
       } else {
-        const text = (el.textContent || '').toLowerCase();
-        el.style.display = text.includes(q) ? '' : 'none';
+        const text = (el.textContent || '').toLowerCase().replace(/ё/g, 'е');
+        const terms = filterQ.split(/\s+/).filter(Boolean);
+        el.style.display = terms.every((t) => text.includes(t)) ? '' : 'none';
       }
     });
-  }, [query, activeSubTab]);
+  }, [trimmedQuery, activeSubTab, showGlobalResults, pendingJump]);
+
+  useEffect(() => {
+    if (!pendingJump || activeSubTab !== pendingJump.tabId || showGlobalResults) return;
+    let cancelled = false;
+    let attempts = 0;
+    let flashTimer: number | undefined;
+    let retryTimer: number | undefined;
+    const norm = (s: string) => s.toLowerCase().replace(/ё/g, 'е').trim();
+    const wantTitle = norm(pendingJump.title);
+    const wantGroup = norm(pendingJump.group);
+    const wantTerms = norm(`${pendingJump.query} ${pendingJump.title}`)
+      .split(/\s+/)
+      .filter((t) => t.length >= 2);
+
+    const tryLocate = () => {
+      if (cancelled) return;
+      const root = scrollWrapRef.current;
+      if (!root) return;
+      const rows = Array.from(root.querySelectorAll<HTMLElement>('.set-row, .ui-set-row'));
+      let bestEl: HTMLElement | null = null;
+      let bestScore = 0;
+
+      for (const el of rows) {
+        const titleEl = el.querySelector<HTMLElement>('.set-title');
+        const rTitle = norm(titleEl?.textContent || '');
+        const rFull = norm(el.textContent || '');
+        let sc = 0;
+        if (rTitle && wantTitle && (rTitle.includes(wantTitle) || (rTitle.length >= 6 && wantTitle.includes(rTitle)))) {
+          sc += 100;
+        }
+        for (const t of wantTerms) {
+          if (rTitle.includes(t)) sc += 8;
+          else if (rFull.includes(t)) sc += 3;
+        }
+        if (sc > bestScore) {
+          bestScore = sc;
+          bestEl = el;
+        }
+      }
+
+      if (!bestEl || bestScore < 6) {
+        const heads = Array.from(root.querySelectorAll<HTMLElement>('.set-group-head'));
+        for (const hd of heads) {
+          const hText = norm(hd.textContent || '');
+          if (wantGroup && (hText.includes(wantGroup) || wantTerms.some((t) => hText.includes(t)))) {
+            bestEl = hd.closest('section') ?? hd;
+            break;
+          }
+        }
+      }
+
+      if (bestEl) {
+        bestEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        bestEl.classList.remove('set-row-flash');
+        void bestEl.offsetWidth;
+        bestEl.classList.add('set-row-flash');
+        const flashed = bestEl;
+        flashTimer = window.setTimeout(() => flashed.classList.remove('set-row-flash'), 2300);
+        return;
+      }
+
+      if (attempts < 10) {
+        attempts += 1;
+        retryTimer = window.setTimeout(tryLocate, 90);
+      }
+    };
+
+    retryTimer = window.setTimeout(tryLocate, 60);
+    return () => {
+      cancelled = true;
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
+      if (flashTimer !== undefined) window.clearTimeout(flashTimer);
+    };
+  }, [pendingJump, activeSubTab, showGlobalResults]);
+
+  const handleJumpToHit = (hit: SettingsSearchHit) => {
+    setSearchMode('tab');
+    setPendingJump({
+      tabId: hit.tabId,
+      title: hit.title,
+      group: hit.group,
+      query: trimmedQuery,
+      nonce: Date.now(),
+    });
+    onSelectSubTab(hit.tabId);
+  };
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
@@ -185,15 +306,49 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <span style={{ fontSize: 11.2, color: 'var(--text-muted)' }}>Единый табличный стандарт · 3 колонки</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <input
-              ref={searchInputRef}
-              type="text"
-              className="argus-inp"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Поиск параметров (Ctrl+F)"
-              style={{ width: 220, height: 26 }}
-            />
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <input
+                ref={searchInputRef}
+                type="text"
+                className="argus-inp"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setPendingJump(null);
+                  setSearchMode('global');
+                }}
+                placeholder="Поиск по всем настройкам (Ctrl+F)"
+                style={{ width: 255, height: 26, paddingRight: trimmedQuery ? 56 : 10 }}
+              />
+              {trimmedQuery && (
+                <div style={{ position: 'absolute', right: 6, display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <span className="tnum" style={{ fontSize: 10.2, color: 'var(--accent)', fontWeight: 600 }}>
+                    {globalHits.length}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Очистить поиск"
+                    onClick={() => {
+                      setQuery('');
+                      setPendingJump(null);
+                      setSearchMode('global');
+                      searchInputRef.current?.focus();
+                    }}
+                    style={{
+                      border: 'none',
+                      background: 'transparent',
+                      color: 'var(--text-muted)',
+                      cursor: 'pointer',
+                      fontSize: 13,
+                      lineHeight: 1,
+                      padding: '0 2px',
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+              )}
+            </div>
             <UiButton
               size="xs"
               onClick={() => onUpdateDesign({ ...design, capsules: { ...design.capsules, enabled: !design.capsules.enabled } })}
@@ -203,17 +358,127 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
         <div className="settings-tabs-row">
-          {SETTINGS_TABS.map((t) => (
-            <button key={t.id} type="button" className={`set-tab${activeSubTab === t.id ? ' active' : ''}`} onClick={() => onSelectSubTab(t.id)}>
-              <ArgusIcon name={t.icon} size={13} />
-              <span>{t.label}</span>
-            </button>
-          ))}
+          {SETTINGS_TABS.map((t) => {
+            const tabCount = trimmedQuery ? countsByTab[t.id] ?? 0 : 0;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                className={`set-tab${activeSubTab === t.id && !showGlobalResults ? ' active' : ''}`}
+                onClick={() => {
+                  setPendingJump(null);
+                  if (trimmedQuery) setSearchMode('tab');
+                  onSelectSubTab(t.id);
+                }}
+              >
+                <ArgusIcon name={t.icon} size={13} />
+                <span>{t.label}</span>
+                {tabCount > 0 && <span className="set-tab-badge tnum">{tabCount}</span>}
+              </button>
+            );
+          })}
         </div>
       </div>
 
       <div ref={scrollWrapRef} style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       <UiSurface className={`settings-scroll ${capClass}`} gridMode={design.grid.mode}>
+      {trimmedQuery && !showGlobalResults && (
+        <div className="set-search-banner">
+          <span>
+            Поиск «<strong>{trimmedQuery}</strong>»: найдено <strong>{globalHits.length}</strong> в{' '}
+            {groupedHits.length} {groupedHits.length === 1 ? 'разделе' : 'разделах'}
+          </span>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <UiButton size="xs" variant="accent" onClick={() => setSearchMode('global')}>
+              ← Все результаты ({globalHits.length})
+            </UiButton>
+            <UiButton
+              size="xs"
+              onClick={() => {
+                setQuery('');
+                setPendingJump(null);
+                setSearchMode('global');
+              }}
+            >
+              Сбросить
+            </UiButton>
+          </div>
+        </div>
+      )}
+
+      {showGlobalResults ? (
+        <div className="set-search-results">
+          <div className="set-search-banner">
+            <span>
+              Глобальный поиск по всем {SETTINGS_TABS.length} разделам: «<strong>{trimmedQuery}</strong>» ·{' '}
+              <strong>{globalHits.length}</strong> совпад.
+            </span>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <UiButton size="xs" onClick={() => setSearchMode('tab')}>
+                Фильтр только в «{SETTINGS_TABS.find((t) => t.id === activeSubTab)?.label ?? 'разделе'}»
+              </UiButton>
+              <UiButton
+                size="xs"
+                onClick={() => {
+                  setQuery('');
+                  setPendingJump(null);
+                }}
+              >
+                Очистить
+              </UiButton>
+            </div>
+          </div>
+
+          {groupedHits.length === 0 ? (
+            <section className="set-group">
+              <div style={{ padding: '20px 16px', fontSize: 12.2, color: 'var(--text-muted)', textAlign: 'center' }}>
+                По запросу «{trimmedQuery}» параметры не найдены. Попробуйте другие слова (например: DLNA, Samsung, Philips, VPN, Tor, WebDAV, ОЗУ, плеер).
+              </div>
+            </section>
+          ) : (
+            groupedHits.map((grp) => (
+              <section key={grp.tabId} className="set-group">
+                <div className="set-group-head">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                    <ArgusIcon name={grp.tabIcon} size={13} />
+                    <span>{grp.tabLabel}</span>
+                    <UiBadge tone="accent">{grp.items.length}</UiBadge>
+                  </div>
+                  <UiButton
+                    size="xs"
+                    onClick={() => {
+                      setPendingJump(null);
+                      setSearchMode('tab');
+                      onSelectSubTab(grp.tabId);
+                    }}
+                  >
+                    Открыть раздел →
+                  </UiButton>
+                </div>
+                {grp.items.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="set-search-item"
+                    onClick={() => handleJumpToHit(item)}
+                  >
+                    <div className="set-search-item-main">
+                      <span className="set-search-item-title">{item.title}</span>
+                      <span className="set-search-item-sub">
+                        {item.group} · {item.subtitle}
+                      </span>
+                    </div>
+                    <div className="set-search-item-meta">
+                      <UiBadge>{item.tabLabel}</UiBadge>
+                      <span className="set-search-jump">Перейти →</span>
+                    </div>
+                  </button>
+                ))}
+              </section>
+            ))
+          )}
+        </div>
+      ) : (
       <Suspense fallback={<div style={{ padding: 18, color: 'var(--text-muted)', fontSize: 12 }}>Загрузка раздела…</div>}>
         {activeSubTab === 'appearance' && (
           <>
@@ -586,6 +851,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {activeSubTab === 'music' && <MusicSettingsPanel onToast={onToast} />}
         {activeSubTab === 'p2p' && <P2pSettingsPanel onToast={onToast} />}
       </Suspense>
+      )}
       </UiSurface>
       </div>
     </div>

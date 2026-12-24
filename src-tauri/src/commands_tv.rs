@@ -20,7 +20,12 @@ pub async fn lan_bridge_start(
     backend: State<'_, Arc<BackendState>>,
 ) -> Result<LanBridgeStatus, String> {
     let mtx = backend.matrix_url.read().await.clone();
-    let st = backend.lan_bridge.start(mtx, backend.userdata_dir.clone()).await?;
+    let dl_cfg: torrserver_core::downloads::DownloadSettings =
+        crate::backend::settings_modules::load_section(&backend.userdata_dir, "downloads_settings.json", "downloads");
+    let st = backend
+        .lan_bridge
+        .start(mtx, backend.userdata_dir.clone(), dl_cfg.dlna_server_enabled)
+        .await?;
     emit_activity(
         &app,
         &backend.userdata_dir,
@@ -28,7 +33,7 @@ pub async fn lan_bridge_start(
         "ok",
         "Smart LAN Bridge запущен",
         &st.base_url,
-        "HTTP :8091",
+        "HTTP :8091 + DLNA",
         5,
         None,
     );
@@ -46,7 +51,7 @@ pub async fn dlna_discover_tvs(
     backend: State<'_, Arc<BackendState>>,
     timeout_ms: Option<u64>,
 ) -> Result<Vec<DlnaTvDevice>, String> {
-    discover_tvs(&backend.http, timeout_ms.unwrap_or(2000)).await
+    discover_tvs(&backend.http, timeout_ms.unwrap_or(2400)).await
 }
 
 #[tauri::command]
@@ -56,8 +61,34 @@ pub async fn dlna_cast_url(
     control_url: String,
     media_url: String,
     title: String,
+    poster_url: Option<String>,
+    remux_legacy: Option<bool>,
 ) -> Result<(), String> {
-    cast_url_to_tv(&backend.http, &control_url, &media_url, &title).await?;
+    let mtx = backend.matrix_url.read().await.clone();
+    if !backend.lan_bridge.is_running() {
+        let dl_cfg: torrserver_core::downloads::DownloadSettings =
+            crate::backend::settings_modules::load_section(&backend.userdata_dir, "downloads_settings.json", "downloads");
+        let _ = backend
+            .lan_bridge
+            .start(mtx, backend.userdata_dir.clone(), dl_cfg.dlna_server_enabled)
+            .await;
+    }
+    let lan_base = if backend.lan_bridge.is_running() {
+        Some(backend.lan_bridge.status().base_url)
+    } else {
+        None
+    };
+    cast_url_to_tv(
+        &backend.http,
+        &backend.userdata_dir,
+        &control_url,
+        &media_url,
+        &title,
+        poster_url.as_deref(),
+        remux_legacy.unwrap_or(false),
+        lan_base.as_deref(),
+    )
+    .await?;
     emit_activity(
         &app,
         &backend.userdata_dir,

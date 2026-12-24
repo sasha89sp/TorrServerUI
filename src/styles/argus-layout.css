@@ -404,6 +404,70 @@ table.argus-table tbody td { padding: 0 8px; white-space: nowrap; overflow: hidd
 .set-col-2 { display: flex; align-items: center; justify-content: flex-end; min-width: 0; }
 .set-col-3 { display: flex; align-items: center; justify-content: flex-end; gap: 6px; width: 100%; flex-wrap: wrap; min-width: 0; }
 
+/* Global Settings Search */
+.set-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(var(--accent-rgb), 0.16);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 600;
+}
+.set-search-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  border: 1px solid rgba(var(--accent-rgb), 0.35);
+  border-radius: var(--radius);
+  background: rgba(var(--accent-rgb), 0.08);
+  font-size: 11.8px;
+  flex-shrink: 0;
+}
+.set-search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.set-search-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 14px;
+  border: none;
+  border-bottom: 1px solid var(--border-row);
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--trans);
+}
+.set-search-item:last-child { border-bottom: none; }
+.set-search-item:hover { background: var(--bg-row-hover); }
+.set-search-item-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.set-search-item-title { font-size: 12.6px; font-weight: 500; color: var(--text); }
+.set-search-item-sub { font-size: 11.2px; color: var(--text-muted); }
+.set-search-item-meta { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.set-search-jump { font-size: 11px; color: var(--accent); font-weight: 500; white-space: nowrap; }
+
+@keyframes setRowFlash {
+  0% { background: rgba(var(--accent-rgb), 0.28); box-shadow: inset 3px 0 0 var(--accent); }
+  70% { background: rgba(var(--accent-rgb), 0.14); box-shadow: inset 3px 0 0 var(--accent); }
+  100% { background: transparent; box-shadow: none; }
+}
+.set-row-flash {
+  animation: setRowFlash 2.2s ease-out;
+}
+
 /* Capsules in settings */
 .set-cap-outline .cap-status, .set-cap-soft .cap-status, .set-cap-pill .cap-status {
   width: 100%; height: var(--capsule-h); justify-content: space-between; padding: 0 10px;

@@ -1,6 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { modulesBridge } from '../../api/modulesBridge';
-import { parityBridge, type DlnaTvDevice, type LanBridgeStatus } from '../../api/parityBridge';
+import {
+  getLegacyTvRemuxMode,
+  getPreferredDlnaTv,
+  parityBridge,
+  setLegacyTvRemuxMode,
+  setPreferredDlnaTv,
+  type DlnaTvDevice,
+  type LanBridgeStatus,
+  type LegacyTvRemuxMode,
+} from '../../api/parityBridge';
 import { tauriBridge } from '../../api/tauriBridge';
 import {
   DEFAULT_DOWNLOAD_SETTINGS,
@@ -24,7 +33,8 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
   const [cfg, setCfg] = useState<DownloadSettingsConfig>(DEFAULT_DOWNLOAD_SETTINGS);
   const [lanStatus, setLanStatus] = useState<LanBridgeStatus | null>(null);
   const [tvs, setTvs] = useState<DlnaTvDevice[]>([]);
-  const [selectedTvUrl, setSelectedTvUrl] = useState('auto');
+  const [selectedTvUrl, setSelectedTvUrl] = useState(() => getPreferredDlnaTv() || 'auto');
+  const [legacyMode, setLegacyMode] = useState<LegacyTvRemuxMode>(() => getLegacyTvRemuxMode());
   const [lampaPrefs, setLampaPrefs] = useState<LampaTvPrefs>({
     lampa_playlist_id: '',
     seeds_refresh_minutes: 60,
@@ -363,9 +373,44 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
         <UiSettingsRow
           icon="tv"
           title="UPnP / DLNA MediaServer"
-          subtitle="Для старых телевизоров Samsung Orsay / Tizen / Philips"
+          subtitle="Для старых телевизоров Samsung Orsay / Tizen / Philips (SSDP :1900)"
           statusNode={<UiBadge tone={cfg.dlna_server_enabled ? 'emerald' : 'default'}>{cfg.dlna_server_enabled ? 'Вкл' : 'Выкл'}</UiBadge>}
-          controlNode={<UiSwitch checked={cfg.dlna_server_enabled} onChange={(v) => patch('dlna_server_enabled', v)} label="Вкл" />}
+          controlNode={
+            <UiSwitch
+              checked={cfg.dlna_server_enabled}
+              onChange={(v) => {
+                patch('dlna_server_enabled', v);
+                onToast(v ? 'DLNA MediaServer включён (:8091/dlna/device.xml)' : 'DLNA MediaServer выключен');
+              }}
+              label="Вкл"
+            />
+          }
+        />
+        <UiSettingsRow
+          icon="sliders"
+          title="Совместимость старых ТВ (Samsung / Philips)"
+          subtitle="Перепаковка MPEG-TS + AAC (через ffmpeg), если ТВ не читает MKV или AC3/DTS"
+          statusNode={
+            <UiBadge tone={legacyMode === 'always' ? 'amber' : legacyMode === 'auto' ? 'emerald' : 'default'}>
+              {legacyMode === 'always' ? 'Всегда TS' : legacyMode === 'auto' ? 'Авто-откат' : 'Выкл'}
+            </UiBadge>
+          }
+          controlNode={
+            <UiSelect
+              value={legacyMode}
+              options={[
+                { value: 'auto', label: 'Авто (MPEG-TS при отказе ТВ)' },
+                { value: 'always', label: 'Всегда MPEG-TS + AAC (Samsung/Philips)' },
+                { value: 'off', label: 'Выкл (только прямой поток)' },
+              ]}
+              onChange={(v) => {
+                const next = v === 'always' || v === 'off' ? v : 'auto';
+                setLegacyMode(next);
+                setLegacyTvRemuxMode(next);
+                onToast(`Режим старых ТВ: ${next === 'always' ? 'всегда MPEG-TS/AAC' : next === 'auto' ? 'автоматический откат' : 'прямой поток'}`);
+              }}
+            />
+          }
         />
         <UiSettingsRow
           icon="bolt"
@@ -435,6 +480,7 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
                 ['Все M3U', lanStatus?.m3u_url || 'http://127.0.0.1:8091/all.m3u'],
                 ['Офлайн M3U', `${lanStatus?.base_url || 'http://127.0.0.1:8091'}/offline.m3u`],
                 ['MSX URL', lanStatus?.msx_url || 'http://127.0.0.1:8091/msx/start.json'],
+                ['DLNA XML', lanStatus?.dlna_xml_url || `${lanStatus?.base_url || 'http://127.0.0.1:8091'}/dlna/device.xml`],
               ].map(([label, url]) => (
                 <UiButton
                   key={label}
@@ -453,8 +499,8 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
         <UiSettingsRow
           icon="tv"
           title="Телевизор для «На ТВ» (DLNA / UPnP)"
-          subtitle="Обнаружение и пробуждение Smart TV в локальной сети"
-          statusNode={<UiBadge>{tvs.length > 0 ? `${tvs.length} ТВ` : 'LAN'}</UiBadge>}
+          subtitle="Обнаружение Samsung / Philips / Android TV в локальной сети (Windows и macOS)"
+          statusNode={<UiBadge>{tvs.length > 0 ? `${tvs.length} ТВ` : selectedTvUrl !== 'auto' ? 'Выбран' : 'LAN'}</UiBadge>}
           wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -464,13 +510,22 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
                   tvs.length > 0
                     ? [
                         { value: 'auto', label: 'Автовыбор ТВ в сети' },
-                        ...tvs.map((t) => ({ value: t.control_url, label: t.name })),
+                        ...tvs.map((t) => ({
+                          value: t.control_url,
+                          label: `${t.name}${t.model ? ` (${t.model})` : ''}${t.host_ip ? ` · ${t.host_ip}` : ''}`,
+                        })),
                       ]
-                    : [{ value: 'auto', label: 'Автовыбор ТВ в сети' }]
+                    : selectedTvUrl !== 'auto'
+                      ? [
+                          { value: 'auto', label: 'Автовыбор ТВ в сети' },
+                          { value: selectedTvUrl, label: 'Сохранённый ТВ' },
+                        ]
+                      : [{ value: 'auto', label: 'Автовыбор ТВ в сети' }]
                 }
                 onChange={(v) => {
                   setSelectedTvUrl(v);
-                  onToast('Целевой телевизор обновлён');
+                  setPreferredDlnaTv(v);
+                  onToast('Целевой телевизор сохранён');
                 }}
               />
               <UiButton
@@ -480,12 +535,19 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
                     onToast('Поиск DLNA ТВ доступен в Tauri v2');
                     return;
                   }
-                  onToast('Поиск Smart TV в сети (SSDP)…');
+                  onToast('Поиск Smart TV в сети (SSDP по всем адаптерам)…');
                   try {
-                    const found = await parityBridge.discoverTvs(2200);
+                    const found = await parityBridge.discoverTvs(2400);
                     setTvs(found);
-                    if (found.length > 0) setSelectedTvUrl(found[0].control_url);
-                    onToast(found.length > 0 ? `Найдено ТВ: ${found.map((f) => f.name).join(', ')}` : 'Smart TV в локальной сети не найдены');
+                    if (found.length > 0) {
+                      setSelectedTvUrl(found[0].control_url);
+                      setPreferredDlnaTv(found[0].control_url);
+                    }
+                    onToast(
+                      found.length > 0
+                        ? `Найдено ТВ: ${found.map((f) => `${f.name}${f.host_ip ? ` (${f.host_ip})` : ''}`).join(', ')}`
+                        : 'Smart TV в локальной сети не найдены (проверьте локальную сеть и брандмауэр)'
+                    );
                   } catch (err) {
                     onToast(`Ошибка SSDP: ${err instanceof Error ? err.message : String(err)}`);
                   }

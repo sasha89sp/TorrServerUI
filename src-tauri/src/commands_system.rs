@@ -454,21 +454,46 @@ pub async fn get_lan_stream_url(
     backend: State<'_, Arc<BackendState>>,
     infohash: String,
     file_index: Option<usize>,
+    file_name: Option<String>,
 ) -> Result<String, String> {
+    let raw_key = infohash.trim();
+    let idx = file_index.unwrap_or(1).max(1);
+    let lan_ip = crate::backend::net_lan::detect_lan_ip();
+    let short_name = file_name
+        .as_deref()
+        .and_then(|s| std::path::Path::new(s).file_name())
+        .and_then(|s| s.to_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("video.mkv");
+    let enc_name = torrserver_core::percent_encode_basic(short_name);
+
+    if let Some(rq_id) = raw_key.strip_prefix("rq-") {
+        if let Ok(detail) = crate::backend::rqbit_client::get_rqbit_torrent_detail(&backend.http, rq_id).await {
+            if let Some(local_path) = crate::backend::rqbit_client::resolve_rqbit_local_file(&detail, idx.saturating_sub(1)) {
+                let st = backend.lan_bridge.status();
+                let offline_items = crate::backend::lan_bridge_http::collect_offline_media(&backend.userdata_dir);
+                if let Some(found) = offline_items.into_iter().find(|it| it.path == local_path) {
+                    return Ok(crate::backend::lan_bridge_http::build_offline_url(&st.base_url, &found));
+                }
+            }
+        }
+    }
+
+    if backend.lan_bridge.is_running() {
+        let st = backend.lan_bridge.status();
+        return Ok(format!(
+            "{}/stream/{enc_name}?link={}&index={idx}&play",
+            st.base_url, raw_key
+        ));
+    }
+
     let mtx_url = backend.matrix_url.read().await.clone();
     let parsed = url::Url::parse(&mtx_url).map_err(|e| format!("Некорректный URL MatriX: {e}"))?;
     let port = parsed.port().unwrap_or(8090);
-    let lan_ip = std::net::UdpSocket::bind("0.0.0.0:0")
-        .ok()
-        .and_then(|sock| {
-            let _ = sock.connect("8.8.8.8:80");
-            sock.local_addr().ok().map(|a| a.ip().to_string())
-        })
-        .unwrap_or_else(|| "127.0.0.1".to_string());
-    let idx = file_index.unwrap_or(1).max(1);
     Ok(format!(
-        "http://{lan_ip}:{port}/stream?link={}&index={idx}&play",
-        infohash.trim()
+        "http://{lan_ip}:{port}/stream/{enc_name}?link={}&index={idx}&play",
+        raw_key
     ))
 }
 

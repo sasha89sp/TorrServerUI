@@ -85,7 +85,7 @@ pub fn sidecar_specs() -> Vec<(&'static str, &'static str, &'static [&'static st
         ]
     } else {
         vec![
-            ("matrix", "TorrServer MatriX", &["TorrServer", "TorrServer-linux-amd64", "TorrServer-darwin-arm64"]),
+            ("matrix", "TorrServer MatriX", &["TorrServer", "TorrServer-linux-amd64", "TorrServer-darwin-arm64", "TorrServer-darwin-amd64"]),
             ("mpv", "Плеер libmpv / mpv", &["mpv"]),
             ("rqbit", "Офлайн-загрузчик rqbit", &["rqbit"]),
             ("aria2c", "HTTP/Hybrid aria2c", &["aria2c"]),
@@ -128,18 +128,42 @@ pub fn find_binary_on_disk(userdata_dir: &Path, names: &[&str]) -> Option<(PathB
     }
     if let Ok(exe) = std::env::current_exe() {
         if let Some(exe_dir) = exe.parent() {
-            let bundled_dirs = [
+            let mut bundled_dirs = vec![
                 exe_dir.to_path_buf(),
                 exe_dir.join("sidecars"),
                 exe_dir.join("bin"),
                 exe_dir.join("tools"),
             ];
+            if let Some(contents_dir) = exe_dir.parent() {
+                bundled_dirs.push(contents_dir.join("Resources"));
+                bundled_dirs.push(contents_dir.join("Resources").join("sidecars"));
+            }
             for dir in &bundled_dirs {
                 for name in names {
                     let p = dir.join(name);
                     if p.is_file() {
                         return Some((p, "Bundled"));
                     }
+                }
+            }
+        }
+    }
+    #[cfg(unix)]
+    for dir in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"] {
+        let base = Path::new(dir);
+        for name in names {
+            let p = base.join(name);
+            if p.is_file() {
+                return Some((p, "System/Brew"));
+            }
+        }
+    }
+    if let Some(path_var) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            for name in names {
+                let p = dir.join(name);
+                if p.is_file() {
+                    return Some((p, "PATH"));
                 }
             }
         }
