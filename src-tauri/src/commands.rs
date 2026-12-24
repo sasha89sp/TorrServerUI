@@ -299,6 +299,7 @@ pub async fn open_in_app_browser(
     #[cfg(not(desktop))]
     {
         let _ = backend;
+        let _ = title;
         return crate::commands_system::open_external_url(app, trimmed.to_string());
     }
     #[cfg(desktop)]

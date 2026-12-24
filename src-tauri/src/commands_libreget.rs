@@ -1,7 +1,6 @@
 //! Tauri v2 IPC commands for LibreGet (URL probe, queue control, cookies, TV cast, and browser bridge).
 
 use std::path::Path;
-use std::process::Command;
 use std::sync::Arc;
 
 use tauri::{AppHandle, State};

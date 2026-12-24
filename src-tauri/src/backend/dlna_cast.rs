@@ -45,7 +45,7 @@ fn tv_http_client() -> &'static Client {
             .no_proxy()
             .pool_max_idle_per_host(0)
             .connect_timeout(Duration::from_secs(3))
-            .user_agent("AsrX/1.5.8 UPnP/1.0 DLNADOC/1.50")
+            .user_agent("AsrX/1.5.9 UPnP/1.0 DLNADOC/1.50")
             .build()
             .unwrap_or_else(|_| Client::new())
     })

@@ -1497,5 +1497,12 @@
   - **Версия и документация:** версия синхронно повышена `1.5.7 → 1.5.8`; добавлена благодарность `amnezia-box (sing-box + AWG)` (`GPL-3.0-or-later`). Все новые и изменённые файлы `.rs` удержаны строго `<= 499` строк.
 - **Причина:** Устраняет ограничения однопротокольного `wireproxy`, обеспечивает нативную работу VLESS/Reality, Hysteria2, Trojan, VMess, Shadowsocks и AmneziaWG на всех 4 платформах и даёт безопасную неадминскую маршрутизацию по умолчанию с опциональным системным прокси и TUN.
 
-
-
+## ADR-126: Исправление компиляции E0308 в `boot.rs` и устранение предупреждений в CI (`2026-12-24`)
+- **Контекст:** При сборке в GitHub Actions CI на Windows, Android, macOS и Linux компилятор Rust выдал ошибку `error[E0308]: mismatched types` в `src-tauri/src/backend/boot.rs:42:21`: блок `if !worker_backend.process_mgr.is_running(...) { match ... { Ok => emit_activity(...), Err => emit_activity(...) } }` возвращал `TauriActivityEvent` вместо `()`, так как у `match` отсутствовало связывание или завершающая точка с запятой. Дополнительно компилятор выдал 4 предупреждения об неиспользуемых импортах и переменных на различных таргетах.
+- **Решение:**
+  - В `src-tauri/src/backend/boot.rs` вызов обёрнут в `let _ = match ...;`, гарантируя возврат `()` из блока `if`.
+  - Удалены неиспользуемые импорты `std::time::Duration` в `commands_hum.rs` и `std::process::Command` в `commands_libreget.rs`.
+  - Импорт `tauri::Emitter` в `src-tauri/src/lib.rs` ограничен `#[cfg(desktop)]` (на Android вызывался только на десктопе, вызывая предупреждение).
+  - В `src-tauri/src/commands.rs` добавлен `let _ = title;` в ветке `#[cfg(not(desktop))]`.
+  - По правилу п. 9 `AGENTS.md` версия синхронно повышена `1.5.8 → 1.5.9`.
+- **Причина:** Обеспечивает успешную чистую компиляцию без ошибок и предупреждений на всех 4 платформах в GitHub Actions CI.

@@ -2,6 +2,12 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.9] - 2026-12-24
+- **Исправление компиляции фонового автозапуска `amnezia-box` и очистка предупреждений компилятора (`boot.rs`, `commands_hum.rs`, `commands_libreget.rs`, `lib.rs`, `commands.rs`):**
+  - **Устранение ошибки `E0308 (mismatched types)`:** в `boot.rs` результат `match worker_backend.process_mgr.start(...)` присвоен в `let _ = ...;` (ранее неблокирующий `match` без точки с запятой возвращал `TauriActivityEvent` в теле `if`, блокируя компиляцию в GitHub Actions CI).
+  - **Устранение предупреждений неиспользуемых импортов/переменных:** удалены `std::time::Duration` в `commands_hum.rs` и `std::process::Command` в `commands_libreget.rs`, импорт `tauri::Emitter` в `lib.rs` ограничен `#[cfg(desktop)]` (устраняя предупреждение на Android), а в `commands.rs` добавлен `let _ = title;` для не-десктопных платформ.
+- **Версия (`1.5.8 → 1.5.9`):** синхронно повышена на `+0.01` во всех манифестах Tauri v2, `User-Agent` и fallback-значениях UI.
+
 ## [1.5.8] - 2026-12-24
 - **Переход на встроенный мультипротокольный VPN-движок `amnezia-box` (`sing-box + with_awg`, полная замена `wireproxy`) на всех платформах (ADR-125, `vpn_types.rs`, `vpn.rs`, `vpn_parsers.rs`, `amnezia_box_config.rs`, `awg_config.rs`, `sidecars.rs`, `process_mgr.rs`, `boot.rs`, `os_utils.rs`, `commands_modules_ext.rs`, `lib.rs`, `VpnTorSettingsPanel.tsx`, `build_amnezia_box.sh`, `build-tauri.yml`):**
   - **Универсальный парсер профилей (`vpn_parsers.rs`, `awg_config.rs`):** единый импорт конфигов из **AWG / WireGuard `.conf`**, **`vpn://`** (включая `AmneziaWG` / `WireGuard`, `Xray / VLESS` и готовый `sing-box` JSON), прямых URI **`vless://`** (Reality/TLS/WS/gRPC/HTTPUpgrade), **`vmess://`**, **`trojan://`**, **`ss://`**, **`hy2://` / `hysteria2://`** и готового **`sing-box` JSON** с нормализацией заголовков (`VLESS`, `VMESS`, `TROJAN`, `HY2`, `SS`, `WG`, `AWG`, `JSON`).

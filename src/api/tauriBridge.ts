@@ -243,7 +243,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.8-tauri-preview',
+      version: '1.5.9-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -929,13 +929,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.8 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.9 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.8',
-      latest_version: 'v1.5.8',
+      current_version: '1.5.9',
+      latest_version: 'v1.5.9',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -981,8 +981,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.8',
-      changelog: '## [1.5.8]\n- Полный переход на встроенный мультипротокольный VPN-движок `amnezia-box` (`sing-box + with_awg`, замена `wireproxy`) на всех платформах (Windows/Android/macOS/Linux): парсинг `.conf`, `vpn://` (AWG и Xray/VLESS), `vless://`, `vmess://`, `trojan://`, `ss://`, `hy2://`, sing-box JSON, режимы маршрутизации (`Прокси` / `Системный прокси` / `TUN`), split-tunneling (`Все` / `Обход РФ и LAN` / `Только список`), DoH DNS и пользовательские правила доменов.',
+      version: '1.5.9',
+      changelog: '## [1.5.9]\n- Исправлена ошибка E0308 в `boot.rs` при компиляции фонового автозапуска `amnezia-box`, очищены неиспользуемые импорты и переменные (`Duration`, `Command`, `Emitter`, `title`).\n\n## [1.5.8]\n- Полный переход на встроенный мультипротокольный VPN-движок `amnezia-box` (`sing-box + with_awg`, замена `wireproxy`) на всех платформах (Windows/Android/macOS/Linux): парсинг `.conf`, `vpn://` (AWG и Xray/VLESS), `vless://`, `vmess://`, `trojan://`, `ss://`, `hy2://`, sing-box JSON, режимы маршрутизации (`Прокси` / `Системный прокси` / `TUN`), split-tunneling (`Все` / `Обход РФ и LAN` / `Только список`), DoH DNS и пользовательские правила доменов.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

@@ -320,7 +320,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               <ArgusIcon name="copy" size={11} />
             </UiButton>
           )}
-          <UiBadge tone={daemonOnline ? 'emerald' : 'muted'}>
+          <UiBadge tone={daemonOnline ? 'emerald' : 'default'}>
             {daemonOnline ? `${relayOnly ? 'Relay-only' : 'Direct/Relay'} • ${peersCount} пир.` : 'P2P выкл.'}
           </UiBadge>
           {relayOnly && <UiBadge tone="accent">IP скрыт</UiBadge>}
@@ -459,7 +459,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 {activeRoom.desc}
               </span>
             </div>
-            <UiBadge tone={activeRoom.readOnly ? 'muted' : 'accent'}>
+            <UiBadge tone={activeRoom.readOnly ? 'default' : 'accent'}>
               {activeRoom.readOnly ? 'Только чтение' : `${roomMsgs.length} сообщ.`}
             </UiBadge>
           </div>

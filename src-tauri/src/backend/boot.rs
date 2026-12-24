@@ -39,7 +39,7 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
             }
             if let Some(awg_port) = should_autostart_awg(&worker_backend.userdata_dir) {
                 if !worker_backend.process_mgr.is_running("amnezia_box") {
-                    match worker_backend.process_mgr.start(&worker_backend.userdata_dir, "amnezia_box") {
+                    let _ = match worker_backend.process_mgr.start(&worker_backend.userdata_dir, "amnezia_box") {
                         Ok(info) => emit_activity(
                             &worker_app,
                             &worker_backend.userdata_dir,
@@ -62,7 +62,7 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
                             0,
                             None,
                         ),
-                    }
+                    };
                 }
             }
             if should_autostart_tor(&worker_backend.userdata_dir)

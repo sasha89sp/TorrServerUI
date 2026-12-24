@@ -558,7 +558,7 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                       </button>
                     ))}
                   </>
-                ) : activeTab === 'offline_downloads' ? (
+                ) : (activeTab as string) === 'offline_downloads' ? (
                   <>
                     <UiSelect compact value={qualityFilter} onChange={onQualityFilterChange} options={[{ value: 'Все', label: 'Качество: Все' }, { value: '2160p', label: '2160p (4K)' }, { value: '1080p', label: '1080p' }, { value: 'FLAC', label: 'FLAC' }, { value: 'Офлайн', label: 'Офлайн' }]} />
                     <UiSelect compact value={searchSort} onChange={onSearchSortChange ?? (() => undefined)} options={[{ value: 'progress', label: 'Сорт.: Прогресс' }, { value: 'date', label: 'Новые' }, { value: 'size', label: 'Размер' }, { value: 'name', label: 'По названию' }]} />
