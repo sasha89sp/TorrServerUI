@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { parityBridge } from '../../api/parityBridge';
 import { tauriBridge } from '../../api/tauriBridge';
 import type { WebDavProbeResult } from '../../types/stage3';
@@ -42,8 +42,8 @@ const DEFAULT_PREFS: WebDavPrefs = {
   folder: '/AsrX/sync',
   username: '',
   password: '',
-  lastRev: 1589,
-  lastSyncAt: '23:33:12',
+  lastRev: 0,
+  lastSyncAt: '—',
 };
 
 function loadPrefs(): WebDavPrefs {
@@ -61,6 +61,21 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
   const [probe, setProbe] = useState<WebDavProbeResult | null>(null);
   const [masterInput, setMasterInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const [playlistNames, setPlaylistNames] = useState<string[]>(['Все', 'Мой', 'Общее']);
+
+  useEffect(() => {
+    let active = true;
+    if (tauriBridge.isTauri()) {
+      void tauriBridge.listPlaylistsState().then((st) => {
+        if (!active || !st?.playlists?.length) return;
+        const names = ['Все', ...st.playlists.map((p) => p.name)];
+        setPlaylistNames(Array.from(new Set(names)));
+      }).catch(() => undefined);
+    }
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const update = <K extends keyof WebDavPrefs>(key: K, val: WebDavPrefs[K]) => {
     setPrefs((prev) => {
@@ -86,8 +101,11 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
   const handleProbe = async () => {
     setBusy(true);
     try {
-      const fullUrl = `${prefs.url.replace(/\/+$/, '')}${prefs.folder.startsWith('/') ? '' : '/'}${prefs.folder}`;
-      const res = await tauriBridge.probeWebDav(fullUrl);
+      const res = await tauriBridge.probeWebDav(
+        fullWebDavUrl(),
+        prefs.username.trim() || undefined,
+        prefs.password || undefined
+      );
       setProbe(res);
       onToast(res.message);
     } finally {
@@ -175,8 +193,8 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
     }
     onToast(
       prefs.secretBackend === 'dpapi'
-        ? 'SecretStore (secrets.enc) переведён на Windows DPAPI'
-        : 'SecretStore (secrets.enc) защищён мастер-паролем (Argon2id)'
+        ? 'Выбран режим Windows DPAPI (шифрование secrets.enc в Tauri v2 в разработке)'
+        : 'Выбран режим мастер-пароля (перешифрование secrets.enc в Tauri v2 в разработке)'
     );
     setMasterInput('');
   };
@@ -196,12 +214,7 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
           controlNode={
             <UiSelect
               value={prefs.defaultPlaylist}
-              options={[
-                { value: 'Все', label: 'Все' },
-                { value: 'Мой', label: 'Мой' },
-                { value: 'Общее', label: 'Общее' },
-                { value: 'тест', label: 'тест' },
-              ]}
+              options={playlistNames.map((n) => ({ value: n, label: n }))}
               onChange={(v) => update('defaultPlaylist', v)}
             />
           }
@@ -228,7 +241,21 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
           controlNode={
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <UiSwitch checked={prefs.publishTvSync} onChange={(v) => update('publishTvSync', v)} label="ТВ" />
-              <UiButton size="xs" onClick={() => onToast('Плейлисты опубликованы для Lampa / ТВ')}>
+              <UiButton
+                size="xs"
+                onClick={async () => {
+                  if (!tauriBridge.isTauri()) {
+                    onToast('Публикация в Lampa / ТВ доступна в Tauri v2');
+                    return;
+                  }
+                  try {
+                    const st = await parityBridge.startLanBridge();
+                    onToast(`Плейлисты доступны для Lampa / ТВ: ${st.m3u_url}`);
+                  } catch (err) {
+                    onToast(`Ошибка LAN-моста: ${err instanceof Error ? err.message : String(err)}`);
+                  }
+                }}
+              >
                 Синхронизировать
               </UiButton>
             </div>
@@ -364,7 +391,7 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
         <UiSettingsRow
           icon="users"
           title="Логин и пароль приложения"
-          subtitle="Сохраняются зашифрованно в SecretStore (secrets.enc)"
+          subtitle="Хранятся локально в профиле WebView (используются для PROPFIND / PUT / GET)"
           statusNode={<UiBadge tone={prefs.username ? 'emerald' : 'default'}>{prefs.username ? 'Задан' : 'Пусто'}</UiBadge>}
           wide
           controlNode={

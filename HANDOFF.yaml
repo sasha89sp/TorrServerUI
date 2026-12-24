@@ -12,7 +12,8 @@ next_action: >
   - Добиты пробелы «Движок MatriX» (`35fb6f2`): реальный LAN IP, живой бейдж версии, `Считать с сервера`, `Проверить обновления`, `GOGC=50` и `render_mode`/`extra_args` в `mpv_ipc.rs`.
   - Добиты пробелы «Поиск и трекер» (`9239a98`): `show_search_inspector`, проверка новых серий и порт `10809`.
   - Добиты пробелы «Загрузки и Lampa» (`7222cb3`): `/offline.m3u`, живой IP в памятке, `aria2SetSpeedLimit` и реальные кнопки `aria2c`.
-  - Добиты пробелы «VPN / Tor» (`search_smart.rs`, `process_mgr.rs`, `VpnTorSettingsPanel.tsx`): исправлен `amnezia_settings.json` / `tor`, автогенерация `torrc` (порты + мосты + `lyrebird`), кнопки `Из буфера`, `Вставить и проверить`, `Проверить Tor` и `wireproxy`.
+  - Добиты пробелы «VPN / Tor» (`573080c`): исправлен `amnezia_settings.json` / `tor`, автогенерация `torrc`, буфер и `Проверить Tor`.
+  - Добиты пробелы «WebDAV» (`WebDavSyncPanel.tsx`): `username`/`password` в `probeWebDav`, реальные плейлисты из SQLite, `Синхронизировать` → `startLanBridge`, дефолт `rev. 0` и честная подпись про `secrets.enc`.
   - Обновлены `CHANGELOG.md`, `ATLAS.md`, `SPEC.md` (раздел 36) и `HANDOFF.yaml`. Примечание: `about_guide_tab.slint` и `qa_checklist.rs` относятся к резервной Slint-ветке (не меняется до завершения миграции по ADR-104).
   - Следующий шаг: проверить зелёную сборку `build-tauri.yml` в GitHub Actions и прогнать чек-лист на Windows x64.
   ---
