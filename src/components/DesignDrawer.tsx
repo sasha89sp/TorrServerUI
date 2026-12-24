@@ -115,8 +115,10 @@ export const DesignDrawer: React.FC<DesignDrawerProps> = ({
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>Непрерывные размеры (px / %)</div>
-              <UiSlider value={design.sizes.table_row_px} min={24} max={64} unit="px" onChange={(v) => setSize('table_row_px', v)} />
+              <UiSlider value={design.sizes.table_row_px} min={24} max={84} unit="px" onChange={(v) => setSize('table_row_px', v)} />
               <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: -5 }}>Высота строк таблицы</div>
+              <UiSlider value={design.sizes.poster_px} min={18} max={72} unit="px" onChange={(v) => setSize('poster_px', v)} />
+              <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: -5 }}>Размер постера в таблице</div>
               <UiSlider value={design.sizes.font_px} min={10} max={22} unit="px" onChange={(v) => setSize('font_px', v)} />
               <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: -5 }}>Базовый шрифт</div>
               <UiSlider value={design.sizes.left_nav_px} min={160} max={320} unit="px" onChange={(v) => setSize('left_nav_px', v)} />

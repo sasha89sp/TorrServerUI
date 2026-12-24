@@ -116,4 +116,40 @@ export const parityBridge = {
   async mpvGetStatus(): Promise<{ connected: boolean; position_secs: number; duration_secs: number; paused: boolean }> {
     return invokeTauri('mpv_get_status');
   },
+  async loadLampaTvPrefs(): Promise<{ lampa_playlist_id: string; seeds_refresh_minutes: number }> {
+    if (!isTauriRuntime()) {
+      try {
+        const raw = localStorage.getItem('asrx.lampa_tv_prefs.v1');
+        if (raw) {
+          const parsed = JSON.parse(raw) as Partial<{ lampa_playlist_id: string; seeds_refresh_minutes: number }>;
+          return {
+            lampa_playlist_id: typeof parsed.lampa_playlist_id === 'string' ? parsed.lampa_playlist_id : '',
+            seeds_refresh_minutes:
+              typeof parsed.seeds_refresh_minutes === 'number' ? parsed.seeds_refresh_minutes : 60,
+          };
+        }
+      } catch {
+        // ignore storage errors
+      }
+      return { lampa_playlist_id: '', seeds_refresh_minutes: 60 };
+    }
+    return invokeTauri('load_lampa_tv_prefs');
+  },
+  async saveLampaTvPrefs(prefs: { lampa_playlist_id: string; seeds_refresh_minutes: number }): Promise<void> {
+    if (!isTauriRuntime()) {
+      try {
+        localStorage.setItem('asrx.lampa_tv_prefs.v1', JSON.stringify(prefs));
+      } catch {
+        // ignore storage errors
+      }
+      return;
+    }
+    return invokeTauri('save_lampa_tv_prefs', { prefs });
+  },
+  async refreshTorrentSeeds(
+    items: Array<{ infohash: string; title?: string }>
+  ): Promise<Record<string, { seeds: number; leechers: number; peers: number; updated_at: number }>> {
+    if (!isTauriRuntime()) return {};
+    return invokeTauri('refresh_torrent_seeds', { items });
+  },
 };

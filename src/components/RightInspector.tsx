@@ -432,26 +432,31 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                         )}
                       </div>
                       <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                        {(playlists || []).map((pl) => {
-                          const hashLower = row.infohash.toLowerCase();
-                          const assigned = Boolean(playlistLinks?.[pl.id]?.includes(hashLower));
-                          return (
-                            <UiButton
-                              key={pl.id}
-                              size="xs"
-                              variant={assigned ? 'accent' : 'default'}
-                              onClick={() => {
-                                if (onToggleTorrentPlaylist) {
-                                  onToggleTorrentPlaylist(pl.id, hashLower, !assigned);
-                                } else {
-                                  onToast(`Плейлист «${pl.name}» ${assigned ? 'снят' : 'назначен'}`);
-                                }
-                              }}
-                            >
-                              {assigned ? `✓ ${pl.name}` : `+ ${pl.name}`}
-                            </UiButton>
-                          );
-                        })}
+                        {(playlists || [])
+                          .filter((pl, idx, arr) => {
+                            const k = pl.name.trim().toLowerCase();
+                            return arr.findIndex((p) => p.name.trim().toLowerCase() === k) === idx;
+                          })
+                          .map((pl) => {
+                            const hashLower = row.infohash.toLowerCase();
+                            const assigned = Boolean(playlistLinks?.[pl.id]?.includes(hashLower));
+                            return (
+                              <UiButton
+                                key={pl.id}
+                                size="xs"
+                                variant={assigned ? 'accent' : 'default'}
+                                onClick={() => {
+                                  if (onToggleTorrentPlaylist) {
+                                    onToggleTorrentPlaylist(pl.id, hashLower, !assigned);
+                                  } else {
+                                    onToast(`Плейлист «${pl.name}» ${assigned ? 'снят' : 'назначен'}`);
+                                  }
+                                }}
+                              >
+                                {assigned ? `✓ ${pl.name}` : `+ ${pl.name}`}
+                              </UiButton>
+                            );
+                          })}
                         {(!playlists || playlists.length === 0) && (
                           <span style={{ fontSize: 10.6, color: 'var(--text-dim)' }}>Плейлисты не загружены</span>
                         )}

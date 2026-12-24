@@ -9,6 +9,31 @@
   overflow: hidden;
 }
 
+.poster-badge {
+  width: var(--poster-size, 28px);
+  height: var(--poster-size, 28px);
+  min-width: var(--poster-size, 28px);
+  min-height: var(--poster-size, 28px);
+  max-width: var(--poster-size, 28px);
+  max-height: var(--poster-size, 28px);
+  flex: 0 0 var(--poster-size, 28px);
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.92);
+  overflow: hidden;
+}
+
+.poster-badge img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
 .z5-v2-scroll {
   flex: 1;
   min-height: 0;

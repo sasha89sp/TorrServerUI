@@ -261,19 +261,15 @@ pub fn get_about_bundle_cmd() -> AboutBundlePayload {
 }
 
 #[tauri::command]
-pub fn open_external_url(url: String) -> Result<(), String> {
+pub fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
     let trimmed = url.trim();
     if !trimmed.starts_with("https://") && !trimmed.starts_with("http://") {
         return Err("Разрешены только http:// и https:// ссылки".to_string());
     }
-    let res = if cfg!(target_os = "windows") {
-        Command::new("cmd").args(["/C", "start", "", trimmed]).spawn()
-    } else if cfg!(target_os = "macos") {
-        Command::new("open").arg(trimmed).spawn()
-    } else {
-        Command::new("xdg-open").arg(trimmed).spawn()
-    };
-    res.map_err(|e| format!("Не удалось открыть ссылку: {e}"))?;
+    use tauri_plugin_opener::OpenerExt;
+    app.opener()
+        .open_url(trimmed, None::<&str>)
+        .map_err(|e| format!("Не удалось открыть ссылку: {e}"))?;
     Ok(())
 }
 

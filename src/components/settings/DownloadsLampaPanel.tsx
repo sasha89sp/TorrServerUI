@@ -23,11 +23,31 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
   const [lanStatus, setLanStatus] = useState<LanBridgeStatus | null>(null);
   const [tvs, setTvs] = useState<DlnaTvDevice[]>([]);
   const [selectedTvUrl, setSelectedTvUrl] = useState('auto');
+  const [lampaPrefs, setLampaPrefs] = useState<{ lampa_playlist_id: string; seeds_refresh_minutes: number }>({
+    lampa_playlist_id: '',
+    seeds_refresh_minutes: 60,
+  });
+  const [plOptions, setPlOptions] = useState<Array<{ id: string; name: string }>>([]);
 
   useEffect(() => {
     let active = true;
     void modulesBridge.loadDownloads().then((loaded) => {
       if (active) setCfg(loaded);
+    });
+    void parityBridge.loadLampaTvPrefs().then((prefs) => {
+      if (active) setLampaPrefs(prefs);
+    });
+    void tauriBridge.listPlaylistsState().then((st) => {
+      if (!active || !st?.playlists) return;
+      const seen = new Set<string>();
+      const uniq: Array<{ id: string; name: string }> = [];
+      for (const pl of st.playlists) {
+        const key = pl.name.trim().toLowerCase();
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        uniq.push({ id: pl.id, name: pl.name });
+      }
+      setPlOptions(uniq);
     });
     if (tauriBridge.isTauri()) {
       void parityBridge.getLanBridgeStatus().then((st) => {
@@ -38,6 +58,13 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
       active = false;
     };
   }, []);
+
+  const patchLampaPrefs = (next: Partial<{ lampa_playlist_id: string; seeds_refresh_minutes: number }>) => {
+    const merged = { ...lampaPrefs, ...next };
+    setLampaPrefs(merged);
+    void parityBridge.saveLampaTvPrefs(merged);
+    window.dispatchEvent(new CustomEvent('asrx:lampa-prefs-changed', { detail: merged }));
+  };
 
   const patch = <K extends keyof DownloadSettingsConfig>(key: K, val: DownloadSettingsConfig[K]) => {
     const next = { ...cfg, [key]: val };
@@ -258,6 +285,62 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
           subtitle="Даже если торрент удалён из MatriX"
           statusNode={<UiBadge tone={cfg.lan_bridge_expose_offline_only ? 'emerald' : 'default'}>{cfg.lan_bridge_expose_offline_only ? 'Вкл' : 'Выкл'}</UiBadge>}
           controlNode={<UiSwitch checked={cfg.lan_bridge_expose_offline_only} onChange={(v) => patch('lan_bridge_expose_offline_only', v)} label="Вкл" />}
+        />
+        <UiSettingsRow
+          icon="list-plus"
+          title="Плейлист для Lampa ТВ"
+          subtitle="Какие раздачи отдаются в /all.m3u и Lampa (по умолчанию — все)"
+          statusNode={
+            <UiBadge tone={lampaPrefs.lampa_playlist_id ? 'accent' : 'default'}>
+              {lampaPrefs.lampa_playlist_id
+                ? plOptions.find((p) => p.id === lampaPrefs.lampa_playlist_id)?.name || 'Фильтр'
+                : 'Все'}
+            </UiBadge>
+          }
+          controlNode={
+            <UiSelect
+              value={lampaPrefs.lampa_playlist_id}
+              options={[
+                { value: '', label: 'Все раздачи' },
+                ...plOptions.map((p) => ({ value: p.id, label: p.name })),
+              ]}
+              onChange={(v) => {
+                patchLampaPrefs({ lampa_playlist_id: v });
+                const label = v ? plOptions.find((p) => p.id === v)?.name || v : 'Все раздачи';
+                onToast(`Lampa ТВ будет получать: ${label}`);
+              }}
+            />
+          }
+        />
+        <UiSettingsRow
+          icon="refresh"
+          title="Автообновление сидов в фоне"
+          subtitle="Также сиды обновляются мгновенно при выборе раздачи"
+          statusNode={
+            <UiBadge tone={lampaPrefs.seeds_refresh_minutes > 0 ? 'emerald' : 'default'}>
+              {lampaPrefs.seeds_refresh_minutes > 0
+                ? lampaPrefs.seeds_refresh_minutes >= 60
+                  ? `${lampaPrefs.seeds_refresh_minutes / 60} ч`
+                  : `${lampaPrefs.seeds_refresh_minutes} мин`
+                : 'Выкл'}
+            </UiBadge>
+          }
+          controlNode={
+            <UiSelect
+              value={String(lampaPrefs.seeds_refresh_minutes)}
+              options={[
+                { value: '0', label: 'Выкл (только вручную / клик)' },
+                { value: '30', label: 'Каждые 30 мин' },
+                { value: '60', label: 'Каждый 1 час (реком.)' },
+                { value: '360', label: 'Каждые 6 часов' },
+              ]}
+              onChange={(v) => {
+                const mins = Number(v);
+                patchLampaPrefs({ seeds_refresh_minutes: Number.isFinite(mins) ? mins : 60 });
+                onToast(mins > 0 ? `Автообновление сидов: каждые ${mins >= 60 ? `${mins / 60} ч` : `${mins} мин`}` : 'Автообновление сидов выключено');
+              }}
+            />
+          }
         />
         <UiSettingsRow
           icon="eye"

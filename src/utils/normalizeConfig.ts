@@ -135,7 +135,7 @@ export function normalizeDesignConfig(raw: unknown): DesignConfig {
         34,
         64
       ),
-      poster_px: asNum(sizesRaw.poster_px ?? slidersRaw.poster_size_px, ds.poster_px, 18, 48),
+      poster_px: asNum(sizesRaw.poster_px ?? slidersRaw.poster_size_px, ds.poster_px, 18, 72),
       radius_px: asNum(sizesRaw.radius_px ?? slidersRaw.corner_radius_px, ds.radius_px, 0, 14),
       left_nav_px: asNum(
         sizesRaw.left_nav_px ?? slidersRaw.left_nav_width_px,

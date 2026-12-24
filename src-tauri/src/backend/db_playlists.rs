@@ -123,7 +123,50 @@ pub fn ensure_playlist_tables(conn: &Connection) -> Result<(), String> {
         params![PLAYLIST_SHARED_ID, "Общее", now],
     )
     .ok();
+    deduplicate_playlists(conn);
     Ok(())
+}
+
+/// Merges duplicate playlists sharing the same case-insensitive trimmed name (e.g., `Мой` + `мой`),
+/// preferring system playlists, preserving every `playlist_torrents` link without data loss.
+fn deduplicate_playlists(conn: &Connection) {
+    let mut rows: Vec<(String, String, i64)> = Vec::new();
+    if let Ok(mut stmt) = conn.prepare(
+        "SELECT id, name, is_system FROM playlists ORDER BY is_system DESC, position ASC, id ASC",
+    ) {
+        if let Ok(iter) = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)?,
+            ))
+        }) {
+            rows.extend(iter.flatten());
+        }
+    }
+    let mut seen: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    for (id, name, _is_sys) in rows {
+        let key = name.trim().to_lowercase();
+        if key.is_empty() {
+            continue;
+        }
+        if let Some(keeper_id) = seen.get(&key) {
+            if keeper_id != &id {
+                let _ = conn.execute(
+                    "INSERT OR IGNORE INTO playlist_torrents(playlist_id, torrent_hash, added_at, position)
+                     SELECT ?1, torrent_hash, added_at, position FROM playlist_torrents WHERE playlist_id = ?2",
+                    params![keeper_id, id],
+                );
+                let _ = conn.execute(
+                    "DELETE FROM playlist_torrents WHERE playlist_id = ?1",
+                    params![id],
+                );
+                let _ = conn.execute("DELETE FROM playlists WHERE id = ?1", params![id]);
+            }
+        } else {
+            seen.insert(key, id);
+        }
+    }
 }
 
 fn has_column(conn: &Connection, table: &str, column: &str) -> bool {
@@ -264,6 +307,16 @@ impl AppDb {
             return Err("Название плейлиста не может быть пустым".to_string());
         }
         let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        let existing_id: Option<String> = conn
+            .query_row(
+                "SELECT id FROM playlists WHERE LOWER(TRIM(name)) = LOWER(TRIM(?1)) LIMIT 1",
+                params![trimmed],
+                |r| r.get(0),
+            )
+            .ok();
+        if existing_id.is_some() {
+            return Err(format!("Плейлист «{trimmed}» уже существует"));
+        }
         let now = Utc::now().timestamp();
         let next_pos: i64 = conn
             .query_row("SELECT COALESCE(MAX(position), -1) + 1 FROM playlists", [], |r| r.get(0))

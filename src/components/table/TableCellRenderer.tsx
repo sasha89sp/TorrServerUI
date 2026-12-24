@@ -187,7 +187,12 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = ({
   }
 
   if (typeof raw === 'number') {
-    return raw === 0 && spec.id !== 'position' && spec.id !== 'queue_pos' && spec.id !== 'seeds' ? (
+    const seedsUnchecked =
+      spec.id === 'seeds' &&
+      raw === 0 &&
+      !(row as MediaRow & { seeds_updated_at?: number }).seeds_updated_at;
+    return (raw === 0 && spec.id !== 'position' && spec.id !== 'queue_pos' && spec.id !== 'seeds') ||
+      seedsUnchecked ? (
       <span style={{ color: 'var(--text-dim)' }}>—</span>
     ) : (
       <span className={spec.mono ? 'tnum mono' : 'tnum'}>{String(raw)}</span>

@@ -227,7 +227,14 @@ pub fn launch_external_player(
     #[cfg(not(target_os = "android"))]
     {
         let status = if cfg!(target_os = "windows") {
-            Command::new("cmd").args(["/C", "start", "", target_url]).spawn()
+            let mut cmd = Command::new("rundll32");
+            cmd.args(["url.dll,FileProtocolHandler", target_url]);
+            #[cfg(target_os = "windows")]
+            {
+                use std::os::windows::process::CommandExt;
+                cmd.creation_flags(0x0800_0000);
+            }
+            cmd.spawn()
         } else if cfg!(target_os = "macos") {
             Command::new("open").arg(target_url).spawn()
         } else {

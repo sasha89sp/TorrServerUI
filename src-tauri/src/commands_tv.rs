@@ -80,3 +80,154 @@ pub async fn dlna_control_tv(
 ) -> Result<(), String> {
     control_tv(&backend.http, &control_url, &action).await
 }
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct LampaTvPrefs {
+    #[serde(default)]
+    pub lampa_playlist_id: String,
+    #[serde(default = "default_seeds_refresh_minutes")]
+    pub seeds_refresh_minutes: u32,
+}
+
+fn default_seeds_refresh_minutes() -> u32 {
+    60
+}
+
+impl Default for LampaTvPrefs {
+    fn default() -> Self {
+        Self {
+            lampa_playlist_id: String::new(),
+            seeds_refresh_minutes: 60,
+        }
+    }
+}
+
+#[tauri::command]
+pub fn load_lampa_tv_prefs(backend: State<'_, Arc<BackendState>>) -> LampaTvPrefs {
+    let path = backend.userdata_dir.join("lampa_tv_prefs.json");
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<LampaTvPrefs>(&raw).ok())
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+pub fn save_lampa_tv_prefs(
+    backend: State<'_, Arc<BackendState>>,
+    prefs: LampaTvPrefs,
+) -> Result<(), String> {
+    let path = backend.userdata_dir.join("lampa_tv_prefs.json");
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    let data = serde_json::to_string_pretty(&prefs).map_err(|e| e.to_string())?;
+    std::fs::write(&tmp, data.as_bytes()).map_err(|e| e.to_string())?;
+    if path.exists() {
+        let _ = std::fs::remove_file(&path);
+    }
+    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct SeedQueryItem {
+    pub infohash: String,
+    #[serde(default)]
+    pub title: String,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct SeedCacheEntry {
+    pub seeds: u64,
+    pub leechers: u64,
+    pub peers: u64,
+    pub updated_at: i64,
+}
+
+#[tauri::command]
+pub async fn refresh_torrent_seeds(
+    backend: State<'_, Arc<BackendState>>,
+    items: Vec<SeedQueryItem>,
+) -> Result<std::collections::HashMap<String, SeedCacheEntry>, String> {
+    let matrix_url = backend.matrix_url.read().await.clone();
+    let now = chrono::Utc::now().timestamp();
+    let mut out = std::collections::HashMap::new();
+
+    for item in items.into_iter().take(40) {
+        let hash = item.infohash.trim().to_lowercase();
+        if hash.is_empty() {
+            continue;
+        }
+        let mut seeds = 0u64;
+        let mut leechers = 0u64;
+        let mut found = false;
+
+        if let Ok(info) = crate::backend::matrix::get_torrent_info(&backend.http, &matrix_url, &hash).await {
+            let s = info.get("connected_seeders").or_else(|| info.get("seeders")).and_then(|v| v.as_u64()).unwrap_or(0);
+            let p = info.get("active_peers").or_else(|| info.get("total_peers")).and_then(|v| v.as_u64()).unwrap_or(0);
+            if s > 0 || p > 0 {
+                seeds = s;
+                leechers = p.saturating_sub(s);
+                found = true;
+            }
+        }
+
+        if !found && !item.title.trim().is_empty() {
+            let query = item.title.trim();
+            if let Ok((results, _)) = crate::backend::search::run_search(
+                &backend.http,
+                query,
+                None,
+                None,
+                Some(&matrix_url),
+            )
+            .await
+            {
+                let exact = results.iter().find(|r| {
+                    r.get("infohash")
+                        .or_else(|| r.get("hash"))
+                        .and_then(|v| v.as_str())
+                        .map(|h| h.eq_ignore_ascii_case(&hash))
+                        .unwrap_or(false)
+                });
+                let picked = exact.or_else(|| results.first());
+                if let Some(p) = picked {
+                    let s = p.get("seeds").or_else(|| p.get("seeders")).and_then(|v| v.as_u64()).unwrap_or(0);
+                    let l = p.get("leechers").or_else(|| p.get("peers")).and_then(|v| v.as_u64()).unwrap_or(0);
+                    if s > 0 || l > 0 {
+                        seeds = s;
+                        leechers = l;
+                        found = true;
+                    }
+                }
+            }
+        }
+
+        if found {
+            let _ = backend.db.upsert_seeds_cache(&hash, seeds, leechers);
+            out.insert(
+                hash,
+                SeedCacheEntry {
+                    seeds,
+                    leechers,
+                    peers: seeds + leechers,
+                    updated_at: now,
+                },
+            );
+        } else {
+            // Still record checked timestamp so UI knows refresh ran
+            let _ = backend.db.upsert_seeds_cache(&hash, 0, 0);
+            out.insert(
+                hash,
+                SeedCacheEntry {
+                    seeds: 0,
+                    leechers: 0,
+                    peers: 0,
+                    updated_at: now,
+                },
+            );
+        }
+    }
+
+    Ok(out)
+}

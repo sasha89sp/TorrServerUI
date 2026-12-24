@@ -193,7 +193,7 @@ export const DEFAULT_SETTINGS: AppSettingsSplit = {
 
 export const NAV_ITEMS: { id: TabId; label: string; icon: string; badge?: string }[] = [
   { id: 'search_and_top', label: 'Поиск и Топ', icon: 'search' },
-  { id: 'releases', label: 'Раздачи', icon: 'bolt', badge: '6' },
+  { id: 'releases', label: 'Раздачи (Lampa ТВ)', icon: 'bolt', badge: '6' },
   { id: 'offline_downloads', label: 'Загрузки (Офлайн)', icon: 'download', badge: '3' },
   { id: 'my_wave', label: 'Моя волна', icon: 'music' },
   { id: 'community', label: 'Сообщество', icon: 'users' },

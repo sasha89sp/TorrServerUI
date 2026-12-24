@@ -35,6 +35,8 @@ interface ReleasesControlBarProps {
   onOpenPlaylistsManager?: () => void;
   onPickTorrentFile?: () => void;
   onPasteFromClipboard?: () => void;
+  onRefreshSeeds?: () => void;
+  seedsBusy?: boolean;
 }
 
 const RELEASE_CHIPS: { key: ReleaseFilterKey; label: string }[] = [
@@ -72,6 +74,8 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
   onOpenPlaylistsManager,
   onPickTorrentFile,
   onPasteFromClipboard,
+  onRefreshSeeds,
+  seedsBusy,
 }) => {
   const [magnetOpen, setMagnetOpen] = useState(false);
   const [magnetDraft, setMagnetDraft] = useState('');
@@ -122,7 +126,7 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
     }
   };
 
-  const playlistItems =
+  const rawPlaylistItems =
     playlists && playlists.length > 0
       ? playlists.map((pl) => ({
           id: pl.id,
@@ -133,6 +137,10 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
           { id: 'mine', name: 'Мой', cnt: counts.fav },
           { id: 'shared', name: 'Общее', cnt: Math.max(0, counts.all - counts.fav) },
         ];
+  const playlistItems = rawPlaylistItems.filter((pl, idx, arr) => {
+    const key = pl.name.trim().toLowerCase();
+    return arr.findIndex((p) => p.name.trim().toLowerCase() === key) === idx;
+  });
 
   return (
     <div
@@ -156,13 +164,25 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
             style={{ height: 24, fontSize: 11, padding: '0 6px' }}
             title="Фильтр по плейлисту"
           >
-            <option value="Все">Все плейлисты ({counts.all})</option>
+            <option value="Все">Все в MatriX ({counts.all})</option>
             {playlistItems.map((pl) => (
               <option key={pl.id} value={pl.name}>
                 {pl.name} ({pl.cnt})
               </option>
             ))}
           </select>
+          {onRefreshSeeds && (
+            <button
+              type="button"
+              className="argus-btn xs"
+              onClick={onRefreshSeeds}
+              disabled={seedsBusy}
+              title="Подтянуть свежие сиды и пиры из MatriX и поиска"
+            >
+              <ArgusIcon name="refresh" size={11} />
+              <span>{seedsBusy ? 'Сиды…' : 'Обновить сиды'}</span>
+            </button>
+          )}
 
           {RELEASE_CHIPS.map((c) => {
             const active = activeFilter === c.key;

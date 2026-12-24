@@ -87,6 +87,12 @@ impl AppDb {
                  author TEXT NOT NULL,
                  text TEXT NOT NULL,
                  created_at INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS asrx_seeds_cache (
+                 infohash TEXT PRIMARY KEY,
+                 seeds INTEGER NOT NULL DEFAULT 0,
+                 leechers INTEGER NOT NULL DEFAULT 0,
+                 updated_at INTEGER NOT NULL
              );",
         )
         .map_err(|e| format!("SQLite schema init error: {e}"))?;
@@ -311,5 +317,66 @@ impl AppDb {
             .query_row("PRAGMA query_only", [], |r| r.get(0))
             .unwrap_or(0);
         (tables > 0, tables.max(0) as usize, read_only != 0)
+    }
+
+    pub fn upsert_seeds_cache(&self, infohash: &str, seeds: u64, leechers: u64) -> Result<(), String> {
+        let low = infohash.trim().to_lowercase();
+        if low.is_empty() {
+            return Ok(());
+        }
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        let now = Utc::now().timestamp();
+        conn.execute(
+            "INSERT INTO asrx_seeds_cache(infohash, seeds, leechers, updated_at)
+             VALUES(?1, ?2, ?3, ?4)
+             ON CONFLICT(infohash) DO UPDATE SET
+               seeds = excluded.seeds,
+               leechers = excluded.leechers,
+               updated_at = excluded.updated_at",
+            params![low, seeds as i64, leechers as i64, now],
+        )
+        .map_err(|e| format!("upsert_seeds_cache error: {e}"))?;
+        Ok(())
+    }
+
+    pub fn get_seeds_cache_map(&self) -> Result<std::collections::HashMap<String, (u64, u64, i64)>, String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        let mut stmt = conn
+            .prepare("SELECT infohash, seeds, leechers, updated_at FROM asrx_seeds_cache")
+            .map_err(|e| format!("get_seeds_cache_map prepare: {e}"))?;
+        let mut out = std::collections::HashMap::new();
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)?.max(0) as u64,
+                    r.get::<_, i64>(2)?.max(0) as u64,
+                    r.get::<_, i64>(3)?,
+                ))
+            })
+            .map_err(|e| format!("get_seeds_cache_map query: {e}"))?;
+        for row in rows.flatten() {
+            out.insert(row.0.to_lowercase(), (row.1, row.2, row.3));
+        }
+        Ok(out)
+    }
+
+    pub fn get_playlist_hash_set(&self, playlist_id: &str) -> Result<std::collections::HashSet<String>, String> {
+        let pid = playlist_id.trim();
+        if pid.is_empty() {
+            return Ok(std::collections::HashSet::new());
+        }
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        let mut stmt = conn
+            .prepare("SELECT torrent_hash FROM playlist_torrents WHERE playlist_id = ?1")
+            .map_err(|e| format!("get_playlist_hash_set prepare: {e}"))?;
+        let mut out = std::collections::HashSet::new();
+        let rows = stmt
+            .query_map(params![pid], |r| r.get::<_, String>(0))
+            .map_err(|e| format!("get_playlist_hash_set query: {e}"))?;
+        for h in rows.flatten() {
+            out.insert(h.trim().to_lowercase());
+        }
+        Ok(out)
     }
 }

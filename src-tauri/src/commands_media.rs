@@ -60,16 +60,25 @@ pub async fn list_matrix_torrents(
     let url = backend.matrix_url.read().await.clone();
     let mut rows = list_torrents(&backend.http, &url).await?;
     let states = backend.db.get_media_states_map().unwrap_or_else(|_| json!({}));
-    if let Some(map) = states.as_object() {
-        for row in &mut rows {
-            if let Some(hash) = row.get("infohash").and_then(|v| v.as_str()).map(|s| s.to_lowercase()) {
-                if let Some(st) = map.get(&hash).and_then(|v| v.as_object()) {
-                    if let Some(obj) = row.as_object_mut() {
-                        for k in ["in_lib", "watched", "liked", "opens", "note"] {
-                            if let Some(val) = st.get(k) {
-                                obj.insert(k.to_string(), val.clone());
-                            }
+    let seeds_cache = backend.db.get_seeds_cache_map().unwrap_or_default();
+    let states_map = states.as_object();
+    for row in &mut rows {
+        if let Some(hash) = row.get("infohash").and_then(|v| v.as_str()).map(|s| s.to_lowercase()) {
+            if let Some(obj) = row.as_object_mut() {
+                if let Some(st) = states_map.and_then(|m| m.get(&hash)).and_then(|v| v.as_object()) {
+                    for k in ["in_lib", "watched", "liked", "opens", "note"] {
+                        if let Some(val) = st.get(k) {
+                            obj.insert(k.to_string(), val.clone());
                         }
+                    }
+                }
+                let live_seeds = obj.get("seeds").and_then(|v| v.as_u64()).unwrap_or(0);
+                if let Some(&(cs, cl, updated_at)) = seeds_cache.get(&hash) {
+                    obj.insert("seeds_updated_at".to_string(), json!(updated_at));
+                    if live_seeds == 0 && (cs > 0 || cl > 0) {
+                        obj.insert("seeds".to_string(), json!(cs));
+                        obj.insert("leechers".to_string(), json!(cl));
+                        obj.insert("peers".to_string(), json!(cs + cl));
                     }
                 }
             }

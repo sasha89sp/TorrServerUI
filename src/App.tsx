@@ -121,6 +121,12 @@ export default function App() {
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set());
+  const [lampaTvPrefs, setLampaTvPrefs] = useState<{ lampa_playlist_id: string; seeds_refresh_minutes: number }>({
+    lampa_playlist_id: '',
+    seeds_refresh_minutes: 60,
+  });
+  const [seedsBusy, setSeedsBusy] = useState(false);
+  const seedsAttemptedRef = useRef<Set<string>>(new Set());
   const [searchQuery, setSearchQuery] = useState('');
   const [qualityFilter, setQualityFilter] = useState('Все');
   const [events, setEvents] = useState<ActivityEvent[]>([]);
@@ -1145,6 +1151,84 @@ export default function App() {
               : mediaRows;
     return pool.find((r) => r.id === selectedId) || visibleRows[0] || null;
   }, [activeTab, dlCombinedPool, favoritesPool, historyRows, isMusic, isSearchTab, mediaRows, musicRows, searchRows, selectedId, visibleRows]);
+
+  useEffect(() => {
+    let alive = true;
+    void parityBridge.loadLampaTvPrefs().then((prefs) => {
+      if (alive) setLampaTvPrefs(prefs);
+    });
+    const onChanged = (e: Event) => {
+      const detail = (e as CustomEvent<{ lampa_playlist_id: string; seeds_refresh_minutes: number }>).detail;
+      if (detail) setLampaTvPrefs(detail);
+    };
+    window.addEventListener('asrx:lampa-prefs-changed', onChanged);
+    return () => {
+      alive = false;
+      window.removeEventListener('asrx:lampa-prefs-changed', onChanged);
+    };
+  }, []);
+
+  const refreshSeedsForRows = useCallback(
+    async (rows: MediaRow[], showToast = false) => {
+      const targets = rows
+        .filter((r) => r.infohash && !r.not_in_matrix && r.infohash.length >= 16)
+        .slice(0, 40)
+        .map((r) => ({ infohash: r.infohash, title: r.title }));
+      if (targets.length === 0) return;
+      if (showToast) setSeedsBusy(true);
+      try {
+        const res = await parityBridge.refreshTorrentSeeds(targets);
+        const updatedKeys = Object.keys(res);
+        if (updatedKeys.length > 0) {
+          setMediaRows((prev) =>
+            prev.map((row) => {
+              const entry = res[row.infohash.toLowerCase()];
+              if (!entry) return row;
+              return {
+                ...row,
+                seeds: entry.seeds,
+                leechers: entry.leechers,
+                peers: entry.peers,
+                seeds_updated_at: entry.updated_at,
+              } as MediaRow;
+            })
+          );
+          if (showToast) {
+            const withSeeds = Object.values(res).filter((v) => v.seeds > 0).length;
+            pushToast(`Сиды обновлены: ${updatedKeys.length} раздач (живых: ${withSeeds})`);
+          }
+        } else if (showToast) {
+          pushToast('Обновление сидов доступно в Tauri v2 (подключитесь к MatriX)');
+        }
+      } catch (err) {
+        if (showToast) {
+          pushToast(`Ошибка обновления сидов: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      } finally {
+        if (showToast) setSeedsBusy(false);
+      }
+    },
+    [pushToast]
+  );
+
+  // Periodic background seeds refresh (default: 60 minutes)
+  useEffect(() => {
+    const mins = lampaTvPrefs.seeds_refresh_minutes;
+    if (!isTauri || mins <= 0 || mediaRows.length === 0) return;
+    const timer = window.setInterval(() => {
+      void refreshSeedsForRows(mediaRows, false);
+    }, mins * 60_000);
+    return () => window.clearInterval(timer);
+  }, [isTauri, lampaTvPrefs.seeds_refresh_minutes, mediaRows.length, refreshSeedsForRows]);
+
+  // Instant single-item seeds refresh when selecting a release row
+  useEffect(() => {
+    if (!isTauri || activeTab !== 'releases' || !selectedRow || selectedRow.not_in_matrix) return;
+    const h = selectedRow.infohash.toLowerCase();
+    if (!h || seedsAttemptedRef.current.has(h)) return;
+    seedsAttemptedRef.current.add(h);
+    void refreshSeedsForRows([selectedRow], false);
+  }, [activeTab, isTauri, refreshSeedsForRows, selectedRow]);
 
   const loadTop24Feed = useCallback(
     async (period = '24h', showToastFeedback = false) => {
@@ -3196,6 +3280,11 @@ export default function App() {
                         playlists={playlistsState.playlists}
                         playlistLinks={playlistsState.links}
                         onOpenPlaylistsManager={() => setPlaylistsModalOpen(true)}
+                        seedsBusy={seedsBusy}
+                        onRefreshSeeds={() => {
+                          seedsAttemptedRef.current.clear();
+                          void refreshSeedsForRows(visibleRows.length > 0 ? visibleRows : mediaRows, true);
+                        }}
                         onPickTorrentFile={() => {
                           if (!isTauri) {
                             setAddTorrentOpen(true);
