@@ -10,9 +10,9 @@ use crate::backend::metadata::{
     clear_cache, get_cache_stats, get_keys_status, load_metadata_settings, probe_metadata_cascade,
     save_keys, save_metadata_settings, MetadataCacheStats, MetadataKeysStatus, MetadataProbeResult,
 };
+use crate::backend::metadata_cache::{prune_cache_frames, sync_poster_to_matrix};
 use crate::backend::metadata_cascade::{
-    prune_cache_frames, resolve_media_metadata as resolve_cascade, sync_poster_to_matrix,
-    ResolvedMetadata,
+    resolve_media_metadata as resolve_cascade, ResolvedMetadata,
 };
 use crate::backend::BackendState;
 

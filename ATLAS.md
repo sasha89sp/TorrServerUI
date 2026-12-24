@@ -634,7 +634,7 @@
 - `src-tauri/src/lib.rs` — точка входа Tauri v2 (`#![recursion_limit = "256"]`), трей с `Rescue` и полным `stop_all()` на «Выход», автостарт `MatriX`/`rqbit`, failsafe splash, регистрация всех IPC-команд.
 - `src-tauri/src/backend/process_mgr.rs` — оркестратор дочерних сайдкаров (`UserData/pids/`, `kill_pid_tree` `taskkill /F /T /PID`).
 - `src-tauri/src/backend/updater.rs` — проверка обновлений Windows строго по Tauri-ассетам и `ASRX_BUILD_NUMBER`, `checksums.txt`, замена `.zip`/`.exe`.
-- `src-tauri/src/backend/metadata_cascade.rs` — реальный каскад метаданных и постеров (Кинопоиск, TMDB, Apple iTunes RU, TVMaze, IMDb, RuWikipedia), кеш 14 дн., `sync_poster_to_matrix`, `prune_cache_frames`.
+- `src-tauri/src/backend/metadata_cascade.rs`, `metadata_cache.rs` — реальный каскад метаданных и постеров (Кинопоиск, TMDB, Apple iTunes RU, TVMaze, IMDb, RuWikipedia, кеш 14 дн.) и вынесенные хелперы `sync_poster_to_matrix` / `prune_cache_frames`.
 - `src-tauri/src/backend/music.rs`, `commands_music.rs` — чарты Deezer / Apple Music RSS, поиск Deezer / iTunes RU, пересборка волны и сохранение треков в `UserData/Downloads/Music/`.
 - `src-tauri/src/backend/lan_bridge.rs`, `dlna_cast.rs`, `tv_remux.rs`, `commands_tv.rs` — Smart LAN Bridge (`:8091`, `/all.m3u`, `/msx/start.json`, `/lampa-sync.js`, живой `ffmpeg` `/tv-remux/stream.ts`), SSDP/UPnP `AVTransport:1` и разбор аудиодорожек `ffmpeg`.
 - `src-tauri/src/backend/storage_mgr.rs`, `p2p_client.rs`, `os_utils.rs`, `commands_extra.rs` — 5 категорий диска, снимок `app_data.db`, HTTP-клиент `asrx-p2p.exe`, WinINET системный прокси и автозапуск `HKCU\...\Run`.

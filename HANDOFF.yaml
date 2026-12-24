@@ -1,8 +1,15 @@
 project: AsrX
 version: "1.5.0"
 current_stage: 8
-last_updated: "2026-12-23"
+last_updated: "2026-12-24"
 next_action: >
+  Выполнены все доработки Tauri v2 и синхронизация документации по `AGENTS.md` (коммиты `16092c6` → `8d33775` + текущий):
+  - `f2d93ad`: исправлен `formatDateV2` (Unix ms vs s), проброс `poster_url`/fallback сидов/нормализация `timestamp` в `matrix.rs`, отображение `0` сидов, фоновая подгрузка постеров и рейтингов для строк «Раздачи»/«Поиск», автозагрузка RuTor Top24 при открытии Поиска/Топа с тостом при ошибке.
+  - `8d33775`: `sync_poster_to_matrix` (`POST /torrents { action: "set" }`), `prune_metadata_cache_frames`, рабочие кнопки «Догрузить отсутствующие» (`asrx:meta-backfill-missing`) и «Сжать кеш (убрать кадры)», живой учёт `auto_fetch`, `search_preview_scope`, `show_ratings_overview` и `show_trailer_button`.
+  - Разбит `metadata_cascade.rs` (`526` → `~460` строк): `sync_poster_to_matrix` и `prune_cache_frames` вынесены в `metadata_cache.rs` (соблюдение лимита <= 500 строк `AGENTS.md`).
+  - Обновлены `CHANGELOG.md`, `ATLAS.md`, `SPEC.md` (раздел 36) и `HANDOFF.yaml`. Примечание: `about_guide_tab.slint` и `qa_checklist.rs` относятся к резервной Slint-ветке (не меняется до завершения миграции по ADR-104).
+  - Следующий шаг: проверить зелёную сборку `build-tauri.yml` в GitHub Actions и прогнать чек-лист на Windows x64.
+  ---
   Завершён полный перенос рабочего функционала Slint → Tauri v2 (серия коммитов `16092c6` → `62d65d9` + текущий):
   - `mpv_ipc.rs` (`mpv_launch_ipc`, `mpv_get_status` через `\\.\pipe\asrx-mpv` / Unix-сокет) + методы в `parityBridge.ts`.
   - `webdav_sync.rs` дополнен `.sync.lock` (захват перед PUT / удаление после) и `sync_manifest.json` + привязан в `WebDavSyncPanel.tsx`.
