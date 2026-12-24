@@ -13,7 +13,8 @@ next_action: >
   - Добиты пробелы «Поиск и трекер» (`9239a98`): `show_search_inspector`, проверка новых серий и порт `10809`.
   - Добиты пробелы «Загрузки и Lampa» (`7222cb3`): `/offline.m3u`, живой IP в памятке, `aria2SetSpeedLimit` и реальные кнопки `aria2c`.
   - Добиты пробелы «VPN / Tor» (`573080c`): исправлен `amnezia_settings.json` / `tor`, автогенерация `torrc`, буфер и `Проверить Tor`.
-  - Добиты пробелы «WebDAV» (`WebDavSyncPanel.tsx`): `username`/`password` в `probeWebDav`, реальные плейлисты из SQLite, `Синхронизировать` → `startLanBridge`, дефолт `rev. 0` и честная подпись про `secrets.enc`.
+  - Добиты пробелы «WebDAV» (`db47835`): Basic Auth в `probeWebDav`, реальные плейлисты SQLite, `Синхронизировать` → LAN-мост, `rev. 0`.
+  - Добиты пробелы «Хранилище» (`StorageBackupPanel.tsx`): `pruneCacheFrames`, `clearCache`, реальные снимки `listProfileSnapshotsMeta`, откат `load_profile_snapshot`, `Создать бэкап сейчас` (БД + ZIP) и сохранение настроек бэкапа.
   - Обновлены `CHANGELOG.md`, `ATLAS.md`, `SPEC.md` (раздел 36) и `HANDOFF.yaml`. Примечание: `about_guide_tab.slint` и `qa_checklist.rs` относятся к резервной Slint-ветке (не меняется до завершения миграции по ADR-104).
   - Следующий шаг: проверить зелёную сборку `build-tauri.yml` в GitHub Actions и прогнать чек-лист на Windows x64.
   ---

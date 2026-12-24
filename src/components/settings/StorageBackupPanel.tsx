@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { metadataBridge } from '../../api/metadataBridge';
 import { parityBridge } from '../../api/parityBridge';
-import { tauriBridge } from '../../api/tauriBridge';
+import { invokeTauri, tauriBridge } from '../../api/tauriBridge';
 import { UiBadge } from '../primitives/UiBadge';
 import { UiButton, UiSelect, UiSwitch } from '../primitives/UiControl';
 import { UiSettingsRow } from '../primitives/UiSettingsRow';
@@ -33,14 +34,46 @@ function fmtSize(mb: number): string {
   return `${Math.round(mb * 1024)} КБ`;
 }
 
+const STORAGE_PREFS_KEY = 'asrx.storage_backup_prefs.v1';
+
 export const StorageBackupPanel: React.FC<StorageBackupPanelProps> = ({ userdataPath, onToast }) => {
   const [categories, setCategories] = useState<DiskCategory[]>(INITIAL_CATEGORIES);
-  const [backupSchedule, setBackupSchedule] = useState('daily');
-  const [includeSecrets, setIncludeSecrets] = useState(true);
-  const [snapshots, setSnapshots] = useState<Array<{ id: string; label: string; sizeKb: number }>>([
-    { id: 's1', label: 'Автоснимок · сегодня 22:10', sizeKb: 148 },
-    { id: 's2', label: 'Перед обновлением v1.5.0', sizeKb: 142 },
-  ]);
+  const [backupSchedule, setBackupSchedule] = useState(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_PREFS_KEY);
+      if (raw) return (JSON.parse(raw) as { schedule?: string }).schedule || 'daily';
+    } catch { /* ignore */ }
+    return 'daily';
+  });
+  const [includeSecrets, setIncludeSecrets] = useState(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_PREFS_KEY);
+      if (raw) return (JSON.parse(raw) as { includeSecrets?: boolean }).includeSecrets ?? true;
+    } catch { /* ignore */ }
+    return true;
+  });
+  const [snapshots, setSnapshots] = useState<Array<{ id: string; label: string; sizeKb: number }>>([]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_PREFS_KEY, JSON.stringify({ schedule: backupSchedule, includeSecrets }));
+    } catch { /* ignore */ }
+  }, [backupSchedule, includeSecrets]);
+
+  const refreshSnapshots = async () => {
+    try {
+      const list = await tauriBridge.listProfileSnapshotsMeta();
+      setSnapshots(
+        list.map((s) => ({
+          id: s.id,
+          label: s.label,
+          sizeKb: Math.max(1, Math.round(s.size_bytes / 1024)),
+        }))
+      );
+    } catch {
+      // keep existing state on read error
+    }
+  };
 
   const refreshRealStorage = async (showToast = false) => {
     if (!tauriBridge.isTauri()) {
@@ -76,6 +109,7 @@ export const StorageBackupPanel: React.FC<StorageBackupPanelProps> = ({ userdata
 
   useEffect(() => {
     void refreshRealStorage(false);
+    void refreshSnapshots();
   }, []);
 
   const totalMb = categories.reduce((acc, c) => acc + c.sizeMb, 0);
@@ -139,13 +173,16 @@ export const StorageBackupPanel: React.FC<StorageBackupPanelProps> = ({ userdata
       try {
         const dbPath = await parityBridge.createDbBackup();
         onToast(`Снимок БД сохранён: ${dbPath}`);
+        void refreshRealStorage(false);
+        void refreshSnapshots();
       } catch (err) {
         onToast(`Ошибка бэкапа БД: ${err instanceof Error ? err.message : String(err)}`);
       }
+      return;
     }
     const label = `Ручной снимок · ${new Date().toLocaleTimeString('ru-RU')}`;
     setSnapshots((prev) => [{ id: `s-${Date.now()}`, label, sizeKb: 151 }, ...prev].slice(0, 5));
-    if (!tauriBridge.isTauri()) onToast('Снимок профиля сохранён (максимум 5)');
+    onToast('Снимок профиля сохранён (максимум 5)');
   };
 
   const handleExportZip = async () => {
@@ -202,10 +239,32 @@ export const StorageBackupPanel: React.FC<StorageBackupPanelProps> = ({ userdata
           wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              <UiButton size="xs" onClick={() => onToast('Кэш кадров сжат — освобождено 84 МБ')}>
+              <UiButton
+                size="xs"
+                onClick={async () => {
+                  try {
+                    const st = await metadataBridge.pruneCacheFrames();
+                    onToast(`Кэш сжат — актуально: ${st.size_text}`);
+                    void refreshRealStorage(false);
+                  } catch (err) {
+                    onToast(`Ошибка сжатия: ${err instanceof Error ? err.message : String(err)}`);
+                  }
+                }}
+              >
                 Сжать кеш (убрать кадры)
               </UiButton>
-              <UiButton size="xs" onClick={() => onToast('Кэш постеров очищен')}>
+              <UiButton
+                size="xs"
+                onClick={async () => {
+                  try {
+                    await metadataBridge.clearCache();
+                    onToast('Кэш постеров очищен');
+                    void refreshRealStorage(false);
+                  } catch (err) {
+                    onToast(`Ошибка очистки: ${err instanceof Error ? err.message : String(err)}`);
+                  }
+                }}
+              >
                 Очистить кеш постеров
               </UiButton>
             </div>
@@ -249,7 +308,21 @@ export const StorageBackupPanel: React.FC<StorageBackupPanelProps> = ({ userdata
             statusNode={<UiBadge>{snap.sizeKb} КБ</UiBadge>}
             controlNode={
               <div style={{ display: 'flex', gap: 6 }}>
-                <UiButton size="xs" onClick={() => onToast(`Откат к снимку «${snap.label}» выполнен`)}>
+                <UiButton
+                  size="xs"
+                  onClick={async () => {
+                    if (tauriBridge.isTauri()) {
+                      try {
+                        await invokeTauri('load_profile_snapshot', { id: snap.id });
+                        onToast(`Снимок «${snap.label}» загружен (перезапустите для применения)`);
+                      } catch (err) {
+                        onToast(`Ошибка отката: ${err instanceof Error ? err.message : String(err)}`);
+                      }
+                      return;
+                    }
+                    onToast(`Откат к снимку «${snap.label}» выполнен`);
+                  }}
+                >
                   Откатить
                 </UiButton>
                 <UiButton size="xs" onClick={() => setSnapshots((prev) => prev.filter((s) => s.id !== snap.id))}>
@@ -299,10 +372,30 @@ export const StorageBackupPanel: React.FC<StorageBackupPanelProps> = ({ userdata
           wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              <UiButton size="xs" variant="primary" onClick={() => onToast('Полный бэкап создан в UserData/Backups')}>
+              <UiButton
+                size="xs"
+                variant="primary"
+                onClick={async () => {
+                  if (!tauriBridge.isTauri()) {
+                    onToast('Полный бэкап доступен в Tauri v2');
+                    return;
+                  }
+                  try {
+                    const dbPath = await parityBridge.createDbBackup();
+                    const zip = await tauriBridge.exportProfileArchiveZip();
+                    onToast(`Бэкап создан: БД (${dbPath}) + ZIP (${zip.files_count} файл.)`);
+                    void refreshRealStorage(false);
+                  } catch (err) {
+                    onToast(`Ошибка бэкапа: ${err instanceof Error ? err.message : String(err)}`);
+                  }
+                }}
+              >
                 Создать бэкап сейчас
               </UiButton>
-              <UiButton size="xs" onClick={() => onToast('Восстановление доступно из UserData/Backups')}>
+              <UiButton
+                size="xs"
+                onClick={async () => onToast(`Выберите архив/снимок БД для восстановления (${await tauriBridge.revealUserDataFolder()})`)}
+              >
                 Восстановить из бэкапа
               </UiButton>
               <UiButton size="xs" onClick={async () => onToast(await tauriBridge.revealUserDataFolder())}>
