@@ -67,12 +67,38 @@ async fn search_all_music_sources(
     Ok(merge_unique_tracks(primary, fallback, limit))
 }
 
+async fn fetch_charts_with_fallback(
+    backend: &BackendState,
+    limit: usize,
+) -> Result<Vec<Value>, String> {
+    match fetch_music_charts(&backend.http, limit).await {
+        Ok(rows) if !rows.is_empty() => Ok(rows),
+        chart_res => {
+            // In regions where Deezer / Apple RSS are blocked, fall back to the 9 configured providers.
+            if let Ok(fallback) = search_all_music_sources(backend, "хиты", limit).await {
+                if !fallback.is_empty() {
+                    return Ok(fallback);
+                }
+            }
+            if let Ok(itunes) = search_music_tracks(&backend.http, "top hits", limit).await {
+                if !itunes.is_empty() {
+                    return Ok(itunes);
+                }
+            }
+            match chart_res {
+                Err(e) => Err(e),
+                Ok(_) => Err("Музыкальные источники не вернули треков (проверьте интернет или включите AWG/Tor)".to_string()),
+            }
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn music_fetch_charts(
     backend: State<'_, Arc<BackendState>>,
     limit: Option<usize>,
 ) -> Result<Vec<Value>, String> {
-    fetch_music_charts(&backend.http, limit.unwrap_or(35)).await
+    fetch_charts_with_fallback(&backend, limit.unwrap_or(35)).await
 }
 
 #[tauri::command]
@@ -83,7 +109,7 @@ pub async fn music_search_tracks(
 ) -> Result<Vec<Value>, String> {
     let lim = limit.unwrap_or(30);
     if query.trim().is_empty() {
-        return fetch_music_charts(&backend.http, lim).await;
+        return fetch_charts_with_fallback(&backend, lim).await;
     }
     search_all_music_sources(&backend, &query, lim).await
 }
@@ -119,7 +145,7 @@ pub async fn music_build_wave(
     }
     let query = parts.join(" ");
     let rows = if query.is_empty() {
-        fetch_music_charts(&backend.http, 35).await?
+        fetch_charts_with_fallback(&backend, 35).await?
     } else {
         search_all_music_sources(&backend, &query, 35).await?
     };

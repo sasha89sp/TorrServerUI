@@ -23,6 +23,7 @@ const HITMOTOP_MIRRORS: &[&str] = &[
     "https://hitmo.top",
 ];
 const SEFON_MIRRORS: &[&str] = &["https://sefon.pro", "https://sefon.me"];
+const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 fn fnv1a(bytes: &[u8]) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
@@ -86,6 +87,7 @@ async fn search_hitmotop(http: &Client, query: &str, limit: usize) -> Result<Vec
     for base in HITMOTOP_MIRRORS {
         let resp = match http
             .get(format!("{base}/search?q={q}"))
+            .header("User-Agent", BROWSER_UA)
             .header("Referer", format!("{base}/"))
             .timeout(Duration::from_secs(7))
             .send()
@@ -121,6 +123,7 @@ async fn search_sefon(http: &Client, query: &str, limit: usize) -> Result<Vec<Va
     for base in SEFON_MIRRORS {
         let resp = match http
             .get(format!("{base}/search/{q}/"))
+            .header("User-Agent", BROWSER_UA)
             .header("Referer", format!("{base}/"))
             .timeout(Duration::from_secs(7))
             .send()
@@ -249,7 +252,14 @@ fn parse_generic_mp3(html: &str, origin: &str, prov: &str, prefix: &str, limit: 
 
 async fn search_drivemusic(http: &Client, query: &str, limit: usize) -> Result<Vec<Value>, String> {
     let url = format!("https://drivemusic.club/?do=search&subaction=search&story={}", percent_encode_basic(query));
-    let resp = http.get(&url).header("Referer", "https://drivemusic.club/").timeout(Duration::from_secs(7)).send().await.map_err(|e| e.to_string())?;
+    let resp = http
+        .get(&url)
+        .header("User-Agent", BROWSER_UA)
+        .header("Referer", "https://drivemusic.club/")
+        .timeout(Duration::from_secs(7))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
     if !resp.status().is_success() { return Err(format!("Drivemusic HTTP {}", resp.status())); }
     let html = resp.text().await.unwrap_or_default();
     Ok(parse_generic_mp3(&html, "https://drivemusic.club", "Drivemusic", "dm", limit))

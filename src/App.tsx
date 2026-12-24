@@ -120,6 +120,7 @@ export default function App() {
   const [metaCfg, setMetaCfg] = useState<MetadataSettingsConfig>(DEFAULT_METADATA_SETTINGS);
   const [musicRows, setMusicRows] = useState<MediaRow[]>([]);
   const [waveBusy, setWaveBusy] = useState(false);
+  const musicAutoTriedRef = useRef(false);
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set());
@@ -266,7 +267,14 @@ export default function App() {
           track(tauriBridge.loadLayout()),
           track(tauriBridge.loadSettings()),
           track(infoPromiseMediaRows().catch(() => [])),
-          track(tauriBridge.getMusicRows().catch(() => [])),
+          track(
+            tauriBridge.getMusicRows().catch((err) => {
+              if (alive) {
+                pushToast(`Музыка не загрузилась: ${err instanceof Error ? err.message : String(err)}`);
+              }
+              return [] as MediaRow[];
+            })
+          ),
           track(tauriBridge.getServices().catch(() => [])),
           track(tauriBridge.loadTableTabs<PerTabTableStore>(createDefaultPerTabStore())),
           track(tauriBridge.loadHeaderConfig<HeaderConfig>(buildHeaderPreset('standard'))),
@@ -575,6 +583,45 @@ export default function App() {
     }, 8000);
     return () => window.clearInterval(timer);
   }, [isTauri, activeTab, refreshRqbit, refreshAria2]);
+
+  // Auto-load Music charts / fallback wave when opening Music tab with an empty list.
+  useEffect(() => {
+    if (
+      !isTauri ||
+      (activeTab !== 'my_wave' && activeTab !== 'music' && activeTab !== 'my_wave_sub') ||
+      musicRows.length > 0 ||
+      waveBusy ||
+      musicAutoTriedRef.current
+    ) {
+      return;
+    }
+    musicAutoTriedRef.current = true;
+    let alive = true;
+    setWaveBusy(true);
+    void modulesExtBridge
+      .fetchMusicCharts(35)
+      .then((rows) => {
+        if (!alive) return;
+        const merged = mergeDbStates(rows);
+        if (merged.length > 0) {
+          setMusicRows(merged);
+          setSelectedId((prev) => prev || merged[0].id);
+        } else {
+          pushToast('Треки не найдены — проверьте интернет или включите AWG/Tor');
+        }
+      })
+      .catch((err) => {
+        if (alive) {
+          pushToast(`Музыка недоступна: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      })
+      .finally(() => {
+        if (alive) setWaveBusy(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [activeTab, isTauri, mergeDbStates, musicRows.length, pushToast, waveBusy]);
 
   // Auto-load RuTor Top24 when opening Search/Top if list is empty.
   useEffect(() => {
