@@ -229,8 +229,8 @@ export default function App() {
   const prevOnlineRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.7');
-  const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10810, tor: 10809 });
+  const [appVersion, setAppVersion] = useState<string>('1.5.8');
+  const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
 
   const mergeDbStates = useCallback((rows: MediaRow[]): MediaRow[] => {
     const map = dbStatesRef.current;
@@ -303,7 +303,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.7',
+            version: '1.5.8',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -409,7 +409,7 @@ export default function App() {
           void modulesExtBridge.loadVpnConfig().then((vpnCfg) => {
             if (!alive || !vpnCfg) return;
             setWinProxyPorts({
-              awg: vpnCfg.sys_proxy_port || vpnCfg.local_socks_port || 10810,
+              awg: vpnCfg.local_socks_port || 10808,
               tor: vpnCfg.tor?.local_socks_port || 10809,
             });
           }).catch(() => undefined);
@@ -2546,10 +2546,10 @@ export default function App() {
       },
       {
         id: 'awg',
-        label: 'AmneziaWG',
+        label: 'amnezia-box',
         value: telemetry.awg_mode === 'on' ? 'Вкл' : telemetry.awg_mode === 'auto' ? 'Авто' : 'Выкл',
         status:
-          runningSidecars.includes('wireproxy') || telemetry.awg_mode === 'on'
+          runningSidecars.includes('amnezia_box') || telemetry.awg_mode === 'on'
             ? 'ok'
             : telemetry.awg_mode === 'auto'
               ? 'accent'
@@ -2568,14 +2568,14 @@ export default function App() {
 
   const handleToggleAwgService = useCallback(() => {
     if (isTauri) {
-      const isOn = telemetry.awg_mode === 'on' || runningSidecars.includes('wireproxy');
-      void (isOn ? tauriBridge.stopSidecar('wireproxy') : tauriBridge.startSidecar('wireproxy'))
+      const isOn = telemetry.awg_mode === 'on' || runningSidecars.includes('amnezia_box');
+      void (isOn ? tauriBridge.stopSidecar('amnezia_box') : tauriBridge.startSidecar('amnezia_box'))
         .then(() => {
           void refreshRunningSidecars();
-          pushToast(isOn ? 'AmneziaWG остановлен' : 'AmneziaWG запущен');
+          pushToast(isOn ? 'amnezia-box остановлен' : 'amnezia-box запущен');
         })
         .catch((err) =>
-          pushToast(`AmneziaWG: ${err instanceof Error ? err.message : String(err)}`)
+          pushToast(`amnezia-box: ${err instanceof Error ? err.message : String(err)}`)
         );
       return;
     }
@@ -2583,7 +2583,7 @@ export default function App() {
       ...prev,
       awg_mode: prev.awg_mode === 'auto' ? 'on' : prev.awg_mode === 'on' ? 'off' : 'auto',
     }));
-    pushToast('Режим AmneziaWG переключён');
+    pushToast('Режим amnezia-box переключён');
   }, [isTauri, pushToast, refreshRunningSidecars, runningSidecars, telemetry.awg_mode]);
 
   const handleServiceAction = (svc: ServiceItem) => {
@@ -2938,7 +2938,7 @@ export default function App() {
                   telemetry.tor_on || runningSidecars.includes('tor'),
                   runningSidecars.includes('asrx_p2p'),
                   lanBridgeRunning,
-                  telemetry.awg_mode === 'on' || runningSidecars.includes('wireproxy'),
+                  telemetry.awg_mode === 'on' || runningSidecars.includes('amnezia_box'),
                 ]}
                 onToast={pushToast}
                 onTogglePower={(idx, lbl) => {
@@ -2961,7 +2961,7 @@ export default function App() {
                     1: 'rqbit',
                     2: 'tor',
                     3: 'asrx_p2p',
-                    5: 'wireproxy',
+                    5: 'amnezia_box',
                   };
                   const sid = idMap[idx];
                   if (!sid) return;
@@ -2973,7 +2973,7 @@ export default function App() {
                         : idx === 2
                           ? telemetry.tor_on || runningSidecars.includes('tor')
                           : idx === 5
-                            ? telemetry.awg_mode === 'on' || runningSidecars.includes('wireproxy')
+                            ? telemetry.awg_mode === 'on' || runningSidecars.includes('amnezia_box')
                             : runningSidecars.includes(sid);
                   if (!isTauri) {
                     pushToast(`${lbl}: ${currentlyOn ? 'выкл' : 'вкл'} (в предпросмотре)`);
@@ -4067,14 +4067,14 @@ export default function App() {
                     onSelectProfile={handleSelectProfile}
                     onToggleAwg={() => {
                       if (isTauri) {
-                        const isOn = telemetry.awg_mode === 'on' || runningSidecars.includes('wireproxy');
-                        void (isOn ? tauriBridge.stopSidecar('wireproxy') : tauriBridge.startSidecar('wireproxy'))
+                        const isOn = telemetry.awg_mode === 'on' || runningSidecars.includes('amnezia_box');
+                        void (isOn ? tauriBridge.stopSidecar('amnezia_box') : tauriBridge.startSidecar('amnezia_box'))
                           .then(() => {
                             void refreshRunningSidecars();
-                            pushToast(isOn ? 'AmneziaWG остановлен' : 'AmneziaWG запущен');
+                            pushToast(isOn ? 'amnezia-box остановлен' : 'amnezia-box запущен');
                           })
                           .catch((err) =>
-                            pushToast(`AmneziaWG: ${err instanceof Error ? err.message : String(err)}`)
+                            pushToast(`amnezia-box: ${err instanceof Error ? err.message : String(err)}`)
                           );
                         return;
                       }

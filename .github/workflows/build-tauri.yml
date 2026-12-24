@@ -16,7 +16,7 @@ on:
       - "index.html"
       - "package.json"
       - "vite.config.ts"
-      - ".github/scripts/bundle_sidecars_android.sh"
+      - ".github/scripts/**"
       - ".github/workflows/build-tauri.yml"
 
 permissions:
@@ -37,6 +37,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+
+      - name: Setup Go 1.25 (amnezia-box)
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache: true
 
       - name: Install Rust stable MSVC toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -60,11 +66,21 @@ jobs:
       - name: Build Tauri v2 Windows portable executable
         run: npx --yes @tauri-apps/cli@^2 build --no-bundle --config src-tauri/tauri.conf.json
 
-      - name: Cache core bundled sidecars (MatriX, mpv, rqbit)
+      - name: Cache core bundled sidecars (MatriX, mpv, rqbit, amnezia-box)
         uses: actions/cache@v4
         with:
           path: tauri-sidecars-win-x64
-          key: tauri-win-core-sidecars-v4
+          key: tauri-win-core-sidecars-v5-amneziabox
+
+      - name: Build bundled amnezia-box.exe (sing-box + with_awg)
+        shell: bash
+        run: |
+          set -euo pipefail
+          AMZ_OUT="tauri-sidecars-win-x64/amnezia-box.exe"
+          if [ ! -f "${AMZ_OUT}" ] || [ "$(stat -c%s "${AMZ_OUT}" 2>/dev/null || echo 0)" -lt 5000000 ]; then
+            bash .github/scripts/build_amnezia_box.sh windows-amd64 "${AMZ_OUT}"
+          fi
+          ls -lh "${AMZ_OUT}"
 
       - name: Bundle built-in MatriX, mpv.exe, and rqbit.exe
         shell: pwsh
@@ -169,26 +185,7 @@ jobs:
             }
           }
 
-          # 7. wireproxy.exe (AmneziaWG / WireGuard SOCKS5 proxy)
-          $wp = Join-Path $sdir "wireproxy.exe"
-          if (-not ((Test-Path $wp) -and (Get-Item $wp).Length -gt 1000000)) {
-            try {
-              $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/whyvl/wireproxy/releases/latest" -Headers $headers -TimeoutSec 30
-              $asset = $rel.assets | Where-Object { $_.name -match 'windows_amd64\.tar\.gz$' } | Select-Object -First 1
-              if ($asset) {
-                Invoke-WebRequest -Uri $asset.browser_download_url -Headers $headers -OutFile "wireproxy.tar.gz" -TimeoutSec 120
-                New-Item -ItemType Directory -Force -Path "wp-ext" | Out-Null
-                tar -xzf "wireproxy.tar.gz" -C "wp-ext"
-                $found = Get-ChildItem -Path "wp-ext" -Recurse -Filter "wireproxy.exe" | Select-Object -First 1
-                if ($found) {
-                  Copy-Item $found.FullName $wp -Force
-                  Write-Host "Bundled wireproxy.exe ($((Get-Item $wp).Length) bytes)"
-                }
-              }
-            } catch {
-              Write-Warning "wireproxy bundling skipped: $($_.Exception.Message)"
-            }
-          }
+          # 7. amnezia-box.exe already built in previous bash step
 
           # 8. tor.exe + lyrebird.exe (Tor Expert Bundle)
           $torExe = Join-Path $sdir "tor.exe"
@@ -245,8 +242,8 @@ jobs:
           Copy-Item "src-tauri/target/release/AsrX.exe" "$stage/AsrX.exe" -Force
           Copy-Item "src-tauri/target/release/AsrX.exe" "$stageLite/AsrX.exe" -Force
           Copy-Item "src-tauri/target/release/AsrX.exe" "AsrX-tauri-windows-x64.exe" -Force
-          $coreBins = @("TorrServer-windows-amd64.exe", "mpv.exe", "rqbit.exe")
-          foreach ($bin in @("TorrServer-windows-amd64.exe", "mpv.exe", "rqbit.exe", "aria2c.exe", "yt-dlp.exe", "gallery-dl.exe", "ffmpeg.exe", "wireproxy.exe", "tor.exe", "lyrebird.exe", "asrx-p2p.exe")) {
+          $coreBins = @("TorrServer-windows-amd64.exe", "mpv.exe", "rqbit.exe", "amnezia-box.exe")
+          foreach ($bin in @("TorrServer-windows-amd64.exe", "mpv.exe", "rqbit.exe", "aria2c.exe", "yt-dlp.exe", "gallery-dl.exe", "ffmpeg.exe", "amnezia-box.exe", "tor.exe", "lyrebird.exe", "asrx-p2p.exe")) {
             $src = Join-Path "tauri-sidecars-win-x64" $bin
             if (Test-Path $src) {
               Copy-Item $src "$stage/$bin" -Force
@@ -314,6 +311,12 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Setup Go 1.25 (amnezia-box)
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache: true
+
       - name: Install Rust stable toolchain for Android arm64
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -358,10 +361,22 @@ jobs:
           cp src-tauri/tauri.android.conf.json src-tauri/tauri.conf.json
           npx --yes @tauri-apps/cli@^2 android init --ci
 
-      - name: Bundle Android W^X sidecars (TorrServer, Tor, lyrebird, wireproxy, aria2c, asrx-p2p)
+      - name: Cache amnezia-box Android arm64 binary
+        uses: actions/cache@v4
+        with:
+          path: tauri-amneziabox-android-arm64
+          key: tauri-amneziabox-android-arm64-v1
+
+      - name: Bundle Android W^X sidecars (TorrServer, Tor, lyrebird, amnezia-box, aria2c, asrx-p2p)
         shell: bash
         run: |
           set -euo pipefail
+          AMZ_CACHE_DIR="tauri-amneziabox-android-arm64"
+          mkdir -p "${AMZ_CACHE_DIR}"
+          if [ ! -f "${AMZ_CACHE_DIR}/libamneziabox.so" ] || [ "$(stat -c%s "${AMZ_CACHE_DIR}/libamneziabox.so")" -lt 1000000 ]; then
+            bash .github/scripts/build_amnezia_box.sh android-arm64 "${AMZ_CACHE_DIR}/libamneziabox.so"
+          fi
+          export AMNEZIA_BOX_ANDROID_BIN="${PWD}/${AMZ_CACHE_DIR}/libamneziabox.so"
           JNI_DIR="src-tauri/gen/android/app/src/main/jniLibs/arm64-v8a"
           mkdir -p "${JNI_DIR}"
           bash .github/scripts/bundle_sidecars_android.sh "${JNI_DIR}"
@@ -511,7 +526,7 @@ jobs:
           if-no-files-found: error
 
   publish-tauri-prerelease:
-    needs: [build-windows-portable, build-android]
+    needs: [build-windows-portable, build-android, build-macos, build-linux]
     if: always() && github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
@@ -542,10 +557,8 @@ jobs:
           set -euo pipefail
           ls -lh release-assets
           cd release-assets
-          EXISTING=()
-          for f in AsrX-tauri-windows-x64-portable.zip AsrX-tauri-windows-x64-lite.zip AsrX-tauri-windows-x64.exe AsrX-tauri-android-arm64.apk; do
-            if [ -f "$f" ]; then EXISTING+=("$f"); fi
-          done
+          shopt -s nullglob
+          EXISTING=( *.zip *.exe *.apk *.dmg *.AppImage )
           if [ "${#EXISTING[@]}" -eq 0 ]; then
             echo "::warning::No release artifacts to publish"
             exit 0
@@ -562,12 +575,13 @@ jobs:
           name: "AsrX v${{ steps.ver.outputs.version }} Tauri v2 (build #${{ github.run_number }})"
           prerelease: true
           make_latest: "false"
-          body: "Автоматическая сборка AsrX v${{ steps.ver.outputs.version }} Tauri v2 (Windows x64 portable Full/Lite + Android arm64 APK) для коммита ${{ github.sha }}."
+          body: "Автоматическая сборка AsrX v${{ steps.ver.outputs.version }} Tauri v2 (Windows x64 + Android arm64 + macOS + Linux AppImage, с встроенным amnezia-box) для коммита ${{ github.sha }}."
           files: |
-            release-assets/AsrX-tauri-windows-x64-portable.zip
-            release-assets/AsrX-tauri-windows-x64-lite.zip
-            release-assets/AsrX-tauri-windows-x64.exe
-            release-assets/AsrX-tauri-android-arm64.apk
+            release-assets/*.zip
+            release-assets/*.exe
+            release-assets/*.apk
+            release-assets/*.dmg
+            release-assets/*.AppImage
             release-assets/checksums.txt
           fail_on_unmatched_files: false
 
@@ -586,6 +600,12 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Setup Go 1.25 (amnezia-box)
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache: true
+
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable
 
@@ -594,6 +614,28 @@ jobs:
         with:
           workspaces: "src-tauri -> target"
           key: tauri-v2-macos
+
+      - name: Cache amnezia-box macOS universal binary
+        uses: actions/cache@v4
+        with:
+          path: src-tauri/sidecars
+          key: tauri-amneziabox-macos-universal-v1
+
+      - name: Build & attach universal amnezia-box sidecar
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p src-tauri/sidecars
+          if [ ! -f src-tauri/sidecars/amnezia-box ]; then
+            bash .github/scripts/build_amnezia_box.sh darwin-universal src-tauri/sidecars/amnezia-box
+          fi
+          python3 - <<'PY'
+          import json, pathlib
+          p = pathlib.Path("src-tauri/tauri.conf.json")
+          d = json.loads(p.read_text(encoding="utf-8"))
+          d.setdefault("bundle", {})["resources"] = {"sidecars/amnezia-box": "sidecars/amnezia-box"}
+          p.write_text(json.dumps(d, indent=2), encoding="utf-8")
+          PY
 
       - name: Install frontend dependencies
         run: npm install --no-audit --no-fund
@@ -649,6 +691,12 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Setup Go 1.25 (amnezia-box)
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache: true
+
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable
 
@@ -657,6 +705,28 @@ jobs:
         with:
           workspaces: "src-tauri -> target"
           key: tauri-v2-linux
+
+      - name: Cache amnezia-box Linux x64 binary
+        uses: actions/cache@v4
+        with:
+          path: src-tauri/sidecars
+          key: tauri-amneziabox-linux-amd64-v1
+
+      - name: Build & attach Linux amnezia-box sidecar
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p src-tauri/sidecars
+          if [ ! -f src-tauri/sidecars/amnezia-box ]; then
+            bash .github/scripts/build_amnezia_box.sh linux-amd64 src-tauri/sidecars/amnezia-box
+          fi
+          python3 - <<'PY'
+          import json, pathlib
+          p = pathlib.Path("src-tauri/tauri.conf.json")
+          d = json.loads(p.read_text(encoding="utf-8"))
+          d.setdefault("bundle", {})["resources"] = {"sidecars/amnezia-box": "sidecars/amnezia-box"}
+          p.write_text(json.dumps(d, indent=2), encoding="utf-8")
+          PY
 
       - name: Install frontend dependencies
         run: npm install --no-audit --no-fund

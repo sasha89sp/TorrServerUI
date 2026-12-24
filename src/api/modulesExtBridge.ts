@@ -34,9 +34,26 @@ function writeJson<T>(key: string, value: T): void {
   }
 }
 
-function parsePreviewEndpoint(raw: string): string {
-  const match = raw.match(/Endpoint\s*=\s*([^\r\n]+)/i);
-  return match ? match[1].trim() : raw.trim().startsWith('vpn://') ? 'vpn:// tunnel' : '127.0.0.1:51820';
+function parsePreviewEndpoint(raw: string): { endpoint: string; tag: string } {
+  const t = raw.trim();
+  const match = t.match(/Endpoint\s*=\s*([^\r\n]+)/i);
+  if (match) return { endpoint: match[1].trim(), tag: /Jc\s*=|S1\s*=/i.test(t) ? 'AWG' : 'WG' };
+  if (t.startsWith('vpn://')) return { endpoint: 'vpn:// tunnel', tag: 'vpn://' };
+  if (t.startsWith('{')) return { endpoint: 'sing-box JSON', tag: 'JSON' };
+  for (const [pref, tag] of [
+    ['vless://', 'VLESS'],
+    ['vmess://', 'VMESS'],
+    ['trojan://', 'TROJAN'],
+    ['hy2://', 'HY2'],
+    ['hysteria2://', 'HY2'],
+    ['ss://', 'SS'],
+  ] as const) {
+    if (t.toLowerCase().startsWith(pref)) {
+      const m = t.match(/@([^/?#]+)/);
+      return { endpoint: m ? m[1] : pref.replace('://', ''), tag };
+    }
+  }
+  return { endpoint: '127.0.0.1:51820', tag: 'AWG' };
 }
 
 export const modulesExtBridge = {
@@ -74,15 +91,16 @@ export const modulesExtBridge = {
     if (res) return res;
     const trimmed = rawInput.trim();
     if (!trimmed) {
-      throw new Error('Вставьте текст конфига AmneziaWG (.conf) или ссылку vpn://');
+      throw new Error('Вставьте конфиг (.conf, vpn://, vless://, hy2://, trojan://, ss://, vmess:// или JSON)');
     }
     const cur = await this.loadVpnConfig();
+    const parsed = parsePreviewEndpoint(trimmed);
     const added: AmneziaConfigMeta = {
-      id: `awg-preview-${Date.now().toString(36)}`,
-      name: suggestedName?.trim() || `Профиль #${cur.configs_meta.length + 1}`,
+      id: `vpn-preview-${Date.now().toString(36)}`,
+      name: suggestedName?.trim() || `${parsed.tag} #${cur.configs_meta.length + 1}`,
       priority: cur.configs_meta.length + 1,
-      endpoint: parsePreviewEndpoint(trimmed),
-      protocol_tag: trimmed.startsWith('vpn://') ? 'vpn://' : 'AWG',
+      endpoint: parsed.endpoint,
+      protocol_tag: parsed.tag,
     };
     const next: AmneziaSettings = {
       ...cur,
@@ -127,6 +145,11 @@ export const modulesExtBridge = {
     };
     writeJson(LS_VPN, next);
     return next;
+  },
+
+  async readVpnLogTail(maxLines = 60): Promise<string> {
+    if (!isTauriRuntime()) return 'Лог amnezia-box доступен в собранном приложении AsrX';
+    return invokeTauri<string>('read_vpn_log_tail', { maxLines });
   },
 
   async loadMusicConfig(): Promise<MusicSettings> {

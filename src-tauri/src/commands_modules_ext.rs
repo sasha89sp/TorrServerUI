@@ -8,9 +8,11 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 use torrserver_core::music::MusicSettings;
 use torrserver_core::p2p_settings::P2pSettings;
-use torrserver_core::vpn::{parse_amnezia_import, AmneziaConfigEntry, AmneziaConfigMeta, AmneziaSettings};
+use torrserver_core::vpn::{AmneziaConfigEntry, AmneziaConfigMeta, AmneziaSettings};
+use torrserver_core::vpn_types::VpnRouteMode;
 
 use crate::backend::settings_modules::{load_section, save_section};
+use crate::backend::vpn_parsers::parse_universal_vpn_import;
 use crate::backend::BackendState;
 
 const VPN_SECRETS_FILE: &str = "vpn_configs.local.json";
@@ -76,18 +78,32 @@ pub async fn save_vpn_config(
     let prev: AmneziaSettings = load_section(&backend.userdata_dir, VPN_SETTINGS_FILE, "amnezia");
     let normalized = normalize_vpn_config(config);
     save_section(&backend.userdata_dir, VPN_SETTINGS_FILE, "amnezia", &normalized)?;
-    let needs_awg_restart = prev.active_config_id != normalized.active_config_id
-        || prev.local_socks_port != normalized.local_socks_port;
+    let needs_vpn_restart = prev.active_config_id != normalized.active_config_id
+        || prev.local_socks_port != normalized.local_socks_port
+        || prev.route_mode != normalized.route_mode
+        || prev.routing_scope != normalized.routing_scope
+        || prev.bypass_lan != normalized.bypass_lan
+        || prev.dns_mode != normalized.dns_mode
+        || prev.tun_stack != normalized.tun_stack
+        || prev.tun_strict_route != normalized.tun_strict_route
+        || prev.custom_proxy_domains != normalized.custom_proxy_domains
+        || prev.custom_direct_domains != normalized.custom_direct_domains;
     let ud = backend.userdata_dir.clone();
     let pm = backend.process_mgr.clone();
     let mode = normalized.mode;
+    let route_mode = normalized.route_mode;
     let tor_on = normalized.tor.enabled;
     let _ = tokio::task::spawn_blocking(move || {
         if mode == torrserver_core::vpn::AmneziaMode::Off {
-            let _ = pm.stop(&ud, "wireproxy");
-        } else if pm.is_running("wireproxy") && needs_awg_restart {
-            let _ = pm.stop(&ud, "wireproxy");
-            let _ = pm.start(&ud, "wireproxy");
+            let _ = pm.stop(&ud, "amnezia_box");
+        } else {
+            if route_mode != VpnRouteMode::SystemProxy {
+                crate::backend::os_utils::clear_owned_system_proxy(&ud);
+            }
+            if pm.is_running("amnezia_box") && needs_vpn_restart {
+                let _ = pm.stop(&ud, "amnezia_box");
+                let _ = pm.start(&ud, "amnezia_box");
+            }
         }
         if tor_on && !pm.is_running("tor") {
             let _ = pm.start(&ud, "tor");
@@ -110,7 +126,7 @@ pub async fn import_vpn_profile_text(
     let mut entries = load_vpn_entries(&backend.userdata_dir);
     let next_priority = (entries.len() as u8).saturating_add(1);
 
-    let entry = parse_amnezia_import(&raw_input, suggested_name.as_deref(), next_priority)?;
+    let entry = parse_universal_vpn_import(&raw_input, suggested_name.as_deref(), next_priority)?;
     let meta = entry.to_meta();
     entries.push(entry);
     save_vpn_entries(&backend.userdata_dir, &entries)?;
@@ -211,4 +227,14 @@ pub async fn save_p2p_config(
     let normalized = config.normalized();
     save_section(&backend.userdata_dir, P2P_SETTINGS_FILE, "p2p", &normalized)?;
     Ok(normalized)
+}
+
+#[tauri::command]
+pub async fn read_vpn_log_tail(backend: State<'_, Arc<BackendState>>, max_lines: Option<usize>) -> Result<String, String> {
+    let log_path = crate::backend::awg_config::vpn_log_path(&backend.userdata_dir);
+    let text = fs::read_to_string(&log_path).unwrap_or_default();
+    let limit = max_lines.unwrap_or(80).clamp(10, 400);
+    let lines: Vec<&str> = text.lines().collect();
+    let start = lines.len().saturating_sub(limit);
+    Ok(lines[start..].join("\n"))
 }

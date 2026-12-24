@@ -81,8 +81,8 @@ fn classify_process_role(
         "rqbit".to_string()
     } else if low.contains("aria2") {
         "aria2c".to_string()
-    } else if low.contains("wireproxy") || low.contains("awg") {
-        "AWG".to_string()
+    } else if low.contains("amnezia") || low.contains("awg") {
+        "VPN".to_string()
     } else if low.contains("lyrebird") {
         "lyrebird".to_string()
     } else if low == "tor.exe" || low == "tor" {

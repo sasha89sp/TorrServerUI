@@ -168,6 +168,13 @@ pub fn get_about_bundle() -> AboutBundlePayload {
         license: "GPL-2.0".to_string(),
         url: "https://github.com/mikf/gallery-dl".to_string(),
     });
+    credits.push(OpenSourceCreditItem {
+        name: "amnezia-box (sing-box + AWG)".to_string(),
+        author: "AmneziaVPN & SagerNet".to_string(),
+        role: "Универсальный мультипротокольный VPN-движок (AmneziaWG, WireGuard, VLESS/Reality, VMess, Trojan, Shadowsocks, Hysteria2, маршрутизация и DNS)".to_string(),
+        license: "GPL-3.0-or-later".to_string(),
+        url: "https://github.com/amnezia-vpn/amnezia-box".to_string(),
+    });
     AboutBundlePayload {
         version: env!("CARGO_PKG_VERSION").to_string(),
         build_number: current_build_number(),

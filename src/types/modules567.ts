@@ -3,6 +3,8 @@
 export type AmneziaMode = 'off' | 'auto' | 'always';
 export type VpnBackendKind = 'external' | 'embedded_rust' | 'auto';
 export type SysProxyTarget = 'awg' | 'tor';
+export type VpnRouteMode = 'proxy' | 'system_proxy' | 'tun';
+export type VpnRoutingScope = 'all' | 'bypass_ru_lan' | 'proxy_list_only';
 
 export interface AmneziaConfigMeta {
   id: string;
@@ -39,6 +41,14 @@ export interface AmneziaSettings {
   traffic: VpnTrafficStats;
   sys_proxy_target: SysProxyTarget;
   sys_proxy_port: number;
+  route_mode: VpnRouteMode;
+  routing_scope: VpnRoutingScope;
+  bypass_lan: boolean;
+  dns_mode: 'doh' | 'udp' | 'system';
+  tun_stack: 'mixed' | 'system' | 'gvisor';
+  tun_strict_route: boolean;
+  custom_proxy_domains: string;
+  custom_direct_domains: string;
 }
 
 export type MusicQualityPref = 'any' | 'prefer_mp3' | 'prefer_flac';
@@ -158,6 +168,14 @@ export const DEFAULT_AMNEZIA_SETTINGS: AmneziaSettings = {
   },
   sys_proxy_target: 'awg',
   sys_proxy_port: 10810,
+  route_mode: 'proxy',
+  routing_scope: 'all',
+  bypass_lan: true,
+  dns_mode: 'doh',
+  tun_stack: 'mixed',
+  tun_strict_route: false,
+  custom_proxy_domains: 'rutracker.org\nmusic.youtube.com\nyoutube.com\nyoutu.be\ngooglevideo.com',
+  custom_direct_domains: 'lampa.mx\nkinopoisk.ru',
 };
 
 export const DEFAULT_MUSIC_SETTINGS: MusicSettings = {

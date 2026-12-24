@@ -7,7 +7,8 @@ import {
   type AmneziaMode,
   type AmneziaSettings,
   type SysProxyTarget,
-  type VpnBackendKind,
+  type VpnRouteMode,
+  type VpnRoutingScope,
 } from '../../types/modules567';
 import { ArgusIcon } from '../ArgusIcon';
 import { UiBadge } from '../primitives/UiBadge';
@@ -31,9 +32,11 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
   const [importText, setImportText] = useState('');
   const [awgPortText, setAwgPortText] = useState('10808');
   const [torPortText, setTorPortText] = useState('10809');
-  const [sysPortText, setSysPortText] = useState('10810');
+  const [proxyDomainsDraft, setProxyDomainsDraft] = useState('');
+  const [directDomainsDraft, setDirectDomainsDraft] = useState('');
   const [sysProxyOn, setSysProxyOn] = useState(false);
   const [bridgesDraft, setBridgesDraft] = useState('');
+  const [vpnLogTail, setVpnLogTail] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -42,8 +45,10 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
       setCfg(loaded);
       setAwgPortText(String(loaded.local_socks_port));
       setTorPortText(String(loaded.tor.local_socks_port));
-      setSysPortText(String(loaded.sys_proxy_port));
+      setProxyDomainsDraft(loaded.custom_proxy_domains ?? '');
+      setDirectDomainsDraft(loaded.custom_direct_domains ?? '');
       setBridgesDraft(loaded.tor.bridges_text);
+      setSysProxyOn(loaded.route_mode === 'system_proxy' && loaded.mode !== 'off');
     });
     return () => {
       active = false;
@@ -74,7 +79,6 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
     const next: AmneziaSettings = {
       ...cfg,
       local_socks_port: parsePort(awgPortText, 10808),
-      sys_proxy_port: parsePort(sysPortText, 10810),
       tor: {
         ...cfg.tor,
         local_socks_port: parsePort(torPortText, 10809),
@@ -82,9 +86,8 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
     };
     setAwgPortText(String(next.local_socks_port));
     setTorPortText(String(next.tor.local_socks_port));
-    setSysPortText(String(next.sys_proxy_port));
     persist(next);
-    onToast(`Порты SOCKS5h/HTTP сохранены (${next.local_socks_port} / ${next.tor.local_socks_port} / ${next.sys_proxy_port})`);
+    onToast(`Порты сохранены: amnezia-box :${next.local_socks_port}, Tor :${next.tor.local_socks_port}`);
   };
 
   const handleImport = async () => {
@@ -93,7 +96,7 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
       setCfg(res.config);
       setImportName('');
       setImportText('');
-      onToast(`Профиль «${res.added.name}» добавлен (${res.added.endpoint})`);
+      onToast(`Профиль «${res.added.name}» [${res.added.protocol_tag}] добавлен (${res.added.endpoint})`);
     } catch (err) {
       onToast(err instanceof Error ? err.message : String(err));
     }
@@ -112,13 +115,20 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
     .map((s) => s.trim())
     .filter((s) => s && !s.startsWith('#')).length;
 
+  const routeModeLabel =
+    cfg.route_mode === 'tun'
+      ? 'TUN (весь ПК)'
+      : cfg.route_mode === 'system_proxy'
+        ? 'Системный прокси'
+        : 'Прокси (без прав)';
+
   return (
     <>
       <section className="set-group">
         <div className="set-group-head">
           <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <ArgusIcon name="shield" size={14} />
-            AmneziaWG — локальный прокси для поиска и метаданных
+            amnezia-box — единое VPN-ядро (AWG / VLESS / Reality / Trojan / Hy2 / SS / VMess)
           </span>
           <UiBadge tone={cfg.mode === 'off' ? 'default' : cfg.mode === 'always' ? 'emerald' : 'accent'}>
             {cfg.mode === 'off' ? 'Выкл' : cfg.mode === 'always' ? 'Всегда' : 'Авто'}
@@ -127,47 +137,58 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
 
         <UiSettingsRow
           icon="zap"
-          title="Режим работы AmneziaWG"
-          subtitle="Стриминг MatriX и загрузки никогда не идут через VPN/Tor"
+          title="Режим работы amnezia-box"
+          subtitle="По умолчанию потоки MatriX и торренты идут напрямую (без потерь скорости)"
           statusNode={<UiBadge tone="accent">{cfg.mode}</UiBadge>}
           controlNode={
             <UiSelect
               value={cfg.mode}
               options={[
                 { value: 'off', label: 'Выкл (только напрямую)' },
-                { value: 'auto', label: 'Авто (при блокировке)' },
-                { value: 'always', label: 'Всегда через VPN' },
+                { value: 'auto', label: 'Авто (поиск, музыка, метаданные)' },
+                { value: 'always', label: 'Всегда активен' },
               ]}
               onChange={(v) => {
                 patch('mode', v as AmneziaMode);
-                onToast(`Режим AmneziaWG: ${v}`);
+                onToast(`Режим amnezia-box: ${v}`);
               }}
             />
           }
         />
 
         <UiSettingsRow
-          icon="layers"
-          title="Движок туннеля"
-          subtitle="Внешний awg-proxy/wireproxy (AWG 2.0/3.0) или встроенный Rust"
-          statusNode={<UiBadge>{cfg.backend === 'embedded_rust' ? 'Rust' : cfg.backend === 'auto' ? 'Авто' : 'Внешний'}</UiBadge>}
+          icon="globe"
+          title="Входной порт Mixed (SOCKS5h + HTTP) и Tor"
+          subtitle="amnezia-box (10808 SOCKS5/HTTP в одном порту), Tor (10809)"
+          statusNode={<span className="mono tnum">{cfg.local_socks_port}/{cfg.tor.local_socks_port}</span>}
+          wide
           controlNode={
-            <UiSelect
-              value={cfg.backend}
-              options={[
-                { value: 'external', label: 'Внешний модуль (по умолчанию)' },
-                { value: 'embedded_rust', label: 'Встроенный (Rust, AWG 1.0/1.5)' },
-                { value: 'auto', label: 'Автовыбор' },
-              ]}
-              onChange={(v) => patch('backend', v as VpnBackendKind)}
-            />
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+              <input
+                type="text"
+                className="argus-inp mono"
+                value={awgPortText}
+                onChange={(e) => setAwgPortText(e.target.value)}
+                style={{ width: 72, fontSize: 11 }}
+                title="Mixed порт amnezia-box (SOCKS5h + HTTP)"
+              />
+              <input
+                type="text"
+                className="argus-inp mono"
+                value={torPortText}
+                onChange={(e) => setTorPortText(e.target.value)}
+                style={{ width: 72, fontSize: 11 }}
+                title="Порт SOCKS5h Tor"
+              />
+              <UiButton size="xs" onClick={savePorts}>Сохранить</UiButton>
+            </div>
           }
         />
 
         <UiSettingsRow
           icon="refresh"
           title="Откат на прямое соединение"
-          subtitle="В режиме «Всегда» пробовать напрямую, если все туннели недоступны"
+          subtitle="Пробовать напрямую, если активный VPN-туннель недоступен"
           statusNode={<UiBadge tone={cfg.fallback_to_direct ? 'amber' : 'default'}>{cfg.fallback_to_direct ? 'Разрешён' : 'Строго'}</UiBadge>}
           controlNode={
             <UiSwitch
@@ -179,96 +200,10 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
         />
 
         <UiSettingsRow
-          icon="globe"
-          title="Локальные порты (SOCKS5h / HTTP)"
-          subtitle="AWG (10808), Tor (10809), системный прокси Windows (10810)"
-          statusNode={<span className="mono tnum">{cfg.local_socks_port}/{cfg.tor.local_socks_port}</span>}
-          wide
-          controlNode={
-            <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-              <input
-                type="text"
-                className="argus-inp mono"
-                value={awgPortText}
-                onChange={(e) => setAwgPortText(e.target.value)}
-                style={{ width: 68, fontSize: 11 }}
-                title="Порт SOCKS5h AmneziaWG"
-              />
-              <input
-                type="text"
-                className="argus-inp mono"
-                value={torPortText}
-                onChange={(e) => setTorPortText(e.target.value)}
-                style={{ width: 68, fontSize: 11 }}
-                title="Порт SOCKS5h Tor"
-              />
-              <input
-                type="text"
-                className="argus-inp mono"
-                value={sysPortText}
-                onChange={(e) => setSysPortText(e.target.value)}
-                style={{ width: 68, fontSize: 11 }}
-                title="Порт HTTP-CONNECT прокси"
-              />
-              <UiButton size="xs" onClick={savePorts}>Сохранить</UiButton>
-            </div>
-          }
-        />
-
-        <UiSettingsRow
-          icon="monitor"
-          title="Раздача на весь Windows (Системный прокси)"
-          subtitle="Переключает системный HTTP/SOCKS прокси Windows на выбранный туннель"
-          statusNode={<UiBadge tone="accent">{cfg.sys_proxy_target.toUpperCase()}</UiBadge>}
-          wide
-          controlNode={
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-              <UiSelect
-                value={cfg.sys_proxy_target}
-                options={[
-                  { value: 'awg', label: 'AmneziaWG' },
-                  { value: 'tor', label: 'Tor (arti-client)' },
-                ]}
-                onChange={(v) => patch('sys_proxy_target', v as SysProxyTarget)}
-              />
-              <UiButton
-                size="xs"
-                variant="primary"
-                onClick={async () => {
-                  const next = !sysProxyOn;
-                  const port =
-                    cfg.sys_proxy_target === 'tor'
-                      ? cfg.tor.local_socks_port
-                      : Number(sysPortText) || cfg.local_socks_port;
-                  if (tauriBridge.isTauri()) {
-                    try {
-                      await parityBridge.setWindowsSystemProxy(next, `127.0.0.1:${port}`);
-                      setSysProxyOn(next);
-                      onToast(
-                        next
-                          ? `Системный прокси Windows включён (127.0.0.1:${port})`
-                          : 'Системный прокси Windows выключен'
-                      );
-                    } catch (err) {
-                      onToast(`Ошибка прокси: ${err instanceof Error ? err.message : String(err)}`);
-                    }
-                    return;
-                  }
-                  setSysProxyOn(next);
-                  onToast(`Системный прокси Windows переключён (${cfg.sys_proxy_target.toUpperCase()})`);
-                }}
-              >
-                {sysProxyOn ? 'Выключить' : 'Включить'}
-              </UiButton>
-            </div>
-          }
-        />
-
-        <UiSettingsRow
           icon="activity"
-          title="Диагностика и бинарник awg-proxy"
-          subtitle="Проверка туннеля, WARP IP и переустановка исполняемого файла"
-          statusNode={<UiBadge>AWG</UiBadge>}
+          title="Диагностика amnezia-box и внешний IP"
+          subtitle="Проверка порта 127.0.0.1, реального выходного IP и просмотр лога"
+          statusNode={<UiBadge tone="emerald">sing-box + AWG</UiBadge>}
           wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -276,57 +211,76 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
                 size="xs"
                 onClick={async () => {
                   if (!tauriBridge.isTauri()) {
-                    onToast('Проверка AWG туннеля доступна в Tauri v2');
+                    onToast('Проверка VPN-туннеля доступна в Tauri v2');
                     return;
                   }
                   const port = Number(awgPortText) || cfg.local_socks_port;
                   const res = await parityBridge.vpnCheckExternalIp(port);
                   onToast(
                     res.reachable
-                      ? `AWG доступен (${res.host_port}): IP ${res.external_ip}, ${res.latency_ms} мс`
-                      : `AWG недоступен: ${res.error || 'нет ответа'}`
+                      ? `amnezia-box OK (${res.host_port}): IP ${res.external_ip}, ${res.latency_ms} мс`
+                      : `amnezia-box недоступен: ${res.error || 'нет ответа'}`
                   );
                 }}
               >
-                Проверить
+                Проверить IP
               </UiButton>
               <UiButton
                 size="xs"
                 onClick={async () => {
-                  if (!tauriBridge.isTauri()) {
-                    onToast('Проверка внешнего IP доступна в Tauri v2');
-                    return;
-                  }
-                  const res = await parityBridge.vpnCheckExternalIp();
-                  onToast(
-                    res.reachable
-                      ? `Прямой внешний IP: ${res.external_ip} (${res.latency_ms} мс)`
-                      : `Ошибка IP: ${res.error || 'нет сети'}`
-                  );
+                  const tail = await modulesExtBridge.readVpnLogTail(50);
+                  setVpnLogTail((cur) => (cur === null ? tail || '(лог пуст)' : null));
                 }}
               >
-                WARP IP
+                {vpnLogTail === null ? 'Лог VPN' : 'Скрыть лог'}
               </UiButton>
               <UiButton
                 size="xs"
-                onClick={() => void tauriBridge.openExternalUrl('https://github.com/whyvl/wireproxy/releases/latest').then(() => onToast('Открыта страница релизов wireproxy'))}
+                onClick={() =>
+                  void tauriBridge
+                    .openExternalUrl('https://github.com/amnezia-vpn/amnezia-box/releases')
+                    .then(() => onToast('Открыт репозиторий amnezia-box'))
+                }
               >
-                Переустановить
+                GitHub
               </UiButton>
               <UiButton
                 size="xs"
-                onClick={() => void tauriBridge.revealUserDataFolder().then((m) => onToast(`Поместите wireproxy.exe / awg-proxy.exe рядом с AsrX.exe (${m})`))}
+                onClick={() =>
+                  void tauriBridge
+                    .revealUserDataFolder()
+                    .then((m) => onToast(`amnezia-box.exe размещается рядом с AsrX.exe или в ${m}`))
+                }
               >
-                Выбрать файл
+                Папка
               </UiButton>
             </div>
           }
         />
+        {vpnLogTail !== null && (
+          <div className="set-subbar">
+            <pre
+              className="mono"
+              style={{
+                margin: 0,
+                maxHeight: 160,
+                overflow: 'auto',
+                fontSize: 10.5,
+                lineHeight: 1.35,
+                color: 'var(--text-muted)',
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-all',
+              }}
+            >
+              {vpnLogTail}
+            </pre>
+          </div>
+        )}
 
         <UiSettingsRow
           icon="activity"
           title="Статистика трафика VPN / Tor"
-          subtitle="Только поиск, трекеры, обложки и окно авторизации"
+          subtitle="Поиск, музыка, обложки и окно авторизации"
           statusNode={<span className="mono tnum">{fmtBytes(monthTotal)}</span>}
           controlNode={
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -351,19 +305,239 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
       <section className="set-group">
         <div className="set-group-head">
           <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <ArgusIcon name="layers" size={14} />
+            Маршрутизация и режим трафика
+          </span>
+          <UiBadge tone={cfg.route_mode === 'tun' ? 'amber' : 'accent'}>
+            {routeModeLabel}
+          </UiBadge>
+        </div>
+
+        <UiSettingsRow
+          icon="sliders"
+          title="Режим маршрутизации (вход трафика)"
+          subtitle="Прокси работает без прав администратора; Системный прокси направляет браузеры; TUN — весь ПК"
+          statusNode={<UiBadge tone={cfg.route_mode === 'tun' ? 'amber' : 'emerald'}>{routeModeLabel}</UiBadge>}
+          controlNode={
+            <UiSelect
+              value={cfg.route_mode}
+              options={[
+                { value: 'proxy', label: 'Прокси SOCKS5h/HTTP (без админ-прав)' },
+                { value: 'system_proxy', label: 'Прокси + Системный прокси ОС' },
+                { value: 'tun', label: 'Системный TUN (весь ПК, нужны права)' },
+              ]}
+              onChange={(v) => {
+                const mode = v as VpnRouteMode;
+                patch('route_mode', mode);
+                setSysProxyOn(mode === 'system_proxy');
+                onToast(`Режим маршрутизации: ${v}`);
+              }}
+            />
+          }
+        />
+
+        <UiSettingsRow
+          icon="globe"
+          title="Политика направлений (Split-Tunneling)"
+          subtitle="Разделение трафика: всё через VPN, обход сайтов РФ (.ru/.рф/.su) или только список"
+          statusNode={<UiBadge tone="accent">{cfg.routing_scope}</UiBadge>}
+          controlNode={
+            <UiSelect
+              value={cfg.routing_scope}
+              options={[
+                { value: 'all', label: 'Весь трафик через VPN (кроме LAN)' },
+                { value: 'bypass_ru_lan', label: 'Обход РФ (.ru/.рф/.su/.by/.kz) и LAN' },
+                { value: 'proxy_list_only', label: 'Только домены из Proxy-списка' },
+              ]}
+              onChange={(v) => patch('routing_scope', v as VpnRoutingScope)}
+            />
+          }
+        />
+
+        <UiSettingsRow
+          icon="tv"
+          title="Всегда исключать локальную сеть (LAN)"
+          subtitle="Сохраняет доступ к Smart TV (DLNA), Lampa LAN Bridge и локальному MatriX"
+          statusNode={<UiBadge tone={cfg.bypass_lan ? 'emerald' : 'default'}>{cfg.bypass_lan ? 'Исключена' : 'Через VPN'}</UiBadge>}
+          controlNode={
+            <UiSwitch
+              checked={cfg.bypass_lan}
+              onChange={(v) => patch('bypass_lan', v)}
+              label="Bypass LAN"
+            />
+          }
+        />
+
+        <UiSettingsRow
+          icon="shield"
+          title="DNS-резолвер внутри туннеля"
+          subtitle="DoH через Cloudflare защищает от DNS-спуфинга; Системный — использует DNS ОС"
+          statusNode={<UiBadge>{cfg.dns_mode.toUpperCase()}</UiBadge>}
+          controlNode={
+            <UiSelect
+              value={cfg.dns_mode}
+              options={[
+                { value: 'doh', label: 'DoH Cloudflare (1.1.1.1, через VPN)' },
+                { value: 'udp', label: 'UDP DNS (8.8.8.8, через VPN)' },
+                { value: 'system', label: 'Системный DNS (локальный)' },
+              ]}
+              onChange={(v) => patch('dns_mode', v as AmneziaSettings['dns_mode'])}
+            />
+          }
+        />
+
+        {cfg.route_mode === 'tun' && (
+          <>
+            <UiSettingsRow
+              icon="layers"
+              title="Стек системного TUN-адаптера"
+              subtitle="mixed рекомендуется для Windows; system — максимум скорости; gvisor — совместимость"
+              statusNode={<UiBadge tone="amber">{cfg.tun_stack}</UiBadge>}
+              controlNode={
+                <UiSelect
+                  value={cfg.tun_stack}
+                  options={[
+                    { value: 'mixed', label: 'Mixed (рекомендуется)' },
+                    { value: 'system', label: 'System (TCP/UDP ядро)' },
+                    { value: 'gvisor', label: 'gVisor (user-space)' },
+                  ]}
+                  onChange={(v) => patch('tun_stack', v as AmneziaSettings['tun_stack'])}
+                />
+              }
+            />
+            <UiSettingsRow
+              icon="lock"
+              title="Строгая маршрутизация (strict_route)"
+              subtitle="Блокирует утечки в обход TUN (может блокировать LAN-обнаружение на некоторых ПК)"
+              statusNode={<UiBadge>{cfg.tun_strict_route ? 'Вкл' : 'Выкл'}</UiBadge>}
+              controlNode={
+                <UiSwitch
+                  checked={cfg.tun_strict_route}
+                  onChange={(v) => patch('tun_strict_route', v)}
+                  label="Strict Route"
+                />
+              }
+            />
+          </>
+        )}
+
+        <UiSettingsRow
+          icon="monitor"
+          title="Быстрый системный прокси ОС (браузеры)"
+          subtitle="Включает прокси ОС на mixed-порт amnezia-box или Tor и автоматически снимает при выходе"
+          statusNode={<UiBadge tone="accent">{cfg.sys_proxy_target === 'tor' ? 'Tor' : 'amnezia-box'}</UiBadge>}
+          wide
+          controlNode={
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              <UiSelect
+                value={cfg.sys_proxy_target}
+                options={[
+                  { value: 'awg', label: `amnezia-box (:${awgPortText})` },
+                  { value: 'tor', label: `Tor (:${torPortText})` },
+                ]}
+                onChange={(v) => patch('sys_proxy_target', v as SysProxyTarget)}
+              />
+              <UiButton
+                size="xs"
+                variant="primary"
+                onClick={async () => {
+                  const next = !sysProxyOn;
+                  const port =
+                    cfg.sys_proxy_target === 'tor'
+                      ? Number(torPortText) || cfg.tor.local_socks_port
+                      : Number(awgPortText) || cfg.local_socks_port;
+                  if (tauriBridge.isTauri()) {
+                    try {
+                      await parityBridge.setWindowsSystemProxy(next, `127.0.0.1:${port}`);
+                      setSysProxyOn(next);
+                      onToast(
+                        next
+                          ? `Системный прокси ОС включён (127.0.0.1:${port})`
+                          : 'Системный прокси ОС выключен'
+                      );
+                    } catch (err) {
+                      onToast(`Ошибка прокси: ${err instanceof Error ? err.message : String(err)}`);
+                    }
+                    return;
+                  }
+                  setSysProxyOn(next);
+                  onToast(`Системный прокси переключён (${cfg.sys_proxy_target.toUpperCase()})`);
+                }}
+              >
+                {sysProxyOn ? 'Выключить' : 'Включить'}
+              </UiButton>
+            </div>
+          }
+        />
+
+        <UiSettingsRow
+          icon="link"
+          title="Домены через VPN и исключения (Split Rules)"
+          subtitle="По одному домену на строку или через запятую · применяются при сохранении"
+          statusNode={<UiBadge>RuleSet</UiBadge>}
+          controlNode={
+            <UiButton
+              size="xs"
+              variant="primary"
+              onClick={() => {
+                persist({
+                  ...cfg,
+                  custom_proxy_domains: proxyDomainsDraft,
+                  custom_direct_domains: directDomainsDraft,
+                });
+                onToast('Пользовательские правила доменов сохранены');
+              }}
+            >
+              Применить правила
+            </UiButton>
+          }
+        />
+        <div className="set-subbar" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+          <div>
+            <div style={{ fontSize: 10.5, color: 'var(--text-dim)', marginBottom: 4 }}>
+              Всегда через VPN (Proxy)
+            </div>
+            <textarea
+              className="argus-inp mono"
+              value={proxyDomainsDraft}
+              onChange={(e) => setProxyDomainsDraft(e.target.value)}
+              rows={3}
+              placeholder="rutracker.org&#10;youtube.com&#10;music.youtube.com"
+              style={{ width: '100%', fontSize: 11, padding: '6px 8px', resize: 'vertical' }}
+            />
+          </div>
+          <div>
+            <div style={{ fontSize: 10.5, color: 'var(--text-dim)', marginBottom: 4 }}>
+              Всегда напрямую (Direct)
+            </div>
+            <textarea
+              className="argus-inp mono"
+              value={directDomainsDraft}
+              onChange={(e) => setDirectDomainsDraft(e.target.value)}
+              rows={3}
+              placeholder="lampa.mx&#10;kinopoisk.ru"
+              style={{ width: '100%', fontSize: 11, padding: '6px 8px', resize: 'vertical' }}
+            />
+          </div>
+        </div>
+      </section>
+
+      <section className="set-group">
+        <div className="set-group-head">
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <ArgusIcon name="lock" size={14} />
-            Профили AmneziaWG ({cfg.configs_meta.length})
+            Универсальные профили VPN ({cfg.configs_meta.length})
           </span>
           <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-dim)' }}>
-            Секреты хранятся локально в vpn_configs.local.json
+            Ключи хранятся локально в vpn_configs.local.json
           </span>
         </div>
 
         <UiSettingsRow
           icon="plus"
-          title="Импорт конфига .conf или vpn://"
-          subtitle="Ключи исключаются из ZIP-архивов профиля"
-          statusNode={<UiBadge tone="emerald">AWG</UiBadge>}
+          title="Импорт .conf, vpn://, vless://, hy2://, trojan://, ss://, vmess://, JSON"
+          subtitle="Автоматическое распознавание протокола · ключи не попадают в ZIP-архивы профиля"
+          statusNode={<UiBadge tone="emerald">Multi-Proto</UiBadge>}
           wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, width: '100%', alignItems: 'center' }}>
@@ -405,7 +579,7 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
             value={importText}
             onChange={(e) => setImportText(e.target.value)}
             rows={3}
-            placeholder="[Interface] ... или vpn://..."
+            placeholder="[Interface] ..., vpn://..., vless://..., hy2://..., trojan://..., ss://..., vmess://... или { sing-box JSON }"
             style={{ width: '100%', fontSize: 11, padding: '6px 8px', resize: 'vertical' }}
           />
         </div>
@@ -418,7 +592,7 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
             subtitle={`${item.protocol_tag} · ${item.endpoint || 'без endpoint'}`}
             statusNode={
               <UiBadge tone={cfg.active_config_id === item.id ? 'emerald' : 'default'}>
-                {cfg.active_config_id === item.id ? 'Активен' : `#${item.priority}`}
+                {cfg.active_config_id === item.id ? 'Активен' : item.protocol_tag}
               </UiBadge>
             }
             controlNode={

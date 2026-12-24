@@ -14,11 +14,7 @@ pub enum VpnBackendKind {
 
 impl Default for VpnBackendKind {
     fn default() -> Self {
-        if cfg!(target_os = "android") {
-            Self::EmbeddedRust
-        } else {
-            Self::External
-        }
+        Self::External
     }
 }
 
@@ -132,10 +128,36 @@ impl SysProxyTarget {
 
     pub fn label_ru(self) -> &'static str {
         match self {
-            Self::Awg => "AmneziaWG",
+            Self::Awg => "Amnezia-Box",
             Self::Tor => "Tor",
         }
     }
+}
+
+/// Traffic capture & routing entry mode for `amnezia-box`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VpnRouteMode {
+    /// Local `mixed` SOCKS5h/HTTP proxy only (no admin/UAC required).
+    #[default]
+    Proxy,
+    /// Local `mixed` proxy + automatic OS system proxy toggle.
+    SystemProxy,
+    /// Full-device virtual TUN interface (`tun-in`), optional elevated mode on Windows.
+    Tun,
+}
+
+/// Split-tunneling rule preset inside `amnezia-box`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VpnRoutingScope {
+    /// Send all non-LAN traffic through the active VPN outbound.
+    #[default]
+    All,
+    /// Bypass `.ru`/`.рф`/`.su`/`.by`/`.kz` domains and LAN directly; tunnel everything else.
+    BypassRuLan,
+    /// Direct by default; tunnel only custom proxy domains and tracker rules.
+    ProxyListOnly,
 }
 
 /// AmneziaWG 1.0/1.5 wire-level obfuscation parameters supported by the embedded Rust backend.

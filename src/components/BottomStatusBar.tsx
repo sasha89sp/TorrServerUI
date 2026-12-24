@@ -26,7 +26,7 @@ export const DEFAULT_BOTTOM_WIDGETS: BottomStatusWidgetId[] = [
 
 const ALL_WIDGET_META: { id: BottomStatusWidgetId; label: string }[] = [
   { id: 'online', label: 'Статус сервера / Preview' },
-  { id: 'awg', label: 'AmneziaWG (AWG)' },
+  { id: 'awg', label: 'amnezia-box (VPN)' },
   { id: 'tor', label: 'Tor' },
   { id: 'webdav', label: 'WebDAV ревизия' },
   { id: 'speed_spark', label: 'Скорость и пинг (компакт)' },
@@ -60,7 +60,7 @@ function fmtSpeedShort(bps: number): string {
 
 export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   isTauri,
-  appVersion = '1.5.7',
+  appVersion = '1.5.8',
   telemetry,
   speedHistory,
   design,

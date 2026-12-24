@@ -124,7 +124,7 @@ const MOCK_SIDECARS: SidecarInfo[] = [
   { id: 'aria2c', label: 'HTTP/Hybrid aria2c', binary_name: 'aria2c.exe', found: true, source: 'Bundled', path: './aria2c.exe', size_mb: 5.6 },
   { id: 'tor', label: 'Сеть Tor', binary_name: 'tor.exe', found: true, source: 'UserData', path: './UserData/Bin/tor.exe', size_mb: 9.1 },
   { id: 'lyrebird', label: 'Tor obfs4 lyrebird', binary_name: 'lyrebird.exe', found: true, source: 'UserData', path: './UserData/Bin/lyrebird.exe', size_mb: 11.4 },
-  { id: 'wireproxy', label: 'AmneziaWG wireproxy', binary_name: 'wireproxy.exe', found: true, source: 'Bundled', path: './wireproxy.exe', size_mb: 8.7 },
+  { id: 'amnezia_box', label: 'VPN amnezia-box', binary_name: 'amnezia-box.exe', found: true, source: 'Bundled', path: './amnezia-box.exe', size_mb: 24.5 },
   { id: 'ffmpeg', label: 'Медиа-инструмент ffmpeg', binary_name: 'ffmpeg.exe', found: false, source: 'Не найден', path: '', size_mb: 0 },
   { id: 'ytdlp', label: 'Аудио yt-dlp', binary_name: 'yt-dlp.exe', found: true, source: 'Bundled', path: './yt-dlp.exe', size_mb: 14.3 },
   { id: 'asrx_p2p', label: 'Сообщество asrx-p2p', binary_name: 'asrx-p2p.exe', found: true, source: 'Bundled', path: './asrx-p2p.exe', size_mb: 12.1 },
@@ -243,7 +243,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.7-tauri-preview',
+      version: '1.5.8-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -929,13 +929,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.7 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.8 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.7',
-      latest_version: 'v1.5.7',
+      current_version: '1.5.8',
+      latest_version: 'v1.5.8',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -981,13 +981,14 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.7',
-      changelog: '## [1.5.7]\n- Тихий старт в трей при автозапуске Windows (`--minimized`) с немедленным запуском MatriX, Lampa LAN Bridge/DLNA и AmneziaWG (`wireproxy`), генерацией `active_awg.conf` (включая `vpn://` и DoH) и проксированием/автоподбором всех аудиопотоков «Моей волны».',
+      version: '1.5.8',
+      changelog: '## [1.5.8]\n- Полный переход на встроенный мультипротокольный VPN-движок `amnezia-box` (`sing-box + with_awg`, замена `wireproxy`) на всех платформах (Windows/Android/macOS/Linux): парсинг `.conf`, `vpn://` (AWG и Xray/VLESS), `vless://`, `vmess://`, `trojan://`, `ss://`, `hy2://`, sing-box JSON, режимы маршрутизации (`Прокси` / `Системный прокси` / `TUN`), split-tunneling (`Все` / `Обход РФ и LAN` / `Только список`), DoH DNS и пользовательские правила доменов.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },
         { name: 'LibreGet', author: 'OpenSelena', role: 'Универсальный загрузчик видео/аудио/галерей, мост браузера и cookies', license: 'GPL-3.0-or-later', url: 'https://github.com/OpenSelena/libreget' },
         { name: 'gallery-dl', author: 'mikf', role: 'Загрузка фото- и арт-галерей с 100+ площадок', license: 'GPL-2.0', url: 'https://github.com/mikf/gallery-dl' },
+        { name: 'amnezia-box (sing-box + AWG)', author: 'AmneziaVPN & SagerNet', role: 'Универсальный VPN-движок (AmneziaWG, VLESS/Reality, VMess, Trojan, Hy2, SS, маршрутизация)', license: 'GPL-3.0-or-later', url: 'https://github.com/amnezia-vpn/amnezia-box' },
         { name: 'LRCLIB', author: 'tranxuanthang', role: 'Каталог синхронизированных (LRC) и обычных текстов песен', license: 'MIT', url: 'https://lrclib.net' },
         { name: 'librqbit / rqbit', author: 'ikatson', role: 'Встроенный офлайн торрент-клиент', license: 'Apache-2.0', url: 'https://github.com/ikatson/rqbit' },
         { name: 'mpv / libmpv', author: 'mpv-player', role: 'Видео- и аудиоплеер с аппаратным ускорением и IPC', license: 'GPL-2.0 / LGPL-2.1', url: 'https://mpv.io/' },

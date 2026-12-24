@@ -278,10 +278,10 @@ impl ProcessManager {
                 vec!["-f".to_string(), torrc_path.to_string_lossy().to_string()]
             }
             "asrx_p2p" => vec!["--daemon".to_string()],
-            "wireproxy" => {
-                let conf = userdata_dir.join("vpn").join("active_awg.conf");
+            "amnezia_box" => {
+                let conf = userdata_dir.join("vpn").join("amnezia-box.json");
                 if conf.is_file() {
-                    vec!["-c".to_string(), conf.to_string_lossy().to_string()]
+                    vec!["run".into(), "-c".into(), conf.to_string_lossy().into()]
                 } else {
                     Vec::new()
                 }
@@ -337,43 +337,32 @@ impl ProcessManager {
             return Err(format!("Бинарник {label} не найден рядом с AsrX.exe или в UserData/Bin/"));
         };
 
-        let mut awg_socks_port: Option<u16> = None;
-        let args = if id == "wireproxy" {
-            let (conf_path, socks_port, _) =
-                crate::backend::awg_config::prepare_wireproxy_conf(userdata_dir)?;
-            awg_socks_port = Some(socks_port);
-            vec!["-c".to_string(), conf_path.to_string_lossy().to_string()]
+        let mut vpn_verify: Option<(u16, bool)> = None;
+        let args = if id == "amnezia_box" {
+            let (conf_path, socks_port, _, route_mode) =
+                crate::backend::amnezia_box_config::prepare_amnezia_box_conf(userdata_dir, &bin_path)?;
+            let is_sys = route_mode == torrserver_core::vpn_types::VpnRouteMode::SystemProxy;
+            vpn_verify = Some((socks_port, is_sys));
+            vec!["run".into(), "-c".into(), conf_path.to_string_lossy().into()]
         } else {
             Self::build_default_args(id, userdata_dir)
         };
-
-        let (out_stdio, err_stdio) = if id == "wireproxy" {
+        let (out_stdio, err_stdio) = if id == "amnezia_box" {
             crate::backend::awg_config::open_awg_log_stdio(userdata_dir)
         } else {
             (Stdio::null(), Stdio::null())
         };
 
         let mut cmd = Command::new(&bin_path);
-        cmd.args(args)
-            .stdin(Stdio::null())
-            .stdout(out_stdio)
-            .stderr(err_stdio);
+        cmd.args(args).stdin(Stdio::null()).stdout(out_stdio).stderr(err_stdio);
         if id == "matrix" {
             let eng_json = fs::read_to_string(userdata_dir.join("engine_settings.json"))
-                .ok()
-                .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
-            let low_mem = eng_json
-                .as_ref()
-                .and_then(|v| v.get("low_memory_mode").and_then(|b| b.as_bool()))
-                .unwrap_or(true);
-            let cache_mb = eng_json
-                .as_ref()
-                .and_then(|v| v.get("cache_size_mb").and_then(|n| n.as_u64()))
-                .unwrap_or(64);
+                .ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
+            let low_mem = eng_json.as_ref().and_then(|v| v.get("low_memory_mode").and_then(|b| b.as_bool())).unwrap_or(true);
+            let cache_mb = eng_json.as_ref().and_then(|v| v.get("cache_size_mb").and_then(|n| n.as_u64())).unwrap_or(64);
             if low_mem {
                 let limit_mb = cache_mb.saturating_mul(2).clamp(160, 1024);
-                cmd.env("GOGC", "50")
-                    .env("GOMEMLIMIT", format!("{limit_mb}MiB"));
+                cmd.env("GOGC", "50").env("GOMEMLIMIT", format!("{limit_mb}MiB"));
             }
         }
         if id == "rqbit" {
@@ -381,21 +370,18 @@ impl ProcessManager {
             cmd.env("RQBIT_LISTEN_PORT", rqbit_bt_port.to_string())
                 .env("RQBIT_UPNP", if rqbit_upnp { "1" } else { "0" });
         }
-
         #[cfg(target_os = "windows")]
         {
             use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            cmd.creation_flags(CREATE_NO_WINDOW);
+            cmd.creation_flags(0x0800_0000);
         }
-
-        let mut child = cmd
-            .spawn()
-            .map_err(|e| format!("Не удалось запустить {label}: {e}"))?;
+        let mut child = cmd.spawn().map_err(|e| format!("Не удалось запустить {label}: {e}"))?;
         crate::platform::process_guard::assign_child(&child, true);
-
-        if let Some(socks_port) = awg_socks_port {
+        if let Some((socks_port, is_sys)) = vpn_verify {
             crate::backend::awg_config::verify_awg_child(&mut child, userdata_dir, socks_port)?;
+            if is_sys {
+                let _ = crate::backend::os_utils::set_windows_system_proxy(true, &format!("127.0.0.1:{socks_port}"));
+            }
         }
 
         let pid = child.id();
@@ -437,6 +423,9 @@ impl ProcessManager {
     }
 
     pub fn stop(&self, userdata_dir: &Path, id: &str) -> Result<bool, String> {
+        if id == "amnezia_box" {
+            crate::backend::os_utils::clear_owned_system_proxy(userdata_dir);
+        }
         let entry = self
             .children
             .lock()
@@ -462,6 +451,7 @@ impl ProcessManager {
     }
 
     pub fn stop_all(&self, userdata_dir: &Path) {
+        crate::backend::os_utils::clear_owned_system_proxy(userdata_dir);
         let drained: Vec<(String, ManagedChild)> = match self.children.lock() {
             Ok(mut map) => map.drain().collect(),
             Err(_) => Vec::new(),

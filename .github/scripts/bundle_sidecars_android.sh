@@ -56,24 +56,19 @@ else
   echo "::notice::No prebuilt Android arm64 asset in ikatson/rqbit; Android uses bundled MatriX and optional aria2c"
 fi
 
-# 3. Optional wireproxy / awg-proxy (if upstream publishes an android arm64 binary)
-for repo in bropines/awg-wireproxy windtf/wireproxy; do
-  WP_URL="$(curl -fsSL -H 'User-Agent: AsrX-CI/1.0' "https://api.github.com/repos/${repo}/releases/latest" | python3 -c 'import sys,json; d=json.load(sys.stdin); print(next((a["browser_download_url"] for a in d.get("assets",[]) if "android" in a["name"].lower() and ("arm64" in a["name"].lower() or "aarch64" in a["name"].lower())), ""))' 2>/dev/null)"
-  if [ -n "${WP_URL}" ]; then
-    if curl -fsSL --retry 2 -H 'User-Agent: AsrX-CI/1.0' "${WP_URL}" -o "${TMP}/wp-dl"; then
-      mkdir -p "${TMP}/wp-ext"
-      case "${WP_URL}" in
-        *.tar.gz|*.tgz) tar -xzf "${TMP}/wp-dl" -C "${TMP}/wp-ext" >/dev/null 2>&1 ;;
-        *.zip) unzip -q "${TMP}/wp-dl" -d "${TMP}/wp-ext" >/dev/null 2>&1 ;;
-        *) cp "${TMP}/wp-dl" "${TMP}/wp-ext/wireproxy" ;;
-      esac
-      WP_BIN="$(find "${TMP}/wp-ext" -type f -name '*wireproxy*' | head -n 1)"
-      if [ -n "${WP_BIN}" ] && verify_and_install "${WP_BIN}" "libwireproxy.so" 500000; then
-        break
-      fi
-    fi
+# 3. amnezia-box (libamneziabox.so built from amnezia-vpn/amnezia-box via Go + NDK)
+AMZ_CACHED="${AMNEZIA_BOX_ANDROID_BIN:-/tmp/libamneziabox.so}"
+if [ -f "${AMZ_CACHED}" ]; then
+  verify_and_install "${AMZ_CACHED}" "libamneziabox.so" 1000000
+elif command -v go >/dev/null 2>&1 && [ -n "${ANDROID_NDK_HOME:-}" ]; then
+  if bash .github/scripts/build_amnezia_box.sh android-arm64 "${TMP}/libamneziabox.so"; then
+    verify_and_install "${TMP}/libamneziabox.so" "libamneziabox.so" 1000000
+  else
+    echo "::warning::amnezia-box android-arm64 build failed"
   fi
-done
+else
+  echo "::warning::Skipping libamneziabox.so (Go toolchain or NDK unavailable)"
+fi
 
 # 4. Optional static aria2c (arm64/aarch64 Linux static binary)
 ARIA_URL="$(curl -fsSL -H 'User-Agent: AsrX-CI/1.0' 'https://api.github.com/repos/q3aql/aria2-static-builds/releases/latest' | python3 -c 'import sys,json; d=json.load(sys.stdin); print(next((a["browser_download_url"] for a in d.get("assets",[]) if ("aarch64" in a["name"].lower() or "arm64" in a["name"].lower()) and ("android" in a["name"].lower() or "linux" in a["name"].lower())), ""))' 2>/dev/null)"

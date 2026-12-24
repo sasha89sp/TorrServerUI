@@ -109,16 +109,32 @@ impl Default for AmneziaConfigEntry {
 
 impl AmneziaConfigEntry {
     pub fn to_meta(&self) -> AmneziaConfigMeta {
+        let sk = self.source_kind.to_ascii_lowercase();
+        let protocol_tag = if sk.contains("vless") {
+            "VLESS"
+        } else if sk.contains("vmess") {
+            "VMESS"
+        } else if sk.contains("trojan") {
+            "TROJAN"
+        } else if sk.contains("hy2") || sk.contains("hysteria") {
+            "HY2"
+        } else if sk == "ss" || sk.ends_with("_ss") {
+            "SS"
+        } else if sk == "wg" || sk.ends_with("_wg") {
+            "WG"
+        } else if sk == "vpn_uri" {
+            "vpn://"
+        } else if sk.starts_with("json") {
+            "JSON"
+        } else {
+            "AWG"
+        };
         AmneziaConfigMeta {
             id: self.id.clone(),
             name: self.name.clone(),
             priority: self.priority,
             endpoint: self.endpoint.clone(),
-            protocol_tag: if self.source_kind == "vpn_uri" {
-                "vpn://".to_string()
-            } else {
-                "AWG".to_string()
-            },
+            protocol_tag: protocol_tag.to_string(),
         }
     }
 }
@@ -145,6 +161,22 @@ pub struct AmneziaSettings {
     pub sys_proxy_target: crate::vpn_types::SysProxyTarget,
     /// Local HTTP-CONNECT bridge port for Windows System Proxy (default 10810).
     pub sys_proxy_port: u16,
+    /// Routing entry mode (`proxy` without admin, `system_proxy`, or full `tun`).
+    pub route_mode: crate::vpn_types::VpnRouteMode,
+    /// Split-tunneling scope (`all`, `bypass_ru_lan`, or `proxy_list_only`).
+    pub routing_scope: crate::vpn_types::VpnRoutingScope,
+    /// Always route private/LAN CIDRs directly (keeps Smart TV DLNA & MatriX reachable).
+    pub bypass_lan: bool,
+    /// DNS resolver strategy inside `amnezia-box` (`doh`, `udp`, or `system`).
+    pub dns_mode: String,
+    /// TUN stack implementation (`mixed`, `system`, or `gvisor`).
+    pub tun_stack: String,
+    /// Strict route flag for `tun` inbound (`false` preserves LAN discovery).
+    pub tun_strict_route: bool,
+    /// Newline/comma separated domains always routed via VPN.
+    pub custom_proxy_domains: String,
+    /// Newline/comma separated domains always routed directly.
+    pub custom_direct_domains: String,
 }
 
 impl Default for AmneziaSettings {
@@ -160,6 +192,14 @@ impl Default for AmneziaSettings {
             traffic: crate::vpn_traffic::VpnTrafficStats::default(),
             sys_proxy_target: crate::vpn_types::SysProxyTarget::Awg,
             sys_proxy_port: 10810,
+            route_mode: crate::vpn_types::VpnRouteMode::Proxy,
+            routing_scope: crate::vpn_types::VpnRoutingScope::All,
+            bypass_lan: true,
+            dns_mode: "doh".to_string(),
+            tun_stack: "mixed".to_string(),
+            tun_strict_route: false,
+            custom_proxy_domains: "rutracker.org\nmusic.youtube.com\nyoutube.com\nyoutu.be\ngooglevideo.com".to_string(),
+            custom_direct_domains: "lampa.mx\nkinopoisk.ru".to_string(),
         }
     }
 }

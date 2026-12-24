@@ -307,15 +307,15 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   style={{ flex: 1, fontSize: 9.8, justifyContent: 'center' }}
                   onClick={async () => {
                     const next = !winProxyOn;
-                    const port = winProxyTarget === 'Tor' ? (winProxyPorts?.tor ?? 10809) : (winProxyPorts?.awg ?? 10810);
+                    const port = winProxyTarget === 'Tor' ? (winProxyPorts?.tor ?? 10809) : (winProxyPorts?.awg ?? 10808);
                     if (tauriBridge.isTauri()) {
                       try {
                         await parityBridge.setWindowsSystemProxy(next, `127.0.0.1:${port}`);
                         setWinProxyOn(next);
                         onToast?.(
                           next
-                            ? `Системный прокси Windows включён (${winProxyTarget}: 127.0.0.1:${port})`
-                            : 'Системный прокси Windows выключен'
+                            ? `Системный прокси ОС включён (${winProxyTarget}: 127.0.0.1:${port})`
+                            : 'Системный прокси ОС выключен'
                         );
                       } catch (err) {
                         onToast?.(`Ошибка Win Прокси: ${err instanceof Error ? err.message : String(err)}`);
@@ -333,10 +333,10 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   value={winProxyTarget}
                   onChange={(e) => setWinProxyTarget(e.target.value as 'AWG' | 'Tor')}
                   style={{ height: 22, fontSize: 9.8, padding: '0 4px', minWidth: 78 }}
-                  title="Цель и порт системного прокси Windows"
-                  aria-label="Цель системного прокси Windows"
+                  title="Цель и порт системного прокси ОС"
+                  aria-label="Цель системного прокси ОС"
                 >
-                  <option value="AWG">AWG :{winProxyPorts?.awg ?? 10810}</option>
+                  <option value="AWG">Amnezia :{winProxyPorts?.awg ?? 10808}</option>
                   <option value="Tor">Tor :{winProxyPorts?.tor ?? 10809}</option>
                 </select>
               </div>

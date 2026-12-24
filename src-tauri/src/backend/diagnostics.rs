@@ -174,17 +174,17 @@ pub async fn run_system_self_check(backend: &BackendState) -> Vec<SelfCheckItem>
         },
     });
 
-    // 6. Tunnels (AmneziaWG / Tor)
-    let awg_on = backend.process_mgr.is_running("wireproxy");
+    // 6. Tunnels (amnezia-box / Tor)
+    let awg_on = backend.process_mgr.is_running("amnezia_box");
     let tor_on = backend.process_mgr.is_running("tor");
     items.push(SelfCheckItem {
         id: "vpn".into(),
-        label: "Туннели AmneziaWG / Tor".into(),
+        label: "Туннели amnezia-box / Tor".into(),
         status: if awg_on || tor_on { "OK" } else { "WARN" }.into(),
         detail: match (awg_on, tor_on) {
-            (true, true) => "AmneziaWG и Tor активны".into(),
-            (true, false) => "AmneziaWG активен · Tor выключен".into(),
-            (false, true) => "Tor активен · AmneziaWG выключен".into(),
+            (true, true) => "amnezia-box и Tor активны".into(),
+            (true, false) => "amnezia-box активен · Tor выключен".into(),
+            (false, true) => "Tor активен · amnezia-box выключен".into(),
             (false, false) => "Отключены (прямое соединение)".into(),
         },
     });

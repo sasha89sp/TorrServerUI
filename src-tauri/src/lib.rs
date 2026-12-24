@@ -116,6 +116,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
             }
             "quit" => {
                 if let Some(backend) = app.try_state::<Arc<BackendState>>() {
+                    crate::backend::os_utils::clear_owned_system_proxy(&backend.userdata_dir);
                     let _ = backend.db.checkpoint_truncate();
                     backend.process_mgr.stop_all(&backend.userdata_dir);
                 }
@@ -331,6 +332,7 @@ pub fn run() {
             commands_modules_ext::import_vpn_profile_text,
             commands_modules_ext::remove_vpn_profile,
             commands_modules_ext::reset_vpn_traffic_stats,
+            commands_modules_ext::read_vpn_log_tail,
             commands_modules_ext::load_music_config,
             commands_modules_ext::save_music_config,
             commands_modules_ext::reset_music_taste_cache,
@@ -427,6 +429,7 @@ pub fn run() {
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
                 if let Some(backend) = app.try_state::<Arc<BackendState>>() {
+                    crate::backend::os_utils::clear_owned_system_proxy(&backend.userdata_dir);
                     let _ = backend.db.checkpoint_truncate();
                     backend.process_mgr.stop_all(&backend.userdata_dir);
                 }

@@ -142,7 +142,7 @@ pub async fn sample_telemetry_bundle(
 
     let free_disk_gb = get_cached_free_disk_gb(backend);
     let tor_on = backend.process_mgr.is_running("tor");
-    let awg_on = backend.process_mgr.is_running("wireproxy");
+    let awg_on = backend.process_mgr.is_running("amnezia_box");
     let webdav_rev = get_cached_playlist_revisions(backend);
 
     let payload = LiveTelemetryPayload {

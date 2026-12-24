@@ -253,5 +253,5 @@ pub use vpn::{
 pub use vpn_traffic::{current_month_key, VpnTrafficStats};
 pub use vpn_types::{
     detect_awg2_unsupported_params, parse_awg_obfs_params, AwgObfsParams, SysProxyTarget,
-    TorSettings, VpnBackendKind,
+    TorSettings, VpnBackendKind, VpnRouteMode, VpnRoutingScope,
 };

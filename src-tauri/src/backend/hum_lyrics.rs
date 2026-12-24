@@ -140,7 +140,7 @@ async fn get_lrclib_json(clients: &[(String, Client, Option<String>)], url: &str
     for (_, client, _) in clients {
         let Ok(resp) = client
             .get(url)
-            .header("User-Agent", "AsrX-Hum/1.5.7 (https://github.com)")
+            .header("User-Agent", "AsrX-Hum/1.5.8 (https://github.com)")
             .timeout(Duration::from_secs(9))
             .send()
             .await

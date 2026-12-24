@@ -111,11 +111,15 @@ const GUIDE_TOPICS: GuideTopic[] = [
   },
   {
     id: 4,
-    label: '5. Сеть / Tor / AWG',
+    label: '5. Сеть / Tor / amnezia-box',
     steps: [
       {
-        title: 'Туннели AmneziaWG и Tor',
-        body: 'Переключайте AWG и Tor прямо из левой боковой панели или Настроек → VPN / Tor. При запуске RuTracker WebView авторизации куки автоматически сохраняются для поисковых парсеров.',
+        title: 'Движок amnezia-box: AWG, VLESS/Reality, VMess, Trojan, Hy2, SS',
+        body: 'Единый встроенный бинарник amnezia-box (на всех платформах) поддерживает импорт .conf, vpn:// (AWG и Xray/VLESS), прямых ссылок vless://, vmess://, trojan://, ss://, hy2:// и готового JSON. Переключайте VPN и Tor в левой панели или Настройках → VPN / Tor.',
+      },
+      {
+        title: 'Режимы маршрутизации (Прокси / Системный / TUN) и Split-Tunneling',
+        body: 'По умолчанию работает безопасный локальный SOCKS5h/HTTP прокси (:10808) без прав администратора. Опционально доступны Системный прокси ОС (автоочистка при выходе), TUN-интерфейс (весь трафик), обход РФ/LAN-подсетей, DoH DNS и списки доменов.',
       },
     ],
   },
@@ -271,7 +275,7 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
   const [aboutReplay, setAboutReplay] = useState(0);
 
   const [bundle, setBundle] = useState<AboutBundlePayload>({
-    version: '1.5.7',
+    version: '1.5.8',
     build_number: null,
     changelog: '',
     credits: [],

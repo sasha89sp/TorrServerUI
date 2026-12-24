@@ -34,20 +34,20 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
             if rqbit_online {
                 worker_backend.process_mgr.reparent_or_adopt(&worker_backend.userdata_dir, "rqbit", true);
             }
-            for id in ["aria2c", "tor", "asrx_p2p", "wireproxy", "lyrebird"] {
+            for id in ["aria2c", "tor", "asrx_p2p", "amnezia_box", "lyrebird"] {
                 worker_backend.process_mgr.reparent_or_adopt(&worker_backend.userdata_dir, id, true);
             }
             if let Some(awg_port) = should_autostart_awg(&worker_backend.userdata_dir) {
-                if !worker_backend.process_mgr.is_running("wireproxy") {
-                    match worker_backend.process_mgr.start(&worker_backend.userdata_dir, "wireproxy") {
+                if !worker_backend.process_mgr.is_running("amnezia_box") {
+                    match worker_backend.process_mgr.start(&worker_backend.userdata_dir, "amnezia_box") {
                         Ok(info) => emit_activity(
                             &worker_app,
                             &worker_backend.userdata_dir,
                             "VPN",
                             "ok",
-                            "AmneziaWG запущен при старте",
-                            &format!("SOCKS5h 127.0.0.1:{awg_port} · PID {}", info.pid),
-                            "wireproxy",
+                            "amnezia-box запущен при старте",
+                            &format!("mixed 127.0.0.1:{awg_port} · PID {}", info.pid),
+                            "amnezia-box",
                             0,
                             None,
                         ),
@@ -56,9 +56,9 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
                             &worker_backend.userdata_dir,
                             "VPN",
                             "warn",
-                            "Автозапуск AmneziaWG не выполнен",
+                            "Автозапуск amnezia-box не выполнен",
                             &err,
-                            "wireproxy",
+                            "amnezia-box",
                             0,
                             None,
                         ),

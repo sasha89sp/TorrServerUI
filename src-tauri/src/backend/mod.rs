@@ -2,6 +2,7 @@
 //! Reuses `torrserver-core` directly without pulling `torrserver-platform` (`wry`/`tao`).
 
 pub mod activity;
+pub mod amnezia_box_config;
 pub mod aria2_client;
 pub mod awg_config;
 pub mod boot;
@@ -55,6 +56,7 @@ pub mod telemetry;
 pub mod tv_remux;
 pub mod updater;
 pub mod vpn_check;
+pub mod vpn_parsers;
 pub mod webdav_sync;
 
 use std::path::PathBuf;
@@ -98,7 +100,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.5.7 (Tauri v2)")
+            .user_agent("AsrX/1.5.8 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 

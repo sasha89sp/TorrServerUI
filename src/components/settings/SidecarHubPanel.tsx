@@ -15,7 +15,7 @@ const MANAGEABLE_SIDECARS = new Set([
   'rqbit',
   'aria2c',
   'tor',
-  'wireproxy',
+  'amnezia_box',
   'asrx_p2p',
 ]);
 
@@ -26,7 +26,7 @@ const SIDECAR_UPDATE_URLS: Record<string, string> = {
   aria2c: 'https://github.com/aria2/aria2/releases/latest',
   tor: 'https://www.torproject.org/download/tor/',
   lyrebird: 'https://www.torproject.org/download/tor/',
-  wireproxy: 'https://github.com/whyvl/wireproxy/releases/latest',
+  amnezia_box: 'https://github.com/amnezia-vpn/amnezia-box/releases',
   ffmpeg: 'https://www.gyan.dev/ffmpeg/builds/',
   yt_dlp: 'https://github.com/yt-dlp/yt-dlp/releases/latest',
   ytdlp: 'https://github.com/yt-dlp/yt-dlp/releases/latest',
@@ -41,7 +41,7 @@ const SIDECAR_ICONS: Record<string, string> = {
   aria2c: 'download',
   tor: 'shield',
   lyrebird: 'shield',
-  wireproxy: 'globe',
+  amnezia_box: 'globe',
   ffmpeg: 'film',
   yt_dlp: 'music',
   ytdlp: 'music',

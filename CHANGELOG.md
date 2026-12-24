@@ -2,6 +2,16 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.8] - 2026-12-24
+- **Переход на встроенный мультипротокольный VPN-движок `amnezia-box` (`sing-box + with_awg`, полная замена `wireproxy`) на всех платформах (ADR-125, `vpn_types.rs`, `vpn.rs`, `vpn_parsers.rs`, `amnezia_box_config.rs`, `awg_config.rs`, `sidecars.rs`, `process_mgr.rs`, `boot.rs`, `os_utils.rs`, `commands_modules_ext.rs`, `lib.rs`, `VpnTorSettingsPanel.tsx`, `build_amnezia_box.sh`, `build-tauri.yml`):**
+  - **Универсальный парсер профилей (`vpn_parsers.rs`, `awg_config.rs`):** единый импорт конфигов из **AWG / WireGuard `.conf`**, **`vpn://`** (включая `AmneziaWG` / `WireGuard`, `Xray / VLESS` и готовый `sing-box` JSON), прямых URI **`vless://`** (Reality/TLS/WS/gRPC/HTTPUpgrade), **`vmess://`**, **`trojan://`**, **`ss://`**, **`hy2://` / `hysteria2://`** и готового **`sing-box` JSON** с нормализацией заголовков (`VLESS`, `VMESS`, `TROJAN`, `HY2`, `SS`, `WG`, `AWG`, `JSON`).
+  - **Полная маршрутизация и Split-Tunneling (`amnezia_box_config.rs`, `os_utils.rs`, `process_mgr.rs`, `lib.rs`, `VpnTorSettingsPanel.tsx`):**
+    - По умолчанию работает локальный **`mixed` (SOCKS5h + HTTP CONNECT)** на `127.0.0.1:10808` без прав администратора.
+    - Опциональные режимы: **Системный прокси ОС** (WinINET / macOS `networksetup` / GNOME `gsettings` с обходом LAN и автоматической очисткой при остановке VPN и выходе из приложения) и **TUN-интерфейс** (`mixed`/`system`/`gvisor`, `strict_route`).
+    - Правила трафика: **Весь трафик**, **Обход РФ и LAN** (встроенные списки `ru`/`.рф`/`geoip-ru` + RFC1918), **Только по списку** (`proxy_domains`), ручные списки `proxy_domains` и `direct_domains`, выбор DNS (**DoH 1.1.1.1 / 8.8.8.8**, **UDP** или **Системный**), DoH-резолв `Endpoint` и автоподбор схемы AWG при проверке конфига `amnezia-box check -c`.
+  - **Сборка и упаковка для всех 4 платформ (`build_amnezia_box.sh`, `bundle_sidecars_android.sh`, `build-tauri.yml`):** на каждом push `amnezia-box` компилируется с Go `1.25` и тегами `with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,with_tailscale,with_awg` для Windows x64 (`portable.zip` + `lite.zip`), Android `arm64-v8a` (`libamneziabox.so`), macOS Universal (`lipo` в `.dmg`) и Linux x64 (`.AppImage`).
+- **Версия (`1.5.7 → 1.5.8`):** синхронно повышена на `+0.01` во всех манифестах Tauri v2, `User-Agent`, благодарностях Open Source и fallback-значениях UI.
+
 ## [1.5.7] - 2026-12-24
 - **Тихий автозапуск Windows в трей, рабочий AmneziaWG при старте и проксирование потоков «Моей волны» (ADR-124, `awg_config.rs`, `boot.rs`, `music_stream_proxy.rs`, `hum_audio_proxy.rs`, `music_resolve.rs`, `process_mgr.rs`, `lib.rs`, `commands.rs`, `commands_music.rs`, `commands_modules_ext.rs`, `tauri.conf.json`, `useMusicDeck.ts`, `modulesExtBridge.ts`, `App.tsx`):**
   - **Автозапуск в трей без всплытия окна (`--minimized` / `-m` / `--tray`):** в `tauri.conf.json` главное окно создаётся скрытым (`"visible": false`) и показывается в `lib.rs` только при обычном запуске; при старте с `--minimized` (из `HKCU\...\Run`) окно остаётся в трее, заставка `SplashScreen` пропускается, а `finish_splash_transition` не выводит окно на экран.

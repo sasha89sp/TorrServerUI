@@ -1,5 +1,5 @@
-//! AmneziaWG (`wireproxy` / `awg-proxy`) config preparation, `vpn://` URI decoding,
-//! DoH endpoint resolution, and startup autostart policy for Tauri v2.
+//! `vpn://` container decoding, DoH IPv4 endpoint resolution, autostart policy,
+//! and process verification helpers for `amnezia-box` & `Tor`.
 
 use std::fs;
 use std::io::Read;
@@ -11,20 +11,24 @@ use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_S
 use base64::Engine;
 use flate2::read::ZlibDecoder;
 use reqwest::Client;
-use torrserver_core::vpn::{
-    extract_config_endpoint, is_cloudflare_warp_config, replace_endpoint_in_config,
-    split_host_port, AmneziaConfigEntry, AmneziaMode, AmneziaSettings,
-};
+use serde_json::Value;
+use torrserver_core::vpn::{split_host_port, AmneziaConfigEntry, AmneziaMode, AmneziaSettings};
 
 use crate::backend::settings_modules::load_section;
 
 const VPN_SECRETS_FILE: &str = "vpn_configs.local.json";
 const VPN_SETTINGS_FILE: &str = "amnezia_settings.json";
 
-pub fn awg_log_path(userdata_dir: &Path) -> PathBuf {
+pub struct DecodedVpnPayload {
+    pub ini: Option<String>,
+    pub xray_or_singbox: Option<Value>,
+    pub description: Option<String>,
+}
+
+pub fn vpn_log_path(userdata_dir: &Path) -> PathBuf {
     let dir = userdata_dir.join("vpn");
     let _ = fs::create_dir_all(&dir);
-    dir.join("awg-proxy.log")
+    dir.join("amnezia-box.log")
 }
 
 pub fn load_vpn_entries(userdata_dir: &Path) -> Vec<AmneziaConfigEntry> {
@@ -46,12 +50,11 @@ pub fn should_autostart_awg(userdata_dir: &Path) -> Option<u16> {
     if entries.is_empty() {
         return None;
     }
-    let port = if cfg.local_socks_port < 1024 {
+    Some(if cfg.local_socks_port < 1024 {
         10808
     } else {
         cfg.local_socks_port
-    };
-    Some(port)
+    })
 }
 
 pub fn should_autostart_tor(userdata_dir: &Path) -> bool {
@@ -64,9 +67,7 @@ pub fn is_loopback_port_open(port: u16) -> bool {
     TcpStream::connect_timeout(&addr, Duration::from_millis(120)).is_ok()
 }
 
-/// Decodes an Amnezia `vpn://...` URI (base64 + 4-byte Qt qCompress header + zlib JSON)
-/// into a standard `[Interface] / [Peer]` WireGuard/AmneziaWG INI configuration string.
-pub fn decode_amnezia_vpn_uri(uri: &str) -> Result<String, String> {
+pub fn decode_amnezia_vpn_payload(uri: &str) -> Result<DecodedVpnPayload, String> {
     let payload = uri
         .trim()
         .strip_prefix("vpn://")
@@ -91,37 +92,79 @@ pub fn decode_amnezia_vpn_uri(uri: &str) -> Result<String, String> {
     decoder
         .read_to_string(&mut json_text)
         .map_err(|e| format!("Не удалось распаковать zlib из vpn://: {e}"))?;
-    let root: serde_json::Value = serde_json::from_str(&json_text)
+    let root: Value = serde_json::from_str(&json_text)
         .map_err(|e| format!("Некорректный JSON внутри vpn://: {e}"))?;
-    if let Some(containers) = root.get("containers").and_then(|v| v.as_array()) {
+    let description = root
+        .get("description")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned);
+
+    if let Some(containers) = root.get("containers").and_then(Value::as_array) {
         for container in containers {
             for proto in ["awg", "wireguard"] {
                 if let Some(last_cfg) = container
                     .get(proto)
                     .and_then(|p| p.get("last_config"))
-                    .and_then(|v| v.as_str())
+                    .and_then(Value::as_str)
                 {
-                    if let Ok(inner) = serde_json::from_str::<serde_json::Value>(last_cfg) {
-                        if let Some(cfg) = inner.get("config").and_then(|v| v.as_str()) {
+                    if let Ok(inner) = serde_json::from_str::<Value>(last_cfg) {
+                        if let Some(cfg) = inner.get("config").and_then(Value::as_str) {
                             let t = cfg.trim();
                             if t.contains("[Interface]") && t.contains("[Peer]") {
-                                return Ok(t.to_string());
+                                return Ok(DecodedVpnPayload {
+                                    ini: Some(t.to_string()),
+                                    xray_or_singbox: None,
+                                    description,
+                                });
                             }
                         }
                     } else if last_cfg.contains("[Interface]") && last_cfg.contains("[Peer]") {
-                        return Ok(last_cfg.trim().to_string());
+                        return Ok(DecodedVpnPayload {
+                            ini: Some(last_cfg.trim().to_string()),
+                            xray_or_singbox: None,
+                            description,
+                        });
+                    }
+                }
+            }
+            for proto in ["xray", "singbox", "sing-box", "vless"] {
+                if let Some(last_cfg) = container
+                    .get(proto)
+                    .and_then(|p| p.get("last_config"))
+                    .and_then(Value::as_str)
+                {
+                    if let Ok(inner) = serde_json::from_str::<Value>(last_cfg) {
+                        return Ok(DecodedVpnPayload {
+                            ini: None,
+                            xray_or_singbox: Some(inner),
+                            description,
+                        });
                     }
                 }
             }
         }
     }
-    if let Some(cfg) = root.get("config").and_then(|v| v.as_str()) {
+    if let Some(cfg) = root.get("config").and_then(Value::as_str) {
         let t = cfg.trim();
         if t.contains("[Interface]") && t.contains("[Peer]") {
-            return Ok(t.to_string());
+            return Ok(DecodedVpnPayload {
+                ini: Some(t.to_string()),
+                xray_or_singbox: None,
+                description,
+            });
         }
     }
-    Err("Внутри vpn:// не найден INI-конфиг AmneziaWG/WireGuard.".to_string())
+    Ok(DecodedVpnPayload {
+        ini: None,
+        xray_or_singbox: if root.get("outbounds").is_some() || root.get("endpoints").is_some() {
+            Some(root)
+        } else {
+            None
+        },
+        description,
+    })
 }
 
 async fn query_doh_ipv4(host: &str) -> Option<String> {
@@ -137,20 +180,24 @@ async fn query_doh_ipv4(host: &str) -> Option<String> {
         format!("https://dns.google/resolve?name={host}&type=A"),
     ];
     for url in providers {
-        let Ok(resp) = client.get(&url).header("Accept", "application/dns-json").send().await else {
+        let Ok(resp) = client
+            .get(&url)
+            .header("Accept", "application/dns-json")
+            .send()
+            .await
+        else {
             continue;
         };
         if !resp.status().is_success() {
             continue;
         }
-        let Ok(json) = resp.json::<serde_json::Value>().await else {
+        let Ok(json) = resp.json::<Value>().await else {
             continue;
         };
-        if let Some(answers) = json.get("Answer").and_then(|v| v.as_array()) {
+        if let Some(answers) = json.get("Answer").and_then(Value::as_array) {
             for ans in answers {
-                if ans.get("type").and_then(|v| v.as_u64()).unwrap_or(0) == 1 {
-                    if let Some(data) = ans.get("data").and_then(|v| v.as_str()) {
-                        let ip = data.trim();
+                if ans.get("type").and_then(Value::as_u64).unwrap_or(0) == 1 {
+                    if let Some(ip) = ans.get("data").and_then(Value::as_str).map(str::trim) {
                         if ip.parse::<Ipv4Addr>().is_ok() {
                             return Some(ip.to_string());
                         }
@@ -162,7 +209,7 @@ async fn query_doh_ipv4(host: &str) -> Option<String> {
     None
 }
 
-fn resolve_endpoint_via_doh_blocking(endpoint: &str) -> Option<String> {
+pub fn resolve_endpoint_via_doh_blocking(endpoint: &str) -> Option<String> {
     let (host, port) = split_host_port(endpoint)?;
     if host.parse::<IpAddr>().is_ok() {
         return None;
@@ -182,76 +229,8 @@ fn resolve_endpoint_via_doh_blocking(endpoint: &str) -> Option<String> {
     Some(format!("{resolved_ip}:{port_owned}"))
 }
 
-fn build_wireproxy_ini(profile_name: &str, prepared_ini: &str, socks_port: u16) -> String {
-    let raw = prepared_ini.trim();
-    if raw.to_ascii_lowercase().contains("[socks5]") {
-        let rewritten: Vec<String> = raw
-            .lines()
-            .map(|line| {
-                if let Some((k, _)) = line.trim().split_once('=') {
-                    if k.trim().eq_ignore_ascii_case("bindaddress") {
-                        return format!("BindAddress = 127.0.0.1:{socks_port}");
-                    }
-                }
-                line.to_string()
-            })
-            .collect();
-        return format!(
-            "# AsrX local AmneziaWG SOCKS5h proxy (no TUN/UAC)\n# Profile: {profile_name}\n{}\n",
-            rewritten.join("\n")
-        );
-    }
-    format!(
-        "# AsrX local AmneziaWG SOCKS5h proxy (no TUN/UAC)\n# Profile: {profile_name}\n{raw}\n\n[Socks5]\nBindAddress = 127.0.0.1:{socks_port}\n"
-    )
-}
-
-/// Builds `UserData/vpn/active_awg.conf` from the active (or #1) imported profile.
-pub fn prepare_wireproxy_conf(userdata_dir: &Path) -> Result<(PathBuf, u16, String), String> {
-    let cfg: AmneziaSettings = load_section(userdata_dir, VPN_SETTINGS_FILE, "amnezia");
-    let entries = load_vpn_entries(userdata_dir);
-    if entries.is_empty() {
-        return Err(
-            "Нет конфигов AmneziaWG — импортируйте .conf или vpn:// в Настройки → VPN / Tor"
-                .to_string(),
-        );
-    }
-    let entry = entries
-        .iter()
-        .find(|e| !cfg.active_config_id.trim().is_empty() && e.id == cfg.active_config_id)
-        .or_else(|| entries.first())
-        .ok_or_else(|| "Не найден активный профиль AmneziaWG".to_string())?;
-
-    let trimmed = entry.raw_config.trim();
-    let mut ini = if trimmed.starts_with("vpn://") {
-        decode_amnezia_vpn_uri(trimmed)?
-    } else {
-        trimmed.to_string()
-    };
-
-    if let Some(endpoint) = extract_config_endpoint(&ini) {
-        if let Some(resolved) = resolve_endpoint_via_doh_blocking(&endpoint) {
-            ini = replace_endpoint_in_config(&ini, &resolved);
-        }
-    }
-
-    let socks_port = if cfg.local_socks_port < 1024 {
-        10808
-    } else {
-        cfg.local_socks_port
-    };
-    let proxy_ini = build_wireproxy_ini(&entry.name, &ini, socks_port);
-    let vpn_dir = userdata_dir.join("vpn");
-    fs::create_dir_all(&vpn_dir)
-        .map_err(|e| format!("Не удалось создать папку vpn: {e}"))?;
-    let conf_path = vpn_dir.join("active_awg.conf");
-    fs::write(&conf_path, proxy_ini)
-        .map_err(|e| format!("Не удалось записать active_awg.conf: {e}"))?;
-    Ok((conf_path, socks_port, entry.name.clone()))
-}
-
 pub fn read_last_awg_error(userdata_dir: &Path, exit_code: Option<i32>) -> String {
-    let log_path = awg_log_path(userdata_dir);
+    let log_path = vpn_log_path(userdata_dir);
     let tail = fs::read_to_string(&log_path)
         .ok()
         .and_then(|txt| {
@@ -259,29 +238,27 @@ pub fn read_last_awg_error(userdata_dir: &Path, exit_code: Option<i32>) -> Strin
                 .rev()
                 .map(str::trim)
                 .find(|l| !l.is_empty())
-                .map(|s| s.chars().take(180).collect::<String>())
+                .map(|s| s.chars().take(200).collect::<String>())
         })
         .unwrap_or_default();
     let code_str = exit_code
         .map(|c| c.to_string())
         .unwrap_or_else(|| "?".to_string());
-    let entries = load_vpn_entries(userdata_dir);
-    let is_warp = entries
-        .first()
-        .map(|e| is_cloudflare_warp_config(&e.raw_config, &e.name))
-        .unwrap_or(false);
-    if tail.to_ascii_lowercase().contains("no such host") && is_warp {
-        return "Домен WARP-сервера недоступен. Обновите Endpoint на прямой IPv4 в Настройки → VPN / Tor.".to_string();
+    if tail.to_ascii_lowercase().contains("access is denied")
+        || tail.to_ascii_lowercase().contains("elevation")
+        || tail.to_ascii_lowercase().contains("operation not permitted")
+    {
+        return "Для системного TUN требуются права администратора. Выберите режим «Прокси (без админ-прав)» или запустите AsrX от имени администратора.".to_string();
     }
     if tail.is_empty() {
-        format!("wireproxy завершился сразу (код {code_str}). Проверьте конфиг AmneziaWG.")
+        format!("amnezia-box завершился сразу (код {code_str}). Проверьте профиль в Настройки → VPN / Tor.")
     } else {
-        format!("wireproxy завершился (код {code_str}): {tail}")
+        format!("amnezia-box завершился (код {code_str}): {tail}")
     }
 }
 
 pub fn open_awg_log_stdio(userdata_dir: &Path) -> (std::process::Stdio, std::process::Stdio) {
-    let log_path = awg_log_path(userdata_dir);
+    let log_path = vpn_log_path(userdata_dir);
     match fs::File::create(&log_path) {
         Ok(file) => {
             let err = file
@@ -299,14 +276,14 @@ pub fn verify_awg_child(
     userdata_dir: &Path,
     socks_port: u16,
 ) -> Result<(), String> {
-    for _ in 0..8 {
+    for _ in 0..15 {
         if is_loopback_port_open(socks_port) {
             return Ok(());
         }
         if let Ok(Some(status)) = child.try_wait() {
             return Err(read_last_awg_error(userdata_dir, status.code()));
         }
-        std::thread::sleep(Duration::from_millis(100));
+        std::thread::sleep(Duration::from_millis(120));
     }
     if let Ok(Some(status)) = child.try_wait() {
         return Err(read_last_awg_error(userdata_dir, status.code()));

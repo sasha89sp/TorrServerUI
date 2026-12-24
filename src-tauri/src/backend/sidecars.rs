@@ -65,7 +65,7 @@ pub fn sidecar_specs() -> Vec<(&'static str, &'static str, &'static [&'static st
             ("aria2c", "HTTP/Hybrid aria2c", &["aria2c.exe"]),
             ("tor", "Сеть Tor", &["tor.exe"]),
             ("lyrebird", "Tor obfs4 lyrebird", &["lyrebird.exe"]),
-            ("wireproxy", "AmneziaWG wireproxy", &["wireproxy.exe", "awg-proxy.exe"]),
+            ("amnezia_box", "VPN amnezia-box", &["amnezia-box.exe"]),
             ("ffmpeg", "Медиа-инструмент ffmpeg", &["ffmpeg.exe"]),
             ("ytdlp", "Видео/Аудио yt-dlp", &["yt-dlp.exe"]),
             ("gallerydl", "Галереи gallery-dl", &["gallery-dl.exe"]),
@@ -79,7 +79,7 @@ pub fn sidecar_specs() -> Vec<(&'static str, &'static str, &'static [&'static st
             ("aria2c", "HTTP/Hybrid aria2c", &["libaria2c.so", "aria2c"]),
             ("tor", "Сеть Tor", &["libtor.so", "tor"]),
             ("lyrebird", "Tor obfs4 lyrebird", &["liblyrebird.so", "lyrebird"]),
-            ("wireproxy", "AmneziaWG wireproxy", &["libwireproxy.so", "wireproxy"]),
+            ("amnezia_box", "VPN amnezia-box", &["libamneziabox.so", "amnezia-box"]),
             ("ffmpeg", "Медиа-инструмент ffmpeg", &["libffmpeg.so", "ffmpeg"]),
             ("ytdlp", "Видео/Аудио yt-dlp", &["libytdlp.so", "yt-dlp"]),
             ("gallerydl", "Галереи gallery-dl", &["libgallerydl.so", "gallery-dl"]),
@@ -93,7 +93,7 @@ pub fn sidecar_specs() -> Vec<(&'static str, &'static str, &'static [&'static st
             ("aria2c", "HTTP/Hybrid aria2c", &["aria2c"]),
             ("tor", "Сеть Tor", &["tor"]),
             ("lyrebird", "Tor obfs4 lyrebird", &["lyrebird"]),
-            ("wireproxy", "AmneziaWG wireproxy", &["wireproxy", "awg-proxy"]),
+            ("amnezia_box", "VPN amnezia-box", &["amnezia-box"]),
             ("ffmpeg", "Медиа-инструмент ffmpeg", &["ffmpeg"]),
             ("ytdlp", "Видео/Аудио yt-dlp", &["yt-dlp"]),
             ("gallerydl", "Галереи gallery-dl", &["gallery-dl"]),
@@ -132,14 +132,13 @@ pub fn find_binary_on_disk(userdata_dir: &Path, names: &[&str]) -> Option<(PathB
     if let Ok(exe) = std::env::current_exe() {
         if let Some(exe_dir) = exe.parent() {
             let mut bundled_dirs = vec![
-                exe_dir.to_path_buf(),
-                exe_dir.join("sidecars"),
-                exe_dir.join("bin"),
-                exe_dir.join("tools"),
+                exe_dir.to_path_buf(), exe_dir.join("sidecars"), exe_dir.join("bin"), exe_dir.join("tools"),
             ];
             if let Some(contents_dir) = exe_dir.parent() {
                 bundled_dirs.push(contents_dir.join("Resources"));
                 bundled_dirs.push(contents_dir.join("Resources").join("sidecars"));
+                bundled_dirs.push(contents_dir.join("lib").join("AsrX").join("sidecars"));
+                bundled_dirs.push(contents_dir.join("lib").join("asrx").join("sidecars"));
             }
             for dir in &bundled_dirs {
                 for name in names {

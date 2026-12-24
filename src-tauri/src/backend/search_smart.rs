@@ -221,7 +221,7 @@ fn is_local_port_open(port: u16) -> bool {
     TcpStream::connect_timeout(&addr, Duration::from_millis(120)).is_ok()
 }
 
-/// Resolves an active local SOCKS5h proxy (AmneziaWG `wireproxy`, user proxy, or `tor`).
+/// Resolves an active local SOCKS5h proxy (`amnezia_box`, user proxy, or `tor`).
 /// Returns `(primary_vpn_proxy, tor_proxy)`.
 pub fn resolve_active_proxies(
     userdata_dir: &Path,
@@ -252,7 +252,7 @@ pub fn resolve_active_proxies(
         }
     }
 
-    let primary = if process_mgr.is_running("wireproxy") || is_local_port_open(awg_port) {
+    let primary = if process_mgr.is_running("amnezia_box") || is_local_port_open(awg_port) {
         Some(format!("socks5h://127.0.0.1:{awg_port}"))
     } else if !configured_proxy.trim().is_empty() {
         Some(configured_proxy.trim().to_string())
