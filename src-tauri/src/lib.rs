@@ -200,22 +200,39 @@ pub fn run() {
             });
             app.manage(backend.clone());
             spawn_telemetry_loop(app.handle().clone(), backend.clone());
-            // Auto-start built-in MatriX (:8090) and rqbit (:3030) in background if not already listening.
+            // Auto-start built-in MatriX (:8090) and rqbit (:3030) in background,
+            // and reparent any orphaned local sidecars so Windows Task Manager groups them under AsrX.
             let boot_backend = backend.clone();
             let boot_handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 let mtx_url = boot_backend.resolve_matrix_url_now();
-                let mtx_probe = crate::backend::matrix::probe_matrix(&boot_backend.http, &mtx_url).await;
-                if !mtx_probe.online {
-                    let _ = boot_backend.process_mgr.start(&boot_backend.userdata_dir, "matrix");
-                } else {
-                    boot_backend.process_mgr.adopt_existing(&boot_backend.userdata_dir, "matrix");
-                }
-                if !crate::backend::rqbit_client::probe_rqbit(&boot_backend.http).await {
-                    let _ = boot_backend.process_mgr.start(&boot_backend.userdata_dir, "rqbit");
-                } else {
-                    boot_backend.process_mgr.adopt_existing(&boot_backend.userdata_dir, "rqbit");
-                }
+                let mtx_local = crate::platform::process_guard::is_local_url(&mtx_url);
+                let mtx_online = crate::backend::matrix::probe_matrix(&boot_backend.http, &mtx_url)
+                    .await
+                    .online;
+                let rqbit_online = crate::backend::rqbit_client::probe_rqbit(&boot_backend.http).await;
+                let worker_backend = boot_backend.clone();
+                let _ = tokio::task::spawn_blocking(move || {
+                    if mtx_local {
+                        if !mtx_online {
+                            let _ = worker_backend.process_mgr.start(&worker_backend.userdata_dir, "matrix");
+                        } else {
+                            worker_backend.process_mgr.reparent_or_adopt(&worker_backend.userdata_dir, "matrix", true);
+                        }
+                    }
+                    if !rqbit_online {
+                        let _ = worker_backend.process_mgr.start(&worker_backend.userdata_dir, "rqbit");
+                    } else {
+                        worker_backend.process_mgr.reparent_or_adopt(&worker_backend.userdata_dir, "rqbit", true);
+                    }
+                    for id in ["aria2c", "tor", "asrx_p2p"] {
+                        worker_backend.process_mgr.reparent_or_adopt(&worker_backend.userdata_dir, id, true);
+                    }
+                    for id in ["wireproxy", "lyrebird"] {
+                        worker_backend.process_mgr.reparent_or_adopt(&worker_backend.userdata_dir, id, false);
+                    }
+                })
+                .await;
                 let _ = boot_handle.emit("asrx://engines-booted", true);
             });
             // Failsafe: guarantee main window becomes visible even if splash script fails.

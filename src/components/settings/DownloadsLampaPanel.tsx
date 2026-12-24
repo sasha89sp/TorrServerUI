@@ -18,14 +18,19 @@ interface DownloadsLampaPanelProps {
   onToast: (msg: string) => void;
 }
 
+import type { LampaTvPrefs } from '../../api/parityBridge';
+
 export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToast }) => {
   const [cfg, setCfg] = useState<DownloadSettingsConfig>(DEFAULT_DOWNLOAD_SETTINGS);
   const [lanStatus, setLanStatus] = useState<LanBridgeStatus | null>(null);
   const [tvs, setTvs] = useState<DlnaTvDevice[]>([]);
   const [selectedTvUrl, setSelectedTvUrl] = useState('auto');
-  const [lampaPrefs, setLampaPrefs] = useState<{ lampa_playlist_id: string; seeds_refresh_minutes: number }>({
+  const [lampaPrefs, setLampaPrefs] = useState<LampaTvPrefs>({
     lampa_playlist_id: '',
     seeds_refresh_minutes: 60,
+    lampa_sort_col: '',
+    lampa_sort_desc: true,
+    playlist_sort_dirs: {},
   });
   const [plOptions, setPlOptions] = useState<Array<{ id: string; name: string }>>([]);
 
@@ -37,6 +42,11 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
     void parityBridge.loadLampaTvPrefs().then((prefs) => {
       if (active) setLampaPrefs(prefs);
     });
+    const onChanged = (e: Event) => {
+      const detail = (e as CustomEvent<LampaTvPrefs>).detail;
+      if (detail) setLampaPrefs(detail);
+    };
+    window.addEventListener('asrx:lampa-prefs-changed', onChanged);
     void tauriBridge.listPlaylistsState().then((st) => {
       if (!active || !st?.playlists) return;
       const seen = new Set<string>();
@@ -56,11 +66,12 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
     }
     return () => {
       active = false;
+      window.removeEventListener('asrx:lampa-prefs-changed', onChanged);
     };
   }, []);
 
-  const patchLampaPrefs = (next: Partial<{ lampa_playlist_id: string; seeds_refresh_minutes: number }>) => {
-    const merged = { ...lampaPrefs, ...next };
+  const patchLampaPrefs = (next: Partial<LampaTvPrefs>) => {
+    const merged: LampaTvPrefs = { ...lampaPrefs, ...next };
     setLampaPrefs(merged);
     void parityBridge.saveLampaTvPrefs(merged);
     window.dispatchEvent(new CustomEvent('asrx:lampa-prefs-changed', { detail: merged }));

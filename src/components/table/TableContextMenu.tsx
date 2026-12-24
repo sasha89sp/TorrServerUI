@@ -12,6 +12,7 @@ interface TableContextMenuProps {
   menu: ContextMenuState;
   onClose: () => void;
   onRowAction: (actionId: string, row: MediaRow) => void;
+  onOpenPlaylistPicker?: (row: MediaRow, anchor: { x: number; y: number }) => void;
   onSortCol: (colId: string, desc: boolean) => void;
   onPinCol: (colId: string, pin: ColumnPin) => void;
   onHideCol: (colId: string) => void;
@@ -23,6 +24,7 @@ export const TableContextMenu: React.FC<TableContextMenuProps> = ({
   menu,
   onClose,
   onRowAction,
+  onOpenPlaylistPicker,
   onSortCol,
   onPinCol,
   onHideCol,
@@ -101,6 +103,17 @@ export const TableContextMenu: React.FC<TableContextMenuProps> = ({
           </button>
           <button type="button" className="vt-ctx-item" onClick={() => { onRowAction('act_download', menu.row); onClose(); }}>
             <ArgusIcon name="download" size={13} /> Скачать / Кэшировать
+          </button>
+          <button
+            type="button"
+            className="vt-ctx-item"
+            onClick={() => {
+              if (onOpenPlaylistPicker) onOpenPlaylistPicker(menu.row, { x: menu.x, y: menu.y });
+              else onRowAction('act_add_playlist', menu.row);
+              onClose();
+            }}
+          >
+            <ArgusIcon name="bookmark" size={13} /> В плейлист…
           </button>
           <button type="button" className="vt-ctx-item" onClick={() => { onRowAction('act_favorite', menu.row); onClose(); }}>
             <ArgusIcon name="star" size={13} /> {menu.row.in_lib ? 'Убрать из избранного' : 'В избранное'}

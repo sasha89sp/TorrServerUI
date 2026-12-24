@@ -14,6 +14,7 @@ import { SplashScreen } from './components/SplashScreen';
 import { TelemetryStripBar } from './components/TelemetryStripBar';
 import { UnifiedHeader } from './components/UnifiedHeader';
 import { HeaderConfigModal } from './components/table/HeaderConfigModal';
+import { PlaylistPickerPopover } from './components/table/PlaylistPickerPopover';
 import { TableV2Modal } from './components/table/TableV2Modal';
 import { UnifiedTableV2 } from './components/table/UnifiedTableV2';
 import { AddTorrentModal } from './components/modals/AddTorrentModal';
@@ -26,7 +27,7 @@ import { metadataBridge } from './api/metadataBridge';
 import { DEFAULT_METADATA_SETTINGS, type MetadataSettingsConfig } from './types/metadata';
 import { modulesBridge } from './api/modulesBridge';
 import { modulesExtBridge } from './api/modulesExtBridge';
-import { parityBridge } from './api/parityBridge';
+import { parityBridge, type LampaTvPrefs } from './api/parityBridge';
 import {
   DEFAULT_DOWNLOAD_SETTINGS,
   type DownloadBackendKind,
@@ -37,6 +38,7 @@ import {
   DEFAULT_DESIGN,
   DEFAULT_LAYOUT,
   DEFAULT_SETTINGS,
+  NAV_ITEMS,
   ZONE_LABELS,
   isMusicTab,
   resolveOrderedNavItems,
@@ -121,10 +123,17 @@ export default function App() {
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set());
-  const [lampaTvPrefs, setLampaTvPrefs] = useState<{ lampa_playlist_id: string; seeds_refresh_minutes: number }>({
+  const [lampaTvPrefs, setLampaTvPrefs] = useState<LampaTvPrefs>({
     lampa_playlist_id: '',
     seeds_refresh_minutes: 60,
+    lampa_sort_col: '',
+    lampa_sort_desc: true,
+    playlist_sort_dirs: {},
   });
+  const [playlistPicker, setPlaylistPicker] = useState<{
+    row: MediaRow;
+    anchor: { x: number; y: number };
+  } | null>(null);
   const [seedsBusy, setSeedsBusy] = useState(false);
   const seedsAttemptedRef = useRef<Set<string>>(new Set());
   const [searchQuery, setSearchQuery] = useState('');
@@ -745,9 +754,11 @@ export default function App() {
   const handleChangeReleasePlaylist = useCallback(
     (name: string) => {
       setReleasePlaylist(name);
-      if (name !== 'Все') {
+      if (name === 'Все') {
+        setReleaseSort((cur) => (cur === 'manual' ? 'new' : cur));
+      } else {
         const pl = playlistsState.playlists.find((p) => p.name === name);
-        if (pl?.sort_mode) setReleaseSort(pl.sort_mode);
+        setReleaseSort(pl?.sort_mode || 'new');
       }
     },
     [playlistsState.playlists]
@@ -777,6 +788,136 @@ export default function App() {
     [playlistsState.playlists, pushToast, refreshPlaylists]
   );
 
+  const patchLampaTvPrefs = useCallback((patch: Partial<LampaTvPrefs>) => {
+    setLampaTvPrefs((prev) => {
+      const next: LampaTvPrefs = {
+        ...prev,
+        ...patch,
+        playlist_sort_dirs: patch.playlist_sort_dirs
+          ? { ...prev.playlist_sort_dirs, ...patch.playlist_sort_dirs }
+          : prev.playlist_sort_dirs,
+      };
+      void parityBridge.saveLampaTvPrefs(next);
+      window.dispatchEvent(new CustomEvent('asrx:lampa-prefs-changed', { detail: next }));
+      return next;
+    });
+  }, []);
+
+  const handleToggleLampaPlaylist = useCallback(
+    (playlistId: string) => {
+      const isClearing = lampaTvPrefs.lampa_playlist_id === playlistId;
+      const nextId = isClearing ? '' : playlistId;
+      patchLampaTvPrefs({ lampa_playlist_id: nextId });
+      if (nextId) {
+        const name = playlistsState.playlists.find((p) => p.id === nextId)?.name || nextId;
+        pushToast(`Lampa ТВ теперь получает плейлист «${name}»`);
+      } else {
+        pushToast('Lampa ТВ теперь получает все раздачи');
+      }
+    },
+    [lampaTvPrefs.lampa_playlist_id, patchLampaTvPrefs, playlistsState.playlists, pushToast]
+  );
+
+  const ensureRowInMatrix = useCallback(
+    async (row: MediaRow, category: string): Promise<string> => {
+      const h = (row.infohash || '').trim().toLowerCase();
+      if (!h) throw new Error('У раздачи отсутствует infohash');
+      const alreadyInMatrix = mediaRows.some(
+        (r) => r.infohash.trim().toLowerCase() === h && !r.not_in_matrix
+      );
+      if (alreadyInMatrix) return h;
+
+      if (!isTauri) {
+        const localRow: MediaRow = {
+          ...row,
+          not_in_matrix: false,
+          status: row.status && row.status !== 'Онлайн' ? row.status : 'В сети',
+          in_lib: true,
+        };
+        setMediaRows((prev) => [localRow, ...prev.filter((x) => x.infohash.trim().toLowerCase() !== h)]);
+        return h;
+      }
+
+      const link =
+        row.magnet && row.magnet.startsWith('magnet:')
+          ? row.magnet
+          : `magnet:?xt=urn:btih:${h}`;
+      const added = await tauriBridge.addMatrixTorrent({ link, title: row.title, category });
+      const addedHash = (added.infohash || h).trim().toLowerCase();
+      setMediaRows((prev) => [
+        added,
+        ...prev.filter((x) => x.infohash.trim().toLowerCase() !== addedHash),
+      ]);
+      setSearchRows((prev) =>
+        prev.map((x) =>
+          x.infohash.trim().toLowerCase() === addedHash
+            ? { ...x, files: added.files, in_lib: true }
+            : x
+        )
+      );
+      return addedHash;
+    },
+    [isTauri, mediaRows]
+  );
+
+  const handlePlaylistPickerToggle = useCallback(
+    async (playlistId: string, row: MediaRow, assigned: boolean) => {
+      const plName = playlistsState.playlists.find((p) => p.id === playlistId)?.name || playlistId;
+      let targetHash = (row.infohash || '').trim().toLowerCase();
+      if (!targetHash) {
+        pushToast('У раздачи нет infohash — нельзя добавить в плейлист');
+        return;
+      }
+      if (assigned) {
+        try {
+          targetHash = await ensureRowInMatrix(row, plName);
+        } catch (err) {
+          pushToast(`Не удалось добавить в MatriX: ${err instanceof Error ? err.message : String(err)}`);
+          return;
+        }
+      }
+      setPlaylistsState((prev) => {
+        const cur = new Set(prev.links[playlistId] || []);
+        if (assigned) cur.add(targetHash);
+        else cur.delete(targetHash);
+        const nextArr = [...cur];
+        return {
+          ...prev,
+          links: { ...prev.links, [playlistId]: nextArr },
+          playlists: prev.playlists.map((p) => (p.id === playlistId ? { ...p, count: nextArr.length } : p)),
+        };
+      });
+      try {
+        await tauriBridge.toggleTorrentPlaylist(playlistId, targetHash, assigned);
+        await refreshPlaylists();
+        pushToast(
+          assigned
+            ? `Добавлено в «${plName}» (MatriX + SQLite)`
+            : `Убрано из «${plName}»`
+        );
+      } catch (err) {
+        pushToast(`Ошибка плейлиста: ${err instanceof Error ? err.message : String(err)}`);
+        await refreshPlaylists();
+      }
+    },
+    [ensureRowInMatrix, playlistsState.playlists, pushToast, refreshPlaylists]
+  );
+
+  const handlePlaylistPickerCreateAndAdd = useCallback(
+    async (name: string, row: MediaRow) => {
+      try {
+        const rec = await tauriBridge.createPlaylist(name);
+        const targetHash = await ensureRowInMatrix(row, rec.name);
+        await tauriBridge.toggleTorrentPlaylist(rec.id, targetHash, true);
+        await refreshPlaylists();
+        pushToast(`Создан «${rec.name}» и добавлено (MatriX + SQLite)`);
+      } catch (err) {
+        pushToast(`Ошибка создания плейлиста: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    },
+    [ensureRowInMatrix, pushToast, refreshPlaylists]
+  );
+
   const assignRowToPlaylistByName = useCallback(
     async (infohash: string, playlistName?: string) => {
       if (!playlistName || !infohash) return;
@@ -788,6 +929,25 @@ export default function App() {
     },
     [playlistsState.playlists, refreshPlaylists]
   );
+
+  const playlistMemberHashes = useMemo(() => {
+    const s = new Set<string>();
+    for (const arr of Object.values(playlistsState.links)) {
+      for (const h of arr) {
+        const k = h.trim().toLowerCase();
+        if (k) s.add(k);
+      }
+    }
+    return s;
+  }, [playlistsState.links]);
+
+  const matrixHashSet = useMemo(() => {
+    const s = new Set<string>();
+    for (const r of mediaRows) {
+      if (r.infohash && !r.not_in_matrix) s.add(r.infohash.trim().toLowerCase());
+    }
+    return s;
+  }, [mediaRows]);
 
   const updateDesign = useCallback((next: DesignConfig) => {
     setDesign(next);
@@ -815,22 +975,77 @@ export default function App() {
     void tauriBridge.saveHeaderConfig(normalized);
   }, []);
 
-  const isPerTabScope = Boolean(tableStore.perTab[activeTab]);
-  const activeTableConfig = useMemo<TableV2Config>(
-    () => tableStore.perTab[activeTab] || tableStore.shared || defaultTableV2ForTab(activeTab),
-    [tableStore, activeTab]
+  const activeReleasePlaylist = useMemo(
+    () =>
+      activeTab === 'releases' && releasePlaylist !== 'Все'
+        ? playlistsState.playlists.find((p) => p.name === releasePlaylist) || null
+        : null,
+    [activeTab, releasePlaylist, playlistsState.playlists]
   );
+
+  const tableScopeKey = activeReleasePlaylist
+    ? `releases::pl:${activeReleasePlaylist.id}`
+    : activeTab;
+
+  const tableScopeLabel = activeReleasePlaylist
+    ? `Раздачи · «${activeReleasePlaylist.name}»`
+    : MANAGED_TABS.find((t) => t.id === activeTab)?.label ||
+      NAV_ITEMS.find((n) => n.id === activeTab)?.label ||
+      activeTab;
+
+  const isPerTabScope = Boolean(tableStore.perTab[tableScopeKey]) || Boolean(activeReleasePlaylist);
+
+  const activeTableConfig = useMemo<TableV2Config>(() => {
+    if (tableStore.perTab[tableScopeKey]) return tableStore.perTab[tableScopeKey];
+    if (activeReleasePlaylist) {
+      return tableStore.perTab.releases || defaultTableV2ForTab('releases');
+    }
+    return tableStore.perTab[activeTab] || defaultTableV2ForTab(activeTab);
+  }, [tableStore, tableScopeKey, activeReleasePlaylist, activeTab]);
 
   const handleUpdateTableConfig = useCallback(
     (next: TableV2Config, undoLabel?: string) => {
       const prevStore = tableStore;
-      const updated: PerTabTableStore = tableStore.perTab[activeTab]
-        ? {
-            ...tableStore,
-            perTab: { ...tableStore.perTab, [activeTab]: next },
-          }
-        : { ...tableStore, shared: next };
+      const updated: PerTabTableStore = {
+        ...tableStore,
+        perTab: { ...tableStore.perTab, [tableScopeKey]: next },
+      };
       persistTableStore(updated);
+
+      // One-way sync of sort mode & direction to SQLite + lampa_tv_prefs.json (AsrX -> Lampa TV)
+      const prevTop = activeTableConfig.sortStack[0];
+      const nextTop = next.sortStack[0];
+      if (
+        activeTab === 'releases' &&
+        nextTop &&
+        (prevTop?.colId !== nextTop.colId || prevTop?.desc !== nextTop.desc)
+      ) {
+        const mappedMode =
+          nextTop.colId === 'title' || nextTop.colId === 'name'
+            ? 'name'
+            : nextTop.colId === 'seeds'
+              ? 'seeds'
+              : nextTop.colId === 'size'
+                ? 'size'
+                : nextTop.colId === 'kp'
+                  ? 'kp'
+                  : 'new';
+        if (activeReleasePlaylist) {
+          void tauriBridge.setPlaylistSortMode(activeReleasePlaylist.id, mappedMode).then(() => refreshPlaylists());
+          patchLampaTvPrefs({
+            playlist_sort_dirs: {
+              ...lampaTvPrefs.playlist_sort_dirs,
+              [activeReleasePlaylist.id]: nextTop.desc,
+            },
+          });
+        } else {
+          patchLampaTvPrefs({
+            lampa_sort_col: mappedMode,
+            lampa_sort_desc: nextTop.desc,
+          });
+        }
+      }
+
       if (undoLabel) {
         showUndo(undoLabel, () => {
           persistTableStore(prevStore);
@@ -839,7 +1054,19 @@ export default function App() {
         });
       }
     },
-    [tableStore, activeTab, persistTableStore, showUndo, pushToast]
+    [
+      tableStore,
+      tableScopeKey,
+      activeTableConfig,
+      activeTab,
+      activeReleasePlaylist,
+      lampaTvPrefs.playlist_sort_dirs,
+      persistTableStore,
+      patchLampaTvPrefs,
+      refreshPlaylists,
+      showUndo,
+      pushToast,
+    ]
   );
 
   const handleToggleTableScope = useCallback(
@@ -847,17 +1074,25 @@ export default function App() {
       if (perTab) {
         persistTableStore({
           ...tableStore,
-          perTab: { ...tableStore.perTab, [activeTab]: structuredClone(activeTableConfig) },
+          perTab: { ...tableStore.perTab, [tableScopeKey]: structuredClone(activeTableConfig) },
         });
-        pushToast('Вкладка переведена на собственный вид таблицы');
+        pushToast(
+          activeReleasePlaylist
+            ? `Плейлист «${activeReleasePlaylist.name}» переведён на свой вид таблицы`
+            : 'Вкладка переведена на собственный вид таблицы'
+        );
       } else {
         const nextPerTab = { ...tableStore.perTab };
-        delete nextPerTab[activeTab];
+        delete nextPerTab[tableScopeKey];
         persistTableStore({ ...tableStore, perTab: nextPerTab });
-        pushToast('Вкладка возвращена к общему виду таблицы');
+        pushToast(
+          activeReleasePlaylist
+            ? `Плейлист «${activeReleasePlaylist.name}» использует вид «Раздачи»`
+            : 'Вкладка сброшена к стандартному виду таблицы'
+        );
       }
     },
-    [tableStore, activeTab, activeTableConfig, persistTableStore, pushToast]
+    [tableStore, tableScopeKey, activeReleasePlaylist, activeTableConfig, persistTableStore, pushToast]
   );
 
   const handleApplyTableToTabs = useCallback(
@@ -870,6 +1105,39 @@ export default function App() {
       pushToast(`Вид таблицы применён к вкладкам: ${targetTabIds.length}`);
     },
     [tableStore, activeTableConfig, persistTableStore, pushToast]
+  );
+
+  const dropdownValueForSortStack = useCallback((cfg: TableV2Config, fallback: string): string => {
+    const colId = cfg.sortStack[0]?.colId;
+    if (!colId) return fallback;
+    if (colId === 'title' || colId === 'name') return 'name';
+    if (colId === 'added_at' || colId === 'new') return activeTab === 'releases' ? 'new' : 'date';
+    if (colId === 'date' || colId === 'published_at' || colId === 'updated_at') {
+      return activeTab === 'releases' ? 'new' : 'date';
+    }
+    if (colId === 'seeds' || colId === 'size' || colId === 'kp' || colId === 'progress') {
+      return colId;
+    }
+    return fallback;
+  }, [activeTab]);
+
+  const applySortFromDropdown = useCallback(
+    (mode: string) => {
+      const mappedCol =
+        mode === 'name'
+          ? 'title'
+          : mode === 'new'
+            ? 'added_at'
+            : mode === 'date'
+              ? 'date'
+              : mode;
+      const desc = mode !== 'name';
+      handleUpdateTableConfig({
+        ...activeTableConfig,
+        sortStack: [{ colId: mappedCol, desc }],
+      });
+    },
+    [activeTableConfig, handleUpdateTableConfig]
   );
 
   const handleRescueReset = useCallback(() => {
@@ -1079,36 +1347,16 @@ export default function App() {
       }
       return true;
     });
-    const sortKey =
-      activeTab === 'releases'
-        ? releaseSort
-        : isHistFavTab
-          ? searchSort === 'seeds'
-            ? 'date'
-            : searchSort
-          : !isMusic
-            ? searchSort
-            : '';
-    if (!sortKey) return filtered;
-    const manualIdx = new Map<string, number>();
-    if (sortKey === 'manual' && activePlOrder.length > 0) {
+    if (activeTab === 'releases' && releaseSort === 'manual' && activePlOrder.length > 0) {
+      const manualIdx = new Map<string, number>();
       activePlOrder.forEach((h, idx) => manualIdx.set(h.toLowerCase(), idx));
-    }
-    const sorted = [...filtered];
-    sorted.sort((a, b) => {
-      if (sortKey === 'manual') {
+      return [...filtered].sort((a, b) => {
         const ia = manualIdx.get(a.infohash.toLowerCase()) ?? Number.MAX_SAFE_INTEGER;
         const ib = manualIdx.get(b.infohash.toLowerCase()) ?? Number.MAX_SAFE_INTEGER;
         return ia - ib;
-      }
-      if (sortKey === 'seeds') return b.seeds - a.seeds;
-      if (sortKey === 'size') return b.size_gb - a.size_gb;
-      if (sortKey === 'kp') return (b.kp ?? 0) - (a.kp ?? 0);
-      if (sortKey === 'name') return a.title.localeCompare(b.title, 'ru');
-      if (sortKey === 'date' || sortKey === 'new') return b.date_ts - a.date_ts;
-      return 0;
-    });
-    return sorted;
+      });
+    }
+    return filtered;
   }, [
     activeTab,
     dlCombinedPool,
@@ -1158,7 +1406,7 @@ export default function App() {
       if (alive) setLampaTvPrefs(prefs);
     });
     const onChanged = (e: Event) => {
-      const detail = (e as CustomEvent<{ lampa_playlist_id: string; seeds_refresh_minutes: number }>).detail;
+      const detail = (e as CustomEvent<LampaTvPrefs>).detail;
       if (detail) setLampaTvPrefs(detail);
     };
     window.addEventListener('asrx:lampa-prefs-changed', onChanged);
@@ -1690,11 +1938,16 @@ export default function App() {
           pushToast(`Сыграет следующим: ${row.title}`);
           break;
         case 'act_add_playlist':
-          toggleField('in_lib', 'В плейлисте / библиотеке', 'Убрано из библиотеки');
+          setPlaylistPicker({
+            row,
+            anchor: { x: Math.max(24, Math.round(window.innerWidth / 2 - 134)), y: 120 },
+          });
           break;
         case 'act_lyrics': {
           const url = `https://www.google.com/search?q=${encodeURIComponent(`${row.artist || ''} ${row.title} текст песни`)}`;
-          void tauriBridge.openExternalUrl(url);
+          void tauriBridge.openExternalUrl(url).catch((err) => {
+            pushToast(`Ошибка открытия ссылки: ${err instanceof Error ? err.message : String(err)}`);
+          });
           pushToast(`Поиск текста: ${row.title}`);
           break;
         }
@@ -1791,6 +2044,14 @@ export default function App() {
           setSearchQuery(row.title);
           runSearchQuery(row.title);
           break;
+        case 'act_trailer': {
+          const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${row.title} ${row.year > 1900 ? row.year : ''} трейлер`.trim())}`;
+          void tauriBridge.openExternalUrl(url).catch((err) => {
+            pushToast(`Ошибка открытия трейлера: ${err instanceof Error ? err.message : String(err)}`);
+          });
+          pushToast(`Открытие трейлера: ${row.title}`);
+          break;
+        }
         case 'act_share': {
           const link =
             row.magnet && row.magnet.trim().startsWith('magnet:')
@@ -1834,7 +2095,9 @@ export default function App() {
           const url = urlMatch
             ? urlMatch[0]
             : `https://www.google.com/search?q=${encodeURIComponent(`${row.title} ${row.year > 1900 ? row.year : ''}`.trim())}`;
-          void tauriBridge.openExternalUrl(url);
+          void tauriBridge.openExternalUrl(url).catch((err) => {
+            pushToast(`Ошибка открытия ссылки: ${err instanceof Error ? err.message : String(err)}`);
+          });
           pushToast(`Открыта страница: ${row.title}`);
           break;
         }
@@ -2478,8 +2741,10 @@ export default function App() {
                 onPlayRow={(r) => handlePlayRow(r, 1)}
                 onPlayFile={(r, idx) => handlePlayRow(r, idx)}
                 onOpenTrailer={(r) => {
-                  const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${r.title} ${r.year} трейлер`)}`;
-                  void tauriBridge.openExternalUrl(url);
+                  const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${r.title} ${r.year > 1900 ? r.year : ''} трейлер`.trim())}`;
+                  void tauriBridge.openExternalUrl(url).catch((err) => {
+                    pushToast(`Ошибка открытия трейлера: ${err instanceof Error ? err.message : String(err)}`);
+                  });
                   pushToast(`Открытие трейлера: ${r.title}`);
                 }}
                 onQuickSearch={(q) => {
@@ -2916,13 +3181,10 @@ export default function App() {
                       onSearchTypeChange={setSearchType}
                       searchTracker={searchTracker}
                       onSearchTrackerChange={setSearchTracker}
-                      searchSort={searchSort}
+                      searchSort={dropdownValueForSortStack(activeTableConfig, isHistFavTab ? 'date' : searchSort)}
                       onSearchSortChange={(nextSort) => {
                         setSearchSort(nextSort);
-                        handleUpdateTableConfig({
-                          ...activeTableConfig,
-                          sortStack: [{ colId: nextSort, desc: nextSort !== 'name' }],
-                        });
+                        applySortFromDropdown(nextSort);
                       }}
                       searchPeriod={searchPeriod}
                       onSearchPeriodChange={setSearchPeriod}
@@ -3039,13 +3301,10 @@ export default function App() {
                         telemetry={telemetry}
                         qualityFilter={qualityFilter}
                         onQualityFilterChange={setQualityFilter}
-                        sortMode={searchSort}
+                        sortMode={dropdownValueForSortStack(activeTableConfig, 'progress')}
                         onSortModeChange={(nextSort) => {
                           setSearchSort(nextSort);
-                          handleUpdateTableConfig({
-                            ...activeTableConfig,
-                            sortStack: [{ colId: nextSort, desc: nextSort !== 'name' }],
-                          });
+                          applySortFromDropdown(nextSort);
                         }}
                         onSelectFilter={setDlFilter}
                         onToggleEco={() => {
@@ -3266,19 +3525,32 @@ export default function App() {
                         onClearSelection={() => setCheckedIds(new Set())}
                         playlistFilter={releasePlaylist}
                         onPlaylistFilterChange={handleChangeReleasePlaylist}
-                        sortMode={releaseSort}
+                        sortMode={releaseSort === 'manual' ? 'manual' : dropdownValueForSortStack(activeTableConfig, releaseSort)}
                         onSortModeChange={(mode) => {
                           setReleaseSort(mode);
-                          const pl =
-                            releasePlaylist !== 'Все'
-                              ? playlistsState.playlists.find((p) => p.name === releasePlaylist)
-                              : null;
-                          if (pl) {
-                            void tauriBridge.setPlaylistSortMode(pl.id, mode).then(() => refreshPlaylists());
+                          if (mode !== 'manual') {
+                            applySortFromDropdown(mode);
+                          }
+                          const desc = mode !== 'name' && mode !== 'manual';
+                          if (activeReleasePlaylist) {
+                            void tauriBridge.setPlaylistSortMode(activeReleasePlaylist.id, mode).then(() => refreshPlaylists());
+                            patchLampaTvPrefs({
+                              playlist_sort_dirs: {
+                                ...lampaTvPrefs.playlist_sort_dirs,
+                                [activeReleasePlaylist.id]: desc,
+                              },
+                            });
+                          } else {
+                            patchLampaTvPrefs({
+                              lampa_sort_col: mode === 'manual' ? 'new' : mode,
+                              lampa_sort_desc: desc,
+                            });
                           }
                         }}
                         playlists={playlistsState.playlists}
                         playlistLinks={playlistsState.links}
+                        lampaPlaylistId={lampaTvPrefs.lampa_playlist_id}
+                        onToggleLampaPlaylist={handleToggleLampaPlaylist}
                         onOpenPlaylistsManager={() => setPlaylistsModalOpen(true)}
                         seedsBusy={seedsBusy}
                         onRefreshSeeds={() => {
@@ -3385,6 +3657,37 @@ export default function App() {
                         checkedIds={checkedIds}
                         skeletonMode={skeletonMode || (isSearchTab && searchBusy) || (isMusic && waveBusy)}
                         editMode={editMode}
+                        manualSortActive={activeTab === 'releases' && releaseSort === 'manual' && Boolean(activeReleasePlaylist)}
+                        playlistMemberHashes={playlistMemberHashes}
+                        onOpenPlaylistPicker={(r, anchor) => setPlaylistPicker({ row: r, anchor })}
+                        onReorderRows={
+                          activeTab === 'releases' && activeReleasePlaylist
+                            ? (orderedHashes) => {
+                                const plId = activeReleasePlaylist.id;
+                                setPlaylistsState((prev) => {
+                                  const existing = prev.links[plId] || [];
+                                  const orderedSet = new Set(orderedHashes);
+                                  const rest = existing.filter((h) => !orderedSet.has(h.toLowerCase()));
+                                  return {
+                                    ...prev,
+                                    links: { ...prev.links, [plId]: [...orderedHashes, ...rest] },
+                                  };
+                                });
+                                void tauriBridge
+                                  .reorderPlaylistTorrents(plId, orderedHashes)
+                                  .then(() => refreshPlaylists())
+                                  .catch((err) =>
+                                    pushToast(`Ошибка порядка: ${err instanceof Error ? err.message : String(err)}`)
+                                  );
+                              }
+                            : undefined
+                        }
+                        onExitManualSort={() => {
+                          setReleaseSort('custom');
+                          if (activeReleasePlaylist) {
+                            void tauriBridge.setPlaylistSortMode(activeReleasePlaylist.id, 'custom').then(() => refreshPlaylists());
+                          }
+                        }}
                         onSelect={(row) => {
                           setSelectedId(row.id);
                           if (inspectorOverlay) setOverlayInspOpen(true);
@@ -3483,12 +3786,8 @@ export default function App() {
 
       {tableModalOpen && (
         <TableV2Modal
-          tabId={activeTab}
-          tabLabel={
-            MANAGED_TABS.find((t) => t.id === activeTab)?.label ||
-            NAV_ITEMS.find((n) => n.id === activeTab)?.label ||
-            activeTab
-          }
+          tabId={tableScopeKey}
+          tabLabel={tableScopeLabel}
           isPerTabScope={isPerTabScope}
           config={activeTableConfig}
           onUpdateConfig={(next) => handleUpdateTableConfig(next)}
@@ -3552,6 +3851,8 @@ export default function App() {
         <PlaylistsManagerModal
           playlists={playlistsState.playlists}
           musicPlaylistsCount={playlistsState.music_playlists.length}
+          lampaPlaylistId={lampaTvPrefs.lampa_playlist_id}
+          onSetLampaPlaylist={handleToggleLampaPlaylist}
           onCreate={async (name) => {
             const rec = await tauriBridge.createPlaylist(name);
             await refreshPlaylists();
@@ -3566,6 +3867,7 @@ export default function App() {
             const target = playlistsState.playlists.find((p) => p.id === id);
             await tauriBridge.deletePlaylist(id);
             if (target && releasePlaylist === target.name) setReleasePlaylist('Все');
+            if (lampaTvPrefs.lampa_playlist_id === id) patchLampaTvPrefs({ lampa_playlist_id: '' });
             await refreshPlaylists();
             pushToast(`Удалён плейлист «${target?.name || id}»`);
           }}
@@ -3619,6 +3921,21 @@ export default function App() {
             }
           }}
           onClose={() => setPlaylistsModalOpen(false)}
+        />
+      )}
+
+      {playlistPicker && (
+        <PlaylistPickerPopover
+          row={playlistPicker.row}
+          anchor={playlistPicker.anchor}
+          playlists={playlistsState.playlists}
+          playlistLinks={playlistsState.links}
+          lampaPlaylistId={lampaTvPrefs.lampa_playlist_id}
+          isInMatrix={matrixHashSet.has((playlistPicker.row.infohash || '').trim().toLowerCase())}
+          onToggle={handlePlaylistPickerToggle}
+          onCreateAndAdd={handlePlaylistPickerCreateAndAdd}
+          onToggleLampaPlaylist={handleToggleLampaPlaylist}
+          onClose={() => setPlaylistPicker(null)}
         />
       )}
 

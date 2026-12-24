@@ -36,8 +36,16 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
   const [colSearch, setColSearch] = useState('');
   const [presetName, setPresetName] = useState('');
   const [copyTargets, setCopyTargets] = useState<Set<string>>(new Set());
-  const [dragColId, setDragColId] = useState<string | null>(null);
-  const [overColId, setOverColId] = useState<string | null>(null);
+  const [dragState, setDragState] = useState<{
+    colId: string;
+    label: string;
+    x: number;
+    y: number;
+    overId: string | null;
+    insertAfter: boolean;
+  } | null>(null);
+  const rowRefs = React.useRef<Map<string, HTMLDivElement>>(new Map());
+  const listRef = React.useRef<HTMLDivElement | null>(null);
 
   const filteredCols = useMemo(() => {
     const q = colSearch.trim().toLowerCase();
@@ -59,15 +67,65 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
 
   const visibleCount = config.columns.filter((c) => c.visible).length;
 
-  const reorderColumn = (fromId: string, toId: string) => {
+  const reorderColumn = (fromId: string, toId: string, insertAfter = false) => {
     if (fromId === toId) return;
     const cols = [...config.columns];
     const fromIdx = cols.findIndex((c) => c.id === fromId);
-    const toIdx = cols.findIndex((c) => c.id === toId);
-    if (fromIdx < 0 || toIdx < 0) return;
+    if (fromIdx < 0) return;
     const [item] = cols.splice(fromIdx, 1);
-    cols.splice(toIdx, 0, item);
+    const toIdx = cols.findIndex((c) => c.id === toId);
+    if (toIdx < 0) return;
+    cols.splice(insertAfter ? toIdx + 1 : toIdx, 0, item);
     onUpdateConfig({ ...config, columns: cols });
+  };
+
+  const startRowDrag = (e: React.PointerEvent, colId: string, label: string) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const pid = e.pointerId;
+    let overId: string | null = null;
+    let insertAfter = false;
+
+    const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== pid) return;
+      ev.preventDefault();
+      const listEl = listRef.current;
+      if (listEl) {
+        const lr = listEl.getBoundingClientRect();
+        if (ev.clientY < lr.top + 32) listEl.scrollTop -= 12;
+        else if (ev.clientY > lr.bottom - 32) listEl.scrollTop += 12;
+      }
+      let hit: string | null = null;
+      let after = false;
+      for (const [rid, el] of rowRefs.current.entries()) {
+        const r = el.getBoundingClientRect();
+        if (ev.clientY >= r.top && ev.clientY <= r.bottom) {
+          hit = rid;
+          after = ev.clientY > r.top + r.height / 2;
+          break;
+        }
+      }
+      overId = hit;
+      insertAfter = after;
+      setDragState({ colId, label, x: ev.clientX, y: ev.clientY, overId: hit, insertAfter: after });
+    };
+
+    const onUp = (ev: PointerEvent) => {
+      if (ev.pointerId !== pid) return;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      setDragState(null);
+      if (overId && overId !== colId) {
+        reorderColumn(colId, overId, insertAfter);
+      }
+    };
+
+    setDragState({ colId, label, x: e.clientX, y: e.clientY, overId: null, insertAfter: false });
+    window.addEventListener('pointermove', onMove, { passive: false });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   };
 
   const toggleSummary = (key: string) => {
@@ -102,6 +160,11 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
+      {dragState && (
+        <div className="vt-drag-ghost" style={{ left: dragState.x, top: dragState.y }}>
+          {dragState.label}
+        </div>
+      )}
       <div className="v2-modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -155,42 +218,27 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
                 ))}
               </div>
 
-              <div className="v2-modal-list" style={{ maxHeight: 390, overflowY: 'auto' }}>
+              <div ref={listRef} className="v2-modal-list" style={{ maxHeight: 390, overflowY: 'auto' }}>
                 {filteredCols.map((cs) => {
                   const spec = findColumnSpec(cs.id);
                   if (!spec) return null;
                   const locked = spec.id === 'title';
+                  const isDragging = dragState?.colId === cs.id;
+                  const isOver = dragState && dragState.overId === cs.id && dragState.colId !== cs.id;
                   return (
                     <div
                       key={cs.id}
-                      draggable
-                      className={`v2-col-row dnd-row${dragColId === cs.id ? ' dragging' : ''}${overColId === cs.id && dragColId !== cs.id ? ' drag-over' : ''}`}
-                      onDragStart={(e) => {
-                        setDragColId(cs.id);
-                        e.dataTransfer.effectAllowed = 'move';
-                        e.dataTransfer.setData('text/plain', cs.id);
+                      ref={(el) => {
+                        if (el) rowRefs.current.set(cs.id, el);
+                        else rowRefs.current.delete(cs.id);
                       }}
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        e.dataTransfer.dropEffect = 'move';
-                        if (overColId !== cs.id) setOverColId(cs.id);
-                      }}
-                      onDragLeave={() => {
-                        if (overColId === cs.id) setOverColId(null);
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        const from = dragColId ?? e.dataTransfer.getData('text/plain');
-                        if (from) reorderColumn(from, cs.id);
-                        setDragColId(null);
-                        setOverColId(null);
-                      }}
-                      onDragEnd={() => {
-                        setDragColId(null);
-                        setOverColId(null);
-                      }}
+                      className={`v2-col-row dnd-row${isDragging ? ' dragging' : ''}${isOver ? (dragState.insertAfter ? ' drag-over-bottom' : ' drag-over-top') : ''}`}
                     >
-                      <span className="dnd-grip" title="Перетащить для изменения порядка">
+                      <span
+                        className="dnd-grip"
+                        onPointerDown={(e) => startRowDrag(e, cs.id, spec.label || 'Чекбокс')}
+                        title="Потяните мышкой или пальцем для изменения порядка"
+                      >
                         <ArgusIcon name="grip" size={13} />
                       </span>
                       <input

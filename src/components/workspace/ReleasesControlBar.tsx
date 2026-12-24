@@ -37,6 +37,8 @@ interface ReleasesControlBarProps {
   onPasteFromClipboard?: () => void;
   onRefreshSeeds?: () => void;
   seedsBusy?: boolean;
+  lampaPlaylistId?: string;
+  onToggleLampaPlaylist?: (playlistId: string) => void;
 }
 
 const RELEASE_CHIPS: { key: ReleaseFilterKey; label: string }[] = [
@@ -76,6 +78,8 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
   onPasteFromClipboard,
   onRefreshSeeds,
   seedsBusy,
+  lampaPlaylistId = '',
+  onToggleLampaPlaylist,
 }) => {
   const [magnetOpen, setMagnetOpen] = useState(false);
   const [magnetDraft, setMagnetDraft] = useState('');
@@ -167,10 +171,30 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
             <option value="Все">Все в MatriX ({counts.all})</option>
             {playlistItems.map((pl) => (
               <option key={pl.id} value={pl.name}>
-                {pl.name} ({pl.cnt})
+                {pl.name} ({pl.cnt}){lampaPlaylistId === pl.id ? ' · TV' : ''}
               </option>
             ))}
           </select>
+          {onToggleLampaPlaylist && (() => {
+            const activePlObj = activePl !== 'Все' ? playlistItems.find((p) => p.name === activePl) : undefined;
+            if (!activePlObj) return null;
+            const isLampa = lampaPlaylistId === activePlObj.id;
+            return (
+              <button
+                type="button"
+                className={`argus-btn xs${isLampa ? ' accent' : ''}`}
+                onClick={() => onToggleLampaPlaylist(activePlObj.id)}
+                title={
+                  isLampa
+                    ? 'Этот плейлист сейчас отправляется в Lampa ТВ (нажмите, чтобы отдавать все раздачи)'
+                    : 'Сделать этот плейлист активным для Lampa ТВ'
+                }
+              >
+                <ArgusIcon name="tv" size={11} />
+                <span>{isLampa ? 'В Lampa ТВ' : 'На Lampa ТВ'}</span>
+              </button>
+            );
+          })()}
           {onRefreshSeeds && (
             <button
               type="button"

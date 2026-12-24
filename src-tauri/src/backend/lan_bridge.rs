@@ -256,15 +256,16 @@ async fn handle_conn(
         return write_response(&mut stream, "200 OK", "application/json; charset=utf-8", json_body.as_bytes()).await;
     }
 
-    let lampa_pl_id = read_lampa_playlist_filter(userdata_dir);
-    let allowed_hashes = if lampa_pl_id.is_empty() {
-        None
-    } else {
-        load_playlist_hashes_from_db(userdata_dir, &lampa_pl_id)
-    };
+    let sort_ctx = crate::backend::lan_bridge_sort::load_lampa_sort_context(userdata_dir);
     if path == "/lampa-sync.js" {
+        let meta = serde_json::json!({
+            "base": base,
+            "playlistId": sort_ctx.playlist_id,
+            "sortMode": sort_ctx.sort_mode,
+            "sortDesc": sort_ctx.sort_desc,
+        });
         let js = format!(
-            "(function(){{console.log('AsrX LAN Bridge ready: {base}', 'playlist={lampa_pl_id}');}})();\n"
+            "(function(){{window.ASRX_LAN_BRIDGE={meta};console.log('AsrX LAN Bridge ready:',window.ASRX_LAN_BRIDGE);}})();\n"
         );
         return write_response(&mut stream, "200 OK", "application/javascript; charset=utf-8", js.as_bytes()).await;
     }
@@ -276,12 +277,7 @@ async fn handle_conn(
         if let Ok(resp) = http.post(&list_url).json(&parsed_body).send().await {
             if is_list {
                 if let Ok(mut items) = resp.json::<Vec<serde_json::Value>>().await {
-                    if let Some(allowed) = &allowed_hashes {
-                        items.retain(|it| {
-                            let h = it.get("hash").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
-                            allowed.contains(&h)
-                        });
-                    }
+                    crate::backend::lan_bridge_sort::filter_and_sort_matrix_items(&mut items, &sort_ctx);
                     let body = serde_json::to_vec(&items).unwrap_or_else(|_| b"[]".to_vec());
                     return write_response(&mut stream, "200 OK", "application/json; charset=utf-8", &body).await;
                 }
@@ -295,12 +291,12 @@ async fn handle_conn(
         let mut m3u = String::from("#EXTM3U\n");
         let list_url = format!("{}/torrents", matrix_url.trim_end_matches('/'));
         if let Ok(resp) = http.post(&list_url).json(&serde_json::json!({ "action": "list" })).send().await {
-            if let Ok(items) = resp.json::<Vec<serde_json::Value>>().await {
+            if let Ok(mut items) = resp.json::<Vec<serde_json::Value>>().await {
+                crate::backend::lan_bridge_sort::filter_and_sort_matrix_items(&mut items, &sort_ctx);
                 for it in items {
                     let title = it.get("title").and_then(|v| v.as_str()).unwrap_or("Video");
                     let hash = it.get("hash").and_then(|v| v.as_str()).unwrap_or("");
-                    let hlow = hash.to_lowercase();
-                    if !hash.is_empty() && allowed_hashes.as_ref().is_none_or(|s| s.contains(&hlow)) {
+                    if !hash.is_empty() {
                         m3u.push_str(&format!("#EXTINF:-1,{title}\n{}/stream/?link={hash}&index=1&play\n", matrix_url.trim_end_matches('/')));
                     }
                 }
@@ -344,45 +340,4 @@ async fn handle_conn(
     }
 
     write_response(&mut stream, "404 Not Found", "text/plain; charset=utf-8", b"Not Found").await
-}
-
-fn read_lampa_playlist_filter(userdata_dir: &Path) -> String {
-    let path = userdata_dir.join("lampa_tv_prefs.json");
-    let Ok(raw) = std::fs::read_to_string(path) else {
-        return String::new();
-    };
-    let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
-        return String::new();
-    };
-    val.get("lampa_playlist_id")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .trim()
-        .to_string()
-}
-
-fn load_playlist_hashes_from_db(
-    userdata_dir: &Path,
-    playlist_id: &str,
-) -> Option<std::collections::HashSet<String>> {
-    let db_path = userdata_dir.join("app_data.db");
-    if !db_path.is_file() {
-        return None;
-    }
-    let conn = rusqlite::Connection::open_with_flags(
-        db_path,
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-    )
-    .ok()?;
-    let mut stmt = conn
-        .prepare("SELECT torrent_hash FROM playlist_torrents WHERE playlist_id = ?1")
-        .ok()?;
-    let rows = stmt
-        .query_map(rusqlite::params![playlist_id], |r| r.get::<_, String>(0))
-        .ok()?;
-    let mut set = std::collections::HashSet::new();
-    for h in rows.flatten() {
-        set.insert(h.trim().to_lowercase());
-    }
-    Some(set)
 }

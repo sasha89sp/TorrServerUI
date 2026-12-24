@@ -22,6 +22,11 @@ interface UnifiedTableV2Props {
   checkedIds: Set<string>;
   skeletonMode: boolean;
   editMode: boolean;
+  manualSortActive?: boolean;
+  onExitManualSort?: () => void;
+  playlistMemberHashes?: Set<string>;
+  onOpenPlaylistPicker?: (row: MediaRow, anchor: { x: number; y: number }) => void;
+  onReorderRows?: (orderedHashes: string[]) => void;
   onSelect: (row: MediaRow) => void;
   onToggleCheck: (id: string) => void;
   onToggleCheckAll: () => void;
@@ -32,6 +37,29 @@ interface UnifiedTableV2Props {
 
 const OVERSCAN = 6;
 
+function isTextSortColumn(dataType: string): boolean {
+  return (
+    dataType === 'title' ||
+    dataType === 'text' ||
+    dataType === 'path' ||
+    dataType === 'badge' ||
+    dataType === 'status' ||
+    dataType === 'hash'
+  );
+}
+
+interface ColDragState {
+  colId: string;
+  label: string;
+  pointerId: number;
+  startX: number;
+  startY: number;
+  active: boolean;
+  overId: string | null;
+  insertAfter: boolean;
+  threshold: number;
+}
+
 export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = ({
   rows,
   config,
@@ -41,6 +69,11 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = ({
   checkedIds,
   skeletonMode,
   editMode,
+  manualSortActive = false,
+  onExitManualSort,
+  playlistMemberHashes,
+  onOpenPlaylistPicker,
+  onReorderRows,
   onSelect,
   onToggleCheck,
   onToggleCheckAll,
@@ -50,17 +83,63 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = ({
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const shellRef = useRef<HTMLDivElement | null>(null);
+  const colRefs = useRef<Map<string, HTMLTableColElement>>(new Map());
+  const headerRefs = useRef<Map<string, HTMLTableCellElement>>(new Map());
+  const rowRefs = useRef<Map<string, HTMLTableRowElement>>(new Map());
+  const justDraggedRef = useRef(false);
+  const dragStateRef = useRef<ColDragState | null>(null);
+  const rowDragRef = useRef<{
+    rowId: string;
+    infohash: string;
+    label: string;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    active: boolean;
+    overRowId: string | null;
+    insertAfter: boolean;
+    threshold: number;
+  } | null>(null);
+
   const [viewportW, setViewportW] = useState(960);
   const [viewportH, setViewportH] = useState(480);
   const [scrollTop, setScrollTop] = useState(0);
   const [ctxMenu, setCtxMenu] = useState<ContextMenuState>(null);
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
 
-  // Header drag-and-drop & clipped resize guide state
-  const [dragColId, setDragColId] = useState<string | null>(null);
-  const [dragOverColId, setDragOverColId] = useState<string | null>(null);
+  // Pointer drag-and-drop & live resize visual state
+  const [dragVisual, setDragVisual] = useState<{
+    colId: string;
+    label: string;
+    x: number;
+    y: number;
+    overId: string | null;
+    insertAfter: boolean;
+  } | null>(null);
+  const [rowDragVisual, setRowDragVisual] = useState<{
+    rowId: string;
+    label: string;
+    x: number;
+    y: number;
+    overRowId: string | null;
+    insertAfter: boolean;
+  } | null>(null);
   const [resizeGuideX, setResizeGuideX] = useState<number | null>(null);
-  const resizeStateRef = useRef<{ colId: string; startX: number; startW: number; minW: number; finalW: number } | null>(null);
+  const [resizingColId, setResizingColId] = useState<string | null>(null);
+  const resizeStateRef = useRef<{
+    colId: string;
+    startX: number;
+    startW: number;
+    minW: number;
+    finalW: number;
+  } | null>(null);
+
+  const configRef = useRef(config);
+  configRef.current = config;
+  const onUpdateConfigRef = useRef(onUpdateConfig);
+  onUpdateConfigRef.current = onUpdateConfig;
+  const onReorderRowsRef = useRef(onReorderRows);
+  onReorderRowsRef.current = onReorderRows;
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -97,9 +176,9 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = ({
     return { offsets, lastStickyId };
   }, [visibleCols]);
 
-  // Sorted & optionally grouped rows
+  // Sorted & optionally grouped rows (single source of truth: sortStack, unless manual playlist order is active)
   const entries = useMemo<VirtualEntry[]>(() => {
-    const sorted = sortMediaRows(rows, config.sortStack);
+    const sorted = manualSortActive ? rows : sortMediaRows(rows, config.sortStack);
     if (!config.groupBy) {
       return sorted.map((row, idx) => ({ kind: 'row', key: row.id, row, idx }));
     }
@@ -121,7 +200,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = ({
       }
     }
     return out;
-  }, [rows, config.sortStack, config.groupBy, config.dateFormat, collapsedGroups]);
+  }, [rows, config.sortStack, config.groupBy, config.dateFormat, collapsedGroups, manualSortActive]);
 
   // Virtual window computation
   const startIdx = Math.max(0, Math.floor(scrollTop / rowHeight) - OVERSCAN);
@@ -131,11 +210,106 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = ({
   const bottomPad = Math.max(0, (entries.length - endIdx) * rowHeight);
   const windowEntries = entries.slice(startIdx, endIdx);
 
+  const orderedRowsRef = useRef<MediaRow[]>([]);
+  orderedRowsRef.current = entries
+    .filter((en): en is Extract<VirtualEntry, { kind: 'row' }> => en.kind === 'row')
+    .map((en) => en.row);
+
+  const startRowDrag = useCallback((e: React.PointerEvent, row: MediaRow) => {
+    if (!onReorderRowsRef.current) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.stopPropagation();
+    const threshold = e.pointerType === 'mouse' ? 5 : 7;
+    rowDragRef.current = {
+      rowId: row.id,
+      infohash: row.infohash.trim().toLowerCase(),
+      label: row.title,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      active: false,
+      overRowId: null,
+      insertAfter: false,
+      threshold,
+    };
+
+    const onMove = (ev: PointerEvent) => {
+      const st = rowDragRef.current;
+      if (!st || ev.pointerId !== st.pointerId) return;
+      if (!st.active) {
+        if (Math.hypot(ev.clientX - st.startX, ev.clientY - st.startY) < st.threshold) return;
+        st.active = true;
+      }
+      ev.preventDefault();
+
+      const sc = scrollRef.current;
+      if (sc) {
+        const sr = sc.getBoundingClientRect();
+        if (ev.clientY < sr.top + 56) sc.scrollTop -= 14;
+        else if (ev.clientY > sr.bottom - 38) sc.scrollTop += 14;
+      }
+
+      let foundId: string | null = null;
+      let foundAfter = false;
+      for (const [rid, el] of rowRefs.current.entries()) {
+        const r = el.getBoundingClientRect();
+        if (ev.clientY >= r.top && ev.clientY <= r.bottom) {
+          foundId = rid;
+          foundAfter = ev.clientY > r.top + r.height / 2;
+          break;
+        }
+      }
+      st.overRowId = foundId;
+      st.insertAfter = foundAfter;
+      setRowDragVisual({
+        rowId: st.rowId,
+        label: st.label,
+        x: ev.clientX,
+        y: ev.clientY,
+        overRowId: foundId,
+        insertAfter: foundAfter,
+      });
+    };
+
+    const finish = (ev: PointerEvent) => {
+      const st = rowDragRef.current;
+      if (!st || ev.pointerId !== st.pointerId) return;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', finish);
+      rowDragRef.current = null;
+      setRowDragVisual(null);
+      if (st.active && st.overRowId && st.overRowId !== st.rowId) {
+        const cur = orderedRowsRef.current;
+        const fromIdx = cur.findIndex((r) => r.id === st.rowId);
+        const toIdxRaw = cur.findIndex((r) => r.id === st.overRowId);
+        if (fromIdx >= 0 && toIdxRaw >= 0) {
+          const next = [...cur];
+          const [moved] = next.splice(fromIdx, 1);
+          const adjustedTo = next.findIndex((r) => r.id === st.overRowId);
+          if (adjustedTo >= 0) {
+            next.splice(st.insertAfter ? adjustedTo + 1 : adjustedTo, 0, moved);
+            const orderedHashes = next
+              .map((r) => r.infohash.trim().toLowerCase())
+              .filter(Boolean);
+            onReorderRowsRef.current?.(orderedHashes);
+          }
+        }
+      }
+    };
+
+    window.addEventListener('pointermove', onMove, { passive: false });
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+  }, []);
+
   const handleSortClick = useCallback(
     (colId: string, multi: boolean, forceDesc?: boolean) => {
       const spec = findColumnSpec(colId);
       if (!spec?.sortable) return;
-      const prev = [...config.sortStack];
+      if (manualSortActive) onExitManualSort?.();
+      const defaultDesc = !isTextSortColumn(spec.dataType);
+      const prev = manualSortActive ? [] : [...config.sortStack];
       const existingIdx = prev.findIndex((s) => s.colId === colId);
       let nextStack = prev;
       if (forceDesc !== undefined) {
@@ -144,79 +318,188 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = ({
         if (existingIdx >= 0) {
           nextStack[existingIdx] = { colId, desc: !prev[existingIdx].desc };
         } else {
-          nextStack = [...prev.slice(0, 2), { colId, desc: true }];
+          nextStack = [...prev.slice(0, 2), { colId, desc: defaultDesc }];
         }
       } else if (existingIdx === 0) {
         nextStack = [{ colId, desc: !prev[0].desc }];
       } else {
-        nextStack = [{ colId, desc: true }];
+        nextStack = [{ colId, desc: defaultDesc }];
       }
       onUpdateConfig({ ...config, sortStack: nextStack });
     },
-    [config, onUpdateConfig]
+    [config, onUpdateConfig, manualSortActive, onExitManualSort]
   );
 
-  const handleReorder = useCallback(
-    (fromId: string, toId: string) => {
-      if (fromId === toId) return;
-      const cols = [...config.columns];
-      const fromIdx = cols.findIndex((c) => c.id === fromId);
-      const toIdx = cols.findIndex((c) => c.id === toId);
-      if (fromIdx < 0 || toIdx < 0) return;
-      const [moved] = cols.splice(fromIdx, 1);
-      cols.splice(toIdx, 0, moved);
-      onUpdateConfig({ ...config, columns: cols }, 'Перестановка столбца');
-    },
-    [config, onUpdateConfig]
-  );
+  const handleReorder = useCallback((fromId: string, toId: string, insertAfter: boolean) => {
+    if (fromId === toId) return;
+    const cfg = configRef.current;
+    const cols = [...cfg.columns];
+    const fromIdx = cols.findIndex((c) => c.id === fromId);
+    if (fromIdx < 0) return;
+    const [moved] = cols.splice(fromIdx, 1);
+    const toIdx = cols.findIndex((c) => c.id === toId);
+    if (toIdx < 0) return;
+    const insertIdx = insertAfter ? toIdx + 1 : toIdx;
+    cols.splice(insertIdx, 0, moved);
+    onUpdateConfigRef.current({ ...cfg, columns: cols }, 'Перестановка столбца');
+  }, []);
 
-  const startResize = useCallback(
-    (e: React.PointerEvent, colState: ColumnRuntimeState) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const spec = findColumnSpec(colState.id);
-      if (!spec) return;
-      const shellRect = shellRef.current?.getBoundingClientRect();
-      resizeStateRef.current = {
-        colId: colState.id,
+  const startColDrag = useCallback(
+    (e: React.PointerEvent, colId: string, label: string) => {
+      if (colId === 'title' || colId === 'select_cb') return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      const threshold = e.pointerType === 'mouse' ? 6 : 8;
+      dragStateRef.current = {
+        colId,
+        label: label || 'Столбец',
+        pointerId: e.pointerId,
         startX: e.clientX,
-        startW: colState.widthPx,
-        minW: spec.minWidth,
-        finalW: colState.widthPx,
+        startY: e.clientY,
+        active: false,
+        overId: null,
+        insertAfter: false,
+        threshold,
       };
-      if (shellRect) setResizeGuideX(e.clientX - shellRect.left);
 
       const onMove = (ev: PointerEvent) => {
-        const st = resizeStateRef.current;
-        if (!st || !shellRef.current) return;
-        const delta = ev.clientX - st.startX;
-        const nextW = Math.max(st.minW, Math.min(640, st.startW + delta));
-        st.finalW = nextW;
-        const r = shellRef.current.getBoundingClientRect();
-        setResizeGuideX(Math.max(4, Math.min(r.width - 4, ev.clientX - r.left)));
+        const st = dragStateRef.current;
+        if (!st || ev.pointerId !== st.pointerId) return;
+        const dx = ev.clientX - st.startX;
+        const dy = ev.clientY - st.startY;
+        if (!st.active) {
+          if (Math.hypot(dx, dy) < st.threshold) return;
+          st.active = true;
+          justDraggedRef.current = true;
+        }
+        ev.preventDefault();
+
+        // Auto-scroll horizontally near viewport edges
+        const sc = scrollRef.current;
+        if (sc) {
+          const sr = sc.getBoundingClientRect();
+          if (ev.clientX < sr.left + 38) sc.scrollLeft -= 14;
+          else if (ev.clientX > sr.right - 38) sc.scrollLeft += 14;
+        }
+
+        // Hit-test target header by clientX
+        let foundId: string | null = null;
+        let foundAfter = false;
+        for (const [hid, el] of headerRefs.current.entries()) {
+          if (hid === 'title' || hid === 'select_cb') continue;
+          const r = el.getBoundingClientRect();
+          if (ev.clientX >= r.left && ev.clientX <= r.right) {
+            foundId = hid;
+            foundAfter = ev.clientX > r.left + r.width / 2;
+            break;
+          }
+        }
+        st.overId = foundId;
+        st.insertAfter = foundAfter;
+        setDragVisual({
+          colId: st.colId,
+          label: st.label,
+          x: ev.clientX,
+          y: ev.clientY,
+          overId: foundId,
+          insertAfter: foundAfter,
+        });
       };
 
-      const onUp = () => {
+      const finish = (ev: PointerEvent) => {
+        const st = dragStateRef.current;
+        if (!st || ev.pointerId !== st.pointerId) return;
         window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-        window.removeEventListener('pointercancel', onUp);
-        const st = resizeStateRef.current;
-        resizeStateRef.current = null;
-        setResizeGuideX(null);
-        if (st && st.finalW !== st.startW) {
-          onUpdateConfig({
-            ...config,
-            columns: config.columns.map((c) => (c.id === st.colId ? { ...c, widthPx: st.finalW } : c)),
-          });
+        window.removeEventListener('pointerup', finish);
+        window.removeEventListener('pointercancel', finish);
+        dragStateRef.current = null;
+        setDragVisual(null);
+        if (st.active) {
+          if (st.overId && st.overId !== st.colId) {
+            handleReorder(st.colId, st.overId, st.insertAfter);
+          }
+          window.setTimeout(() => {
+            justDraggedRef.current = false;
+          }, 80);
         }
       };
 
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
-      window.addEventListener('pointercancel', onUp);
+      window.addEventListener('pointermove', onMove, { passive: false });
+      window.addEventListener('pointerup', finish);
+      window.addEventListener('pointercancel', finish);
     },
-    [config, onUpdateConfig]
+    [handleReorder]
   );
+
+  const startResize = useCallback((e: React.PointerEvent, colState: ColumnRuntimeState) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const spec = findColumnSpec(colState.id);
+    if (!spec) return;
+    const handleEl = e.currentTarget as HTMLElement;
+    try {
+      handleEl.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore if capture unsupported
+    }
+    const thEl = headerRefs.current.get(colState.id);
+    const renderedW = thEl ? Math.round(thEl.getBoundingClientRect().width) : colState.widthPx;
+    const shellRect = shellRef.current?.getBoundingClientRect();
+    resizeStateRef.current = {
+      colId: colState.id,
+      startX: e.clientX,
+      startW: renderedW,
+      minW: spec.minWidth,
+      finalW: renderedW,
+    };
+    setResizingColId(colState.id);
+    if (shellRect && thEl) {
+      setResizeGuideX(Math.max(4, Math.min(shellRect.width - 4, thEl.getBoundingClientRect().right - shellRect.left)));
+    }
+
+    const onMove = (ev: PointerEvent) => {
+      const st = resizeStateRef.current;
+      if (!st) return;
+      ev.preventDefault();
+      const delta = ev.clientX - st.startX;
+      const nextW = Math.max(st.minW, Math.min(640, Math.round(st.startW + delta)));
+      st.finalW = nextW;
+      const colEl = colRefs.current.get(st.colId);
+      if (colEl) {
+        colEl.style.width = `${nextW}px`;
+      }
+      const sr = shellRef.current?.getBoundingClientRect();
+      const curTh = headerRefs.current.get(st.colId);
+      if (sr && curTh) {
+        setResizeGuideX(Math.max(4, Math.min(sr.width - 4, curTh.getBoundingClientRect().right - sr.left)));
+      }
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      const st = resizeStateRef.current;
+      resizeStateRef.current = null;
+      setResizeGuideX(null);
+      setResizingColId(null);
+      if (st) {
+        const colEl = colRefs.current.get(st.colId);
+        if (colEl) colEl.style.width = `${st.finalW}px`;
+        if (st.finalW !== st.startW) {
+          const cfg = configRef.current;
+          onUpdateConfigRef.current({
+            ...cfg,
+            columns: cfg.columns.map((c) => (c.id === st.colId ? { ...c, widthPx: st.finalW } : c)),
+          });
+        }
+      }
+    };
+
+    window.addEventListener('pointermove', onMove, { passive: false });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  }, []);
 
   const handleAutoFitCol = useCallback(
     (colId: string) => {
@@ -306,6 +589,16 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = ({
         {resizeGuideX !== null && (
           <div className="z5-resize-guide" style={{ left: resizeGuideX }} />
         )}
+        {dragVisual && (
+          <div className="vt-drag-ghost" style={{ left: dragVisual.x, top: dragVisual.y }}>
+            {dragVisual.label}
+          </div>
+        )}
+        {rowDragVisual && (
+          <div className="vt-drag-ghost" style={{ left: rowDragVisual.x, top: rowDragVisual.y }}>
+            ↕ {rowDragVisual.label}
+          </div>
+        )}
 
         <div
           ref={scrollRef}
@@ -317,7 +610,14 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = ({
           <table className="vt-table">
             <colgroup>
               {visibleCols.map((c) => (
-                <col key={c.id} style={{ width: c.widthPx }} />
+                <col
+                  key={c.id}
+                  ref={(el) => {
+                    if (el) colRefs.current.set(c.id, el);
+                    else colRefs.current.delete(c.id);
+                  }}
+                  style={{ width: c.widthPx }}
+                />
               ))}
               <col style={{ width: 34 }} />
             </colgroup>
@@ -326,10 +626,15 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = ({
                 {visibleCols.map((colState) => {
                   const spec = findColumnSpec(colState.id);
                   if (!spec) return null;
-                  const sortIdx = config.sortStack.findIndex((s) => s.colId === spec.id);
+                  const sortIdx = manualSortActive
+                    ? -1
+                    : config.sortStack.findIndex((s) => s.colId === spec.id);
                   const sortEntry = sortIdx >= 0 ? config.sortStack[sortIdx] : null;
                   const stickyLeft = stickyOffsets.offsets.get(spec.id);
                   const isStickyEdge = stickyOffsets.lastStickyId === spec.id;
+                  const canDrag = spec.id !== 'title' && spec.id !== 'select_cb';
+                  const isDraggingThis = dragVisual?.colId === spec.id;
+                  const isOverThis = dragVisual && dragVisual.overId === spec.id && dragVisual.colId !== spec.id;
                   const alignCls = spec.id === 'select_cb' || spec.dataType === 'action_btn' || spec.dataType === 'bool_icon'
                     ? 'c'
                     : spec.rightAlign
@@ -338,24 +643,9 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = ({
                   return (
                     <th
                       key={spec.id}
-                      draggable={spec.id !== 'title' && spec.id !== 'select_cb'}
-                      onDragStart={() => setDragColId(spec.id)}
-                      onDragOver={(e) => {
-                        if (!dragColId || spec.id === 'title' || spec.id === 'select_cb') return;
-                        e.preventDefault();
-                        setDragOverColId(spec.id);
-                      }}
-                      onDragLeave={() => setDragOverColId((cur) => (cur === spec.id ? null : cur))}
-                      onDrop={() => {
-                        if (dragColId && spec.id !== 'title' && spec.id !== 'select_cb') {
-                          handleReorder(dragColId, spec.id);
-                        }
-                        setDragColId(null);
-                        setDragOverColId(null);
-                      }}
-                      onDragEnd={() => {
-                        setDragColId(null);
-                        setDragOverColId(null);
+                      ref={(el) => {
+                        if (el) headerRefs.current.set(spec.id, el);
+                        else headerRefs.current.delete(spec.id);
                       }}
                       onContextMenu={(e) => {
                         e.preventDefault();
@@ -364,15 +654,22 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = ({
                       style={stickyLeft !== undefined ? { left: stickyLeft } : undefined}
                       className={[
                         sortEntry ? 'sort-active' : '',
-                        dragOverColId === spec.id ? 'drag-over' : '',
+                        isDraggingThis ? 'dragging-col' : '',
+                        isOverThis ? (dragVisual.insertAfter ? 'drag-over-right' : 'drag-over-left') : '',
                         stickyLeft !== undefined ? 'sticky-left' : '',
                         isStickyEdge ? 'sticky-edge' : '',
                       ].filter(Boolean).join(' ')}
-                      title={spec.dataType === 'action_btn' ? spec.label : `${spec.label} (Shift+клик — мультисортировка)`}
+                      title={
+                        spec.dataType === 'action_btn'
+                          ? `${spec.label} (перетащите для смены порядка)`
+                          : `${spec.label} (перетащите для смены порядка · Shift+клик — мультисортировка)`
+                      }
                     >
                       <div
-                        className={`vt-th-inner ${alignCls}`}
+                        className={`vt-th-inner ${alignCls}${canDrag ? ' draggable-col' : ''}`}
+                        onPointerDown={canDrag ? (e) => startColDrag(e, spec.id, spec.label) : undefined}
                         onClick={(e) => {
+                          if (justDraggedRef.current) return;
                           if (spec.sortable) handleSortClick(spec.id, e.shiftKey);
                         }}
                       >
@@ -400,7 +697,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = ({
                       </div>
                       {spec.id !== 'select_cb' && (
                         <div
-                          className="vt-resize-handle"
+                          className={`vt-resize-handle${resizingColId === spec.id ? ' active' : ''}`}
                           onPointerDown={(e) => startResize(e, colState)}
                           onDoubleClick={(e) => {
                             e.stopPropagation();
@@ -484,10 +781,24 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = ({
                       row.status === 'Раздача' ||
                       row.status === 'Раздаётся' ||
                       row.speed_dl_mb > 0.1);
+                  const isDraggingRow = rowDragVisual?.rowId === row.id;
+                  const isOverRow = rowDragVisual && rowDragVisual.overRowId === row.id && rowDragVisual.rowId !== row.id;
+                  const inPlaylist = Boolean(
+                    playlistMemberHashes && row.infohash && playlistMemberHashes.has(row.infohash.trim().toLowerCase())
+                  );
                   return (
                     <tr
                       key={entry.key}
-                      className={[isSel ? 'selected' : '', isChk ? 'checked' : ''].filter(Boolean).join(' ')}
+                      ref={(el) => {
+                        if (el) rowRefs.current.set(row.id, el);
+                        else rowRefs.current.delete(row.id);
+                      }}
+                      className={[
+                        isSel ? 'selected' : '',
+                        isChk ? 'checked' : '',
+                        isDraggingRow ? 'dragging-row' : '',
+                        isOverRow ? (rowDragVisual.insertAfter ? 'drag-over-bottom' : 'drag-over-top') : '',
+                      ].filter(Boolean).join(' ')}
                       style={
                         isActiveRow
                           ? { boxShadow: 'inset 2px 0 0 var(--accent)' }
@@ -531,10 +842,16 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = ({
                               checked={isChk}
                               hasAnyChecked={checkedIds.size > 0}
                               showSparklines={config.showSparklines || design.decorators.cell_sparklines}
+                              inPlaylist={inPlaylist}
+                              showRowDragGrip={manualSortActive && Boolean(onReorderRows) && !config.groupBy}
+                              onStartRowDrag={startRowDrag}
                               onToggleCheck={onToggleCheck}
                               onRowAction={(aid, r, e) => {
                                 if (aid === 'act_more') {
                                   setCtxMenu({ kind: 'row', x: e.clientX, y: e.clientY, row: r });
+                                } else if (aid === 'act_add_playlist' && onOpenPlaylistPicker) {
+                                  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                                  onOpenPlaylistPicker(r, { x: rect.left, y: rect.bottom });
                                 } else {
                                   onRowAction(aid, r);
                                 }
@@ -567,6 +884,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = ({
         menu={ctxMenu}
         onClose={() => setCtxMenu(null)}
         onRowAction={onRowAction}
+        onOpenPlaylistPicker={onOpenPlaylistPicker}
         onSortCol={(colId, desc) => handleSortClick(colId, false, desc)}
         onPinCol={handlePinCol}
         onHideCol={handleHideCol}

@@ -87,10 +87,20 @@ pub struct LampaTvPrefs {
     pub lampa_playlist_id: String,
     #[serde(default = "default_seeds_refresh_minutes")]
     pub seeds_refresh_minutes: u32,
+    #[serde(default)]
+    pub lampa_sort_col: String,
+    #[serde(default = "default_true")]
+    pub lampa_sort_desc: bool,
+    #[serde(default)]
+    pub playlist_sort_dirs: std::collections::HashMap<String, bool>,
 }
 
 fn default_seeds_refresh_minutes() -> u32 {
     60
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl Default for LampaTvPrefs {
@@ -98,6 +108,9 @@ impl Default for LampaTvPrefs {
         Self {
             lampa_playlist_id: String::new(),
             seeds_refresh_minutes: 60,
+            lampa_sort_col: String::new(),
+            lampa_sort_desc: true,
+            playlist_sort_dirs: std::collections::HashMap::new(),
         }
     }
 }

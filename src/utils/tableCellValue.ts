@@ -138,25 +138,48 @@ export function getCellRawValue(row: MediaRow, rowIdx: number, colId: string, da
   }
 }
 
+function parseDurationSeconds(val: string | undefined): number {
+  if (!val || val === '—') return 0;
+  const parts = val.trim().split(':').map((p) => Number(p));
+  if (parts.some((n) => !Number.isFinite(n))) return 0;
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  return parts[0] || 0;
+}
+
 export function getSortKeyValue(row: MediaRow, rowIdx: number, colId: string): number | string {
   switch (colId) {
+    case 'name':
+    case 'title': return row.title.toLowerCase();
     case 'position':
     case 'queue_pos': return rowIdx;
-    case 'size':
-    case 'remaining_bytes': return colId === 'size' ? row.size_gb : Math.max(0, row.size_gb - row.downloaded_gb);
-    case 'downloaded_bytes': return row.downloaded_gb;
+    case 'size': return row.size_gb;
+    case 'remaining_bytes': return Math.max(0, row.size_gb - row.downloaded_gb);
+    case 'downloaded_bytes':
+    case 'dl_of_size': return row.downloaded_gb;
     case 'uploaded_total': return row.downloaded_gb * row.ratio;
+    case 'uploaded_session': return row.speed_ul_mb * 0.12;
+    case 'new':
     case 'date':
     case 'added_at':
     case 'published_at':
     case 'updated_at':
     case 'file_modified':
-    case 'last_played': return row.date_ts;
+    case 'last_played':
+    case 'finished_at': return row.date_ts;
+    case 'duration': return parseDurationSeconds(row.duration || (row.type === 'Сериал' ? '48:00' : '2:18:00'));
     case 'seeds': return row.seeds;
     case 'leechers': return row.leechers;
-    case 'peers': return row.peers;
+    case 'peers': return row.seeds * 10000 + row.leechers;
+    case 'p2p_active_peers': return row.peers;
+    case 'completed_count': return row.seeds * 4 + row.opens * 3;
+    case 'availability': return row.seeds > 0 ? 100 : row.progress;
     case 'kp': return row.kp ?? -1;
     case 'imdb': return row.imdb ?? -1;
+    case 'my_rating': return row.kp ? Math.round(row.kp / 2) : 0;
+    case 'video_bitrate': return row.quality === '2160p' ? 24.5 : row.type === 'Трек' ? 0 : 8.2;
+    case 'files_count': return row.files.length;
+    case 'bpm': return row.type === 'Трек' ? 112 + (rowIdx * 9) % 34 : 0;
     case 'speed_dl': return row.speed_dl_mb;
     case 'speed_ul': return row.speed_ul_mb;
     case 'progress': return row.progress;

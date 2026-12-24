@@ -153,17 +153,43 @@ impl ProcessManager {
         }
     }
 
-    pub fn adopt_existing(&self, userdata_dir: &Path, id: &str) {
+    /// Checks running processes matching this sidecar binary.
+    /// When `restart_orphan` is true and only non-descendant orphan PIDs exist (so Windows Task
+    /// Manager cannot group them under `> AsrX`), terminates them and respawns as a direct child.
+    pub fn reparent_or_adopt(&self, userdata_dir: &Path, id: &str, restart_orphan: bool) -> bool {
         let Some((_, _, names)) = sidecar_specs().into_iter().find(|(sid, _, _)| *sid == id) else {
-            return;
+            return false;
         };
         let Some((bin_path, _)) = find_binary_on_disk(userdata_dir, names) else {
-            return;
+            return false;
         };
-        let adopted = crate::platform::process_guard::adopt_existing_by_exe(&bin_path, true);
-        if let Some(&pid) = adopted.first() {
-            Self::write_pid_marker(userdata_dir, id, pid);
+        let found = crate::platform::process_guard::find_existing_by_exe(&bin_path);
+        if found.is_empty() {
+            return false;
         }
+        let has_descendant = found.iter().any(|(_, is_child)| *is_child);
+        if has_descendant || !restart_orphan {
+            let adopted = crate::platform::process_guard::adopt_existing_by_exe(&bin_path, true);
+            if let Some(&pid) = adopted.first() {
+                Self::write_pid_marker(userdata_dir, id, pid);
+            }
+            return true;
+        }
+        for (pid, _) in &found {
+            Self::kill_pid_tree(*pid);
+        }
+        Self::remove_pid_marker(userdata_dir, id);
+        for _ in 0..12 {
+            if crate::platform::process_guard::find_existing_by_exe(&bin_path).is_empty() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        self.start(userdata_dir, id).is_ok()
+    }
+
+    pub fn adopt_existing(&self, userdata_dir: &Path, id: &str) {
+        let _ = self.reparent_or_adopt(userdata_dir, id, false);
     }
 
     fn remove_pid_marker(userdata_dir: &Path, id: &str) {

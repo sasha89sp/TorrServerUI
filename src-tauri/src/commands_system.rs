@@ -266,11 +266,19 @@ pub fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
     if !trimmed.starts_with("https://") && !trimmed.starts_with("http://") {
         return Err("Разрешены только http:// и https:// ссылки".to_string());
     }
-    use tauri_plugin_opener::OpenerExt;
-    app.opener()
-        .open_url(trimmed, None::<&str>)
-        .map_err(|e| format!("Не удалось открыть ссылку: {e}"))?;
-    Ok(())
+    #[cfg(target_os = "windows")]
+    {
+        let _ = app;
+        return crate::backend::os_url::open_web_url_windows(trimmed);
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        use tauri_plugin_opener::OpenerExt;
+        app.opener()
+            .open_url(trimmed, None::<&str>)
+            .map_err(|e| format!("Не удалось открыть ссылку: {e}"))?;
+        Ok(())
+    }
 }
 
 fn open_path_in_os(path: &std::path::Path) -> Result<(), String> {

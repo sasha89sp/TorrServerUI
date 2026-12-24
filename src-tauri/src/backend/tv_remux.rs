@@ -46,7 +46,10 @@ pub fn probe_tv_audio_tracks(userdata_dir: &Path, media_url: &str) -> TvProbeRes
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
 
-    let output = match cmd.output() {
+    let output = match cmd.spawn().and_then(|child| {
+        crate::platform::process_guard::assign_child(&child, true);
+        child.wait_with_output()
+    }) {
         Ok(o) => o,
         Err(e) => {
             return TvProbeResult {

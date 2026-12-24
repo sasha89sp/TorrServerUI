@@ -226,22 +226,31 @@ pub fn launch_external_player(
 
     #[cfg(not(target_os = "android"))]
     {
-        let status = if cfg!(target_os = "windows") {
+        #[cfg(target_os = "windows")]
+        {
+            if target_url.starts_with("https://") || target_url.starts_with("http://") {
+                if crate::backend::os_url::open_web_url_windows(target_url).is_ok() {
+                    return Ok("Открыто в браузере".to_string());
+                }
+            }
+            use std::os::windows::process::CommandExt;
             let mut cmd = Command::new("rundll32");
             cmd.args(["url.dll,FileProtocolHandler", target_url]);
-            #[cfg(target_os = "windows")]
-            {
-                use std::os::windows::process::CommandExt;
-                cmd.creation_flags(0x0800_0000);
-            }
+            cmd.creation_flags(0x0800_0000);
             cmd.spawn()
-        } else if cfg!(target_os = "macos") {
-            Command::new("open").arg(target_url).spawn()
-        } else {
-            Command::new("xdg-open").arg(target_url).spawn()
-        };
-        status.map_err(|e| format!("Не удалось открыть системный плеер: {e}"))?;
-        Ok("Передано в системный плеер".to_string())
+                .map_err(|e| format!("Не удалось открыть системный плеер: {e}"))?;
+            return Ok("Передано в системный плеер".to_string());
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let status = if cfg!(target_os = "macos") {
+                Command::new("open").arg(target_url).spawn()
+            } else {
+                Command::new("xdg-open").arg(target_url).spawn()
+            };
+            status.map_err(|e| format!("Не удалось открыть системный плеер: {e}"))?;
+            return Ok("Передано в системный плеер".to_string());
+        }
     }
 }
 

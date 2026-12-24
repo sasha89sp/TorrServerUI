@@ -17,6 +17,9 @@ interface TableCellRendererProps {
   checked: boolean;
   hasAnyChecked: boolean;
   showSparklines: boolean;
+  inPlaylist?: boolean;
+  showRowDragGrip?: boolean;
+  onStartRowDrag?: (e: React.PointerEvent, row: MediaRow) => void;
   onToggleCheck: (id: string) => void;
   onRowAction: (actionId: string, row: MediaRow, e: React.MouseEvent) => void;
 }
@@ -32,6 +35,9 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = ({
   checked,
   hasAnyChecked,
   showSparklines,
+  inPlaylist = false,
+  showRowDragGrip = false,
+  onStartRowDrag,
   onToggleCheck,
   onRowAction,
 }) => {
@@ -55,16 +61,17 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = ({
     const isFav = spec.id === 'act_favorite' && row.in_lib;
     const isLiked = spec.id === 'act_like' && row.liked;
     const isWatched = spec.id === 'act_watched' && row.watched;
+    const isInPl = spec.id === 'act_add_playlist' && inPlaylist;
     const isDanger = spec.id === 'act_delete_disk';
     return (
       <button
         type="button"
-        className={`vt-act-btn${isDanger ? ' danger' : ''}${isFav || isLiked || isWatched ? ' active' : ''}`}
+        className={`vt-act-btn${isDanger ? ' danger' : ''}${isFav || isLiked || isWatched || isInPl ? ' active' : ''}`}
         onClick={(e) => {
           e.stopPropagation();
           onRowAction(spec.id, row, e);
         }}
-        title={spec.label}
+        title={isInPl ? `${spec.label} (уже добавлено)` : spec.label}
       >
         <ArgusIcon name={spec.actionGlyph || 'more'} size={13} />
       </button>
@@ -74,6 +81,17 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = ({
   if (spec.id === 'title') {
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+        {showRowDragGrip && (
+          <span
+            className="vt-row-grip"
+            title="Перетащить строку для ручного порядка"
+            onPointerDown={(e) => onStartRowDrag?.(e, row)}
+            onClick={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+          >
+            <ArgusIcon name="grip" size={12} />
+          </span>
+        )}
         <div
           className="poster-badge"
           style={{

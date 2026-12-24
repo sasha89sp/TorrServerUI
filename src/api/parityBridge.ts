@@ -16,6 +16,14 @@ export interface DlnaTvDevice {
   control_url: string;
 }
 
+export interface LampaTvPrefs {
+  lampa_playlist_id: string;
+  seeds_refresh_minutes: number;
+  lampa_sort_col: string;
+  lampa_sort_desc: boolean;
+  playlist_sort_dirs: Record<string, boolean>;
+}
+
 export interface StorageCategoryItem {
   id: string;
   label: string;
@@ -116,26 +124,45 @@ export const parityBridge = {
   async mpvGetStatus(): Promise<{ connected: boolean; position_secs: number; duration_secs: number; paused: boolean }> {
     return invokeTauri('mpv_get_status');
   },
-  async loadLampaTvPrefs(): Promise<{ lampa_playlist_id: string; seeds_refresh_minutes: number }> {
+  async loadLampaTvPrefs(): Promise<LampaTvPrefs> {
     if (!isTauriRuntime()) {
       try {
         const raw = localStorage.getItem('asrx.lampa_tv_prefs.v1');
         if (raw) {
-          const parsed = JSON.parse(raw) as Partial<{ lampa_playlist_id: string; seeds_refresh_minutes: number }>;
+          const parsed = JSON.parse(raw) as Partial<LampaTvPrefs>;
           return {
             lampa_playlist_id: typeof parsed.lampa_playlist_id === 'string' ? parsed.lampa_playlist_id : '',
             seeds_refresh_minutes:
               typeof parsed.seeds_refresh_minutes === 'number' ? parsed.seeds_refresh_minutes : 60,
+            lampa_sort_col: typeof parsed.lampa_sort_col === 'string' ? parsed.lampa_sort_col : '',
+            lampa_sort_desc: typeof parsed.lampa_sort_desc === 'boolean' ? parsed.lampa_sort_desc : true,
+            playlist_sort_dirs:
+              parsed.playlist_sort_dirs && typeof parsed.playlist_sort_dirs === 'object'
+                ? parsed.playlist_sort_dirs
+                : {},
           };
         }
       } catch {
         // ignore storage errors
       }
-      return { lampa_playlist_id: '', seeds_refresh_minutes: 60 };
+      return {
+        lampa_playlist_id: '',
+        seeds_refresh_minutes: 60,
+        lampa_sort_col: '',
+        lampa_sort_desc: true,
+        playlist_sort_dirs: {},
+      };
     }
-    return invokeTauri('load_lampa_tv_prefs');
+    const loaded = await invokeTauri<Partial<LampaTvPrefs>>('load_lampa_tv_prefs');
+    return {
+      lampa_playlist_id: loaded?.lampa_playlist_id ?? '',
+      seeds_refresh_minutes: loaded?.seeds_refresh_minutes ?? 60,
+      lampa_sort_col: loaded?.lampa_sort_col ?? '',
+      lampa_sort_desc: loaded?.lampa_sort_desc ?? true,
+      playlist_sort_dirs: loaded?.playlist_sort_dirs ?? {},
+    };
   },
-  async saveLampaTvPrefs(prefs: { lampa_playlist_id: string; seeds_refresh_minutes: number }): Promise<void> {
+  async saveLampaTvPrefs(prefs: LampaTvPrefs): Promise<void> {
     if (!isTauriRuntime()) {
       try {
         localStorage.setItem('asrx.lampa_tv_prefs.v1', JSON.stringify(prefs));

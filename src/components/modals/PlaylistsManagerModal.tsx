@@ -15,6 +15,8 @@ interface PlaylistsManagerModalProps {
   onImportJson: () => Promise<void>;
   onExportM3uAll: () => Promise<void>;
   onClose: () => void;
+  lampaPlaylistId?: string;
+  onSetLampaPlaylist?: (id: string) => Promise<void> | void;
 }
 
 export const PlaylistsManagerModal: React.FC<PlaylistsManagerModalProps> = ({
@@ -30,6 +32,8 @@ export const PlaylistsManagerModal: React.FC<PlaylistsManagerModalProps> = ({
   onImportJson,
   onExportM3uAll,
   onClose,
+  lampaPlaylistId = '',
+  onSetLampaPlaylist,
 }) => {
   const [newName, setNewName] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -192,7 +196,43 @@ export const PlaylistsManagerModal: React.FC<PlaylistsManagerModalProps> = ({
                     {pl.is_system && (
                       <span style={{ fontSize: 9.8, color: 'var(--accent)', opacity: 0.8 }}>системн.</span>
                     )}
+                    {lampaPlaylistId === pl.id && (
+                      <span
+                        style={{
+                          fontSize: 9.8,
+                          color: 'var(--accent)',
+                          background: 'rgba(var(--accent-rgb), 0.14)',
+                          border: '1px solid rgba(var(--accent-rgb), 0.35)',
+                          borderRadius: 999,
+                          padding: '0 6px',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        Lampa ТВ
+                      </span>
+                    )}
                   </div>
+                )}
+
+                {onSetLampaPlaylist && (
+                  <button
+                    type="button"
+                    className={`btn-icon${lampaPlaylistId === pl.id ? ' accent' : ''}`}
+                    style={{
+                      width: 24,
+                      height: 22,
+                      color: lampaPlaylistId === pl.id ? 'var(--accent)' : 'var(--text-dim)',
+                      background: lampaPlaylistId === pl.id ? 'rgba(var(--accent-rgb), 0.14)' : undefined,
+                    }}
+                    onClick={() => void onSetLampaPlaylist(pl.id)}
+                    title={
+                      lampaPlaylistId === pl.id
+                        ? 'Активный плейлист Lampa ТВ (нажмите, чтобы отдавать все раздачи)'
+                        : 'Отправлять этот плейлист в Lampa ТВ'
+                    }
+                  >
+                    <ArgusIcon name="tv" size={12} />
+                  </button>
                 )}
 
                 <select
