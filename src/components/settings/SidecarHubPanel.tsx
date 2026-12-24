@@ -4,6 +4,7 @@ import type { RunningSidecarInfo, SidecarInfo } from '../../types/stage3';
 import { ArgusIcon } from '../ArgusIcon';
 import { UiBadge } from '../primitives/UiBadge';
 import { UiButton } from '../primitives/UiControl';
+import { UiSettingsRow } from '../primitives/UiSettingsRow';
 
 interface SidecarHubPanelProps {
   onToast: (msg: string) => void;
@@ -17,6 +18,34 @@ const MANAGEABLE_SIDECARS = new Set([
   'wireproxy',
   'asrx_p2p',
 ]);
+
+const SIDECAR_UPDATE_URLS: Record<string, string> = {
+  matrix: 'https://github.com/YouROK/TorrServer/releases/latest',
+  mpv: 'https://github.com/shinchiro/mpv-winbuild-cmake/releases/latest',
+  rqbit: 'https://github.com/ikatson/rqbit/releases/latest',
+  aria2c: 'https://github.com/aria2/aria2/releases/latest',
+  tor: 'https://www.torproject.org/download/tor/',
+  lyrebird: 'https://www.torproject.org/download/tor/',
+  wireproxy: 'https://github.com/whyvl/wireproxy/releases/latest',
+  ffmpeg: 'https://www.gyan.dev/ffmpeg/builds/',
+  yt_dlp: 'https://github.com/yt-dlp/yt-dlp/releases/latest',
+  ytdlp: 'https://github.com/yt-dlp/yt-dlp/releases/latest',
+  asrx_p2p: 'https://github.com/sasha89sp/TorrServerUI/releases/tag/asrx-p2p-latest',
+};
+
+const SIDECAR_ICONS: Record<string, string> = {
+  matrix: 'bolt',
+  mpv: 'play',
+  rqbit: 'download',
+  aria2c: 'download',
+  tor: 'shield',
+  lyrebird: 'shield',
+  wireproxy: 'globe',
+  ffmpeg: 'film',
+  yt_dlp: 'music',
+  ytdlp: 'music',
+  asrx_p2p: 'users',
+};
 
 export const SidecarHubPanel: React.FC<SidecarHubPanelProps> = ({ onToast }) => {
   const [items, setItems] = useState<SidecarInfo[]>([]);
@@ -56,10 +85,19 @@ export const SidecarHubPanel: React.FC<SidecarHubPanelProps> = ({ onToast }) => 
       const active = await tauriBridge.getRunningSidecars();
       setRunning(new Map(active.map((r) => [r.id, r])));
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      onToast(msg);
+      onToast(err instanceof Error ? err.message : String(err));
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const handleOpenUpdate = async (item: SidecarInfo) => {
+    const url = SIDECAR_UPDATE_URLS[item.id] || 'https://github.com/sasha89sp/TorrServerUI/releases';
+    try {
+      await tauriBridge.openExternalUrl(url);
+      onToast(`Открыта страница релизов: ${item.label}`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -84,85 +122,62 @@ export const SidecarHubPanel: React.FC<SidecarHubPanelProps> = ({ onToast }) => 
         </UiButton>
       </div>
 
-      <div style={{ overflowX: 'auto' }}>
-        <table className="argus-table" style={{ fontSize: 11.4 }}>
-          <thead>
-            <tr>
-              <th style={{ width: 184 }}><div className="th-in">Компонент</div></th>
-              <th style={{ width: 158 }}><div className="th-in">Бинарник</div></th>
-              <th style={{ width: 106 }}><div className="th-in c">Статус</div></th>
-              <th style={{ width: 78 }}><div className="th-in c">Источник</div></th>
-              <th style={{ width: 74 }}><div className="th-in r">Размер</div></th>
-              <th style={{ width: 224 }}><div className="th-in c">Действия</div></th>
-              <th><div className="th-in">Путь</div></th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((s) => {
-              const proc = running.get(s.id);
-              const canManage = MANAGEABLE_SIDECARS.has(s.id);
-              const isBusy = busyId === s.id;
+      {items.map((s) => {
+        const proc = running.get(s.id);
+        const canManage = MANAGEABLE_SIDECARS.has(s.id);
+        const isBusy = busyId === s.id;
+        const sizeLabel = s.size_mb > 0 ? `${s.size_mb.toFixed(1)} MB` : '—';
+        const subText = `${s.binary_name} · ${s.source} · ${sizeLabel}${s.path ? ` · ${s.path}` : ''}`;
 
-              return (
-                <tr key={s.id}>
-                  <td style={{ fontWeight: 500 }}>{s.label}</td>
-                  <td className="mono" style={{ color: 'var(--text-muted)' }}>{s.binary_name}</td>
-                  <td style={{ textAlign: 'center' }}>
-                    {proc ? (
-                      <UiBadge tone="accent">
-                        <span className="mono tnum">PID {proc.pid}</span>
-                      </UiBadge>
-                    ) : (
-                      <UiBadge tone={s.found ? 'emerald' : 'amber'}>
-                        {s.found ? 'Готов' : 'Нет'}
-                      </UiBadge>
-                    )}
-                  </td>
-                  <td style={{ textAlign: 'center', color: 'var(--text-muted)' }}>{s.source}</td>
-                  <td className="mono tnum" style={{ textAlign: 'right' }}>
-                    {s.size_mb > 0 ? `${s.size_mb.toFixed(1)} MB` : '—'}
-                  </td>
-                  <td style={{ textAlign: 'center', overflow: 'visible' }}>
-                    <div style={{ display: 'inline-flex', gap: 4, alignItems: 'center', flexWrap: 'nowrap', justifyContent: 'center', whiteSpace: 'nowrap' }}>
-                      {canManage ? (
-                        <UiButton
-                          size="xs"
-                          variant={proc ? 'default' : 'accent'}
-                          disabled={isBusy || (!proc && !s.found)}
-                          onClick={() => void handleToggle(s)}
-                          style={{ minWidth: 56 }}
-                        >
-                          {isBusy ? '…' : proc ? 'Стоп' : 'Запуск'}
-                        </UiButton>
-                      ) : (
-                        <span style={{ fontSize: 10.4, color: 'var(--text-dim)', minWidth: 56, textAlign: 'center' }}>по зап.</span>
-                      )}
-                      <UiButton size="xs" onClick={() => onToast(`Проверка обновления ${s.label} выполнена`)} title="Обновить модуль">
-                        Обн.
-                      </UiButton>
-                      <UiButton size="xs" onClick={() => onToast(`Откат версии ${s.label} недоступен (актуальная)`)} title="Откатить">
-                        Откат
-                      </UiButton>
-                      <button
-                        type="button"
-                        className="btn-icon"
-                        style={{ width: 22, height: 22, border: '1px solid var(--border)' }}
-                        onClick={async () => onToast(await tauriBridge.revealUserDataFolder())}
-                        title="Открыть папку модуля"
-                      >
-                        <ArgusIcon name="folder" size={11} />
-                      </button>
-                    </div>
-                  </td>
-                  <td className="mono" style={{ fontSize: 10.6, color: 'var(--text-dim)' }}>
-                    {s.path || 'Рядом с AsrX.exe или UserData/Bin/'}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+        return (
+          <UiSettingsRow
+            key={s.id}
+            icon={SIDECAR_ICONS[s.id] || 'hard-drive'}
+            title={s.label}
+            subtitle={subText}
+            statusNode={
+              proc ? (
+                <UiBadge tone="accent">
+                  <span className="mono tnum">PID {proc.pid}</span>
+                </UiBadge>
+              ) : (
+                <UiBadge tone={s.found ? 'emerald' : 'amber'}>
+                  {s.found ? 'Готов' : 'Нет'}
+                </UiBadge>
+              )
+            }
+            controlNode={
+              <div style={{ display: 'inline-flex', gap: 5, alignItems: 'center', flexWrap: 'nowrap' }}>
+                {canManage ? (
+                  <UiButton
+                    size="xs"
+                    variant={proc ? 'default' : 'accent'}
+                    disabled={isBusy || (!proc && !s.found)}
+                    onClick={() => void handleToggle(s)}
+                    style={{ minWidth: 56 }}
+                  >
+                    {isBusy ? '…' : proc ? 'Стоп' : 'Запуск'}
+                  </UiButton>
+                ) : (
+                  <span style={{ fontSize: 10.6, color: 'var(--text-dim)', minWidth: 56, textAlign: 'center' }}>
+                    по зап.
+                  </span>
+                )}
+                <UiButton size="xs" onClick={() => void handleOpenUpdate(s)} title="Открыть релизы модуля">
+                  Обн.
+                </UiButton>
+                <UiButton
+                  size="xs"
+                  onClick={async () => onToast(`Замените ${s.binary_name} из резервной копии (${await tauriBridge.revealUserDataFolder()})`)}
+                  title="Открыть папку для отката/замены"
+                >
+                  <ArgusIcon name="folder" size={12} />
+                </UiButton>
+              </div>
+            }
+          />
+        );
+      })}
     </section>
   );
 };

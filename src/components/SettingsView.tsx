@@ -76,10 +76,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [query, setQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const scrollWrapRef = useRef<HTMLDivElement | null>(null);
-  const [aboveNormal, setAboveNormal] = useState(true);
-  const [wakeLock, setWakeLock] = useState(false);
-  const [osNotif, setOsNotif] = useState(true);
-  const [lanRefreshWake, setLanRefreshWake] = useState(true);
+  const OS_PREFS_KEY = 'asrx.os_prefs.v1';
+  const loadOsPrefs = () => {
+    try {
+      const raw = localStorage.getItem(OS_PREFS_KEY);
+      if (raw) return JSON.parse(raw) as Partial<{ aboveNormal: boolean; wakeLock: boolean; osNotif: boolean; lanRefreshWake: boolean }>;
+    } catch { /* ignore */ }
+    return {};
+  };
+  const [aboveNormal, setAboveNormal] = useState(() => loadOsPrefs().aboveNormal ?? true);
+  const [wakeLock, setWakeLock] = useState(() => loadOsPrefs().wakeLock ?? false);
+  const [osNotif, setOsNotif] = useState(() => loadOsPrefs().osNotif ?? true);
+  const [lanRefreshWake, setLanRefreshWake] = useState(() => loadOsPrefs().lanRefreshWake ?? true);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(OS_PREFS_KEY, JSON.stringify({ aboveNormal, wakeLock, osNotif, lanRefreshWake }));
+    } catch { /* ignore */ }
+  }, [aboveNormal, wakeLock, osNotif, lanRefreshWake]);
 
   const bottomWidgets: BottomStatusWidgetId[] =
     layout.bottom_status_widgets && layout.bottom_status_widgets.length > 0
@@ -414,8 +428,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="set-group-head"><span>Система и ОС</span></div>
               <UiSettingsRow
                 icon="bolt"
-                title="Автозапуск Windows (.lnk)"
-                subtitle="Ярлык в папке Startup для запуска при входе в систему"
+                title="Автозапуск Windows (HKCU\...\Run)"
+                subtitle="Запись в реестре текущего пользователя (без прав администратора)"
                 statusNode={<UiBadge tone={settings.portable.autostart === 'off' ? 'default' : 'emerald'}>{settings.portable.autostart}</UiBadge>}
                 controlNode={
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>

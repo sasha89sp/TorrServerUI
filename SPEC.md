@@ -356,5 +356,6 @@
 - **Настройки «WebDAV» (`WebDavSyncPanel.tsx`, `webdav_sync.rs`):** `PROPFIND` с Basic Auth (`username`/`password`), реальные плейлисты из SQLite (`listPlaylistsState`), запуск LAN-моста по кнопке `Синхронизировать`, стартовая ревизия `rev. 0` и честные статусы по `secrets.enc`.
 - **Настройки «Хранилище» (`StorageBackupPanel.tsx`):** реальные `pruneCacheFrames`/`clearCache`, реальный список и откат снимков профиля (`list_profile_snapshots`/`load_profile_snapshot`), полный бэкап БД + ZIP (`createDbBackup` + `exportProfileArchiveZip`) и сохранение параметров расписания.
 - **Настройки «Музыка» и «Сообщество P2P» (`MusicSettingsPanel.tsx`, `useMusicDeck.ts`, `P2pSettingsPanel.tsx`):** живые действия папки загрузок, `yt-dlp` релизов, сброса вкусов и инициализации `useMusicDeck` из `music_settings.json`; в P2P — реальный `node_id`, автоуправление сайдкаром `asrx_p2p`, бэкап БД и честный статус BIP39 без захардкоженной мнемоники.
+- **Настройки «Система» и `Sidecar Hub` (`SidecarHubPanel.tsx`, `SettingsView.tsx`):** `Sidecar Hub` приведён к единому 3-колоночному стандарту Argus (`UiSettingsRow`), кнопки `Обн.` открывают официальные релизы каждого модуля, сохраняются параметры ОС и актуализирована подпись автозапуска (`HKCU\...\Run`).
 
 

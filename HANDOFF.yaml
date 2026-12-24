@@ -15,7 +15,9 @@ next_action: >
   - Добиты пробелы «VPN / Tor» (`573080c`): исправлен `amnezia_settings.json` / `tor`, автогенерация `torrc`, буфер и `Проверить Tor`.
   - Добиты пробелы «WebDAV» (`db47835`): Basic Auth в `probeWebDav`, реальные плейлисты SQLite, `Синхронизировать` → LAN-мост, `rev. 0`.
   - Добиты пробелы «Хранилище» (`1cfd2c7`): `pruneCacheFrames`, `clearCache`, реальные снимки/откат, БД + ZIP бэкап.
-  - Добиты пробелы «Музыка» и «Сообщество P2P» (`MusicSettingsPanel.tsx`, `useMusicDeck.ts`, `P2pSettingsPanel.tsx`): папка загрузок, `yt-dlp` релизы, загрузка громкости/повтора/RG/Crossfade; реальный `node_id`, старт/стоп `asrx_p2p` по тумблеру, `createDbBackup` и удаление фейковой BIP39-фразы.
+  - Добиты пробелы «Музыка» и «Сообщество P2P» (`72c68ed`): папка, `yt-dlp`, `useMusicDeck`, реальный `node_id`, старт/стоп `asrx_p2p`, бэкап БД, удалена фейковая BIP39.
+  - Добиты пробелы «Система» и `Sidecar Hub` (`SidecarHubPanel.tsx`, `SettingsView.tsx`): единый 3-колоночный стиль `UiSettingsRow`, реальные ссылки релизов `Обн.`, папка отката, сохранение 4 ОС-тумблеров и подпись `HKCU\...\Run`.
+  - Все 14 из 14 вкладок Настроек проверены и приведены к единому стилю.
   - Обновлены `CHANGELOG.md`, `ATLAS.md`, `SPEC.md` (раздел 36) и `HANDOFF.yaml`. Примечание: `about_guide_tab.slint` и `qa_checklist.rs` относятся к резервной Slint-ветке (не меняется до завершения миграции по ADR-104).
   - Следующий шаг: проверить зелёную сборку `build-tauri.yml` в GitHub Actions и прогнать чек-лист на Windows x64.
   ---
