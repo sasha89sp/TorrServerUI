@@ -1,0 +1,275 @@
+//! Verified local HTTP/1.1 loopback audio relay (`127.0.0.1:<ephemeral>`) for Hum & Music.
+//! Probes candidate YouTube / CDN audio URLs with Range 0..2047 before playback and proxies
+//! Range 206 requests with the matched User-Agent and active AWG/Tor reqwest Client so neither
+//! WebView2 `<audio>` nor headless `mpv` suffers HTTP 403 / CORS / SOCKS5 failures.
+
+use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{OnceLock, RwLock};
+use std::time::Duration;
+
+use reqwest::Client;
+use tokio::io::AsyncWriteExt;
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::OnceCell;
+
+use crate::backend::lan_bridge_http::{read_http_request, write_simple_response};
+
+const MAX_RELAY_ENTRIES: usize = 160;
+
+#[derive(Clone)]
+struct AudioRelayEntry {
+    upstream_url: String,
+    user_agent: String,
+    referer: Option<String>,
+    mime_type: String,
+    http: Client,
+}
+
+static RELAY_MAP: OnceLock<RwLock<HashMap<String, AudioRelayEntry>>> = OnceLock::new();
+static RELAY_ORDER: OnceLock<RwLock<VecDeque<String>>> = OnceLock::new();
+static RELAY_PORT: OnceCell<u16> = OnceCell::const_new();
+static TOKEN_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn relay_map() -> &'static RwLock<HashMap<String, AudioRelayEntry>> {
+    RELAY_MAP.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+fn relay_order() -> &'static RwLock<VecDeque<String>> {
+    RELAY_ORDER.get_or_init(|| RwLock::new(VecDeque::new()))
+}
+
+fn loopback_http_client() -> &'static Client {
+    static CLIENT: OnceLock<Client> = OnceLock::new();
+    CLIENT.get_or_init(|| {
+        Client::builder()
+            .no_proxy()
+            .connect_timeout(Duration::from_secs(4))
+            .timeout(Duration::from_secs(90))
+            .build()
+            .unwrap_or_else(|_| Client::new())
+    })
+}
+
+/// Verifies a remote audio URL actually responds with 200/206 audio bytes (not 403 or HTML).
+pub async fn probe_audio_stream(
+    client: &Client,
+    url: &str,
+    user_agent: &str,
+    referer: Option<&str>,
+) -> Option<String> {
+    let mut req = client
+        .get(url)
+        .header("User-Agent", user_agent)
+        .header("Range", "bytes=0-2047")
+        .timeout(Duration::from_secs(6));
+    if let Some(rf) = referer {
+        req = req.header("Referer", rf);
+    }
+    let mut resp = req.send().await.ok()?;
+    let code = resp.status().as_u16();
+    if code != 200 && code != 206 {
+        return None;
+    }
+    let ctype = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("audio/mp4")
+        .split(';')
+        .next()
+        .unwrap_or("audio/mp4")
+        .trim()
+        .to_string();
+    if ctype.to_ascii_lowercase().contains("text/html") {
+        return None;
+    }
+    // Ensure at least one non-empty audio chunk can be read from the socket.
+    match resp.chunk().await {
+        Ok(Some(bytes)) if !bytes.is_empty() => Some(ctype),
+        _ => None,
+    }
+}
+
+async fn ensure_relay_port() -> Result<u16, String> {
+    let port_ref = RELAY_PORT
+        .get_or_try_init(|| async {
+            let listener = TcpListener::bind(("127.0.0.1", 0))
+                .await
+                .map_err(|e| format!("Не удалось открыть локальный аудио-прокси: {e}"))?;
+            let port = listener
+                .local_addr()
+                .map_err(|e| format!("Не удалось определить порт аудио-прокси: {e}"))?
+                .port();
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    let Ok((stream, _)) = listener.accept().await else {
+                        break;
+                    };
+                    tokio::spawn(async move {
+                        let _ = handle_relay_conn(stream).await;
+                    });
+                }
+            });
+            Ok::<u16, String>(port)
+        })
+        .await?;
+    Ok(*port_ref)
+}
+
+pub async fn register_proxied_audio(
+    upstream_url: String,
+    user_agent: String,
+    referer: Option<String>,
+    mime_type: String,
+    http: Client,
+) -> Result<String, String> {
+    let port = ensure_relay_port().await?;
+    let seq = TOKEN_SEQ.fetch_add(1, Ordering::Relaxed);
+    let token = format!("t{seq}");
+
+    let entry = AudioRelayEntry {
+        upstream_url,
+        user_agent,
+        referer,
+        mime_type,
+        http,
+    };
+
+    if let (Ok(mut map), Ok(mut order)) = (relay_map().write(), relay_order().write()) {
+        map.insert(token.clone(), entry);
+        order.push_back(token.clone());
+        while order.len() > MAX_RELAY_ENTRIES {
+            if let Some(old) = order.pop_front() {
+                map.remove(&old);
+            }
+        }
+    }
+
+    Ok(format!("http://127.0.0.1:{port}/hum/{token}"))
+}
+
+async fn handle_relay_conn(mut stream: TcpStream) -> std::io::Result<()> {
+    let Some(req) = read_http_request(&mut stream).await else {
+        return Ok(());
+    };
+    let head_only = req.method == "HEAD";
+    if req.method == "OPTIONS" {
+        return write_simple_response(&mut stream, "204 No Content", "text/plain", b"", true).await;
+    }
+
+    let Some(rest) = req.path.strip_prefix("/hum/") else {
+        return write_simple_response(&mut stream, "404 Not Found", "text/plain", b"Not Found", head_only).await;
+    };
+    let token = rest.split('/').next().unwrap_or("").split('.').next().unwrap_or("");
+
+    let entry = relay_map()
+        .read()
+        .ok()
+        .and_then(|m| m.get(token).cloned());
+    let Some(entry) = entry else {
+        return write_simple_response(&mut stream, "404 Not Found", "text/plain", b"Stream expired", head_only).await;
+    };
+
+    let method = if head_only {
+        reqwest::Method::HEAD
+    } else {
+        reqwest::Method::GET
+    };
+    let mut builder = entry
+        .http
+        .request(method, &entry.upstream_url)
+        .header("User-Agent", &entry.user_agent)
+        .timeout(Duration::from_secs(90));
+    if let Some(rf) = entry.referer.as_deref() {
+        builder = builder.header("Referer", rf);
+    }
+    if let Some(range) = req.headers.get("range") {
+        builder = builder.header("Range", range);
+    }
+
+    let Ok(mut resp) = builder.send().await else {
+        return write_simple_response(&mut stream, "502 Bad Gateway", "text/plain", b"Upstream error", head_only).await;
+    };
+
+    let code = resp.status();
+    let status_line = format!(
+        "{} {}",
+        code.as_u16(),
+        code.canonical_reason().unwrap_or("OK")
+    );
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .filter(|s| !s.is_empty() && !s.contains("octet-stream"))
+        .unwrap_or(&entry.mime_type);
+
+    let mut hdr = format!(
+        "HTTP/1.1 {status_line}\r\n\
+         Content-Type: {content_type}\r\n\
+         Accept-Ranges: bytes\r\n\
+         Access-Control-Allow-Origin: *\r\n\
+         Access-Control-Allow-Headers: *\r\n\
+         Cache-Control: no-cache\r\n\
+         Connection: close\r\n"
+    );
+    if let Some(cl) = resp.headers().get("content-length").and_then(|v| v.to_str().ok()) {
+        hdr.push_str(&format!("Content-Length: {cl}\r\n"));
+    }
+    if let Some(cr) = resp.headers().get("content-range").and_then(|v| v.to_str().ok()) {
+        hdr.push_str(&format!("Content-Range: {cr}\r\n"));
+    }
+    hdr.push_str("\r\n");
+
+    stream.write_all(hdr.as_bytes()).await?;
+    if head_only {
+        return stream.flush().await;
+    }
+
+    while let Ok(Some(chunk)) = resp.chunk().await {
+        if stream.write_all(&chunk).await.is_err() {
+            break;
+        }
+    }
+    stream.flush().await
+}
+
+pub async fn download_audio_bytes(
+    url: &str,
+    clients: &[(String, Client, Option<String>)],
+) -> Result<Vec<u8>, String> {
+    if url.starts_with("http://127.0.0.1:") || url.starts_with("http://localhost:") {
+        let resp = loopback_http_client()
+            .get(url)
+            .send()
+            .await
+            .map_err(|e| format!("Ошибка локального аудио-прокси: {e}"))?;
+        if !resp.status().is_success() {
+            return Err(format!("Локальный аудио-прокси вернул HTTP {}", resp.status()));
+        }
+        return resp
+            .bytes()
+            .await
+            .map(|b| b.to_vec())
+            .map_err(|e| format!("Ошибка чтения потока: {e}"));
+    }
+
+    let mut last_err = String::new();
+    for (label, client, _) in clients {
+        match client.get(url).timeout(Duration::from_secs(45)).send().await {
+            Ok(resp) if resp.status().is_success() => {
+                if let Ok(bytes) = resp.bytes().await {
+                    return Ok(bytes.to_vec());
+                }
+            }
+            Ok(resp) => last_err = format!("{label}: HTTP {}", resp.status()),
+            Err(e) => last_err = format!("{label}: {e}"),
+        }
+    }
+    Err(if last_err.is_empty() {
+        "Не удалось скачать аудиопоток".to_string()
+    } else {
+        format!("Ошибка загрузки трека: {last_err}")
+    })
+}

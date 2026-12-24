@@ -243,7 +243,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.5-tauri-preview',
+      version: '1.5.6-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -929,13 +929,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.5 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.6 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.5',
-      latest_version: 'v1.5.5',
+      current_version: '1.5.6',
+      latest_version: 'v1.5.6',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -981,8 +981,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.5',
-      changelog: '## [1.5.5]\n- Встроен универсальный загрузчик LibreGet выше «Сообщество» (yt-dlp + gallery-dl + ffmpeg, очередь SQLite с дедупликацией, прокси AWG/Tor, Cookies, HTTP-мост :18765, расширение Chrome/Edge/Firefox, перехват во встроенном браузере и экспорт в Lampa ТВ / DLNA).',
+      version: '1.5.6',
+      changelog: '## [1.5.6]\n- Исправлены воспроизведение музыки Hum / «Моя волна» (локальный HTTP Range-прокси 127.0.0.1 через AWG/Tor с пробой первых 2 КБ аудио, настройка mpv IPC и автооткат на WebAudio), обложки и парсинг метаданных InnerTube, а также кнопки, инпуты и карточки альбомов Hum / LibreGet (`.argus-btn` / `.argus-inp`).',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

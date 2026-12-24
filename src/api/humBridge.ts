@@ -189,6 +189,7 @@ export const humBridge = {
       url: '',
       mime_type: 'audio/mp4',
       bitrate: 192,
+      duration_sec: 212,
       client_used: 'Preview Synth',
       proxy_used: 'Preview',
     };

@@ -354,7 +354,7 @@ async fn handle_msx_routes(
     if req.path == "/msx/start.json" {
         let json_body = serde_json::json!({
             "name": "AsrX Media",
-            "version": "1.5.5",
+            "version": "1.5.6",
             "parameter": format!("menu:{base}/msx/menu.json"),
         })
         .to_string();

@@ -207,32 +207,7 @@ pub async fn hum_save_offline(
     let target = dir.join(fname);
 
     let (clients, _) = resolve_hum_clients(&backend.userdata_dir, &backend.process_mgr, &backend.http);
-    let mut downloaded: Option<Vec<u8>> = None;
-    let mut last_err = String::new();
-    for (label, client, _) in clients {
-        match client
-            .get(&stream.url)
-            .timeout(Duration::from_secs(45))
-            .send()
-            .await
-        {
-            Ok(resp) if resp.status().is_success() => {
-                if let Ok(bytes) = resp.bytes().await {
-                    downloaded = Some(bytes.to_vec());
-                    break;
-                }
-            }
-            Ok(resp) => last_err = format!("{label}: HTTP {}", resp.status()),
-            Err(e) => last_err = format!("{label}: {e}"),
-        }
-    }
-    let bytes = downloaded.ok_or_else(|| {
-        if last_err.is_empty() {
-            "Не удалось скачать аудиопоток".to_string()
-        } else {
-            format!("Ошибка загрузки трека: {last_err}")
-        }
-    })?;
+    let bytes = crate::backend::hum_audio_proxy::download_audio_bytes(&stream.url, &clients).await?;
     fs::write(&target, &bytes).map_err(|e| format!("Ошибка сохранения трека: {e}"))?;
     emit_activity(
         &app,

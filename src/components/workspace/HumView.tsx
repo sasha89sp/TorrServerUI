@@ -28,6 +28,52 @@ const FILTER_LABELS: { id: HumSearchFilter; label: string }[] = [
   { id: 'all', label: 'Все' },
 ];
 
+const HumAlbumCover: React.FC<{ url?: string; size?: number }> = ({ url, size = 118 }) => {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [url]);
+
+  if (!url || failed) {
+    return (
+      <div
+        style={{
+          width: '100%',
+          height: size,
+          borderRadius: 4,
+          marginBottom: 6,
+          background: 'linear-gradient(135deg, var(--bg-elevated), var(--bg-input))',
+          border: '1px solid var(--border-soft)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: 'var(--text-dim)',
+        }}
+      >
+        <ArgusIcon name="disc" size={28} />
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={url}
+      alt=""
+      loading="lazy"
+      onError={() => setFailed(true)}
+      style={{
+        width: '100%',
+        height: size,
+        objectFit: 'cover',
+        borderRadius: 4,
+        marginBottom: 6,
+        border: '1px solid var(--border-soft)',
+        display: 'block',
+      }}
+    />
+  );
+};
+
 export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
   const [subView, setSubView] = useState<HumSubView>('explore');
   const [query, setQuery] = useState('');
@@ -160,23 +206,55 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
     }
     return (
       <div style={{ display: 'flex', flexDirection: 'column' }}>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '32px 34px minmax(160px, 1.4fr) minmax(110px, 1fr) 56px 120px',
+            alignItems: 'center',
+            gap: 8,
+            height: 28,
+            padding: '0 10px',
+            background: 'var(--bg-thead)',
+            borderBottom: '1px solid var(--border)',
+            fontSize: 10.5,
+            fontWeight: 500,
+            color: 'var(--text-dim)',
+            textTransform: 'uppercase',
+            letterSpacing: '0.03em',
+          }}
+        >
+          <span />
+          <span />
+          <span>Трек и исполнитель</span>
+          <span>Альбом</span>
+          <span style={{ textAlign: 'right' }}>Время</span>
+          <span style={{ textAlign: 'right' }}>Действия</span>
+        </div>
         {tracks.map((track, idx) => {
           const isCurrent =
             player.currentTrack?.video_id === track.video_id &&
             (!queueMode || idx === player.currentIndex);
+          const displayDuration =
+            isCurrent && player.durationSec > 0 && (!track.duration || track.duration === '—')
+              ? formatHumTime(player.durationSec)
+              : track.duration || '—';
           return (
             <div
               key={`${track.video_id}-${idx}`}
               onDoubleClick={() => void player.playTrack(track, listContext)}
               style={{
                 display: 'grid',
-                gridTemplateColumns: '32px 34px minmax(160px, 1.4fr) minmax(110px, 1fr) 54px auto',
+                gridTemplateColumns: '32px 34px minmax(160px, 1.4fr) minmax(110px, 1fr) 56px 120px',
                 alignItems: 'center',
                 gap: 8,
                 minHeight: 'var(--row-h)',
                 padding: '3px 10px',
                 borderBottom: '1px solid var(--border-row)',
-                background: isCurrent ? 'rgba(var(--accent-rgb), 0.10)' : 'transparent',
+                background: isCurrent
+                  ? 'rgba(var(--accent-rgb), 0.12)'
+                  : idx % 2 === 1
+                    ? 'var(--bg-row-alt)'
+                    : 'transparent',
                 boxShadow: isCurrent ? 'inset 2px 0 0 var(--accent)' : undefined,
                 cursor: 'pointer',
               }}
@@ -303,11 +381,11 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
                 )}
               </div>
 
-              <div className="tnum" style={{ fontSize: 11.5, color: 'var(--text-dim)', textAlign: 'right' }}>
-                {track.duration || '—'}
+              <div className="tnum" style={{ fontSize: 11.5, color: isCurrent ? 'var(--accent)' : 'var(--text-dim)', textAlign: 'right' }}>
+                {displayDuration}
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 3 }}>
                 <button
                   type="button"
                   className="btn-icon"
@@ -374,40 +452,57 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
             <div style={{ fontSize: 11, color: 'var(--text-dim)', textTransform: 'uppercase', marginBottom: 6 }}>
               Альбомы
             </div>
-            <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 2 }}>
-              {albums.map((a) => (
-                <button
-                  key={a.browse_id}
-                  type="button"
-                  onClick={() => void openBrowse(a.browse_id)}
-                  style={{
-                    width: 146,
-                    flexShrink: 0,
-                    textAlign: 'left',
-                    padding: 6,
-                    borderRadius: 'var(--radius)',
-                    border: '1px solid var(--border)',
-                    background: 'var(--bg-surface)',
-                    color: 'var(--text)',
-                    cursor: 'pointer',
-                    fontFamily: 'inherit',
-                  }}
-                >
-                  {a.cover_url && (
-                    <img
-                      src={a.cover_url}
-                      alt=""
-                      style={{ width: '100%', height: 92, objectFit: 'cover', borderRadius: 4, marginBottom: 5 }}
-                    />
-                  )}
-                  <div style={{ fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {a.title}
-                  </div>
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {a.artist || a.year}
-                  </div>
-                </button>
-              ))}
+            <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
+              {albums.map((a) => {
+                const subtitle = [a.artist, a.year].filter(Boolean).join(' · ');
+                return (
+                  <button
+                    key={a.browse_id}
+                    type="button"
+                    onClick={() => void openBrowse(a.browse_id)}
+                    style={{
+                      width: 132,
+                      flexShrink: 0,
+                      textAlign: 'left',
+                      padding: 6,
+                      borderRadius: 'var(--radius)',
+                      border: '1px solid var(--border)',
+                      background: 'var(--bg-surface)',
+                      color: 'var(--text)',
+                      cursor: 'pointer',
+                      fontFamily: 'inherit',
+                      display: 'flex',
+                      flexDirection: 'column',
+                    }}
+                  >
+                    <HumAlbumCover url={a.cover_url} size={118} />
+                    <div
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 600,
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                      title={a.title}
+                    >
+                      {a.title}
+                    </div>
+                    <div
+                      style={{
+                        fontSize: 11,
+                        color: 'var(--text-muted)',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                      title={subtitle}
+                    >
+                      {subtitle || 'Альбом'}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
@@ -418,7 +513,7 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
               <button
                 key={ar.browse_id}
                 type="button"
-                className="btn"
+                className="argus-btn"
                 onClick={() => void openBrowse(ar.browse_id)}
               >
                 <ArgusIcon name="mic" size={12} />
@@ -439,7 +534,7 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
                 <button
                   key={pl.browse_id}
                   type="button"
-                  className="btn"
+                  className="argus-btn"
                   onClick={() => void openBrowse(pl.browse_id)}
                 >
                   <ArgusIcon name="list-music" size={13} />
@@ -472,7 +567,7 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
           <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
             <button
               type="button"
-              className={`btn ${subView === 'explore' ? 'active' : ''}`}
+              className={`argus-btn ${subView === 'explore' ? 'active' : ''}`}
               onClick={() => setSubView('explore')}
             >
               <ArgusIcon name="sparkles" size={13} />
@@ -480,7 +575,7 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
             </button>
             <button
               type="button"
-              className={`btn ${subView === 'search' ? 'active' : ''}`}
+              className={`argus-btn ${subView === 'search' ? 'active' : ''}`}
               onClick={() => setSubView('search')}
             >
               <ArgusIcon name="search" size={13} />
@@ -488,7 +583,7 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
             </button>
             <button
               type="button"
-              className={`btn ${subView === 'queue' ? 'active' : ''}`}
+              className={`argus-btn ${subView === 'queue' ? 'active' : ''}`}
               onClick={() => setSubView('queue')}
             >
               <ArgusIcon name="list-music" size={13} />
@@ -496,7 +591,7 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
             </button>
             <button
               type="button"
-              className={`btn ${subView === 'library' ? 'active' : ''}`}
+              className={`argus-btn ${subView === 'library' ? 'active' : ''}`}
               onClick={() => {
                 refreshLibrary();
                 setSubView('library');
@@ -512,21 +607,21 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
               e.preventDefault();
               void runSearch(filter);
             }}
-            style={{ flex: '1 1 240px', maxWidth: 420, display: 'flex', alignItems: 'center', gap: 4 }}
+            style={{ flex: '1 1 240px', maxWidth: 420, display: 'flex', alignItems: 'center', gap: 5 }}
           >
-            <div style={{ position: 'relative', flex: 1, display: 'flex', alignItems: 'center' }}>
-              <span style={{ position: 'absolute', left: 8, color: 'var(--text-dim)', display: 'inline-flex', pointerEvents: 'none' }}>
+            <div className="search-box" style={{ flex: 1 }}>
+              <span className="search-ico" style={{ left: 9 }}>
                 <ArgusIcon name="search" size={13} />
               </span>
               <input
-                className="inp"
-                style={{ width: '100%', paddingLeft: 26, height: 27 }}
+                className="argus-inp"
+                style={{ width: '100%', paddingLeft: 28, paddingRight: 10, height: 28 }}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Hum: трек, артист, альбом, плейлист YouTube Music…"
               />
             </div>
-            <button type="submit" className="btn primary" disabled={loading}>
+            <button type="submit" className="argus-btn primary" disabled={loading}>
               {loading ? '…' : 'Найти'}
             </button>
           </form>
@@ -539,11 +634,12 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
                 gap: 5,
                 fontSize: 11,
                 color: 'var(--text-muted)',
-                padding: '0 7px',
+                padding: '0 8px',
                 height: 24,
                 borderRadius: 4,
                 border: '1px solid var(--border)',
                 background: 'var(--bg-input)',
+                whiteSpace: 'nowrap',
               }}
               title="Активный маршрут YouTube Music и LRCLIB"
             >
@@ -563,7 +659,7 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
 
             <button
               type="button"
-              className={`btn btn-xs ${player.normalize ? 'accent' : ''}`}
+              className={`argus-btn xs ${player.normalize ? 'accent' : ''}`}
               title="Нормализация громкости ReplayGain"
               onClick={player.toggleNormalize}
             >
@@ -571,7 +667,7 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
             </button>
             <button
               type="button"
-              className={`btn btn-xs ${player.sleepTimerMin > 0 ? 'accent' : ''}`}
+              className={`argus-btn xs ${player.sleepTimerMin > 0 ? 'accent' : ''}`}
               title="Таймер сна с плавным затуханием"
               onClick={player.cycleSleepTimer}
             >
@@ -590,7 +686,7 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
               <button
                 key={f.id}
                 type="button"
-                className={`btn btn-xs ${filter === f.id ? 'active' : ''}`}
+                className={`argus-btn xs ${filter === f.id ? 'active' : ''}`}
                 onClick={() => {
                   setFilter(f.id);
                   if (query.trim()) void runSearch(f.id);
@@ -624,14 +720,14 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
                   {homeData?.tracks.length ? (
                     <button
                       type="button"
-                      className="btn btn-xs accent"
+                      className="argus-btn xs accent"
                       onClick={() => void player.playTrack(homeData.tracks[0], homeData.tracks)}
                     >
                       <ArgusIcon name="play" size={11} />
                       <span>Играть всё</span>
                     </button>
                   ) : null}
-                  <button type="button" className="btn btn-xs" onClick={() => void loadExplore()}>
+                  <button type="button" className="argus-btn xs" onClick={() => void loadExplore()}>
                     <ArgusIcon name="refresh" size={11} />
                     <span>Обновить</span>
                   </button>
@@ -669,7 +765,7 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
                   background: 'var(--bg-surface)',
                 }}
               >
-                <button type="button" className="btn btn-xs" onClick={() => setSubView(searchData ? 'search' : 'explore')}>
+                <button type="button" className="argus-btn xs" onClick={() => setSubView(searchData ? 'search' : 'explore')}>
                   ← Назад
                 </button>
                 {browseData?.cover_url && (
@@ -687,7 +783,7 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
                   <div style={{ display: 'flex', gap: 5 }}>
                     <button
                       type="button"
-                      className="btn primary"
+                      className="argus-btn primary"
                       onClick={() => void player.playTrack(browseData.tracks[0], browseData.tracks)}
                     >
                       <ArgusIcon name="play" size={12} />
@@ -695,7 +791,7 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
                     </button>
                     <button
                       type="button"
-                      className="btn"
+                      className="argus-btn"
                       onClick={() => void player.startRadioFromTrack(browseData.tracks[0])}
                     >
                       <ArgusIcon name="radio" size={12} />
@@ -731,11 +827,11 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
                   </span>
                 </span>
                 <div style={{ display: 'flex', gap: 5 }}>
-                  <button type="button" className="btn btn-xs" onClick={player.toggleRadio}>
+                  <button type="button" className="argus-btn xs" onClick={player.toggleRadio}>
                     <ArgusIcon name="radio" size={11} />
                     <span>{player.radioEnabled ? 'Выкл радио' : 'Вкл радио'}</span>
                   </button>
-                  <button type="button" className="btn btn-xs rose" onClick={player.clearQueue}>
+                  <button type="button" className="argus-btn xs rose" onClick={player.clearQueue}>
                     Очистить
                   </button>
                 </div>
@@ -758,14 +854,14 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
                 <div style={{ display: 'flex', gap: 5 }}>
                   <button
                     type="button"
-                    className={`btn btn-xs ${libTab === 'liked' ? 'active' : ''}`}
+                    className={`argus-btn xs ${libTab === 'liked' ? 'active' : ''}`}
                     onClick={() => setLibTab('liked')}
                   >
                     Любимые ({likedTracks.length})
                   </button>
                   <button
                     type="button"
-                    className={`btn btn-xs ${libTab === 'history' ? 'active' : ''}`}
+                    className={`argus-btn xs ${libTab === 'history' ? 'active' : ''}`}
                     onClick={() => setLibTab('history')}
                   >
                     История ({historyTracks.length})
@@ -774,7 +870,7 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
                 {libTab === 'history' && historyTracks.length > 0 && (
                   <button
                     type="button"
-                    className="btn btn-xs rose"
+                    className="argus-btn xs rose"
                     onClick={() =>
                       void humBridge.clearHistory().then(() => {
                         refreshLibrary();
@@ -935,7 +1031,7 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <button
             type="button"
-            className={`btn btn-xs ${player.radioEnabled ? 'accent' : ''}`}
+            className={`argus-btn xs ${player.radioEnabled ? 'accent' : ''}`}
             onClick={player.toggleRadio}
             title="Автоподбор следующих треков (Hum Radio)"
           >
@@ -955,7 +1051,7 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
           />
           <button
             type="button"
-            className={`btn btn-xs ${showLyrics ? 'active' : ''}`}
+            className={`argus-btn xs ${showLyrics ? 'active' : ''}`}
             onClick={() => setShowLyrics((v) => !v)}
             title="Синхронизированный текст песни LRCLIB"
           >

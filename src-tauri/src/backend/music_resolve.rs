@@ -402,18 +402,28 @@ fn collect_ytm_rows(node: &Value, out: &mut Vec<Value>, limit: usize) {
     }
 }
 
-pub async fn resolve_music_stream_url(http: &Client, userdata_dir: &Path, raw: &str) -> Result<String, String> {
+pub async fn resolve_music_stream_url(
+    http: &Client,
+    userdata_dir: &Path,
+    process_mgr: &crate::backend::process_mgr::ProcessManager,
+    raw: &str,
+) -> Result<String, String> {
     let trimmed = raw.trim();
     if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
         return Ok(trimmed.to_string());
     }
     if let Some(vid) = trimmed.strip_prefix("ytm://") {
+        if let Ok(resolved) =
+            crate::backend::hum_ytm::hum_resolve_stream(userdata_dir, process_mgr, http, vid).await
+        {
+            return Ok(resolved.url);
+        }
         let exe = find_ytdlp_exe(userdata_dir)
-            .ok_or_else(|| "Для потоков YouTube Music требуется yt-dlp.exe".to_string())?;
+            .ok_or_else(|| "Для потоков YouTube Music требуется yt-dlp.exe или доступ к YouTube".to_string())?;
         let page = format!("https://music.youtube.com/watch?v={vid}");
         return ytdlp_resolve_url(&exe, &page)
             .await
-            .ok_or_else(|| "yt-dlp не смог получить ссылку на аудиопоток".to_string());
+            .ok_or_else(|| "Не удалось получить ссылку на аудиопоток YouTube Music".to_string());
     }
     if let Some(trans_url) = trimmed.strip_prefix("sc-resolve://") {
         let cid = soundcloud_client_id(http).await.ok_or_else(|| "SoundCloud client_id недоступен".to_string())?;

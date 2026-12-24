@@ -11,7 +11,10 @@ pub mod diagnostics;
 pub mod diagnostics_procs;
 pub mod dlna_cast;
 pub mod dlna_server;
+pub mod hum_audio_proxy;
 pub mod hum_lyrics;
+pub mod hum_stream;
+pub mod hum_types;
 pub mod hum_ytm;
 pub mod hum_ytm_parse;
 pub mod lan_bridge;
@@ -92,7 +95,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.5.5 (Tauri v2)")
+            .user_agent("AsrX/1.5.6 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 

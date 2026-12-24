@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.5.5"
+version: "1.5.6"
 current_stage: 8
 last_updated: "2026-12-24"
 next_action: >
+  Починены воспроизведение музыки (Hum и «Моя волна»), метаданные InnerTube и дизайн вкладок Hum / LibreGet (ADR-123, версия `1.5.5 → 1.5.6`):
+  (1) Аудиопрокси и резолвер (`hum_audio_proxy.rs`, `hum_stream.rs`, `hum_types.rs`, `hum_ytm.rs`, `music_resolve.rs`, `commands_hum.rs`, `commands_music.rs`): поднят loopback HTTP/1.1 Range-прокси `127.0.0.1:0/hum/<token>` через активный AWG/Tor `reqwest::Client` с корректным `User-Agent`, добавлена предварительная проба `Range: bytes=0-2047` (отсекает 403/HTML от YouTube и корректно переключает `ANDROID_VR` / `TVHTML5_SIMPLY_EMBEDDED_PLAYER` / `IOS` / `yt-dlp`), а `duration_sec` передаётся в плеер. Все `.rs` файлы проверены (`<= 500` строк).
+  (2) Плееры `mpv` + `WebAudio` (`mpv_ipc.rs`, `useHumPlayer.ts`, `useMusicDeck.ts`, `hum.ts`, `humBridge.ts`): добавлены флаги `--ytdl=no --cache=yes --force-seekable=yes`, ожидание готовности named pipe/socket и `idle_active`/`buffering` в `HumMpvStatus`; добавлен автооткат на `WebAudio` при сбое или отсутствии `mpv` и корректный сброс `<audio>` (`removeAttribute('src')`).
+  (3) Парсер InnerTube (`hum_ytm_parse.rs`): добавлен разбор обложек из `thumbnailRenderer` (`musicThumbnailRenderer`/`croppedSquareThumbnailRenderer`), слияние со-исполнителей и очистка колонки альбома от мусора (`"и"`, `"1,4 млн просмотров"`).
+  (4) Дизайн UI (`HumView.tsx`, `HumLyricsPanel.tsx`, `LibreGetView.tsx`): классы `.btn`/`.btn-xs`/`.inp` заменены на `.argus-btn`/`.argus-btn xs`/`.argus-inp`, выровнена строка поиска `.search-box`, добавлены карточки альбомов с fallback-обложкой, заголовки столбцов таблицы треков и отображение длительности активного трека. Следующий шаг: проверить сборку Windows/Android/macOS в GitHub Actions (`build-tauri.yml`).
   Встроен универсальный загрузчик LibreGet выше «Сообщество» + добавлен сайдкар gallery-dl (ADR-122, версия `1.5.4 → 1.5.5`):
   (1) CI и сайдкары: `gallery-dl` добавлен в `src-tauri/src/backend/sidecars.rs`, `.github/workflows/build-tauri.yml`, `.github/scripts/bundle_sidecars_win.ps1`, `.github/scripts/bundle_sidecars_macos.py` и `src/components/settings/SidecarHubPanel.tsx`.
   (2) Rust-бэкенд и БД (`libreget_types.rs`, `db_libreget.rs`, `libreget_probe.rs`, `libreget_runner.rs`, `libreget_runner_args.rs`, `libreget_bridge.rs`, `commands_libreget.rs`, `db.rs`, `mod.rs`, `lib.rs`): таблицы `asrx_libreget_tasks` и `asrx_libreget_archive`, анализ и очередь `yt-dlp`/`gallery-dl` с прокси AWG/Tor и cookies (`UserData/libreget/cookies/`), HTTP-мост `:18765`, экспорт Manifest V3 расширения в `UserData/modules/libreget-extension/`, команда `libreget_get_lan_url` и 18 Tauri IPC-команд.

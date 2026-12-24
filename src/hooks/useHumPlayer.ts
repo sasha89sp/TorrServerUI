@@ -126,6 +126,10 @@ export function useHumPlayer(
   const radioBusyRef = useRef(false);
   const playReqSeqRef = useRef(0);
   const eofHandledRef = useRef(false);
+  const activeUrlRef = useRef('');
+  const activeTrackIdRef = useRef('');
+  const mpvLoadAtRef = useRef(0);
+  const mpvFallbackDoneRef = useRef(false);
   const nextTrackRef = useRef<() => Promise<void>>(async () => undefined);
   const prevTrackRef = useRef<() => Promise<void>>(async () => undefined);
   const togglePlayRef = useRef<() => Promise<void>>(async () => undefined);
@@ -192,8 +196,12 @@ export function useHumPlayer(
       void nextTrackRef.current();
     };
     const onError = () => {
-      if (audio.src) {
-        onToast('Hum: поток недоступен или истёк, переход к следующему треку');
+      const currentSrc = audio.getAttribute('src') || '';
+      if (currentSrc) {
+        if (activeTrackIdRef.current) {
+          prefetchRef.current.delete(activeTrackIdRef.current);
+        }
+        onToast('Hum: не удалось воспроизвести поток (проверьте AWG/Tor или переключите движок)');
         setIsPlaying(false);
       }
     };
@@ -205,7 +213,8 @@ export function useHumPlayer(
     audio.addEventListener('error', onError);
     return () => {
       audio.pause();
-      audio.src = '';
+      audio.removeAttribute('src');
+      audio.load();
       audio.removeEventListener('loadedmetadata', onMeta);
       audio.removeEventListener('durationchange', onMeta);
       audio.removeEventListener('timeupdate', onTime);
@@ -220,7 +229,8 @@ export function useHumPlayer(
     if (!isPlaying) return;
     if (engineMode === 'mpv' && isTauriRuntime()) return;
     const a = audioRef.current;
-    if (a && a.src && a.src.startsWith('http')) return;
+    const curSrc = a?.getAttribute('src') || '';
+    if (curSrc.startsWith('http')) return;
     const id = window.setInterval(() => {
       setProgressSec((prev) => {
         if (prev + 1 >= durationSec) {
@@ -233,29 +243,73 @@ export function useHumPlayer(
     return () => window.clearInterval(id);
   }, [isPlaying, engineMode, durationSec]);
 
-  // Poll headless mpv IPC status when engineMode === 'mpv'
+  // Poll headless mpv IPC status when engineMode === 'mpv' (with auto fallback to WebAudio if mpv stalls/fails)
   useEffect(() => {
-    if (engineMode !== 'mpv' || !isTauriRuntime() || !currentTrack) return;
+    if (engineMode !== 'mpv' || !isTauriRuntime() || !currentTrack || !isPlaying) return;
     const id = window.setInterval(() => {
       void humBridge
         .mpvStatus()
         .then((st) => {
-          if (!st.connected) return;
-          setProgressSec(st.position_secs || 0);
+          const fallbackToWebAudio = (reason: string) => {
+            if (mpvFallbackDoneRef.current) return;
+            const audio = audioRef.current;
+            const fallbackUrl = activeUrlRef.current;
+            if (!audio || !fallbackUrl) {
+              setIsPlaying(false);
+              onToast(reason);
+              return;
+            }
+            mpvFallbackDoneRef.current = true;
+            audio.src = fallbackUrl;
+            audio.volume = effectiveVolume(1.0);
+            void audio.play().then(
+              () => {
+                onToast(reason);
+              },
+              () => {
+                setIsPlaying(false);
+                onToast('Не удалось воспроизвести поток через mpv и WebAudio');
+              }
+            );
+          };
+
+          if (mpvFallbackDoneRef.current) return;
+
+          if (!st.connected) {
+            if (!loadingStream && mpvLoadAtRef.current > 0 && Date.now() - mpvLoadAtRef.current > 4500) {
+              fallbackToWebAudio('mpv.exe не отвечает — переключено на WebAudio');
+            }
+            return;
+          }
+
           if (st.duration_secs > 1) setRealDurSec(Math.round(st.duration_secs));
+          if (!st.idle_active) {
+            setProgressSec(st.position_secs || 0);
+          }
+
           if (st.eof_reached) {
             if (!eofHandledRef.current) {
               eofHandledRef.current = true;
               void nextTrackRef.current();
             }
-          } else {
-            eofHandledRef.current = false;
+            return;
+          }
+
+          eofHandledRef.current = false;
+          if (
+            st.idle_active &&
+            !loadingStream &&
+            mpvLoadAtRef.current > 0 &&
+            Date.now() - mpvLoadAtRef.current > 1500 &&
+            (st.position_secs || 0) < 2
+          ) {
+            fallbackToWebAudio('mpv не открыл поток — переключено на WebAudio');
           }
         })
         .catch(() => undefined);
     }, 450);
     return () => window.clearInterval(id);
-  }, [engineMode, currentTrack]);
+  }, [engineMode, currentTrack, isPlaying, loadingStream, effectiveVolume, onToast]);
 
   // Sleep timer countdown with 5s smooth fade-out
   useEffect(() => {
@@ -381,6 +435,9 @@ export function useHumPlayer(
     async (track: HumTrack) => {
       const reqId = ++playReqSeqRef.current;
       eofHandledRef.current = false;
+      mpvFallbackDoneRef.current = false;
+      activeTrackIdRef.current = track.video_id;
+      activeUrlRef.current = '';
       setLoadingStream(true);
       setProgressSec(0);
       setRealDurSec(track.duration_sec || 0);
@@ -390,7 +447,22 @@ export function useHumPlayer(
         const resolved = cached ?? (await humBridge.resolveStream(track.video_id));
         if (playReqSeqRef.current !== reqId) return;
         prefetchRef.current.set(track.video_id, resolved);
+        activeUrlRef.current = resolved.url;
         setStreamInfo(resolved);
+
+        if (resolved.duration_sec && resolved.duration_sec > 1) {
+          const rDur = Math.round(resolved.duration_sec);
+          setRealDurSec(rDur);
+          if (!track.duration_sec) {
+            setQueue((prev) =>
+              prev.map((t) =>
+                t.video_id === track.video_id && !t.duration_sec
+                  ? { ...t, duration_sec: rDur, duration: formatHumTime(rDur) }
+                  : t
+              )
+            );
+          }
+        }
 
         void humBridge
           .recordPlay(track)
@@ -401,14 +473,31 @@ export function useHumPlayer(
         if (engineMode === 'mpv' && isTauriRuntime() && resolved.url) {
           if (audio) {
             audio.pause();
-            audio.src = '';
+            audio.removeAttribute('src');
+            audio.load();
           }
-          await humBridge.mpvPlay(
-            resolved.url,
-            `${track.artist} — ${track.title}`,
-            effectiveVolume(1.0) * 100,
-            normalize
-          );
+          mpvLoadAtRef.current = Date.now();
+          try {
+            await humBridge.mpvPlay(
+              resolved.url,
+              `${track.artist} — ${track.title}`,
+              effectiveVolume(1.0) * 100,
+              normalize
+            );
+          } catch (mpvErr) {
+            if (playReqSeqRef.current !== reqId) return;
+            if (audio) {
+              mpvFallbackDoneRef.current = true;
+              audio.src = resolved.url;
+              audio.volume = effectiveVolume(1.0);
+              await audio.play().catch(() => {
+                throw mpvErr;
+              });
+              onToast('mpv недоступен — воспроизведение через WebAudio');
+            } else {
+              throw mpvErr;
+            }
+          }
           if (playReqSeqRef.current !== reqId) return;
           setIsPlaying(true);
         } else {
@@ -416,6 +505,7 @@ export function useHumPlayer(
             audio.src = resolved.url;
             audio.volume = effectiveVolume(1.0);
             await audio.play().catch(() => {
+              prefetchRef.current.delete(track.video_id);
               throw new Error('Не удалось запустить воспроизведение аудиопотока');
             });
           } else if (audio && resolved.url && resolved.url.startsWith('http')) {

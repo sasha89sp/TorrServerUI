@@ -67,6 +67,7 @@ export interface HumStreamResult {
   url: string;
   mime_type: string;
   bitrate: number;
+  duration_sec?: number;
   client_used: string;
   proxy_used: string;
 }
@@ -104,4 +105,6 @@ export interface HumMpvStatus {
   paused: boolean;
   eof_reached: boolean;
   volume: number;
+  idle_active?: boolean;
+  buffering?: boolean;
 }

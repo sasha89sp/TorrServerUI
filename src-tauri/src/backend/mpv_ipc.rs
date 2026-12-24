@@ -118,6 +118,8 @@ pub struct HumMpvStatus {
     pub paused: bool,
     pub eof_reached: bool,
     pub volume: f64,
+    pub idle_active: bool,
+    pub buffering: bool,
 }
 
 pub fn hum_ipc_path() -> String {
@@ -222,6 +224,11 @@ pub fn hum_mpv_play(
         .arg("--idle=yes")
         .arg("--keep-open=yes")
         .arg("--audio-display=no")
+        .arg("--ytdl=no")
+        .arg("--cache=yes")
+        .arg("--demuxer-max-bytes=24M")
+        .arg("--network-timeout=15")
+        .arg("--force-seekable=yes")
         .arg(format!("--volume={vol:.0}"))
         .arg(format!("--replaygain={rg_val}"))
         .arg(format!("--force-media-title={title}"))
@@ -242,6 +249,14 @@ pub fn hum_mpv_play(
     crate::platform::process_guard::assign_child(&child, true);
     let pid = child.id();
     crate::backend::process_mgr::ProcessManager::record_auxiliary_pid(userdata_dir, "hum_mpv", pid);
+
+    // Wait briefly so the IPC named pipe / Unix socket exists before UI status polling starts.
+    for _ in 0..16 {
+        if ipc_get_property(&ipc_path, "idle-active").is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(55));
+    }
     Ok(pid)
 }
 
@@ -254,7 +269,7 @@ pub fn hum_mpv_command(args: Vec<Value>) -> Result<Value, String> {
 
 pub fn hum_mpv_status() -> HumMpvStatus {
     let ipc_path = hum_ipc_path();
-    let Some(pos_val) = ipc_get_property(&ipc_path, "time-pos") else {
+    let Some(idle_val) = ipc_get_property(&ipc_path, "idle-active") else {
         return HumMpvStatus {
             connected: false,
             position_secs: 0.0,
@@ -262,8 +277,28 @@ pub fn hum_mpv_status() -> HumMpvStatus {
             paused: false,
             eof_reached: false,
             volume: 85.0,
+            idle_active: false,
+            buffering: false,
         };
     };
+    let idle_active = idle_val.as_bool().unwrap_or(false);
+    if idle_active {
+        let volume = ipc_get_property(&ipc_path, "volume")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(85.0);
+        return HumMpvStatus {
+            connected: true,
+            position_secs: 0.0,
+            duration_secs: 0.0,
+            paused: false,
+            eof_reached: false,
+            volume,
+            idle_active: true,
+            buffering: false,
+        };
+    }
+
+    let pos_opt = ipc_get_property(&ipc_path, "time-pos").and_then(|v| v.as_f64());
     let dur = ipc_get_property(&ipc_path, "duration")
         .and_then(|v| v.as_f64())
         .unwrap_or(0.0);
@@ -273,15 +308,20 @@ pub fn hum_mpv_status() -> HumMpvStatus {
     let eof_reached = ipc_get_property(&ipc_path, "eof-reached")
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
+    let paused_cache = ipc_get_property(&ipc_path, "paused-for-cache")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
     let volume = ipc_get_property(&ipc_path, "volume")
         .and_then(|v| v.as_f64())
         .unwrap_or(85.0);
     HumMpvStatus {
         connected: true,
-        position_secs: pos_val.as_f64().unwrap_or(0.0),
+        position_secs: pos_opt.unwrap_or(0.0),
         duration_secs: dur,
         paused,
         eof_reached,
         volume,
+        idle_active: false,
+        buffering: pos_opt.is_none() || paused_cache,
     }
 }

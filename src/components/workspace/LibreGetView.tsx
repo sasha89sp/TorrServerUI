@@ -328,7 +328,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
               <button
                 type="button"
-                className="btn btn-xs"
+                className="argus-btn xs"
                 onClick={() => !tools.ytdlp_found && void handleInstallTool('ytdlp')}
                 disabled={installingTool === 'ytdlp'}
                 title={tools.ytdlp_found ? tools.ytdlp_path : 'Нажмите, чтобы скачать yt-dlp'}
@@ -341,7 +341,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
               </button>
               <button
                 type="button"
-                className="btn btn-xs"
+                className="argus-btn xs"
                 onClick={() => !tools.gallerydl_found && void handleInstallTool('gallerydl')}
                 disabled={installingTool === 'gallerydl'}
                 title={tools.gallerydl_found ? tools.gallerydl_path : 'Нажмите, чтобы скачать gallery-dl'}
@@ -369,7 +369,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           <button
             type="button"
-            className={`btn btn-xs ${bridge?.running ? 'accent' : ''}`}
+            className={`argus-btn xs ${bridge?.running ? 'accent' : ''}`}
             onClick={() => void handleToggleBridge()}
             title={bridge?.endpoint || 'HTTP-мост для перехвата из браузера'}
           >
@@ -379,7 +379,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
           </button>
           <button
             type="button"
-            className="btn btn-xs"
+            className="argus-btn xs"
             onClick={() => void handleOpenInAppBrowser()}
             title="Открыть сайт во встроенном WebView-браузере с кнопкой «⬇ В LibreGet»"
           >
@@ -388,7 +388,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
           </button>
           <button
             type="button"
-            className={`btn btn-xs ${showExtModal ? 'accent' : ''}`}
+            className={`argus-btn xs ${showExtModal ? 'accent' : ''}`}
             onClick={() => setShowExtModal((v) => !v)}
           >
             <ArgusIcon name="layers" size={12} />
@@ -396,7 +396,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
           </button>
           <button
             type="button"
-            className={`btn btn-xs ${showSettings ? 'accent' : ''}`}
+            className={`argus-btn xs ${showSettings ? 'accent' : ''}`}
             onClick={() => setShowSettings((v) => !v)}
           >
             <ArgusIcon name="sliders" size={12} />
@@ -418,13 +418,13 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
           flexShrink: 0,
         }}
       >
-        <button type="button" className="btn" onClick={() => void handlePaste()} title="Вставить ссылку из буфера">
+        <button type="button" className="argus-btn" onClick={() => void handlePaste()} title="Вставить ссылку из буфера">
           <ArgusIcon name="copy" size={13} />
           Вставить
         </button>
         <input
           type="text"
-          className="inp"
+          className="argus-inp"
           style={{ flex: '1 1 280px', minWidth: 200 }}
           value={urlInput}
           onChange={(e) => setUrlInput(e.target.value)}
@@ -455,11 +455,11 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
             </option>
           ))}
         </select>
-        <button type="button" className="btn" onClick={() => void handleProbe()} disabled={probing}>
+        <button type="button" className="argus-btn" onClick={() => void handleProbe()} disabled={probing}>
           <ArgusIcon name="search" size={13} />
           {probing ? 'Анализ…' : 'Проверить'}
         </button>
-        <button type="button" className="btn primary" onClick={() => void handleStartDownload()}>
+        <button type="button" className="argus-btn primary" onClick={() => void handleStartDownload()}>
           <ArgusIcon name="libreget" size={13} />
           Скачать
         </button>
@@ -492,20 +492,20 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
               3. Расширение автоматически перехватывает потоки <span className="mono">.m3u8 / .mpd / .mp4</span> на вкладке и отправляет URL + Cookies на мост <span className="mono">{bridge?.endpoint}</span>.
             </div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
-              <button type="button" className="btn accent" onClick={() => void handleExportExtension()}>
+              <button type="button" className="argus-btn accent" onClick={() => void handleExportExtension()}>
                 <ArgusIcon name="folder" size={13} />
                 Экспортировать расширение и открыть папку
               </button>
               <div style={{ display: 'inline-flex', gap: 4, flex: '1 1 200px' }}>
                 <input
                   type="text"
-                  className="inp"
+                  className="argus-inp"
                   style={{ flex: 1, height: 26 }}
                   value={browserUrl}
                   onChange={(e) => setBrowserUrl(e.target.value)}
                   placeholder="https://..."
                 />
-                <button type="button" className="btn" onClick={() => void handleOpenInAppBrowser()}>
+                <button type="button" className="argus-btn" onClick={() => void handleOpenInAppBrowser()}>
                   Открыть внутри AsrX
                 </button>
               </div>
@@ -519,18 +519,18 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
             <div style={{ display: 'flex', gap: 6 }}>
               <input
                 type="text"
-                className="inp"
+                className="argus-inp"
                 style={{ width: 170, height: 26 }}
                 value={cookieDomain}
                 onChange={(e) => setCookieDomain(e.target.value)}
                 placeholder="Домен (vk.com, youtube.com)"
               />
-              <button type="button" className="btn accent" onClick={() => void handleImportCookies()}>
+              <button type="button" className="argus-btn accent" onClick={() => void handleImportCookies()}>
                 Сохранить Cookies
               </button>
             </div>
             <textarea
-              className="inp"
+              className="argus-inp"
               rows={2}
               style={{ height: 52, padding: '6px 8px', resize: 'vertical', fontFamily: 'var(--font-mono)', fontSize: 11 }}
               value={cookieText}
@@ -558,7 +558,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
             <span style={{ fontSize: 11.5, color: 'var(--text-muted)', minWidth: 110 }}>Папка загрузок:</span>
             <input
               type="text"
-              className="inp"
+              className="argus-inp"
               style={{ flex: '1 1 280px', height: 26 }}
               value={cfg.save_dir}
               onChange={(e) => setCfg({ ...cfg, save_dir: e.target.value })}
@@ -566,7 +566,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
             />
             <button
               type="button"
-              className="btn"
+              className="argus-btn"
               onClick={() =>
                 void libregetBridge.pickFolder().then((picked) => {
                   if (picked) setCfg({ ...cfg, save_dir: picked });
@@ -577,7 +577,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
             </button>
             <button
               type="button"
-              className="btn"
+              className="argus-btn"
               onClick={() => void libregetBridge.openFolder(cfg.save_dir || tools?.save_dir)}
             >
               <ArgusIcon name="folder" size={12} />
@@ -621,7 +621,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
               Порт моста:
               <input
                 type="number"
-                className="inp"
+                className="argus-inp"
                 style={{ width: 72, height: 24 }}
                 value={cfg.bridge_port}
                 onChange={(e) => setCfg({ ...cfg, bridge_port: Number(e.target.value) || 18765 })}
@@ -629,7 +629,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
             </label>
             <button
               type="button"
-              className="btn primary"
+              className="argus-btn primary"
               style={{ marginLeft: 'auto' }}
               onClick={() => void handleSaveConfig({ ...cfg, default_quality: quality, embed_subs: embedSubs })}
             >
@@ -703,11 +703,11 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
                   Субтитры ({probe.subtitles.slice(0, 4).join(', ')})
                 </label>
               )}
-              <button type="button" className="btn primary" onClick={() => void handleStartDownload({ useProbe: true })}>
+              <button type="button" className="argus-btn primary" onClick={() => void handleStartDownload({ useProbe: true })}>
                 <ArgusIcon name="libreget" size={13} />
                 Начать загрузку
               </button>
-              <button type="button" className="btn" onClick={() => setProbe(null)}>
+              <button type="button" className="argus-btn" onClick={() => setProbe(null)}>
                 Скрыть
               </button>
             </div>
@@ -740,7 +740,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
             <button
               key={fid}
               type="button"
-              className={`btn btn-xs ${filter === fid ? 'accent' : ''}`}
+              className={`argus-btn xs ${filter === fid ? 'accent' : ''}`}
               onClick={() => setFilter(fid)}
             >
               {flabel}
@@ -751,7 +751,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <input
             type="text"
-            className="inp"
+            className="argus-inp"
             style={{ width: 200, height: 24, fontSize: 11.5 }}
             value={taskSearch}
             onChange={(e) => setTaskSearch(e.target.value)}
@@ -759,7 +759,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
           />
           <button
             type="button"
-            className="btn btn-xs"
+            className="argus-btn xs"
             onClick={() =>
               void libregetBridge.openFolder(cfg?.save_dir || tools?.save_dir).catch(() => undefined)
             }
@@ -770,7 +770,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
           {counts.done + counts.error > 0 && (
             <button
               type="button"
-              className="btn btn-xs"
+              className="argus-btn xs"
               onClick={() =>
                 void libregetBridge.clearCompleted().then(() => refreshAll())
               }
@@ -911,7 +911,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
                     <>
                       <button
                         type="button"
-                        className="btn btn-xs accent"
+                        className="argus-btn xs accent"
                         onClick={() =>
                           void libregetBridge
                             .playFile(t.file_path)
@@ -925,7 +925,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
                       </button>
                       <button
                         type="button"
-                        className="btn btn-xs"
+                        className="argus-btn xs"
                         onClick={() => void handleCastTask(t)}
                         title="Отправить на Smart TV (Samsung / Philips / DLNA)"
                       >
@@ -937,7 +937,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
                   {(t.file_path || t.output_dir) && (
                     <button
                       type="button"
-                      className="btn btn-xs"
+                      className="argus-btn xs"
                       onClick={() => void libregetBridge.openFolder(t.file_path || t.output_dir)}
                       title="Открыть папку с файлом"
                     >
@@ -947,7 +947,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
                   {(t.status === 'downloading' || t.status === 'queued') && (
                     <button
                       type="button"
-                      className="btn btn-xs"
+                      className="argus-btn xs"
                       onClick={() =>
                         void libregetBridge.pauseTask(t.id).then(() => refreshAll())
                       }
@@ -959,7 +959,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
                   {(t.status === 'error' || t.status === 'paused') && (
                     <button
                       type="button"
-                      className="btn btn-xs"
+                      className="argus-btn xs"
                       onClick={() =>
                         void libregetBridge.retryTask(t.id).then(() => refreshAll())
                       }
@@ -970,7 +970,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
                   )}
                   <button
                     type="button"
-                    className="btn btn-xs"
+                    className="argus-btn xs"
                     onClick={() =>
                       void libregetBridge
                         .removeTask(t.id)

@@ -215,7 +215,7 @@ export const HumLyricsPanel: React.FC<HumLyricsPanelProps> = ({
               >
                 {streamInfo && (
                   <span>
-                    {streamInfo.bitrate} kbps · {streamInfo.client_used} ({streamInfo.proxy_used})
+                    {streamInfo.bitrate} kbps · {streamInfo.client_used === 'ANDROID_VR' ? 'YT VR' : streamInfo.client_used === 'TVHTML5_SIMPLY_EMBEDDED_PLAYER' ? 'YT TV' : streamInfo.client_used} ({streamInfo.proxy_used})
                   </span>
                 )}
                 {nextVideoId && prefetchedVideoId === nextVideoId && (

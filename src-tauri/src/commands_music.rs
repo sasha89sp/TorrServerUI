@@ -175,7 +175,13 @@ pub async fn music_resolve_stream_url(
     backend: State<'_, Arc<BackendState>>,
     stream_url: String,
 ) -> Result<String, String> {
-    resolve_music_stream_url(&backend.http, &backend.userdata_dir, &stream_url).await
+    resolve_music_stream_url(
+        &backend.http,
+        &backend.userdata_dir,
+        &backend.process_mgr,
+        &stream_url,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -186,8 +192,19 @@ pub async fn music_save_track_offline(
     artist: String,
     title: String,
 ) -> Result<String, String> {
-    let direct_url = resolve_music_stream_url(&backend.http, &backend.userdata_dir, &stream_url).await?;
-    let saved = save_music_track_offline(&backend.http, &backend.userdata_dir, &direct_url, &artist, &title).await?;
+    let direct_url = resolve_music_stream_url(
+        &backend.http,
+        &backend.userdata_dir,
+        &backend.process_mgr,
+        &stream_url,
+    )
+    .await?;
+    let client = if direct_url.starts_with("http://127.0.0.1:") || direct_url.starts_with("http://localhost:") {
+        reqwest::Client::builder().no_proxy().build().unwrap_or_else(|_| backend.http.clone())
+    } else {
+        backend.http.clone()
+    };
+    let saved = save_music_track_offline(&client, &backend.userdata_dir, &direct_url, &artist, &title).await?;
     emit_activity(
         &app,
         &backend.userdata_dir,

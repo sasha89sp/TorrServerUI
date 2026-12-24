@@ -124,7 +124,8 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
       }
       if (audioRef.current) {
         audioRef.current.pause();
-        audioRef.current.src = '';
+        audioRef.current.removeAttribute('src');
+        audioRef.current.load();
       }
     };
   }, []);
@@ -267,7 +268,8 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
       currentAudioSrcRef.current = '';
       if (audioRef.current) {
         audioRef.current.pause();
-        audioRef.current.src = '';
+        audioRef.current.removeAttribute('src');
+        audioRef.current.load();
       }
       return;
     }

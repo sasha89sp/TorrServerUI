@@ -3,121 +3,10 @@
 
 use std::collections::HashSet;
 
-use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+pub use crate::backend::hum_types::*;
 use crate::backend::music_resolve::format_dur_mmss;
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct HumTrack {
-    pub video_id: String,
-    pub title: String,
-    pub artist: String,
-    pub artist_id: Option<String>,
-    pub album: String,
-    pub album_id: Option<String>,
-    pub duration: String,
-    pub duration_sec: u64,
-    pub cover_url: String,
-    pub source: String,
-    pub playlist_id: Option<String>,
-    pub liked: bool,
-}
-
-impl HumTrack {
-    #[allow(clippy::too_many_arguments)]
-    pub fn minimal(
-        video_id: String,
-        title: String,
-        artist: String,
-        album: String,
-        duration_sec: u64,
-        cover_url: String,
-        source: String,
-        liked: bool,
-    ) -> Self {
-        Self {
-            video_id,
-            title,
-            artist,
-            artist_id: None,
-            album,
-            album_id: None,
-            duration: if duration_sec > 0 { format_dur_mmss(duration_sec) } else { "—".to_string() },
-            duration_sec,
-            cover_url,
-            source,
-            playlist_id: None,
-            liked,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct HumAlbum {
-    pub browse_id: String,
-    pub title: String,
-    pub artist: String,
-    pub year: String,
-    pub cover_url: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct HumArtist {
-    pub browse_id: String,
-    pub name: String,
-    pub subscribers: String,
-    pub cover_url: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct HumPlaylist {
-    pub browse_id: String,
-    pub title: String,
-    pub author: String,
-    pub item_count: String,
-    pub cover_url: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct HumSearchResult {
-    pub query: String,
-    pub filter: String,
-    pub proxy_used: String,
-    pub tracks: Vec<HumTrack>,
-    pub albums: Vec<HumAlbum>,
-    pub artists: Vec<HumArtist>,
-    pub playlists: Vec<HumPlaylist>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct HumBrowseResult {
-    pub browse_id: String,
-    pub kind: String,
-    pub title: String,
-    pub subtitle: String,
-    pub cover_url: String,
-    pub tracks: Vec<HumTrack>,
-    pub albums: Vec<HumAlbum>,
-    pub playlists: Vec<HumPlaylist>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct HumStreamResult {
-    pub video_id: String,
-    pub url: String,
-    pub mime_type: String,
-    pub bitrate: u32,
-    pub client_used: String,
-    pub proxy_used: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct HumProxyInfo {
-    pub mode: String,
-    pub label: String,
-    pub proxy_url: Option<String>,
-}
 
 pub(crate) fn remix_context() -> Value {
     json!({
@@ -144,16 +33,32 @@ pub(crate) fn parse_duration_sec(text: &str) -> u64 {
 }
 
 pub(crate) fn best_thumb(v: &Value) -> String {
-    let arr = v
-        .get("thumbnail")
-        .and_then(|t| t.get("musicThumbnailRenderer"))
-        .and_then(|m| m.get("thumbnail"))
-        .and_then(|t| t.get("thumbnails"))
-        .or_else(|| v.get("thumbnail").and_then(|t| t.get("thumbnails")))
-        .and_then(Value::as_array);
-    if let Some(items) = arr {
-        if let Some(raw) = items.last().and_then(|x| x.get("url")).and_then(Value::as_str) {
-            return upgrade_thumb_url(raw);
+    let candidates = [
+        v.get("thumbnail")
+            .and_then(|t| t.get("musicThumbnailRenderer"))
+            .and_then(|m| m.get("thumbnail"))
+            .and_then(|t| t.get("thumbnails")),
+        v.get("thumbnailRenderer")
+            .and_then(|t| t.get("musicThumbnailRenderer"))
+            .and_then(|m| m.get("thumbnail"))
+            .and_then(|t| t.get("thumbnails")),
+        v.get("thumbnailRenderer")
+            .and_then(|t| t.get("croppedSquareThumbnailRenderer"))
+            .and_then(|m| m.get("thumbnail"))
+            .and_then(|t| t.get("thumbnails")),
+        v.get("thumbnail").and_then(|t| t.get("thumbnails")),
+    ];
+    for arr_opt in candidates {
+        if let Some(items) = arr_opt.and_then(Value::as_array) {
+            if let Some(raw) = items
+                .iter()
+                .max_by_key(|x| x.get("width").and_then(Value::as_u64).unwrap_or(0))
+                .or_else(|| items.last())
+                .and_then(|x| x.get("url"))
+                .and_then(Value::as_str)
+            {
+                return upgrade_thumb_url(raw);
+            }
         }
     }
     String::new()
@@ -204,6 +109,33 @@ fn extract_nav_endpoint(run: &Value) -> (Option<String>, Option<String>) {
     (browse, video)
 }
 
+fn is_noise_separator(txt: &str) -> bool {
+    matches!(
+        txt.to_lowercase().as_str(),
+        "•" | "·" | "," | "&" | "и" | "/" | "+" | "-" | "—" | "|" | "x" | "×" | "feat." | "feat" | "ft." | "ft" | "with"
+    )
+}
+
+fn is_type_label(txt: &str) -> bool {
+    matches!(
+        txt.to_lowercase().as_str(),
+        "песня" | "song" | "видео" | "video" | "трек" | "track" | "сингл" | "single" | "альбом" | "album" | "ep" | "плейлист" | "playlist"
+    )
+}
+
+fn is_views_or_plays(txt: &str) -> bool {
+    let low = txt.to_lowercase();
+    low.contains("просмотр")
+        || low.contains("прослушив")
+        || low.contains("подписчик")
+        || low.contains("слушател")
+        || low.ends_with("views")
+        || low.ends_with("view")
+        || low.ends_with("plays")
+        || low.ends_with("subscribers")
+        || low.starts_with("выпущ")
+}
+
 fn parse_responsive_track(item: &Value, liked_ids: &HashSet<String>) -> Option<HumTrack> {
     let mut video_id = item
         .get("playlistItemData")
@@ -235,7 +167,7 @@ fn parse_responsive_track(item: &Value, liked_ids: &HashSet<String>) -> Option<H
     }
     let vid = video_id.filter(|v| !v.is_empty())?;
 
-    let mut artist = String::new();
+    let mut artists_parts: Vec<String> = Vec::new();
     let mut artist_id: Option<String> = None;
     let mut album = String::new();
     let mut album_id: Option<String> = None;
@@ -243,49 +175,87 @@ fn parse_responsive_track(item: &Value, liked_ids: &HashSet<String>) -> Option<H
 
     if let Some(col1) = flex_col_runs(item, 1) {
         if let Some(runs) = col1.get("runs").and_then(Value::as_array) {
+            let mut after_artist_bullet = false;
             for r in runs {
                 let txt = r.get("text").and_then(Value::as_str).unwrap_or("").trim();
-                if txt.is_empty() || txt == "•" || txt == "·" || txt == "," || txt == "&" {
+                if txt.is_empty() {
+                    continue;
+                }
+                if txt == "•" || txt == "·" {
+                    if !artists_parts.is_empty() {
+                        after_artist_bullet = true;
+                    }
+                    continue;
+                }
+                if is_noise_separator(txt) || is_type_label(txt) {
                     continue;
                 }
                 let (bid, _) = extract_nav_endpoint(r);
                 if let Some(b) = bid {
-                    if b.starts_with("UC") && artist.is_empty() {
-                        artist = txt.to_string();
-                        artist_id = Some(b);
+                    if b.starts_with("UC") {
+                        if !artists_parts.iter().any(|a| a == txt) {
+                            artists_parts.push(txt.to_string());
+                        }
+                        if artist_id.is_none() {
+                            artist_id = Some(b);
+                        }
                         continue;
                     }
                     if b.starts_with("MPREb") || b.starts_with("OLAK") {
                         album = txt.to_string();
                         album_id = Some(b);
+                        after_artist_bullet = true;
                         continue;
                     }
                 }
                 if txt.contains(':') && parse_duration_sec(txt) > 0 {
                     duration_sec = parse_duration_sec(txt);
-                } else if artist.is_empty()
-                    && !matches!(txt, "Песня" | "Song" | "Видео" | "Video" | "Трек")
-                {
-                    artist = txt.to_string();
-                } else if album.is_empty() && !txt.ends_with("прослушиваний") && !txt.ends_with("plays") {
+                } else if is_views_or_plays(txt) {
+                    after_artist_bullet = true;
+                } else if !after_artist_bullet {
+                    if !artists_parts.iter().any(|a| a == txt) {
+                        artists_parts.push(txt.to_string());
+                    }
+                } else if album.is_empty() {
                     album = txt.to_string();
                 }
             }
         }
     }
+
     if duration_sec == 0 {
-        if let Some(fixed) = item.get("fixedColumns").and_then(Value::as_array).and_then(|a| a.first()) {
-            let txt = fixed
-                .get("musicResponsiveListItemFixedColumnRenderer")
-                .and_then(|f| f.get("text"))
-                .map(runs_text)
-                .unwrap_or_default();
-            duration_sec = parse_duration_sec(&txt);
+        for col_idx in 2..=3 {
+            if let Some(col_txt) = flex_col_runs(item, col_idx).map(runs_text) {
+                let d = parse_duration_sec(&col_txt);
+                if d > 0 {
+                    duration_sec = d;
+                    break;
+                }
+            }
         }
     }
-    if artist.is_empty() {
-        artist = "Исполнитель".to_string();
+    if duration_sec == 0 {
+        if let Some(fixed_arr) = item.get("fixedColumns").and_then(Value::as_array) {
+            for fixed in fixed_arr {
+                let txt = fixed
+                    .get("musicResponsiveListItemFixedColumnRenderer")
+                    .and_then(|f| f.get("text"))
+                    .map(runs_text)
+                    .unwrap_or_default();
+                let d = parse_duration_sec(&txt);
+                if d > 0 {
+                    duration_sec = d;
+                    break;
+                }
+            }
+        }
     }
+
+    let artist = if artists_parts.is_empty() {
+        "Исполнитель".to_string()
+    } else {
+        artists_parts.join(", ")
+    };
     let cover_url = {
         let c = best_thumb(item);
         if c.is_empty() {
