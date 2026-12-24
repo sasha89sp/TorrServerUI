@@ -225,7 +225,7 @@ export function buildTableV2Preset(presetId: string): TableV2Config {
     sortStack: [{ colId: spec.sortCol, desc: spec.sortDesc }],
     columnFilters: {},
     groupBy: null,
-    widthMode: 'auto',
+    widthMode: 'full',
     dateFormat: 'dd.mm.yy',
     checkboxMode: presetId === 'offline_downloads' || presetId === 'my_tracks' ? 'always' : 'hover',
     showSummary: true,
@@ -243,9 +243,86 @@ export function defaultTableV2ForTab(tabId: string): TableV2Config {
   return buildTableV2Preset(presetIdForTab(tabId));
 }
 
+export function normalizeTableConfig(
+  raw: Partial<TableV2Config> | null | undefined,
+  fallbackTabId: string,
+  migrateAutoToFull = false
+): TableV2Config {
+  const base = defaultTableV2ForTab(fallbackTabId);
+  if (!raw || typeof raw !== 'object') return base;
+
+  const seen = new Set<string>();
+  const columns: ColumnRuntimeState[] = [];
+  if (Array.isArray(raw.columns)) {
+    for (const c of raw.columns) {
+      if (!c || typeof c.id !== 'string' || seen.has(c.id)) continue;
+      const spec = MASTER_COLUMN_CATALOG.find((s) => s.id === c.id);
+      if (!spec) continue;
+      seen.add(c.id);
+      const rawW = Number(c.widthPx);
+      const widthPx = Number.isFinite(rawW)
+        ? Math.max(spec.minWidth, Math.min(640, Math.round(rawW)))
+        : spec.defaultWidth;
+      const pin = c.id === 'title' ? 'left' : c.pin === 'left' || c.pin === 'right' ? c.pin : 'none';
+      const visible = c.id === 'title' ? true : Boolean(c.visible);
+      columns.push({ id: c.id, visible, widthPx, pin });
+    }
+  }
+  for (const spec of MASTER_COLUMN_CATALOG) {
+    if (!seen.has(spec.id)) {
+      columns.push({
+        id: spec.id,
+        visible: false,
+        widthPx: spec.defaultWidth,
+        pin: spec.pinDefault,
+      });
+    }
+  }
+
+  const widthMode =
+    migrateAutoToFull || (raw.widthMode !== 'auto' && raw.widthMode !== 'full')
+      ? 'full'
+      : raw.widthMode;
+
+  return {
+    ...base,
+    ...raw,
+    schemaVersion: 3,
+    columns: columns.length ? columns : base.columns,
+    sortStack: Array.isArray(raw.sortStack) ? raw.sortStack : base.sortStack,
+    columnFilters:
+      raw.columnFilters && typeof raw.columnFilters === 'object' ? raw.columnFilters : {},
+    enabledSummaries: Array.isArray(raw.enabledSummaries)
+      ? raw.enabledSummaries
+      : base.enabledSummaries,
+    customPresets:
+      raw.customPresets && typeof raw.customPresets === 'object' ? raw.customPresets : {},
+    widthMode,
+  };
+}
+
+export function normalizePerTabTableStore(raw: unknown): PerTabTableStore {
+  const fallback = createDefaultPerTabStore();
+  if (!raw || typeof raw !== 'object') return fallback;
+  const src = raw as Partial<PerTabTableStore>;
+  const migrateAutoToFull = typeof src.schemaVersion !== 'number' || src.schemaVersion < 3;
+  const perTab: Record<string, TableV2Config> = {};
+  if (src.perTab && typeof src.perTab === 'object') {
+    for (const [key, cfg] of Object.entries(src.perTab)) {
+      const baseTab = key.startsWith('releases::pl:') ? 'releases' : key;
+      perTab[key] = normalizeTableConfig(cfg, baseTab, migrateAutoToFull);
+    }
+  }
+  return {
+    schemaVersion: 3,
+    shared: normalizeTableConfig(src.shared, 'search_and_top', migrateAutoToFull),
+    perTab: Object.keys(perTab).length ? perTab : fallback.perTab,
+  };
+}
+
 export function createDefaultPerTabStore(): PerTabTableStore {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     shared: buildTableV2Preset('basic_search_top'),
     perTab: {
       search_and_top: buildTableV2Preset('basic_search_top'),

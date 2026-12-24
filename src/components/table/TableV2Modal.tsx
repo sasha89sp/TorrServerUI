@@ -21,6 +21,55 @@ interface TableV2ModalProps {
   onClose: () => void;
 }
 
+const WidthInput: React.FC<{
+  value: number;
+  min: number;
+  max: number;
+  onCommit: (next: number) => void;
+}> = ({ value, min, max, onCommit }) => {
+  const [draft, setDraft] = useState(String(value));
+  React.useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+  const commit = () => {
+    const parsed = Math.round(Number(draft));
+    if (Number.isFinite(parsed) && parsed > 0) {
+      const clamped = Math.max(min, Math.min(max, parsed));
+      setDraft(String(clamped));
+      if (clamped !== value) onCommit(clamped);
+    } else {
+      setDraft(String(value));
+    }
+  };
+  return (
+    <input
+      type="number"
+      className="argus-inp mono tnum"
+      style={{ width: 58, height: 24, padding: '0 6px', textAlign: 'right' }}
+      value={draft}
+      min={min}
+      max={max}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setDraft(raw);
+        const parsed = Math.round(Number(raw));
+        if (raw !== '' && Number.isFinite(parsed) && parsed >= min && parsed <= max) {
+          onCommit(parsed);
+        }
+      }}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.currentTarget.blur();
+        } else if (e.key === 'Escape') {
+          setDraft(String(value));
+          e.currentTarget.blur();
+        }
+      }}
+    />
+  );
+};
+
 export const TableV2Modal: React.FC<TableV2ModalProps> = ({
   tabId,
   tabLabel,
@@ -267,20 +316,16 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
                       <span className="mono" style={{ fontSize: 10, color: 'var(--text-dim)' }}>
                         {spec.id}
                       </span>
-                      <input
-                        type="number"
-                        className="argus-inp mono tnum"
-                        style={{ width: 58, height: 24, padding: '0 6px', textAlign: 'right' }}
+                      <WidthInput
                         value={cs.widthPx}
                         min={spec.minWidth}
                         max={640}
-                        onChange={(e) => {
-                          const w = Math.max(spec.minWidth, Math.min(640, Number(e.target.value) || spec.defaultWidth));
+                        onCommit={(w) =>
                           onUpdateConfig({
                             ...config,
                             columns: config.columns.map((c) => (c.id === cs.id ? { ...c, widthPx: w } : c)),
-                          });
-                        }}
+                          })
+                        }
                       />
                       <button
                         type="button"
@@ -377,8 +422,8 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
                     value={config.widthMode}
                     onChange={(e) => onUpdateConfig({ ...config, widthMode: e.target.value as 'auto' | 'full' })}
                   >
-                    <option value="auto">Auto (скрытие приоритетов 4→3→2)</option>
-                    <option value="full">Full (горизонтальная прокрутка)</option>
+                    <option value="full">Full — горизонтальная прокрутка (рекомендуется)</option>
+                    <option value="auto">Auto — скрывать столбцы приоритетов 4→3→2</option>
                   </select>
                 </label>
 

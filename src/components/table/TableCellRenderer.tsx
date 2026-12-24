@@ -26,6 +26,34 @@ interface TableCellRendererProps {
 
 const SPARK_BARS = [3, 7, 5, 11, 8, 13, 10];
 
+const PosterThumb: React.FC<{ url?: string; code: string; tint: string }> = ({ url, code, tint }) => {
+  const [failed, setFailed] = React.useState(false);
+  React.useEffect(() => {
+    setFailed(false);
+  }, [url]);
+  return (
+    <div
+      className="poster-badge"
+      style={{
+        background: `linear-gradient(145deg, rgba(${tint}, 0.9), rgba(15, 23, 42, 0.95))`,
+        overflow: 'hidden',
+      }}
+    >
+      {url && !failed ? (
+        <img
+          src={url}
+          alt=""
+          loading="lazy"
+          onError={() => setFailed(true)}
+          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+        />
+      ) : (
+        code
+      )}
+    </div>
+  );
+};
+
 export const TableCellRenderer: React.FC<TableCellRendererProps> = ({
   row,
   rowIdx,
@@ -92,27 +120,7 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = ({
             <ArgusIcon name="grip" size={12} />
           </span>
         )}
-        <div
-          className="poster-badge"
-          style={{
-            background: `linear-gradient(145deg, rgba(${row.poster_tint}, 0.9), rgba(15, 23, 42, 0.95))`,
-            overflow: 'hidden',
-          }}
-        >
-          {row.poster_url ? (
-            <img
-              src={row.poster_url}
-              alt=""
-              loading="lazy"
-              onError={(e) => {
-                e.currentTarget.style.display = 'none';
-              }}
-              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-            />
-          ) : (
-            row.poster_code
-          )}
-        </div>
+        <PosterThumb url={row.poster_url} code={row.poster_code} tint={row.poster_tint} />
         <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
           <span style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--text)' }}>
             {row.title}

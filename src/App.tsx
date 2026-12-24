@@ -48,6 +48,7 @@ import {
   MANAGED_TABS,
   createDefaultPerTabStore,
   defaultTableV2ForTab,
+  normalizePerTabTableStore,
 } from './data/tablePresets';
 import type {
   ActivityEvent,
@@ -370,7 +371,12 @@ export default function App() {
           }).catch(() => undefined);
         }
         if (tStore && typeof tStore === 'object' && 'shared' in tStore) {
-          setTableStore(tStore);
+          const normalized = normalizePerTabTableStore(tStore);
+          setTableStore(normalized);
+          const rawVer = (tStore as { schemaVersion?: number }).schemaVersion;
+          if (typeof rawVer !== 'number' || rawVer < 3) {
+            void tauriBridge.saveTableTabs(normalized).catch(() => undefined);
+          }
         }
         if (hCfg && typeof hCfg === 'object') {
           setHeaderConfig(normalizeHeaderConfig(hCfg));
@@ -3837,7 +3843,7 @@ export default function App() {
                       onDragOver={handleStripDragOver('top')}
                       onDragLeave={() => setStripDropZone((z) => (z === 'top' ? null : z))}
                       onDrop={handleStripDrop('top')}
-                      style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}
+                      style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, minWidth: 0 }}
                     >
                       {telPos === 'above_table' && !isMusic && !isSearchTab && !isHistFavTab && (
                         <TelemetryStripBar

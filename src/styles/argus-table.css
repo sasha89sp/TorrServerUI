@@ -1,6 +1,7 @@
 /* Stage 2 — Virtualized UnifiedTableV2, Sticky Columns, Clipped Resize Guide, Context Menu, Modals */
 .z5-v2-shell {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -36,9 +37,31 @@
 
 .z5-v2-scroll {
   flex: 1;
+  min-width: 0;
   min-height: 0;
-  overflow: auto;
+  overflow-x: auto;
+  overflow-y: auto;
   position: relative;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+.z5-v2-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.z5-v2-scroll::-webkit-scrollbar-corner {
+  background: var(--bg-thead);
+}
+
+.z5-v2-scroll::-webkit-scrollbar-thumb {
+  background: var(--border-modal);
+  border-radius: 4px;
+}
+
+.z5-v2-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
 }
 
 .z5-resize-guide {
@@ -150,6 +173,18 @@
   padding: 0 !important;
 }
 
+.vt-gear-td {
+  position: sticky;
+  right: 0;
+  z-index: 12;
+  width: 34px;
+  min-width: 34px;
+  max-width: 34px;
+  background: var(--bg-table);
+  border-left: 1px solid var(--border);
+  padding: 0 !important;
+}
+
 .vt-spacer-th,
 .vt-spacer-td {
   padding: 0 !important;
@@ -160,12 +195,22 @@
 .vt-resize-handle {
   position: absolute;
   top: 0;
-  right: -6px;
+  right: -5px;
   bottom: 0;
-  width: 12px;
+  width: 10px;
   cursor: col-resize;
-  z-index: 24;
+  z-index: 26;
   touch-action: none;
+}
+
+.vt-table thead th.last-col .vt-resize-handle {
+  right: 0;
+  width: 8px;
+}
+
+.vt-resize-handle:hover,
+.vt-resize-handle.active {
+  z-index: 30;
 }
 
 .vt-resize-handle::after {
@@ -173,7 +218,7 @@
   position: absolute;
   top: 4px;
   bottom: 4px;
-  left: 5px;
+  left: 4px;
   width: 2px;
   border-radius: 1px;
   background: transparent;
@@ -288,8 +333,8 @@
 .vt-table tbody td {
   height: var(--row-h);
   padding: 0 7px;
-  border-bottom: 1px solid rgba(255, 255, 255, var(--grid-op, 0.06));
-  border-right: 1px solid rgba(255, 255, 255, var(--grid-v-op, 0));
+  border-bottom: 1px solid var(--border-row);
+  border-right: 1px solid transparent;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -299,9 +344,9 @@
 }
 
 .grid-none .vt-table tbody td { border-bottom-color: transparent; }
-.grid-full .vt-table tbody td { border-right-color: rgba(255, 255, 255, var(--grid-op, 0.06)); }
-.is-light .vt-table tbody td { border-bottom-color: rgba(0, 0, 0, var(--grid-op, 0.08)); }
-.is-light.grid-full .vt-table tbody td { border-right-color: rgba(0, 0, 0, var(--grid-op, 0.08)); }
+.grid-full .vt-table tbody td { border-right-color: var(--border-row); }
+.is-light .vt-table tbody td { border-bottom-color: rgba(0, 0, 0, var(--grid-alpha, 0.08)); }
+.is-light.grid-full .vt-table tbody td { border-right-color: rgba(0, 0, 0, var(--grid-alpha, 0.08)); }
 
 .vt-table tbody td.act-td {
   padding: 0 2px;

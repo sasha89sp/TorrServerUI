@@ -653,6 +653,52 @@ html:not(.splash-win) body {
 .badge-plain .ui-badge.amber { color: var(--amber); }
 .badge-plain .ui-badge.rose { color: var(--rose); }
 
+.argus-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 4px;
+  font-size: 10.6px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--bg-input);
+  border: 1px solid var(--border-soft);
+  color: var(--text-muted);
+}
+.argus-badge.ok {
+  background: rgba(52, 211, 153, 0.12);
+  border-color: rgba(52, 211, 153, 0.3);
+  color: var(--emerald);
+}
+.argus-badge.accent {
+  background: rgba(var(--accent-rgb), 0.12);
+  border-color: rgba(var(--accent-rgb), 0.32);
+  color: var(--accent);
+}
+.argus-badge.err {
+  background: rgba(251, 113, 133, 0.12);
+  border-color: rgba(251, 113, 133, 0.32);
+  color: var(--rose);
+}
+.argus-badge.dim {
+  background: var(--bg-input);
+  border-color: var(--border-soft);
+  color: var(--text-muted);
+}
+.argus-root.is-light .argus-badge.ok {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.32);
+  color: #059669;
+}
+.argus-root.is-light .argus-badge.err {
+  background: rgba(244, 63, 94, 0.1);
+  border-color: rgba(244, 63, 94, 0.3);
+  color: #e11d48;
+}
+
 /* Capsules */
 .z-cap-outline .argus-btn, .z-cap-outline .argus-select { height: var(--capsule-h); border-radius: var(--radius-sm); }
 .z-cap-soft .argus-btn, .z-cap-soft .argus-select { height: var(--capsule-h); border-radius: var(--radius); background: var(--bg-elevated); border-color: var(--border-soft); }

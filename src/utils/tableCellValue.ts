@@ -225,6 +225,8 @@ export function getSortKeyValue(row: MediaRow, rowIdx: number, colId: string): n
     case 'audio_bitrate': return row.bitrate || 0;
     case 'library': return row.in_lib ? 1 : 0;
     case 'watched': return row.watched ? 1 : 0;
+    case 'has_cover': return 1;
+    case 'has_lyrics': return row.type === 'Трек' ? 1 : 0;
     case 'ram': return row.status === 'Загрузка' ? 128 : row.in_lib ? 32 : 0;
     default:
       return String(getCellRawValue(row, rowIdx, colId, 'dd.mm.yy')).toLowerCase();

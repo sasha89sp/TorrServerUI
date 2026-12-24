@@ -36,6 +36,8 @@ interface UnifiedTableV2Props {
 }
 
 const OVERSCAN = 6;
+const THEAD_H = 31;
+const GROUP_ROW_H = 28;
 
 function isTextSortColumn(dataType: string): boolean {
   return (
@@ -129,11 +131,13 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
   const [resizingColId, setResizingColId] = useState<string | null>(null);
   const resizeStateRef = useRef<{
     colId: string;
+    pointerId: number;
     startX: number;
     startW: number;
     startTotalW: number;
     minW: number;
     finalW: number;
+    isPinnedLeft: boolean;
   } | null>(null);
 
   const configRef = useRef(config);
@@ -150,6 +154,8 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
+    if (el.clientWidth > 0) setViewportW(el.clientWidth);
+    if (el.clientHeight > 0) setViewportH(el.clientHeight);
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
         setViewportW(Math.floor(entry.contentRect.width));
@@ -162,17 +168,23 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
 
   const rowHeight = design.sizes.table_row_px || 38;
 
-  const visibleCols = useMemo(
-    () => computeAutoVisibleColumns(config, viewportW),
-    [config, viewportW]
-  );
+  const visibleCols = useMemo(() => {
+    const base = computeAutoVisibleColumns(config, viewportW);
+    const pinned: ColumnRuntimeState[] = [];
+    const rest: ColumnRuntimeState[] = [];
+    for (const c of base) {
+      if (c.pin === 'left') pinned.push(c);
+      else rest.push(c);
+    }
+    return pinned.length > 0 && rest.length > 0 ? [...pinned, ...rest] : base;
+  }, [config, viewportW]);
 
   const totalTableMinWidth = useMemo(
     () => visibleCols.reduce((sum, c) => sum + c.widthPx, 0) + 34,
     [visibleCols]
   );
 
-  // Sticky left offsets for pinned-left columns (always title + select_cb)
+  // Sticky left offsets for pinned-left columns (partitioned first so sticky columns never overlap unpinned ones)
   const stickyOffsets = useMemo(() => {
     const offsets = new Map<string, number>();
     let acc = 0;
@@ -186,6 +198,9 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
     }
     return { offsets, lastStickyId };
   }, [visibleCols]);
+
+  const visibleColsRef = useRef(visibleCols);
+  visibleColsRef.current = visibleCols;
 
   // Sorted & optionally grouped rows (single source of truth: sortStack, unless manual playlist order is active)
   const entries = useMemo<VirtualEntry[]>(() => {
@@ -227,21 +242,54 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
     return out;
   }, [rows, config.sortStack, config.groupBy, config.dateFormat, collapsedGroups, manualSortActive]);
 
+  // Precompute cumulative vertical offsets (handles 28px group headers + rowHeight data rows)
+  const entryOffsets = useMemo(() => {
+    const offsets = new Array<number>(entries.length + 1);
+    offsets[0] = 0;
+    for (let i = 0; i < entries.length; i++) {
+      offsets[i + 1] = offsets[i] + (entries[i].kind === 'group' ? GROUP_ROW_H : rowHeight);
+    }
+    return offsets;
+  }, [entries, rowHeight]);
+
+  const totalBodyH = entryOffsets[entries.length] || 0;
+  const bodyViewportH = Math.max(0, viewportH - THEAD_H);
+
   // Clamp scrollTop when list shrinks (e.g. switching from a long tab to a shorter one).
   useEffect(() => {
-    const maxScroll = Math.max(0, entries.length * rowHeight - viewportH);
+    const maxScroll = Math.max(0, totalBodyH - bodyViewportH);
     if (scrollTop > maxScroll) {
       setScrollTop(maxScroll);
       if (scrollRef.current) scrollRef.current.scrollTop = maxScroll;
     }
-  }, [entries.length, rowHeight, viewportH, scrollTop]);
+  }, [totalBodyH, bodyViewportH, scrollTop]);
 
-  // Virtual window computation
-  const startIdx = Math.max(0, Math.floor(scrollTop / rowHeight) - OVERSCAN);
-  const visibleCount = Math.ceil(viewportH / rowHeight) + OVERSCAN * 2;
-  const endIdx = Math.min(entries.length, startIdx + visibleCount);
-  const topPad = startIdx * rowHeight;
-  const bottomPad = Math.max(0, (entries.length - endIdx) * rowHeight);
+  // Virtual window computation (binary search over cumulative offsets)
+  const { startIdx, endIdx, topPad, bottomPad } = useMemo(() => {
+    if (entries.length === 0) {
+      return { startIdx: 0, endIdx: 0, topPad: 0, bottomPad: 0 };
+    }
+    const targetTop = Math.max(0, scrollTop - THEAD_H);
+    const targetBottom = targetTop + bodyViewportH + THEAD_H;
+    let lo = 0;
+    let hi = entries.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (entryOffsets[mid + 1] <= targetTop) lo = mid + 1;
+      else hi = mid;
+    }
+    const sIdx = Math.max(0, lo - OVERSCAN);
+    let eIdx = lo;
+    while (eIdx < entries.length && entryOffsets[eIdx] < targetBottom) eIdx++;
+    eIdx = Math.min(entries.length, eIdx + OVERSCAN);
+    return {
+      startIdx: sIdx,
+      endIdx: eIdx,
+      topPad: entryOffsets[sIdx],
+      bottomPad: Math.max(0, totalBodyH - entryOffsets[eIdx]),
+    };
+  }, [entries.length, entryOffsets, totalBodyH, scrollTop, bodyViewportH]);
+
   const windowEntries = entries.slice(startIdx, endIdx);
 
   const orderedRowsRef = useRef<MediaRow[]>([]);
@@ -412,24 +460,40 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
         }
         ev.preventDefault();
 
-        // Auto-scroll horizontally near viewport edges
+        // Auto-scroll horizontally near viewport edges (clearing sticky gear column on right)
         const sc = scrollRef.current;
         if (sc) {
           const sr = sc.getBoundingClientRect();
-          if (ev.clientX < sr.left + 38) sc.scrollLeft -= 14;
-          else if (ev.clientX > sr.right - 38) sc.scrollLeft += 14;
+          if (ev.clientX < sr.left + 44) sc.scrollLeft -= 16;
+          else if (ev.clientX > sr.right - 68) sc.scrollLeft += 16;
         }
 
-        // Hit-test target header by clientX
+        // Hit-test target header by clientX within the same pinned/unpinned group
+        const srcPinned = visibleColsRef.current.find((c) => c.id === st.colId)?.pin === 'left';
         let foundId: string | null = null;
         let foundAfter = false;
+        let firstEligible: { id: string; left: number } | null = null;
+        let lastEligible: { id: string; right: number } | null = null;
         for (const [hid, el] of headerRefs.current.entries()) {
           if (hid === 'title' || hid === 'select_cb') continue;
+          const targetPinned = visibleColsRef.current.find((c) => c.id === hid)?.pin === 'left';
+          if (Boolean(targetPinned) !== Boolean(srcPinned)) continue;
           const r = el.getBoundingClientRect();
+          if (!firstEligible || r.left < firstEligible.left) firstEligible = { id: hid, left: r.left };
+          if (!lastEligible || r.right > lastEligible.right) lastEligible = { id: hid, right: r.right };
           if (ev.clientX >= r.left && ev.clientX <= r.right) {
             foundId = hid;
             foundAfter = ev.clientX > r.left + r.width / 2;
             break;
+          }
+        }
+        if (!foundId && firstEligible && lastEligible) {
+          if (ev.clientX < firstEligible.left) {
+            foundId = firstEligible.id;
+            foundAfter = false;
+          } else if (ev.clientX > lastEligible.right) {
+            foundId = lastEligible.id;
+            foundAfter = true;
           }
         }
         st.overId = foundId;
@@ -482,24 +546,45 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
       // ignore if capture unsupported
     }
     const thEl = headerRefs.current.get(colState.id);
-    const renderedW = thEl ? Math.round(thEl.getBoundingClientRect().width) : colState.widthPx;
+    const baseW = colState.widthPx;
     const shellRect = shellRef.current?.getBoundingClientRect();
     resizeStateRef.current = {
       colId: colState.id,
+      pointerId: e.pointerId,
       startX: e.clientX,
-      startW: renderedW,
+      startW: baseW,
       startTotalW: totalTableMinWidth,
       minW: spec.minWidth,
-      finalW: renderedW,
+      finalW: baseW,
+      isPinnedLeft: colState.pin === 'left',
     };
     setResizingColId(colState.id);
     if (shellRect && thEl) {
       setResizeGuideX(Math.max(4, Math.min(shellRect.width - 4, thEl.getBoundingClientRect().right - shellRect.left)));
     }
 
+    const updatePinnedSiblingOffsets = (resizedId: string, nextW: number) => {
+      const cols = visibleColsRef.current;
+      let acc = 0;
+      let passedResized = false;
+      for (const c of cols) {
+        if (c.pin !== 'left') continue;
+        if (passedResized) {
+          const siblingTh = headerRefs.current.get(c.id);
+          if (siblingTh) siblingTh.style.left = `${acc}px`;
+          const cells = tableRef.current?.querySelectorAll<HTMLTableCellElement>(`td[data-col-id="${c.id}"]`);
+          cells?.forEach((td) => {
+            td.style.left = `${acc}px`;
+          });
+        }
+        if (c.id === resizedId) passedResized = true;
+        acc += c.id === resizedId ? nextW : c.widthPx;
+      }
+    };
+
     const onMove = (ev: PointerEvent) => {
       const st = resizeStateRef.current;
-      if (!st) return;
+      if (!st || ev.pointerId !== st.pointerId) return;
       ev.preventDefault();
       const delta = ev.clientX - st.startX;
       const nextW = Math.max(st.minW, Math.min(640, Math.round(st.startW + delta)));
@@ -511,6 +596,9 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
       if (tableRef.current) {
         tableRef.current.style.minWidth = `${st.startTotalW + (nextW - st.startW)}px`;
       }
+      if (st.isPinnedLeft) {
+        updatePinnedSiblingOffsets(st.colId, nextW);
+      }
       const sr = shellRef.current?.getBoundingClientRect();
       const curTh = headerRefs.current.get(st.colId);
       if (sr && curTh) {
@@ -518,24 +606,25 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
       }
     };
 
-    const onUp = () => {
+    const onUp = (ev: PointerEvent) => {
+      const st = resizeStateRef.current;
+      if (!st || ev.pointerId !== st.pointerId) return;
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
-      const st = resizeStateRef.current;
       resizeStateRef.current = null;
       setResizeGuideX(null);
       setResizingColId(null);
-      if (st) {
-        const colEl = colRefs.current.get(st.colId);
-        if (colEl) colEl.style.width = `${st.finalW}px`;
-        if (st.finalW !== st.startW) {
-          const cfg = configRef.current;
-          onUpdateConfigRef.current({
-            ...cfg,
-            columns: cfg.columns.map((c) => (c.id === st.colId ? { ...c, widthPx: st.finalW } : c)),
-          });
-        }
+      const colEl = colRefs.current.get(st.colId);
+      if (colEl) colEl.style.width = `${st.finalW}px`;
+      if (st.finalW !== st.startW) {
+        const cfg = configRef.current;
+        onUpdateConfigRef.current({
+          ...cfg,
+          columns: cfg.columns.map((c) => (c.id === st.colId ? { ...c, widthPx: st.finalW } : c)),
+        });
+      } else if (st.isPinnedLeft) {
+        updatePinnedSiblingOffsets(st.colId, st.startW);
       }
     };
 
@@ -598,29 +687,62 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
   );
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    const rowEntries = entries.filter((en): en is Extract<VirtualEntry, { kind: 'row' }> => en.kind === 'row');
-    if (!rowEntries.length) return;
-    const curIdx = rowEntries.findIndex((en) => en.row.id === selectedId);
+    const rowEntryIndexes: number[] = [];
+    for (let i = 0; i < entries.length; i++) {
+      if (entries[i].kind === 'row') rowEntryIndexes.push(i);
+    }
+    if (!rowEntryIndexes.length) return;
+    const curPos = rowEntryIndexes.findIndex((ei) => {
+      const en = entries[ei];
+      return en.kind === 'row' && en.row.id === selectedId;
+    });
+    const scrollToEntry = (ei: number) => {
+      const sc = scrollRef.current;
+      if (!sc) return;
+      const top = entryOffsets[ei];
+      const bottom = entryOffsets[ei + 1];
+      if (top < sc.scrollTop) {
+        sc.scrollTop = top;
+      } else if (bottom > sc.scrollTop + bodyViewportH) {
+        sc.scrollTop = Math.max(0, bottom - bodyViewportH);
+      }
+    };
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      const next = rowEntries[Math.min(rowEntries.length - 1, curIdx + 1)];
-      if (next) onSelect(next.row);
+      const nextPos = Math.min(rowEntryIndexes.length - 1, curPos + 1);
+      const ei = rowEntryIndexes[nextPos];
+      const next = entries[ei];
+      if (next && next.kind === 'row') {
+        onSelect(next.row);
+        scrollToEntry(ei);
+      }
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      const prev = rowEntries[Math.max(0, curIdx - 1)];
-      if (prev) onSelect(prev.row);
-    } else if (e.key === 'Enter' && curIdx >= 0) {
-      e.preventDefault();
-      onRowAction('act_play', rowEntries[curIdx].row);
-    } else if (e.key === ' ' && curIdx >= 0) {
-      e.preventDefault();
-      onToggleCheck(rowEntries[curIdx].row.id);
+      const prevPos = Math.max(0, curPos <= 0 ? 0 : curPos - 1);
+      const ei = rowEntryIndexes[prevPos];
+      const prev = entries[ei];
+      if (prev && prev.kind === 'row') {
+        onSelect(prev.row);
+        scrollToEntry(ei);
+      }
+    } else if (e.key === 'Enter' && curPos >= 0) {
+      const cur = entries[rowEntryIndexes[curPos]];
+      if (cur && cur.kind === 'row') {
+        e.preventDefault();
+        onRowAction('act_play', cur.row);
+      }
+    } else if (e.key === ' ' && curPos >= 0) {
+      const cur = entries[rowEntryIndexes[curPos]];
+      if (cur && cur.kind === 'row') {
+        e.preventDefault();
+        onToggleCheck(cur.row.id);
+      }
     }
   };
 
   if (!layout.zones.table.visible) return null;
   const gridMode = layout.zones.table.grid === 'inherit' ? design.grid.mode : layout.zones.table.grid;
-  const allChecked = rows.length > 0 && checkedIds.size === rows.length;
+  const allChecked = rows.length > 0 && rows.every((r) => checkedIds.has(r.id));
 
   return (
     <UiSurface
@@ -628,7 +750,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
       gridMode={gridMode}
       editable={editMode}
     >
-      <div ref={shellRef} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative' }}>
+      <div ref={shellRef} style={{ flex: 1, minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column', position: 'relative' }}>
         {resizeGuideX !== null && (
           <div className="z5-resize-guide" style={{ left: resizeGuideX }} />
         )}
@@ -650,7 +772,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
           onKeyDown={handleKeyDown}
           onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
         >
-          <table ref={tableRef} className="vt-table" style={{ minWidth: totalTableMinWidth }}>
+          <table ref={tableRef} className="vt-table" style={{ width: '100%', minWidth: totalTableMinWidth }}>
             <colgroup>
               {visibleCols.map((c) => (
                 <col
@@ -667,9 +789,10 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
             </colgroup>
             <thead>
               <tr>
-                {visibleCols.map((colState) => {
+                {visibleCols.map((colState, colIdx) => {
                   const spec = findColumnSpec(colState.id);
                   if (!spec) return null;
+                  const isLastCol = colIdx === visibleCols.length - 1;
                   const sortIdx = manualSortActive
                     ? -1
                     : config.sortStack.findIndex((s) => s.colId === spec.id);
@@ -702,6 +825,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                         isOverThis ? (dragVisual.insertAfter ? 'drag-over-right' : 'drag-over-left') : '',
                         stickyLeft !== undefined ? 'sticky-left' : '',
                         isStickyEdge ? 'sticky-edge' : '',
+                        isLastCol ? 'last-col' : '',
                       ].filter(Boolean).join(' ')}
                       title={
                         spec.dataType === 'action_btn'
@@ -781,7 +905,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                       </td>
                     ))}
                     <td className="vt-spacer-td" />
-                    <td />
+                    <td className="vt-gear-td" />
                   </tr>
                 ))
               ) : windowEntries.length === 0 ? (
@@ -868,6 +992,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                         return (
                           <td
                             key={spec.id}
+                            data-col-id={spec.id}
                             className={[
                               isAct ? 'act-td' : '',
                               heat,
@@ -912,7 +1037,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                         );
                       })}
                       <td className="vt-spacer-td" />
-                      <td style={{ padding: 0 }} />
+                      <td className="vt-gear-td" />
                     </tr>
                   );
                 })
