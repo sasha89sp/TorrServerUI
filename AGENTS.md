@@ -37,6 +37,17 @@
    - **Единый `types.slint` без дублирования структур:** таблицы работают на универсальных `ArgusTableRowData`/`ArgusCellVal`/`ArgusColMeta`/`ArgusSummaryItem`; устаревшие специализированные row-структуры выводятся после стабилизации V2 без добавления новых дублей.
    - **Декораторы и ховер — строго на уровне строки, а не ячейки:** за ховер и клики отвечает один `TouchArea` на строку (`UiTableRow`), `DataCellV2` принимает лишь `row-hovered` (без градиентов и теней в ячейках — только плоская альфа-заливка).
    - **Профиль релизной сборки, рендерер и отчёт по размерам:** `torrserver-ui` собирается с `opt-level = 0`, `codegen-units = 16`, `debug = false` и лёгким `renderer-software`; в релизный чеклист и CI включается явный отчёт по размерам (`slint-build` МБ/время, `AsrX.exe` МБ, внешние сайдкары МБ).
+9. **Обязательное повышение версии на `+0.01` при каждом push (Patch SemVer):**
+   - Любой разработчик или агент перед каждым push / коммитом с изменениями в GitHub **обязан** повысить patch-версию на `1` (одну сотую): `1.5.1 → 1.5.2 → 1.5.3 → ...` (при достижении `x.y.99` → `x.(y+1).0` или по решению владельца).
+   - Версия обновляется синхронно во всех следующих файлах Tauri v2:
+     - `src-tauri/Cargo.toml` (`[workspace.package] version = "X.Y.Z"`);
+     - `src-tauri/tauri.conf.json` (`"version": "X.Y.Z"`);
+     - `src-tauri/tauri.android.conf.json` (`"version": "X.Y.Z"`);
+     - `src-tauri/src/backend/mod.rs` (`user_agent("AsrX/X.Y.Z (Tauri v2)")`);
+     - `CHANGELOG.md` (новый заголовок `## [X.Y.Z] - ГГГГ-ММ-ДД` с кратким списком изменений);
+     - `HANDOFF.yaml` (`version: "X.Y.Z"`);
+     - fallback-версии в UI: `src/App.tsx`, `src/components/BottomStatusBar.tsx`, `src/components/settings/AboutUpdatesPanel.tsx`, `src/api/tauriBridge.ts`.
+   - `.github/workflows/build-tauri.yml` автоматически читает `version` из `src-tauri/tauri.conf.json` для тега релиза `vX.Y.Z-tauri.<run_number>`. Замороженные `crates/` не редактируются до завершения миграции (ADR-104).
 
 ## Потоки и качество
 - Главный UI-поток Slint **никогда** не выполняет дисковый I/O, SQLite-запросы или сетевые вызовы.

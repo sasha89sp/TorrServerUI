@@ -243,7 +243,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.1-tauri-preview',
+      version: '1.5.2-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -929,13 +929,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.1 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.2 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.1',
-      latest_version: 'v1.5.1',
+      current_version: '1.5.2',
+      latest_version: 'v1.5.2',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -981,8 +981,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.1',
-      changelog: '## [1.5.1]\n- Обновлён Tauri v2 + React интерфейс AsrX.\n- Встроенный загрузчик обновлений, живая телеметрия и полная диагностика.',
+      version: '1.5.2',
+      changelog: '## [1.5.2]\n- Автоматическое повышение версии на +0.01 на каждый push (AGENTS.md, CI).\n- Оценки Кинопоиска / IMDb, фикс музыки и прозрачные автообновления.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'librqbit / rqbit', author: 'ikatson', role: 'Встроенный офлайн торрент-клиент', license: 'Apache-2.0', url: 'https://github.com/ikatson/rqbit' },

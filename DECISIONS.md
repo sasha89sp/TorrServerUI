@@ -1417,3 +1417,22 @@
   - **Синхронизация оценок в UI (`App.tsx`, `RightInspector.tsx`):** `posterBackfill` запускается для `!r.poster_url || r.kp == null || r.imdb == null`; `RightInspector` передаёт `onMetadataResolved` для мгновенного обновления `mediaRows`, `searchRows`, `rqbitRows`, `historyRows` (и исправлен `<UiBadge tone="default">`).
   - **Музыка (`modulesExtBridge.ts`, `useMusicDeck.ts`, `commands_music.rs`, `App.tsx`):** добавлен импорт `isTauriRuntime`; `useMusicDeck.ts` переведён на прямое HTML5 `<audio>` с ReplayGain через `audio.volume` и плавным JS Crossfade `setInterval`, добавлены `currentAudioSrcRef`, мгновенная очистка `resolvedUrl` и `lastResolvedRawRef` и тост ошибки загрузки; `fetch_charts_with_fallback` принимает чарт только если хотя бы один трек имеет непустой `stream_url` (иначе откат на 9 провайдеров / iTunes RU); `App.tsx` сбрасывает `musicAutoTriedRef` при уходе с пустой вкладки и в `handlePlayRow` автоматически подбирает играбельный поток через `searchMusicTracks` при пустом `stream_url`.
 - **Причина:** Полностью возвращает оценки Кинопоиска и IMDb без API-ключей и устраняет все блокирующие ошибки поиска и воспроизведения музыки без затрагивания замороженной Slint-ветки и существующего кеша постеров.
+
+## ADR-118: Проверка и усиление автообновлений из каждого GitHub push (`2026-12-24`)
+- **Контекст:** Пользователь попросил проверить, что текущая версия действительно получает обновления от обычного `push` в GitHub.
+- **Результат аудита:**
+  - `.github/workflows/build-tauri.yml` уже запускается на каждый `push` (без ограничения веток, по изменениям `src-tauri/**`, `crates/core/**`, `src/**`, `index.html`, `package.json`, `vite.config.ts`, `bundle_sidecars_android.sh`, `build-tauri.yml`), задаёт `ASRX_BUILD_NUMBER: ${{ github.run_number }}` и публикует пре-релиз `v1.5.1-tauri.<run_number>` (`prerelease: true`, `make_latest: "false"`) с `AsrX-tauri-windows-x64-portable.zip`, `AsrX-tauri-windows-x64-lite.zip`, `AsrX-tauri-windows-x64.exe`, `AsrX-tauri-android-arm64.apk` и `checksums.txt`.
+  - `src-tauri/src/backend/updater.rs` опрашивает `sasha89sp/TorrServerUI` (с `User-Agent` в `backend/mod.rs`), выбирает старший номер сборки `-tauri.<N>`, даже при выборе канала «Стабильные» откатывается на пре-релизы (пока стабильного Tauri-релиза нет), сверяет SHA-256 по `checksums.txt`, делает ZIP-бэкап профиля, останавливает сайдкары, заменяет файлы с пропуском `UserData/` и перезапускает `AsrX.exe`.
+  - Выявлены 3 слабых места: (1) в `src-tauri/build.rs` не было `cargo:rerun-if-env-changed=ASRX_BUILD_NUMBER` (риск старого номера сборки при `Swatinem/rust-cache@v2`); (2) `per_page=20` при частых пушах или служебных релизах; (3) установленный номер сборки нигде не отображался пользователю (`v1.5.1` без `#N`).
+- **Решение:** добавлен `println!("cargo:rerun-if-env-changed=ASRX_BUILD_NUMBER")` в `build.rs`, `per_page=50` и Android-фильтр `.apk` в `updater.rs`, проброшены `build_number` / `current_build_number` / `latest_build_number` в `updater.rs`, `commands.rs`, `commands_system.rs`, `stage3.ts`, `argus.ts`, `AboutUpdatesPanel.tsx` и `App.tsx` (с подсказкой о публикации сборок из каждого `push`).
+- **Причина:** Гарантирует надёжное обнаружение и прозрачную установку каждой новой сборки из обычного GitHub `push`.
+
+## ADR-119: Обязательное повышение версии на `+0.01` при каждом push и динамический тег CI (`2026-12-24`)
+- **Контекст:** По запросу пользователя закреплено правило, чтобы каждый разработчик и агент повышал версию на `+0.01` (patch SemVer) при каждом `push`, вместо того чтобы оставаться на одной и той же версии `1.5.1`.
+- **Решение:**
+  - В `AGENTS.md` добавлен пункт **9** с чётким требованием повышать patch-версию на `1` перед каждым push и перечнем всех синхронизируемых файлов Tauri v2 (`src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `src-tauri/tauri.android.conf.json`, `src-tauri/src/backend/mod.rs`, `CHANGELOG.md`, `HANDOFF.yaml`, UI-фоллбеки).
+  - В `.github/workflows/build-tauri.yml` (`publish-tauri-prerelease`) хардкод `v1.5.1-tauri.` заменён на чтение `version` из `src-tauri/tauri.conf.json` через `actions/checkout@v4` + `python3`.
+  - Текущая версия повышена `1.5.1 → 1.5.2`.
+- **Причина:** Исключает расхождение между версией приложения и тегом релиза на GitHub и делает каждую сборку легко различимой по номеру версии.
+
+

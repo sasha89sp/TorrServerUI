@@ -504,6 +504,19 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout version config
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Read app version from tauri.conf.json
+        id: ver
+        shell: bash
+        run: |
+          VER="$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')"
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "Detected release version: ${VER}"
+
       - name: Download built artifacts
         uses: actions/download-artifact@v4
         with:
@@ -532,11 +545,11 @@ jobs:
       - name: Publish GitHub prerelease
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: "v1.5.1-tauri.${{ github.run_number }}"
-          name: "AsrX Tauri v2 (build #${{ github.run_number }})"
+          tag_name: "v${{ steps.ver.outputs.version }}-tauri.${{ github.run_number }}"
+          name: "AsrX v${{ steps.ver.outputs.version }} Tauri v2 (build #${{ github.run_number }})"
           prerelease: true
           make_latest: "false"
-          body: "Автоматическая сборка Tauri v2 (Windows x64 portable Full/Lite + Android arm64 APK) для коммита ${{ github.sha }}."
+          body: "Автоматическая сборка AsrX v${{ steps.ver.outputs.version }} Tauri v2 (Windows x64 portable Full/Lite + Android arm64 APK) для коммита ${{ github.sha }}."
           files: |
             release-assets/AsrX-tauri-windows-x64-portable.zip
             release-assets/AsrX-tauri-windows-x64-lite.zip

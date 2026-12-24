@@ -250,7 +250,8 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
   const [aboutReplay, setAboutReplay] = useState(0);
 
   const [bundle, setBundle] = useState<AboutBundlePayload>({
-    version: '1.5.1',
+    version: '1.5.2',
+    build_number: null,
     changelog: '',
     credits: [],
   });
@@ -299,8 +300,11 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
       } else if (res.has_update) {
         onToast(`Доступна новая версия ${res.latest_version}`);
       } else {
+        const curLabel = res.current_build_number
+          ? `v${res.current_version} (сборка #${res.current_build_number})`
+          : `v${res.current_version}`;
         onToast(
-          `Установлена актуальная версия v${res.current_version} (${
+          `Установлена актуальная версия ${curLabel} (${
             channel === 'rc' ? 'RC' : 'Стабильные'
           })`
         );
@@ -406,7 +410,10 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
       <div className="set-group-head">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <span>О программе AsrX</span>
-          <UiBadge tone="accent">v{bundle.version}</UiBadge>
+          <UiBadge tone="accent">
+            v{bundle.version}
+            {bundle.build_number ? ` · #${bundle.build_number}` : ''}
+          </UiBadge>
         </div>
         <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
           {([
@@ -438,7 +445,10 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
               />
             </div>
             <div style={{ flex: 1, minWidth: 260, display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div style={{ fontSize: 18, fontWeight: 700 }}>AsrX (TorrServerUI) · v{bundle.version}</div>
+              <div style={{ fontSize: 18, fontWeight: 700 }}>
+                AsrX (TorrServerUI) · v{bundle.version}
+                {bundle.build_number ? ` (сборка #${bundle.build_number})` : ''}
+              </div>
               <div style={{ fontSize: 11.8, color: 'var(--text-muted)' }}>
                 Rust + Tauri v2 · MatriX · rqbit · aria2c · libmpv · AmneziaWG / Tor · WebDAV · SQLite WAL · asrx-p2p.
               </div>
@@ -453,7 +463,10 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
           <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
               <span style={{ fontSize: 12.2, fontWeight: 600 }}>Автообновление AsrX (GitHub Releases)</span>
-              <UiBadge tone="default">Установлено: v{bundle.version}</UiBadge>
+              <UiBadge tone="default">
+                Установлено: v{bundle.version}
+                {bundle.build_number ? ` (сборка #${bundle.build_number})` : ' (локальная)'}
+              </UiBadge>
             </div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <input
@@ -505,6 +518,9 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
                       : `Актуально (${updateInfo.latest_version})`}
                 </UiBadge>
               )}
+            </div>
+            <div style={{ fontSize: 10.6, color: 'var(--text-dim)' }}>
+              Каждый push в GitHub публикует пре-релиз <span className="mono">v{bundle.version}-tauri.&lt;номер&gt;</span> с <span className="mono">checksums.txt</span>. Даже при выборе «Стабильные», если стабильного Tauri-релиза нет, подтягивается последняя сборка из push.
             </div>
 
             {updateInfo && !updateInfo.error && (

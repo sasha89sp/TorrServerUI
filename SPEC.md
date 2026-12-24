@@ -401,5 +401,7 @@
 - **Бесключевые оценки Кинопоиска / IMDb и фикс «Моей волны / Музыки» (ADR-117):**
   - `metadata_ratings.rs` догружает оценки Кинопоиска и IMDb без API-ключей (`Wikidata P2603/P345` → `rating.kinopoisk.ru/{kp_id}.xml` → `v3.sg.media-imdb.com/suggestion` → Stremio Cinemeta) в отдельный кеш `UserData/cache/ratings/` (14 дн. / 24 ч); фоновая загрузка срабатывает даже при наличии `poster_url`, а `RightInspector` сразу обновляет оценки в списках таблиц.
   - В «Моей волне» исправлен отсутствовавший импорт `isTauriRuntime` (чарты, поиск, пересборка волны, резолв потоков и офлайн-сохранение), убран CORS-блок `createMediaElementSource` в пользу прямого HTML5 `<audio>` с ReplayGain и JS Crossfade, добавлен откат чартов при пустых `stream_url`, повтор автозагрузки при возврате на пустую вкладку и автопоиск играбельного потока при нажатии Play.
+- **Автообновление из каждого GitHub `push` (ADR-118):**
+  - В `build.rs` добавлен `cargo:rerun-if-env-changed=ASRX_BUILD_NUMBER`, в `updater.rs` увеличена выборка до `per_page=50` и добавлен фильтр `.apk` для Android; номер CI-сборки (`#N`) отображается в «О программе → Обзор и обновления», нижнем статус-баре и журнале активности.
 
 

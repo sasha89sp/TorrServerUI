@@ -59,7 +59,9 @@ export interface RunningSidecarInfo {
 
 export interface AppUpdateCheckResult {
   current_version: string;
+  current_build_number?: number | null;
   latest_version: string;
+  latest_build_number?: number | null;
   has_update: boolean;
   prerelease?: boolean;
   release_url: string;
@@ -90,6 +92,7 @@ export interface OpenSourceCreditItem {
 
 export interface AboutBundlePayload {
   version: string;
+  build_number?: number | null;
   changelog: string;
   credits: OpenSourceCreditItem[];
 }

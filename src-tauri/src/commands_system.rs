@@ -219,9 +219,21 @@ pub async fn check_app_update(
         &if let Some(err) = &res.error {
             format!("Ошибка проверки: {err}")
         } else if res.has_update {
-            format!("Доступна версия {} (текущая {})", res.latest_version, res.current_version)
+            match res.current_build_number {
+                Some(bn) => format!(
+                    "Доступна версия {} (текущая {} #{bn})",
+                    res.latest_version, res.current_version
+                ),
+                None => format!(
+                    "Доступна версия {} (текущая {})",
+                    res.latest_version, res.current_version
+                ),
+            }
         } else {
-            format!("Актуальная версия {}", res.current_version)
+            match res.current_build_number {
+                Some(bn) => format!("Актуальная версия {} (сборка #{bn})", res.current_version),
+                None => format!("Актуальная версия {}", res.current_version),
+            }
         },
         "GitHub Releases",
         120,

@@ -353,6 +353,7 @@ export interface RuntimeInfo {
   os: string;
   arch: string;
   version: string;
+  build_number?: number | null;
   userdata_path: string;
   portable_mode: boolean;
   db_in_memory?: boolean;

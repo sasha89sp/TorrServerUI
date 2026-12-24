@@ -24,7 +24,9 @@ const CHANGELOG_EMBEDDED: &str = include_str!("../../../CHANGELOG.md");
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppUpdateCheckResult {
     pub current_version: String,
+    pub current_build_number: Option<u64>,
     pub latest_version: String,
+    pub latest_build_number: Option<u64>,
     pub has_update: bool,
     pub prerelease: bool,
     pub release_url: String,
@@ -58,8 +60,15 @@ pub struct OpenSourceCreditItem {
 #[derive(Debug, Clone, Serialize)]
 pub struct AboutBundlePayload {
     pub version: String,
+    pub build_number: Option<u64>,
     pub changelog: String,
     pub credits: Vec<OpenSourceCreditItem>,
+}
+
+pub fn current_build_number() -> Option<u64> {
+    option_env!("ASRX_BUILD_NUMBER")
+        .and_then(|s| s.trim().parse::<u64>().ok())
+        .filter(|n| *n > 0)
 }
 
 fn select_os_asset(assets: &[Value]) -> (String, String, u64) {
@@ -133,6 +142,7 @@ pub fn get_about_bundle() -> AboutBundlePayload {
         .collect();
     AboutBundlePayload {
         version: env!("CARGO_PKG_VERSION").to_string(),
+        build_number: current_build_number(),
         changelog: CHANGELOG_EMBEDDED.to_string(),
         credits,
     }
@@ -144,16 +154,19 @@ pub async fn check_github_update(
     include_prereleases: bool,
 ) -> AppUpdateCheckResult {
     let current = env!("CARGO_PKG_VERSION").to_string();
+    let cur_bn = current_build_number();
     let slug = repo
         .and_then(|r| normalize_update_repo(r).ok())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| DEFAULT_UPDATE_REPO.to_string());
-    let api_url = format!("https://api.github.com/repos/{slug}/releases?per_page=20");
+    let api_url = format!("https://api.github.com/repos/{slug}/releases?per_page=50");
     let fallback_page = format!("https://github.com/{slug}/releases");
 
     let fail = |msg: String| AppUpdateCheckResult {
         current_version: current.clone(),
+        current_build_number: cur_bn,
         latest_version: current.clone(),
+        latest_build_number: cur_bn,
         has_update: false,
         prerelease: false,
         release_url: fallback_page.clone(),
@@ -192,9 +205,9 @@ pub async fn check_github_update(
                 .trim()
                 .is_empty()
         })
-        // On Windows strictly ignore legacy Slint releases without a Tauri Windows asset.
+        // On Windows/Android strictly ignore releases without a matching Tauri asset.
         .filter(|r| {
-            if !cfg!(target_os = "windows") {
+            if !cfg!(target_os = "windows") && !cfg!(target_os = "android") {
                 return true;
             }
             let assets = r
@@ -239,7 +252,9 @@ pub async fn check_github_update(
     let Some(rel) = chosen else {
         return AppUpdateCheckResult {
             current_version: current.clone(),
+            current_build_number: cur_bn,
             latest_version: current,
+            latest_build_number: cur_bn,
             has_update: false,
             prerelease: false,
             release_url: fallback_page,
@@ -248,7 +263,7 @@ pub async fn check_github_update(
             asset_size_bytes: 0,
             checksums_url: None,
             install_supported: false,
-            notes_preview: "Опубликованных релизов Tauri v2 для Windows пока нет.".to_string(),
+            notes_preview: "Опубликованных релизов Tauri v2 для вашей ОС пока нет.".to_string(),
             error: None,
         };
     };
@@ -260,12 +275,10 @@ pub async fn check_github_update(
         .trim()
         .to_string();
     let prerelease = rel.get("prerelease").and_then(|v| v.as_bool()).unwrap_or(false);
-    let current_build_num: u64 = option_env!("ASRX_BUILD_NUMBER")
-        .and_then(|s| s.parse::<u64>().ok())
-        .unwrap_or(0);
-    let has_update = if let Some(remote_bn) = extract_tauri_build_number(&tag) {
-        if current_build_num > 0 {
-            remote_bn > current_build_num
+    let latest_bn = extract_tauri_build_number(&tag);
+    let has_update = if let Some(remote_bn) = latest_bn {
+        if let Some(local_bn) = cur_bn {
+            remote_bn > local_bn
         } else {
             true
         }
@@ -304,7 +317,9 @@ pub async fn check_github_update(
 
     AppUpdateCheckResult {
         current_version: current,
+        current_build_number: cur_bn,
         latest_version: tag,
+        latest_build_number: latest_bn,
         has_update,
         prerelease,
         release_url,
