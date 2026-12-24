@@ -70,6 +70,19 @@ pub fn sidecar_specs() -> Vec<(&'static str, &'static str, &'static [&'static st
             ("ytdlp", "Аудио yt-dlp", &["yt-dlp.exe"]),
             ("asrx_p2p", "Сообщество asrx-p2p", &["asrx-p2p.exe"]),
         ]
+    } else if cfg!(target_os = "android") {
+        vec![
+            ("matrix", "TorrServer MatriX", &["libtorrserver.so", "TorrServer"]),
+            ("mpv", "Плеер libmpv / mpv", &["libmpv.so", "mpv"]),
+            ("rqbit", "Офлайн-загрузчик rqbit", &["librqbit_bin.so", "rqbit"]),
+            ("aria2c", "HTTP/Hybrid aria2c", &["libaria2c.so", "aria2c"]),
+            ("tor", "Сеть Tor", &["libtor.so", "tor"]),
+            ("lyrebird", "Tor obfs4 lyrebird", &["liblyrebird.so", "lyrebird"]),
+            ("wireproxy", "AmneziaWG wireproxy", &["libwireproxy.so", "wireproxy"]),
+            ("ffmpeg", "Медиа-инструмент ffmpeg", &["libffmpeg.so", "ffmpeg"]),
+            ("ytdlp", "Аудио yt-dlp", &["libytdlp.so", "yt-dlp"]),
+            ("asrx_p2p", "Сообщество asrx-p2p", &["libasrx_p2p.so", "asrx-p2p"]),
+        ]
     } else {
         vec![
             ("matrix", "TorrServer MatriX", &["TorrServer", "TorrServer-linux-amd64", "TorrServer-darwin-arm64"]),
@@ -87,6 +100,16 @@ pub fn sidecar_specs() -> Vec<(&'static str, &'static str, &'static [&'static st
 }
 
 pub fn find_binary_on_disk(userdata_dir: &Path, names: &[&str]) -> Option<(PathBuf, &'static str)> {
+    #[cfg(target_os = "android")]
+    if let Ok(native_dir) = std::env::var("ASRX_NATIVE_LIB_DIR") {
+        let dir = PathBuf::from(native_dir);
+        for name in names {
+            let p = dir.join(name);
+            if p.is_file() {
+                return Some((p, "Bundled"));
+            }
+        }
+    }
     let user_dirs = [
         userdata_dir.join("Bin"),
         userdata_dir.join("torrserver"),
@@ -167,32 +190,52 @@ pub fn launch_external_player(
     if let Some(custom) = custom_player_path {
         let p = Path::new(custom.trim());
         if p.is_file() {
-            Command::new(p)
+            let child = Command::new(p)
                 .arg(target_url)
                 .spawn()
                 .map_err(|e| format!("Не удалось запустить плеер {}: {e}", p.display()))?;
+            crate::platform::process_guard::assign_child(&child, true);
+            crate::backend::process_mgr::ProcessManager::record_auxiliary_pid(
+                userdata_dir,
+                "mpv_player",
+                child.id(),
+            );
             return Ok(format!("Запущен внешний плеер: {}", p.display()));
         }
     }
 
     let mpv_names = if cfg!(target_os = "windows") { &["mpv.exe"][..] } else { &["mpv"][..] };
     if let Some((mpv_path, _)) = find_binary_on_disk(userdata_dir, mpv_names) {
-        Command::new(&mpv_path)
+        let child = Command::new(&mpv_path)
             .args(["--force-window=immediate", "--keep-open=no", target_url])
             .spawn()
             .map_err(|e| format!("Не удалось запустить mpv: {e}"))?;
+        crate::platform::process_guard::assign_child(&child, true);
+        crate::backend::process_mgr::ProcessManager::record_auxiliary_pid(
+            userdata_dir,
+            "mpv_player",
+            child.id(),
+        );
         return Ok(format!("Запущен встроенный mpv: {}", mpv_path.display()));
     }
 
-    let status = if cfg!(target_os = "windows") {
-        Command::new("cmd").args(["/C", "start", "", target_url]).spawn()
-    } else if cfg!(target_os = "macos") {
-        Command::new("open").arg(target_url).spawn()
-    } else {
-        Command::new("xdg-open").arg(target_url).spawn()
-    };
-    status.map_err(|e| format!("Не удалось открыть системный плеер: {e}"))?;
-    Ok("Передано в системный плеер".to_string())
+    #[cfg(target_os = "android")]
+    {
+        return Err(format!("На Android откройте поток во внешнем плеере: {target_url}"));
+    }
+
+    #[cfg(not(target_os = "android"))]
+    {
+        let status = if cfg!(target_os = "windows") {
+            Command::new("cmd").args(["/C", "start", "", target_url]).spawn()
+        } else if cfg!(target_os = "macos") {
+            Command::new("open").arg(target_url).spawn()
+        } else {
+            Command::new("xdg-open").arg(target_url).spawn()
+        };
+        status.map_err(|e| format!("Не удалось открыть системный плеер: {e}"))?;
+        Ok("Передано в системный плеер".to_string())
+    }
 }
 
 pub async fn probe_webdav(

@@ -185,6 +185,9 @@ async fn stream_ffmpeg_remux(
     let Ok(mut child) = cmd.spawn() else {
         return write_response(stream, "500 Internal Server Error", "text/plain; charset=utf-8", b"ffmpeg spawn failed").await;
     };
+    if let Some(pid) = child.id() {
+        crate::platform::process_guard::assign_pid(pid, true);
+    }
     let Some(mut stdout) = child.stdout.take() else {
         let _ = child.kill().await;
         return write_response(stream, "500 Internal Server Error", "text/plain; charset=utf-8", b"ffmpeg stdout failed").await;

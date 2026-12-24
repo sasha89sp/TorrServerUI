@@ -458,6 +458,6 @@ table.argus-table tbody td { padding: 0 8px; white-space: nowrap; overflow: hidd
 .json-box { background: var(--bg-input); border: 1px solid var(--border-soft); border-radius: var(--radius-sm); padding: 10px; font-family: var(--font-mono); font-size: 11px; color: var(--accent); max-height: 240px; overflow: auto; white-space: pre-wrap; margin: 0; }
 .splash-overlay {
   position: fixed; inset: 0; z-index: 2500;
-  background: var(--bg-base, #111317);
+  background: transparent;
   display: flex; align-items: center; justify-content: center;
 }

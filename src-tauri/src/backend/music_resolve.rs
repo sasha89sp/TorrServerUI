@@ -111,6 +111,7 @@ fn run_hidden_stdout(exe: &Path, args: &[&str], timeout_ms: u64) -> Option<Strin
         .stderr(std::process::Stdio::null())
         .spawn()
         .ok()?;
+    crate::platform::process_guard::assign_child(&child, true);
     let stdout_pipe = child.stdout.take();
     let reader = std::thread::spawn(move || -> Vec<u8> {
         use std::io::Read;

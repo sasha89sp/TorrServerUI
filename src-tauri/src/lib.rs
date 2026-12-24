@@ -15,6 +15,7 @@ pub mod commands_system;
 pub mod commands_tv;
 pub mod platform {
     pub mod os_icon;
+    pub mod process_guard;
 }
 pub mod ui {
     pub mod asrx_icon_engine;
@@ -25,16 +26,22 @@ use std::path::PathBuf;
 use std::sync::atomic::AtomicU8;
 use std::sync::Arc;
 
+#[cfg(desktop)]
 use tauri::image::Image;
+#[cfg(desktop)]
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
+#[cfg(desktop)]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Emitter, Manager};
+#[cfg(desktop)]
 use torrserver_core::icon_config::IconStyle;
 
 use crate::backend::matrix::spawn_telemetry_loop;
 use crate::backend::updater::cleanup_after_update;
 use crate::backend::BackendState;
+#[cfg(desktop)]
 use crate::platform::os_icon::MAIN_TRAY_ID;
+#[cfg(desktop)]
 use crate::ui::asrx_icon_engine::render_cached_icon;
 
 pub struct AppState {
@@ -45,6 +52,7 @@ pub struct AppState {
 
 fn resolve_userdata_dir(app: &tauri::App) -> (PathBuf, bool) {
     // Windows portable default: keep `UserData/` strictly alongside `AsrX.exe`.
+    #[cfg(not(target_os = "android"))]
     if let Ok(exe_path) = std::env::current_exe() {
         if let Some(exe_dir) = exe_path.parent() {
             let candidate = exe_dir.join("UserData");
@@ -58,7 +66,7 @@ fn resolve_userdata_dir(app: &tauri::App) -> (PathBuf, bool) {
         }
     }
 
-    // Fallback for read-only app bundles (e.g. macOS /Applications or Linux AppImage).
+    // Fallback for read-only app bundles (Android, macOS /Applications, Linux AppImage).
     let fallback = app
         .path()
         .app_data_dir()
@@ -68,6 +76,7 @@ fn resolve_userdata_dir(app: &tauri::App) -> (PathBuf, bool) {
     (fallback, false)
 }
 
+#[cfg(desktop)]
 fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     let show_item = MenuItemBuilder::with_id("show", "Показать AsrX").build(app)?;
     let rescue_item = MenuItemBuilder::with_id("rescue", "Сброс компоновки (Rescue)").build(app)?;
@@ -130,6 +139,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
+#[cfg(desktop)]
 fn should_minimize_to_tray(userdata_dir: &PathBuf) -> bool {
     let Ok(raw) = fs::read_to_string(userdata_dir.join("settings.json")) else {
         return true;
@@ -151,28 +161,33 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .on_window_event(|window, event| {
-            if window.label() == "main" {
-                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                    let minimize = window
-                        .app_handle()
-                        .try_state::<AppState>()
-                        .map(|s| should_minimize_to_tray(&s.userdata_dir))
-                        .unwrap_or(true);
-                    if minimize {
-                        api.prevent_close();
-                        let _ = window.hide();
+            #[cfg(desktop)]
+            {
+                if window.label() == "main" {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                        let minimize = window
+                            .app_handle()
+                            .try_state::<AppState>()
+                            .map(|s| should_minimize_to_tray(&s.userdata_dir))
+                            .unwrap_or(true);
+                        if minimize {
+                            api.prevent_close();
+                            let _ = window.hide();
+                        }
                     }
-                }
-            } else if window.label() == "splash" {
-                if let tauri::WindowEvent::Destroyed = event {
-                    if let Some(main_win) = window.app_handle().get_webview_window("main") {
-                        if !main_win.is_visible().unwrap_or(true) {
-                            let _ = main_win.show();
-                            let _ = main_win.set_focus();
+                } else if window.label() == "splash" {
+                    if let tauri::WindowEvent::Destroyed = event {
+                        if let Some(main_win) = window.app_handle().get_webview_window("main") {
+                            if !main_win.is_visible().unwrap_or(true) {
+                                let _ = main_win.show();
+                                let _ = main_win.set_focus();
+                            }
                         }
                     }
                 }
             }
+            #[cfg(not(desktop))]
+            let _ = (window, event);
         })
         .setup(|app| {
             cleanup_after_update();
@@ -193,28 +208,35 @@ pub fn run() {
                 let mtx_probe = crate::backend::matrix::probe_matrix(&boot_backend.http, &mtx_url).await;
                 if !mtx_probe.online {
                     let _ = boot_backend.process_mgr.start(&boot_backend.userdata_dir, "matrix");
+                } else {
+                    boot_backend.process_mgr.adopt_existing(&boot_backend.userdata_dir, "matrix");
                 }
                 if !crate::backend::rqbit_client::probe_rqbit(&boot_backend.http).await {
                     let _ = boot_backend.process_mgr.start(&boot_backend.userdata_dir, "rqbit");
+                } else {
+                    boot_backend.process_mgr.adopt_existing(&boot_backend.userdata_dir, "rqbit");
                 }
                 let _ = boot_handle.emit("asrx://engines-booted", true);
             });
             // Failsafe: guarantee main window becomes visible even if splash script fails.
-            let failsafe_handle = app.handle().clone();
-            tauri::async_runtime::spawn(async move {
-                tokio::time::sleep(std::time::Duration::from_secs(9)).await;
-                if let Some(main_win) = failsafe_handle.get_webview_window("main") {
-                    if !main_win.is_visible().unwrap_or(false) {
-                        let _ = main_win.show();
-                        let _ = main_win.set_focus();
+            #[cfg(desktop)]
+            {
+                let failsafe_handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_secs(9)).await;
+                    if let Some(main_win) = failsafe_handle.get_webview_window("main") {
+                        if !main_win.is_visible().unwrap_or(false) {
+                            let _ = main_win.show();
+                            let _ = main_win.set_focus();
+                        }
                     }
+                    if let Some(splash_win) = failsafe_handle.get_webview_window("splash") {
+                        let _ = splash_win.close();
+                    }
+                });
+                if let Err(err) = setup_tray(app) {
+                    eprintln!("Tray setup warning: {err}");
                 }
-                if let Some(splash_win) = failsafe_handle.get_webview_window("splash") {
-                    let _ = splash_win.close();
-                }
-            });
-            if let Err(err) = setup_tray(app) {
-                eprintln!("Tray setup warning: {err}");
             }
             Ok(())
         })

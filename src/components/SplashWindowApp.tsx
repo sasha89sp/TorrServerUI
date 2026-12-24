@@ -65,6 +65,13 @@ export const SplashWindowApp: React.FC = () => {
   }, []);
 
   const ic = design.icon_system;
+  // Always keep splash floating with no rectangular card background (white X + blue Play).
+  const splashStyle =
+    ic.splash.style === 'classic_blue'
+      ? 'nobg_white_x'
+      : ic.splash.style === 'argus_dark'
+        ? 'nobg_blue_x'
+        : ic.splash.style;
 
   return (
     <div
@@ -85,7 +92,7 @@ export const SplashWindowApp: React.FC = () => {
     >
       <AsrxIconCanvas
         size={156}
-        styleId={ic.splash.style}
+        styleId={splashStyle}
         mode="tetris"
         gridSize={ic.grid_size}
         seamOpacityPct={ic.seam_opacity_pct}

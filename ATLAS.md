@@ -630,7 +630,9 @@
 - `crates/app/src/icon_bridge.rs`, `icon_bridge_callbacks.rs` — кеш `slint::Image`, таймер 60 FPS с остановкой в покое/трее/Лайт-режиме (`0.0% CPU`), синхронизация ОС и привязка колбэков.
 
 ## Tauri v2 бэкенд и React/TypeScript UI (`src-tauri/` + `src/`, ADR-104–108)
-- `src-tauri/Cargo.toml` — изолированный workspace Tauri v2 (`tokio` с `io-util`, переиспользует `torrserver-core` без конфликта `wry`/`tao`).
+- `src-tauri/Cargo.toml` — изолированный workspace Tauri v2 (`tokio` с `io-util`, desktop-only `tray-icon`, Windows `windows-sys = "0.59"` для Job Object, переиспользует `torrserver-core`).
+- `src-tauri/tauri.android.conf.json` — однооконный конфиг Tauri v2 для Android arm64 (без отдельного окна `splash`).
+- `src-tauri/src/platform/process_guard.rs` — Windows Job Object (`GROUP_JOB` + `KILL_JOB` `KILL_ON_JOB_CLOSE`) и перехват уже запущенных бинарников приложения (`adopt_existing_by_exe`).
 - `src-tauri/src/lib.rs` — точка входа Tauri v2 (`#![recursion_limit = "256"]`), трей с `Rescue` и полным `stop_all()` на «Выход», автостарт `MatriX`/`rqbit`, failsafe splash, регистрация всех IPC-команд.
 - `src-tauri/src/backend/process_mgr.rs` — оркестратор дочерних сайдкаров (`UserData/pids/`, `GOGC=50` для `matrix`, `kill_pid_tree` `taskkill /F /T /PID`).
 - `src-tauri/src/backend/matrix_sync.rs` — чтение `/settings` с живого MatriX (`fetch_matrix_settings`) и проверка релизов `YouROK/TorrServer`.
@@ -643,7 +645,7 @@
 - `src-tauri/src/backend/aria2_client.rs`, `webdav_sync.rs`, `vpn_check.rs`, `mpv_ipc.rs`, `commands_rest.rs` — `aria2c` JSON-RPC, WebDAV `MKCOL`/`PUT`/`GET` + `.sync.lock` + `sync_manifest.json`, проверка SOCKS5h/внешнего IP и `mpv` JSON IPC.
 - `src-tauri/src/backend/search_rutracker.rs` — прямой HTML-поиск RuTracker (`windows-1251`, cookie, SOCKS5 failover), встроен в `search.rs`.
 - `src/api/parityBridge.ts`, `src/utils/releaseHelpers.ts` — типизированный мост новых Tauri IPC-команд и чистый хелпер `mergePlaylistRowsWithMissing` («Не в MatriX»).
-- `.github/workflows/build-tauri.yml` — параллельная сборка Windows/macOS/Linux, 10 Windows-сайдкаров, `checksums.txt` и автопубликация prerelease `v1.5.1-tauri.<run_number>` на push.
+- `.github/workflows/build-tauri.yml` — параллельная сборка Windows x64 portable (10 сайдкаров), Android arm64 APK (W^X `jniLibs`, `libtorrserver.so`, `zipalign`+`apksigner`), macOS DMG и Linux AppImage с объединённым релизом `v1.5.1-tauri.<run_number>` + `checksums.txt`.
 
 ## Превью в Google AI Studio Build (не входит в бинарники)
 - `src/App.tsx`, `index.html`, `public/asrx-icon.png` — оболочка превью `AsrX` в AI Studio: переключатель симуляторов `Argus Studio` / классический, обзор релиза `v1.5.0` и сводка по Cargo workspace.

@@ -62,11 +62,18 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
     return () => cancelAnimationFrame(rafId);
   }, []);
 
+  const splashStyle =
+    ic.splash.style === 'classic_blue'
+      ? 'nobg_white_x'
+      : ic.splash.style === 'argus_dark'
+        ? 'nobg_blue_x'
+        : ic.splash.style;
+
   return (
     <div className="splash-overlay" onClick={onFinish}>
       <AsrxIconCanvas
         size={132}
-        styleId={ic.splash.style}
+        styleId={splashStyle}
         mode="tetris"
         gridSize={ic.grid_size}
         seamOpacityPct={ic.seam_opacity_pct}

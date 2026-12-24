@@ -8,14 +8,18 @@ use std::sync::atomic::Ordering;
 
 use serde::Serialize;
 use serde_json::Value;
-use tauri::{AppHandle, Emitter, Manager, State, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, State};
+#[cfg(desktop)]
+use tauri::{Url, WebviewUrl, WebviewWindowBuilder};
 use torrserver_core::settings_split::{settings_from_json_compat, settings_to_split_json};
 
 use crate::platform::os_icon::apply_window_and_tray_icon;
 use crate::ui::asrx_icon_engine::{parse_icon_style, render_cached_icon};
 use crate::AppState;
 
+#[cfg(desktop)]
 const RUTRACKER_AUTH_LABEL: &str = "rutracker-auth";
+#[cfg(desktop)]
 const RUTRACKER_LOGIN_URL: &str = "https://rutracker.org/forum/login.php";
 
 #[derive(Debug, Clone, Serialize)]
@@ -163,21 +167,29 @@ pub fn apply_os_icon(
 
 #[tauri::command]
 pub async fn open_rutracker_auth_window(app: AppHandle) -> Result<(), String> {
-    if let Some(existing) = app.get_webview_window(RUTRACKER_AUTH_LABEL) {
-        let _ = existing.show();
-        let _ = existing.set_focus();
-        return Ok(());
+    #[cfg(not(desktop))]
+    {
+        let _ = app;
+        return Err("На Android откройте rutracker.org во внешнем браузере (с AmneziaWG/Tor)".to_string());
     }
-    let url = Url::parse(RUTRACKER_LOGIN_URL)
-        .map_err(|err| format!("Invalid RuTracker URL: {err}"))?;
-    WebviewWindowBuilder::new(&app, RUTRACKER_AUTH_LABEL, WebviewUrl::External(url))
-        .title("RuTracker — Авторизация (AsrX)")
-        .inner_size(1024.0, 740.0)
-        .resizable(true)
-        .center()
-        .build()
-        .map_err(|err| format!("Failed to open RuTracker auth window: {err}"))?;
-    Ok(())
+    #[cfg(desktop)]
+    {
+        if let Some(existing) = app.get_webview_window(RUTRACKER_AUTH_LABEL) {
+            let _ = existing.show();
+            let _ = existing.set_focus();
+            return Ok(());
+        }
+        let url = Url::parse(RUTRACKER_LOGIN_URL)
+            .map_err(|err| format!("Invalid RuTracker URL: {err}"))?;
+        WebviewWindowBuilder::new(&app, RUTRACKER_AUTH_LABEL, WebviewUrl::External(url))
+            .title("RuTracker — Авторизация (AsrX)")
+            .inner_size(1024.0, 740.0)
+            .resizable(true)
+            .center()
+            .build()
+            .map_err(|err| format!("Failed to open RuTracker auth window: {err}"))?;
+        Ok(())
+    }
 }
 
 #[tauri::command]

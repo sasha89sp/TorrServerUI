@@ -147,6 +147,25 @@ impl ProcessManager {
         }
     }
 
+    pub fn record_auxiliary_pid(userdata_dir: &Path, id: &str, pid: u32) {
+        if pid > 0 {
+            Self::write_pid_marker(userdata_dir, id, pid);
+        }
+    }
+
+    pub fn adopt_existing(&self, userdata_dir: &Path, id: &str) {
+        let Some((_, _, names)) = sidecar_specs().into_iter().find(|(sid, _, _)| *sid == id) else {
+            return;
+        };
+        let Some((bin_path, _)) = find_binary_on_disk(userdata_dir, names) else {
+            return;
+        };
+        let adopted = crate::platform::process_guard::adopt_existing_by_exe(&bin_path, true);
+        if let Some(&pid) = adopted.first() {
+            Self::write_pid_marker(userdata_dir, id, pid);
+        }
+    }
+
     fn remove_pid_marker(userdata_dir: &Path, id: &str) {
         let _ = fs::remove_file(Self::pid_dir(userdata_dir).join(format!("{id}.pid")));
     }
@@ -315,6 +334,7 @@ impl ProcessManager {
         let child = cmd
             .spawn()
             .map_err(|e| format!("Не удалось запустить {label}: {e}"))?;
+        crate::platform::process_guard::assign_child(&child, true);
         let pid = child.id();
         Self::write_pid_marker(userdata_dir, id, pid);
 

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       platforms:
-        description: "Target platforms (all, windows, macos, linux)"
+        description: "Target platforms (all, windows, macos, linux, android)"
         required: false
         type: string
         default: "all"
@@ -16,6 +16,7 @@ on:
       - "index.html"
       - "package.json"
       - "vite.config.ts"
+      - ".github/scripts/bundle_sidecars_android.sh"
       - ".github/workflows/build-tauri.yml"
 
 permissions:
@@ -262,29 +263,261 @@ jobs:
             AsrX-tauri-windows-x64-portable.zip
           if-no-files-found: error
 
-      - name: Generate SHA-256 checksums for Tauri Windows release
-        shell: pwsh
-        run: |
-          $lines = @()
-          foreach ($f in @("AsrX-tauri-windows-x64-portable.zip", "AsrX-tauri-windows-x64.exe")) {
-            $h = (Get-FileHash -Path $f -Algorithm SHA256).Hash.ToLower()
-            $lines += "$h  $f"
-          }
-          $lines | Out-File -FilePath "checksums.txt" -Encoding ascii
+  build-android:
+    if: ${{ inputs.platforms == '' || inputs.platforms == 'all' || inputs.platforms == 'android' }}
+    runs-on: ubuntu-latest
+    env:
+      CARGO_TERM_COLOR: always
+      ASRX_BUILD_NUMBER: ${{ github.run_number }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Publish Tauri Windows prerelease on push
-        if: github.event_name == 'push'
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Rust stable toolchain for Android arm64
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Locate Android SDK & NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          NDK_DIR=""
+          for cand in "${ANDROID_NDK_LATEST_HOME:-}" "${ANDROID_NDK_HOME:-}" $(find "${SDK_ROOT}/ndk" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort -Vr); do
+            [ -n "${cand}" ] && [ -d "${cand}" ] || continue
+            if [ -f "${cand}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" ]; then
+              NDK_DIR="${cand}"
+              break
+            fi
+          done
+          if [ -z "${NDK_DIR}" ]; then
+            yes | "${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" >/dev/null
+            NDK_DIR="${SDK_ROOT}/ndk/27.2.12479018"
+          fi
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "NDK_HOME=${NDK_DIR}" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=${NDK_DIR}" >> "$GITHUB_ENV"
+          echo "Selected NDK: ${NDK_DIR}"
+
+      - name: Cache Cargo registry and target (Android)
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri -> target"
+          key: tauri-v2-android-arm64
+
+      - name: Install frontend dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Initialize Tauri v2 Android project
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp src-tauri/tauri.android.conf.json src-tauri/tauri.conf.json
+          npx --yes @tauri-apps/cli@^2 android init --ci
+
+      - name: Bundle Android W^X sidecars (TorrServer, Tor, lyrebird, wireproxy, aria2c, asrx-p2p)
+        shell: bash
+        run: |
+          set -euo pipefail
+          JNI_DIR="src-tauri/gen/android/app/src/main/jniLibs/arm64-v8a"
+          mkdir -p "${JNI_DIR}"
+          bash .github/scripts/bundle_sidecars_android.sh "${JNI_DIR}"
+          READELF="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          if curl -fsSL --retry 2 -H 'User-Agent: AsrX-CI/1.0' "https://github.com/YouROK/TorrServer/releases/latest/download/TorrServer-android-arm64" -o /tmp/torrserver-arm64; then
+            if [ -x "${READELF}" ] && "${READELF}" -h /tmp/torrserver-arm64 2>/dev/null | grep -q "AArch64"; then
+              cp /tmp/torrserver-arm64 "${JNI_DIR}/libtorrserver.so"
+              chmod +x "${JNI_DIR}/libtorrserver.so"
+              echo "Bundled Android libtorrserver.so ($(stat -c%s "${JNI_DIR}/libtorrserver.so") bytes)"
+            else
+              echo "::warning::Downloaded TorrServer-android-arm64 is not a valid AArch64 ELF"
+            fi
+          else
+            echo "::warning::Could not download TorrServer-android-arm64"
+          fi
+          ls -lh "${JNI_DIR}"
+
+      - name: Patch AndroidManifest.xml and MainActivity.kt (cleartext, extractNativeLibs, nativeLibraryDir)
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+
+          manifest = pathlib.Path("src-tauri/gen/android/app/src/main/AndroidManifest.xml")
+          if manifest.is_file():
+              text = manifest.read_text(encoding="utf-8")
+              for perm in [
+                  "android.permission.INTERNET",
+                  "android.permission.ACCESS_NETWORK_STATE",
+                  "android.permission.WAKE_LOCK",
+                  "android.permission.FOREGROUND_SERVICE",
+              ]:
+                  tag = f'<uses-permission android:name="{perm}" />'
+                  if perm not in text:
+                      text = text.replace("<application", f"    {tag}\n    <application", 1)
+              for attr, val in [
+                  ("android:usesCleartextTraffic", "true"),
+                  ("android:extractNativeLibs", "true"),
+              ]:
+                  if attr in text:
+                      text = re.sub(rf'{attr}="[^"]*"', f'{attr}="{val}"', text)
+                  else:
+                      text = text.replace("<application", f'<application {attr}="{val}"', 1)
+              manifest.write_text(text, encoding="utf-8")
+
+          for kt in pathlib.Path("src-tauri/gen/android/app/src/main/java").rglob("MainActivity.kt"):
+              body = kt.read_text(encoding="utf-8")
+              if "ASRX_NATIVE_LIB_DIR" in body:
+                  continue
+              if "override fun onCreate(" in body:
+                  body = re.sub(
+                      r"(super\.onCreate\([^)]*\))",
+                      r'\1\n        try { android.system.Os.setenv("ASRX_NATIVE_LIB_DIR", applicationInfo.nativeLibraryDir, true) } catch (_: Throwable) {}',
+                      body,
+                      count=1,
+                  )
+              else:
+                  body = re.sub(
+                      r"(\{\s*)$",
+                      r'\1\n  override fun onCreate(savedInstanceState: android.os.Bundle?) {\n    super.onCreate(savedInstanceState)\n    try { android.system.Os.setenv("ASRX_NATIVE_LIB_DIR", applicationInfo.nativeLibraryDir, true) } catch (_: Throwable) {}\n  }\n',
+                      body.strip(),
+                      count=1,
+                  )
+              kt.write_text(body, encoding="utf-8")
+              print("Patched", kt)
+          PY
+
+      - name: Build Tauri v2 Android arm64 APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes @tauri-apps/cli@^2 android build --apk --target aarch64 --ci
+
+      - name: Align and sign Android APK
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          UNSIGNED="$(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk' | head -n 1)"
+          if [ -z "${UNSIGNED}" ]; then
+            echo "::error::No APK produced by Tauri Android build"
+            exit 1
+          fi
+          echo "Found APK: ${UNSIGNED}"
+          BUILD_TOOLS="$(find "${ANDROID_HOME}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -Vr | head -n 1)"
+          ZIPALIGN="${BUILD_TOOLS}/zipalign"
+          APKSIGNER="${BUILD_TOOLS}/apksigner"
+          if echo "${UNSIGNED}" | grep -qi "unsigned"; then
+            "${ZIPALIGN}" -f -p 4 "${UNSIGNED}" /tmp/asrx-aligned.apk
+            if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ] && [ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ]; then
+              echo "${ANDROID_KEYSTORE_BASE64}" | base64 -d > /tmp/release.jks
+              "${APKSIGNER}" sign \
+                --ks /tmp/release.jks \
+                --ks-pass "pass:${ANDROID_KEYSTORE_PASSWORD}" \
+                --ks-key-alias "${ANDROID_KEY_ALIAS:-asrx}" \
+                --key-pass "pass:${ANDROID_KEY_PASSWORD:-${ANDROID_KEYSTORE_PASSWORD}}" \
+                --out AsrX-tauri-android-arm64.apk \
+                /tmp/asrx-aligned.apk
+              rm -f /tmp/release.jks
+            else
+              keytool -genkeypair -v -keystore /tmp/debug.keystore \
+                -storepass android -alias androiddebugkey -keypass android \
+                -keyalg RSA -keysize 2048 -validity 10000 \
+                -dname "CN=AsrX,O=AsrX,C=RU"
+              "${APKSIGNER}" sign \
+                --ks /tmp/debug.keystore \
+                --ks-pass pass:android \
+                --ks-key-alias androiddebugkey \
+                --key-pass pass:android \
+                --out AsrX-tauri-android-arm64.apk \
+                /tmp/asrx-aligned.apk
+              rm -f /tmp/debug.keystore
+            fi
+          else
+            cp "${UNSIGNED}" AsrX-tauri-android-arm64.apk
+          fi
+          ls -lh AsrX-tauri-android-arm64.apk
+
+      - name: Android size report
+        shell: bash
+        run: |
+          {
+            echo "### Tauri v2 Size Report — Android arm64"
+            echo "| Artifact | Size |"
+            echo "| --- | ---: |"
+            echo "| \`AsrX-tauri-android-arm64.apk\` | $(du -h AsrX-tauri-android-arm64.apk | cut -f1) |"
+            echo "| \`jniLibs/arm64-v8a\` | $(du -sh src-tauri/gen/android/app/src/main/jniLibs/arm64-v8a | cut -f1) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AsrX-tauri-android-arm64
+          path: AsrX-tauri-android-arm64.apk
+          if-no-files-found: error
+
+  publish-tauri-prerelease:
+    needs: [build-windows-portable, build-android]
+    if: always() && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download built artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Prepare checksums and publish prerelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -lh release-assets
+          cd release-assets
+          EXISTING=()
+          for f in AsrX-tauri-windows-x64-portable.zip AsrX-tauri-windows-x64.exe AsrX-tauri-android-arm64.apk; do
+            if [ -f "$f" ]; then EXISTING+=("$f"); fi
+          done
+          if [ "${#EXISTING[@]}" -eq 0 ]; then
+            echo "::warning::No release artifacts to publish"
+            exit 0
+          fi
+          sha256sum "${EXISTING[@]}" > checksums.txt
+          cat checksums.txt
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish GitHub prerelease
         uses: softprops/action-gh-release@v2
         with:
           tag_name: "v1.5.1-tauri.${{ github.run_number }}"
           name: "AsrX Tauri v2 (build #${{ github.run_number }})"
           prerelease: true
           make_latest: "false"
-          body: "Автоматическая сборка Windows x64 Tauri v2 для коммита ${{ github.sha }}."
+          body: "Автоматическая сборка Tauri v2 (Windows x64 portable + Android arm64 APK) для коммита ${{ github.sha }}."
           files: |
-            AsrX-tauri-windows-x64-portable.zip
-            AsrX-tauri-windows-x64.exe
-            checksums.txt
+            release-assets/AsrX-tauri-windows-x64-portable.zip
+            release-assets/AsrX-tauri-windows-x64.exe
+            release-assets/AsrX-tauri-android-arm64.apk
+            release-assets/checksums.txt
+          fail_on_unmatched_files: false
 
   build-macos:
     if: ${{ inputs.platforms == '' || inputs.platforms == 'all' || inputs.platforms == 'macos' }}

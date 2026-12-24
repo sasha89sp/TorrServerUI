@@ -72,7 +72,10 @@ pub fn launch_mpv_with_ipc(
     let child = cmd
         .spawn()
         .map_err(|e| format!("Не удалось запустить mpv: {e}"))?;
-    Ok(child.id())
+    crate::platform::process_guard::assign_child(&child, true);
+    let pid = child.id();
+    crate::backend::process_mgr::ProcessManager::record_auxiliary_pid(userdata_dir, "mpv_ipc", pid);
+    Ok(pid)
 }
 
 fn ipc_get_property(ipc_path: &str, prop: &str) -> Option<Value> {

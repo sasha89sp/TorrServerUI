@@ -71,6 +71,8 @@ fn select_os_asset(assets: &[Value]) -> (String, String, u64) {
         ]
     } else if cfg!(target_os = "macos") {
         &["tauri-macos", "macos", "darwin", ".dmg"]
+    } else if cfg!(target_os = "android") {
+        &["tauri-android", ".apk"]
     } else {
         &["tauri-linux", ".appimage", "linux"]
     };

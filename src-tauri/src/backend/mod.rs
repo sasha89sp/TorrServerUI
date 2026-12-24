@@ -59,6 +59,7 @@ pub struct BackendState {
 
 impl BackendState {
     pub fn new(userdata_dir: PathBuf, portable_mode: bool) -> Self {
+        let _ = crate::platform::process_guard::ensure_initialized();
         let db_path = userdata_dir.join("app_data.db");
         let db = AppDb::open(&db_path).unwrap_or_else(|err| {
             eprintln!("SQLite open warning ({}): {err}", db_path.display());
