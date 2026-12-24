@@ -34,6 +34,33 @@ fn remember_mirror(base: &str) {
     }
 }
 
+pub fn extract_release_group(title_raw: &str) -> String {
+    let from_ot = title_raw
+        .split_once(" от ")
+        .or_else(|| title_raw.split_once(" ОТ "))
+        .or_else(|| title_raw.split_once(" От "))
+        .map(|(_, tail)| {
+            let end = tail
+                .find('|')
+                .or_else(|| tail.find('['))
+                .unwrap_or(tail.len());
+            tail[..end].trim()
+        });
+    if let Some(grp) = from_ot {
+        if !grp.is_empty() {
+            return grp.chars().take(36).collect();
+        }
+    }
+    if let Some((_, tail)) = title_raw.rsplit_once(" | ") {
+        let grp = tail.trim();
+        let len = grp.chars().count();
+        if (3..=36).contains(&len) {
+            return grp.to_string();
+        }
+    }
+    "—".to_string()
+}
+
 pub fn rutor_row_to_media_row(
     title_raw: &str,
     magnet: &str,
@@ -91,7 +118,7 @@ pub fn rutor_row_to_media_row(
         "year": year_opt.unwrap_or(2025),
         "type": media_type,
         "raw_name": title_raw,
-        "studio": "RuTor",
+        "studio": extract_release_group(title_raw),
         "tracker": "RuTor",
         "playlist": "Поиск",
         "quality": quality,

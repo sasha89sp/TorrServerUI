@@ -260,13 +260,24 @@ export function createDefaultPerTabStore(): PerTabTableStore {
   };
 }
 
-export function headerContextRu(tabId: string, count: number): string {
+export function headerContextRu(
+  tabId: string,
+  count: number,
+  searchFeedMode?: 'top24' | 'query',
+  searchQuery?: string
+): string {
+  const q = searchQuery?.trim() || '';
   switch (tabId) {
     case 'search_and_top':
+      if (searchFeedMode === 'query' && q) {
+        const shortQ = q.length > 26 ? `${q.slice(0, 26)}…` : q;
+        return `Поиск: «${shortQ}» · ${count}`;
+      }
+      return `RuTor: ${count} · Топ 24ч`;
     case 'top':
       return `RuTor: ${count} · Топ 24ч`;
     case 'search':
-      return `Поиск: ${count} раздач(и)`;
+      return q ? `Поиск: «${q.length > 26 ? `${q.slice(0, 26)}…` : q}» · ${count}` : `Поиск: ${count} раздач(и)`;
     case 'releases':
       return `Раздачи: ${count}`;
     case 'offline_downloads':
@@ -305,7 +316,7 @@ export function computeAutoVisibleColumns(
   if (cfg.widthMode === 'full' || containerWidthPx <= 0) {
     return active;
   }
-  const reserveGear = 34;
+  const reserveGear = 52;
   const budget = Math.max(240, containerWidthPx - reserveGear);
   let total = active.reduce((sum, c) => sum + c.widthPx, 0);
   if (total <= budget) return active;

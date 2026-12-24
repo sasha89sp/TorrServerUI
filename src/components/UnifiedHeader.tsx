@@ -60,6 +60,8 @@ interface UnifiedHeaderProps {
   onOpenMusicFolder?: () => void;
   onSeedAllMusic?: () => void;
   onOpenSearchSettings?: () => void;
+  onOpenImportExport?: () => void;
+  hideSpeedInRow2?: boolean;
   onClearHistory?: () => void;
   editMode: boolean;
   searchBusy?: boolean;
@@ -67,9 +69,9 @@ interface UnifiedHeaderProps {
 }
 
 function fmtSpeed(bps: number): string {
-  if (bps >= 1_000_000) return `${(bps / 1_000_000).toFixed(1)} MB/s`;
-  if (bps >= 1_000) return `${Math.round(bps / 1_000)} KB/s`;
-  return `${bps} B/s`;
+  if (bps >= 1_000_000) return `${(bps / 1_000_000).toFixed(1)} МБ/с`;
+  if (bps >= 1_000) return `${Math.round(bps / 1_000)} КБ/с`;
+  return `${bps} Б/с`;
 }
 
 export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
@@ -118,6 +120,8 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
   onOpenMusicFolder,
   onSeedAllMusic,
   onOpenSearchSettings,
+  onOpenImportExport,
+  hideSpeedInRow2 = false,
   onClearHistory,
   editMode,
   searchBusy = false,
@@ -209,7 +213,13 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
             else if (id === 'vpn_quick') onToggleVpn();
             else if (id === 'inspector_toggle') onToggleInspector();
             else if (id === 'refresh_btn') onRefresh();
-            else onToast(label);
+            else if (id === 'sources_btn') {
+              if (onOpenSearchSettings) onOpenSearchSettings();
+              else onToast('Источники: RuTor · RuTracker · JacRed');
+            } else if (id === 'import_export') {
+              if (onOpenImportExport) onOpenImportExport();
+              else onToast('Импорт / Экспорт плейлистов');
+            } else onToast(label);
           }}
         >
           <ArgusIcon
@@ -529,15 +539,17 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                       onClick={() => (onToggleOnlyMine ? onToggleOnlyMine() : onToast('Фильтр «Мой»'))}
                       title="Показать только записи из списка «Мой»"
                     >
-                      <UiBadge tone="accent">— Мой</UiBadge>
+                      <UiBadge tone="accent">Мой</UiBadge>
                     </button>
                   </>
                 ))}
             </div>
             <div className="z3-slot z3-speed-slot">
-              <span className="tnum mono" style={{ fontSize: 10.8, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-                ↓ {fmtSpeed(telemetry.dl_bps)} · ↑ {fmtSpeed(telemetry.ul_bps)} · Ping {telemetry.ping_ms} ms
-              </span>
+              {!hideSpeedInRow2 && (
+                <span className="tnum mono" style={{ fontSize: 10.8, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                  ↓ {fmtSpeed(telemetry.dl_bps)} · ↑ {fmtSpeed(telemetry.ul_bps)} · {telemetry.ping_ms} мс
+                </span>
+              )}
               {isVisibleAt('refresh_btn', 'row2_right') && (
                 <button type="button" className="btn-icon" onClick={onRefresh} title="Обновить список">
                   <ArgusIcon name="refresh" size={13} />

@@ -20,6 +20,7 @@ interface RightInspectorProps {
   onPlayRow: (row: MediaRow) => void;
   onRowAction: (actionId: string, row: MediaRow) => void;
   onUpdateNote: (id: string, note: string) => void;
+  onSaveNote?: (row: MediaRow) => void;
   onToast: (msg: string) => void;
   editMode: boolean;
   activeTab?: TabId;
@@ -51,6 +52,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   onPlayRow,
   onRowAction,
   onUpdateNote,
+  onSaveNote,
   onToast,
   editMode,
   activeTab,
@@ -467,7 +469,14 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       style={{ width: '100%', height: 'auto', padding: '6px 8px', resize: 'vertical' }}
                     />
                     <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 5 }}>
-                      <UiButton size="xs" onClick={() => onToast('Заметка сохранена в SQLite')}>Сохранить</UiButton>
+                      <UiButton
+                        size="xs"
+                        onClick={() =>
+                          onSaveNote ? onSaveNote(row) : onToast('Заметка сохранена в SQLite')
+                        }
+                      >
+                        Сохранить
+                      </UiButton>
                     </div>
                   </div>
                 </>
@@ -491,6 +500,11 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     </UiButton>
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {row.files.length === 0 && (
+                      <div style={{ fontSize: 11, color: 'var(--text-dim)', padding: '10px 8px', borderRadius: 4, border: '1px dashed var(--border-soft)', lineHeight: 1.45 }}>
+                        Список файлов пока пуст. Для раздачи из «Поиска» нажмите «Смотреть» или добавьте её в MatriX — список файлов подтянется автоматически.
+                      </div>
+                    )}
                     {row.files
                       .filter((f) => !onlyVideo || /\.(mkv|mp4|avi|mov|ts|m2ts)$/i.test(f))
                       .map((f) => {
@@ -603,30 +617,42 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               {activeTab !== 'offline_downloads' && tab === 'frames' && (
                 <div className="z6-block">
                   <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 8 }}>
-                    Превью-кадры и метаданные
+                    Постер и кадры
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-                    {[1, 2, 3, 4].map((idx) => (
-                      <div
-                        key={idx}
-                        style={{
-                          height: 62,
-                          borderRadius: 5,
-                          background: `linear-gradient(${120 + idx * 25}deg, rgba(${row.poster_tint}, 0.72), rgba(18, 22, 30, 0.92))`,
-                          border: '1px solid var(--border-soft)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          color: 'rgba(255,255,255,0.65)',
-                          fontSize: 10.5,
-                        }}
-                      >
-                        Кадр #{idx}
-                      </div>
-                    ))}
-                  </div>
+                  {!posterErr && (resolvedMeta?.poster_url || row.poster_url) ? (
+                    <div
+                      style={{
+                        borderRadius: 6,
+                        overflow: 'hidden',
+                        border: '1px solid var(--border-soft)',
+                        maxHeight: 260,
+                        background: 'var(--bg-input)',
+                      }}
+                    >
+                      <img
+                        src={resolvedMeta?.poster_url || row.poster_url}
+                        alt={row.title}
+                        onError={() => setPosterErr(true)}
+                        style={{ width: '100%', height: 'auto', maxHeight: 260, objectFit: 'contain', display: 'block' }}
+                      />
+                    </div>
+                  ) : (
+                    <div
+                      style={{
+                        padding: '16px 10px',
+                        borderRadius: 5,
+                        border: '1px dashed var(--border-soft)',
+                        color: 'var(--text-dim)',
+                        fontSize: 11,
+                        textAlign: 'center',
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      Обложка и превью-кадры ещё не загружены.
+                    </div>
+                  )}
                   <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 10, lineHeight: 1.4 }}>
-                    Источники кадров и постеров настраиваются в «Настройки → Метаданные» (каскад iTunes / TVMaze / TMDB / Кинопоиск).
+                    Источники обложек настраиваются в «Настройки → Метаданные» (iTunes / RuWikipedia / TVMaze / IMDb / TMDB / Кинопоиск).
                   </div>
                 </div>
               )}

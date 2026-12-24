@@ -10,7 +10,9 @@ use serde_json::{json, Value};
 use tokio::task::JoinSet;
 use torrserver_core::{clean_media_title, extract_infohash_from_magnet, percent_encode_basic};
 
-use crate::backend::search_rutor::{fetch_rutor_top24, search_rutor_direct};
+use crate::backend::search_rutor::{
+    extract_release_group, fetch_rutor_top24, search_rutor_direct,
+};
 use crate::backend::search_rutracker::search_rutracker_direct;
 use crate::backend::search_smart::{build_http_client, build_smart_subqueries, filter_rows_fuzzy};
 
@@ -263,7 +265,7 @@ fn jacred_item_to_media_row(item: &Value, idx: usize) -> Value {
         "year": year_final,
         "type": media_type,
         "raw_name": title_src,
-        "studio": tracker,
+        "studio": extract_release_group(title_src),
         "tracker": tracker,
         "playlist": "Поиск",
         "quality": quality,
@@ -338,7 +340,7 @@ fn rutor_matrix_item_to_row(item: &Value, idx: usize) -> Value {
         "year": year_opt.unwrap_or(2025),
         "type": if lower.contains("s0") || lower.contains("сезон") { "Сериал" } else { "Фильм" },
         "raw_name": title_src,
-        "studio": "RuTor",
+        "studio": extract_release_group(title_src),
         "tracker": "RuTor (MatriX)",
         "playlist": "Поиск",
         "quality": quality,

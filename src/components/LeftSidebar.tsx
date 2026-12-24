@@ -17,6 +17,8 @@ interface LeftSidebarProps {
   onToggleCollapse: () => void;
   onOpenZoneModal: (zone: ZoneId) => void;
   onServiceAction: (svc: ServiceItem) => void;
+  onRefreshService?: (svc: ServiceItem) => void;
+  winProxyPorts?: { awg: number; tor: number };
   hasRunningTask: boolean;
   editMode: boolean;
   narrowHide: boolean;
@@ -41,6 +43,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   onToggleCollapse,
   onOpenZoneModal,
   onServiceAction,
+  onRefreshService,
+  winProxyPorts,
   hasRunningTask,
   editMode,
   narrowHide,
@@ -242,7 +246,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   type="button"
                   className="btn-icon"
                   style={{ width: 18, height: 18 }}
-                  onClick={() => onServiceAction(svc)}
+                  onClick={() => (onRefreshService ? onRefreshService(svc) : onServiceAction(svc))}
                   title="Обновить статус"
                 >
                   <ArgusIcon name="refresh" size={10} />
@@ -289,7 +293,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   style={{ flex: 1, fontSize: 9.8, justifyContent: 'center' }}
                   onClick={async () => {
                     const next = !winProxyOn;
-                    const port = winProxyTarget === 'Tor' ? 10809 : 10810;
+                    const port = winProxyTarget === 'Tor' ? (winProxyPorts?.tor ?? 10809) : (winProxyPorts?.awg ?? 10810);
                     if (tauriBridge.isTauri()) {
                       try {
                         await parityBridge.setWindowsSystemProxy(next, `127.0.0.1:${port}`);

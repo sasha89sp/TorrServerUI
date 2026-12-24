@@ -20,6 +20,8 @@ interface HeaderStatusBarProps {
   onOpenTableModal: () => void;
   onOpenTracePopover: () => void;
   editMode: boolean;
+  searchFeedMode?: 'top24' | 'query';
+  searchQuery?: string;
 }
 
 const SEMANTIC_TONE: Record<number, 'default' | 'emerald' | 'accent' | 'amber' | 'rose'> = {
@@ -44,6 +46,8 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
   onOpenTableModal,
   onOpenTracePopover,
   editMode,
+  searchFeedMode,
+  searchQuery,
 }) => {
   const chips = useMemo(() => {
     if (!tableConfig.showSummary) return [];
@@ -108,7 +112,7 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
       <UiStatusWidget
         dot
         tone="emerald"
-        value={headerContextRu(activeTab, rows.length)}
+        value={headerContextRu(activeTab, rows.length, searchFeedMode, searchQuery)}
         onClick={onOpenTracePopover}
         title="Открыть мини-лог операций"
       />

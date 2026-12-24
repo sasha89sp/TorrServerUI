@@ -172,6 +172,17 @@ export default function App() {
   const undoTimerRef = useRef<number | null>(null);
   const lastSeenClipRef = useRef<string>('');
   const prevOnlineRef = useRef<boolean>(false);
+  const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
+  const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
+  const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10810, tor: 10809 });
+
+  const mergeDbStates = useCallback((rows: MediaRow[]): MediaRow[] => {
+    const map = dbStatesRef.current;
+    return rows.map((r) => {
+      const st = r.infohash ? map[r.infohash.toLowerCase()] : undefined;
+      return st ? { ...r, ...st } : r;
+    });
+  }, []);
 
   useEffect(() => {
     designRef.current = design;
@@ -245,10 +256,8 @@ export default function App() {
           track(tauriBridge.listPlaylistsState().catch(() => ({ playlists: [], links: {}, music_playlists: [] }))),
         ]);
         if (!alive) return;
-        const mergedMedia = mRows.map((r) => {
-          const st = dbStates[r.infohash.toLowerCase()];
-          return st ? { ...r, ...st } : r;
-        });
+        dbStatesRef.current = dbStates;
+        const mergedMedia = mergeDbStates(mRows);
         setIsTauri(info.is_tauri);
         setDesign(d);
         setLayout(l);
@@ -272,9 +281,10 @@ export default function App() {
           try {
             const topRows = await tauriBridge.fetchTop24('24h');
             if (alive) {
-              setSearchRows(topRows);
+              const mergedTop = mergeDbStates(topRows);
+              setSearchRows(mergedTop);
               setSearchFeedMode('top24');
-              if (topRows.length > 0) setSelectedId((prev) => prev || topRows[0].id);
+              if (mergedTop.length > 0) setSelectedId((prev) => prev || mergedTop[0].id);
             }
           } catch (err) {
             if (alive) {
@@ -290,6 +300,18 @@ export default function App() {
           void tauriBridge.rqbitListTorrents().then((list) => {
             if (alive) setRqbitRows(list);
           });
+          void parityBridge.getLanBridgeStatus().then((st) => {
+            if (!alive || !st) return;
+            setLanBridgeRunning(st.running);
+            if (st.lan_ip) setLanInfo({ lanIp: st.lan_ip, port: st.port || 8091 });
+          }).catch(() => undefined);
+          void modulesExtBridge.loadVpnConfig().then((vpnCfg) => {
+            if (!alive || !vpnCfg) return;
+            setWinProxyPorts({
+              awg: vpnCfg.sys_proxy_port || vpnCfg.local_socks_port || 10810,
+              tor: vpnCfg.tor?.local_socks_port || 10809,
+            });
+          }).catch(() => undefined);
         }
         if (tStore && typeof tStore === 'object' && 'shared' in tStore) {
           setTableStore(tStore);
@@ -372,7 +394,7 @@ export default function App() {
     if (!isTauri) return;
     if (telemetry.online && !prevOnlineRef.current) {
       void tauriBridge.listMatrixTorrents().then((list) => {
-        setMediaRows(list);
+        setMediaRows(mergeDbStates(list));
       });
     }
     prevOnlineRef.current = telemetry.online;
@@ -437,7 +459,7 @@ export default function App() {
     void tauriBridge
       .fetchTop24('24h')
       .then((rows) => {
-        if (alive && rows.length > 0) setSearchRows(rows);
+        if (alive && rows.length > 0) setSearchRows(mergeDbStates(rows));
       })
       .catch((err) => {
         if (alive) {
@@ -542,6 +564,7 @@ export default function App() {
       .slice(0, batchSize);
     if (pending.length === 0) return;
     let alive = true;
+    let nextTimer: number | null = null;
     for (const r of pending) posterAttemptedRef.current.add(r.title.toLowerCase());
     void Promise.all(
       pending.map(async (r) => {
@@ -560,24 +583,40 @@ export default function App() {
       for (const item of results) {
         if (item.res) byTitle.set(item.key, item.res);
       }
-      if (byTitle.size === 0) return;
-      const apply = (prev: MediaRow[]) =>
-        prev.map((row) => {
-          const hit = byTitle.get(row.title.toLowerCase());
-          if (!hit) return row;
-          return {
-            ...row,
-            poster_url: row.poster_url || hit.poster_url || undefined,
-            kp: row.kp ?? hit.kp_rating ?? null,
-            imdb: row.imdb ?? hit.imdb_rating ?? null,
-            year: row.year > 1900 ? row.year : hit.year || row.year,
-          };
-        });
-      if (isRel) setMediaRows(apply);
-      else setSearchRows(apply);
+      if (byTitle.size > 0) {
+        const apply = (prev: MediaRow[]) =>
+          prev.map((row) => {
+            const hit = byTitle.get(row.title.toLowerCase());
+            if (!hit) return row;
+            return {
+              ...row,
+              poster_url: row.poster_url || hit.poster_url || undefined,
+              kp: row.kp ?? hit.kp_rating ?? null,
+              imdb: row.imdb ?? hit.imdb_rating ?? null,
+              year: row.year > 1900 ? row.year : hit.year || row.year,
+            };
+          });
+        if (isRel) setMediaRows(apply);
+        else setSearchRows(apply);
+      }
+      const hasMore =
+        posterAttemptedRef.current.size < 250 &&
+        list.some(
+          (r) =>
+            !r.poster_url &&
+            !r.not_in_matrix &&
+            r.title &&
+            !posterAttemptedRef.current.has(r.title.toLowerCase())
+        );
+      if (hasMore) {
+        nextTimer = window.setTimeout(() => {
+          if (alive) setPosterBackfillTick((t) => t + 1);
+        }, 350);
+      }
     });
     return () => {
       alive = false;
+      if (nextTimer !== null) window.clearTimeout(nextTimer);
     };
   }, [isTauri, activeTab, mediaRows.length, searchRows.length, metaCfg.auto_fetch, metaCfg.search_preview_scope, posterBackfillTick]);
 
@@ -972,7 +1011,7 @@ export default function App() {
       setSearchBusy(true);
       setSearchFeedMode('top24');
       try {
-        const rows = await tauriBridge.fetchTop24(period);
+        const rows = mergeDbStates(await tauriBridge.fetchTop24(period));
         setSearchRows(rows);
         if (rows.length > 0) {
           setSelectedId(rows[0].id);
@@ -1090,7 +1129,7 @@ export default function App() {
           searchCfg.jacred_url && searchCfg.jacred_url !== 'auto'
             ? searchCfg.jacred_url
             : undefined;
-        const found = await tauriBridge.searchTorrents(q, mirror);
+        const found = mergeDbStates(await tauriBridge.searchTorrents(q, mirror));
         setSearchRows(found);
         if (found.length > 0) setSelectedId(found[0].id);
         pushToast(
@@ -1164,13 +1203,73 @@ export default function App() {
   };
 
   const handleUpdateNote = (id: string, note: string) => {
-    const target = [...mediaRows, ...musicRows].find((r) => r.id === id);
+    const target = [...mediaRows, ...musicRows, ...searchRows].find((r) => r.id === id);
     setMediaRows((prev) => prev.map((r) => (r.id === id ? { ...r, note } : r)));
     setMusicRows((prev) => prev.map((r) => (r.id === id ? { ...r, note } : r)));
+    setSearchRows((prev) => prev.map((r) => (r.id === id ? { ...r, note } : r)));
     if (target) {
+      const h = target.infohash.toLowerCase();
+      dbStatesRef.current[h] = { ...dbStatesRef.current[h], note };
       void tauriBridge.upsertMediaNote(target.infohash, note);
     }
   };
+
+  const handleSaveNote = useCallback(
+    (row: MediaRow) => {
+      if (!row.infohash) {
+        pushToast('Нет infohash для сохранения заметки');
+        return;
+      }
+      const h = row.infohash.toLowerCase();
+      dbStatesRef.current[h] = { ...dbStatesRef.current[h], note: row.note };
+      void tauriBridge
+        .upsertMediaNote(row.infohash, row.note)
+        .then(() => pushToast('Заметка сохранена в SQLite'))
+        .catch((err) =>
+          pushToast(`Ошибка сохранения заметки: ${err instanceof Error ? err.message : String(err)}`)
+        );
+    },
+    [pushToast]
+  );
+
+  const handleCastToTv = useCallback(
+    (r: MediaRow) => {
+      void (async () => {
+        try {
+          const isSearchRow =
+            r.id.startsWith('srch-') ||
+            activeTab === 'search_and_top' ||
+            activeTab === 'search' ||
+            activeTab === 'top';
+          if (isTauri && isSearchRow && /^[0-9a-f]{32,40}$/i.test(r.infohash)) {
+            const added = await tauriBridge.addMatrixTorrent({
+              link: r.magnet && r.magnet.startsWith('magnet:') ? r.magnet : `magnet:?xt=urn:btih:${r.infohash}`,
+              title: r.title,
+              category: 'Поиск',
+            });
+            setMediaRows((prev) => [
+              added,
+              ...prev.filter((x) => x.infohash.toLowerCase() !== added.infohash.toLowerCase()),
+            ]);
+          }
+          const url = await tauriBridge.getLanStreamUrl(r.infohash, 1);
+          if (isTauri) {
+            const tvs = await parityBridge.discoverTvs(1800).catch(() => []);
+            if (tvs.length > 0) {
+              await parityBridge.castUrlToTv(tvs[0].control_url, url, r.title);
+              pushToast(`Отправлено на ${tvs[0].name}: ${r.title}`);
+              return;
+            }
+          }
+          navigator.clipboard?.writeText(url).catch(() => undefined);
+          pushToast(`ТВ не найден — LAN-ссылка скопирована: ${url}`);
+        } catch (err) {
+          pushToast(`Ошибка Smart TV: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      })();
+    },
+    [activeTab, isTauri, pushToast]
+  );
 
   const handleToggleCheck = useCallback((id: string) => {
     setCheckedIds((prev) => {
@@ -1200,6 +1299,8 @@ export default function App() {
         setMusicRows(updater);
         setRqbitRows(updater);
         const nowOn = !row[field];
+        const h = row.infohash.toLowerCase();
+        dbStatesRef.current[h] = { ...dbStatesRef.current[h], [field]: nowOn };
         void tauriBridge.toggleMediaFlag(row.infohash, field, nowOn);
         pushToast(`${nowOn ? labelOn : labelOff}: ${row.title}`);
       };
@@ -1281,6 +1382,23 @@ export default function App() {
           pushToast(`Добавлено в «Загрузки офлайн»: ${row.title}`);
           break;
         }
+        case 'act_tv':
+          handleCastToTv(row);
+          break;
+        case 'act_versions':
+          setActiveTab('search_and_top');
+          setSearchQuery(row.title);
+          runSearchQuery(row.title);
+          break;
+        case 'act_share': {
+          const link =
+            row.magnet && row.magnet.trim().startsWith('magnet:')
+              ? row.magnet.trim()
+              : `magnet:?xt=urn:btih:${row.infohash}`;
+          navigator.clipboard?.writeText(link).catch(() => undefined);
+          pushToast(`Ссылка скопирована для отправки: ${row.title}`);
+          break;
+        }
         case 'act_copy_magnet': {
           const magnet = `magnet:?xt=urn:btih:${row.infohash}`;
           navigator.clipboard?.writeText(magnet).catch(() => undefined);
@@ -1325,7 +1443,7 @@ export default function App() {
           });
       }
     },
-    [handlePlayRow, isMusic, isTauri, mediaRows, musicRows, pushToast, refreshRqbit, showUndo]
+    [handleCastToTv, handlePlayRow, isMusic, isTauri, mediaRows, musicRows, pushToast, refreshRqbit, runSearchQuery, showUndo]
   );
 
   const handleToggleInspector = useCallback(() => {
@@ -1342,20 +1460,130 @@ export default function App() {
     }
   }, [inspectorOverlay, layout, updateLayout]);
 
+  const liveServices = useMemo<ServiceItem[]>(() => {
+    if (!isTauri) return services;
+    const matrixUrl = telemetry.server_url || `http://${lanInfo.lanIp}:8090`;
+    const matrixHost = matrixUrl.replace(/^https?:\/\//, '');
+    const lanHost = `${lanInfo.lanIp}:${lanInfo.port}`;
+    return [
+      {
+        id: 'browser',
+        label: 'Браузер (AWG/Tor)',
+        value: telemetry.tor_on ? 'Tor' : telemetry.awg_mode === 'on' ? 'AWG' : 'Авто',
+        status: 'accent',
+        group: 'browser',
+      },
+      {
+        id: 'rqbit',
+        label: 'rqbit · Раздач',
+        value: String(rqbitRows.length),
+        status: runningSidecars.includes('rqbit') || rqbitRows.length > 0 ? 'ok' : 'muted',
+        action: 'refresh_rqbit',
+      },
+      {
+        id: 'lampa',
+        label: 'Lampa LAN',
+        value: lanHost,
+        status: lanBridgeRunning ? 'ok' : 'muted',
+        copy_value: `http://${lanHost}`,
+      },
+      {
+        id: 'matrix',
+        label: 'MatriX LAN',
+        value: matrixHost.includes('127.0.0.1') ? `${lanInfo.lanIp}:8090` : matrixHost,
+        status: telemetry.online ? 'ok' : 'muted',
+        copy_value: matrixUrl.includes('127.0.0.1') ? `http://${lanInfo.lanIp}:8090` : matrixUrl,
+      },
+      {
+        id: 'matrix_web',
+        label: 'MatriX.xxx',
+        value: 'Открыть',
+        status: telemetry.online ? 'ok' : 'muted',
+        action: 'open_matrix',
+      },
+      {
+        id: 'awg',
+        label: 'AmneziaWG',
+        value: telemetry.awg_mode === 'on' ? 'Вкл' : telemetry.awg_mode === 'auto' ? 'Авто' : 'Выкл',
+        status:
+          runningSidecars.includes('wireproxy') || telemetry.awg_mode === 'on'
+            ? 'ok'
+            : telemetry.awg_mode === 'auto'
+              ? 'accent'
+              : 'muted',
+        action: 'toggle_awg',
+      },
+      {
+        id: 'webdav',
+        label: 'WebDAV',
+        value: `rev. ${telemetry.webdav_rev}`,
+        status: telemetry.webdav_rev > 0 ? 'ok' : 'muted',
+        action: 'sync_webdav',
+      },
+    ];
+  }, [isTauri, lanBridgeRunning, lanInfo, rqbitRows.length, runningSidecars, services, telemetry]);
+
+  const handleToggleAwgService = useCallback(() => {
+    if (isTauri) {
+      const isOn = telemetry.awg_mode === 'on' || runningSidecars.includes('wireproxy');
+      void (isOn ? tauriBridge.stopSidecar('wireproxy') : tauriBridge.startSidecar('wireproxy'))
+        .then(() => {
+          void refreshRunningSidecars();
+          pushToast(isOn ? 'AmneziaWG остановлен' : 'AmneziaWG запущен');
+        })
+        .catch((err) =>
+          pushToast(`AmneziaWG: ${err instanceof Error ? err.message : String(err)}`)
+        );
+      return;
+    }
+    setTelemetry((prev) => ({
+      ...prev,
+      awg_mode: prev.awg_mode === 'auto' ? 'on' : prev.awg_mode === 'on' ? 'off' : 'auto',
+    }));
+    pushToast('Режим AmneziaWG переключён');
+  }, [isTauri, pushToast, refreshRunningSidecars, runningSidecars, telemetry.awg_mode]);
+
   const handleServiceAction = (svc: ServiceItem) => {
+    if (svc.id === 'browser') {
+      void tauriBridge.openRutrackerAuthWindow();
+      pushToast('Открыто окно авторизации / браузер (AWG/Tor)');
+      return;
+    }
+    if (svc.action === 'open_matrix') {
+      void tauriBridge.openExternalUrl(telemetry.server_url || 'http://127.0.0.1:8090');
+      pushToast('Открыта веб-панель MatriX');
+      return;
+    }
+    if (svc.action === 'refresh_rqbit') {
+      setActiveTab('offline_downloads');
+      void refreshRqbit();
+      return;
+    }
+    if (svc.action === 'sync_webdav') {
+      setActiveTab('settings');
+      setSettingsSubTab('webdav');
+      return;
+    }
+    if (svc.action === 'toggle_awg') {
+      handleToggleAwgService();
+      return;
+    }
     if (svc.copy_value) {
       navigator.clipboard?.writeText(svc.copy_value).catch(() => undefined);
       pushToast(`Скопировано: ${svc.copy_value}`);
       return;
     }
-    if (svc.action === 'toggle_awg') {
-      setTelemetry((prev) => ({
-        ...prev,
-        awg_mode: prev.awg_mode === 'auto' ? 'on' : prev.awg_mode === 'on' ? 'off' : 'auto',
-      }));
-      pushToast('Режим AmneziaWG переключён');
-    } else {
-      pushToast(`Служба: ${svc.label}`);
+    pushToast(`Служба: ${svc.label}`);
+  };
+
+  const handleRefreshService = (svc: ServiceItem) => {
+    if (svc.id === 'rqbit') {
+      void refreshRqbit().then(() => pushToast('Статус rqbit обновлён'));
+    } else if (svc.id.includes('matrix')) {
+      void tauriBridge.listMatrixTorrents().then((list) => {
+        setMediaRows(mergeDbStates(list));
+        pushToast(`Синхронизировано с MatriX: ${list.length}`);
+      });
     }
   };
 
@@ -1578,11 +1806,13 @@ export default function App() {
                 onSelectTab={handleSelectTab}
                 design={design}
                 layout={layout}
-                services={services}
+                services={liveServices}
                 collapsed={leftCollapsed}
                 onToggleCollapse={() => setLeftCollapsed((v) => !v)}
                 onOpenZoneModal={setZoneModalId}
                 onServiceAction={handleServiceAction}
+                onRefreshService={handleRefreshService}
+                winProxyPorts={winProxyPorts}
                 hasRunningTask={events.some((e) => e.status === 'running')}
                 editMode={editMode}
                 narrowHide={narrowHideLeft}
@@ -1723,6 +1953,7 @@ export default function App() {
                 }}
                 onRowAction={handleRowAction}
                 onUpdateNote={handleUpdateNote}
+                onSaveNote={handleSaveNote}
                 onToast={pushToast}
                 editMode={editMode}
                 activeTab={activeTab}
@@ -1753,25 +1984,7 @@ export default function App() {
                       pushToast(`Ошибка обновления: ${err instanceof Error ? err.message : String(err)}`)
                     );
                 }}
-                onCastToTv={(r) => {
-                  void tauriBridge
-                    .getLanStreamUrl(r.infohash, 1)
-                    .then(async (url) => {
-                      if (isTauri) {
-                        const tvs = await parityBridge.discoverTvs(1800).catch(() => []);
-                        if (tvs.length > 0) {
-                          await parityBridge.castUrlToTv(tvs[0].control_url, url, r.title);
-                          pushToast(`Отправлено на ${tvs[0].name}: ${r.title}`);
-                          return;
-                        }
-                      }
-                      navigator.clipboard?.writeText(url).catch(() => undefined);
-                      pushToast(`ТВ не найден — LAN-ссылка скопирована: ${url}`);
-                    })
-                    .catch((err) =>
-                      pushToast(`Ошибка Smart TV: ${err instanceof Error ? err.message : String(err)}`)
-                    );
-                }}
+                onCastToTv={handleCastToTv}
                 onExportM3u={(r) => {
                   void tauriBridge
                     .exportPlaylistsM3u(r.title, [[r.title, r.infohash]])
@@ -2016,25 +2229,7 @@ export default function App() {
                           duration_ms: 64,
                         });
                       }}
-                      onToggleVpn={() => {
-                        if (isTauri) {
-                          const isOn = telemetry.awg_mode === 'on' || runningSidecars.includes('wireproxy');
-                          void (isOn ? tauriBridge.stopSidecar('wireproxy') : tauriBridge.startSidecar('wireproxy'))
-                            .then(() => {
-                              void refreshRunningSidecars();
-                              pushToast(isOn ? 'AmneziaWG остановлен' : 'AmneziaWG запущен');
-                            })
-                            .catch((err) =>
-                              pushToast(`AmneziaWG: ${err instanceof Error ? err.message : String(err)}`)
-                            );
-                          return;
-                        }
-                        setTelemetry((prev) => ({
-                          ...prev,
-                          awg_mode: prev.awg_mode === 'auto' ? 'on' : prev.awg_mode === 'on' ? 'off' : 'auto',
-                        }));
-                        pushToast('Режим AmneziaWG переключён');
-                      }}
+                      onToggleVpn={handleToggleAwgService}
                       qualityFilter={qualityFilter}
                       onQualityFilterChange={setQualityFilter}
                       searchType={searchType}
@@ -2042,7 +2237,13 @@ export default function App() {
                       searchTracker={searchTracker}
                       onSearchTrackerChange={setSearchTracker}
                       searchSort={searchSort}
-                      onSearchSortChange={setSearchSort}
+                      onSearchSortChange={(nextSort) => {
+                        setSearchSort(nextSort);
+                        handleUpdateTableConfig({
+                          ...activeTableConfig,
+                          sortStack: [{ colId: nextSort, desc: true }],
+                        });
+                      }}
                       searchPeriod={searchPeriod}
                       onSearchPeriodChange={setSearchPeriod}
                       searchGenre={searchGenre}
@@ -2092,6 +2293,8 @@ export default function App() {
                         setActiveTab('settings');
                         setSettingsSubTab('search_cfg');
                       }}
+                      onOpenImportExport={() => setPlaylistsModalOpen(true)}
+                      hideSpeedInRow2={(layout.telemetry_bar_position ?? 'above_table') === 'above_table'}
                       onClearHistory={() => {
                         const prev = mediaRows;
                         setMediaRows((cur) => cur.map((r) => ({ ...r, watched: false, opens: 0 })));
@@ -2390,6 +2593,8 @@ export default function App() {
                       onOpenTableModal={() => setTableModalOpen(true)}
                       onOpenTracePopover={() => setTracePopOpen(true)}
                       editMode={editMode}
+                      searchFeedMode={searchFeedMode}
+                      searchQuery={searchQuery}
                     />
                     <div
                       className={`telemetry-drop-zone${stripDropZone === 'top' ? ' drop-active' : ''}`}
