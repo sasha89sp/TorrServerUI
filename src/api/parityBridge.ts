@@ -165,11 +165,20 @@ export const parityBridge = {
   async tvProbeAudioTracks(mediaUrl: string): Promise<{ ffmpeg_found: boolean; ffmpeg_path: string; tracks: Array<{ index: number; lang: string; codec: string; summary: string }>; raw_summary: string }> {
     return invokeTauri('tv_remux_probe_tracks', { mediaUrl });
   },
-  async webdavSyncUpload(baseUrl: string, user: string, pass: string): Promise<{ files_synced: number; bytes_transferred: number; errors: string[] }> {
+  async webdavSyncUpload(baseUrl: string, user: string, pass: string): Promise<import('../types/stage3').WebDavSyncReport> {
     return invokeTauri('webdav_sync_upload', { baseUrl, user, pass });
   },
-  async webdavSyncDownload(baseUrl: string, user: string, pass: string): Promise<{ files_synced: number; bytes_transferred: number; errors: string[] }> {
+  async webdavSyncDownload(baseUrl: string, user: string, pass: string): Promise<import('../types/stage3').WebDavSyncReport> {
     return invokeTauri('webdav_sync_download', { baseUrl, user, pass });
+  },
+  async webdavCheckRevision(baseUrl: string, user: string, pass: string): Promise<import('../types/stage3').WebDavRevisionCheck> {
+    return invokeTauri('webdav_check_revision', { baseUrl, user, pass });
+  },
+  async webdavGetStatus(): Promise<import('../types/stage3').WebDavLiveStatus> {
+    return invokeTauri('webdav_get_status');
+  },
+  async webdavSavePrefs(config: { enabled: boolean; provider: string; schedule: string; url: string; folder: string; username: string; password: string }): Promise<void> {
+    return invokeTauri('webdav_save_prefs', { config });
   },
   async vpnProbeProxyPort(port: number): Promise<boolean> {
     if (!isTauriRuntime()) return false;

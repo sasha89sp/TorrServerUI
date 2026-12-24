@@ -89,6 +89,7 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
                 .start(boot_handle.clone(), boot_backend.clone(), lg_cfg.bridge_port)
                 .await;
         }
+        crate::backend::webdav_worker::spawn_webdav_worker(boot_handle.clone(), boot_backend.clone());
         let _ = boot_handle.emit("asrx://engines-booted", true);
     });
 }

@@ -97,14 +97,17 @@ pub async fn webdav_sync_upload(
     user: String,
     pass: String,
 ) -> Result<WebDavSyncReport, String> {
-    let rep = webdav_upload_profile(&backend.http, &backend.userdata_dir, &base_url, &user, &pass).await?;
+    let rep = webdav_upload_profile(&backend.http, &backend.userdata_dir, &backend.db, &base_url, &user, &pass).await?;
     emit_activity(
         &app,
         &backend.userdata_dir,
         "WebDAV",
         if rep.errors.is_empty() { "ok" } else { "warn" },
         "Выгрузка профиля WebDAV",
-        &format!("Файлов: {}, {} байт", rep.files_synced, rep.bytes_transferred),
+        &format!(
+            "Файлов: {}, байт: {}, ревизия: rev. {}",
+            rep.files_synced, rep.bytes_transferred, rep.current_revision
+        ),
         "PUT",
         100,
         None,
@@ -120,19 +123,55 @@ pub async fn webdav_sync_download(
     user: String,
     pass: String,
 ) -> Result<WebDavSyncReport, String> {
-    let rep = webdav_download_profile(&backend.http, &backend.userdata_dir, &base_url, &user, &pass).await?;
+    let rep = webdav_download_profile(&backend.http, &backend.userdata_dir, &backend.db, &base_url, &user, &pass).await?;
     emit_activity(
         &app,
         &backend.userdata_dir,
         "WebDAV",
         if rep.errors.is_empty() { "ok" } else { "warn" },
         "Загрузка профиля WebDAV",
-        &format!("Файлов: {}, {} байт", rep.files_synced, rep.bytes_transferred),
+        &format!(
+            "Файлов: {}, плейлистов: {}, связей: {}, заметок: {} · rev. {}",
+            rep.files_synced, rep.playlists_merged, rep.links_merged, rep.notes_merged, rep.current_revision
+        ),
         "GET",
         100,
         None,
     );
     Ok(rep)
+}
+
+#[tauri::command]
+pub async fn webdav_check_revision(
+    backend: State<'_, Arc<BackendState>>,
+    base_url: String,
+    user: String,
+    pass: String,
+) -> Result<crate::backend::webdav_sync::WebDavRevisionCheck, String> {
+    let manifest_path = backend.userdata_dir.join("sync_manifest.json");
+    crate::backend::webdav_sync::webdav_check_remote_revision(
+        &backend.http,
+        &base_url,
+        &user,
+        &pass,
+        &manifest_path,
+    )
+    .await
+}
+
+#[tauri::command]
+pub fn webdav_get_status(
+    backend: State<'_, Arc<BackendState>>,
+) -> crate::backend::webdav_worker::WebDavLiveStatus {
+    crate::backend::webdav_worker::get_webdav_live_status(&backend.userdata_dir)
+}
+
+#[tauri::command]
+pub fn webdav_save_prefs(
+    backend: State<'_, Arc<BackendState>>,
+    config: crate::backend::webdav_worker::WebDavWorkerConfig,
+) -> Result<(), String> {
+    crate::backend::webdav_worker::save_webdav_config(&backend.userdata_dir, &config)
 }
 
 #[tauri::command]

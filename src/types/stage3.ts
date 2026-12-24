@@ -24,6 +24,35 @@ export interface WebDavProbeResult {
   message: string;
 }
 
+export interface WebDavSyncReport {
+  files_synced: number;
+  bytes_transferred: number;
+  playlists_merged: number;
+  links_merged: number;
+  notes_merged: number;
+  current_revision: number;
+  errors: string[];
+}
+
+export interface WebDavRevisionCheck {
+  remote_found: boolean;
+  remote_rev: number;
+  remote_updated_at: number;
+  local_rev: number;
+  needs_download: boolean;
+  needs_upload: boolean;
+}
+
+export interface WebDavLiveStatus {
+  enabled: boolean;
+  schedule: string;
+  last_sync_at: number;
+  local_rev: number;
+  remote_rev: number;
+  in_flight: boolean;
+  message: string;
+}
+
 export interface ProfileSnapshotMeta {
   id: string;
   label: string;

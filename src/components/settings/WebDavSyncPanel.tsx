@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { parityBridge } from '../../api/parityBridge';
-import { tauriBridge } from '../../api/tauriBridge';
-import type { WebDavProbeResult } from '../../types/stage3';
+import { listenTauriEvent, tauriBridge } from '../../api/tauriBridge';
+import type { WebDavProbeResult, WebDavSyncReport } from '../../types/stage3';
 import { UiBadge } from '../primitives/UiBadge';
 import { UiButton, UiSelect, UiSwitch } from '../primitives/UiControl';
 import { UiSettingsRow } from '../primitives/UiSettingsRow';
@@ -65,17 +65,36 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
 
   useEffect(() => {
     let active = true;
+    let unlisten: (() => void) | undefined;
+
     if (tauriBridge.isTauri()) {
       void tauriBridge.listPlaylistsState().then((st) => {
         if (!active || !st?.playlists?.length) return;
         const names = ['Все', ...st.playlists.map((p) => p.name)];
         setPlaylistNames(Array.from(new Set(names)));
       }).catch(() => undefined);
+
+      unlisten = listenTauriEvent<WebDavSyncReport>('asrx://webdav-synced', (payload) => {
+        if (payload?.current_revision) {
+          const now = new Date().toLocaleTimeString('ru-RU');
+          setPrefs((prev) => {
+            const next = { ...prev, lastRev: payload.current_revision, lastSyncAt: now };
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+            } catch {
+              // ignore
+            }
+            return next;
+          });
+          onToast(`Фоновая синхронизация: rev. ${payload.current_revision} (+${payload.playlists_merged} плейлистов, +${payload.links_merged} связей, +${payload.notes_merged} заметок)`);
+        }
+      });
     }
     return () => {
       active = false;
+      unlisten?.();
     };
-  }, []);
+  }, [onToast]);
 
   const update = <K extends keyof WebDavPrefs>(key: K, val: WebDavPrefs[K]) => {
     setPrefs((prev) => {
@@ -92,7 +111,18 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
   const handleSave = () => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
-      onToast('Настройки WebDAV и плейлистов сохранены');
+      if (tauriBridge.isTauri()) {
+        void parityBridge.webdavSavePrefs({
+          enabled: prefs.enabled,
+          provider: prefs.provider,
+          schedule: prefs.schedule,
+          url: prefs.url,
+          folder: prefs.folder,
+          username: prefs.username,
+          password: prefs.password,
+        });
+      }
+      onToast('Настройки WebDAV и расписание сохранены');
     } catch {
       onToast('Не удалось сохранить настройки локально');
     }
@@ -116,6 +146,34 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
   const fullWebDavUrl = () =>
     `${prefs.url.replace(/\/+$/, '')}${prefs.folder.startsWith('/') ? '' : '/'}${prefs.folder}`;
 
+  const handleCheckRevision = async () => {
+    setBusy(true);
+    try {
+      if (!tauriBridge.isTauri()) {
+        onToast('Проверка ревизии WebDAV доступна в Tauri v2');
+        return;
+      }
+      const res = await parityBridge.webdavCheckRevision(
+        fullWebDavUrl(),
+        prefs.username,
+        prefs.password
+      );
+      if (!res.remote_found) {
+        onToast(`На сервере нет манифеста (локальная rev. ${res.local_rev}). Нажмите «Выгрузить».`);
+      } else if (res.needs_download) {
+        onToast(`На сервере более новая версия: rev. ${res.remote_rev} (локально: ${res.local_rev}). Нажмите «Загрузить».`);
+      } else if (res.needs_upload) {
+        onToast(`Локальная версия новее: rev. ${res.local_rev} (сервер: ${res.remote_rev}). Нажмите «Выгрузить».`);
+      } else {
+        onToast(`Синхронизировано: локальная и серверная ревизии совпадают (rev. ${res.local_rev})`);
+      }
+    } catch (err) {
+      onToast(`Ошибка проверки: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleSyncNow = async () => {
     setBusy(true);
     try {
@@ -125,7 +183,7 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
           prefs.username,
           prefs.password
         );
-        const nextRev = prefs.lastRev + 1;
+        const nextRev = rep.current_revision || (prefs.lastRev + 1);
         const now = new Date().toLocaleTimeString('ru-RU');
         setPrefs((prev) => {
           const next = { ...prev, lastRev: nextRev, lastSyncAt: now };
@@ -138,7 +196,7 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
         });
         onToast(
           rep.errors.length === 0
-            ? `Выгружено в WebDAV: ${rep.files_synced} файл(ов), ${Math.round(rep.bytes_transferred / 1024)} КБ`
+            ? `Выгружено в WebDAV: ${rep.files_synced} файлов (rev. ${nextRev}, ${Math.round(rep.bytes_transferred / 1024)} КБ)`
             : `WebDAV (${rep.files_synced} ок, ошибок: ${rep.errors.length}): ${rep.errors[0]}`
         );
         return;
@@ -174,9 +232,20 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
         prefs.username,
         prefs.password
       );
+      const nextRev = rep.current_revision || prefs.lastRev;
+      const now = new Date().toLocaleTimeString('ru-RU');
+      setPrefs((prev) => {
+        const next = { ...prev, lastRev: nextRev, lastSyncAt: now };
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
       onToast(
         rep.errors.length === 0
-          ? `Загружено из WebDAV: ${rep.files_synced} файл(ов) (перезапустите для применения)`
+          ? `Загружено: ${rep.files_synced} файлов · Слияние: ${rep.playlists_merged} плейлистов, ${rep.links_merged} связей, ${rep.notes_merged} заметок (rev. ${nextRev})`
           : `WebDAV GET (${rep.files_synced} ок, ошибок: ${rep.errors.length}): ${rep.errors[0]}`
       );
     } catch (err) {
@@ -426,6 +495,9 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
               <UiButton size="xs" onClick={handleSave}>Сохранить</UiButton>
               <UiButton size="xs" disabled={busy} onClick={() => void handleProbe()}>
                 Проверить (PROPFIND)
+              </UiButton>
+              <UiButton size="xs" disabled={busy} onClick={() => void handleCheckRevision()}>
+                Сверить ревизию
               </UiButton>
               <UiButton size="xs" disabled={busy} onClick={() => void handleDownloadNow()}>
                 Загрузить

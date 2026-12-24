@@ -2,6 +2,14 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.11] - 2026-12-24
+- **Полноценная облачная синхронизация WebDAV между платформами (Windows x64 / Android / Linux / macOS) (ADR-128, `webdav_db.rs`, `webdav_sync.rs`, `webdav_worker.rs`, `commands_rest.rs`, `boot.rs`, `lib.rs`, `WebDavSyncPanel.tsx`, `parityBridge.ts`, `stage3.ts`):**
+  - **Транзакционный экспорт и слияние SQLite WAL (`webdav_db.rs`, `webdav_sync.rs`):** перед выгрузкой в WebDAV состояние базы данных (`playlists`, `playlist_torrents`, `music_custom_playlists`, `music_custom_playlist_tracks`, `asrx_media_state`, `asrx_hum_likes`) сериализуется в переносимый JSON-пакет `playlists_sync.json`; при загрузке данные безопасно объединяются через транзакционный `ON CONFLICT` по метке времени `updated_at` и ревизии без повреждения WAL и блокировок SQLite.
+  - **Изоляция и защита системных путей (`sanitize_device_settings`):** при синхронизации `settings.json` и `downloads_settings.json` локальные системные пути (`downloads_dir`, `custom_downloads_dir` и `device_local`) сохраняются изолированными, исключая порчу путей файловой системы между разными ОС (например, Windows `D:\Downloads` против Android `/storage/emulated/0/Download` или Linux `/home/...`).
+  - **Монотонные ревизии и фоновый планировщик (`webdav_sync.rs`, `webdav_worker.rs`):** манифест `sync_manifest.json` хранит целочисленную ревизию, ОС платформы и временную метку; фоновый воркер опрашивает сервер по расписанию (`5m`, `15m`, `30m`, `1h`, `startup`), автоматически загружает новые изменения при `remote_rev > local_rev` и отправляет событие `asrx://webdav-synced` в UI.
+  - **Обновление интерфейса (`WebDavSyncPanel.tsx`):** добавлены кнопка «Сверить ревизию» с немедленной обратной связью по серверной и локальной версии, сохранение расписания в бэкенд, детальные счётчики слияния (плейлисты, связи, заметки) и живое обновление статуса.
+- **Версия (`1.5.10 → 1.5.11`):** синхронно повышена на `+0.01` во всех манифестах Tauri v2, `User-Agent` и fallback-значениях UI.
+
 ## [1.5.10] - 2026-12-24
 - **Исправление вызова `std::process::Command` в `commands_libreget.rs` на десктопных платформах (ADR-127):**
   - **Устранение ошибки `E0433 (undeclared type Command)`:** в функции открытия папок `open_path_in_os` тип `Command` явно квалифицирован как `std::process::Command` внутри ветки `#[cfg(not(target_os = "android"))]`, что восстанавливает компиляцию на Windows, macOS и Linux без вызова предупреждений об неиспользуемом импорте на Android.
