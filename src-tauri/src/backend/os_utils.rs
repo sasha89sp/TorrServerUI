@@ -2,6 +2,7 @@
 //! - Windows WinINET user-level system proxy toggle (via `reg.exe`, no admin/UAC)
 //! - Windows autostart toggle (`HKCU\...\Run`, off / normal / minimized)
 
+#[cfg(target_os = "windows")]
 use std::process::{Command, Stdio};
 
 #[cfg(target_os = "windows")]

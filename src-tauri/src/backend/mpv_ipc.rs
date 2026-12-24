@@ -1,6 +1,7 @@
 //! Lightweight `mpv` JSON IPC helper (playback position resume & tracking).
 //! Uses named pipe `\\.\pipe\asrx-mpv` on Windows and `/tmp/asrx-mpv.sock` on Unix.
 
+#[cfg(target_os = "windows")]
 use std::fs::OpenOptions;
 use std::io::{Read, Write};
 use std::path::Path;

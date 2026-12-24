@@ -258,6 +258,7 @@ pub fn finish_splash_transition(app: AppHandle, state: State<'_, AppState>) {
     state.boot_progress.store(100, Ordering::Relaxed);
     if let Some(main_win) = app.get_webview_window("main") {
         let _ = main_win.show();
+        #[cfg(desktop)]
         let _ = main_win.unminimize();
         let _ = main_win.set_focus();
     }
